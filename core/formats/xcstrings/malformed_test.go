@@ -1,6 +1,7 @@
 package xcstrings_test
 
 import (
+	"fmt"
 	"testing"
 
 	xcstrings "github.com/neokapi/neokapi/core/formats/xcstrings"
@@ -10,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestReadInvalidCatalog feeds malformed input and asserts that Open/Read fail
-// cleanly — surfacing an error on the result channel — rather than panicking.
+// TestReadInvalidCatalog feeds malformed input and asserts that the read gives an
+// error and does not panic.
 func TestReadInvalidCatalog(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -24,8 +25,7 @@ func TestReadInvalidCatalog(t *testing.T) {
 			input: "this is not json {[<",
 		},
 		{
-			// Valid JSON, but the top-level value is an array, not a catalog
-			// object — parseCatalog expects an object at the top level.
+			// Valid JSON, but the top-level value is an array and no object.
 			name:  "json array not object",
 			input: `["a", "b", "c"]`,
 		},
@@ -59,6 +59,35 @@ func TestReadInvalidCatalog(t *testing.T) {
 			})
 			assert.True(t, foundError, "expected a clean error for malformed catalog input")
 		})
+	}
+}
+
+// A catalog with something else where an object or a value belongs is one Xcode
+// does not open. The error names the string and what is wrong in it.
+func TestReadNamesWhatIsWrongInAnEntry(t *testing.T) {
+	for entry, want := range map[string]string{
+		`[]`:                           "its entry is not an object",
+		`null`:                         "its entry is not an object",
+		`{"localizations":[]}`:         "localizations is not an object",
+		`{"localizations":{"de":"x"}}`: "de is not an object",
+		`{"localizations":{"de":{"stringUnit":"x"}}}`:                        "the stringUnit of de has no value",
+		`{"localizations":{"de":{"stringUnit":{"state":"new"}}}}`:            "the stringUnit of de has no value",
+		`{"localizations":{"de":{"variations":[]}}}`:                         "variations is not an object",
+		`{"localizations":{"de":{"variations":{"plural":3}}}}`:               "plural is not an object",
+		`{"localizations":{"de":{"variations":{"plural":{"other":"x"}}}}}`:   "de/other is not an object",
+		`{"localizations":{"de":{"substitutions":{"n":{"variations":""}}}}}`: "variations is not an object",
+	} {
+		reader := xcstrings.NewReader()
+		in := fmt.Sprintf(`{"sourceLanguage":"en","strings":{"a":{},"Hi there":%s},"version":"1.0"}`, entry)
+		require.NoError(t, reader.Open(t.Context(), testutil.RawDocFromString(in, model.LocaleEnglish)))
+		var got error
+		for res := range reader.Read(t.Context()) {
+			if res.Error != nil {
+				got = res.Error
+			}
+		}
+		require.EqualError(t, got, `xcstrings: the string "Hi there": `+want, entry)
+		require.NoError(t, reader.Close())
 	}
 }
 

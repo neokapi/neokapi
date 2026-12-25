@@ -10,35 +10,40 @@ overview: |
   carrying per-locale state (`new`, `translated`, `needs_review`),
   developer comments, and plural / device / substitution variations.
 
-  Each translatable leaf value becomes a block. The source string (or the
-  entry key, when the source language has no entry of its own) is the source;
-  per-locale `stringUnit` values are the targets. Developer `comment`s surface
-  as translator notes, and `printf` specifiers (`%@`, `%lld`, `%1$@`, and
-  Apple's `%arg` substitution token) are protected as inline placeholders so
-  they are never altered. Writing back is byte-faithful: only changed values
-  and states are rewritten, leaving the rest of the catalog untouched.
+  Each string becomes one block. The source is the string in the source
+  language, or the key when the catalog has no value in that language. Every
+  other language is a translation of it. A string that varies becomes a block
+  for each form. Strings that nobody has translated yet are included, and
+  strings marked "Don't translate" in Xcode are left alone. Developer
+  `comment`s surface as translator notes, and `printf` specifiers (`%@`,
+  `%lld`, `%1$@`, `%arg` and `%#@name@`) are protected as inline placeholders
+  so they are never altered.
+
+  When kapi writes the catalog, it adds the new translations next to the
+  languages already there. Everything that did not change stays byte for byte
+  as it was.
 parameters:
   extract_stale:
     description: Extract entries whose extractionState is "stale".
     help: |
-      When enabled (the default), entries marked `stale` by Xcode (the source
-      string no longer appears in the code base) are still emitted as
-      translatable blocks, since they remain translatable until removed.
-      Disable to skip stale entries.
+      When enabled (the default), strings marked `stale` by Xcode (the source
+      string no longer appears in the code base) are still translated, because
+      Xcode keeps them until somebody removes them. Disable to skip them.
     values: "`true` / `false` (default `true`)"
   mark_translated_state:
-    description: State written when a previously untranslated locale is populated.
+    description: State of a translation that is added to the catalog.
     help: |
-      The `state` value written into a `stringUnit` when a target translation
-      is produced for a locale that had no entry. Apple uses `translated`.
-      Existing states are preserved verbatim on round-trip; this only governs
-      newly populated locales.
+      The `state` of a new translation: in a language that has none for the
+      string, or in an empty value. Xcode writes `translated`. A translation
+      that is already in the catalog keeps its state.
     values: "String (default `translated`)"
 processingNotes:
-  - A catalog is multilingual, so one file carries the source language and all targets, and reading yields blocks with a source plus multiple target locales.
-  - Plural (CLDR categories), device (iphone/ipad/mac/…), and substitution variations each expand into their own leaf blocks, keyed by the variation path.
+  - One file holds the source language and all translations, and each block has the string in every language.
+  - Each plural category (CLDR), device (iphone/ipad/mac/…) and form of a substitution is a block of its own. A language that lacks the form gets it when it is translated.
+  - Xcode builds a string either by plural category or by device. If a language varies a string by device and the source varies it by plural category, kapi refuses that translation and names the string.
+  - The state of each translation stays as it is. A catalog's `needs_review` or `translated` is not an approval in kapi.
   - printf specifiers and Apple's substitution `%arg` token are extracted as inline placeholders and must not be translated.
-  - "Output is byte-faithful: an unchanged catalog round-trips exactly; only modified values and states are rewritten."
+  - "Output is byte-faithful: an unchanged catalog comes back exactly, and only the translations that changed are written."
   - "A string catalog has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
 examples:
   - title: Skip stale entries
@@ -46,6 +51,6 @@ examples:
     config: |
       extract_stale: false
   - title: Mark new translations for review
-    description: Write a needs_review state for newly populated locales instead of translated.
+    description: Write needs_review instead of translated as the state of a new translation.
     config: |
       mark_translated_state: needs_review

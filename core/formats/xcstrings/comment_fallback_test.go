@@ -25,11 +25,8 @@ func readInlineXC(t *testing.T, data string, cfg map[string]any) []*model.Part {
 	return testutil.CollectParts(t, r.Read(t.Context()))
 }
 
-// commentFallbackCatalog has four entries exercising the zero-leaf paths:
-//   - NoLoc:      comment, no "localizations" key at all
-//   - EmptyLoc:   comment, an empty "localizations" object
-//   - Translated: comment + a real localization (a leaf is emitted)
-//   - NoComment:  no comment and no leaf (nothing should surface)
+// commentFallbackCatalog has strings with and without a comment, and with and
+// without a value.
 const commentFallbackCatalog = `{
   "sourceLanguage" : "en",
   "strings" : {
@@ -61,81 +58,31 @@ const commentFallbackCatalog = `{
 }
 `
 
-func blocksByNameXC(blocks []*model.Block) map[string]*model.Block {
-	m := make(map[string]*model.Block, len(blocks))
-	for _, b := range blocks {
-		m[b.Name] = b
+// TestCommentFallback_EveryStringCarriesItsComment verifies that a string is a
+// text with its developer comment whether or not any language has a value for it,
+// so none of them needs the fallback.
+func TestCommentFallback_EveryStringCarriesItsComment(t *testing.T) {
+	for _, surfaced := range []bool{true, false} {
+		blocks := testutil.FilterBlocks(readInlineXC(t, commentFallbackCatalog, map[string]any{
+			"extract_non_translatable_content": surfaced,
+		}))
+		comments := map[string]string{}
+		for _, b := range blocks {
+			assert.True(t, b.Translatable, b.Name)
+			comments[b.Name] = ""
+			for _, n := range b.Notes() {
+				assert.Equal(t, "developer", n.From)
+				comments[b.Name] += n.Text
+			}
+		}
+		assert.Equal(t, map[string]string{
+			"NoLoc/en": "Shown on the splash screen", "EmptyLoc/en": "Accessibility label", "Translated/en": "Primary action", "NoComment/en": "",
+		}, comments)
 	}
-	return m
 }
 
-// TestCommentFallback_SurfacesDeveloperComment verifies that, with surfacing on
-// (the default), an entry that produces no translatable leaf still surfaces its
-// developer comment via a non-translatable fallback block whose source is the
-// entry key.
-func TestCommentFallback_SurfacesDeveloperComment(t *testing.T) {
-	parts := readInlineXC(t, commentFallbackCatalog, nil)
-	blocks := testutil.FilterBlocks(parts)
-	byName := blocksByNameXC(blocks)
-
-	// NoLoc + EmptyLoc fallback blocks + the Translated/fr leaf = 3 blocks.
-	// NoComment yields nothing (no leaf, no comment).
-	require.Len(t, blocks, 3)
-	_, hasNoComment := byName["NoComment"]
-	assert.False(t, hasNoComment, "entry with no leaf and no comment must not surface a block")
-
-	for _, tc := range []struct{ name, comment string }{
-		{"NoLoc", "Shown on the splash screen"},
-		{"EmptyLoc", "Accessibility label"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			b := byName[tc.name]
-			require.NotNil(t, b, "fallback block must exist")
-
-			// Non-translatable, skipped by MT.
-			assert.False(t, b.Translatable, "fallback block must not be translatable")
-			// Source is the entry key.
-			assert.Equal(t, tc.name, model.RenderRunsWithData(b.SourceRuns()))
-			// Entry key carried, but NOT under the writer's value-splice key.
-			assert.Equal(t, tc.name, b.Properties["xcstrings.entryKey"])
-			_, hasKey := b.Properties["xcstrings.key"]
-			assert.False(t, hasKey, "fallback block must not set xcstrings.key (writer-splice path)")
-			// Developer comment reachable as a note.
-			notes := b.Notes()
-			require.Len(t, notes, 1)
-			assert.Equal(t, tc.comment, notes[0].Text)
-			assert.Equal(t, "developer", notes[0].From)
-		})
-	}
-
-	// The real localization still emits a translatable leaf carrying its comment.
-	translated := byName["Translated/fr"]
-	require.NotNil(t, translated)
-	assert.True(t, translated.Translatable)
-	assert.Equal(t, "OK", model.RenderRunsWithData(translated.TargetRuns("fr")))
-	require.Len(t, translated.Notes(), 1)
-	assert.Equal(t, "Primary action", translated.Notes()[0].Text)
-}
-
-// TestCommentFallback_OffKeepsPartStreamByteIdentical verifies that with
-// surfacing off (what the parity runner forces) no fallback block is emitted —
-// only the genuine translatable leaf remains, so the part stream matches the
-// prior behavior.
-func TestCommentFallback_OffKeepsPartStreamByteIdentical(t *testing.T) {
-	parts := readInlineXC(t, commentFallbackCatalog, map[string]any{
-		"extract_non_translatable_content": false,
-	})
-	blocks := testutil.FilterBlocks(parts)
-
-	require.Len(t, blocks, 1, "only the genuine translatable leaf must remain")
-	assert.Equal(t, "Translated/fr", blocks[0].Name)
-	assert.True(t, blocks[0].Translatable)
-}
-
-// TestCommentFallback_RoundTripByteExact verifies that the added fallback blocks
-// do not disturb the byte-faithful round-trip: the writer ignores them (they
-// carry no value reference) and reproduces the original document exactly, on
-// both the original-bytes path and the skeleton (merge) path.
+// TestCommentFallback_RoundTripByteExact verifies that the writer ignores a
+// fallback block, and that a string without a value stays as it is written.
 func TestCommentFallback_RoundTripByteExact(t *testing.T) {
 	t.Run("original_bytes", func(t *testing.T) {
 		parts := readInlineXC(t, commentFallbackCatalog, nil)
@@ -146,6 +93,11 @@ func TestCommentFallback_RoundTripByteExact(t *testing.T) {
 	t.Run("skeleton_merge", func(t *testing.T) {
 		out := skeletonRoundtripXC(t, commentFallbackCatalog)
 		assert.Equal(t, commentFallbackCatalog, out)
+	})
+
+	t.Run("a fallback block", func(t *testing.T) {
+		parts := readInlineXC(t, staleCommentCatalog, map[string]any{"extract_stale": false})
+		assert.Equal(t, staleCommentCatalog, string(writeParts(t, parts, "")))
 	})
 }
 
@@ -180,7 +132,7 @@ func TestCommentFallback_StaleSkipped(t *testing.T) {
 		blocks := testutil.FilterBlocks(readInlineXC(t, staleCommentCatalog, nil))
 		require.Len(t, blocks, 1)
 		assert.True(t, blocks[0].Translatable)
-		assert.Equal(t, "OldKey/fr", blocks[0].Name)
+		assert.Equal(t, "OldKey/en", blocks[0].Name)
 	})
 
 	t.Run("stale_off_surfaces_comment_fallback", func(t *testing.T) {

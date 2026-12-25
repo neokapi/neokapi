@@ -19,24 +19,36 @@ import (
 
 // A convergence pass under a delivery gate writes drafts into the run's own
 // tree (host/convergedrafts.go), and delivery puts a locale's drafts where
-// the recipe points once the locale clears its gate. Delivery is the write
-// that reaches a content file, so it is the one that commits through the file
-// home and is recorded: each draft is committed onto its destination under
-// the destination's lock, only while the destination still holds what the
-// run first read there, and what it changed is recorded as the flow's
-// content.edit. A destination a person saved while the run worked is applied
-// again through the change service from the run's own operations, guarded by
-// the revisions the run first read, as a moved file of an ungated run is.
+// the recipe points once the locale clears its gate. Delivery commits each
+// draft through the file home, under the lock of its destination and only while
+// that holds what the run first read there. What it changed is recorded as the
+// flow's content.edit.
 
-// draftDeliveries holds, for each destination a run drafts, what its
-// delivery needs: the digest and the revisions the run first read there, and
-// the follower of the latest pass that drafted it.
+// A destination that changed while the run worked, by a person or by another
+// language of the run, takes the run's own operations through the change
+// service. The revisions the run first read guard them, as they do for a moved
+// file of an ungated run.
+
+// draftDeliveries holds, for each translation a run drafts, what its delivery
+// needs: the digest and the revisions the run first read at its destination, and
+// the follower of the latest pass that drafted it. Two languages can go to one
+// file, so each has a delivery of its own, and the second finds the file moved.
 type draftDeliveries struct {
 	mu     sync.Mutex
-	byDest map[string]*draftDelivery
+	byDest map[drafted]*draftDelivery
 }
 
-// draftDelivery is one destination's delivery.
+// drafted names a translation by its language and its destination.
+type drafted struct {
+	dest   string
+	locale model.LocaleID
+}
+
+func draftedAt(dest string, locale model.LocaleID) drafted {
+	return drafted{absPath(dest), model.NormalizeLocale(locale)}
+}
+
+// draftDelivery is one translation's delivery.
 type draftDelivery struct {
 	// before is the destination's digest when a pass first opened a draft
 	// of it, whether or not the run follows the document.
@@ -55,17 +67,17 @@ type draftDelivery struct {
 }
 
 func newDraftDeliveries() *draftDeliveries {
-	return &draftDeliveries{byDest: map[string]*draftDelivery{}}
+	return &draftDeliveries{byDest: map[drafted]*draftDelivery{}}
 }
 
-// first returns the delivery of dest, digesting the destination the first
-// time a pass opens a draft of it. The digest is taken outside the run-wide
+// first returns the delivery of dest in locale, digesting the destination the
+// first time a pass opens a draft of it. The digest is taken outside the run-wide
 // lock, so the converge workers' passes do not wait on each other's reads.
-func (d *draftDeliveries) first(home *filehome.Home, dest string) (*draftDelivery, error) {
+func (d *draftDeliveries) first(home *filehome.Home, dest string, locale model.LocaleID) (*draftDelivery, error) {
 	if d == nil {
 		return nil, nil
 	}
-	key := absPath(dest)
+	key := draftedAt(dest, locale)
 	d.mu.Lock()
 	dd, ok := d.byDest[key]
 	if !ok {
@@ -125,12 +137,12 @@ func (d *draftDeliveries) drafts(locale model.LocaleID) []*flowDoc {
 	return out
 }
 
-// take returns and forgets the delivery of a destination.
-func (d *draftDeliveries) take(dest string) *draftDelivery {
+// take returns and forgets the delivery of a destination in locale.
+func (d *draftDeliveries) take(dest string, locale model.LocaleID) *draftDelivery {
 	if d == nil {
 		return nil
 	}
-	key := absPath(dest)
+	key := draftedAt(dest, locale)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	dd := d.byDest[key]
@@ -186,7 +198,7 @@ func (a *App) deliverDrafts(ctx context.Context, locale model.LocaleID) ([]strin
 			return rerr
 		}
 		dest := filepath.Join(a.convergeDraftRoot, rel)
-		if derr := a.deliverDraft(ctx, home, path, dest); derr != nil {
+		if derr := a.deliverDraft(ctx, home, path, dest, locale); derr != nil {
 			return fmt.Errorf("deliver %s: %w", rel, derr)
 		}
 		delivered = append(delivered, dest)
@@ -195,10 +207,10 @@ func (a *App) deliverDrafts(ctx context.Context, locale model.LocaleID) ([]strin
 	return delivered, err
 }
 
-// deliverDraft commits the draft at path onto dest and records what it
-// changed.
-func (a *App) deliverDraft(ctx context.Context, home *filehome.Home, path, dest string) error {
-	dd := a.convergeDeliveries.take(dest)
+// deliverDraft commits the draft at path in locale onto dest and records what
+// it changed.
+func (a *App) deliverDraft(ctx context.Context, home *filehome.Home, path, dest string, locale model.LocaleID) error {
+	dd := a.convergeDeliveries.take(dest, locale)
 	var doc *flowDoc
 	before := ""
 	if dd != nil && dd.err == nil {
