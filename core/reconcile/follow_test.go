@@ -100,6 +100,7 @@ func TestFollow(t *testing.T) {
 		{"a record of nothing stays", append(recorded("a=A", "", "c=C"), reconcile.Record{Key: "p#2"}), read("a=A", "b=B", "c=C"), []int{0, 2, 1}},
 		{"a record of nothing goes as far as the records around it", append(recorded("a=A", "", "c=C"), reconcile.Record{Key: "p#2"}), read("n", "a=A", "b=B", "c=C"), []int{1, 3, 2}},
 		{"a record of nothing at the end", append(recorded("a=A"), reconcile.Record{Key: "p#2"}), read("n", "a=A", "b=B"), []int{1, 2}},
+		{"a record of nothing whose text was the last", append(recorded("a=A"), reconcile.Record{Key: "p#2"}), read("n", "a=A"), []int{1, lost}},
 		{"a record of nothing at the start", append(recorded("", "b=B"), reconcile.Record{Key: "p#1"}), read("n", "a=A", "b=B"), []int{2, 1}},
 		{"a record of nothing where the records around it parted", append(recorded("a=A", "", "c=C"), reconcile.Record{Key: "p#2"}), read("n", "a=A", "m", "b=B", "c=C"), []int{1, 4, lost}},
 		{"a record of nothing whose text is gone", append(recorded("a=A", "", "c=C"), reconcile.Record{Key: "p#2"}), read("n", "a=A", "c=C"), []int{1, 2, lost}},
