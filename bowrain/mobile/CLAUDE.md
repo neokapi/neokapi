@@ -89,7 +89,7 @@ reads. Read that note before changing a screen.
   root Makefile (`BOWRAIN_MOBILE_EXTRACT_SRC`); add a new screen there. Text
   that comes from the server (a term, a block, a collection's name) sits in
   `<Text translate="no">`, so the extractor leaves it out. The dogfood
-  recipe's `bowrain-mobile` collection writes the other languages. Never
+  project's `bowrain-mobile` collection writes the other languages. Never
   write a target catalog or dictionary by hand.
 - `e2e/`: Maestro flows, run against a development build and the local stack.
 
