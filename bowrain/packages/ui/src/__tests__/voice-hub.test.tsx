@@ -15,7 +15,7 @@ import {
   RelationBadge,
 } from "../context-hub/shell/atoms";
 import { ContextHub } from "../context-hub/shell/ContextHub";
-import { RollupMatrix } from "../context-hub/dashboard/RollupMatrix";
+import { RollupMatrix } from "../context-hub/compliance/RollupMatrix";
 
 const workspace: Workspace = {
   id: "ws-1",
@@ -135,8 +135,8 @@ describe("RollupMatrix judges each project against its own profile bar", () => {
       listVoiceProfiles: vi.fn().mockResolvedValue([]),
     });
     renderWithProviders(<RollupMatrix />, adapter);
-    const rows = await screen.findAllByTestId("dashboard-project");
-    const voice = (n: number) => rows[n].querySelector("[data-slot='dashboard-project-profile']");
+    const rows = await screen.findAllByTestId("compliance-project");
+    const voice = (n: number) => rows[n].querySelector("[data-slot='compliance-project-profile']");
     expect(voice(0)).toHaveTextContent("no voice");
     expect(voice(1)).toHaveTextContent("voice not read");
     expect(voice(2)).toHaveTextContent("voice not usable");

@@ -27,7 +27,7 @@ export const Urgent: Story = {
     taskDescription: "Three forbidden terms shipped in the 1.4 notes and need replacing today.",
     priority: "urgent",
     assignerName: "Dana",
-    taskURL: "https://app.bowrain.cloud/acme/tasks",
+    taskURL: "https://app.bowrain.cloud/acme/review",
   },
 };
 
@@ -39,6 +39,6 @@ export const High: Story = {
     taskDescription: "",
     priority: "high",
     assignerName: "Asgeir",
-    taskURL: "https://app.bowrain.cloud/globex/tasks",
+    taskURL: "https://app.bowrain.cloud/globex/review",
   },
 };

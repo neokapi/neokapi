@@ -270,15 +270,11 @@ export type {
   ContentTreeOptions,
 } from "./preview/toContentTree";
 export { PreProcessSurface } from "./components/PreProcessSurface";
-export { ShipReadiness, type ShipReadinessProps } from "./components/ShipReadiness";
 export { ShipStateBadge, type ShipStateBadgeProps } from "./components/ShipStateBadge";
-export { ComplianceRateChip, type ComplianceRateChipProps } from "./components/ComplianceRateChip";
 export {
   ConnectorDelivery,
-  DeliveryPanel,
-  type DeliveryPanelProps,
   type DeliveryConnectorStatus,
-} from "./components/DeliveryPanel";
+} from "./components/ConnectorDelivery";
 export { TargetEditor } from "./components/TargetEditor";
 export type {
   TargetEditorProps,
@@ -338,20 +334,11 @@ export { AutomationsPage } from "./components/AutomationsPage";
 export { AutomationRuleEditor } from "./components/AutomationRuleEditor";
 export { AutomationRunsPage } from "./components/AutomationRunsPage";
 // The convergence run view AND the fold that feeds it are the shared Apache
-// pieces (@neokapi/status-views), consumed by both bowrain's Runs surface and
+// pieces (@neokapi/status-views), consumed by both the page of a run and
 // kapi-desktop's Runner: one event protocol, one state machine, two surfaces.
 // Re-exported here so bowrain's apps keep importing their UI from one place.
 export { ConvergenceRunView } from "@neokapi/status-views";
 export type { ConvergenceRunViewProps } from "@neokapi/status-views";
-export { ConvergenceRunsList } from "./components/ConvergenceRunsList";
-export type { ConvergenceRunsListProps } from "./components/ConvergenceRunsList";
-export { ConvergenceRunContext, OlderPromptBanner } from "./components/ConvergenceRunContext";
-export type {
-  ConvergenceRunContextProps,
-  OlderPromptBannerProps,
-} from "./components/ConvergenceRunContext";
-export { ConvergenceRunNowDialog } from "./components/ConvergenceRunNowDialog";
-export type { ConvergenceRunNowDialogProps } from "./components/ConvergenceRunNowDialog";
 export { reduceRun, applyEvent, emptyRunModel } from "@neokapi/status-views";
 export type {
   ConvergenceRunModel,
@@ -387,10 +374,6 @@ export type { ProjectFormDialogProps, ProjectFormData } from "./components/Proje
 export { AuditLogView } from "./components/AuditLogView";
 export type { AuditLogViewProps } from "./components/AuditLogView";
 export { GovernanceSettings } from "./components/GovernanceSettings";
-export { ActivityFeed } from "./components/ActivityFeed";
-export type { ActivityFeedProps } from "./components/ActivityFeed";
-export { TaskBoard } from "./components/TaskBoard";
-export type { TaskBoardProps } from "./components/TaskBoard";
 export { ArchivedProjectsView } from "./components/ArchivedProjectsView";
 export type { ArchivedProjectsViewProps } from "./components/ArchivedProjectsView";
 export { StreamCreateDialog } from "./components/StreamCreateDialog";
@@ -411,8 +394,6 @@ export {
   VoiceProfilesSkeleton,
   SettingsSkeleton,
   ExplorerSkeleton,
-  ActivityFeedSkeleton,
-  TaskBoardSkeleton,
 } from "./components/skeletons";
 
 // Editor components: the read-only block views are in @neokapi/editor.
@@ -663,8 +644,6 @@ export type {
   LocaleTranslationStats,
   ItemTranslationStats,
   CollectionTranslationStats,
-  ActivityInfo,
-  ActivityPage,
   FeedActor,
   FeedActorKind,
   FeedEntry,
@@ -690,17 +669,10 @@ export type {
   ConvergenceEstimateLocale,
   ConvergenceEstimateTotals,
   ConvergenceEstimateCredits,
-  ConvergenceRunScope,
   ConvergenceEvent,
   ConvergenceEventType,
-  TaskInfo,
-  TaskPage,
   PendingReviewEntry,
   PreReviewInfo,
-  TaskType,
-  TaskStatus,
-  TaskPriority,
-  CreateTaskRequest,
   RoleTemplate,
   ProjectMembership,
   NotificationPreference,
@@ -757,8 +729,6 @@ export type {
   GovernedRefusal,
   ConnectorStatusBatch,
   AutomationHistoryPage,
-  TaskQuery,
-  TaskCounts,
   CreditLedgerQuery,
   CreditLedgerPage,
 } from "./types/api";
@@ -818,9 +788,6 @@ export type {
   VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  SuggestedRule,
-  RuleDecisionStatus,
-  CandidateRule,
   DriftResult,
   VoiceTrend,
   VoiceRollupEntry,
@@ -838,7 +805,6 @@ export {
   useDeleteVoiceProfile,
   useVoiceSummary,
   useVoiceTrends,
-  useVoiceCandidates,
   usePromoteVoiceRule,
   useRejectVoiceRule,
   useRecordVoiceCorrection,
@@ -901,7 +867,6 @@ export type { CallerPermissions, PermissionName, WorkspacePermissions } from "./
 
 // Brand knowledge graph (AD-021) — concepts, graph, markets, change-sets
 export {
-  useConcepts,
   useConcept,
   useCreateConcept,
   useUpdateConcept,
@@ -928,7 +893,6 @@ export {
 } from "./hooks/useMarketsApi";
 export {
   useChangesets,
-  useChangesetCounts,
   useChangeset,
   useProposeChange,
   useRemoveChangesetOp,
@@ -962,7 +926,6 @@ export {
   useJudgeChannelProposal,
   channelProposalKey,
   TermStatusBadge,
-  ChangeSetStatusBadge,
   changeSetStatusLabel,
   RelationBadge,
   relationLabel,
@@ -980,10 +943,8 @@ export {
   GovernedEditError,
   isGovernedEditError,
   asGovernedEditError,
-  ActivityView,
   MemorySection,
-  VoiceDashboardView,
-  RollupMatrix,
+  ComplianceView,
 } from "./context-hub";
 export type {
   ContextHubProps,
@@ -997,9 +958,8 @@ export type {
   GovernedEditDialogProps,
   ConceptEditDialogProps,
   RestConceptSourceOptions,
-  ActivityViewProps,
   MemorySectionProps,
-  VoiceDashboardViewProps,
+  ComplianceViewProps,
 } from "./context-hub";
 
 // Context explorer — the framework component set (@neokapi/context-explorer)
@@ -1087,7 +1047,6 @@ export type {
   ConceptStatusCounts,
   LocaleCoverage,
   LocaleCoverageReport,
-  ChangeSetCounts,
   ImpactSummary,
   RelationScope,
 } from "./types/brand-graph";
@@ -1173,7 +1132,6 @@ export { FeedView, feedKey } from "./project-feed/FeedView";
 export { FeedCard, FeedAvatar } from "./project-feed/FeedCard";
 export type { FeedLinkProps, FeedLinkTo, FeedTarget } from "./project-feed/FeedCard";
 export type { FeedViewProps } from "./project-feed/FeedView";
-export { activitySentence } from "./project-feed/activitySentence";
 export { FeedLedToView } from "./project-feed/FeedLedToView";
 export type { FeedLedToViewProps } from "./project-feed/FeedLedToView";
 export { FeedTouchedView, TOUCHING_KINDS } from "./project-feed/FeedTouchedView";

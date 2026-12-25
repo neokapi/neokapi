@@ -26,6 +26,7 @@ import { queueTotal, type QueueCounts } from "@neokapi/project-screens";
 import { reviewCountsQueryOptions } from "../../queries";
 import { projectSearch, useProjectScope } from "../project-scope";
 import { byProject } from "./choose-project";
+import { feedSearch } from "./feed-address";
 import { ProjectHomeRoute, WorkspaceHomeRoute } from "./home";
 
 const COUNTS: QueueCounts = {
@@ -86,6 +87,9 @@ function open(
     stopped = [],
     refuse,
     counts = COUNTS,
+    older = { count: 0 },
+    stream = { state: "behind", work: {} },
+    estimate = {},
   }: {
     role?: string;
     may?: PermissionName[];
@@ -93,6 +97,9 @@ function open(
     stopped?: StoppedDrafting[];
     refuse?: string;
     counts?: QueueCounts;
+    older?: object;
+    stream?: object;
+    estimate?: object;
   } = {},
 ) {
   const asked: string[] = [];
@@ -111,8 +118,10 @@ function open(
     if (path.endsWith("/drafting")) return Response.json({ stopped });
     if (path.endsWith("/permissions")) return Response.json({ permissions: may, languages: [] });
     if (path.includes("/dashboard/")) return Response.json(stats);
+    if (path.endsWith("/convergence/older-prompt")) return Response.json(older);
+    if (path.endsWith("/convergence/estimate")) return Response.json(estimate);
     if (path.includes("/convergence/streams/")) {
-      return Response.json({ project_id: "p1", stream: "main", state: "behind", work: {} });
+      return Response.json({ project_id: "p1", stream: "main", ...stream });
     }
     const one = projects.find((p) => path === `/${(p as { id: string }).id}`);
     return Response.json(one ?? []);
@@ -129,7 +138,7 @@ function open(
   const home = createRoute({
     getParentRoute: () => root,
     path: "/$workspace",
-    validateSearch: projectSearch,
+    validateSearch: (search) => ({ ...projectSearch(search), ...feedSearch(search) }),
     component: byProject(ProjectHomeRoute as never, WorkspaceHomeRoute as never),
   });
   const elsewhere = createRoute({
@@ -216,6 +225,19 @@ describe("Home", () => {
     expect(router.state.location.href).toBe("/acme");
   });
 
+  it("narrows what changed to the period and the place of the address, with a way out", async () => {
+    const { asked, router } = open(
+      "/acme?since=2026-12-01T00%3A00%3A00Z&until=2026-12-08T00%3A00%3A00Z&at=brand%3Anorthsea",
+    );
+    await waitFor(() => expect(asked.some((a) => a.startsWith("GET /feed"))).toBe(true));
+    const read = new URLSearchParams(asked.find((a) => a.startsWith("GET /feed"))!.split("?")[1]);
+    expect(read.get("since")).toBe("2026-12-01T00:00:00Z");
+    expect(read.get("until")).toBe("2026-12-08T00:00:00Z");
+    expect(read.getAll("coordinate")).toEqual(["brand:northsea"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Show everything" }));
+    await waitFor(() => expect(router.state.location.href).toBe("/acme"));
+  });
+
   it("offers a new project to everyone but a viewer", async () => {
     open("/acme", { role: "viewer" });
     await needsYou();
@@ -296,5 +318,119 @@ describe("work that stands still", () => {
     await waitFor(() =>
       expect(asked.filter((a) => a.startsWith("GET /drafting")).length).toBeGreaterThan(1),
     );
+  });
+
+  it("names a document whose source text waits, once, to somebody who may approve it", async () => {
+    const waits = paused("source_not_ready", {
+      stream: "spring",
+      documents: [{ name: "guides/refunds.md" }],
+      more_documents: 4,
+    });
+    open("/acme", { stopped: [{ ...waits, may_approve: true }] });
+    expect(await screen.findByText("Drafting waits for the source text")).toBeInTheDocument();
+    const document = screen.getByRole("link", { name: "refunds.md" });
+    expect(href(document)).toBe("/acme/p/p1/s/spring/at/guides/refunds.md");
+    expect(document.parentElement).toHaveTextContent(
+      "Travel · refunds.md +4 · Correct or approve it in kapi, then push.",
+    );
+    cleanup();
+    const { asked } = open("/acme", { stopped: [waits] });
+    await waitFor(() => expect(asked.some((a) => a.includes("/drafting"))).toBe(true));
+    await screen.findByText("Review 19");
+    expect(screen.queryByText("Drafting waits for the source text")).toBeNull();
+  });
+
+  const older = { count: 420, credits: 9000, policy: "ask", retranslating: false };
+
+  it("asks who manages the project about the AI translations of an older prompt", async () => {
+    const { asked } = open("/acme?project=p1", { may: ["view_content", "manage_project"], older });
+    expect(
+      await screen.findByText("420 AI translations made with an older prompt"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Translating them again costs about 9,000 credits"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    await waitFor(() => expect(asked).toContain("POST /p1/convergence/older-prompt/keep"));
+    fireEvent.click(await screen.findByRole("button", { name: "Translate again" }));
+    await waitFor(() =>
+      expect(asked).toContain("POST /p1/convergence/streams/main/older-prompt/retranslate"),
+    );
+  });
+
+  it("does not count them for anybody else, nor over all projects", async () => {
+    for (const [address, may] of [
+      ["/acme?project=p1", ["view_content", "translate"]],
+      ["/acme", ["view_content", "manage_project"]],
+    ] as [string, PermissionName[]][]) {
+      const { asked } = open(address, { may, older });
+      await screen.findByText("Needs you");
+      if (address.includes("?")) {
+        await waitFor(() => expect(asked.some((a) => a.endsWith("/permissions"))).toBe(true));
+      }
+      expect(asked.filter((a) => a.includes("older-prompt"))).toEqual([]);
+      cleanup();
+    }
+  });
+});
+
+describe("the drafting of a project", () => {
+  it("opens the run that drafts now", async () => {
+    open("/acme?project=p1", {
+      stream: { state: "working", work: {}, runs: [{ id: "r1", state: "running" }] },
+    });
+    expect(href(await screen.findByRole("link", { name: "Drafting now" }))).toBe(
+      "/acme/runs/r1?project=p1",
+    );
+  });
+
+  it("offers no run while the source text holds everything", async () => {
+    const may = ["view_content", "translate"] as PermissionName[];
+    const held = (hold_reason: string) => ({ state: "held", hold_reason, work: {}, runs: [] });
+    open("/acme?project=p1", { may, stream: held("needs_credits") });
+    expect(await screen.findByText("No AI credits left")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Run now" })).toBeInTheDocument();
+    cleanup();
+    const { asked } = open("/acme?project=p1", { may, stream: held("source_not_ready") });
+    expect(await screen.findByText("The source text is not ready yet")).toBeInTheDocument();
+    await waitFor(() => expect(asked.some((a) => a.endsWith("/permissions"))).toBe(true));
+    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull();
+  });
+
+  const estimate = {
+    source: { total: 30, ready: 28, held: 2 },
+    totals: { pending: 28, via_memory: 8, via_ai: 20, token_estimate: 5000 },
+    credits: { estimated_credits: 5000, balance: 1200, covers_all_ai: false, covers_ai_units: 5 },
+  };
+
+  it("says what a run costs before somebody starts it", async () => {
+    const { asked } = open("/acme?project=p1", { may: ["view_content", "translate"], estimate });
+    fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("Texts to draft");
+    expect([...dialog.querySelectorAll("dl > div")].map((line) => line.textContent)).toEqual([
+      "Texts to draft28",
+      "From content memory8",
+      "With AIAbout 5,000 credits20",
+      "Your creditsEnough for 5 texts Buy credits1,200",
+      "Source texts not ready yetCorrect or approve it in kapi, then push.2",
+    ]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run now" }));
+    await waitFor(() => expect(asked).toContain("POST /p1/convergence/runs"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("starts no run with nothing to draft", async () => {
+    open("/acme?project=p1", {
+      may: ["view_content", "translate"],
+      estimate: {
+        source: { total: 2, ready: 0, held: 2 },
+        totals: { pending: 0, via_memory: 0, via_ai: 0, token_estimate: 0 },
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("Source texts not ready yet");
+    expect(within(dialog).getByRole("button", { name: "Run now" })).toBeDisabled();
   });
 });

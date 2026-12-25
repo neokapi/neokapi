@@ -145,8 +145,24 @@ describe("addresses linked from outside", () => {
     [
       "a notification and the job-failed email: a project's runs",
       "/acme/p/proj-1/s/main/runs",
-      "/acme/runs?project=proj-1",
+      "/acme?project=proj-1",
     ],
+    [
+      "a notification and the job-failed email of an earlier server: a project's runs",
+      "/acme/runs?project=proj-1",
+      "/acme?project=proj-1",
+    ],
+    [
+      "task emails, notifications and an earlier kapi push",
+      "/acme/tasks?project=proj-1",
+      "/acme/review?project=proj-1",
+    ],
+    [
+      "a copied link to what changed in a period",
+      "/acme/activity/context?project=proj-1&since=2026-12-01T00%3A00%3A00Z",
+      "/acme?project=proj-1&since=2026-12-01T00%3A00%3A00Z",
+    ],
+    ["a copied link to the activity of a workspace", "/acme/activity", "/acme"],
     [
       "a notification: a project's review",
       "/acme/p/proj-1/s/main/review",
@@ -165,7 +181,12 @@ describe("addresses linked from outside", () => {
     [
       "a notification about a language's progress",
       "/acme/p/proj-1/s/spring/languages",
+      "/acme?project=proj-1&stream=spring",
+    ],
+    [
+      "a notification of an earlier server: a project's languages",
       "/acme/content/languages?project=proj-1&stream=spring",
+      "/acme?project=proj-1&stream=spring",
     ],
     [
       "a notification of an earlier server: a language of a project",
@@ -217,7 +238,8 @@ describe("addresses linked from outside", () => {
   it.each(redirects)("%s", (_sender, from, to) => {
     const { to: route, href } = follow(from);
     expect(href).toBe(to);
-    expect(opens(to).fullPath).toBe(route);
+    // The first page of a place is matched with a slash at its end.
+    expect(opens(to).fullPath.replace(/\/$/, "")).toBe(route);
   });
 
   it.each(redirects)("%s, with the rest of its query", (_sender, from, to) => {
@@ -236,12 +258,11 @@ describe("addresses linked from outside", () => {
       "/$workspace/content",
     ],
     [
-      "a notification that a language may not ship",
-      "/acme/content/languages?project=proj-1&stream=spring",
-      "/$workspace/content/languages",
+      "a notification that drafting stopped",
+      "/acme/runs/run-1?project=proj-1&stream=spring",
+      "/$workspace/runs/$run",
     ],
     ["the welcome email", "/acme", "/$workspace/"],
-    ["task emails, notifications and kapi push", "/acme/tasks", "/$workspace/tasks"],
     [
       "a graph node shared from the phone",
       "/acme/context/explorer?project=proj-1&view=focus&node=block:b-1",

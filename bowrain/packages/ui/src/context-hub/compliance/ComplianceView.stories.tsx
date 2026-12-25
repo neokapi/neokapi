@@ -1,14 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import type { Decorator } from "@storybook/react";
-import { VoiceDashboardView } from "./VoiceDashboardView";
+import { ComplianceView } from "./ComplianceView";
 import { voiceHubOverrides } from "../../stories/voiceHubFixtures";
 import { createProvidersDecorator } from "../../stories/decorators";
 import type { ApiAdapter } from "../../api/adapter";
-import type { CandidateRule, ScoreTrend, VoiceSummary } from "../../voice/types";
+import type { ScoreTrend, VoiceSummary } from "../../voice/types";
 
-// Compliance is project-scoped and not part of the shared brand fixtures, so the
-// stories layer a couple of projects with brand-check history on top.
+// Compliance is project-scoped and not part of the shared context fixtures, so the
+// stories layer a couple of projects with checked translations on top.
 const projects = [
   { id: "p-web", name: "Marketing Website" },
   { id: "p-app", name: "Mobile App" },
@@ -94,59 +94,7 @@ const rollup = {
   offset: 0,
 };
 
-// What each profile's review lists: a phrasing the team corrected two ways and
-// two suggestions on the core voice, one approved rule on the support voice.
-const candidatesByProfile: Record<string, CandidateRule[]> = {
-  "vp-1": [
-    {
-      term: "log in",
-      replacement: "sign in",
-      correction_count: 5,
-      dimension: "vocabulary",
-      status: "pending",
-    },
-    {
-      term: "log in",
-      replacement: "log on",
-      correction_count: 3,
-      dimension: "vocabulary",
-      status: "pending",
-    },
-    {
-      term: "utilize",
-      replacement: "use",
-      correction_count: 7,
-      dimension: "vocabulary",
-      status: "pending",
-    },
-    {
-      term: "Dear valued customer",
-      replacement: "Hello",
-      correction_count: 3,
-      dimension: "tone",
-      status: "pending",
-    },
-  ],
-  "vp-2": [
-    {
-      term: "Globex",
-      replacement: "",
-      correction_count: 5,
-      dimension: "vocabulary",
-      status: "approved",
-    },
-    {
-      term: "synergy",
-      replacement: "teamwork",
-      correction_count: 4,
-      dimension: "vocabulary",
-      status: "pending",
-    },
-  ],
-};
-
 const complianceOverrides: Partial<ApiAdapter> = {
-  listVoiceCandidates: async (_ws, profileId) => candidatesByProfile[profileId] ?? [],
   listProjects: async () => projects as never,
   getVoiceSummary: async () => summary,
   getVoiceTrends: async () => trends,
@@ -168,38 +116,21 @@ const populated: Decorator = createProvidersDecorator(undefined, {
   ...complianceOverrides,
 });
 
-// An empty workspace has to answer the aggregates as emptily as the lists — the
-// dashboard's metric cards read the counts, not the list lengths.
 const emptyOverrides: Partial<ApiAdapter> = {
   ...voiceHubOverrides,
-  listConcepts: async () => ({ concepts: [], total_count: 0 }),
-  listChangesets: async () => [],
-  listMarkets: async () => [],
   listProjects: async () => [],
   listVoiceProfiles: async () => [],
-  getConceptStatusCounts: async () => ({ total: 0, by_status: {} }),
-  getConceptLocaleCoverage: async () => ({ total: 0, locales: [] }),
-  getChangesetCounts: async () => ({ total: 0, by_status: {} }),
 };
 
 const empty: Decorator = createProvidersDecorator(undefined, emptyOverrides);
 
-const meta: Meta<typeof VoiceDashboardView> = {
-  title: "Context/Dashboard/VoiceDashboardView",
-  component: VoiceDashboardView,
+const meta: Meta<typeof ComplianceView> = {
+  title: "Context/Compliance",
+  component: ComplianceView,
   tags: ["autodocs"],
   parameters: { layout: "fullscreen" },
   args: {
-    onOpenChangeset: fn(),
-    onViewChanges: fn(),
-    onViewConcepts: fn(),
-    onViewVoice: fn(),
-    onOpenConcept: fn(),
     onOpenProject: fn(),
-    onOpenReview: fn(),
-    onViewActivity: fn(),
-    // Stories on one docs page would all answer the same key.
-    keyboard: false,
   },
   decorators: [
     (Story) => (
@@ -211,9 +142,9 @@ const meta: Meta<typeof VoiceDashboardView> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof VoiceDashboardView>;
+type Story = StoryObj<typeof ComplianceView>;
 
-/** Counts, What's new with change-sets and suggested rules, the projects, then the rest. */
+/** The projects with their latest score, then one project's score over time. */
 export const Default: Story = {
   decorators: [populated],
   globals: { theme: "light" },
@@ -224,21 +155,7 @@ export const DefaultDark: Story = {
   globals: { theme: "dark" },
 };
 
-/** Nothing waits: no change-set in review and no suggested rule. */
-export const NothingWaits: Story = {
-  decorators: [
-    createProvidersDecorator(undefined, {
-      ...voiceHubOverrides,
-      ...complianceOverrides,
-      listChangesets: async () => [],
-      getChangesetCounts: async () => ({ total: 0, by_status: {} }),
-      listVoiceCandidates: async () => [],
-    }),
-  ],
-  globals: { theme: "light" },
-};
-
-/** Long project, profile and change-set names truncate on their rows. */
+/** Long names of projects and voices truncate on their rows. */
 export const LongContent: Story = {
   decorators: [
     createProvidersDecorator(undefined, {

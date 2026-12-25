@@ -25,6 +25,7 @@ import {
   PageHeader,
   ToggleGroup,
   ToggleGroupItem,
+  uiLocaleTag,
 } from "@neokapi/ui-primitives";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
@@ -98,7 +99,7 @@ function MoreLikeThis({
   if (items.length === 0) {
     return (
       <p className="px-2 py-1 text-[11px] text-muted-foreground">
-        {t("No block in the same place and of the same kind.")}
+        {t("No text like it in the same place.")}
       </p>
     );
   }
@@ -266,7 +267,7 @@ export function FeedTouchedView({
     body = (
       <EmptyState
         className="mx-auto w-full max-w-md"
-        title={t("This entry names no blocks, terms or collections")}
+        title={t("This entry names no texts, terms or collections")}
       />
     );
   } else {
@@ -310,10 +311,7 @@ export function FeedTouchedView({
         className="mb-0"
         title={titleFor(first?.kind ?? entry?.kind)}
         subtitle={
-          first
-            ? t("{count, plural, one {# item} other {# items}}", { count: first.total }) +
-              (first.floor ? "+" : "")
-            : undefined
+          first ? first.total.toLocaleString(uiLocaleTag()) + (first.floor ? "+" : "") : undefined
         }
         actions={
           <div className="flex items-center gap-2">

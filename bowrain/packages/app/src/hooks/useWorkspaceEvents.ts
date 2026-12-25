@@ -84,7 +84,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   // rejected translation, and a run applies one set after another, so the
   // project is read again once they pause.
   if (t === "content.changed") {
-    immediate(["activities", ws], ["auditlog", ws]);
+    immediate(["auditlog", ws]);
     if (ev.requestId) immediate(projectKey);
     else debounced(projectKey);
     debounced(...figureKeys);
@@ -120,17 +120,8 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     return plan;
   }
 
-  // Tasks → task lists and the server-counted badges beside them.
-  if (t.startsWith("task.")) {
-    immediate(
-      ["tasks", ws],
-      ["myTasks", ws],
-      ["taskCounts", ws],
-      ["myTaskCounts", ws],
-      ["activities", ws],
-    );
-    return plan;
-  }
+  // Tasks → nothing more: Review lists what waits, and the bell what was assigned.
+  if (t.startsWith("task.")) return plan;
 
   // Membership → member lists (project + workspace).
   if (t.startsWith("member.")) {
@@ -138,20 +129,15 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     return plan;
   }
 
-  // Voice / profile → candidates, profiles, drift, scores.
+  // Voice / profile → profiles, drift, scores.
   if (t.startsWith("voice.")) {
-    immediate(
-      ["voice-candidates", ws],
-      ["voice-profiles", ws],
-      ["voice-drift", ws],
-      ["voice-summary", ws],
-    );
+    immediate(["voice-profiles", ws], ["voice-drift", ws], ["voice-summary", ws]);
     return plan;
   }
 
   // Connector pull/push/sync → connectors + project content + items.
   if (t.startsWith("connector.")) {
-    immediate(["connectors", ws], projectKey, ["activities", ws]);
+    immediate(["connectors", ws], projectKey);
     debounced(["projects", ws], ...figureKeys);
     return plan;
   }
@@ -179,7 +165,6 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     t.startsWith("language.") ||
     t === "item.converged"
   ) {
-    immediate(["activities", ws]);
     debounced(
       id ? ["convergenceRuns", ws, id] : ["convergenceRuns", ws],
       ["stopped-drafting", ws],
@@ -200,8 +185,8 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     return plan;
   }
 
-  // Anything else still bumps the activity feed + audit log so they stay live.
-  immediate(["activities", ws], ["auditlog", ws]);
+  // Anything else still bumps the audit log so it stays live.
+  immediate(["auditlog", ws]);
   return plan;
 }
 

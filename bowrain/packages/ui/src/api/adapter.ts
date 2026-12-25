@@ -100,7 +100,6 @@ import type {
   ArchivedProject,
   TranslationDashboardStats,
   TranslationDashboardItemOpts,
-  ActivityPage,
   FeedLedShow,
   FeedLedToPage,
   FeedPage,
@@ -114,10 +113,6 @@ import type {
   OlderPrompt,
   OlderPromptDecision,
   ConvergenceEstimate,
-  ConvergenceRunScope,
-  TaskInfo,
-  TaskPage,
-  CreateTaskRequest,
   NotificationPreference,
   NotificationPreferenceChange,
   BillingOverview,
@@ -167,8 +162,6 @@ import type {
   BulkDeleteResult,
   ConnectorStatusBatch,
   AutomationHistoryPage,
-  TaskQuery,
-  TaskCounts,
   CreditLedgerQuery,
   CreditLedgerPage,
   ContextScanApproveRequest,
@@ -186,7 +179,6 @@ import type {
   VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  CandidateRule,
   DriftResult,
   VoiceRollup,
   VoiceRollupOptions,
@@ -215,7 +207,6 @@ import type {
   UpdateChangeSetRequest,
   ReviewRequest,
   ChangeSetImpact,
-  ChangeSetCounts,
   ConceptStatusCounts,
   LocaleCoverageReport,
   MergeResult,
@@ -1259,11 +1250,6 @@ export interface ApiAdapter {
     req: VoiceCorrectionRequest,
     stream?: string,
   ): Promise<VoiceCorrectionResult>;
-  listVoiceCandidates(
-    workspaceSlug: string,
-    profileId: string,
-    opts?: { minCount?: number; all?: boolean },
-  ): Promise<CandidateRule[]>;
   promoteVoiceRule(
     workspaceSlug: string,
     profileId: string,
@@ -1357,25 +1343,6 @@ export interface ApiAdapter {
 
   // Activities (Bowrain AD-014)
   /**
-   * One page of the workspace activity feed. `type` and `types` are prefix
-   * matches. `types` ORs one per element, which is how a feed spans families
-   * ("review." plus "task.") that no single prefix expresses, and `types`
-   * wins when both are given.
-   */
-  listActivities(
-    workspaceSlug: string,
-    query?: {
-      project_id?: string;
-      stream?: string;
-      actor_id?: string;
-      type?: string;
-      types?: string[];
-      cursor?: string;
-      limit?: number;
-    },
-  ): Promise<ActivityPage>;
-
-  /**
    * One page of what changed in the projects the caller may view, or in the one
    * `query.project` names, newest first (GET /:ws/feed).
    */
@@ -1409,11 +1376,6 @@ export interface ApiAdapter {
     projectId: string,
     stream: string,
   ): Promise<ConvergenceStream | null>;
-  listConvergenceRuns(
-    workspaceSlug: string,
-    projectId: string,
-    limit?: number,
-  ): Promise<ConvergenceRun[]>;
   getConvergenceRun(
     workspaceSlug: string,
     projectId: string,
@@ -1427,10 +1389,9 @@ export interface ApiAdapter {
       locales?: string[];
       /** The stream to converge; the server converges main when it is omitted. */
       stream?: string;
-      scope?: ConvergenceRunScope;
       confirmed?: boolean;
     },
-  ): Promise<ConvergenceRun | null>;
+  ): Promise<ConvergenceRun>;
   cancelConvergenceRun(workspaceSlug: string, projectId: string, runId: string): Promise<void>;
   /**
    * Send the stream's work that needs a person back to drafting: every item
@@ -1485,31 +1446,6 @@ export interface ApiAdapter {
     projectId: string,
     stream?: string,
   ): Promise<ConvergenceEstimate>;
-
-  // Tasks (Bowrain AD-014)
-  /**
-   * One page of the workspace's tasks. `statuses` and `types` are sets matched
-   * exactly and win over their singular counterparts: a surface spanning
-   * review, review_terms and source_review has no single `type`.
-   */
-  listTasks(workspaceSlug: string, query?: TaskQuery): Promise<TaskPage>;
-  /**
-   * The same filter's totals, counted over the whole set rather than the page.
-   * A kanban header that counts the rows it loaded understates a column with
-   * more work than one page.
-   */
-  getTaskCounts(workspaceSlug: string, query?: TaskQuery): Promise<TaskCounts>;
-  createTask(workspaceSlug: string, task: CreateTaskRequest): Promise<TaskInfo>;
-  getTask(workspaceSlug: string, taskId: string): Promise<TaskInfo>;
-  updateTask(
-    workspaceSlug: string,
-    taskId: string,
-    updates: Partial<CreateTaskRequest>,
-  ): Promise<TaskInfo>;
-  deleteTask(workspaceSlug: string, taskId: string): Promise<void>;
-  assignTask(workspaceSlug: string, taskId: string, assigneeId: string): Promise<void>;
-  completeTask(workspaceSlug: string, taskId: string): Promise<void>;
-  cancelTask(workspaceSlug: string, taskId: string): Promise<void>;
 
   // Notification preferences (Bowrain AD-014)
   getNotificationPreferences(
@@ -1757,8 +1693,6 @@ export interface ApiAdapter {
   // Brand knowledge graph: Change-sets (AD-021)
   /** Change-set headers, each carrying `ops_count`. */
   listChangesets(workspaceSlug: string, status?: ChangeSetStatus): Promise<ChangeSet[]>;
-  /** The workspace's change-sets bucketed by lifecycle status. */
-  getChangesetCounts(workspaceSlug: string): Promise<ChangeSetCounts>;
   getChangeset(workspaceSlug: string, changesetId: string): Promise<ChangeSetDetail>;
   createChangeset(workspaceSlug: string, req: CreateChangeSetRequest): Promise<ChangeSet>;
   patchChangeset(

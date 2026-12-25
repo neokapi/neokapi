@@ -1974,42 +1974,13 @@ async function bowrainCollaborationWalk(c: WalkCtx): Promise<void> {
   });
 }
 
-/** Bowrain Desktop: a project's standing rules and the server-side runs they
- *  drive — the unified project views (dashboard | automations | runs |
- *  connectors) that replaced the decommissioned flows/FlowBuilder screens.
- *  Flow editing still exists, but as the Flows tab inside Automations. */
-/**
- * Press the widest scope in the Run-now dialog that starts a run.
- *
- * "Translate all now" and "Translate ready source only" both create one;
- * "Transport only" is answered 204 and creates none, so pressing it (or
- * dismissing the dialog) leaves the walk waiting for a row with no run behind
- * it. The dialog offers neither translating scope when nothing is pending over
- * the ready source, which is a seeded-state fault rather than a UI one, so it
- * fails here with what the dialog read.
- */
-async function startWidestScope(page: Page): Promise<void> {
-  for (const name of [/Translate all now/i, /Translate ready source only/i]) {
-    const button = page.getByRole("button", { name }).first();
-    if (!(await button.count())) continue;
-    if (!(await button.isEnabled().catch(() => false))) continue;
-    await humanClick(page, button);
-    return;
-  }
-  const read = (await page.locator('[role="dialog"]').first().innerText().catch(() => ""))
-    .replace(/\s+/g, " ")
-    .trim();
-  throw new Error(
-    `automations: the Run-now dialog offers no scope that starts a run. It read: ${read || "(nothing)"}`,
-  );
-}
-
+/** Bowrain Desktop: a project's standing rules, and a run started by hand from
+ *  the project's Home. The run the walk starts is only offered on the project
+ *  the seed left with pending work (harness/scripts/seed-bowrain.ts
+ *  ensureRunnableProject), so the walk opens that one by id rather than
+ *  whichever card the workspace lists first. */
 async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, cursorTo } = c;
-  // Runs and automations follow the picked project, and the run the walk
-  // starts is only offered on the project the seed left with pending work
-  // (harness/scripts/seed-bowrain.ts ensureRunnableProject). Open that one by
-  // id rather than whichever card the workspace lists first.
   const seeded = process.env.BOWRAIN_PROJECT_ID
     ? page.getByTestId(`project-card-${process.env.BOWRAIN_PROJECT_ID}`)
     : null;
@@ -2018,7 +1989,7 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
       ? seeded
       : page.locator('[data-testid^="project-card"]').first();
   if (await card.count()) await humanClick(page, card);
-  await page.waitForSelector('[data-testid="tab-runs"]', { timeout: 20_000 });
+  await page.waitForSelector('[data-slot="run-now"]', { timeout: 20_000 });
   await page.waitForTimeout(1200);
 
   // The standing rules: what fires, and on what. Automations lands on its Runs
@@ -2032,46 +2003,55 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
     await page.waitForTimeout(2400);
   });
 
-  // Start a pass on camera. Run now opens the scope dialog; starting it puts a
-  // new run at the top of the table. The narration says a run started, so both
-  // the dialog and the row are hard waits.
-  await beatEls("run-now", ['[data-testid="runs-list"]'], async () => {
+  // Start a pass on camera. Run now, beside the project's languages, says what
+  // it drafts and costs, and the server answers with the run it started.
+  let run = "";
+  await beatEls("run-now", ['[role="dialog"]'], async () => {
     await humanClick(page, page.getByTestId("nav-home"));
-    await page.waitForSelector('[data-testid="tab-runs"]', { timeout: 20_000 });
-    await humanClick(page, page.getByTestId("tab-runs"));
-    await page.waitForSelector('[data-testid="runs-list"]', { timeout: 20_000 });
+    await page.waitForSelector('[data-slot="run-now"]', { timeout: 20_000 });
     await page.waitForTimeout(1200);
-    await cursorTo('[data-testid="run-now-btn"]');
-    await humanClick(page, page.getByTestId("run-now-btn"));
-    const dialog = page.locator('[role="dialog"]');
-    await dialog.waitFor({ timeout: 20_000 });
-    await page.waitForTimeout(1600);
-    await startWidestScope(page);
-    await page.waitForSelector('[data-testid="run-row"]', { timeout: 30_000 });
-    await page.waitForTimeout(2400);
+    await cursorTo('[data-slot="run-now"]');
+    await humanClick(page, page.locator('[data-slot="run-now"]'));
+    const start = page.locator('[role="dialog"] [data-slot="run-now-confirm"]');
+    await start.waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(3200);
+    const started = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/convergence/runs"),
+      { timeout: 30_000 },
+    );
+    await humanClick(page, start);
+    run = ((await (await started).json()) as { id?: string }).id ?? "";
+    if (!run) throw new Error("automations: the server started no run");
   });
 
-  // The run settles, and its row says what each language got. What needs a
-  // person waits for review, and that work is already in the review queue.
-  await beatEls("settled", ['[data-testid="run-row"]'], async () => {
+  // The run's own page: each language as it is drafted. Home links to it while
+  // it runs, and a run that is over by then is opened by its address.
+  await beatEls("settled", ['[data-slot="converge-run-view"]'], async () => {
+    const link = page.locator('[data-slot="drafting"] a');
+    if (await link.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
+      await cursorTo('[data-slot="drafting"] a');
+      await humanClick(page, link);
+    } else {
+      const at = new URL(page.url());
+      at.pathname = `${at.pathname.replace(/\/$/, "")}/runs/${run}`;
+      await page.goto(at.href, { waitUntil: "domcontentloaded" });
+      await injectCursor(page); // re-add cursor after navigation
+    }
+    await page.waitForSelector('[data-slot="converge-run-view"]', { timeout: 20_000 });
     await page.waitForTimeout(3000);
-    await cursorTo('[data-testid="run-row"]');
+    await cursorTo('[data-slot="converge-run-view"]');
     await page.waitForTimeout(2600);
   });
 
-  // The work waiting for review, where it waits: the project's own delivery card links
-  // straight into Review.
-  await beatEls("parked", ['[data-testid="delivery-panel"]', '[data-slot="review-item"]'], async () => {
-    await humanClick(page, page.getByTestId("nav-content"));
-    await page.waitForSelector('[data-testid="tab-languages"]', { timeout: 20_000 });
-    await humanClick(page, page.getByTestId("tab-languages"));
+  // What the run drafted waits for a person, and the page leads to it in
+  // Review.
+  await beatEls("parked", ['[data-slot="run-notice"]', '[data-slot="review-item"]'], async () => {
+    const review = page.locator('[data-slot="run-notice"] a');
+    await review.waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1600);
-    const toReview = page.getByTestId("delivery-open-review");
-    if (await toReview.count()) {
-      await cursorTo('[data-testid="delivery-open-review"]');
-      await humanClick(page, toReview);
-      await page.waitForSelector('[data-slot="review-item"]', { timeout: 30_000 }).catch(() => {});
-    }
+    await cursorTo('[data-slot="run-notice"] a');
+    await humanClick(page, review);
+    await page.waitForSelector('[data-slot="review-item"]', { timeout: 30_000 });
     await page.waitForTimeout(2400);
   });
 }

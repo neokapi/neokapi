@@ -47,7 +47,7 @@ func pushWork(data map[string]string) []bstore.WorkMark {
 
 // The triggers of a run started for content that arrived without a push
 // (contentArrived). The wire values are fixed: they are persisted on run rows,
-// and the Runs page has a label for each.
+// and the page of a run has a label for each.
 const (
 	triggerUpload = "upload"
 	triggerFetch  = "fetch"

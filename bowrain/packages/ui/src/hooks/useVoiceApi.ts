@@ -138,22 +138,8 @@ export function useRecordVoiceCorrection(projectId: string, stream?: string) {
     mutationFn: (req: VoiceCorrectionRequest) =>
       api.recordVoiceCorrection(ws, projectId, req, stream),
     onSuccess: (_result, req) => {
-      void queryClient.invalidateQueries({ queryKey: ["voice-candidates", ws, req.profile_id] });
       void queryClient.invalidateQueries({ queryKey: ["voice profile", ws, req.profile_id] });
     },
-  });
-}
-
-export function useVoiceCandidates(profileId: string, opts?: { minCount?: number; all?: boolean }) {
-  const api = useApi();
-  const { activeWorkspace } = useWorkspace();
-  const ws = activeWorkspace?.slug ?? "";
-
-  return useQuery({
-    queryKey: ["voice-candidates", ws, profileId, opts?.minCount ?? 3, opts?.all ?? false],
-    queryFn: () => api.listVoiceCandidates(ws, profileId, opts),
-    enabled: !!ws && !!profileId,
-    staleTime: 15_000,
   });
 }
 
@@ -167,7 +153,6 @@ export function usePromoteVoiceRule(profileId: string) {
     mutationFn: (rule: { term: string; replacement?: string; correction_count?: number }) =>
       api.promoteVoiceRule(ws, profileId, rule),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["voice-candidates", ws, profileId] });
       void queryClient.invalidateQueries({ queryKey: ["voice profile", ws, profileId] });
     },
   });
@@ -177,14 +162,10 @@ export function useRejectVoiceRule(profileId: string) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
-  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (rule: { term: string; replacement?: string }) =>
       api.rejectVoiceRule(ws, profileId, rule),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["voice-candidates", ws, profileId] });
-    },
   });
 }
 

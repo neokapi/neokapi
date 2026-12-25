@@ -48,8 +48,6 @@ export interface ConvergenceRunModel {
   /** Human-readable run log lines (auto-extract, transport notes). Optional. */
   logs?: string[];
   materializedFiles?: number;
-  /** "converged" | "parked" once the run's done event arrived. */
-  finalState?: string;
   /** True once the terminal `done` event has been folded in. */
   done?: boolean;
   /**
@@ -141,11 +139,4 @@ export interface UnwrittenTranslation {
   block: string;
   language: string;
   reason: string;
-}
-
-/** Run metadata for the optional header (trigger, id, timestamp). */
-export interface ConvergenceRunHeader {
-  id: string;
-  trigger: string;
-  created_at?: string;
 }

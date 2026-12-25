@@ -178,7 +178,7 @@ func TestConvergenceWork_ReleaseAndOpenRun(t *testing.T) {
 }
 
 // Stopped work is what is held and what is left to a person, by project, stream
-// and reason, with the first rows of each. Work a run takes up is not in it.
+// and reason, with the first items of each. Work a run takes up is not in it.
 func TestConvergenceWork_Stopped(t *testing.T) {
 	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
 		be := mk(t)
@@ -190,6 +190,7 @@ func TestConvergenceWork_Stopped(t *testing.T) {
 			rs := store.NewConvergenceRunStore(be.db)
 			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "owed.json", Locale: "fr", Kind: store.WorkDraft}}))
 			require.NoError(t, rs.HoldWork(ctx, "proj-1", "main", "fr", []string{"c.json", "a.json", "b.json"}, "needs_credits"))
+			require.NoError(t, rs.HoldWork(ctx, "proj-1", "main", "de", []string{"b.json"}, "needs_credits"))
 			require.NoError(t, rs.HoldWork(ctx, "proj-1", "feature", "fr", []string{"a.json"}, "needs_credits"))
 			require.NoError(t, rs.HoldWork(ctx, "proj-3", "main", "fr", []string{"a.json"}, "needs_ai_key"))
 			for range store.MaxDraftAttempts {
@@ -200,9 +201,9 @@ func TestConvergenceWork_Stopped(t *testing.T) {
 			got, err := rs.StoppedWork(ctx, []string{"proj-1", "proj-2"}, 2)
 			require.NoError(t, err)
 			assert.Equal(t, []store.StoppedWork{
-				{ProjectID: "proj-1", Stream: "main", Reason: "needs_credits", Rows: [][2]string{{"a.json", "fr"}, {"b.json", "fr"}}},
-				{ProjectID: "proj-1", Stream: "feature", Reason: "needs_credits", Rows: [][2]string{{"a.json", "fr"}}},
-				{ProjectID: "proj-2", Stream: "main", Rows: [][2]string{{"a.json", "de"}}},
+				{ProjectID: "proj-1", Stream: "main", Reason: "needs_credits", Rows: [][2]string{{"a.json", "fr"}, {"b.json", "de"}, {"b.json", "fr"}}, Items: 3},
+				{ProjectID: "proj-1", Stream: "feature", Reason: "needs_credits", Rows: [][2]string{{"a.json", "fr"}}, Items: 1},
+				{ProjectID: "proj-2", Stream: "main", Rows: [][2]string{{"a.json", "de"}}, Items: 1},
 			}, got)
 			got, err = rs.StoppedWork(ctx, nil, 2)
 			require.NoError(t, err)

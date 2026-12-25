@@ -27,15 +27,6 @@ export function TermStatusBadge({ status, className }: { status: TermStatus; cla
 
 // ── Where a change stands ───────────────────────────────────────────────────
 
-const CHANGESET_STATUS_CLASS: Record<ChangeSetStatus, string> = {
-  draft: "border-border bg-muted text-muted-foreground",
-  in_review: "border-transparent bg-warning/15 text-warning-ink",
-  approved: "border-transparent bg-primary/15 text-primary",
-  merged: "border-transparent bg-success/15 text-success",
-  abandoned: "border-border bg-muted text-muted-foreground/70 line-through",
-  superseded: "border-border bg-muted text-muted-foreground/70",
-};
-
 /** Where a change stands. */
 export function changeSetStatusLabel(status: ChangeSetStatus): string {
   switch (status) {
@@ -52,20 +43,6 @@ export function changeSetStatusLabel(status: ChangeSetStatus): string {
     case "superseded":
       return t("Replaced by a newer change", "where a change stands");
   }
-}
-
-export function ChangeSetStatusBadge({
-  status,
-  className,
-}: {
-  status: ChangeSetStatus;
-  className?: string;
-}) {
-  return (
-    <Badge className={cn("font-medium", CHANGESET_STATUS_CLASS[status], className)}>
-      {changeSetStatusLabel(status)}
-    </Badge>
-  );
 }
 
 // ── Relations ───────────────────────────────────────────────────────────────

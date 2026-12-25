@@ -26,7 +26,7 @@ export const Translation: Story = {
     jobKind: "translation",
     subject: "en.json → nb",
     reason: "openai: API error 401: invalid api key",
-    jobURL: "https://app.bowrain.cloud/acme/p/proj_7hK2/s/main/runs",
+    jobURL: "https://app.bowrain.cloud/acme?project=proj_7hK2",
   },
 };
 
@@ -37,6 +37,6 @@ export const Push: Story = {
     jobKind: "push",
     subject: "Marketing site",
     reason: "parse manifest: unexpected end of JSON input",
-    jobURL: "https://app.bowrain.cloud/globex/p/proj_9Qm4/s/main/runs",
+    jobURL: "https://app.bowrain.cloud/globex?project=proj_9Qm4",
   },
 };

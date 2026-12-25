@@ -4,7 +4,7 @@
 // translations are doing: by language in a project, by project in a workspace.
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
+import { Link, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
   AnalyticsEvents,
@@ -44,6 +44,7 @@ import type { WorkspaceRouteContext } from "..";
 import type { UploadOutcome } from "../../passage-link";
 import { inProject, useProjectScope } from "../project-scope";
 import { DraftingLine, usePausedWork } from "./drafting";
+import { feedCoordinates, type FeedSearch } from "./feed-address";
 import { useFeedLink } from "./feed-link";
 import type { ScreensScope } from "./project-screens-port";
 
@@ -81,6 +82,9 @@ function HomePage({
   const counts = useQuery(reviewCountsQueryOptions(api, ws, projectId, stream));
   const paused = usePausedWork(ws, picked);
   const link = useFeedLink(ws, projectId);
+  const navigate = useNavigate();
+  const { since, until, at } = useSearch({ strict: false }) as FeedSearch;
+  const coordinates = useMemo(() => feedCoordinates({ at }), [at]);
 
   useEffect(() => {
     document.title = `${title} · Bowrain`;
@@ -114,6 +118,16 @@ function HomePage({
           languages={languages}
           link={link}
           empty={empty}
+          since={since}
+          until={until}
+          coordinates={coordinates}
+          onClearNarrowing={() =>
+            void navigate({
+              to: "/$workspace",
+              params: { workspace: ws },
+              search: inProject(projectId, stream),
+            })
+          }
         />
       </div>
     </PageContainer>

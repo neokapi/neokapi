@@ -186,7 +186,6 @@ export function applyEvent(model: ConvergenceRunModel, ev: ConvergenceEvent): Co
       if (ev.message) model.logs?.push(ev.message);
       break;
     case "done":
-      model.finalState = ev.state;
       model.done = true;
       break;
   }

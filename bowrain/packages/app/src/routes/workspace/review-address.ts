@@ -58,9 +58,6 @@ export function itemAddress(e: QueueEntry): string {
 /** The value of `item` for a change to the workspace's terms. */
 export const changeAddress = (changeId: string): string => `change:${changeId}`;
 
-/** The value of `item` for a proposed change to the source. */
-export const sourceAddress = (proposalId: string): string => `source:${proposalId}`;
-
 /** The value of `item` for a row of a project's suggestions, by the row's key. */
 export const questionAddress = (row: string): string =>
   `question:${row.replace(/^(suggested|conflict):/, "")}`;

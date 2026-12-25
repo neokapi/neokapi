@@ -168,7 +168,7 @@ export function ProjectSettingsRoute() {
             </div>
             <SettingsRow
               label="Translator workflow"
-              help="Create review tasks after AI translation completes. On by default; turn off to skip human review."
+              help="Ask the reviewers of a language after AI has translated it. On by default; turn off to skip human review."
             >
               <Switch
                 checked={workflowEnabled}

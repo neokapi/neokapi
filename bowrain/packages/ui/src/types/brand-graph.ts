@@ -385,16 +385,6 @@ export const CHANGE_SET_STATUSES: ChangeSetStatus[] = [
   "superseded",
 ];
 
-/**
- * Terminal change-set statuses from the knowledge lifecycle. Use this set
- * instead of listing terminal states in individual UI components.
- */
-export const TERMINAL_CHANGESET_STATUSES: ReadonlySet<ChangeSetStatus> = new Set([
-  "merged",
-  "abandoned",
-  "superseded",
-]);
-
 /** The outcome a reviewer records (knowledge.ReviewVerdict). */
 export type ReviewVerdict = "approve" | "reject";
 
@@ -867,17 +857,6 @@ export interface LocaleCoverage {
 export interface LocaleCoverageReport {
   total: number;
   locales: LocaleCoverage[];
-}
-
-/**
- * The workspace's change-sets bucketed by lifecycle status
- * (GET /changesets/counts). Every known status is present, zero included;
- * `total` counts every change-set, including any status this build does not
- * know, so it can exceed the sum of the buckets.
- */
-export interface ChangeSetCounts {
-  total: number;
-  by_status: Record<string, number>;
 }
 
 /** Validity scope for relation reads (as_of RFC3339 + market). */

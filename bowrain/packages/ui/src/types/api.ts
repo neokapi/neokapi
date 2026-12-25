@@ -1631,31 +1631,10 @@ export interface AutomationLogEntry {
 
 /**
  * Lifecycle state of a server-side convergence run. A run parked with a hold
- * reason (see HOLD_STALL_REASONS) left its refused work held, and the work
+ * reason left its refused work held, and the work
  * starts again on its own when the hold is released.
  */
 export type ConvergenceRunState = "running" | "converged" | "parked" | "canceled" | "failed";
-
-/**
- * The stall reasons that hold a run's refused work: the platform's AI service
- * is unavailable, the workspace is out of credits, it has used its monthly AI
- * usage limit, the AI provider the workspace configured refused (its quota is
- * used up, or it refused the key), or the stream is a preview with drafting
- * off. The work starts again on its own when the reason clears.
- */
-export const HOLD_STALL_REASONS: readonly string[] = [
-  "ai_unavailable",
-  "needs_credits",
-  "quota_exceeded",
-  "provider_quota",
-  "needs_ai_key",
-  "drafting_off",
-];
-
-/** Whether a run is parked on a hold rather than waiting for a person. */
-export function isHeldRun(run: { state: string; stall_reason?: string }): boolean {
-  return run.state === "parked" && HOLD_STALL_REASONS.includes(run.stall_reason ?? "");
-}
 
 /** One locale's rollup within a run, mirroring the run's event stream. */
 export interface ConvergenceLocaleStanding {
@@ -1790,10 +1769,14 @@ export interface StoppedDrafting {
   stream: string;
   /** A stream's hold reason, or needs_person when the drafts of some documents kept failing. */
   reason: string;
-  /** The first documents whose drafts kept failing. */
-  documents?: { name: string; locale: string }[];
-  /** The caller may send those back to drafting. */
+  /** The first documents whose drafts kept failing in a language, or whose source text is not ready. */
+  documents?: { name: string; locale?: string }[];
+  /** How many it is beside those. */
+  more_documents?: number;
+  /** The caller may send the ones that kept failing back to drafting. */
   may_try_again?: boolean;
+  /** The caller may correct or approve the source text. */
+  may_approve?: boolean;
 }
 
 /** The source-first readiness split of a convergence estimate. */
@@ -1845,9 +1828,6 @@ export interface ConvergenceEstimate {
   note?: string;
 }
 
-/** The scope a run-now consent picks: all | ready-only | none (transport-only). */
-export type ConvergenceRunScope = "all" | "ready-only" | "none";
-
 // The convergence event protocol is the framework's (core/convergence.Event),
 // shared with kapi-desktop through @neokapi/status-views — which also owns the
 // one fold over it. Re-exported here so bowrain callers keep a single import
@@ -1855,47 +1835,8 @@ export type ConvergenceRunScope = "all" | "ready-only" | "none";
 export type { ConvergenceEvent, ConvergenceEventType } from "@neokapi/status-views";
 
 // ---------------------------------------------------------------------------
-// Activity & Task types (Bowrain AD-014)
+// The feed (Bowrain AD-014)
 // ---------------------------------------------------------------------------
-
-/** Activity feed entry */
-export interface ActivityInfo {
-  id: string;
-  workspace_id: string;
-  project_id?: string;
-  stream?: string;
-  actor_id: string;
-  /** The name of who did it, empty for a person whose name the server does not know. */
-  actor_name: string;
-  type: string;
-  entity_type?: string;
-  entity_id?: string;
-  /** The server's English line for the row. Draw `activitySentence` instead. */
-  summary: string;
-  data?: Record<string, string>;
-  created_at: string;
-  /** The project feed's kind, absent for a row outside that feed. */
-  kind?: string;
-  /** The languages the row touches. */
-  locales?: string[];
-  /** Typed counts, keyed by what they count. */
-  counts?: Record<string, number>;
-}
-
-/**
- * One page of a workspace's activity feed (`GET /:ws/activities`), mirroring
- * the server's `ActivityListResponse`.
- *
- * `next_cursor` is absent on the last page — the server omits the key rather
- * than sending an empty string, so "there is no next page" reads the same here
- * as on every other cursor-paged answer. `new_count` is the unseen-activity
- * badge and is present only for an identified caller.
- */
-export interface ActivityPage {
-  activities: ActivityInfo[];
-  next_cursor?: string;
-  new_count?: number;
-}
 
 /**
  * The project feed (`GET /:ws/:id/feed`). The shapes are the shared API
@@ -1918,25 +1859,6 @@ export type {
   FeedScreen,
 } from "@neokapi/bowrain-client";
 
-/** Task type discriminator */
-export type TaskType =
-  | "translate"
-  | "review"
-  | "review_terms"
-  | "fix_quality"
-  | "fix_brand_voice"
-  | "fix_terminology"
-  | "connector_setup"
-  | "source_review"
-  | "custom";
-
-/** Task status */
-export type TaskStatus = "open" | "in_progress" | "completed" | "cancelled";
-
-/** Task priority */
-export type TaskPriority = "low" | "normal" | "high" | "urgent";
-
-/** Task info */
 /** One entry of the translation review queue (GET …/pending-review/:ref). */
 export interface PendingReviewEntry {
   block_id: string;
@@ -2112,74 +2034,6 @@ export interface TranslatedFile {
   /** How many texts the file has to translate, and how many are translated in it. */
   texts: number;
   translated: number;
-}
-
-export interface TaskInfo {
-  id: string;
-  workspace_id: string;
-  project_id: string;
-  stream?: string;
-  type: TaskType;
-  status: TaskStatus;
-  priority: TaskPriority;
-  title: string;
-  description?: string;
-  assignee_id?: string;
-  created_by: string;
-  completed_by?: string;
-  data?: Record<string, string>;
-  due_at?: string;
-  created_at: string;
-  updated_at: string;
-  completed_at?: string;
-}
-
-/**
- * Server-side task filters. The plural forms are sets matched exactly and win
- * over their singular counterparts; `assignee_id: "me"` resolves to the caller.
- */
-export interface TaskQuery {
-  project_id?: string;
-  assignee_id?: string;
-  status?: string;
-  statuses?: string[];
-  type?: string;
-  types?: string[];
-  priority?: string;
-  cursor?: string;
-  limit?: number;
-}
-
-/**
- * One page of tasks (`GET /:ws/tasks`), mirroring the server's
- * `store.TaskResult`. As with every cursor-paged answer, `next_cursor` is
- * absent on the last page rather than an empty string.
- */
-export interface TaskPage {
-  tasks: TaskInfo[];
-  next_cursor?: string;
-}
-
-/**
- * A task filter's totals, counted over the whole set rather than a page
- * (GET /:ws/tasks/counts). `by_status` is zero-filled with every known status.
- */
-export interface TaskCounts {
-  by_status: Record<string, number>;
-  total: number;
-}
-
-/** Create task request */
-export interface CreateTaskRequest {
-  project_id: string;
-  stream?: string;
-  type: TaskType;
-  priority?: TaskPriority;
-  title: string;
-  description?: string;
-  assignee_id?: string;
-  data?: Record<string, string>;
-  due_at?: string;
 }
 
 /** Where a person hears of one kind of notification in a workspace. */

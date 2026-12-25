@@ -131,16 +131,18 @@ export function invalidateReviewLanguages(
   void queryClient.invalidateQueries({ queryKey: ["review-counts", workspaceSlug] });
 }
 
-export const convergenceRunsQueryOptions = (
+// One run of the drafting. The key sits under the project's runs, so whatever
+// refreshes them refreshes it.
+export const convergenceRunQueryOptions = (
   api: ApiAdapter,
   workspaceSlug: string,
   projectId: string,
+  runId: string,
 ) =>
   queryOptions({
-    queryKey: ["convergenceRuns", workspaceSlug, projectId],
-    queryFn: () => api.listConvergenceRuns(workspaceSlug, projectId, 20),
+    queryKey: ["convergenceRuns", workspaceSlug, projectId, "run", runId],
+    queryFn: () => api.getConvergenceRun(workspaceSlug, projectId, runId),
     staleTime: 15_000,
-    refetchInterval: 30_000,
   });
 
 // One stream's state and its recent views. The key sits under the project's
@@ -159,6 +161,20 @@ export const convergenceStreamQueryOptions = (
     refetchInterval: 30_000,
   });
 
+// The AI translations of a project made with an older prompt. The count reads the
+// project's translations and changes with a new prompt or a decision on them,
+// so a page keeps its answer.
+export const olderPromptQueryOptions = (
+  api: ApiAdapter,
+  workspaceSlug: string,
+  projectId: string,
+) =>
+  queryOptions({
+    queryKey: ["olderPrompt", workspaceSlug, projectId],
+    queryFn: () => api.getOlderPrompt(workspaceSlug, projectId),
+    staleTime: 5 * 60_000,
+  });
+
 // The provider-free pre-flight estimate for the next convergence run of one
 // stream of a project (epic 019): fetched when the run-now consent dialog opens,
 // for the stream the dialog starts a run of. Short staleTime so a re-open
@@ -175,9 +191,6 @@ export const convergenceEstimateQueryOptions = (
     staleTime: 5_000,
   });
 
-/** The task types that are done on Review. */
-export const REVIEW_TASK_TYPES: readonly string[] = ["review", "review_terms", "source_review"];
-
 /**
  * The caller's notifications and how many are unread. The server keeps one list
  * per person, over every workspace they are in.
@@ -188,18 +201,6 @@ export const notificationsQueryOptions = (api: ApiAdapter, workspaceSlug: string
     queryFn: () => api.listNotifications(workspaceSlug),
     staleTime: 30_000,
     refetchInterval: 60_000,
-  });
-
-/** The board's column totals: tasks by status, in one project or in all of them. */
-export const taskCountsQueryOptions = (
-  api: ApiAdapter,
-  workspaceSlug: string,
-  projectId?: string,
-) =>
-  queryOptions({
-    queryKey: ["taskCounts", workspaceSlug, projectId ?? ""],
-    queryFn: () => api.getTaskCounts(workspaceSlug, { project_id: projectId }),
-    staleTime: 30_000,
   });
 
 /** What waits for the reader in the workspace, by kind. The rail shows the total. */

@@ -99,11 +99,10 @@ describe("ConvergenceRunView — structured outcome (kapi-desktop)", () => {
   });
 });
 
-describe("ConvergenceRunView — header + logs + done footer (bowrain)", () => {
-  it("renders the run header, per-locale ship badge, logs, and done footer", () => {
+describe("ConvergenceRunView — logs + done footer (bowrain)", () => {
+  it("renders the per-locale ship badge, logs, and done footer", () => {
     const model: ConvergenceRunModel = {
       done: true,
-      finalState: "parked",
       materializedFiles: 3,
       logs: ["Extracted 128 blocks from 4 files"],
       passes: [
@@ -126,13 +125,17 @@ describe("ConvergenceRunView — header + logs + done footer (bowrain)", () => {
         },
       ],
     };
-    render(<ConvergenceRunView model={model} run={{ id: "run-8f2a1c0e", trigger: "manual" }} />);
-    expect(screen.getByText("Manual run")).toBeInTheDocument();
-    expect(screen.getByText("Run run-8f2a")).toBeInTheDocument();
+    render(<ConvergenceRunView model={model} />);
     expect(screen.getByText("Shippable")).toBeInTheDocument();
-    expect(screen.getAllByText("Waiting for review").length).toBeGreaterThan(0);
+    expect(screen.getByText("1 failing check")).toBeInTheDocument();
     expect(screen.getByText("Log (1)")).toBeInTheDocument();
     expect(screen.getByText("3 files written")).toBeInTheDocument();
+  });
+
+  it("says that a run drafted nothing, and counts nothing under it", () => {
+    const { container } = render(<ConvergenceRunView model={{ passes: [], done: true }} />);
+    expect(screen.getByText("Nothing was drafted.")).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="converge-done-footer"]')).toBeNull();
   });
 });
 
@@ -183,16 +186,12 @@ describe("ConvergenceRunView — source hold", () => {
 });
 
 describe("ConvergenceRunView — a run that ended mid-pass", () => {
-  const ended: ConvergenceRunModel = { ...liveModel, done: true, finalState: "parked" };
+  const ended: ConvergenceRunModel = { ...liveModel, done: true };
 
   it("shows the row it left mid-way as stopped, not working", () => {
-    const { container } = render(
-      <ConvergenceRunView model={ended} run={{ id: "run-12345678", trigger: "hold_released" }} />,
-    );
+    const { container } = render(<ConvergenceRunView model={ended} />);
     const de = container.querySelector('[data-locale="de-DE"]')!;
     expect(de.querySelector(".animate-spin")).toBeNull();
     expect(container.querySelector(".animate-spin")).toBeNull();
-    expect(screen.getAllByText("Waiting for review").length).toBeGreaterThan(0);
-    expect(screen.getByText("Hold released")).toBeInTheDocument();
   });
 });

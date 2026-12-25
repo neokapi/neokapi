@@ -182,7 +182,7 @@ func TestMailerAdapterSendTaskAssigned(t *testing.T) {
 	assert.Contains(t, msg.Body, "Acme Corp", "the workspace's name, not its slug")
 	assert.Contains(t, msg.Body, "Three forbidden terms shipped.")
 	// The trailing slash on the origin must not survive into the link.
-	assert.Contains(t, msg.Body, "https://app.example.test/acme/tasks")
+	assert.Contains(t, msg.Body, "https://app.example.test/acme/review")
 	assert.NotContains(t, msg.Body, "example.test//acme")
 
 	// A task on a project opens where its work is, as its notification does.

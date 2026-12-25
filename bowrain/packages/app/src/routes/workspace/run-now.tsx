@@ -2,20 +2,32 @@
 // the pre-flight estimate, and the request that starts it.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AnalyticsEvents,
-  ConvergenceRunNowDialog,
+  ErrorNotice,
   countBucket,
   creditBucket,
   sharePercentBucket,
   useAnalytics,
   useApi,
-  type ConvergenceRun,
-  type ConvergenceRunScope,
+  type ConvergenceEstimate,
 } from "@neokapi/ui";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Skeleton,
+  uiLocaleTag,
+} from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import { convergenceEstimateQueryOptions } from "../../queries";
+import { inProject } from "../project-scope";
+import { sourceRemedy } from "./drafting";
 import type { ScreensScope } from "./project-screens-port";
 
 export interface RunNow {
@@ -25,13 +37,68 @@ export interface RunNow {
   dialog: ReactNode;
 }
 
-/** Starts a run of one stream of a project. `onStarted` gets the run. */
-export function useRunNow(
-  { ws, projectId, stream }: ScreensScope,
-  onStarted?: (run: ConvergenceRun) => void,
-): RunNow {
+const formatCount = (n: number) => new Intl.NumberFormat(uiLocaleTag()).format(n);
+
+/** One line of the estimate: what it is, how much, and what follows from it. */
+function Line({ label, value, children }: { label: string; value: number; children?: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-2">
+      <dt className="min-w-0">
+        {label}
+        {children && <span className="block text-xs text-muted-foreground">{children}</span>}
+      </dt>
+      <dd className="font-medium tabular-nums">{formatCount(value)}</dd>
+    </div>
+  );
+}
+
+/** What a run would draft, from where, and what the AI part costs. */
+function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: ScreensScope }) {
+  const { source, totals, credits } = estimate;
+  const short = !!credits && !credits.covers_all_ai && totals.via_ai > 0;
+  return (
+    <dl className="divide-y divide-border/60 text-sm">
+      <Line label={t("Texts to draft")} value={totals.pending} />
+      {totals.via_memory > 0 && <Line label={t("From content memory")} value={totals.via_memory} />}
+      {totals.via_ai > 0 && (
+        <Line label={t("With AI")} value={totals.via_ai}>
+          {credits && t("About {credits, number} credits", { credits: credits.estimated_credits })}
+        </Line>
+      )}
+      {credits && totals.via_ai > 0 && (
+        <Line label={t("Your credits")} value={credits.balance}>
+          {short && (
+            <>
+              <span className="text-warning-ink">
+                {t("{count, plural, one {Enough for # text} other {Enough for # texts}}", {
+                  count: credits.covers_ai_units,
+                })}
+              </span>{" "}
+              <Link
+                to="/$workspace/settings/billing"
+                params={{ workspace: scope.ws }}
+                search={inProject(scope.projectId, scope.stream)}
+                className="text-primary hover:underline"
+              >
+                {t("Buy credits")}
+              </Link>
+            </>
+          )}
+        </Line>
+      )}
+      {source.held > 0 && (
+        <Line label={t("Source texts not ready yet")} value={source.held}>
+          {sourceRemedy()}
+        </Line>
+      )}
+    </dl>
+  );
+}
+
+/** Starts a run of one stream of a project. */
+export function useRunNow(scope: ScreensScope): RunNow {
+  const { ws, projectId, stream } = scope;
   const api = useApi();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { capture } = useAnalytics();
   const [open, setOpen] = useState(false);
@@ -63,41 +130,54 @@ export function useRunNow(
   }, [open, estimate, capture]);
 
   const start = useMutation({
-    mutationFn: (scope: ConvergenceRunScope) =>
-      api.startConvergenceRun(ws, projectId, {
-        trigger: "manual",
-        stream,
-        scope,
-        confirmed: true,
-      }),
-    onSuccess: (run, scope) => {
+    mutationFn: () =>
+      api.startConvergenceRun(ws, projectId, { trigger: "manual", stream, confirmed: true }),
+    onSuccess: () => {
       capture(AnalyticsEvents.convergenceRunStarted, {
-        scope,
         source_held: (estimate?.source.held ?? 0) > 0,
       });
       setOpen(false);
-      // A run that only delivers starts none, and answers without one.
-      if (run) onStarted?.(run);
       void queryClient.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] });
     },
   });
 
-  const params = { workspace: ws };
   return {
-    ask: () => setOpen(true),
+    ask: () => {
+      start.reset();
+      setOpen(true);
+    },
     starting: start.isPending,
     dialog: (
-      <ConvergenceRunNowDialog
-        open={open}
-        onOpenChange={setOpen}
-        estimate={estimate}
-        loading={estimateQuery.isLoading}
-        error={estimateQuery.error ? String(estimateQuery.error) : undefined}
-        starting={start.isPending}
-        onStart={(scope) => start.mutate(scope)}
-        onSettleSource={() => void navigate({ to: "/$workspace/tasks", params })}
-        onBuyCredits={() => void navigate({ to: "/$workspace/settings/billing", params })}
-      />
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-[440px]" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>{t("Run now")}</DialogTitle>
+          </DialogHeader>
+          {estimate ? (
+            <Estimate estimate={estimate} scope={scope} />
+          ) : estimateQuery.error ? (
+            <ErrorNotice
+              error={estimateQuery.error}
+              title={t("What there is to draft could not be read")}
+            />
+          ) : (
+            <Skeleton className="h-24 w-full" />
+          )}
+          {start.error && <ErrorNotice error={start.error} title={t("The run was not started")} />}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              {t("Cancel")}
+            </Button>
+            <Button
+              data-slot="run-now-confirm"
+              disabled={!estimate || estimate.totals.pending === 0 || start.isPending}
+              onClick={() => start.mutate()}
+            >
+              {t("Run now")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     ),
   };
 }

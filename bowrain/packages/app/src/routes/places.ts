@@ -8,16 +8,12 @@ import type { Place } from "@neokapi/ui";
 export const pageTargets = {
   home: {
     overview: "/$workspace",
-    activity: "/$workspace/activity",
-    tasks: "/$workspace/tasks",
-    runs: "/$workspace/runs",
   },
   review: {
     queue: "/$workspace/review",
   },
   content: {
     documents: "/$workspace/content",
-    languages: "/$workspace/content/languages",
   },
   context: {
     explorer: "/$workspace/context/explorer",
@@ -49,15 +45,13 @@ export function pageFromPath(pathname: string, workspace: string): { place?: Pla
   const [head = "", next = ""] = pathname.slice(`/${workspace}`.length).split("/").slice(1);
   switch (head) {
     case "":
-      return { place: "home", tab: "overview" };
+    // An entry of the feed, and a run of the drafting.
     case "activity":
-    case "tasks":
     case "runs":
-      return { place: "home", tab: head };
+      return { place: "home", tab: "overview" };
     case "review":
       return { place: "review", tab: "queue" };
     case "content":
-      return { place: "content", tab: next || "documents" };
     // A document. Its address names the project and stream before the item.
     case "p":
       return { place: "content", tab: "documents" };

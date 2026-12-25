@@ -1,4 +1,4 @@
-// The workspace's projects on the context dashboard, as aligned rows in the
+// The workspace's projects by compliance, as aligned rows in the
 // shape Kapi Desktop's home lists them: the project, the voice profile bound
 // to it, its latest compliance score against that profile's own bar, the
 // trend, whether it is drifting, when it was last checked, and Open. It reads
@@ -38,8 +38,8 @@ export function RollupMatrix({ onOpenProject }: RollupMatrixProps) {
   const rows = data?.projects ?? [];
 
   return (
-    <section data-slot="dashboard-projects" aria-labelledby="dashboard-projects-heading">
-      <div id="dashboard-projects-heading">
+    <section data-slot="compliance-projects" aria-labelledby="compliance-projects-heading">
+      <div id="compliance-projects-heading">
         <SectionHeading>Projects</SectionHeading>
       </div>
       {isLoading ? (
@@ -109,7 +109,7 @@ function ProjectRow({
 }) {
   return (
     <div
-      data-testid="dashboard-project"
+      data-testid="compliance-project"
       data-project={row.project_id}
       className={cn("grid h-11 items-center gap-x-3 px-2", COLUMNS)}
     >
@@ -118,7 +118,7 @@ function ProjectRow({
         {row.project_name}
       </span>
       <div className="hidden text-[11px] text-muted-foreground @2xl:contents">
-        <span data-slot="dashboard-project-profile" className="truncate" translate="no">
+        <span data-slot="compliance-project-profile" className="truncate" translate="no">
           {row.profile_name ?? <NoVoice state={row.voice_state} />}
         </span>
         <span className="text-right text-sm tabular-nums">
@@ -147,7 +147,7 @@ function ProjectRow({
           {row.drift?.drifted ? (
             <Badge
               variant="warning"
-              data-slot="dashboard-project-drift"
+              data-slot="compliance-project-drift"
               className="gap-1 text-[11px] font-normal"
             >
               <AlertTriangle aria-hidden className="size-3" />

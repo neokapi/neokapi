@@ -3,11 +3,14 @@ package server
 import (
 	"cmp"
 	"net/http"
+	"slices"
 
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/convergence"
 )
 
 // homeProjects are the projects Home is about: the one ?project_id names, or
@@ -49,16 +52,24 @@ type StoppedDrafting struct {
 	// Reason is a stream's hold reason (convergenceStreamView.HoldReason), or
 	// needs_person when the drafts of some documents kept failing the checks.
 	Reason string `json:"reason"`
-	// Documents are the first ones whose drafts kept failing.
+	// Documents are the first ones whose drafts kept failing, or whose source
+	// text is below the project's translate_after level. Any other reason holds
+	// for all of them.
 	Documents []StoppedDocument `json:"documents,omitempty"`
-	// MayTryAgain is set when the caller may send those back to drafting.
+	// MoreDocuments is how many it is beside those.
+	MoreDocuments int `json:"more_documents,omitempty"`
+	// MayTryAgain is set when the caller may send the ones that kept failing
+	// back to drafting.
 	MayTryAgain bool `json:"may_try_again,omitempty"`
+	// MayApprove is set when the caller may correct or approve the source text.
+	MayApprove bool `json:"may_approve,omitempty"`
 }
 
-// StoppedDocument is a document that got no usable draft in a language.
+// StoppedDocument is a document drafting stopped at: in a language it got no
+// usable draft in, or in none while its source text holds it.
 type StoppedDocument struct {
 	Name   string `json:"name"`
-	Locale string `json:"locale"`
+	Locale string `json:"locale,omitempty"`
 }
 
 // StoppedDraftingResponse is what GET /:ws/drafting answers.
@@ -100,15 +111,37 @@ func (s *Server) HandleStoppedDrafting(c *echo.Context) error {
 			Project: FeedProject{ID: w.ProjectID, Name: p.Project.Name}, Stream: w.Stream,
 			Reason: cmp.Or(w.Reason, StallNeedsPerson),
 		}
-		if w.Reason == "" {
+		switch w.Reason {
+		case "":
 			entry.MayTryAgain = p.Caller.Project.Has(platauth.PermManageProject)
-			for _, row := range w.Rows {
-				if row[0] != "" {
-					entry.Documents = append(entry.Documents, StoppedDocument{Name: row[0], Locale: row[1]})
-				}
-			}
+			entry.Documents = stoppedAt(w, true)
+		case convergence.StallSourceNotReady:
+			entry.MayApprove = p.Caller.Project.Has(platauth.PermEditSource) ||
+				p.Caller.Project.Has(platauth.PermReview) &&
+					p.Caller.ReachesLanguage(string(p.Project.DefaultSourceLanguage))
+			entry.Documents = stoppedAt(w, false)
+			entry.MoreDocuments = max(0, w.Items-len(entry.Documents))
 		}
 		resp.Stopped = append(resp.Stopped, entry)
 	}
 	return c.JSON(http.StatusOK, resp)
+}
+
+// stoppedAt are the first documents of stopped work, once for each language they
+// stopped in or once each.
+func stoppedAt(w bstore.StoppedWork, inLanguages bool) []StoppedDocument {
+	var out []StoppedDocument
+	for _, row := range w.Rows {
+		doc := StoppedDocument{Name: row[0]}
+		if inLanguages {
+			doc.Locale = row[1]
+		}
+		if doc.Name == "" || slices.Contains(out, doc) {
+			continue
+		}
+		if out = append(out, doc); len(out) == stoppedDocuments {
+			break
+		}
+	}
+	return out
 }

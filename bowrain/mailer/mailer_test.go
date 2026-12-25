@@ -616,20 +616,20 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 			return m.SendJobFailed(t.Context(), "to@example.com", l, mailer.JobFailedData{
 				WorkspaceName: "Acme", JobKind: "translation", Subject: "en.json → nb",
 				Reason: "openai: API error 401: invalid api key",
-				JobURL: "https://example.com/acme/p/p1/s/main/runs",
+				JobURL: "https://example.com/acme?project=p1",
 			})
 		},
 		"job-failures": func(l string) error {
 			return m.SendJobFailures(t.Context(), "to@example.com", l, mailer.JobFailuresData{
 				WorkspaceName: "Acme", JobKind: "translation", Count: "37",
 				Reason: "workspace AI quota exceeded",
-				JobURL: "https://example.com/acme/p/p1/s/main/runs",
+				JobURL: "https://example.com/acme?project=p1",
 			})
 		},
 		"task-assigned": func(l string) error {
 			return m.SendTaskAssigned(t.Context(), "to@example.com", l, mailer.TaskAssignedData{
 				WorkspaceName: "Acme", TaskTitle: "Fix terminology", TaskDescription: "Three terms",
-				Priority: "urgent", AssignerName: "Dana", TaskURL: "https://example.com/acme/tasks",
+				Priority: "urgent", AssignerName: "Dana", TaskURL: "https://example.com/acme/review",
 			})
 		},
 		"welcome": func(l string) error {

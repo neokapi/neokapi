@@ -4,7 +4,7 @@
 // Storybook still discovers the *.stories.tsx files that import from here.
 import type { Decorator } from "@storybook/react";
 import type { ApiAdapter } from "../api/adapter";
-import type { ActivityInfo, ConceptInfo, Membership, TermSearchResult } from "../types/api";
+import type { ConceptInfo, Membership, TermSearchResult } from "../types/api";
 import type {
   ConceptRelation,
   Observation,
@@ -308,80 +308,6 @@ const sampleImpact: ChangeSetImpact = {
   samples: [],
 };
 
-// The workspace activity feed as the server records it: one row per governed
-// or ordinary write, newest first, carrying a sentence and the id of what it
-// touched — never a title, which the hub resolves from its own list reads.
-export const sampleActivities: ActivityInfo[] = [
-  {
-    id: "act-1",
-    workspace_id: "ws-1",
-    actor_id: "sam",
-    actor_name: "Sam Okafor",
-    type: "comment.added",
-    entity_type: "concept",
-    entity_id: "c-checkout",
-    summary: "commented on a concept",
-    created_at: "2026-06-13T11:20:00Z",
-  },
-  {
-    id: "act-2",
-    workspace_id: "ws-1",
-    actor_id: "alex",
-    actor_name: "Alex Romero",
-    type: "review.decided",
-    entity_type: "changeset",
-    entity_id: "cs-1",
-    summary: "approved a change",
-    created_at: "2026-06-13T10:05:00Z",
-  },
-  {
-    id: "act-3",
-    workspace_id: "ws-1",
-    actor_id: "alex",
-    actor_name: "Alex Romero",
-    type: "concept.term.status_changed",
-    entity_type: "concept",
-    entity_id: "c-basket",
-    summary: "changed a term's status",
-    created_at: "2026-06-13T08:40:00Z",
-  },
-  {
-    id: "act-4",
-    workspace_id: "ws-1",
-    actor_id: "sam",
-    actor_name: "Sam Okafor",
-    type: "pilot.started",
-    entity_type: "changeset",
-    entity_id: "cs-1",
-    stream: "main",
-    summary: "started piloting a change on p-web · main",
-    created_at: "2026-06-12T16:30:00Z",
-    data: { project_id: "p-web", stream: "main" },
-  },
-  {
-    id: "act-5",
-    workspace_id: "ws-1",
-    actor_id: "alex",
-    actor_name: "Alex Romero",
-    type: "observation.added",
-    entity_type: "concept",
-    entity_id: "c-rival",
-    summary: "recorded an observation",
-    created_at: "2026-06-12T10:10:00Z",
-  },
-  {
-    id: "act-6",
-    workspace_id: "ws-1",
-    actor_id: "sam",
-    actor_name: "Sam Okafor",
-    type: "changeset.created",
-    entity_type: "changeset",
-    entity_id: "cs-2",
-    summary: "opened a change",
-    created_at: "2026-06-09T09:00:00Z",
-  },
-];
-
 // The actors that author fixture change-sets, reviews, observations, and
 // comments, mapped to display names so the hub renders people, not raw user ids.
 const sampleMembers: Membership[] = [
@@ -515,28 +441,7 @@ export const voiceHubOverrides: Partial<ApiAdapter> = {
     created_at: now,
     updated_at: now,
   }),
-  getChangesetCounts: async () => {
-    const by_status: Record<string, number> = {
-      draft: 0,
-      in_review: 0,
-      approved: 0,
-      merged: 0,
-      abandoned: 0,
-      superseded: 0,
-    };
-    for (const c of sampleChangesets) by_status[c.status]++;
-    return { total: sampleChangesets.length, by_status };
-  },
   refreshChangesetBlastRadius: async () => sampleImpact,
-  // The workspace feed, filtered by type prefix the way the server filters it.
-  listActivities: async (_ws, query) => {
-    const prefixes = query?.types ?? (query?.type ? [query.type] : []);
-    const matching =
-      prefixes.length === 0
-        ? sampleActivities
-        : sampleActivities.filter((a) => prefixes.some((p) => a.type.startsWith(p)));
-    return { activities: matching, next_cursor: "" };
-  },
   listVoiceProfiles: async () => [],
 };
 

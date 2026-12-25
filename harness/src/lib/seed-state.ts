@@ -3,11 +3,10 @@
  * convergence run on camera, expressed over the server's own pre-flight
  * estimate (`GET /:ws/:project/convergence/estimate`).
  *
- * `ConvergenceRunNowDialog` offers "Translate all now" only when work is
- * pending over the READY source, and the server answers the transport scope 204
- * without creating a run. So a project whose source is still held by its gate,
- * or whose every locale is already covered, leaves the automations walk waiting
- * for a run row that no run will ever produce (#2597).
+ * The Run now dialog starts a run only when work is pending over the READY
+ * source. So a project whose source is still held by its gate, or whose every
+ * locale is already covered, leaves the automations walk with no run to follow
+ * (#2597).
  *
  * The predicates live here rather than in the seed script so they can be tested
  * without a stack: the seed reads the estimate, acts on these, and reads it

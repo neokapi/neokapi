@@ -19,7 +19,6 @@ func TestPages(t *testing.T) {
 	words.Words, words.Occurrence = "not in a stored link", 2
 	for want, got := range map[string]string{
 		"/acme":                                Workspace("acme"),
-		"/acme/tasks":                          Tasks("acme"),
 		"/join/c0de":                           Join("c0de"),
 		"/claim/clm_0123":                      Claim("clm_0123"),
 		"/account/confirm-email?token=ec_0123": ConfirmEmail("ec_0123"),
@@ -28,10 +27,12 @@ func TestPages(t *testing.T) {
 		"/acme/content?project=p1":             Project("acme", "p1", ""),
 		"/acme/content?project=p1&locale=zh-Hant&show=untranslated": ToTranslate("acme", "p1", "main", "zh-Hant"),
 		"/acme/content?project=p2":                                  ToTranslate("acme", "p2", "", ""),
-		"/acme/content/languages?project=p1&stream=spring":          Languages("acme", "p1", "spring"),
+		"/acme?project=p1&stream=pr%2F12":                           Home("acme", "p1", "pr/12"),
+		"/acme/content?project=p1&stream=spring&locale=nb":          Language("acme", "p1", "spring", "nb"),
+		"/acme?project=p1&stream=spring":                            Language("acme", "p1", "spring", ""),
+		"/acme/review":                                              Review("acme", "", ""),
 		"/acme/review?project=p1":                                   Review("acme", "p1", "main"),
 		"/acme/review?project=p1&kind=source&item=source%3Ap_1":     SourceProposal("acme", "p1", "main", "p_1"),
-		"/acme/runs?project=p1&stream=pr%2F12":                      Runs("acme", "p1", "pr/12"),
 		"/acme/p/p1/s/main/at/a%20b/c.json?block=u-1%2F2":           Passage("acme", "p1", "", at("a b/c.json", "u-1/2")),
 		"/acme/p/p1/s/main/at/a.json":                               Passage("acme", "p1", "main", at("a.json", "")),
 		"/acme/p/p1/s/pr%2F12/at/a.json?block=u-1&edition=nb":       Passage("acme", "p1", "pr/12", words),
@@ -51,7 +52,6 @@ func TestPagesAreRoutes(t *testing.T) {
 	require.NoError(t, err, "the web app's route table moved; point this test at it")
 	table := string(src)
 	for page, route := range map[string]string{
-		Tasks("$workspace"):                                     "tasks",
 		Join("$code"):                                           "join/$code",
 		Claim("$token"):                                         "claim/$token",
 		ConfirmEmail("$token"):                                  "account/confirm-email",
@@ -59,9 +59,7 @@ func TestPagesAreRoutes(t *testing.T) {
 		Voice("$workspace"):                                     "compliance",
 		EmailSettings("$workspace"):                             "user-settings",
 		Project("$workspace", "$projectId", "$s"):               "content",
-		Languages("$workspace", "$projectId", "$s"):             "content/languages",
 		Review("$workspace", "$projectId", "$s"):                "review",
-		Runs("$workspace", "$projectId", "$s"):                  "runs",
 		Passage("$workspace", "$projectId", "$s", at("a", "b")): "p/$projectId/s/$stream/at/$",
 	} {
 		// A bool keeps the route table out of the failure message.
@@ -75,32 +73,31 @@ func TestPagesAreRoutes(t *testing.T) {
 func TestPagesWithoutTheirParts(t *testing.T) {
 	for page, link := range map[string]string{
 		"Workspace":      Workspace(""),
-		"Tasks":          Tasks(""),
+		"Home":           Home("", "p1", "spring"),
 		"ChangeSet":      ChangeSet("", "cs1"),
 		"EmailSettings":  EmailSettings(""),
 		"Voice":          Voice(""),
 		"Project":        Project("", "p1", "spring"),
 		"ToTranslate":    ToTranslate("", "p1", "spring", "nb"),
-		"Languages":      Languages("", "p1", "spring"),
+		"Language":       Language("", "p1", "spring", "nb"),
 		"Review":         Review("", "p1", "spring"),
 		"SourceProposal": SourceProposal("", "p1", "spring", "p_1"),
-		"Runs":           Runs("", "p1", "spring"),
 		"Passage":        Passage("", "p1", "spring", at("a.json", "u-1")),
 	} {
 		assert.Empty(t, link, "%s without a workspace", page)
 	}
-	assert.Equal(t, "/acme", Runs("acme", "", "main"))
+	assert.Equal(t, "/acme", Home("acme", "", "main"))
 	assert.Equal(t, "/acme", SourceProposal("acme", "", "main", "p_1"))
 	assert.Equal(t, "/acme/content?project=p1", Passage("acme", "p1", "main", at("", "u-1")))
 }
 
 func TestAbsolute(t *testing.T) {
 	tests := []struct{ name, origin, link, want string }{
-		{"path", "https://app.example.test", "/acme/tasks", "https://app.example.test/acme/tasks"},
-		{"origin with a trailing slash", "https://app.example.test/", "/acme/tasks", "https://app.example.test/acme/tasks"},
+		{"path", "https://app.example.test", "/acme/review", "https://app.example.test/acme/review"},
+		{"origin with a trailing slash", "https://app.example.test/", "/acme/review", "https://app.example.test/acme/review"},
 		{"another site", "https://app.example.test", "https://github.com/acme/web/pull/7", "https://github.com/acme/web/pull/7"},
 		{"another site without an origin", "", "https://github.com/acme/web/pull/7", "https://github.com/acme/web/pull/7"},
-		{"path without an origin", "", "/acme/tasks", ""},
+		{"path without an origin", "", "/acme/review", ""},
 		{"no link", "https://app.example.test", "", ""},
 		{"a host without a scheme", "https://app.example.test", "//evil.example.test/x", ""},
 		{"a scheme that is no site", "https://app.example.test", "javascript:alert(1)", ""},

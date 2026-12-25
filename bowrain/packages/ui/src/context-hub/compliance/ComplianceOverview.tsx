@@ -1,8 +1,7 @@
-// Compliance overview for the Voice dashboard (AD-021): what one project's
-// translations score against the voice where each sits. It offers a project
-// picker, and reuses the score gauge, the dimension breakdown and the drift
-// banner.
-import { useEffect, useState } from "react";
+// One project's compliance (AD-021): what its translations score against the
+// voice where each sits. It reuses the score gauge, the dimension breakdown and
+// the drift banner.
+import { useState } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   SectionHeading,
@@ -28,16 +27,19 @@ import type { VoiceLanguageSummary } from "../../voice/types";
 import { EmptyState } from "../shell/atoms";
 import { ScoreTrendChart, trendPoints } from "./ScoreTrendChart";
 
-export function ComplianceOverview() {
+export interface ComplianceOverviewProps {
+  /** The project whose scores it shows. Without one the reader chooses it here. */
+  projectId?: string;
+}
+
+export function ComplianceOverview({ projectId: picked }: ComplianceOverviewProps) {
   const { data: projects, isLoading: projectsLoading } = useProjects();
-  const [projectId, setProjectId] = useState("");
-
-  useEffect(() => {
-    if (!projectId && projects && projects.length > 0) setProjectId(projects[0].id);
-  }, [projects, projectId]);
-
+  const [chosen, setChosen] = useState("");
+  const project =
+    projects?.find((p) => p.id === (picked ?? chosen)) ?? (picked ? undefined : projects?.[0]);
+  const projectId = project?.id ?? "";
   // The stream the projects table above counts too.
-  const stream = projects?.find((p) => p.id === projectId)?.default_stream;
+  const stream = project?.default_stream;
   const {
     data: summary,
     isLoading: summaryLoading,
@@ -66,16 +68,16 @@ export function ComplianceOverview() {
 
   return (
     <section
-      data-slot="dashboard-compliance"
-      aria-labelledby="dashboard-compliance-heading"
+      data-slot="compliance-trend"
+      aria-labelledby="compliance-trend-heading"
       className="space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div id="dashboard-compliance-heading">
-          <SectionHeading>Compliance</SectionHeading>
+        <div id="compliance-trend-heading">
+          <SectionHeading>{t("Score")}</SectionHeading>
         </div>
-        {projects && projects.length > 0 && (
-          <Select value={projectId} onValueChange={setProjectId}>
+        {!picked && projects && projects.length > 0 && (
+          <Select value={projectId} onValueChange={setChosen}>
             <SelectTrigger size="sm" className="w-48 text-xs" aria-label={t("Project")}>
               <SelectValue placeholder="Choose a project" />
             </SelectTrigger>

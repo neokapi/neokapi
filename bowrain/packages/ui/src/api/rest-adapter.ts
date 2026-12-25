@@ -115,7 +115,6 @@ import type {
   ArchivedProject,
   TranslationDashboardStats,
   TranslationDashboardItemOpts,
-  ActivityPage,
   FeedLedShow,
   FeedLedToPage,
   FeedPage,
@@ -129,10 +128,6 @@ import type {
   OlderPrompt,
   OlderPromptDecision,
   ConvergenceEstimate,
-  ConvergenceRunScope,
-  TaskInfo,
-  TaskPage,
-  CreateTaskRequest,
   NotificationPreference,
   NotificationPreferenceChange,
   BillingOverview,
@@ -181,8 +176,6 @@ import type {
   BulkDeleteResult,
   ConnectorStatusBatch,
   AutomationHistoryPage,
-  TaskQuery,
-  TaskCounts,
   CreditLedgerQuery,
   CreditLedgerPage,
   ContextScanApproveRequest,
@@ -200,7 +193,6 @@ import type {
   VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  CandidateRule,
   DriftResult,
   VoiceRollup,
   VoiceRollupOptions,
@@ -229,7 +221,6 @@ import type {
   UpdateChangeSetRequest,
   ReviewRequest,
   ChangeSetImpact,
-  ChangeSetCounts,
   ConceptStatusCounts,
   LocaleCoverageReport,
   MergeResult,
@@ -2888,20 +2879,6 @@ export class RestApiAdapter implements ApiAdapter {
 
   // ── Correction-learning loop (AD-019) ──────────────────────────────────────
 
-  async listVoiceCandidates(
-    workspaceSlug: string,
-    profileId: string,
-    opts?: { minCount?: number; all?: boolean },
-  ): Promise<CandidateRule[]> {
-    const q = new URLSearchParams();
-    if (opts?.minCount) q.set("min_count", String(opts.minCount));
-    if (opts?.all) q.set("all", "true");
-    const qs = q.toString();
-    return this.fetchJSON(
-      `${this.voiceEp(workspaceSlug)}/${encodeURIComponent(profileId)}/candidates${qs ? `?${qs}` : ""}`,
-    );
-  }
-
   async promoteVoiceRule(
     workspaceSlug: string,
     profileId: string,
@@ -3029,30 +3006,6 @@ export class RestApiAdapter implements ApiAdapter {
 
   // ── Activities (Bowrain AD-014) ─────────────────────────────────────────────────
 
-  async listActivities(
-    workspaceSlug: string,
-    query?: {
-      project_id?: string;
-      stream?: string;
-      actor_id?: string;
-      type?: string;
-      types?: string[];
-      cursor?: string;
-      limit?: number;
-    },
-  ): Promise<ActivityPage> {
-    const params = new URLSearchParams();
-    if (query?.project_id) params.set("project_id", query.project_id);
-    if (query?.stream) params.set("stream", query.stream);
-    if (query?.actor_id) params.set("actor_id", query.actor_id);
-    if (query?.types?.length) params.set("types", query.types.join(","));
-    else if (query?.type) params.set("type", query.type);
-    if (query?.cursor) params.set("cursor", query.cursor);
-    if (query?.limit) params.set("limit", String(query.limit));
-    const qs = params.toString();
-    return this.fetchJSON(`/api/v1/${workspaceSlug}/activities${qs ? `?${qs}` : ""}`);
-  }
-
   listFeed(workspaceSlug: string, query?: FeedQuery): Promise<FeedPage> {
     return this.readFeed(BOWRAIN_ROUTES.workspaceFeed(workspaceSlug), query);
   }
@@ -3118,15 +3071,6 @@ export class RestApiAdapter implements ApiAdapter {
     }
   }
 
-  async listConvergenceRuns(
-    workspaceSlug: string,
-    projectId: string,
-    limit?: number,
-  ): Promise<ConvergenceRun[]> {
-    const qs = limit ? `?limit=${limit}` : "";
-    return this.fetchJSON(`${this.convergenceRunsEp(workspaceSlug, projectId)}${qs}`);
-  }
-
   async getConvergenceRun(
     workspaceSlug: string,
     projectId: string,
@@ -3144,26 +3088,18 @@ export class RestApiAdapter implements ApiAdapter {
       trigger?: string;
       locales?: string[];
       stream?: string;
-      scope?: ConvergenceRunScope;
       confirmed?: boolean;
     },
-  ): Promise<ConvergenceRun | null> {
-    // Scope "none" is transport-only: the server answers 204 and starts no run,
-    // so fetchJSON resolves undefined; normalize to null for the caller.
-    const run = await this.fetchJSON<ConvergenceRun | undefined>(
-      this.convergenceRunsEp(workspaceSlug, projectId),
-      {
-        method: "POST",
-        body: JSON.stringify({
-          trigger: opts?.trigger ?? "manual",
-          locales: opts?.locales,
-          stream: opts?.stream,
-          scope: opts?.scope,
-          confirmed: opts?.confirmed,
-        }),
-      },
-    );
-    return run ?? null;
+  ): Promise<ConvergenceRun> {
+    return this.fetchJSON(this.convergenceRunsEp(workspaceSlug, projectId), {
+      method: "POST",
+      body: JSON.stringify({
+        trigger: opts?.trigger ?? "manual",
+        locales: opts?.locales,
+        stream: opts?.stream,
+        confirmed: opts?.confirmed,
+      }),
+    });
   }
 
   async cancelConvergenceRun(
@@ -3237,89 +3173,6 @@ export class RestApiAdapter implements ApiAdapter {
     return this.fetchJSON(
       `${this.projectEp(workspaceSlug, projectId)}/convergence/estimate${query}`,
     );
-  }
-
-  // ── Tasks (Bowrain AD-014) ────────────────────────────────────────────────────
-
-  private tasksEp(ws: string) {
-    return `/api/v1/${ws}/tasks`;
-  }
-
-  /**
-   * The task filters, as the server reads them: the plural forms are
-   * comma-separated sets and win over their singular counterparts.
-   */
-  private taskParams(query?: TaskQuery, paged = true): URLSearchParams {
-    const params = new URLSearchParams();
-    if (query?.project_id) params.set("project_id", query.project_id);
-    if (query?.assignee_id) params.set("assignee_id", query.assignee_id);
-    if (query?.statuses?.length) params.set("statuses", query.statuses.join(","));
-    else if (query?.status) params.set("status", query.status);
-    if (query?.types?.length) params.set("types", query.types.join(","));
-    else if (query?.type) params.set("type", query.type);
-    if (query?.priority) params.set("priority", query.priority);
-    if (paged) {
-      if (query?.cursor) params.set("cursor", query.cursor);
-      if (query?.limit) params.set("limit", String(query.limit));
-    }
-    return params;
-  }
-
-  async listTasks(workspaceSlug: string, query?: TaskQuery): Promise<TaskPage> {
-    const qs = this.taskParams(query).toString();
-    return this.fetchJSON(`${this.tasksEp(workspaceSlug)}${qs ? `?${qs}` : ""}`);
-  }
-
-  async getTaskCounts(workspaceSlug: string, query?: TaskQuery): Promise<TaskCounts> {
-    const qs = this.taskParams(query, false).toString();
-    return this.fetchJSON(`${this.tasksEp(workspaceSlug)}/counts${qs ? `?${qs}` : ""}`);
-  }
-
-  async createTask(workspaceSlug: string, task: CreateTaskRequest): Promise<TaskInfo> {
-    return this.fetchJSON(this.tasksEp(workspaceSlug), {
-      method: "POST",
-      body: JSON.stringify(task),
-    });
-  }
-
-  async getTask(workspaceSlug: string, taskId: string): Promise<TaskInfo> {
-    return this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}`);
-  }
-
-  async updateTask(
-    workspaceSlug: string,
-    taskId: string,
-    updates: Partial<CreateTaskRequest>,
-  ): Promise<TaskInfo> {
-    return this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}`, {
-      method: "PATCH",
-      body: JSON.stringify(updates),
-    });
-  }
-
-  async deleteTask(workspaceSlug: string, taskId: string): Promise<void> {
-    await this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}`, {
-      method: "DELETE",
-    });
-  }
-
-  async assignTask(workspaceSlug: string, taskId: string, assigneeId: string): Promise<void> {
-    await this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}/assign`, {
-      method: "POST",
-      body: JSON.stringify({ assignee_id: assigneeId }),
-    });
-  }
-
-  async completeTask(workspaceSlug: string, taskId: string): Promise<void> {
-    await this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}/complete`, {
-      method: "POST",
-    });
-  }
-
-  async cancelTask(workspaceSlug: string, taskId: string): Promise<void> {
-    await this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}/cancel`, {
-      method: "POST",
-    });
   }
 
   // ── Notification Preferences (Bowrain AD-014) ─────────────────────────────────
@@ -4015,10 +3868,6 @@ export class RestApiAdapter implements ApiAdapter {
   async listChangesets(workspaceSlug: string, status?: ChangeSetStatus): Promise<ChangeSet[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
     return this.fetchJSON(`${this.changesetsEp(workspaceSlug)}${qs}`);
-  }
-
-  async getChangesetCounts(workspaceSlug: string): Promise<ChangeSetCounts> {
-    return this.fetchJSON(`${this.changesetsEp(workspaceSlug)}/counts`);
   }
 
   async getChangeset(workspaceSlug: string, changesetId: string): Promise<ChangeSetDetail> {

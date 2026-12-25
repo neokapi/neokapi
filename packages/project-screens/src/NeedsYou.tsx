@@ -115,7 +115,7 @@ export function NeedsYou({ counts, error, paused = [], link }: NeedsYouProps): R
                 {link({ kind }, { className: COVER, children: waitingLabel(kind, count) })}
                 {kind === "translation" && <Languages languages={counts.languages} link={link} />}
               </span>
-              <span aria-hidden className="text-xs font-medium text-primary">
+              <span aria-hidden className="justify-self-end text-xs font-medium text-primary">
                 {t("Review")}
               </span>
             </li>
@@ -129,7 +129,12 @@ export function NeedsYou({ counts, error, paused = [], link }: NeedsYouProps): R
                 {title}
                 {detail && <span className="text-xs text-muted-foreground">{detail}</span>}
               </span>
-              {action}
+              {/* Under the words where the page is narrow, so it takes no width from them. */}
+              {action && (
+                <span className="col-start-2 pt-1.5 sm:col-start-auto sm:justify-self-end sm:pt-0">
+                  {action}
+                </span>
+              )}
             </li>
           ))}
         </ul>

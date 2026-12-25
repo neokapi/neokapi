@@ -49,7 +49,6 @@ describe("reduceRun", () => {
     const m = reduceRun(convergingRun());
 
     expect(m.done).toBe(true);
-    expect(m.finalState).toBe("converged");
     expect(m.materializedFiles).toBe(2);
     expect(m.passes).toHaveLength(1);
 
@@ -107,7 +106,6 @@ describe("reduceRun", () => {
       { type: "done", state: "parked" },
     ]);
 
-    expect(m.finalState).toBe("parked");
     expect(m.passes[0].failingChecks).toBe(3);
     expect(m.passes[0].pending).toEqual(["ja-JP"]);
     expect(m.passes[0].rows[0].localeState).toBe("parked");

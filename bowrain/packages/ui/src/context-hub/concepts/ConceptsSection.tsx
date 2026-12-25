@@ -25,7 +25,6 @@ import {
   EmptyState,
   Input,
   ListDetail,
-  ListDetailEmpty,
   ListDetailItem,
   ListDetailList,
   LoadingSpinner,
@@ -36,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
   cn,
+  uiLocaleTag,
   useDebounced,
 } from "@neokapi/ui-primitives";
 import { Layers, Search, Shield } from "../../components/icons";
@@ -56,6 +56,7 @@ import { useWorkspaceConceptNaming } from "./workspace-naming";
 import { headlineTerm, languageCount } from "./conceptFacts";
 import { ConceptDetail } from "./ConceptDetail";
 import { GovernedEditDialog } from "./GovernedEditDialog";
+import { TermLanguages } from "./TermLanguages";
 import { TermStatusChip, termStatusLabel } from "./TermStatusChip";
 
 /** How many concepts one read of the list carries. */
@@ -209,6 +210,11 @@ export function ConceptsSection({
                 {TERM_STATUSES.map((s) => (
                   <SelectItem key={s} value={s}>
                     {termStatusLabel(s)}
+                    {!!counts.data?.by_status[s] && (
+                      <span className="text-muted-foreground tabular-nums">
+                        {counts.data.by_status[s].toLocaleString(uiLocaleTag())}
+                      </span>
+                    )}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -291,12 +297,7 @@ export function ConceptsSection({
                 onGoverned={setGoverned}
               />
             ) : (
-              <ListDetailEmpty
-                title={t("Choose a term to see it here")}
-                description={t(
-                  "Its form in every language, what it replaces, and where it came from.",
-                )}
-              />
+              <TermLanguages />
             )
           }
         />

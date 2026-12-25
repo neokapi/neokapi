@@ -19,6 +19,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -171,6 +172,22 @@ func TestStoppedDrafting(t *testing.T) {
 	guests := read(t, "guest", "")
 	require.Len(t, guests, 1)
 	assert.False(t, guests[0].MayTryAgain, "a guest may not manage the project")
+
+	// A source text that is not approved holds a document once, whatever its
+	// languages, and names who may approve it.
+	ids := []string{"g.json", "f.json", "e.json", "d.json", "c.json", "b.json", "a.json"}
+	for _, locale := range []string{"fr", "de"} {
+		require.NoError(t, runs.HoldWork(ctx, env.pid, "review", locale, ids, convergence.StallSourceNotReady))
+	}
+	for who, may := range map[string]bool{"owner": true, "guest": false} {
+		waits := read(t, who, "?project_id="+env.pid+"&stream=review")
+		require.Len(t, waits, 1)
+		assert.Equal(t, convergence.StallSourceNotReady, waits[0].Reason)
+		assert.Equal(t, []StoppedDocument{{Name: "a.json"}, {Name: "b.json"}, {Name: "c.json"}, {Name: "d.json"}, {Name: "e.json"}},
+			waits[0].Documents)
+		assert.Equal(t, 2, waits[0].MoreDocuments)
+		assert.Equal(t, may, waits[0].MayApprove, who)
+	}
 
 	on := read(t, "owner", "?project_id="+env.pid+"&stream=feature")
 	require.Len(t, on, 1)

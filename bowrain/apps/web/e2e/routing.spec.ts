@@ -202,13 +202,13 @@ test.describe("Routing", () => {
 
   test("URL persists on page refresh", async ({ page }) => {
     await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/content/languages?project=${projectId}`);
-    await expect(page.getByTestId("ship-readiness")).toBeVisible({ timeout: 10000 });
+    await page.goto(`/${wsSlug}/content?project=${projectId}&locale=fr`);
+    await expect(page.locator('[data-slot="documents"]')).toBeVisible({ timeout: 10000 });
 
     await page.reload();
 
-    await expect(page.getByTestId("ship-readiness")).toBeVisible({ timeout: 10000 });
-    await expect(page).toHaveURL(new RegExp(`/content/languages\\?project=${projectId}$`));
+    await expect(page.locator('[data-slot="documents"]')).toBeVisible({ timeout: 10000 });
+    await expect(page).toHaveURL(new RegExp(`/content\\?project=${projectId}&locale=fr$`));
   });
 
   test("sidebar navigation updates URL", async ({ page }) => {
