@@ -33,7 +33,7 @@
     "@neokapi/status-views": "*",
     "@neokapi/ui-primitives": "*",
     "@tailwindcss/vite": "^4.3.5",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.95.0",
     "radix-ui": "^1.9.1",
     "recharts": "^3.11.2",
     "shadcn": "^4.24.1",
