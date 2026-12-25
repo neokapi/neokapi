@@ -487,6 +487,8 @@ type Format struct {
 	// document from the content model alone, so it is a valid cross-format
 	// conversion target; a "write" format without "generative" is skeleton-bound
 	// (round-trips / merges into its own original file only). See AD-005.
+	// "interchange" marks a bilingual exchange format, and "multilingual" one
+	// whose file holds a text in every language.
 	Capabilities []string `json:"capabilities,omitempty"`
 
 	// WritableAttrs maps an inline code type (a vocabulary type such as

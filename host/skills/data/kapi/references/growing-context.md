@@ -121,9 +121,9 @@ kapi context review                       # walk the suggestions one by one
 kapi context review --session s4f1c2      # only what one run suggested
 ```
 
-A person reviews whenever it suits them, in a terminal or in the Learned
-section of Kapi Desktop. Nothing you record waits on that review, because
-checks report a suggestion from the moment it is recorded.
+A person reviews whenever it suits them, in a terminal or in **Review** in
+Kapi Desktop. Nothing you record waits on that review, because checks report a
+suggestion from the moment it is recorded.
 
 ---
 

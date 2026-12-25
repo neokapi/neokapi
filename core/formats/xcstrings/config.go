@@ -25,24 +25,19 @@ var (
 type Config struct {
 	// ExtractStale controls whether entries whose extractionState is
 	// "stale" (the source string no longer appears in the code base) are
-	// emitted as translatable blocks. Defaults to true — stale entries are
-	// still localizable until removed.
+	// emitted as translatable blocks. Defaults to true: Xcode keeps a stale
+	// entry until somebody removes it.
 	ExtractStale bool
 
-	// MarkTranslatedState controls the state value written into a
-	// localization's stringUnit when a target translation is produced for a
-	// previously untranslated locale. Apple uses "translated". Existing
-	// states are preserved verbatim on round-trip; this only governs newly
-	// populated localizations.
+	// MarkTranslatedState is the state of a translation the writer adds: into a
+	// language that has none for the string, or into an empty value. Xcode
+	// writes "translated". A translation the file holds keeps its state.
 	MarkTranslatedState string
 
-	// disableNonTranslatableContent, when set, keeps non-translatable
-	// contextual content out of the part stream. Specifically it suppresses the
-	// entry-level fallback Block that surfaces an entry's developer comment when
-	// the entry produces no translatable leaf (no localizations, an empty
-	// localizations object, or a stale entry skipped because ExtractStale is
-	// off). Zero value = surfacing ON (the opt-out default). When off, the part
-	// stream is byte-identical to the prior behavior (parity-faithful).
+	// disableNonTranslatableContent keeps what nobody translates out of the
+	// part stream: a string marked "shouldTranslate" : false, and the block that
+	// carries the developer's comment on a stale string ExtractStale leaves out.
+	// Off by default, so both are read, as blocks that are not translatable.
 	disableNonTranslatableContent bool
 }
 
@@ -65,17 +60,14 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// ExtractNonTranslatableContent reports whether non-translatable contextual
-// content (the entry-level developer-comment fallback Block for entries with no
-// translatable leaf) is surfaced into the part stream. Default true.
+// ExtractNonTranslatableContent reports whether the strings nobody translates
+// are read as blocks that are not translatable. Default true.
 func (c *Config) ExtractNonTranslatableContent() bool {
 	return !c.disableNonTranslatableContent
 }
 
-// SetExtractNonTranslatableContent toggles surfacing of non-translatable
-// contextual content. The parity runner type-asserts this method and turns
-// surfacing off so the emitted part stream stays byte-identical to the prior
-// behavior.
+// SetExtractNonTranslatableContent sets ExtractNonTranslatableContent. The
+// parity runner turns it off through this method.
 func (c *Config) SetExtractNonTranslatableContent(v bool) {
 	c.disableNonTranslatableContent = !v
 }

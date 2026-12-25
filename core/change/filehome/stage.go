@@ -407,16 +407,20 @@ func (st *staged) lockKeys() error {
 // skeleton, as kapi merge writes a target file. So is every file under
 // Options.Materialize, except a bilingual file that still holds every block
 // of the document and nothing else. That file keeps its own skeleton, so its
-// header (language, plural rule) and comments stay. A bilingual file a
-// translation was removed from is read back (verifyEditionRemoved). Any other
-// file loses the block that held it (restructureEditionFile).
-//
-// A file whose document changed its shape since has no place for some of its
-// texts. Where every translation in it is known (Pairs.Rebuild), a change to such
-// a text writes the file again from the document's skeleton. Where a pair is a
-// guess, a change that writes it or carries it over is refused.
+// header (language, plural rule) and comments stay.
 func (st *staged) writeEdition(ctx context.Context, f *stagedFile, je *joinedEdition, ix *blockIndex, changed map[int][]model.Run, gone map[int]bool) error {
 	s := st.s
+
+	// A bilingual file a translation was removed from is read back
+	// (verifyEditionRemoved). Any other file loses the block that held it
+	// (restructureEditionFile).
+
+	// A file whose document changed its shape since has no place for some of
+	// its texts. Where every translation in it is known (Pairs.Rebuild), a
+	// change to such a text writes the file again from the document's skeleton.
+	// Where a pair is a guess, a change that writes it or carries it over is
+	// refused.
+
 	inPlace := je.exists && !s.h.materialize
 	if je.exists && s.h.materialize && je.file.Bilingual && !je.drifted(ix) {
 		inPlace = true
@@ -476,9 +480,15 @@ func (st *staged) editionPass(ctx context.Context, je *joinedEdition, changed ma
 				if ok && !gone[si] && written != nil {
 					written[b.ID] = si
 				}
-				if ti, paired := je.match[si]; !ok && paired {
-					// A block the change leaves keeps what the file held.
-					runs, ok = je.held(ti)
+				if ti, paired := je.match[si]; paired {
+					if je.file.Multilingual {
+						format.KeepTranslations(b, je.blocks[ti], je.key.Locale)
+						b.RemoveEdition(je.key)
+					}
+					if !ok {
+						// A block the change leaves keeps what the file held.
+						runs, ok = je.held(ti)
+					}
 				}
 				if ok && !gone[si] {
 					b.SetEdition(je.key, model.Edition{Runs: runs})

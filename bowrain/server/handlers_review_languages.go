@@ -153,9 +153,9 @@ func (s *Server) pendingTargetLanguages(ctx context.Context, projectID string) (
 	if s.RecipeChangeStore == nil {
 		return nil, false, nil
 	}
-	changes, err := s.RecipeChangeStore.PendingRecipeChanges(ctx, projectID)
+	changes, err := s.pendingRecipeChanges(ctx, projectID)
 	if err != nil {
-		return nil, false, fmt.Errorf("list pending kapi.yaml changes: %w", err)
+		return nil, false, err
 	}
 	for _, ch := range changes {
 		if ch.Path != recipePathTargetLanguages {
@@ -306,7 +306,7 @@ func (s *Server) HandleSetProjectLanguage(c *echo.Context) error {
 			}
 		}
 		wsID, _ := c.Get("workspace_id").(string)
-		if err := s.proposeRecipeOwned(ctx, wsID, proj.ID, recipeChangeActor(c), recipeOwnedChange{Targets: next}); err != nil {
+		if err := s.proposeRecipeOwned(ctx, wsID, proj.ID, recipeChangeActor(c), recipeOwnedEdit{Targets: next, before: current}); err != nil {
 			return serverErr(c, err)
 		}
 		recipe := platev.RecipeChange{
