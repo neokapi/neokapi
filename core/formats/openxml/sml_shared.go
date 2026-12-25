@@ -36,6 +36,9 @@ type sharedText struct {
 	// cells is how many cells name the text, as the scan counted them, and shown
 	// how many of them the workbook does not hide.
 	cells, shown int
+	// font is the font all of the text is in, nil for the one of the cell. It is
+	// known when the block has been sent.
+	font *smlFont
 }
 
 // longestSharedIndex is the most bytes a cell's index is read from. The largest
@@ -86,26 +89,28 @@ func (t *sharedTexts) count(cellRef, value string, hidden bool, by int) {
 	}
 }
 
-// takeShared is the block of text i, once, and nil after that.
-func (p *smlParser) takeShared(i int) *model.Block {
+// takeShared is the block of text i and the fonts of its parts, once, and nil
+// after that.
+func (p *smlParser) takeShared(i int) (*model.Block, []smlStretch) {
 	s := &p.shared.texts[i]
 	if s.number == 0 {
-		return nil
+		return nil, nil
 	}
 	runs, phonetic := []textRun{{text: s.text}}, ""
 	if s.content != "" {
 		runs, phonetic = p.parseRst(s.content)
 	}
 	b := sharedTextBlock(s.number, runs, p.shared.part, i, phonetic, s.content)
-	s.number, s.content = 0, ""
-	return b
+	stretches := smlStretches(runs)
+	s.number, s.content, s.font = 0, "", commonFont(stretches)
+	return b, stretches
 }
 
 // emitUnshown sends the texts no cell has shown, as texts on no page. Spreadsheets
 // leave such texts behind when a cell is changed.
 func (p *smlParser) emitUnshown(emitBlock func(*model.Block)) {
 	for i := range p.shared.texts {
-		if b := p.takeShared(i); b != nil {
+		if b, _ := p.takeShared(i); b != nil {
 			b.SetLayoutLayer(model.LayerMetadata)
 			emitBlock(b)
 		}
@@ -191,15 +196,16 @@ func (p *smlParser) scanSheet(ctx context.Context, open func() (io.ReadCloser, e
 // the cell's <v>, the text's index. The first cell a reader of the workbook sees a
 // text in is where the text itself is sent, with its place in the grid, and the
 // first of all where the workbook hides each of them. Any other cell is sent as a
-// block nobody translates, which names the text it repeats.
-func (p *smlParser) emitSharedCell(value, cellRef, partPath string, hidden bool, merges mergedRanges, emitBlock func(*model.Block)) {
+// block nobody translates, which names the text it repeats. Each looks as its own
+// cell does, and what looks different in the text is recorded where it stands.
+func (p *smlParser) emitSharedCell(value, cellRef, style, partPath string, hidden bool, merges mergedRanges, emitBlock func(*model.Block)) {
 	i, ok := p.shared.index(value)
 	if !ok {
 		return
 	}
 	col, row, placed := parseCellRefA1(cellRef)
 	if placed && (!hidden || p.shared.texts[i].shown == 0) {
-		if b := p.takeShared(i); b != nil {
+		if b, stretches := p.takeShared(i); b != nil {
 			if g := cellGeometry(cellRef, partPath, merges); g != nil {
 				b.SetGeometry(g)
 			}
@@ -208,6 +214,7 @@ func (p *smlParser) emitSharedCell(value, cellRef, partPath string, hidden bool,
 			if s, _ := b.Structure(); s != nil && s.Cell != nil {
 				s.Cell.Others = p.shared.others(i)
 			}
+			p.styles.mark(b, style, p.shared.texts[i].text, stretches)
 			emitBlock(b)
 			return
 		}
@@ -218,6 +225,7 @@ func (p *smlParser) emitSharedCell(value, cellRef, partPath string, hidden bool,
 	if s, _ := b.Structure(); placed && p.shared.translated && s != nil && s.Cell != nil {
 		s.Cell.Repeats = sharedTextName(p.shared.part, i)
 	}
+	p.styles.markWhole(b, style, p.shared.texts[i].text, p.shared.texts[i].font)
 	emitBlock(b)
 }
 

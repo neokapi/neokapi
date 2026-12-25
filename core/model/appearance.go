@@ -259,7 +259,9 @@ type Look struct {
 // that looks like the document's default.
 func (b *Block) MarkAppearance(whole AppearanceAnnotation, looks []Look) {
 	runs := b.SourceRuns()
-	looks = joinLooks(RunsText(runs), looks)
+	if len(looks) > 0 {
+		looks = joinLooks(RunsText(runs), looks)
+	}
 	liftCommon(looks, &whole.Color, func(l *Look) *Color { return &l.Color })
 	liftCommon(looks, &whole.Background, func(l *Look) *Color { return &l.Background })
 	liftCommon(looks, &whole.Size, func(l *Look) *TextSize { return &l.Size })

@@ -200,6 +200,28 @@ These parts of a presentation are not read:
   colour then.
 - The factor by which a shape shrinks its text to fit.
 
+**Excel.** `sml_appearance.go` in the same package takes the look of a cell from
+the entry of `cellXfs` that the cell names: its font, its fill and its alignment.
+A colour is a value, a place in the palette or a colour of the theme with a tint.
+None of them refers to another style, so nothing can go round in a circle. The
+stylesheet and the theme are read once for a file, and each entry is worked out
+once. The size is measured against the first font of the workbook, which is the
+one of its normal style. `left` and `right` become the start or the end by the
+direction of the text: the one the cell states, or the one of its first letter.
+
+A shared text looks like the cell where it stands, and so does each other cell of
+the text look like itself. A part of a text that has a font of its own is recorded
+where the text stands. In the other cells the parts are not told apart.
+
+These parts of a workbook are not read:
+
+- The colour of a cell without a text. A worksheet can have thousands of them.
+- What a conditional format, the style of an Excel table or a number format
+  (`[Red]`) adds to a cell.
+- A gradient. The colour of a text on it is left out.
+- The place a spreadsheet gives a number by itself. A number stands at the end of
+  its cell only where the cell says so.
+
 **HTML and EPUB.** `core/formats/html/appearance.go` works out the style of an
 element in the order a browser does: what HTML gives the element, its attributes
 (`align`, `bgcolor`, `<font color>`), the style sheets of the page, and its own
