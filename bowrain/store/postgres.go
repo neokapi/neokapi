@@ -21,6 +21,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -585,15 +586,43 @@ func storeItemTx(ctx context.Context, tx Runner, projectID, stream string, item 
 func (s *PostgresStore) GetItem(ctx context.Context, projectID, stream, itemName string) (*platstore.Item, error) {
 	stream = storeutil.DefaultStream(stream)
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=$1 AND stream=$2 AND name=$3 AND `+itemIsLive, projectID, stream, itemName)
 	return scanItemPg(row)
+}
+
+// ItemPreview implements platstore.ItemStore.
+func (s *PostgresStore) ItemPreview(ctx context.Context, projectID, stream, itemName string) (platstore.ItemPreview, error) {
+	var p platstore.ItemPreview
+	err := s.db.QueryRowContext(ctx, `SELECT preview_html, block_index FROM items
+		 WHERE project_id=$1 AND stream=$2 AND name=$3 AND `+itemIsLive,
+		projectID, storeutil.DefaultStream(stream), itemName).Scan(&p.HTML, &p.BlockIndex)
+	if err != nil {
+		return p, fmt.Errorf("read the preview of item %q: %w", itemName, err)
+	}
+	return p, nil
+}
+
+// FormatPreview implements platstore.ItemStore. A listing says so in its first
+// few thousand characters, so most of the preview of a large one is not read.
+func (s *PostgresStore) FormatPreview(ctx context.Context, projectID, stream, itemName string) (string, error) {
+	var html string
+	err := s.db.QueryRowContext(ctx, `SELECT CASE
+			WHEN strpos(left(preview_html, 16384), $4) > 0 THEN ''
+			WHEN strpos(preview_html, $4) > 0 THEN ''
+			ELSE preview_html END
+		 FROM items WHERE project_id=$1 AND stream=$2 AND name=$3 AND `+itemIsLive,
+		projectID, storeutil.DefaultStream(stream), itemName, editor.GenericPreviewMark).Scan(&html)
+	if err != nil {
+		return "", fmt.Errorf("read the preview of item %q: %w", itemName, err)
+	}
+	return html, nil
 }
 
 func (s *PostgresStore) ListItems(ctx context.Context, projectID, stream string) ([]*platstore.Item, error) {
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=$1 AND stream=$2 AND `+itemIsLive+` ORDER BY name`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)
@@ -997,7 +1026,7 @@ func keepLaterVerdictsTx(ctx context.Context, tx Runner, projectID, stream, move
 func (s *PostgresStore) GetItemByID(ctx context.Context, projectID, stream, itemID string) (*platstore.Item, error) {
 	stream = storeutil.DefaultStream(stream)
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=$1 AND stream=$2 AND id=$3 AND `+itemIsLive, projectID, stream, itemID)
 	return scanItemPg(row)
 }
@@ -2470,7 +2499,7 @@ func scanItemPg(row scanner) (*platstore.Item, error) {
 	var item platstore.Item
 	var propsJSON string
 	err := row.Scan(&item.ID, &item.ProjectID, &item.Name, &item.Format, &item.ItemType,
-		&item.BlockIndex, &item.PreviewHTML, &propsJSON, &item.CollectionID, &item.CreatedAt, &item.UpdatedAt)
+		&propsJSON, &item.CollectionID, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("scan item: %w", err)
 	}
