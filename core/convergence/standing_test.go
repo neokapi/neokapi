@@ -104,3 +104,45 @@ func TestStanding_ExplicitLocaleStateWins(t *testing.T) {
 	})
 	assert.Equal(t, convergence.LocaleParked, s.Locales()[0].State)
 }
+
+// A run of several passes keeps what each of them drafted and recycled. The
+// second pass serves the texts of the first from the store, and reports them
+// as drafts it found.
+func TestStanding_PassesAddUp(t *testing.T) {
+	s := convergence.NewStanding()
+	observe := func(events ...convergence.Event) {
+		for _, ev := range events {
+			s.Observe(ev)
+		}
+	}
+	observe(
+		convergence.Event{Type: convergence.EventPassStart, Pass: 1, Pending: []string{"de", "fr"}},
+		convergence.Event{Type: convergence.EventLocaleStart, Pass: 1, Locale: "de", Units: 10},
+		convergence.Event{Type: convergence.EventLocaleDone, Pass: 1, Locale: "de", Units: 10, Done: 9, ViaMemory: 2, ViaAI: 4, ViaDraft: 3},
+		convergence.Event{Type: convergence.EventLocaleDone, Pass: 1, Locale: "fr", Units: 10, Done: 10, ViaAI: 10},
+		convergence.Event{Type: convergence.EventPassDone, Pass: 1, FailingChecks: 3,
+			FailingByLocale: map[string]int{"de": 1, "fr": 2}, Pending: []string{"de", "fr"}},
+	)
+	first := convergence.LocaleStanding{Locale: "de", State: convergence.LocalePending,
+		Units: 10, Produced: 9, ViaMemory: 2, ViaAI: 4, ViaDraft: 3, FailingChecks: 1}
+	assert.Equal(t, first, s.Locales()[0])
+
+	observe(
+		convergence.Event{Type: convergence.EventPassStart, Pass: 2, Pending: []string{"de", "fr"}},
+		convergence.Event{Type: convergence.EventLocaleStart, Pass: 2, Locale: "de", Units: 10},
+		convergence.Event{Type: convergence.EventUnitProgress, Pass: 2, Locale: "de", Done: 5, ViaDraft: 5},
+	)
+	assert.Equal(t, first, s.Locales()[0], "a pass that has only begun takes nothing back")
+
+	observe(
+		// One new text, and the one that failed a check drafted again.
+		convergence.Event{Type: convergence.EventLocaleDone, Pass: 2, Locale: "de", Units: 10, Done: 10, ViaAI: 2, ViaDraft: 8},
+		convergence.Event{Type: convergence.EventLocaleDone, Pass: 2, Locale: "fr", Units: 10, Done: 10, ViaAI: 2, ViaDraft: 8},
+		convergence.Event{Type: convergence.EventPassDone, Pass: 2, FailingChecks: 1,
+			FailingByLocale: map[string]int{"fr": 1}, Pending: []string{"fr"}},
+	)
+	assert.Equal(t, []convergence.LocaleStanding{
+		{Locale: "de", State: convergence.LocaleShippable, Units: 10, Produced: 10, ViaMemory: 2, ViaAI: 6, ViaDraft: 2},
+		{Locale: "fr", State: convergence.LocalePending, Units: 10, Produced: 10, ViaAI: 10, FailingChecks: 1},
+	}, s.Locales())
+}

@@ -120,6 +120,11 @@ func TestRecheckMarks_ARedraftThatFailsAgainWaitsForReview(t *testing.T) {
 	assert.Zero(t, bravoCalls(from), "no model is asked again")
 	assert.Equal(t, bstore.ConvergenceRunParked, run.State)
 	assert.Equal(t, convergence.StallChecksFailing, run.StallReason, "the run waits on the failing translations, not on no progress")
+	failing := map[string]int{}
+	for _, l := range run.Standing {
+		failing[l.Locale] = l.FailingChecks
+	}
+	assert.Equal(t, map[string]int{"fr": 2}, failing, "the run says in which language")
 	left, err := h.runs.NeedsPerson(ctx, p, "main")
 	require.NoError(t, err)
 	assert.False(t, left["fr"]["b.json"], "the item is not left for a person")

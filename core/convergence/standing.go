@@ -1,9 +1,16 @@
 package convergence
 
-import "sync"
+import (
+	"maps"
+	"sync"
+)
 
 // LocaleStanding is one locale's rolled-up standing in a run: what the run
 // produced for it, and the ship verdict that follows.
+//
+// ViaMemory and ViaAI add up over the passes of the run, and ViaDraft is what
+// the run found drafted by an earlier one. A unit drafted again in a later
+// pass counts once, so the three never come to more than Produced.
 type LocaleStanding struct {
 	Locale    string `json:"locale"`
 	State     string `json:"state"` // shippable | parked | pending
@@ -12,6 +19,9 @@ type LocaleStanding struct {
 	ViaMemory int    `json:"via_memory,omitempty"`
 	ViaAI     int    `json:"via_ai,omitempty"`
 	ViaDraft  int    `json:"via_drafts,omitempty"`
+	// FailingChecks counts the produced units that fail the project's checks
+	// after the last settled pass.
+	FailingChecks int `json:"failing_checks,omitempty"`
 }
 
 // Standing folds a run's Event stream into its per-locale standing and the
@@ -32,6 +42,8 @@ type Standing struct {
 	done          bool
 	order         []string
 	locales       map[string]LocaleStanding
+	// before is each locale's standing when the current pass opened.
+	before map[string]LocaleStanding
 }
 
 // NewStanding returns an empty standing — the fold's identity.
@@ -50,6 +62,7 @@ func (s *Standing) Observe(ev Event) {
 	switch ev.Type {
 	case EventPassStart:
 		s.passes = max(s.passes, ev.Pass)
+		s.before = maps.Clone(s.locales)
 
 	case EventLocaleStart:
 		cur := s.row(ev.Locale)
@@ -62,7 +75,7 @@ func (s *Standing) Observe(ev Event) {
 		if ev.Units > 0 {
 			cur.Units = ev.Units
 		}
-		cur.Produced, cur.ViaMemory, cur.ViaAI, cur.ViaDraft = ev.Done, ev.ViaMemory, ev.ViaAI, ev.ViaDraft
+		s.count(&cur, ev)
 		if ev.Type == EventLocaleDone {
 			// The engine's locale_done is state-less — a locale's ship verdict
 			// is a whole-pass judgement, settled by the post-pass derivation
@@ -83,6 +96,10 @@ func (s *Standing) Observe(ev Event) {
 	case EventPassDone:
 		s.passes = ev.Pass
 		s.failingChecks = ev.FailingChecks
+		for l, cur := range s.locales {
+			cur.FailingChecks = ev.FailingByLocale[l]
+			s.locales[l] = cur
+		}
 		// Post-derivation is authoritative: whoever is still short of their
 		// gate is pending (the park candidates if the loop stalls); everyone
 		// else has cleared it.
@@ -118,6 +135,24 @@ func (s *Standing) Observe(ev Event) {
 	case EventLog:
 		// No structured shape; surfaces render it as a log line.
 	}
+}
+
+// count takes a pass's counters for a locale into cur, on top of what the
+// passes before it came to. Callers hold s.mu.
+func (s *Standing) count(cur *LocaleStanding, ev Event) {
+	cur.Produced, cur.ViaMemory, cur.ViaAI, cur.ViaDraft = ev.Done, ev.ViaMemory, ev.ViaAI, ev.ViaDraft
+	before, again := s.before[ev.Locale]
+	if !again {
+		return
+	}
+	if ev.Type == EventUnitProgress {
+		// The pass counts its units from zero, and what an earlier pass
+		// produced still stands.
+		cur.Produced = max(cur.Produced, before.Produced)
+	}
+	cur.ViaMemory = min(before.ViaMemory+ev.ViaMemory, cur.Produced)
+	cur.ViaAI = min(before.ViaAI+ev.ViaAI, cur.Produced-cur.ViaMemory)
+	cur.ViaDraft = min(before.ViaDraft, cur.Produced-cur.ViaMemory-cur.ViaAI)
 }
 
 // row returns the locale's current standing, registering it in arrival order on

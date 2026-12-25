@@ -8,38 +8,31 @@
 /** A locale's lifecycle within a pass, mirroring the CLI live renderer. */
 export type LocaleRowState = "queued" | "running" | "done";
 
-/** One locale's live cell in a pass: unit progress + the content memory/AI split. */
+/** One locale in a pass: how far it is, and where its translations came from. */
 export interface ConvergenceLocaleRow {
   locale: string;
-  /** Denominator a progress bar renders against (0 until locale_start). */
+  /** How many texts there are (0 until locale_start). */
   units: number;
-  /** Committed targets so far in this pass. */
+  /** How many have a translation so far. */
   done: number;
   viaMemory: number;
   viaAI: number;
+  /** Translations an earlier run or an earlier pass drafted. */
+  viaDraft: number;
   state: LocaleRowState;
-  /**
-   * Authoritative per-locale ship verdict (shippable | parked | pending), when
-   * the source carries one (bowrain's terminal standing / compat state events).
-   * Undefined while a live stream is state-less — the badge falls back to
-   * `state` (the coverage-derived lifecycle).
-   */
-  localeState?: string;
 }
 
-/** One pass of a run: its live locale rows plus the post-derivation summary. */
+/** One pass of a run: its locale rows, and what its checks found. */
 export interface ConvergencePassView {
   pass: number;
-  /** Cap on passes (0 when unknown, e.g. a compat path). */
+  /** Cap on passes (0 when unknown). */
   maxPasses: number;
   rows: ConvergenceLocaleRow[];
-  /** True once the pass's post-derivation (pass_done) has arrived. */
-  settled: boolean;
-  produced?: number;
-  producedDelta?: number;
-  failingChecks?: number;
-  /** Locales still short of their gate after the pass. */
-  pending?: string[];
+  /**
+   * How many translations fail a check, by locale, without the locales where
+   * none does. Absent until the pass is checked.
+   */
+  failing?: Record<string, number>;
 }
 
 /** The reduced run model the live view renders. */
@@ -50,13 +43,47 @@ export interface ConvergenceRunModel {
   materializedFiles?: number;
   /** True once the terminal `done` event has been folded in. */
   done?: boolean;
-  /**
-   * True when the model was built from a typed per-locale event stream (live
-   * locale rows). Explicitly false for a compatibility path built from coarser
-   * pass summaries (no per-locale rows); undefined when the distinction does not
-   * apply.
-   */
-  live?: boolean;
+}
+
+/** A locale over all the passes of a run. */
+export interface ConvergenceRunLocale extends ConvergenceLocaleRow {
+  /** Translations that failed a check when the last pass was checked. */
+  failing: number;
+}
+
+/**
+ * Where each locale of a run stands now, in the order the run took them up. It
+ * is the browser's half of convergence.Standing in core/convergence: what was
+ * recycled and drafted adds up over the passes, a text drafted again counts
+ * once, and what the first pass found drafted is from before the run.
+ */
+export function runLocales(passes: readonly ConvergencePassView[]): ConvergenceRunLocale[] {
+  const now = new Map<string, ConvergenceRunLocale>();
+  for (const { rows, failing } of passes) {
+    for (const row of rows) {
+      const before = now.get(row.locale);
+      if (!before) {
+        now.set(row.locale, { ...row, failing: 0 });
+        continue;
+      }
+      // A pass counts its texts from zero, and what an earlier pass drafted
+      // still stands.
+      const done = row.state === "done" ? row.done : Math.max(row.done, before.done);
+      const viaMemory = Math.min(before.viaMemory + row.viaMemory, done);
+      const viaAI = Math.min(before.viaAI + row.viaAI, done - viaMemory);
+      now.set(row.locale, {
+        ...before,
+        units: row.units || before.units,
+        done,
+        viaMemory,
+        viaAI,
+        viaDraft: Math.min(before.viaDraft, done - viaMemory - viaAI),
+        state: row.state,
+      });
+    }
+    if (failing) for (const l of now.values()) l.failing = failing[l.locale] ?? 0;
+  }
+  return [...now.values()];
 }
 
 /** A parked (locale, collection) scope — a deep-link target into review. */

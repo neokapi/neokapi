@@ -9,17 +9,22 @@ import type { ConvergenceRunModel } from "../convergence-model";
 // languages no gate matches are named beside the gated verdict.
 
 const settledModel: ConvergenceRunModel = {
-  live: false,
   passes: [
     {
       pass: 1,
       maxPasses: 3,
-      settled: true,
-      produced: 20,
-      producedDelta: 20,
-      failingChecks: 0,
-      pending: [],
-      rows: [{ locale: "nb", units: 20, done: 20, viaMemory: 20, viaAI: 0, state: "done" }],
+      failing: {},
+      rows: [
+        {
+          locale: "nb",
+          units: 20,
+          done: 20,
+          viaMemory: 20,
+          viaAI: 0,
+          viaDraft: 0,
+          state: "done",
+        },
+      ],
     },
   ],
 };
@@ -36,10 +41,7 @@ describe("ConvergenceRunView: converged outcome and ship states", () => {
         }}
       />,
     );
-    expect(
-      screen.getByText("Up to date in 1 pass(es). No ship gates are declared."),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Every gated locale is shippable/)).not.toBeInTheDocument();
+    expect(screen.getByText("Up to date. No ship gates are declared.")).toBeInTheDocument();
   });
 
   it("names the languages no gate matches beside the gated verdict", () => {
@@ -57,7 +59,9 @@ describe("ConvergenceRunView: converged outcome and ship states", () => {
       />,
     );
     expect(
-      screen.getByText("Up to date in 1 pass(es). Every gated locale is shippable. Not gated: nb."),
+      screen.getByText(
+        "Up to date. Every language with a ship gate can ship. Without one: Norwegian Bokmål.",
+      ),
     ).toBeInTheDocument();
   });
 });

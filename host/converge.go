@@ -835,6 +835,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 			Produced:         a.writeTally.total(),
 			WaitingForReview: waiting,
 			FailingChecks:    excl.totalFailing(),
+			FailingByLocale:  excl.failingByLocale(),
 			UnitTotals:       localeUnitTotals(cov),
 			Detail:           derivedState{cov: cov, excl: excl},
 		}

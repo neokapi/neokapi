@@ -69,28 +69,19 @@ function startedBy(trigger: string): string | undefined {
 /** The run as its record holds it. */
 function recorded(run: ConvergenceRun): ConvergenceRunModel {
   const done = run.state !== "running";
-  const rows = (run.locales ?? []).map((l) => ({
+  const locales = run.locales ?? [];
+  const rows = locales.map((l) => ({
     locale: l.locale,
     units: l.units ?? 0,
     done: l.produced ?? 0,
     viaMemory: l.via_memory ?? 0,
     viaAI: l.via_ai ?? 0,
+    viaDraft: l.via_drafts ?? 0,
     state: done ? ("done" as const) : ("running" as const),
-    localeState: l.state,
   }));
+  const failing = Object.fromEntries(locales.map((l) => [l.locale, l.failing_checks ?? 0]));
   return {
-    passes: rows.length
-      ? [
-          {
-            pass: Math.max(run.passes, 1),
-            maxPasses: 0,
-            rows,
-            settled: done,
-            produced: rows.reduce((sum, r) => sum + r.done, 0),
-            failingChecks: run.failing_checks,
-          },
-        ]
-      : [],
+    passes: rows.length ? [{ pass: Math.max(run.passes, 1), maxPasses: 0, rows, failing }] : [],
     done,
   };
 }
@@ -286,6 +277,15 @@ export function RunRoute() {
         model={heard ? model : recorded(run)}
         connecting={live && connecting}
         running={running}
+        // The same texts as behind Home's line about a language.
+        link={({ locale }, props) => (
+          <Link
+            to="/$workspace/content"
+            params={{ workspace: ws }}
+            search={{ ...inProject(projectId, stream), locale, show: "failing" }}
+            {...props}
+          />
+        )}
       />
     </PageContainer>
   );

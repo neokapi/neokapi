@@ -1010,6 +1010,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		var pending []string
 		produced := 0
 		failingTotal := 0
+		failingHere := map[string]int{}
 		unitTotals := map[string]int{}
 		for _, loc := range locales {
 			l := string(loc)
@@ -1025,6 +1026,9 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			// (they read as not-produced for gating, like local up).
 			failing := failingByLocale[loc]
 			failingTotal += failing
+			if failing > 0 {
+				failingHere[l] = failing
+			}
 			effective := max(st.translated-failing, 0)
 			produced += effective
 			if effective < st.total {
@@ -1045,11 +1049,12 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			vw.derivedAs(true, localeNames(locales), allLocales, owed, unnamed)
 		}
 		return convergence.PassState{
-			Pending:       pending,
-			Produced:      produced,
-			FailingChecks: failingTotal,
-			NewlyOwed:     newlyOwed,
-			UnitTotals:    unitTotals,
+			Pending:         pending,
+			Produced:        produced,
+			FailingChecks:   failingTotal,
+			FailingByLocale: failingHere,
+			NewlyOwed:       newlyOwed,
+			UnitTotals:      unitTotals,
 		}, nil
 	}
 }
@@ -1192,6 +1197,7 @@ func (o *convergenceOrchestrator) deriveItems(
 
 	var pending []string
 	produced, failingTotal := 0, 0
+	failingHere := map[string]int{}
 	unitTotals := map[string]int{}
 	for _, loc := range locales {
 		l := string(loc)
@@ -1204,6 +1210,7 @@ func (o *convergenceOrchestrator) deriveItems(
 			failingTotal += f
 			produced += max(c.translated-f, 0)
 			if f > 0 {
+				failingHere[l] += f
 				addOwed(item, l)
 			}
 		}
@@ -1214,11 +1221,12 @@ func (o *convergenceOrchestrator) deriveItems(
 	newlyOwed := redrafts.count() + o.markRecheckFailures(ctx, vw, failing)
 	vw.derivedAs(false, localeNames(locales), allLocales, owed, false)
 	return convergence.PassState{
-		Pending:       pending,
-		Produced:      produced,
-		FailingChecks: failingTotal,
-		NewlyOwed:     newlyOwed,
-		UnitTotals:    unitTotals,
+		Pending:         pending,
+		Produced:        produced,
+		FailingChecks:   failingTotal,
+		FailingByLocale: failingHere,
+		NewlyOwed:       newlyOwed,
+		UnitTotals:      unitTotals,
 	}, nil
 }
 

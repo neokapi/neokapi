@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { reduceRun, applyEvent, emptyRunModel } from "../convergence-fold";
 import type { ConvergenceEvent } from "../convergence-fold";
+import { runLocales } from "../convergence-model";
 
 /** A representative two-locale, single-pass converging run. */
 function convergingRun(): ConvergenceEvent[] {
@@ -55,13 +56,10 @@ describe("reduceRun", () => {
     const pass = m.passes[0];
     expect(pass.pass).toBe(1);
     expect(pass.maxPasses).toBe(3);
-    expect(pass.settled).toBe(true);
-    expect(pass.produced).toBe(16);
-    expect(pass.failingChecks).toBe(0);
+    expect(pass.failing).toEqual({});
 
     const fr = pass.rows.find((r) => r.locale === "fr-FR")!;
     expect(fr.state).toBe("done");
-    expect(fr.localeState).toBe("shippable");
     expect(fr.units).toBe(10);
     expect(fr.done).toBe(10);
     expect(fr.viaMemory).toBe(6);
@@ -82,7 +80,7 @@ describe("reduceRun", () => {
     expect(fr.done).toBe(0);
   });
 
-  it("marks a run parked and carries failing-check counts", () => {
+  it("carries how many translations fail a check, by locale", () => {
     const m = reduceRun([
       { type: "pass_start", pass: 1, max_passes: 2, pending: ["ja-JP"] },
       { type: "locale_start", pass: 1, locale: "ja-JP", units: 8 },
@@ -101,14 +99,13 @@ describe("reduceRun", () => {
         produced: 5,
         produced_delta: 5,
         failing_checks: 3,
+        failing_by_locale: { "ja-JP": 3 },
         pending: ["ja-JP"],
       },
       { type: "done", state: "parked" },
     ]);
 
-    expect(m.passes[0].failingChecks).toBe(3);
-    expect(m.passes[0].pending).toEqual(["ja-JP"]);
-    expect(m.passes[0].rows[0].localeState).toBe("parked");
+    expect(m.passes[0].failing).toEqual({ "ja-JP": 3 });
     expect(m.passes[0].rows[0].done).toBe(5);
   });
 
@@ -140,9 +137,7 @@ describe("reduceRun", () => {
     expect(m.passes).toHaveLength(2);
     // Each pass carries its own row for the locale — pass 1 short, pass 2 full.
     expect(m.passes[0].rows[0].done).toBe(7);
-    expect(m.passes[0].rows[0].localeState).toBe("pending");
     expect(m.passes[1].rows[0].done).toBe(10);
-    expect(m.passes[1].rows[0].localeState).toBe("shippable");
   });
 
   it("routes a locale event to the pass named by its pass stamp, not just the latest", () => {
@@ -180,29 +175,6 @@ describe("reduceRun", () => {
     expect(incremental).toEqual(reduceRun(events));
   });
 
-  // F12: the live stream is state-less on locale_done — the per-locale
-  // shippable/parked verdict is authoritative from the run's final standing.
-  it("marks a state-less locale_done as done without inventing a ship verdict", () => {
-    const m = reduceRun([
-      { type: "pass_start", pass: 1, max_passes: 3, pending: ["fr-FR"] },
-      { type: "locale_start", pass: 1, locale: "fr-FR", units: 8 },
-      { type: "unit_progress", pass: 1, locale: "fr-FR", done: 8, via_memory: 5, via_ai: 3 },
-      // No `state` on locale_done — the engine no longer emits it live.
-      {
-        type: "locale_done",
-        pass: 1,
-        locale: "fr-FR",
-        units: 8,
-        done: 8,
-        via_memory: 5,
-        via_ai: 3,
-      },
-    ]);
-    const row = m.passes[0].rows[0];
-    expect(row.state).toBe("done"); // lifecycle terminal for the pass
-    expect(row.localeState).toBeUndefined(); // no fabricated ship verdict
-  });
-
   it("derives the streaming row lifecycle from coverage (done/units), not from state", () => {
     // Full coverage mid-stream reads as done even before locale_done arrives.
     const covered = reduceRun([
@@ -220,12 +192,85 @@ describe("reduceRun", () => {
     ]);
     expect(partial.passes[0].rows[0].state).toBe("running");
   });
+});
 
-  it("still adopts a per-locale verdict when a compat stream carries state on locale_done", () => {
-    const m = reduceRun([
-      { type: "pass_start", pass: 1, max_passes: 1, pending: ["fr-FR"] },
-      { type: "locale_done", pass: 1, locale: "fr-FR", units: 4, done: 4, state: "shippable" },
+describe("runLocales", () => {
+  // The same run as TestStanding_PassesAddUp in core/convergence, so the page
+  // of a run says the same from its events and from its record.
+  const first: ConvergenceEvent[] = [
+    { type: "pass_start", pass: 1, max_passes: 5, pending: ["de", "fr"] },
+    { type: "locale_start", pass: 1, locale: "de", units: 10 },
+    {
+      type: "locale_done",
+      pass: 1,
+      locale: "de",
+      units: 10,
+      done: 9,
+      via_memory: 2,
+      via_ai: 4,
+      via_drafts: 3,
+    },
+    { type: "locale_done", pass: 1, locale: "fr", units: 10, done: 10, via_ai: 10 },
+    { type: "pass_done", pass: 1, failing_checks: 3, failing_by_locale: { de: 1, fr: 2 } },
+  ];
+  const begun: ConvergenceEvent[] = [
+    { type: "pass_start", pass: 2, max_passes: 5, pending: ["de", "fr"] },
+    { type: "locale_start", pass: 2, locale: "de", units: 10 },
+    { type: "unit_progress", pass: 2, locale: "de", done: 5, via_drafts: 5 },
+  ];
+  const now = (events: ConvergenceEvent[]) => runLocales(reduceRun(events).passes);
+
+  it("takes nothing back when another pass begins", () => {
+    const de = { units: 10, done: 9, viaMemory: 2, viaAI: 4, viaDraft: 3, failing: 1 };
+    expect(now(first)[0]).toMatchObject({ ...de, state: "done" });
+    expect(now([...first, ...begun])[0]).toMatchObject({ ...de, state: "running" });
+  });
+
+  it("adds the passes up, and counts a text drafted again once", () => {
+    const ended = now([
+      ...first,
+      ...begun,
+      {
+        type: "locale_done",
+        pass: 2,
+        locale: "de",
+        units: 10,
+        done: 10,
+        via_ai: 2,
+        via_drafts: 8,
+      },
+      {
+        type: "locale_done",
+        pass: 2,
+        locale: "fr",
+        units: 10,
+        done: 10,
+        via_ai: 2,
+        via_drafts: 8,
+      },
+      { type: "pass_done", pass: 2, failing_checks: 1, failing_by_locale: { fr: 1 } },
     ]);
-    expect(m.passes[0].rows[0].localeState).toBe("shippable");
+    expect(ended).toEqual([
+      {
+        locale: "de",
+        units: 10,
+        done: 10,
+        viaMemory: 2,
+        viaAI: 6,
+        viaDraft: 2,
+        failing: 0,
+        state: "done",
+      },
+      {
+        locale: "fr",
+        units: 10,
+        done: 10,
+        viaMemory: 0,
+        viaAI: 10,
+        viaDraft: 0,
+        failing: 1,
+        state: "done",
+      },
+    ]);
   });
 });

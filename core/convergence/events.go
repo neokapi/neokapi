@@ -206,6 +206,9 @@ type Event struct {
 	ProducedDelta    int `json:"produced_delta,omitempty"`
 	WaitingForReview int `json:"waiting_for_review,omitempty"`
 	FailingChecks    int `json:"failing_checks,omitempty"`
+	// FailingByLocale is FailingChecks by language, without the languages
+	// where nothing fails (pass_done).
+	FailingByLocale map[string]int `json:"failing_by_locale,omitempty"`
 
 	// Source-first fields (settle_source stage / pass_done / done). SettledSource
 	// is how many source blocks the settlement phase stamped this pass;
