@@ -1425,7 +1425,9 @@ export function GetProjectFilters(tabID) {
 /**
  * GetProjectHandles returns the project-scoped content memory and terms handle IDs for a
  * tab in one call. Convenience wrapper over GetProjectMemoryHandle /
- * GetProjectTermsHandle for frontends that preselect both at once.
+ * GetProjectTermsHandle for frontends that preselect both at once. A project can
+ * get its first term or content-memory entry while its tab is open, so a handle
+ * that is missing is looked for again.
  * @param {string} tabID
  * @returns {$CancellablePromise<$models.ProjectHandles>}
  */

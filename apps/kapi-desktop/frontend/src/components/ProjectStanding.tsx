@@ -15,6 +15,7 @@ import { Compass, FileText, ShieldCheck, Cloud } from "lucide-react";
 import { Badge, Card, CardContent, SimpleTooltip, cn } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { api, call } from "../hooks/useApi";
+import { useProjectHandles } from "../hooks/useProjectHandles";
 import { qk } from "../lib/queryKeys";
 import type { KapiProject, ProjectStatus, ProjectServer } from "../types/api";
 import { declaresTargetLanguages, resolvedTargetLanguages } from "../lib/languages";
@@ -121,12 +122,7 @@ export function ProjectStanding({
 
   // A project's own terms apply without a `termstore:` binding, so the count
   // comes from the project store whenever the recipe binds none.
-  const handlesQuery = useQuery({
-    queryKey: qk.projectHandles(tabID),
-    queryFn: () => api.getProjectHandles(tabID),
-    enabled: propTermsCount === undefined && !!tabID,
-  });
-  const termsHandle = handlesQuery.data?.termsHandle ?? "";
+  const termsHandle = useProjectHandles(tabID, propTermsCount === undefined).termsHandle ?? "";
   const termsStatsQuery = useQuery({
     queryKey: qk.termsStats(termsHandle),
     queryFn: () => api.getTermsStats(termsHandle),
