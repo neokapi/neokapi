@@ -264,7 +264,7 @@ func unitOf(doc Document, b Block, edition model.EditionKey, keyed bool) Unit {
 	u := Unit{
 		Ref:    change.Ref{Doc: doc.Doc, Block: change.BlockKey(b.Block)},
 		ID:     b.ID,
-		Name:   b.Name,
+		Name:   keyName(b.Block, keyed),
 		Role:   role,
 		Level:  level,
 		Cell:   cellOf(b.Block),
@@ -323,11 +323,13 @@ func cellOf(b *model.Block) *Cell {
 	if !ok || s == nil || s.Cell == nil || at.Row == 0 || at.Column == 0 {
 		return nil
 	}
+	name := ""
 	if g, ok := b.Geometry(); ok && g != nil && g.Origin == model.OriginCellGrid {
 		// A worksheet records a merged cell's extent in its geometry.
 		at = model.LimitPlace(at.Row, at.Column, int(min(g.BBox.W, model.MaxTableColumns)), int(min(g.BBox.H, model.MaxTableRows)))
+		name = sheetCell(at.Row, at.Column)
 	}
-	c := &Cell{Table: s.Cell.Table, Row: at.Row, Column: at.Column, Header: s.Role == model.RoleTableHeader,
+	c := &Cell{Table: s.Cell.Table, Name: name, Row: at.Row, Column: at.Column, Header: s.Role == model.RoleTableHeader,
 		RowSpan: at.Rows, ColumnSpan: at.Columns, First: s.Cell.Table == b.Name, Others: max(s.Cell.Others, 0),
 		Blanks: model.CheckedBlanks(s.Cell.Blanks)}
 	if n := s.Cell.Columns; n >= c.Column && n <= model.MaxTableColumns {

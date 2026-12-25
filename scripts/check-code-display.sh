@@ -28,7 +28,6 @@ allow=(
   'packages/ui/src/components/editor/IntellisensePlugin.tsx'
   'packages/ui/src/components/plural/runs-text.ts'
   'packages/ui/src/components/preview/projectionRender.ts'
-  'packages/ui/src/components/preview/renderDoc.ts'
   'packages/ui/src/components/preview/RenderedDocument.tsx'
   'packages/ui/src/components/preview/RunSequence.tsx'
   'packages/ui/src/components/preview/runSummary.ts'

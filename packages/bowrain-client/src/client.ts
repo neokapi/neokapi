@@ -6,6 +6,7 @@
  */
 
 import type {
+  ChangeError,
   ChangeResult,
   ChangeSet,
   DescribeRequest,
@@ -13,6 +14,8 @@ import type {
   FormatDescription,
   HistoryRequest,
   OverlayView,
+  Passage,
+  PassageRequest,
   ReadPage,
   ReadRequest,
 } from "@neokapi/contract-types";
@@ -90,6 +93,7 @@ import type {
   ContextSessionCard,
   ContextSessionEnd,
   TermProposalsResult,
+  TextPlace,
   Deck,
   DeckCard,
   DeckCollections,
@@ -114,7 +118,6 @@ import type {
   Workspace,
   ReviewContainer,
   DocumentList,
-  DocumentPage,
   DeckPage,
   DeckPages,
   StoryIndex,
@@ -132,6 +135,16 @@ export class ApiError extends Error {
     this.status = status;
     this.body = body;
   }
+}
+
+/**
+ * Why the server refused a read of the change contract or of a passage, or
+ * nothing for any other error.
+ */
+export function refusalOf(error: unknown): ChangeError | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  const { refusal } = (error.body ?? {}) as { refusal?: ChangeError };
+  return refusal?.code ? refusal : undefined;
 }
 
 /**
@@ -371,14 +384,11 @@ export interface BowrainClient {
     opts?: { collection?: string; offset?: number; limit?: number },
   ): Promise<DocumentList>;
   /**
-   * One page of a document's blocks in document order, each with its role
-   * and markup, and its translation into `locale` when one is given.
+   * Read a place in its document (`kapi.passage/v1`): the text around it, or a
+   * stretch of the document. For a place that is not there the server refuses,
+   * and `refusalOf` says why.
    */
-  documentBlocks(
-    scope: ProjectScope,
-    item: string,
-    opts?: { locale?: string; offset?: number; limit?: number },
-  ): Promise<DocumentPage>;
+  readPassage(scope: ProjectScope, request: PassageRequest): Promise<Passage>;
   /** The story index of a collection's preview host, read through the server. */
   storyIndex(scope: ProjectScope, collectionId: string): Promise<StoryIndex>;
   /** One concept of the workspace terms store, with its terms in every language. */
@@ -997,18 +1007,11 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       return documentListOf(body, offset);
     },
 
-    async documentBlocks(scope, item, o = {}) {
-      const limit = o.limit ?? DOCUMENT_PAGE_SIZE;
-      const offset = o.offset ?? 0;
-      const body = await get<BlockInfo[] | null>(
-        `/${enc(scope.workspace)}/${enc(scope.project)}/blocks/${stream(scope)}${query({
-          item,
-          locale: o.locale,
-          limit,
-          offset,
-        })}`,
-      );
-      return documentPageOf(body ?? [], o.locale, offset, limit);
+    async readPassage(scope, request) {
+      return (await post(
+        `/${enc(scope.workspace)}/projects/${enc(scope.project)}/streams/${stream(scope)}/passages/read`,
+        request,
+      )) as Passage;
     },
 
     storyIndex(scope, collectionId) {
@@ -1407,7 +1410,6 @@ export function cardFromEntry(e: PendingReviewEntry): DeckCard | null {
     item: e.item_name,
     locale: e.locale,
     collectionId: e.collection_id,
-    name: block.name,
     source: sourceRunsOf(block),
     target: targetRunsOf(block, e.locale),
     targetRevision: rev,
@@ -1425,7 +1427,7 @@ export function cardFromEntry(e: PendingReviewEntry): DeckCard | null {
 export interface ServerDeckCard {
   block_id: string;
   item_name: string;
-  key?: string;
+  place?: TextPlace;
   /** The content key navigation names the block by (`block:<content_key>`). */
   content_key?: string;
   collection_id?: string;
@@ -1456,7 +1458,7 @@ export interface ServerDeckCard {
   copies?: {
     block_id: string;
     item_name: string;
-    key?: string;
+    place?: TextPlace;
     collection_id?: string;
     source_revision?: string;
     target_revision: string;
@@ -1499,7 +1501,7 @@ export function cardFromServer(c: ServerDeckCard): DeckCard {
     item: c.item_name,
     locale: c.locale,
     collectionId: c.collection_id ?? "",
-    name: c.key,
+    place: c.place,
     contentKey: c.content_key || undefined,
     source:
       c.source_runs && c.source_runs.length > 0 ? c.source_runs : [{ text: c.source_text ?? "" }],
@@ -1522,7 +1524,7 @@ export function cardFromServer(c: ServerDeckCard): DeckCard {
     copies: (c.copies ?? []).map((cp) => ({
       blockId: cp.block_id,
       item: cp.item_name,
-      name: cp.key,
+      place: cp.place,
       collectionId: cp.collection_id ?? "",
       targetRevision: cp.target_revision,
       sourceRevision: cp.source_revision || undefined,
@@ -1636,48 +1638,6 @@ export function documentListOf(body: ServerDocumentList, offset: number): Docume
   };
 }
 
-/** How many blocks one page of a document carries. */
-export const DOCUMENT_PAGE_SIZE = 200;
-
-/**
- * A page of the blocks route as a document page: each block's runs (its
- * plain text as one run when the server sent none), and where the next page
- * starts when this one was full.
- */
-export function documentPageOf(
-  body: BlockInfo[],
-  locale: string | undefined,
-  offset: number,
-  limit: number,
-): DocumentPage {
-  const blocks = body.map((b) => {
-    const target = locale ? targetRunsOf(b, locale) : [];
-    const role = b.role || "text";
-    // What a worksheet shows for a number it stores.
-    const display = b.properties?.["cell.display"];
-    return {
-      id: b.id,
-      unit: b.source_id || b.id,
-      // The name of a text on a page is its path in the file.
-      key: role === "text" ? b.name || undefined : undefined,
-      role,
-      level: b.level || undefined,
-      markup: b.markup || undefined,
-      appearance: b.appearance,
-      looks: b.looks,
-      cellBackground: b.cell_background,
-      repeats: b.repeats,
-      others: b.others,
-      hidden: b.hidden,
-      outside: b.outside,
-      source: display && b.translatable === false ? [{ text: display }] : sourceRunsOf(b),
-      target: target.length ? target : undefined,
-      translatable: b.translatable ?? true,
-    };
-  });
-  return { blocks, nextOffset: body.length < limit ? undefined : offset + body.length };
-}
-
 export function containerFromServer(c: ServerContainer): ReviewContainer {
   return {
     kind: c.kind,
@@ -1757,7 +1717,7 @@ export function cardOfUnit(u: ContainerUnit, locale: string, collectionId = ""):
     item: u.item,
     locale,
     collectionId,
-    name: u.key,
+    place: u.key ? { key: u.key } : undefined,
     source: u.source,
     target: u.target,
     targetRevision: u.targetRevision,

@@ -862,6 +862,17 @@ func (s *EventEmittingStore) NarrowItem(ctx context.Context, q store.ItemNarrowi
 	return n.NarrowItem(ctx, q)
 }
 
+var _ store.HeadingReader = (*EventEmittingStore)(nil)
+
+// HeadingsAbove forwards the optional HeadingReader capability.
+func (s *EventEmittingStore) HeadingsAbove(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]store.HeadingAbove, error) {
+	h, err := capability[store.HeadingReader](s)
+	if err != nil {
+		return nil, err
+	}
+	return h.HeadingsAbove(ctx, projectID, stream, blockIDs)
+}
+
 var _ store.DocumentLister = (*EventEmittingStore)(nil)
 
 // ListDocuments forwards the optional DocumentLister capability.

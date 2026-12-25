@@ -14,7 +14,6 @@ import {
   type PassageRung,
   type PassageStep,
   type PassageTermState,
-  type PassageUnread,
   type PassageUnreadWhy,
   type PassageWhy,
 } from "@neokapi/contract-types";
@@ -29,11 +28,11 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { ComponentType } from "react";
-import { findingOutcomeTone, type FindingTone } from "../../lib/finding-severity";
 import { formatList } from "../../lib/list";
 import { formatLocale } from "../../lib/locale-name";
 import { reasonLabel } from "../review/ProvenanceCard";
 import { statusMeta } from "../ui/status-badge";
+import { unreadKinds } from "./marks";
 import type { TextSide } from "./place";
 import { parseEditionKey } from "@neokapi/kapi-format";
 
@@ -132,56 +131,6 @@ export function markKindName(kind: PassageMarkKind): string {
   }
 }
 
-/** The colour a mark is drawn in: a finding's tones, or the text's own ink. */
-export type MarkTone = FindingTone | "plain";
-
-/**
- * How a mark stands, as a colour. Only what a check raised is coloured. A term
- * that is used as its rule asks is calm, and so is one that waits for a
- * translation nobody has written.
- */
-export function markTone(mark: PassageMark): MarkTone {
-  switch (mark.kind) {
-    case "term":
-      if (mark.state === "used" || mark.state === "wanted" || !mark.state) {
-        return mark.fails ? "destructive" : mark.suggested ? "muted" : "plain";
-      }
-      return findingOutcomeTone(mark);
-    case "finding":
-    case "voice":
-      return findingOutcomeTone(mark);
-    default:
-      return "plain";
-  }
-}
-
-/**
- * Whether a mark asks a reader to do something. A term used as its rule asks
- * is only worth knowing, so the line under it is enough.
- */
-export function asksForSomething(mark: PassageMark): boolean {
-  return mark.kind !== "term" || !!mark.fails || (!!mark.state && mark.state !== "used");
-}
-
-/**
- * Whether a mark only tells how a text came to be: a change that was made, or
- * an approval. Nearly every text has one, so they are listed at the place asked
- * for, and left out of the text around it.
- */
-export function isHistory(mark: PassageMark): boolean {
-  return mark.kind === "change" || isApproval(mark);
-}
-
-/** Whether a mark is the decision that approved a text. */
-export function isApproval(mark: PassageMark): boolean {
-  return mark.kind === "decision" && mark.state === "approved";
-}
-
-/** Whether a mark is the decision that rejected a text. */
-export function isRejection(mark: PassageMark): boolean {
-  return mark.kind === "decision" && mark.state === "rejected";
-}
-
 /** Why a decision was made, in the reader's words, where its reasons are recorded. */
 export function markReasons(mark: PassageMark): string | undefined {
   return mark.reasons?.length ? formatList(mark.reasons.map(reasonLabel)) : undefined;
@@ -218,18 +167,6 @@ const TERM_STATES: Record<PassageTermState, { readonly text: string }> = {
     },
   },
 };
-
-/**
- * The wording a mark proposes, where its title does not say it already. "Say
- * alert, not alarm" needs no "Use instead: alert" beneath it.
- */
-export function wordingToShow(mark: PassageMark): string | undefined {
-  const { suggestion, title } = mark;
-  if (!suggestion) return undefined;
-  const whole = suggestion.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const said = new RegExp(`(?<![\\p{L}\\p{N}])${whole}(?![\\p{L}\\p{N}])`, "iu").test(title);
-  return said ? undefined : suggestion;
-}
 
 /** What each way of showing a passage is called. */
 export function rungName(rung: PassageRung): string {
@@ -287,25 +224,12 @@ function whyMissing(why: PassageWhy | undefined): string | undefined {
   }
 }
 
-/** Whether something records how the text is laid out. */
-export function laidOut(passage: Passage): boolean {
-  return passage.ladder.some((s) => s.rung === "laid_out" && s.reached);
-}
-
-/** The kinds a check raises. With none of one, the text reads as checked and clean. */
-const CHECKED: ReadonlySet<PassageMarkKind> = new Set(["term", "finding", "voice"]);
-
-/**
- * What a reader has to know about the kinds of mark that are not in the answer.
- * A check that does not run here is worth saying, and so is a read that failed.
- * A kind of record that nobody keeps here is not: there is nothing to look for.
- */
+/** What a reader has to know about the kinds of mark that are not in the answer. */
 export function notRead(passage: Passage): { why: PassageUnreadWhy; text: string }[] {
-  const unread = passage.unread ?? [];
-  const kindsOf = (is: (u: PassageUnread) => boolean) =>
-    formatList(unread.filter(is).map((u) => MARK_KINDS[u.kind].many));
-  const failed = kindsOf((u) => u.why === "failed");
-  const unchecked = kindsOf((u) => u.why === "not_kept" && CHECKED.has(u.kind));
+  const kinds = unreadKinds(passage);
+  const names = (why: PassageUnreadWhy) => formatList(kinds[why].map((k) => MARK_KINDS[k].many));
+  const failed = names("failed");
+  const unchecked = names("not_kept");
   const said: Record<PassageUnreadWhy, string> = {
     not_kept: unchecked && t("Not checked here: {kinds}", { kinds: unchecked }),
     failed: failed && t("Could not be read this time: {kinds}", { kinds: failed }),

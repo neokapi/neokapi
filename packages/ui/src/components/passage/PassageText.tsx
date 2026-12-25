@@ -8,7 +8,7 @@ import { lookProps } from "../preview/look";
 import type { InlineCode } from "../preview/renderDoc";
 import { MarkIcon, MarkTrigger } from "./MarkPopover";
 import { textPieces, type PlacedMark, type PlacedText, type TextPiece } from "./place";
-import { asksForSomething, markTone } from "./words";
+import { asksForSomething, markTone } from "./marks";
 import styles from "./PassageView.module.css";
 
 /**

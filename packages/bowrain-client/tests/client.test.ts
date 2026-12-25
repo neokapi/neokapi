@@ -17,6 +17,7 @@ import {
   NetworkError,
   READ_TIMEOUT_MS,
   readOutcome,
+  refusalOf,
   RequestTimeoutError,
   sameContent,
   rejectSet,
@@ -264,7 +265,7 @@ describe("client", () => {
         {
           block_id: "b1",
           item_name: "web/i18n/en.json",
-          key: "settings.save",
+          place: { title: "Rota", cell: "B4" },
           collection_id: "c1",
           locale: "nb",
           source_runs: [{ text: "Save " }, ph],
@@ -306,7 +307,7 @@ describe("client", () => {
     expect(deck).toMatchObject({ ordered: true, nextCursor: "abc", total: 1 });
     expect(deck.cards[0]).toMatchObject({
       key: "b1:nb",
-      name: "settings.save",
+      place: { title: "Rota", cell: "B4" },
       sourceRevision: "r:0a1b2c3d4e5f6a7b",
       targetRevision: "r:74dbfac2ed1c9d6e",
       ownWork: true,
@@ -1328,112 +1329,44 @@ describe("documents", () => {
   });
 });
 
-describe("documentBlocks", () => {
-  it("reads a page of a document's blocks in order, with role, markup and the asked translation", async () => {
-    const urls: string[] = [];
-    const body = [
-      {
-        id: "r1",
-        source_id: "h1",
-        source: "Install",
-        role: "heading",
-        level: 2,
-        markup: "markdown",
-        appearance: { align: "center", color: { value: "#1f3864", theme: "accent1" } },
-        cell_background: { value: "#d9e2f3" },
-        looks: [
-          {
-            span: { kind: "range", start: { run: 0 }, end: { run: 0, offset: 2 } },
-            background: { value: "#ffff00" },
-          },
-        ],
-        targets: {},
-        translatable: true,
-      },
-      {
-        id: "r2",
-        name: "errors.timeout",
-        source: "Timed out",
-        source_runs: [{ text: "Timed out" }],
-        targets: { nb: { text: "Tidsavbrudd" } },
-        role: "text",
-        translatable: true,
-      },
-      {
-        id: "r3",
-        name: "xl/worksheets/sheet1.xml/D5",
-        source: "18400",
-        targets: {},
-        role: "cell",
-        properties: { "cell.display": "18,400.00" },
-        hidden: true,
-        translatable: false,
-      },
-    ];
-    const client = createBowrainClient({
+describe("readPassage", () => {
+  const request = {
+    ref: { doc: "docs/a b.md", block: "h/p", edition: "nb" },
+    extent: "document" as const,
+    marks: [],
+  };
+  const answering = (status: number, body: unknown, calls: { url: string; init?: RequestInit }[]) =>
+    createBowrainClient({
       baseUrl: "http://server",
       getAccessToken: () => "t",
-      fetch: (async (url: string) => {
-        urls.push(url);
-        return new Response(JSON.stringify(body), { status: 200 });
+      fetch: (async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(JSON.stringify(body), { status });
       }) as typeof fetch,
     });
-    const page = await client.documentBlocks({ workspace: "acme", project: "p1" }, "docs/a b.md", {
-      locale: "nb",
-      offset: 200,
-      limit: 3,
-    });
-    expect(urls[0]).toBe(
-      "http://server/api/v1/acme/p1/blocks/main?item=docs%2Fa%20b.md&locale=nb&limit=3&offset=200",
-    );
-    expect(page.blocks).toEqual([
-      {
-        id: "r1",
-        unit: "h1",
-        key: undefined,
-        role: "heading",
-        level: 2,
-        markup: "markdown",
-        appearance: { align: "center", color: { value: "#1f3864", theme: "accent1" } },
-        cellBackground: { value: "#d9e2f3" },
-        looks: [
-          {
-            span: { kind: "range", start: { run: 0 }, end: { run: 0, offset: 2 } },
-            background: { value: "#ffff00" },
-          },
-        ],
-        source: [{ text: "Install" }],
-        target: undefined,
-        translatable: true,
-      },
-      {
-        id: "r2",
-        unit: "r2",
-        key: "errors.timeout",
-        role: "text",
-        level: undefined,
-        markup: undefined,
-        source: [{ text: "Timed out" }],
-        target: [{ text: "Tidsavbrudd" }],
-        translatable: true,
-      },
-      {
-        id: "r3",
-        unit: "r3",
-        // The name of a text on a page is no key.
-        key: undefined,
-        role: "cell",
-        hidden: true,
-        source: [{ text: "18,400.00" }],
-        translatable: false,
-      },
-    ]);
-    expect(page.nextOffset, "a full page has another after it").toBe(203);
+  const scope = { workspace: "acme", project: "p1", stream: "a b" };
 
-    const last = await client.documentBlocks({ workspace: "acme", project: "p1" }, "docs/a.md", {
-      limit: 5,
-    });
-    expect(last.nextOffset).toBeUndefined();
+  it("asks for a place in the stream it is in, and gives the answer as it is", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const passage = { schema: "kapi.passage/v1", units: [], marks: [] };
+    expect(await answering(200, passage, calls).readPassage(scope, request)).toEqual(passage);
+    expect(calls[0].url).toBe("http://server/api/v1/acme/projects/p1/streams/a%20b/passages/read");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual(request);
+  });
+
+  it("says why the server refused a place, and nothing about another error", async () => {
+    const refusal = { code: "not_found", field: "block", message: "no such text" };
+    const refused = await answering(404, { error: "no such text", code: "not_found", refusal }, [])
+      .readPassage(scope, request)
+      .catch((e: unknown) => e);
+    expect(refusalOf(refused)).toEqual(refusal);
+    const failed = await answering(500, { error: "internal error" }, [])
+      .readPassage(scope, request)
+      .catch((e: unknown) => e);
+    expect(failed).toBeInstanceOf(ApiError);
+    expect(refusalOf(failed)).toBeUndefined();
+    expect(refusalOf(new Error("offline"))).toBeUndefined();
   });
 });
 

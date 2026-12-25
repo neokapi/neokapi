@@ -106,6 +106,7 @@ func (s *Server) HandleFeedDecisions(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	places := s.placesOf(ctx, proj.ID, stream, blocks)
 	latest, err := s.AuditLogger.LatestBlockDecisions(ctx, proj.ID, locale, ids)
 	if err != nil {
 		return serverErr(c, err)
@@ -127,7 +128,7 @@ func (s *Server) HandleFeedDecisions(c *echo.Context) error {
 			Card: deckCard{
 				BlockID:        b.ID,
 				ItemName:       sb.ItemName,
-				Key:            b.Name,
+				Place:          places[b.ID],
 				Locale:         locale,
 				SourceRuns:     nonNilRuns(b.SourceRuns()),
 				TargetRuns:     nonNilRuns(target.Runs),

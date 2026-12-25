@@ -13,8 +13,9 @@ import {
   textPieces,
 } from "../components/passage/place";
 import { headRows, headsApart } from "../components/passage/tables";
-import { asksForSomething, missingViews, wordingToShow } from "../components/passage/words";
-import { groupCells, tableGrid } from "../components/preview/FormatPreview";
+import { asksForSomething, wordingToShow } from "../components/passage/marks";
+import { missingViews } from "../components/passage/words";
+import { groupCells, tableGrid } from "../components/preview/tableGrid";
 import type { RenderLine } from "../components/preview/renderDoc";
 import type { Run } from "../components/preview/types";
 import {

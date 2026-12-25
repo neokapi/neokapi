@@ -29,13 +29,8 @@ import {
   type ThemedColor,
 } from "@neokapi/kapi-format";
 import { charSpanForAnchor, type CharSpan } from "../preview/anchor";
-import {
-  runsCodes,
-  runsText,
-  type InlineCode,
-  type RenderDoc,
-  type RenderLine,
-} from "../preview/renderDoc";
+import { runsCodes, runsText, type InlineCode } from "../preview/documentRuns";
+import type { RenderDoc, RenderLine } from "../preview/renderDoc";
 import type { Run } from "../preview/types";
 import type { PassageSide } from "./grow";
 import { headRows, linesOf } from "./tables";

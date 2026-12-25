@@ -397,7 +397,8 @@ func TestReadPassage_KeepsPluralsAndPlaceholders(t *testing.T) {
 	got := readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf(sb.ItemName, "greeting", "fr")})
 	require.Len(t, got.Units, 1)
 	assert.Equal(t, sb.Block.SourceRuns(), got.Units[0].Source.Runs)
-	assert.Equal(t, "greeting", got.Units[0].Name)
+	assert.Equal(t, "greeting", got.Units[0].Ref.Block)
+	assert.Empty(t, got.Units[0].Name, "a plain text file names no text by key")
 	assert.Empty(t, got.Units[0].Edition.Runs)
 	assert.Equal(t, model.AbsentRevision, got.Units[0].Edition.Rev)
 }
