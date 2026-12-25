@@ -107,6 +107,8 @@ func (c *HubSpotConnector) Fetch(ctx context.Context, opts platconn.FetchOptions
 			Format:      "html",
 			Blocks:      blocks,
 			LastChanged: itemTime("hubspot", page.ID, time.RFC3339, page.Updated),
+
+			NamesBlocksByKey: true,
 		})
 	}
 	return items, nil

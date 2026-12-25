@@ -109,7 +109,7 @@ func TestPulledDecision_ReplacesTheRecordMadeHere(t *testing.T) {
 	approved := frenchRecords(t, c)
 	require.Len(t, approved, 1)
 
-	_, _, err := c.recordPulledDecisions(t.Context(), []venue.UnitDecision{pulledRejection(approved[0])})
+	_, _, err := c.recordPulled(t.Context(), []venue.UnitDecision{pulledRejection(approved[0])})
 	require.NoError(t, err)
 
 	held := frenchRecords(t, c)
@@ -143,7 +143,7 @@ func TestPulledDecision_AnEarlierPullsRecordUnderThePathMoves(t *testing.T) {
 	require.NoError(t, st.RecordEntry(t.Context(), legacy, rejection.DecidedBy, state.OriginVenue))
 	require.Len(t, frenchRecords(t, c), 2, "the checkout holds both, as an earlier pull left it")
 
-	_, _, err = c.recordPulledDecisions(t.Context(), nil)
+	_, _, err = c.recordPulled(t.Context(), nil)
 	require.NoError(t, err)
 
 	held := frenchRecords(t, c)
@@ -173,7 +173,7 @@ func TestPulledDecision_AnOlderRecordUnderThePathLeaves(t *testing.T) {
 	older.ContentHash, older.TargetHash = "", ""
 	require.NoError(t, st.RecordEntry(t.Context(), older, "reviewer@example.com", state.OriginVenue))
 
-	_, _, err = c.recordPulledDecisions(t.Context(), nil)
+	_, _, err = c.recordPulled(t.Context(), nil)
 	require.NoError(t, err)
 
 	held := frenchRecords(t, c)

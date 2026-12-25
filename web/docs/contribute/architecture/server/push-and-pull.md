@@ -69,15 +69,19 @@ because every decision in the push would appear stale there.
 
 The server returns a stream's **tree**, optionally limited to a scope. Each
 item in the tree has the server's item id and, in document order, its block
-keys, content hashes, context hashes and record hashes. The tree also contains
+keys, content hashes, context hashes and record hashes. It also says whether the
+server knows the document order of every block, and which blocks have the same
+verdicts. Both tell [equal texts](../context/block-state-and-decisions.md#a-decision-stays-with-its-text)
+apart. The tree also contains
 a root hash over the whole tree and the freshness ref it was computed at
 ([Freshness and the composite ref](../context/freshness.md)).
 
 A push uses the tree for two purposes:
 
-- The record hashes show which blocks the server already has. The push sends
-  only blocks whose record hash appears nowhere in the tree, so a block that
-  moved between files is not sent again.
+- The keys and record hashes show which blocks the server already has. The push
+  sends only the blocks that the tree does not list under their key with their
+  record hash. A block that moved between files keeps its key, so it is not sent
+  again.
 - The keys and hashes are the **priors** that block identity resolves against.
   A cold checkout and a warm one therefore assign the same keys to the same
   blocks.
@@ -493,8 +497,22 @@ Otherwise it keeps its own verdict, refuses the pushed one with
 `RefusedNewerVerdict`, and returns its record on the refusal. A record that
 names no time is refused only where it takes a rejection the server holds off
 the same wording. A block that states a rung without a record is refused only
-where it approves the wording the server holds a rejection of. Where two
-records of one unit meet, on a carry onto main or where a moved file lands on a
+where it approves the wording the server holds a rejection of.
+
+A decision is made once. A checkout that does not know the document a decision
+was made in, such as a fresh clone, can file it under another text with the same
+words and translation, where equal texts were added or removed. The server knows
+which units have the decision, by the time it was made. It takes an approval on
+no more texts than had it, and no such copy in place of another verdict. It
+refuses the rest with `RefusedRepeatedVerdict` and names each unit, with the
+verdict it holds there. The text itself lands. The checkout then leaves its copy
+out or takes the server's verdict. A rejection that arrives on one more text
+without a verdict is taken, because it only holds that text back. A pull settles
+a copy in the same way: a decision that the server has on another text of the
+document, or on one that is gone, is left out of the checkout. Neither revokes
+the decision for a checkout that has it on its own text.
+
+Where two records of one unit meet, on a carry onto main or where a moved file lands on a
 path that kept decisions, the later verdict stands; of two given at the same
 time, the one that does not approve.
 
@@ -503,6 +521,8 @@ The push response includes:
 - rejections counted by language, kind and reason;
 - the rejected units, up to a limit, with a flag when the list is truncated;
 - approvals the server recorded as proposals for a reviewer;
+- rejections that also hold back another text with the same words, counted by
+  document and variant;
 - the verdict time the server gave each record it wrote, up to a limit, with a
   flag when the list is truncated.
 

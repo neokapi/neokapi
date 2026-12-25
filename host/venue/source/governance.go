@@ -35,6 +35,8 @@ import (
 //     without the rejection when the venue holds none.
 //   - A verdict refused for a newer one takes the venue's record and its
 //     verdict time.
+//   - A decision made on another text with the same words takes the venue's
+//     record, or is dropped here too when the venue holds none.
 //   - A declined source approval drops the project's approval record, so the
 //     source is unapproved here too and the approval is not sent again.
 //   - A verdict on an edition the venue does not have keeps the project's
@@ -56,6 +58,7 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 	kept := map[unitKey]venue.UnitDecision{}
 	refusedRejections := map[unitKey]bool{}
 	declined := map[unitKey]bool{}
+	copies := map[unitKey]bool{}
 	venueTimes := map[state.VenueUnit]string{}
 	for _, u := range report.Units {
 		unit := u.Unit
@@ -94,9 +97,9 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 			declined[key] = true
 			continue
 		}
-		if u.Reason == venue.RefusedNewerVerdict {
+		if u.Reason == venue.RefusedNewerVerdict || u.Reason == venue.RefusedRepeatedVerdict && u.Held != nil {
 			// The venue recorded a verdict after this checkout last read the
-			// unit, and sent it back: it becomes the project's record, whole,
+			// unit, or holds one of the text's own, and sent it back: it becomes the project's record, whole,
 			// with the venue's time for it. Without the record there is
 			// nothing to write, and the next pull brings it.
 			if u.Held != nil {
@@ -112,6 +115,10 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 			} else {
 				refusedRejections[key] = true
 			}
+			continue
+		}
+		if u.Reason == venue.RefusedRepeatedVerdict {
+			copies[key] = true
 			continue
 		}
 		units[key] = true
@@ -155,6 +162,15 @@ func (c *Connector) retireRefusedVerdicts(ctx context.Context, report *venue.Pus
 		if h, ok := kept[key]; ok {
 			if err := recordVenueAnswer(ctx, st, u, asVenueRecord(u, h), h.DecidedBy); err != nil {
 				return retired, fmt.Errorf("take the venue's record for %s/%s: %w", u.Unit, variant, err)
+			}
+			retired++
+			continue
+		}
+		if copies[key] {
+			// Another checkout can have the decision under this key on the text
+			// it was made on, so it is left out here and revoked nowhere.
+			if err := st.LeaveOut(ctx, u.Key()); err != nil {
+				return retired, fmt.Errorf("leave out the decision made on another text %s/%s: %w", u.Unit, variant, err)
 			}
 			retired++
 			continue

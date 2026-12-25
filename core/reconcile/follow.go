@@ -132,12 +132,17 @@ const unrecorded = "\x00"
 func follow(records []Record, doc []Text, own, order []int, before map[string]string) *following {
 	f := newFollowing(records, doc, own, order)
 	f.before = before
+	f.settle()
+	return f
+}
+
+// settle places every record, strongest signal first (Follow).
+func (f *following) settle() {
 	f.anchor()
 	f.repeats()
 	f.elsewhere()
 	f.halves()
 	f.rest()
-	return f
 }
 
 // following is the state of one Follow.
@@ -165,6 +170,9 @@ type following struct {
 	named map[string]bool
 	// before is Follow's.
 	before map[string]string
+	// whole says that the records name every text the document had, so one text
+	// more or fewer was added or removed.
+	whole bool
 	// holds lists the blocks that hold each source, translation and pair a
 	// record names, in document order.
 	holds map[held]*holders
@@ -340,7 +348,9 @@ func (f *following) anchor() {
 	for r, rec := range f.records {
 		p := pairOf(rec)
 		if p != (held{}) && named[p] == 1 && f.count(p) == 1 && !f.keepsHalf(r) {
-			f.give(r, f.holds[p].at[0])
+			if i := f.holds[p].at[0]; f.at[r] == Lost && !f.taken[i] {
+				f.give(r, i)
+			}
 		}
 	}
 }
@@ -470,6 +480,9 @@ func (f *following) repeats() {
 // where nothing around it moved, every record of the pair is where it was, and
 // no text was added to them (Follow's before).
 func (f *following) settled(records, blocks []int, in []window) []int {
+	if f.whole {
+		return records
+	}
 	holds := func(r int) bool {
 		_, ok := slices.BinarySearch(blocks, f.own[r])
 		return ok
@@ -514,12 +527,14 @@ func (f *following) elsewhere() {
 }
 
 // shared finds the pairs whose records leave their part of the document while
-// the blocks left to them are more or fewer. Every guess about such a pair is
-// then one.
+// the blocks left to them are more or fewer, or while another record of the pair
+// is a guess. Every guess about such a pair is then one.
 func (f *following) shared() {
-	left := map[held][]int{}
+	left, guessed := map[held][]int{}, map[held]bool{}
 	for r, rec := range f.records {
-		if p := pairOf(rec); f.at[r] == Lost && f.count(p) > 0 {
+		p := pairOf(rec)
+		guessed[p] = guessed[p] || f.guess[r] != 0
+		if f.at[r] == Lost && f.count(p) > 0 {
 			left[p] = append(left[p], r)
 		}
 	}
@@ -529,8 +544,7 @@ func (f *following) shared() {
 		for n := on.from(0, f.taken); n < len(on.at) && free <= len(records); n = on.from(n+1, f.taken) {
 			free++
 		}
-		settled := free == len(records) && !slices.ContainsFunc(records, func(r int) bool { return f.guess[r] != 0 })
-		if free == 0 || settled {
+		if free == 0 || free == len(records) && !guessed[p] {
 			delete(left, p)
 		}
 	}

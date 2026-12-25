@@ -1,7 +1,12 @@
 package sync
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"slices"
 	"sort"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -82,10 +87,13 @@ func (d *DiffEngine) blockHashesByItem(ctx context.Context, projectID, stream st
 // treeItem reduces one item's hash rows to its tree entry: each block as it is
 // stored and, where that differs, as its file last pushed it (LoadTree).
 func treeItem(itemName string, rows []platstore.BlockHashRow) venue.TreeItem {
-	ti := venue.TreeItem{Path: itemName}
+	ti := venue.TreeItem{Path: itemName, Ordered: true}
 	for _, r := range rows {
 		if r.Gone {
 			continue
+		}
+		if r.Position == 0 {
+			ti.Ordered = false
 		}
 		versions := []platstore.BlockVersion{r.Stored()}
 		if r.Pushed != nil && r.Pushed.SourceRevision != r.SourceRevision {
@@ -101,6 +109,56 @@ func treeItem(itemName string, rows []platstore.BlockHashRow) venue.TreeItem {
 		}
 	}
 	return ti
+}
+
+// MarkDecided names the verdicts on each block of a tree (venue.TreeItem.Decided)
+// from the ledgers of streams, where a later stream answers before an earlier
+// one: an overlay's own verdict before main's beneath it.
+func (d *DiffEngine) MarkDecided(ctx context.Context, projectID string, tree venue.Tree, streams ...string) error {
+	type unit struct{ item, unit, variant string }
+	verdicts := map[unit]platstore.UnitVerdict{}
+	for _, stream := range streams {
+		list, err := platstore.ListVerdicts(ctx, d.contentStore, projectID, stream)
+		if err != nil {
+			return err
+		}
+		for _, v := range list {
+			verdicts[unit{v.ItemName, v.Unit, v.Variant}] = v
+		}
+	}
+	byItem := map[string][]platstore.UnitVerdict{}
+	for _, v := range verdicts {
+		byItem[v.ItemName] = append(byItem[v.ItemName], v)
+	}
+	for name, list := range byItem {
+		ti, ok := tree[name]
+		if !ok {
+			continue
+		}
+		slices.SortFunc(list, func(a, b platstore.UnitVerdict) int {
+			return cmp.Or(cmp.Compare(a.Unit, b.Unit), cmp.Compare(a.Variant, b.Variant))
+		})
+		decided := platstore.DecidedByUnit(list)
+		ti.Decided = make([]string, len(ti.Keys))
+		for i, key := range ti.Keys {
+			ti.Decided[i] = decided[key]
+		}
+		tree[name] = ti
+	}
+	return nil
+}
+
+// TreeTag names everything a tree says: its content (TreeRootHash), the order of
+// each document and what was decided on its texts.
+func TreeTag(tree venue.Tree) string {
+	hash := sha256.New()
+	enc := json.NewEncoder(hash)
+	_ = enc.Encode(TreeRootHash(tree))
+	for _, path := range SortedPaths(tree) {
+		ti := tree[path]
+		_ = enc.Encode([]any{path, ti.Ordered, ti.Keys, ti.Decided})
+	}
+	return hex.EncodeToString(hash.Sum(nil))
 }
 
 // TreeRootHash folds a tree to one value, so a producer holding a warm mirror

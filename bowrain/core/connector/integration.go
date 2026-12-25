@@ -27,6 +27,9 @@ type ContentItem struct {
 	Locale   model.LocaleID
 	Blocks   []*model.Block
 	Metadata map[string]string
+	// NamesBlocksByKey says that each block's name is a key of the content, as
+	// in a JSON catalog, and not its place.
+	NamesBlocksByKey bool
 	// LastChanged is when the source last changed the item, zero when the
 	// source does not say or says it in a form that does not parse.
 	LastChanged time.Time
@@ -77,6 +80,9 @@ type DocumentTranslation struct {
 	// Texts are all of the document's texts the project holds, in the order
 	// the document reads, those with no translation to deliver included.
 	Texts []TranslatedText
+	// Ordered says that the project recorded that order. Without it, equal texts
+	// are told apart by their names alone.
+	Ordered bool
 }
 
 // TranslatedText is one text of a document, as the project identifies it, and

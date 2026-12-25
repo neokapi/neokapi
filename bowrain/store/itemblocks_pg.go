@@ -34,7 +34,7 @@ func (s *PostgresStore) ReplaceItemBlocks(ctx context.Context, projectID, stream
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	replaced, err := replaceItemBlocksTx(ctx, tx, projectID, stream, itemName, blocks)
+	replaced, err := replaceItemBlocksTx(ctx, tx, projectID, stream, itemName, false, blocks)
 	if err != nil {
 		return none, err
 	}
@@ -71,7 +71,7 @@ func (s *PostgresStore) ReplaceItem(ctx context.Context, projectID, stream strin
 	if err := storeItemTx(ctx, tx, projectID, stream, item); err != nil {
 		return none, err
 	}
-	replaced, err := replaceItemBlocksTx(ctx, tx, projectID, stream, item.Name, blocks)
+	replaced, err := replaceItemBlocksTx(ctx, tx, projectID, stream, item.Name, item.NamesBlocksByKey, blocks)
 	if err != nil {
 		return none, err
 	}
@@ -93,10 +93,11 @@ func (s *PostgresStore) ReplaceItem(ctx context.Context, projectID, stream strin
 // replaceItemBlocksTx resolves blocks' keys against the item's rows, stores
 // them and prunes the rows none matched, on the caller's transaction. The
 // rows it reads for that say whether a text changed (platstore.TextsChanged).
+// keyed is platstore.Item.NamesBlocksByKey.
 //
 // It stores under the import rules (platstore.ImportGate) the context
 // carries, or a fetch's when it carries none.
-func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName string, blocks []*model.Block) (platstore.Replaced, error) {
+func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName string, keyed bool, blocks []*model.Block) (platstore.Replaced, error) {
 	none := platstore.Replaced{}
 	ctx, gate := platstore.Governed(ctx)
 	changed := false
@@ -109,7 +110,7 @@ func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, item
 		if err != nil {
 			return none, err
 		}
-		platstore.ResolveItemBlockKeys(itemID, itemName, blocks, priors)
+		platstore.ResolveItemBlockKeys(itemID, itemName, keyed, blocks, priors)
 		rows, err := getBlocksOn(ctx, tx, platstore.BlockQuery{ProjectID: projectID, Stream: stream, ItemName: itemName})
 		if err != nil {
 			return none, fmt.Errorf("read the stored blocks of %q: %w", itemName, err)
@@ -141,7 +142,7 @@ func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, item
 // against, in the order the item's blocks are read.
 func itemBlockPriorsPg(ctx context.Context, tx Runner, projectID, stream, itemName, itemID string) ([]reconcile.Prior, error) {
 	rows, err := tx.QueryContext(ctx,
-		`SELECT id, COALESCE(source_id, ''), COALESCE(content_hash, ''), COALESCE(context_hash, '') FROM blocks
+		`SELECT id, COALESCE(source_id, ''), COALESCE(content_hash, ''), COALESCE(context_hash, ''), position FROM blocks
 		 WHERE project_id=$1 AND stream=$2 AND item_name=$3
 		 ORDER BY position, id`,
 		projectID, stream, itemName)
@@ -150,15 +151,23 @@ func itemBlockPriorsPg(ctx context.Context, tx Runner, projectID, stream, itemNa
 	}
 	defer rows.Close()
 	var priors []reconcile.Prior
+	placed := true
 	for rows.Next() {
 		var id, sourceID, contentHash, contextHash string
-		if err := rows.Scan(&id, &sourceID, &contentHash, &contextHash); err != nil {
+		var position int
+		if err := rows.Scan(&id, &sourceID, &contentHash, &contextHash, &position); err != nil {
 			return nil, fmt.Errorf("scan a block of %q: %w", itemName, err)
 		}
+		placed = placed && position > 0
 		priors = append(priors, platstore.ItemBlockPrior(itemID, sourceID, id, contentHash, contextHash))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("the blocks of %q: %w", itemName, err)
 	}
+	verdicts, err := listVerdicts(ctx, tx, projectID, stream, itemName)
+	if err != nil {
+		return nil, err
+	}
+	platstore.PlacePriors(priors, placed, verdicts)
 	return priors, nil
 }

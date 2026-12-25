@@ -2267,9 +2267,9 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, `+layoutHashColumn+`, b.translatable, `+pushedColumns+`
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, `+layoutHashColumn+`, b.translatable, b.position, `+pushedColumns+`
 		 FROM blocks b`+pushedJoin+` WHERE b.project_id = $1 AND b.stream = $2
-		 ORDER BY b.item_name, `+BlockIDOrder, projectID, stream)
+		 ORDER BY `+BlockListOrder, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list block hashes: %w", err)
 	}
@@ -2278,7 +2278,7 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	for rows.Next() {
 		var r platstore.BlockHashRow
 		var p pushedScan
-		if err := rows.Scan(append([]any{&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.LayoutHash, &r.Translatable}, p.into()...)...); err != nil {
+		if err := rows.Scan(append([]any{&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.LayoutHash, &r.Translatable, &r.Position}, p.into()...)...); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
 		p.set(&r)

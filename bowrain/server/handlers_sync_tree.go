@@ -76,6 +76,7 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 	if err != nil {
 		st = nil
 	}
+	streams := []string{stream}
 	unborn := st == nil && stream != mainStream && c.QueryParam("overlay") == "1"
 	if (st != nil && st.IsOverlay()) || unborn {
 		under, err := diffEngine.LoadTree(ctx, projectID, mainStream, scope)
@@ -87,6 +88,10 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 		}
 		maps.Copy(under, tree)
 		tree = under
+		streams = []string{mainStream, stream}
+	}
+	if err := diffEngine.MarkDecided(ctx, projectID, tree, streams...); err != nil {
+		return serverErr(c, err)
 	}
 
 	// The ref is best-effort in the same way the push's is: one that cannot be
@@ -97,7 +102,7 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 	}
 
 	root := bowsync.TreeRootHash(tree)
-	etag := `"` + root + `"`
+	etag := `"` + bowsync.TreeTag(tree) + `"`
 	if match := c.Request().Header.Get("If-None-Match"); match != "" && etagMatches(match, etag) {
 		c.Response().Header().Set("ETag", etag)
 		return c.NoContent(http.StatusNotModified)

@@ -217,7 +217,7 @@ func TestRefileKeepsWhoDecidedAndWhen(t *testing.T) {
 			require.NoError(t, err)
 			names := state.Follow(held, after)
 			require.True(t, names.Moved())
-			require.NoError(t, w.Refile(ctx, "d-doc", model.Variant("nb"), names))
+			fileUnder(t, w, names)
 
 			for i, verdict := range []string{"", "approved", "rejected", "approved"} {
 				got, ok := w.Get(ctx, state.Key{Scope: "d-doc", Unit: after.Units[i], Variant: model.Variant("nb")})
@@ -254,7 +254,7 @@ func TestRefileKeepsWhoDecidedAndWhen(t *testing.T) {
 
 			// The text above goes away again, and everything returns.
 			names = state.Follow(held, before)
-			require.NoError(t, w.Refile(ctx, "d-doc", model.Variant("nb"), names))
+			fileUnder(t, w, names)
 			held, err = w.Priors(ctx, "d-doc")
 			require.NoError(t, err)
 			assert.Len(t, held, 3)
@@ -321,13 +321,13 @@ func TestRefileCarriesAWithdrawal(t *testing.T) {
 	after := document(texts("Wear a vest.", "Bruk vest."), a, b)
 	held, err := w.Priors(ctx, "d-doc")
 	require.NoError(t, err)
-	require.NoError(t, w.Refile(ctx, "d-doc", model.Variant("nb"), state.Follow(held, after)))
+	fileUnder(t, w, state.Follow(held, after))
 	require.NoError(t, w.Delete(ctx, state.Key{Scope: "d-doc", Unit: "p#2", Variant: model.Variant("nb")}))
 
 	held, err = w.Priors(ctx, "d-doc")
 	require.NoError(t, err)
 	require.Len(t, held, 1)
-	require.NoError(t, w.Refile(ctx, "d-doc", model.Variant("nb"), state.Follow(held, before)))
+	fileUnder(t, w, state.Follow(held, before))
 	_, ok := w.Get(ctx, state.Key{Scope: "d-doc", Unit: "p#1", Variant: model.Variant("nb")})
 	assert.False(t, ok, "the withdrawn approval does not come back with the old name")
 	_, ok = w.Get(ctx, state.Key{Scope: "d-doc", Unit: "p#2", Variant: model.Variant("nb")})
@@ -342,13 +342,21 @@ func ledgers(t *testing.T) map[string]*sharedProject {
 	return map[string]*sharedProject{"direct": direct, "journaled": newSharedProject(t)}
 }
 
+// fileUnder files the records of a store on the test document under names.
+func fileUnder(t *testing.T, w *state.WorkStore, names state.Names) []state.UnitState {
+	t.Helper()
+	leftOut, err := w.Refile(t.Context(), "d-doc", model.Variant("nb"), names)
+	require.NoError(t, err)
+	return leftOut
+}
+
 // refiled files the records of a store on the test document under the names doc
 // gives, as every writer of a decision does first.
 func refiled(t *testing.T, w *state.WorkStore, doc state.Document) {
 	t.Helper()
 	held, err := w.Priors(t.Context(), "d-doc")
 	require.NoError(t, err)
-	require.NoError(t, w.Refile(t.Context(), "d-doc", model.Variant("nb"), state.Follow(held, doc)))
+	fileUnder(t, w, state.Follow(held, doc))
 }
 
 // verdicts is what a store answers for each text of the test document.

@@ -21,7 +21,9 @@ four times. The generator makes no lookup for a previous ID.
 ## The reconciliation passes {#the-reconciliation-passes}
 
 `host.ResolveIdentity` in `host/identity.go` sorts paths, resolves the
-documents together, then calls `reconcile.Blocks` once per document. It writes
+documents together, then calls `reconcile.Document.Resolve` once per document.
+`reconcile.Blocks` is the same for a caller that knows neither the place of its
+priors nor whether the format has keys of its own. `ResolveIdentity` writes
 each result's key to `Block.Key`. Keep the supplied priors in a stable order.
 
 ### Match documents {#match-documents}
@@ -41,9 +43,18 @@ when the key is taken.
 
 ### Match blocks {#match-blocks}
 
-`reconcile.Blocks(scope, path, current, prior)` in `core/reconcile/reconcile.go`
-tries the following matches in order. Each pass processes unresolved blocks
-in input order.
+`Document.Resolve(scope, prior)` in `core/reconcile/reconcile.go` first settles the
+texts that the document has more than once and whose names changed
+(`core/reconcile/repeats.go`). It needs `Prior.Place`, the place of each prior in
+its document counted from 1, and does nothing when one prior of the document has
+none. The rules are those of a decision record
+([equal texts](../context/decision-ledger.md#equal-texts)): `Prior.Decided` is a
+string that is equal for two priors with the same verdicts. A block that gets a
+new key because the verdicts differ has `Result.Unsettled` set. With
+`Document.Keyed`, a block that has its own key and its own words keeps them.
+
+It then tries the following matches in order. Each pass processes unresolved
+blocks in input order.
 
 1. Match both hashes in the resolved document scope.
 2. Match the content hash in that scope.

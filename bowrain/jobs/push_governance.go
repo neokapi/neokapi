@@ -81,6 +81,8 @@ type pushGovernor struct {
 	// unitID maps an (item, unit), as a block or a decision names it, to the
 	// same row.
 	unitID map[unitRef]string
+	// left names the units of unitID whose row is held retired.
+	left map[unitRef]bool
 	// indexed names every row indexRows recorded, under an item or none.
 	indexed map[string]bool
 	// ledger holds the decisions recorded on the units this push's decisions
@@ -151,6 +153,13 @@ type pushGovernor struct {
 	// staleRefused holds the units whose pushed verdict was refused for a
 	// newer one the venue holds (push_governance_verdicts.go).
 	staleRefused map[unitVariantRef]bool
+	// repeatRefused holds the units whose pushed verdict was refused as a copy
+	// of one the venue holds on another unit, each with the verdict the venue
+	// holds there or nil (push_governance_repeats.go).
+	repeatRefused map[unitVariantRef]*venue.UnitDecision
+	// repeatTaken counts the rejections the push puts on one more text than
+	// they were made on, by document and variant.
+	repeatTaken map[repeatRef]int
 
 	// The proposed source approvals (push_governance_proposals.go). proposing
 	// is set when the push's transaction records them; declined names the
@@ -369,7 +378,10 @@ func (g *pushGovernor) summary() string {
 	for _, r := range report.Refusals {
 		parts = append(parts, fmt.Sprintf("%d %s(s) for %s (%s)", r.Count, r.Kind, r.Locale, r.Reason))
 	}
-	return "Not accepted by the platform's review governance: " + strings.Join(parts, ", ")
+	for _, r := range report.Repeated {
+		parts = append(parts, fmt.Sprintf("%d rejection(s) of %s in %s put on another text with the same words", r.Count, r.Variant, r.ItemName))
+	}
+	return "The platform's review governance: " + strings.Join(parts, ", ")
 }
 
 // unitRef names a decision's unit within the item that scopes its identity.
@@ -460,6 +472,9 @@ func preparePushGovernor(
 		tokenRefused:      map[unitVariantRef]bool{},
 		refusedApprovals:  map[refusedApproval]bool{},
 		staleRefused:      map[unitVariantRef]bool{},
+		repeatRefused:     map[unitVariantRef]*venue.UnitDecision{},
+		repeatTaken:       map[repeatRef]int{},
+		left:              map[unitRef]bool{},
 		declined:          map[platstore.SourceApprovalKey]bool{},
 		proposed:          map[string]int{},
 	}
@@ -793,6 +808,7 @@ func (g *pushGovernor) indexLeft(itemName string, left []*venue.StoredBlock, arr
 			continue
 		}
 		g.indexRows(itemName, []*venue.StoredBlock{row})
+		g.left[unitRef{item: itemName, unit: row.SourceID}] = true
 		delete(g.rows, unitRef{item: itemName, unit: row.ID}) // no pushed block is written to it
 	}
 }
@@ -1891,7 +1907,7 @@ func verdictVariants(staged []stagedGroup, decisions []venue.UnitDecision) []str
 // hands back to the producer.
 func (g *pushGovernor) report() venue.PushGovernance {
 	if len(g.counts) == 0 {
-		return venue.PushGovernance{Proposed: g.proposedReport()}
+		return venue.PushGovernance{Proposed: g.proposedReport(), Repeated: g.repeatedReport()}
 	}
 	refusals := make([]venue.DecisionRefusal, 0, len(g.counts))
 	for ref, count := range g.counts {
@@ -1918,6 +1934,7 @@ func (g *pushGovernor) report() venue.PushGovernance {
 		// A refusal that names no unit by design is not a truncated list.
 		UnitsTruncated: total-g.unnamed > len(g.units),
 		Proposed:       g.proposedReport(),
+		Repeated:       g.repeatedReport(),
 	}
 }
 
