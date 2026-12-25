@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -26,6 +27,9 @@ type JobStore interface {
 	// sent to AI. Convergence aggregates these counts per locale. Epoch guards
 	// prevent stale workers from overwriting the current owner's counts.
 	UpdateJobMemorySplit(ctx context.Context, id string, epoch int64, viaMemory, viaAI int) error
+	// UpdateJobLeftOut records what the job's drafts are written without
+	// (TranslationJob.LeftOut). Guarded by the claim epoch as the counts are.
+	UpdateJobLeftOut(ctx context.Context, id string, epoch int64, leftOut []string) error
 	UpdateJobStatus(ctx context.Context, id string, status JobStatus, errMsg string) error
 	// CancelJob stops a job a person asked to stop. It applies only to a job
 	// still queued or processing, because a completed job reported as failed
@@ -484,6 +488,18 @@ var JobMigrations = []storage.Migration{
 				ON translation_jobs(workspace_id, created_at DESC);
 		`,
 	},
+	{
+		Version:     27,
+		Description: "what a job's drafts are written without",
+		SQL: `
+			-- One line for each thing that is bound at the item and does not
+			-- govern the job's drafts (TranslationJob.LeftOut). Empty when the
+			-- drafts had their whole context, and in every row written before
+			-- this.
+			ALTER TABLE translation_jobs
+				ADD COLUMN IF NOT EXISTS left_out TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }
 
 // jobStore implements JobStore using PostgreSQL.
@@ -535,7 +551,7 @@ func (s *jobStore) GetJob(ctx context.Context, id string) (*TranslationJob, erro
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only, redraft_access
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only, redraft_access, left_out
 		 FROM translation_jobs WHERE id = $1`, id)
 	return scanJob(row)
 }
@@ -547,7 +563,7 @@ func (s *jobStore) ListJobs(ctx context.Context, workspaceID string, projectIDs 
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only, redraft_access
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only, redraft_access, left_out
 		 FROM translation_jobs
 		 WHERE workspace_id = $1 AND ($2::text[] IS NULL OR project_id = ANY($2))
 		 ORDER BY created_at DESC
@@ -583,6 +599,18 @@ func (s *jobStore) UpdateJobMemorySplit(ctx context.Context, id string, epoch in
 		viaMemory, viaAI, id, epoch)
 	if err != nil {
 		return fmt.Errorf("update job tm split: %w", err)
+	}
+	return nil
+}
+
+func (s *jobStore) UpdateJobLeftOut(ctx context.Context, id string, epoch int64, leftOut []string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE translation_jobs
+		 SET left_out = $1, updated_at = NOW()
+		 WHERE id = $2 AND status = 'processing' AND claim_epoch = $3`,
+		strings.Join(leftOut, "\n"), id, epoch)
+	if err != nil {
+		return fmt.Errorf("update what a job leaves out: %w", err)
 	}
 	return nil
 }
@@ -922,7 +950,7 @@ func (s *jobStore) ListJobsByPushID(ctx context.Context, pushID string) ([]*Tran
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only, redraft_access
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only, redraft_access, left_out
 		 FROM translation_jobs
 		 WHERE `+pushJobsFilter+`
 		 ORDER BY created_at ASC`, pushID)
@@ -978,18 +1006,27 @@ func (s *jobStore) ActiveProjectCheck(ctx context.Context, projectID, stream str
 	return id, nil
 }
 
+// lines are the lines of a text column, none for an empty one.
+func lines(text string) []string {
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
+}
+
 // scanJob scans a single TranslationJob from a sql.Row.
 func scanJob(row *sql.Row) (*TranslationJob, error) {
 	var j TranslationJob
-	var status string
+	var status, leftOut string
 	err := row.Scan(
 		&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 		&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass, &j.ErrorQuota, &j.RecycleOnly, &j.RedraftAccess)
+		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass, &j.ErrorQuota, &j.RecycleOnly, &j.RedraftAccess, &leftOut)
 	if err != nil {
 		return nil, fmt.Errorf("scan job: %w", err)
 	}
 	j.Status = JobStatus(status)
+	j.LeftOut = lines(leftOut)
 	return &j, nil
 }
 
@@ -998,15 +1035,16 @@ func scanJobs(rows *sql.Rows) ([]*TranslationJob, error) {
 	var result []*TranslationJob
 	for rows.Next() {
 		var j TranslationJob
-		var status string
+		var status, leftOut string
 		err := rows.Scan(
 			&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 			&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass, &j.ErrorQuota, &j.RecycleOnly, &j.RedraftAccess)
+			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass, &j.ErrorQuota, &j.RecycleOnly, &j.RedraftAccess, &leftOut)
 		if err != nil {
 			return nil, fmt.Errorf("scan job row: %w", err)
 		}
 		j.Status = JobStatus(status)
+		j.LeftOut = lines(leftOut)
 		result = append(result, &j)
 	}
 	return result, rows.Err()

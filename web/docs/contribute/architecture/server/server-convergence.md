@@ -252,8 +252,10 @@ The value is complete, or the draft is not made:
   sentence at once.
 - **It is bound and cannot be used.** The workspace no longer holds the voice, a
   rule in it is invalid, or a point of the project manifest does not resolve.
-  Another attempt would answer the same, so the draft is made without that part,
-  and the job names it. The checks name a voice that is missing as well.
+  Another attempt would answer the same, so the draft is made without that part.
+  The run says so once, in a log line that names the part and what puts it right,
+  however many files and languages it drafts. The checks name a voice that is
+  missing as well.
 
 Whoever shows or judges a translation keeps the last two apart as well: a voice
 that could not be read never counts as no voice.

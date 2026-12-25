@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -175,6 +176,9 @@ func (t *StepCompletionTracker) checkPending() {
 		}
 
 		if allDone {
+			if !ps.isExtraction {
+				t.sayLeftOut(ctx, step)
+			}
 			t.completeStep(ctx, stepID, runID, bstore.StepStatusCompleted, "")
 		} else if time.Since(ps.registeredAt) > 30*time.Minute {
 			t.completeStep(ctx, stepID, runID, bstore.StepStatusFailed, "timeout")
@@ -210,6 +214,36 @@ func (t *StepCompletionTracker) checkJobsByIDs(ctx context.Context, jobIDs []str
 		}
 	}
 	return done, allDone
+}
+
+// sayLeftOut says in a finished step's log what the drafts of its jobs are
+// written without: one line for each reason, however many jobs name it.
+func (t *StepCompletionTracker) sayLeftOut(ctx context.Context, step *bstore.AutomationStep) {
+	if t.jobStore == nil {
+		return
+	}
+	var said []string
+	var logs []bstore.AutomationLog
+	for _, id := range step.JobIDs {
+		j, err := t.jobStore.GetJob(ctx, id)
+		if err != nil || j == nil {
+			continue
+		}
+		for _, why := range j.LeftOut {
+			if slices.Contains(said, why) {
+				continue
+			}
+			said = append(said, why)
+			logs = append(logs, bstore.AutomationLog{StepID: step.ID, RunID: step.RunID, Level: "warn", Message: jobs.LeftOutLine(why)})
+		}
+	}
+	if len(logs) == 0 {
+		return
+	}
+	slog.WarnContext(ctx, "step-tracker: drafts are written without a part of their context", "step", step.ID, "run", step.RunID, "left_out", said)
+	if err := t.runStore.AppendLogs(ctx, logs); err != nil {
+		slog.WarnContext(ctx, "step-tracker: write what the drafts leave out failed", "step", step.ID, "error", err)
+	}
 }
 
 // completeStep closes a tracked step with the status, credits the run's done

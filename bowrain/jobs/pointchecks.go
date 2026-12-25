@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 
 	"github.com/neokapi/neokapi/core/comment"
@@ -181,8 +180,6 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 		return checks, fmt.Errorf("check voice: %w", err)
 	}
 	checks.VoiceUnresolved = why + ", so the voice was not checked; " + voicescope.Remedy(err, collectionName)
-	slog.WarnContext(ctx, "the voice bound here cannot be used; checking without it",
-		"project", projectID, "stream", stream, "item", itemName, "workspace", workspaceID, "error", err)
 	return checks, nil
 }
 

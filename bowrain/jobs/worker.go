@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1078,11 +1079,12 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	}
 
 	// A voice or rules bound here that cannot be used leave the drafts without
-	// them; the job's output says so.
-	if governs.LeftOut != "" {
-		emitLog(deps, job.StepID, "warn",
-			fmt.Sprintf("These drafts are written without a part of their context: %s.", governs.LeftOut),
-			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
+	// them. The job's row says so, and the run that waits for the job says it
+	// once for all of its jobs (LeftOutLine).
+	if !slices.Equal(governs.LeftOut, job.LeftOut) {
+		if err := deps.JobStore.UpdateJobLeftOut(ctx, job.ID, epoch, governs.LeftOut); err != nil {
+			slog.WarnContext(ctx, "record what a job's drafts leave out failed", "job_id", job.ID, "error", err)
+		}
 	}
 
 	// Where this attempt starts. Chunks persist as they complete, so an attempt

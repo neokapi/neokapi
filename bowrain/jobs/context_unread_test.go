@@ -303,21 +303,45 @@ collections:
 }
 
 // A binding whose voice the workspace no longer holds does not stop a job: it
-// drafts without the voice, and its output names the binding.
+// drafts without the voice, and its row names the binding and what to do.
 func TestJob_DraftsWithoutAVoiceTheWorkspaceNoLongerHolds(t *testing.T) {
 	f := newPriorFixture(t)
 	f.editSource(t)
 	f.deps.VoiceStore = &fakeVoiceStore{}
-	var logged []string
-	f.deps.LogFunc = func(_, _, message string, _ map[string]string) { logged = append(logged, message) }
 	job := f.job("job-gone")
-	job.StepID = "step"
 	require.NoError(t, f.deps.JobStore.CreateJob(t.Context(), job))
 	require.NoError(t, processJobWithDeps(t.Context(), f.deps, job.ID))
 
-	assert.Contains(t, logged, `These drafts are written without a part of their context: the voice profile "bp-prior" bound at the workspace is not held in this workspace.`)
+	ran, err := f.deps.JobStore.GetJob(t.Context(), job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{`the voice profile "bp-prior" bound at the workspace is not held in this workspace; bind a voice profile the workspace holds at the workspace`}, ran.LeftOut)
 	stored, err := f.cs.GetBlocks(t.Context(), store.BlockQuery{ProjectID: f.projectID, Stream: "main", ItemName: priorItem})
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 	assert.NotEqual(t, priorOldTarget, model.RunsText(stored[0].Block.TargetRuns("fr")))
+}
+
+// The row holds what the attempt that owns the job left out: a later attempt
+// that has the whole context empties it, and a worker that lost the job changes
+// nothing.
+func TestUpdateJobLeftOut(t *testing.T) {
+	f := newPriorFixture(t)
+	job := f.job("job-left-out")
+	require.NoError(t, f.deps.JobStore.CreateJob(t.Context(), job))
+	claimed, epoch, err := f.deps.JobStore.ClaimJob(t.Context(), job.ID)
+	require.NoError(t, err)
+	require.True(t, claimed)
+	for _, tc := range []struct {
+		epoch     int64
+		set, want []string
+	}{
+		{epoch, []string{"the voice", "the limits"}, []string{"the voice", "the limits"}},
+		{epoch - 1, []string{"another"}, []string{"the voice", "the limits"}},
+		{epoch, nil, nil},
+	} {
+		require.NoError(t, f.deps.JobStore.UpdateJobLeftOut(t.Context(), job.ID, tc.epoch, tc.set))
+		got, err := f.deps.JobStore.GetJob(t.Context(), job.ID)
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, got.LeftOut)
+	}
 }

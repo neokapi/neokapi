@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -102,11 +101,12 @@ type GoverningContext struct {
 	// Place is where the content sits, as the content memory records it
 	// (CollectionPoint).
 	Place string
-	// LeftOut says what is bound here and does not govern the translation, and
-	// why: a voice the workspace does not hold or whose own rule cannot be used,
-	// or the rules at a point of kapi.yaml that does not resolve. Empty means that
-	// everything bound here is in the value.
-	LeftOut string
+	// LeftOut names each thing that is bound here and does not govern the
+	// translation, with the reason and what puts it right: a voice the workspace
+	// does not hold or whose own rule cannot be used, or the rules at a point of
+	// kapi.yaml that does not resolve. Empty means that everything bound here is
+	// in the value.
+	LeftOut []string
 }
 
 // Stamps is the stamp of each block of the item: the governance at the item's
@@ -215,7 +215,7 @@ func (b TranslateBinding) ResolveAt(ctx context.Context, col *store.Collection) 
 	}
 	leftOut = slices.DeleteFunc(leftOut, func(why string) bool { return why == "" })
 	slices.Sort(leftOut)
-	g.LeftOut = strings.Join(slices.Compact(leftOut), "; ")
+	g.LeftOut = slices.Compact(leftOut)
 	return g, nil
 }
 
@@ -227,9 +227,7 @@ func (b TranslateBinding) ResolveAt(ctx context.Context, col *store.Collection) 
 // and leftOut names the point.
 func (b TranslateBinding) rulesAt(ctx context.Context, g *GoverningContext, doc *coreproject.KapiProject, point coreproject.GovernancePoint) (leftOut []string, err error) {
 	unresolved := func(whose string, err error) {
-		slog.ErrorContext(ctx, "governing context left out: a point of kapi.yaml does not resolve",
-			"project_id", b.ProjectID, "stream", b.stream(), "item", b.ItemName, "rules", whose, "error", err)
-		leftOut = append(leftOut, fmt.Sprintf("%s cannot be resolved (%v)", whose, err))
+		leftOut = append(leftOut, fmt.Sprintf("%s cannot be resolved (%v); correct kapi.yaml and push it", whose, err))
 	}
 	if rc, err := doc.ResolveGovernanceFor(point); err != nil {
 		unresolved("the limits for this file", err)
@@ -313,14 +311,14 @@ func (b TranslateBinding) voiceAt(ctx context.Context, rc *coreproject.ResolvedG
 	}
 	switch {
 	case errors.Is(err, governing.ErrVoiceProfileNotFound):
-		return nil, "a voice profile bound at " + place + " is not held in this workspace", nil
+		return nil, "a voice profile bound at " + place + " is not held in this workspace; the next push from the project's kapi.yaml sends it again", nil
 	case err != nil:
 		return nil, "", b.unread(ctx, "the voice profile bound at "+place, err)
 	case !found:
 		return nil, "", nil
 	}
 	if voice, err = governing.ComposeVoice(ctx, bound, rc, "", "", ""); err != nil {
-		return nil, fmt.Sprintf("the voice profile %q bound at %s holds a rule that cannot be used", bound.Name, place), nil
+		return nil, fmt.Sprintf("the voice profile %q bound at %s holds a rule that cannot be used; correct the voice (%v)", bound.Name, place, err), nil
 	}
 	return voice, "", nil
 }
@@ -407,7 +405,7 @@ func (b TranslateBinding) voice(ctx context.Context, col *store.Collection) (voi
 		return voice, "", nil
 	}
 	if why := voicescope.LeftOut(err, collection); why != "" {
-		return nil, why, nil
+		return nil, why + "; " + voicescope.Remedy(err, collection), nil
 	}
 	return nil, "", b.unread(ctx, voicescope.Named(err, collection), err)
 }

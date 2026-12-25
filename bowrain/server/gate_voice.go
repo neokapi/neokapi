@@ -177,7 +177,7 @@ func (s *Server) readGateVoices(ctx context.Context, proj *store.Project, stream
 	}
 	bs := &voicesReadOnce{Store: voicescope.InWorkspace(s.VoiceStore, wsID), got: map[string]readVoice{}}
 	resolve := func(collection, name string, rows voicescope.Rows) error {
-		for _, loc := range locales {
+		for i, loc := range locales {
 			loc = locale.Normalize(loc)
 			p, err := voicescope.ResolveRows(ctx, bs, rows, voicescope.Scope{WorkspaceID: wsID, Locale: loc})
 			at := gateVoice{profile: p}
@@ -186,8 +186,10 @@ func (s *Server) readGateVoices(ctx context.Context, proj *store.Project, stream
 				if why == "" {
 					return fmt.Errorf("read the voice: %w", err)
 				}
-				slog.WarnContext(ctx, "ship gate: the voice bound here cannot be used, so its content is not checked against it",
-					"project", proj.ID, "stream", stream, "collection", collection, "error", err)
+				if i == 0 {
+					slog.WarnContext(ctx, "ship gate: the voice bound here cannot be used, so its content is not checked against it",
+						"project", proj.ID, "stream", stream, "collection", collection, "error", err)
+				}
 				at = gateVoice{unusable: true, why: why}
 			} else if p != nil {
 				at.scorer = jobs.NewVoiceScorer(p, words(loc))

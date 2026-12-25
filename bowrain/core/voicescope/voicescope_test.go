@@ -277,6 +277,27 @@ func TestLeftOut(t *testing.T) {
 	assert.NotEmpty(t, LeftOut(fmt.Errorf("resolve: %w", profile.ErrInvalidConstraint), ""), "a voice with an invalid rule is held and cannot be used")
 }
 
+// workspaceVoices is a voice store that keys its profiles by workspace, and
+// answers nothing outside one, as the platform's does.
+type workspaceVoices struct{ unreadProfiles }
+
+func (workspaceVoices) ScopedTo(string) profile.Store { return newVoiceStore() }
+
+// A project nobody has claimed is in no workspace, so a profile it names is not
+// held.
+func TestInWorkspace_OutsideEveryWorkspaceThereIsNoProfile(t *testing.T) {
+	project := &store.Project{Properties: map[string]string{profile.PropertyProfileID: "project"}}
+	_, err := Resolve(t.Context(), &fakeScopeStore{project: project}, nil, workspaceVoices{}, Scope{ProjectID: "p1"})
+	assert.NotEmpty(t, LeftOut(err, ""), "%v", err)
+	_, err = governing.LookupProfile(t.Context(), InWorkspace(workspaceVoices{}, ""), "Project")
+	require.ErrorIs(t, err, governing.ErrVoiceProfileNotFound)
+
+	project.WorkspaceID = "ws1"
+	got, err := Resolve(t.Context(), &fakeScopeStore{project: project}, nil, workspaceVoices{}, Scope{ProjectID: "p1"})
+	require.NoError(t, err)
+	assert.Equal(t, "project", got.ID)
+}
+
 // unreadProfiles is a voice store that does not answer.
 type unreadProfiles struct{ profile.Store }
 

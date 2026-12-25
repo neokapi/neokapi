@@ -151,12 +151,29 @@ type WorkspaceScoped interface {
 }
 
 // InWorkspace is bs reading the profiles of one workspace when it keys them
-// by workspace (WorkspaceScoped), and bs as it is otherwise.
+// by workspace (WorkspaceScoped), and bs as it is otherwise. An empty
+// workspaceID is a project nobody has claimed yet, which holds no profile: one
+// it names is not held, rather than a read that failed.
 func InWorkspace(bs coreprofile.Store, workspaceID string) coreprofile.Store {
-	if scoped, ok := bs.(WorkspaceScoped); ok {
-		return scoped.ScopedTo(workspaceID)
+	scoped, ok := bs.(WorkspaceScoped)
+	switch {
+	case !ok:
+		return bs
+	case workspaceID == "":
+		return noProfiles{bs}
 	}
-	return bs
+	return scoped.ScopedTo(workspaceID)
+}
+
+// noProfiles is a voice store outside every workspace.
+type noProfiles struct{ coreprofile.Store }
+
+func (noProfiles) GetProfile(context.Context, string) (*coreprofile.VoiceProfile, error) {
+	return nil, coreprofile.ErrProfileNotFound
+}
+
+func (noProfiles) ListProfiles(context.Context, string) ([]*coreprofile.VoiceProfile, error) {
+	return nil, nil
 }
 
 // readRows reads the rows sc names. The project's own workspace stands in for an
