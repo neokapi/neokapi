@@ -93,8 +93,8 @@ func convertOnce(reg *registry.FormatRegistry, data []byte, f convFixture) ([]by
 }
 
 // A document's core properties are metadata about the file, not part of its
-// flow: converting math_block.docx used to end with "Matt Valley" — the
-// dc:creator from docProps/core.xml — as a trailing paragraph (#1679). The
+// flow: converting math_block.docx must not end with "Harbour Office", the
+// dc:creator from docProps/core.xml, as a trailing paragraph (#1679). The
 // properties stay extracted (they are real translation units); they just must
 // not render as body text.
 func TestDocPropertiesStayOutOfMarkdownFlow(t *testing.T) {
@@ -103,10 +103,10 @@ func TestDocPropertiesStayOutOfMarkdownFlow(t *testing.T) {
 	md, err := convertOnce(reg, loadFixture(t, f.path), f)
 	require.NoError(t, err)
 
-	assert.NotContains(t, string(md), "Matt Valley",
+	assert.NotContains(t, string(md), "Harbour Office",
 		"docProps/core.xml creator rendered as document flow")
 	// The real flow is still there.
-	assert.Contains(t, string(md), "Computer science")
+	assert.Contains(t, string(md), "The harbour tables")
 }
 
 // A worksheet whose first row is a lone title cell above a wider grid is a
