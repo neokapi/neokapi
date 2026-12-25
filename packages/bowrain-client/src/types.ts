@@ -1088,6 +1088,8 @@ export interface FeedEntry {
   samples?: FeedSample[];
   /** Who proposed what the actor approved, when that was someone else. */
   proposed_by?: FeedMember[];
+  /** The actor approved work of their own, which no other member could approve. */
+  approved_alone?: boolean;
   /** A run's result per language. */
   standing?: FeedStanding[];
   /** A change set's name. */

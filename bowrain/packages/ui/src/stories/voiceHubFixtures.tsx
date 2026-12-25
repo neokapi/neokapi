@@ -227,6 +227,7 @@ const sampleChangesetDetail: ChangeSetDetail = {
   ...sampleChangesets[0],
   governed: true,
   solo_review: false,
+  may_withdraw: true,
   ops: [
     {
       workspace_id: "ws-1",

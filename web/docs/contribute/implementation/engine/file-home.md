@@ -105,6 +105,8 @@ In a project, the German edition of `docs/guide.md` is a file set by the project
 
 The layout can mark a file `EditionFile.Bilingual`, for example a PO catalog `po/de.po` beside the catalog `po/en.po`, or a Qt Linguist file. Such a file is a translation catalog in its own right. It is read with the edition's language, its blocks contain German as their translation, and a unit without a translation has no edition.
 
+A file of a multilingual format, such as TMX or an Xcode string catalog, is also marked `EditionFile.Multilingual`. Several editions can name the same file. When the file is written from the document's skeleton, each block keeps what its partner in the file has in every other language (`format.KeepTranslations`). `Home.Languages` gives a flow the same partners, and the flow does the same for the file it writes. When two languages of one flow go to one file, the first commits. The second finds that the file has changed and applies its operations to it through the change service.
+
 When a change addresses an edition kept this way, the stage first reads the document once to get each block's key and translation-invariant address. Then it reads the edition's file and pairs its blocks with the document's blocks. (A read that joins editions reads the document once and keeps its blocks while it pairs them.) Pairing goes in this order:
 
 1. by key;

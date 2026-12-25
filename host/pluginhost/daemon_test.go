@@ -546,6 +546,12 @@ func TestDaemonPool_IdleWatcherClosesStaleDaemon(t *testing.T) {
 	client, err := pool.Acquire(ctx, plugin)
 	require.NoError(t, err)
 
+	// A call that runs for several idle windows, such as a push that waits
+	// for its server, keeps the daemon alive.
+	done := client.use()
+	require.Never(t, client.IsClosed, 400*time.Millisecond, 25*time.Millisecond, "a daemon in use is not idle")
+	done()
+
 	// Stop touching it; the watcher should evict it after the idle window.
 	require.Eventually(t, func() bool {
 		return client.IsClosed() && len(pool.Active()) == 0

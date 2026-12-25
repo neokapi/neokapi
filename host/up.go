@@ -9,6 +9,7 @@ import (
 
 	"github.com/mattn/go-isatty"
 	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -34,8 +35,7 @@ func formatPlanLine(plan UpPlanOutput) string {
 	}
 	if t.MissingTarget == 0 && t.Stale == 0 && t.Unanswered == 0 && t.OutdatedFiles == 0 {
 		if t.UnreadTargets > 0 {
-			return fmt.Sprintf("plan: %d produced block(s) not priced: the store has not read their committed "+
-				"translations yet, so this run drafts what the record declines", t.UnreadTargets) + aside
+			return "plan: " + unpriced(t.UnreadTargets) + aside
 		}
 		if plan.upToDate {
 			return "plan: every language is up to date, so this run drafts nothing and verifies gates" + aside
@@ -83,6 +83,9 @@ func formatPlanLine(plan UpPlanOutput) string {
 	}
 	line := fmt.Sprintf("plan: %s · %d recycled%s · %d AI · ≈%s tokens%s",
 		strings.Join(work, " · "), t.MemoryExact, drafts, t.AIRemaining, compactTokens(t.TokenEstimate), olderPromptNote(plan))
+	if t.UnreadTargets > 0 {
+		line += " · " + unpriced(t.UnreadTargets)
+	}
 	if t.OutOfReach > 0 {
 		line += fmt.Sprintf(" · %d left as they are: this run drafts nothing", t.OutOfReach)
 	}
@@ -94,6 +97,11 @@ func formatPlanLine(plan UpPlanOutput) string {
 		}
 	}
 	return line + aside
+}
+
+// unpriced names the blocks a plan cannot price (UpPlanScope.UnreadTargets).
+func unpriced(n int) string {
+	return fmt.Sprintf("%d block(s) not priced: this checkout has no project store yet", n)
 }
 
 // compactTokens renders a token estimate at header scale (61k, 1.2M).
@@ -187,6 +195,17 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	recycleOnly := BoolFlag(cmd, "recycle-only")
 	if recycleOnly {
 		untilGate, maxPasses = false, 1
+	}
+	if a.printOps == nil {
+		// The run writes to the project store. Created before the run is priced,
+		// the plan knows which languages the run passes over.
+		layout, err := project.LayoutFor(projectPath)
+		if err != nil {
+			return err
+		}
+		if _, err := a.ProjectDB(cmd.Context(), layout.Root); err != nil {
+			return fmt.Errorf("open the project store: %w", err)
+		}
 	}
 	tty := a.DefaultAISetupIO(cmd).IsTTY()
 	needsSetup := tty && preReview && proj.DeclaresTargetLanguages() && proj.WritesTargets()

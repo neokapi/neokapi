@@ -124,6 +124,10 @@ workspace member a **role template** and can limit it:
   [a brand, a product or a channel](/getting-started/the-context-graph), written as
   `brand=acme` or `brand=acme,channel=support`. The person then reviews, or changes
   the voice and terms, only there. The limit is stored on their membership.
+  Somebody who changes a term outside their part suggests the change, and a
+  member who manages that term decides it. The same holds for approving a change
+  that waits for review. A term that names no brand, product or channel applies
+  to the whole project, so only somebody without a limit decides it.
 
 One project can then have translators for different languages, a reviewer per
 market, a custodian per brand and a project admin, each with the access their

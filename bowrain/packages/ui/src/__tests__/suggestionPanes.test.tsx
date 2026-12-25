@@ -1,7 +1,7 @@
 // The panes of the suggestions a workspace holds beside the project's own
 // questions: a proposed term, and a word rule from corrections.
 import { describe, it, expect, vi } from "vite-plus/test";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ContextCard } from "@neokapi/bowrain-client";
 import { CorrectionDetail } from "../components/review/CorrectionDetail";
@@ -130,6 +130,20 @@ describe("a proposed term", () => {
     await userEvent.type(wording, "Sporing");
     expect(line("sporing")).toHaveTextContent(/^sporingDeprecatedPreferred$/);
     expect(screen.queryByText("Sporing")).toBeNull();
+  });
+
+  it("says before the approval that the owner approves their own work alone", async () => {
+    const approval = { waiting: ["op1"], changes: [], digest: "d1" };
+    open({ basis: "solo_owner", approval });
+    expect(
+      await screen.findByText(
+        "You wrote this and nobody else here can approve it, so you approve it yourself.",
+      ),
+    ).toBeVisible();
+    cleanup();
+    open({ basis: "peer", approval });
+    await screen.findByRole("textbox", { name: "Wording to keep" });
+    expect(screen.queryByText(/nobody else here can approve it/)).toBeNull();
   });
 
   it("says that a term also applies where the reader manages none", async () => {

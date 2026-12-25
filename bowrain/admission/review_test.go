@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -38,7 +39,7 @@ func changes(t *testing.T, s store, p admission.Project, ids ...string) []admiss
 func release(t *testing.T, s store, p admission.Project, ids []string, shown []admission.Difference) error {
 	t.Helper()
 	return s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
-		_, err := admission.Release(ctx, tx, p, "ben", ids, admission.ChangeDigest(shown))
+		_, err := admission.Release(ctx, tx, p, person(p.ID, platauth.PermAll), ids, admission.ChangeDigest(shown))
 		return err
 	})
 }

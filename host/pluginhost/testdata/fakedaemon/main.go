@@ -55,6 +55,8 @@ import (
 	connectorpb "github.com/neokapi/neokapi/core/plugin/proto/v1"
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v2"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func main() {
@@ -255,6 +257,15 @@ func (f *fakeConnector) Push(_ context.Context, req *connectorpb.PushRequest) (*
 	report, set := os.LookupEnv("FAKE_DAEMON_PUSH_JSON")
 	if !set {
 		report = "{}"
+	}
+	// FAKE_DAEMON_PUSH_REFUSED is why the server did not apply the push. The
+	// call fails with it, and carries the report.
+	if why := os.Getenv("FAKE_DAEMON_PUSH_REFUSED"); why != "" {
+		st, err := status.New(codes.FailedPrecondition, why).WithDetails(&connectorpb.PushResponse{ReportJson: report})
+		if err != nil {
+			return nil, err
+		}
+		return nil, st.Err()
 	}
 	return &connectorpb.PushResponse{
 		Stream: actedOn(req.GetStream()), Report: "Pushed 1 blocks\n", ReportJson: report,

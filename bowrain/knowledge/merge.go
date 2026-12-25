@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -142,6 +143,44 @@ func MergeGate(ctx context.Context, store Store, workspaceID string, cs ChangeSe
 	return nil
 }
 
+// StandingApproval is the review a change-set's approval rests on, the last one
+// that approves it, and nil when none does.
+func StandingApproval(reviews []*ChangeSetReview) *ChangeSetReview {
+	for _, r := range slices.Backward(reviews) {
+		if r.Verdict == VerdictApprove {
+			return r
+		}
+	}
+	return nil
+}
+
+// ReviewChangeSet records review and moves the change-set it names out of
+// review, to approved or, for a rejection, back to a draft, once check admits
+// the operations it holds. Nobody edits the change-set in between. An error of
+// check ends the review.
+func (e *Engine) ReviewChangeSet(ctx context.Context, store Store, review *ChangeSetReview, check func(ctx context.Context, ops []*ChangeSetOp) error) error {
+	to := ChangeSetApproved
+	if review.Verdict == VerdictReject {
+		to = ChangeSetDraft
+	}
+	return e.withLockedChangeSet(ctx, store, review.WorkspaceID, review.ChangesetID, func(_ *Engine, st Store, status ChangeSetStatus) error {
+		if err := ValidateStatusTransition(status, to); err != nil {
+			return err
+		}
+		ops, err := st.ListOps(ctx, review.WorkspaceID, review.ChangesetID)
+		if err != nil {
+			return err
+		}
+		if err := check(ctx, ops); err != nil {
+			return err
+		}
+		if err := st.AddReview(ctx, review); err != nil {
+			return err
+		}
+		return st.SetChangeSetStatus(ctx, review.WorkspaceID, review.ChangesetID, to)
+	})
+}
+
 // ErrNotMergeable is the merge gate's refusal (MergeGate).
 var ErrNotMergeable = errors.New("knowledge: change-set is not mergeable")
 
@@ -244,6 +283,12 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		res.AppliedOps = append(res.AppliedOps, op.Seq)
 		if ev := opConceptEvent(workspaceID, cs.ID, actor, op); ev != nil {
 			events = append(events, *ev)
+		}
+	}
+
+	if e.applied != nil {
+		if err := e.applied(); err != nil {
+			return res, err
 		}
 	}
 

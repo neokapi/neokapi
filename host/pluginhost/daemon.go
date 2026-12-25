@@ -113,6 +113,8 @@ type DaemonClient struct {
 
 	// lastUsed is updated every time the pool hands this client out.
 	lastUsed time.Time
+	// inUse counts the calls running through the client (use).
+	inUse int
 
 	// closed reports whether the client has been torn down.
 	closed bool
@@ -138,10 +140,28 @@ func (c *DaemonClient) touch() {
 	c.mu.Unlock()
 }
 
-// LastUsed reports when the client was last handed out.
+// use marks the client as in use until the returned function is called. A
+// call can run for longer than the daemon's idle timeout, as a push that waits
+// for its server does, and a daemon in use is never idle.
+func (c *DaemonClient) use() (done func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.inUse++
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.inUse--
+		c.lastUsed = time.Now()
+	}
+}
+
+// LastUsed reports when the client was last handed out or in use.
 func (c *DaemonClient) LastUsed() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.inUse > 0 {
+		return time.Now()
+	}
 	return c.lastUsed
 }
 

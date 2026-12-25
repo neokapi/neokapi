@@ -355,6 +355,29 @@ The id of a governance write must sort after its base. Its instant may be at
 most ten minutes after the server's clock. Admission rejects a later id with
 `contextop.RefusedOrder`.
 
+### What a governance write has taken in {#governance-taken}
+
+`governanceNotTaken` (`host/governancechange.go`) compares three governance
+documents: the one the checkout last agreed with, the head and the one in
+`kapi.yaml`. It descends into objects, and into a list whose entries each have
+a name of their own. A field the head changed and `kapi.yaml` holds otherwise
+is a conflict. The project settings beside the document are compared the same
+way, under the `kapi.yaml` field each comes from. A checkout whose log lacks
+the write it last agreed with cannot compare, and keeps the conflict.
+
+A list is compared by what the head did to it (`project.ListChange`): an entry
+the head added must be in `kapi.yaml`, and one it removed must not. When the
+head only changed the order, `kapi.yaml` must have that order. An entry only
+`kapi.yaml` has is no conflict. This holds for a list of plain values, such as
+the target languages, and for the names of a list with named entries, such as
+the collections. A list that repeats an entry, or whose entries are objects
+without names, is compared as a whole.
+
+A pull writes a change of the target languages by the same rule
+(`takeLanguages` in `host/venue/source`): it applies what turned `was` into
+`value` to the list in `kapi.yaml`. Without `was`, a list with a language of
+its own is left as it is and reported.
+
 ### Co-authorship filters {#co-authorship-filters}
 
 The deck and a review session filter to co-authored work with

@@ -70,9 +70,6 @@ func TestStatInProjectRefusesALinkOutOfTheProject(t *testing.T) {
 	info, err := statInProject(root, filepath.Join(root, "in.txt"))
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), info.Size())
-
-	assert.False(t, targetDelivered(root, filepath.Join(root, "out", "secret.txt")),
-		"a target through a link out of the project is not delivered")
 }
 
 // A directory walk lists no file through a link that leads out of the

@@ -3368,11 +3368,19 @@ export class ContextPush {
         }
         if (/** @type {any} */(false)) {
             /**
-             * LeftToReview is connector.ContextExchange's, for this push.
+             * LeftToReview and OutsideRegion are connector.ContextExchange's, for this
+             * push.
              * @member
              * @type {string[] | undefined}
              */
             this["left_to_review"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["outside_region"] = undefined;
         }
 
         Object.assign(this, $$source);
@@ -3387,6 +3395,7 @@ export class ContextPush {
         const $$createField0_0 = $$createType88;
         const $$createField12_0 = $$createType90;
         const $$createField13_0 = $$createType0;
+        const $$createField14_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("remote" in $$parsedSource) {
             $$parsedSource["remote"] = $$createField0_0($$parsedSource["remote"]);
@@ -3396,6 +3405,9 @@ export class ContextPush {
         }
         if ("left_to_review" in $$parsedSource) {
             $$parsedSource["left_to_review"] = $$createField13_0($$parsedSource["left_to_review"]);
+        }
+        if ("outside_region" in $$parsedSource) {
+            $$parsedSource["outside_region"] = $$createField14_0($$parsedSource["outside_region"]);
         }
         return new ContextPush(/** @type {Partial<ContextPush>} */($$parsedSource));
     }
@@ -6492,13 +6504,11 @@ export class UpPlanScope {
         }
         if (/** @type {any} */(false)) {
             /**
-             * UnreadTargets is the count of produced units the plan does not judge.
-             * Their committed translation has not been read into the project store
-             * yet, so the corpus has not been asked about them. A run reads them first:
-             * the seed phase absorbs the committed record before the pass. So this is a
-             * disclosure, not work. Pricing them would quote a provider call for every
-             * translation the run will recycle, and quoting zero would promise a free
-             * run.
+             * UnreadTargets is the count of units the plan cannot price. The run works
+             * on them when it passes over their language. The files show no reason why
+             * it should, and the checks that could give one read the project store,
+             * which this checkout does not have yet. `kapi up` creates the store before
+             * it prices its run, so its own line counts none.
              * @member
              * @type {number | undefined}
              */

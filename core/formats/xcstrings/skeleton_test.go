@@ -43,9 +43,9 @@ func skeletonRoundtripXC(t *testing.T, input string) string {
 }
 
 // TestSkeletonStore_ByteExact_XC pins the skeleton emit/consume path the
-// xcstrings reader/writer perform — every non-translatable byte is replayed
-// verbatim from the skeleton, and each translatable leaf value is re-encoded
-// from its block. An untranslated roundtrip must be byte-for-byte identical.
+// xcstrings reader and writer perform: every byte is replayed from the skeleton,
+// and a value is encoded again where its block says something else. A roundtrip
+// that changes nothing must be byte-for-byte identical.
 // Real-fixture coverage of the original-bytes (non-skeleton) path lives in
 // TestByteFaithfulRoundTrip / TestCorpusByteFaithfulRoundTrip; these snippets
 // pin the merge (skeleton) path.
@@ -298,17 +298,14 @@ func TestSkeletonStore_ByteExact_XC(t *testing.T) {
 `,
 		},
 		{
-			// Compact (no pretty-printing) — the skeleton preserves the absence
-			// of whitespace just as faithfully as it preserves it.
+			// Compact: the skeleton keeps the absence of white space too.
 			name:  "compact",
 			input: `{"sourceLanguage":"en","strings":{"Cancel":{"localizations":{"de":{"stringUnit":{"state":"translated","value":"Abbrechen"}}}}},"version":"1.0"}`,
 		},
 		{
 			// A stale entry: with ExtractStale defaulting true the reader emits
-			// a block for it, so the skeleton carries a Ref and the value
-			// re-encodes byte-exact. (When ExtractStale is off the leaf is
-			// skipped on both the block and skeleton sides — see the package
-			// note on stale alignment.)
+			// a block for it, and the skeleton refers to the block. With
+			// ExtractStale off neither has it.
 			name: "stale_entry_default_extracts",
 			input: `{
   "sourceLanguage" : "en",
@@ -412,7 +409,7 @@ func TestSkeletonStore_WithTranslation_XC(t *testing.T) {
 			continue
 		}
 		b := p.Resource.(*model.Block)
-		if b.Properties["xcstrings.lang"] == "de" {
+		if b.HasTarget(locale) {
 			b.SetTargetText(locale, "Stornieren")
 			changed++
 		}

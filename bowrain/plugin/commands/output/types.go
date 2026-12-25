@@ -298,11 +298,16 @@ type PushOutput struct {
 	AssetsFailed int      `json:"assets_failed,omitempty"`
 	AssetErrors  []string `json:"asset_errors,omitempty"`
 
-	// Ingest is what the SERVER did with the upload (applied, queued, or
-	// unknown), as opposed to what the client sent it. The commit is answered
+	// Ingest is what the SERVER did with the upload (applied, failed, queued
+	// or unknown), as opposed to what the client sent it. The commit is answered
 	// with 202 and the content is stored by a worker afterwards, so "uploaded"
 	// is not "stored" and the report says which one it means.
 	Ingest string `json:"ingest,omitempty"`
+	// PushID names the push on the server. Empty when nothing was sent.
+	PushID string `json:"push_id,omitempty"`
+	// Reason is why the server did not apply the push, for an Ingest of
+	// failed. Nothing of such a push was stored, and it counts nothing.
+	Reason string `json:"reason,omitempty"`
 
 	// Concept sync (governed terminology reconciled against the pulled baseline).
 	ConceptsApplied  int    `json:"concepts_applied,omitempty"`
@@ -313,6 +318,9 @@ type PushOutput struct {
 	// ChangesetUnchanged: the ops matched the change-set already in review;
 	// ChangesetID names it and nothing new was created.
 	ChangesetUnchanged bool `json:"changeset_unchanged,omitempty"`
+	// TermsSuggested counts the concept and relation edits the server saved
+	// as suggestions, which a reviewer decides.
+	TermsSuggested int `json:"terms_suggested,omitempty"`
 	// TermsWaiting names the governed terms whose change waits for review in
 	// the change-set; it takes effect when the change-set merges.
 	TermsWaiting []string `json:"terms_waiting,omitempty"`
@@ -547,12 +555,26 @@ func nameSome(names []string, total int) string {
 // sent it. Silent on the applied case: a push that landed needs no annotation,
 // and the two states worth a line are the two that mean "not yet stored".
 func (o PushOutput) formatIngest(w io.Writer) {
-	switch o.Ingest {
-	case "queued":
-		fmt.Fprintln(w, "The server accepted this push and is still applying it. `kapi status` shows when it lands")
-	case "unknown":
-		fmt.Fprintln(w, "The server accepted this push; it could not be asked whether it has been applied yet")
+	if line := IngestLine(o.Ingest, o.PushID); line != "" {
+		fmt.Fprintln(w, line)
 	}
+}
+
+// IngestLine says that a push the server took is not known to have landed, ""
+// for one that has. Exported so `kapi up`'s push phase says the same.
+func IngestLine(ingest, pushID string) string {
+	switch ingest {
+	case connector.IngestQueued:
+		return fmt.Sprintf("The server is still applying push %s, and kapi has stopped waiting for it. `kapi status` shows what became of it", pushID)
+	case connector.IngestUnknown:
+		return fmt.Sprintf("The server took push %s and could not be asked whether it has been applied. `kapi status` asks again", pushID)
+	}
+	return ""
+}
+
+// WaitingLine says that a push waits for the server.
+func WaitingLine(pushID string) string {
+	return fmt.Sprintf("Waiting until the server has applied push %s.", pushID)
 }
 
 // FormatVoice appends the voice profile line: what the push did with the
@@ -663,6 +685,9 @@ func (o PushOutput) formatConcepts(w io.Writer) {
 		fmt.Fprintf(w, "Terms: %s %d concept edit(s) and %d relation edit(s) directly\n",
 			verb, o.ConceptsApplied, o.RelationsApplied)
 	}
+	if o.TermsSuggested > 0 {
+		fmt.Fprintf(w, "Terms: saved %d edit(s) as suggestions. A reviewer decides them\n", o.TermsSuggested)
+	}
 	if o.ConceptsProposed > 0 {
 		verb := "proposed"
 		if o.DryRun {
@@ -715,12 +740,16 @@ func (o PushOutput) formatContext(w io.Writer) {
 		return
 	}
 	read := *o.Context
-	read.Sent, read.LeftToReview = 0, nil
+	read.Sent, read.LeftToReview, read.OutsideRegion = 0, nil, nil
 	connector.WriteContext(w, &read)
 }
 
-// formatContextLedger reports the context ledger part.
+// formatContextLedger reports the context ledger part, and the terms the push
+// sent for a point outside the pusher's region.
 func (o PushOutput) formatContextLedger(w io.Writer) {
+	if o.Context != nil {
+		defer connector.WriteOutsideRegion(w, o.Context.OutsideRegion)
+	}
 	if o.ContextObjects == 0 {
 		return
 	}

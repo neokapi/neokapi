@@ -537,8 +537,12 @@ permission (`contextop.NeedProject`).
 
 Admission rejects a governance write whose `Base` is not the head
 (`contextop.RefusedStale`). Of two edits made over the same head, only the
-first is applied. The second is rejected at append, with the head it missed,
-and a person reconciles the two. A write that its author may not make is
+first is applied. The second is rejected at append, and a person reconciles
+the two. A pushed write that holds what the head holds is accepted, so two
+checkouts of one commit can push at the same time. One whose id sorts before
+the head is left out of the log, because the head already says the same.
+
+A write that its author may not make is
 stored as a suggestion. This includes a write from a narrowed token, a tool or
 a claim. A suggestion moves no head and changes no projection until a person
 who manages the project keeps it. If such a person sends the suggestion again,
@@ -562,7 +566,14 @@ anything, kapi first pulls the project's context. The cases are:
 - only the head changed, or the checkout never matched a head that it has:
   `kapi.yaml` is behind, and nothing is sent. Once the server has any
   governance, it is the project's governance source;
-- both changed: the push is rejected with both digests, and a person decides.
+- both changed, and `kapi.yaml` holds every field the head changed since the
+  agreement: the push includes a governance write over the head, which loses
+  nothing of it. A list holds the head's change when it has the entries the
+  head added and none that the head removed, whatever else it lists;
+- both changed otherwise: the push is refused before anything is sent. The
+  refusal names the fields `kapi.yaml` does not hold as the head does, and the
+  commit to merge when the head names one. A person brings the change into
+  `kapi.yaml` and pushes again.
 
 The write is sent as objects of the push's ledger part and is never recorded
 in the checkout's log. A rejected write therefore leaves nothing behind. The
@@ -599,7 +610,10 @@ only, because the policy sits in the project manifest's server block, outside th
 governance document. The server files each changed field as a pending change
 to `kapi.yaml` (`defaults.target_languages`, `server.converge`) and runs by the new
 value at once. The next pull writes the fields into `kapi.yaml`, which then
-holds the head's governance. Language codes are canonicalized, the source
+holds the head's governance. Target languages wait with the list they were
+changed from, so a pull brings what was added and removed into a list the
+checkout changed too, and keeps the checkout's own languages. A change that a
+later push followed with other values waits no longer. Language codes are canonicalized, the source
 language is refused as a target, and the list keeps at least one language.
 A tool token is refused (`tool_token_refused`) before anything is written. A
 write that admission keeps only as a suggestion changes nothing in force: the
@@ -760,7 +774,7 @@ member. A voice rule is credited to the import that first added it, or to the
 member the ledger names for the edit.
 
 An item no record names an author for has nobody who can be shown to be
-somebody else. Only the workspace's sole member can keep it.
+somebody else. Only an owner who is the workspace's one reviewer can keep it.
 
 ### Effect reach {#effect-reach}
 
@@ -783,6 +797,21 @@ it needs the permission in each. It settles the suggestion in the log that
 records it: the server records its members' answers in each of those logs, as one
 append. Only an operation of the suggestion's own kind answers it. A keep or a
 drop that names a store write of another kind is refused.
+
+A member's permission can be limited to a region: some of the project's
+[coordinates](coordinates-and-governance.md). A terms write then needs the
+region at every point it changes, in every project where it lands:
+
+- the coordinates a concept it puts has in the write, and those it had before;
+- the coordinates of a concept it deletes, widens or narrows;
+- both ends of a relation it puts or deletes, and the ends the relation had;
+- for a keep or a drop, the points of the suggestion it answers, as the terms
+  stand when the answer is recorded.
+
+A concept without coordinates applies to the whole project, and so does a point
+that cannot be found. Only a permission without a limit reaches those. A write
+that reaches a point outside the region stands as a suggestion, whole. What is
+in force stays in force when a permission is limited later.
 
 If no project holds a concept or relation, a write must create it or
 repeat a removal that already took effect. For a repeated removal, the
@@ -963,11 +992,12 @@ permissions on the project in the request and in the workspace. Each permission 
 
 A tool never has review permission. A token whose scopes do not parse is
 rejected and is never resolved to its role. A write that lands in a project
-other than the one the principal was resolved on is evaluated by the narrower
-of its project and workspace permissions. A write that lands in several
-projects is evaluated by the intersection over them. The server resolves the
-principal once per request. The push worker reads the principal that the
-commit recorded in its manifest. The review gate uses the same resolver to
+other than the one the principal was resolved on is evaluated by what the
+member holds there. A write that lands in several projects is evaluated by the
+intersection over them, of the permissions and of the regions they reach. The
+server resolves the principal once per request. The push worker reads the
+principal that the commit recorded in its manifest, with what it holds in each
+project of the workspace. The review gate uses the same resolver to
 resolve the principal recorded in a stored write's stamp. The operation kinds,
 their effects and `PersonDecides` stay in `core/contextop`.
 

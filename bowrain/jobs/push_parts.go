@@ -136,6 +136,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	if out.LeftToReview, err = termspush.LeftToReview(ctx, tx.ContextTx(), admission.Project{ID: projectID, Key: key}, judged); err != nil {
 		return none, fmt.Errorf("name what the context ledger left to a reviewer: %w", err)
 	}
+	out.OutsideRegion = judged.Outside()
 	subjects := contextchange.SubjectsIn(ops)
 	if contextchange.ActsOnHeld(ops) {
 		entries, err := admission.ReadProjectLog(ctx, tx.ContextTx(), projectID, key)

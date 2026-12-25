@@ -144,6 +144,20 @@ func (p Principal) ReachIn(projectID string) platauth.CoordinateReach {
 	return p.Coordinates
 }
 
+// Limited reports whether the principal's grants reach less than everything in
+// a project it was resolved for.
+func (p Principal) Limited() bool {
+	if !p.Coordinates.Unconstrained() {
+		return true
+	}
+	for _, there := range p.Elsewhere {
+		if !there.Coordinates.Unconstrained() {
+			return true
+		}
+	}
+	return false
+}
+
 // InProjects is the principal with what it holds on each of projects besides
 // its own, as at resolves it there, so an effect that lands in several of them
 // is judged where it lands. It holds nothing where it has no standing. An
@@ -668,12 +682,13 @@ func (r *Resolver) OfPusher(ctx context.Context, workspaceID, projectID string, 
 	return r.Resolve(ctx, Request{UserID: by.UserID, ProjectID: projectID, WorkspaceID: workspaceID, Tool: by.Tool, TokenID: by.TokenID})
 }
 
-// PusherPrincipals answers OfPusher on the workspace with id workspaceID,
-// for a writer that judges a stored write by its stamp
-// (termslog.Log.Principals).
-func (r *Resolver) PusherPrincipals(workspaceID string) func(ctx context.Context, projectID string, by platstore.Pusher) (Principal, error) {
-	return func(ctx context.Context, projectID string, by platstore.Pusher) (Principal, error) {
-		return r.OfPusher(ctx, workspaceID, projectID, by)
+// PusherPrincipals answers OfPusher on the projects of the workspace with id
+// workspaceID, for a writer that judges a stored write by its stamp in each
+// project the write lands in (termslog.Log.Principals). What the pusher holds
+// in all of them is read at once (InWorkspace).
+func (r *Resolver) PusherPrincipals(workspaceID string) func(ctx context.Context, by platstore.Pusher) (func(projectID string) (Principal, error), error) {
+	return func(ctx context.Context, by platstore.Pusher) (func(projectID string) (Principal, error), error) {
+		return r.InWorkspace(ctx, Request{UserID: by.UserID, WorkspaceID: workspaceID, Tool: by.Tool, TokenID: by.TokenID})
 	}
 }
 

@@ -68,12 +68,15 @@ The platform's analytics measure product usage, not content (see
 
 ## How do review statuses work? {#how-do-review-statuses-work}
 
-Review status is tracked per block and **per locale**, so reviewing the French
-target of a block never changes its German target. A block moves through four
-states, **Not Started**, **Draft**, **Translated**, and **Reviewed**, and you
-can filter a file by state to work through one stage at a time. In the review
-session, approving a block marks it Reviewed; rejecting it sends it back to Draft.
-See [Review](/server/review).
+Each language of a text has a status of its own, so approving the French changes
+nothing in the German. A translation waits for approval until a person approves it,
+or until the checks do under your
+[review plan](/reviewing-a-large-project#5-settled-by-the-checks). A translation you
+reject gets a new draft, which waits for approval again.
+
+In a [document](/server/project-overview#document), **Not translated**, **Waiting for
+approval** and **Rejected** show only the translations with that status. See
+[Review](/server/review).
 
 ## Can I use my own machine-translation provider? {#can-i-use-my-own-machine-translation-provider}
 

@@ -210,6 +210,65 @@ func TestUpdateProjectWritesRecipeOwnedSettingsAsGovernance(t *testing.T) {
 	assert.Nil(t, headB)
 }
 
+// A change made on the web waits for a pull with the languages the project had
+// before, and it stops waiting once a push has written other languages: a pull
+// that took it then would undo what that push decided.
+func TestTargetLanguagesWaitForAPullUntilAPushSetsThem(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	env.s.RecipeChangeStore = env.cs
+	f := env.fixture(t)
+	ctx := t.Context()
+	push := func(targets, base string) string {
+		t.Helper()
+		status, id := env.commitGovernance(t, pAdmin, f, f.A, f.KeyA, projector.Governance{
+			Document: governanceDoc(t, 12, "house"), Base: base,
+			Settings: map[string]string{venue.SettingTargetLanguages: targets},
+		})
+		require.Equal(t, http.StatusAccepted, status)
+		return id
+	}
+	as := principal.WithContext(ctx, principal.Principal{
+		Kind: principal.Person, UserID: matrixAdmin, WorkspaceID: "test-ws", ProjectID: f.A,
+		Project: platauth.PermAll, Workspace: platauth.PermAll,
+	})
+	onWeb := func(targets ...string) {
+		t.Helper()
+		proj, err := env.s.ContentStore.GetProject(ctx, f.A)
+		require.NoError(t, err)
+		governed, err := env.s.mcpSetTargetLanguages(as, proj, targets)
+		require.NoError(t, err)
+		require.True(t, governed)
+	}
+	head := func() string {
+		t.Helper()
+		objects, ok := env.s.contextObjects()
+		require.True(t, ok)
+		h, err := governlog.Head(ctx, objects, f.A, f.KeyA)
+		require.NoError(t, err)
+		return h.ID
+	}
+
+	push("de", "")
+	onWeb("de", "fr")
+	onWeb("de", "fr", "nb")
+	waiting, err := env.s.pendingRecipeChanges(ctx, f.A)
+	require.NoError(t, err)
+	require.Len(t, waiting, 1)
+	assert.JSONEq(t, `["de","fr","nb"]`, string(waiting[0].Value))
+	assert.JSONEq(t, `["de"]`, string(waiting[0].Was), "what the working tree still has")
+
+	push("de,es", head())
+	waiting, err = env.s.pendingRecipeChanges(ctx, f.A)
+	require.NoError(t, err)
+	assert.Empty(t, waiting, "the push decided the languages after the change")
+
+	onWeb("es")
+	waiting, err = env.s.pendingRecipeChanges(ctx, f.A)
+	require.NoError(t, err)
+	require.Len(t, waiting, 1)
+	assert.JSONEq(t, `["de","es"]`, string(waiting[0].Was), "the next change starts from what the push set")
+}
+
 // The MCP update_project tool changes target languages through the same
 // path, as the principal the call carries.
 func TestMCPSetTargetLanguagesWritesGovernance(t *testing.T) {

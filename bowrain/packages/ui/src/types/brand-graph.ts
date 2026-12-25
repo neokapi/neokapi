@@ -466,9 +466,18 @@ export interface ChangeSetDetail extends ChangeSet {
   ops: ChangeSetOp[];
   reviews: ChangeSetReview[];
   pilots: Pilot[];
+  /** Who approves the change-set, while it waits for that. */
+  approval?: ChangeSetApproval;
+  /** The viewer may abandon the change-set: they decide all of it, or wrote it. */
+  may_withdraw: boolean;
+  /**
+   * The terms of the viewer's own change-set that another member may approve
+   * the edits of, while no member may approve all of it.
+   */
+  split?: ChangeSetSplit;
   /**
    * The capability signal, not a record: the viewer authored this change-set
-   * and the workspace has nobody else who could review it, so a verdict from
+   * and the workspace has nobody else who could approve it, so a verdict from
    * them would be admitted on the `solo_owner` basis. False the moment a
    * second eligible reviewer exists. What was actually admitted, and under
    * which rule, is each review's `basis`.
@@ -484,6 +493,21 @@ export interface ChangeSetDetail extends ChangeSet {
    * projects the reader may view. Looked up when it is submitted.
    */
   affected?: AffectedPlace[];
+}
+
+/** Who approves or rejects a change-set (server changeSetApproval). */
+export interface ChangeSetApproval {
+  /** The reader may, unless they wrote it: they manage each of its terms, wherever it applies. */
+  may: boolean;
+  /** The projects whose terms the approver manages, of those the reader may view. */
+  projects?: string[];
+  more_projects?: number;
+}
+
+/** The terms whose edits are sent separately (server changeSplit). */
+export interface ChangeSetSplit {
+  terms: string[];
+  more_terms?: number;
 }
 
 /** One text about which a change-set changes what the checks say (knowledge.AffectedPlace). */

@@ -89,7 +89,9 @@ func approve(t *testing.T, cs *bstore.PostgresStore, projectID string, ids ...st
 		if err != nil {
 			return err
 		}
-		_, err = admission.Release(ctx, tx, project, "reviewer", ids, admission.ChangeDigest(shown))
+		_, err = admission.Release(ctx, tx, project, principal.Principal{
+			Kind: principal.Person, UserID: "reviewer", ProjectID: projectID, Project: platauth.PermAll, Workspace: platauth.PermAll,
+		}, ids, admission.ChangeDigest(shown))
 		return err
 	}))
 }

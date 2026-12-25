@@ -11,11 +11,11 @@ against the real-world corpus under `../corpus/` plus the package fixtures under
 `../`.
 
 The structure it encodes (top-level `sourceLanguage` / `version` / `strings`;
-per-entry `comment` / `extractionState` / `shouldTranslate` / `localizations`;
-per-localization `stringUnit` or `variations`; `variations` →
-`plural` (CLDR categories) / `device` (device classes) / `substitutions`
-(named, each with `argNum` / `formatSpecifier` and its own `variations`)) is
-described in:
+per entry, `comment` / `extractionState` / `shouldTranslate` and the texts by
+language; per language, `stringUnit` or `variations`; `variations` →
+`plural` (CLDR categories) / `device` (device classes); beside a `stringUnit`,
+`substitutions` (named, each with `argNum` / `formatSpecifier` and its own
+`variations`)) is described in:
 
 - Apple Developer Forums, "Xcode 15 beta strings catalog"
   <https://developer.apple.com/forums/thread/732120>
@@ -27,6 +27,10 @@ described in:
 The schema is deliberately strict where Apple's vocabulary is closed (the
 `state` enum, CLDR plural categories, device classes) so that it catches
 malformed output, but open where the format is open (the message-key set,
-language identifiers, substitution names). It rejects bad `state` values,
-non-CLDR plural categories, and unexpected structural keys (verified with
-negative cases), and accepts every file in the corpus and the package fixtures.
+language identifiers, substitution names). Where the sources disagree,
+`xcstringstool compile` from Xcode decides: it refuses `substitutions` inside
+`variations`, and a language with `substitutions` and no `stringUnit`.
+
+The schema rejects bad `state` values, non-CLDR plural categories, and
+unexpected structural keys (verified with negative cases), and accepts every
+file in the corpus and the package fixtures.

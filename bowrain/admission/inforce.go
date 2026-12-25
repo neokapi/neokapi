@@ -63,16 +63,34 @@ type Difference struct {
 // and a rule a ledger established by what it says, since its key holds no
 // text. It is empty for a rule that only its id names.
 func (d Difference) Text() string {
+	if subject := d.subject(); subject != nil {
+		return subject.Phrase()
+	}
+	return d.Key.Text
+}
+
+// Term is the term the difference is about: Text, and for a rule about a term
+// that a ledger established the term alone, without what to write instead.
+func (d Difference) Term() string {
+	if subject := d.subject(); subject != nil && subject.Term != nil {
+		return subject.Term.Term
+	}
+	return d.Text()
+}
+
+// subject is what a rule that a ledger established is about, nil for a
+// difference that its key names.
+func (d Difference) subject() *optypes.Subject {
 	if d.Key.Text != "" || d.Key.Kind != RuleLedger {
-		return d.Key.Text
+		return nil
 	}
 	var rule struct {
 		Subject optypes.Subject `json:"subject"`
 	}
 	if json.Unmarshal([]byte(cmp.Or(d.After, d.Before)), &rule) != nil {
-		return ""
+		return nil
 	}
-	return rule.Subject.Phrase()
+	return &rule.Subject
 }
 
 // Differ returns the rules before and after do not share, sorted.

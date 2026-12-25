@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"slices"
+	"strconv"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/core/edit"
@@ -41,7 +42,8 @@ func (c *FileConnector) Publish(ctx context.Context, docs []platconn.DocumentTra
 	// What each translation is made from is settled for all of them before the
 	// first is written, so a file written here is never the reason to write
 	// another.
-	var ready []translationWrite
+	var ready []*translationWrite
+	at := map[string]*translationWrite{} // the writes that take another language
 	for _, doc := range docs {
 		w, reason, err := c.planWrite(doc)
 		if err != nil {
@@ -51,36 +53,41 @@ func (c *FileConnector) Publish(ctx context.Context, docs []platconn.DocumentTra
 			leave(doc.Path, reason, 0)
 			continue
 		}
-		ready = append(ready, w)
+		if one := at[w.to]; one != nil && one.from == w.from && one.format == w.format {
+			one.docs = append(one.docs, doc)
+			continue
+		}
+		ready = append(ready, &w)
+		if w.multilingual {
+			at[w.to] = &w
+		}
 	}
 
 	for _, w := range ready {
-		content, missed, reason, err := c.render(ctx, w)
+		path := w.docs[0].Path
+		content, left, err := c.render(ctx, w)
 		if err != nil {
 			if cerr := ctx.Err(); cerr != nil {
 				return report, cerr
 			}
 			slog.WarnContext(ctx, "publish: a translation could not be written into its document",
-				"document", w.doc.Source, "translation", w.doc.Path, "format", w.doc.Format, "error", err)
-			reason = platconn.LeftOutUnreadable
-		}
-		if reason != "" {
-			leave(w.doc.Path, reason, missed)
+				"document", w.docs[0].Source, "translation", path, "format", w.format, "error", err)
+			leave(path, platconn.LeftOutUnreadable, 0)
 			continue
 		}
-		if !c.holds(w.to, content) {
+		if content != nil && !c.holds(w.to, content) {
 			err := c.publishFile(w.to, content)
 			if _, link := errors.AsType[*rootpath.LinkError](err); link {
-				leave(w.doc.Path, platconn.LeftOutLink, 0)
+				leave(path, platconn.LeftOutLink, 0)
 				continue
 			}
 			if err != nil {
-				return report, fmt.Errorf("publish %s: %w", w.doc.Path, err)
+				return report, fmt.Errorf("publish %s: %w", path, err)
 			}
 			report.Files++
 		}
-		if missed > 0 {
-			leave(w.doc.Path, platconn.LeftOutPartly, missed)
+		for _, l := range left {
+			leave(path, l.Reason, l.Texts)
 		}
 	}
 	slices.SortStableFunc(report.LeftOut, func(a, b platconn.LeftOut) int { return cmp.Compare(a.Path, b.Path) })
@@ -91,10 +98,13 @@ func (c *FileConnector) Publish(ctx context.Context, docs []platconn.DocumentTra
 	return report, nil
 }
 
-// translationWrite is one translation with the files it is read from and
-// written to.
+// translationWrite is one translation of a document with the files it is read
+// from and written to. A file of a multilingual format takes the document in
+// every language that goes there.
 type translationWrite struct {
-	doc platconn.DocumentTranslation
+	docs         []platconn.DocumentTranslation
+	format       registry.FormatID
+	multilingual bool
 	// from is the document the translation is written into, and to the file it
 	// is written to. They are one file for a translation updated inPlace.
 	from, to string
@@ -105,7 +115,8 @@ type translationWrite struct {
 // reason when the directory has none, and an error for a translation whose own
 // path leads out of the directory.
 func (c *FileConnector) planWrite(doc platconn.DocumentTranslation) (translationWrite, platconn.LeftOutReason, error) {
-	w := translationWrite{doc: doc}
+	w := translationWrite{docs: []platconn.DocumentTranslation{doc}, format: registry.FormatID(doc.Format)}
+	w.multilingual = c.formatRegistry.HoldsEveryLanguage(w.format)
 	// The path is content the connector is delivering, not a location the
 	// connector chose, so it decides the write target only within the root.
 	to, err := c.resolve(doc.Path)
@@ -128,7 +139,7 @@ func (c *FileConnector) planWrite(doc platconn.DocumentTranslation) (translation
 		return w, platconn.LeftOutNotHere, nil
 	case err != nil:
 		return w, platconn.LeftOutUnreadable, nil
-	case !c.formatRegistry.NamesBlocksByKey(registry.FormatID(doc.Format)):
+	case !c.formatRegistry.NamesBlocksByKey(w.format):
 		return w, platconn.LeftOutNeedsDocument, nil
 	}
 	w.from, w.inPlace = to, true
@@ -160,60 +171,55 @@ func (c *FileConnector) document(rel string) (string, error) {
 	return abs, nil
 }
 
-// render writes the translation into its document and returns the file. missed
-// is how many translations a file updated in place has no use for.
-func (c *FileConnector) render(ctx context.Context, w translationWrite) (content []byte, missed int, reason platconn.LeftOutReason, err error) {
-	formatID := registry.FormatID(w.doc.Format)
-	reader, err := c.formatRegistry.NewReader(formatID)
+// render writes the translation into its document and returns the file, nil
+// where there is nothing to write. left is what it left out, by reason.
+func (c *FileConnector) render(ctx context.Context, w *translationWrite) (content []byte, left []platconn.LeftOut, err error) {
+	reader, writer, err := c.pair(w.format)
 	if err != nil {
-		return nil, 0, "", fmt.Errorf("create reader for %s: %w", formatID, err)
+		return nil, nil, err
 	}
 	defer reader.Close()
-	writer, err := c.formatRegistry.NewWriter(formatID)
-	if err != nil {
-		return nil, 0, "", fmt.Errorf("create writer for %s: %w", formatID, err)
-	}
 	// The skeleton is what the writer puts the rest of the document back from.
 	// A format with none could only be built anew from its texts.
 	skeleton, err := format.NewWiredSkeleton(reader, writer)
 	if err != nil {
-		return nil, 0, "", err
+		return nil, nil, err
 	}
 	if skeleton == nil {
-		return nil, 0, "", fmt.Errorf("a %s document can't be written back into itself", formatID)
+		return nil, nil, fmt.Errorf("a %s document can't be written back into itself", w.format)
 	}
 	defer skeleton.Close()
 
-	original, parts, blocks, err := c.readDocument(ctx, reader, w)
+	original, parts, blocks, err := c.readDocument(ctx, reader, w, w.from)
 	if err != nil {
-		return nil, 0, "", err
+		return nil, nil, err
 	}
-	if formatID != multilingualFormat {
-		// A file that names the language keeps its own spelling of it.
-		language, ok := fileLanguage(parts, w.doc.Locale)
-		if !ok {
-			return nil, 0, platconn.LeftOutOtherLanguage, nil
+	if w.multilingual && w.to != w.from {
+		if err := c.keepLanguages(ctx, w, blocks); err != nil {
+			return nil, nil, err
 		}
-		w.doc.Locale = language
 	}
-	if w.inPlace {
-		info := c.formatRegistry.FormatInfo(formatID)
-		var written int
-		written, missed = translateByKey(w.doc, blocks, info != nil && info.Interchange)
-		if written == 0 {
-			return nil, missed, platconn.LeftOutPartly, nil
+	written := 0
+	for _, doc := range w.docs {
+		n, reason, missed := c.translate(w, doc, parts, blocks)
+		written += n
+		if i := slices.IndexFunc(left, func(l platconn.LeftOut) bool { return l.Reason == reason }); i >= 0 {
+			left[i].Texts += missed
+		} else if reason != "" {
+			left = append(left, platconn.LeftOut{Reason: reason, Texts: missed})
 		}
-	} else if translateDocument(w.doc, blocks) == 0 {
-		return nil, 0, platconn.LeftOutOtherText, nil
+	}
+	if written == 0 {
+		return nil, left, nil
 	}
 
 	if setter, ok := writer.(format.OriginalContentSetter); ok {
 		setter.SetOriginalContent(original)
 	}
-	writer.SetLocale(w.doc.Locale)
+	writer.SetLocale(w.docs[0].Locale)
 	var out bytes.Buffer
 	if err := writer.SetOutputWriter(&out); err != nil {
-		return nil, 0, "", fmt.Errorf("set output: %w", err)
+		return nil, nil, fmt.Errorf("set output: %w", err)
 	}
 	stream := make(chan *model.Part, len(parts))
 	for _, p := range parts {
@@ -221,16 +227,91 @@ func (c *FileConnector) render(ctx context.Context, w translationWrite) (content
 	}
 	close(stream)
 	if err := errors.Join(writer.Write(ctx, stream), writer.Close()); err != nil {
-		return nil, 0, "", fmt.Errorf("write document: %w", err)
+		return nil, nil, fmt.Errorf("write document: %w", err)
 	}
-	return out.Bytes(), missed, "", nil
+	return out.Bytes(), left, nil
 }
 
-// readDocument reads the file a translation is written into, as a fetch reads
-// it, with the skeleton the writer needs. A link that leads out of the
-// directory, a device or a FIFO is refused.
-func (c *FileConnector) readDocument(ctx context.Context, reader format.DataFormatReader, w translationWrite) (original []byte, parts []*model.Part, blocks []*model.Block, err error) {
-	f, err := c.openContent(w.from)
+func (c *FileConnector) pair(id registry.FormatID) (format.DataFormatReader, format.DataFormatWriter, error) {
+	writer, err := c.formatRegistry.NewWriter(id)
+	if err != nil {
+		return nil, nil, fmt.Errorf("create writer for %s: %w", id, err)
+	}
+	reader, err := c.formatRegistry.NewReader(id)
+	if err != nil {
+		return nil, nil, fmt.Errorf("create reader for %s: %w", id, err)
+	}
+	return reader, writer, nil
+}
+
+// translate gives the blocks of a document one of its languages, and answers how
+// many got one. reason says what was left out, and missed how many translations
+// a file updated in place has no use for.
+func (c *FileConnector) translate(w *translationWrite, doc platconn.DocumentTranslation, parts []*model.Part, blocks []*model.Block) (written int, reason platconn.LeftOutReason, missed int) {
+	if !w.multilingual {
+		// A file that names the language keeps its own spelling of it.
+		language, ok := fileLanguage(parts, doc.Locale)
+		if !ok {
+			return 0, platconn.LeftOutOtherLanguage, 0
+		}
+		doc.Locale = language
+	}
+	if !w.inPlace {
+		if written = translateDocument(doc, blocks); written == 0 {
+			reason = platconn.LeftOutOtherText
+		}
+		return written, reason, 0
+	}
+	info := c.formatRegistry.FormatInfo(w.format)
+	written, missed = translateByKey(doc, blocks, info != nil && info.HoldsTranslations())
+	if written == 0 || missed > 0 {
+		reason = platconn.LeftOutPartly
+	}
+	return written, reason, missed
+}
+
+// keepLanguages gives the texts of a document the translations that the file
+// they go to holds already. A text is known by its words, and one whose words
+// the document has changed since by its name, as it is in a file updated in
+// place.
+func (c *FileConnector) keepLanguages(ctx context.Context, w *translationWrite, blocks []*model.Block) error {
+	reader, writer, err := c.pair(w.format)
+	if err != nil {
+		return err
+	}
+	defer reader.Close()
+	if skeleton := format.NewWiredReadSkeleton(reader, writer); skeleton != nil {
+		defer skeleton.Close()
+	}
+	_, _, there, err := c.readDocument(ctx, reader, w, w.to)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // no language yet
+	}
+	if err != nil {
+		return err
+	}
+	priors := make([]reconcile.Prior, len(there))
+	held := make(map[string]*model.Block, len(there))
+	for i, b := range there {
+		id, key := model.ComputeIdentity(b), strconv.Itoa(i)
+		priors[i] = reconcile.Prior{Key: key, Scope: w.docs[0].Source, ContentHash: id.ContentHash, ContextHash: id.ContextHash}
+		held[key] = b
+	}
+	for _, r := range reconcile.Blocks(w.docs[0].Source, w.docs[0].Source, blocks, priors) {
+		h := held[r.Key]
+		if h == nil || r.Kind == reconcile.Edited && (h.Name == "" || h.Name != r.Block.Name) {
+			continue // a place alone does not say which text it was
+		}
+		format.KeepTranslations(r.Block, h, "")
+	}
+	return nil
+}
+
+// readDocument reads the document at path, as a fetch reads it, with the
+// skeleton the writer needs. A link that leads out of the directory, a device or
+// a FIFO is refused.
+func (c *FileConnector) readDocument(ctx context.Context, reader format.DataFormatReader, w *translationWrite, path string) (original []byte, parts []*model.Part, blocks []*model.Block, err error) {
+	f, err := c.openContent(path)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -240,9 +321,9 @@ func (c *FileConnector) readDocument(ctx context.Context, reader format.DataForm
 	}
 
 	raw := &model.RawDocument{
-		URI:          w.from,
-		FormatID:     w.doc.Format,
-		SourceLocale: w.doc.SourceLocale,
+		URI:          path,
+		FormatID:     string(w.format),
+		SourceLocale: w.docs[0].SourceLocale,
 		Reader:       io.NopCloser(bytes.NewReader(original)),
 		ReaderAt:     bytes.NewReader(original),
 		Size:         int64(len(original)),
@@ -250,7 +331,7 @@ func (c *FileConnector) readDocument(ctx context.Context, reader format.DataForm
 	if w.inPlace {
 		// What the file holds is the translation. A bilingual catalog may not
 		// name its language, and its texts are filed under this one.
-		raw.TargetLocale = w.doc.Locale
+		raw.TargetLocale = w.docs[0].Locale
 	}
 	if err := format.OpenDocument(ctx, reader, raw); err != nil {
 		return nil, nil, nil, fmt.Errorf("open document: %w", err)
@@ -270,15 +351,11 @@ func (c *FileConnector) readDocument(ctx context.Context, reader format.DataForm
 	return original, parts, blocks, nil
 }
 
-// multilingualFormat is the format whose writer adds a language beside the ones
-// a file holds.
-const multilingualFormat registry.FormatID = "tmx"
-
 // fileLanguage is the language a file holds translations into or says that it
 // is for, when that is the one asked for, in the file's own spelling: fr-FR is
 // the French of fr. A file that says nothing is in the language asked for. It
-// answers false for a file of another language. Any other bilingual format has
-// one language to a file, so a translation has no place in that one: the writer
+// answers false for a file of another language. A bilingual format has one
+// language to a file, so a translation has no place in that one: the writer
 // would label it as the other language, or put it over the translations there.
 func fileLanguage(parts []*model.Part, asked model.LocaleID) (model.LocaleID, bool) {
 	var named []model.LocaleID

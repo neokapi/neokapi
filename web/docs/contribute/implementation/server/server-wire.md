@@ -206,6 +206,13 @@ under the ids the push named, except those listed in `suggested`. The push id
 `unchanged` identifies a
 push that ended at negotiation. It has no status to query.
 
+kapi asks every second, and every five seconds after the first minute. It
+stops after 15 minutes, after one minute without an answer, and after a few
+seconds when the server lists no job for the push. An answer that a repeated
+question cannot change, such as 403, ends the wait at once. The push it still
+waits for is `open_push` in the sync cache. The MCP tool `project_push` stops 45
+seconds after it was called, because several agents end a call after 60.
+
 Three more fields report the [retired items](../../architecture/server/push-and-pull.md#retired-items).
 `retired` and `returned` list item paths in path order. `outside_recipe` is
 `{count, items}` for a `whole_recipe` push, where `items` holds the first 20
@@ -430,8 +437,13 @@ Changes to `kapi.yaml` approved on the server:
 
 | Route | Method | Response |
 | --- | --- | --- |
-| `/api/v1/<ws>/projects/<project>/recipe-changes` | GET | `[{id, path, value, status, created_by, created_at}]`, oldest first; 404 means none |
+| `/api/v1/<ws>/projects/<project>/recipe-changes` | GET | `[{id, path, value, was, status, created_by, created_at}]`, oldest first; 404 means none |
 | `/api/v1/<ws>/projects/<project>/recipe-changes/<id>/applied` | POST | 200 or 204; marking twice is harmless |
+
+`was` is what the field held before the change, or before the first of several
+that no pull took in between. It is absent where nobody recorded it. Once a
+push has written the project's governance, a change to `kapi.yaml` that the
+project no longer runs by is left out of the list.
 
 ## Assets {#assets}
 
@@ -501,7 +513,7 @@ stores the context layout's objects at `/api/v1/<ws>/<project>/context/objects`:
 | `…/context/objects?dir=<dir>&since=<position>` | GET | `{names: [...], position, changes}` |
 | `…/context/objects/<name>` | GET | the object's bytes |
 | `…/context/objects/read?names=<a,b,…>` | GET | framed objects, `Content-Type: application/vnd.kapi.context-objects` |
-| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review}` when the batch left something to a reviewer |
+| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review, outside_region}` when the batch left something to a reviewer |
 
 A list with `since`, empty or not, returns the `position` to send next time.
 With `changes: true`, `names` contains only the objects created since the
@@ -526,6 +538,12 @@ batch was about when the server recorded that decision as a suggestion because
 [somebody else's change to the rule waits](../../architecture/context/terms.md#governed-writes-in-a-shared-log).
 The ledger outcome of a content push (`venue.PushLedgerOutcome`) carries the
 same list. `kapi context sync`, `kapi push` and `kapi up` print it.
+
+`outside_region` names, by its first term, each concept of the batch at a point
+[outside the region](../../architecture/context/context-operations.md#effect-reach)
+its pusher manages terms in. The server recorded the change that holds it as a
+suggestion. `venue.PushLedgerOutcome` and `venue.PushTermsOutcome` carry the
+same list, for the context log and for the terminology edits of a content push.
 
 A read requests at most 200 names and about 6 KiB of query. The response is a
 sequence of frames in name order: a 4-byte big-endian name length, the name, an

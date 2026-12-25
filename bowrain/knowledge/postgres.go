@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/id"
@@ -965,7 +966,7 @@ func (s *PostgresKnowledgeStore) AppendOp(ctx context.Context, op *ChangeSetOp) 
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := lockChangeSet(ctx, tx, op.WorkspaceID, op.ChangesetID); err != nil {
+	if err := lockDraft(ctx, tx, op.WorkspaceID, op.ChangesetID); err != nil {
 		return err
 	}
 
@@ -988,6 +989,16 @@ func (s *PostgresKnowledgeStore) AppendOp(ctx context.Context, op *ChangeSetOp) 
 	return nil
 }
 
+// lockDraft locks a change-set for an edit of its operations, which only a
+// draft takes: what a reviewer reads and approves stays as it is.
+func lockDraft(ctx context.Context, tx storage.Runner, workspaceID, changesetID string) error {
+	status, err := lockChangeSet(ctx, tx, workspaceID, changesetID)
+	if err == nil && status != ChangeSetDraft {
+		err = refusal.Newf("the edits of a change are changed while it is a draft only (it is %q)", status)
+	}
+	return err
+}
+
 func lockChangeSet(ctx context.Context, tx storage.Runner, workspaceID, changesetID string) (ChangeSetStatus, error) {
 	var status ChangeSetStatus
 	err := tx.QueryRowContext(ctx,
@@ -1003,7 +1014,15 @@ func lockChangeSet(ctx context.Context, tx storage.Runner, workspaceID, changese
 }
 
 func (s *PostgresKnowledgeStore) RemoveOp(ctx context.Context, workspaceID, changesetID string, seq int64) error {
-	res, err := s.run().ExecContext(ctx,
+	tx, err := s.begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin op tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockDraft(ctx, tx, workspaceID, changesetID); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx,
 		`DELETE FROM kg_changeset_ops WHERE workspace_id = $1 AND changeset_id = $2 AND seq = $3`,
 		workspaceID, changesetID, seq)
 	if err != nil {
@@ -1013,7 +1032,7 @@ func (s *PostgresKnowledgeStore) RemoveOp(ctx context.Context, workspaceID, chan
 	if n == 0 {
 		return fmt.Errorf("change-set op %s/%d not found: %w", changesetID, seq, sql.ErrNoRows)
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *PostgresKnowledgeStore) ListOps(ctx context.Context, workspaceID, changesetID string) ([]*ChangeSetOp, error) {

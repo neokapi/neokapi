@@ -66,6 +66,8 @@ export function stateLabel(state: string): string {
       return t("abandoned", "change set step");
     case "superseded":
       return t("superseded", "change set step");
+    case "returned":
+      return t("sent back", "change set step");
     default:
       return state;
   }
@@ -348,8 +350,17 @@ function contextSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode 
   }
 }
 
-/** Who proposed what the entry's actor approved: "Proposed by Ana and Bo". */
+/** Says that the owner approved work of their own, which nobody else could approve. */
+export function approvedAlone(): string {
+  return t("Approved alone, as the only reviewer");
+}
+
+/**
+ * Who proposed what the entry's actor approved: "Proposed by Ana and Bo". For
+ * their own work, that nobody else could approve it.
+ */
 export function proposedByLine(e: FeedEntry, locale: string): string | undefined {
+  if (e.approved_alone) return approvedAlone();
   const by = e.proposed_by ?? [];
   if (by.length === 1 && by[0].viewer) return t("Proposed by you");
   const names = by.flatMap((m) => m.name ?? []);
@@ -370,6 +381,8 @@ function changeSetSentence(state: string, actor: Actor, name: string): ReactNode
       return tx("{actor} abandoned {name}", { actor, name });
     case "superseded":
       return tx("{actor} replaced {name}", { actor, name });
+    case "returned":
+      return tx("{name} waits for approval again", { name });
     default:
       return tx("{actor} submitted {name} for review", { actor, name });
   }

@@ -77,6 +77,44 @@ func TestPendingRecipeChanges(t *testing.T) {
 }
 
 // A change is settled only through the project that holds it.
+// A change waits with what the field held before it. A second change that
+// starts from the first adds up with it, so the working tree, which has seen
+// neither, still learns what both did. One that starts from another value
+// follows a push that settled the field, and stands on its own.
+func TestPendingRecipeChangeSaysWhatWasThere(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	change := func(was, value string) *PendingRecipeChange {
+		t.Helper()
+		require.NoError(t, s.ProposeRecipeChange(ctx, &PendingRecipeChange{
+			WorkspaceID: "ws1", ProjectID: "p1", Path: "defaults.target_languages", Value: json.RawMessage(value), Was: json.RawMessage(was),
+		}))
+		pending, err := s.PendingRecipeChanges(ctx, "p1")
+		require.NoError(t, err)
+		require.Len(t, pending, 1)
+		assert.JSONEq(t, value, string(pending[0].Value))
+		return pending[0]
+	}
+
+	assert.JSONEq(t, `["de"]`, string(change(`["de"]`, `["de","fr"]`).Was))
+	second := change(`["de","fr"]`, `["fr"]`)
+	assert.JSONEq(t, `["de"]`, string(second.Was), "no working tree took the first change")
+	assert.JSONEq(t, `["fr","it"]`, string(change(`["fr","it"]`, `["fr","it","nb"]`).Was), "a push set the field in between")
+
+	pending, err := s.PendingRecipeChanges(ctx, "p1")
+	require.NoError(t, err)
+	require.NoError(t, s.MarkRecipeChangeApplied(ctx, "p1", pending[0].ID))
+	assert.JSONEq(t, `["fr","it","nb"]`, string(change(`["fr","it","nb"]`, `["fr"]`).Was), "a taken change is not part of the next one")
+
+	require.NoError(t, s.ProposeRecipeChange(ctx, &PendingRecipeChange{
+		WorkspaceID: "ws1", ProjectID: "p2", Path: "defaults.coordinates.brand", Value: json.RawMessage(`"acme"`),
+	}))
+	pending, err = s.PendingRecipeChanges(ctx, "p2")
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+	assert.Nil(t, pending[0].Was, "a change nobody recorded a value for says none")
+}
+
 func TestMarkRecipeChangeApplied_OnlyThroughItsProject(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()

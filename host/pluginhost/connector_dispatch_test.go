@@ -561,7 +561,7 @@ func TestPushRoutePrintsJSON(t *testing.T) {
 		{"the report", `{"blocks_pushed":1,"items_retired":1,"retired_items":["gone.json"]}`,
 			`{"blocks_pushed":1,"items_retired":1,"retired_items":["gone.json"]}`},
 		{"a daemon without one", "",
-			`{"blocks_pushed":0,"blocks_uploaded":0,"word_count":0,"files_scanned":0,"ingest":"","stream":"main"}`},
+			`{"blocks_pushed":0,"blocks_uploaded":0,"word_count":0,"files_scanned":0,"ingest":"","push_id":"","stream":"main"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("KAPI_NO_PROJECT", "")
@@ -574,6 +574,29 @@ func TestPushRoutePrintsJSON(t *testing.T) {
 			assert.JSONEq(t, tc.want, out)
 		})
 	}
+}
+
+// A push the server took and did not apply fails with its sentence alone.
+// Under --json the report that names it is printed too.
+func TestPushRouteReportsAPushTheServerDidNotApply(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	t.Setenv("KAPI_NO_PROJECT", "")
+	t.Setenv("KAPI_PROJECT", "")
+	const why = "push p1 was not applied: the settings in kapi.yaml were changed on the server. Nothing of it was stored"
+	const report = `{"ingest":"failed","push_id":"p1","reason":"the settings in kapi.yaml were changed on the server"}`
+	t.Setenv("FAKE_DAEMON_PUSH_REFUSED", why)
+	t.Setenv("FAKE_DAEMON_PUSH_JSON", report)
+	r := newConnectorRoute(t)
+
+	var err error
+	out := stdoutOf(t, func() { err = r.dispatch(t, "push", "-p", proj, "--json") })
+	require.EqualError(t, err, why)
+	assert.JSONEq(t, report, out)
+
+	out = stdoutOf(t, func() { err = r.dispatch(t, "push", "-p", proj) })
+	require.EqualError(t, err, why)
+	assert.Empty(t, out)
 }
 
 // TestPullRouteLimitsThePullToCollections pins `kapi pull --collection`: the

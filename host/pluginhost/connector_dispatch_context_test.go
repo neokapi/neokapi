@@ -21,7 +21,7 @@ func TestPullRouteReportsTheContext(t *testing.T) {
 	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
 	t.Setenv("KAPI_NO_PROJECT", "")
 	t.Setenv("KAPI_PROJECT", "")
-	t.Setenv("FAKE_DAEMON_CONTEXT", `{"read":3,"conflicts":[{"concept":"basket","kept":"theirs"}],"rules_files":[{"path":".kapi/rules.md","action":"updated"}],"left_to_review":["boat"]}`)
+	t.Setenv("FAKE_DAEMON_CONTEXT", `{"read":3,"conflicts":[{"concept":"basket","kept":"theirs"}],"rules_files":[{"path":".kapi/rules.md","action":"updated"}],"left_to_review":["boat"],"outside_region":["ship"]}`)
 	r := newConnectorRoute(t)
 
 	var err error
@@ -31,6 +31,7 @@ func TestPullRouteReportsTheContext(t *testing.T) {
 	assert.Contains(t, out, `"basket"`)
 	assert.Contains(t, out, ".kapi/rules.md (updated)")
 	assert.Contains(t, out, "Your decision on 1 rule is saved as a suggestion: boat.")
+	assert.Contains(t, out, "1 term is outside the region you manage: ship.")
 
 	out = stdoutOf(t, func() { err = r.dispatch(t, "pull", "-p", proj, "--json") })
 	require.NoError(t, err)
@@ -40,10 +41,11 @@ func TestPullRouteReportsTheContext(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(out), &got), out)
 	require.NotNil(t, got.Context)
 	assert.Equal(t, connector.ContextExchange{
-		Read:         3,
-		Conflicts:    []connector.ContextConflict{{Concept: "basket", Kept: connector.KeptTheirs}},
-		RulesFiles:   []connector.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
-		LeftToReview: []string{"boat"},
+		Read:          3,
+		Conflicts:     []connector.ContextConflict{{Concept: "basket", Kept: connector.KeptTheirs}},
+		RulesFiles:    []connector.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
+		LeftToReview:  []string{"boat"},
+		OutsideRegion: []string{"ship"},
 	}, *got.Context)
 }
 
