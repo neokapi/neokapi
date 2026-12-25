@@ -24,6 +24,8 @@ import { loadEnv } from "../lib/env.ts";
 import { FULL_WINDOW_FIT, frameGeometry, isWebDemo, MAX_CROP_SCALE, regionFit, unionRect } from "../lib/crop.ts";
 import type { ElementBox } from "../lib/crop.ts";
 import { cueAt, narrationCues, type Cue } from "../lib/cues.ts";
+import type { PhoneClip } from "../types.ts";
+import { Phone } from "./phone.ts";
 
 // Load harness/.env (the seed writes BOWRAIN_SESSION_TOKEN etc. there) BEFORE
 // the module-level BOWRAIN_* consts below read process.env. loadEnv() is
@@ -56,6 +58,8 @@ export interface Beat {
   zoomAt?: number;
   /** The element the beat's highlight selector resolved to, when the manifest named one. */
   highlight?: ZoomRect | null;
+  /** The recording of a beat filmed on the phone, which its times then count in. */
+  clip?: PhoneClip;
 }
 
 /**
@@ -216,6 +220,10 @@ const BOWRAIN_TOKEN = process.env.BOWRAIN_SESSION_TOKEN || "";
 // PresenceAvatars render, not the retired focus/context-panel modes.
 const BOWRAIN_PEER_TOKEN = process.env.BOWRAIN_PEER_TOKEN || "";
 const BOWRAIN_PEER_NAME = process.env.BOWRAIN_PEER_NAME || "Maria Schmidt";
+/** The id of the booted iOS simulator a walk films its phone beats on. */
+const PHONE_SIMULATOR = process.env.PHONE_SIMULATOR || "";
+/** Which of its displays to record, when it folds and has two. */
+const PHONE_DISPLAY = process.env.PHONE_DISPLAY || undefined;
 // The shared file the two users co-occupy (written to harness/.env by
 // scripts/seed-bowrain.ts). The Translate route addresses a file by its name
 // (the route's trailing splat, routes/index.tsx `translate/$`), and Review
@@ -545,6 +553,18 @@ async function startBowrainStack(): Promise<{ url: string; teardown: () => Promi
 // the same timed-beat + element-zoom helpers; the per-beat zoom frames the real
 // component (from its bounding box) so nothing is cut off.
 
+/** What a phone beat does: a Maestro flow, and when its gesture falls. */
+interface PhoneAct {
+  flow: string;
+  env?: Record<string, string>;
+  word?: string;
+  at?: number;
+  /** Which gesture `word` names, from 0; the last when left out. */
+  gesture?: number;
+  /** The beat's length without a `hold` or a narration. */
+  seconds: number;
+}
+
 interface WalkCtx {
   page: Page;
   /** A fixed-rect beat (sidebar/full views). zoom=null → full frame. */
@@ -567,6 +587,18 @@ interface WalkCtx {
    * word, it waits until `fallbackSec` from the beat's start.
    */
   cue: (word: string, fallbackSec: number) => Promise<void>;
+  /**
+   * The Bowrain phone app, for a walk that goes from the web to a phone and
+   * back. Present when PHONE_SIMULATOR names a booted iOS simulator that has a
+   * development build of the app, signed in to the same server. `go` brings the
+   * app to a screen off camera.
+   */
+  phone?: Phone;
+  /**
+   * A beat filmed on the phone (driver/phone.ts). The gesture starts as the
+   * narration speaks `act.word`, else `act.at` seconds into the beat.
+   */
+  phoneBeat: (id: string, act: PhoneAct) => Promise<void>;
   /**
    * The off-camera second user, for two-user collaboration walks. Present only
    * when a peer context was launched (record-desktop opts.peer). A walk acts as
@@ -602,7 +634,7 @@ function translatePath(itemName: string): string {
   return itemName.split("/").map(encodeURIComponent).join("/");
 }
 
-function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | undefined, specs: Record<string, BeatSpec>, holds: Record<string, number>, demoId: string, cues: Record<string, Cue[]>): WalkCtx {
+function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | undefined, phone: Phone | undefined, specs: Record<string, BeatSpec>, holds: Record<string, number>, demoId: string, cues: Record<string, Cue[]>): WalkCtx {
   const now = () => (Date.now() - t0) / 1000;
   // The beat on camera now, for cue().
   let current = { id: "", tStart: 0 };
@@ -759,7 +791,14 @@ function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | unde
     const at = !spec?.cropSelectors && zoomAt !== undefined ? { zoomAt } : {};
     beats.push({ id, tStart, tEnd: now(), zoom, ...at, ...(highlight !== undefined ? { highlight } : {}) });
   };
-  return { page, beat, beatEls, beatSpan, cursorTo, cue, peer };
+  const phoneBeat = async (id: string, act: PhoneAct) => {
+    if (!phone) throw new Error(`the beat "${id}" is filmed on the phone: set PHONE_SIMULATOR to the id of a booted simulator`);
+    const seconds = specs[id]?.hold ?? holds[id] ?? act.seconds;
+    const gestureAt = (act.word ? cueAt(cues[id], act.word) : undefined) ?? act.at;
+    const clip = await phone.film(id, { flow: act.flow, env: act.env, gesture: act.gesture, gestureAt, seconds });
+    beats.push({ id, tStart: 0, tEnd: seconds, zoom: null, clip });
+  };
+  return { page, beat, beatEls, beatSpan, cursorTo, cue, phone, phoneBeat, peer };
 }
 
 /** An entry of Kapi Desktop's rail, by the id its place has in the app (lib/places.ts). */
@@ -2135,6 +2174,7 @@ async function runWalkthrough(
   t0: number,
   demoId: string,
   peer: PeerSession | undefined,
+  phone: Phone | undefined,
   specs: Record<string, BeatSpec>,
   holds: Record<string, number>,
   cues: Record<string, Cue[]>,
@@ -2142,7 +2182,7 @@ async function runWalkthrough(
   const walk = WALKTHROUGHS[demoId];
   if (!walk) throw new Error(`no walkthrough registered for "${demoId}"`);
   const beats: Beat[] = [];
-  await walk(makeCtx(page, t0, beats, peer, specs, holds, demoId, cues));
+  await walk(makeCtx(page, t0, beats, peer, phone, specs, holds, demoId, cues));
   return beats;
 }
 
@@ -2292,7 +2332,8 @@ async function recordTheme(
   setClickSink((atMs) => clicks.push(Number(((atMs - t0) / 1000).toFixed(3))));
   let beats: Beat[];
   try {
-    beats = await runWalkthrough(page, t0, demoId, peer, specs, holds, cues);
+    const phone = web && PHONE_SIMULATOR ? await Phone.open(PHONE_SIMULATOR, outDir, theme, PHONE_DISPLAY) : undefined;
+    beats = await runWalkthrough(page, t0, demoId, peer, phone, specs, holds, cues);
   } finally {
     setClickSink(null);
     if (peerTeardown) await peerTeardown();
