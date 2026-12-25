@@ -121,6 +121,24 @@ func TestRuleCheck_RunAwareShapeRules(t *testing.T) {
 			wantNot: []string{"target-same-as-source"},
 		},
 		{
+			name:    "a number, a web address or an e-mail address is not same-as-source",
+			source:  []model.Run{checkTx("3.10 https://example.com/{lang}/start help@example.com www.example.com")},
+			target:  []model.Run{checkTx("3.10 https://example.com/{lang}/start help@example.com www.example.com")},
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
+			name:   "an identical text target with a unit beside its number still reads as same-as-source",
+			source: []model.Run{checkTx("10 minutes")},
+			target: []model.Run{checkTx("10 minutes")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:   "an identical text target with words beside an address still reads as same-as-source",
+			source: []model.Run{checkTx("Read https://example.com")},
+			target: []model.Run{checkTx("Read https://example.com")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
 			// Under the old flattening both sides read "Bonjour", so the target
 			// looked identical to a source it does not resemble.
 			name:    "text equal but placeholders moved is not same-as-source",

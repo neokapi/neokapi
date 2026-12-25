@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T23:34:52Z",
+  "generatedAt": "2026-12-25T06:30:55Z",
   "commands": [
     {
       "id": "add",
@@ -3977,7 +3977,7 @@
         {
           "name": "target-same-as-source-with-numbers",
           "usage": "Ịṇçḷụḍẹ ṇụṃḅẹṛ-ọṇḷỵ ṣẹg̣ṃẹṇṭṣ ịṇ ṣạṃẹ-ạṣ-ṣọụṛçẹ çọṃp̣ạṛịṣọṇ",
-          "default": "true",
+          "default": "false",
           "type": "bool"
         },
         {

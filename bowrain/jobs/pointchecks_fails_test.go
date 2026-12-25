@@ -47,7 +47,14 @@ func TestFailsChecks_ATranslationThatIsItsSourcesText(t *testing.T) {
 		"a term the recipe keeps":            {source: "Fernwell", checks: PointChecks{TermRules: []coreprofile.TermRule{{Term: "Fernwell", Replacement: "Fernwell"}}}},
 		"a text the caller resolved as kept": {source: "Fernwell", checks: PointChecks{Kept: []string{"Fernwell"}}},
 		"a sentence with a kept term":        {source: "Open Fernwell", checks: PointChecks{DNT: []string{"Fernwell"}}, fails: true},
-		"nothing to translate":               {source: "{name}"},
+		"a placeholder alone":                {source: "{name}"},
+		"a placeholder with a word":          {source: "{count} files", fails: true},
+		"a number":                           {source: "409"},
+		"a version":                          {source: "1.5.0"},
+		"a number with a word":               {source: "3 files", fails: true},
+		"an e-mail address":                  {source: "user@example.com"},
+		"a web address":                      {source: "https://example.com/a"},
+		"a web address with a word":          {source: "See https://example.com/a", fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.checks.TargetLocale = "fr"

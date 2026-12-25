@@ -43,7 +43,7 @@ type RuleCheckConfig struct {
 	CheckEmptySource              bool   `json:"check_empty_source,omitempty"                schema:"title=Warn on Non-Empty Target with Empty Source,description=Check for non-empty target when source is empty,default=true,group=general"`
 	CheckTargetSameAsSource       bool   `json:"check_target_same_as_source,omitempty"         schema:"title=Warn on Target Same as Source,description=Check when target text is identical to source text,default=true,group=general"`
 	TargetSameAsSourceWithCodes   bool   `json:"target_same_as_source_with_codes,omitempty"     schema:"title=Include Codes in Comparison,description=Include inline codes when comparing source and target for identity,default=true,group=general"`
-	TargetSameAsSourceWithNumbers bool   `json:"target_same_as_source_with_numbers,omitempty"   schema:"title=Include Number-Only Segments,description=Include number-only segments in same-as-source comparison,default=true,group=general"`
+	TargetSameAsSourceWithNumbers bool   `json:"target_same_as_source_with_numbers,omitempty"   schema:"title=Include Number-Only Segments,description=Include number-only segments in same-as-source comparison,default=false,group=general"`
 	CheckDoubleSpaces             bool   `json:"check_double_spaces,omitempty"               schema:"title=Check Double Spaces,description=Check for double spaces in target text,default=true,group=general"`
 	CheckDoubledWord              bool   `json:"check_doubled_word,omitempty"                schema:"title=Warn on Doubled Words,description=Check for consecutive repeated words in target text,default=true,group=general"`
 	DoubledWordExceptions         string `json:"doubled_word_exceptions,omitempty"           schema:"title=Doubled Word Exceptions,description=Semicolon-separated list of words allowed to repeat (e.g. sie;vous;nous),group=general"`
@@ -116,7 +116,7 @@ func (c *RuleCheckConfig) Reset() {
 	c.CheckEmptySource = true
 	c.CheckTargetSameAsSource = true
 	c.TargetSameAsSourceWithCodes = true
-	c.TargetSameAsSourceWithNumbers = true
+	c.TargetSameAsSourceWithNumbers = false
 	c.CheckDoubleSpaces = true
 	c.CheckDoubledWord = true
 	c.DoubledWordExceptions = "sie;vous;nous"
@@ -362,17 +362,17 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	// that merely moved a placeholder is not "identical"; the word/number
 	// heuristics below stay on the plain text, which is what they are about.
 	// Whether the *codes* count too is TargetSameAsSourceWithCodes: see
-	// sameAsSource. A source with nothing to translate (see hasTextToTranslate)
-	// keeps its target as it is, so that target is not reported.
+	// sameAsSource. A source with nothing to translate (see textToTranslate)
+	// keeps its target as it is, so that target is not reported, and neither is
+	// one that is only a number unless TargetSameAsSourceWithNumbers asks for it.
 	if conf.CheckTargetSameAsSource && tgtShape != "" && srcShape != "" &&
 		sameAsSource(conf, srcShape, tgtShape, v.SourceRuns(), v.TargetRuns(conf.TargetLocale)) {
-		if hasTextToTranslate(sourceText) {
-			if conf.TargetSameAsSourceWithNumbers || !isNumberOnly(sourceText) {
-				findings = append(findings, check.Finding{
-					Category: TargetSameAsSourceCategory,
-					Message:  "Target is identical to source",
-				})
-			}
+		text := textToTranslate(sourceText)
+		if containsWordChar(text) && (conf.TargetSameAsSourceWithNumbers || !isNumberOnly(text)) {
+			findings = append(findings, check.Finding{
+				Category: TargetSameAsSourceCategory,
+				Message:  "Target is identical to source",
+			})
 		}
 	}
 
@@ -384,15 +384,15 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	return findings
 }
 
-// hasTextToTranslate reports whether text has a word outside its code and
-// its interpolation tokens. Placeholder runs are already absent from text.
-// What a format holds as plain text can still be nothing to translate: a
-// value that is one Markdown code span ("`translated`" in a YAML reference),
-// or a message of ICU or printf arguments ("{value} {label}", "%s: %d") in a
-// plain JSON catalog. Code spans are check.CodeSpans; tokens are
-// check.InterpolationToken, the narrow reading placeholder parity uses, so a
-// braced run of prose ("{draught, number}") still counts as words.
-func hasTextToTranslate(text string) bool {
+// textToTranslate is what text holds outside its code, its web and e-mail
+// addresses and its interpolation tokens, each of which stands as a space here.
+// Placeholder runs are already absent from text. What a format holds as plain
+// text can still be nothing to translate: a value that is one Markdown code span
+// ("`translated`" in a YAML reference), an address, or a message of ICU or printf
+// arguments ("{value} {label}", "%s: %d") in a plain JSON catalog. Code spans are
+// check.CodeSpans; tokens are check.InterpolationToken, the narrow reading
+// placeholder parity uses, so a braced run of prose ("{draught, number}") stays.
+func textToTranslate(text string) string {
 	spans := check.CodeSpans(text)
 	if len(spans) > 0 {
 		var b strings.Builder
@@ -408,8 +408,12 @@ func hasTextToTranslate(text string) bool {
 		b.WriteString(text[at:])
 		text = b.String()
 	}
-	return containsWordChar(check.InterpolationToken.ReplaceAllString(text, " "))
+	return check.InterpolationToken.ReplaceAllString(addressPattern.ReplaceAllString(text, " "), " ")
 }
+
+// addressPattern matches a web address written with its scheme or www, and an
+// e-mail address.
+var addressPattern = regexp.MustCompile(`(?i)\b(?:https?://|mailto:|www\.)[^\s<>"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+`)
 
 // sameAsSource decides whether a target counts as identical to its source for
 // the `target-same-as-source` rule, honouring TargetSameAsSourceWithCodes.
