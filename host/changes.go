@@ -362,7 +362,7 @@ func (a *App) editionsOf(name string) change.Editions {
 	info := a.FormatReg.FormatInfo(registry.FormatID(preset.ParseFormatRef(name).RegistryName()))
 	switch {
 	case info == nil:
-	case info.Interchange, info.Family == registry.FamilyBilingualInterchange, slices.Contains(multilingualCatalogs, string(info.Name)):
+	case info.Interchange, info.Family == registry.FamilyBilingualInterchange, holdsEveryLanguage(string(info.Name)):
 		return change.EditionsInFile
 	}
 	return change.EditionsPerFile
@@ -372,6 +372,9 @@ func (a *App) editionsOf(name string) change.Editions {
 // every language, each read as an edition of the source string (an Xcode
 // string catalog).
 var multilingualCatalogs = []string{"xcstrings"}
+
+// holdsEveryLanguage reports that format name is one of multilingualCatalogs.
+func holdsEveryLanguage(name string) bool { return slices.Contains(multilingualCatalogs, name) }
 
 // targetOf is the language a file of format name holds a translation in:
 // target for a bilingual format, nothing for any other.

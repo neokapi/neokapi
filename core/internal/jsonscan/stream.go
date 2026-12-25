@@ -146,23 +146,18 @@ func (s *StreamScanner) scanString(prefix string) (Token, error) {
 			}
 			continue
 		}
-		// Multi-byte UTF-8: read continuation bytes into raw+decoded.
 		if b < 0x80 {
 			decoded.WriteByte(b)
 			continue
 		}
-		n := utf8ContinuationCount(b)
-		mb := []byte{b}
-		for range n {
-			cb, err := s.r.ReadByte()
-			if err != nil {
-				return Token{}, errors.New(s.prefix + ": truncated UTF-8")
-			}
-			raw = append(raw, cb)
-			mb = append(mb, cb)
-		}
-		r, _ := utf8.DecodeRune(mb)
+		// A rune of several bytes. A byte that starts none stands for U+FFFD
+		// alone, as in Scanner: the quote after it ends the string.
+		_ = s.r.UnreadByte()
+		mb, _ := s.r.Peek(utf8.UTFMax)
+		r, size := utf8.DecodeRune(mb)
 		decoded.WriteRune(r)
+		raw = append(raw[:len(raw)-1], mb[:size]...)
+		_, _ = s.r.Discard(size)
 	}
 }
 
@@ -222,19 +217,4 @@ func (s *StreamScanner) scanLiteral(first byte, expected string, typ TokenType, 
 		return Token{}, fmt.Errorf("%s: expected %q", s.prefix, expected)
 	}
 	return Token{Type: typ, Raw: expected, Value: expected, Prefix: prefix}, nil
-}
-
-// utf8ContinuationCount returns how many continuation bytes follow a UTF-8 lead
-// byte (0 for invalid/ASCII).
-func utf8ContinuationCount(b byte) int {
-	switch {
-	case b&0xE0 == 0xC0:
-		return 1
-	case b&0xF0 == 0xE0:
-		return 2
-	case b&0xF8 == 0xF0:
-		return 3
-	default:
-		return 0
-	}
 }
