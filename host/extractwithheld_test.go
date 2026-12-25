@@ -112,18 +112,18 @@ func poWith(entry string) string {
 func TestExtract_HoldsNoWithheldValue(t *testing.T) {
 	for name, tc := range map[string]struct {
 		file, format, content string
-		// left says that the text has to be left out: the extract cannot show
-		// it without the value.
-		left bool
+		// left is the format whose extract has to leave the text out: it carries
+		// the value in a place no token can stand.
+		left string
 	}{
 		"in a text":                {file: "a.json", format: "json", content: `{"a": "Project Nightfall ships", "b": "This one stays"}`},
 		"in a key":                 {file: "a.json", format: "json", content: `{"project_nightfall": "It ships", "b": "This one stays"}`},
-		"with emphasis marks":      {file: "a.json", format: "json", content: `{"a": "Project **Nightfall** ships", "b": "This one stays"}`, left: true},
-		"with tags in the text":    {file: "a.json", format: "json", content: `{"a": "Project <b>Nightfall</b> ships", "b": "This one stays"}`, left: true},
-		"as character references":  {file: "a.json", format: "json", content: `{"a": "Project &#78;ightfall ships", "b": "This one stays"}`, left: true},
+		"with emphasis marks":      {file: "a.json", format: "json", content: `{"a": "Project **Nightfall** ships", "b": "This one stays"}`},
+		"with tags in the text":    {file: "a.json", format: "json", content: `{"a": "Project <b>Nightfall</b> ships", "b": "This one stays"}`},
+		"as character references":  {file: "a.json", format: "json", content: `{"a": "Project &#78;ightfall ships", "b": "This one stays"}`},
 		"across a tag":             {file: "a.html", format: "html", content: `<p>Project <b>Nightfall</b> ships</p><p>This one stays</p>`},
 		"in a title of a link":     {file: "a.html", format: "html", content: `<p>See <a href="/x" title="Project Nightfall">the plan</a></p><p>This one stays</p>`},
-		"in the address of a link": {file: "a.html", format: "html", content: `<p>See <a href="/project-nightfall">the plan</a></p><p>This one stays</p>`},
+		"in the address of a link": {file: "a.html", format: "html", content: `<p>See <a href="/project-nightfall">the plan</a></p><p>This one stays</p>`, left: ExtractFormatXLIFF2},
 		"in Markdown":              {file: "a.md", format: "markdown", content: "# Project Nightfall\n\nThis one stays.\n\nProject *Nightfall* ships, see [the plan](https://example.com/x \"Project Nightfall\").\n\n![Project Nightfall](x.png)\n"},
 		"in a translation":         {file: "a.xlf", format: "xliff", content: xliffWith("It ships", "Project Nightfall arrive", "")},
 		"in a note":                {file: "a.xlf", format: "xliff", content: xliffWith("It ships", "", "<note>Say Project Nightfall</note>")},
@@ -138,7 +138,7 @@ func TestExtract_HoldsNoWithheldValue(t *testing.T) {
 				_, content, said := extractOnly(t, a, recipe, dir, format)
 				assertHoldsNoNightfall(t, content)
 				assert.NotContains(t, strings.ToLower(said), "nightfall")
-				if tc.left {
+				if tc.left == format {
 					assert.Contains(t, said, "src/"+tc.file+" → fr: left out 1 of its texts (by number: 1)")
 				}
 			})
@@ -180,9 +180,9 @@ func TestExtractThenMerge_RestoresEveryWithheldValue(t *testing.T) {
 			merged:  []string{"<source>Project Nightfall and Project Daybreak</source>", "Project Daybreak et Project Nightfall</target>"},
 		},
 		"left out": {
-			file: "a.json", format: "json", as: both,
-			content: `{"a": "Project **Nightfall** ships", "b": "This one stays"}`,
-			merged:  []string{`"Project **Nightfall** ships"`, `"This one stays, traduit"`},
+			file: "a.html", format: "html", as: withCodes,
+			content: `<p>See <a href="/Project-Nightfall">the plan</a></p><p>This one stays</p>`,
+			merged:  []string{`<p>See <a href="/Project-Nightfall">the plan</a></p>`, `<p>This one stays, traduit</p>`},
 		},
 	} {
 		for _, format := range tc.as {
@@ -209,7 +209,7 @@ func TestExtractThenMerge_RestoresEveryWithheldValue(t *testing.T) {
 
 var (
 	xliffOwedRe = regexp.MustCompile(`<source>([^\n]*)</source>(\s*</segment>)`)
-	poOwedRe    = regexp.MustCompile(`(?m)^msgid "([^"\n]+)"\nmsgstr ""$`)
+	poOwedRe    = regexp.MustCompile(`(?m)^msgid "(.+)"\nmsgstr ""$`)
 )
 
 // translateWhatIsOwed gives every unit with no translation its own text and
@@ -250,8 +250,8 @@ func TestExtract_AChangedRuleWritesTheExtractAgain(t *testing.T) {
 // The person who sends the files has to know what is missing from them, on every
 // run: also when the extract is one an earlier run wrote.
 func TestExtract_NamesTheTextsItLeftOutWhenItReusesAnExtract(t *testing.T) {
-	a, recipe, dir := extractProject(t, "a.json", "json", `{"a": "Project **Nightfall** ships", "b": "This one stays"}`)
-	const left = "src/a.json → fr: left out 1 of its texts (by number: 1)"
+	a, recipe, dir := extractProject(t, "a.html", "html", `<p>See <a href="/project-nightfall">the plan</a></p><p>This one stays</p>`)
+	const left = "src/a.html → fr: left out 1 of its texts (by number: 1)"
 	run := func() (res output.ExtractOutput, said string) {
 		cmd := extractCommand(t, recipe)
 		cmd.Flags().Bool("json", true, "")
@@ -261,7 +261,7 @@ func TestExtract_NamesTheTextsItLeftOutWhenItReusesAnExtract(t *testing.T) {
 		require.NoError(t, json.Unmarshal(out.Bytes(), &res), out.String())
 		return res, said
 	}
-	want := []output.ExtractLeftOut{{File: "src/a.json", TargetLocale: "fr", Texts: []int{1}}}
+	want := []output.ExtractLeftOut{{File: "src/a.html", TargetLocale: "fr", Texts: []int{1}}}
 
 	first, said := run()
 	assert.Contains(t, said, left)

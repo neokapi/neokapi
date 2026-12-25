@@ -115,9 +115,9 @@ type Match struct {
 	Original string // the matched text; equals text[Start:End]
 	// whole is the value as a rule names it, when Original is a piece of it
 	// (splitAtCodes) or writes it with formatting inside (reading), and
-	// escaped says that the span sits in a JSON string.
+	// escaped counts how many times over the span sits in a JSON string.
 	whole   string
-	escaped bool
+	escaped int
 }
 
 // Detector finds sensitive spans in text. Implementations must be safe for
@@ -146,18 +146,131 @@ func (ds Detectors) Name() string {
 // Detect runs every detector and returns the normalized union of matches.
 // A failure in any detector aborts and returns the error.
 func (ds Detectors) Detect(ctx context.Context, text string, locale model.LocaleID) ([]Match, error) {
-	var all []Match
-	for _, d := range ds {
-		if d == nil {
-			continue
+	all, err := detectIn(ctx, ds, fold(&reading{text: text}), locale)
+	return NormalizeMatches(all), err
+}
+
+// foldingDetector is a detector that compares what a reader sees of a text, so
+// several of them over one text share its folding.
+type foldingDetector interface {
+	detectIn(text *folded) []Match
+}
+
+// detectIn returns what d finds in text, in no order. A nil d finds nothing.
+func detectIn(ctx context.Context, d Detector, text *folded, locale model.LocaleID) ([]Match, error) {
+	switch d := d.(type) {
+	case nil:
+		return nil, nil
+	case Detectors:
+		var all []Match
+		for _, one := range d {
+			ms, err := detectIn(ctx, one, text, locale)
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, ms...)
 		}
-		ms, err := d.Detect(ctx, text, locale)
+		return all, nil
+	case foldingDetector:
+		return d.detectIn(text), nil
+	default:
+		return d.Detect(ctx, text.text.text, locale)
+	}
+}
+
+// DetectRuns returns the spans of runs that hold a value d finds, in the
+// coordinates of [TextOf]. It reads the text in each way a request can write a
+// value, so a redact step replaces what an [Egress] would refuse.
+func DetectRuns(ctx context.Context, d Detector, runs []model.Run, locale model.LocaleID) ([]Match, error) {
+	if d == nil {
+		return nil, nil
+	}
+	texts := runsReadings(runs)
+	if texts[0].text == "" {
+		return nil, nil
+	}
+	var out []Match
+	for _, r := range readingsOf(texts, nil) {
+		ms, err := detectIn(ctx, d, fold(r), locale)
 		if err != nil {
 			return nil, err
 		}
-		all = append(all, ms...)
+		for _, m := range ms {
+			if m.End > m.Start {
+				out = append(out, r.match(m).asWritten(texts[0].text))
+			}
+		}
 	}
-	return NormalizeMatches(all), nil
+	return NormalizeMatches(out), nil
+}
+
+// asWritten returns m with its original as text writes it.
+func (m Match) asWritten(text string) Match {
+	written := text[m.Start:m.End]
+	if m.whole == "" && m.Original != written {
+		m.whole = m.Original
+	}
+	m.Original, m.escaped = written, 0
+	return m
+}
+
+// Locate returns the first place where runs write value, in the coordinates of
+// [TextOf], and whether they write it at all. It reads the text in the ways
+// [DetectRuns] does. A place where value stands as a word of its own comes first,
+// and one that writes it in another case last.
+func Locate(runs []model.Run, value string) (start, end int, ok bool) {
+	part := wordingOf(value)
+	if part.text == "" {
+		return 0, 0, false
+	}
+	word := part
+	word.apart = true
+	var texts []*folded
+	for _, r := range readingsOf(runsReadings(runs), nil) {
+		texts = append(texts, fold(r))
+	}
+	for _, w := range []wording{word, part, word.inAnyCase(), part.inAnyCase()} {
+		for _, text := range texts {
+			if found := text.find(w, ""); len(found) > 0 {
+				m := text.text.match(found[0])
+				return m.Start, m.End, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// LocateNear is [Locate] for a value an extractor reports from start to end. That
+// span is the place when it writes the value exactly, counted in bytes or in
+// characters.
+func LocateNear(runs []model.Run, value string, start, end int) (int, int, bool) {
+	text := TextOf(runs)
+	if start >= 0 && start < end {
+		if end <= len(text) && text[start:end] == value {
+			return start, end, true
+		}
+		if chars := []rune(text); end <= len(chars) && string(chars[start:end]) == value {
+			from := len(string(chars[:start]))
+			return from, from + len(value), true
+		}
+	}
+	return Locate(runs, value)
+}
+
+// ValuesAt returns the value runs write from start to end, in the coordinates of
+// [TextOf]: as the text runs write it, and with a space at each inline code
+// inside it, since a code can be a line break between two words.
+func ValuesAt(runs []model.Run, start, end int) []string {
+	text := TextOf(runs)[start:end]
+	pieces := splitAtCodes(runs, []Match{{Start: start, End: end, Original: text}})
+	if len(pieces) < 2 {
+		return []string{text}
+	}
+	words := make([]string, len(pieces))
+	for i, p := range pieces {
+		words[i] = p.Original
+	}
+	return []string{text, strings.Join(words, " ")}
 }
 
 // NormalizeMatches sorts matches by start offset and drops overlaps. When

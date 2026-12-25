@@ -37,7 +37,7 @@ type AIEntityExtractTool struct {
 const (
 	// EngineLLM extracts with the configured LLM provider (the default).
 	EngineLLM = "llm"
-	// EngineNER extracts with the local on-device NER model only — no LLM
+	// EngineNER extracts with the local on-device NER model only: no LLM
 	// call, no credentials, and no content leaves the machine. Requires a
 	// registered local NER provider (ner.LocalProvider): the browser build's
 	// JS-bridged GLiNER model, or a native local-model provider.
@@ -63,7 +63,7 @@ type AIEntityExtractConfig struct {
 	Concurrency int            `json:"batch_concurrency,omitempty" schema:"description=Number of concurrent batch calls (0 or 1 = sequential),default=1,min=1"` // Concurrent batch calls. 0 or 1 = sequential.
 }
 
-// entityExtractFull is the reflected schema of the whole config — the source of
+// entityExtractFull is the reflected schema of the whole config, the source of
 // the common fields and the LLM member fields.
 func entityExtractFull() *schema.ComponentSchema {
 	return schema.FromStruct(&AIEntityExtractConfig{}, schema.ToolMeta{
@@ -106,7 +106,7 @@ func entityExtractCommonSchema() *schema.ComponentSchema {
 }
 
 // entityExtractMembers are the three extraction engines. The LLM provider/batch
-// config is shared by the engines that call an LLM — llm and hybrid — via When.
+// config is shared by the engines that call an LLM (llm and hybrid) via When.
 func entityExtractMembers() []registry.ToolGroupMember {
 	full := entityExtractFull()
 	llmParams := &schema.ComponentSchema{
@@ -153,7 +153,7 @@ func AIEntityExtractSchema() *schema.ComponentSchema {
 
 // NewAIEntityExtractFromConfig creates an entity-extraction tool from a config
 // map, resolving the LLM provider the same way translate does. With
-// `engine: ner` no LLM provider is resolved at all — extraction runs on the
+// `engine: ner` no LLM provider is resolved at all: extraction runs on the
 // registered local NER model (ner.LocalProvider) and nothing leaves the
 // machine; `hybrid` resolves both.
 func NewAIEntityExtractFromConfig(config map[string]any, _ string) (tool.Tool, error) {
@@ -182,7 +182,7 @@ func NewAIEntityExtractFromConfig(config map[string]any, _ string) (tool.Tool, e
 }
 
 // NewAIEntityExtractTool creates a new entity/term extraction tool.
-// The nerProvider parameter is optional — pass nil for LLM-only extraction.
+// The nerProvider parameter is optional: pass nil for LLM-only extraction.
 func NewAIEntityExtractTool(llm aiprovider.LLMProvider, nerProvider ner.Provider, cfg AIEntityExtractConfig) *AIEntityExtractTool {
 	llm = aiprovider.Redacting(llm)
 	known := make(map[string]bool, len(cfg.KnownTerms))
@@ -243,7 +243,7 @@ func (t *AIEntityExtractTool) annotate(v tool.BlockView) error {
 		}
 	}
 
-	// Run LLM extraction (skipped for the ner engine — t.llm is nil and the
+	// Run LLM extraction (skipped for the ner engine: t.llm is nil and the
 	// local model's entities are the whole result).
 	var llmResult *llmExtractionResult
 	if t.llm != nil {
@@ -317,7 +317,7 @@ func (t *AIEntityExtractTool) processBatched(ctx context.Context, in <-chan *mod
 	}
 
 	// 4. Run LLM extraction over batches with bounded concurrency (skipped for
-	// the ner engine — t.llm is nil). Each batch writes its own result slot,
+	// the ner engine: t.llm is nil). Each batch writes its own result slot,
 	// so no mutex is needed; goBatches returns the first error.
 	batches := chunkBlocks(entries, t.batchSize)
 	llmResults := make([]*llmExtractionResult, len(batches))
@@ -493,7 +493,7 @@ func (t *AIEntityExtractTool) extractWithLLM(ctx context.Context, entries []extr
 	t.addUsage(resp.Usage)
 
 	// A reply stopped at the cap is a JSON fragment. It is our batch that was too
-	// big, not the model's formatting that was wrong — halve it and ask again,
+	// big, not the model's formatting that was wrong. Halve it and ask again,
 	// exactly as batch translation does.
 	if resp.Truncated && len(entries) > 1 {
 		return t.extractSplitAndRetry(ctx, entries)
@@ -530,7 +530,7 @@ func (t *AIEntityExtractTool) extractSplitAndRetry(ctx context.Context, entries 
 // extractOutputBudget is the cap to request for one extraction batch's reply:
 // the entities of a block are drawn from its own text, plus the JSON scaffolding
 // each block's result carries, plus a floor for a batch of very short strings.
-// Like blockOutputBudget it only raises the cap — never below what a provider's
+// Like blockOutputBudget it only raises the cap, never below what a provider's
 // own default would have allowed.
 func extractOutputBudget(entries []extractionEntry) int {
 	need := MinOutputBudgetTokens
@@ -575,24 +575,22 @@ func (t *AIEntityExtractTool) attachAnnotationsFromBatch(v tool.BlockView, nerEn
 // the place of the ones an earlier extraction left, and the marks a person made
 // stay: an extractor adds none on the same words.
 func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner.DetectedEntity, llmBlock *llmBlockResult) {
-	// Track entity positions to reconcile NER + LLM.
-	type entityKey struct {
-		offset int
-		length int
-	}
-	seen := make(map[entityKey]bool)
-
 	// The extractors read the block with each withheld value as its visible
-	// token, and report spans in that text. A span is anchored at the same
-	// text in the runs; one that touches a token names a withheld value and
-	// is dropped.
-	_, toSource := redaction.VisibleSource(v.SourceRuns())
-	anchor := func(offset, length int) (model.Anchor, bool) {
-		start, end, ok := toSource(offset, offset+length)
-		if !ok {
-			return model.Anchor{}, false
+	// token, and report spans in that text. A model counts badly, so the words it
+	// names say where a span is, and the offsets only when the text does not write
+	// the words. A span is anchored at the same text in the runs; one that touches
+	// a token names a withheld value and is dropped.
+	visible, toSource := redaction.VisibleSource(v.SourceRuns())
+	read := []model.Run{model.TextR(visible)}
+	anchor := func(text string, offset, length int) (at model.Anchor, written, ok bool) {
+		start, end, written := redaction.LocateNear(read, text, offset, offset+length)
+		if !written {
+			start, end = offset, offset+length
 		}
-		return model.RangeAnchorForBytes(v.SourceRuns(), start, end), true
+		if start, end, ok = toSource(start, end); ok {
+			at = model.RangeAnchorForBytes(v.SourceRuns(), start, end)
+		}
+		return at, written, ok
 	}
 
 	// An extractor that gave no answer for this block replaces nothing.
@@ -605,48 +603,64 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 		return ok && replaces(a.Source)
 	})
 
+	// The entities extractors found, to add each one once.
+	seen := map[entityMention]bool{}
+	for _, s := range entities.spans {
+		if a, ok := s.Value.(*model.EntityAnnotation); ok && extracted(a) {
+			from, to := s.Range.ByteSpan(v.SourceRuns())
+			_, _, written := redaction.LocateNear(v.SourceRuns(), a.Text, from, to)
+			seen[mentionOf(entities.words(s.Range), a, written)] = true
+		}
+	}
+	addEntity := func(offset, length int, ann *model.EntityAnnotation) {
+		at, placed, ok := anchor(ann.Text, offset, length)
+		placed = placed || strings.TrimSpace(ann.Text) == ""
+		if !ok {
+			if placed {
+				return
+			}
+			// The text does not write the name and does not have the offsets. The mark
+			// goes on all of the text, so a redact step after this one knows of it.
+			at = model.RangeAnchorForBytes(v.SourceRuns(), 0, len(model.RunsText(v.SourceRuns())))
+		}
+		mention := mentionOf(entities.words(at), ann, placed)
+		if seen[mention] {
+			return
+		}
+		seen[mention] = true
+		if placed {
+			entities.add(at, ann)
+		} else {
+			entities.put(at, ann)
+		}
+	}
+
 	// Add LLM entities first (preferred classification).
 	if llmBlock != nil {
 		for _, e := range llmBlock.Entities {
-			key := entityKey{e.Offset, e.Length}
-			seen[key] = true
-			at, ok := anchor(e.Offset, e.Length)
-			if !ok {
-				continue
-			}
-			ann := &model.EntityAnnotation{
+			addEntity(e.Offset, e.Length, &model.EntityAnnotation{
 				Text:   e.Text,
 				Type:   llmEntityType(e.Type),
 				Locale: t.locale,
 				DNT:    e.DNT,
 				Source: model.ExtractionSourceLLM,
-			}
-			entities.add(at, ann)
+			})
 		}
 	}
 
-	// Add NER entities that don't overlap with LLM entities.
+	// Add the NER entities the LLM did not name.
 	for _, e := range nerEntities {
-		key := entityKey{e.Offset, e.Length}
-		if seen[key] {
-			continue
-		}
-		at, ok := anchor(e.Offset, e.Length)
-		if !ok {
-			continue
-		}
-		ann := &model.EntityAnnotation{
+		addEntity(e.Offset, e.Length, &model.EntityAnnotation{
 			Text:   e.Text,
 			Type:   e.Type,
 			Locale: t.locale,
 			DNT:    isDefaultDNT(e.Type),
 			Source: model.ExtractionSourceNER,
-		}
-		entities.add(at, ann)
+		})
 	}
 	entities.write()
 
-	// Add term candidates (LLM only — NER doesn't produce these).
+	// Add term candidates (LLM only: NER doesn't produce these).
 	if llmBlock != nil {
 		candidates := newMarkSet(v, model.OverlayTermCandidate, func(p model.Payload) bool {
 			a, ok := p.(*model.TermCandidateAnnotation)
@@ -656,7 +670,7 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 			if t.knownTerms[strings.ToLower(tc.Text)] {
 				continue
 			}
-			at, ok := anchor(tc.Offset, tc.Length)
+			at, _, ok := anchor(tc.Text, tc.Offset, tc.Length)
 			if !ok {
 				continue
 			}
@@ -676,6 +690,30 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 	}
 }
 
+// entityMention is what tells one entity of a block from another: the words it is
+// on and its type. Two extractors can read the same words as a date and as a
+// person, and a redact step asks for one of them only. Names the text does not
+// write can share an anchor, so for those the name counts as well.
+type entityMention struct {
+	words [2]int
+	typ   model.EntityType
+	name  string
+}
+
+func mentionOf(words [2]int, a *model.EntityAnnotation, placed bool) entityMention {
+	m := entityMention{words: words, typ: a.Type}
+	if !placed {
+		m.name = strings.ToLower(strings.Join(strings.Fields(a.Text), " "))
+	}
+	return m
+}
+
+// extracted reports whether an extractor made the mark. Any other mark is a
+// person's, and an extractor adds none on the words of it.
+func extracted(a *model.EntityAnnotation) bool {
+	return a.Source == model.ExtractionSourceLLM || a.Source == model.ExtractionSourceNER
+}
+
 // markSet is the marks of one kind on a block while an extraction adds its own.
 type markSet struct {
 	v       tool.BlockView
@@ -683,7 +721,7 @@ type markSet struct {
 	runs    []model.Run
 	spans   []model.Span
 	ids     map[string]bool
-	covered map[[2]int]bool // the words kept marks are on
+	covered map[[2]int]bool // the words that take no further mark
 	changed bool
 	next    int
 }
@@ -699,7 +737,9 @@ func newMarkSet(v tool.BlockView, kind model.OverlayType, old func(model.Payload
 		}
 		m.spans = append(m.spans, s)
 		m.ids[s.ID] = true
-		m.covered[m.words(s.Range)] = true
+		if a, ok := s.Value.(*model.EntityAnnotation); !ok || !extracted(a) {
+			m.covered[m.words(s.Range)] = true
+		}
 	}
 	return m
 }
@@ -709,12 +749,15 @@ func (m *markSet) words(at model.Anchor) [2]int {
 	return [2]int{start, end}
 }
 
-// add places a mark under the next free id, unless a kept mark is on the same
-// words.
+// add places a mark, unless one that keeps its words to itself is on them.
 func (m *markSet) add(at model.Anchor, value model.Payload) {
-	if m.covered[m.words(at)] {
-		return
+	if !m.covered[m.words(at)] {
+		m.put(at, value)
 	}
+}
+
+// put places a mark under the next free id.
+func (m *markSet) put(at model.Anchor, value model.Payload) {
 	id := ""
 	for id == "" || m.ids[id] {
 		id = fmt.Sprintf("%s:%d", m.kind, m.next)

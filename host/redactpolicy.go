@@ -96,6 +96,9 @@ func RedactFileAtIngest(
 	if spec == nil || len(blocks) == 0 {
 		return nil
 	}
+	if hasDetector(spec.Detectors, "entities") {
+		return errors.New("the project's redaction policy detects entities, which needs an entity-extract step that kapi does not run here, so the values the policy withholds would go out. Set the policy's detectors to [rules]")
+	}
 	if err := checkRedactionRules(spec); err != nil {
 		return err
 	}

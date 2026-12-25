@@ -91,16 +91,22 @@ func TestExtractRedactedWorkspaceKeepsAnEarlierVault(t *testing.T) {
 // over the names, returning the error.
 func adHocExtract(t *testing.T, base, content string, names ...string) (string, error) {
 	t.Helper()
+	var rules []redaction.Rule
+	for _, n := range names {
+		rules = append(rules, redaction.Rule{Term: n, Category: redaction.CategoryPerson})
+	}
+	return adHocExtractUnder(t, base, content, rules...)
+}
+
+// adHocExtractUnder is adHocExtract over rules.
+func adHocExtractUnder(t *testing.T, base, content string, rules ...redaction.Rule) (string, error) {
+	t.Helper()
 	t.Setenv("KAPI_KPZ_CACHE", t.TempDir())
 	dir := t.TempDir()
 	src := filepath.Join(dir, base)
 	require.NoError(t, os.WriteFile(src, []byte(content), 0o644))
-	rules := &redaction.RulesFile{}
-	for _, n := range names {
-		rules.Rules = append(rules.Rules, redaction.Rule{Term: n, Category: redaction.CategoryPerson})
-	}
 	rulesPath := filepath.Join(dir, "redact.yaml")
-	require.NoError(t, rules.Save(rulesPath))
+	require.NoError(t, (&redaction.RulesFile{Rules: rules}).Save(rulesPath))
 	a := &App{SourceLang: "en", Quiet: true}
 	a.InitRegistries()
 	work := filepath.Join(dir, "work.kpz")
@@ -116,7 +122,6 @@ func TestExtractRedactedWorkspaceRefusesAValueOutsideTheBlocks(t *testing.T) {
 		"beside a block that withholds it": {"app.json", `{"Alice Archer":"Hello Alice Archer"}`},
 		"only in the markup":               {"app.json", `{"Alice Archer":"Hello there","b":"Hi Bruno Black"}`},
 		"in a translation beside its text": {"app.xlf", xliffWithAlice},
-		"with emphasis marks inside":       {"app.json", `{"a":"Hello Alice **Archer**","b":"Hi Bruno Black"}`},
 		"in a translation, across a code":  {"app.xlf", xliffWith("Hello there", `Bonjour <g id="1">Alice</g> Archer`, "")},
 		"in an earlier translation, across a code": {"app.xlf", xliffWith("Hello there", "Bonjour",
 			`<alt-trans><source>Hello</source><target>Bonjour <g id="1">Alice</g> Archer</target></alt-trans>`)},
@@ -128,7 +133,7 @@ func TestExtractRedactedWorkspaceRefusesAValueOutsideTheBlocks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			work, err := adHocExtract(t, tc.base, tc.content, "Alice Archer", "Bruno Black")
 			require.Error(t, err)
-			assert.Equal(t, "extract: "+tc.base+" holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, in a field kapi does not read, or with formatting inside). kapi wrote no package", err.Error())
+			assert.Equal(t, "extract: "+tc.base+" holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, or in a field kapi does not read). kapi wrote no package", err.Error())
 			assert.NoFileExists(t, work)
 			assert.NoFileExists(t, work+".vault")
 		})
@@ -288,8 +293,8 @@ func TestExtractKpzReadsNoValueAcrossTwoTexts(t *testing.T) {
 	assert.Len(t, kpzPackages(t, out), 1)
 }
 
-// A policy that detects entities needs an entity-extract step a .kpz
-// extraction does not run, and one with no rules file finds nothing, so
+// A policy that detects entities needs an entity-extract step an extraction
+// does not run, and one with no rules file finds nothing, so
 // neither writes a package that records it is redacted.
 func TestExtractKpzRefusesAPolicyItCannotApply(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -298,7 +303,7 @@ func TestExtractKpzRefusesAPolicyItCannotApply(t *testing.T) {
 	}{
 		"entities": {
 			spec: &project.RedactionSpec{Enabled: true, Detectors: []string{"rules", "entities"}, Rules: "redact.yaml"},
-			want: "extract: the redaction policy at defaults.redaction detects entities, which needs an entity-extract step that a .kpz extraction does not run",
+			want: "extract: the redaction policy at defaults.redaction detects entities, which needs an entity-extract step that an extraction does not run",
 		},
 		"no rules": {
 			spec: &project.RedactionSpec{Enabled: true},

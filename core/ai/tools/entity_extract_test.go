@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/core/ai/ner"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/schema"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
@@ -172,7 +173,7 @@ func TestAIEntityExtractTool_WithNER(t *testing.T) {
 				{
 					BlockID: "tu1",
 					Entities: []extractionEntity{
-						// LLM also finds John Smith — should prefer LLM classification.
+						// LLM also finds John Smith: prefer the LLM classification.
 						{Text: "John Smith", Type: "person", DNT: true, Offset: 0, Length: 10, Confidence: 0.97},
 					},
 					TermCandidates: []extractionTermCan{
@@ -382,7 +383,7 @@ func TestAIEntityExtractTool_BatchMode(t *testing.T) {
 }
 
 // TestAIEntityExtract_NEREngine exercises `engine: ner`: extraction runs on
-// the registered local NER provider only — no LLM is constructed or called —
+// the registered local NER provider only (no LLM is constructed or called)
 // and the contract drops credentials, the API call, and remote egress.
 func TestAIEntityExtract_NEREngine(t *testing.T) {
 	t.Run("uses the local provider with no LLM", func(t *testing.T) {
@@ -480,4 +481,55 @@ func TestAIEntityExtractTool_KeepsTheMarksPeopleMade(t *testing.T) {
 	assert.Equal(t, candidate, candidates[0])
 	assert.Equal(t, "daily", candidates[1].Value.(*model.TermCandidateAnnotation).Text)
 	assert.NotEqual(t, candidates[0].ID, candidates[1].ID)
+}
+
+// Models count badly, so an entity is anchored at the words it names. One whose
+// words the text does not write, at offsets it does not have, is anchored to all
+// of the text. A term candidate like that is left out.
+func TestAIEntityExtractTool_AnchorsAnEntityAtItsWords(t *testing.T) {
+	token := model.Run{Ph: &model.PlaceholderRun{ID: "rdx1", Type: redaction.PlaceholderType("org"), Disp: "[REDACTED:Org]"}}
+	for name, tc := range map[string]struct {
+		runs           []model.Run
+		text           string
+		offset, length int
+		want           string
+	}{
+		"where it says":           {[]model.Run{model.TextR("Ask Ann or Ann")}, "Ann", 11, 3, "Ann"},
+		"at another place":        {[]model.Run{model.TextR("Annette asks Ann")}, "Ann", 0, 3, "Ann"},
+		"outside the text":        {[]model.Run{model.TextR("Zoë asks Ann")}, "Ann", 90, 3, "Ann"},
+		"over a line break":       {[]model.Run{model.TextR("Ask Ann\nBell")}, "Ann Bell", 90, 8, "Ann\nBell"},
+		"on a token, not at it":   {[]model.Run{token, model.TextR(" asks Ann")}, "Ann", 2, 3, "Ann"},
+		"a token":                 {[]model.Run{token, model.TextR(" asks Ann")}, "[REDACTED:Org]", 0, 14, ""},
+		"nowhere, outside":        {[]model.Run{model.TextR("Ask A. Bell")}, "Ann Bell", 90, 8, "Ask A. Bell"},
+		"nowhere, on a token":     {[]model.Run{token, model.TextR(" asks A. Bell")}, "Ann Bell", 0, 8, " asks A. Bell"},
+		"nowhere, in the text":    {[]model.Run{model.TextR("Ask A. Bell")}, "Ann Bell", 4, 7, "A. Bell"},
+		"no words, no such place": {[]model.Run{model.TextR("Ask A. Bell")}, " ", 90, 8, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mock := aiprovider.NewMockProvider()
+			mock.ChatStructuredFunc = func(context.Context, []aiprovider.Message, aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
+				return &aiprovider.ChatResponse{Content: extractionResponse([]extractionBlock{{
+					BlockID:        "tu1",
+					Entities:       []extractionEntity{{Text: tc.text, Type: "person", Offset: tc.offset, Length: tc.length}},
+					TermCandidates: []extractionTermCan{{Text: "Ann of nowhere", Category: "general", Offset: 90, Length: 3}},
+				}})}, nil
+			}
+			block := model.NewBlock("tu1", "")
+			block.SetSourceRuns(tc.runs)
+			in, out := make(chan *model.Part, 1), make(chan *model.Part, 1)
+			in <- &model.Part{Type: model.PartBlock, Resource: block}
+			close(in)
+			require.NoError(t, tools.NewAIEntityExtractTool(mock, nil, tools.AIEntityExtractConfig{Locale: "en"}).Process(t.Context(), in, out))
+			got := (<-out).Resource.(*model.Block)
+			assert.Nil(t, got.OverlayOf(model.OverlayTermCandidate), "no candidate the text does not write")
+			span := got.OverlaySpan(model.OverlayEntity, "entity:0")
+			if tc.want == "" {
+				assert.Nil(t, span)
+				return
+			}
+			require.NotNil(t, span)
+			start, end := span.Range.ByteSpan(tc.runs)
+			assert.Equal(t, tc.want, model.RunsText(tc.runs)[start:end])
+		})
+	}
 }
