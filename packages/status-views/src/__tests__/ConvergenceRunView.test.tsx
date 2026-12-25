@@ -90,6 +90,14 @@ describe("ConvergenceRunView: one row per language", () => {
     );
   });
 
+  it("shows the number as text where there is no page to lead to", () => {
+    const [pass] = liveModel.passes;
+    const model = { passes: [{ ...pass, failing: { "fr-FR": 1 }, failingChecks: 1 }] };
+    render(<ConvergenceRunView model={model} link={() => null} />);
+    expect(row("fr-FR").getByText("1 fails a check")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("says how many fail a check where the run does not say in which language", () => {
     const [pass] = liveModel.passes;
     const model = { passes: [{ ...pass, failing: {}, failingChecks: 3 }] };

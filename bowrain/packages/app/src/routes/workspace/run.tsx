@@ -25,7 +25,7 @@ import {
 import { t } from "@neokapi/i18n-react/runtime";
 import { useConvergenceRunEvents } from "../../hooks/useConvergenceRunEvents";
 import { usePlatform } from "../../platform";
-import { convergenceRunQueryOptions } from "../../queries";
+import { convergenceRunQueryOptions, translationDashboardQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
 import { inProject, useProjectScope } from "../project-scope";
 import { TryAgain, pauseReason, pauseRemedy, sourceRemedy } from "./drafting";
@@ -154,7 +154,7 @@ function RunNotice({
     title = t("Somebody stopped this");
     detail = t("What it drafted is saved.");
   } else if (run.state === "parked" || (run.state === "converged" && drafted > 0)) {
-    title = t("What it drafted waits for a person");
+    title = t("Drafts wait for a person");
     action = (
       <Button asChild size="sm" variant="outline">
         <Link to="/$workspace/review" params={params} search={{ ...search, kind: "translation" }}>
@@ -202,7 +202,10 @@ export function RunRoute() {
   const refresh = () => void qc.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] });
   const ended = !!model.done;
   useEffect(() => {
-    if (ended) void qc.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] });
+    if (!ended) return;
+    for (const key of ["convergenceRuns", "translationDashboard"]) {
+      void qc.invalidateQueries({ queryKey: [key, ws, projectId] });
+    }
   }, [ended, qc, ws, projectId]);
 
   const cancel = useMutation({
@@ -226,6 +229,18 @@ export function RunRoute() {
     document.title = `${t("Drafting")} · ${activeWorkspace.name} · Bowrain`;
   }, [activeWorkspace.name]);
 
+  const running = run?.state === "running" && !ended;
+  // The events say more than the record, and an old run may have none left.
+  const heard = live && (ended || model.passes.length > 0);
+  // The languages with a text that fails a check now. A run counts more than
+  // the documents do, such as a word of the source text that a rule forbids,
+  // and somebody may have corrected since what it found.
+  const { data: failing } = useQuery({
+    ...translationDashboardQueryOptions(api, ws, projectId, stream),
+    enabled: !running && !!run?.failing_checks,
+    select: (stats) => stats.locale_stats.filter((l) => l.failing_checks).map((l) => l.locale),
+  });
+
   if (query.error && !run) {
     return (
       <PageContainer width="standard">
@@ -235,12 +250,9 @@ export function RunRoute() {
   }
   if (!run) return <TablePageSkeleton />;
 
-  const running = run.state === "running" && !ended;
   const may = (permission: "translate" | "manage_project") => !!permissions && can(permission);
   const cause = startedBy(run.trigger);
   const failure = cancel.error ?? recheck.error;
-  // The events say more than the record, and an old run may have none left.
-  const heard = live && (ended || model.passes.length > 0);
 
   return (
     <PageContainer width="standard" className="space-y-4" data-testid="run">
@@ -288,14 +300,16 @@ export function RunRoute() {
         connecting={live && connecting}
         running={running}
         // The same texts as behind Home's line about a language.
-        link={({ locale }, props) => (
-          <Link
-            to="/$workspace/content"
-            params={{ workspace: ws }}
-            search={{ ...inProject(projectId, stream), locale, show: "failing" }}
-            {...props}
-          />
-        )}
+        link={({ locale }, props) =>
+          failing?.includes(locale) ? (
+            <Link
+              to="/$workspace/content"
+              params={{ workspace: ws }}
+              search={{ ...inProject(projectId, stream), locale, show: "failing" }}
+              {...props}
+            />
+          ) : null
+        }
       />
     </PageContainer>
   );

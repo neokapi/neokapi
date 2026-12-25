@@ -41,8 +41,11 @@ export interface ConvergenceRunViewProps {
   result?: ConvergenceOutcome;
   /** Open a review surface filtered to a (collection, locale) scope waiting for review. */
   onOpenReview?: (scope: { collection?: string; locale?: string }) => void;
-  /** Draws a link to the texts of a language that fail a check. Without it their number is text. */
-  link?: (to: { locale: string }, props: ConvergenceRunLinkProps) => ReactElement;
+  /**
+   * Draws a link to the texts of a language that fail a check. Without one,
+   * or where it draws none, their number is text.
+   */
+  link?: (to: { locale: string }, props: ConvergenceRunLinkProps) => ReactElement | null;
 }
 
 /**
@@ -181,18 +184,14 @@ function LocaleRow({
         <span className="ml-auto flex flex-wrap gap-x-3 tabular-nums">
           {drafted(row)}
           {row.failing > 0 &&
-            (link ? (
-              link(
-                { locale: row.locale },
-                {
-                  className:
-                    "rounded-sm text-warning-ink underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring",
-                  children: failingLabel(row.failing),
-                },
-              )
-            ) : (
-              <span className="text-warning-ink">{failingLabel(row.failing)}</span>
-            ))}
+            (link?.(
+              { locale: row.locale },
+              {
+                className:
+                  "rounded-sm text-warning-ink underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring",
+                children: failingLabel(row.failing),
+              },
+            ) ?? <span className="text-warning-ink">{failingLabel(row.failing)}</span>)}
         </span>
       </div>
       <Progress
@@ -243,9 +242,7 @@ function LocaleStateIcon({ row, running }: { row: ConvergenceRunLocale; running?
     return <TriangleAlert size={14} className="shrink-0 text-warning-ink" aria-hidden />;
   }
   if (row.units > 0 && row.done >= row.units) {
-    return (
-      <CheckCircle2 size={14} className="shrink-0 text-success" aria-hidden />
-    );
+    return <CheckCircle2 size={14} className="shrink-0 text-success" aria-hidden />;
   }
   return <PauseCircle size={14} className="shrink-0 text-muted-foreground" aria-hidden />;
 }
