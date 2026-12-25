@@ -36,6 +36,8 @@ func TestAnEmptyOriginalHasNothingToTranslate(t *testing.T) {
 		"no-break space":  text("\u00a0"),
 		"wide spaces":     text("\u2003\u2028\u3000"),
 		"kept as written": text("kapi"),
+		"NUL in a code":   {{Ph: &model.PlaceholderRun{ID: "1", Data: "\x00"}}},
+		"NUL":             text("\x00"),
 	}
 	eachBackend(t, func(t *testing.T, b backend) {
 		ctx := t.Context()
@@ -49,7 +51,10 @@ func TestAnEmptyOriginalHasNothingToTranslate(t *testing.T) {
 			}
 			require.NoError(t, b.content.StoreBlocksForItem(ctx, b.projectID, "main", name, []*model.Block{mb}))
 		}
-		require.Equal(t, 7, want)
+		require.Equal(t, 9, want)
+		// A row from before the column holds no word count.
+		_, err := b.db.ExecContext(ctx, "UPDATE blocks SET word_count = NULL WHERE item_name = 'NUL in a code'")
+		require.NoError(t, err)
 
 		stats, err := b.content.GetBlockStats(ctx, b.projectID, "main")
 		require.NoError(t, err)
@@ -71,6 +76,14 @@ func TestAnEmptyOriginalHasNothingToTranslate(t *testing.T) {
 			require.NoError(t, err)
 			assert.Len(t, listed, want)
 		}
+
+		// A search reads each original too.
+		found, err := b.content.CountBlocks(ctx, platstore.BlockQuery{ProjectID: b.projectID, Stream: "main", Text: "save"})
+		require.NoError(t, err)
+		assert.Equal(t, 1, found.Total)
+		each, err := b.content.CountBlocksEach(ctx, platstore.BlockQuery{ProjectID: b.projectID, Stream: "main"}, [][]string{{"save"}, {"409", "files"}})
+		require.NoError(t, err)
+		assert.Equal(t, []int{1, 1}, each)
 
 		coverage, err := b.content.(platstore.CollectionCoverageStore).CountCollectionCoverage(ctx, b.projectID, "main", []string{"de"})
 		require.NoError(t, err)
