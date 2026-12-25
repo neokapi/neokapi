@@ -355,7 +355,9 @@ for `host.OverlayRecordedTargets`. The three cases are:
   longer at the block's place, `reconcile.Pair` matches the file in the same
   steps. A block without a record keeps its place between the blocks that have
   one. It is a guess (`state.Paired.Guess`) when the source has another number of
-  texts than the file between those two. `kapi up` learns no guess.
+  texts than the file between those two. `kapi up` learns no guess. When every
+  text of the source has a known translation in the file, such a block belongs to
+  none of them. Its text is gone, so it pairs with nothing.
 
 `state.Paired.Outdated` reports a file in an earlier shape: a recorded text of it
 is gone from the source, or two of its texts changed places. Coverage counts such
@@ -366,6 +368,14 @@ The records come from the ledger and the block history (`state.Records`).
 lists every write of the document (`history.Store.Made`), and is read only when
 the latest ones do not settle the pairs. A text whose name changed is recorded
 under its old name, and the next write there is about another text.
+
+A fresh clone, such as a CI job's, may have recorded nothing. A pull therefore adds
+the translations the server holds (`ChangeServiceOptions.Made`, `serverMade`): the
+ones it was sent, and the ones earlier pulls of the checkout brought. A block with
+one of those translations belongs to the text the server holds it for
+(`state.MadeHere`). So does a block that repeats an original of the document, which
+a text has in the file until it is translated. A wording the server does not have
+now says nothing, and stays a guess where one is possible.
 
 Coverage, `kapi check`, a run and the change service share this one pairing
 (`host/checkservice.go`, `pairRecorded`). So an edit reaches the translation that

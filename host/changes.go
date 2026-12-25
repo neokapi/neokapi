@@ -118,6 +118,13 @@ type ChangeServiceOptions struct {
 	// for a source file, after the recipe configured it: kapi pull sets the
 	// locale variants of a document's media on it.
 	WriterHook func(format.DataFormatWriter)
+	// Made, inside a project, lists the translations of the document ref into
+	// locale the caller knows the original of, beside what the project recorded:
+	// kapi pull gives the ones the server holds. Each names its original by Basis
+	// and ContentHash, and the translation by Revision and TargetHash. A fresh
+	// clone has recorded nothing, and once a document gains or loses a text this
+	// is what says which one each translation in its file belongs to.
+	Made func(ref string, locale model.LocaleID) []state.UnitState
 	// BeforeSettle, when set, is called once a document is staged and before
 	// its commit lock is taken (filehome.Options.BeforeSettle), which is where
 	// a test holds one sender while another lands.
@@ -611,6 +618,8 @@ type projectChangeLayout struct {
 	// writerHook is given every writer opened for a source file
 	// (ChangeServiceOptions.WriterHook).
 	writerHook func(format.DataFormatWriter)
+	// made is ChangeServiceOptions.Made.
+	made func(ref string, locale model.LocaleID) []state.UnitState
 	// kept says when an edition with no file is kept in the workspace home;
 	// nil for a service that writes every edition to its file (Materialize).
 	kept *keptPolicy
@@ -644,7 +653,7 @@ func (a *App) newProjectLayout(opts ChangeServiceOptions) (*projectChangeLayout,
 		app: a, root: pctx.ProjectDir, proj: proj, pctx: pctx, format: opts.Format, target: opts.TargetLocale,
 		source:     model.LocaleID(ResolveSourceLocale(string(opts.SourceLocale), proj.Defaults.SourceLanguage)),
 		enc:        ResolveEncodingName(opts.Encoding, proj.Defaults.Encoding),
-		writerHook: opts.WriterHook,
+		writerHook: opts.WriterHook, made: opts.Made,
 	}, nil
 }
 
@@ -951,6 +960,10 @@ func (l *projectChangeLayout) sourceDoc(ctx context.Context, ref string, rf proj
 		}
 		path := filepath.Join(l.root, u.DisplayPath)
 		file := TranslatedFile{Root: l.root, Source: rf.Path, Path: path, Format: u.TargetFormat, Locale: k.Locale}
+		var made func() []state.UnitState
+		if l.made != nil {
+			made = func() []state.UnitState { return l.made(ref, k.Locale) }
+		}
 		return filehome.EditionFile{
 			Ref:          filepath.ToSlash(u.DisplayPath),
 			Path:         path,
@@ -958,7 +971,7 @@ func (l *projectChangeLayout) sourceDoc(ctx context.Context, ref string, rf proj
 			Bilingual:    l.app.editionsOf(u.TargetFormat) == change.EditionsInFile,
 			Multilingual: l.app.holdsEveryLanguage(registry.FormatID(preset.ParseFormatRef(u.TargetFormat).RegistryName())),
 			Kept:         l.kept.keeps(ctx, ref, k.Canonical(), path),
-			Pairs:        l.app.editionPairs(file, l.source, l.app.formatBinding(u.TargetFormat, nil, "").Name == d.Format.Name),
+			Pairs:        l.app.editionPairs(file, l.source, l.app.formatBinding(u.TargetFormat, nil, "").Name == d.Format.Name, made),
 		}, true
 	}
 	for loc, u := range targets {

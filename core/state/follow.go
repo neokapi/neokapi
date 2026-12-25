@@ -607,6 +607,7 @@ func PairTranslations(records Records, source Document, file Translated) Paired 
 		}
 	}
 	out.guess(certain, len(source.Units), func(i int) bool { return blocks[i].Source != "" })
+	out.leftOver(certain, len(source.Units))
 	last := -1
 	for i, place := range out.At {
 		switch {
@@ -663,6 +664,62 @@ func pairApart(records Records, source Document, file Translated) Paired {
 	return out
 }
 
+// MadeHere turns what somebody else holds of a document's translations into
+// records of the translated file (Records): made lists each text they hold and
+// its translation, and hash is the content hash of the translation in a block of
+// the file (TargetHash).
+//
+// A text of theirs the document doesn't hold says nothing here, and neither does
+// a translation the file doesn't hold. Two readers can give the codes of one
+// translation other names. A translation with the same words therefore counts
+// too, where all of theirs with those words are of one text.
+func MadeHere(made []UnitState, source Document, file Translated, hash func(i int) string) []UnitState {
+	if len(made) == 0 {
+		return nil
+	}
+	held := map[string]bool{}
+	for i, unit := range source.Units {
+		for _, form := range source.Read(i).text(unit).Source {
+			held[form] = true
+		}
+	}
+	// original is what names a text of the document. A record made of it names no
+	// key: which text has a key now says nothing of the file.
+	type original struct{ basis, contentHash string }
+	byRevision, byWords := map[string][]original{}, map[string][]original{}
+	for _, u := range made {
+		var from original
+		switch {
+		case u.Basis != "" && held[named(u.Basis, "")]:
+			from.basis = u.Basis
+		case u.ContentHash != "" && held[named("", u.ContentHash)]:
+			from.contentHash = u.ContentHash
+		default:
+			continue
+		}
+		if u.Revision != "" {
+			byRevision[u.Revision] = append(byRevision[u.Revision], from)
+		}
+		if u.TargetHash != "" && !slices.Contains(byWords[u.TargetHash], from) {
+			byWords[u.TargetHash] = append(byWords[u.TargetHash], from)
+		}
+	}
+	var out []UnitState
+	for i := range file.Units {
+		revision := file.Revision(i)
+		from := byRevision[revision]
+		if len(from) == 0 {
+			if from = byWords[hash(i)]; len(from) != 1 {
+				continue
+			}
+		}
+		for _, of := range from {
+			out = append(out, UnitState{Basis: of.basis, ContentHash: of.contentHash, Revision: revision})
+		}
+	}
+	return out
+}
+
 // naming lists the records that name a translation and the source it was made
 // from.
 func naming(records []UnitState) []UnitState {
@@ -703,6 +760,26 @@ func (p *Paired) guess(known []bool, texts int, recorded func(i int) bool) {
 			}
 		}
 		from, place = i, next
+	}
+}
+
+// leftOver settles the guesses of a file that holds a known translation of every
+// text of the source, which has texts of them. A block nothing is recorded of
+// translates none of those, so its text is gone from the source.
+func (p *Paired) leftOver(known []bool, texts int) {
+	translated := make([]bool, texts)
+	for i, place := range p.At {
+		if known[i] {
+			translated[place] = true
+		}
+	}
+	if texts == 0 || slices.Contains(translated, false) {
+		return
+	}
+	for i := range p.Guess {
+		if p.Guess[i] {
+			p.At[i], p.Guess[i], p.Outdated = reconcile.Lost, false, true
+		}
 	}
 }
 

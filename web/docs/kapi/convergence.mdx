@@ -316,6 +316,10 @@ the file as it is, and `kapi status` and `kapi up` name it. Run `kapi up` with a
 provider to translate the file again, or approve the translations that are right
 in Review.
 
+In a project connected to a server, a pull also learns from the server which text
+each of its translations belongs to. A fresh clone, such as a CI job's, therefore
+gets the new translations of a document that gained or lost a paragraph.
+
 <PhaseFlow
   nodes={[
     {

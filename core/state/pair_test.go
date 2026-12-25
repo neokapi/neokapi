@@ -156,6 +156,20 @@ func TestPairTranslations(t *testing.T) {
 			records: records,
 			want:    []string{"0", "1", "2", "3", "4"},
 		},
+		{
+			name:    "a block nobody recorded, in a file that translates every text",
+			source:  []string{"Call the office.", "Sign the list."},
+			file:    []string{"Ring kontoret.", "Bind fast båten.", "Signer listen."},
+			records: records,
+			want:    []string{"0", "-", "1"}, outdated: true,
+		},
+		{
+			name:    "a block nobody recorded, and a text without a translation elsewhere",
+			source:  []string{"Call the office.", "Sign the list.", "Welcome."},
+			file:    []string{"Ring kontoret.", "Bind fast båten.", "Signer listen."},
+			records: records,
+			want:    []string{"0", "-?", "1"},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -311,6 +325,50 @@ func TestPairTranslations_Keys(t *testing.T) {
 			assert.Equal(t, tc.want, got.At)
 			assert.Equal(t, tc.guess, slices.Contains(got.Guess, true))
 			assert.Equal(t, tc.outdated, got.Outdated)
+		})
+	}
+}
+
+// MadeHere takes from somebody else's translations the ones a file holds, of the
+// texts the document holds.
+func TestMadeHere(t *testing.T) {
+	source := document(texts("Call the office.", ""), texts("Sign the list.", ""), texts("Open.", ""), texts("Open", ""))
+	theirs := func(source string, target []model.Run) state.UnitState {
+		r := state.ReadSource(texts(source, ""), "en")
+		return state.UnitState{Unit: "p#9", Basis: r.Basis, ContentHash: r.ContentHash,
+			Revision: model.RunsRevision(model.Variant("nb"), target), TargetHash: state.TargetHash(model.RunsText(target))}
+	}
+	of := func(source string) string { return state.ReadSource(texts(source, ""), "en").Basis }
+	tests := []struct {
+		name string
+		made []state.UnitState
+		held []model.Run
+		want []string
+	}{
+		{"nothing is known", nil, text("Ring kontoret."), nil},
+		{"a translation the file holds", []state.UnitState{theirs("Sign the list.", text("Signer listen."))}, text("Signer listen."), []string{of("Sign the list.")}},
+		{"a translation the file does not hold", []state.UnitState{theirs("Sign the list.", text("Signer listen."))}, text("Skriv under."), nil},
+		{"a translation of a text the document does not hold", []state.UnitState{theirs("Moor the boat.", text("Fortøy båten."))}, text("Fortøy båten."), nil},
+		{"the same words with a code of another name", []state.UnitState{theirs("Sign the list.", linked("Signer ", "listen", "https://a.example"))},
+			linked("Signer ", "listen", "https://b.example"), []string{of("Sign the list.")}},
+		{"the same words for two texts, with codes of other names", []state.UnitState{
+			theirs("Open.", linked("Åpne ", "nå", "https://a.example")), theirs("Open", linked("Åpne ", "nå", "https://c.example")),
+		}, linked("Åpne ", "nå", "https://b.example"), nil},
+		{"one translation of two texts", []state.UnitState{theirs("Open.", text("Åpne")), theirs("Open", text("Åpne"))}, text("Åpne"), []string{of("Open."), of("Open")}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			revision := model.RunsRevision(model.Variant("nb"), tc.held)
+			got := state.MadeHere(tc.made, source, state.Translated{Units: []string{"p#1"}, Paired: []int{0},
+				Revision: func(int) string { return revision },
+			}, func(int) string { return state.TargetHash(model.RunsText(tc.held)) })
+			var bases []string
+			for _, u := range got {
+				assert.Equal(t, revision, u.Revision)
+				assert.Empty(t, u.Unit, "it says nothing of the shape the file has")
+				bases = append(bases, u.Basis)
+			}
+			assert.Equal(t, tc.want, bases)
 		})
 	}
 }
