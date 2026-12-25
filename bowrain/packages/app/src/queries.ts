@@ -108,10 +108,7 @@ export const TEXTS_KEY = "texts";
 /**
  * Refetches every cached read of one project after a mutation: the project's
  * own entry on every stream, the list of its documents, and the workspace's
- * project list. That one carries each project's `item_count` and `word_count`,
- * which the workspace home cards and its Files stat render, so an upload or a
- * removed file that refreshed only the project's entry left the cards on their
- * previous counts until the list's stale time ran out.
+ * project list, which Home and the project picker show.
  */
 export function invalidateProjectQueries(
   queryClient: QueryClient,
@@ -133,14 +130,6 @@ export function invalidateReviewLanguages(
   void queryClient.invalidateQueries({ queryKey: ["review-queue", workspaceSlug] });
   void queryClient.invalidateQueries({ queryKey: ["review-counts", workspaceSlug] });
 }
-
-export const activitiesQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
-  queryOptions({
-    queryKey: ["activities", workspaceSlug],
-    queryFn: () => api.listActivities(workspaceSlug, { limit: 20 }),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
 
 export const convergenceRunsQueryOptions = (
   api: ApiAdapter,
@@ -186,21 +175,8 @@ export const convergenceEstimateQueryOptions = (
     staleTime: 5_000,
   });
 
-/**
- * The task types that count as "review work for you". It travels to the server
- * as `?types=` — matched exactly, one IN-list — so the dashboard's count and
- * the review inbox's list are the same query, and a task counted on one
- * surface is always visible on the other.
- */
+/** The task types that are done on Review. */
 export const REVIEW_TASK_TYPES: readonly string[] = ["review", "review_terms", "source_review"];
-
-export const myTasksQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
-  queryOptions({
-    queryKey: ["myTasks", workspaceSlug],
-    queryFn: () => api.listMyTasks(workspaceSlug, { status: "open" }),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
 
 /**
  * The caller's notifications and how many are unread. The server keeps one list
@@ -210,19 +186,6 @@ export const notificationsQueryOptions = (api: ApiAdapter, workspaceSlug: string
   queryOptions({
     queryKey: ["notifications", workspaceSlug],
     queryFn: () => api.listNotifications(workspaceSlug),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
-
-/**
- * The caller's open tasks counted over the whole set. The top bar's badge
- * reads `total` from this rather than the length of the page it happens to
- * show.
- */
-export const myTaskCountsQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
-  queryOptions({
-    queryKey: ["myTaskCounts", workspaceSlug],
-    queryFn: () => api.getTaskCounts(workspaceSlug, { assignee_id: "me", status: "open" }),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
@@ -237,30 +200,6 @@ export const taskCountsQueryOptions = (
     queryKey: ["taskCounts", workspaceSlug, projectId ?? ""],
     queryFn: () => api.getTaskCounts(workspaceSlug, { project_id: projectId }),
     staleTime: 30_000,
-  });
-
-/** The caller's open review tasks, narrowed to {@link REVIEW_TASK_TYPES} server-side. */
-export const myReviewTasksQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
-  queryOptions({
-    queryKey: ["myTasks", workspaceSlug, "review"],
-    queryFn: () =>
-      api.listMyTasks(workspaceSlug, { status: "open", types: [...REVIEW_TASK_TYPES] }),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
-
-/** The same review-task filter's total, for the dashboard's loop-status card. */
-export const myReviewTaskCountsQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
-  queryOptions({
-    queryKey: ["myTaskCounts", workspaceSlug, "review"],
-    queryFn: () =>
-      api.getTaskCounts(workspaceSlug, {
-        assignee_id: "me",
-        status: "open",
-        types: [...REVIEW_TASK_TYPES],
-      }),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
   });
 
 /** What waits for the reader in the workspace, by kind. The rail shows the total. */
@@ -282,6 +221,20 @@ export const reviewCountsQueryOptions = (
         })
       ).counts,
     staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+/** Where AI drafting stands still, in the picked project or in every one the member may view. */
+export const stoppedDraftingQueryOptions = (
+  api: ApiAdapter,
+  workspaceSlug: string,
+  project?: string,
+  stream?: string,
+) =>
+  queryOptions({
+    queryKey: ["stopped-drafting", workspaceSlug, project ?? "", project ? (stream ?? "") : ""],
+    queryFn: () => api.listStoppedDrafting(workspaceSlug, { project, stream }),
+    staleTime: 15_000,
     refetchInterval: 60_000,
   });
 

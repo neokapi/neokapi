@@ -166,6 +166,18 @@ func TestConceptPull_WritesTheStoreAndRecordsTheArrival(t *testing.T) {
 	assert.Equal(t, "acme", ops[0].Actor.Name, "the workspace it came from")
 	assert.Equal(t, contextop.KindObserve, ops[0].Kind)
 	assert.Contains(t, ops[0].Subject.Text, "2 concepts")
+
+	// The lists of what is left to decide leave the arrival out, and the
+	// server leaves it out of a push's counts by the same rule.
+	assert.True(t, ops[0].Arrival())
+	open, err := app.ContextOperations(t.Context(), host.ContextLogRequest{
+		Project: proj.Layout.RecipePath, Status: optypes.StatusSuggested,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, open.Operations)
+	digest, err := app.ContextDigest(t.Context(), host.ContextDigestRequest{Project: proj.Layout.RecipePath})
+	require.NoError(t, err)
+	assert.Empty(t, digest.Suggested)
 }
 
 // TestConceptPull_SecondPullRecordsNothing: the nightly runs this every night,

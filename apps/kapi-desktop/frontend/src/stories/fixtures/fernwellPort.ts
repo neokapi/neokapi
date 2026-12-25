@@ -5,7 +5,7 @@
  */
 
 import type { PassageMark, PassageUnit } from "@neokapi/contract-types";
-import type { ProjectScreensPort } from "@neokapi/project-screens";
+import type { OverviewPort } from "@neokapi/project-screens";
 import {
   DECIDE_VIEW,
   KEPT_RULES,
@@ -40,7 +40,7 @@ const readBilling = memoryPassages([{ doc: DOC, title: "Billing", format: "markd
 export const readFernwell: PassageRead = async (request) =>
   request.ref.doc === DOC ? { ...(await readBilling(request)), marks } : readKapiMart(request);
 
-export const FERNWELL_PORT: ProjectScreensPort = {
+export const FERNWELL_PORT: OverviewPort = {
   overviewSummary: async () => MAP_PENDING,
   readerFile: async () => READER_WITH_FIXES,
   decideView: async () => DECIDE_VIEW,

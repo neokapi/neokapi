@@ -3,7 +3,7 @@ import { fn } from "storybook/test";
 import { Button } from "@neokapi/ui-primitives";
 import { OverviewView } from "../OverviewView";
 import { OverviewScreen } from "../screens";
-import type { ProjectScreensPort } from "../port";
+import type { OverviewPort } from "../port";
 import {
   MAP_ALL_KEPT,
   MAP_EMPTY,
@@ -83,7 +83,7 @@ export const FirstSteps: Story = {
 };
 
 /** A port with the reads alone: no check action, and nothing the host does not open. */
-const READ_ONLY: ProjectScreensPort = {
+const READ_ONLY: OverviewPort = {
   overviewSummary: async () => MAP_PENDING,
   readerFile: async () => READER_WITH_FIXES,
   decideView: async () => DECIDE_VIEW,

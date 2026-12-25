@@ -41,6 +41,9 @@ type Recorder struct {
 	WorkspaceID string
 	ProjectID   string
 	Stream      string
+	// SourceLocale is the project's source language, which a change of the
+	// source text is work in.
+	SourceLocale string
 }
 
 var _ change.Recorder = Recorder{}
@@ -72,6 +75,7 @@ func (r Recorder) Record(ctx context.Context, rec change.Record) (string, error)
 		"overridden":     strconv.Itoa(len(rec.Overridden)),
 		"fingerprint":    rec.Fingerprint,
 		"correlation_id": recordID,
+		"source_locale":  r.SourceLocale,
 	}
 	if rec.Actor.Session != "" {
 		data["session"] = rec.Actor.Session

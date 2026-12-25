@@ -210,7 +210,7 @@ test.describe("Layout: no route clips content the user cannot reach", () => {
   // The routes whose shells own a secondary navigation column or a long form —
   // the shapes that outgrow a short viewport first.
   const routes = () => [
-    { name: "dashboard", path: `/${wsSlug}`, ready: "nav-home" },
+    { name: "home", path: `/${wsSlug}`, ready: "nav-home" },
     { name: "settings-index", path: `/${wsSlug}/settings`, ready: "nav-settings" },
     { name: "settings-people", path: `/${wsSlug}/settings/people`, ready: "nav-settings" },
     {
@@ -232,7 +232,7 @@ test.describe("Layout: no route clips content the user cannot reach", () => {
     { name: "context-terms", path: `/${wsSlug}/context/terms`, ready: "nav-context" },
     { name: "context-voice", path: `/${wsSlug}/context/voice`, ready: "nav-context" },
     { name: "memory", path: `/${wsSlug}/context/memory`, ready: "nav-context" },
-    { name: "project-overview", path: `/${wsSlug}?project=${projectId}`, ready: "nav-home" },
+    { name: "project-home", path: `/${wsSlug}?project=${projectId}`, ready: "nav-home" },
     {
       name: "project-review",
       path: `/${wsSlug}/review?project=${projectId}`,

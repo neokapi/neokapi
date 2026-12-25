@@ -1547,7 +1547,12 @@ func (a *App) unitsFromArgs(proj *project.KapiProject, root string, args []strin
 			unit.Locale = a.SourceLocale()
 			unit.ProjectRoot = root
 		}
-		if rf, loc, ok := matchTargetToSource(proj, root, abs); ok && rf.Path != abs {
+		rf, loc, ok := matchTargetToSource(proj, root, abs)
+		if ok && rf.Path == abs && a.holdsTranslations(registry.FormatID(a.readFormatIn(root, abs, rf.Format))) {
+			// The file holds the translations of its own texts.
+			units = append(units, a.unitsOfFile(proj, root, rf, localeFilter)...)
+		}
+		if ok && rf.Path != abs {
 			if loc, ok = a.targetLanguagesOf(proj, root, rf).at(abs, loc); !ok {
 				continue // named by leftOutOf
 			}
@@ -1880,6 +1885,8 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 
 	resolvers := &sourceCheckResolvers{}
 	defer resolvers.close()
+	layout := a.changeLayout(proj, root)
+	ship, _ := cmd.Flags().GetBool("ship")
 	links := newLinkCheck(root)
 	var skipped []string
 	for _, u := range units {
@@ -1889,6 +1896,19 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 					continue
 				}
 				return gate, err
+			}
+			unnamed, err := a.holdsUnnamedTranslations(ctx, layout, u)
+			if err != nil {
+				return gate, err
+			}
+			if unnamed {
+				message, fix := languageUnnamed(u.DisplayPath, a.readFormatIn(u.ProjectRoot, u.SourcePath, u.SourceFormat))
+				if ship {
+					gate.Pass = false
+					gate.Findings = append(gate.Findings, verifyFinding{Gate: gateChecks, File: u.DisplayPath, Fails: true, Message: message, Suggestion: fix})
+				} else {
+					warnings.add(check.Warning{Code: check.WarningNoLanguage, Source: u.DisplayPath, Message: message + ": " + fix})
+				}
 			}
 			continue
 		}
@@ -2068,15 +2088,19 @@ func (a *App) bilingualFile(ctx context.Context, u VerifyUnit) (blocks []*model.
 		return nil, false, over, fmt.Errorf("stat %s: %w", termtext.Path(u.TargetPath), err)
 	}
 
-	sourceBlocks, err := a.readSource(ctx, u)
+	// A file that is its own target is read once, as the target, and its blocks
+	// serve as both. That read is told the language, for a file that names none.
+	inPlace := u.TargetPath == u.SourcePath
+	read := a.readSource
+	if inPlace {
+		read = a.readTarget
+	}
+	sourceBlocks, err := read(ctx, u)
 	if err != nil {
 		return nil, false, over, fmt.Errorf("read source %s: %w", termtext.Path(u.SourcePath), err)
 	}
-
-	// When source == target (monolingual arg fallback), the file's own blocks
-	// serve as both source and target.
 	var targetBlocks []*model.Block
-	if u.TargetPath == u.SourcePath {
+	if inPlace {
 		targetBlocks = sourceBlocks
 	} else {
 		targetBlocks, err = a.readTarget(ctx, u)

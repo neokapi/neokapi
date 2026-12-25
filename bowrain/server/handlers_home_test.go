@@ -1,0 +1,409 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bevent "github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/terms/termtypes"
+)
+
+// workspaceFeed reads a workspace's feed through its route.
+func workspaceFeed(t *testing.T, srv *Server, token, query string) FeedResponse {
+	t.Helper()
+	rec := serve(t, srv, http.MethodGet, "/api/v1/test/feed"+query, token, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var out FeedResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+	return out
+}
+
+// Home's feed holds the entries of the projects the caller may view that are not
+// archived, and the workspace's own for a caller who may view the workspace.
+func TestFeed_HoldsTheProjectsInView(t *testing.T) {
+	env := newThingsEnv(t)
+	env.shutOut(t)
+	env.ofTheGuide(t)
+	ctx, srv := t.Context(), env.srv
+	archived := mustCreateProject(t, srv, "Archived", env.wsID).ID
+	require.NoError(t, srv.ContentStore.ArchiveProject(ctx, archived))
+	for summary, project := range map[string]string{"guide": env.pid, "feeds": env.feeds, "workspace": "", "archived": archived, "deleted": "gone"} {
+		require.NoError(t, srv.ActivityStore.Create(ctx, &bstore.Activity{
+			WorkspaceID: env.wsID, ProjectID: project, Type: bstore.ActivityItemPushed, Kind: bstore.FeedKindPush, Summary: summary,
+		}))
+	}
+	require.NoError(t, srv.ActivityStore.Create(ctx, &bstore.Activity{
+		WorkspaceID: env.wsID, ProjectID: env.pid, Type: bstore.ActivityItemPushed, Kind: bstore.FeedKindConvergenceActivity,
+		Summary: "a run with nothing to do", Data: map[string]string{"state": "converged"},
+	}))
+
+	read := func(t *testing.T, who, query string) (int, FeedResponse) {
+		t.Helper()
+		rec := env.ask(t, who, http.MethodGet, "/feed"+query, "")
+		var out FeedResponse
+		if rec.Code == http.StatusOK {
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		}
+		return rec.Code, out
+	}
+	told := func(t *testing.T, who, query string) []string {
+		t.Helper()
+		code, out := read(t, who, query)
+		require.Equal(t, http.StatusOK, code)
+		var of []string
+		for _, e := range out.Entries {
+			switch {
+			case e.Kind != string(bstore.FeedKindPush):
+			case e.Project == nil:
+				of = append(of, "workspace")
+			case e.Project.ID == env.pid:
+				of = append(of, "guide")
+			case e.Project.ID == env.feeds:
+				of = append(of, "feeds")
+			default:
+				of = append(of, e.Project.ID)
+			}
+			if e.Project != nil {
+				assert.NotEmpty(t, e.Project.Name)
+			}
+		}
+		slices.Sort(of)
+		return of
+	}
+	for _, tc := range []struct {
+		who, query string
+		want       []string
+	}{
+		{"owner", "", []string{"feeds", "guide", "workspace"}},
+		{"member", "", []string{"guide", "workspace"}},
+		{"guest", "", []string{"guide"}},
+		{"token", "", []string{"guide"}},
+		{"owner", "?project_id=" + env.feeds, []string{"feeds", "workspace"}},
+		{"guest", "?project_id=" + env.pid, []string{"guide"}},
+		{"owner", "?project_id=" + archived, []string{"workspace"}},
+	} {
+		assert.Equal(t, tc.want, told(t, tc.who, tc.query), "%s %s", tc.who, tc.query)
+	}
+	for _, e := range func() []FeedEntry { _, out := read(t, "owner", ""); return out.Entries }() {
+		assert.NotEqual(t, string(bstore.FeedKindConvergenceActivity), e.Kind, "a run that had nothing to do is no news")
+	}
+	code, _ := read(t, "member", "?project_id="+env.feeds)
+	assert.Equal(t, http.StatusNotFound, code, "a project the caller may not view")
+	code, _ = read(t, "owner", "?kind=nonsense")
+	assert.Equal(t, http.StatusBadRequest, code)
+	code, _ = read(t, "owner", "?cursor=nonsense")
+	assert.Equal(t, http.StatusBadRequest, code)
+}
+
+// Where drafting stands still is told for the projects in view, on the stream
+// they open with, and a reader learns whether they may send documents back.
+func TestStoppedDrafting(t *testing.T) {
+	env := newThingsEnv(t)
+	env.shutOut(t)
+	env.ofTheGuide(t)
+	ctx, srv := t.Context(), env.srv
+	runs := bstore.NewConvergenceRunStore(srv.ContentStore.(*bstore.PostgresStore).SQLDB())
+	srv.ConvergenceRunStore = runs
+	archived := mustCreateProject(t, srv, "Archived", env.wsID).ID
+	require.NoError(t, runs.HoldWork(ctx, archived, "main", "fr", []string{"a.json"}, StallNeedsCredits))
+	require.NoError(t, srv.ContentStore.ArchiveProject(ctx, archived))
+	require.NoError(t, runs.HoldWork(ctx, env.feeds, "main", "fr", []string{"a.json"}, StallNeedsCredits))
+	require.NoError(t, runs.HoldWork(ctx, env.pid, "feature", "fr", []string{"a.json"}, StallNeedsCredits))
+	for _, item := range []string{"b.json", "a.json"} {
+		for range bstore.MaxDraftAttempts {
+			_, err := runs.RecordDraftAttempt(ctx, env.pid, "main", item, "fr", 0, true)
+			require.NoError(t, err)
+		}
+	}
+
+	read := func(t *testing.T, who, query string) []StoppedDrafting {
+		t.Helper()
+		rec := env.ask(t, who, http.MethodGet, "/drafting"+query, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out StoppedDraftingResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		require.NotNil(t, out.Stopped)
+		return out.Stopped
+	}
+	of := func(t *testing.T, stopped []StoppedDrafting, project string) StoppedDrafting {
+		t.Helper()
+		i := slices.IndexFunc(stopped, func(s StoppedDrafting) bool { return s.Project.ID == project })
+		require.GreaterOrEqual(t, i, 0, "%s is in the answer", project)
+		return stopped[i]
+	}
+
+	all := read(t, "owner", "")
+	require.Len(t, all, 2)
+	guide := of(t, all, env.pid)
+	assert.Equal(t, StallNeedsPerson, guide.Reason)
+	assert.Equal(t, "main", guide.Stream)
+	assert.Equal(t, []StoppedDocument{{Name: "a.json", Locale: "fr"}, {Name: "b.json", Locale: "fr"}}, guide.Documents)
+	assert.True(t, guide.MayTryAgain)
+	credits := of(t, all, env.feeds)
+	assert.Equal(t, StallNeedsCredits, credits.Reason)
+	assert.Empty(t, credits.Documents, "a pause of the whole project names no document")
+
+	mine := read(t, "member", "")
+	require.Len(t, mine, 1, "the member may not view the feeds")
+	assert.Equal(t, env.pid, mine[0].Project.ID)
+	guests := read(t, "guest", "")
+	require.Len(t, guests, 1)
+	assert.False(t, guests[0].MayTryAgain, "a guest may not manage the project")
+
+	on := read(t, "owner", "?project_id="+env.pid+"&stream=feature")
+	require.Len(t, on, 1)
+	assert.Equal(t, StallNeedsCredits, on[0].Reason)
+	rec := env.ask(t, "member", http.MethodGet, "/drafting?project_id="+env.feeds, "")
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+}
+
+// A save of a voice profile names the profile.
+func TestFeed_NamesTheVoiceProfile(t *testing.T) {
+	env := newThingsEnv(t)
+	counts := platev.ContextCounts{}
+	counts.Add(platev.ContextItemVoiceProfile, platev.ContextOpEdit, 1)
+	require.NoError(t, env.srv.ActivityStore.Create(t.Context(), &bstore.Activity{
+		WorkspaceID: env.wsID, Type: bstore.ActivityContextChanged, Kind: bstore.FeedKindContextChange,
+		Data: platev.ContextChange{
+			ItemID: "docs-voice", Counts: counts, Extra: map[string]string{"name": "Docs"},
+		}.Data(),
+	}))
+	rec := env.ask(t, "owner", http.MethodGet, "/feed?kind=context_change", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var out FeedResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+	require.Len(t, out.Entries, 1)
+	assert.Equal(t, []platev.ContextSample{{
+		Kind: platev.ContextItemVoiceProfile, Operation: platev.ContextOpEdit, Term: "Docs",
+	}}, out.Entries[0].Samples)
+}
+
+// An entry about somebody's work on texts shows the last texts with what they
+// said before, and counts each text once.
+func TestFeed_ShowsTheTextsSomebodyChanged(t *testing.T) {
+	srv, token, stop := feedServer(t)
+	ctx, cs := t.Context(), srv.ContentStore.(*bstore.PostgresStore)
+	var blocks []*model.Block
+	for id, nb := range map[string]string{"Hello": "Hallo", "Goodbye": "Adjø", "Yes": "Ja"} {
+		b := &model.Block{ID: id, Translatable: true}
+		b.SetSourceText(id)
+		b.SetTargetText("nb", nb)
+		blocks = append(blocks, b)
+	}
+	require.NoError(t, cs.StoreItem(ctx, "p-feed", "main", &platstore.Item{Name: "a.txt", Format: "txt", ItemType: "file"}))
+	require.NoError(t, cs.StoreBlocksForItem(ctx, "p-feed", "main", "a.txt", blocks))
+	stored, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: "p-feed", Stream: "main", ItemName: "a.txt"})
+	require.NoError(t, err)
+	ids := map[string]string{}
+	for _, sb := range stored {
+		ids[sb.Block.SourceText()] = sb.Block.ID
+	}
+	bob := &platauth.User{ID: "bob", Email: "bob@example.com", Name: "Bob"}
+	require.NoError(t, srv.AuthStore.CreateUser(ctx, bob))
+	require.NoError(t, srv.AuthStore.AddMember(ctx, "test-ws", bob.ID, platauth.RoleOwner))
+	bobs, err := platauth.GenerateToken(bob, "test-secret", time.Hour)
+	require.NoError(t, err)
+
+	send := func(who, source, locale string, op func(change.Ref, string) change.Op) {
+		t.Helper()
+		sb, err := cs.GetBlock(ctx, "p-feed", "main", ids[source])
+		require.NoError(t, err)
+		sb.Block.SourceLocale = "en"
+		ref := at("a.txt", ids[source], locale)
+		rec := serve(t, srv, http.MethodPost, "/api/v1/test/projects/p-feed/streams/main/changes", who,
+			change.Set{Ops: []change.Op{op(ref, model.EditionRevision(sb.Block, ref.Edition))}})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var res change.Result
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+		require.Equal(t, change.SetApplied, res.Status, rec.Body.String())
+	}
+	write := func(text string) func(change.Ref, string) change.Op {
+		return func(ref change.Ref, rev string) change.Op { return setText(ref, rev, text) }
+	}
+	send(bobs, "Hello", "nb", write("Hei"))
+	send(token, "Hello", "nb", write("Heisann"))
+	send(token, "Hello", "nb", write("God dag"))
+	approve := func(ref change.Ref, rev string) change.Op { return decide(ref, rev, change.OutcomeEstablish) }
+	send(token, "Yes", "nb", approve)
+	send(token, "Hello", "nb", approve)
+	stop()
+
+	var mine, others FeedEntry
+	for _, e := range workspaceFeed(t, srv, token, "?kind="+string(bstore.FeedKindReviewSummary)).Entries {
+		require.NotNil(t, e.Project)
+		assert.Equal(t, "Docs", e.Project.Name)
+		if e.Actor.Viewer {
+			mine = e
+		} else {
+			others = e
+		}
+	}
+	assert.Equal(t, map[string]int{"edited": 1, "approved": 2}, mine.Counts, "a text saved twice is changed once")
+	require.Len(t, mine.Texts, 2)
+	assert.Equal(t, 2, mine.TextCount, "a text changed and then approved is one text")
+	assert.Equal(t, 1, others.TextCount)
+	code, ofProject := getFeed(t, srv, token, "p-feed", nil)
+	require.Equal(t, http.StatusOK, code)
+	for _, e := range entriesByKind(ofProject)[string(bstore.FeedKindReviewSummary)] {
+		assert.Equal(t, map[string]int{mine.ID: 2, others.ID: 1}[e.ID], e.TextCount, "the feed of a project counts alike")
+	}
+	assert.Equal(t, map[string]int{"edited": 1}, others.Counts)
+	require.Len(t, others.Texts, 1)
+
+	texts := map[string]FeedText{}
+	for _, x := range mine.Texts {
+		texts[model.RunsText(x.Source)] = x
+	}
+	hello := texts["Hello"]
+	assert.Equal(t, "Hei", model.RunsText(hello.Was), "what it said before the reader's own first change")
+	assert.Equal(t, "God dag", model.RunsText(hello.Text), "what their last change left")
+	assert.Equal(t, "a.txt", hello.Place.Doc)
+	assert.Equal(t, "nb", hello.Locale)
+	assert.Empty(t, texts["Yes"].Was, "a decision changes no words")
+	assert.Equal(t, "Ja", model.RunsText(texts["Yes"].Text))
+	assert.Equal(t, "Hallo", model.RunsText(others.Texts[0].Was))
+	assert.Equal(t, "Hei", model.RunsText(others.Texts[0].Text), "another person's later change is not theirs")
+}
+
+// Somebody's own change of a term is in the feed with its words, and so is a
+// change set with what it changes. The change set's merge does not tell of the
+// same terms once more.
+func TestFeed_ShowsWhatHappenedToTerms(t *testing.T) {
+	p := proposedTermOn(t, platauth.SoDOff)
+	srv := p.s
+	both := termtypes.Concept{ID: "c-both", Terms: []termtypes.Term{{Text: "crane", Locale: "en", Status: model.TermApproved}}}
+	termscope.Limit(&both, p.f.A, p.f.B)
+	p.seedConcept(t, p.f, reachShared, both)
+	srv.ActivityStore = bstore.NewActivityStore(p.cs.SQLDB())
+	recorder := bevent.NewActivityRecorder(srv.ActivityStore, srv.EventBus,
+		bevent.WithProjectWorkspaces(&contentStoreWorkspaceResolver{store: srv.ContentStore}))
+	t.Cleanup(recorder.Close)
+
+	add := func(who principalKind, project, text string) {
+		t.Helper()
+		p.ask(t, who, p.f, http.MethodPost, "/concepts", AddConceptRequest{
+			ProjectID: project, Terms: []TermInfoResponse{{Text: text, Locale: "en", Status: string(model.TermApproved)}},
+		}, nil)
+	}
+	add(pOwner, p.f.A, "berth")
+	add(pOwner, "", "quay")
+	add(pTranslator, p.f.A, "hawser")
+	p.ask(t, pTranslator, p.f, http.MethodPost, "/concepts/"+p.conceptIDWithTerm(t, "berth")+"/widen", nil, nil)
+	p.editConcept(t, pOwner, p.f, "berth", func(cp *termtypes.Concept) { cp.Definition = "where a ship lies" })
+	p.editConcept(t, pOwner, p.f, "crane", func(cp *termtypes.Concept) { cp.Definition = "it lifts" })
+	p.mergeOps(t, pOwner, pAdmin, p.f, map[string]any{"op": knowledge.OpTermAdd, "payload": forbids(p.cid, "warning").Payload})
+	recorder.Close()
+
+	type told struct {
+		project string
+		sample  platev.ContextSample
+	}
+	var terms []told
+	var sets []FeedEntry
+	for _, e := range workspaceFeed(t, srv, p.owner, "?limit=100").Entries {
+		switch e.Kind {
+		case string(bstore.FeedKindContextChange):
+			line := told{}
+			if e.Project != nil {
+				line.project = e.Project.ID
+			}
+			if e.Samples != nil {
+				line.sample = e.Samples[0]
+			}
+			terms = append(terms, line)
+		case string(bstore.FeedKindChangeSet):
+			sets = append(sets, e)
+		}
+	}
+	term := func(op platev.ContextOperation, text string) platev.ContextSample {
+		return platev.ContextSample{Kind: platev.ContextItemTerm, Operation: op, Term: text}
+	}
+	assert.ElementsMatch(t, []told{
+		{p.f.A, term(platev.ContextOpAdd, "berth")},
+		{p.f.A, term(platev.ContextOpEdit, "berth")},
+		{"", term(platev.ContextOpAdd, "quay")},
+		{p.f.A, term(platev.ContextOpPropose, "hawser")},
+		{p.f.A, term(platev.ContextOpPropose, "berth")},
+		{"", platev.ContextSample{}},
+	}, terms, "a term of two projects is filed under neither and is not named")
+
+	require.NotEmpty(t, sets)
+	for _, e := range sets {
+		assert.NotEqual(t, "created", e.State)
+		require.NotNil(t, e.Change, e.State)
+		require.Len(t, e.Change.Ops, 1)
+		assert.Equal(t, knowledge.OpTermAdd, e.Change.Ops[0].Op)
+		assert.Contains(t, string(e.Change.Ops[0].Payload), "warning")
+		assert.Equal(t, map[string]string{p.cid: "alert"}, e.Change.ConceptNames)
+	}
+}
+
+// An entry shows the first few rules a push brought, and says that there are
+// more.
+func TestFirstOfRelease(t *testing.T) {
+	release := func(n int) knowledge.ChangeSetOp {
+		p := knowledge.LogReleasePayload{ProjectID: "a", Ops: []string{"op"}}
+		for range n {
+			p.Changes = append(p.Changes, knowledge.LogReleaseChange{Kind: "term", Text: "x"})
+		}
+		raw, err := json.Marshal(p)
+		require.NoError(t, err)
+		return knowledge.ChangeSetOp{Op: knowledge.OpLogRelease, Payload: raw}
+	}
+	got, more := firstOfRelease(release(feedChangeParts))
+	assert.False(t, more)
+	assert.Equal(t, release(feedChangeParts), got)
+	got, more = firstOfRelease(release(feedChangeParts + 5))
+	assert.True(t, more)
+	var p knowledge.LogReleasePayload
+	require.NoError(t, json.Unmarshal(got.Payload, &p))
+	assert.Len(t, p.Changes, feedChangeParts)
+	other := knowledge.ChangeSetOp{Op: knowledge.OpTermAdd, Payload: json.RawMessage(`{}`)}
+	got, more = firstOfRelease(other)
+	assert.False(t, more)
+	assert.Equal(t, other, got)
+}
+
+// The feed reads a concept that forbids a term as a word rule, and any other as
+// the term to write.
+func TestRuleSample(t *testing.T) {
+	term := func(text string, locale model.LocaleID, status model.TermStatus) termtypes.Term {
+		return termtypes.Term{Text: text, Locale: locale, Status: status}
+	}
+	for name, tt := range map[string]struct {
+		terms []termtypes.Term
+		want  platev.ContextSample
+	}{
+		"no terms": {},
+		"a term": {
+			[]termtypes.Term{term("invoice", "en", model.TermApproved), term("Rechnung", "de", model.TermPreferred)},
+			platev.ContextSample{Kind: platev.ContextItemTerm, Term: "invoice"},
+		},
+		"one to avoid": {
+			[]termtypes.Term{term("bill", "en", model.TermForbidden)},
+			platev.ContextSample{Kind: platev.ContextItemTermRule, Term: "bill"},
+		},
+		"one to write for another": {
+			[]termtypes.Term{term("invoice", "en", model.TermPreferred), term("bill", "en", model.TermForbidden)},
+			platev.ContextSample{Kind: platev.ContextItemTermRule, Term: "bill", Replacement: "invoice"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tt.want, ruleSample(termtypes.Concept{Terms: tt.terms}))
+		})
+	}
+}

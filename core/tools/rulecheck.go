@@ -362,12 +362,13 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	// that merely moved a placeholder is not "identical"; the word/number
 	// heuristics below stay on the plain text, which is what they are about.
 	// Whether the *codes* count too is TargetSameAsSourceWithCodes: see
-	// sameAsSource. A source with nothing to translate (see textToTranslate)
-	// keeps its target as it is, so that target is not reported, and neither is
-	// one that is only a number unless TargetSameAsSourceWithNumbers asks for it.
+	// sameAsSource. A source with nothing to translate (see textOutsideCode and
+	// textToTranslate) keeps its target as it is, so that target is not reported,
+	// and neither is one that is only a number unless
+	// TargetSameAsSourceWithNumbers asks for it.
 	if conf.CheckTargetSameAsSource && tgtShape != "" && srcShape != "" &&
 		sameAsSource(conf, srcShape, tgtShape, v.SourceRuns(), v.TargetRuns(conf.TargetLocale)) {
-		text := textToTranslate(sourceText)
+		text := textToTranslate(textOutsideCode(v.SourceRuns()))
 		if containsWordChar(text) && (conf.TargetSameAsSourceWithNumbers || !isNumberOnly(text)) {
 			findings = append(findings, check.Finding{
 				Category: TargetSameAsSourceCategory,
@@ -382,6 +383,30 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	}
 
 	return findings
+}
+
+// textOutsideCode is the text of runs with each code span as a space. A code
+// span is a [model.TypeInlineCode] pair, as readers hold `server.url` in a table
+// cell and a <code> element: its content is a command, a path or a name, which
+// every language keeps as it is. Every other inline code is absent, as from
+// [model.RunsText].
+func textOutsideCode(runs []model.Run) string {
+	view := model.NewHygieneView(runs)
+	text := view.Text()
+	var b strings.Builder
+	for i, r := range text {
+		code, ok := model.Run{}, false
+		if r == model.ObjectReplacement {
+			code, ok = view.Code(i)
+		}
+		switch {
+		case !ok:
+			b.WriteRune(r)
+		case code.PcOpen != nil && code.PcOpen.Type == model.TypeInlineCode:
+			b.WriteByte(' ')
+		}
+	}
+	return b.String()
 }
 
 // textToTranslate is what text holds outside its code, its web and e-mail

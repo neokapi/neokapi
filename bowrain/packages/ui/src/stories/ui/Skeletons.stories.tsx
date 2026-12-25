@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
   DashboardSkeleton,
+  HomeSkeleton,
   EditorSkeleton,
   TablePageSkeleton,
   VoiceProfilesSkeleton,
@@ -23,6 +24,10 @@ type Story = StoryObj;
 
 export const Dashboard: Story = {
   render: () => <DashboardSkeleton />,
+};
+
+export const Home: Story = {
+  render: () => <HomeSkeleton />,
 };
 
 export const Editor: Story = {

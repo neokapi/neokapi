@@ -28,15 +28,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("listMyTasks", () => {
-  it("queries /tasks with assignee_id=me (no retired /my/tasks path)", async () => {
+describe("listTasks", () => {
+  it("asks for the caller's own tasks with assignee_id=me", async () => {
     const fetchMock = mockFetch({ tasks: [], next_cursor: "" });
     const adapter = new RestApiAdapter("http://server");
 
-    await adapter.listMyTasks("acme", { status: "open" });
+    await adapter.listTasks("acme", { status: "open", assignee_id: "me" });
 
     const url = fetchMock.mock.calls[0][0] as string;
-    expect(url).not.toContain("/my/tasks");
     expect(url).toContain("/api/v1/acme/tasks?");
     expect(url).toContain("assignee_id=me");
     expect(url).toContain("status=open");
@@ -46,12 +45,11 @@ describe("listMyTasks", () => {
     const fetchMock = mockFetch({ tasks: [], next_cursor: "" });
     const adapter = new RestApiAdapter("http://server");
 
-    await adapter.listMyTasks("acme", { cursor: "c1", limit: 10 });
+    await adapter.listTasks("acme", { cursor: "c1", limit: 10 });
 
     const url = fetchMock.mock.calls[0][0] as string;
     expect(url).toContain("cursor=c1");
     expect(url).toContain("limit=10");
-    expect(url).toContain("assignee_id=me");
   });
 });
 

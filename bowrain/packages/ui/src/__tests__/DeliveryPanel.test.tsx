@@ -48,7 +48,7 @@ describe("DeliveryPanel", () => {
   it("shows last sync time and never-synced per connector", () => {
     render(<DeliveryPanel localeStats={[locale({})]} connectors={connectors} />);
     expect(screen.getByText("Marketing WordPress")).toBeInTheDocument();
-    expect(screen.getByText(/^Synced /)).toBeInTheDocument();
+    expect(screen.getByText(/^Synced$/)).toBeInTheDocument();
     expect(screen.getByText("Never synced")).toBeInTheDocument();
   });
 

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ServerReviewPlan } from "@neokapi/bowrain-client";
 import { ApiProvider, WorkspaceProvider, type ApiAdapter, type PermissionName } from "@neokapi/ui";
-import { ReviewPlanPanel } from "./review-plan-panel";
+import { ReviewPlanButton, ReviewPlanPanel } from "./review-plan-panel";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
@@ -19,7 +19,12 @@ const plan: ServerReviewPlan = {
   languages: [{ locale: "fr", waiting: 1, failing: 0, pages: 0, settleable: 1 }],
 };
 
-function setup(permissions: PermissionName[], stream = "main", served: ServerReviewPlan = plan) {
+function setup(
+  permissions: PermissionName[],
+  stream = "main",
+  served: ServerReviewPlan = plan,
+  Plan = ReviewPlanPanel as typeof ReviewPlanButton,
+) {
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const api = {
     getCallerPermissions: vi.fn().mockResolvedValue({ permissions, languages: [] }),
@@ -29,6 +34,8 @@ function setup(permissions: PermissionName[], stream = "main", served: ServerRev
     setReviewInvolvement: vi.fn().mockResolvedValue(undefined),
     settleReviewPlan: vi.fn().mockResolvedValue({ approved: 1, first_pass: true }),
     startReviewPlanScan: vi.fn().mockResolvedValue(undefined),
+    runProjectChecks: vi.fn().mockResolvedValue({ job_id: "job-1" }),
+    getJob: vi.fn().mockResolvedValue({ id: "job-1", status: "completed" }),
   };
   render(
     <QueryClientProvider client={queries}>
@@ -44,7 +51,7 @@ function setup(permissions: PermissionName[], stream = "main", served: ServerRev
             role: "member",
           }}
         >
-          <ReviewPlanPanel ws="acme" projectId="p1" stream={stream} />
+          <Plan ws="acme" projectId="p1" stream={stream} />
         </WorkspaceProvider>
       </ApiProvider>
     </QueryClientProvider>,
@@ -52,11 +59,38 @@ function setup(permissions: PermissionName[], stream = "main", served: ServerRev
   return { queries, api };
 }
 
-describe("the review plan on Overview", () => {
+/** A plan whose every count is n. */
+const counting = (n: number): ServerReviewPlan => ({
+  ...plan,
+  next: "context",
+  held: "context",
+  coordinates: { source_language: "en", target_languages: ["de", "nb"], confirmed: true },
+  context: { waiting: n, concepts: n, untranslated: { de: n } },
+  exceptions: {
+    source_findings: n,
+    by_rule: { targets: { de: [{ rule: "Say sign in", count: n }] } },
+  },
+  languages: [
+    { locale: "de", waiting: n, failing: n, pages: n, pages_total: n, settleable: n, held: n },
+  ],
+  policy: { settle: "held", context_open: n },
+});
+
+describe("the review plan", () => {
   it("shows a read-only plan to a viewer", async () => {
     setup(["view_content"]);
     expect(await screen.findByRole("combobox")).toBeDisabled();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("opens beside the queue, and closes when a step leads to the queue", async () => {
+    setup(["view_content"], "main", counting(2), ReviewPlanButton);
+    expect(screen.queryByTestId("review-plan")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review plan" }));
+    const sheet = await screen.findByRole("dialog", { name: "Review plan" });
+    expect(await within(sheet).findByTestId("review-plan")).toBeVisible();
+    fireEvent.click(within(sheet).getByText("Read the pages"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("shows a refused update and reloads the project after a successful retry", async () => {
@@ -80,21 +114,20 @@ describe("the review plan on Overview", () => {
     expect(screen.getByRole("button", { name: "Approve the translation" })).toBeEnabled();
   });
 
-  /** A plan whose every count is n. */
-  const counting = (n: number): ServerReviewPlan => ({
-    ...plan,
-    next: "context",
-    held: "context",
-    coordinates: { source_language: "en", target_languages: ["de", "nb"], confirmed: true },
-    context: { waiting: n, concepts: n, untranslated: { de: n } },
-    exceptions: {
-      source_findings: n,
-      by_rule: { targets: { de: [{ rule: "Say sign in", count: n }] } },
-    },
-    languages: [
-      { locale: "de", waiting: n, failing: n, pages: n, pages_total: n, settleable: n, held: n },
-    ],
-    policy: { settle: "held", context_open: n },
+  it("checks the source text for a reviewer, and reads the plan again", async () => {
+    const { api } = setup(["review"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Check the source text" }));
+    await waitFor(() => expect(api.getReviewPlan).toHaveBeenCalledTimes(2));
+    expect(api.runProjectChecks).toHaveBeenCalledWith("acme", "p1", "main");
+    expect(api.getJob).toHaveBeenCalledWith("acme", "job-1");
+  });
+
+  it("says why the source text was not checked", async () => {
+    const { api } = setup(["review"]);
+    api.getJob.mockResolvedValue({ id: "job-1", status: "failed", error: "The check stopped." });
+    fireEvent.click(await screen.findByRole("button", { name: "Check the source text" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The check stopped.");
+    expect(screen.getByRole("button", { name: "Check the source text" })).toBeEnabled();
   });
 
   it("writes one of a thing in the singular, and names each language", async () => {

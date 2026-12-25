@@ -211,6 +211,10 @@ func verbOf(op workspace.Op) (event.ContextOperation, bool) {
 	if !ok {
 		return "", false
 	}
+	if contextop.IsArrival(op) {
+		// A note that a pull brought terms from here decides nothing.
+		return "", false
+	}
 	verb, ok := verbs[contextop.Kind(name)]
 	return verb, ok
 }

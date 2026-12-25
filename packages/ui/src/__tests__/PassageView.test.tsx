@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { addTableHeads, PassageView } from "../components/passage";
 import {
+  absent,
   codeSample,
   component,
   everyKind,
@@ -201,6 +202,23 @@ describe("PassageView: languages", () => {
     render(<PassageView passage={codeSample} />);
     expect(within(place()).getByText("The same in every language")).toBeTruthy();
     expect(within(place()).queryByText("Not translated yet")).toBeNull();
+  });
+
+  it("asks for no translation of an empty original", () => {
+    const missing = (source: string | Run[]) => {
+      cleanup();
+      const units = [
+        unit("h1", "heading", "Order", { edition: text("Bestellen") }),
+        unit("p1", "paragraph", source, { edition: absent }),
+      ];
+      render(<PassageView passage={passage({ ref: { ...guide.ref, edition: "de" }, units })} />);
+      return screen.queryByText("Not translated yet") !== null;
+    };
+    expect(missing("Order now")).toBe(true);
+    // A variable alone is a text to place in the other language.
+    expect(missing([variable("n", "n")])).toBe(true);
+    expect(missing("")).toBe(false);
+    expect(missing("  ")).toBe(false);
   });
 });
 

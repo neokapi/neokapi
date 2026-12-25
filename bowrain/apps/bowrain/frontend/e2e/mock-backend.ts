@@ -134,17 +134,16 @@ function wailsCallIds(): Record<string, number> {
 
 /** The project screens' server responses, as the mock serves them. */
 interface ScreenFixtures {
-  overviewSummary: unknown;
   readerFile: unknown;
   rulesDecideView: unknown;
   keptRules: unknown;
 }
 
 /**
- * The JSON host/screens marshals for the Overview, the Reader, Decide and the kept
- * rules, pinned by its fixtures test and shared with the project screens'
- * package. The mock answers the server's routes with these, so a change to a
- * screen's shape reaches this suite through the same files.
+ * The JSON host/screens marshals for the Reader, Decide and the kept rules,
+ * pinned by its fixtures test and shared with the project screens' package. The
+ * mock answers the server's routes with these, so a change to a screen's shape
+ * reaches this suite through the same files.
  */
 function projectScreensFixtures(): ScreenFixtures {
   const read = (name: string) =>
@@ -157,7 +156,6 @@ function projectScreensFixtures(): ScreenFixtures {
       ),
     );
   return {
-    overviewSummary: read("overview-summary"),
     readerFile: read("reader-file"),
     rulesDecideView: read("rules-decide-view"),
     keptRules: read("kept-rules"),
@@ -457,10 +455,16 @@ export async function injectMockBackend(page: Page) {
 
         // Workspace chrome the shell polls on every page.
         ["GET", /^\/api\/v1\/[^/]+\/activities$/, () => ({ activities: [], new_count: 0 })],
-        ["POST", /^\/api\/v1\/[^/]+\/activities\/seen$/, () => null],
         ["GET", /^\/api\/v1\/[^/]+\/tasks\/counts$/, () => ({ total: 0, by_status: {} })],
         ["GET", /^\/api\/v1\/[^/]+\/tasks$/, () => ({ tasks: [], total: 0 })],
-        ["GET", /^\/api\/v1\/[^/]+\/loop-rollup$/, () => ({})],
+        // Home: what needs the reader, what changed, and the drafting that is paused.
+        [
+          "GET",
+          /^\/api\/v1\/[^/]+\/review\/queue$/,
+          () => ({ entries: [], counts: { kinds: [], languages: [] } }),
+        ],
+        ["GET", /^\/api\/v1\/[^/]+\/feed$/, () => ({ entries: [] })],
+        ["GET", /^\/api\/v1\/[^/]+\/drafting$/, () => ({ stopped: [] })],
         ["GET", /^\/api\/v1\/[^/]+\/voice\/rollup$/, () => ({ projects: [] })],
         ["GET", /^\/api\/v1\/[^/]+\/changesets\/counts$/, () => ({ total: 0, by_status: {} })],
         ["GET", /^\/api\/v1\/[^/]+\/changesets$/, () => []],
@@ -495,9 +499,8 @@ export async function injectMockBackend(page: Page) {
           }),
         ],
 
-        // The project screens: the Overview a project opens on, the checks of a document, Decide,
-        // the kept rules, the project-wide check and the workspace's queue.
-        ["GET", /^\/api\/v1\/[^/]+\/[^/]+\/map\/[^/]+$/, () => screens.overviewSummary],
+        // The project screens: the checks of a document, Decide, the kept rules, the
+        // project-wide check and the workspace's queue.
         // The review plan the Overview opens with (GET /:ws/:id/review/plan).
         [
           "GET",

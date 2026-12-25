@@ -358,7 +358,7 @@ func (s *Server) decideTermTranslation(c *echo.Context, src deckSource, rv deckR
 		return refuseConceptWrite(c, err)
 	}
 	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-		conceptEvent(knowledge.EventConceptUpdated, src.wsID, concept.ID, rv.userID),
+		conceptEdited(knowledge.EventConceptUpdated, src.wsID, rv.userID, platev.ContextOpKeep, concept, words.text),
 	})
 	if sod == platauth.SoDWarn {
 		s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, sod, 1)

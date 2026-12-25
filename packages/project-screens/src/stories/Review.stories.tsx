@@ -37,7 +37,6 @@ const NOTES: RuleDecision[] = Array.from({ length: 31 }, (_, i) => ({
 }));
 
 const PORT: ProjectScreensPort = {
-  overviewSummary: async () => MAP_PENDING,
   readerFile: async () => READER_WITH_FIXES,
   decideView: async () => ({
     ...DECIDE_VIEW,

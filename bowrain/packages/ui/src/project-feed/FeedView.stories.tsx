@@ -1,19 +1,19 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { Decorator } from "@storybook/react";
-import { fn } from "storybook/test";
 import type { FeedEntry } from "@neokapi/bowrain-client";
-import { ProjectFeedView } from "./ProjectFeedView";
+import { SectionHeading } from "@neokapi/ui-primitives";
+import { FeedView } from "./FeedView";
 import { feedEveryKind, feedFolded, feedLong, feedMany } from "./fixtures";
 import { createProvidersDecorator } from "../stories/decorators";
 
-// A project's feed as a column of cards: who did what, when, and a preview of
-// the change. The fixtures are dated from now, so they read under Today and
+// What changed, as a column of cards: who did what, when, and the texts or the
+// rules it changed. The fixtures are dated from now, so they read under Today and
 // Yesterday.
 
 /** A feed served page by page and filtered the way the server filters it. */
 function withFeed(entries: FeedEntry[], pageSize = 50): Decorator {
   return createProvidersDecorator(undefined, {
-    listProjectFeed: async (_ws, _project, query) => {
+    listFeed: async (_ws, query) => {
       const matching = entries.filter(
         (e) =>
           (!query?.kinds?.length || query.kinds.includes(e.kind as never)) &&
@@ -30,21 +30,20 @@ function withFeed(entries: FeedEntry[], pageSize = 50): Decorator {
   });
 }
 
-const meta: Meta<typeof ProjectFeedView> = {
-  title: "Pages/Project/ProjectFeedView",
-  component: ProjectFeedView,
+const meta: Meta<typeof FeedView> = {
+  title: "Pages/Home/What changed",
+  component: FeedView,
   tags: ["autodocs"],
   parameters: { layout: "fullscreen" },
   args: {
     workspace: "acme",
-    projectId: "p-docs",
+    heading: <SectionHeading>What changed</SectionHeading>,
     languages: ["nb", "de", "fr"],
-    onOpenLink: fn(),
-    onOpenLanguage: fn(),
+    link: (_to, props) => <a href="#open" {...props} />,
   },
   decorators: [
     (Story) => (
-      <div style={{ padding: 16 }}>
+      <div style={{ padding: 16, maxWidth: 760 }}>
         <Story />
       </div>
     ),
@@ -52,7 +51,7 @@ const meta: Meta<typeof ProjectFeedView> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof ProjectFeedView>;
+type Story = StoryObj<typeof FeedView>;
 
 /** One card of each kind: push, run, agent context change, review, milestone, recipe and change set. */
 export const EveryKind: Story = {
@@ -63,6 +62,12 @@ export const EveryKind: Story = {
 export const EveryKindDark: Story = {
   decorators: [withFeed(feedEveryKind)],
   globals: { theme: "dark" },
+};
+
+/** The feed of one project, which names no project on its cards. */
+export const OneProject: Story = {
+  args: { projectId: "p-help" },
+  decorators: [withFeed(feedEveryKind)],
 };
 
 /** Three runs close together fold into one card; the quiet run is left out. */

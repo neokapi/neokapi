@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
@@ -129,6 +130,90 @@ func (s *PostgresStore) TouchedBlockTexts(ctx context.Context, projectID, stream
 			return nil, fmt.Errorf("decode translations of %s %s: %w", ref.ItemName, ref.Unit, err)
 		}
 		out[ref] = text
+	}
+	return out, rows.Err()
+}
+
+// WorkedTexts implements platstore.TouchedBlockReader. The wordings come from
+// the block history: the last one written until the work ended, and the one the
+// author's first change in that time replaced. Each is found by the index on a
+// block's history.
+func (s *PostgresStore) WorkedTexts(ctx context.Context, refs []platstore.WorkedTextRef) ([]platstore.WorkedText, error) {
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	column := func(of func(platstore.WorkedTextRef) string) []string {
+		out := make([]string, len(refs))
+		for i, r := range refs {
+			out[i] = of(r)
+		}
+		return out
+	}
+	since, until, agent := make([]time.Time, len(refs)), make([]time.Time, len(refs)), make([]bool, len(refs))
+	for i, r := range refs {
+		since[i], until[i], agent[i] = r.Since.UTC(), r.Until.UTC(), r.Agent
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		WITH k AS (
+			SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::timestamptz[], $7::timestamptz[], $8::boolean[])
+				WITH ORDINALITY AS k(project_id, stream, block_id, locale, author, since, until, agent, n)
+		)
+		SELECT k.n, b.item_name, COALESCE(NULLIF(b.source_id, ''), b.id), b.source_json,
+			COALESCE(now.coded_text, (t.target_json->'runs')::text, ''), COALESCE(was.coded_text, '')
+		FROM k
+		JOIN blocks b ON b.project_id = k.project_id AND b.stream = k.stream AND b.id = k.block_id
+		LEFT JOIN translations t ON t.project_id = k.project_id AND t.stream = k.stream AND t.block_id = k.block_id AND t.locale = k.locale
+		LEFT JOIN LATERAL (
+			SELECT h.coded_text FROM block_history h
+			WHERE h.project_id = k.project_id AND h.stream = k.stream AND h.block_id = k.block_id AND h.locale = k.locale
+			  AND h.change_type IN `+contentHistoryTypes+` AND h.created_at <= k.until
+			ORDER BY h.id DESC LIMIT 1
+		) now ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT h.id FROM block_history h
+			WHERE h.project_id = k.project_id AND h.stream = k.stream AND h.block_id = k.block_id AND h.locale = k.locale
+			  AND h.change_type IN `+contentHistoryTypes+` AND h.author = k.author AND k.author <> '' AND h.directed = k.agent
+			  AND h.created_at BETWEEN k.since AND k.until
+			ORDER BY h.id LIMIT 1
+		) edit ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT h.coded_text FROM block_history h
+			WHERE h.project_id = k.project_id AND h.stream = k.stream AND h.block_id = k.block_id AND h.locale = k.locale
+			  AND h.change_type IN `+contentHistoryTypes+` AND h.id < edit.id
+			ORDER BY h.id DESC LIMIT 1
+		) was ON TRUE
+		ORDER BY k.n`,
+		column(func(r platstore.WorkedTextRef) string { return r.ProjectID }),
+		column(func(r platstore.WorkedTextRef) string { return storeutil.DefaultStream(r.Stream) }),
+		column(func(r platstore.WorkedTextRef) string { return r.BlockID }),
+		column(func(r platstore.WorkedTextRef) string { return r.Locale }),
+		column(func(r platstore.WorkedTextRef) string { return r.Author }),
+		since, until, agent)
+	if err != nil {
+		return nil, fmt.Errorf("worked texts: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.WorkedText
+	for rows.Next() {
+		var n int
+		var t platstore.WorkedText
+		var source, now, was string
+		if err := rows.Scan(&n, &t.ItemName, &t.Unit, &source, &now, &was); err != nil {
+			return nil, fmt.Errorf("scan worked text: %w", err)
+		}
+		t.Ref, t.Source = n-1, UnmarshalSourceRuns(source)
+		for _, w := range []struct {
+			raw string
+			to  *[]model.Run
+		}{{now, &t.Text}, {was, &t.Was}} {
+			if w.raw == "" {
+				continue
+			}
+			if err := json.Unmarshal([]byte(w.raw), w.to); err != nil {
+				return nil, fmt.Errorf("decode a wording of %s: %w", refs[t.Ref].BlockID, err)
+			}
+		}
+		out = append(out, t)
 	}
 	return out, rows.Err()
 }

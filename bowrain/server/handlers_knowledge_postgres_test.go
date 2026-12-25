@@ -1,5 +1,3 @@
-//go:build integration
-
 package server
 
 import (
@@ -24,8 +22,8 @@ import (
 
 // These tests drive the brand knowledge-graph handlers against the real
 // PostgreSQL-backed governance store, content store, and voice store, exercising
-// the change-set lifecycle end to end. They are gated behind //go:build
-// integration and skip automatically when Docker is unavailable (pgtest).
+// the change-set lifecycle end to end. pgtest skips them where no database can
+// be had.
 
 // kgIntegrationServer wires a server with the real Postgres knowledge, content,
 // and brand stores on a single throwaway schema, plus an in-memory workspace

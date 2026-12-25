@@ -18,7 +18,14 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { PASSAGE_STANDINGS, type PassageOnly, type PassageStanding } from "@neokapi/contract-types";
+import type { UploadFilesResult } from "@neokapi/ui";
 import { isPassagePath, parsePassageLink, type PassageLinkAddress } from "@neokapi/kapi-format";
+
+/** What came of files put into a project: the server's answer, or why there is none. */
+export interface UploadOutcome {
+  result?: UploadFilesResult;
+  failed?: string;
+}
 
 type ExactWords = Required<Pick<PassageLinkAddress, "words">> &
   Pick<PassageLinkAddress, "occurrence">;
@@ -29,6 +36,8 @@ declare module "@tanstack/react-router" {
     exactWords?: ExactWords;
     /** The words the document on the page is searched for. */
     find?: string;
+    /** What came of the files a project was created with, for its documents page. */
+    upload?: UploadOutcome;
   }
 }
 

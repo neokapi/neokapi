@@ -827,7 +827,7 @@ func (s *Server) keepCandidate(c *echo.Context, src deckSource, rv deckReviewer,
 	}
 	if kept {
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptUpdated, src.wsID, card.Item.ID, rv.userID),
+			conceptEdited(knowledge.EventConceptUpdated, src.wsID, rv.userID, platev.ContextOpKeep, concept, ""),
 		})
 		s.recordRuleDecision(c, src, rv, card.rule, concept.ID, coreprofile.RuleDecisionPromoted)
 	}
@@ -893,7 +893,7 @@ func (s *Server) forgetCandidate(c *echo.Context, src deckSource, rv deckReviewe
 			return serverErr(c, err)
 		}
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptDeleted, src.wsID, concept.ID, rv.userID),
+			conceptEdited(knowledge.EventConceptDeleted, src.wsID, rv.userID, platev.ContextOpDrop, concept, ""),
 		})
 		s.recordRuleDecision(c, src, rv, card.rule, concept.ID, coreprofile.RuleDecisionRejected)
 	}

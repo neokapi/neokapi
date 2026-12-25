@@ -19,8 +19,10 @@ activities.summary text NOT NULL DEFAULT ''::text
 activities.type text NOT NULL
 activities.workspace_id text NOT NULL
 activity_rollup_events.activity_id text NOT NULL
+activity_rollup_events.block_id text NOT NULL DEFAULT ''::text
 activity_rollup_events.created_at timestamp with time zone NOT NULL DEFAULT now()
 activity_rollup_events.event_id text NOT NULL
+activity_rollup_events.locale text NOT NULL DEFAULT ''::text
 activity_state.last_seen_at timestamp with time zone NOT NULL DEFAULT now()
 activity_state.user_id text NOT NULL
 activity_state.workspace_id text NOT NULL
@@ -2114,6 +2116,7 @@ CREATE INDEX idx_activities_actor ON public.activities USING btree (workspace_id
 CREATE INDEX idx_activities_feed ON public.activities USING btree (workspace_id, project_id, created_at DESC, id DESC) WHERE (kind <> ''::text)
 CREATE INDEX idx_activities_project ON public.activities USING btree (workspace_id, project_id, created_at DESC)
 CREATE INDEX idx_activities_workspace ON public.activities USING btree (workspace_id, created_at DESC)
+CREATE INDEX idx_activity_rollup_events_activity ON public.activity_rollup_events USING btree (activity_id, created_at DESC)
 CREATE INDEX idx_agent_conv_workspace_user ON public.agent_conversations USING btree (workspace_id, user_id)
 CREATE INDEX idx_agent_msg_conv ON public.agent_messages USING btree (conversation_id, created_at)
 CREATE INDEX idx_agent_tc_msg ON public.agent_tool_calls USING btree (message_id)

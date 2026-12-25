@@ -1,74 +1,15 @@
-import { useCallback, useEffect, useMemo } from "react";
+// Home, Activity: what changed in the picked project, narrowed to a period and
+// to axis values when a period of the Explore time lens opened it.
+
+import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { PageContainer, ProjectFeedView, useApi, useWorkspace } from "@neokapi/ui";
-import type { FeedEntry, FeedLink } from "@neokapi/ui";
+import { FeedView, PageContainer, PageHeader, useApi, useWorkspace } from "@neokapi/ui";
+import { t } from "@neokapi/i18n-react/runtime";
 import { projectQueryOptions } from "../../queries";
 import { inProject, useProjectScope } from "../project-scope";
-import { changeAddress } from "./review-address";
+import { useFeedLink } from "./feed-link";
 
-/** The screens of the feed's links this app opens. */
-const OPENS: ReadonlySet<FeedLink["screen"]> = new Set([
-  "stream",
-  "run",
-  "review_deck",
-  "change_set",
-  "language",
-]);
-
-/** Whether the app has the screen a feed link names. */
-export function canOpenFeedLink(link: FeedLink): boolean {
-  return OPENS.has(link.screen) && (link.screen !== "change_set" || !!link.id);
-}
-
-/**
- * Opens the screen a feed entry's link names: a push to the stream's
- * documents, a run to Runs, a review summary to Review, a change to its page in
- * Review, a coverage milestone to the documents in its language. Answers
- * undefined for an entry whose link the app cannot open.
- */
-export function useOpenFeedLink(ws: string, projectId: string, stream: string) {
-  const navigate = useNavigate();
-  return useCallback(
-    (entry: FeedEntry) => {
-      if (!canOpenFeedLink(entry.link)) return;
-      const params = { workspace: ws };
-      const search = inProject(projectId, entry.link.stream || stream);
-      switch (entry.link.screen) {
-        case "stream":
-        case "language":
-          void navigate({
-            to: "/$workspace/content",
-            params,
-            search: { ...search, ...(entry.link.locale && { locale: entry.link.locale }) },
-          });
-          return;
-        case "run":
-          void navigate({ to: "/$workspace/runs", params, search });
-          return;
-        case "review_deck":
-          void navigate({ to: "/$workspace/review", params, search });
-          return;
-        case "change_set":
-          if (entry.link.id) {
-            void navigate({
-              to: "/$workspace/review",
-              params,
-              search: { ...search, item: changeAddress(entry.link.id) },
-            });
-          }
-          return;
-      }
-    },
-    [navigate, ws, projectId, stream],
-  );
-}
-
-/**
- * A project's feed: how the project changed, newest first. A push, a review
- * summary or a context change opens its own feed, the nodes it touched; any
- * other entry opens the screen its link names.
- */
 export function ProjectFeedRoute() {
   const { projectId = "", stream } = useProjectScope();
   const search = useSearch({ strict: false }) as {
@@ -88,7 +29,7 @@ export function ProjectFeedRoute() {
   const api = useApi();
   const navigate = useNavigate();
   const ws = activeWorkspace?.slug ?? "";
-  const open = useOpenFeedLink(ws, projectId, stream);
+  const link = useFeedLink(ws, projectId);
 
   const project = useQuery({
     ...projectQueryOptions(api, ws, projectId, stream),
@@ -97,33 +38,18 @@ export function ProjectFeedRoute() {
 
   useEffect(() => {
     if (activeWorkspace) {
-      document.title = `Activity · ${activeWorkspace.name} · Bowrain`;
+      document.title = `${t("Activity")} · ${activeWorkspace.name} · Bowrain`;
     }
   }, [activeWorkspace]);
 
   return (
-    <PageContainer width="wide">
-      <ProjectFeedView
+    <PageContainer width="standard">
+      <FeedView
         workspace={ws}
         projectId={projectId}
+        heading={<PageHeader className="mb-0" title={t("Activity")} />}
         languages={project.data?.target_languages ?? []}
-        onOpenLink={open}
-        onOpenTouched={
-          api.getFeedTouched
-            ? (entry) =>
-                void navigate({
-                  to: "/$workspace/activity/$entry",
-                  params: { workspace: ws, entry: entry.id },
-                })
-            : undefined
-        }
-        onOpenLanguage={() =>
-          void navigate({
-            to: "/$workspace/review",
-            params: { workspace: ws },
-          })
-        }
-        canOpen={canOpenFeedLink}
+        link={link}
         since={search.since}
         until={search.until}
         coordinates={coordinates}
@@ -133,7 +59,7 @@ export function ProjectFeedRoute() {
                 void navigate({
                   to: "/$workspace/activity",
                   params: { workspace: ws },
-                  search: {},
+                  search: inProject(projectId, stream),
                 })
             : undefined
         }

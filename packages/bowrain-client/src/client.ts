@@ -558,6 +558,7 @@ export const ROUTES = {
   changesRead: (s: ProjectScope, verb: "read" | "describe" | "history") =>
     `/${enc(s.workspace)}/projects/${enc(s.project)}/streams/${stream(s)}/changes/${verb}`,
   feed: (workspace: string, project: string) => `/${enc(workspace)}/${enc(project)}/feed`,
+  workspaceFeed: (workspace: string) => `/${enc(workspace)}/feed`,
   contextDeck: (workspace: string, project: string) =>
     `/${enc(workspace)}/${enc(project)}/context/deck`,
   contextSessions: (workspace: string, project: string) =>
@@ -587,6 +588,7 @@ export function feedQueryString(q: FeedQuery = {}): string {
     "kind",
     q.kinds?.map((k) => (k === "convergence_activity" ? "convergence_run" : k)).join(","),
   );
+  add("project_id", q.project);
   add("locale", q.locale);
   for (const [axis, value] of Object.entries(q.coordinates ?? {}))
     add("coordinate", `${axis}:${value}`);

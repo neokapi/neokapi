@@ -353,10 +353,11 @@ func driveS5Widen(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	row, _, err := tb.GetConcept(t.Context(), created.ID)
 	require.NoError(t, err)
 	out := routeOutcome(status)
-	if out == outAdmitted && !termscope.Workspace(row) {
-		out = outSuggested
+	var wrong []string
+	if wide := termscope.Workspace(row); wide != (out == outAdmitted) {
+		wrong = append(wrong, fmt.Sprintf("the answer is %d and the term applies in every project: %v", status, wide))
 	}
-	return env.result(t, f, out)
+	return env.result(t, f, out, wrong...)
 }
 
 // driveS6Create creates a voice profile through the route.

@@ -3582,4 +3582,25 @@ var Migrations = []storage.Migration{
 				ADD COLUMN IF NOT EXISTS found_by_new_checks BOOLEAN NOT NULL DEFAULT FALSE;
 		`,
 	},
+	{
+		Version:     121,
+		Description: "the texts a feed entry about review or editing counts",
+		SQL: `
+			-- An item of a roll-up row names the text it is about, so that the
+			-- feed shows the text (ActivityStore.RollupTexts). An item is a
+			-- decision, by the event that announced it, or a text somebody
+			-- changed. locale is the variant of the translation, '' for the
+			-- source text; both are '' for an item about no single text.
+			ALTER TABLE activity_rollup_events ADD COLUMN IF NOT EXISTS block_id TEXT COLLATE "C" NOT NULL DEFAULT '';
+			ALTER TABLE activity_rollup_events ADD COLUMN IF NOT EXISTS locale   TEXT NOT NULL DEFAULT '';
+			-- The decisions filed before name their text in the audit log.
+			UPDATE activity_rollup_events r
+			SET block_id = a.resource_id, locale = COALESCE(a.data->>'locale', '')
+			FROM audit_log a
+			WHERE a.event_id = r.event_id AND a.event_id <> ''
+			  AND a.event_type = 'review.decided' AND a.resource_type = 'block' AND r.block_id = '';
+			CREATE INDEX IF NOT EXISTS idx_activity_rollup_events_activity
+				ON activity_rollup_events(activity_id, created_at DESC);
+		`,
+	},
 }

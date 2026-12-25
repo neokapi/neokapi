@@ -149,6 +149,19 @@ const opener = () => screen.findByTitle("content/emails/welcome.html");
 const LIST = "/acme/content?project=p1";
 
 describe("the list of documents", () => {
+  it("says why the files a project was created with did not arrive", async () => {
+    const { router } = open("/");
+    await act(() =>
+      router.navigate({
+        to: "/$workspace/content",
+        params: { workspace: "acme" },
+        search: { project: "p1" },
+        state: { upload: { failed: "No space left." } },
+      }),
+    );
+    expect(await screen.findByTestId("action-error-alert")).toHaveTextContent("No space left.");
+  });
+
   it("leads from a document to its page, in a language and at what waits there", async () => {
     const { asked, router, at } = open(LIST);
     expect(await opener()).toHaveAttribute(

@@ -524,8 +524,8 @@ const UNITS: Counted = {
     t("{count, plural, one {{count, number} sent back} other {{count, number} sent back}}", {
       count,
     }),
-  fixed: (count) =>
-    t("{count, plural, one {{count, number} fixed} other {{count, number} fixed}}", { count }),
+  edited: (count) =>
+    t("{count, plural, one {{count, number} changed} other {{count, number} changed}}", { count }),
   bulk_approved: (count) =>
     t(
       "{count, plural, one {{count, number} approved in bulk} other {{count, number} approved in bulk}}",

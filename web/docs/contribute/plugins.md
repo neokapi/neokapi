@@ -256,8 +256,8 @@ the registry may be offline or pinned, so retirement is signalled in two places:
   version gate: an older kapi has no entry. Retirement therefore holds
   with no network and with the binary still installed.
 - **A registry `deprecated` field** on the plugin entry is the faster,
-  reversible, network-side signal. It lets the registry block new installs and
-  flag the plugin in search without waiting for a kapi release. When the two
+  reversible, network-side signal. It blocks new installs and takes the plugin
+  out of `kapi plugins search` without waiting for a kapi release. When the two
   differ, the built-in tombstone wins for load-time enforcement.
 
 A retired plugin stays **listed but inert**: kapi registers none of its dispatch

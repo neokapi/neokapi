@@ -48,10 +48,7 @@ describe("ActivityFeed", () => {
     expect(screen.getByText("Alice")).toBeInTheDocument();
     expect(screen.getByText("Bob")).toBeInTheDocument();
     const sentences = screen.getAllByTestId("activity-sentence").map((el) => el.textContent);
-    expect(sentences).toEqual([
-      "Alice created the project Demo",
-      "Bob pushed 20,345 blocks to main",
-    ]);
+    expect(sentences).toEqual(["Alice created the project Demo", "Bob pushed 20,345 texts"]);
   });
 
   it("calls onActivityClick when an activity is clicked", () => {

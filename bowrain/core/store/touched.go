@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -31,6 +32,36 @@ type TouchedBlockReader interface {
 	// runs of each non-empty translation, in one query. A block the stream
 	// no longer holds is left out.
 	TouchedBlockTexts(ctx context.Context, projectID, stream string, refs []TouchedBlockRef) (map[TouchedBlockRef]TouchedBlockText, error)
+	// WorkedTexts reads the texts somebody worked on, in the order of refs and
+	// in one query. A text the stream no longer holds is left out, so each
+	// answer names the ref it is for.
+	WorkedTexts(ctx context.Context, refs []WorkedTextRef) ([]WorkedText, error)
+}
+
+// WorkedTextRef names a text somebody worked on: the block, the variant of its
+// translation (empty for the source text), who worked on it and when. Their work
+// runs from Since to Until, both included.
+type WorkedTextRef struct {
+	ProjectID, Stream, BlockID, Locale, Author string
+	// Agent is set for the work of an agent under the author's login, which the
+	// history keeps apart from what they wrote by hand.
+	Agent        bool
+	Since, Until time.Time
+}
+
+// WorkedText is a text as somebody's work left it.
+type WorkedText struct {
+	// Ref is the index of the ref this text answers.
+	Ref int
+	// ItemName is the document, and Unit the text's place in it
+	// (TouchedBlockRef.Unit).
+	ItemName, Unit string
+	Source         []model.Run
+	// Text is the translation as it was when the work ended, and Was what it was
+	// before the author changed it. Was is nil when they left the words alone,
+	// and for a translation that had none. For the source text, whose earlier
+	// wordings nothing keeps, both are nil.
+	Text, Was []model.Run
 }
 
 // TouchedBlockRef names a block as navigation's lists place it: the file it

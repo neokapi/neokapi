@@ -165,6 +165,13 @@ describe("the project picker", () => {
     expect(screen.getByTestId("project-picker")).toHaveTextContent("All projects");
   });
 
+  it("names a project by its id only once the list is there without it", () => {
+    const { rerender } = render(<ProjectPicker projectId="gone" onPick={vi.fn()} />);
+    expect(screen.getByTestId("project-picker")).toHaveTextContent("…");
+    rerender(<ProjectPicker projects={projects} projectId="gone" onPick={vi.fn()} />);
+    expect(screen.getByTestId("project-picker")).toHaveTextContent("gone");
+  });
+
   it("picks a project by its id, and all of them again", async () => {
     const onPick = vi.fn();
     render(<ProjectPicker projects={projects} projectId="p2" onPick={onPick} />);

@@ -5,7 +5,7 @@
 // Undo; any other entry shows the preview its feed card shows. An entry about
 // a language offers its review deck.
 import type { FeedCollectionChange, FeedEntry } from "@neokapi/bowrain-client";
-import { countsOf, targetChanges } from "@neokapi/bowrain-client";
+import { countsOf, settingChanges, targetChanges } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -171,7 +171,7 @@ function RecipeChanges({
     { key: "removed", title: t("Collections removed") },
   ];
   const { added, removed } = targetChanges(entry);
-  const settings = entry.diff?.settings ?? [];
+  const settings = settingChanges(entry);
   return (
     <>
       {added.length + removed.length > 0 ? (

@@ -13,7 +13,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProjectScreensPort } from "@neokapi/project-screens";
+import type { OverviewPort } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
 import { ExternalLink, Eye, Laptop, Server, TriangleAlert } from "lucide-react";
 import {
@@ -97,7 +97,7 @@ export interface SharePanelProps {
    */
   contextOnly?: boolean;
   /** What Preview reads through, for Storybook and tests; the tab's own project otherwise. */
-  previewPort?: ProjectScreensPort;
+  previewPort?: OverviewPort;
 }
 
 export function SharePanel({

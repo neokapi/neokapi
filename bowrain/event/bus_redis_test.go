@@ -231,6 +231,7 @@ func TestRedisGroupResumesAfterDowntime(t *testing.T) {
 	publisher.Publish(platev.Event{Type: "test.before"})
 	assert.Equal(t, platev.EventType("test.before"), waitEvent(t, got1, 5*time.Second).Type)
 	gen1.Close()
+	awaitGone(t, redisAdmin(t, url), gen1)
 
 	// Published during the downtime window: the event a plain Subscribe tail
 	// would lose forever.

@@ -226,7 +226,6 @@ export const AssignedToMe: Story = {
 
 /** A port with the reads alone. */
 const READ_ONLY: ProjectScreensPort = {
-  overviewSummary: async () => MAP_PENDING,
   readerFile: async () => READER_WITH_FIXES,
   decideView: async () => DECIDE_VIEW,
   passage: readKapiMart,

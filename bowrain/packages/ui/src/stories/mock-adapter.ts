@@ -12,7 +12,6 @@ import {
   DECIDE_VIEW,
   DECIDE_MEMBERS,
   KEPT_RULES,
-  MAP_PENDING,
   READER_WITH_FIXES,
   readKapiMart,
 } from "@neokapi/project-screens/fixtures";
@@ -1594,7 +1593,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     }),
     getVoiceTrends: async () => [],
     getVoiceRollup: async () => ({ projects: [], total: 0, limit: 50, offset: 0 }),
-    getLoopRollup: async () => ({}),
     listVoiceCandidates: async () => [],
     promoteVoiceRule: async () => ({ promoted: true }),
     rejectVoiceRule: noop,
@@ -1714,8 +1712,8 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       next_cursor: "",
       new_count: 0,
     }),
-    markActivitiesSeen: async () => {},
-    listProjectFeed: async () => ({ entries: [] }),
+    listFeed: async () => ({ entries: [] }),
+    listStoppedDrafting: async () => [],
 
     // --- Convergence runs (Bowrain AD-022) ------------------------------------------
     getConvergenceStream: async () => null,
@@ -1781,7 +1779,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     assignTask: noop,
     completeTask: noop,
     cancelTask: noop,
-    listMyTasks: async () => ({ tasks: [], next_cursor: "" }),
 
     // --- Notification Preferences (Bowrain AD-014) ----------------------------------
     getNotificationPreferences: async () => ({ preferences: [] }),
@@ -2109,7 +2106,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     refreshChangesetBlastRadius: async () => mockImpact(),
     // The project screens, over the Fernwell fixtures the screens' own
     // stories draw. A fix files a proposal and leaves the item as it is.
-    getOverviewSummary: async () => MAP_PENDING,
     getReaderFile: async () => READER_WITH_FIXES,
     getDecideView: async () => DECIDE_VIEW,
     getDecideConsequence: async (_ws, _projectId, _id, form) => ({

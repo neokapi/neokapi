@@ -17,6 +17,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -420,8 +421,6 @@ func (s *Server) HandleCreateConcept(c *echo.Context) error {
 	}
 
 	ws := c.Param("ws")
-	wsID, _ := c.Get("workspace_id").(string)
-	actor, _ := c.Get("user_id").(string)
 
 	termList := venue.EditedTerms(nil, req.Terms)
 	if terms.GovernedCreate(termList) {
@@ -458,11 +457,7 @@ func (s *Server) HandleCreateConcept(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	if !out.Suggested() {
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptCreated, wsID, concept.ID, actor),
-		})
-	}
+	s.conceptWritten(c, out, knowledge.EventConceptCreated, platev.ContextOpAdd, concept)
 	return termsWritten(c, out, http.StatusCreated, conceptInfoAt(concept, rev))
 }
 
@@ -648,8 +643,6 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 	}
 
 	cid := c.Param("cid")
-	wsID, _ := c.Get("workspace_id").(string)
-	actor, _ := c.Get("user_id").(string)
 
 	var req AddConceptRelationRequest
 	if err := c.Bind(&req); err != nil {
@@ -701,11 +694,7 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 		return refusedOr(c, http.StatusBadRequest, err)
 	}
 
-	if !out.Suggested() {
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptRelationAdded, wsID, cid, actor),
-		})
-	}
+	s.conceptWritten(c, out, knowledge.EventConceptRelationAdded, platev.ContextOpEdit, source)
 	return termsWritten(c, out, http.StatusCreated, rel)
 }
 
@@ -718,8 +707,6 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 	}
 
 	cid := c.Param("cid")
-	wsID, _ := c.Get("workspace_id").(string)
-	actor, _ := c.Get("user_id").(string)
 
 	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
 	if err != nil {
@@ -748,10 +735,8 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 		return notFoundOr(c, err, "relation")
 	}
 
-	if !out.Suggested() {
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptRelationRemoved, wsID, cid, actor),
-		})
+	if i := slices.IndexFunc(ends, func(cp termtypes.Concept) bool { return cp.ID == cid }); i >= 0 {
+		s.conceptWritten(c, out, knowledge.EventConceptRelationRemoved, platev.ContextOpEdit, ends[i])
 	}
 	return termsWritten(c, out, http.StatusNoContent, nil)
 }

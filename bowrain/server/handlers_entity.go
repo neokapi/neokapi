@@ -184,21 +184,10 @@ func (s *Server) promoteEntityToConcept(ctx context.Context, wsSlug, wsID, actor
 		return concept, err
 	}
 
-	// concept.created drives the RV-E/RV-F fan-out re-check automatically. Published
-	// directly (context-free) to match publishKnowledgeEvents' concept-event shape.
-	if s.EventBus != nil {
-		s.EventBus.Publish(platev.Event{
-			ID:           id.New(),
-			Type:         knowledge.EventConceptCreated,
-			Source:       "knowledge",
-			WorkspaceID:  wsID,
-			Actor:        actor,
-			Data:         map[string]string{"concept_id": concept.ID},
-			ResourceType: "concept",
-			ResourceID:   concept.ID,
-			Timestamp:    time.Now().UTC(),
-		})
-	}
+	// concept.created drives the RV-E/RV-F fan-out re-check automatically.
+	s.publishKnowledgeEventsIn(ctx, wsSlug, actor, []knowledge.MergeEvent{
+		conceptEdited(knowledge.EventConceptCreated, wsID, actor, platev.ContextOpAdd, concept, ""),
+	})
 	return concept, nil
 }
 

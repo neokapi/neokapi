@@ -9,7 +9,7 @@
 
 import { useMemo } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { ContextActor, ProjectScreensPort, ScreenTarget } from "@neokapi/project-screens";
+import type { ContextActor, OverviewPort, ScreenTarget } from "@neokapi/project-screens";
 import { api } from "../hooks/useApi";
 import { passageOf } from "./passages";
 import type { PreviewRefusal, ShareView, VenuePreviewAnswer, VenuePreviewPart } from "../types/api";
@@ -25,7 +25,7 @@ export async function required<T>(read: Promise<T | null>): Promise<T> {
  * A read-only port over the tab's own project, read through the bindings the
  * tab's own pages read through.
  */
-export function localPreviewPort(tabID: string): ProjectScreensPort {
+export function localPreviewPort(tabID: string): OverviewPort {
   return {
     overviewSummary: () => required(api.overviewSummary(tabID)),
     readerFile: (path) => required(api.readerFile(tabID, path)),
@@ -77,7 +77,7 @@ async function fromVenue<K extends Exclude<keyof VenuePreviewAnswer, "refusal">>
  * server takes a document by its path. A person the server leaves unnamed is
  * the one signed in, shown by `signedInAs`.
  */
-export function remotePreviewPort(tabID: string, signedInAs?: string): ProjectScreensPort {
+export function remotePreviewPort(tabID: string, signedInAs?: string): OverviewPort {
   return {
     overviewSummary: () => fromVenue(tabID, "overview", "overview"),
     readerFile: (path) => fromVenue(tabID, "reader", "reader", path),
@@ -98,7 +98,7 @@ export function remotePreviewPort(tabID: string, signedInAs?: string): ProjectSc
 export function usePreviewPort(
   tabID: string,
   view: ShareView | null | undefined,
-): { port: ProjectScreensPort; source: PreviewSource } {
+): { port: OverviewPort; source: PreviewSource } {
   const source = previewSource(view);
   const signedInAs = view?.signed_in_as;
   const port = useMemo(

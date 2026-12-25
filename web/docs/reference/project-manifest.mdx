@@ -289,8 +289,13 @@ so are `zh-Hans` and `zh-CN`: the file keeps its own spelling. `pt` and `pt-BR`,
 `de` and `de-AT`, or `nb` and `no` are two languages.
 
 A file that still names the source language, as a copied template does, is read
-as the target file it is. A translation there that repeats its source is not
-translated yet, and `kapi up` drafts it.
+as the target file it is. So is a file that names no language. A translation
+that repeats its source is not translated yet in a file that names the source
+language.
+
+In every such format an entry with an empty translation is not translated.
+`kapi status` doesn't count it, `kapi check --ship` fails for it, and `kapi up`
+drafts it. An entry whose source is empty too needs no translation.
 
 kapi leaves a file in another language as it is. `kapi up`, `kapi merge` and
 `kapi pull` write every other file and name this one, `kapi status` counts

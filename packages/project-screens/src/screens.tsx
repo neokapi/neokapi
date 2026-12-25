@@ -18,7 +18,7 @@ import {
 import { decisionKey, type DecideCounts } from "./counts";
 import { OverviewView, type OverviewViewProps } from "./OverviewView";
 import { KeptRulesView } from "./KeptRulesView";
-import type { ProjectScreensPort, ScreenNavigation } from "./port";
+import type { OverviewPort, ProjectScreensPort, ScreenNavigation } from "./port";
 import type {
   RuleAnswer,
   RuleConsequence,
@@ -108,7 +108,7 @@ export interface OverviewScreenProps
       OverviewViewProps,
       "deeperLook" | "connectAI" | "suggestionsAction" | "setupPending" | "addFiles"
     > {
-  port: ProjectScreensPort;
+  port: OverviewPort;
   projectName: string;
 }
 
@@ -122,33 +122,9 @@ export function OverviewScreen(props: OverviewScreenProps) {
 }
 
 function OverviewContent({ port, projectName, ...rest }: OverviewScreenProps) {
-  const { data, error, reload } = usePortRead(port, "overview", () => port.overviewSummary());
-  const [running, setRunning] = useState(false);
-  const [runError, setRunError] = useState<unknown>(null);
+  const { data, error } = usePortRead(port, "overview", () => port.overviewSummary());
   if (!data) return <Pending error={error} title={t("The project could not be read")} />;
-  const runChecks = port.runChecks?.bind(port);
-  return (
-    <OverviewView
-      {...rest}
-      projectName={projectName}
-      summary={data}
-      running={running}
-      runError={runError}
-      onRun={
-        runChecks &&
-        (() => {
-          setRunning(true);
-          setRunError(null);
-          runChecks()
-            .catch((err: unknown) => setRunError(err))
-            .finally(() => {
-              setRunning(false);
-              reload();
-            });
-        })
-      }
-    />
-  );
+  return <OverviewView {...rest} projectName={projectName} summary={data} />;
 }
 
 export interface DecideScreenProps extends ScreenNavigation {

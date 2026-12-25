@@ -334,7 +334,7 @@ func (a *App) checkProjectSourcesBound(cmd Command, proj *project.KapiProject, r
 		return nil, err
 	}
 	if _, bound := ctx.Value(checkFormatsKey{}).(*checkFormats); !bound && a.FormatFlag == "" {
-		useCheckFormats(cmd, checkFormatsFrom(proj, pctx.ProjectDir, resolved))
+		useCheckFormats(cmd, a.checkFormatsFrom(proj, pctx.ProjectDir, resolved))
 	}
 	return sourcePaths(resolved), nil
 }
@@ -960,9 +960,10 @@ func (a *App) checkFile(ctx context.Context, file string, validateMode format.Va
 		return fileCheck{blocks: b, diags: d, err: err}
 	}
 	extractionStart := time.Now()
+	told := a.unnamedLanguage(opts.formats.projectLayout(), a.projectRoot(), file, fmtName, model.LocaleID(opts.source(a)))
 
 	if validateMode != format.ValidationOff {
-		bl, fdiags, rerr := a.readBlocksValidated(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), "", validateMode)
+		bl, fdiags, rerr := a.readBlocksValidated(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), told, validateMode)
 		if rerr != nil {
 			return fail(asReadFailure(rerr))
 		}
@@ -971,7 +972,7 @@ func (a *App) checkFile(ctx context.Context, file string, validateMode format.Va
 			diags = append(diags, check.DiagnosticFromReader(fd, DisplayName(file), validateMode == format.ValidationStrict))
 		}
 	} else {
-		bl, rerr := a.readBlocksAs(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a))
+		bl, rerr := a.readTargetAs(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), told)
 		if rerr != nil {
 			// A read failure is operational in off mode: the lenient readers
 			// extract from imperfect inputs, so a hard error means the file
@@ -981,6 +982,10 @@ func (a *App) checkFile(ctx context.Context, file string, validateMode format.Va
 		}
 		blocks = bl
 		read = newOverviewRead(newReadKey(a.projectRoot(), file, fmtName, fmtCfg, opts.source(a)), blocks)
+	}
+	if told == undetermined && dropUndetermined(blocks) && opts.execution != nil {
+		message, fix := languageUnnamed(DisplayName(file), a.readFormatOf(file, fmtName))
+		opts.execution.warnings.add(check.Warning{Code: check.WarningNoLanguage, Source: DisplayName(file), Message: message + ": " + fix})
 	}
 
 	if opts.execution != nil {
@@ -1688,6 +1693,9 @@ type checkFormats struct {
 	// paths makes a relative path absolute against the working directory,
 	// read once for the binding.
 	paths runPaths
+	// layout finds the source and the language of a translated file. It is nil
+	// outside a project.
+	layout *projectChangeLayout
 	// pending, set for a binding made for named files, binds each file the
 	// first time it is asked about instead of resolving the project's content
 	// up front.
@@ -1739,6 +1747,7 @@ func (a *App) newCheckFormatsFor(cmd Command, named bool) (*checkFormats, error)
 	f.directives = proj.Defaults.Comments.Directives
 	pctx := project.NewProjectContext(proj, filepath.Join(filepath.Dir(projectPath), "x.kapi"))
 	f.root = pctx.ProjectDir
+	f.layout = a.changeLayout(proj, f.root)
 	if named {
 		f.pending = &pendingFormats{reg: a.FormatReg, proj: proj, pctx: pctx, files: pctx.NewFileResolver(a.FormatReg), asked: map[string]bool{}}
 		return f, nil
@@ -1765,7 +1774,7 @@ func (a *App) checkFormatsResolved(cmd Command, proj *project.KapiProject, proje
 	if bound, ok := CmdContext(cmd).Value(checkFormatsKey{}).(*checkFormats); ok {
 		return bound
 	}
-	return checkFormatsFrom(proj, projectDir, resolved)
+	return a.checkFormatsFrom(proj, projectDir, resolved)
 }
 
 // checkFormatsKey carries a binding a caller resolved once on the command's
@@ -1785,8 +1794,8 @@ func withCheckFormats(ctx context.Context, f *checkFormats) context.Context {
 
 // checkFormatsFrom builds the binding for content the caller resolved for proj
 // in projectDir.
-func checkFormatsFrom(proj *project.KapiProject, projectDir string, resolved []project.ResolvedFile) *checkFormats {
-	f := &checkFormats{byPath: map[string]resolvedFormat{}, root: projectDir, directives: proj.Defaults.Comments.Directives}
+func (a *App) checkFormatsFrom(proj *project.KapiProject, projectDir string, resolved []project.ResolvedFile) *checkFormats {
+	f := &checkFormats{byPath: map[string]resolvedFormat{}, root: projectDir, directives: proj.Defaults.Comments.Directives, layout: a.changeLayout(proj, projectDir)}
 	f.bind(proj, resolved)
 	return f
 }
@@ -1862,6 +1871,15 @@ func (f *checkFormats) directivesFor(file string) []string {
 		return nil
 	}
 	return f.directives
+}
+
+// projectLayout is the layout of the project the files belong to, and nil
+// outside one.
+func (f *checkFormats) projectLayout() *projectChangeLayout {
+	if f == nil {
+		return nil
+	}
+	return f.layout
 }
 
 // lookup returns what the project declared for one file, its path spelled
