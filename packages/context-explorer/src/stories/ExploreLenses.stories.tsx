@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ExploreMap } from "../explore/ExploreMap";
 import { FocusPage } from "../explore/FocusPage";
 import { VOICES_LENS_UNANSWERED, makeLensSource } from "./lens-fixtures";
+import { linkTo } from "./fixtures";
 
 const meta: Meta<typeof ExploreMap> = {
   title: "Context/Explore/Lenses",
@@ -81,6 +82,7 @@ export const TermsFiltered: Story = {
 export const VoicePage: Story = {
   render: () => (
     <FocusPage
+      link={linkTo}
       source={makeLensSource()}
       node={{ kind: "voice", id: "kapimart" }}
       project="KapiMart"

@@ -47,12 +47,7 @@ export interface ContextBackend {
     path: string,
     limit: number,
   ): Promise<LivesResult | null>;
-  relates(
-    tabID: string,
-    kind: string,
-    subject: string,
-    limit: number,
-  ): Promise<RelatesResult | null>;
+  relates(tabID: string, subject: string, limit: number): Promise<RelatesResult | null>;
   search(tabID: string, query: string, locale: string, limit: number): Promise<SearchResult | null>;
   options(tabID: string, dimension: string): Promise<OptionResult[] | null>;
   /** The project map, through the host's map summary: the answer `kapi context map` gives. */
@@ -164,12 +159,6 @@ interface RelatesResult {
   reach: string;
   occurrences: UseResult[];
   occurrences_total: number;
-  blessings: Array<{
-    unit: string;
-    variant?: string;
-    status?: string;
-    target_hash?: string;
-  }>;
   notes: string[];
 }
 
@@ -204,8 +193,7 @@ export const wailsContextBackend: ContextBackend = {
     call<GovernsResult>("ContextGoverns", tabID, collection, path, locale, limit),
   lives: (tabID, collection, path, limit) =>
     call<LivesResult>("ContextLives", tabID, collection, path, limit),
-  relates: (tabID, kind, subject, limit) =>
-    call<RelatesResult>("ContextRelates", tabID, kind, subject, limit),
+  relates: (tabID, subject, limit) => call<RelatesResult>("ContextRelates", tabID, subject, limit),
   search: (tabID, query, locale, limit) =>
     call<SearchResult>("ContextSearch", tabID, query, locale, limit),
   options: (tabID, dimension) => call<OptionResult[]>("ContextOptions", tabID, dimension),
@@ -252,6 +240,7 @@ function conceptTerms(concepts: ConceptResult[]): TermHit[] {
 function item(row: ItemResult) {
   return {
     id: `${row.hash}:${row.locale ?? ""}`,
+    ...(row.block_id && { block_id: row.block_id }),
     document: row.document,
     collection: row.collection,
     locale: row.locale || undefined,
@@ -343,9 +332,7 @@ export function createLocalContextSource(
     },
 
     async relates(subject: RelationSubject, q: ScopedQuery): Promise<RelationsAnswer> {
-      const res = required(
-        await backend.relates(tabID, subject.kind, subject.label ?? subject.id, limitOf(q)),
-      );
+      const res = required(await backend.relates(tabID, subject.label ?? subject.id, limitOf(q)));
       return {
         subject,
         reach: "project",
@@ -366,12 +353,6 @@ export function createLocalContextSource(
         // Cross-project reach is a workspace question; a local answer that
         // listed one project would read as a complete list of users.
         projects: [],
-        blessings: res.blessings.map((b) => ({
-          unit: b.unit,
-          variant: b.variant,
-          status: b.status,
-          target_hash: b.target_hash,
-        })),
         notes: res.notes ?? [],
       };
     },

@@ -614,19 +614,17 @@ export function ContextOptions(tabID, dimension) {
 }
 
 /**
- * ContextRelates returns graph relationships for a term, concept or block.
- * Term and concept queries read uses_term edges, which extraction writes and
- * a read after a terms change rebuilds (host.App.RefreshContextGraph). Usage
- * counts therefore match the search pane and the platform's counts.
- * Block queries return decisions associated with the block's content key.
+ * ContextRelates returns where a term, or a concept by its id, is used. It
+ * reads the uses_term edges, which extraction writes and a read after a terms
+ * change rebuilds (host.App.RefreshContextGraph). Usage counts therefore match
+ * the search pane and the platform's counts.
  * @param {string} tabID
- * @param {string} kind
  * @param {string} subject
  * @param {number} limit
  * @returns {$CancellablePromise<$models.ContextRelatesResult | null>}
  */
-export function ContextRelates(tabID, kind, subject, limit) {
-    return $Call.ByID(1791597391, tabID, kind, subject, limit).then(/** @type {($result: any) => any} */(($result) => {
+export function ContextRelates(tabID, subject, limit) {
+    return $Call.ByID(1791597391, tabID, subject, limit).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType41($result);
     }));
 }

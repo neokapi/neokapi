@@ -8,9 +8,12 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { FileText, Files, TriangleAlert } from "lucide-react";
 import { useScope } from "./ScopeProvider";
 import { NoteStrip, Pane, PaneError, PaneSkeleton, ReachNote } from "./atoms";
+import { RowText, type TextLink } from "./textLink";
 import type { ContentAnswer, LocaleCoverage } from "./types";
 
 export interface LivesPaneProps {
+  /** Draws the link to a text in its document. */
+  link: TextLink;
   /** Cap on the items listed. */
   limit?: number;
   /**
@@ -20,8 +23,6 @@ export interface LivesPaneProps {
    * names.
    */
   onOpenCollection?: (collectionID: string) => void;
-  /** Called when a content row is chosen. */
-  onOpenItem?: (item: { id: string; document?: string }) => void;
   className?: string;
 }
 
@@ -67,7 +68,7 @@ function CoverageRow({ row }: { row: LocaleCoverage }) {
   );
 }
 
-export function LivesPane({ limit, onOpenCollection, onOpenItem, className }: LivesPaneProps) {
+export function LivesPane({ link, limit, onOpenCollection, className }: LivesPaneProps) {
   const { scope, source, capabilities } = useScope();
 
   const { data, loading, error } = useResource<ContentAnswer | null>(
@@ -175,23 +176,23 @@ export function LivesPane({ limit, onOpenCollection, onOpenItem, className }: Li
               <ul className="divide-y">
                 {data.items.map((item) => (
                   <li key={item.id} data-testid="lives-item" data-stale={item.stale}>
-                    <button
-                      type="button"
-                      className="flex w-full items-start gap-2 py-1.5 text-left hover:text-primary"
-                      onClick={() => onOpenItem?.(item)}
-                    >
+                    <div className="flex items-start gap-2 pt-1.5">
                       {item.locale && <LocalePill locale={item.locale} />}
-                      <span className="min-w-0 flex-1 truncate">{item.text ?? item.id}</span>
+                      <RowText
+                        row={item}
+                        link={link}
+                        className="min-w-0 flex-1 truncate hover:text-primary hover:underline"
+                      >
+                        {item.text ?? item.document ?? item.id}
+                      </RowText>
                       {item.stale && (
                         <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning-ink" />
                       )}
                       <ShipBadge state={item.ship_state} />
-                    </button>
-                    {item.document && (
-                      <p className="pb-1.5 font-mono text-[11px] text-muted-foreground">
-                        {item.document}
-                      </p>
-                    )}
+                    </div>
+                    <p className="pb-1.5 font-mono text-[11px] text-muted-foreground">
+                      {item.text ? item.document : item.collection}
+                    </p>
                   </li>
                 ))}
               </ul>

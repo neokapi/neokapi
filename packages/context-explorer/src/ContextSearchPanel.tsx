@@ -14,11 +14,14 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { Search, X } from "lucide-react";
 import { useScope } from "./ScopeProvider";
 import { NoteStrip, Pane, PaneError, PaneSkeleton, ValidityChip } from "./atoms";
+import { RowText, type TextLink } from "./textLink";
 import { SEARCH_GROUP_ORDER } from "./types";
 import type { RelationSubject, SearchAnswer, SearchGroup } from "./types";
 
 export interface ContextSearchPanelProps {
-  /** Selecting a result makes it the subject of "how it relates". */
+  /** Draws the link to a text in its document. */
+  link: TextLink;
+  /** Choosing a term makes it the subject of "how it relates". */
   onSelect?: (subject: RelationSubject) => void;
   limit?: number;
   className?: string;
@@ -43,9 +46,11 @@ function groupCount(group: SearchGroup): number {
 
 function GroupBody({
   group,
+  link,
   onSelect,
 }: {
   group: SearchGroup;
+  link: TextLink;
   onSelect?: (subject: RelationSubject) => void;
 }) {
   switch (group.kind) {
@@ -125,23 +130,20 @@ function GroupBody({
       return (
         <ul className="divide-y">
           {group.hits.map((hit) => (
-            <li key={hit.id}>
-              <button
-                type="button"
-                className="flex w-full flex-col items-start py-1.5 text-left hover:text-primary"
-                data-testid="search-hit"
-                onClick={() => onSelect?.({ kind: "block", id: hit.id, label: hit.text })}
-              >
-                <span className="flex w-full items-center gap-2">
-                  {hit.locale && <LocalePill locale={hit.locale} />}
-                  <span className="min-w-0 flex-1 truncate">{hit.text ?? hit.id}</span>
-                </span>
-                {hit.document && (
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {hit.document}
-                  </span>
-                )}
-              </button>
+            <li key={hit.id} className="py-1.5" data-testid="search-hit">
+              <div className="flex items-center gap-2">
+                {hit.locale && <LocalePill locale={hit.locale} />}
+                <RowText
+                  row={hit}
+                  link={link}
+                  className="min-w-0 flex-1 truncate hover:text-primary hover:underline"
+                >
+                  {hit.text ?? hit.id}
+                </RowText>
+              </div>
+              {hit.document && (
+                <p className="font-mono text-[11px] text-muted-foreground">{hit.document}</p>
+              )}
             </li>
           ))}
         </ul>
@@ -149,7 +151,7 @@ function GroupBody({
   }
 }
 
-export function ContextSearchPanel({ onSelect, limit, className }: ContextSearchPanelProps) {
+export function ContextSearchPanel({ link, onSelect, limit, className }: ContextSearchPanelProps) {
   const { scope, source, capabilities } = useScope();
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
@@ -237,7 +239,7 @@ export function ContextSearchPanel({ onSelect, limit, className }: ContextSearch
                           {groupCount(group)}
                         </Badge>
                       </h4>
-                      <GroupBody group={group} onSelect={onSelect} />
+                      <GroupBody group={group} link={link} onSelect={onSelect} />
                     </section>
                   ))
               )}

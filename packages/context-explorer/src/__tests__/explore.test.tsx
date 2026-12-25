@@ -9,6 +9,7 @@ import { EXPLORE_MAP, makeExploreSource } from "../stories/explore-fixtures";
 import { SLICE_AXES, makeSliceSource, sliceFor } from "../stories/slice-fixtures";
 import { placeFilters } from "../explore/DockedSlice";
 import type { MapSlice } from "../types";
+import { linkTo } from "../stories/fixtures";
 
 describe("ProjectMap", () => {
   it("draws a tile per point with blocks, shaded by how it stands", () => {
@@ -269,6 +270,7 @@ describe("FocusPage", () => {
     const onOpen = vi.fn();
     render(
       <FocusPage
+        link={linkTo}
         source={makeExploreSource()}
         node={{ kind: "block", id: "faq" }}
         project="KapiMart"
@@ -291,6 +293,7 @@ describe("FocusPage", () => {
   it("switches More like this between its modes", async () => {
     render(
       <FocusPage
+        link={linkTo}
         source={makeExploreSource()}
         node={{ kind: "block", id: "faq" }}
         project="KapiMart"
@@ -311,6 +314,7 @@ describe("FocusPage", () => {
     const onOpen = vi.fn();
     render(
       <FocusPage
+        link={linkTo}
         source={makeExploreSource()}
         node={{ kind: "block", id: "faq" }}
         project="KapiMart"
@@ -329,6 +333,7 @@ describe("FocusPage", () => {
   it("shows where a term is used and the uses that break it", async () => {
     render(
       <FocusPage
+        link={linkTo}
         source={makeExploreSource()}
         node={{ kind: "concept", id: "km-100" }}
         project="KapiMart"
@@ -344,6 +349,7 @@ describe("FocusPage", () => {
   it("lays out a point's files and kinds", async () => {
     render(
       <FocusPage
+        link={linkTo}
         source={makeExploreSource()}
         node={{ kind: "point", id: "kapimart/web" }}
         project="KapiMart"
@@ -358,7 +364,13 @@ describe("FocusPage", () => {
   it("is the project map when no node is chosen", async () => {
     const onOpen = vi.fn();
     render(
-      <FocusPage source={makeExploreSource()} project="KapiMart" scope={scope} onOpen={onOpen} />,
+      <FocusPage
+        link={linkTo}
+        source={makeExploreSource()}
+        project="KapiMart"
+        scope={scope}
+        onOpen={onOpen}
+      />,
     );
     const tiles = await screen.findAllByTestId("map-tile");
     await userEvent.click(tiles[0]!);
@@ -382,6 +394,7 @@ describe("FocusPage", () => {
     const onSlice = vi.fn();
     render(
       <FocusPage
+        link={linkTo}
         source={source}
         node={{ kind: "block", id: "faq" }}
         project="KapiMart"
@@ -434,6 +447,7 @@ describe("FocusPage", () => {
   it("is the sliced map when no node is chosen on a source that slices", async () => {
     render(
       <FocusPage
+        link={linkTo}
         source={makeSliceSource()}
         project="KapiMart"
         scope={scope}
@@ -447,6 +461,7 @@ describe("FocusPage", () => {
   it("says when a node does not load", async () => {
     render(
       <FocusPage
+        link={linkTo}
         source={makeExploreSource()}
         node={{ kind: "block", id: "missing" }}
         project="KapiMart"

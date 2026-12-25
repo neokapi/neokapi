@@ -27,7 +27,7 @@ func (s *EventEmittingStore) ReplaceItemBlocks(ctx context.Context, projectID, s
 	if err != nil {
 		return replaced, err
 	}
-	s.publishReplacedBlocks(ctx, projectID, itemName, blocks, replaced.Removed)
+	s.publishReplacedBlocks(ctx, projectID, stream, itemName, blocks, replaced.Removed)
 	return replaced, nil
 }
 
@@ -55,23 +55,18 @@ func (s *EventEmittingStore) ReplaceItem(ctx context.Context, projectID, stream 
 		ProjectID: projectID,
 		Data:      map[string]string{"item_name": item.Name, "stream": stream, "format": item.Format},
 	})
-	s.publishReplacedBlocks(ctx, projectID, item.Name, blocks, replaced.Removed)
+	s.publishReplacedBlocks(ctx, projectID, stream, item.Name, blocks, replaced.Removed)
 	return replaced, nil
 }
 
 // publishReplacedBlocks publishes what StoreBlocksForItem and PruneItemBlocks
 // publish: block.updated for each batch of stored blocks, and one
 // block.updated naming the item when the replacement removed blocks.
-func (s *EventEmittingStore) publishReplacedBlocks(ctx context.Context, projectID, itemName string, blocks []*model.Block, removed int) {
-	for _, ev := range blockUpdatedEvents(projectID, itemName, blockIDs(blocks)) {
+func (s *EventEmittingStore) publishReplacedBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block, removed int) {
+	for _, ev := range blockUpdatedEvents(projectID, stream, itemName, blockIDs(blocks)) {
 		s.publish(ctx, ev)
 	}
 	if removed > 0 {
-		s.publish(ctx, platev.Event{
-			Type:      platev.EventBlockUpdated,
-			Source:    "store",
-			ProjectID: projectID,
-			Data:      map[string]string{"item_name": itemName},
-		})
+		s.publish(ctx, blockEvent(platev.EventBlockUpdated, projectID, stream, map[string]string{"item_name": itemName}))
 	}
 }

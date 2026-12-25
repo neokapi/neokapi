@@ -500,7 +500,7 @@ func (s *EventEmittingStore) GetItemByID(ctx context.Context, projectID, stream,
 // blocks (blockUpdatedEvents), so the events commit with the blocks
 // (auditoutbox).
 func (s *EventEmittingStore) StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error {
-	ctx, in := s.stage(ctx, blockUpdatedEvents(projectID, "", blockIDs(blocks))...)
+	ctx, in := s.stage(ctx, blockUpdatedEvents(projectID, stream, "", blockIDs(blocks))...)
 	err := s.inner.StoreBlocks(ctx, projectID, stream, blocks)
 	s.settle(in, err)
 	return err
@@ -509,12 +509,7 @@ func (s *EventEmittingStore) StoreBlocks(ctx context.Context, projectID, stream 
 // UpdateBlock stages its block.updated, so the event commits with the block.
 // An event update stages on ctx's batch commits with it too.
 func (s *EventEmittingStore) UpdateBlock(ctx context.Context, projectID, stream, blockID string, update func(*venue.StoredBlock) error) (*venue.StoredBlock, error) {
-	ctx, in := s.stage(ctx, platev.Event{
-		Type:      platev.EventBlockUpdated,
-		Source:    "store",
-		ProjectID: projectID,
-		Data:      map[string]string{"block_id": blockID},
-	})
+	ctx, in := s.stage(ctx, blockEvent(platev.EventBlockUpdated, projectID, stream, map[string]string{"block_id": blockID}))
 	sb, err := s.inner.UpdateBlock(ctx, projectID, stream, blockID, update)
 	s.settle(in, err)
 	return sb, err
@@ -536,7 +531,7 @@ func (s *EventEmittingStore) WriteBackBlocks(ctx context.Context, projectID, str
 		}
 		written = append(written, r.Block.ID)
 	}
-	for _, ev := range blockUpdatedEvents(projectID, "", written) {
+	for _, ev := range blockUpdatedEvents(projectID, stream, "", written) {
 		s.publish(ctx, ev)
 	}
 	return res, nil
@@ -545,7 +540,7 @@ func (s *EventEmittingStore) WriteBackBlocks(ctx context.Context, projectID, str
 // StoreBlocksForItem stages the write's block.updated events, one per batch
 // of blocks, as StoreBlocks does.
 func (s *EventEmittingStore) StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error {
-	ctx, in := s.stage(ctx, blockUpdatedEvents(projectID, itemName, blockIDs(blocks))...)
+	ctx, in := s.stage(ctx, blockUpdatedEvents(projectID, stream, itemName, blockIDs(blocks))...)
 	err := s.inner.StoreBlocksForItem(ctx, projectID, stream, itemName, blocks)
 	s.settle(in, err)
 	return err
@@ -557,12 +552,7 @@ func (s *EventEmittingStore) SetBlockOrder(ctx context.Context, projectID, strea
 	if err := s.inner.SetBlockOrder(ctx, projectID, stream, itemName, keys); err != nil {
 		return err
 	}
-	s.publish(ctx, platev.Event{
-		Type:      platev.EventBlockUpdated,
-		Source:    "store",
-		ProjectID: projectID,
-		Data:      map[string]string{"item_name": itemName},
-	})
+	s.publish(ctx, blockEvent(platev.EventBlockUpdated, projectID, stream, map[string]string{"item_name": itemName}))
 	return nil
 }
 
@@ -575,12 +565,7 @@ func (s *EventEmittingStore) PruneItemBlocks(ctx context.Context, projectID, str
 	if err != nil || n == 0 {
 		return n, err
 	}
-	s.publish(ctx, platev.Event{
-		Type:      platev.EventBlockUpdated,
-		Source:    "store",
-		ProjectID: projectID,
-		Data:      map[string]string{"item_name": itemName},
-	})
+	s.publish(ctx, blockEvent(platev.EventBlockUpdated, projectID, stream, map[string]string{"item_name": itemName}))
 	return n, nil
 }
 
@@ -625,12 +610,7 @@ func (s *EventEmittingStore) ListPendingReview(ctx context.Context, query store.
 }
 
 func (s *EventEmittingStore) DeleteBlock(ctx context.Context, projectID, stream, blockID string) error {
-	ctx, in := s.stage(ctx, platev.Event{
-		Type:      platev.EventBlockDeleted,
-		Source:    "store",
-		ProjectID: projectID,
-		Data:      map[string]string{"block_id": blockID},
-	})
+	ctx, in := s.stage(ctx, blockEvent(platev.EventBlockDeleted, projectID, stream, map[string]string{"block_id": blockID}))
 	err := s.inner.DeleteBlock(ctx, projectID, stream, blockID)
 	s.settle(in, err)
 	return err

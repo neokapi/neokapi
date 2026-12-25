@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, PageContainer, PageHeader } from "@neokapi/ui-primitives";
+import { Badge, Button, PageContainer, PageHeader, cn } from "@neokapi/ui-primitives";
 import { ContextExplorer, ExploreMap, ScopeProvider } from "@neokapi/context-explorer";
 import type {
   ContextDataSource,
@@ -13,6 +13,7 @@ import { createLocalContextSource } from "../lib/localContextSource";
 import { call } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
 import type { ProjectServer } from "../types/api";
+import type { PassageAddress } from "@neokapi/contract-types";
 
 /** Workspace, project and stream are the tab's; the reader moves the rest. */
 const PINNED: Dimension[] = ["workspace", "project", "stream"];
@@ -44,6 +45,8 @@ export interface ContextExplorerViewProps {
   stream?: string;
   /** Pin the explorer at a point, and name the rule that sent it there. */
   pin?: ContextPin;
+  /** Open a text in its document. */
+  onOpenText: (at: PassageAddress) => void;
   /** Open the atlas: the same context on its axes and over time. */
   onOpenAtlas?: () => void;
 }
@@ -64,6 +67,7 @@ export function ContextExplorerView({
   source,
   stream,
   pin,
+  onOpenText,
   onOpenAtlas,
 }: ContextExplorerViewProps) {
   const client = useMemo(() => source ?? createLocalContextSource(tabID), [source, tabID]);
@@ -137,7 +141,17 @@ export function ContextExplorerView({
         )}
         {/* The provider takes its tuple once, so a file opened from the map starts it again. */}
         <ScopeProvider key={opened ?? ""} source={client} pinned={PINNED} scope={scope}>
-          <ContextExplorer className="mt-6" />
+          <ContextExplorer
+            className="mt-6"
+            link={({ doc, block, edition }, { className, ...props }) => (
+              <button
+                type="button"
+                className={cn("text-left", className)}
+                onClick={() => onOpenText({ doc, block, edition })}
+                {...props}
+              />
+            )}
+          />
         </ScopeProvider>
       </div>
     </PageContainer>

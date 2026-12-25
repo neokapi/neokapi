@@ -706,8 +706,6 @@ const explorerSearch = (
     lens: str("lens"),
     period: str("period"),
     term: str("term"),
-    // `doc=1` opens a block's document; a link written by hand may say true.
-    doc: search.doc === 1 || search.doc === "1" || search.doc === true || undefined,
   };
 };
 

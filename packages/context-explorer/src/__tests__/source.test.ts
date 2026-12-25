@@ -43,7 +43,6 @@ describe("deriveCapabilities", () => {
         reach: "workspace",
         occurrences: [],
         projects: [],
-        blessings: [],
         notes: [],
       }),
     });
@@ -59,7 +58,6 @@ describe("deriveCapabilities", () => {
         reach: "workspace",
         occurrences: [],
         projects: [],
-        blessings: [],
         notes: [],
       }),
     });

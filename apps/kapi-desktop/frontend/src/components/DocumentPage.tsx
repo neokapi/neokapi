@@ -48,6 +48,7 @@ export interface DocumentPageProps {
 function backLabel(view: string): string {
   const { place, page } = addressOf(view);
   if (place === "review") return t("Back to Review");
+  if (place === "context") return t("Back to Explore");
   return page === "checks" ? t("Back to Checks") : t("Back to Documents");
 }
 

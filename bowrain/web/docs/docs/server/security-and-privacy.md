@@ -116,6 +116,9 @@ integrity through a dedicated endpoint (`GET /:workspace/audit-log/verify`), whi
 walks the chain, recomputes each hash, and reports the first broken link if one
 exists. The log can also be forwarded to an external SIEM system.
 
+To read it, open **Settings**, then **People**. An entry about one text or one
+document links to where it stands now. An entry has no link when the text is gone.
+
 The entry for a block edit made on the platform, a membership or role change, a
 review decision, or a source approval a push sends for review is recorded on the
 same database transaction as the change itself. If the change

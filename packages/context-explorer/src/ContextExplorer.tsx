@@ -11,9 +11,12 @@ import { LivesPane } from "./LivesPane";
 import { RelatesPane } from "./RelatesPane";
 import { ScopeFilterBar } from "./ScopeFilterBar";
 import { useScope } from "./ScopeProvider";
+import type { TextLink } from "./textLink";
 import type { RelationSubject } from "./types";
 
 export interface ContextExplorerProps {
+  /** Draws the link to a text in its document. */
+  link: TextLink;
   /** Cap on each pane's list. */
   limit?: number;
   /** Rendered above the ladder — a surface's own title or toolbar. */
@@ -21,7 +24,7 @@ export interface ContextExplorerProps {
   className?: string;
 }
 
-export function ContextExplorer({ limit, header, className }: ContextExplorerProps) {
+export function ContextExplorer({ link, limit, header, className }: ContextExplorerProps) {
   const { setDimension, setScope, scope } = useScope();
   const [subject, setSubject] = useState<RelationSubject | undefined>(undefined);
 
@@ -31,7 +34,7 @@ export function ContextExplorer({ limit, header, className }: ContextExplorerPro
 
       {/* Search first: it is what a reader comes to this page to do. The
           ladder and filters below it set the scope it searches. */}
-      <ContextSearchPanel limit={limit} onSelect={setSubject} />
+      <ContextSearchPanel link={link} limit={limit} onSelect={setSubject} />
 
       <div className="space-y-3">
         <LadderBreadcrumbs />
@@ -41,19 +44,20 @@ export function ContextExplorer({ limit, header, className }: ContextExplorerPro
       <div className="grid gap-4 lg:grid-cols-3">
         <GovernsPane limit={limit} />
         <LivesPane
+          link={link}
           limit={limit}
           onOpenCollection={(collection) => setDimension("collection", collection)}
-          onOpenItem={(item) => setSubject({ kind: "block", id: item.id, label: item.document })}
         />
         <RelatesPane
           subject={subject}
+          link={link}
           limit={limit}
-          onOpenOccurrence={(place) =>
+          onScopeTo={(at) =>
             setScope({
               ...scope,
-              project: place.project ?? scope.project,
-              collection: place.collection ?? scope.collection,
-              path: place.document,
+              project: at.project_id ?? scope.project,
+              collection: at.collection ?? scope.collection,
+              path: at.document,
             })
           }
         />

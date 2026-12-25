@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo } from "react";
-import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { ContextOnboarding, ExplorerSection } from "@neokapi/ui";
 import type { ExplorerPlace } from "@neokapi/ui";
 import type { NavItem, PeriodLink, ScopeTuple } from "@neokapi/context-explorer";
 import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
+import { passagePage } from "../../passage-link";
 import { inProject } from "../project-scope";
 
 /**
@@ -32,8 +33,6 @@ export interface ExplorerSearch {
   lens?: string;
   period?: string;
   term?: string;
-  /** A block's page opens its document at the block (`doc=1`). */
-  doc?: boolean;
 }
 
 export function ExplorerRoute() {
@@ -79,7 +78,6 @@ export function ExplorerRoute() {
       lens: search.lens,
       period: search.period,
       term: search.term,
-      doc: search.doc,
     }),
     [
       search.view,
@@ -90,7 +88,6 @@ export function ExplorerRoute() {
       search.lens,
       search.period,
       search.term,
-      search.doc,
     ],
   );
 
@@ -130,7 +127,6 @@ export function ExplorerRoute() {
           lens: next.lens,
           period: next.period,
           term: next.term,
-          doc: next.doc || undefined,
         }),
       });
     },
@@ -181,6 +177,15 @@ export function ExplorerRoute() {
       onPlaceChange={onPlaceChange}
       onSendBack={onSendBack}
       onOpenFeed={onOpenFeed}
+      link={({ project = "", stream, ...at }, props) => (
+        <Link
+          {...passagePage(
+            { ws: activeWorkspace?.slug ?? "", projectId: project, stream: stream || "main" },
+            at,
+          )}
+          {...props}
+        />
+      )}
       onboarding={
         <ContextOnboarding
           workspaceName={activeWorkspace?.name}

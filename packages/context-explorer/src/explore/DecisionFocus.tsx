@@ -22,6 +22,7 @@ import type {
   Shelf,
 } from "../types";
 import { NoteStrip, PaneError, PaneSkeleton } from "../atoms";
+import { OpenInDocument, type TextLink } from "../textLink";
 import { NodeCard } from "./NodeCard";
 import { ShelfCard } from "./ShelfCard";
 
@@ -38,6 +39,8 @@ export interface DecisionFocusProps {
    */
   onRedraft?: () => Promise<RedraftResult | void> | void;
   actions?: ReactNode;
+  /** Draws the link to a text in its document. */
+  link: TextLink;
 }
 
 type Rule = ContextChange["aspect"];
@@ -310,6 +313,7 @@ export function DecisionFocus({
   onSendBack,
   onRedraft,
   actions,
+  link,
 }: DecisionFocusProps) {
   const subject = answer.subject;
   const ctx = useResource<DecisionContextAnswer | null>(
@@ -361,7 +365,17 @@ export function DecisionFocus({
   );
 
   const buttons = (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {decision && (
+        <OpenInDocument
+          place={{
+            doc: decision.path ?? decision.document,
+            block: decision.unit,
+            edition: decision.variant,
+          }}
+          link={link}
+        />
+      )}
       {actions}
       <ActionButton variant="warning" onClick={onSendBack}>
         {t("Send back")}

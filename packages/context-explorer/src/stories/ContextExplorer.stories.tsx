@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ContextExplorer } from "../ContextExplorer";
 import { ScopeProvider } from "../ScopeProvider";
 import {
+  linkTo,
   STALENESS_NOTE,
   freeScope,
   makeFreeSource,
@@ -33,7 +34,7 @@ export const PinnedToOneProject: Story = {
       pinned={["workspace", "project", "stream"]}
       scope={pinnedScope}
     >
-      <ContextExplorer />
+      <ContextExplorer link={linkTo} />
     </ScopeProvider>
   ),
 };
@@ -42,7 +43,7 @@ export const PinnedToOneProject: Story = {
 export const FreeAcrossAWorkspace: Story = {
   render: () => (
     <ScopeProvider source={makeFreeSource()} pinned={["workspace"]} scope={freeScope}>
-      <ContextExplorer />
+      <ContextExplorer link={linkTo} />
     </ScopeProvider>
   ),
 };
@@ -55,7 +56,7 @@ export const BehindItsVenue: Story = {
       pinned={["workspace", "project", "stream"]}
       scope={pinnedScope}
     >
-      <ContextExplorer />
+      <ContextExplorer link={linkTo} />
     </ScopeProvider>
   ),
 };
@@ -68,7 +69,7 @@ export const GovernanceOnly: Story = {
       pinned={["workspace", "project", "stream"]}
       scope={pinnedScope}
     >
-      <ContextExplorer />
+      <ContextExplorer link={linkTo} />
     </ScopeProvider>
   ),
 };

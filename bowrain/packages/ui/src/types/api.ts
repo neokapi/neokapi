@@ -585,6 +585,19 @@ export interface AuditEntry {
   prev_hash?: string;
   hash?: string;
   created_at: string;
+  /**
+   * The one text or document the entry is about, where it stands now. Absent
+   * for an entry about several, and for one that is gone.
+   */
+  at?: AuditPlace;
+}
+
+/** Where the text of an audit entry stands. */
+export interface AuditPlace {
+  stream: string;
+  doc: string;
+  block?: string;
+  edition?: string;
 }
 
 /** Audit log query parameters */

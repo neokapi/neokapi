@@ -35,7 +35,6 @@ export {
     CheckRunResult,
     CollectionStatus,
     ConceptDTO,
-    ContextBlessingDTO,
     ContextCheckFinding,
     ContextCheckRun,
     ContextCollectionDTO,

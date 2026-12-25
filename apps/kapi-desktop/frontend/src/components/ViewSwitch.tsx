@@ -566,6 +566,7 @@ function ProjectPage({
             tabID={tabID}
             projectName={history.project.name}
             pin={contextPin ?? undefined}
+            onOpenText={(at) => navigate(documentView(at, "context:explore"))}
             onOpenAtlas={() => navigate("context:atlas")}
           />
         );
