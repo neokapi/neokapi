@@ -9,6 +9,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/rootpath"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 // A translation's file is written from the skeleton of its source. Every value
@@ -25,12 +26,14 @@ type pulledItem struct{ item, locale string }
 // followSources writes each existing translation of the recipe's items into
 // locales from its source's skeleton, except those in done, which this pull
 // wrote already, and those of collections a pull limited to only leaves out.
-// It returns the files it wrote.
-func (c *Connector) followSources(ctx context.Context, services *pullServices, locales []string, done map[pulledItem]bool, only map[string]bool) (int, []error) {
+// It returns the files it wrote. A file that lacks a translation in kept is left
+// alone, and so is one that is not here at all. What they lack is returned.
+func (c *Connector) followSources(ctx context.Context, services *pullServices, locales []string, done map[pulledItem]bool, only map[string]bool, kept *keptTranslations) (int, map[pulledItem][]lackedText, []error) {
 	if c.app == nil {
-		return 0, nil
+		return 0, nil, nil
 	}
 	written := 0
+	lacking := map[pulledItem][]lackedText{}
 	var errs []error
 	for _, item := range c.contentPaths() {
 		if !c.pullsItem(only, item) {
@@ -44,13 +47,18 @@ func (c *Connector) followSources(ctx context.Context, services *pullServices, l
 			if out == "" || out == item || !c.pullsAnEdition(item, out) {
 				continue
 			}
-			if _, err := rootpath.CheckRegular(c.project.Root, c.project.ResolvePath(out)); err != nil {
-				if !errors.Is(err, fs.ErrNotExist) || escapes(err) {
-					errs = append(errs, fmt.Errorf("%s (%s): %w", out, loc, err))
-				}
-				continue
+			var wrote bool
+			var lacks []lackedText
+			_, err := rootpath.CheckRegular(c.project.Root, c.project.ResolvePath(out))
+			switch {
+			case err == nil:
+				wrote, lacks, err = c.followSource(ctx, services, item, loc, kept.of(item, loc))
+			case errors.Is(err, fs.ErrNotExist) && !escapes(err):
+				lacks, err = c.lacked(ctx, services, item, loc, kept)
 			}
-			wrote, err := c.followSource(ctx, services, item, loc)
+			if len(lacks) > 0 {
+				lacking[pulledItem{item, loc}] = lacks
+			}
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s (%s): %w", out, loc, err))
 				continue
@@ -60,20 +68,25 @@ func (c *Connector) followSources(ctx context.Context, services *pullServices, l
 			}
 		}
 	}
-	return written, errs
+	return written, lacking, errs
 }
 
 // followSource writes the translation of itemName into locale from the
 // source's skeleton, each block with the translation the file holds for it.
-// It reports whether the file was written.
-func (c *Connector) followSource(ctx context.Context, services *pullServices, itemName, locale string) (bool, error) {
+// It reports whether the file was written. A file that lacks a translation in
+// kept is not, and what it lacks is returned.
+func (c *Connector) followSource(ctx context.Context, services *pullServices, itemName, locale string, kept map[string]apiclient.SyncBlock) (bool, []lackedText, error) {
 	svc, err := c.pullService(ctx, services, locale, nil)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	key := model.EditionKey{Locale: model.LocaleID(locale)}
 	var ops []change.Op
+	var lacks []lackedText
 	if _, err := svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
+		if l, ok := lackedBy(b, r, locale, kept); ok {
+			lacks = append(lacks, l)
+		}
 		e, ok := b.Edition(key)
 		if !ok || !hasText(e.Runs) {
 			return nil
@@ -85,12 +98,15 @@ func (c *Connector) followSource(ctx context.Context, services *pullServices, it
 		})
 		return nil
 	}); err != nil {
-		return false, err
+		return false, nil, err
+	}
+	if len(lacks) > 0 {
+		return false, lacks, nil
 	}
 	if len(ops) == 0 {
 		// A file that holds no translation is the source's words: it has
 		// nothing of its own for the skeleton to carry.
-		return false, nil
+		return false, nil, nil
 	}
 	// Each operation gives a block what its file already holds, so the set
 	// changes no translation and states no basis: the record of each one
@@ -98,20 +114,20 @@ func (c *Connector) followSource(ctx context.Context, services *pullServices, it
 	set := change.Set{Gate: change.GateReport, Note: "pull " + locale + ": follow the source", Ops: ops}
 	res, err := c.applyPull(ctx, services, svc, locale, nil, set)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	if res.Status != change.SetApplied {
 		for _, r := range res.Ops {
 			if r.Status == change.OpRefused && r.Error != nil && r.At != nil {
-				return false, fmt.Errorf("block %s: %w", r.At.Block, r.Error)
+				return false, nil, fmt.Errorf("block %s: %w", r.At.Block, r.Error)
 			}
 		}
-		return false, fmt.Errorf("the change set was %s", res.Status)
+		return false, nil, fmt.Errorf("the change set was %s", res.Status)
 	}
 	for _, d := range res.Docs {
 		if d.Written && d.Edition != "" {
-			return true, nil
+			return true, nil, nil
 		}
 	}
-	return false, nil
+	return false, nil, nil
 }

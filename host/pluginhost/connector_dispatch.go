@@ -226,7 +226,7 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
 		flags.StringSliceVar(&call.Locales, "locale", nil, "languages to download (e.g. fr,de)")
-		flags.BoolVar(&call.All, output.AllFlag, false, "list each translation held back because its source changed, a reviewer rejected it, or the file has an approved one or one the server never had; by default text output counts them, and --json is always complete")
+		flags.BoolVar(&call.All, output.AllFlag, false, "list each translation held back because its source changed, a reviewer rejected it, or the file has an approved one or one the server never had, and each one filled in; by default text output counts them, and --json is always complete")
 		flags.BoolVar(&call.FailOnUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, or when the server could not be reached and no last known translations were recorded")
 		flags.StringVar(&call.Stream, "stream", "", "stream to pull from (default: the checkout's branch or CI branch)")
 		flags.StringVar(&call.LastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
@@ -442,6 +442,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		if n := resp.GetDecisionsStaged(); n > 0 {
 			fmt.Printf("recorded %d block-state update(s) from the server ledger\n", n)
 		}
+		connector.WriteFilled(os.Stdout, filledEditions(resp.GetFilled()), call.All)
 		printPullExtras(resp)
 		// A translation the project could not take into its file does not
 		// fail the pull: every other one was written, and each of these is
@@ -599,6 +600,15 @@ func unwrittenEditions(list []*pb.UnwrittenEdition) []connector.UnwrittenEdition
 	return out
 }
 
+// filledEditions reads the translations a pull filled in.
+func filledEditions(list []*pb.FilledEdition) []connector.FilledEdition {
+	var out []connector.FilledEdition
+	for _, f := range list {
+		out = append(out, connector.FilledEdition{File: f.GetFile(), Block: f.GetBlock(), Language: f.GetLanguage()})
+	}
+	return out
+}
+
 // pullJSON is what `kapi pull --json` prints on the daemon route: the same
 // field names as the plugin's own pull command.
 type pullJSON struct {
@@ -615,6 +625,7 @@ type pullJSON struct {
 	LevelReason            string                       `json:"level_reason,omitempty"`
 	Unwritten              []connector.UnwrittenEdition `json:"unwritten"`
 	Held                   []connector.UnwrittenEdition `json:"held"`
+	Filled                 []connector.FilledEdition    `json:"filled,omitempty"`
 	Context                *connector.ContextExchange   `json:"context,omitempty"`
 	Skipped                []connector.SkippedItem      `json:"skipped,omitempty"`
 }
@@ -637,6 +648,7 @@ func printPullJSON(w io.Writer, resp *pb.PullResponse, unwritten, held []connect
 		LevelReason:            resp.GetLevelReason(),
 		Unwritten:              nonNil(unwritten),
 		Held:                   nonNil(held),
+		Filled:                 filledEditions(resp.GetFilled()),
 		Context:                contextExchange(resp.GetContext()),
 		Skipped:                skippedItems(resp.GetSkipped()),
 	}

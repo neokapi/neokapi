@@ -1764,6 +1764,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// reads the feed from its start is sent every translation again and
 	// tries none of the held ones.
 	held := newHeldEditions(c.cache.Unwritten[heldStream(c.stream)], locales, from == 0 || offline != nil)
+	sentBlocks := allBlocks
 	allBlocks = append(held.blocks, allBlocks...)
 
 	// Group pulled blocks by item name.
@@ -1796,7 +1797,23 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// done names each translation this pull wrote, or tried to: the ones
 	// followSources leaves to the writes below.
 	done := map[pulledItem]bool{}
-	if len(allBlocks) > 0 && len(locales) > 0 {
+	// lacking holds what the files lacked of earlier pulls, and filled what the
+	// pull wrote of it.
+	lacking := map[pulledItem][]lackedText{}
+	var filled []venueconn.FilledEdition
+	var kept *keptTranslations
+	if from > 0 && offline == nil {
+		kept = &keptTranslations{items: lastKnownItems(), sent: map[sentText]bool{}}
+		for _, b := range sentBlocks {
+			kept.sent[sentText{b.ItemName, syncMatchKey(b), ""}] = true
+		}
+		for _, b := range held.blocks {
+			for loc := range b.Targets {
+				kept.sent[sentText{b.ItemName, syncMatchKey(b), loc}] = true
+			}
+		}
+	}
+	if len(locales) > 0 {
 		var unaddressed []string
 		seenUnaddressed := map[string]bool{}
 		for _, b := range allBlocks {
@@ -1820,165 +1837,200 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		}
 		reportUnaddressedBlocks(unaddressed)
 
+		// A document this pull was sent some of can lack more.
 		for itemName, blocks := range blocksByItem {
-			// Check if any blocks have targets for our locales.
-			hasTargets := false
-			for _, b := range blocks {
-				if len(b.Targets) > 0 {
-					hasTargets = true
-					break
+			for _, loc := range locales {
+				lacks, err := c.lacked(ctx, services, itemName, loc, kept)
+				if err != nil {
+					slog.WarnContext(ctx, "a file could not be compared with the translations of earlier pulls; it gets what this pull was sent", "error", err)
 				}
+				for _, l := range lacks {
+					blocks = append(blocks, l.sent)
+				}
+				lacking[pulledItem{itemName, loc}] = lacks
 			}
-			if !hasTargets {
+			blocksByItem[itemName] = blocks
+		}
+	}
+	// writeItem writes the translations in blocks into the files of itemName.
+	writeItem := func(itemName string, blocks []apiclient.SyncBlock) {
+		// Check if any blocks have targets for our locales.
+		hasTargets := false
+		for _, b := range blocks {
+			if len(b.Targets) > 0 {
+				hasTargets = true
+				break
+			}
+		}
+		if !hasTargets {
+			return
+		}
+
+		// An item's assets and their variants do not vary by target
+		// language. The variant list carries every locale and the filter
+		// below picks one, so both are read once, here, rather than once
+		// per locale inside the loop.
+		var itemAssets []apiclient.SyncMedia
+		var itemVariants map[string][]apiclient.AssetVariantResponse
+		if c.project.Recipe.AssetsEnabled() {
+			itemAssets = mediaByItem[itemName]
+			var listErrs []error
+			itemVariants, listErrs = c.listMediaVariants(ctx, itemAssets)
+			for _, err := range listErrs {
+				writeErrs = append(writeErrs, fmt.Errorf("%s: %w", itemName, err))
+			}
+		}
+
+		// Write a translated file for each target locale.
+		for _, loc := range locales {
+			outPath := c.resolveTargetPath(itemName, loc)
+			if outPath == "" {
 				continue
 			}
 
-			// An item's assets and their variants do not vary by target
-			// language. The variant list carries every locale and the filter
-			// below picks one, so both are read once, here, rather than once
-			// per locale inside the loop.
-			var itemAssets []apiclient.SyncMedia
-			var itemVariants map[string][]apiclient.AssetVariantResponse
-			if c.project.Recipe.AssetsEnabled() {
-				itemAssets = mediaByItem[itemName]
-				var listErrs []error
-				itemVariants, listErrs = c.listMediaVariants(ctx, itemAssets)
-				for _, err := range listErrs {
-					writeErrs = append(writeErrs, fmt.Errorf("%s: %w", itemName, err))
+			// The translations into this locale, as runs, keyed by a stable
+			// match key (not the server block ID, which is not preserved
+			// across push/pull) so the freshly re-read source blocks find
+			// theirs.
+			targetMap := pulledTargets(blocks, loc)
+			if len(targetMap) == 0 {
+				continue
+			}
+
+			absOut := c.project.ResolvePath(outPath)
+
+			// Read source, inject targets, write output.
+			absSource := c.project.ResolvePath(itemName)
+			if _, statErr := rootpath.CheckRegular(c.project.Root, absSource); errors.Is(statErr, fs.ErrNotExist) && !escapes(statErr) {
+				// The source was deleted or renamed after it was pushed;
+				// additive-only push means the server never forgets it.
+				// There is nothing to reconstruct a target from, on this
+				// pull or any retry, so holding the cursor would wedge
+				// every later translation behind a file that is never
+				// coming back. Skip it, report it, and move on.
+				itemsRetired++
+				skips.add(itemName, loc)
+				continue
+			}
+			formatName := c.detectFormat(absSource)
+			if formatName == "" {
+				// The server has translations for an item this checkout
+				// cannot read. A silent skip would let the cursor advance
+				// past them. The server's stream is forward-only, so those
+				// translations would never be offered again.
+
+				// It is not a rare shape: a machine without the plugin that
+				// provides the format (a colleague without okapi-bridge, a CI
+				// image that ships fewer plugins) reads every Office or IDML
+				// item as format-less and pulls "500 blocks, wrote 0 files"
+				// with a clean exit. Joining the write failures reports it as
+				// a failure that holds the cursor, so the pull retries once
+				// the format can be read.
+				writeErrs = append(writeErrs, fmt.Errorf(
+					"%s (%s): no format is registered for this file. kapi.yaml names none and no plugin claims its extension, so its translations cannot be written",
+					itemName, loc))
+				continue
+			}
+
+			// Fetch locale-variant media for this item (Bowrain AD-007).
+			var mediaRepl []MediaReplacement
+			cleanupMedia := func() {}
+			if len(itemAssets) > 0 {
+				var mediaErrs []error
+				mediaRepl, cleanupMedia, mediaErrs = c.fetchMediaReplacements(ctx, itemAssets, itemVariants, loc)
+				for _, err := range mediaErrs {
+					writeErrs = append(writeErrs, fmt.Errorf("%s (%s): %w", itemName, loc, err))
 				}
 			}
 
-			// Write a translated file for each target locale.
-			for _, loc := range locales {
-				outPath := c.resolveTargetPath(itemName, loc)
-				if outPath == "" {
-					continue
+			var wrote bool
+			var werr error
+			var refused []refusedEdition
+			done[pulledItem{itemName, loc}] = true
+			edition := c.pullsAnEdition(itemName, outPath)
+			gated := blocks
+			if !edition && from > 0 && offline == nil {
+				gated = projectedBlocks(lastKnownOf(), itemName, loc, blocks)
+			}
+			gate := newPullGateFor(gated, loc)
+			var approved approvedRule
+			var unsent unsentRule
+			if edition && !fixed {
+				approved = c.approvedHere(ctx, itemName, loc)
+				unsent = c.unsentHere(itemName, loc, outPath, offline != nil)
+			}
+			gate.record = c.recordedHolds(ctx, gated, loc, decisions, fixed || from == 0 && offline == nil, approved)
+			if edition {
+				wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, gate, unsent, pulledBases(blocks, loc, decisions), mediaRepl)
+			} else {
+				p := projection{source: absSource, out: absOut, format: formatName, locale: loc,
+					targets: pulledTargets(gated, loc), brought: targetMap, anew: fixed, gate: gate, media: mediaRepl}
+				wrote, werr = c.pullProjection(ctx, p)
+				refused = gate.held
+				if left, ok := errors.AsType[leftAsItIs](werr); ok {
+					refused, werr = p.leave(outPath, left), nil
 				}
-
-				// The translations into this locale, as runs, keyed by a stable
-				// match key (not the server block ID, which is not preserved
-				// across push/pull) so the freshly re-read source blocks find
-				// theirs.
-				targetMap := pulledTargets(blocks, loc)
-				if len(targetMap) == 0 {
-					continue
+			}
+			cleanupMedia()
+			if werr != nil {
+				writeErrs = append(writeErrs, fmt.Errorf("write %s (%s): %w", outPath, loc, werr))
+				continue
+			}
+			for _, r := range refused {
+				held.refuse(blocks, r, outPath, loc)
+			}
+			// A change set with a refused operation writes nothing.
+			// pullEdition takes the refused operations out and sends the
+			// rest again, so it reports nothing written only when it
+			// refused every operation, and each of those is held above. When
+			// no earlier pull wrote it, the file is missing, and with it
+			// every other translation it holds.
+			if !wrote && len(refused) > 0 {
+				if _, statErr := rootpath.CheckRegular(c.project.Root, absOut); errors.Is(statErr, fs.ErrNotExist) && !escapes(statErr) {
+					keys, err := c.editionBlocks(ctx, services, itemName, loc)
+					if err != nil {
+						writeErrs = append(writeErrs, fmt.Errorf("read %s (%s): %w", itemName, loc, err))
+						continue
+					}
+					held.withhold(keys, refused, outPath, loc)
 				}
-
-				absOut := c.project.ResolvePath(outPath)
-
-				// Read source, inject targets, write output.
-				absSource := c.project.ResolvePath(itemName)
-				if _, statErr := rootpath.CheckRegular(c.project.Root, absSource); errors.Is(statErr, fs.ErrNotExist) && !escapes(statErr) {
-					// The source was deleted or renamed after it was pushed;
-					// additive-only push means the server never forgets it.
-					// There is nothing to reconstruct a target from, on this
-					// pull or any retry, so holding the cursor would wedge
-					// every later translation behind a file that is never
-					// coming back. Skip it, report it, and move on.
-					itemsRetired++
-					skips.add(itemName, loc)
-					continue
-				}
-				formatName := c.detectFormat(absSource)
-				if formatName == "" {
-					// The server has translations for an item this checkout
-					// cannot read. A silent skip would let the cursor advance
-					// past them. The server's stream is forward-only, so those
-					// translations would never be offered again.
-
-					// It is not a rare shape: a machine without the plugin that
-					// provides the format (a colleague without okapi-bridge, a CI
-					// image that ships fewer plugins) reads every Office or IDML
-					// item as format-less and pulls "500 blocks, wrote 0 files"
-					// with a clean exit. Joining the write failures reports it as
-					// a failure that holds the cursor, so the pull retries once
-					// the format can be read.
-					writeErrs = append(writeErrs, fmt.Errorf(
-						"%s (%s): no format is registered for this file. kapi.yaml names none and no plugin claims its extension, so its translations cannot be written",
-						itemName, loc))
-					continue
-				}
-
-				// Fetch locale-variant media for this item (Bowrain AD-007).
-				var mediaRepl []MediaReplacement
-				cleanupMedia := func() {}
-				if len(itemAssets) > 0 {
-					var mediaErrs []error
-					mediaRepl, cleanupMedia, mediaErrs = c.fetchMediaReplacements(ctx, itemAssets, itemVariants, loc)
-					for _, err := range mediaErrs {
-						writeErrs = append(writeErrs, fmt.Errorf("%s (%s): %w", itemName, loc, err))
+			}
+			if wrote {
+				filesWritten++
+				for _, l := range lacking[pulledItem{itemName, loc}] {
+					if !slices.ContainsFunc(refused, func(r refusedEdition) bool { return r.block == l.block }) {
+						filled = append(filled, venueconn.FilledEdition{File: outPath, Block: l.block, Language: loc})
 					}
 				}
-
-				var wrote bool
-				var werr error
-				var refused []refusedEdition
-				done[pulledItem{itemName, loc}] = true
-				edition := c.pullsAnEdition(itemName, outPath)
-				gated := blocks
-				if !edition && from > 0 && offline == nil {
-					gated = projectedBlocks(lastKnownOf(), itemName, loc, blocks)
-				}
-				gate := newPullGateFor(gated, loc)
-				var approved approvedRule
-				var unsent unsentRule
-				if edition && !fixed {
-					approved = c.approvedHere(ctx, itemName, loc)
-					unsent = c.unsentHere(itemName, loc, outPath, offline != nil)
-				}
-				gate.record = c.recordedHolds(ctx, gated, loc, decisions, fixed || from == 0 && offline == nil, approved)
-				if edition {
-					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, gate, unsent, pulledBases(blocks, loc, decisions), mediaRepl)
-				} else {
-					p := projection{source: absSource, out: absOut, format: formatName, locale: loc,
-						targets: pulledTargets(gated, loc), brought: targetMap, anew: fixed, gate: gate, media: mediaRepl}
-					wrote, werr = c.pullProjection(ctx, p)
-					refused = gate.held
-					if left, ok := errors.AsType[leftAsItIs](werr); ok {
-						refused, werr = p.leave(outPath, left), nil
-					}
-				}
-				cleanupMedia()
-				if werr != nil {
-					writeErrs = append(writeErrs, fmt.Errorf("write %s (%s): %w", outPath, loc, werr))
-					continue
-				}
-				for _, r := range refused {
-					held.refuse(blocks, r, outPath, loc)
-				}
-				// A change set with a refused operation writes nothing.
-				// pullEdition takes the refused operations out and sends the
-				// rest again, so it reports nothing written only when it
-				// refused every operation, and each of those is held above. When
-				// no earlier pull wrote it, the file is missing, and with it
-				// every other translation it holds.
-				if !wrote && len(refused) > 0 {
-					if _, statErr := rootpath.CheckRegular(c.project.Root, absOut); errors.Is(statErr, fs.ErrNotExist) && !escapes(statErr) {
-						keys, err := c.editionBlocks(ctx, services, itemName, loc)
-						if err != nil {
-							writeErrs = append(writeErrs, fmt.Errorf("read %s (%s): %w", itemName, loc, err))
-							continue
-						}
-						held.withhold(keys, refused, outPath, loc)
-					}
-				}
-				if wrote {
-					filesWritten++
-				}
-				// A projection that did not change stands as this pull would
-				// write it.
-				if wrote || !edition {
-					pulled = append(pulled, bproject.PulledFile{File: outPath, Item: itemName, Language: loc})
-				}
+			}
+			// A projection that did not change stands as this pull would
+			// write it.
+			if wrote || !edition {
+				pulled = append(pulled, bproject.PulledFile{File: outPath, Item: itemName, Language: loc})
 			}
 		}
+	}
+	for itemName, blocks := range blocksByItem {
+		writeItem(itemName, blocks)
 	}
 
 	// Every other translation follows its source's skeleton too, so a value
 	// outside the blocks that changed in the source alone reaches it. A file
 	// this cannot write keeps what it held and loses no translation, so it
 	// is reported and holds nothing back.
-	followed, followErrs := c.followSources(ctx, services, locales, done, only)
+	followed, lacks, followErrs := c.followSources(ctx, services, locales, done, only, kept)
+	for at, texts := range lacks {
+		lacking[at] = texts
+		blocks := make([]apiclient.SyncBlock, len(texts))
+		for i, l := range texts {
+			blocks[i] = l.sent
+		}
+		blocksByItem[at.item] = blocks
+		writeItem(at.item, blocks)
+	}
+	slices.SortFunc(filled, func(a, b venueconn.FilledEdition) int {
+		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Block, b.Block))
+	})
 	filesWritten += followed
 	for _, err := range followErrs {
 		slog.WarnContext(ctx, "a translation could not follow its source; the file keeps what it holds", "error", err)
@@ -2018,7 +2070,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			}
 			c.noteCache()
 		}
-		if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(lastKnownAt), allBlocks, time.Now()); err != nil {
+		if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(lastKnownAt), sentBlocks, locales, time.Now()); err != nil {
 			slog.WarnContext(ctx, "the last known translations could not be recorded", "path", lastKnown, "error", err)
 		}
 		return &venueconn.PullResult{
@@ -2069,6 +2121,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			GovernanceDivergence: contextResult.DivergedDetail,
 			Unwritten:            held.unwritten(),
 			Held:                 held.gated(),
+			Filled:               filled,
 			Level:                venueconn.LevelLive,
 			LevelReason:          services.uncheckedNote(),
 		}, nil
@@ -2126,7 +2179,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// What the server sent is the last known translations from here on. A
 	// file that cannot be written costs the next outage its fallback, not
 	// this pull its result.
-	if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(""), allBlocks, time.Now()); err != nil {
+	if err := recordLastKnown(lastKnown, c.lastKnownOwnerOf(""), sentBlocks, locales, time.Now()); err != nil {
 		slog.WarnContext(ctx, "the last known translations could not be recorded", "path", lastKnown, "error", err)
 	}
 
@@ -2143,6 +2196,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		GovernanceDivergence: contextResult.DivergedDetail,
 		Unwritten:            held.unwritten(),
 		Held:                 held.gated(),
+		Filled:               filled,
 		Level:                venueconn.LevelLive,
 		LevelReason:          services.uncheckedNote(),
 	}, nil

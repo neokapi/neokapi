@@ -103,15 +103,15 @@ func TestLastKnown_BelongsToOneOwner(t *testing.T) {
 	} {
 		t.Run(tc.name+"'s file is not read", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "lk.json.gz")
-			require.NoError(t, recordLastKnown(path, tc.other, []apiclient.SyncBlock{lastKnownBlock("a", "fremmed")}, now))
+			require.NoError(t, recordLastKnown(path, tc.other, []apiclient.SyncBlock{lastKnownBlock("a", "fremmed")}, []string{"nb"}, now))
 			lk, err := readLastKnown(path, testOwner)
 			require.NoError(t, err)
 			assert.Nil(t, lk)
 		})
 		t.Run("a write over "+tc.name+"'s file replaces it", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "lk.json.gz")
-			require.NoError(t, recordLastKnown(path, tc.other, []apiclient.SyncBlock{lastKnownBlock("a", "fremmed")}, now))
-			require.NoError(t, recordLastKnown(path, testOwner, []apiclient.SyncBlock{lastKnownBlock("b", "egen")}, now))
+			require.NoError(t, recordLastKnown(path, tc.other, []apiclient.SyncBlock{lastKnownBlock("a", "fremmed")}, []string{"nb"}, now))
+			require.NoError(t, recordLastKnown(path, testOwner, []apiclient.SyncBlock{lastKnownBlock("b", "egen")}, []string{"nb"}, now))
 			lk, err := readLastKnown(path, testOwner)
 			require.NoError(t, err)
 			require.NotNil(t, lk)
@@ -122,8 +122,9 @@ func TestLastKnown_BelongsToOneOwner(t *testing.T) {
 }
 
 // TestRecordLastKnown_MergesLanguagesAndBlocks pins what the last known file
-// keeps: a newer translation replaces the one of its language, and every other
-// language and block stays.
+// keeps: a newer translation replaces the one of its language, one the server no
+// longer has goes out, and every language the pull did not ask for and every
+// block it was not sent stays.
 func TestRecordLastKnown_MergesLanguagesAndBlocks(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lk.json.gz")
 	seg := func(text string) []apiclient.SyncSegment {
@@ -140,8 +141,8 @@ func TestRecordLastKnown_MergesLanguagesAndBlocks(t *testing.T) {
 		return b
 	}
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, recordLastKnown(path, testOwner, []apiclient.SyncBlock{block("a", "en", "ichi"), block("b", "to", "")}, now))
-	require.NoError(t, recordLastKnown(path, testOwner, []apiclient.SyncBlock{block("a", "ein", ""), block("c", "tre", "")}, now.Add(time.Hour)))
+	require.NoError(t, recordLastKnown(path, testOwner, []apiclient.SyncBlock{block("a", "en", "ichi"), block("b", "to", ""), block("d", "fire", ""), block("e", "fem", "go")}, []string{"nb", "ja"}, now))
+	require.NoError(t, recordLastKnown(path, testOwner, []apiclient.SyncBlock{block("a", "ein", ""), block("c", "tre", ""), block("d", "", ""), block("e", "", "")}, []string{"nb"}, now.Add(time.Hour)))
 
 	lk, err := readLastKnown(path, testOwner)
 	require.NoError(t, err)
@@ -153,7 +154,7 @@ func TestRecordLastKnown_MergesLanguagesAndBlocks(t *testing.T) {
 			got[b.Name+"/"+loc] = segs[0].Runs[0].Text.Text
 		}
 	}
-	assert.Equal(t, map[string]string{"a/nb": "ein", "a/ja": "ichi", "b/nb": "to", "c/nb": "tre"}, got)
+	assert.Equal(t, map[string]string{"a/nb": "ein", "a/ja": "ichi", "b/nb": "to", "c/nb": "tre", "e/ja": "go"}, got)
 
 	missing, err := readLastKnown(filepath.Join(t.TempDir(), "none.json.gz"), testOwner)
 	require.NoError(t, err)

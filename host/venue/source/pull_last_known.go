@@ -19,19 +19,15 @@ import (
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
-// Last known. A build pulls whatever translations the server holds when it
-// builds. When the server cannot be reached, it uses the translations the
-// last pull that reached it brought, rather than none: a target language that
-// lags must never fail a build, and an outage is not a reason for a language
-// to fall back to its source wholesale.
+// Last known. When a build cannot reach the server, it uses the translations
+// that the last pull brought, so an outage never turns a language back into its
+// source.
 //
-// Every pull that reaches the server records what it brought into the last
-// known file, merged over what earlier pulls brought, so the file holds the
-// server's translations as of the last pull. A pull that cannot reach the
-// server writes them from the file instead, through the same gate a live pull
-// writes through, and moves neither the checkout's position nor anything else
-// it holds about the server. With no file it writes nothing, and the files
-// keep their source.
+// Every pull that reaches the server records what it was sent in the last known
+// file, merged over what the file held. A pull that cannot reach the server
+// writes from the file, through the same gate, and moves neither the checkout's
+// position nor anything else it holds about the server. With no file it writes
+// nothing. A live pull reads the file for what the files here lack.
 
 // lastKnownVersion is the version of the last known file's shape.
 const lastKnownVersion = 2
@@ -141,15 +137,17 @@ func lastKnownKeyOf(b apiclient.SyncBlock) lastKnownKey {
 	return lastKnownKey{item: b.ItemName, match: syncMatchKey(b)}
 }
 
-// recordLastKnown merges the blocks a pull brought into the last known file
-// at path. A block's translations replace the ones the file holds for the same
-// language, and the file keeps its other languages. It writes the file whole,
+// recordLastKnown merges the blocks a pull was sent into the last known file
+// at path. The server sends a block with every translation it has in the
+// languages asked for, locales. So these replace the ones the file holds, a
+// language the block no longer has one in goes out, and the file keeps the
+// languages the pull did not ask for. It writes the file whole,
 // through a temporary file renamed over it, so a pull that stops halfway
 // leaves the earlier one.
 //
 // A file of another owner, or one this kapi cannot read, is replaced by what
 // this pull brought: nothing of it is merged.
-func recordLastKnown(path string, owner lastKnownOwner, pulled []apiclient.SyncBlock, now time.Time) error {
+func recordLastKnown(path string, owner lastKnownOwner, pulled []apiclient.SyncBlock, locales []string, now time.Time) error {
 	lk, err := readLastKnown(path, owner)
 	if err != nil || lk == nil {
 		lk = &lastKnownFile{}
@@ -159,12 +157,12 @@ func recordLastKnown(path string, owner lastKnownOwner, pulled []apiclient.SyncB
 		byKey[lastKnownKeyOf(b)] = i
 	}
 	for _, b := range pulled {
-		if len(b.Targets) == 0 {
-			continue
-		}
 		k := lastKnownKeyOf(b)
 		i, ok := byKey[k]
 		if !ok {
+			if len(b.Targets) == 0 {
+				continue
+			}
 			byKey[k] = len(lk.Blocks)
 			lk.Blocks = append(lk.Blocks, b)
 			continue
@@ -172,9 +170,13 @@ func recordLastKnown(path string, owner lastKnownOwner, pulled []apiclient.SyncB
 		merged := lk.Blocks[i].Targets
 		b.Targets = cloneTargets(b.Targets)
 		for loc, segs := range merged {
-			if _, newer := b.Targets[loc]; !newer {
+			if _, newer := b.Targets[loc]; !newer && !slices.Contains(locales, loc) {
 				b.Targets[loc] = segs
 			}
+		}
+		if len(b.Targets) == 0 {
+			delete(byKey, k)
+			continue
 		}
 		lk.Blocks[i] = b
 	}

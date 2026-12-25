@@ -187,6 +187,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 		GovernanceDivergence: result.GovernanceDivergence,
 		Unwritten:            result.Unwritten,
 		Held:                 result.Held,
+		Filled:               result.Filled,
 		ListHeld:             pullAll,
 		Level:                result.Level,
 		LevelReason:          result.LevelReason,
@@ -218,7 +219,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 func init() {
 	addProjectFlag(pullCmd)
 	pullCmd.Flags().StringSliceVar(&pullLocales, "locale", nil, "languages to download (e.g. fr,de)")
-	pullCmd.Flags().BoolVar(&pullAll, "all", false, "list each translation held back because its source changed, a reviewer rejected it, or the file has an approved one or one the server never had; by default text output counts them, and --json is always complete")
+	pullCmd.Flags().BoolVar(&pullAll, "all", false, "list each translation held back because its source changed, a reviewer rejected it, or the file has an approved one or one the server never had, and each one filled in; by default text output counts them, and --json is always complete")
 	pullCmd.Flags().BoolVar(&pullForce, "force", false, "Re-download everything, even unchanged content")
 	pullCmd.Flags().BoolVar(&pullDryRun, "dry-run", false, "Show what would change without writing files")
 	pullCmd.Flags().StringVar(&pullStream, "stream", "", "Source stream (default: auto-detect from git/CI)")

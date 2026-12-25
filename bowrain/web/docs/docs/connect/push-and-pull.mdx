@@ -291,6 +291,12 @@ Bowrain has no copy of it. The output counts these translations, and `--all`
 lists them. Enter your wording in Bowrain to keep it. To take Bowrain's, remove
 yours from the file and pull again.
 
+A pull also fills in translations that your files are missing. That happens when
+git put back an older language file, or when the translation arrived before the
+source text did. The output says how many it filled in, and `--all` lists them.
+A text that holds the English words counts as missing, so to keep the English
+for a language, enter it as the translation in Bowrain.
+
 A language file can have another format than its source, such as `nb.yaml` for
 `en.json`. A pull writes such a file whole, and a text with no new translation
 keeps what the file holds. When the file does not read, or when kapi cannot tell

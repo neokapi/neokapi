@@ -178,6 +178,10 @@ type PullResult struct {
 	// (connector.PullResult.Held). None of them fails the pull.
 	Held []connector.UnwrittenEdition
 
+	// Filled lists the translations of earlier pulls that this one wrote into
+	// files that lacked them (connector.PullResult.Filled).
+	Filled []connector.FilledEdition
+
 	// Level says which translations the pull wrote (connector.LevelLive,
 	// LevelLastKnown or LevelSource), and LevelReason why it fell back.
 	Level       string
@@ -528,6 +532,7 @@ func PullWith(ctx context.Context, conn *source.Connector, opts connector.PullOp
 		GovernanceDivergence: result.GovernanceDivergence,
 		Unwritten:            result.Unwritten,
 		Held:                 result.Held,
+		Filled:               result.Filled,
 		Level:                result.Level,
 		LevelReason:          result.LevelReason,
 	}
@@ -535,7 +540,7 @@ func PullWith(ctx context.Context, conn *source.Connector, opts connector.PullOp
 	// about whether the checkout is up to date with it.
 	if dryRun {
 		pr.DryRun = true
-	} else if result.Level == connector.LevelLive && result.BlocksPulled == 0 && result.DecisionsStaged == 0 {
+	} else if result.Level == connector.LevelLive && result.BlocksPulled == 0 && result.DecisionsStaged == 0 && len(result.Filled) == 0 {
 		pr.UpToDate = true
 	}
 

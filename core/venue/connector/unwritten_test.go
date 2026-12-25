@@ -73,6 +73,31 @@ func TestWriteHeld_CountsTheOnesThatWaitForANewTranslation(t *testing.T) {
 	assert.Empty(t, out.String())
 }
 
+// A pull says how many translations it filled in, and names each when asked.
+func TestWriteFilled_CountsTheTranslations(t *testing.T) {
+	open := connector.FilledEdition{File: "nb.json", Block: "open\n\x1b[1A", Language: "nb"}
+	for _, tc := range []struct {
+		filled []connector.FilledEdition
+		all    bool
+		want   string
+	}{
+		{nil, true, ""},
+		{[]connector.FilledEdition{open}, false, "Filled in 1 translation your files were missing\n"},
+		{[]connector.FilledEdition{open, open, open}, false, "Filled in 3 translations your files were missing\n"},
+	} {
+		var out bytes.Buffer
+		connector.WriteFilled(&out, tc.filled, tc.all)
+		assert.Equal(t, tc.want, out.String())
+	}
+
+	var out bytes.Buffer
+	connector.WriteFilled(&out, []connector.FilledEdition{open}, true)
+	text := out.String()
+	assert.Equal(t, 2, strings.Count(text, "\n"), "a name from the server adds no line of its own")
+	assert.NotContains(t, text, "\x1b")
+	assert.Contains(t, text, "\n  nb.json (nb), block open")
+}
+
 // A block's name, a language tag and the reason that quotes them come from
 // the server that sent the translation. None of them may act on the terminal
 // the list is printed to, or add a line of its own to it.

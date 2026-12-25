@@ -711,6 +711,30 @@ minutes ago. The file then keeps a wording that moved until a later pull. An off
 rule applies where the `approved` rule does, and also over what a person wrote on
 the server.
 
+### Translations a file lacks {#translations-a-file-lacks}
+
+The server sends a translation once, to the first pull after it changed. A file
+can lack it later: the language file was put back as a commit has it, or the
+source text reached the checkout after its translation did. So a pull compares
+each file with the translations that earlier pulls recorded in the
+[last known](#pull-levels) file, and writes the ones the file lacks. It says how
+many it filled in, and its JSON output lists each one with its file and
+language.
+
+A file lacks a translation when it has no text there or holds the source's
+words, unless the translation has the same words. Any other wording in the file
+stays. The recorded translation is written only where its source is the
+checkout's source, and through the pull gate. What the server says now counts
+over the record:
+
+- A text that this pull was sent takes the translation that came with it, or
+  none.
+- When a pull is sent a text that no longer has a translation in a language the
+  pull asked for, the record drops that translation.
+
+A pull limited to one language fills in that language alone. An offline pull, a
+pull of a release tag and a pull of a bundle write what they read.
+
 ### Targets in another format {#targets-in-another-format}
 
 A target in another format than its source, such as `nb.yaml` for `en.json`, is
