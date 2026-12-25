@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/id"
+	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -492,15 +493,35 @@ func (s *SQLiteStore) StoreItem(ctx context.Context, projectID, stream string, i
 func (s *SQLiteStore) GetItem(ctx context.Context, projectID, stream, itemName string) (*platstore.Item, error) {
 	stream = storeutil.DefaultStream(stream)
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=? AND stream=? AND name=?`, projectID, stream, itemName)
 	return scanItem(row)
+}
+
+// ItemPreview implements platstore.ItemStore.
+func (s *SQLiteStore) ItemPreview(ctx context.Context, projectID, stream, itemName string) (platstore.ItemPreview, error) {
+	var p platstore.ItemPreview
+	err := s.db.QueryRowContext(ctx, `SELECT preview_html, block_index FROM items WHERE project_id=? AND stream=? AND name=?`,
+		projectID, storeutil.DefaultStream(stream), itemName).Scan(&p.HTML, &p.BlockIndex)
+	if err != nil {
+		return p, fmt.Errorf("read the preview of item %q: %w", itemName, err)
+	}
+	return p, nil
+}
+
+// FormatPreview implements platstore.ItemStore.
+func (s *SQLiteStore) FormatPreview(ctx context.Context, projectID, stream, itemName string) (string, error) {
+	p, err := s.ItemPreview(ctx, projectID, stream, itemName)
+	if err != nil || strings.Contains(p.HTML, editor.GenericPreviewMark) {
+		return "", err
+	}
+	return p.HTML, nil
 }
 
 func (s *SQLiteStore) ListItems(ctx context.Context, projectID, stream string) ([]*platstore.Item, error) {
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=? AND stream=? ORDER BY name`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)
@@ -570,7 +591,7 @@ func (s *SQLiteStore) DeleteItem(ctx context.Context, projectID, stream, itemNam
 func (s *SQLiteStore) GetItemByID(ctx context.Context, projectID, stream, itemID string) (*platstore.Item, error) {
 	stream = storeutil.DefaultStream(stream)
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=? AND stream=? AND id=?`, projectID, stream, itemID)
 	return scanItem(row)
 }
@@ -579,7 +600,7 @@ func scanItem(row scanner) (*platstore.Item, error) {
 	var item platstore.Item
 	var propsJSON, createdStr, updatedStr string
 	err := row.Scan(&item.ID, &item.ProjectID, &item.Name, &item.Format, &item.ItemType,
-		&item.BlockIndex, &item.PreviewHTML, &propsJSON, &item.CollectionID, &createdStr, &updatedStr)
+		&propsJSON, &item.CollectionID, &createdStr, &updatedStr)
 	if err != nil {
 		return nil, fmt.Errorf("scan item: %w", err)
 	}
