@@ -169,13 +169,13 @@ test.describe("Governance chrome", () => {
     expect(final.reviews?.[0]?.verdict).toBe("approve");
     expect(final.reviews?.[0]?.basis).toBe("solo_owner");
 
-    // And the decision reached the activity feed, which is the readable half of
-    // the ledger the audit chain also carries.
+    // And the decision reached the feed, which is the readable half of the
+    // ledger the audit chain also carries.
     await expect
       .poll(
         async () => {
-          const activities = await api.listActivities(wsSlug);
-          return activities.some((a) => (a as { entity_id?: string }).entity_id === cs.id);
+          const entries = await api.listFeed(wsSlug, "change_set");
+          return entries.some((e) => e.state === "merged" && e.link.id === cs.id);
         },
         { timeout: 30_000, intervals: [1_000] },
       )

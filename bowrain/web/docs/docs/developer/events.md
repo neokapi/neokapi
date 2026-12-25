@@ -84,7 +84,6 @@ webhook delivery live in `bowrain/event`.
 | `flow.completed`             | Declared; no execution path emits it, so no automation trigger fires on a flow finishing |
 | `extraction.completed`       | Term extraction completes                      |
 | `quality.gate.pass` / `quality.gate.fail` | A language's ship-gate result changes |
-| `source.review.completed`    | A source review task is completed              |
 | `review.completed`           | A project's review queue is emptied            |
 | `review.decided`             | One block's target is approved, rejected, or un-reviewed |
 | `review.bulk_approved`       | An approve-passing pass promotes a language's passing targets |

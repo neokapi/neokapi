@@ -347,12 +347,7 @@ func TestReviewLoop_RejectingTheLastContinues(t *testing.T) {
 	s, _, wsID, ownerID := newReviewLoopHarness(t)
 	projID, ids := rejectionProject(t, s, wsID, ownerID)
 	reviewer := changeCaller{user: ownerID, perms: platauth.PermAll, ws: wsID}
-	open := func() int {
-		t.Helper()
-		n, err := s.TaskStore.CountOpenByType(t.Context(), wsID, projID, "review")
-		require.NoError(t, err)
-		return n
-	}
+	open := func() int { return openReviews(t, s, wsID, projID) }
 
 	rec := decideFromBody(t, s, projID, ids["Hello"], rejectFrench, reviewer)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -434,12 +429,7 @@ func TestReject_TakesTheReviewPermissionOnEveryRoute(t *testing.T) {
 		require.NoError(t, err)
 		return slices.ContainsFunc(refs, func(r platstore.PendingReviewRef) bool { return r.BlockID == german.ID })
 	}
-	open := func(t *testing.T) int {
-		t.Helper()
-		n, err := s.TaskStore.CountOpenByType(t.Context(), w.wsID, w.alpha, "review")
-		require.NoError(t, err)
-		return n
-	}
+	open := func(t *testing.T) int { return openReviews(t, s, w.wsID, w.alpha) }
 
 	people := map[string]string{
 		"a translator":         w.role(t, "u-translator", w.alpha, "translator"),

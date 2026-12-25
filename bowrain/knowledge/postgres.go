@@ -800,27 +800,6 @@ func (s *PostgresKnowledgeStore) ListOpenChanges(ctx context.Context, workspaceI
 	return out, rows.Err()
 }
 
-// CountChangeSetsByStatus groups the workspace's change-sets by status.
-func (s *PostgresKnowledgeStore) CountChangeSetsByStatus(ctx context.Context, workspaceID string) (map[ChangeSetStatus]int, error) {
-	rows, err := s.run().QueryContext(ctx,
-		`SELECT status, COUNT(*) FROM kg_changesets WHERE workspace_id = $1 GROUP BY status`, workspaceID)
-	if err != nil {
-		return nil, fmt.Errorf("count change-sets by status: %w", err)
-	}
-	defer rows.Close()
-
-	out := map[ChangeSetStatus]int{}
-	for rows.Next() {
-		var status string
-		var n int
-		if err := rows.Scan(&status, &n); err != nil {
-			return nil, fmt.Errorf("scan change-set status count: %w", err)
-		}
-		out[ChangeSetStatus(status)] = n
-	}
-	return out, rows.Err()
-}
-
 // SetChangeSetImpact writes the blast-radius summary onto a change-set, leaving
 // every other column — UpdatedAt included — untouched.
 func (s *PostgresKnowledgeStore) SetChangeSetImpact(ctx context.Context, workspaceID, changesetID string, summary *ImpactSummary) error {

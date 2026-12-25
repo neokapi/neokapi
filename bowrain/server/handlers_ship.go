@@ -160,9 +160,9 @@ func (s *Server) shipDashboardStats(ctx context.Context, proj *store.Project, st
 	}
 	now := time.Now()
 	s.dashboardCache.Store(key, &dashboardCacheEntry{stats: stats, expiresAt: now.Add(ttl)})
-	// Past this grace nothing reads an entry, and its stream may be gone.
+	// Nothing reads an entry past its time, and its stream may be gone.
 	s.dropDashboards(func(_ dashboardKey, e *dashboardCacheEntry) bool {
-		return now.Sub(e.expiresAt) > loopRollupCacheGrace
+		return now.After(e.expiresAt)
 	})
 	return stats, nil
 }

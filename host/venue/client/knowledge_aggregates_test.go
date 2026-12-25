@@ -41,16 +41,6 @@ func TestListConceptsSortParam(t *testing.T) {
 	assert.Equal(t, "updated_at", got.query.Get("sort"))
 }
 
-func TestChangesetCounts(t *testing.T) {
-	c, got := knowledgeServer(t, `{"total":3,"by_status":{"draft":1,"in_review":2,"approved":0,"merged":0,"abandoned":0,"superseded":0}}`)
-
-	counts, err := c.ChangesetCounts(context.Background())
-	require.NoError(t, err)
-	assert.Equal(t, "/api/v1/acme/changesets/counts", got.path)
-	assert.Equal(t, 3, counts.Total)
-	assert.Equal(t, 2, counts.ByStatus["in_review"])
-}
-
 // TestListChangesetsCarriesOpsCountAndImpact: the list answers "N changes" and
 // the stored blast radius without a detail call per row.
 func TestListChangesetsCarriesOpsCountAndImpact(t *testing.T) {

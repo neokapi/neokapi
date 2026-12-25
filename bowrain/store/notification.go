@@ -60,9 +60,6 @@ const (
 
 	// Team changes
 	NotificationMemberJoined NotificationType = "member.joined"
-
-	// Deadline awareness
-	NotificationDeadlineApproaching NotificationType = "deadline.approaching"
 )
 
 // Notification is a user-targeted notification.

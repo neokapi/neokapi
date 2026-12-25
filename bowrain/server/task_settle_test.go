@@ -56,6 +56,17 @@ func isOpen(t *testing.T, srv *Server, wsID, taskID string) bool {
 	return task.Status == bstore.TaskStatusOpen
 }
 
+// openReviews counts the open review tasks of a project.
+func openReviews(t *testing.T, srv *Server, wsID, projID string) int {
+	t.Helper()
+	open, err := srv.TaskStore.List(t.Context(), bstore.TaskQuery{
+		WorkspaceID: wsID, ProjectID: projID, Type: string(bstore.TaskReview),
+		Statuses: []string{string(bstore.TaskStatusOpen)},
+	})
+	require.NoError(t, err)
+	return len(open.Tasks)
+}
+
 // A task closes once nothing it was opened for waits, whichever way the work
 // ended, and stays open until then. A task about one change waits for that
 // change's decision alone.
@@ -184,7 +195,7 @@ func TestSettleTasks_FollowsTheEvents(t *testing.T) {
 		srv.createReviewTasks(t.Context(), event.AutomationAction{}, platev.Event{ProjectID: projID, Data: map[string]string{"stream": "main"}}, "")
 	}
 	tasks := func(status bstore.TaskStatus) int {
-		res, err := srv.TaskStore.List(t.Context(), bstore.TaskQuery{WorkspaceID: wsID, ProjectID: projID, Status: string(status)})
+		res, err := srv.TaskStore.List(t.Context(), bstore.TaskQuery{WorkspaceID: wsID, ProjectID: projID, Statuses: []string{string(status)}})
 		require.NoError(t, err)
 		return len(res.Tasks)
 	}
@@ -236,7 +247,7 @@ func TestCreateSourceReviewTask_OncePerStream(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, nil)
 	openTask(t, srv, wsID, projID, bstore.Task{Type: bstore.TaskSourceReview, Stream: "main", Data: map[string]string{"proposal_id": "p-1"}})
 	held := func(stream string) int {
-		srv.createSourceReviewTask(t.Context(), event.AutomationAction{}, platev.Event{ProjectID: projID, Data: map[string]string{"stream": stream}}, "")
+		srv.createSourceReviewTask(t.Context(), platev.Event{ProjectID: projID, Data: map[string]string{"stream": stream}}, "")
 		res, err := srv.TaskStore.List(t.Context(), bstore.TaskQuery{WorkspaceID: wsID, ProjectID: projID, Type: string(bstore.TaskSourceReview)})
 		require.NoError(t, err)
 		return len(res.Tasks)

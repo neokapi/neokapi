@@ -132,13 +132,6 @@ type ImpactSummary struct {
 	ComputedAt     time.Time `json:"computed_at"`
 }
 
-// ChangeSetCounts is the workspace's change-sets bucketed by lifecycle status,
-// every known status present.
-type ChangeSetCounts struct {
-	Total    int            `json:"total"`
-	ByStatus map[string]int `json:"by_status"`
-}
-
 // ConceptStatusCounts is the workspace vocabulary counted by term lifecycle
 // status. A concept counts under every status one of its terms carries, so the
 // buckets overlap and do not sum to Total.
@@ -497,16 +490,6 @@ func (c *Client) ListChangesets(ctx context.Context, status string) ([]ChangeSet
 func (c *Client) GetChangeset(ctx context.Context, id string) (*ChangeSetDetail, error) {
 	var out ChangeSetDetail
 	if err := c.getWorkspaceJSON(ctx, "/changesets/"+url.PathEscape(id), nil, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// ChangesetCounts returns the workspace's change-sets bucketed by lifecycle
-// status (GET /api/v1/:ws/changesets/counts).
-func (c *Client) ChangesetCounts(ctx context.Context) (*ChangeSetCounts, error) {
-	var out ChangeSetCounts
-	if err := c.getWorkspaceJSON(ctx, "/changesets/counts", nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

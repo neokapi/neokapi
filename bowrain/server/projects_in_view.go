@@ -199,17 +199,6 @@ func (s *Server) workspaceProjects(ctx context.Context, workspaceID string) ([]*
 	return append(projects, archived...), nil
 }
 
-// projectsOfList are the projects a list that ?project_id narrows is of: the one
-// named, which the caller must be able to view, or else listInView's. It answers
-// a refusal and a read that failed itself.
-func (s *Server) projectsOfList(c *echo.Context) ([]string, error) {
-	if named := c.QueryParam("project_id"); named != "" {
-		return []string{named}, s.requireNamedProject(c, named, platauth.PermViewContent)
-	}
-	v, err := s.listInView(c)
-	return v.projects, err
-}
-
 // termsInView is the request's workspace's terms store as the caller may read
 // it: without the concepts limited to projects they may not view. Somebody who
 // may view every project reads the store itself, which counts in the database.

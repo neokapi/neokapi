@@ -46,7 +46,6 @@ A rule fires on one of these events:
 | `project.updated` | Project settings change |
 | `quality.gate.fail` | A language stops meeting a ship gate |
 | `push.automations.completed` | Every automation for a push has completed |
-| `source.review.completed` | A source review task is completed |
 
 No trigger covers an upload or a fetch, so a rule cannot react to them. They
 [start a run](/server/staying-up-to-date#who-starts-a-run) without a rule. No

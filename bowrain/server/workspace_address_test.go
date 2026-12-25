@@ -92,7 +92,7 @@ func (e *addressEnv) move(t *testing.T, token, from, to string) (int, string) {
 }
 
 // A workspace that changes its address has everything it had: its terms,
-// content memory, usage, limit, email choices, digest, activities and links.
+// content memory, usage, limit, email choices, digest, feed and links.
 // Every server sees it at once, and no answer shows what the rows are stored
 // under.
 func TestAWorkspaceKeepsWhatItHasWhenItsAddressChanges(t *testing.T) {
@@ -111,8 +111,8 @@ func TestAWorkspaceKeepsWhatItHasWhenItsAddressChanges(t *testing.T) {
 		"en": {{Text: &model.TextRun{Text: "Sign in"}}}, "nb": {{Text: &model.TextRun{Text: "Logg inn"}}},
 	}}))
 	require.NoError(t, e.one.QuotaStore.RecordUsage(ctx, jobs.AIUsageRecord{WorkspaceID: id, ProjectID: "help", Model: "m", TotalTokens: 1200}))
-	for _, name := range []string{"fernwell", id} { // an older row is filed under the address
-		require.NoError(t, e.one.ActivityStore.Create(ctx, &bstore.Activity{WorkspaceID: name, ProjectID: "help", ActorID: "ada", Type: bstore.ActivityProjectUpdated, Summary: "under " + name[:2]}))
+	for name, blocks := range map[string]int{"fernwell": 41, id: 42} { // an older row is filed under the address
+		require.NoError(t, e.one.ActivityStore.Create(ctx, &bstore.Activity{WorkspaceID: name, ProjectID: "help", ActorID: "ada", Type: bstore.ActivityItemPushed, Kind: bstore.FeedKindPush, Counts: map[string]int{"blocks": blocks}}))
 	}
 	_, err = bstore.NewNotificationStore(e.db.DB).Create(ctx, &bstore.Notification{UserID: "ada", Title: "A question", LinkURL: "/fernwell/review?item=1"})
 	require.NoError(t, err)
@@ -127,7 +127,7 @@ func TestAWorkspaceKeepsWhatItHasWhenItsAddressChanges(t *testing.T) {
 		t.Helper()
 		for name, srv := range map[string]*Server{"one": e.one, "two": e.two} {
 			for path, want := range map[string]string{
-				"/activities":               `"under fe"`,
+				"/feed":                     `"blocks":41`,
 				"/digest-settings":          `"weekly"`,
 				"/notification-preferences": `"email":false`,
 				"/notifications":            `"/` + address + `/review?item=1"`,

@@ -145,3 +145,11 @@ func stoppedAt(w bstore.StoppedWork, inLanguages bool) []StoppedDocument {
 	}
 	return out
 }
+
+// projectDefaultStream is the stream a link to a project opens.
+func projectDefaultStream(p *platstore.Project) string {
+	if p != nil && p.DefaultStream != "" {
+		return p.DefaultStream
+	}
+	return "main"
+}

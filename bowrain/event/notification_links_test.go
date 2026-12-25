@@ -5,7 +5,6 @@ import (
 	"html"
 	"regexp"
 	"testing"
-	"time"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -60,7 +59,6 @@ func mailedLinks(t *testing.T, n *bstore.Notification) (links []string, msg sent
 // that path at the app's origin.
 func TestNotificationsLinkWhatTheyAreAbout(t *testing.T) {
 	d, told := linkedDispatcher(t)
-	due := time.Now().Add(3 * time.Hour)
 	event := func(typ platev.EventType, data map[string]string) func() {
 		return func() {
 			require.NoError(t, d.handleEvent(platev.Event{ID: string(typ), Type: typ, ProjectID: "p1", Actor: "system", Data: data}))
@@ -89,11 +87,6 @@ func TestNotificationsLinkWhatTheyAreAbout(t *testing.T) {
 		{"source proposal task", task(bstore.TaskSourceReview, "p1", map[string]string{"proposal_id": "x"}), "/acme/review?project=p1&kind=source&item=source%3Ax"},
 		{"context change task", task(bstore.TaskReviewTerms, "", map[string]string{"changeset_id": "cs1"}), "/acme/review?item=change%3Acs1"},
 		{"workspace task", task(bstore.TaskReview, "", nil), "/acme/review"},
-		{"deadline", func() {
-			d.DispatchDeadlineApproaching(t.Context(), &bstore.Task{
-				ID: "t1", WorkspaceID: "w1", ProjectID: "p1", Type: bstore.TaskTranslate, AssigneeID: "user-1", Title: "Pricing page", DueAt: &due,
-			})
-		}, "/acme/content?project=p1"},
 		{"milestone", func() {
 			d.DispatchToProject(t.Context(), "p1", "", bstore.Notification{Type: bstore.NotificationProgressMilestone, Title: "French reached 50%", ProjectID: "p1"})
 		}, "/acme/content?project=p1"},
@@ -135,37 +128,6 @@ func TestNoEmailWithoutTheServersAddress(t *testing.T) {
 	require.ErrorIs(t, a.SendImmediate(t.Context(), "user-1", "acme", &bstore.Notification{Title: "Quality gate failed"}), errNoAppOrigin)
 	require.ErrorIs(t, a.SendTaskAssigned(t.Context(), "user-1", urgentTask(), "acme"), errNoAppOrigin)
 	assert.Zero(t, sender.count())
-}
-
-// The checker forgets what it has told when the server restarts, and every
-// instance runs one. A deadline is told once all the same, and a new due date
-// is a new deadline.
-func TestDeadlineIsToldOnce(t *testing.T) {
-	d, told := linkedDispatcher(t)
-	due := time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
-	task := &bstore.Task{ID: "t1", WorkspaceID: "w1", ProjectID: "p1", AssigneeID: "user-1", Title: "Pricing page", DueAt: &due}
-
-	d.DispatchDeadlineApproaching(t.Context(), task)
-	d.DispatchDeadlineApproaching(t.Context(), task)
-	assert.Equal(t, 1, told.Count())
-
-	later := due.Add(24 * time.Hour)
-	task.DueAt = &later
-	d.DispatchDeadlineApproaching(t.Context(), task)
-	assert.Equal(t, 2, told.Count())
-}
-
-func TestDeadlineText(t *testing.T) {
-	due := time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
-	task := &bstore.Task{Title: "Pricing page", DueAt: &due}
-
-	title, body := deadlineText(task, due.Add(-time.Hour))
-	assert.Equal(t, "Due soon: Pricing page", title)
-	assert.Equal(t, "This task is due on 24 December at 15:00 UTC.", body)
-
-	title, body = deadlineText(task, due.Add(time.Hour))
-	assert.Equal(t, "Overdue: Pricing page", title)
-	assert.Equal(t, "This task was due on 24 December at 15:00 UTC.", body)
 }
 
 func TestQualityGateFailText(t *testing.T) {

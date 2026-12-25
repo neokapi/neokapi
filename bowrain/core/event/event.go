@@ -323,7 +323,6 @@ const (
 
 	// Workflow events (Bowrain AD-014)
 	EventPushAutomationsCompleted EventType = "push.automations.completed"
-	EventSourceReviewCompleted    EventType = "source.review.completed"
 
 	// EventReviewCompleted fires when a governed project's open review queue
 	// empties: the last pending per-locale review was approved, via the editor

@@ -271,34 +271,6 @@ func TestNotificationDispatcher_DispatchMentionSkipsSelf(t *testing.T) {
 	assert.Equal(t, 0, told.Count())
 }
 
-func TestNotificationDispatcher_DispatchDeadlineApproaching(t *testing.T) {
-	bus := NewChannelEventBus()
-	defer bus.Close()
-
-	notifStore, told := newTestNotifStore(t)
-
-	d := NewNotificationDispatcher(bus, notifStore, nil, nil)
-	defer d.Close()
-
-	task := &bstore.Task{
-		ID:         "task-1",
-		ProjectID:  "proj-1",
-		AssigneeID: "user-2",
-		Title:      "Translate homepage",
-	}
-
-	d.DispatchDeadlineApproaching(t.Context(), task)
-
-	assert.Equal(t, 1, told.Count())
-
-	notifs, err := notifStore.List(t.Context(), "user-2", 10, false)
-	require.NoError(t, err)
-	require.Len(t, notifs, 1)
-	assert.Equal(t, bstore.NotificationDeadlineApproaching, notifs[0].Type)
-	assert.Equal(t, "high", notifs[0].Priority)
-	assert.Equal(t, "Due soon: Translate homepage", notifs[0].Title)
-}
-
 // A passing gate marks read the failure notifications for the same gate,
 // language and project, and leaves another project's failure of the same gate
 // unread.
