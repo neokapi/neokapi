@@ -116,6 +116,35 @@ A translation that Bowrain already has for the corrected text stays. Any other
 translation of it in your push arrives without its approval, because it was
 approved beside the text in your file.
 
+### A term or voice that you and a colleague changed {#both-changed}
+
+You edit a term or a voice profile in your checkout, and a colleague edits the
+same one in Bowrain or in another checkout.
+
+| You changed | What happens |
+| --- | --- |
+| Different parts, such as the definition and the domain | Both changes stay |
+| The same part | You choose which version stays |
+
+In the second case `kapi push` sends nothing and exits `1`. It shows both
+versions:
+
+```text
+You and Maria Schmidt both changed the term "sign in".
+  definition
+    yours   0wtqynsve9  Starting to work in your account.
+    theirs  0wtqyna7sf  Opening your account with your password.
+  Keep yours:   kapi context review --choose 0wtqynsve9
+  Keep theirs:  kapi context review --choose 0wtqyna7sf
+```
+
+Run one of the two commands, or edit the term again if neither version is right.
+Then push. Your colleague gets the version you chose and isn't asked again.
+
+`kapi pull` shows the two versions as well, and still writes your files.
+`kapi status` names what is open. Until you choose, your checkout works with the
+later version. An assistant can't choose for you.
+
 ### Which decisions count {#which-decisions-count}
 
 The server applies the same rules to a decision you push as to one made in the
