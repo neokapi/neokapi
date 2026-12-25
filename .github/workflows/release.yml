@@ -357,7 +357,7 @@ jobs:
       - name: Lay out the Windows kapi CLI zip
         if: matrix.target.goos == 'windows'
         shell: bash
-        run: bash scripts/package-cli.sh --stage-kapi out/kapi.exe out/THIRD_PARTY_LICENSES.txt zip-stage
+        run: bash scripts/package-cli.sh --stage-kapi out/kapi.exe out/THIRD_PARTY_LICENSES.txt packaging/.stage/windows
       - name: Package Windows kapi CLI zip (out-of-band signing)
         if: matrix.target.goos == 'windows'
         shell: pwsh
