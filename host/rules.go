@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
@@ -257,11 +258,12 @@ type rulesState struct {
 	acts    map[string][]contextop.Record
 	// waiting says which suggestions a person is asked about.
 	waiting rulesview.Waiting
-	// places are the project's own point, its named collections and, for a
-	// project whose collections have no names, its source files, each with
-	// the coordinates of its point: what a rule's scope is read against to
-	// say where it applies.
-	places rulesview.Places
+	// places are the project's own point, its named collections and its source
+	// files, each with the coordinates of its point: what a rule's scope is
+	// read against to say where it applies. The files are read when the first
+	// rule asks (applies).
+	places     rulesview.Places
+	placeFiles func() []rulesview.Place
 }
 
 // rulesState opens a project for a rules call.
@@ -317,24 +319,36 @@ func (a *App) rulesState(ctx context.Context, recipePath string) (*rulesState, e
 		}
 		st.places.Collections = append(st.places.Collections, rulesview.Place{Name: c.Name, Coordinates: coordinates})
 	}
-	if len(st.places.Collections) == 0 {
-		a.InitRegistries()
-		if files, rerr := project.NewProjectContext(proj, resolved).ResolveContent(a.FormatReg); rerr == nil {
-			for _, rf := range files {
-				rel := filepath.ToSlash(rf.Relative)
-				if _, _, coordinates, perr := governedPoint(proj, project.GovernancePoint{Path: rel, At: st.at}); perr == nil {
-					st.places.Files = append(st.places.Files, rulesview.Place{Name: rel, Coordinates: coordinates})
-				}
-			}
-		}
-	}
+	st.placeFiles = sync.OnceValue(func() []rulesview.Place { return a.filePlaces(proj, resolved, st.at) })
 	return st, nil
 }
 
 // applies says where a rule at scope holds, and whether that is less than the
 // whole project.
 func (st *rulesState) applies(scope contextop.Scope) (string, bool) {
-	return st.places.Applies(scope)
+	places := st.places
+	places.Files = st.placeFiles()
+	return places.Applies(scope)
+}
+
+// filePlaces is every source file of the project, with its collection and the
+// coordinates of the point it sits at.
+func (a *App) filePlaces(proj *project.KapiProject, recipe string, at time.Time) []rulesview.Place {
+	a.InitRegistries()
+	files, err := project.NewProjectContext(proj, recipe).ResolveContent(a.FormatReg)
+	if err != nil {
+		return nil
+	}
+	out := make([]rulesview.Place, 0, len(files))
+	for _, rf := range files {
+		rel := filepath.ToSlash(rf.Relative)
+		_, _, coordinates, err := governedPoint(proj, project.GovernancePoint{Path: rel, At: at})
+		if err != nil {
+			continue
+		}
+		out = append(out, rulesview.Place{Name: rel, Collection: rf.Collection, Coordinates: coordinates})
+	}
+	return out
 }
 
 // established is every rule in force the project's log holds: term rules and

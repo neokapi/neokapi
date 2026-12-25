@@ -23,7 +23,7 @@ import {
   contextCopy,
   contextKindLabel,
   contextStatusLabel,
-  contextWhereLabel,
+  contextWhereLabels,
   keepRefusedText,
   keptBeforeText,
 } from "../../lib/labels";
@@ -164,13 +164,7 @@ export function ContextChangeCard({
   const canEdit = card.actions.includes("edit");
   const canDrop = card.actions.includes("reject");
 
-  const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(activeLocale()) : "");
-  const where = [
-    contextWhereLabel(card.where.level),
-    ...Object.entries(card.where.coordinates ?? {}).map(([axis, value]) => `${axis}: ${value}`),
-  ];
-  if (card.where.valid_from) where.push(t("from {date}", { date: date(card.where.valid_from) }));
-  if (card.where.valid_to) where.push(t("until {date}", { date: date(card.where.valid_to) }));
+  const where = contextWhereLabels(card.where);
   const author = card.author.name || t("Unknown author");
   const byline =
     card.author.agent_authored && card.author.on_behalf_of

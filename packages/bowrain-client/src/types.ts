@@ -310,6 +310,8 @@ export interface ContextCard {
   where: {
     level: "project" | "workspace";
     coordinates?: Record<string, string>;
+    /** The part of the project that an item with coordinates applies to. */
+    in?: RuleWhere;
     valid_from?: string;
     valid_to?: string;
   };
@@ -374,6 +376,26 @@ export interface ContextTerm {
  * project of the workspace.
  */
 export type ContextApplies = "project" | "projects" | "workspace";
+
+/**
+ * Where in a project a rule applies (Go rulesview.Where). `part` is the
+ * collections and files its groups name, and `nowhere` is no file of the
+ * project.
+ */
+export interface RuleWhere {
+  kind: "workspace" | "project" | "part" | "nowhere";
+  groups?: RuleWhereGroup[];
+}
+
+/** A collection a rule applies to, or a folder for files in no collection. */
+export interface RuleWhereGroup {
+  /** The collection or the folder, "." for the project's root folder. */
+  name: string;
+  /** Some of the files, where the rule does not apply to all of the group. */
+  files?: string[];
+  /** How many files the names leave out. */
+  more_files?: number;
+}
 
 /** Where a concept applies, on a card. */
 export interface ContextPlace {

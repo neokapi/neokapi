@@ -21,7 +21,7 @@ import {
   contextFlagLabel,
   contextKindLabel,
   contextStatusLabel,
-  contextWhereLabel,
+  contextWhereLabels,
   keepRefusedText,
   keptBeforeText,
   patternListLabel,
@@ -425,14 +425,8 @@ export function ContextCard({
     isNew: boolean;
   };
 }) {
-  const where = [
-    contextWhereLabel(card.where.level),
-    ...Object.entries(card.where.coordinates ?? {}).map(([axis, value]) => `${axis}: ${value}`),
-  ];
-  const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(activeLocale()) : "");
-  if (card.where.valid_from) where.push(t("from {date}", { date: date(card.where.valid_from) }));
-  if (card.where.valid_to) where.push(t("until {date}", { date: date(card.where.valid_to) }));
-
+  const where = contextWhereLabels(card.where);
+  const date = (iso: string) => new Date(iso).toLocaleDateString(activeLocale());
   const author = card.author;
   // As in git, the member an agent worked for is the author and the agent a
   // co-author. A tool is not a co-author: it ran for the member.

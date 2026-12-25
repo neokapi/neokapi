@@ -34,6 +34,7 @@ import {
   Facts,
   HiddenIn,
   LanguageName,
+  RuleApplies,
   type Answered,
   type ProjectEntryProps,
 } from "./entryDetail";
@@ -404,6 +405,11 @@ export function TermDetail({
         {translation && !card.writes && (
           <Fact name="Language">
             <LanguageName locale={translation.locale} />
+          </Fact>
+        )}
+        {!card.writes && card.where.in && (
+          <Fact name={t("Applies in")}>
+            <RuleApplies where={card.where.in} />
           </Fact>
         )}
         <Fact name="Proposed by">

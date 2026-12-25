@@ -3,7 +3,8 @@
 // has its own t() call with the whole phrase, so the extractor reads every
 // phrase and a translator sees each one on its own. A value the app does not
 // know yet is shown as the server sent it.
-import { t } from "@neokapi/i18n-react/runtime";
+import type { ContextCard, RuleWhereGroup } from "@neokapi/bowrain-client";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 type Phrases = Record<string, () => string>;
 
@@ -68,9 +69,42 @@ const WHERE: Phrases = {
   workspace: () => t("Every project"),
 };
 
-/** Where a context change applies once it is kept. */
-export function contextWhereLabel(level: string): string {
-  return phrase(WHERE, level);
+/** One collection a rule applies to, or the files of it that it does. */
+function whereGroupLabel({ name, files = [], more_files: more = 0 }: RuleWhereGroup): string {
+  const root = name === ".";
+  if (files.length === 0) return root ? t("The project’s root folder") : name;
+  const group = root ? t("the project’s root folder", "after the files in it") : name;
+  const names = files.join(", ");
+  return more > 0
+    ? t("{files} and {count, plural, one {# more file} other {# more files}} in {name}", {
+        files: names,
+        count: more,
+        name: group,
+      })
+    : t("{files} in {name}", "files in a collection", { files: names, name: group });
+}
+
+/**
+ * Where a context change applies once it is kept, and for how long: the parts
+ * of the project, each a phrase of its own.
+ */
+export function contextWhereLabels(where: ContextCard["where"]): string[] {
+  const { level, coordinates = {}, in: part } = where;
+  let out: string[];
+  if (part?.kind === "part" && part.groups) out = part.groups.map(whereGroupLabel);
+  else if (part?.kind === "nowhere") out = [t("No file of this project")];
+  else {
+    // A voice rule has the kind of text it reads, and no part of the project.
+    const kinds = part ? {} : coordinates;
+    out = [
+      phrase(WHERE, level),
+      ...Object.entries(kinds).map(([axis, value]) => `${axis}: ${value}`),
+    ];
+  }
+  const date = (iso: string) => new Date(iso).toLocaleDateString(activeLocale());
+  if (where.valid_from) out.push(t("from {date}", { date: date(where.valid_from) }));
+  if (where.valid_to) out.push(t("until {date}", { date: date(where.valid_to) }));
+  return out;
 }
 
 const CONTEXT_KINDS: Phrases = {

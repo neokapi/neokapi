@@ -33,6 +33,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/axis"
+	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/venue"
@@ -143,14 +144,20 @@ func (s *Server) decideState(c *echo.Context) (*decideState, error) {
 	return st, nil
 }
 
-// readPlaces reads the stream's collections and items: the coordinates each
-// collection the recipe declares sits at, as the push stored them, and the
-// collection each item belongs to. A collection the workspace owns, such as
-// the default one an upload lands in, declares no point and is left out. The
-// project's own point is the coordinates every declared collection shares,
-// the project's defaults as each collection carries them.
+// readPlaces reads the stream's collections and items, and the coordinates each
+// sits at. The project settings the last push brought say where a file sits,
+// which can be a place of its own inside its collection, and where the project
+// itself does. Without them a file sits where the push stored its collection,
+// and the project at the coordinates every collection shares. A collection the
+// workspace owns declares no point, and its files sit at the project's own. The
+// default one holds what is in no named collection, so its files go by their
+// folders.
 func (st *decideState) readPlaces(ctx context.Context, cs platstore.ContentStore) error {
 	collections, err := cs.ListCollections(ctx, st.project.ID, st.stream)
+	if err != nil {
+		return err
+	}
+	settings, err := platstore.GovernanceProject(ctx, cs, st.project.ID, st.stream)
 	if err != nil {
 		return err
 	}
@@ -158,16 +165,22 @@ func (st *decideState) readPlaces(ctx context.Context, cs platstore.ContentStore
 	var root map[string]string
 	first := true
 	for _, col := range collections {
-		if col == nil || col.Name == "" || !venue.IsRecipeOwned(col.Owner) {
+		if col == nil || col.Name == "" {
 			continue
 		}
 		byID[col.ID] = col
+		if !venue.IsRecipeOwned(col.Owner) {
+			continue
+		}
 		st.places.Collections = append(st.places.Collections, rulesview.Place{Name: col.Name, Coordinates: maps.Clone(col.Context)})
 		if first {
 			root, first = maps.Clone(col.Context), false
 			continue
 		}
 		maps.DeleteFunc(root, func(axis, value string) bool { return col.Context[axis] != value })
+	}
+	if settings != nil {
+		st.places.Space, root = settings.AxisSpace(), contextnav.ProjectFileCoordinates(settings, "", "")
 	}
 	st.places.Root = root
 	if st.items, err = cs.ListItems(ctx, st.project.ID, st.stream); err != nil {
@@ -177,16 +190,20 @@ func (st *decideState) readPlaces(ctx context.Context, cs platstore.ContentStore
 	st.coordinates = map[string]map[string]string{}
 	for _, it := range st.items {
 		path := itemSourcePath(it)
-		col, ok := byID[it.CollectionID]
-		if !ok {
-			st.coordinates[path] = root
-			if len(st.places.Collections) == 0 {
-				st.places.Files = append(st.places.Files, rulesview.Place{Name: path, Coordinates: root})
+		place := rulesview.Place{Name: path, Coordinates: root}
+		if col, ok := byID[it.CollectionID]; ok {
+			if !col.IsDefault {
+				place.Collection = col.Name
 			}
-			continue
+			if venue.IsRecipeOwned(col.Owner) {
+				st.collectionOf[path], place.Coordinates = col.Name, col.Context
+			}
 		}
-		st.collectionOf[path] = col.Name
-		st.coordinates[path] = col.Context
+		if settings != nil {
+			place.Coordinates = contextnav.ProjectFileCoordinates(settings, st.collectionOf[path], path)
+		}
+		st.places.Files = append(st.places.Files, place)
+		st.coordinates[path] = place.Coordinates
 	}
 	return nil
 }

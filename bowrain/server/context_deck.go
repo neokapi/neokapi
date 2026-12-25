@@ -289,8 +289,11 @@ type contextDeckWhere struct {
 	// Level is project or workspace.
 	Level       string            `json:"level"`
 	Coordinates map[string]string `json:"coordinates,omitempty"`
-	ValidFrom   *time.Time        `json:"valid_from,omitempty"`
-	ValidTo     *time.Time        `json:"valid_to,omitempty"`
+	// In is the part of the project an item with coordinates applies to: its
+	// collections, or the files in them (placeCards).
+	In        *rulesview.Where `json:"in,omitempty"`
+	ValidFrom *time.Time       `json:"valid_from,omitempty"`
+	ValidTo   *time.Time       `json:"valid_to,omitempty"`
 }
 
 // contextDeckAuthor is who wrote an item, as its store recorded it.
@@ -1014,6 +1017,9 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 	}
 	cards = append(cards, voice...)
 
+	if err := s.placeCards(ctx, src, cards); err != nil {
+		return nil, err
+	}
 	reviews := contextop.Reviews(src.records)
 	selfReviews := contextop.SelfReviews(src.records)
 	for i := range cards {
@@ -1552,6 +1558,36 @@ func patternIdentity(list string, p coreprofile.Pattern) (id, rev string) {
 	body, _ := json.Marshal(p)
 	revSum := sha256.Sum256([]byte(partjoin.NUL(list, string(body))))
 	return hex.EncodeToString(idSum[:8]), hex.EncodeToString(revSum[:8])
+}
+
+// placeCards says on each card that applies to a part of the project which part
+// that is. The files are read when the first card needs them. A voice rule goes
+// by the kind of text it reads, which no file's place answers.
+func (s *Server) placeCards(ctx context.Context, src deckSource, cards []contextDeckCard) error {
+	var st *decideState
+	said := map[string]*rulesview.Where{}
+	for i := range cards {
+		where := &cards[i].Where
+		if cards[i].Item.Kind == contextop.ItemVoiceRule || where.Level != string(contextop.LevelProject) || len(where.Coordinates) == 0 {
+			continue
+		}
+		key, err := json.Marshal(where.Coordinates)
+		if err != nil {
+			return err
+		}
+		if said[string(key)] == nil {
+			if st == nil {
+				st = &decideState{project: src.project, stream: "main"}
+				if err := st.readPlaces(ctx, s.ContentStore); err != nil {
+					return fmt.Errorf("read where the project's files sit: %w", err)
+				}
+			}
+			in := st.places.Where(contextop.Scope{Level: contextop.LevelProject, Coordinates: where.Coordinates})
+			said[string(key)] = &in
+		}
+		where.In = said[string(key)]
+	}
+	return nil
 }
 
 // findCard is the card naming item, and whether the deck holds one.

@@ -417,6 +417,38 @@ func TestNarrowRuleToACollection(t *testing.T) {
 	require.ErrorContains(t, err, "keep it before narrowing it")
 }
 
+// A file can have a place of its own inside its collection. A rule seen there
+// applies to that file, and one seen beside it to the collection's other files.
+func TestRulesNameAFileWithAPlaceOfItsOwn(t *testing.T) {
+	app, _ := contextOpsApp(t)
+	root := rulesProject(t, "rulesownplace", false)
+	recipe, err := os.ReadFile(recipeOf(root))
+	require.NoError(t, err)
+	own := strings.NewReplacer(
+		"channels: [docs, help]", "channels: [docs, help, reference]",
+		"      - path: \"docs/*.md\"\n", "      - path: \"docs/b.md\"\n        channel: acme/reference\n      - path: \"docs/*.md\"\n",
+	).Replace(string(recipe))
+	require.NoError(t, os.WriteFile(recipeOf(root), []byte(own), 0o600))
+
+	name, word := suggestName(t, app, root), suggestWord(t, app, root)
+	view, err := app.DecideRules(t.Context(), RulesRequest{Project: recipeOf(root), WithCounts: true})
+	require.NoError(t, err)
+	applies := map[string]string{}
+	for _, d := range view.Decisions {
+		applies[d.ID] = d.Applies
+	}
+	assert.Equal(t, map[string]string{name.ID: "a.md in docs", word.ID: "b.md in docs"}, applies)
+
+	_, err = app.DecideContextReview(t.Context(), ContextReviewRequest{Actor: person, Project: recipeOf(root), Keep: []string{word.ID}})
+	require.NoError(t, err)
+	listing, err := app.ListRules(t.Context(), RulesRequest{Project: recipeOf(root)})
+	require.NoError(t, err)
+	assert.Equal(t, 1, listing.Counts.Narrowed)
+	var text bytes.Buffer
+	require.NoError(t, listing.FormatText(&text))
+	assert.Contains(t, text.String(), "applies to b.md in docs  #"+contextop.ShortID(word.ID))
+}
+
 func TestNarrowRuleRefusesAFolderAtTheProjectsOwnPoint(t *testing.T) {
 	app, _ := contextOpsApp(t)
 	root := contextOpsProject(t, "rulesnarrowgap")

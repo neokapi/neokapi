@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { ContextCard } from "../components/ContextCard";
 import { SinceCard, Summary } from "../components/ContextSession";
+import { contextWhereLabels } from "../lib/labels";
 import {
   contextCardId,
   contextCopyKind,
@@ -154,6 +155,42 @@ describe("a context decision", () => {
     };
     expect(contextDecision(tr, "keep", { text: "innhaldsminne" }).text).toBeUndefined();
     expect(contextDecision(tr, "keep", { text: "innhaldsminnet" }).text).toBe("innhaldsminnet");
+  });
+});
+
+describe("where a change applies", () => {
+  const at = (part: Card["where"]["in"]) =>
+    contextWhereLabels({ level: "project", coordinates: { channel: "a" }, in: part });
+
+  it("names the collections, and the files in one the rule only partly covers", () => {
+    expect(
+      at({
+        kind: "part",
+        groups: [
+          { name: "Website" },
+          { name: "Online Store", files: ["error-messages.properties"] },
+          { name: ".", files: ["a.md", "b.md", "c.md"], more_files: 2 },
+          { name: "." },
+        ],
+      }),
+    ).toEqual([
+      "Website",
+      "error-messages.properties in Online Store",
+      "a.md, b.md, c.md and 2 more files in the project’s root folder",
+      "The project’s root folder",
+    ]);
+    expect(at({ kind: "project" })).toEqual(["This project"]);
+    expect(at({ kind: "nowhere" })).toEqual(["No file of this project"]);
+  });
+
+  it("says what a voice rule reads, and how long a rule applies", () => {
+    expect(contextWhereLabels({ level: "project", coordinates: { text: "prose" } })).toEqual([
+      "This project",
+      "text: prose",
+    ]);
+    const until = contextWhereLabels({ level: "workspace", valid_to: "2027-06-30T12:00:00Z" });
+    expect(until).toHaveLength(2);
+    expect(until[1]).toMatch(/^until .*2027/);
   });
 });
 

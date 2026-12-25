@@ -5,6 +5,7 @@ import type {
   ContextRemoval,
   ContextTerm,
   ContextWrite,
+  RuleWhere,
 } from "@neokapi/bowrain-client";
 import type { TermStatus } from "@neokapi/concept-ui";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
@@ -12,7 +13,7 @@ import { ArrowRight } from "lucide-react";
 import { Badge, directionAttrs, formatWhen } from "@neokapi/ui-primitives";
 import { shown, type WordProposal } from "@neokapi/project-screens";
 import { TermStatusChip } from "../../context-hub/concepts/TermStatusChip";
-import { Fact, Facts, LanguageName } from "./entryDetail";
+import { Fact, Facts, LanguageName, RuleApplies } from "./entryDetail";
 
 /** What the write does, in the words of the queue's line. */
 export function writeInWords(card: ContextCard): WordProposal {
@@ -162,9 +163,10 @@ function marked(write: ContextWrite | undefined, is: (w: ContextWrite) => unknow
 /**
  * What a suggestion would leave of one concept, with what it replaces crossed
  * out: its definition, its terms by language, what its rules do in a check and
- * where it applies.
+ * where it applies. `part` is the part of the project it applies to, where that
+ * is not all of it.
  */
-function Written({ write }: { write: ContextWrite }) {
+function Written({ write, part }: { write: ContextWrite; part?: RuleWhere }) {
   const { was } = write;
   const same = (a: ContextTerm) => (b: ContextTerm) => a.text === b.text && a.locale === b.locale;
   const gone = (was?.terms ?? []).filter((term) => !write.terms.some(same(term)));
@@ -214,7 +216,11 @@ function Written({ write }: { write: ContextWrite }) {
         )}
         {write.applies && (
           <Fact name={t("Applies in")}>
-            <Changed was={was?.applies && appliesIn(was)} now={appliesIn(write)} />
+            {part && write.applies === "project" ? (
+              <RuleApplies where={part} />
+            ) : (
+              <Changed was={was?.applies && appliesIn(was)} now={appliesIn(write)} />
+            )}
           </Fact>
         )}
       </Facts>
@@ -259,7 +265,7 @@ export function SuggestedWrites({ card }: { card: ContextCard }): ReactNode {
   return (
     <>
       {writes.map((write, i) => (
-        <Written key={i} write={write} />
+        <Written key={i} write={write} part={card.where.in} />
       ))}
       <MoreTerms count={card.write_count} shownHere={writes.length} />
       {(removed.length > 0 || !!counts?.length) && (

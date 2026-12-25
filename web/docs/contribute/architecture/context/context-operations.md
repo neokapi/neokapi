@@ -256,6 +256,12 @@ pulls therefore see the rule through one code path.
 - An agent's or a tool's content-memory or `kapi.yaml` entry is rejected, because
   neither has a suggestion form.
 
+Every surface that says where a rule applies reads one answer
+(`rulesview.Places`). The place of each source file decides it, and a file can
+have a place of its own inside its collection. The answer names the collections
+the rule applies to as a whole. Where a rule applies to some files of a
+collection, it names those files.
+
 A note contains no rule, so keeping one writes to no store. Every retrieval
 result and rules file whose point the note covers lists it under
 **Established notes** ([Context retrieval](retrieval.md#rules-files)). A
