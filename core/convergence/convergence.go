@@ -227,6 +227,13 @@ type ReviewQueueItem struct {
 	// enrichment a surface may add when it can compute findings cheaply. Nil
 	// means "not computed" (the base derivation never runs checkers).
 	HasFindings *bool `json:"has_findings,omitempty"`
+	// Rev and Basis are the revisions of the translation and of the source
+	// beside it that HasFindings was computed on, set when a listing asks for
+	// them. The previews show the beginning of a long text, so a surface that
+	// approves listed rows compares these to tell that both still read as
+	// listed.
+	Rev   string `json:"rev,omitempty"`
+	Basis string `json:"basis,omitempty"`
 	// AIScore is the unit's AI pre-review score (0–100) when a fresh annotation
 	// exists for the current translation; nil when none was recorded (queue
 	// listing never calls a provider: the score is read from the state store).

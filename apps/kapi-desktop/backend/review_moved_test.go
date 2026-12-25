@@ -3,6 +3,7 @@ package backend
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -54,6 +55,7 @@ func TestReview_RowsAfterTheSourceGainedOrLostAText(t *testing.T) {
 				unit, err := app.GetReviewUnit(tab, row.Locale, row.File, row.Key)
 				require.NoError(t, err)
 				assert.Equal(t, row.Target, unit.Target)
+				assert.Equal(t, unit.Rev, row.Rev)
 
 				// The page's read of the row, and the revisions of the text that was
 				// checked.
@@ -92,6 +94,51 @@ func TestReview_RowsAfterTheSourceGainedOrLostAText(t *testing.T) {
 				}
 				assert.Equal(t, want, waiting)
 			}
+		})
+	}
+}
+
+// A row shows the beginning of a long text. An approval that names the row's
+// revisions holds for the texts as they were listed, to their ends.
+func TestReview_ARowHoldsForItsWholeTexts(t *testing.T) {
+	long := strings.Repeat("You can cancel your plan on the billing page at any time. ", 3)
+	langue := strings.Repeat("Vous pouvez résilier votre abonnement à tout moment. ", 3)
+	for name, tc := range map[string]struct {
+		file, text, refused string
+	}{
+		"both as listed":                     {},
+		"the end of the original changed":    {file: "plan.md", text: long + "A fee applies.\n", refused: "basis"},
+		"the end of the translation changed": {file: "fr/plan.md", text: langue + "Avec frais.\n", refused: "if_match"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			app := NewApp()
+			tab, root := changeProject(t, app, map[string]string{
+				"plan.md": long + "No fee.\n", "fr/plan.md": langue + "Sans frais.\n",
+			}, []string{"plan.md"}, "{lang}/plan.md")
+			queue, err := app.ReviewQueue(tab, ProjectFilter{})
+			require.NoError(t, err)
+			require.Len(t, queue.Pending, 1)
+			row := queue.Pending[0]
+			require.Contains(t, row.Source, "…")
+			require.Contains(t, row.Target, "…")
+
+			if tc.file != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(root, tc.file), []byte(tc.text), 0o644))
+			}
+			res, err := bindingService{app, tab}.Apply(ctx, change.Set{RequireBasis: true, Ops: []change.Op{{
+				Kind: change.KindDecide, IfMatch: row.Rev, Basis: row.Basis,
+				At:   change.Ref{Doc: filepath.ToSlash(row.Relative), Block: row.Key, Edition: model.Variant("fr")},
+				Body: &change.Decide{Outcome: change.OutcomeEstablish},
+			}}}, change.Actor{})
+			require.NoError(t, err)
+			if tc.refused == "" {
+				require.Equal(t, change.SetApplied, res.Status, "%+v", res)
+				return
+			}
+			require.Equal(t, change.SetRefused, res.Status)
+			assert.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+			assert.Equal(t, tc.refused, res.Ops[0].Error.Field)
 		})
 	}
 }

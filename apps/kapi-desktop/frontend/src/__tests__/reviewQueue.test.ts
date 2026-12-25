@@ -4,7 +4,6 @@ import {
   listsQuestions,
   orderTexts,
   questionEntry,
-  stillListed,
   waitingCounts,
   waitingList,
   type ReviewNarrowing,
@@ -80,19 +79,5 @@ describe("what waits in Review", () => {
       { locale: "de", waiting: 1 },
       { locale: "fr", waiting: 2 },
     ]);
-  });
-});
-
-describe("whether a text still reads as its row lists it", () => {
-  it.each([
-    ["the same words, spaced otherwise", "a  b\nc", "a b c", true],
-    ["another text", "a b d", "a b c", false],
-    ["a long text cut short", "a long text that goes on", "a long text…", true],
-    ["a text cut inside a character", "caf\u00e9 au lait", "caf\ufffd…", true],
-    ["another long text", "some other text", "a long text…", false],
-    ["a text no row shows", "a", undefined, false],
-    ["a row that shows nothing", "a", "…", false],
-  ])("%s", (_, now, listed, answer) => {
-    expect(stillListed(now, listed)).toBe(answer);
   });
 });

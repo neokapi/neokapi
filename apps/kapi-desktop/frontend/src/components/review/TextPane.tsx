@@ -183,7 +183,16 @@ export function TextPane({
       await readText();
       if (isSource) return onEdited();
       const { data } = await readUnit();
-      onEdited(data ? { target: data.target, has_findings: data.findings.length > 0 } : undefined);
+      onEdited(
+        data
+          ? {
+              target: data.target,
+              rev: data.rev,
+              basis: data.basis,
+              has_findings: data.findings.length > 0,
+            }
+          : undefined,
+      );
     },
     onReload: readAgain,
   });

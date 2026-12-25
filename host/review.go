@@ -277,6 +277,10 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 			if checks != nil {
 				has := len(checks.Findings(ctx, b)) > 0
 				item.HasFindings = &has
+				if marks.opts.Revisions {
+					read := recorded.reading(b)
+					item.Rev, item.Basis = read.Revision, read.Basis
+				}
 			}
 			items = append(items, item)
 		}
@@ -317,6 +321,10 @@ type ReviewQueueOptions struct {
 	// checkset a reviewer is shown for the unit finds anything in it. A source
 	// row has no translation to check and is left unmarked.
 	MarkFindings bool
+	// Revisions sets Rev and Basis beside HasFindings: the texts that were
+	// checked. It is for a surface where a person approves many rows at once.
+	// An agent reads a text before it decides, so its listings leave them out.
+	Revisions bool
 }
 
 // findingMarks is what marks review queue rows with their findings: the

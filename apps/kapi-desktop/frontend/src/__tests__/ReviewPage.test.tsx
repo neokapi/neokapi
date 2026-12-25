@@ -9,7 +9,13 @@ import { ErrorProvider } from "../components/ErrorBanner";
 import { TypedTextProvider } from "../context/TypedTextContext";
 import type { PreReviewResult, ReviewContext, ReviewItem, ReviewUnitDetail } from "../types/api";
 import { EMPTY_DECIDE_VIEW, readKapiMart } from "@neokapi/project-screens/fixtures";
-import { decisionsSent, queueChanges, textRev, type MemoryChanges } from "../stories/memoryChanges";
+import {
+  decisionsSent,
+  listedRow,
+  queueChanges,
+  textRev,
+  type MemoryChanges,
+} from "../stories/memoryChanges";
 import { memoryPassages, memoryUnit } from "../stories/memoryPassages";
 
 /** A date placeholder, the kind a concatenating run walk deletes silently. */
@@ -80,13 +86,19 @@ function unitFor(item: ReviewItem): ReviewUnitDetail {
 }
 
 function renderPage(
-  overrides: Partial<Parameters<typeof ReviewPage>[0]> = {},
-  changes: MemoryChanges = queueChanges(overrides.items ?? ITEMS),
+  { items = ITEMS, ...overrides }: Partial<Parameters<typeof ReviewPage>[0]> = {},
+  changes: MemoryChanges = queueChanges(items),
 ) {
   const loadUnit = vi.fn(async (item: ReviewItem) => unitFor(item));
   const utils = render(
     <ErrorProvider>
-      <ReviewPage tabID="t1" items={ITEMS} loadUnit={loadUnit} changes={changes} {...overrides} />
+      <ReviewPage
+        tabID="t1"
+        items={items.map(listedRow)}
+        loadUnit={loadUnit}
+        changes={changes}
+        {...overrides}
+      />
     </ErrorProvider>,
   );
   return { ...utils, loadUnit, changes };
@@ -520,38 +532,79 @@ describe("ReviewPage", () => {
   it.each([
     {
       name: "a unit whose text changed since the queue listed it",
-      now: (item: ReviewItem): ReviewUnitDetail => ({ ...unitFor(item), target: "Bonjour, monde" }),
+      reads: "Bonjour, monde",
+      now: (item: ReviewItem) => unitFor({ ...item, target: "Bonjour, monde" }),
     },
     {
       name: "a unit that now trips a check",
+      reads: "Bonjour {name}",
       now: (item: ReviewItem): ReviewUnitDetail => ({
         ...unitFor(item),
         findings: [{ category: "terms", fails: true, message: "Forbidden term found" }],
       }),
     },
-  ])("stops the batch at $name", async ({ now }) => {
+  ])("stops the batch at $name", async ({ now, reads }) => {
+    const changes = queueChanges(ITEMS);
+    changes.touch("locales/fr-FR.json", "greeting", reads);
     const loadUnit = vi.fn(async (item: ReviewItem) =>
       item.key === "greeting" && item.locale === "fr-FR" ? now(item) : unitFor(item),
     );
-    const { changes } = renderPage({ kind: "translation", loadUnit });
+    renderPage({ kind: "translation", loadUnit }, changes);
     await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
     await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
     await screen.findByText(/The approvals stopped at greeting/);
     // farewell, listed first, is approved; greeting is not.
-    expect(decisionsSent(changes).map((d) => d.at.block)).toEqual(["farewell"]);
-    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows().map(named).sort()).toEqual(["de-DE:greeting", "fr-FR:greeting"]);
   });
 
-  // The queue lists a long text cut short; the unit is still the one listed.
-  it("approves a clean unit whose row shows its long text cut short", async () => {
-    const long =
-      "Au revoir, et merci d'avoir utilisé notre service pendant toutes ces années passées ensemble";
-    const items: ReviewItem[] = [{ ...ITEMS[2], target: `${long.slice(0, 71)}…` }];
-    const loadUnit = vi.fn(async (item: ReviewItem) => ({ ...unitFor(item), target: long }));
-    const { changes } = renderPage({ kind: "translation", items, loadUnit }, queueChanges(items));
-    await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
-    await waitFor(() => expect(decisionsSent(changes)).toHaveLength(1));
+  // A row shows the beginning of a long text, and its revisions stand for all of it.
+  describe("a row whose long texts are cut short", () => {
+    const cut = (text: string) => `${text.slice(0, 71)}…`;
+    const SOURCE = `${"You can cancel your plan on the billing page at any time. ".repeat(2)}No fee.`;
+    const TARGET = `${"Vous pouvez résilier votre abonnement à tout moment. ".repeat(2)}Sans frais.`;
+    const items: ReviewItem[] = [
+      {
+        ...ITEMS[2],
+        source: cut(SOURCE),
+        target: cut(TARGET),
+        rev: textRev(TARGET),
+        basis: textRev(SOURCE),
+      },
+    ];
+    const approveAll = async (source: string, target: string) => {
+      const loadUnit = async (item: ReviewItem): Promise<ReviewUnitDetail> => ({
+        ...unitFor(item),
+        source,
+        target,
+        rev: textRev(target),
+        basis: textRev(source),
+      });
+      const changes = queueChanges([{ ...items[0], source, target }]);
+      renderPage({ kind: "translation", items, loadUnit }, changes);
+      await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
+      return changes;
+    };
+
+    it("is approved while both read as they did", async () => {
+      const changes = await approveAll(SOURCE, TARGET);
+      await waitFor(() => expect(decisionsSent(changes)).toHaveLength(1));
+      await waitFor(() => expect(rows()).toHaveLength(0));
+    });
+
+    it.each([
+      ["the translation", SOURCE, TARGET.replace("Sans frais", "Avec frais")],
+      ["the original", SOURCE.replace("No fee", "A fee applies"), TARGET],
+    ])("stays when the end of %s changed", async (_, source, target) => {
+      const changes = await approveAll(source, target);
+      await screen.findByText(/The approvals stopped at farewell/);
+      expect(rows()).toHaveLength(1);
+      // The row now stands for what is there, and is approved as that.
+      await userEvent.click(screen.getByRole("button", { name: "Approve all that pass" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
+      await waitFor(() => expect(rows()).toHaveLength(0));
+      expect(decisionsSent(changes)).toHaveLength(2);
+    });
   });
 
   it("saves an edited target with the revision it read, and re-checks the unit", async () => {
@@ -739,7 +792,7 @@ describe("ReviewPage", () => {
     const explain = await screen.findByRole("button", { name: /Explain/ });
     await userEvent.click(explain);
     await waitFor(() => expect(onAIAction).toHaveBeenCalledTimes(1));
-    expect(onAIAction).toHaveBeenCalledWith(ITEMS[0], "explain", "");
+    expect(onAIAction).toHaveBeenCalledWith(listedRow(ITEMS[0]), "explain", "");
     await waitFor(() =>
       expect(document.querySelector("[data-slot='review-ai-explanation']")).not.toBeNull(),
     );
@@ -756,7 +809,7 @@ describe("ReviewPage", () => {
     await userEvent.click(retranslate);
     await answerAsk("more informal");
     await waitFor(() => expect(onAIAction).toHaveBeenCalledTimes(1));
-    expect(onAIAction).toHaveBeenCalledWith(ITEMS[0], "retranslate", "more informal");
+    expect(onAIAction).toHaveBeenCalledWith(listedRow(ITEMS[0]), "retranslate", "more informal");
 
     // The diff shows current vs proposed; Accept routes through the save path.
     const proposal = await waitFor(() => {
@@ -1341,7 +1394,7 @@ describe("ReviewPage: words that are not saved", () => {
         <TypedTextProvider>
           <ReviewPage
             tabID="t1"
-            items={ITEMS}
+            items={ITEMS.map(listedRow)}
             loadUnit={async (item) => unitFor(item)}
             changes={changes}
           />

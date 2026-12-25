@@ -8,7 +8,7 @@ import { ErrorProvider } from "../components/ErrorBanner";
 import { TypedTextProvider } from "../context/TypedTextContext";
 import { api } from "../hooks/useApi";
 import type { ReviewContext, ReviewItem, ReviewUnitDetail } from "../types/api";
-import { queueChanges, textRev } from "./memoryChanges";
+import { listedRow, queueChanges, textRev } from "./memoryChanges";
 import { memoryPassages, memoryUnit, type MemoryDocument } from "./memoryPassages";
 
 /** A date placeholder, the kind a concatenating run walk deletes silently. */
@@ -219,7 +219,7 @@ export const Everything: Story = {
   beforeEach: () => answer(DECIDE_VIEW),
   args: {
     tabID: "storybook",
-    items: [...SOURCE_ROWS, ...QUEUE],
+    items: [...SOURCE_ROWS, ...QUEUE].map(listedRow),
     loadUnit,
     changes: queueChanges([...SOURCE_ROWS, ...QUEUE]),
   },
@@ -230,7 +230,7 @@ export const Translations: Story = {
   args: {
     tabID: "storybook",
     kind: "translation",
-    items: QUEUE,
+    items: QUEUE.map(listedRow),
     loadUnit,
     changes: queueChanges(QUEUE),
   },
@@ -253,7 +253,7 @@ const ABOUT: ReviewItem[] = [
 export const InItsDocument: Story = {
   args: {
     tabID: "storybook",
-    items: ABOUT,
+    items: ABOUT.map(listedRow),
     loadUnit,
     changes: queueChanges(ABOUT),
     onOpenDocument: () => {},
@@ -264,7 +264,7 @@ export const ScopedToCollection: Story = {
   args: {
     tabID: "storybook",
     kind: "translation",
-    items: QUEUE,
+    items: QUEUE.map(listedRow),
     scope: { collection: "Marketing", locale: "nb" },
     loadUnit,
     changes: queueChanges(QUEUE),
@@ -307,7 +307,7 @@ export const LargeQueue: Story = {
   args: {
     tabID: "storybook",
     kind: "translation",
-    items: LARGE_QUEUE,
+    items: LARGE_QUEUE.map(listedRow),
     loadUnit,
     changes: queueChanges(LARGE_QUEUE),
   },
@@ -404,7 +404,7 @@ async function loadSourceContext(item: ReviewItem): Promise<ReviewContext> {
 
 const unifiedArgs = {
   tabID: "storybook",
-  items: UNIFIED_QUEUE,
+  items: UNIFIED_QUEUE.map(listedRow),
   loadUnit: loadUnitWithContext,
   loadSourceContext,
   changes: queueChanges(UNIFIED_QUEUE),
@@ -432,7 +432,7 @@ export const FormattedEdit: Story = {
   name: "Edit: formatted translation",
   args: {
     tabID: "storybook",
-    items: ONE,
+    items: ONE.map(listedRow),
     loadUnit,
     changes: queueChanges(ONE, {
       "de-DE:hero.title": {
@@ -449,7 +449,7 @@ export const PluralEdit: Story = {
   name: "Edit: plural translation",
   args: {
     tabID: "storybook",
-    items: ONE,
+    items: ONE.map(listedRow),
     loadUnit,
     changes: queueChanges(ONE, {
       "de-DE:hero.title": {
@@ -481,7 +481,7 @@ export const StaleOnSave: Story = {
   name: "Edit: changed since it was opened",
   args: {
     tabID: "storybook",
-    items: ONE,
+    items: ONE.map(listedRow),
     loadUnit,
     changes: (() => {
       const changes = queueChanges(ONE);
@@ -505,7 +505,7 @@ export const RecordedChanges: Story = {
   name: "Recorded changes",
   args: {
     tabID: "storybook",
-    items: ONE,
+    items: ONE.map(listedRow),
     loadUnit,
     changes: queueChanges(
       ONE,

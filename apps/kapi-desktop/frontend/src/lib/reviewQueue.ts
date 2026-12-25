@@ -173,21 +173,3 @@ export async function readRow(client: ChangePort, item: ReviewItem): Promise<Row
   if (!content) return null;
   return { ...content, ops: read.ops, original: { rev: read.rev, text: read.text } };
 }
-
-/**
- * Whether a text still reads as its row lists it. A row collapses whitespace
- * and cuts a long text short with an ellipsis, so a long text still reads so
- * when it begins with what the row shows.
- */
-export function stillListed(text: string, listed: string | undefined): boolean {
-  if (listed === undefined) return false;
-  const collapse = (s: string) => s.split(/\s+/).filter(Boolean).join(" ");
-  const now = collapse(text);
-  const row = collapse(listed);
-  if (now === row) return true;
-  if (!row.endsWith("…")) return false;
-  // The row is cut by bytes, which can split a character; what is left of it
-  // reads as a replacement character.
-  const head = row.slice(0, -1).replace(/\uFFFD+$/, "");
-  return head.length > 0 && now.startsWith(head);
-}

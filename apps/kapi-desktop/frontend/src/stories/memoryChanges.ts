@@ -373,6 +373,13 @@ export class MemoryChanges implements ChangePort {
   }
 }
 
+/** A row of the review queue with the revisions its texts have here. */
+export const listedRow = (row: ReviewItem): ReviewItem => ({
+  rev: textRev(row.target ?? ""),
+  basis: textRev(row.source),
+  ...row,
+});
+
 /**
  * A change service holding the units of a review queue, each read from the
  * file the queue names: a translation from its own file, naming the edition of
