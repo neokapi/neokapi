@@ -108,8 +108,14 @@ async function audit(browser, site, file) {
       route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, body: "{}" }),
   );
   const page = await context.newPage();
+  // The page view goes out in a batch, a while after the page has loaded, and on a
+  // busy machine later still.
+  const pageView = page
+    .waitForRequest((r) => new URL(r.url()).origin !== origin, { timeout: 60_000 })
+    .catch(() => null);
   await page.goto(`${site}/`, { waitUntil: "networkidle", timeout: 60_000 });
-  // What the page itself has to send, such as a page view, is gone by now.
+  await pageView;
+  // Whatever else the page itself has to send follows in the next batch.
   await page.waitForTimeout(4_000);
   const before = requests.length;
   const away = requests.filter((r) => new URL(r.url).origin !== origin).length;
