@@ -51,7 +51,7 @@ func readProjectContext(ctx context.Context, proj *bproject.Project) (*connector
 		report.NotRead = contextReason(err)
 		return report, err
 	}
-	report.Read = pulled.Merged
+	report.Read, report.Waiting = pulled.Merged, pulled.Waiting
 	return report, nil
 }
 
@@ -76,6 +76,7 @@ func joinExchanges(opening, closing *connector.ContextExchange) *connector.Conte
 	out := *closing
 	out.Read += opening.Read
 	out.Sent += opening.Sent
+	out.Waiting = slices.Concat(opening.Waiting, closing.Waiting)
 	out.LeftToReview = slices.Concat(opening.LeftToReview, closing.LeftToReview)
 	out.OutsideRegion = slices.Concat(opening.OutsideRegion, closing.OutsideRegion)
 	return &out

@@ -609,6 +609,9 @@ func contextExchange(c *pb.ContextExchange) *connector.ContextExchange {
 		SendError: c.GetSendError(), RulesFilesError: c.GetRulesFilesError(), LeftToReview: c.GetLeftToReview(),
 		OutsideRegion: c.GetOutsideRegion(), Conflicts: conflictsIn(c.GetConflicts()),
 	}
+	for _, w := range c.GetWaiting() {
+		out.Waiting = append(out.Waiting, connector.WaitingChange{Kind: w.GetKind(), Name: w.GetName(), Change: w.GetChange()})
+	}
 	for _, f := range c.GetRulesFiles() {
 		out.RulesFiles = append(out.RulesFiles, connector.RulesFileChange{Path: f.GetPath(), Action: f.GetAction()})
 	}

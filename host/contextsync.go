@@ -270,6 +270,8 @@ func (a *App) projectSync(ctx context.Context, projectPath string) (*workspace.S
 type ContextPull struct {
 	workspace.PullReport
 	Seconds float64 `json:"seconds"`
+	// Waiting is connector.ContextExchange's, for this pull.
+	Waiting []connector.WaitingChange `json:"waiting,omitempty"`
 }
 
 // FormatText renders a pull.
@@ -287,6 +289,7 @@ func (r ContextPull) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Pulled %s from %s%s in %.1fs.\n",
 			pluralUnit(r.Merged, "operation", "operations"), describeRemote(r.Remote), from, r.Seconds)
 	}
+	connector.WriteWaiting(w, r.Waiting)
 	if r.Error != "" {
 		fmt.Fprintf(w, "  note: %s\n", r.Error)
 	}
@@ -391,10 +394,7 @@ func (a *App) PullProjectContext(ctx context.Context, projectPath string) (Conte
 	if err != nil {
 		return ContextPull{}, err
 	}
-	start := time.Now()
-	report, err := s.Pull(ctx)
-	res := ContextPull{PullReport: report, Seconds: time.Since(start).Seconds()}
-	return res, syncError(err, "pull", res.ToPush)
+	return a.pullContext(ctx, projectPath, s)
 }
 
 // PushProjectContext writes the operations this machine recorded to the
@@ -673,11 +673,10 @@ func (a *App) SyncProjectContext(ctx context.Context, req ContextSyncRequest) (C
 		return res, err
 	}
 	if s != nil {
-		start := time.Now()
-		report, perr := s.Pull(ctx)
-		res.Pull = &ContextPull{PullReport: report, Seconds: time.Since(start).Seconds()}
+		pulled, perr := a.pullContext(ctx, req.Project, s)
+		res.Pull = &pulled
 		if perr != nil {
-			return res, syncError(perr, "pull", res.Pull.ToPush)
+			return res, perr
 		}
 	}
 	if req.Merged != "" {

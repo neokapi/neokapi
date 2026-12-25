@@ -1215,6 +1215,9 @@ type ContextExchange struct {
 	// The terms sent for a point outside the region the sender manages terms
 	// in. The venue recorded each change that holds one as a suggestion.
 	OutsideRegion []string `protobuf:"bytes,10,rep,name=outside_region,json=outsideRegion,proto3" json:"outside_region,omitempty"`
+	// The changes this checkout had in force that the venue keeps for a person
+	// to approve, by what the command read.
+	Waiting       []*WaitingChange `protobuf:"bytes,11,rep,name=waiting,proto3" json:"waiting,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1319,6 +1322,77 @@ func (x *ContextExchange) GetOutsideRegion() []string {
 	return nil
 }
 
+func (x *ContextExchange) GetWaiting() []*WaitingChange {
+	if x != nil {
+		return x.Waiting
+	}
+	return nil
+}
+
+// A change to a term or a voice that waits for approval.
+type WaitingChange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "term" or "voice".
+	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// The word the change is about, or the voice's name.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// "added", "changed" or "removed".
+	Change        string `protobuf:"bytes,3,opt,name=change,proto3" json:"change,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WaitingChange) Reset() {
+	*x = WaitingChange{}
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WaitingChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WaitingChange) ProtoMessage() {}
+
+func (x *WaitingChange) ProtoReflect() protoreflect.Message {
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WaitingChange.ProtoReflect.Descriptor instead.
+func (*WaitingChange) Descriptor() ([]byte, []int) {
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *WaitingChange) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *WaitingChange) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *WaitingChange) GetChange() string {
+	if x != nil {
+		return x.Change
+	}
+	return ""
+}
+
 // A term or a voice in which this checkout and another member changed the same
 // field, neither having seen the other's change.
 type ContextConflict struct {
@@ -1338,7 +1412,7 @@ type ContextConflict struct {
 
 func (x *ContextConflict) Reset() {
 	*x = ContextConflict{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[12]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1350,7 +1424,7 @@ func (x *ContextConflict) String() string {
 func (*ContextConflict) ProtoMessage() {}
 
 func (x *ContextConflict) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[12]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1363,7 +1437,7 @@ func (x *ContextConflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextConflict.ProtoReflect.Descriptor instead.
 func (*ContextConflict) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{12}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ContextConflict) GetName() string {
@@ -1415,7 +1489,7 @@ type ConflictField struct {
 
 func (x *ConflictField) Reset() {
 	*x = ConflictField{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[13]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1427,7 +1501,7 @@ func (x *ConflictField) String() string {
 func (*ConflictField) ProtoMessage() {}
 
 func (x *ConflictField) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[13]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1440,7 +1514,7 @@ func (x *ConflictField) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConflictField.ProtoReflect.Descriptor instead.
 func (*ConflictField) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{13}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ConflictField) GetField() string {
@@ -1485,7 +1559,7 @@ type ConflictVersion struct {
 
 func (x *ConflictVersion) Reset() {
 	*x = ConflictVersion{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[14]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1497,7 +1571,7 @@ func (x *ConflictVersion) String() string {
 func (*ConflictVersion) ProtoMessage() {}
 
 func (x *ConflictVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[14]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1510,7 +1584,7 @@ func (x *ConflictVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConflictVersion.ProtoReflect.Descriptor instead.
 func (*ConflictVersion) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{14}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ConflictVersion) GetEntry() string {
@@ -1546,7 +1620,7 @@ type RulesFileChange struct {
 
 func (x *RulesFileChange) Reset() {
 	*x = RulesFileChange{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[15]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1558,7 +1632,7 @@ func (x *RulesFileChange) String() string {
 func (*RulesFileChange) ProtoMessage() {}
 
 func (x *RulesFileChange) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[15]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1571,7 +1645,7 @@ func (x *RulesFileChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RulesFileChange.ProtoReflect.Descriptor instead.
 func (*RulesFileChange) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{15}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RulesFileChange) GetPath() string {
@@ -1607,7 +1681,7 @@ type UnwrittenEdition struct {
 
 func (x *UnwrittenEdition) Reset() {
 	*x = UnwrittenEdition{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[16]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1619,7 +1693,7 @@ func (x *UnwrittenEdition) String() string {
 func (*UnwrittenEdition) ProtoMessage() {}
 
 func (x *UnwrittenEdition) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[16]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1632,7 +1706,7 @@ func (x *UnwrittenEdition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnwrittenEdition.ProtoReflect.Descriptor instead.
 func (*UnwrittenEdition) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{16}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UnwrittenEdition) GetFile() string {
@@ -1678,7 +1752,7 @@ type HealthRequest struct {
 
 func (x *HealthRequest) Reset() {
 	*x = HealthRequest{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[17]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1690,7 +1764,7 @@ func (x *HealthRequest) String() string {
 func (*HealthRequest) ProtoMessage() {}
 
 func (x *HealthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[17]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1703,7 +1777,7 @@ func (x *HealthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthRequest.ProtoReflect.Descriptor instead.
 func (*HealthRequest) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{17}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{18}
 }
 
 type HealthResponse struct {
@@ -1721,7 +1795,7 @@ type HealthResponse struct {
 
 func (x *HealthResponse) Reset() {
 	*x = HealthResponse{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[18]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1733,7 +1807,7 @@ func (x *HealthResponse) String() string {
 func (*HealthResponse) ProtoMessage() {}
 
 func (x *HealthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[18]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1746,7 +1820,7 @@ func (x *HealthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse.ProtoReflect.Descriptor instead.
 func (*HealthResponse) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{18}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *HealthResponse) GetVersion() string {
@@ -1780,7 +1854,7 @@ type ShutdownRequest struct {
 
 func (x *ShutdownRequest) Reset() {
 	*x = ShutdownRequest{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[19]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1792,7 +1866,7 @@ func (x *ShutdownRequest) String() string {
 func (*ShutdownRequest) ProtoMessage() {}
 
 func (x *ShutdownRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[19]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1805,7 +1879,7 @@ func (x *ShutdownRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownRequest.ProtoReflect.Descriptor instead.
 func (*ShutdownRequest) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{19}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ShutdownRequest) GetGraceSeconds() int32 {
@@ -1823,7 +1897,7 @@ type ShutdownResponse struct {
 
 func (x *ShutdownResponse) Reset() {
 	*x = ShutdownResponse{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[20]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1835,7 +1909,7 @@ func (x *ShutdownResponse) String() string {
 func (*ShutdownResponse) ProtoMessage() {}
 
 func (x *ShutdownResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[20]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1848,7 +1922,7 @@ func (x *ShutdownResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownResponse.ProtoReflect.Descriptor instead.
 func (*ShutdownResponse) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{20}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{21}
 }
 
 var File_core_plugin_proto_v1_connector_proto protoreflect.FileDescriptor
@@ -1963,7 +2037,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\n" +
 	"collection\x18\x03 \x01(\tR\n" +
 	"collection\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x8d\x03\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xc9\x03\n" +
 	"\x0fContextExchange\x12\x12\n" +
 	"\x04read\x18\x01 \x01(\x05R\x04read\x12\x12\n" +
 	"\x04sent\x18\x02 \x01(\x05R\x04sent\x12\x18\n" +
@@ -1977,7 +2051,12 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x11rules_files_error\x18\b \x01(\tR\x0frulesFilesError\x12$\n" +
 	"\x0eleft_to_review\x18\t \x03(\tR\fleftToReview\x12%\n" +
 	"\x0eoutside_region\x18\n" +
-	" \x03(\tR\routsideRegion\"\xa3\x01\n" +
+	" \x03(\tR\routsideRegion\x12:\n" +
+	"\awaiting\x18\v \x03(\v2 .neokapi.plugin.v1.WaitingChangeR\awaiting\"O\n" +
+	"\rWaitingChange\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
+	"\x06change\x18\x03 \x01(\tR\x06change\"\xa3\x01\n" +
 	"\x0fContextConflict\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x0e\n" +
@@ -2031,7 +2110,7 @@ func file_core_plugin_proto_v1_connector_proto_rawDescGZIP() []byte {
 	return file_core_plugin_proto_v1_connector_proto_rawDescData
 }
 
-var file_core_plugin_proto_v1_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_core_plugin_proto_v1_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_core_plugin_proto_v1_connector_proto_goTypes = []any{
 	(*ProjectRef)(nil),        // 0: neokapi.plugin.v1.ProjectRef
 	(*StatusRequest)(nil),     // 1: neokapi.plugin.v1.StatusRequest
@@ -2045,15 +2124,16 @@ var file_core_plugin_proto_v1_connector_proto_goTypes = []any{
 	(*PullResponse)(nil),      // 9: neokapi.plugin.v1.PullResponse
 	(*SkippedItem)(nil),       // 10: neokapi.plugin.v1.SkippedItem
 	(*ContextExchange)(nil),   // 11: neokapi.plugin.v1.ContextExchange
-	(*ContextConflict)(nil),   // 12: neokapi.plugin.v1.ContextConflict
-	(*ConflictField)(nil),     // 13: neokapi.plugin.v1.ConflictField
-	(*ConflictVersion)(nil),   // 14: neokapi.plugin.v1.ConflictVersion
-	(*RulesFileChange)(nil),   // 15: neokapi.plugin.v1.RulesFileChange
-	(*UnwrittenEdition)(nil),  // 16: neokapi.plugin.v1.UnwrittenEdition
-	(*HealthRequest)(nil),     // 17: neokapi.plugin.v1.HealthRequest
-	(*HealthResponse)(nil),    // 18: neokapi.plugin.v1.HealthResponse
-	(*ShutdownRequest)(nil),   // 19: neokapi.plugin.v1.ShutdownRequest
-	(*ShutdownResponse)(nil),  // 20: neokapi.plugin.v1.ShutdownResponse
+	(*WaitingChange)(nil),     // 12: neokapi.plugin.v1.WaitingChange
+	(*ContextConflict)(nil),   // 13: neokapi.plugin.v1.ContextConflict
+	(*ConflictField)(nil),     // 14: neokapi.plugin.v1.ConflictField
+	(*ConflictVersion)(nil),   // 15: neokapi.plugin.v1.ConflictVersion
+	(*RulesFileChange)(nil),   // 16: neokapi.plugin.v1.RulesFileChange
+	(*UnwrittenEdition)(nil),  // 17: neokapi.plugin.v1.UnwrittenEdition
+	(*HealthRequest)(nil),     // 18: neokapi.plugin.v1.HealthRequest
+	(*HealthResponse)(nil),    // 19: neokapi.plugin.v1.HealthResponse
+	(*ShutdownRequest)(nil),   // 20: neokapi.plugin.v1.ShutdownRequest
+	(*ShutdownResponse)(nil),  // 21: neokapi.plugin.v1.ShutdownResponse
 }
 var file_core_plugin_proto_v1_connector_proto_depIdxs = []int32{
 	0,  // 0: neokapi.plugin.v1.StatusRequest.project:type_name -> neokapi.plugin.v1.ProjectRef
@@ -2061,32 +2141,33 @@ var file_core_plugin_proto_v1_connector_proto_depIdxs = []int32{
 	4,  // 2: neokapi.plugin.v1.ListFilesResponse.files:type_name -> neokapi.plugin.v1.FileEntry
 	0,  // 3: neokapi.plugin.v1.PushRequest.project:type_name -> neokapi.plugin.v1.ProjectRef
 	0,  // 4: neokapi.plugin.v1.PullRequest.project:type_name -> neokapi.plugin.v1.ProjectRef
-	16, // 5: neokapi.plugin.v1.PullResponse.unwritten:type_name -> neokapi.plugin.v1.UnwrittenEdition
-	16, // 6: neokapi.plugin.v1.PullResponse.held:type_name -> neokapi.plugin.v1.UnwrittenEdition
+	17, // 5: neokapi.plugin.v1.PullResponse.unwritten:type_name -> neokapi.plugin.v1.UnwrittenEdition
+	17, // 6: neokapi.plugin.v1.PullResponse.held:type_name -> neokapi.plugin.v1.UnwrittenEdition
 	11, // 7: neokapi.plugin.v1.PullResponse.context:type_name -> neokapi.plugin.v1.ContextExchange
 	10, // 8: neokapi.plugin.v1.PullResponse.skipped:type_name -> neokapi.plugin.v1.SkippedItem
-	12, // 9: neokapi.plugin.v1.ContextExchange.conflicts:type_name -> neokapi.plugin.v1.ContextConflict
-	15, // 10: neokapi.plugin.v1.ContextExchange.rules_files:type_name -> neokapi.plugin.v1.RulesFileChange
-	13, // 11: neokapi.plugin.v1.ContextConflict.fields:type_name -> neokapi.plugin.v1.ConflictField
-	14, // 12: neokapi.plugin.v1.ConflictField.yours:type_name -> neokapi.plugin.v1.ConflictVersion
-	14, // 13: neokapi.plugin.v1.ConflictField.theirs:type_name -> neokapi.plugin.v1.ConflictVersion
-	1,  // 14: neokapi.plugin.v1.SourceConnectorService.Status:input_type -> neokapi.plugin.v1.StatusRequest
-	3,  // 15: neokapi.plugin.v1.SourceConnectorService.ListFiles:input_type -> neokapi.plugin.v1.ListFilesRequest
-	6,  // 16: neokapi.plugin.v1.SourceConnectorService.Push:input_type -> neokapi.plugin.v1.PushRequest
-	8,  // 17: neokapi.plugin.v1.SourceConnectorService.Pull:input_type -> neokapi.plugin.v1.PullRequest
-	17, // 18: neokapi.plugin.v1.DaemonControlService.Health:input_type -> neokapi.plugin.v1.HealthRequest
-	19, // 19: neokapi.plugin.v1.DaemonControlService.Shutdown:input_type -> neokapi.plugin.v1.ShutdownRequest
-	2,  // 20: neokapi.plugin.v1.SourceConnectorService.Status:output_type -> neokapi.plugin.v1.StatusResponse
-	5,  // 21: neokapi.plugin.v1.SourceConnectorService.ListFiles:output_type -> neokapi.plugin.v1.ListFilesResponse
-	7,  // 22: neokapi.plugin.v1.SourceConnectorService.Push:output_type -> neokapi.plugin.v1.PushResponse
-	9,  // 23: neokapi.plugin.v1.SourceConnectorService.Pull:output_type -> neokapi.plugin.v1.PullResponse
-	18, // 24: neokapi.plugin.v1.DaemonControlService.Health:output_type -> neokapi.plugin.v1.HealthResponse
-	20, // 25: neokapi.plugin.v1.DaemonControlService.Shutdown:output_type -> neokapi.plugin.v1.ShutdownResponse
-	20, // [20:26] is the sub-list for method output_type
-	14, // [14:20] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	13, // 9: neokapi.plugin.v1.ContextExchange.conflicts:type_name -> neokapi.plugin.v1.ContextConflict
+	16, // 10: neokapi.plugin.v1.ContextExchange.rules_files:type_name -> neokapi.plugin.v1.RulesFileChange
+	12, // 11: neokapi.plugin.v1.ContextExchange.waiting:type_name -> neokapi.plugin.v1.WaitingChange
+	14, // 12: neokapi.plugin.v1.ContextConflict.fields:type_name -> neokapi.plugin.v1.ConflictField
+	15, // 13: neokapi.plugin.v1.ConflictField.yours:type_name -> neokapi.plugin.v1.ConflictVersion
+	15, // 14: neokapi.plugin.v1.ConflictField.theirs:type_name -> neokapi.plugin.v1.ConflictVersion
+	1,  // 15: neokapi.plugin.v1.SourceConnectorService.Status:input_type -> neokapi.plugin.v1.StatusRequest
+	3,  // 16: neokapi.plugin.v1.SourceConnectorService.ListFiles:input_type -> neokapi.plugin.v1.ListFilesRequest
+	6,  // 17: neokapi.plugin.v1.SourceConnectorService.Push:input_type -> neokapi.plugin.v1.PushRequest
+	8,  // 18: neokapi.plugin.v1.SourceConnectorService.Pull:input_type -> neokapi.plugin.v1.PullRequest
+	18, // 19: neokapi.plugin.v1.DaemonControlService.Health:input_type -> neokapi.plugin.v1.HealthRequest
+	20, // 20: neokapi.plugin.v1.DaemonControlService.Shutdown:input_type -> neokapi.plugin.v1.ShutdownRequest
+	2,  // 21: neokapi.plugin.v1.SourceConnectorService.Status:output_type -> neokapi.plugin.v1.StatusResponse
+	5,  // 22: neokapi.plugin.v1.SourceConnectorService.ListFiles:output_type -> neokapi.plugin.v1.ListFilesResponse
+	7,  // 23: neokapi.plugin.v1.SourceConnectorService.Push:output_type -> neokapi.plugin.v1.PushResponse
+	9,  // 24: neokapi.plugin.v1.SourceConnectorService.Pull:output_type -> neokapi.plugin.v1.PullResponse
+	19, // 25: neokapi.plugin.v1.DaemonControlService.Health:output_type -> neokapi.plugin.v1.HealthResponse
+	21, // 26: neokapi.plugin.v1.DaemonControlService.Shutdown:output_type -> neokapi.plugin.v1.ShutdownResponse
+	21, // [21:27] is the sub-list for method output_type
+	15, // [15:21] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_core_plugin_proto_v1_connector_proto_init() }
@@ -2100,7 +2181,7 @@ func file_core_plugin_proto_v1_connector_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_plugin_proto_v1_connector_proto_rawDesc), len(file_core_plugin_proto_v1_connector_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

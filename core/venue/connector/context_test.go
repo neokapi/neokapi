@@ -3,6 +3,8 @@ package connector
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,6 +33,19 @@ func TestWriteContext(t *testing.T) {
 				"1 term is outside the region you manage: boat. The change that holds it is saved as a suggestion, and a reviewer decides. Terms you change apart from it take effect.\n"},
 		{"terms outside it, named by two parts of a push", &ContextExchange{OutsideRegion: []string{"ship", "bo\x1b[31mat", "ship"}},
 			"2 terms are outside the region you manage: bo [31mat; ship. The changes that hold them are saved as suggestions, and a reviewer decides. Terms you change apart from them take effect.\n"},
+		{"a change that waits for approval", &ContextExchange{Read: 1, Waiting: []WaitingChange{{Kind: ConflictTerm, Name: "bo\x1b[31mat", Change: ChangeAdded}}},
+			"Read 1 operation of the project's context\n" +
+				"1 change to the project's rules waits for approval:\n" +
+				"  bo [31mat: new. Until then it is a suggestion: kapi check reports it and doesn't fail.\n"},
+		{"changes of every kind that wait", &ContextExchange{Waiting: []WaitingChange{
+			{Kind: ConflictTerm, Name: "boat", Change: ChangeChanged}, {Kind: ConflictTerm, Name: "ship", Change: ChangeRemoved},
+			{Kind: ConflictVoice, Name: "House", Change: ChangeAdded}, {Kind: ConflictVoice, Name: "Harbour", Change: ChangeChanged},
+		}},
+			"4 changes to the project's rules wait for approval:\n" +
+				"  boat: changed. Until then the old wording applies.\n" +
+				"  ship: removed. Until then it still applies.\n" +
+				"  the voice House: new. Until then it doesn't apply.\n" +
+				"  the voice Harbour: changed. Until then the old version applies.\n"},
 		{"the venue's text is made plain", &ContextExchange{NotRead: "a\x1b[31mb"}, "Project context not read: a [31mb\nkapi uses the context this machine read last.\n"},
 	}
 	for _, tt := range tests {
@@ -40,6 +55,15 @@ func TestWriteContext(t *testing.T) {
 			assert.Equal(t, tt.want, b.String())
 		})
 	}
+}
+
+// TestWriteWaitingNamesTheFirstOnes: the text report stays a summary, and the
+// JSON holds every change.
+func TestWriteWaitingNamesTheFirstOnes(t *testing.T) {
+	var b bytes.Buffer
+	WriteWaiting(&b, slices.Repeat([]WaitingChange{{Kind: ConflictTerm, Name: "boat", Change: ChangeAdded}}, waitingTextLimit+2))
+	assert.Equal(t, waitingTextLimit, strings.Count(b.String(), "  boat: "))
+	assert.Contains(t, b.String(), "  and 2 more, which --json lists\n")
 }
 
 // TestContextExchangeJSONTellsAFailedSendFromNothingToSend: a reader of the

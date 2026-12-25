@@ -221,6 +221,31 @@ func Demoted(ops []Op) map[string]bool {
 	return out
 }
 
+// HeldBack reports, by id, the operations that a verdict received after local
+// position after demotes, and that no verdict before it had demoted: what a
+// pull took out of force. An operation a verdict reinstated again is not among
+// them. verdicts are the log's verdicts, in any order.
+func HeldBack(verdicts []Op, after int64) map[string]bool {
+	var older []Op
+	for _, op := range verdicts {
+		if op.Seq <= after {
+			older = append(older, op)
+		}
+	}
+	now, before, out := Demoted(verdicts), Demoted(older), map[string]bool{}
+	for _, op := range verdicts {
+		if op.Seq <= after {
+			continue
+		}
+		for _, id := range VerdictDemotes(op) {
+			if now[id] && !before[id] {
+				out[id] = true
+			}
+		}
+	}
+	return out
+}
+
 // WithoutDemoted returns ops less the operations demoted names, in their
 // order. It returns ops itself when demoted names none of them.
 func WithoutDemoted(ops []Op, demoted map[string]bool) []Op {

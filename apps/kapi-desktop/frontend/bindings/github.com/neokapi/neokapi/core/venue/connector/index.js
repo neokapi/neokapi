@@ -8,5 +8,6 @@ export {
     ContextConflict,
     ContextExchange,
     RulesFileChange,
-    UnwrittenEdition
+    UnwrittenEdition,
+    WaitingChange
 } from "./models.js";

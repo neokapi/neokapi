@@ -1024,6 +1024,16 @@ export interface CheckoutStateNotice {
   same_project_leaves_sign_in?: boolean;
 }
 
+/** A change to a rule or a voice of this project that waits for approval. */
+export interface WaitingChange {
+  /** "term" or "voice". */
+  kind: string;
+  /** The word the change is about, or the voice's name. */
+  name: string;
+  /** "added", "changed" or "removed". */
+  change: string;
+}
+
 /** What a pull merged. */
 export interface ContextPull extends SyncStatus {
   segments: number;
@@ -1035,6 +1045,8 @@ export interface ContextPull extends SyncStatus {
   passed_over?: string[];
   /** How many entries the pull left out in all. */
   passed_over_total?: number;
+  /** The changes that applied in this checkout until the pull read that they wait. */
+  waiting?: WaitingChange[];
   seconds: number;
 }
 
