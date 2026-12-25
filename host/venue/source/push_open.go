@@ -69,7 +69,7 @@ func (e *PushNotAppliedError) Error() string {
 // it, IngestQueued when the venue is still applying it at the end of the wait,
 // and IngestUnknown when the venue cannot be asked: being unable to ask is not
 // a failure, and refusing the push would refuse one that worked.
-func (c *Connector) confirmIngest(ctx context.Context, pushID string, waiting func(string)) (string, *venue.PushGovernance, venue.PushParts, error) {
+func (c *Connector) confirmIngest(ctx context.Context, pushID string, opts venueconn.PushOptions) (string, *venue.PushGovernance, venue.PushParts, error) {
 	var none venue.PushParts
 	// The unchanged sentinel is the init fast path's: nothing was committed, so
 	// there is no job and nothing to confirm.
@@ -80,8 +80,10 @@ func (c *Connector) confirmIngest(ctx context.Context, pushID string, waiting fu
 	if wait == (ingestWait{}) {
 		wait = defaultIngestWait
 	}
+	waiting := opts.Waiting
 	began := time.Now()
 	answered := began
+	over := func() bool { return !opts.Until.IsZero() && !time.Now().Before(opts.Until) }
 	for interval := wait.first; ; interval = min(2*interval, pollEvery(time.Since(began))) {
 		st, err := c.client.PushStatus(ctx, pushID)
 		if err == nil {
@@ -89,7 +91,7 @@ func (c *Connector) confirmIngest(ctx context.Context, pushID string, waiting fu
 		}
 		switch {
 		case err != nil:
-			if ctx.Err() == nil && (refusesToAnswer(err) || time.Since(answered) >= wait.silent) {
+			if ctx.Err() == nil && (refusesToAnswer(err) || time.Since(answered) >= wait.silent || over()) {
 				return venueconn.IngestUnknown, nil, none, nil //nolint:nilerr // a venue that cannot be asked is unknown, not failed
 			}
 		case notApplied(st):
@@ -98,7 +100,7 @@ func (c *Connector) confirmIngest(ctx context.Context, pushID string, waiting fu
 			return venueconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft,
 				Retired: st.Retired, Returned: st.Returned, Outside: st.Outside}, nil
 		case st.Total == 0:
-			if time.Since(began) >= wait.unlisted {
+			if time.Since(began) >= wait.unlisted || over() {
 				return venueconn.IngestUnknown, st.Governance, none, nil
 			}
 		default:
@@ -106,7 +108,7 @@ func (c *Connector) confirmIngest(ctx context.Context, pushID string, waiting fu
 				waiting(pushID)
 				waiting = nil
 			}
-			if time.Since(began) >= wait.apply {
+			if time.Since(began) >= wait.apply || over() {
 				return venueconn.IngestQueued, st.Governance, none, nil
 			}
 		}

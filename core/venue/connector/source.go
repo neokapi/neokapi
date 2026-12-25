@@ -2,6 +2,7 @@ package connector
 
 import (
 	"context"
+	"time"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -16,6 +17,10 @@ type PushOptions struct {
 	// has taken the push and is still applying it a few seconds later. The
 	// push then keeps waiting for it.
 	Waiting func(pushID string)
+	// Until, when set, ends the wait for the venue at that time: the push
+	// then answers with what it knows, IngestQueued for one the venue is
+	// still applying. Without it the push waits as long as it has reason to.
+	Until time.Time
 }
 
 // PullOptions configures a pull operation from Bowrain to a source system.

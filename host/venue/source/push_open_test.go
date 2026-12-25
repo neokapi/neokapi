@@ -175,6 +175,32 @@ func TestPush_ThatOutlastsTheWaitIsAskedAboutLater(t *testing.T) {
 	}
 }
 
+// A push that may wait only until a given time asks once, and then says what
+// it knows. It stays on record for a later question.
+func TestPush_WaitsNoLongerThanItMay(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answers []map[string]any
+		want    string
+		open    bool
+	}{
+		"the server is applying it":     {answers: []map[string]any{applying}, want: venueconn.IngestQueued, open: true},
+		"the server has applied it":     {answers: []map[string]any{landed}, want: venueconn.IngestApplied},
+		"the server does not answer":    {answers: []map[string]any{nil}, want: venueconn.IngestUnknown, open: true},
+		"the server has not started it": {answers: []map[string]any{unlisted}, want: venueconn.IngestUnknown, open: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := newAnsweringServer(t, "p-until", tc.answers...)
+			conn := srv.connect(t, "p-until")
+			conn.ingestWait.unlisted = time.Minute
+			res, err := conn.Push(t.Context(), venueconn.PushOptions{Until: time.Now()})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, res.Ingest)
+			assert.Equal(t, "p1", res.PushID)
+			assert.Equal(t, tc.open, bproject.LoadSyncCache(conn.project.Layout).OpenPush != nil)
+		})
+	}
+}
+
 // A push somebody interrupts while it waits stays on record.
 func TestPush_InterruptedWhileItWaits(t *testing.T) {
 	srv := newAnsweringServer(t, "p-stop", applying)
@@ -200,7 +226,7 @@ func TestPush_InterruptedWhileItWaits(t *testing.T) {
 func TestConfirmIngest_AServerThatCannotSay(t *testing.T) {
 	t.Run("no record of the push", func(t *testing.T) {
 		srv := newAnsweringServer(t, "p-none", unlisted)
-		state, _, _, err := srv.connect(t, "p-none").confirmIngest(t.Context(), "p1", nil)
+		state, _, _, err := srv.connect(t, "p-none").confirmIngest(t.Context(), "p1", venueconn.PushOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, venueconn.IngestUnknown, state)
 	})
@@ -209,7 +235,7 @@ func TestConfirmIngest_AServerThatCannotSay(t *testing.T) {
 		t.Cleanup(srv.Close)
 		conn := scopeConnector(t, srv, "p-old")
 		began := time.Now()
-		state, _, _, err := conn.confirmIngest(t.Context(), "p1", nil)
+		state, _, _, err := conn.confirmIngest(t.Context(), "p1", venueconn.PushOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, venueconn.IngestUnknown, state)
 		assert.Less(t, time.Since(began), defaultIngestWait.unlisted)

@@ -1124,7 +1124,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// holds this content. The commit answers 202 and hands the work to a
 	// worker; a failed ingest with the cache already written is content the
 	// next push will conclude is present and never send again.
-	ingest, governance, parts, ierr := c.confirmIngest(ctx, pushID, opts.Waiting)
+	ingest, governance, parts, ierr := c.confirmIngest(ctx, pushID, opts)
 	if ierr != nil {
 		return nil, c.pushStopped(ctx, pushID, ierr)
 	}
@@ -1426,7 +1426,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// content arriving at a point the recipe cannot yet account for is the same
 	// divergence the venue refuses on the other side.
 	var recipeChanges []RecipeChangeOutcome
-	if !fixed {
+	if !fixed && !opts.DryRun {
 		recipeChanges = c.applyPendingRecipeChanges(ctx)
 	}
 	for _, r := range recipeChanges {
@@ -1438,7 +1438,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			slog.WarnContext(ctx, "kapi.yaml already says something else here; left as it is",
 				"path", r.Path, "recipe", r.Conflict)
 		case r.Applied:
-			slog.InfoContext(ctx, "kapi.yaml updated from the server; review it with git diff", "path", r.Path)
+			slog.InfoContext(ctx, "kapi.yaml updated from the server; review it with git diff", "path", r.Path, "value", r.Value)
 		}
 	}
 

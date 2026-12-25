@@ -106,7 +106,7 @@ func TestConfirmIngest(t *testing.T) {
 			c := newPullTestConnector(t, srv, []string{"fr"}, 0)
 			c.ingestWait = ingestWait{apply: time.Minute, first: time.Millisecond}
 
-			state, _, _, err := c.confirmIngest(t.Context(), tt.pushID, nil)
+			state, _, _, err := c.confirmIngest(t.Context(), tt.pushID, venueconn.PushOptions{})
 			if tt.wantErr != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErr)
@@ -127,7 +127,7 @@ func TestConfirmIngest_NamesTheVoiceProfilesTheVenueLeft(t *testing.T) {
 	}, http.StatusOK)
 	c := newPullTestConnector(t, srv, []string{"fr"}, 0)
 
-	state, _, parts, err := c.confirmIngest(t.Context(), "push-voice", nil)
+	state, _, parts, err := c.confirmIngest(t.Context(), "push-voice", venueconn.PushOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, venueconn.IngestApplied, state)
 	assert.Equal(t, []string{"Acme Voice"}, parts.VoiceLeft)

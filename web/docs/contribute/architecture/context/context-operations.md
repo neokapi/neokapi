@@ -568,7 +568,8 @@ anything, kapi first pulls the project's context. The cases are:
   governance, it is the project's governance source;
 - both changed, and `kapi.yaml` holds every field the head changed since the
   agreement: the push includes a governance write over the head, which loses
-  nothing of it;
+  nothing of it. A list holds the head's change when it has the entries the
+  head added and none that the head removed, whatever else it lists;
 - both changed otherwise: the push is refused before anything is sent. The
   refusal names the fields `kapi.yaml` does not hold as the head does, and the
   commit to merge when the head names one. A person brings the change into
@@ -609,7 +610,10 @@ only, because the policy sits in the project manifest's server block, outside th
 governance document. The server files each changed field as a pending change
 to `kapi.yaml` (`defaults.target_languages`, `server.converge`) and runs by the new
 value at once. The next pull writes the fields into `kapi.yaml`, which then
-holds the head's governance. Language codes are canonicalized, the source
+holds the head's governance. Target languages wait with the list they were
+changed from, so a pull brings what was added and removed into a list the
+checkout changed too, and keeps the checkout's own languages. A change that a
+later push followed with other values waits no longer. Language codes are canonicalized, the source
 language is refused as a target, and the list keeps at least one language.
 A tool token is refused (`tool_token_refused`) before anything is written. A
 write that admission keeps only as a suggestion changes nothing in force: the

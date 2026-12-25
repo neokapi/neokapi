@@ -71,12 +71,16 @@ You changed `kapi.yaml`, and somebody else's change to it reached the server
 first. The push sends nothing and names what the server has:
 
 ```text
-kapi.yaml was changed here and on the server, and your kapi.yaml does not hold the server's change yet: on the server defaults.target_languages is ["de","fr"]. Run `kapi pull` for a change made in Bowrain, or edit kapi.yaml, then push again
+kapi.yaml was changed here and on the server, and your kapi.yaml does not hold the server's change yet: on the server defaults.target_languages has "fr". Run `kapi pull` for a change made in Bowrain, or edit kapi.yaml, then push again
 ```
 
 Bring that change into your `kapi.yaml` and push again. `kapi pull` writes a
 change made in Bowrain into the file. For a change that came from another
 checkout, merge its commit in git. The message names the commit.
+
+A list takes both changes. When you add Spanish and somebody adds French in
+Bowrain, `kapi pull` adds French to your list and keeps Spanish. The next push
+sends both. A language somebody turned off in Bowrain leaves your list too.
 
 Two checkouts that push the same `kapi.yaml` do not get in each other's way.
 

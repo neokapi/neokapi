@@ -210,7 +210,8 @@ kapi asks every second, and every five seconds after the first minute. It
 stops after 15 minutes, after one minute without an answer, and after a few
 seconds when the server lists no job for the push. An answer that a repeated
 question cannot change, such as 403, ends the wait at once. The push it still
-waits for is `open_push` in the sync cache.
+waits for is `open_push` in the sync cache. The MCP tool `project_push` stops 45
+seconds after it was called, because several agents end a call after 60.
 
 Three more fields report the [retired items](../../architecture/server/push-and-pull.md#retired-items).
 `retired` and `returned` list item paths in path order. `outside_recipe` is
@@ -436,8 +437,13 @@ Changes to `kapi.yaml` approved on the server:
 
 | Route | Method | Response |
 | --- | --- | --- |
-| `/api/v1/<ws>/projects/<project>/recipe-changes` | GET | `[{id, path, value, status, created_by, created_at}]`, oldest first; 404 means none |
+| `/api/v1/<ws>/projects/<project>/recipe-changes` | GET | `[{id, path, value, was, status, created_by, created_at}]`, oldest first; 404 means none |
 | `/api/v1/<ws>/projects/<project>/recipe-changes/<id>/applied` | POST | 200 or 204; marking twice is harmless |
+
+`was` is what the field held before the change, or before the first of several
+that no pull took in between. It is absent where nobody recorded it. Once a
+push has written the project's governance, a change to `kapi.yaml` that the
+project no longer runs by is left out of the list.
 
 ## Assets {#assets}
 

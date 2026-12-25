@@ -21,6 +21,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/neokapi/neokapi/core/model"
 	coreproject "github.com/neokapi/neokapi/core/project"
@@ -46,6 +47,9 @@ type PushOptions struct {
 	// Waiting, when set, is called once when the venue is still applying the
 	// push a few seconds after it took it (connector.PushOptions.Waiting).
 	Waiting func(pushID string)
+	// Until, when set, ends the wait for the venue to apply the push
+	// (connector.PushOptions.Until).
+	Until time.Time
 	// Stream overrides the stream the connector would otherwise resolve from
 	// config or auto-detection. Empty leaves that resolution alone.
 	Stream string
@@ -240,6 +244,7 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		Force:   opts.Force,
 		DryRun:  opts.DryRun,
 		Waiting: opts.Waiting,
+		Until:   opts.Until,
 	})
 	if err != nil {
 		return nil, explainRefusal(err, ledger)
@@ -304,6 +309,7 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 		Force:   opts.Force,
 		DryRun:  opts.DryRun,
 		Waiting: opts.Waiting,
+		Until:   opts.Until,
 	})
 	if err != nil {
 		return nil, err
