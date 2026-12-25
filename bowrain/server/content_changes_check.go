@@ -186,10 +186,15 @@ func (k *streamCommitCheck) sourceFindings(ctx context.Context, ch change.Editio
 	return commitFindings(found, ch.Ref), nil
 }
 
+// targetFindings holds a translation as the change leaves it to the checks at
+// its point. That it is its source's text is no finding here, as in kapi's
+// commit check: whoever writes it may keep the text, and the review reports it
+// until a person approves the pair or a term keeps it.
 func (k *streamCommitCheck) targetFindings(ctx context.Context, ch change.EditionChange, src, runs []model.Run, pc pointChecks) ([]change.Finding, error) {
 	b := analysisBlock(ch.Block, k.proj.DefaultSourceLanguage)
 	b.SetSourceRuns(src)
 	b.SetTargetRuns(ch.Ref.Edition.Locale, runs)
+	pc.AllowIdentical = true
 	found, err := standardFindings(ctx, b, pc)
 	if err != nil {
 		return nil, err

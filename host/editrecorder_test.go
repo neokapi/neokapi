@@ -416,8 +416,9 @@ func TestRecorderCountsAUnitWrittenTwiceOnce(t *testing.T) {
 	assert.Equal(t, 2, a.writeTally.total())
 }
 
-// A block with nothing to translate (a code block) is written into its target
-// file as it is, and that write is not a translation the run produced.
+// A block with nothing to translate (a code block, an empty original) is
+// written into its target file as it is, and that write is not a translation
+// the run produced.
 func TestRecorderDoesNotCountABlockWithNothingToTranslate(t *testing.T) {
 	a, _, rec := recorderProject(t)
 	a.writeTally = &unitWriteTally{}
@@ -426,9 +427,18 @@ func TestRecorderDoesNotCountABlockWithNothingToTranslate(t *testing.T) {
 	code := *transitions[1].Block
 	code.Translatable = false
 	transitions[1].Block = &code
-	_, err := rec.Record(t.Context(), change.Record{Actor: change.Actor{Kind: change.ActorTool, Name: "translate"}, Origin: "flow:up", Transitions: transitions})
+	record := change.Record{Actor: change.Actor{Kind: change.ActorTool, Name: "translate"}, Origin: "flow:up", Transitions: transitions}
+	_, err := rec.Record(t.Context(), record)
 	require.NoError(t, err)
 	assert.Zero(t, a.writeTally.total())
+
+	blank := *transitions[1].Block
+	blank.Translatable = true
+	blank.SetSourceRuns(textRuns("   "))
+	transitions[1].Block = &blank
+	_, err = rec.Record(t.Context(), record)
+	require.NoError(t, err)
+	assert.Zero(t, a.writeTally.total(), "an empty original")
 }
 
 // Two units whose names the old joined key ran together ("a\x00b" + "c" and

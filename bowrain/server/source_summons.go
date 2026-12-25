@@ -6,11 +6,14 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/neokapi/neokapi/bowrain/applink"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 )
 
 // The source-review summons: how a source change that needs a decision reaches
@@ -203,8 +206,12 @@ func (s *Server) userIDForDecider(ctx context.Context, decidedBy string) string 
 // notifyDemotedApprovers tells the reviewers whose approvals a proposed source
 // change would undo, minus anyone already summoned as a source owner (they have
 // the fuller message). The wording addresses them as approvers: it tells them
-// their decision is at stake and asks for no decision.
-func (s *Server) notifyDemotedApprovers(ctx context.Context, task *bstore.Task, owners, approvers []string) {
+// their decision is at stake and asks for no decision, so the link opens the
+// text and not the review queue.
+//
+// The link names the document and the text, so an approver who may no longer open
+// the project's content is not told.
+func (s *Server) notifyDemotedApprovers(ctx context.Context, proj *platstore.Project, task *bstore.Task, p *bstore.ProposedSourceChange, owners, approvers []string) {
 	if s.NotificationDispatcher == nil || task == nil || len(approvers) == 0 {
 		return
 	}
@@ -214,7 +221,7 @@ func (s *Server) notifyDemotedApprovers(ctx context.Context, task *bstore.Task, 
 	}
 	var tell []string
 	for _, a := range approvers {
-		if !summoned[a] {
+		if !summoned[a] && s.mayOpenContent(ctx, proj, a) {
 			tell = append(tell, a)
 		}
 	}
@@ -226,10 +233,11 @@ func (s *Server) notifyDemotedApprovers(ctx context.Context, task *bstore.Task, 
 		Title:     "A proposed source change affects your approval",
 		Body:      "If the proposed source change is approved, the translations you approved for this content are re-drafted.",
 		ProjectID: task.ProjectID,
-		LinkURL:   event.TaskLink(s.workspaceSlugOf(ctx, task.WorkspaceID), task),
-		Category:  string(bstore.CategoryTask),
-		TaskID:    task.ID,
-		ActorID:   task.CreatedBy,
-		Priority:  string(task.Priority),
+		LinkURL: applink.Passage(s.workspaceSlugOf(ctx, task.WorkspaceID), p.ProjectID, p.Stream,
+			passage.At(p.ItemName, p.BlockID, model.EditionKey{})),
+		Category: string(bstore.CategoryTask),
+		TaskID:   task.ID,
+		ActorID:  task.CreatedBy,
+		Priority: string(task.Priority),
 	})
 }

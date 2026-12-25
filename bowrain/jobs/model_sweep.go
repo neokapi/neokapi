@@ -440,12 +440,15 @@ func sweepVoiceAdherent(target string, profile *coreprofile.VoiceProfile) bool {
 // (#1334): the voicescope profile ladder, the workspace term rules, and the
 // project's DNT terms. A sweep measures models under the context the jobs it
 // informs will actually run with.
-func resolveSweepContext(ctx context.Context, deps *WorkerDeps, job *TranslationJob, proj *store.Project) *SweepContext {
-	cfg := jobTranslateConfig(ctx, deps, job, proj, nil)
-	return &SweepContext{
-		SourceLocale: cfg.SourceLocale,
-		Profile:      cfg.Profile,
-		TermRules:    cfg.TermRules,
-		DNT:          cfg.DNT,
+func resolveSweepContext(ctx context.Context, deps *WorkerDeps, job *TranslationJob, proj *store.Project) (*SweepContext, error) {
+	_, g, err := jobGoverningContext(ctx, deps, job, proj)
+	if err != nil {
+		return nil, err
 	}
+	return &SweepContext{
+		SourceLocale: g.Source,
+		Profile:      g.Profile,
+		TermRules:    g.TermRules,
+		DNT:          ProjectDNTTerms(proj),
+	}, nil
 }

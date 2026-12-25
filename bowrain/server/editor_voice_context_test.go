@@ -2,18 +2,26 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/apierror"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
@@ -31,7 +39,7 @@ func (f *editorFakeVoiceStore) GetProfile(_ context.Context, id string) (*corepr
 	if p, ok := f.profiles[id]; ok {
 		return p, nil
 	}
-	return nil, errors.New("profile not found: " + id)
+	return nil, fmt.Errorf("%w: %s", coreprofile.ErrProfileNotFound, id)
 }
 
 // editorFakeWorkspaceDefault returns a fixed workspace-level default profile ID.
@@ -39,6 +47,22 @@ type editorFakeWorkspaceDefault struct{ id string }
 
 func (f editorFakeWorkspaceDefault) WorkspaceVoiceProfileID(context.Context, string) (string, error) {
 	return f.id, nil
+}
+
+// termsFor is the terms an editor translation in the project reads.
+func termsFor(t *testing.T, voiceCtx editorVoiceContext, workspaceSlug, projectID string) terms.Terminology {
+	t.Helper()
+	tb, err := editorTerms(t.Context(), voiceCtx, workspaceSlug, projectID)
+	require.NoError(t, err)
+	return tb
+}
+
+// boundConfig is the config a translation of the binding is made with.
+func boundConfig(t *testing.T, b jobs.TranslateBinding) tools.AITranslateConfig {
+	t.Helper()
+	g, err := b.Resolve(t.Context())
+	require.NoError(t, err)
+	return jobs.BuildTranslateConfig(t.Context(), b, g)
 }
 
 // editorVoiceContextFixture builds a content store with one project + item +
@@ -100,8 +124,9 @@ func editorVoiceContextFixture(t *testing.T) (platstore.ContentStore, editorVoic
 func TestEditorTranslateConfigCarriesVoiceContext(t *testing.T) {
 	cs, voiceCtx, proj := editorVoiceContextFixture(t)
 
-	cfg := editorTranslateConfig(t.Context(), cs, voiceCtx, proj,
+	cfg, err := editorTranslateConfig(t.Context(), cs, voiceCtx, proj,
 		"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr", Provider: "demo"}, nil)
+	require.NoError(t, err)
 
 	require.NotNil(t, cfg.Profile)
 	assert.Equal(t, "Acme Voice", cfg.Profile.Name)
@@ -124,8 +149,9 @@ func TestEditorTranslateConfigBareWithoutVoiceContext(t *testing.T) {
 	proj := &platstore.Project{ID: "p1", DefaultSourceLanguage: "en"}
 	require.NoError(t, cs.CreateProject(t.Context(), proj))
 
-	cfg := editorTranslateConfig(t.Context(), cs, editorVoiceContext{}, proj,
+	cfg, err := editorTranslateConfig(t.Context(), cs, editorVoiceContext{}, proj,
 		"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr", BatchSize: 7, Concurrency: 2}, nil)
+	require.NoError(t, err)
 
 	assert.Nil(t, cfg.Profile)
 	assert.Nil(t, cfg.TermRules)
@@ -150,36 +176,93 @@ func TestEditorTranslateConfigCarriesDNTTerms(t *testing.T) {
 	}
 	require.NoError(t, cs.CreateProject(t.Context(), proj))
 
-	cfg := editorTranslateConfig(t.Context(), cs, editorVoiceContext{}, proj,
+	cfg, err := editorTranslateConfig(t.Context(), cs, editorVoiceContext{}, proj,
 		"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr"}, nil)
+	require.NoError(t, err)
 
 	assert.Equal(t, []string{"Kapi", "Bowrain"}, cfg.DNT)
 	assert.Equal(t, jobs.ProjectDNTTerms(proj), cfg.DNT,
 		"editor and worker must derive the DNT list identically")
 }
 
-// TestEditorTranslateConfigDegradesGracefully pins the never-fail contract on
-// the interactive path: an unbound workspace default, an unresolvable profile,
-// or a terms store that cannot be opened all degrade to a bare translation.
-func TestEditorTranslateConfigDegradesGracefully(t *testing.T) {
+// What is not there leaves a translation without it: a workspace default that
+// names a profile the workspace no longer holds, and a server without terms.
+func TestEditorTranslateConfig_WithoutWhatIsNotThere(t *testing.T) {
 	cs, err := bstore.NewPostgresStoreFromDB(pgtest.NewTestDB(t))
 	require.NoError(t, err)
 	proj := &platstore.Project{ID: "p1", WorkspaceID: "ws-1", DefaultSourceLanguage: "en"}
 	require.NoError(t, cs.CreateProject(t.Context(), proj))
 
 	voiceCtx := editorVoiceContext{
-		// The workspace default names a profile the store cannot resolve.
+		// The workspace default names a profile the store does not hold.
 		Voice:            &editorFakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{}},
 		WorkspaceDefault: editorFakeWorkspaceDefault{id: "gone"},
-		// No pgDB and no factory: getTerms fails.
+		// No database and no factory: the server keeps no terms.
 		Stores: newWorkspaceStores(),
 	}
 
-	cfg := editorTranslateConfig(t.Context(), cs, voiceCtx, proj,
+	cfg, err := editorTranslateConfig(t.Context(), cs, voiceCtx, proj,
 		"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr"}, nil)
+	require.NoError(t, err)
 
-	assert.Nil(t, cfg.Profile, "unresolvable profile → bare, not fatal")
-	assert.Nil(t, cfg.TermRules, "unopenable terms → bare, not fatal")
+	assert.Nil(t, cfg.Profile)
+	assert.Nil(t, cfg.TermRules)
+}
+
+// failingVoiceStore cannot be read.
+type failingVoiceStore struct {
+	coreprofile.Store
+	err error
+}
+
+func (f failingVoiceStore) GetProfile(context.Context, string) (*coreprofile.VoiceProfile, error) {
+	return nil, f.err
+}
+
+// A translation whose voice or terms could not be read is not made, and the
+// provider is not asked. The answer says which of them, and what the store
+// answered stays out of it.
+func TestEditorTranslate_WhatCouldNotBeReadStopsIt(t *testing.T) {
+	down := errors.New("dial tcp 10.0.0.7:5432: connection refused")
+	for name, tc := range map[string]struct {
+		fail func(*editorVoiceContext)
+		part string
+	}{
+		"the voice": {func(v *editorVoiceContext) { v.Voice = failingVoiceStore{err: down} }, `the voice profile "bp-1" bound at the workspace`},
+		"the terms": {func(v *editorVoiceContext) {
+			v.Stores.workspaceAt = func(context.Context, string) (string, error) { return "", down }
+		}, "the terms"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			cs, voiceCtx, _ := editorVoiceContextFixture(t)
+			tc.fail(&voiceCtx)
+
+			_, err := editorAITranslate(ctx, cs, commitFor(t, cs, "p1"), nil, nil, "p1", "main", "hello.txt",
+				TranslateRequest{TargetLocale: "fr", Provider: "demo"},
+				nil, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.PseudoAIAccess{})
+			unread := jobs.ContextUnread(err)
+			require.NotNil(t, unread, "%v", err)
+			assert.Equal(t, tc.part, unread.Part)
+			require.ErrorIs(t, err, down)
+
+			stored, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: "p1", Stream: "main", ItemName: "hello.txt"})
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			assert.Empty(t, stored[0].Block.TargetText("fr"), "nothing was drafted")
+
+			rec := httptest.NewRecorder()
+			c := echo.New().NewContext(httptest.NewRequest(http.MethodPost, "/", nil), rec)
+			_, answered := unavailableErr(c, unread)
+			require.True(t, answered)
+			assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+			assert.Contains(t, rec.Body.String(), apierror.CodeContextUnread)
+			var body struct{ Message string }
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+			assert.Equal(t, strings.ToUpper(tc.part[:1])+tc.part[1:]+" could not be read just now. Try again.", body.Message)
+			assert.NotContains(t, rec.Body.String(), "10.0.0.7")
+		})
+	}
 }
 
 // TestEditorAITranslateWithVoiceContext runs the full editorAITranslate path

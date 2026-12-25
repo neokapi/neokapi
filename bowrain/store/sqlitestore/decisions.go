@@ -257,6 +257,28 @@ func (s *SQLiteStore) ListUnitDecisions(ctx context.Context, projectID, stream s
 	return out, rows.Err()
 }
 
+// ListVerdicts implements platstore.VerdictReader.
+func (s *SQLiteStore) ListVerdicts(ctx context.Context, projectID, stream string) ([]platstore.UnitVerdict, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT item_name, unit, variant, review_state FROM unit_decisions
+		 WHERE project_id=? AND stream=? AND review_state <> ''
+		 ORDER BY item_name, unit, variant`,
+		projectID, storeutil.DefaultStream(stream))
+	if err != nil {
+		return nil, fmt.Errorf("list verdicts: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.UnitVerdict
+	for rows.Next() {
+		var v platstore.UnitVerdict
+		if err := rows.Scan(&v.ItemName, &v.Unit, &v.Variant, &v.ReviewState); err != nil {
+			return nil, fmt.Errorf("scan verdict: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 // ListRejectedDecisions implements platstore.RejectionReader.
 func (s *SQLiteStore) ListRejectedDecisions(ctx context.Context, projectID, stream, variant string) ([]venue.UnitDecision, error) {
 	stream = storeutil.DefaultStream(stream)
@@ -342,7 +364,7 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 			AND b.stream = d.stream
 			AND b.item_id = d.item_id
 			AND b.source_id = d.unit
-		 WHERE d.project_id=? AND d.stream=? AND b.translatable
+		 WHERE d.project_id=? AND d.stream=? AND `+storeutil.SQLiteAsksForTranslation+`
 		 GROUP BY d.item_name, d.variant
 		 ORDER BY d.item_name, d.variant`,
 		projectID, stream)
@@ -366,7 +388,7 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 		 FROM translations t
 		 JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
 		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.id = b.item_id
-		 WHERE t.project_id=? AND t.stream=? AND b.translatable
+		 WHERE t.project_id=? AND t.stream=? AND `+storeutil.SQLiteAsksForTranslation+`
 		   AND `+derivedStale+`
 		   AND NOT EXISTS (SELECT 1 FROM unit_decisions d
 			WHERE d.project_id = b.project_id AND d.stream = b.stream

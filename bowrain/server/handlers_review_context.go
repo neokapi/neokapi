@@ -213,9 +213,13 @@ func (s *Server) fillReviewPoint(
 				// The limit the collection's constraints and the block's own
 				// facts set for this unit, as the hosted check and translate
 				// prompt read it (jobs.LengthFindings).
-				point := store.ItemConstraints(ctx, s.ContentStore, proj.ID, stream, coll, sb.ItemName)
-				c := check.LengthLimits{Point: point}.For(comment.IsBlock(sb.Block), constraint.FromBlock(sb.Block), constraint.BlockOf(sb.Block))
-				p.Length = review.LengthOf(c, sb.Block, loc, p.IsSource)
+				point, err := store.ItemConstraints(ctx, s.ContentStore, proj.ID, stream, coll, sb.ItemName)
+				if err != nil {
+					p.Notes = append(p.Notes, unreadNote(ctx, "the limits that hold here", err, "project", proj.ID))
+				} else {
+					c := check.LengthLimits{Point: point}.For(comment.IsBlock(sb.Block), constraint.FromBlock(sb.Block), constraint.BlockOf(sb.Block))
+					p.Length = review.LengthOf(c, sb.Block, loc, p.IsSource)
+				}
 			}
 		}
 	}

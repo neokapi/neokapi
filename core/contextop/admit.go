@@ -411,6 +411,9 @@ func Judge(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		}
 	}
 	for _, op := range fresh {
+		if refused := checkShape(op); refused != nil {
+			return out, Admission{}, refused
+		}
 		if project.Recorded != nil {
 			if err := project.Recorded(ctx, op, PayloadActor(op)); err != nil {
 				return out, Admission{}, err

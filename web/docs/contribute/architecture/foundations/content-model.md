@@ -566,9 +566,10 @@ their table. The contract has seven parts:
   dark theme, and moves the colour of a text until its contrast with the
   background it stands on is enough. Findings, terms and the selection are drawn
   over the document's colours.
-- **The writers do not read it.** A format keeps the colours of its own file as it
-  keeps the rest of the file, and a conversion to another format does not carry
-  them.
+- **The writers read one thing of it.** A format keeps the colours of its own file
+  as it keeps the rest of the file. A conversion to another format carries the
+  side that a table column stands on, where that format can say it, and leaves
+  out the rest.
 
 A size never changes a role: large text is no heading. Hidden text and tracked
 deletions stay hidden, whatever colour they have.

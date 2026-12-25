@@ -764,6 +764,13 @@ func (s *EventEmittingStore) ListUnitDecisions(ctx context.Context, projectID, s
 	return ds.ListUnitDecisions(ctx, projectID, stream)
 }
 
+var _ store.VerdictReader = (*EventEmittingStore)(nil)
+
+// ListVerdicts forwards the optional VerdictReader capability.
+func (s *EventEmittingStore) ListVerdicts(ctx context.Context, projectID, stream string) ([]store.UnitVerdict, error) {
+	return store.ListVerdicts(ctx, s.inner, projectID, stream)
+}
+
 var _ store.RejectionReader = (*EventEmittingStore)(nil)
 
 // ListRejectedDecisions forwards the optional RejectionReader capability. A

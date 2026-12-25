@@ -7,6 +7,7 @@ import {
   VoiceProfilesSkeleton,
   useVoiceProfiles,
   useDeleteVoiceProfile,
+  useWorkspacePermissions,
   PageContainer,
 } from "@neokapi/ui";
 import type { VoiceProfile } from "@neokapi/ui";
@@ -27,6 +28,7 @@ export function ContextVoiceProfilesRoute() {
 
   const { data: profiles, isLoading, error, refetch } = useVoiceProfiles();
   const deleteMutation = useDeleteVoiceProfile();
+  const { data: may } = useWorkspacePermissions();
 
   const handleSelect = useCallback(
     (profile: VoiceProfile) => {
@@ -71,7 +73,7 @@ export function ContextVoiceProfilesRoute() {
     async (profileId: string) => {
       // The delete names the version of the profile the list showed.
       const revision = profiles?.find((p) => p.id === profileId)?.revision;
-      await deleteMutation.mutateAsync({ id: profileId, revision });
+      return deleteMutation.mutateAsync({ id: profileId, revision });
     },
     [deleteMutation, profiles],
   );
@@ -99,6 +101,7 @@ export function ContextVoiceProfilesRoute() {
         onSelect={handleSelect}
         onCreate={handleCreate}
         onDelete={handleDelete}
+        suggests={may?.suggests_voices}
         onReview={handleReview}
         // Only servers running the brand-scan job system get the hosted-scan
         // CTA; the local lane (kapi Agent Skill) is always available.

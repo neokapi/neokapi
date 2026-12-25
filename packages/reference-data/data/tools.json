@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T23:34:52Z",
+  "generatedAt": "2026-12-25T06:44:21Z",
   "kind": "tool",
   "entries": [
     {
@@ -2485,7 +2485,7 @@
             "type": "boolean",
             "title": "Include Number-Only Segments",
             "description": "Include number-only segments in same-as-source comparison",
-            "default": true
+            "default": false
           }
         }
       },
@@ -2537,7 +2537,7 @@
           },
           "check_code_difference": {
             "description": "Verify that the target has the same inline codes as the source.",
-            "help": "Reports findings when inline codes are missing from or extra in the target\ncompared with the source, counted by code type.\n",
+            "help": "Reports findings when inline codes are missing from or extra in the target\ncompared with the source, counted by code type.\nThe forms of a plural are compared one by one, because each language has\nforms of its own. A form that stands for one number only in the target\nlanguage, such as `one` in German, may leave that number out. In French\n`one` stands for 0 and 1, so the number has to be there.\n",
             "values": "`true` / `false` (default `true`)"
           },
           "check_corrupted_characters": {
@@ -2613,7 +2613,7 @@
           },
           "check_target_same_as_source": {
             "description": "Report a target identical to its source.",
-            "help": "Reports a finding when the target equals the source and contains at least\none letter or digit. Number-only blocks are governed by\n`target_same_as_source_with_numbers`.\n",
+            "help": "Reports a finding when the target equals the source and holds words.\nPlaceholders, web addresses and e-mail addresses are not words. Text in a\nMarkdown code span is. Number-only blocks are governed by\n`target_same_as_source_with_numbers`.\n",
             "values": "`true` / `false` (default `true`)"
           },
           "check_trailing_whitespace": {
@@ -2735,8 +2735,8 @@
           },
           "target_same_as_source_with_numbers": {
             "description": "Include number-only blocks in the same-as-source comparison.",
-            "help": "When enabled, blocks containing only numbers and punctuation are included\nin the same-as-source check. Disable it to ignore them, since they are\noften legitimately identical.\n",
-            "values": "`true` / `false` (default `true`)"
+            "help": "When enabled, blocks containing only numbers and punctuation are included\nin the same-as-source check. They are left out by default, since they are\noften legitimately identical.\n",
+            "values": "`true` / `false` (default `false`)"
           }
         },
         "limitations": [

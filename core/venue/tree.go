@@ -59,6 +59,14 @@ type TreeItem struct {
 	// both have to travel; Record cannot stand in for Context because it is a
 	// fold, and a fold cannot be taken apart.
 	Context []string `json:"context,omitempty"`
+	// Ordered says that a venue lists the blocks in the order the document has
+	// them, which tells its equal texts apart (reconcile.Prior.Place). A venue
+	// that does not know the order of every block leaves it false.
+	Ordered bool `json:"ordered,omitempty"`
+	// Decided names the verdicts a venue holds on each block, equal for blocks
+	// with the same verdicts and empty for one without (reconcile.Prior.Decided).
+	// It is omitted where no block has one.
+	Decided []string `json:"decided,omitempty"`
 }
 
 // Tree is a stream's items, keyed by path.
@@ -122,22 +130,25 @@ func (t Tree) paths() []string {
 	return out
 }
 
-// Records is every transfer hash the tree holds, across all items.
+// Holds reports whether the tree has a block under key as record, its transfer
+// hash (RecordHash), describes it.
 //
-// A push asks this of the venue's tree and then sends only the blocks whose
-// record hash is not in it. Global rather than per-item on purpose: a block
-// that moved between files is content the venue already has, and asking per
-// item would upload it again to a new name.
-func (t Tree) Records() map[string]struct{} {
-	out := map[string]struct{}{}
+// A push asks this of the venue's tree and sends the blocks it does not hold. The
+// record alone is not enough: two equal texts under one name, one after the
+// other, have the same record, and the venue would keep the first one's name for
+// both. A file that moved keeps the keys of its blocks, so nothing in it is sent
+// again.
+func (t Tree) Holds() func(key, record string) bool {
+	type version struct{ key, record string }
+	held := map[version]bool{}
 	for _, ti := range t {
-		for _, r := range ti.Record {
-			if r != "" {
-				out[r] = struct{}{}
+		for i, r := range ti.Record {
+			if r != "" && i < len(ti.Keys) {
+				held[version{ti.Keys[i], r}] = true
 			}
 		}
 	}
-	return out
+	return func(key, record string) bool { return held[version{key, record}] }
 }
 
 // Priors renders the tree as the prior set block reconciliation matches against.
@@ -166,12 +177,19 @@ func (t Tree) Priors() []reconcile.Prior {
 				// producer reached before it could ask at all.
 				break
 			}
-			out = append(out, reconcile.Prior{
+			prior := reconcile.Prior{
 				Key:         key,
 				Scope:       scope,
 				ContentHash: ti.Content[i],
 				ContextHash: ti.Context[i],
-			})
+			}
+			if ti.Ordered {
+				prior.Place = i + 1
+			}
+			if i < len(ti.Decided) {
+				prior.Decided = ti.Decided[i]
+			}
+			out = append(out, prior)
 		}
 	}
 	return out

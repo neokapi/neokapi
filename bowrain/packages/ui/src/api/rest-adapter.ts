@@ -43,6 +43,7 @@ import type {
   Membership,
   ProjectInfo,
   CallerPermissions,
+  WorkspacePermissions,
   ProjectReadOptions,
   UploadFilesResult,
   ConfigResponse,
@@ -1162,6 +1163,10 @@ export class RestApiAdapter implements ApiAdapter {
 
   async getCallerPermissions(workspaceSlug: string, projectId: string): Promise<CallerPermissions> {
     return this.fetchJSON(this.projectEp(workspaceSlug, projectId) + "/permissions");
+  }
+
+  async getWorkspacePermissions(workspaceSlug: string): Promise<WorkspacePermissions> {
+    return this.fetchJSON(`/api/v1/${workspaceSlug}/permissions`);
   }
 
   async updateProject(
@@ -2856,11 +2861,21 @@ export class RestApiAdapter implements ApiAdapter {
   async createVoiceProfile(
     workspaceSlug: string,
     data: CreateVoiceProfileRequest,
-  ): Promise<VoiceProfile> {
-    return this.fetchJSON(this.voiceEp(workspaceSlug), {
-      method: "POST",
-      body: JSON.stringify(data),
+  ): Promise<VoiceProfile | null> {
+    return this.voiceSaved(this.voiceEp(workspaceSlug), "POST", data);
+  }
+
+  /** The voice profile as a write left it, or null for a write that stands as a suggestion. */
+  private async voiceSaved(
+    url: string,
+    method: "POST" | "PATCH",
+    body: unknown,
+  ): Promise<VoiceProfile | null> {
+    const answer = await this.fetchJSON<VoiceProfile | { suggestion: string }>(url, {
+      method,
+      body: JSON.stringify(body),
     });
+    return "id" in answer ? answer : null;
   }
 
   async updateVoiceProfile(
@@ -2868,22 +2883,23 @@ export class RestApiAdapter implements ApiAdapter {
     profileId: string,
     save: FieldSave,
   ): Promise<VoiceProfile | null> {
-    const answer = await this.fetchJSON<VoiceProfile | { suggestion: string }>(
+    return this.voiceSaved(
       `${this.voiceEp(workspaceSlug)}/${encodeURIComponent(profileId)}`,
-      { method: "PATCH", body: JSON.stringify(save) },
+      "PATCH",
+      save,
     );
-    return "id" in answer ? answer : null;
   }
 
   async deleteVoiceProfile(
     workspaceSlug: string,
     profileId: string,
     baseRevision: string,
-  ): Promise<void> {
-    await this.fetchJSON(
+  ): Promise<boolean> {
+    const suggested = await this.fetchJSON<{ suggestion: string } | undefined>(
       `${this.voiceEp(workspaceSlug)}/${encodeURIComponent(profileId)}?base_revision=${encodeURIComponent(baseRevision)}`,
       { method: "DELETE" },
     );
+    return !suggested;
   }
 
   async getVoiceSummary(
@@ -2974,10 +2990,10 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     pack: string,
     name?: string,
-  ): Promise<VoiceProfile> {
-    return this.fetchJSON(this.voiceEp(workspaceSlug) + "/from-starter", {
-      method: "POST",
-      body: JSON.stringify({ pack, ...(name ? { name } : {}) }),
+  ): Promise<VoiceProfile | null> {
+    return this.voiceSaved(`${this.voiceEp(workspaceSlug)}/from-starter`, "POST", {
+      pack,
+      ...(name ? { name } : {}),
     });
   }
 

@@ -11,9 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A block with no translatable text is never owed a draft: a job over its
-// item counts only the translatable blocks it sends to the translator, and a
-// second job over the same item owes nothing.
+// A block with no translatable text is never owed a draft, whether its format
+// keeps it as written or its original is empty: a job over its item counts only
+// the blocks it sends to the translator, and a second job over the same item
+// owes nothing.
 func TestWorker_ABlockWithNoTranslatableTextIsNotOwed(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	ctx := t.Context()
@@ -35,6 +36,7 @@ func TestWorker_ABlockWithNoTranslatableTextIsNotOwed(t *testing.T) {
 	require.NoError(t, cs.StoreBlocksForItem(ctx, projectID, "main", "metadata.json", []*model.Block{
 		model.NewBlock("b1", "Batch Collector"),
 		kept,
+		model.NewBlock("b3", ""),
 	}))
 
 	deps := &WorkerDeps{

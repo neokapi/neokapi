@@ -80,6 +80,11 @@ type Item struct {
 	Properties  map[string]string `json:"properties,omitempty"`
 	CreatedAt   time.Time         `json:"created_at"`
 	UpdatedAt   time.Time         `json:"updated_at"`
+
+	// NamesBlocksByKey says of a fresh read that each block's name is a key of
+	// the file, as in a JSON catalog, and not its place (ReplaceItem). It is not
+	// stored.
+	NamesBlocksByKey bool `json:"-"`
 }
 
 // ItemPreview is how an item was drawn when it was stored.
@@ -668,6 +673,9 @@ type BlockHashRow struct {
 	// the row holds.
 	LayoutHash   string
 	Translatable bool
+	// Position is the block's place in its document, counted from 1, and zero
+	// for a block no push or upload has placed (BlockStore.SetBlockOrder).
+	Position int
 	// Pushed is the version the block's file held in the last push that read
 	// it, nil when no push recorded one. It differs from the fields above
 	// once somebody changed the block's source on the server.
@@ -744,6 +752,14 @@ type LocaleTranslationStats struct {
 	// some scope (checks cannot promote an under-covered locale, so the expensive
 	// pass is skipped below the coverage gate).
 	FailingChecks int `json:"failing_checks"`
+	// SameTextBlocks counts the FailingChecks whose only failure is that the
+	// translation is its source's text. The public ship manifest reads it, and
+	// it is not serialized.
+	SameTextBlocks int `json:"-"`
+	// FoundByNewChecks counts the FailingChecks that began to fail when the
+	// checks changed and have not passed since. The gate events leave them out,
+	// and it is not serialized.
+	FoundByNewChecks int `json:"-"`
 	// TermsNotCheckedBlocks counts translated blocks in a locale terms govern that
 	// have no terminology result, such as a target whose only run is an inline
 	// code. Like FailingChecks it withholds the scope from shipping, and it is
@@ -1045,6 +1061,46 @@ type UnitDecisionReader interface {
 	// nil with no error when the ledger holds none: a unit awaiting its first
 	// decision is the ordinary case, not a failure.
 	GetUnitDecision(ctx context.Context, projectID, stream, itemName, unit, variant string) (*venue.UnitDecision, error)
+}
+
+// UnitVerdict is the review state on record for one unit and variant.
+type UnitVerdict struct {
+	ItemName    string
+	Unit        string
+	Variant     string
+	ReviewState string
+}
+
+// VerdictReader reads what was decided on each unit of a stream and nothing
+// else of the ledger, for a caller that asks about every unit. Both persistent
+// stores implement this optional capability (ListVerdicts).
+type VerdictReader interface {
+	// ListVerdicts returns the units with a review state, by item, unit and
+	// variant. It leaves out the units of a retired item.
+	ListVerdicts(ctx context.Context, projectID, stream string) ([]UnitVerdict, error)
+}
+
+// ListVerdicts reads the verdicts of a stream from cs, from its whole ledger
+// where cs is no VerdictReader, and none where cs keeps no decisions.
+func ListVerdicts(ctx context.Context, cs any, projectID, stream string) ([]UnitVerdict, error) {
+	if vr, ok := cs.(VerdictReader); ok {
+		return vr.ListVerdicts(ctx, projectID, stream)
+	}
+	ds, ok := cs.(DecisionStore)
+	if !ok {
+		return nil, nil
+	}
+	decisions, err := ds.ListUnitDecisions(ctx, projectID, stream)
+	if err != nil {
+		return nil, err
+	}
+	var out []UnitVerdict
+	for _, d := range decisions {
+		if d.ReviewState != "" {
+			out = append(out, UnitVerdict{ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant, ReviewState: d.ReviewState})
+		}
+	}
+	return out, nil
 }
 
 // DecisionBasisTally is one (item, variant) scope's standing of recorded

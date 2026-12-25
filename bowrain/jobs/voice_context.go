@@ -2,7 +2,6 @@ package jobs
 
 import (
 	"context"
-	"log/slog"
 	"slices"
 	"strings"
 
@@ -12,13 +11,12 @@ import (
 	"github.com/neokapi/neokapi/terms"
 )
 
-// This file resolves the governing context — voice profile + term rules —
-// for a server-side translation job, so every AI translation the worker runs
-// (convergence-created jobs, manual enqueue, automation) carries the same
-// standing context the CLI flow binds via ApplyProjectBindings. Resolution is
-// strictly best-effort: a missing profile, an unreadable terms store, or a store
-// error degrades the job to a bare translation, never fails it — the context
-// is advisory and the checks still report what the model got wrong.
+// This file derives the term rules of a server-side translation, so every AI
+// translation the worker runs (convergence-created jobs, manual enqueue,
+// automation) carries the same terminology the CLI flow binds via
+// ApplyProjectBindings. A workspace without terms translates without them. Terms
+// that cannot be read end the attempt, and the queue delivers the job again: a
+// draft made without them would be scored and stamped as if there were none.
 
 // TermsResolver returns the workspace's server terms, so a translation job can
 // build the per-locale term rules that reach the model's prompt. It mirrors the
@@ -39,22 +37,16 @@ func (f TermsResolverFunc) GetTB(workspaceID string) (terms.Terminology, error) 
 
 // resolveJobTerms returns the terms a job's terminology derives from: the
 // workspace's concepts that apply in the job's project (termscope.View). It
-// returns nil when the worker has no resolver, the workspace has no store, or
-// the read fails: terminology must never fail a translation job.
-func resolveJobTerms(deps *WorkerDeps, job *TranslationJob) terms.Terminology {
+// returns nil when the worker has no resolver or the workspace has no store.
+func resolveJobTerms(deps *WorkerDeps, job *TranslationJob) (terms.Terminology, error) {
 	if deps == nil || deps.TermsResolver == nil || job.workspaceUnknown() {
-		return nil
+		return nil, nil
 	}
 	tb, err := deps.TermsResolver.GetTB(job.WorkspaceID)
-	if err != nil {
-		slog.Warn("terms resolution failed; translating without terminology",
-			"job_id", job.ID, "workspace", job.WorkspaceSlug, "error", err)
-		return nil
+	if err != nil || tb == nil {
+		return nil, err
 	}
-	if tb == nil {
-		return nil
-	}
-	return termscope.View(tb, job.ProjectID)
+	return termscope.View(tb, job.ProjectID), nil
 }
 
 // TermRulesFromConcepts derives the term rules a translation carries from a

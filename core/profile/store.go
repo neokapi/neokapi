@@ -2,13 +2,19 @@ package profile
 
 import (
 	"context"
+	"errors"
 	"time"
 )
+
+// ErrProfileNotFound reports a voice profile a store does not hold.
+var ErrProfileNotFound = errors.New("voice profile not found")
 
 // Store defines the interface for voice profile storage.
 type Store interface {
 	// Profile CRUD
 	CreateProfile(ctx context.Context, profile *VoiceProfile) error
+	// GetProfile returns the profile of an id. A store that holds none under
+	// the id answers ErrProfileNotFound, and any other error is a failed read.
 	GetProfile(ctx context.Context, id string) (*VoiceProfile, error)
 	UpdateProfile(ctx context.Context, profile *VoiceProfile) error
 	DeleteProfile(ctx context.Context, id string) error

@@ -65,7 +65,7 @@ func (s *PostgresStore) NarrowItem(ctx context.Context, q platstore.ItemNarrowin
 	join, untranslated, waiting, rejected := "", "FALSE", "FALSE", "FALSE"
 	if q.Locale != "" {
 		join = `LEFT JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.locale = ` + bind(q.Locale)
-		untranslated = `b.translatable AND ` + pgUnwritten
+		untranslated = storeutil.PgAsksForTranslation + ` AND ` + pgUnwritten
 		waiting = `b.translatable AND ` + pgAwaits
 		rejectedNow, err := s.pgRejectedNow(ctx, bind, q.ProjectID, q.Stream, []string{q.Locale}, []string{q.ItemName})
 		if err != nil {

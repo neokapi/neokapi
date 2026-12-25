@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -54,6 +55,33 @@ func TestRollupPageParams(t *testing.T) {
 	limit, offset = params("limit=-3&offset=-3")
 	assert.Equal(t, defaultRollupLimit, limit) // invalid ignored
 	assert.Equal(t, 0, offset)
+}
+
+// A project whose voice is bound and cannot be used, or could not be read just
+// now, keeps its row, and the row says which of the two it is.
+func TestVoiceRollupEntry_SaysWhyItNamesNoVoice(t *testing.T) {
+	held := &editorFakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{"bp": {ID: "bp", Name: "Docs"}}}
+	for name, tc := range map[string]struct {
+		voices coreprofile.Store
+		bound  string
+		state  string
+		named  string
+	}{
+		"bound":           {held, "bp", "", "Docs"},
+		"none is bound":   {held, "", "", ""},
+		"it is gone":      {held, "gone", voiceUnusable, ""},
+		"it was not read": {failingVoiceStore{err: errors.New("connection reset")}, "bp", voiceUnread, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, cs, _ := newOriginTestServer(t)
+			srv.VoiceStore = tc.voices
+			p := &platstore.Project{ID: "p1", Name: "Harbour", WorkspaceID: originTestWS, Properties: map[string]string{coreprofile.PropertyProfileID: tc.bound}}
+			row := srv.voiceRollupEntry(t.Context(), p, originTestWS, cs, nil, nil, coreprofile.DriftConfig{})
+			assert.Equal(t, tc.state, row.VoiceState)
+			assert.Equal(t, tc.named, row.ProfileName)
+			assert.Equal(t, "Harbour", row.ProjectName)
+		})
+	}
 }
 
 // ---------------------------------------------------------------------------

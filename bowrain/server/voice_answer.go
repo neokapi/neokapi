@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -64,14 +65,21 @@ func (s *Server) voicesReadBy(ctx context.Context, reader principal.Principal, p
 	if held, err = s.voiceIn(proj.WorkspaceID).ListProfiles(ctx, proj.WorkspaceID); err != nil || !partial {
 		return held, partial, err
 	}
+	bound, err := s.boundVoiceProfiles(ctx, deckSource{project: proj})
+	if err != nil {
+		return nil, true, err
+	}
 	follows := map[string]bool{}
-	for _, p := range s.boundVoiceProfiles(ctx, deckSource{project: proj}) {
+	for _, p := range bound {
 		follows[p.ID] = true
 	}
 	return slices.DeleteFunc(held, func(p *coreprofile.VoiceProfile) bool { return !follows[p.ID] }), true, nil
 }
 
-// suggestedVoiceWrites reads the voice writes that wait in a project's log.
+// suggestedVoiceWrites reads the voice writes that wait in a project's log. A
+// write whose content the log does not hold, or that does not decode, asks
+// nothing anybody could answer: it is left out and logged, so the others are
+// still asked. A read that failed is an error.
 func (s *Server) suggestedVoiceWrites(ctx context.Context, projectID string, key workspace.ProjectKey) ([]rulesview.VoiceWrite, error) {
 	objects, ok := s.contextObjects()
 	if !ok {
@@ -81,14 +89,20 @@ func (s *Server) suggestedVoiceWrites(ctx context.Context, projectID string, key
 	if err != nil {
 		return nil, fmt.Errorf("read the suggested voices: %w", err)
 	}
+	reads := &storeReads{LogReader: log.Reader}
 	var out []rulesview.VoiceWrite
 	for _, op := range log.Suggestions {
 		if op.Kind != projector.KindVoice {
 			continue
 		}
-		w, ok, err := projector.VoiceSuggestionOf(ctx, log.Reader, op)
+		w, ok, err := projector.VoiceSuggestionOf(ctx, reads, op)
 		if err != nil {
-			return nil, fmt.Errorf("read the suggested voices: %w", err)
+			if reads.failed != nil {
+				return nil, fmt.Errorf("read the suggested voices: %w", reads.failed)
+			}
+			slog.WarnContext(ctx, "a suggested voice cannot be read, so nobody is asked about it",
+				"project", projectID, "op", op.ID, "error", err)
+			continue
 		}
 		if ok {
 			out = append(out, rulesview.VoiceWrite{ID: w.ID, At: w.At, Put: w.Put, Remove: w.Remove})
@@ -133,7 +147,7 @@ func (s *Server) recordVoiceAnswer(ctx context.Context, st *decideState, plan []
 			return err
 		}
 		reads := cs.LedgerReadsOn(tx)
-		projects, err := (&workspaceVoiceLedger{wsID: wsID, reads: reads}).Projects(ctx)
+		projects, err := (&workspaceVoiceLedger{wsID: wsID, reads: reads, principal: st.member.admissionPrincipal(st.project.ID), everywhere: s.judgedEverywhere}).Projects(ctx)
 		if err != nil {
 			return err
 		}

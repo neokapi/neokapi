@@ -85,6 +85,14 @@ const (
 	// refused only when it approves the wording the venue holds a rejection of.
 	// The venue keeps its verdict and sends it back on the next pull.
 	RefusedNewerVerdict = "the platform recorded a newer verdict on this translation: pull, then decide again"
+	// RefusedRepeatedVerdict: the push files a decision the venue already
+	// holds under another unit with the same words and translation. A producer
+	// that does not know the document the decision was made in, such as a fresh
+	// clone, can do that where equal texts were added or removed. The venue
+	// takes a decision on as many units as had it, and never in place of
+	// another verdict. It names each unit, with the verdict it holds there, and
+	// the producer's record follows.
+	RefusedRepeatedVerdict = "the decision was made on another text with the same words: decide this one on its own"
 	// RefusedNoteTooLong: the decision states a note longer than
 	// MaxDecisionNote characters. The rest of the push lands; this decision
 	// does not, and the venue keeps the record it held.
@@ -161,6 +169,11 @@ type PushGovernance struct {
 	// decline. A producer keeps its approval record for each: the reviewer's
 	// answer reaches it in the report of a later push.
 	Proposed []ProposedApprovals `json:"proposed,omitempty"`
+	// Repeated counts, per document and variant, the rejections the venue took
+	// on one more text with the same words than they were made on
+	// (RefusedRepeatedVerdict takes no approval that way). Each such text waits
+	// like a rejected one.
+	Repeated []RepeatedRejections `json:"repeated_rejections,omitempty"`
 	// Verdicts is the verdict time of each record the push wrote, as the
 	// venue holds it after the push (UnitDecision.VerdictAt). The producer
 	// keeps it and names it beside the record in its next push. Bounded by
@@ -182,6 +195,14 @@ type VerdictTime struct {
 // corpus of records does not write every time into the job record.
 const VerdictTimeLimit = 20000
 
+// RepeatedRejections counts the texts of one document and variant that a push
+// put a rejection on beside the text it was made on.
+type RepeatedRejections struct {
+	ItemName string `json:"item"`
+	Variant  string `json:"variant"`
+	Count    int    `json:"count"`
+}
+
 // ProposedApprovals counts one language's approvals a push sent for review.
 type ProposedApprovals struct {
 	Locale string `json:"locale"`
@@ -194,9 +215,11 @@ type ProposedApprovals struct {
 // job record.
 const RefusedUnitLimit = 5000
 
-// Empty reports whether the venue refused no verdict and sent none for
-// review. A report can be empty and still carry verdict times.
-func (g PushGovernance) Empty() bool { return len(g.Refusals) == 0 && len(g.Proposed) == 0 }
+// Empty reports whether the venue refused no verdict, sent none for review and
+// repeated none on another text. A report can be empty and still carry verdict times.
+func (g PushGovernance) Empty() bool {
+	return len(g.Refusals) == 0 && len(g.Proposed) == 0 && len(g.Repeated) == 0
+}
 
 // AsBasis returns the record a venue keeps when it refuses the verdict the
 // record carried: the basis, without the verdict.

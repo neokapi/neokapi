@@ -57,6 +57,11 @@ async function saveBesideAColleague(updateVoiceProfile: ReturnType<typeof vi.fn>
     getVoiceProfile,
     updateVoiceProfile,
     listVoiceProfiles: async () => [],
+    getWorkspacePermissions: async () => ({
+      permissions: [],
+      languages: [],
+      suggests_voices: false,
+    }),
   } as unknown as ApiAdapter;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -79,6 +84,51 @@ async function saveBesideAColleague(updateVoiceProfile: ReturnType<typeof vi.fn>
     changes: [{ field: "description", was: "For the manuals.", now: "Mine." }],
   });
 }
+
+describe("a voice that the reader may only suggest a change to", () => {
+  beforeEach(() => navigate.mockClear());
+
+  function open(suggests_voices: boolean, updateVoiceProfile = vi.fn()) {
+    const api = {
+      getVoiceProfile: async () => opened,
+      updateVoiceProfile,
+      listVoiceProfiles: async () => [],
+      getWorkspacePermissions: async () => ({ permissions: [], languages: [], suggests_voices }),
+    } as unknown as ApiAdapter;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ApiProvider adapter={api}>
+          <WorkspaceProvider initialWorkspace={activeWorkspace}>
+            <ContextEditorRoute />
+          </WorkspaceProvider>
+        </ApiProvider>
+      </QueryClientProvider>,
+    );
+  }
+  const decides = "A member who manages voice profiles in the whole workspace decides it.";
+
+  it("says who decides before it is saved, and that it waits afterwards", async () => {
+    const user = userEvent.setup();
+    open(true, vi.fn().mockResolvedValue(null));
+    expect(await screen.findByText(new RegExp(decides))).toHaveTextContent(
+      "Your change is a suggestion.",
+    );
+    await user.type(screen.getByLabelText("Description"), " And more.");
+    await user.click(screen.getByRole("button", { name: /Personas/ }));
+    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(`Suggested. ${decides}`);
+    expect(navigate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Voice profiles" }));
+    expect(navigate).toHaveBeenCalled();
+  });
+
+  it("says nothing to a member whose change takes effect", async () => {
+    open(false);
+    await screen.findByLabelText("Description");
+    expect(screen.queryByText(new RegExp(decides))).toBeNull();
+  });
+});
 
 describe("saving a voice while a colleague changes it", () => {
   beforeEach(() => navigate.mockClear());

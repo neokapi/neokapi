@@ -859,6 +859,8 @@ func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatRe
 			CollectionID: collectionID,
 			BlockIndex:   result.BlockIndexJSON,
 			Properties:   map[string]string{},
+
+			NamesBlocksByKey: formatReg.NamesBlocksByKey(fmtID),
 		}
 		replaced, err := store.StoreReadItem(ctx, cs, projectID, stream, item, result)
 		if replaced.Changed {
@@ -1011,9 +1013,9 @@ func (s *Server) editorVoiceContext() editorVoiceContext {
 // resolved through the voicescope ladder, the per-locale term rules from the
 // workspace terms and the project's do-not-translate terms. It is also the
 // workspace content memory, the surrounding blocks, the point the item sits
-// at, and the reviewers' feedback on each rejected unit among blocks. Every binding is
-// best-effort: absence or a resolution failure leaves the field unset, and the
-// translation runs bare rather than failing.
+// at, and the reviewers' feedback on each rejected unit among blocks. What is not
+// there leaves its field unset. A voice, terms or a place that could not be read
+// is an error (jobs.ContextUnreadError), and nothing is translated.
 func editorTranslateConfig(
 	ctx context.Context,
 	cs store.ContentStore,
@@ -1022,7 +1024,7 @@ func editorTranslateConfig(
 	projectID, stream, itemName, workspaceID, workspaceSlug string,
 	req TranslateRequest,
 	blocks []*venue.StoredBlock,
-) tools.AITranslateConfig {
+) (tools.AITranslateConfig, error) {
 	b := jobs.TranslateBinding{
 		Store:            cs,
 		Voice:            voiceCtx.Voice,
@@ -1037,28 +1039,33 @@ func editorTranslateConfig(
 		BatchConcurrency: req.Concurrency,
 		Blocks:           blocks,
 	}
-	b.Terms = editorTerms(ctx, voiceCtx, workspaceSlug, projectID)
 	b.Memory = editorMemory(ctx, voiceCtx, workspaceSlug)
-	return jobs.BuildTranslateConfig(ctx, b)
+	tb, err := editorTerms(ctx, voiceCtx, workspaceSlug, projectID)
+	if err != nil {
+		return tools.AITranslateConfig{}, b.TermsUnread(ctx, err)
+	}
+	b.Terms = tb
+	g, err := b.Resolve(ctx)
+	if err != nil {
+		return tools.AITranslateConfig{}, err
+	}
+	return jobs.BuildTranslateConfig(ctx, b, g), nil
 }
 
-// editorTerms returns the terms an editor translation in a project derives
-// its terminology from, or nil (and logs) when the store cannot be opened:
-// terminology must never fail an interactive translation.
-func editorTerms(ctx context.Context, voiceCtx editorVoiceContext, workspaceSlug, projectID string) terms.Terminology {
+// editorTerms returns the terms an editor translation in a project derives its
+// terminology from, or nil when the server keeps none.
+func editorTerms(ctx context.Context, voiceCtx editorVoiceContext, workspaceSlug, projectID string) (terms.Terminology, error) {
 	if voiceCtx.Stores == nil || workspaceSlug == "" {
-		return nil
+		return nil, nil
 	}
 	tb, err := voiceCtx.Stores.getProjectTerms(ctx, workspaceSlug, projectID)
-	if err != nil {
-		slog.WarnContext(ctx, "terms resolution failed; translating without terminology",
-			"workspace", workspaceSlug, "error", err)
-		return nil
+	if errors.Is(err, errNoPgDB) {
+		return nil, nil
 	}
-	if tb == nil {
-		return nil
+	if err != nil || tb == nil {
+		return nil, err
 	}
-	return tb
+	return tb, nil
 }
 
 // editorMemory returns the workspace content memory an editor translation
@@ -1184,8 +1191,11 @@ func editorAITranslate(
 		}
 	}
 
-	translateTool := tools.NewAITranslateTool(prov,
-		editorTranslateConfig(ctx, cs, voiceCtx, proj, projectID, stream, itemName, workspaceID, workspaceSlug, req, storedBlocks))
+	cfg, err := editorTranslateConfig(ctx, cs, voiceCtx, proj, projectID, stream, itemName, workspaceID, workspaceSlug, req, storedBlocks)
+	if err != nil {
+		return nil, err
+	}
+	translateTool := tools.NewAITranslateTool(prov, cfg)
 
 	outParts, err := tool.RunOnParts(ctx, translateTool, parts)
 	if err != nil {
@@ -1254,14 +1264,16 @@ func editorMemoryTranslate(ctx context.Context, cs store.ContentStore, commit co
 	pass := beginToolPass(storedBlocks, proj.DefaultSourceLanguage)
 	parts := storedBlocksToParts(storedBlocks)
 
-	// The rules the workspace terms impose, the derivation the translate jobs
-	// use, so a match that breaks one is left untranslated here as it is there.
-	var rules []coreprofile.TermRule
-	if tb, terr := wsStores.getProjectTerms(ctx, ws, projectID); terr == nil {
-		rules, err = jobs.TermRulesFromConcepts(ctx, tb, projectID, proj.DefaultSourceLanguage, model.LocaleID(targetLocale))
-		if err != nil {
-			slog.WarnContext(ctx, "terms read failed; recycling without term rules", "project_id", projectID, "error", err)
-		}
+	// The rules a translate job recycles under, so a match that breaks one is
+	// left untranslated here as it is there. Terms that could not be read stop
+	// the pass, since a match would then be filled whatever they say.
+	tb, err := editorTerms(ctx, editorVoiceContext{Stores: wsStores}, ws, projectID)
+	if err != nil {
+		return nil, jobs.TranslateBinding{Project: proj, ProjectID: projectID}.TermsUnread(ctx, err)
+	}
+	rules, err := jobs.RecycleTermRules(ctx, tb, proj, proj.DefaultSourceLanguage, model.LocaleID(targetLocale))
+	if err != nil {
+		return nil, err
 	}
 
 	//nolint:contextcheck // the recycle tool threads its operation context through the tool VariantView, not this constructor

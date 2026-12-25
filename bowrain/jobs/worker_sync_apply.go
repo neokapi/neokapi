@@ -291,6 +291,9 @@ func applyStagedPush(
 	if err := gov.judge(ctx, tx, projectID, stream, staged, decisions, writes); err != nil {
 		return nil, err
 	}
+	// A decision the venue holds already is taken on no more texts than had it.
+	// It is compared as it was sent, before anything names what it leaves out.
+	decisions = gov.refuseRepeats(staged, declared, decisions, held)
 	decisions = gov.nameVerdicts(held, decisions)
 
 	// The source approvals a reviewer already declined, read on this
@@ -304,9 +307,8 @@ func applyStagedPush(
 	// to the platform's own gate, and what fails it is settled here rather
 	// than stored and undone later. The content is untouched: a push moves
 	// content, and only the verdict on it is the platform's to withhold or to
-	// keep.
-	// A verdict the venue recorded after the producer read the unit stands
-	// against the pushed one, before the gate judges what remains.
+	// keep. A verdict the venue recorded after the producer read the unit
+	// stands against the pushed one, before the gate judges what remains.
 	decisions, err = gov.keepNewerVerdicts(ctx, tx, projectID, stream, staged, decisions, held)
 	if err != nil {
 		return nil, err

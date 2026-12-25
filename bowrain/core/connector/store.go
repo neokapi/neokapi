@@ -39,6 +39,8 @@ func StoreFetched(ctx context.Context, s store.ItemWriter, projectID, stream str
 				Format:     item.Format,
 				ItemType:   "file",
 				Properties: map[string]string{},
+
+				NamesBlocksByKey: item.NamesBlocksByKey,
 			}, item.Blocks, nil)
 		}
 		if replaced.Changed {

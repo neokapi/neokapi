@@ -207,7 +207,7 @@ type voiceAsOf struct {
 }
 
 // errNotYet is a profile the store did not hold at the instant.
-var errNotYet = errors.New("voice profile not held at the instant")
+var errNotYet = fmt.Errorf("%w at the instant", coreprofile.ErrProfileNotFound)
 
 func (v voiceAsOf) GetProfile(ctx context.Context, id string) (*coreprofile.VoiceProfile, error) {
 	p, err := v.Store.GetProfile(ctx, id)

@@ -1850,6 +1850,7 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 
 	resolvers := &sourceCheckResolvers{}
 	defer resolvers.close()
+	links := newLinkCheck(root)
 	var skipped []string
 	for _, u := range units {
 		if u.TargetPath == "" {
@@ -1937,40 +1938,31 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 			return gate, fmt.Errorf("checks gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 		}
 		execution.completed("checks.target", u.DisplayPath, len(gate.Findings)-before, start, canary, true)
+		links.source(u.SourcePath, linkedBlocks(blocks))
+		links.translation(u.SourcePath, u.DisplayPath, model.LocaleID(u.Locale), blocks, func(b *model.Block, f check.Finding) {
+			gate.Findings = append(gate.Findings, verifyFinding{
+				Gate:       gateChecks,
+				File:       u.DisplayPath,
+				Block:      blockKey(b),
+				Rule:       check.RuleID(familyLinks, f.Category),
+				Quote:      f.OriginalText,
+				Locale:     u.Locale,
+				Message:    f.Message,
+				Suggestion: f.Suggestion,
+			})
+		})
+	}
+	if err := links.settle(ctx, a, execution); err != nil {
+		return gate, err
 	}
 	gate.addExecution(execution)
 	unread.settle(&gate, skipped, gate.Coverage.Blocks == 0)
 	return gate, nil
 }
 
-// checkFailingCategories are the finding categories verify treats as gate
-// failures: integrity problems that break the translation (dropped/extra
-// placeholders or tags, missing required codes, untranslated/empty targets).
-// Cosmetic issues (whitespace, doubled words, length ratios) are reported and
-// do not fail the gate.
-var checkFailingCategories = map[string]bool{
-	"empty-target":                  true,
-	"pattern-mismatch":              true,
-	"placeholder":                   true,
-	"missing-code":                  true,
-	"extra-code":                    true,
-	"code-order":                    true,
-	"non-deletable-span-missing":    true,
-	"non-cloneable-span-duplicated": true,
-	// Both gate surfaces put a target-same-as-source finding to
-	// identicalTargetRule before they consult this map: a project that settles
-	// the identity, its terms keep the string, or its record approves the unit,
-	// has answered the question the heuristic asks.
-	"target-same-as-source": true,
-}
-
 // checkFindingFails reports whether a finding should fail the verify checks gate.
 func checkFindingFails(f check.Finding) bool {
-	if checkFailingCategories[f.Category] {
-		return true
-	}
-	// A failing finding fails regardless of category.
-	return f.Fails && !f.Suggested
+	return coretools.RuleCheckFails(f.Category) || f.Fails && !f.Suggested
 }
 
 // checkFindingSuggestion returns a short remediation hint for the assistant for the
@@ -1988,7 +1980,7 @@ func checkFindingSuggestion(f check.Finding) string {
 		return "keep every placeholder/tag from the source in the target"
 	case "extra-code", "non-cloneable-span-duplicated":
 		return "remove placeholders/tags that are not present in the source"
-	case "target-same-as-source":
+	case coretools.TargetSameAsSourceCategory:
 		return "translate the target; it is identical to the source"
 	}
 	return ""

@@ -294,13 +294,13 @@ type BlockStoreScope struct {
 }
 
 // TallyBlockStore tallies coverage from a project block store session, the
-// desktop status panel's block source. For each scope, every translatable
-// block counts once per target locale: at `translated` when a committed
-// `targets/<locale>` overlay exists for it (the overlay kind `kapi run` /
-// `kapi merge` write), else as untranslated (""). An overlay with no source
+// desktop status panel's block source. For each scope, every block with
+// something to translate counts once per target locale: at `translated` when a
+// committed `targets/<locale>` overlay exists for it (the overlay kind
+// `kapi run` / `kapi merge` write), else as untranslated (""). An overlay with no source
 // stamp counts as untranslated too: an earlier kapi wrote it, and a merge
 // writes none of it (blockstore.TargetOverlay.Unstamped). The returned totals map
-// carries each collection's translatable block count (by recipe collection
+// carries each collection's count of those blocks (by recipe collection
 // name), including collections with no target locales, which contribute no
 // tally scopes.
 func TallyBlockStore(sess blockstore.Session, scopes []BlockStoreScope) (*CoverageTally, map[string]int, error) {
@@ -312,6 +312,9 @@ func TallyBlockStore(sess blockstore.Session, scopes []BlockStoreScope) (*Covera
 		for b, err := range sess.Blocks(blockstore.BlockFilter{Collection: sc.Label, Translatable: &translatable}) {
 			if err != nil {
 				return nil, nil, err
+			}
+			if !model.RunsHaveContent(b.SourceRuns()) {
+				continue
 			}
 			// The block's Hash is the key its overlays are written under
 			// (blockstore.StoreKey: the source file's path plus the file-local id).

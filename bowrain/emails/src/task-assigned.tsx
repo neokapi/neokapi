@@ -41,7 +41,7 @@ interface TaskAssignedEmailProps {
   priority: string;
   /** Display name of whoever assigned it. */
   assignerName: string;
-  /** Deep link to the workspace task queue. */
+  /** The page the task's work is done on. */
   taskURL: string;
   /** Page where the reader turns this email off, for the workspace it is about. */
   settingsURL: string;

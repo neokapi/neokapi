@@ -521,6 +521,9 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 	}
 	switch rule.Reach {
 	case contextop.ReachWorkspace:
+		if err := l.readable(ctx, op); err != nil {
+			return contextop.Landing{}, err
+		}
 		bound, err := logs.reach.Bound(ctx)
 		if err != nil {
 			return contextop.Landing{}, err
@@ -610,12 +613,36 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 	return contextop.Landing{}, nil
 }
 
-// points are the points a write of terms, or of where terms apply, governs,
-// for a principal with a limit. The write says itself what it changes, and an
-// answer to a suggestion governs the points of the suggestion too. A write
-// whose points cannot be told governs the whole project.
+// readable refuses a write of a voice, or of where rules apply, whose content
+// neither the push nor the log holds, or that does not decode. In force it would
+// stop every reader of the log, and as a suggestion nobody could say what it
+// asks. A terms write is read for where it lands.
+func (l *logTx) readable(ctx context.Context, op workspace.Op) error {
+	var err error
+	switch op.Kind {
+	case projector.KindVoice:
+		_, err = projector.VoiceChangeOf(ctx, l.reader(), op)
+	case projector.KindRules:
+		_, _, err = projector.RulesChangeOf(ctx, l.reader(), op)
+	}
+	return err
+}
+
+// points are the points a write of terms, of where terms apply, or of a voice
+// governs, for a principal with a limit. A write of terms says itself what it
+// changes, and an answer to a suggestion governs the points of the suggestion
+// too. A write whose points cannot be told governs the whole project. So does a
+// voice: it belongs to the workspace, and holds wherever a project binds it, now
+// or later.
 func (l *logTx) points(ctx context.Context, op workspace.Op, byID map[string]workspace.Op) ([]contextop.Point, error) {
-	if !l.limited || op.Kind != projector.KindTerms && op.Kind != projector.KindRules {
+	if !l.limited {
+		return nil, nil
+	}
+	switch op.Kind {
+	case projector.KindTerms, projector.KindRules:
+	case projector.KindVoice:
+		return []contextop.Point{{}}, nil
+	default:
 		return nil, nil
 	}
 	ops := []workspace.Op{op}
@@ -752,6 +779,20 @@ func (a authority) Reaches(points []map[string]string, at contextop.Landing) boo
 		}
 	}
 	return true
+}
+
+// SuggestsVoices reports whether a change that p makes to a voice profile stands
+// as a suggestion. The change lands in the workspace and in every project p was
+// resolved for (principal.Principal.Elsewhere), so it takes effect for a person
+// who manages voices in each of them with no limit to a region. The write of
+// somebody who may not write at all is refused, and is no suggestion.
+func SuggestsVoices(p principal.Principal) bool {
+	if p.Project&WritePermission == 0 {
+		return false
+	}
+	at := contextop.Landing{Workspace: true, Projects: slices.Collect(maps.Keys(p.Elsewhere))}
+	a := authority{p: p, project: p.ProjectID}
+	return p.Kind != principal.Person || !a.Holds(contextop.NeedVoice, at) || !a.Reaches([]map[string]string{nil}, at)
 }
 
 // NeedPermission is the server's permission for a need of the kind registry

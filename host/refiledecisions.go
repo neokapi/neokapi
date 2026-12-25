@@ -77,7 +77,9 @@ func (a *App) refileDecisions(ctx context.Context, proj *project.KapiProject, ro
 				break // the run that reads the document reports it
 			}
 			done[e] = true
-			if !followSources(records[e], blocks, model.LocaleID(source)).Moved() {
+			if needs, nerr := needsFiling(ctx, st, scope, e.variant, records[e], blocks, model.LocaleID(source)); nerr != nil {
+				return nerr
+			} else if !needs {
 				continue
 			}
 			var filed DocumentRecords
@@ -93,7 +95,7 @@ func (a *App) refileDecisions(ctx context.Context, proj *project.KapiProject, ro
 			if err != nil {
 				return err
 			}
-			if err := filed.refile(ctx, st, scope, e.variant); err != nil {
+			if err := filed.refile(ctx, st, relativeToRoot(root, u.SourcePath), scope, e.variant); err != nil {
 				return fmt.Errorf("file the decisions on %s: %w", filepath.ToSlash(relativeToRoot(root, u.SourcePath)), err)
 			}
 		}

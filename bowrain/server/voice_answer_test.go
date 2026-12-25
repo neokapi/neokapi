@@ -528,6 +528,29 @@ func TestVoiceAnswer_AnEditWithoutItsWrite(t *testing.T) {
 	assert.Equal(t, http.StatusOK, code, body)
 }
 
+// A suggested voice that nobody can read is left out of the questions, and the
+// others are still asked.
+func TestVoiceSuggestions_OneThatCannotBeRead(t *testing.T) {
+	w := newAskedWorkspace(t)
+	cs, _ := postgresContentStore(w.srv.ContentStore)
+	now := time.Now()
+	op := workspace.Op{
+		ID: workspace.NewOpID(now, ""), Project: askedKey, Kind: projector.KindVoice, At: now,
+		Payload: fmt.Appendf(nil, `{"origin":{"by":"apply"},"blob":%q}`, workspace.BlobAddress([]byte("nobody holds this"))),
+	}
+	data, err := workspace.EncodeSegment([]workspace.Op{op})
+	require.NoError(t, err)
+	held, err := admission.VerdictSegment(askedKey, op.ID, []string{op.ID}, nil, "")
+	require.NoError(t, err)
+	require.NoError(t, cs.PutContextObjects(t.Context(), "p-asked", platstore.Member(askedWriter), []platstore.ContextObject{{Name: workspace.SegmentName("kapiwr", op.ID), Data: data}}))
+	require.NoError(t, cs.PutContextObjects(t.Context(), "p-asked", platstore.ServerPusher(), []platstore.ContextObject{held}))
+
+	writes, err := w.srv.suggestedVoiceWrites(t.Context(), "p-asked", askedKey)
+	require.NoError(t, err)
+	assert.Len(t, writes, 2)
+	require.NotNil(t, w.about(t, "p-asked", "voice").Voice)
+}
+
 // Deciding the write itself answers the question about it.
 func TestVoiceSuggestions_KeepAnswersTheQuestion(t *testing.T) {
 	w := newAskedWorkspace(t)

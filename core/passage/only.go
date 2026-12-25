@@ -134,7 +134,7 @@ func (c *Counts) add(b Block, edition model.EditionKey, o *Only) {
 }
 
 // standsSo reports whether the edition of b stands so. A text that is the same
-// in every language stands nowhere.
+// in every language stands nowhere, and nobody has to translate an empty one.
 func standsSo(b Block, edition model.EditionKey, s Standing) bool {
 	if edition.IsZero() || !b.Translatable {
 		return false
@@ -142,7 +142,7 @@ func standsSo(b Block, edition model.EditionKey, s Standing) bool {
 	t := editionText(b, edition)
 	switch s {
 	case StandingUntranslated:
-		return len(t.Runs) == 0 || t.Status == change.StatusUntranslated
+		return b.AsksForTranslation() && (len(t.Runs) == 0 || t.Status == change.StatusUntranslated)
 	case StandingWaiting:
 		return t.Waiting
 	case StandingRejected:

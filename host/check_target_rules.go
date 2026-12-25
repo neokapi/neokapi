@@ -50,7 +50,7 @@ func (a *App) collectTargetRuleDiagnostics(ctx context.Context, cmd Command, blo
 
 // untranslatedCategories are the rule-check findings that say a unit is not
 // translated.
-var untranslatedCategories = map[string]bool{"empty-target": true, checkCategoryTargetSameAsSource: true}
+var untranslatedCategories = map[string]bool{"empty-target": true, coretools.TargetSameAsSourceCategory: true}
 
 // untranslatedCheck reports the units of one document that nobody translated
 // into one language: an empty target, and a target identical to its source. It

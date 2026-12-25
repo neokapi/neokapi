@@ -7,6 +7,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
+	coretools "github.com/neokapi/neokapi/core/tools"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -133,6 +134,8 @@ func applyShipStates(ctx context.Context, cs store.ContentStore, projectID, stre
 		notJudged := 0
 		if shipCandidates[ls.Locale] {
 			ls.FailingChecks = t.failing
+			ls.SameTextBlocks = t.sameText
+			ls.FoundByNewChecks = t.byNewChecks
 			ls.TermsNotCheckedBlocks = t.termsNotChecked
 			notJudged = t.notJudged
 		}
@@ -174,6 +177,10 @@ func applyShipStates(ctx context.Context, cs store.ContentStore, projectID, stre
 // force there.
 type shipTally struct {
 	failing, termsNotChecked, notJudged int
+	// sameText counts the failing translations whose only failure is that they
+	// are their source's text, and byNewChecks the ones that fail because the
+	// checks changed (store.ShipGateCounts.FoundByNewChecks).
+	sameText, byNewChecks int
 	// compliant passes every dimension that governs it, notGoverned the checks
 	// where nothing else governs, and notChecked lacks a result it owes. pending
 	// counts the notChecked blocks a pass has yet to judge.
@@ -186,6 +193,8 @@ type shipTally struct {
 // governs the whole.
 func (t *shipTally) add(o shipTally) {
 	t.failing += o.failing
+	t.sameText += o.sameText
+	t.byNewChecks += o.byNewChecks
 	t.termsNotChecked += o.termsNotChecked
 	t.notJudged += o.notJudged
 	t.compliant += o.compliant
@@ -198,7 +207,8 @@ func (t *shipTally) add(o shipTally) {
 
 func shipTallyOf(c store.ShipGateCounts, gate *termGate, collectionID string, loc model.LocaleID) shipTally {
 	t := shipTally{
-		failing: c.Failing, termsNotChecked: c.TermsNotChecked, notJudged: c.NotJudged,
+		failing: c.Failing, sameText: c.SameText, byNewChecks: c.FoundByNewChecks,
+		termsNotChecked: c.TermsNotChecked, notJudged: c.NotJudged,
 		terms: gate.termsGoverned(collectionID, loc), voice: gate.voiceGoverned(collectionID, loc),
 		pending: c.NotJudged,
 	}
@@ -359,18 +369,31 @@ func applyCompliance(ls *store.LocaleTranslationStats, t shipTally) {
 //
 // The standard per-locale set only. These callers sweep a whole project a block
 // at a time and hold no item, so they resolve no point; the editor's check
-// endpoints, which do hold one, add what the governance there declares.
-func blockFailsChecks(ctx context.Context, block *model.Block, loc model.LocaleID) bool {
-	issues, err := runChecksOnBlock(ctx, block, pointChecks{TargetLocale: loc})
+// endpoints, which do hold one, add what the governance there declares. kept
+// are the texts the project's terms keep unchanged in the locale
+// (termGate.keptTexts).
+func blockFailsChecks(ctx context.Context, block *model.Block, loc model.LocaleID, kept []string) bool {
+	fails, _ := blockFailure(ctx, block, loc, kept)
+	return fails
+}
+
+// blockFailure is blockFailsChecks, and sameText says that the translation
+// fails for one reason: it is its source's text.
+func blockFailure(ctx context.Context, block *model.Block, loc model.LocaleID, kept []string) (fails, sameText bool) {
+	issues, err := runChecksOnBlock(ctx, block, pointChecks{TargetLocale: loc, Kept: kept})
 	if err != nil {
-		return true
+		return true, false
 	}
 	for _, issue := range issues {
-		if issue.Severity == "error" {
-			return true
+		if issue.Severity != "error" {
+			continue
 		}
+		if issue.Type != coretools.TargetSameAsSourceCategory {
+			return true, false
+		}
+		fails, sameText = true, true
 	}
-	return false
+	return fails, sameText
 }
 
 // approveBlocker names the first bar a pending target misses. It exists so a
@@ -406,7 +429,7 @@ const (
 // attribution: a target missing two bars is reported against the first, so the
 // reported reasons sum to the skipped count.
 func blockApproveBlocker(ctx context.Context, block *model.Block, item string, loc model.LocaleID, gate *termGate) approveBlocker {
-	if blockFailsChecks(ctx, block, loc) {
+	if blockFailsChecks(ctx, block, loc, gate.keptTexts(loc)) {
 		return approveBlockerChecks
 	}
 	switch gate.compliance(ctx, block, item, loc) {

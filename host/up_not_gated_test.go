@@ -214,3 +214,33 @@ func TestGated_ClearedGateIsShippable(t *testing.T) {
 	assert.Equal(t, "translated", ship["nb"]["state"])
 	assert.Equal(t, true, ship["nb"]["shippable"])
 }
+
+// An empty original counts toward no coverage. A translation somebody wrote for
+// it is checked like any other, and one that fails withholds the language.
+func TestNotGated_AWrittenTranslationOfAnEmptyOriginalIsChecked(t *testing.T) {
+	for _, tc := range []struct {
+		name, suffix string
+		want         ShipState
+		failing      int
+	}{
+		{"empty", "", ShipStateNotGated, 0},
+		{"with a placeholder the original does not have", "{name}", ShipStateWithheld, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, recipe, dir := notGatedProject(t, "", nil)
+			write := func(name, greeting, suffix string) {
+				text, err := json.Marshal(map[string]string{"greeting": greeting, "suffix": suffix})
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "src", name), text, 0o644))
+			}
+			write("en.json", "Hello world", "")
+			write("nb.json", "Hei verden", tc.suffix)
+
+			lc, ok := localeCoverage(statusJSONFor(t, recipe), "nb")
+			require.True(t, ok)
+			assert.Equal(t, 1, lc.Total, "the empty original is no text to translate")
+			assert.Equal(t, tc.failing, lc.FailingChecks)
+			assert.Equal(t, tc.want, lc.ShipState)
+		})
+	}
+}

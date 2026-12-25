@@ -33,7 +33,7 @@ func FragmentAsciidoc(node *projection.RenderNode) string {
 				for _, leaf := range cell.Node.Leaves() {
 					lines = append(lines, escapeCellPipes(renderInlineAsciidoc(leaf.Runs)))
 				}
-				b.WriteString(cellLine(cell.Node.ColSpan, cell.Node.RowSpan, lines))
+				b.WriteString(cellLine(cellSpan(cell.Node.ColSpan, cell.Node.RowSpan), lines))
 			}
 		}
 		b.WriteString("|===")

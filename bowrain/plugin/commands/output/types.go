@@ -377,6 +377,9 @@ type PushOutput struct {
 	// platform did not accept from the pusher and sent to a reviewer instead.
 	// The local approval records stay until the reviewer decides.
 	SourceApprovalsProposed []venue.ProposedApprovals `json:"source_approvals_proposed,omitempty"`
+	// RejectionsRepeated counts the rejections the platform put on one more
+	// text with the same words, which waits like the rejected one.
+	RejectionsRepeated []venue.RepeatedRejections `json:"rejections_repeated,omitempty"`
 
 	// RecipeGovernance is what the push did with the recipe's governance and
 	// project settings. Nil when nothing travels for them.
@@ -621,6 +624,13 @@ func (o PushOutput) FormatGovernance(w io.Writer) {
 			noun = "source approval"
 		}
 		fmt.Fprintf(w, "%d %s sent for review\n", p.Count, noun)
+	}
+	for _, r := range o.RejectionsRepeated {
+		says := "rejections in %s (%s) also hold back other texts with the same words"
+		if r.Count == 1 {
+			says = "rejection in %s (%s) also holds back another text with the same words"
+		}
+		fmt.Fprintf(w, "%d "+says+"\n", r.Count, r.ItemName, r.Variant)
 	}
 	for _, r := range o.VerdictsRefused {
 		fmt.Fprintf(w, "%d %s not accepted for %s: %s\n",

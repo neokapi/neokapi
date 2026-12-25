@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -70,20 +71,22 @@ func (s *Server) impactSources(c *echo.Context) (contextnav.Sources, error) {
 	if err != nil {
 		return src, err
 	}
-	slug := ""
-	if proj != nil && s.AuthStore != nil && proj.WorkspaceID != "" {
-		if ws, werr := s.AuthStore.GetWorkspace(ctx, proj.WorkspaceID); werr == nil && ws != nil {
-			slug = ws.Slug
-		}
-	}
 	voiceCtx := s.editorVoiceContext()
 	binding := jobs.TranslateBinding{
 		Store: s.ContentStore, Voice: voiceCtx.Voice, WorkspaceDefault: voiceCtx.WorkspaceDefault,
-		Terms: editorTerms(ctx, voiceCtx, slug, projectID), Project: proj,
-		ProjectID: projectID, Stream: src.Scope.Stream,
+		Project: proj, ProjectID: projectID, Stream: src.Scope.Stream,
 	}
 	if proj != nil {
 		binding.WorkspaceID = proj.WorkspaceID
+		tb, err := s.projectTermsByID(ctx, proj.WorkspaceID, projectID)
+		switch {
+		case errors.Is(err, errKnowledgeUnavailable), errors.Is(err, errNoPgDB):
+			// The server keeps no terms.
+		case err != nil:
+			return src, binding.TermsUnread(ctx, err)
+		case tb != nil:
+			binding.Terms = tb
+		}
 	}
 	src.Governance = platgraph.ImpactGovernance{Content: s.ContentStore, Binding: binding}
 	return src, nil

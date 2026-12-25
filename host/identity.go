@@ -29,6 +29,8 @@ type ResolvedBlock struct {
 	Block *model.Block
 	Unit  string
 	Kind  reconcile.Kind
+	// Unsettled is reconcile.Result's.
+	Unsettled bool
 }
 
 // ResolvedDocument is one file's durable identity and its blocks'.
@@ -50,6 +52,9 @@ type ResolvedDocument struct {
 type Priors struct {
 	Documents []reconcile.DocUnit
 	Units     []reconcile.Prior
+	// Keyed reports whether the file at a path names each block by a key of its
+	// own (reconcile.Document.Keyed). Nil means that none does.
+	Keyed func(path string) bool
 }
 
 // ResolveIdentity matches a fresh read against what the project already knows
@@ -76,7 +81,7 @@ func ResolveIdentity(byPath map[string][]*model.Block, priors Priors) []Resolved
 
 	docs := make([]reconcile.Document, 0, len(paths))
 	for _, p := range paths {
-		docs = append(docs, reconcile.Document{Path: p, Blocks: byPath[p]})
+		docs = append(docs, reconcile.Document{Path: p, Blocks: byPath[p], Keyed: priors.Keyed != nil && priors.Keyed(p)})
 	}
 	resolvedDocs := reconcile.Documents(docs, priors.Documents)
 
@@ -86,14 +91,14 @@ func ResolveIdentity(byPath map[string][]*model.Block, priors Priors) []Resolved
 		// Content matching is project-wide on purpose: text moved from one file
 		// to another keeps its translation, so every document is matched against
 		// every unit in the prior set rather than only its own.
-		results := reconcile.Blocks(scope, d.Path, d.Blocks, priors.Units)
+		results := d.Resolve(scope, priors.Units)
 
 		rd := ResolvedDocument{Path: d.Path, Scope: scope, Kind: resolvedDocs[i].Kind}
 		for _, r := range results {
 			if r.Block != nil {
 				r.Block.Key = r.Key
 			}
-			rd.Blocks = append(rd.Blocks, ResolvedBlock{Block: r.Block, Unit: r.Key, Kind: r.Kind})
+			rd.Blocks = append(rd.Blocks, ResolvedBlock{Block: r.Block, Unit: r.Key, Kind: r.Kind, Unsettled: r.Unsettled})
 		}
 		out = append(out, rd)
 	}

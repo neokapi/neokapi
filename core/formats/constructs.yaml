@@ -765,7 +765,8 @@ constructs:
   # ── Appearance ────────────────────────────────────────────────────────────
   # How a document looks, by the names of core/model/appearance.go: the payload
   # `appearance` on a block, and the overlay of the same type on a part of its
-  # text. A reader records them and no writer reads them. A write cell therefore
+  # text. A reader records them. The one thing a writer reads is the side a table
+  # column stands on, in Markdown, AsciiDoc and HTML. For the rest a write cell
   # says whether the look of the format's own file survives a write.
   #
   # A format that covers several kinds of file names each in the read cell's
@@ -778,7 +779,8 @@ constructs:
     canonical_types: []
     model_mapping: block:appearance
     notes: >-
-      Word w:jc; HTML text-align and align.
+      Word w:jc; HTML text-align and align; the delimiter row of a Markdown
+      table; the cols attribute of an AsciiDoc table.
     default_expressibility:
       rich-markup: true
       office-doc: true

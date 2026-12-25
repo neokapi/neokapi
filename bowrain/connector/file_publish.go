@@ -257,7 +257,7 @@ func (c *FileConnector) translate(w *translationWrite, doc platconn.DocumentTran
 		doc.Locale = language
 	}
 	if !w.inPlace {
-		if written = translateDocument(doc, blocks); written == 0 {
+		if written = translateDocument(doc, blocks, c.formatRegistry.NamesBlocksByKey(w.format)); written == 0 {
 			reason = platconn.LeftOutOtherText
 		}
 		return written, reason, 0
@@ -384,17 +384,25 @@ func fileLanguage(parts []*model.Part, asked model.LocaleID) (model.LocaleID, bo
 // and answers how many got one. A text is known by its words, so one the
 // repository has changed since keeps the language of the document. The same
 // words twice keep the two keys the project holds them under, in the order the
-// document reads.
-func translateDocument(doc platconn.DocumentTranslation, blocks []*model.Block) (written int) {
+// document reads. Where the repository has more or fewer of them than the
+// project, and their translations differ, they keep the language of the document
+// too. keyed is reconcile.Document's.
+func translateDocument(doc platconn.DocumentTranslation, blocks []*model.Block, keyed bool) (written int) {
 	priors := make([]reconcile.Prior, 0, len(doc.Texts))
 	texts := make(map[string]platconn.TranslatedText, len(doc.Texts))
-	for _, t := range doc.Texts {
-		priors = append(priors, reconcile.Prior{
+	for i, t := range doc.Texts {
+		prior := reconcile.Prior{
 			Key: t.Key, Scope: doc.Source, ContentHash: t.ContentHash, ContextHash: t.ContextHash,
-		})
+			Decided: string(model.CanonicalRunsJSON(t.Translation)),
+		}
+		if doc.Ordered {
+			prior.Place = i + 1
+		}
+		priors = append(priors, prior)
 		texts[t.Key] = t
 	}
-	for _, r := range reconcile.Blocks(doc.Source, doc.Source, blocks, priors) {
+	document := reconcile.Document{Path: doc.Source, Blocks: blocks, Keyed: keyed}
+	for _, r := range document.Resolve(doc.Source, priors) {
 		t := texts[r.Key]
 		same := r.Kind == reconcile.Unchanged || r.Kind == reconcile.Moved
 		if !same || len(t.Translation) == 0 {

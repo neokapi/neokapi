@@ -67,7 +67,8 @@ var conceptKind = recordKind[termtypes.Concept]{
 		if len(c.Terms) == 0 {
 			return c.ID
 		}
-		return c.Terms[0].Text
+		// The term in use, where the first one of the list is a deprecated one.
+		return c.HeadTerm(c.Terms[0].Locale).Text
 	},
 	stamp: func(merged, put termtypes.Concept) termtypes.Concept {
 		merged.UpdatedAt = put.UpdatedAt

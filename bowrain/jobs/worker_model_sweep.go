@@ -84,7 +84,10 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 
 	// The standing voice context, resolved through the same #1334 binding the
 	// translation worker applies to every AI job.
-	sc := resolveSweepContext(ctx, deps, job, proj)
+	sc, err := resolveSweepContext(ctx, deps, job, proj)
+	if err != nil {
+		return err
+	}
 	if sc.Empty() {
 		slog.InfoContext(ctx, "model sweep: project has no context (no profile, term rules, or DNT); nothing to measure",
 			"job_id", job.ID, "project", job.ProjectID)

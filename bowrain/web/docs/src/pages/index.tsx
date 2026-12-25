@@ -1,203 +1,191 @@
-import clsx from "clsx";
 import Link from "@docusaurus/Link";
 import Translate, { translate } from "@docusaurus/Translate";
-import useBaseUrl from "@docusaurus/useBaseUrl";
-import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
+import { usePluginData } from "@docusaurus/useGlobalData";
 import Layout from "@theme/Layout";
 import Heading from "@theme/Heading";
 
 import styles from "./index.module.css";
 
-// Every reader-facing string here goes through Docusaurus's <Translate> /
-// translate(). That is not decoration: `write-translations` finds strings by
-// STATIC ANALYSIS of these two APIs, so an unwrapped literal never reaches
-// code.json and no translation pipeline can see it. This page rendered entirely
-// in English in the qps pseudo-locale build until it was wrapped.
+// The overview of these docs: where to start, where to get help, and the most
+// wanted pages of each section. A page is listed by its id in sidebars.ts. Its
+// name and address come from the page itself (the page-names plugin in
+// docusaurus.config.ts), so the overview follows the menu.
 //
-// JSX text takes <Translate>; strings that live in a data array or a prop take
-// translate(), because the JSX walker never sees those.
+// Every other string goes through translate(), so that write-translations
+// finds it.
 
-// A static picture of the question a person gets, with the sentence it came
-// from. The buttons carry the labels the app uses. Purely decorative
-// (aria-hidden): /the-loop tells the same story in text.
-function HeroQuestion() {
-  // The path, the words and the sentence are deliberately NOT translated: they
-  // are sample content, an English page the question is about.
-  const sentence = { path: "docs/billing.md", from: "Login", to: "Sign in" };
-  return (
-    <div className={styles.heroCard} aria-hidden="true">
-      <div className={styles.heroCardBar}>
-        <span className={styles.heroDot} data-tone="red" />
-        <span className={styles.heroDot} data-tone="amber" />
-        <span className={styles.heroDot} data-tone="green" />
-        <span className={styles.heroCardLabel}>{sentence.path}</span>
-      </div>
-      <div className={styles.heroCardBody}>
-        <p className={styles.heroCardHint}>
-          <Translate id="home.hero.question.by">Suggested by an agent</Translate>
-        </p>
-        <div className={styles.heroCardTitle}>
-          <Translate
-            id="home.hero.question.title"
-            values={{ to: sentence.to, from: sentence.from }}
-          >
-            {"Say “{to}”, not “{from}”"}
-          </Translate>
-        </div>
-        <p className={styles.sentence}>
-          <span className={styles.ruleFrom}>{sentence.from}</span>{" "}
-          <span className={styles.ruleTo}>{sentence.to}</span> to see your invoices, then download
-          them.
-        </p>
-        <div className={styles.answers}>
-          <span className={styles.answer}>
-            <Translate id="home.hero.question.drop">Drop</Translate>
-          </span>
-          <span className={styles.answer}>
-            <Translate id="home.hero.question.edit">Edit</Translate>
-          </span>
-          <span className={styles.answer} data-main="true">
-            <Translate id="home.hero.question.keep">Keep</Translate>
-          </span>
-        </div>
-      </div>
-    </div>
-  );
+type Page = { label: string; path: string };
+
+/** A page by its id. An id that names no page fails the build. */
+function usePage(id: string): Page {
+  const page = (usePluginData("page-names") as Record<string, Page>)[id];
+  if (!page) throw new Error(`The overview lists "${id}", and there is no such page.`);
+  return page;
 }
 
-function HomepageHeader() {
-  return (
-    <header className={clsx("hero", styles.heroBanner)}>
-      <div className={clsx("container", styles.heroGrid)}>
-        <div className={styles.heroIntro}>
-          <img
-            src={useBaseUrl("/img/hero-logo.png")}
-            alt={translate({ id: "home.hero.logoAlt", message: "Bowrain" })}
-            className={styles.heroLogo}
-          />
-          <Heading as="h1" className={clsx("hero__title", styles.heroTitle)}>
-            <Translate id="home.hero.title">Your content, in context.</Translate>
-          </Heading>
-          <p className={styles.heroSubtitle}>
-            <Translate id="home.hero.subtitle">
-              Every question, finding and translation, on the page it belongs to. Decide once, and
-              your team and its agents work from it.
-            </Translate>
-          </p>
-          <div className={styles.buttons}>
-            <Link className={clsx("button button--lg", styles.tryButton)} to="/the-loop">
-              <Translate id="home.cta.loop">Follow one sentence</Translate>
-            </Link>
-            <Link className="button button--secondary button--lg" to="/quickstart">
-              <Translate id="home.cta.getStarted">Get started</Translate>
-            </Link>
-          </div>
-        </div>
-        <div className={styles.heroAside}>
-          <HeroQuestion />
-        </div>
-      </div>
-    </header>
-  );
+function PageLink({ id }: { id: string }) {
+  const page = usePage(id);
+  return <Link to={page.path}>{page.label}</Link>;
 }
 
-type ProductItem = {
-  title: string;
-  description: string;
-  link: string;
-  linkText: string;
-};
+type Entry = { id: string; line: string };
 
-// A data array, so the strings need translate() rather than <Translate>: the
-// JSX walker never sees a string literal sitting in a const. This is the case
-// @neokapi/i18n-react-lint flags in the app codebases, and it applies here for
-// the same reason.
-const BowrainFeatures: ProductItem[] = [
+const start: Entry[] = [
   {
-    title: translate({ id: "home.feature.review.title", message: "Review on the page" }),
-    description: translate({
-      id: "home.feature.review.body",
-      message:
-        "Read a translation beside its source, in the document it belongs to, on the web or on your phone.",
-    }),
-    link: "/server/review",
-    linkText: translate({ id: "home.feature.review.link", message: "Review" }),
+    id: "getting-started/introduction",
+    line: translate({ id: "overview.start.introduction", message: "What Bowrain is and where you work." }),
   },
   {
-    title: translate({ id: "home.feature.graph.title", message: "One set of rules" }),
-    description: translate({
-      id: "home.feature.graph.body",
-      message:
-        "Projects share the words, the voice and the approved translations. Each rule keeps who decided it and where it applies.",
+    id: "getting-started/the-loop",
+    line: translate({
+      id: "overview.start.loop",
+      message: "Follow one sentence from a draft to every language.",
     }),
-    link: "/server/context",
-    linkText: translate({ id: "home.feature.graph.link", message: "Context" }),
   },
   {
-    title: translate({ id: "home.feature.connectors.title", message: "Your content stays put" }),
-    description: translate({
-      id: "home.feature.connectors.body",
-      message:
-        "Bowrain reads the repositories, websites and design files you already have, and delivers approved text back.",
-    }),
-    link: "/server/connectors",
-    linkText: translate({ id: "home.feature.connectors.link", message: "Connectors" }),
-  },
-  {
-    title: translate({ id: "home.feature.current.title", message: "Every language up to date" }),
-    description: translate({
-      id: "home.feature.current.body",
-      message:
-        "When a page changes, Bowrain translates the changed sentences again. When a rule changes, it checks the translations the rule reaches.",
-    }),
-    link: "/server/staying-up-to-date",
-    linkText: translate({
-      id: "home.feature.current.link",
-      message: "How content stays up to date",
-    }),
+    id: "getting-started/quickstart",
+    line: translate({ id: "overview.start.quickstart", message: "Bring your first content in." }),
   },
 ];
 
-function ProductCard({ title, description, link, linkText }: ProductItem) {
+const help: Entry[] = [
+  {
+    id: "server/troubleshooting",
+    line: translate({ id: "overview.help.troubleshooting", message: "What to do when something fails." }),
+  },
+  {
+    id: "server/faq",
+    line: translate({ id: "overview.help.faq", message: "Short answers about credits, hosting and your data." }),
+  },
+  {
+    id: "server/security-and-privacy",
+    line: translate({
+      id: "overview.help.security",
+      message: "Who can see your content and where it is stored.",
+    }),
+  },
+  {
+    id: "server/walkthroughs",
+    line: translate({ id: "overview.help.walkthroughs", message: "Common work, step by step." }),
+  },
+];
+
+type Section = { title: string; line: string; pages: string[] };
+
+const sections: Section[] = [
+  {
+    title: translate({ id: "overview.review.title", message: "Review" }),
+    line: translate({ id: "overview.review.line", message: "Decide on words and translations." }),
+    pages: [
+      "server/review",
+      "getting-started/reviewing-a-large-project",
+      "server/staying-up-to-date",
+      "server/pull-request-previews",
+    ],
+  },
+  {
+    title: translate({ id: "overview.context.title", message: "Context and voice" }),
+    line: translate({ id: "overview.context.line", message: "Set your team's words and voice." }),
+    pages: ["server/context", "server/terminology", "server/context-voice", "server/context-scan"],
+  },
+  {
+    title: translate({ id: "overview.tools.title", message: "Connect your tools" }),
+    line: translate({ id: "overview.tools.line", message: "Bring in content from where it is kept." }),
+    pages: [
+      "server/connectors",
+      "server/connectors/github",
+      "server/connectors/wordpress",
+      "server/connectors/hubspot",
+      "server/connectors/figma",
+    ],
+  },
+  {
+    title: translate({ id: "overview.repository.title", message: "Work from a repository" }),
+    line: translate({ id: "overview.repository.line", message: "Send files and fetch translations." }),
+    pages: ["connect/index", "connect/push-and-pull", "connect/ci", "connect/mcp"],
+  },
+  {
+    title: translate({ id: "overview.members.title", message: "Members and billing" }),
+    line: translate({ id: "overview.members.line", message: "Invite people and see what you use." }),
+    pages: ["server/workspaces", "server/members-and-roles", "server/billing-and-credits"],
+  },
+  {
+    title: translate({ id: "overview.apps.title", message: "Phone and desktop" }),
+    line: translate({ id: "overview.apps.line", message: "Use Bowrain outside the browser." }),
+    pages: ["server/review-on-your-phone", "server/desktop-app", "getting-started/installation"],
+  },
+  {
+    title: translate({ id: "overview.hosting.title", message: "Self-hosting" }),
+    line: translate({ id: "overview.hosting.line", message: "Run Bowrain on your own servers." }),
+    pages: ["server/self-hosting", "server/installation", "server/configuration"],
+  },
+  {
+    title: translate({ id: "overview.developers.title", message: "Developers" }),
+    line: translate({ id: "overview.developers.line", message: "Learn how Bowrain is built." }),
+    pages: ["developer/index", "developer/architecture/system", "developer/local-development"],
+  },
+];
+
+function Entries({ entries }: { entries: Entry[] }) {
   return (
-    <div className={clsx("col col--6")}>
-      <div className="text--center padding-horiz--md padding-vert--md">
-        <Heading as="h3">{title}</Heading>
-        <p>{description}</p>
-        <Link to={link}>{linkText} &rarr;</Link>
-      </div>
-    </div>
+    <ul className={styles.entries}>
+      {entries.map(({ id, line }) => (
+        <li key={id}>
+          <PageLink id={id} />
+          <span className={styles.line}>{line}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function HomepageFeatures() {
-  return (
-    <section className={styles.features}>
-      <div className="container">
-        <div className="row margin-bottom--xl">
-          {BowrainFeatures.map((props, idx) => (
-            <ProductCard key={idx} {...props} />
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export default function Home() {
-  const { siteConfig } = useDocusaurusContext();
+export default function Overview() {
   return (
     <Layout
-      title={siteConfig.title}
+      title={translate({ id: "overview.meta.title", message: "Documentation" })}
       description={translate({
-        id: "home.meta.description",
-        message:
-          "Your content, in context. Every question, finding and translation, on the page it belongs to. Decide once, and your team and its agents work from it.",
+        id: "overview.meta.description",
+        message: "Where to start with Bowrain, where to get help, and the pages for each kind of work.",
       })}
     >
-      <HomepageHeader />
-      <main>
-        <HomepageFeatures />
+      <main className={`container ${styles.overview}`}>
+        <Heading as="h1">
+          <Translate id="overview.title">Bowrain documentation</Translate>
+        </Heading>
+        <p className={styles.lead}>
+          <Translate id="overview.lead">
+            How to review text, keep your team's words and voice, and connect your content.
+          </Translate>
+        </p>
+        <div className={styles.first}>
+          <section>
+            <Heading as="h2">
+              <Translate id="overview.start.title">Start here</Translate>
+            </Heading>
+            <Entries entries={start} />
+          </section>
+          <section className={styles.help}>
+            <Heading as="h2">
+              <Translate id="overview.help.title">Get help</Translate>
+            </Heading>
+            <Entries entries={help} />
+          </section>
+        </div>
+        <div className={styles.sections}>
+          {sections.map(({ title, line, pages }) => (
+            <section key={title}>
+              <Heading as="h2">{title}</Heading>
+              <p className={styles.line}>{line}</p>
+              <ul className={styles.pages}>
+                {pages.map((id) => (
+                  <li key={id}>
+                    <PageLink id={id} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       </main>
     </Layout>
   );

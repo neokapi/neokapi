@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strconv"
@@ -22,6 +23,13 @@ const (
 	maxRollupLimit     = 200
 )
 
+// The states of a rollup row that names no profile although one is bound
+// (VoiceRollupEntry.VoiceState).
+const (
+	voiceUnread   = "unread"
+	voiceUnusable = "unusable"
+)
+
 // VoiceRollupEntry is one project's row in the workspace voice compliance
 // rollup. Overall and LastScoredAt are nil when the project has never been
 // scored; the effective ProfileID/Name come from the voice resolution
@@ -29,10 +37,15 @@ const (
 // binding of its own. ScoredBlocks counts translations: a block with two of them
 // counts twice.
 type VoiceRollupEntry struct {
-	ProjectID    string                       `json:"project_id"`
-	ProjectName  string                       `json:"project_name"`
-	ProfileID    string                       `json:"profile_id,omitempty"`
-	ProfileName  string                       `json:"profile_name,omitempty"`
+	ProjectID   string `json:"project_id"`
+	ProjectName string `json:"project_name"`
+	ProfileID   string `json:"profile_id,omitempty"`
+	ProfileName string `json:"profile_name,omitempty"`
+	// VoiceState says why the row names no profile: "unread" when the voice
+	// could not be read just now, and "unusable" when one is bound that cannot
+	// be used (voicescope.LeftOut). It is empty when the row names the profile,
+	// and when none is bound.
+	VoiceState   string                       `json:"voice_state,omitempty"`
 	Overall      *int                         `json:"overall"`
 	Dimensions   []coreprofile.DimensionScore `json:"dimensions,omitempty"`
 	Trend        string                       `json:"trend"` // "up" | "down" | "flat" | "" (no history)
@@ -120,8 +133,8 @@ func (s *Server) HandleGetVoiceRollup(c *echo.Context) error {
 
 // voiceRollupEntry builds one project's rollup row: the effective profile
 // (resolution ladder), the averages of the last recorded state, and the trend
-// and drift of the recorded days. A profile that cannot be read leaves its
-// column blank and the row on the board.
+// and drift of the recorded days. A voice that cannot be read leaves the row on
+// the board, which says so (VoiceState).
 func (s *Server) voiceRollupEntry(
 	ctx context.Context,
 	p *store.Project,
@@ -134,12 +147,19 @@ func (s *Server) voiceRollupEntry(
 	entry := VoiceRollupEntry{ProjectID: p.ID, ProjectName: p.Name}
 
 	// Effective bound profile via the resolution ladder (collection → stream →
-	// project → workspace default). Best-effort: an unresolved profile just
-	// leaves the column blank.
-	if profile, err := voicescope.Resolve(ctx, cs, wd, s.VoiceStore, voicescope.Scope{
+	// project → workspace default).
+	profile, err := voicescope.Resolve(ctx, cs, wd, s.VoiceStore, voicescope.Scope{
 		ProjectID:   p.ID,
+		Project:     p,
 		WorkspaceID: wsID,
-	}); err == nil && profile != nil {
+	})
+	switch {
+	case err != nil && voicescope.LeftOut(err, "") != "":
+		entry.VoiceState = voiceUnusable
+	case err != nil:
+		slog.WarnContext(ctx, "voice rollup: the project's voice was not read", "project", p.ID, "error", err)
+		entry.VoiceState = voiceUnread
+	case profile != nil:
 		entry.ProfileID = profile.ID
 		entry.ProfileName = profile.Name
 	}

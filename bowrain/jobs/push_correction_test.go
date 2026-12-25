@@ -99,13 +99,13 @@ func (c *checkout) pushFiles(files map[string][]*model.Block, extra map[string]a
 	ctx := c.t.Context()
 	served := c.tree()
 	host.ResolveIdentity(files, host.Priors{Documents: served.Units(), Units: served.Priors()})
-	held := served.Records()
+	held := served.Holds()
 	var send []*pb.SyncBlock
 	items := []map[string]string{}
 	for name, blocks := range files {
 		items = append(items, map[string]string{"name": name, "format": "markdown"})
 		for _, b := range blocks {
-			if _, have := held[venue.RecordHash(b, "en")]; !have || c.force {
+			if !held(convergence.BlockKey(b), venue.RecordHash(b, "en")) || c.force {
 				send = append(send, venue.BlockToProto(b, name))
 			}
 		}

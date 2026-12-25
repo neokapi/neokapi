@@ -608,6 +608,34 @@ func (s *PostgresStore) ListRejectedDecisions(ctx context.Context, projectID, st
 	return scanUnitDecisions(rows, projectID, stream)
 }
 
+// ListVerdicts implements platstore.VerdictReader.
+func (s *PostgresStore) ListVerdicts(ctx context.Context, projectID, stream string) ([]platstore.UnitVerdict, error) {
+	return listVerdicts(ctx, s.db.DB, projectID, storeutil.DefaultStream(stream), "")
+}
+
+// listVerdicts reads the verdicts on the live items of a stream on q, or on one
+// of them when itemName is set.
+func listVerdicts(ctx context.Context, q Runner, projectID, stream, itemName string) ([]platstore.UnitVerdict, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT item_name, unit, variant, review_state FROM unit_decisions
+		 WHERE project_id=$1 AND stream=$2 AND review_state <> '' AND ($3::text = '' OR item_name=$3) AND `+decisionOnLiveItem+`
+		 ORDER BY item_name, unit, variant`,
+		projectID, stream, itemName)
+	if err != nil {
+		return nil, fmt.Errorf("list verdicts: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.UnitVerdict
+	for rows.Next() {
+		var v platstore.UnitVerdict
+		if err := rows.Scan(&v.ItemName, &v.Unit, &v.Variant, &v.ReviewState); err != nil {
+			return nil, fmt.Errorf("scan verdict: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 // unitDecisionColumns are the columns scanUnitDecisions reads, in its order.
 const unitDecisionColumns = `item_name, unit, variant, status, revision, basis, review_state,
 			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at`
@@ -661,7 +689,7 @@ func unitDecision(ctx context.Context, q Runner, projectID, stream, itemName, un
 // TallyDecisionBasis implements platstore.DecisionStore. The basis a decision
 // blessed and the block's source revision are both venue.SourceRevision, so
 // grading is an equality join on (project, item, unit → source_id), over the
-// translatable blocks the store holds.
+// blocks the store holds that have something to translate.
 //
 // A decision is stale when its basis names another revision than the block's
 // (platstore.BasisStale), and unknown when it names none.
@@ -711,7 +739,7 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 			AND b.stream = d.stream
 			AND b.item_id = d.item_id
 			AND b.source_id = d.unit
-		 WHERE d.project_id=$1 AND d.stream=$2 AND b.translatable
+		 WHERE d.project_id=$1 AND d.stream=$2 AND `+storeutil.PgAsksForTranslation+`
 		 GROUP BY d.item_name, d.variant
 		 ORDER BY d.item_name, d.variant`,
 		projectID, stream)
@@ -736,7 +764,7 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 		 FROM translations t
 		 JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
 		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.id = b.item_id
-		 WHERE t.project_id=$1 AND t.stream=$2 AND b.translatable
+		 WHERE t.project_id=$1 AND t.stream=$2 AND `+storeutil.PgAsksForTranslation+`
 		   AND `+pgDerivedStale+`
 		   AND NOT EXISTS (SELECT 1 FROM unit_decisions d
 			WHERE d.project_id = b.project_id AND d.stream = b.stream

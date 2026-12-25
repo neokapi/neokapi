@@ -319,6 +319,9 @@ func stampActor(payload []byte, actor optypes.Actor) ([]byte, error) {
 		}
 	}
 
+	if body == nil {
+		return nil, errors.New("record a context operation: the payload is not a JSON object")
+	}
 	stamped, err := json.Marshal(actor)
 	if err != nil {
 		return nil, err
@@ -412,7 +415,8 @@ func deciders(ops []workspace.Op, verdicts map[string]bool) map[string]string {
 // payload that does not read as a JSON object is returned as it is.
 func decidedAs(payload []byte, userID, name string) []byte {
 	body := map[string]json.RawMessage{}
-	if len(payload) == 0 || json.Unmarshal(payload, &body) != nil {
+	// A payload of null leaves no map to write to.
+	if len(payload) == 0 || json.Unmarshal(payload, &body) != nil || body == nil {
 		return payload
 	}
 	if name == "" {
@@ -438,7 +442,8 @@ func decidedAs(payload []byte, userID, name string) []byte {
 // named. A payload that does not read as a JSON object is returned as it is.
 func actAsTool(payload []byte, tool string, issuer func() string) []byte {
 	body := map[string]json.RawMessage{}
-	if len(payload) == 0 || json.Unmarshal(payload, &body) != nil {
+	// A payload of null leaves no map to write to.
+	if len(payload) == 0 || json.Unmarshal(payload, &body) != nil || body == nil {
 		return payload
 	}
 	stamped, err := json.Marshal(optypes.Actor{Kind: optypes.ActorTool, Name: tool, OnBehalfOf: issuer()})

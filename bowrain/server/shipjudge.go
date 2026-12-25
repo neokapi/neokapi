@@ -166,11 +166,14 @@ func (g *termGate) judge(ctx context.Context, b *venue.StoredBlock, l string) st
 	loc := model.LocaleID(l)
 	terms := g.compliance(ctx, b.Block, b.ItemName, loc)
 	voice, score := g.voice(b.Block, b.ItemName, loc)
+	failing, sameText := blockFailure(ctx, b.Block, loc, g.keptTexts(loc))
 	v := store.ShipGateVerdict{
 		BlockID: b.Block.ID, Locale: l,
-		Fails: blockFailsChecks(ctx, b.Block, loc) || terms == store.TermComplianceViolation,
-		Terms: terms,
-		Voice: voice,
+		Fails:    failing || terms == store.TermComplianceViolation,
+		SameText: sameText && terms != store.TermComplianceViolation,
+		Checks:   shipGateAlgorithm,
+		Terms:    terms,
+		Voice:    voice,
 	}
 	if voice == store.VoiceCompliancePassing || voice == store.VoiceComplianceBelowBar {
 		v.VoiceScore = store.VoiceTallyOf(score)

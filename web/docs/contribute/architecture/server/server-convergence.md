@@ -231,6 +231,35 @@ item, nothing is held and the run continues.
 A held stream never fails a build. Its languages with outstanding work lag, and
 a pull writes the translations the server has.
 
+### What governs a draft {#governing-a-draft}
+
+A draft is written under the voice, the terms and the constraints in force where
+its item sits. A job drafts one item in one language, and reads them once, before
+it asks a model, into one value. The prompt, the wording taken from content
+memory, the check of the draft and the fingerprint recorded on it all come from
+that value, so none of them names a context that another did not have. A change
+to a term or a voice while a job drafts takes effect with the next job.
+
+The value is complete, or the draft is not made:
+
+- **There is nothing to read.** A project without terms, an item in no
+  collection and a point with no voice are answers. The draft is made without
+  them.
+- **It could not be read.** The job stops before a model is asked, waits, and
+  is tried again a bounded number of times. After the last attempt it says what
+  could not be read, and for which project. The translations already written
+  stay. A person who asks for a translation in the editor reads the same
+  sentence at once.
+- **It is bound and cannot be used.** The workspace no longer holds the voice, a
+  rule in it is invalid, or a point of the project manifest does not resolve.
+  Another attempt would answer the same, so the draft is made without that part.
+  The run says so once, in a log line that names the part and what puts it right,
+  however many files and languages it drafts. The checks name a voice that is
+  missing as well.
+
+Whoever shows or judges a translation keeps the last two apart as well: a voice
+that could not be read never counts as no voice.
+
 ### Rechecks {#rechecks}
 
 A change to terms, a voice profile or a decision can change the check results
@@ -245,7 +274,9 @@ point. A translation that fails and that a model wrote is drafted once more,
 and the draft is told which check failed and what it found. A translation a
 person, an agent or the content memory wrote is never drafted again: it stays
 failing until a person reviews it. A check that only binding the voice again
-can fix is no reason to draft.
+can fix is no reason to draft. Neither is a translation that is its source's
+text: a model that returned the source once mostly returns it again, and a name
+or a number is its own translation.
 
 Each translation gets one redraft per revision of its source. The server
 records the redraft, by item, unit, language and source revision, before it

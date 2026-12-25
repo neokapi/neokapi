@@ -1,7 +1,10 @@
 package host
 
 import (
+	"cmp"
 	"context"
+	"log/slog"
+	"path/filepath"
 
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
@@ -48,7 +51,7 @@ func (r reviewedIndex) document(scope string, blocks []*model.Block, locale stri
 		}
 	}
 	d.readings, d.read = make([]state.Reading, len(d.blocks)), make([]bool, len(d.blocks))
-	d.decisions = followBlocks(r.records[reviewDocument{scope, locale}], d.blocks, d.reading, r.loop.translations(scope, locale))
+	d.decisions = followBlocks(r.records[reviewDocument{scope, locale}], d.blocks, d.reading, r.loop.before(scope, locale))
 	return d
 }
 
@@ -82,11 +85,24 @@ func (w *loopWrites) written(doc, locale string) []state.UnitState {
 	return w.latest(doc, locale, loopWrite)
 }
 
-// translations reads the latest write of each translation of a document into
-// locale that names its source, whoever made it (state.Document.Written).
+// translations reads the latest write under each name of a document that names
+// its source, whoever made it (state.Document.Written). Two equal texts have one
+// each.
 func (w *loopWrites) translations(doc, locale string) func() []state.UnitState {
 	return func() []state.UnitState {
-		return w.latest(doc, locale, func(history.Row) bool { return true })
+		if w == nil || w.open() == nil {
+			return nil
+		}
+		// A history that cannot be read says nothing, as one that is not there.
+		made, _ := w.hist.Translations(w.ctx, doc, localeEdition(locale))
+		out := make([]state.UnitState, 0, len(made))
+		for _, t := range made {
+			out = append(out, state.UnitState{
+				Scope: doc, Unit: t.Block, Variant: model.Variant(model.LocaleID(locale)),
+				Basis: t.Basis, ContentHash: t.ContentHash, Revision: t.Revision,
+			})
+		}
+		return out
 	}
 }
 
@@ -119,12 +135,54 @@ func (w *loopWrites) latest(doc, locale string, of func(history.Row) bool) []sta
 }
 
 // followBlocks matches the records of a document with its translatable blocks
-// (state.Follow), each as read gives it. written is the document's
-// state.Document.Written.
-func followBlocks(records []state.UnitState, blocks []*model.Block, read func(*model.Block) state.Reading, written func() []state.UnitState) state.Names {
+// (state.Follow), each as read gives it.
+func followBlocks(records []state.UnitState, blocks []*model.Block, read func(*model.Block) state.Reading, before lastFiled) state.Names {
 	if len(records) == 0 {
 		return state.Names{}
 	}
+	doc := blocksDocument(blocks, read)
+	doc.Written, doc.Equal = before.written, before.equal
+	return state.Follow(records, doc)
+}
+
+// lastFiled is what the project knows of the texts a document had when its
+// records were made: state.Document's Written and Equal. Each is asked only where
+// the records leave it open.
+type lastFiled struct {
+	written, equal func() []state.UnitState
+}
+
+// before is what is known of the translations of a document into locale.
+func (w *loopWrites) before(doc, locale string) lastFiled {
+	if w == nil {
+		return lastFiled{}
+	}
+	return lastFiled{written: w.translations(doc, locale), equal: func() []state.UnitState {
+		return w.equalTexts(doc, locale)
+	}}
+}
+
+// equalTexts is equalBefore on the project of w.
+func (w *loopWrites) equalTexts(doc, locale string) []state.UnitState {
+	db := w.app.existingProjectDB(w.ctx, w.root)
+	if db == nil {
+		return nil
+	}
+	return equalBefore(w.ctx, db.Work(), doc, model.Variant(model.LocaleID(locale)))()
+}
+
+// equalBefore reads the equal texts a document had when its records were last
+// filed. A note that cannot be read says nothing, as one that is not there.
+func equalBefore(ctx context.Context, st *state.WorkStore, scope string, variant model.EditionKey) func() []state.UnitState {
+	return func() []state.UnitState {
+		texts, _ := st.EqualTexts(ctx, scope, variant)
+		return texts
+	}
+}
+
+// blocksDocument is the document of the translatable blocks, each as read gives it
+// once.
+func blocksDocument(blocks []*model.Block, read func(*model.Block) state.Reading) state.Document {
 	var texts []*model.Block
 	var units []string
 	for _, b := range blocks {
@@ -132,9 +190,14 @@ func followBlocks(records []state.UnitState, blocks []*model.Block, read func(*m
 			texts, units = append(texts, b), append(units, blockKey(b))
 		}
 	}
-	return state.Follow(records, state.Document{
-		Units: units, Read: func(i int) state.Reading { return read(texts[i]) }, Written: written,
-	})
+	held := make([]*state.Reading, len(texts))
+	return state.Document{Units: units, Read: func(i int) state.Reading {
+		if held[i] == nil {
+			r := read(texts[i])
+			held[i] = &r
+		}
+		return *held[i]
+	}}
 }
 
 // followSources matches the records of a document with its own text alone, for
@@ -142,9 +205,39 @@ func followBlocks(records []state.UnitState, blocks []*model.Block, read func(*m
 func followSources(records []state.UnitState, blocks []*model.Block, source model.LocaleID) state.Names {
 	of := make([]state.UnitState, len(records))
 	for i, u := range records {
-		of[i] = state.UnitState{Unit: u.Unit, Scope: u.Scope, Variant: u.Variant, Basis: u.Basis, ContentHash: u.ContentHash}
+		of[i] = sourceOf(u)
 	}
-	return followBlocks(of, blocks, func(b *model.Block) state.Reading { return state.ReadSource(b, source) }, nil)
+	return followBlocks(of, blocks, func(b *model.Block) state.Reading { return state.ReadSource(b, source) }, lastFiled{})
+}
+
+// needsFiling reports whether the records of a document may belong to other texts
+// than the ones with their names, as far as the document's own text says. The caller
+// then reads the translation, which settles it.
+//
+// It is false for a document where every text has the name it had, unless the
+// document holds equal texts whose verdicts differ (state.EqualsDiffer), or equal
+// texts that nobody noted yet (state.WorkStore.NoteEqualTexts).
+func needsFiling(ctx context.Context, st *state.WorkStore, scope string, variant model.EditionKey, records []state.UnitState, blocks []*model.Block, source model.LocaleID) (bool, error) {
+	of := make([]state.UnitState, len(records))
+	for i, u := range records {
+		of[i] = sourceOf(u)
+		of[i].Decision.ReviewState = u.Decision.ReviewState
+	}
+	noted, err := st.EqualTexts(ctx, scope, variant)
+	if err != nil {
+		return false, err
+	}
+	for i, u := range noted {
+		noted[i] = sourceOf(u)
+	}
+	doc := blocksDocument(blocks, func(b *model.Block) state.Reading { return state.ReadSource(b, source) })
+	doc.Equal = func() []state.UnitState { return noted }
+	return state.EqualsDiffer(of, doc) || state.Follow(of, doc).Moved() || (len(noted) == 0 && state.HasEquals(of, doc)), nil
+}
+
+// sourceOf is what a record says of the source its text was made from.
+func sourceOf(u state.UnitState) state.UnitState {
+	return state.UnitState{Unit: u.Unit, Scope: u.Scope, Variant: u.Variant, Basis: u.Basis, ContentHash: u.ContentHash}
 }
 
 // DocumentRecords is what the project's ledger holds on one document in one
@@ -152,6 +245,8 @@ func followSources(records []state.UnitState, blocks []*model.Block, source mode
 type DocumentRecords struct {
 	units map[string]state.UnitState
 	names state.Names
+	// doc is the document they were matched with, empty where it was not read.
+	doc state.Document
 }
 
 // Of returns the record made about the text of the block named unit. The
@@ -183,7 +278,7 @@ func (a *App) DocumentRecords(ctx context.Context, root, scope string, blocks []
 func (a *App) translationRecords(ctx context.Context, st *state.WorkStore, root, scope string, blocks []*model.Block, locale model.LocaleID) (DocumentRecords, error) {
 	loop, source := a.newLoopWrites(ctx, root), model.LocaleID(a.SourceLocale())
 	read := func(b *model.Block) state.Reading { return state.ReadTarget(b, locale, source) }
-	r, err := documentRecords(ctx, st, scope, model.Variant(locale), blocks, read, loop.translations(scope, string(locale)))
+	r, err := documentRecords(ctx, st, scope, model.Variant(locale), blocks, read, loop.before(scope, string(locale)))
 	if err != nil {
 		return r, err
 	}
@@ -207,12 +302,12 @@ func (a *App) translationRecords(ctx context.Context, st *state.WorkStore, root,
 func sourceRecords(ctx context.Context, st *state.WorkStore, scope string, blocks []*model.Block, source string) (DocumentRecords, error) {
 	return documentRecords(ctx, st, scope, sourceVariant(source), blocks, func(b *model.Block) state.Reading {
 		return state.ReadSource(b, model.LocaleID(source))
-	}, nil)
+	}, lastFiled{equal: equalBefore(ctx, st, scope, sourceVariant(source))})
 }
 
 // documentRecords reads the records of one document in one variant. With no
 // blocks, because the document cannot be read, each keeps its name.
-func documentRecords(ctx context.Context, st *state.WorkStore, scope string, variant model.EditionKey, blocks []*model.Block, read func(*model.Block) state.Reading, written func() []state.UnitState) (DocumentRecords, error) {
+func documentRecords(ctx context.Context, st *state.WorkStore, scope string, variant model.EditionKey, blocks []*model.Block, read func(*model.Block) state.Reading, before lastFiled) (DocumentRecords, error) {
 	held, err := st.Priors(ctx, scope)
 	if err != nil {
 		return DocumentRecords{}, err
@@ -226,7 +321,8 @@ func documentRecords(ctx context.Context, st *state.WorkStore, scope string, var
 		}
 	}
 	if blocks != nil {
-		r.names = followBlocks(records, blocks, read, written)
+		r.names = followBlocks(records, blocks, read, before)
+		r.doc = blocksDocument(blocks, read)
 	}
 	return r, nil
 }
@@ -234,10 +330,33 @@ func documentRecords(ctx context.Context, st *state.WorkStore, scope string, var
 // refile files the records under the names their texts have now
 // (state.WorkStore.Refile). Every writer of a record calls it for the document
 // first: a record is filed under its block's name, which may still hold the
-// record of another text.
-func (r DocumentRecords) refile(ctx context.Context, st *state.WorkStore, scope string, variant model.EditionKey) error {
-	if !r.names.Moved() {
+// record of another text. A verdict that found an equal text's opposite one
+// there is named, by the file at path, because a person has to give it again. So
+// is one that nothing assigns to one of several equal texts.
+func (r DocumentRecords) refile(ctx context.Context, st *state.WorkStore, path, scope string, variant model.EditionKey) error {
+	if len(r.doc.Units) == 0 {
 		return nil
 	}
-	return st.Refile(ctx, scope, variant, r.names)
+	leftOut, err := st.Refile(ctx, scope, variant, r.names)
+	if err != nil {
+		return err
+	}
+	if err := st.NoteEqualTexts(ctx, scope, variant, r.doc); err != nil {
+		return err
+	}
+	dropped := func(u state.UnitState, why string) {
+		if u.Decision.ReviewState == "" {
+			return
+		}
+		slog.WarnContext(ctx, "a decision was dropped, because "+why+"; decide it again with `kapi status --review`",
+			"file", filepath.ToSlash(path), "language", editionText(variant), "block", u.Unit,
+			"decision", u.Decision.ReviewState, "by", cmp.Or(u.Decision.By, "you"), "at", u.DecidedAt())
+	}
+	for _, u := range leftOut {
+		dropped(u, "another text with the same words and translation has a different one under the same name")
+	}
+	for _, unit := range r.names.Unsettled() {
+		dropped(r.units[unit], "the document has more or fewer texts with the same words and translation than before, and nothing says which of them was decided")
+	}
+	return nil
 }

@@ -64,18 +64,21 @@ func TestTreeFromBlocksDeclaresEveryItemItRead(t *testing.T) {
 	assert.Empty(t, keys["b.json"], "an item that read to nothing declares an empty set, not no set")
 }
 
-// A block that moved from one file to another is content the venue already
-// holds. Asking per item would upload it again under the new name.
-func TestTreeRecordsAreGlobal(t *testing.T) {
-	tree := Tree{
-		"a.json": {Path: "a.json", Record: []string{"r1", "r2"}},
-		"b.json": {Path: "b.json", Record: []string{"r2", "r3"}},
-	}
-	have := tree.Records()
-	assert.Len(t, have, 3)
-	for _, r := range []string{"r1", "r2", "r3"} {
-		assert.Contains(t, have, r)
-	}
+// A block that moved from one file to another keeps its key, so the venue holds
+// it wherever it is. Two equal texts under one name are two blocks, and the one
+// that has the name now is not held as the other was.
+func TestTreeHoldsABlockByItsKey(t *testing.T) {
+	holds := Tree{
+		"a.json": {Path: "a.json", Keys: []string{"k1", "k2", "k2"}, Record: []string{"r1", "r2", "r2-pushed"}},
+		"b.json": {Path: "b.json", Keys: []string{"k3", "k4"}, Record: []string{"r3", ""}},
+	}.Holds()
+	assert.True(t, holds("k1", "r1"))
+	assert.True(t, holds("k2", "r2"))
+	assert.True(t, holds("k2", "r2-pushed"), "the text the file last had")
+	assert.True(t, holds("k3", "r3"))
+	assert.False(t, holds("k2", "r1"), "the block took the name an equal one had")
+	assert.False(t, holds("k4", ""))
+	assert.False(t, holds("k5", "r1"), "a new block the venue has to be sent")
 }
 
 // Renaming a file and pushing must leave one document, at the new path, with

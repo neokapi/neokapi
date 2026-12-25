@@ -2,11 +2,12 @@ name: Tool versions
 
 # Reports the pinned tools that have fallen behind their latest release.
 #
-# Dependabot keeps module, package, action and image versions current. It
-# cannot see a version written into a workflow `env:` value, a shell script or
-# an action input: the Go toolchain CI installs, the linter, a native library
-# fetched at build time. scripts/check-tool-versions.py holds one row per such
-# pin and asks each one's registry for the latest stable release.
+# Dependabot keeps package, action and image versions current, and the Go
+# updates workflow the Go modules. Neither can see a version written into a
+# workflow `env:` value, a shell script or an action input: the Go toolchain CI
+# installs, the linter, a native library fetched at build time.
+# scripts/check-tool-versions.py holds one row per such pin and asks each one's
+# registry for the latest stable release.
 #
 # The job fails when a pin is behind or when two copies of one pin disagree.
 # scheduled-failure-issue.yml listens for that and opens one issue, which it

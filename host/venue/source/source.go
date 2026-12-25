@@ -897,8 +897,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		priors = &host.Priors{
 			Documents: fetched.Units(),
 			Units:     fetched.Priors(),
+			Keyed:     c.namesByKey,
 		}
-		host.ResolveIdentity(blockMap, *priors)
+		warnUnsettled(ctx, host.ResolveIdentity(blockMap, *priors), localKeys)
 	}
 
 	// What this scan read, keyed by the identity just resolved. Together with
@@ -914,9 +915,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	scope = missing.scope
 
 	var changed []itemBlock
-	var held map[string]struct{}
+	var held func(key, record string) bool
 	if serverTree != nil && !opts.Force {
-		held = serverTree.Records()
+		held = serverTree.Tree().Holds()
 	}
 	for itemName, blocks := range blockMap {
 		fileHashes := hashMap[itemName]
@@ -931,10 +932,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 				// another file does not bring this one in.
 				changed = append(changed, itemBlock{itemName: itemName, block: b})
 			case held != nil:
-				// Content-addressed and global: a block that moved between
-				// files is content the venue already holds, and asking per item
-				// would upload it again under the new name.
-				if _, have := held[venue.RecordHash(b, c.sourceLanguage())]; !have {
+				if !held(key, venue.RecordHash(b, c.sourceLanguage())) {
 					changed = append(changed, itemBlock{itemName: itemName, block: b})
 				}
 			default:
@@ -2102,6 +2100,26 @@ type localScan struct {
 	// because no format reads them, slash-separated and relative to the root.
 	// A push leaves them out of the scope it declares (excludePaths).
 	formatless []string
+}
+
+// namesByKey reports whether the file at a path of the project names each of its
+// texts by a key.
+func (c *Connector) namesByKey(path string) bool {
+	return c.formatReg.NamesBlocksByKey(registry.FormatID(c.detectFormat(c.project.ResolvePath(path))))
+}
+
+// warnUnsettled names the texts whose decisions the venue drops with this push,
+// because the document holds more or fewer texts with the same words than before
+// and nothing says which of them was decided (reconcile.Result.Unsettled).
+func warnUnsettled(ctx context.Context, docs []host.ResolvedDocument, local map[*model.Block]string) {
+	for _, d := range docs {
+		for _, b := range d.Blocks {
+			if b.Unsettled {
+				slog.WarnContext(ctx, "the decisions on this text were dropped, because the document has more or fewer texts with the same words than before and nothing says which one was decided; decide it again with `kapi status --review`",
+					"file", filepath.ToSlash(d.Path), "block", local[b.Block])
+			}
+		}
+	}
 }
 
 // contentPaths lists the project-relative source files the recipe's content

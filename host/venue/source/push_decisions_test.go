@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,9 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/ref"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
@@ -196,6 +199,82 @@ func TestPush_SendsADecisionUnderTheNameItsTextHasNow(t *testing.T) {
 	assert.Equal(t, venue.ReviewStateApproved, d.ReviewState)
 	assert.Equal(t, record.Decision.At, d.DecidedAt, "the approval keeps its time")
 	assert.Len(t, srv.decisions, 1, "nothing is sent under the name the text had")
+}
+
+// Two neighbors with one wording and one translation have different verdicts,
+// and a paragraph is added above, so the first takes the name the second had. A
+// push sends the second one's verdict for the second text and none for the
+// first: what the venue holds on the first stays as it is. A pull files them the
+// same way.
+func TestPush_NeighborsWithDifferentVerdicts(t *testing.T) {
+	fr := model.EditionKey{Locale: "fr"}
+	for _, order := range [][]string{{venue.ReviewStateRejected, venue.ReviewStateApproved}, {venue.ReviewStateApproved, venue.ReviewStateRejected}} {
+		for _, how := range []string{"push", "pull"} {
+			t.Run(order[0]+" first/"+how, func(t *testing.T) {
+				srv := newRefServer(t, "proj1", ref.Ref{Content: 5})
+				conn := checkoutOf(t, srv, "en-US", map[string]string{
+					"docs/harbor.md":    "Moor the boat.\n\nOpen\n\nOpen\n",
+					"i18n/fr/harbor.md": "Amarrez le bateau.\n\nOuvrir\n\nOuvrir\n",
+				}, coreproj.Collection{Name: "docs", Path: "docs/*.md", Target: "i18n/{lang}/*.md"})
+				st, err := conn.workingStore(t.Context())
+				require.NoError(t, err)
+				keys := orderedKeys(t, conn, "docs/harbor.md")
+				for i, verdict := range order {
+					u := approveFrench(t, conn, "docs/harbor.md", keys[i+1])
+					u.Decision.ReviewState, u.Status = verdict, model.TargetStatusEstablished
+					if verdict == venue.ReviewStateRejected {
+						u.Status = model.TargetStatusDraft
+					}
+					u.Updated = fmt.Sprintf("2026-03-0%dT10:00:00Z", i+1)
+					u.Decision.At = u.Updated
+					require.NoError(t, st.Put(t.Context(), u))
+				}
+				for name, body := range map[string]string{
+					"docs/harbor.md":    "Wear a vest.\n\nMoor the boat.\n\nOpen\n\nOpen\n",
+					"i18n/fr/harbor.md": "Portez un gilet.\n\nAmarrez le bateau.\n\nOuvrir\n\nOuvrir\n",
+				} {
+					require.NoError(t, os.WriteFile(filepath.Join(conn.project.Root, filepath.FromSlash(name)), []byte(body), 0o644))
+				}
+				now := orderedKeys(t, conn, "docs/harbor.md")
+				require.Equal(t, keys[2], now[2], "the first text has the name the second had")
+
+				if how == "push" {
+					_, err = conn.Push(context.Background(), venueconn.PushOptions{})
+					require.NoError(t, err)
+					require.Len(t, srv.decisions, 1)
+					d := sentFor(t, srv, conn, "docs/harbor.md", now[3])
+					assert.Equal(t, order[1], d.ReviewState)
+					assert.Equal(t, "2026-03-02T10:00:00Z", d.DecidedAt)
+				} else {
+					_, _, err = conn.recordPulled(t.Context(), []venue.UnitDecision{{
+						ItemName: "docs/harbor.md", Unit: now[1], Variant: "fr",
+						ReviewState: venue.ReviewStateRejected, Status: string(model.TargetStatusDraft), Updated: "2026-03-05T10:00:00Z",
+					}})
+					require.NoError(t, err)
+				}
+				scope := reconcile.DocumentKeyFor("docs/harbor.md")
+				_, held := st.Get(t.Context(), state.Key{Scope: scope, Unit: now[2], Variant: fr})
+				assert.False(t, held, "the first has no verdict")
+				second, held := st.Get(t.Context(), state.Key{Scope: scope, Unit: now[3], Variant: fr})
+				require.True(t, held)
+				assert.Equal(t, order[1], second.Decision.ReviewState)
+				assert.Equal(t, "2026-03-02T10:00:00Z", second.Decision.At)
+			})
+		}
+	}
+}
+
+// orderedKeys is the key of each text of a document in its order, as a push
+// reads them.
+func orderedKeys(t *testing.T, c *Connector, item string) []string {
+	t.Helper()
+	scan, err := c.scanLocal(t.Context(), nil)
+	require.NoError(t, err)
+	var out []string
+	for _, b := range scan.blocks[item] {
+		out = append(out, change.BlockKey(b))
+	}
+	return out
 }
 
 // keysOf is the key of each text of a document, as a push reads it.

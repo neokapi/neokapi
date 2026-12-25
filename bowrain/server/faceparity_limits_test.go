@@ -143,7 +143,8 @@ func TestFaceParity_ServerBlockLimitMatchesTheCheckout(t *testing.T) {
 
 	// The point checks and the draft read the same constraint, with the
 	// allowance the log holds.
-	c := platstore.ItemConstraints(ctx, srv.ContentStore, proj.ID, "main", col, fixture.NavDocument)
+	c, err := platstore.ItemConstraints(ctx, srv.ContentStore, proj.ID, "main", col, fixture.NavDocument)
+	require.NoError(t, err)
 	assert.Equal(t, "helpdesk", c.Surface)
 	require.NotNil(t, c.Profile, "the surface carries its profile from the log")
 	assert.Equal(t, constraint.Percent(30), c.Allowance["nb"])

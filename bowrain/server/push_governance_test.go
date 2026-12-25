@@ -111,7 +111,9 @@ func TestGovernanceWrites(t *testing.T) {
 	}
 	coll := &platstore.Collection{Name: "ui"}
 	toolbarLimit := func() int {
-		return platstore.ItemConstraints(ctx, env.s.ContentStore, f.A, "main", coll, "locales/toolbar.json").MaxChars
+		at, err := platstore.ItemConstraints(ctx, env.s.ContentStore, f.A, "main", coll, "locales/toolbar.json")
+		require.NoError(t, err)
+		return at.MaxChars
 	}
 
 	first := governanceDoc(t, 12, "house")
@@ -121,7 +123,8 @@ func TestGovernanceWrites(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, status)
 	assert.Equal(t, project.GovernanceDigest(first), held())
 	assert.Equal(t, 12, toolbarLimit(), "the server's checks read the item's limit from the document")
-	menu := platstore.ItemConstraints(ctx, env.s.ContentStore, f.A, "main", coll, "locales/menu.json")
+	menu, err := platstore.ItemConstraints(ctx, env.s.ContentStore, f.A, "main", coll, "locales/menu.json")
+	require.NoError(t, err)
 	assert.Zero(t, menu.MaxChars, "an item without its own limit has no hard limit")
 	assert.Equal(t, "phone", menu.Surface, "and sits at its channel's surface")
 	assert.Equal(t, platstore.ConvergePolicyManual, env.convergePolicy(t, f.A))

@@ -193,10 +193,24 @@ A decision stays with the text it was made about:
 - **A read records nothing.** `kapi status` and `kapi check` derive the match.
   A run, a push, a pull and a new decision file the records under the new
   names. Each keeps its person, its time and its verdict.
-- Equal texts with equal translations can have different verdicts. When one of
-  them is deleted, or another one is added before them, the document does not say
-  which verdict belongs to which text. None of the verdicts applies then, and the
-  texts wait for a reviewer. Equal verdicts apply to the texts as before.
+- Equal texts with equal translations can have different verdicts. Their order
+  in the document tells them apart, and the texts that occur once say where each
+  group of equal texts is. A paragraph added above a group changes nothing.
+- When the number of equal texts in one place changes, nothing says which of them
+  was added or deleted. If all of them had the same verdict, it applies to as many
+  texts as had it, and one more text has none. If the verdicts differ, or only
+  some of the texts had one, none applies. kapi names each of these decisions, and
+  the texts wait for a reviewer.
+- The server matches equal texts by the same rule when it receives a push, when
+  it reads a file itself and when it writes a translation into a repository. The
+  number of approvals of a text never grows, and no verdict turns into another
+  one.
+- A record never takes the place of a decision on another text. The new name of a
+  text can be the old name of an equal text with the same translation. If their
+  verdicts differ, the text that moved there has no verdict and waits for a
+  reviewer, and kapi names the decision it lost. If they are the same, the
+  decision that is there applies to both. An approval therefore never turns
+  into a rejection, nor a rejection into an approval, on any branch or checkout.
 - A later rejection or withdrawal also reaches the names a decision had
   before, so another checkout that still uses an old name sees it.
 

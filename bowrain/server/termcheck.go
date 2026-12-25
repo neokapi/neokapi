@@ -85,6 +85,10 @@ type termGate struct {
 	// declaredFP their encoded form, for the gate fingerprint.
 	declared   coreprofile.RecipeTermRules
 	declaredFP string
+	// dnt are the terms the project's settings keep in every language, and
+	// kept caches per target locale every text the project keeps (keptTexts).
+	dnt  []string
+	kept map[model.LocaleID][]string
 }
 
 // errRulesUnread marks a gate that could not be resolved because the terms or
@@ -101,7 +105,24 @@ func (g *termGate) withDeclared(declared coreprofile.RecipeTermRules) *termGate 
 	g.declared = declared
 	g.declaredFP, _ = declared.Encode()
 	clear(g.mandated)
+	clear(g.kept)
 	return g
+}
+
+// keptTexts are the texts the project's terms keep unchanged in tgtLoc: the
+// protected terms of the rules a translation must render, and the project's
+// own do-not-translate terms. A translation that is its source's text passes
+// where the text is one of them.
+func (g *termGate) keptTexts(tgtLoc model.LocaleID) []string {
+	if g == nil {
+		return nil
+	}
+	if kept, ok := g.kept[tgtLoc]; ok {
+		return kept
+	}
+	kept := slices.Concat(coreprofile.ProtectedTerms(g.mandatedRules(tgtLoc)), g.dnt)
+	g.kept[tgtLoc] = kept
+	return kept
 }
 
 // declaredFor returns the recipe's term rules for one target locale.
@@ -117,7 +138,8 @@ func (g *termGate) declaredFor(loc model.LocaleID) []coreprofile.TermRule {
 // verdict was computed under.
 func newTermGate(srcLoc model.LocaleID, snap termSnapshot) *termGate {
 	g := &termGate{srcLoc: srcLoc, termsFP: snap.fp,
-		governs: map[model.LocaleID]bool{}, mandated: map[model.LocaleID][]coreprofile.TermRule{}}
+		governs: map[model.LocaleID]bool{}, mandated: map[model.LocaleID][]coreprofile.TermRule{},
+		kept: map[model.LocaleID][]string{}}
 	if snap.terms != nil {
 		g.tb, g.concepts = snap.terms, snap.terms.Shared()
 	}
@@ -132,7 +154,7 @@ func newTermGate(srcLoc model.LocaleID, snap termSnapshot) *termGate {
 // means for the terminology is carried by its marker in the fingerprint
 // (gateVoices.fingerprint) and not by this number, so the places without one
 // keep their verdicts.
-const shipGateAlgorithm = "4"
+const shipGateAlgorithm = "5"
 
 // fingerprint names the governance in force for one collection's content ("" is
 // a collection that binds no voice of its own) in a set of target locales: the
@@ -154,6 +176,9 @@ func (g *termGate) fingerprint(collection string, locales []string) string {
 		// them keeps the verdicts it has stored.
 		if g.declaredFP != "" {
 			fmt.Fprintf(h, "term_rules=%s\n", g.declaredFP)
+		}
+		if len(g.dnt) > 0 {
+			fmt.Fprintf(h, "dnt=%q\n", g.dnt)
 		}
 		g.voices.fingerprint(h, collection, locales)
 	}
@@ -382,11 +407,13 @@ func (s *Server) resolveTermGate(ctx context.Context, proj *store.Project, strea
 
 	// The term rules the recipe declares, carried by the push that applied them.
 	declared := store.RecipeTermRulesOf(proj)
+	dnt := jobs.ProjectDNTTerms(proj)
 
-	if snap.terms == nil && s.VoiceStore == nil && declared.Empty() {
+	if snap.terms == nil && s.VoiceStore == nil && declared.Empty() && len(dnt) == 0 {
 		return nil, nil
 	}
 	gate := newTermGate(proj.DefaultSourceLanguage, snap)
+	gate.dnt = dnt
 	if s.VoiceStore != nil {
 		var err error
 		words := func(loc model.LocaleID) []coreprofile.TermRule { return terms.SourceWordRules(gate.concepts, loc) }

@@ -56,7 +56,11 @@ export function ContextScanJobRoute() {
   }, [api, ws, jobId, navigate, workspace]);
 
   const handleApproved = useCallback(
-    (profile: VoiceProfile) => {
+    (profile: VoiceProfile | null) => {
+      if (!profile) {
+        void navigate({ to: "/$workspace/context/voice", params: { workspace: workspace ?? "" } });
+        return;
+      }
       void navigate({
         to: "/$workspace/context/voice/$profileId",
         params: { workspace: workspace ?? "", profileId: profile.id },

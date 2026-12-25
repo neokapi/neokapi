@@ -32,9 +32,11 @@ type derivePointChecks struct {
 	workspace string
 	slug      string
 
-	mu     sync.Mutex
-	at     map[[2]string]resolvedChecks
-	warned bool
+	mu sync.Mutex
+	at map[[2]string]resolvedChecks
+	// warned and voiceWarned say that the log has the one line a derive writes
+	// for checks it could not resolve, and for a voice it could not use.
+	warned, voiceWarned bool
 	// terms is the project's terms as an in-memory snapshot, read once per
 	// derive, so no block's check reads the database.
 	terms     terms.Terminology
@@ -63,7 +65,7 @@ func (s *Server) newPointChecks(ctx context.Context, proj *platstore.Project, st
 // set, and the failure to resolve them is logged once per derive.
 func (c *derivePointChecks) fails(ctx context.Context, item string, block *model.Block, loc model.LocaleID) bool {
 	if c == nil {
-		return blockFailsChecks(ctx, block, loc)
+		return blockFailsChecks(ctx, block, loc, nil)
 	}
 	return jobs.FailsChecks(ctx, block, c.checks(ctx, item, loc))
 }
@@ -99,6 +101,11 @@ func (c *derivePointChecks) resolve(ctx context.Context, item string, loc model.
 		slog.WarnContext(ctx, "convergence: resolving the checks at an item's point failed",
 			"project", c.projectID, "stream", c.stream, "item", item, "error", err)
 		c.warned = true
+	}
+	if pc.VoiceUnresolved != "" && !c.voiceWarned {
+		slog.WarnContext(ctx, "convergence: the voice bound at an item's point cannot be used; checking without it",
+			"project", c.projectID, "stream", c.stream, "item", item, "reason", pc.VoiceUnresolved)
+		c.voiceWarned = true
 	}
 	if err == nil && pc.Terms != nil {
 		if !c.termsRead {

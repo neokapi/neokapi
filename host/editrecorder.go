@@ -189,12 +189,15 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	return ids[0], nil
 }
 
-// translates reports whether the context files leave b, in the document doc,
-// to be translated: a block they keep as written is copied into the target
-// file, which is not a translation either.
+// translates reports whether b, in the document doc, is a text to translate. A
+// block with an empty original, or one the context files keep as written, is
+// copied into the target file, which is not a translation either.
 func (r *editRecorder) translates(doc string, b *model.Block) bool {
 	if b == nil {
 		return true
+	}
+	if !b.AsksForTranslation() {
+		return false
 	}
 	k := r.app.keptProject(r.root)
 	return k == nil || k.translates(doc, b)

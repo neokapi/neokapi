@@ -54,13 +54,13 @@ func TestPushOutput_FormatText_LoopFooter(t *testing.T) {
 				FilesScanned:   3,
 				Converge:       "on-push",
 				ProjectURL:     "https://bowrain.example.com/acme/p/proj123/s/main",
-				ReviewURL:      "https://bowrain.example.com/acme/tasks",
+				ReviewURL:      "https://bowrain.example.com/acme/review",
 			},
 			contains: []string{
 				"Pushed 12 blocks (12 uploaded), 240 words (scanned 3 files)",
 				"Convergence: on-push. The server now translates, checks, and queues review for this push",
 				"Project: https://bowrain.example.com/acme/p/proj123/s/main",
-				"Review:  https://bowrain.example.com/acme/tasks",
+				"Review:  https://bowrain.example.com/acme/review",
 			},
 		},
 		{
@@ -301,6 +301,16 @@ func TestPushOutput_FormatText_RefusedVerdicts(t *testing.T) {
 			},
 			contains: []string{"1 source approval sent for review"},
 			absent:   []string{"not accepted"},
+		},
+		{
+			name: "a rejection the platform put on one more text",
+			out: PushOutput{BlocksPushed: 3, RejectionsRepeated: []venue.RepeatedRejections{
+				{ItemName: "guide.md", Variant: "nb", Count: 1}, {ItemName: "guide.md", Variant: "de", Count: 2}}},
+			contains: []string{
+				"1 rejection in guide.md (nb) also holds back another text with the same words",
+				"2 rejections in guide.md (de) also hold back other texts with the same words",
+			},
+			absent: []string{"not accepted"},
 		},
 		{
 			name: "a push the platform accepted whole says nothing about it",

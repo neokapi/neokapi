@@ -135,3 +135,31 @@ type UnitDecision struct {
 	// the venue has no time for, and from a producer older than the field.
 	VerdictAt string `json:"verdict_at,omitempty"`
 }
+
+// MadeDecision names one decision by what it judges, what it says and when it
+// was made. Two records with one name are copies of one decision, under
+// whichever units they are filed.
+type MadeDecision struct {
+	item, variant, basis, revision, state, at string
+}
+
+// Made names the decision d records, and reports false for a record that
+// neither approves nor rejects.
+func (d UnitDecision) Made() (MadeDecision, bool) {
+	state := d.ReviewState
+	if d.CarriesVerdict() {
+		state = ReviewStateApproved
+	}
+	at := d.DecidedAt
+	if t, err := time.Parse(time.RFC3339Nano, at); err == nil {
+		at = t.UTC().Format(time.RFC3339Nano)
+	}
+	return MadeDecision{item: d.ItemName, variant: d.Variant, basis: d.Basis, revision: d.Revision, state: state, at: at},
+		state == ReviewStateApproved || state == ReviewStateRejected
+}
+
+// Item is the document the decision was made in.
+func (m MadeDecision) Item() string { return m.item }
+
+// Verdict is what the decision says: ReviewStateApproved or ReviewStateRejected.
+func (m MadeDecision) Verdict() string { return m.state }

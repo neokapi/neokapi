@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T09:30:43Z",
+  "generatedAt": "2026-12-25T06:30:55Z",
   "kind": "tool",
   "entries": [
     {
@@ -2485,7 +2485,7 @@
             "type": "boolean",
             "title": "Ta med segmenter som bare består av tall",
             "description": "Inkluder segmenter som bare består av tall, i sammenligningen med kildeteksten",
-            "default": true
+            "default": false
           }
         }
       },

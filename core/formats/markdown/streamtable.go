@@ -128,11 +128,8 @@ func (s *streamTable) begin(header []mdCell) error {
 	if _, err := io.WriteString(s.out, tableRowLine(cells)); err != nil {
 		return err
 	}
-	sep := make([]string, s.numCols)
-	for i := range sep {
-		sep[i] = "---"
-	}
-	_, err := io.WriteString(s.out, "\n"+tableRowLine(sep))
+	// The side of a column is not known before its last cell.
+	_, err := io.WriteString(s.out, "\n"+tableRowLine(delimiters(s.numCols, nil)))
 	return err
 }
 

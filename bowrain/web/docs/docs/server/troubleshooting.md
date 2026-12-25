@@ -93,7 +93,8 @@ a later release fixes, leaves failing drafts that nothing checks again. A
 member who manages the project selects **Recheck** on the run's banner. A run
 starts and checks the stream's translations with no AI. Each failing
 translation that a model wrote is drafted again. A failing translation that a
-person wrote stays as it is, for a person to review. The action is recorded
+person wrote stays as it is, for a person to review, and so does a translation
+that is the same text as its source. The action is recorded
 in the audit log and the activity feed under the member's name.
 
 With the API, send

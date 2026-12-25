@@ -131,26 +131,6 @@ func (c *Client) fetchTree(ctx context.Context, method, endpoint string, body []
 	return &out, nil
 }
 
-// Records is every transfer hash the venue's tree holds.
-//
-// Global rather than per item, which is what makes a rename free: a block that
-// moved between files is content the venue already has, and asking about it
-// per item would upload it again under the new name.
-func (t *TreeResponse) Records() map[string]struct{} {
-	out := map[string]struct{}{}
-	if t == nil {
-		return out
-	}
-	for _, item := range t.Items {
-		for _, r := range item.Record {
-			if r != "" {
-				out[r] = struct{}{}
-			}
-		}
-	}
-	return out
-}
-
 // Tree renders the response as the shared tree shape.
 func (t *TreeResponse) Tree() venue.Tree {
 	out := venue.Tree{}

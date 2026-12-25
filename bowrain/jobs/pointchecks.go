@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 
 	"github.com/neokapi/neokapi/core/comment"
@@ -14,9 +13,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/termscope"
-	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/check"
-	"github.com/neokapi/neokapi/core/governing"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/tool"
@@ -56,6 +53,13 @@ type PointChecks struct {
 	// DNT are the terms that must survive verbatim. Empty leaves that check
 	// out of the set.
 	DNT []string
+	// Kept are texts the project's terms keep unchanged in the target
+	// language, for a caller that holds them resolved and hands over no Terms,
+	// TermRules or DNT.
+	Kept []string
+	// AllowIdentical leaves out the finding that a translation is its source's
+	// text.
+	AllowIdentical bool
 	// Constraints are the length and modality constraints the recipe binds at
 	// the item's collection, as the push carried them. Each block is held to
 	// them combined with its own format facts, the way `kapi check` holds it.
@@ -159,7 +163,9 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 			}
 			rows.Collection = col
 			collectionName = col.Name
-			checks.Constraints = store.ItemConstraints(ctx, b.Store, projectID, stream, col, itemName)
+			if checks.Constraints, err = store.ItemConstraints(ctx, b.Store, projectID, stream, col, itemName); err != nil {
+				return checks, fmt.Errorf("check constraints: %w", err)
+			}
 		}
 	}
 	if workspaceID == "" {
@@ -172,55 +178,16 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 		}
 	}
 	checks.Voice, err = voicescope.ResolveRows(ctx, b.Voice, rows, voicescope.Scope{WorkspaceID: workspaceID, Locale: locale})
-	var unresolved *coreprofile.UnresolvedBindingError
-	switch {
-	case errors.As(err, &unresolved) && !VoiceReadFailed(err):
-		checks.Voice = nil
-		point := bindingPoint(unresolved.Tier, collectionName)
-		remedy := "bind a voice profile the workspace holds at " + point
-		if unresolved.Tier == coreprofile.TierCollection {
-			remedy = "the next push from the project's kapi.yaml binds the collection again"
-		}
-		checks.VoiceUnresolved = fmt.Sprintf("the voice profile %q bound at %s is not held in this workspace, so the voice was not checked; %s",
-			unresolved.ID, point, remedy)
-		slog.WarnContext(ctx, "voice binding does not resolve; checking without the voice",
-			"project", projectID, "stream", stream, "item", itemName, "workspace", workspaceID, "error", err)
-	case errors.Is(err, coreprofile.ErrInvalidConstraint):
-		checks.Voice = nil
-		checks.VoiceUnresolved = fmt.Sprintf("the voice in force here holds a rule that cannot be read, so the voice was not checked; correct the voice (%v)", err)
-	case err != nil:
+	if err == nil {
+		return checks, nil
+	}
+	checks.Voice = nil
+	why := voicescope.LeftOut(err, collectionName)
+	if why == "" {
 		return checks, fmt.Errorf("check voice: %w", err)
 	}
+	checks.VoiceUnresolved = why + ", so the voice was not checked; " + voicescope.Remedy(err, collectionName)
 	return checks, nil
-}
-
-// VoiceReadFailed reports whether err, from resolving a voice binding, is a
-// store that could not answer: another try may resolve it. A binding that names
-// a profile the store does not hold is no failed read, and neither is a profile
-// whose own constraints are invalid: each stays so until somebody changes it.
-func VoiceReadFailed(err error) bool {
-	var unresolved *coreprofile.UnresolvedBindingError
-	return errors.As(err, &unresolved) && unresolved.Err != nil &&
-		!errors.Is(err, voicepg.ErrProfileNotFound) && !errors.Is(err, governing.ErrVoiceProfileNotFound)
-}
-
-// bindingPoint names the tier whose binding did not resolve, with the
-// collection's name at the collection tier.
-func bindingPoint(tier coreprofile.BindingTier, collection string) string {
-	switch tier {
-	case coreprofile.TierCollection:
-		if collection != "" {
-			return fmt.Sprintf("the collection %q", collection)
-		}
-		return "the collection"
-	case coreprofile.TierStream:
-		return "the stream"
-	case coreprofile.TierProject:
-		return "the project"
-	case coreprofile.TierRoot:
-		return "the workspace"
-	}
-	return "this point"
 }
 
 // StandardFindings runs the standard per-locale checks on a scratch copy of
@@ -228,6 +195,10 @@ func bindingPoint(tier coreprofile.BindingTier, collection string) string {
 // when the project declares any. They judge the target for checks'
 // TargetLocale against the block's source. At the source locale there is no
 // target to judge, and they find nothing.
+//
+// A finding fails here when it fails in `kapi check` (tools.RuleCheckFails),
+// and a translation that is its source's text is not reported where the
+// project settles that (keepsSource).
 func StandardFindings(ctx context.Context, block *model.Block, checks PointChecks) ([]check.Finding, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -263,7 +234,35 @@ func StandardFindings(ctx context.Context, block *model.Block, checks PointCheck
 		}
 	}
 
-	return append(check.Findings(tool.NewBlockViewWithContext(ctx, &scratch)), LengthFindings(block, checks)...), nil
+	var out []check.Finding
+	for _, f := range check.Findings(tool.NewBlockViewWithContext(ctx, &scratch)) {
+		if f.Category == tools.TargetSameAsSourceCategory && keepsSource(ctx, block, checks) {
+			continue
+		}
+		if tools.RuleCheckFails(f.Category) {
+			f.Fails = true
+		}
+		out = append(out, f)
+	}
+	return append(out, LengthFindings(block, checks)...), nil
+}
+
+// keepsSource reports whether the project settles that a block's translation
+// is its source's text: its terms keep the text in the target language, or a
+// person approved the pair, which a translation shows by being established.
+// Local kapi settles it by the same two (host's identicalTargetRule).
+func keepsSource(ctx context.Context, block *model.Block, checks PointChecks) bool {
+	if checks.AllowIdentical {
+		return true
+	}
+	if e, ok := block.TargetEdition(checks.TargetLocale); ok && model.TargetStatus(e.Status).Rank() >= model.TargetStatusEstablished.Rank() {
+		return true
+	}
+	text := block.SourceText()
+	if slices.Contains(checks.Kept, text) || slices.Contains(checks.DNT, text) {
+		return true
+	}
+	return slices.Contains(coreprofile.ProtectedTerms(MandatedTermRules(ctx, checks.Terms, checks.TermRules, checks.SourceLocale, checks.TargetLocale)), text)
 }
 
 // LengthFindings holds a block to the constraint it resolves to at the point:
@@ -308,6 +307,17 @@ func VoiceFindings(ctx context.Context, block *model.Block, checks PointChecks) 
 		}
 		return nil, nil
 	}
+	return vocabularyFindings(ctx, block, checks)
+}
+
+// WordFindings reports the words of a source text that a term rule in force at
+// the point is about, whether or not a voice is bound there.
+func WordFindings(ctx context.Context, block *model.Block, checks PointChecks) ([]check.Finding, error) {
+	found, err := vocabularyFindings(ctx, block, checks)
+	return slices.DeleteFunc(found, func(f check.Finding) bool { return VoiceFamily(f) != "terms" }), err
+}
+
+func vocabularyFindings(ctx context.Context, block *model.Block, checks PointChecks) ([]check.Finding, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -337,11 +347,20 @@ func FailsChecks(ctx context.Context, block *model.Block, checks PointChecks) bo
 }
 
 // Redraftable reports whether a block's target fails a check at its point that
-// a new draft could change: every check except an unresolved voice binding
-// (VoiceUnresolvedCheck), which only binding the voice again changes.
+// a new draft could change (redraftable).
 func Redraftable(ctx context.Context, block *model.Block, checks PointChecks) bool {
+	return FailsChecks(ctx, block, redraftable(checks))
+}
+
+// redraftable is the set of checks a failed translation is drafted again for.
+// It leaves out an unresolved voice binding (VoiceUnresolvedCheck), which only
+// binding the voice again changes, and a translation that is its source's
+// text: a model that returned the source once mostly returns it again, and a
+// name or a number is its own translation. That one waits for a person.
+func redraftable(checks PointChecks) PointChecks {
 	checks.VoiceUnresolved = ""
-	return FailsChecks(ctx, block, checks)
+	checks.AllowIdentical = true
+	return checks
 }
 
 // FailingCheck names the first check at its point that a block's target for

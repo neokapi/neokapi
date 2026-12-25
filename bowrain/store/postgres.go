@@ -1730,17 +1730,19 @@ const pgStatusBucket = `CASE
 	ELSE 'translated'
 END`
 
+// pgSourceRuns is block b's source runs as a JSON array. It is empty where the
+// column holds JSON null, as a nil run slice marshals, and where a run holds a
+// NUL character, which PostgreSQL cannot read. A search reads a whole project,
+// so only a row with the escape of a NUL is parsed to find out.
+const pgSourceRuns = `CASE WHEN strpos(b.source_json, '\u0000') > 0 AND NOT pg_input_is_valid(b.source_json, 'jsonb') THEN '[]'::jsonb
+	WHEN jsonb_typeof(b.source_json::jsonb) = 'array' THEN b.source_json::jsonb ELSE '[]'::jsonb END`
+
 // pgSourceTextMatch tests the substring against each source run's text
 // separately. Text runs serialize flat ({"text":"literal"}), so the run's
 // text is at ->>'text'; every other run kind nests under its own
-// discriminator and yields NULL there. A run array is the only shape
-// source_json ever holds, but a nil run slice marshals to JSON null, which
-// jsonb_array_elements rejects. The type guard handles that, where a bare
-// cast would fail.
+// discriminator and yields NULL there.
 const pgSourceTextMatch = `EXISTS (
-	SELECT 1 FROM jsonb_array_elements(
-		CASE WHEN jsonb_typeof(b.source_json::jsonb) = 'array' THEN b.source_json::jsonb ELSE '[]'::jsonb END
-	) r WHERE strpos(lower(COALESCE(r->>'text', '')), lower(%s)) > 0
+	SELECT 1 FROM jsonb_array_elements(` + pgSourceRuns + `) r WHERE strpos(lower(COALESCE(r->>'text', '')), lower(%s)) > 0
 )`
 
 // pgDocumentPoint renders the (position, id) coordinate of one block as a
@@ -1757,9 +1759,7 @@ func pgDocumentPoint(bind func(any) string, q platstore.BlockQuery, id string) s
 
 // pgRunTexts is a block's source runs' texts, lowered and joined with a
 // separator no matched word holds (U+0001).
-const pgRunTexts = `COALESCE((SELECT string_agg(lower(COALESCE(r->>'text', '')), chr(1)) FROM jsonb_array_elements(
-	CASE WHEN jsonb_typeof(b.source_json::jsonb) = 'array' THEN b.source_json::jsonb ELSE '[]'::jsonb END
-) r), '')`
+const pgRunTexts = `COALESCE((SELECT string_agg(lower(COALESCE(r->>'text', '')), chr(1)) FROM jsonb_array_elements(` + pgSourceRuns + `) r), '')`
 
 // pgBlockFilter renders a BlockQuery into bound SQL. withStatus is false for
 // the counts query, whose histogram would otherwise be filtered to one bucket.
@@ -1855,6 +1855,9 @@ func pgBlockFilter(query platstore.BlockQuery, withStatus bool) blockFilterPg {
 	}
 	if withStatus && query.Status != "" && join != "" {
 		where = append(where, pgStatusBucket+" = "+bind(query.Status))
+		if query.Status == platstore.BlockStatusNotStarted {
+			where = append(where, storeutil.PgAsksForTranslation)
+		}
 	}
 
 	return blockFilterPg{join: join, where: strings.Join(where, " AND "), args: args}
@@ -1987,7 +1990,7 @@ func (s *PostgresStore) CountBlocks(ctx context.Context, query platstore.BlockQu
 			count(*) FILTER (WHERE x.translatable AND x.bucket = 'draft'),
 			count(*) FILTER (WHERE x.translatable AND x.bucket = 'translated'),
 			count(*) FILTER (WHERE x.translatable AND x.bucket = 'established')
-		 FROM (SELECT b.translatable, %s AS bucket FROM blocks b %s WHERE %s) x`
+		 FROM (SELECT ` + storeutil.PgAsksForTranslation + ` AS translatable, %s AS bucket FROM blocks b %s WHERE %s) x`
 
 	var out platstore.BlockCounts
 	err := s.db.QueryRowContext(ctx, fmt.Sprintf(skeleton, bucket, f.join, f.where), f.args...).
@@ -2096,7 +2099,7 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 	// just to be named back to the database. Only legacy rows with a NULL
 	// word_count carry their source_json for decoding.
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.id, b.item_name, b.translatable,
+		`SELECT b.id, b.item_name, `+storeutil.PgAsksForTranslation+`,
 			CASE WHEN b.word_count IS NULL THEN b.source_json ELSE '' END,
 			COALESCE(b.word_count, -1)
 		 FROM blocks b
@@ -2156,14 +2159,14 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 }
 
 // loadStreamTargetStates reads the locale and status of every translation in
-// a stream, keyed by block. It answers what LoadBlockTargetStates answers for
+// a stream that somebody or something has written, keyed by block. It answers what LoadBlockTargetStates answers for
 // every block of the stream in one scan of the stream's translations, where
 // naming the blocks costs a round trip per few thousand of them. A row of a
 // block the caller does not hold is never looked up.
 func loadStreamTargetStates(ctx context.Context, db Querier, projectID, stream string) (map[string][]TargetLocaleState, error) {
 	rows, err := db.QueryContext(ctx,
-		`SELECT block_id, locale, COALESCE(target_json->>'status', '') FROM translations
-		 WHERE project_id = $1 AND stream = $2`, projectID, stream)
+		`SELECT t.block_id, t.locale, COALESCE(t.target_json->>'status', '') FROM translations t
+		 WHERE t.project_id = $1 AND t.stream = $2 AND NOT (`+pgUnwritten+`)`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("load target states: %w", err)
 	}
@@ -2211,9 +2214,9 @@ func (s *PostgresStore) countItems(ctx context.Context, projectID, stream string
 		args, scope = append(args, items), ` AND item_name = ANY($3)`
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT item_name, count(*), count(*) FILTER (WHERE translatable),
+		`SELECT item_name, count(*), count(*) FILTER (WHERE `+storeutil.PgAsksForTranslation+`),
 			COALESCE(sum(CASE WHEN translatable THEN word_count ELSE 0 END), 0)
-		 FROM blocks WHERE project_id = $1 AND stream = $2`+scope+`
+		 FROM blocks b WHERE project_id = $1 AND stream = $2`+scope+`
 		 GROUP BY item_name`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("count item blocks: %w", err)
@@ -2264,9 +2267,9 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, `+layoutHashColumn+`, b.translatable, `+pushedColumns+`
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, `+layoutHashColumn+`, b.translatable, b.position, `+pushedColumns+`
 		 FROM blocks b`+pushedJoin+` WHERE b.project_id = $1 AND b.stream = $2
-		 ORDER BY b.item_name, `+BlockIDOrder, projectID, stream)
+		 ORDER BY `+BlockListOrder, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list block hashes: %w", err)
 	}
@@ -2275,7 +2278,7 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	for rows.Next() {
 		var r platstore.BlockHashRow
 		var p pushedScan
-		if err := rows.Scan(append([]any{&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.LayoutHash, &r.Translatable}, p.into()...)...); err != nil {
+		if err := rows.Scan(append([]any{&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.LayoutHash, &r.Translatable, &r.Position}, p.into()...)...); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
 		p.set(&r)

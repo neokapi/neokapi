@@ -19,6 +19,7 @@ type PullRequestEvent struct {
 	Action         string // opened, synchronize, reopened, closed, …
 	Number         int
 	RepoPath       string // the base repository, owner/name
+	Private        bool   // only people with access read the base repository
 	BaseRef        string // the branch the pull request merges into
 	BaseSHA        string
 	HeadSHA        string
@@ -64,6 +65,7 @@ func ParsePullRequestEvent(body []byte) (PullRequestEvent, bool) {
 		} `json:"pull_request"`
 		Repository struct {
 			FullName string `json:"full_name"`
+			Private  bool   `json:"private"`
 		} `json:"repository"`
 		Installation struct {
 			ID int64 `json:"id"`
@@ -86,6 +88,7 @@ func ParsePullRequestEvent(body []byte) (PullRequestEvent, bool) {
 		Action:         p.Action,
 		Number:         p.Number,
 		RepoPath:       p.Repository.FullName,
+		Private:        p.Repository.Private,
 		BaseRef:        p.PullRequest.Base.Ref,
 		BaseSHA:        p.PullRequest.Base.SHA,
 		HeadSHA:        p.PullRequest.Head.SHA,

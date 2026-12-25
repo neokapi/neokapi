@@ -29,5 +29,7 @@ func TestGovernanceProject_ReadsThroughAWrappingStore(t *testing.T) {
 	p, err := GovernanceProject(t.Context(), wrapped, "p1", "main")
 	require.NoError(t, err)
 	require.NotNil(t, p, "the wrapped store's document is read")
-	assert.Equal(t, 12, ItemConstraints(t.Context(), wrapped, "p1", "main", &Collection{Name: "ui"}, "ui/toolbar.json").MaxChars)
+	at, err := ItemConstraints(t.Context(), wrapped, "p1", "main", &Collection{Name: "ui"}, "ui/toolbar.json")
+	require.NoError(t, err)
+	assert.Equal(t, 12, at.MaxChars)
 }

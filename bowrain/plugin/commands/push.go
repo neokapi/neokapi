@@ -198,6 +198,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 	if pr.Governance != nil {
 		out.VerdictsRefused = pr.Governance.Refusals
 		out.SourceApprovalsProposed = pr.Governance.Proposed
+		out.RejectionsRepeated = pr.Governance.Repeated
 	}
 	if pr.Brand != nil {
 		out.VoiceProfile = pr.Brand.Name
@@ -276,7 +277,7 @@ func sayWaiting(w io.Writer) func(string) {
 // block: the effective convergence policy (server.converge; on-push when unset)
 // and the project's web destinations. URLs derive from the compound project URL
 // the way changesetURL does; they need a workspace slug, since the web surfaces
-// live under /<workspace>/. Review work lands on the workspace tasks queue.
+// live under /<workspace>/. What needs a person is in the workspace's Review.
 func applyLoopStatus(out *output.PushOutput, proj *project.Project, stream string, preview bool) {
 	if proj.Recipe == nil || proj.Recipe.Server == nil || proj.Recipe.Server.URL == "" {
 		return
@@ -297,7 +298,7 @@ func applyLoopStatus(out *output.PushOutput, proj *project.Project, stream strin
 		stream = "main"
 	}
 	out.ProjectURL = fmt.Sprintf("%s/%s/p/%s/s/%s", base, ws, pid, stream)
-	out.ReviewURL = fmt.Sprintf("%s/%s/tasks", base, ws)
+	out.ReviewURL = fmt.Sprintf("%s/%s/review", base, ws)
 }
 
 func init() {

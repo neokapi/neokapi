@@ -115,6 +115,8 @@ func (c *WordPressConnector) Fetch(ctx context.Context, opts platconn.FetchOptio
 			Format:      "html",
 			Blocks:      blocks,
 			LastChanged: itemTime("wordpress", fmt.Sprintf("post-%d", post.ID), wpTimeLayout, post.ModifiedGMT),
+
+			NamesBlocksByKey: true,
 		})
 	}
 	return items, nil

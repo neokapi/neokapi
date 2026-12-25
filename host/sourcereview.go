@@ -70,6 +70,8 @@ type sourceApprovals struct {
 	byUnit map[[2]string]state.UnitState
 	// records holds the same approvals by document.
 	records map[string][]state.UnitState
+	// equal reads state.Document.Equal for the document with a scope.
+	equal func(scope string) func() []state.UnitState
 }
 
 // approvedSource is the source approvals of one document beside the document
@@ -83,8 +85,12 @@ type approvedSource struct {
 
 // document matches the approvals of the document scope names with its blocks.
 func (s sourceApprovals) document(scope string, blocks []*model.Block) approvedSource {
+	var before lastFiled
+	if s.equal != nil {
+		before.equal = s.equal(scope)
+	}
 	return approvedSource{approvals: s, scope: scope, names: followBlocks(s.records[scope], blocks,
-		func(b *model.Block) state.Reading { return state.ReadSource(b, s.source) }, nil)}
+		func(b *model.Block) state.Reading { return state.ReadSource(b, s.source) }, before)}
 }
 
 // approves reports whether the approval given to the text of b still names it:
@@ -120,10 +126,11 @@ func (a *App) loadSourceApprovals(ctx context.Context, root, sourceLang string) 
 		if u.SourceStatus != model.SourceStatusEstablished || u.Variant != want {
 			continue
 		}
-		approval := state.UnitState{Unit: u.Unit, ContentHash: u.ContentHash, Basis: u.Basis}
+		approval := state.UnitState{Unit: u.Unit, ContentHash: u.ContentHash, Basis: u.Basis, Decision: state.Decision{ReviewState: u.Decision.ReviewState}}
 		out.byUnit[sourceUnitKey(u.Scope, u.Unit)] = approval
 		out.records[u.Scope] = append(out.records[u.Scope], approval)
 	}
+	out.equal = func(scope string) func() []state.UnitState { return equalBefore(ctx, st, scope, want) }
 	return out, nil
 }
 
@@ -498,7 +505,7 @@ func (a *App) approveSourceUnit(ctx context.Context, projectPath, sourceLang str
 			if rerr != nil {
 				return false, rerr
 			}
-			if rerr := records.refile(ctx, st, scope, sourceVariant(a.SourceLang)); rerr != nil {
+			if rerr := records.refile(ctx, st, ref.File, scope, sourceVariant(a.SourceLang)); rerr != nil {
 				return false, rerr
 			}
 			return a.recordSourceApproval(ctx, st, scope, blockKey(b), w, a.SourceLang)

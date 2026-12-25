@@ -1193,10 +1193,13 @@ ship_gate_failures.required integer NOT NULL DEFAULT 0
 ship_gate_failures.stream text NOT NULL DEFAULT 'main'::text
 ship_verdicts.basis text NOT NULL DEFAULT ''::text
 ship_verdicts.block_id text NOT NULL
+ship_verdicts.checks text NOT NULL DEFAULT ''::text
 ship_verdicts.fails boolean NOT NULL DEFAULT false
+ship_verdicts.found_by_new_checks boolean NOT NULL DEFAULT false
 ship_verdicts.gate text NOT NULL DEFAULT ''::text
 ship_verdicts.locale text NOT NULL
 ship_verdicts.project_id text NOT NULL
+ship_verdicts.same_text boolean NOT NULL DEFAULT false
 ship_verdicts.stream text NOT NULL DEFAULT 'main'::text
 ship_verdicts.terms text NOT NULL DEFAULT ''::text
 ship_verdicts.updated_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1448,6 +1451,7 @@ translation_jobs.error_quota boolean NOT NULL DEFAULT false
 translation_jobs.governance_report text NOT NULL DEFAULT ''::text
 translation_jobs.id text NOT NULL
 translation_jobs.item_name text NOT NULL
+translation_jobs.left_out text NOT NULL DEFAULT ''::text
 translation_jobs.model text NOT NULL DEFAULT ''::text
 translation_jobs.parts_report text NOT NULL DEFAULT ''::text
 translation_jobs.progress integer NOT NULL DEFAULT 0

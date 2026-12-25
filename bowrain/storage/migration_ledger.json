@@ -154,6 +154,11 @@
       "description": "list a workspace's jobs by its id",
       "identity": "fd193a2a2087f3924d59bb4c21d7637e",
       "names": ["list a workspace's jobs by its id"]
+    },
+    "27": {
+      "description": "what a job's drafts are written without",
+      "identity": "e66f669079fce38ec67591e1e5a82582",
+      "names": ["what a job's drafts are written without"]
     }
   },
   "knowledge_schema_migrations": {
@@ -632,6 +637,11 @@
       "description": "what a kapi.yaml field held before a change waiting for the working tree",
       "identity": "1082ef81da028960c7f09fafdbc28a6a",
       "names": ["what a kapi.yaml field held before a change waiting for the working tree"]
+    },
+    "120": {
+      "description": "what a ship verdict was made with and why it fails",
+      "identity": "a380be41c819be6c1a1fd3b08697ac8d",
+      "names": ["what a ship verdict was made with and why it fails"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

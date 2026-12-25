@@ -295,7 +295,9 @@ check routes and the ship gate resolve them. Terms or a voice that can't be
 read refuse the change set, since nothing can say whether it passes. A
 translation is checked against
 the rule checks, with placeholder integrity against its source, the protected
-terms and the term gate. The source is checked against the voice profile's
+terms and the term gate. A translation that keeps its source's text is accepted
+here, as local kapi accepts it, and fails the ship gate until a person approves
+the pair or a term keeps the text. The source is checked against the voice profile's
 rules and the workspace's retired, forbidden and competitor terms. A failing
 finding rejects the change set with
 `gate_failed` and the findings, unless a person sends `gate: report`. Only
@@ -685,7 +687,9 @@ verdict, and store none.
 have. `main` and the project's default stream always exist. While a language
 waits only for the pass, the manifest repeats its last finished entry, kept in
 `ship_feed`, for at most 24 hours from the first read that found it waiting.
-Then the language is `withheld`, and the server logs one error. A stream with no
+Then the language is `withheld`, and the server logs one error. A language is
+listed as `translated` when only translations that are their source's text hold it
+back (`same_text` in `ship_verdicts`). A stream with no
 finished entry at all answers `503` with `Retry-After` until its first pass
 ends.
 
@@ -752,7 +756,7 @@ port** as the REST API using h2c (cleartext HTTP/2): requests carrying
 `Content-Type: application/grpc` are routed to the gRPC handler, everything else
 to the REST handler. There is no separate gRPC port or TLS flag; the server
 runs behind a TLS-terminating reverse proxy in production (see
-[Self-Hosting](/server/self-hosting#reverse-proxy)), which routes `/neokapi.*`
+[Self-hosting](/server/self-hosting#reverse-proxy)), which routes `/neokapi.*`
 to the server.
 
 ### Service Definition {#service-definition}

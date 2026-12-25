@@ -117,9 +117,19 @@ The checkout keeps its token in every case except a claim that is done.
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...]}` | `{ref, root_hash, items: [{path, id, keys, content, record, context}]}` (`client.TreeResponse`, `venue.TreeItem`) |
+| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...]}` | `{ref, root_hash, items: [{path, id, keys, content, record, context, ordered, decided}]}` (`client.TreeResponse`, `venue.TreeItem`) |
 | `<P>/sync/<ref>/tree?overlay=1` | as above | the preview tree: main's items with the preview stream's items over them |
 | `<P>/sync/<ref>/ref` | GET | `{content, context, terms, decisions}` (`ref.Ref`) |
+
+The lists of an item have one entry for each block, in document order. `ordered`
+is true when the server knows the place of every block (`blocks.position`), and is
+left out otherwise. `decided` names the verdicts on each block in a form that is
+equal for blocks with the same verdicts, with an empty string for a block without
+one. It is left out when no block of the item has a verdict. The ETag covers the
+content, the order and the verdicts (`bowsync.TreeTag`).
+
+A client that does not send or read these fields matches equal texts by their
+names alone.
 
 The scope is sent in the body because a long scope exceeds URL length limits.
 If the server returns 404 or 405 to the POST, kapi sends the scope as repeated

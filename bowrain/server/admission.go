@@ -14,6 +14,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -113,6 +114,28 @@ func (s *Server) people() admission.People {
 // errNoPrincipal refuses a write whose request resolved no principal on a
 // server that resolves principals.
 var errNoPrincipal = &contextop.AdmitError{Reason: contextop.RefusedUnattributed}
+
+// errNotEverywhere refuses a write that lands in the whole workspace, by a
+// principal whose rights in one of its projects were not read (withLogProjects).
+// Judged without them, the write would be measured by the rights they hold where
+// the request came in.
+var errNotEverywhere = &contextop.AdmitError{Reason: contextop.RefusedUnattributed,
+	Err: errors.New("what the member may do in each project of the workspace was not read; try again")}
+
+// judgedEverywhere refuses p for a write that lands in all of projects unless p
+// was resolved in each of them. A server without accounts resolves nobody, and
+// judges a write by unguardedPrincipal.
+func (s *Server) judgedEverywhere(p principal.Principal, projects []voicewrite.Project) error {
+	if s.AuthStore == nil {
+		return nil
+	}
+	for _, at := range projects {
+		if !p.ResolvedIn(at.ID) {
+			return errNotEverywhere
+		}
+	}
+	return nil
+}
 
 // admissionPrincipal is the principal a request's writes to a project's log
 // are judged by: the one the access middleware resolved. A server with an

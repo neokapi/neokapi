@@ -30,12 +30,14 @@ func refusedPush() *transfer.PushResult {
 			{Locale: "de-DE", Kind: venue.VerdictApproval, Reason: venue.RefusedSeparationOfDuties, Count: 1},
 			{Locale: "nb", Kind: venue.VerdictDemotion, Reason: venue.RefusedEstablishedWithdrawal, Count: 1},
 			{Locale: "nb", Kind: venue.VerdictDemotion, Reason: venue.RefusedStaleRejection, Count: 1},
-		}, Proposed: []venue.ProposedApprovals{{Locale: "en", Count: 2}}},
+		}, Proposed: []venue.ProposedApprovals{{Locale: "en", Count: 2}},
+			Repeated: []venue.RepeatedRejections{{ItemName: "guide.md", Variant: "nb", Count: 1}}},
 		VerdictsRetired: 5,
 	}
 }
 
 const refusedPushLines = "2 source approvals sent for review\n" +
+	"1 rejection in guide.md (nb) also holds back another text with the same words\n" +
 	"2 approvals not accepted for fr-FR: no review permission\n" +
 	"1 approval not accepted for de-DE: separation of duties\n" +
 	"1 demotion not accepted for nb: withdrawing an approved translation needs review permission\n" +
@@ -56,7 +58,7 @@ func TestReportPushGovernance_TextMatchesPushFooter(t *testing.T) {
 	var push strings.Builder
 	require.NoError(t, output.PushOutput{
 		UpToDate: true, VerdictsRefused: pr.Governance.Refusals, VerdictsRetired: pr.VerdictsRetired,
-		SourceApprovalsProposed: pr.Governance.Proposed,
+		SourceApprovalsProposed: pr.Governance.Proposed, RejectionsRepeated: pr.Governance.Repeated,
 	}.FormatText(&push))
 	assert.Contains(t, push.String(), refusedPushLines, "kapi push prints the same lines")
 }
@@ -114,7 +116,7 @@ func TestReportPushGovernance_JSONLine(t *testing.T) {
 
 	pr := refusedPush()
 	raw, err := json.Marshal(output.PushOutput{VerdictsRefused: pr.Governance.Refusals, VerdictsRetired: pr.VerdictsRetired,
-		SourceApprovalsProposed: pr.Governance.Proposed})
+		SourceApprovalsProposed: pr.Governance.Proposed, RejectionsRepeated: pr.Governance.Repeated})
 	require.NoError(t, err)
 	var push map[string]any
 	require.NoError(t, json.Unmarshal(raw, &push))
@@ -123,6 +125,8 @@ func TestReportPushGovernance_JSONLine(t *testing.T) {
 	assert.Equal(t, push["verdicts_retired"], line["verdicts_retired"])
 	require.Contains(t, push, "source_approvals_proposed")
 	assert.Equal(t, push["source_approvals_proposed"], line["source_approvals_proposed"])
+	require.Contains(t, push, "rejections_repeated")
+	assert.Equal(t, push["rejections_repeated"], line["rejections_repeated"])
 }
 
 // TestReportPushGovernance_NothingRefusedIsSilent covers a push the venue

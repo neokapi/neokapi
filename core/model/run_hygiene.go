@@ -81,6 +81,15 @@ func RunsHaveContent(runs []Run) bool {
 	return strings.TrimSpace(RunsHygieneText(runs)) != ""
 }
 
+// AsksForTranslation reports whether the block has something to translate: its
+// format or its context leaves it to translation, and its original holds content.
+// An empty original, as in `"suffix": ""`, has nothing to translate. It counts
+// toward no coverage and no run owes it a draft, or its language would wait for
+// a translation that nobody can write.
+func (b *Block) AsksForTranslation() bool {
+	return b.Translatable && RunsHaveContent(b.SourceRuns())
+}
+
 // HygieneView is the run-aware view of a Run sequence that content-shape rules
 // inspect: the [RunsHygieneText] flattening, plus the mapping from offsets in it
 // back to [RunsText] coordinates — the space every stand-off overlay, content

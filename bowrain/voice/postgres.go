@@ -189,8 +189,9 @@ func (s *PostgresVoiceStore) GetProfile(ctx context.Context, profileID string) (
 	return scanProfile(row)
 }
 
-// ErrProfileNotFound is a voice profile id with no profile.
-var ErrProfileNotFound = errors.New("voice profile not found")
+// ErrProfileNotFound is a voice profile id with no profile
+// (coreprofile.ErrProfileNotFound).
+var ErrProfileNotFound = coreprofile.ErrProfileNotFound
 
 // errUnversionedUpdate is what UpdateProfile answers: on the platform every
 // update of a profile names the revision it was based on.

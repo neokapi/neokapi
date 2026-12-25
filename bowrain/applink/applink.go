@@ -16,12 +16,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 )
-
-// defaultStream is the stream a link names when its caller knows none.
-const defaultStream = "main"
 
 // Workspace is the workspace's own page. An empty workspace has no link.
 func Workspace(ws string) string {
@@ -90,45 +86,29 @@ func Languages(ws, project, stream string) string {
 // Review is a project's review queue on a stream.
 func Review(ws, project, stream string) string { return place(ws, "/review", project, stream) }
 
-// SourceProposals is the review queue narrowed to the proposed source changes.
-func SourceProposals(ws, project, stream string) string {
+// SourceProposal is the review queue opened on one proposed change to the
+// source, among the others.
+func SourceProposal(ws, project, stream, id string) string {
 	if ws == "" || project == "" {
 		return Workspace(ws)
 	}
-	return Review(ws, project, stream) + "&kind=source"
+	return Review(ws, project, stream) + "&kind=source&item=" + url.QueryEscape("source:"+id)
 }
 
 // Runs is a project's run history on a stream.
 func Runs(ws, project, stream string) string { return place(ws, "/runs", project, stream) }
 
-// Block is one block of a file, open in the editor beside its notes.
-func Block(ws, project, stream, item, block string) string {
-	if item == "" {
-		return Project(ws, project, stream)
-	}
-	// The item is a path and keeps its slashes.
-	parts := strings.Split(item, "/")
-	for i, p := range parts {
-		parts[i] = url.PathEscape(p)
-	}
-	if project == "" {
-		return Workspace(ws)
-	}
-	if stream == "" {
-		stream = defaultStream
-	}
-	return in(Workspace(ws), "/p/"+url.PathEscape(project)+"/s/"+url.PathEscape(stream)+
-		"/translate/"+strings.Join(parts, "/")+"?block="+url.QueryEscape(block))
-}
-
-// Document is a file of a project at one of its blocks, for whoever may read it.
-func Document(ws, project, stream, item, block string) string {
-	if ws == "" || project == "" || item == "" {
+// Passage is a text of a project in its document, for whoever may read it: the
+// block and the edition at names. A link is stored, mailed and written into a
+// pull request, so it leaves out the words at names. An address of a document
+// alone opens the document.
+func Passage(ws, project, stream string, at passage.Address) string {
+	if ws == "" || project == "" || at.Doc == "" {
 		return Project(ws, project, stream)
 	}
 	// A site at the root writes the path alone.
 	site := passage.Site{Server: "/", Workspace: ws, Project: project, Stream: stream}
-	return site.Link(passage.At(item, block, model.EditionKey{}))
+	return site.Link(at.WholeBlock())
 }
 
 // Absolute is the address a reader outside the app can open: link behind the
@@ -153,7 +133,7 @@ func place(ws, page, project, stream string) string {
 		return Workspace(ws)
 	}
 	link := in(Workspace(ws), page) + "?project=" + url.QueryEscape(project)
-	if stream != "" && stream != defaultStream {
+	if stream != "" && stream != passage.MainStream {
 		link += "&stream=" + url.QueryEscape(stream)
 	}
 	return link

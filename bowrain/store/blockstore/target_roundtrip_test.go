@@ -176,6 +176,22 @@ func TestOverlayWrite_EveryReaderSeesTheTarget(t *testing.T) {
 				states[block.ID])
 		})
 
+		t.Run("an emptied translation has no ship state", func(t *testing.T) {
+			empty := seedItemBlock(t, b, "emptied.json", "tu2", "Goodbye")
+			sess, err := b.blocks(t).Begin(ctx)
+			require.NoError(t, err)
+			require.NoError(t, sess.PutOverlay(blockstore.Overlay{
+				Kind:      "targets/fr",
+				BlockHash: empty.ContentHash,
+				Payload:   []byte(`{"runs":[],"status":"translated","origin":{"kind":"human"}}`),
+			}))
+			require.NoError(t, sess.Commit())
+			states, err := corestore.LoadBlockTargetStates(ctx, b.db, b.dialectName(),
+				b.projectID, "main", []string{empty.ID})
+			require.NoError(t, err)
+			require.Empty(t, states[empty.ID])
+		})
+
 		t.Run("review queue", func(t *testing.T) {
 			refs, total, err := b.content.ListPendingReview(ctx, platstore.PendingReviewQuery{
 				ProjectID: b.projectID, Stream: "main", Locales: []string{"fr"},
