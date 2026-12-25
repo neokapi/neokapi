@@ -147,6 +147,7 @@ func (d *streamDecisions) applySource(ctx context.Context, set *change.Set, targ
 	}
 	d.emitSourceDecision(sb.Block.ID, string(source), from)
 	d.applied++
+	d.sourceApproved = true
 	return change.OpApplied, nil
 }
 

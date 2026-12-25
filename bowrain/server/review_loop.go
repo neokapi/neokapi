@@ -250,7 +250,8 @@ func anyPending(pending map[model.LocaleID]bool, targets []model.LocaleID) bool 
 // advanceReviewLoop continues governed review after at least one target is
 // approved or rejected. touched identifies the locales the current request
 // decided in.
-// It closes tasks for touched locales with no pending blocks. When every
+// It closes the project's finished tasks when a touched locale has no pending
+// blocks left (settleTasks). When every
 // configured locale has no pending review, it publishes review.completed to
 // trigger convergence and delivery, and returns true.
 //
@@ -278,21 +279,9 @@ func (s *Server) advanceReviewLoop(ctx context.Context, proj *platstore.Project,
 		return false
 	}
 
-	// Human-routing layer (best-effort, not the completion gate): close the open
-	// review task(s) for any touched locale whose review work is now done, so a
-	// reviewer's "for you" queue clears as they finish rather than needing a
-	// separate "complete task" click.
-	if s.TaskStore != nil {
-		seen := map[model.LocaleID]bool{}
-		for _, loc := range touched {
-			if seen[loc] {
-				continue
-			}
-			seen[loc] = true
-			if !pending[loc] {
-				s.completeLocaleReviewTasks(ctx, proj, string(loc), actor)
-			}
-		}
+	// The tasks of a language close with its last waiting translation.
+	if slices.ContainsFunc(touched, func(loc model.LocaleID) bool { return !pending[loc] }) {
+		s.settleTasks(ctx, proj, actor)
 	}
 
 	// Completion gate (block-derived): continue the loop only when NO configured
@@ -313,41 +302,6 @@ func (s *Server) advanceReviewLoop(ctx context.Context, proj *platstore.Project,
 	})
 	slog.InfoContext(ctx, "review loop: project review queue emptied; continuing to delivery", "project", proj.ID)
 	return true
-}
-
-// completeLocaleReviewTasks closes every open/in-progress review task for a
-// project scoped to the given locale (the linkage createReviewTasks stamps in
-// Data["locale"]), returning how many it completed. Marking review status is not
-// itself a task action, so the loop closes the locale's task when the locale's
-// review work is done rather than requiring a separate "complete task" click.
-func (s *Server) completeLocaleReviewTasks(ctx context.Context, proj *platstore.Project, locale, actor string) int {
-	res, err := s.TaskStore.List(ctx, bstore.TaskQuery{
-		WorkspaceID: proj.WorkspaceID,
-		ProjectID:   proj.ID,
-		Type:        string(bstore.TaskReview),
-		Statuses:    []string{string(bstore.TaskStatusOpen), string(bstore.TaskStatusInProgress)},
-		Limit:       500,
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "review loop: list open review tasks failed", "project", proj.ID, "error", err)
-		return 0
-	}
-	completedBy := actor
-	if completedBy == "" {
-		completedBy = "system"
-	}
-	n := 0
-	for _, t := range res.Tasks {
-		if t.Data["locale"] != locale {
-			continue
-		}
-		if err := s.TaskStore.Complete(ctx, t.WorkspaceID, t.ID, completedBy); err != nil {
-			slog.WarnContext(ctx, "review loop: complete review task failed", "task", t.ID, "error", err)
-			continue
-		}
-		n++
-	}
-	return n
 }
 
 // reviewCompletionGroup is the durable consumer-group name for the review →

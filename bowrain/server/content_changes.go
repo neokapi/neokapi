@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 )
@@ -218,6 +219,10 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 	}
 	sc.s.shipInputsChanged(ctx, sc.wsID, sc.proj.ID, sc.stream)
 	sc.markRewordedSource(ctx, res)
+	if sc.decide.sourceApproved && sc.s.convergence != nil {
+		// The approval may be what the stream's drafting waits for.
+		sc.s.convergence.releaseStream(context.WithoutCancel(ctx), sc.proj.ID, runStream(sc.stream), convergence.StallSourceNotReady)
+	}
 	if sc.c != nil {
 		for doc, ids := range written {
 			for _, id := range ids {
@@ -245,8 +250,7 @@ func (sc *streamChange) markRewordedSource(ctx context.Context, res *change.Resu
 	}
 	var marks []bstore.WorkMark
 	for _, op := range res.Ops {
-		// An edit of the source names the translations it leaves behind.
-		if op.Status != change.OpApplied || op.At == nil || len(op.Invalidates) == 0 {
+		if op.Status != change.OpApplied || op.At == nil || !rewordsSource(op) {
 			continue
 		}
 		m := bstore.WorkMark{Item: op.At.Doc, Kind: bstore.WorkDraft, Source: true}
@@ -257,6 +261,14 @@ func (sc *streamChange) markRewordedSource(ctx context.Context, res *change.Resu
 	if len(marks) > 0 {
 		sc.s.convergence.markWork(context.WithoutCancel(ctx), sc.proj.ID, sc.stream, marks...)
 	}
+}
+
+// rewordsSource reports whether an operation that landed changed the wording of
+// a source. One that has translations names them as left behind; one that has
+// none yet can be what their drafting waits for.
+func rewordsSource(op change.OpResult) bool {
+	return len(op.Invalidates) > 0 ||
+		op.At.Edition.IsZero() && (op.Op == change.KindSetContent || op.Op == change.KindReplaceText)
 }
 
 // stampNotes stamps each note a change set adds with its author and the time

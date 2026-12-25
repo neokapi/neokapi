@@ -28,8 +28,10 @@ import (
 //     quota_exceeded work at once (releaseBudgetHolds), and every server
 //     rechecks the held workspaces on a slow tick, which also catches a
 //     monthly reset or a raised quota.
-//   - A completed source review or an accepted source approval releases
-//     the project's source_not_ready work (releaseSourceHolds).
+//   - A completed source review, an accepted source approval and another
+//     translate_after level release the project's source_not_ready work
+//     (releaseSourceHolds). An approval of a source on a stream releases that
+//     stream's.
 //   - A change to a workspace's AI provider configuration releases its
 //     provider_quota and needs_ai_key work (releaseProviderHolds).
 
@@ -253,8 +255,8 @@ func (o *convergenceOrchestrator) releaseStream(ctx context.Context, projectID, 
 }
 
 // releaseSourceHolds releases the project's work held on source after a
-// source review completes or a source approval is accepted, and starts the
-// run of each stream it released. The run settles the source again, so work
+// source review completes, a source approval is accepted or the project's
+// translate_after level changes, and starts the run of each stream it released. The run settles the source again, so work
 // whose source is still below the translate_after level is held again.
 func (s *Server) releaseSourceHolds(ev platev.Event) error {
 	if s.convergence == nil || s.ContentStore == nil || s.ConvergenceRunStore == nil || ev.ProjectID == "" {

@@ -316,6 +316,14 @@ func (s *Server) subscribeConvergeOnPush() {
 			if err := s.markAddedLanguages(ev); err != nil {
 				return err
 			}
+			if slices.ContainsFunc(platev.ParseRecipeChange(ev.Data).Settings, func(ch platev.SettingChange) bool {
+				return ch.Name == venue.SettingTranslateAfter
+			}) {
+				// Another level may ask less of the source.
+				if err := s.releaseSourceHolds(ev); err != nil {
+					return err
+				}
+			}
 			if changesVoice(ev) {
 				return s.markVoiceReach(ev)
 			}

@@ -355,17 +355,11 @@ func (s *Server) sourceProposalTaskOpen(ctx context.Context, proj *platstore.Pro
 // open source-review task.
 func (s *Server) openSourceProposalTasks(ctx context.Context, proj *platstore.Project) map[string]bool {
 	open := map[string]bool{}
-	res, err := s.TaskStore.List(ctx, bstore.TaskQuery{
-		WorkspaceID: proj.WorkspaceID,
-		ProjectID:   proj.ID,
-		Type:        string(bstore.TaskSourceReview),
-		Statuses:    []string{string(bstore.TaskStatusOpen), string(bstore.TaskStatusInProgress)},
-		Limit:       500,
-	})
+	tasks, err := s.openTasks(ctx, proj, bstore.TaskSourceReview)
 	if err != nil {
 		return open
 	}
-	for _, t := range res.Tasks {
+	for _, t := range tasks {
 		if id := t.Data["proposal_id"]; id != "" {
 			open[id] = true
 		}
