@@ -5,7 +5,7 @@ import { cn } from "../../lib/utils";
 import { PageHeader } from "../PageHeader";
 import { Button } from "../ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet";
-import { PLACE_SELECTOR } from "./KeepPlace";
+import { PLACE_SELECTOR, scrollBox } from "./KeepPlace";
 import { Narrow, narrowing, standsSo } from "./Narrow";
 import { PassageAt, type PassageAtProps } from "./PassageAt";
 import { placeText, type PlaceText } from "./PassageView";
@@ -19,9 +19,14 @@ export interface DocumentPanel {
   label: string;
   /**
    * Draws the panel. `close` leads back to the text where the panel covers it.
-   * `at` is the text at the place, once it is read.
+   * `at` is the text at the place, once it is read. `closeThen` closes the panel
+   * and calls `next` once it is gone: the focus is then its to set.
    */
-  render: (close: () => void, at?: PlaceText) => React.ReactNode;
+  render: (
+    close: () => void,
+    at: PlaceText | undefined,
+    closeThen: (next: () => void) => void,
+  ) => React.ReactNode;
 }
 
 export interface DocumentViewProps extends Omit<
@@ -70,7 +75,7 @@ export function DocumentView({
   const root = React.useRef<HTMLDivElement>(null);
   const head = React.useRef<HTMLDivElement>(null);
   const beside = useRoom(root);
-  useHeadHeight(root, head);
+  useHeights(root, head);
   const [passage, setPassage] = React.useState<Passage | undefined>();
   const name = at.doc.split("/").pop() || at.doc;
   const title = passage?.ref.doc === at.doc ? passage.document.title : name;
@@ -160,9 +165,13 @@ export function DocumentView({
           <aside
             aria-label={panel.label}
             data-slot="document-panel"
-            className="sticky top-[calc(var(--document-head,4.5rem)+0.5rem)] max-h-[calc(100dvh-var(--document-head,4.5rem)-1.5rem)] w-72 shrink-0 overflow-y-auto"
+            className="sticky top-[calc(var(--document-head,4.5rem)+0.5rem)] max-h-[calc(var(--document-area,100dvh)-var(--document-head,4.5rem)-1.5rem)] w-72 shrink-0 overflow-y-auto"
           >
-            {panel.render(() => {}, text)}
+            {panel.render(
+              () => {},
+              text,
+              (next) => next(),
+            )}
           </aside>
         )}
       </div>
@@ -177,6 +186,12 @@ function PanelButton({
   at,
 }: DocumentPanel & { at: PlaceText | undefined }): React.ReactElement {
   const [open, setOpen] = React.useState(false);
+  const goOn = React.useRef<() => void>(undefined);
+  const close = () => setOpen(false);
+  const closeThen = (next: () => void) => {
+    goOn.current = next;
+    close();
+  };
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
@@ -190,29 +205,56 @@ function PanelButton({
         className="max-h-[80dvh] rounded-t-xl p-4"
         aria-describedby={undefined}
         data-slot="document-panel"
+        // The panel holds the focus until it is gone.
+        onCloseAutoFocus={(e) => {
+          const next = goOn.current;
+          goOn.current = undefined;
+          if (!next) return;
+          e.preventDefault();
+          next();
+        }}
       >
         <SheetTitle>{label}</SheetTitle>
-        <div className="min-h-0 overflow-y-auto">{render(() => setOpen(false), at)}</div>
+        <div className="min-h-0 overflow-y-auto">{render(close, at, closeThen)}</div>
       </SheetContent>
     </Sheet>
   );
 }
 
-/** Tells the page how tall what stays at its top is, so that nothing goes under it. */
-function useHeadHeight(
+/**
+ * Tells the page how tall the area that scrolls it is, and what stays at its
+ * top, so that nothing goes under the one or past the end of the other. An app
+ * has bars of its own, so the area is seldom as tall as the window.
+ */
+function useHeights(
   root: React.RefObject<HTMLElement | null>,
   head: React.RefObject<HTMLElement | null>,
 ) {
   React.useLayoutEffect(() => {
-    const el = head.current;
-    if (!el) return;
-    const measure = () =>
-      root.current?.style.setProperty("--document-head", `${el.offsetHeight}px`);
+    const page = root.current;
+    const top = head.current;
+    if (!page || !top) return;
+    let area: Element | null = null;
+    const measure = () => {
+      // A box scrolls once the text it holds is taller than it is.
+      const now = scrollBox(page);
+      if (now !== area) {
+        if (area) seen?.unobserve(area);
+        if (now) seen?.observe(now);
+        area = now;
+      }
+      page.style.setProperty("--document-head", `${top.offsetHeight}px`);
+      if (area) page.style.setProperty("--document-area", `${area.clientHeight}px`);
+    };
+    const seen = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const seen = new ResizeObserver(measure);
-    seen.observe(el);
-    return () => seen.disconnect();
+    seen?.observe(page);
+    seen?.observe(top);
+    window.addEventListener("resize", measure);
+    return () => {
+      seen?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, [root, head]);
 }
 

@@ -1,7 +1,7 @@
 ---
 sidebar_position: 17
 id: comment-layer
-title: "Note: The comment layer (core/comment)"
+title: "The comment layer (core/comment)"
 description: How each comment provider locates comments in Go, plugin languages, YAML, XML, HTML, Markdown, MDX, PO and properties files, how directives are set aside, how a comment is rewritten and checked against its formatter, and the canaries that guard a rewrite.
 keywords: [core/comment, comment provider, directives, comment rewrite, Contain, formatter, write canary, sourcecode plugin, implementation note]
 architecture:

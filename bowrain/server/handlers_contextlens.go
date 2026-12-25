@@ -89,14 +89,13 @@ func (s *Server) attachLensSources(c *echo.Context, src *contextnav.Sources) {
 	if s.VoiceStore != nil && wsID != "" {
 		src.Voices = workspaceVoices{store: s.VoiceStore, workspace: wsID}
 	}
-	if s.ActivityStore != nil {
+	if s.ActivityStore != nil && wsID != "" {
 		src.Pushes = feedPushes{
 			store: s.ActivityStore,
 			query: bstore.ActivityQuery{
-				WorkspaceID:   c.Param("ws"),
-				WorkspaceKeys: []string{s.activityWorkspaceID(ctx, c, c.Param("ws"))},
-				ProjectID:     c.Param("id"),
-				Kinds:         []bstore.FeedKind{bstore.FeedKindPush},
+				WorkspaceID: wsID,
+				ProjectID:   c.Param("id"),
+				Kinds:       []bstore.FeedKind{bstore.FeedKindPush},
 			},
 		}
 	}

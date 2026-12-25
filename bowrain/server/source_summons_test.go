@@ -18,6 +18,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/notified"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -141,13 +142,14 @@ func newSrcAuthStore() *srcAuthStore {
 	}
 }
 
-// srcSummonsHarness wires a Server with a real SQLite content/task/notification
-// store and the scripted auth store, and reads who was told from the store. It runs the whole
-// summons path with no Postgres and no network.
+// srcSummonsHarness wires a Server with the content and tasks on SQLite, the
+// notifications on PostgreSQL and the scripted auth store, and reads who was told
+// from the store. It runs the whole summons path with no network.
 type srcSummonsHarness struct {
 	srv    *Server
 	cs     *sqlitestore.SQLiteStore
 	authSt *srcAuthStore
+	told   *bstore.NotificationStore
 	notes  *notified.Reader
 }
 
@@ -159,7 +161,9 @@ func newSrcSummonsHarness(t *testing.T) *srcSummonsHarness {
 
 	bus := event.NewChannelEventBus()
 	t.Cleanup(bus.Close)
-	dispatcher := event.NewNotificationDispatcher(bus, bstore.NewNotificationStore(cs.DB()), nil, nil)
+	db := pgtest.NewTestDB(t)
+	told := bstore.NewNotificationStore(db.DB)
+	dispatcher := event.NewNotificationDispatcher(bus, told, nil, nil)
 	t.Cleanup(dispatcher.Close)
 
 	as := newSrcAuthStore()
@@ -169,7 +173,7 @@ func newSrcSummonsHarness(t *testing.T) *srcSummonsHarness {
 		AuthStore:              as,
 		NotificationDispatcher: dispatcher,
 	}
-	return &srcSummonsHarness{srv: srv, cs: cs, authSt: as, notes: notified.In(t, cs.DB())}
+	return &srcSummonsHarness{srv: srv, cs: cs, authSt: as, told: told, notes: notified.In(t, db.DB)}
 }
 
 func (h *srcSummonsHarness) project() *platstore.Project {

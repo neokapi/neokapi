@@ -743,8 +743,17 @@ export interface ContextCopy {
   retireTitle: string;
 }
 
-/** The actions' words for an item, a proposed term, or a proposed translation. */
-export function contextCopy(kind: ContextCopyKind): ContextCopy {
+/**
+ * The actions' words for an item, a proposed term, or a proposed translation.
+ * suggests is a card whose keep stands as the reader's suggestion.
+ */
+export function contextCopy(kind: ContextCopyKind, suggests?: boolean): ContextCopy {
+  if (suggests)
+    return {
+      ...contextCopy(kind),
+      keep: t("Suggest"),
+      keepHint: t("Saves it as your suggestion. Another member decides it."),
+    };
   switch (kind) {
     case "candidate":
       return {
@@ -780,6 +789,7 @@ const KEEP_REFUSED: Phrases = {
       "Nobody is recorded as writing this, so no one can keep it. You can still retire it. In a workspace with one member, that member can keep it.",
     ),
   no_permission: () => t("You can't decide this in this project."),
+  suggested: () => t("You suggested this. Another member decides it."),
   contested: () => t("People disagree about this. It can be kept once that is settled."),
 };
 

@@ -16,6 +16,7 @@ import (
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -413,7 +414,7 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 	}
 	// The same store implementation on both sides, so the two lookups classify
 	// a match the same way and the comparison is about the assemblers.
-	s.wsStores.memoryFactory = func(string) memory.Store { return memory.NewInMemoryStore() }
+	s.wsStores.memoryFactory = func(storekey.Key) memory.Store { return memory.NewInMemoryStore() }
 	serverMemory, merr := s.wsStores.getMemory(t.Context(), "rc")
 	require.NoError(t, merr)
 	localMemory := memory.NewInMemoryStore()

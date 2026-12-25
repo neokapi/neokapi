@@ -217,7 +217,7 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 			return nil // nothing translated for this locale yet
 		}
 		loc := model.LocaleID(u.Locale)
-		scope := docs.Scope(root, u.SourcePath)
+		recorded := reviewed.document(docs.Scope(root, u.SourcePath), blocks, u.Locale)
 		for i, b := range blocks {
 			if !b.Translatable {
 				continue
@@ -229,7 +229,7 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 			if unitState(b, u.Locale) != string(model.TargetStatusTranslated) {
 				continue
 			}
-			if reviewed.decided(scope, b, u.Locale) {
+			if recorded.decided(b) {
 				continue
 			}
 			item := ReviewQueueItem{
@@ -248,7 +248,7 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 			// Surface a fresh AI pre-review annotation (score + model) so the
 			// queue can show it. It is read from the state store, never from a
 			// provider call.
-			if rev, ok := reviewed.aiReviewFor(scope, b, u.Locale); ok {
+			if rev, ok := recorded.aiReviewFor(b); ok {
 				score := rev.score
 				item.AIScore = &score
 				item.AIModel = rev.model

@@ -170,9 +170,18 @@ export interface ContextAuthor {
 /**
  * Why a card offers no keep to this reader (contextDeckCard.KeepRefused):
  * they wrote it, nobody is recorded as writing it, they may not decide it,
- * or people disagree about it. The server decides; a client shows it.
+ * they suggested a wording for it already, people disagree about it, it would
+ * replace a term of another project, or the terms say already what it would
+ * write. The server decides; a client shows it.
  */
-export type ContextKeepRefused = "own_work" | "unknown_author" | "no_permission" | "contested";
+export type ContextKeepRefused =
+  | "own_work"
+  | "unknown_author"
+  | "no_permission"
+  | "suggested"
+  | "contested"
+  | "other_project"
+  | "no_change";
 
 /** An earlier attestation of an older revision of the item. */
 export interface ContextReview {
@@ -248,9 +257,14 @@ export interface ContextCard {
   kind: ContextCardKind;
   revision: string;
   /**
-   * A concept card's revision in the terms store. A decision that writes the
-   * concept (keeping or dropping a candidate, retiring a concept) sends it
-   * back as `base_revision`, and the server refuses one without it.
+   * Names what the card showed. On a concept card it covers the whole
+   * concept. On the card of a proposed target term it covers the concept
+   * without its terms in further languages, and on the card of a term that
+   * somebody suggested every concept and link the suggestion writes. A
+   * decision that writes the terms (keeping a suggestion or a proposed target
+   * term, keeping or dropping a candidate, retiring a concept) sends it back
+   * as `base_revision`. The server refuses one without it, and refuses it as
+   * stale once they changed.
    */
   base_revision?: string;
   /**
@@ -263,7 +277,19 @@ export interface ContextCard {
   approval?: ContextApproval;
   status?: "suggested" | "established" | "contested";
   term?: { term: string; replacement?: string; forms?: string[] };
-  terms?: { text: string; locale: string; status?: string }[];
+  terms?: ContextTerm[];
+  /**
+   * What a term that somebody suggested would leave of each concept it
+   * writes, and how many concepts it writes when it lists no more of them.
+   * `terms` and `text` are the first one's.
+   */
+  writes?: ContextWrite[];
+  write_count?: number;
+  /** The concepts it would remove, listed and counted the same way. */
+  removed?: ContextRemoval[];
+  removed_count?: number;
+  /** How many links between concepts it would add, change and remove. */
+  links?: { added?: number; changed?: number; removed?: number };
   pattern?: {
     list: "prohibited" | "required";
     regex: string;
@@ -290,6 +316,8 @@ export interface ContextCard {
   actions: ContextAction[];
   /** Why the card offers no keep, when it offers none. */
   keep_refused?: ContextKeepRefused;
+  /** A keep stands as the reader's suggestion: somebody else decides the item. */
+  suggests?: boolean;
   /** The bulk operation that brought the item in, when one did. */
   origin?: ContextOrigin;
   /**
@@ -308,18 +336,86 @@ export interface ContextCard {
   /** How many blocks use a candidate term, in all and per collection. */
   reach?: ContextReach;
   /**
-   * The target term a `term_translation` card proposes for a concept. Keep
-   * adds it, or the reviewer's wording in `ContextDecision.text`, as the
-   * concept's preferred term in `locale`; reject turns it down for good.
+   * The target term a `term_translation` card proposes for a concept, with
+   * its other forms. Keep adds both, or the reviewer's wording in
+   * `ContextDecision.text` and `forms`, as the concept's preferred term in
+   * `locale`; reject turns the term down for good.
    */
   translation?: ContextTranslation;
 }
 
-/** A proposed target term: the source term, the term proposed and its language. */
+/** One term of a concept. */
+export interface ContextTerm {
+  text: string;
+  locale: string;
+  status?: string;
+  /** A rival's name. */
+  competitor?: boolean;
+  /** Other forms that count as the term. */
+  forms?: string[];
+  /** When the term holds, and the coordinates it holds at. */
+  validity?: { valid_from?: string; valid_to?: string; tags?: Record<string, string> };
+}
+
+/**
+ * Where a concept applies: in the project, in it and others, or in every
+ * project of the workspace.
+ */
+export type ContextApplies = "project" | "projects" | "workspace";
+
+/** A concept as a suggested write would leave it, the source language first. */
+export interface ContextWrite {
+  definition?: string;
+  do_not_translate?: boolean;
+  /** Its rules report and fail no check. */
+  advisory?: boolean;
+  terms: ContextTerm[];
+  applies?: ContextApplies;
+  /** The concept as it is now. One that the write adds has none. */
+  was?: ContextWrite;
+  /** The write also changes something of the concept that is not listed here. */
+  more_details?: boolean;
+  /**
+   * The concept belongs to another project and the write would replace it. What
+   * it says now is not sent.
+   */
+  other_project?: boolean;
+}
+
+/** A concept that a suggested write would remove from the project. */
+export interface ContextRemoval {
+  text: string;
+  locale?: string;
+  applies?: ContextApplies;
+  /** It still applies in other projects. */
+  stays?: boolean;
+}
+
+/**
+ * A proposed target term: the source term, the term proposed, the other forms
+ * it takes in text, such as its plural, and its language.
+ */
 export interface ContextTranslation {
   term: string;
   proposed: string;
+  forms?: string[];
   locale: string;
+  /**
+   * What members who may not decide the proposal suggest for it, oldest first:
+   * all of it to a reader who may decide it, and their own to anybody else.
+   */
+  suggested?: ContextTermSuggestion[];
+}
+
+/** The wording one member suggests for a proposed target term. */
+export interface ContextTermSuggestion {
+  /** The member's name, empty for one whose account has none. */
+  by: string;
+  /** The reader suggested it. */
+  mine?: boolean;
+  text: string;
+  forms?: string[];
+  at: string;
 }
 
 /**
@@ -473,13 +569,20 @@ export interface ContextDecision {
    * replacement.
    */
   text?: string;
+  /**
+   * The other forms to keep a proposed target term with. Left out, the
+   * proposed term keeps the proposed forms, and a term of the reviewer's own
+   * has none.
+   */
+  forms?: string[];
 }
 
 /** What a context decision did. */
 export interface ContextDecisionResult {
   /**
-   * `suggested`: the reviewer's own wording waits for a second person
-   * (separation of duties). `waiting`: a teammate's change to the rule still
+   * `suggested`: another person decides it, because the wording is the
+   * reviewer's own (separation of duties) or the card said the keep is a
+   * suggestion (`ContextCard.suggests`). `waiting`: a teammate's change to the rule still
    * waits for a reviewer, so the reject is saved as a suggestion.
    */
   outcome:

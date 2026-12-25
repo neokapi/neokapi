@@ -57,9 +57,7 @@ func TestApproveSource_ReachesEstablishedAndSurvivesARecheck(t *testing.T) {
 	assert.False(t, again)
 }
 
-// An approval is about a specific sentence. Editing the source has to drop it,
-// or the blessing outlives the wording it blessed — the same failure the target
-// side's basis hash exists to prevent.
+// An approval is about a specific sentence, so editing the source drops it.
 func TestApproveSource_DroppedWhenTheSourceIsEdited(t *testing.T) {
 	a, _, recipe, root := newSourceSettleProject(t, "established")
 
@@ -130,8 +128,11 @@ func TestComputeSourceQueue_EmptyUnderTheWrittenGate(t *testing.T) {
 func TestSourceStateSeeder_MakesTheInFlowGateAgreeWithTheReport(t *testing.T) {
 	a, _, recipe, root := newSourceSettleProject(t, "established")
 
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+
 	// No approvals: no seeder, and nothing to pay for.
-	seed, err := a.SourceStateSeeder(t.Context(), root, "en")
+	seed, err := a.SourceStateSeeder(t.Context(), proj, root, "en")
 	require.NoError(t, err)
 	assert.Nil(t, seed, "a project with no approvals installs no hook")
 
@@ -140,12 +141,10 @@ func TestSourceStateSeeder_MakesTheInFlowGateAgreeWithTheReport(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	seed, err = a.SourceStateSeeder(t.Context(), root, "en")
+	seed, err = a.SourceStateSeeder(t.Context(), proj, root, "en")
 	require.NoError(t, err)
 	require.NotNil(t, seed)
 
-	proj, err := project.Load(recipe)
-	require.NoError(t, err)
 	units, err := a.UnitsFromProject(proj, root, "")
 	require.NoError(t, err)
 

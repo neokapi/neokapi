@@ -6,6 +6,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -30,7 +31,7 @@ const (
 func newLinkedPages(t *testing.T) linkedPages {
 	t.Helper()
 	deps := newTestWorkerDeps(t)
-	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-linked")
+	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-linked"))
 	require.NoError(t, err)
 	require.NoError(t, deps.ContentStore.CreateProject(t.Context(), &store.Project{
 		ID: pageProject, Name: "Linked", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"},

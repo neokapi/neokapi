@@ -343,7 +343,7 @@ func (s *Server) HandleGetReviewPlan(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	out, err := s.computeReviewPlan(ctx, ws, proj, stream, planCaller{
-		userID: userID, perms: perms, reach: reach, locales: locales,
+		userID: userID, perms: perms, reach: reach, locales: locales, terms: s.termDeciderOf(c, wsID),
 	})
 	if err != nil {
 		return serverErr(c, err)
@@ -366,6 +366,8 @@ type planCaller struct {
 	perms   platauth.Permission
 	reach   platauth.CoordinateReach
 	locales []string
+	// terms is the caller's decider in the project's workspace.
+	terms *termDecider
 	// context is the caller's context cards when already counted, as the
 	// review inbox counts them before it builds a plan; nil counts them.
 	context *callerContext
@@ -414,7 +416,7 @@ func (s *Server) reviewPlanFrom(ctx context.Context, ws *platauth.Workspace, pro
 	}
 	known := caller.context
 	if known == nil {
-		entry, ok, err := s.contextInbox(ctx, ws, proj, caller.userID, caller.perms, caller.reach)
+		entry, ok, err := s.contextInbox(ctx, ws, proj, caller.userID, caller.perms, caller.reach, caller.terms)
 		if err != nil {
 			return out, err
 		}
@@ -711,7 +713,11 @@ func (s *Server) planConceptCounts(ctx context.Context, ws *platauth.Workspace, 
 			}
 		}
 	}
-	out.Proposable = termProposalsWaiting(concepts, proj)
+	held, err := s.TermProposals.In(ctx, proj.WorkspaceID)
+	if err != nil {
+		return out, err
+	}
+	out.Proposable, _ = termProposalsWaiting(concepts, held, proj)
 	return out, nil
 }
 

@@ -765,7 +765,9 @@ in its project and in every project that contains a concept it touches: a put,
 a delete, either end of a relation it puts, and the ends of a relation it
 deletes. A widened concept lands in every bound project. A voice profile or a
 widening lands in the workspace and in every bound project. Admission reads
-the landing from the workspace's logs, counting every operation in them. It
+the landing from the workspace's logs, counting every operation in them. A
+removal or a narrowing that stands as a suggestion takes a concept out of no
+project, so a concept in force is found wherever it applies. Admission
 therefore never finds fewer projects than the write reaches. The server
 records a terms write in the log of each bound project it reaches. It
 records a removal in the logs that contain what it removes. The workspace's

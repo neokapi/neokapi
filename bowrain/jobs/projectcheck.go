@@ -284,12 +284,8 @@ func (pc ProjectCheck) Run(ctx context.Context) (ProjectCheckResult, error) {
 // workerCheckBinding is where a worker reads the checks at a point from.
 func workerCheckBinding(deps *WorkerDeps, job *TranslationJob) PointCheckBinding {
 	b := PointCheckBinding{Store: deps.ContentStore, Voice: deps.VoiceStore, WorkspaceDefault: deps.WorkspaceDefault}
-	if deps.TermsResolver != nil {
-		slug := job.WorkspaceSlug
-		if slug == "" {
-			slug = "_anon"
-		}
-		b.Terms = func(context.Context) (terms.Terminology, error) { return deps.TermsResolver.GetTB(slug) }
+	if deps.TermsResolver != nil && !job.workspaceUnknown() {
+		b.Terms = func(context.Context) (terms.Terminology, error) { return deps.TermsResolver.GetTB(job.WorkspaceID) }
 	}
 	return b
 }

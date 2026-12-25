@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/terms"
 
 	storage "github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 
 	"github.com/stretchr/testify/require"
@@ -87,7 +88,7 @@ func maybePostgresTB(t *testing.T) (terms.Terminology, bool) {
 		return nil, false
 	}
 	wsID := fmt.Sprintf("parity-%s-%d", t.Name(), time.Now().UnixNano())
-	tb, err := pgterms.NewPostgresStoreFromDB(db, wsID)
+	tb, err := pgterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsID))
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, _ = db.Exec("DELETE FROM tb_terms WHERE workspace_id = $1", wsID)

@@ -193,6 +193,13 @@ type StructureAnnotation struct {
 	// the blocks around it, because a reader leaves out the empty cells and the
 	// covered ones.
 	Cell *CellPosition `json:"cell,omitempty"`
+	// TablesBefore and TablesAfter are tables with no text in them, which stand
+	// right before or right after the block. No block tells of such a table, and
+	// a consumer that holds only blocks has no other way to know it. A reader
+	// records one on the block before it, and on the block after it where the
+	// document has none before (format.TableSizes).
+	TablesBefore []TableSize `json:"tablesBefore,omitempty"`
+	TablesAfter  []TableSize `json:"tablesAfter,omitempty"`
 	// Address is the block's TRANSLATION-INVARIANT structural address: the same
 	// path Block.Name describes, with every segment that came from another
 	// block's TEXT replaced by that block's own structural identity. Set only
@@ -226,7 +233,43 @@ type CellPosition struct {
 	// blocks of a table can skip numbers. Two blocks of one cell share both.
 	Row    int `json:"row"`
 	Column int `json:"column"`
+	// Columns is how many columns the table has, the ones with no text included.
+	// It is 0 where the document does not say, as in a worksheet, whose grid has
+	// no edge.
+	Columns int `json:"columns,omitempty"`
+	// Rows is how many rows the table has, and only the last block of a table
+	// with rows after it says so: the rows before a block follow from its Row.
+	Rows int `json:"rows,omitempty"`
 }
+
+// TableSize is how many rows and columns a table has.
+type TableSize struct {
+	Rows    int `json:"rows"`
+	Columns int `json:"columns"`
+}
+
+// MaxTableRows and MaxTableColumns are the rows and columns of the largest table
+// a format records, a worksheet. A document can claim any number, so a reader
+// records no position and no size past them.
+const (
+	MaxTableRows    = 1 << 20
+	MaxTableColumns = 1 << 14
+)
+
+// Properties of the group of a table (GroupStart.Type RoleTable).
+const (
+	// PropTableColumns is how many columns the table has. A writer that needs
+	// the number before the first row, and a consumer that draws the columns
+	// with no text, read it here.
+	PropTableColumns = "columns"
+	// PropTableSheet is "true" on the group of a worksheet: a grid with no edge,
+	// of any length, whose cells are placed from the sheet's first column. A
+	// writer renders one row at a time and holds none of it.
+	PropTableSheet = "sheet"
+	// PropNestedColumn is the column, from 1, of the cell a table inside another
+	// table stands in, where the reader knows it.
+	PropNestedColumn = "cell.column"
+)
 
 // Rect is an axis-aligned bounding box in the coordinate space named by the
 // owning GeometryAnnotation's Resolution/Origin.
@@ -336,21 +379,6 @@ func (b *Block) Structure() (*StructureAnnotation, bool) {
 
 // SetStructure stores the block's StructureAnnotation.
 func (b *Block) SetStructure(s *StructureAnnotation) { b.SetAnno(AnnoStructure, s) }
-
-// Grid places the blocks of one table: a reader keeps one for the table it is
-// reading. The zero Grid is ready to use.
-type Grid struct{ table string }
-
-// Place records that b sits at row and column of the table, counting from 1.
-// b already has its Name.
-func (g *Grid) Place(b *Block, row, column int) {
-	if g.table == "" {
-		g.table = b.Name
-	}
-	s := b.structureOrNew()
-	s.Cell = &CellPosition{Table: g.table, Row: row, Column: column}
-	b.SetStructure(s)
-}
 
 // structureOrNew returns the existing StructureAnnotation or a fresh one.
 func (b *Block) structureOrNew() *StructureAnnotation {

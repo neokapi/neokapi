@@ -167,6 +167,56 @@ describe("RenderedDocument", () => {
     expect(tds[1].getAttribute("colspan")).toBe("2");
   });
 
+  it("draws an empty cell where the document has one", () => {
+    const row = (...cells: string[]): RenderNode => ({
+      role: "table-row",
+      children: cells.map((text) => ({
+        role: "table-cell",
+        ...(text ? { blockId: text, runs: [{ text }] } : {}),
+      })),
+    });
+    const c = render({
+      role: "document",
+      children: [{ role: "table", children: [row("", "Name", "Phone"), row("Buyer", "", "")] }],
+    });
+    const rows = [...c.querySelectorAll("tr")].map((r) =>
+      [...r.querySelectorAll("td")].map((cell) => cell.textContent),
+    );
+    expect(rows).toEqual([
+      ["", "Name", "Phone"],
+      ["Buyer", "", ""],
+    ]);
+  });
+
+  it("draws every text and a table that stand in one cell", () => {
+    const text = (id: string): RenderNode => ({
+      role: "paragraph",
+      blockId: id,
+      runs: [{ text: id }],
+    });
+    const inner: RenderNode = {
+      role: "table",
+      children: [{ role: "table-row", children: [{ ...text("inner"), role: "table-cell" }] }],
+    };
+    const c = render({
+      role: "document",
+      children: [
+        {
+          role: "table",
+          children: [
+            {
+              role: "table-row",
+              children: [{ role: "table-cell", children: [text("one"), text("two"), inner] }],
+            },
+          ],
+        },
+      ],
+    });
+    const cell = c.querySelector("td")!;
+    expect([...cell.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["one", "two"]);
+    expect(cell.querySelector("table td")?.textContent).toBe("inner");
+  });
+
   it("renders headings and ordered lists", () => {
     const node: RenderNode = {
       role: "document",

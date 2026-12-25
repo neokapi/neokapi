@@ -34,7 +34,7 @@ func interleaveTerms(t *testing.T, srv *Server, slug string) sqlterms.Store {
 	t.Helper()
 	base, err := srv.wsStores.getTerms(t.Context(), slug)
 	require.NoError(t, err)
-	w := srv.wsStores.getOrCreate(slug)
+	w := storesAt(t, srv, slug)
 	w.mu.Lock()
 	w.terms = termstest.Interleaved(base, termstest.SetDefinition(t, personsEdit))
 	w.mu.Unlock()
@@ -172,23 +172,6 @@ func TestConceptWriters_ADeckDecisionActsAtTheDealtRevision(t *testing.T) {
 				contextDeckDecideRequest{Item: fresh.Item, Revision: fresh.Revision, BaseRevision: fresh.BaseRevision, Action: action}, nil))
 		})
 	}
-}
-
-// A translation decision applies to the proposal the person saw, on the
-// concept as it stands when written.
-func TestConceptWriters_ATranslationDecisionKeepsAnEditMadeMeanwhile(t *testing.T) {
-	caller := &decideCaller{userID: "member-a", perms: decideAll}
-	e, cs, _, tb, srv := deckServer(t, caller)
-	pid := seedDecideParity(t, e, cs)
-	proposeTranslation(t, tb, "c-memory", "fr", "Mémoire de contenu")
-	card := deckCardWhere(t, readContextDeck(t, e, pid, ""), translationCard("c-memory", "fr"))
-	base := interleaveTerms(t, srv, "ws")
-
-	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
-		contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: "reject"}, nil))
-	got := storedConcept(t, base, "c-memory")
-	assert.Equal(t, personsEdit, got.Definition, "the person's edit stays")
-	assert.Equal(t, []string{"mémoire de contenu"}, termcandidate.RejectedTranslations(got, "fr"), "and the decision lands")
 }
 
 // Promoting and demoting a rule fold into the concepts as they stand.

@@ -5,12 +5,15 @@
 import {
   ApiError,
   isNetworkError,
+  wordingDecision,
   type BowrainClient,
   type ContextCard,
   type ContextDecision,
   type ContextDecisionResult,
   type ContextSessionSince,
   type FeedEntry,
+  type ProposedWording,
+  type WordingEdit,
 } from "@neokapi/bowrain-client";
 
 /**
@@ -62,15 +65,17 @@ export function feedDecision(
  * revision a decision that writes a concept acts at, so the server refuses
  * it when the concept moved since the deal. A card that approves a waiting
  * change sends back what it showed of it, so the server refuses the keep
- * when the change moved. text is the reviewer's wording for a
- * term-translation card, sent only when it differs from the proposal.
+ * when the change moved. edit is the reviewer's wording for a proposed term
+ * or a rule's replacement, sent only where it differs from the proposal.
  */
 export function contextDecision(
-  card: Pick<ContextCard, "item" | "revision" | "base_revision" | "translation" | "approval">,
+  card: Pick<
+    ContextCard,
+    "item" | "revision" | "base_revision" | "translation" | "term" | "approval"
+  >,
   action: ContextDecision["action"],
-  text?: string,
+  edit?: WordingEdit,
 ): ContextDecision {
-  const wording = text && text !== card.translation?.proposed ? text : undefined;
   return {
     item: card.item,
     revision: card.revision,
@@ -79,8 +84,13 @@ export function contextDecision(
       ? { waiting: card.approval.waiting, digest: card.approval.digest }
       : undefined,
     action,
-    text: wording,
+    ...wordingDecision(proposedWording(card), edit),
   };
+}
+
+/** The wording an edit starts from: the proposed term with its forms, or the rule's replacement. */
+export function proposedWording(card: Pick<ContextCard, "translation" | "term">): ProposedWording {
+  return card.translation ?? { proposed: card.term?.replacement ?? "" };
 }
 
 /**

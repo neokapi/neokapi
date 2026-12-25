@@ -22,7 +22,7 @@ func (LocalAuthority) Writes() bool { return true }
 func (LocalAuthority) Holds(Need, Landing) bool { return true }
 
 // Reaches implements Authority.
-func (LocalAuthority) Reaches([]map[string]string) bool { return true }
+func (LocalAuthority) Reaches([]map[string]string, Landing) bool { return true }
 
 // LocalPrincipal is the principal a checkout admits an append by. An actor
 // with no kind, or a person with no name, names nobody: the principal is

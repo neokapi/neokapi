@@ -1,8 +1,18 @@
 import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
 
+/** A part of Bowrain in the Architecture menu, over the pages on its code. */
+const part = (label: string, id: string, implementation: string[]) => ({
+  type: "category" as const,
+  label,
+  collapsible: true,
+  collapsed: true,
+  link: { type: "doc" as const, id },
+  items: implementation,
+});
+
 // Each navbar section has its own sidebar. The browser and desktop share
 // the task guides. Connecting a repository with kapi has its own section.
-// The developer sidebar separates architecture from implementation.
+// Architecture lists each part of Bowrain with its implementation pages.
 // Static headings use `collapsible: false`.
 const sidebars: SidebarsConfig = {
   gettingStartedSidebar: [
@@ -169,43 +179,6 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: "category",
-      label: "Architecture",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "developer/architecture/system",
-        "developer/architecture/workspace-access",
-        "developer/architecture/context-and-review",
-        "developer/architecture/execution",
-        "developer/architecture/content-and-streams",
-        "developer/architecture/convergence",
-        "developer/architecture/events",
-        "developer/architecture/connectors",
-        "developer/architecture/delivery",
-        "developer/app-shells",
-      ],
-    },
-    {
-      type: "category",
-      label: "Implementation",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "developer/server",
-        "developer/workspace-access",
-        "developer/context-storage",
-        "developer/review",
-        "developer/execution",
-        "developer/clients",
-        "developer/content-store",
-        "developer/convergence",
-        "developer/events",
-        "developer/connectors",
-        "developer/delivery",
-      ],
-    },
-    {
-      type: "category",
       label: "Working on Bowrain",
       collapsible: false,
       className: "sidebar-section-heading",
@@ -214,6 +187,21 @@ const sidebars: SidebarsConfig = {
         "developer/release",
       ],
     },
+  ],
+
+  // What each part of Bowrain is for and what it promises, with the page on how
+  // the code does it under it.
+  architectureSidebar: [
+    part("System architecture", "developer/architecture/system", ["developer/server"]),
+    part("Workspace access and usage", "developer/architecture/workspace-access", ["developer/workspace-access"]),
+    part("Shared context and review", "developer/architecture/context-and-review", ["developer/context-storage", "developer/review"]),
+    part("Background execution", "developer/architecture/execution", ["developer/execution"]),
+    part("Content and streams", "developer/architecture/content-and-streams", ["developer/content-store"]),
+    part("Server runs", "developer/architecture/convergence", ["developer/convergence"]),
+    part("Events and automation", "developer/architecture/events", ["developer/events"]),
+    part("Connectors", "developer/architecture/connectors", ["developer/connectors"]),
+    part("Content delivery", "developer/architecture/delivery", ["developer/delivery"]),
+    part("One app, two shells", "developer/app-shells", ["developer/clients"]),
   ],
 };
 

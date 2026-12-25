@@ -157,7 +157,9 @@ func TestStructuralPayloadsRegistered(t *testing.T) {
 }
 
 func TestStructuralPayloadsJSONRoundTrip(t *testing.T) {
-	s := &StructureAnnotation{Role: RoleListItem, Layer: LayerOverlay, Visibility: VisibilityConditional, Level: 2, ReadingOrder: 5}
+	s := &StructureAnnotation{Role: RoleListItem, Layer: LayerOverlay, Visibility: VisibilityConditional, Level: 2, ReadingOrder: 5,
+		Cell:         &CellPosition{Table: "t", Row: 3, Column: 2, Columns: 4, Rows: 6},
+		TablesBefore: []TableSize{{Rows: 1, Columns: 1}}, TablesAfter: []TableSize{{Rows: 7, Columns: 2}}}
 	data, err := json.Marshal(s)
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +168,7 @@ func TestStructuralPayloadsJSONRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(data, &back); err != nil {
 		t.Fatal(err)
 	}
-	if back != *s {
+	if !reflect.DeepEqual(back, *s) {
 		t.Fatalf("structure round-trip: got %+v want %+v", back, *s)
 	}
 

@@ -1,7 +1,9 @@
 import { Image as ImageIcon } from "lucide-react";
 import React from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { CODE_KIND_WORDS, codeKind, humanCodeName } from "@neokapi/kapi-format";
 import { cn } from "../../lib/utils";
+import styles from "./FormatPreview.module.css";
 import { directionAttrs } from "../../lib/text-direction";
 import { headingLevel, inlineSegments, type InlineSeg } from "./projectionRender";
 import { INLINE_TAG } from "./inlineStyle";
@@ -182,30 +184,52 @@ function TableNode({
   blocks: Blocks;
 }): React.ReactElement {
   return (
-    <table className="border-collapse border border-border text-sm">
-      <tbody>
-        {(node.children ?? []).map((row, ri) => (
-          <tr key={`${keyBase}.r${ri}`}>
-            {(row.children ?? []).map((cell, ci) => {
-              const isHeader = cell.header === true || cell.role === "table-header";
-              const Tag = isHeader ? "th" : "td";
-              return (
-                <Tag
-                  key={`${keyBase}.r${ri}.c${ci}`}
-                  {...leafProps(cell, blocks, "border border-border px-2 py-1 text-left align-top")}
-                  colSpan={cell.colSpan && cell.colSpan > 1 ? cell.colSpan : undefined}
-                  rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
-                >
-                  {renderInline(cell, blocks)}
-                </Tag>
-              );
-            })}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div
+      className={cn(styles.docTableBox, "mb-4")}
+      role="region"
+      aria-label={t("Table")}
+      data-scroll-box="true"
+      tabIndex={0}
+    >
+      <table className={styles.docTable}>
+        <tbody>
+          {(node.children ?? []).map((row, ri) => {
+            const cells = row.children ?? [];
+            const heads = cells.some(isHead) && cells.every((c) => isHead(c) || isBlank(c));
+            return (
+              <tr key={`${keyBase}.r${ri}`}>
+                {cells.map((cell, ci) => {
+                  const key = `${keyBase}.r${ri}.c${ci}`;
+                  const Tag = isHead(cell) ? "th" : "td";
+                  const look = cn(
+                    styles.docCell,
+                    heads && isBlank(cell) && styles.docCellAmongHeads,
+                  );
+                  return (
+                    <Tag
+                      key={key}
+                      {...leafProps(cell, blocks, look)}
+                      colSpan={cell.colSpan && cell.colSpan > 1 ? cell.colSpan : undefined}
+                      rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
+                    >
+                      {renderInline(cell, blocks)}
+                      {renderChildren(cell, key, blocks)}
+                    </Tag>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
+
+const isHead = (cell: RenderNode) => cell.header === true || cell.role === "table-header";
+
+/** A cell of the document with nothing in it. */
+const isBlank = (cell: RenderNode) => !cell.runs?.length && !cell.children?.length;
 
 // renderInline turns a leaf's run sequence into nested React inline elements,
 // driving the shared inlineSegments decoder through a small open/close stack so

@@ -103,12 +103,6 @@ describe("the places' pages", () => {
   });
 });
 
-/**
- * Addresses that software outside the web app opens: emails already sent,
- * stored notifications, pull request comments, installed phone apps and
- * kapi-bowrain plugins. Each
- * row names who sends the address and where a person arrives.
- */
 // An invitation, a claim and the first steps name people and projects. The shell
 // marks every page of a workspace as content, and this layout marks the others.
 it("marks a page outside a workspace as content, for a session recording", () => {
@@ -120,6 +114,12 @@ it("marks a page outside a workspace as content, for a session recording", () =>
   expect(AuthLayout().props).toHaveProperty("data-sensitive");
 });
 
+/**
+ * Addresses that software outside the web app opens: emails already sent,
+ * stored notifications, pull request comments, installed phone apps and
+ * kapi-bowrain plugins. Each row names who sends the address and where a person
+ * arrives.
+ */
 describe("addresses linked from outside", () => {
   const redirects: [sender: string, from: string, to: string][] = [
     [

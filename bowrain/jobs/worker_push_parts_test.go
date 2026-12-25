@@ -22,6 +22,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bloblocal "github.com/neokapi/neokapi/bowrain/storage/localblob"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -90,6 +91,7 @@ func newPartsEnvGranting(t *testing.T, granted platauth.Permission) *partsEnv {
 	transition, err := NewPostgresPushTransition(t.Context(), db, cs, voice, ks, manager)
 	require.NoError(t, err)
 	deps.PushTransition = transition
+	storekeytest.Workspace(t, db, partsWorkspace, partsSlug)
 	require.NoError(t, cs.CreateProject(t.Context(), &store.Project{
 		ID: partsProject, Name: "Parts", WorkspaceID: partsWorkspace,
 	}))
@@ -99,7 +101,7 @@ func newPartsEnvGranting(t *testing.T, granted platauth.Permission) *partsEnv {
 // termsStore is the workspace's terms store, read through the pool.
 func (e *partsEnv) termsStore(t *testing.T) *sqlterms.PostgresStore {
 	t.Helper()
-	tb, err := sqlterms.NewPostgresStoreFromDB(e.db, partsSlug)
+	tb, err := sqlterms.NewPostgresStoreFromDB(e.db, storekeytest.Key(t, partsSlug))
 	require.NoError(t, err)
 	return tb
 }

@@ -299,7 +299,7 @@ func TestRedraft_AsksWhatTheBlocksAccessAsks(t *testing.T) {
 	}
 	queued := func() int {
 		t.Helper()
-		list, err := s.JobStore.ListJobs(ctx, "test", nil, 100)
+		list, err := s.JobStore.ListJobs(ctx, "test-ws", nil, 100)
 		require.NoError(t, err)
 		return len(list)
 	}

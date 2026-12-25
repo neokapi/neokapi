@@ -19,6 +19,7 @@ import (
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/model"
@@ -213,7 +214,7 @@ func TestReviewDeck_MarksTheCallersOwnWork(t *testing.T) {
 func fixHarness(t *testing.T) (*Server, string) {
 	t.Helper()
 	s, wsID, _ := newRecheckHarness(t)
-	s.wsStores.memoryFactory = func(string) memory.Store { return &testMemoryStore{memory.NewInMemoryStore()} }
+	s.wsStores.memoryFactory = func(storekey.Key) memory.Store { return &testMemoryStore{memory.NewInMemoryStore()} }
 	s.PlatformConfig = platformconfig.NewInMemoryService(platformconfig.Defaults{AIProvider: "demo"}, nil)
 	return s, wsID
 }

@@ -24,6 +24,7 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { matchSaveResult, termHitViews } from "../review/reviewContext";
 import { EarlierVersions, earlierVersions } from "./EarlierVersions";
 import { OtherLanguages } from "./OtherLanguages";
+import { useTextKnowledge } from "./useTextKnowledge";
 
 /** How many entries of a text's history are read: its versions and the decisions on them. */
 const HISTORY = 100;
@@ -38,6 +39,8 @@ export interface TextContextProps {
    * Absent for a reader who may not write it.
    */
   onUse?: (runs: readonly Run[]) => void;
+  /** Writes the translation of a term where the reader is typing. Absent while they are not. */
+  onInsert?: (words: string) => void;
   /** Opens the text in another language. */
   onOpen: (edition: string) => void;
   /** Writes a note on the text. */
@@ -56,6 +59,7 @@ export function TextContext({
   stream,
   at,
   onUse,
+  onInsert,
   onOpen,
   onNote,
   onRemoveNote,
@@ -66,13 +70,7 @@ export function TextContext({
   const block = at.unit.id ?? at.ref.block;
   const { locale } = at;
   const translation = at.ref.edition !== undefined;
-  const context = useQuery({
-    queryKey: ["review-context", ws, projectId, stream, block, locale, at.text.rev],
-    queryFn: () => api.getReviewContext(ws, projectId, at.ref.doc, block, locale ?? "", stream),
-    enabled: translation && !!locale && !at.unit.fixed,
-    staleTime: 30_000,
-    retry: false,
-  });
+  const context = useTextKnowledge(projectId, stream, at);
   const { edition = "" } = at.ref;
   const history = useQuery({
     queryKey: ["text-history", ws, projectId, stream, block, edition, at.text.rev],
@@ -115,6 +113,7 @@ export function TextContext({
             <PointCard
               point={data.point}
               termHits={termHitViews(data.terms)}
+              onInsertTerm={onInsert}
               voiceScore={data.voice_score}
               voiceBar={data.voice_bar}
             />

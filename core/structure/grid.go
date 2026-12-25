@@ -1,8 +1,10 @@
 package structure
 
 import (
+	"cmp"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -12,6 +14,8 @@ import (
 type gridCell struct {
 	b              *model.Block
 	col, row, page int
+	// cols and rows are how many the cell covers (limitSpans).
+	cols, rows int
 }
 
 func gridCellOf(b *model.Block) (gridCell, bool) {
@@ -19,7 +23,12 @@ func gridCellOf(b *model.Block) (gridCell, bool) {
 	if !ok || g == nil || g.Origin != model.OriginCellGrid {
 		return gridCell{}, false
 	}
-	return gridCell{b: b, col: int(g.BBox.X), row: int(g.BBox.Y), page: g.Page}, true
+	col, okCol := whole(g.BBox.X)
+	row, okRow := whole(g.BBox.Y)
+	if !okCol || !okRow {
+		return gridCell{}, false
+	}
+	return gridCell{b: b, col: col, row: row, page: g.Page, cols: 1, rows: 1}, true
 }
 
 func blockResource(p *model.Part) *model.Block {
@@ -169,6 +178,7 @@ func gridTableParts(cells []*model.Block, groupCounter *int) []*model.Part {
 
 	var parts []*model.Part
 	for _, page := range pageOrder {
+		limitSpans(byPage[page])
 		for _, region := range splitRegions(byPage[page]) {
 			parts = append(parts, regionParts(region, groupCounter)...)
 		}
@@ -176,21 +186,31 @@ func gridTableParts(cells []*model.Block, groupCounter *int) []*model.Part {
 	return parts
 }
 
-// cellSpan reads a cell's merged extent (columns × rows) from its geometry BBox
-// W/H, defaulting to 1×1 for an unmerged or geometry-less cell.
-func cellSpan(b *model.Block) (cols, rows int) {
-	g, ok := b.Geometry()
-	if !ok || g == nil {
-		return 1, 1
+// limitSpans gives every cell of a sheet the extent it covers. A file can claim
+// that a merged cell covers the whole sheet, and each covered place is looked at
+// here, so once the cells ask for far more of them than there are cells, a cell
+// covers itself alone.
+func limitSpans(cells []gridCell) {
+	budget := 20*len(cells) + 1000
+	for i := range cells {
+		c := &cells[i]
+		g, _ := c.b.Geometry()
+		columns, _ := whole(g.BBox.W)
+		rows, _ := whole(g.BBox.H)
+		at := model.LimitPlace(c.row+1, c.col+1, columns, rows)
+		if n := at.Columns * at.Rows; n > 1 && n <= budget {
+			budget -= n
+			c.cols, c.rows = at.Columns, at.Rows
+		}
 	}
-	cols, rows = int(g.BBox.W), int(g.BBox.H)
-	if cols < 1 {
-		cols = 1
+}
+
+// whole is a number of the cell grid, and whether a sheet can have it.
+func whole(f float64) (int, bool) {
+	if f >= 0 && f <= model.MaxTableRows {
+		return int(f), true
 	}
-	if rows < 1 {
-		rows = 1
-	}
-	return cols, rows
+	return 0, false
 }
 
 // splitRegions partitions a worksheet's cells into disjoint table regions:
@@ -203,10 +223,9 @@ func splitRegions(cells []gridCell) [][]gridCell {
 	origin := map[[2]int]gridCell{}
 	covered := map[[2]int]bool{}
 	for _, gc := range cells {
-		cols, rows := cellSpan(gc.b)
 		origin[[2]int{gc.row, gc.col}] = gc
-		for dr := range rows {
-			for dc := range cols {
+		for dr := range gc.rows {
+			for dc := range gc.cols {
 				covered[[2]int{gc.row + dr, gc.col + dc}] = true
 			}
 		}
@@ -260,21 +279,20 @@ func splitRegions(cells []gridCell) [][]gridCell {
 // becomes a table (its first row the header); anything smaller (a stray label or
 // single column) renders as loose blocks so it is not forced into a 1×N table.
 func regionParts(region []gridCell, groupCounter *int) []*model.Part {
-	origin := map[[2]int]*model.Block{}
+	origin := map[[2]int]gridCell{}
 	covered := map[[2]int]bool{}
 	minRow, minCol := math.MaxInt, math.MaxInt
 	maxRow, maxCol := 0, 0
 	for _, gc := range region {
-		cols, rows := cellSpan(gc.b)
-		origin[[2]int{gc.row, gc.col}] = gc.b
+		origin[[2]int{gc.row, gc.col}] = gc
 		if gc.row < minRow {
 			minRow = gc.row
 		}
 		if gc.col < minCol {
 			minCol = gc.col
 		}
-		for dr := range rows {
-			for dc := range cols {
+		for dr := range gc.rows {
+			for dc := range gc.cols {
 				pr, pc := gc.row+dr, gc.col+dc
 				covered[[2]int{pr, pc}] = true
 				if pr > maxRow {
@@ -309,58 +327,53 @@ func looseBlocks(region []gridCell) []*model.Part {
 	return parts
 }
 
-// tableParts renders a region's rectangle as a table. Cells carry their
-// region-local column index; merged cells carry ColSpan/RowSpan and the
-// positions they cover emit no cell; genuine gaps emit an empty placeholder so
-// sequential renderers keep alignment.
-func tableParts(origin map[[2]int]*model.Block, covered map[[2]int]bool, minRow, minCol, maxRow, maxCol int, groupCounter *int) []*model.Part {
+// tableParts renders a region's rectangle as a table. Cells carry their place in
+// the region, which replaces the one they have in the sheet; merged cells carry
+// ColSpan/RowSpan and the positions they cover emit no cell; genuine gaps emit an
+// empty placeholder, unless the region is far larger than its cells.
+func tableParts(origin map[[2]int]gridCell, covered map[[2]int]bool, minRow, minCol, maxRow, maxCol int, groupCounter *int) []*model.Part {
 	*groupCounter++
 	tid := fmt.Sprintf("xltbl%d", *groupCounter)
-	parts := []*model.Part{{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: tid, Name: "table", Type: "table"}}}
+	grid := model.NewGridOf(tid, maxCol-minCol+1)
+	parts := []*model.Part{{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: tid, Name: "table", Type: "table", Properties: grid.Properties()}}}
+
+	rows := map[int][]gridCell{}
+	gaps := (maxRow-minRow+1)*(maxCol-minCol+1) <= 20*len(origin)+1000
+	for row := minRow; gaps && row <= maxRow; row++ {
+		for col := minCol; col <= maxCol; col++ {
+			// A position that a merged cell covers is that cell's.
+			if key := [2]int{row, col}; origin[key].b == nil && !covered[key] {
+				id := fmt.Sprintf("%sr%dc%d", tid, row, col)
+				rows[row] = append(rows[row], gridCell{b: &model.Block{ID: id}, col: col, cols: 1, rows: 1})
+			}
+		}
+	}
+	for at, c := range origin {
+		rows[at[0]] = append(rows[at[0]], c)
+	}
 
 	for row := minRow; row <= maxRow; row++ {
 		rid := fmt.Sprintf("%sr%d", tid, row)
 		header := row == minRow
 		rowProps := map[string]string{}
-		if header {
-			rowProps["header"] = "true"
-		}
-		parts = append(parts, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: rid, Name: "table-row", Type: "table-row", Properties: rowProps}})
-
 		role := model.RoleTableCell
 		if header {
+			rowProps["header"] = "true"
 			role = model.RoleTableHeader
 		}
-		for col := minCol; col <= maxCol; col++ {
-			key := [2]int{row, col}
-			b, isOrigin := origin[key]
-			if !isOrigin {
-				if covered[key] {
-					// Covered by a merged cell that originates elsewhere — its span
-					// accounts for this position, so emit no cell here.
-					continue
-				}
-				b = &model.Block{ID: fmt.Sprintf("%sc%d", rid, col)}
+		parts = append(parts, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: rid, Name: "table-row", Type: "table-row", Properties: rowProps}})
+		slices.SortFunc(rows[row], func(a, b gridCell) int { return cmp.Compare(a.col, b.col) })
+		for _, c := range rows[row] {
+			c.b.Type = "table-cell"
+			c.b.SetSemanticRole(role, 0)
+			if c.b.Properties == nil {
+				c.b.Properties = map[string]string{}
 			}
-			b.Type = "table-cell"
-			b.SetSemanticRole(role, 0)
-			if cols, rows := cellSpan(b); cols > 1 || rows > 1 {
-				s, _ := b.Structure()
-				if s == nil {
-					s = &model.StructureAnnotation{Role: role}
-				}
-				s.ColSpan = cols
-				s.RowSpan = rows
-				b.SetStructure(s)
-			}
-			if b.Properties == nil {
-				b.Properties = map[string]string{}
-			}
-			b.Properties["column"] = strconv.Itoa(col - minCol)
-			parts = append(parts, &model.Part{Type: model.PartBlock, Resource: b})
+			c.b.Properties["column"] = strconv.Itoa(c.col - minCol)
+			grid.PlaceMerged(c.b, row-minRow+1, c.col-minCol+1, c.cols, c.rows)
+			parts = append(parts, &model.Part{Type: model.PartBlock, Resource: c.b})
 		}
 		parts = append(parts, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: rid}})
 	}
-	parts = append(parts, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: tid}})
-	return parts
+	return append(parts, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: tid}})
 }

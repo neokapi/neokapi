@@ -84,6 +84,25 @@ type EditionFile struct {
 	// the file is not written, and the edition's text lives in the keeper
 	// (keep.go).
 	Kept Keeper
+	// Pairs, when set, says which block of the document each block of the file
+	// translates. A layout sets it where it knows more than the names the two
+	// files give their blocks, which decide when it is nil (reconcile.Place).
+	Pairs func(ctx context.Context, doc, file []*model.Block) Pairs
+}
+
+// Pairs joins the blocks of an edition's file to the blocks of the document.
+type Pairs struct {
+	// At is, for each block of the file, the index of the document's block it
+	// translates, or reconcile.Lost.
+	At []int
+	// Guess marks the blocks nothing is known of, where the file holds more or
+	// fewer blocks than the document. Such a pair is good enough to read. A
+	// change to it is refused, because it can land on the translation of another
+	// text.
+	Guess []bool
+	// Rebuild says that the file can be written again from the document, which
+	// a change to a block the file has no place for needs.
+	Rebuild bool
 }
 
 // Binding opens a format's reader and writer, each configured for one
@@ -340,6 +359,7 @@ func (f Formats) Facts(name string) (change.FormatFacts, bool) {
 		Editable:          info.HasReader && info.HasWriter,
 		Interchange:       info.Interchange,
 		RoundTrip:         info.RoundTrip,
+		NamesBlocksByKey:  f.Registry.NamesBlocksByKey(info.Name),
 		InlineAnnotations: info.InlineAnnotations,
 		Edit:              info.EditCapabilities,
 	}, true

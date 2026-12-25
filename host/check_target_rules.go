@@ -28,7 +28,7 @@ import (
 // run checks; nil resolves one for this call alone.
 func (a *App) collectTargetRuleDiagnostics(ctx context.Context, cmd Command, blocks []*model.Block, sourcePath string, loc model.LocaleID, execution *checkExecution, identity *targetIdentity) ([]check.Diagnostic, error) {
 	start := time.Now()
-	identical := identity.resolve(ctx, a, cmd)
+	identical := identity.resolve(ctx, a, cmd).document(sourcePath, blocks, string(loc))
 	cfg := coretools.NewRuleCheckConfig(loc)
 	checker := coretools.NewRuleCheckTool(cfg)
 	var diags []check.Diagnostic
@@ -40,7 +40,7 @@ func (a *App) collectTargetRuleDiagnostics(ctx context.Context, cmd Command, blo
 		}
 		found := FindingsFromBlock(b, false)
 		for _, f := range found[min(seen, len(found)):] {
-			if !untranslatedCategories[f.Category] || identical.suppresses(f, sourcePath, b, string(loc)) {
+			if !untranslatedCategories[f.Category] || identical.suppresses(f, b) {
 				continue
 			}
 			f.Fails = checkFindingFails(f)

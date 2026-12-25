@@ -1,7 +1,7 @@
 ---
 sidebar_position: 14
 id: archive-bindings
-title: "Note: Archive fan-out and repack (core/container)"
+title: "Archive fan-out and repack (core/container)"
 description: How core/container walks, transforms and opens archive entries, how much of an archive it keeps in memory, and how each entry runs through the file runner.
 keywords: [core/container, archive, ZIP, TAR, fan-out, repack, Walk, Transform, OpenEntry, implementation note]
 architecture: ../../architecture/engine/flows-and-io-binding.md

@@ -228,6 +228,19 @@ describe("the text at the place of a document", () => {
     expect(apply).toHaveBeenCalledOnce();
   });
 
+  it("writes a term where the reader is typing, and nothing while they are not", async () => {
+    const { apply, text } = open(norwegian, { edit: "write" });
+    expect(text().insert).toBeUndefined();
+    await press("Edit");
+    await waitFor(() => expect(text().insert).toBeDefined());
+    act(() => text().insert!(" Forfall"));
+    await waitFor(() => expect(field()?.textContent).toBe("Betal i dag. Forfall"));
+    expect(text().unsaved).toBe(true);
+    expect(apply).not.toHaveBeenCalled();
+    await press("Save");
+    await waitFor(() => expect(text().insert).toBeUndefined());
+  });
+
   it("closes the editor when the page goes to another text", async () => {
     const { show, text } = open(norwegian, { edit: "write" });
     await press("Edit");

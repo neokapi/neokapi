@@ -485,6 +485,44 @@ The skeleton keeps the block-level structure of the document intact through a
 roundtrip. A writer without one has to generate the surrounding tags,
 whitespace and attributes again, and can lose information doing so.
 
+### Tables {#tables}
+
+A cell with no text has no block, so the blocks alone cannot tell where the cells
+with text stand or how large the table is. A reader records both. Other formats,
+the drawn document and the review surfaces then draw the empty cells from them.
+
+- Emit a `table` group with a `table-row` group for every row, the empty rows too.
+  Set the group's properties from `grid.Properties()`, which state the number of
+  columns.
+- Place each block with `grid.Place(block, row, column)`, or with
+  `grid.PlaceMerged` when its cell covers more than one row or column. Rows and
+  columns count from 1, and empty and covered cells count too. Set the block's
+  `Name` first.
+- Send the parts through `format.NewTableSizes(ctx, ch)` and call its `Flush` at the
+  end. It counts the rows and records the tables that have no text.
+
+```go
+sizes := format.NewTableSizes(ctx, ch)
+grid := model.NewGrid(columns)
+sizes.Emit(&model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{
+    ID: "table1", Name: "table", Type: model.RoleTable, Properties: grid.Properties(),
+}})
+// For each row, a "table-row" group. For each cell with text:
+grid.PlaceMerged(block, row, column, colspan, rowspan)
+sizes.Emit(&model.Part{Type: model.PartBlock, Resource: block})
+```
+
+A document can claim any number for a size, a column or a span. Take every one of
+them through `model.LimitPlace`, which `Grid` does, and never loop up to a number
+from the document. A format that gives the cells of a row in order, and skips the
+ones a merged cell covers, finds the next free column with `model.MergedCells`.
+
+A writer reads a table with `projection.AssembleTable`, which returns its rows with
+every blank filled in, and reads the place of a single block with
+`block.TablePlace()`. Add the format to `core/formats/table_writing_test.go` and
+`core/formats/table_claims_test.go`. The first checks that every cell stays in its
+column, and the second reads and writes tables that claim impossible sizes.
+
 ---
 
 ## Document encoding {#document-encoding}

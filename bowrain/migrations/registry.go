@@ -32,6 +32,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/voice"
 	corestorage "github.com/neokapi/neokapi/core/storage"
@@ -81,6 +82,8 @@ func All() []Subsystem {
 
 		{Name: "voice", Table: "voice_schema_migrations", Migrations: voice.Migrations},
 		{Name: "knowledge", Table: "knowledge_schema_migrations", Migrations: knowledge.Migrations},
+		// Names the workspaces table, so it follows auth.
+		{Name: "term_proposal", Table: termproposal.LedgerTable, Migrations: termproposal.Migrations},
 		{Name: "agent", Table: "agent_schema_migrations", Migrations: agentMigrations, Retired: true},
 		{Name: "billing", Table: "billing_schema_migrations", Migrations: billing.Migrations},
 		{Name: "platform_config", Table: "platform_config_schema_migrations", Migrations: platformconfig.Migrations},

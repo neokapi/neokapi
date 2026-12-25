@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/auth"
@@ -15,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// stubAuthStore answers only the two lookups WorkspaceAccessMiddleware makes.
+// stubAuthStore answers only the lookups WorkspaceAccessMiddleware makes.
 // The interface is embedded rather than implemented: any other method reaching
 // this store is a test that has drifted from what the middleware does, and a
 // nil-interface panic says so louder than a zero value would.
@@ -25,6 +26,11 @@ type stubAuthStore struct {
 	workspaceErr error
 	membership   *platauth.Membership
 	membershipRr error
+	reservedErr  error
+}
+
+func (s *stubAuthStore) IsSlugReserved(context.Context, string) (string, time.Time, bool, error) {
+	return "", time.Time{}, false, s.reservedErr
 }
 
 func (s *stubAuthStore) GetWorkspaceBySlug(context.Context, string) (*platauth.Workspace, error) {
@@ -66,6 +72,12 @@ func TestWorkspaceAccessDistinguishesAbsentFromUnreachable(t *testing.T) {
 			store:      &stubAuthStore{workspaceErr: fmtWrap(sql.ErrNoRows)},
 			wantStatus: http.StatusNotFound,
 			wantCode:   "workspace not found",
+		},
+		{
+			name:       "reservation lookup failed is 503, not 404",
+			store:      &stubAuthStore{workspaceErr: sql.ErrNoRows, reservedErr: errors.New("context deadline exceeded")},
+			wantStatus: http.StatusServiceUnavailable,
+			wantCode:   codeWorkspaceLookupFailed,
 		},
 		{
 			name:       "genuine non-member is 403",

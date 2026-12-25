@@ -62,20 +62,56 @@ export function TermRuleChip({ rule, index }: { rule: TermRule; index?: number }
   );
 }
 
-/** One term the source matches: the term, and the renderings the store mandates. */
-export function TermHitChip({ hit }: { hit: ReviewTermHitView }) {
+/**
+ * One term the source matches: the term, and the renderings the store mandates.
+ * With `onInsert` each rendering is a button that writes it where the reader is
+ * typing, and so is a name, which stays as it is.
+ */
+export function TermHitChip({
+  hit,
+  onInsert,
+}: {
+  hit: ReviewTermHitView;
+  onInsert?: (rendering: string) => void;
+}) {
+  const insert = (words: string) => (
+    <Button
+      key={words}
+      variant="outline"
+      size="xs"
+      className="h-auto px-0.5 py-0 font-mono text-[10px]"
+      aria-label={t("Insert “{text}”", { text: words })}
+      // The cursor stays where the reader is typing.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => onInsert?.(words)}
+    >
+      <span translate="no">{words}</span>
+    </Button>
+  );
   return (
     <span
-      className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-1 py-px font-mono text-[10px] text-foreground"
+      className="inline-flex flex-wrap items-center gap-1 rounded border border-border bg-muted/40 px-1 py-px font-mono text-[10px] text-foreground"
       title={hit.domain ? t("Domain: {domain}", { domain: hit.domain }) : undefined}
       data-slot="review-point-term-hit"
     >
-      <Tag size={9} className="shrink-0 text-muted-foreground" aria-hidden />
-      <span translate="no">{hit.term}</span>
+      {hit.keep ? (
+        <Lock
+          size={9}
+          className="shrink-0 text-muted-foreground"
+          aria-label={t("do not translate")}
+        />
+      ) : (
+        <Tag size={9} className="shrink-0 text-muted-foreground" aria-hidden />
+      )}
+      {hit.keep && onInsert ? insert(hit.term) : <span translate="no">{hit.term}</span>}
       {hit.renderings && hit.renderings.length > 0 && (
         <>
           <span aria-hidden>&rarr;</span>
-          <span translate="no">{hit.renderings.join(", ")}</span>
+          {onInsert ? (
+            hit.renderings.map(insert)
+          ) : (
+            <span translate="no">{hit.renderings.join(", ")}</span>
+          )}
         </>
       )}
     </span>
@@ -117,6 +153,8 @@ export interface PointCardProps {
   point?: ReviewPoint;
   /** The terms the source matches, where the host looks them up. */
   termHits?: ReviewTermHitView[];
+  /** Writes a term's rendering where the reader is typing. Absent while they are not. */
+  onInsertTerm?: (rendering: string) => void;
   /** The unit's latest voice score and the lowest the profile accepts, where the host scores. */
   voiceScore?: number;
   voiceBar?: number;
@@ -133,6 +171,7 @@ const RULES_SHOWN = 8;
 export function PointCard({
   point,
   termHits,
+  onInsertTerm,
   voiceScore,
   voiceBar,
   defaultOpen,
@@ -284,7 +323,7 @@ export function PointCard({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="point-terms">
             <span className="text-muted-foreground">{t("Matched")}</span>
             {hits.map((hit, i) => (
-              <TermHitChip key={`${hit.term}-${i}`} hit={hit} />
+              <TermHitChip key={`${hit.term}-${i}`} hit={hit} onInsert={onInsertTerm} />
             ))}
           </div>
         )}

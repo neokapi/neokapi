@@ -209,8 +209,9 @@ func TestRevert_HistoryRowsThatRecordNoWording(t *testing.T) {
 	fr := model.LocaleID("fr")
 	setup := func(t *testing.T, pid string) (*Server, string) {
 		s, _ := newTestServer(t)
+		require.NoError(t, s.AuthStore.CreateWorkspace(t.Context(), &platauth.Workspace{ID: "ws-acme", Name: "Acme", Slug: "acme"}))
 		require.NoError(t, s.ContentStore.CreateProject(t.Context(), &platstore.Project{ID: pid, Name: pid, DefaultSourceLanguage: "en",
-			TargetLanguages: []model.LocaleID{fr}, WorkspaceID: "test-ws"}))
+			TargetLanguages: []model.LocaleID{fr}, WorkspaceID: "ws-acme"}))
 		blk := model.NewBlock("b", "hello")
 		blk.SetTargetText(fr, "bonjour-v0")
 		return s, storeItemBlock(t, s.ContentStore, pid, "en.json", blk)

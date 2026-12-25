@@ -1,12 +1,5 @@
 {
   "key": "architecture-context",
   "label": "Context",
-  "position": 3,
-  "collapsible": true,
-  "collapsed": true,
-  "link": {
-    "type": "generated-index",
-    "slug": "/contribute/architecture/context",
-    "description": "Projects, governance, the context store and graph, and the stores a project draws on."
-  }
+  "position": 3
 }

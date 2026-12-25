@@ -74,7 +74,7 @@ func (st *staged) restructure(ctx context.Context) error {
 			// edition takes it from the pass as any change.
 			continue
 		}
-		fedits, from, rerr := editionEdits(edits, je, ix)
+		fedits, from, rerr := editionEdits(edits, je, ix, s.doc.Ref)
 		if rerr != nil {
 			r.Refuse(rerr.edit, rerr.err)
 			return change.ErrRefused
@@ -172,7 +172,7 @@ type editionRefusal struct {
 // removed that the file holds a partner of, and each new block that names the
 // edition, beside the partner of its anchor. from maps each to its index in
 // edits.
-func editionEdits(edits []change.StructuralEdit, je *joinedEdition, ix *blockIndex) (out []format.StructuralEdit, from []int, refusal *editionRefusal) {
+func editionEdits(edits []change.StructuralEdit, je *joinedEdition, ix *blockIndex, doc string) (out []format.StructuralEdit, from []int, refusal *editionRefusal) {
 	// added holds the key each new block of the edition has in this file.
 	added := map[string]string{}
 	for i, e := range edits {
@@ -181,6 +181,9 @@ func editionEdits(edits []change.StructuralEdit, je *joinedEdition, ix *blockInd
 			ti, ok := je.match[e.Index]
 			if !ok {
 				continue
+			}
+			if je.guess[e.Index] {
+				return nil, nil, &editionRefusal{edit: e, err: je.unsettled(doc)}
 			}
 			partner := je.blocks[ti]
 			out = append(out, format.StructuralEdit{Op: format.StructuralDeleteBlock, Key: change.BlockKey(partner), Block: partner})
@@ -199,6 +202,9 @@ func editionEdits(edits []change.StructuralEdit, je *joinedEdition, ix *blockInd
 				ti, paired := je.match[e.AnchorIndex]
 				if !paired {
 					return nil, nil, je.noPlace(e)
+				}
+				if je.guess[e.AnchorIndex] {
+					return nil, nil, &editionRefusal{edit: e, err: je.unsettled(doc)}
 				}
 				fe.AnchorBlock = je.blocks[ti]
 				fe.Anchor = change.BlockKey(fe.AnchorBlock)

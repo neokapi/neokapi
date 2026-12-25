@@ -50,3 +50,30 @@ If the reservation store cannot answer, the chunk may proceed. Capacity
 held by another running job can cause a wait. Insufficient remaining quota
 can stop the chunk. See [Background execution](/developer/architecture/execution)
 for the job lifecycle.
+
+## Follow a change of address {#address}
+
+`PATCH /api/v1/:ws` with a `slug` calls `ChangeAddress` in
+`auth/slug_reservations.go`. The new slug, the reservation of the former one
+and the check that nobody else has either are one transaction, so a request
+that arrives at the same moment gets `409`.
+
+No row moves. Some tables name a workspace by a key, which is the first slug
+it had: the terms and memory tables, `ai_quotas`, `ai_usage`, the email
+choices, the digest and older activities. `workspaces.store_key` holds that key
+from the first change on. `storekey.Of` turns a workspace ID into its
+`storekey.Key`. The terms and memory stores open with nothing else, so a slug
+cannot be passed by mistake. The other stores take the workspace ID and look the
+key up themselves. The key stays on the server: answers, links and logs for
+customers carry the slug and the ID.
+
+A request at the former slug gets `404`. While the slug is reserved, a member of
+the workspace and a token of it get the code `workspace_moved` with the present
+slug in `address` (`noWorkspaceAt` in `server/middleware_auth.go`). Anybody else
+gets the answer for a slug that was never in use. kapi reads the code as a
+`client.WorkspaceMovedError` and prints the new value of `server.url`.
+
+A new workspace gets its ID as the key when its slug is the key of another one,
+or when rows are left under it (`rowsUnderAddress` in
+`server/workspace_address.go`). Add a table that is keyed this way to that
+query. Name the workspace by ID in every other new table.

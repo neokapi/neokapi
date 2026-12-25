@@ -234,6 +234,16 @@ func TestSyncLine(t *testing.T) {
 			st:   workspace.SyncStatus{Contacted: at},
 			want: "Context: 0 to push, 0 to pull (as of 2026-09-26 10:03).",
 		},
+		{
+			name: "a server that was not reached",
+			st:   workspace.SyncStatus{Contacted: at, Error: workspace.ErrRemoteUnreachable.Error() + ": dial tcp: connection refused"},
+			want: "Context: 0 to push, 0 to pull (the backend could not be reached at 2026-09-26 10:03).",
+		},
+		{
+			name: "a server that was reached and refused",
+			st:   workspace.SyncStatus{Contacted: at, Error: "this workspace has a new address"},
+			want: "Context: 0 to push, 0 to pull (the last contact failed at 2026-09-26 10:03).",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

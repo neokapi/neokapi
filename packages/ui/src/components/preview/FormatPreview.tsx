@@ -17,6 +17,7 @@ import type {
   RenderSection,
   RenderSheet,
   RenderSlide,
+  RenderTableSize,
 } from "./renderDoc";
 import { colLabel, lineSideText, treeToRenderDoc } from "./renderDoc";
 import RenderedDocument, { type RenderedBlocks } from "./RenderedDocument";
@@ -783,6 +784,7 @@ function Doc({ paragraphs }: { paragraphs: RenderLine[] }): React.ReactElement {
     <div className={styles.page}>
       {groupCells(paragraphs).map((g) => {
         if (g.kind === "line") return lineEl(g.line, g.index);
+        if (g.kind === "blank") return <BlankTable key={g.id} size={g.size} />;
         return g.kind === "table" ? (
           <DocTable key={g.cells[0].id} cells={g.cells} />
         ) : (
@@ -798,6 +800,7 @@ function Doc({ paragraphs }: { paragraphs: RenderLine[] }): React.ReactElement {
 /** What a document draws in one piece: a line, a table, or cells with no place. */
 type DocPiece =
   | { kind: "line"; line: RenderLine; index: number }
+  | { kind: "blank"; id: string; size: RenderTableSize }
   | { kind: "table" | "cells"; cells: RenderLine[] };
 
 /**
@@ -807,32 +810,42 @@ type DocPiece =
  */
 export function groupCells(lines: readonly RenderLine[]): DocPiece[] {
   const out: DocPiece[] = [];
+  const blanks = (line: RenderLine, side: "before" | "after") => {
+    const sizes = side === "before" ? line.tablesBefore : line.tablesAfter;
+    sizes?.forEach((size, i) => out.push({ kind: "blank", id: `${line.id}.${side}.${i}`, size }));
+  };
   lines.forEach((line, index) => {
+    blanks(line, "before");
     if (!line.cell && line.role !== "cell") {
       out.push({ kind: "line", line, index });
-      return;
-    }
-    const kind = line.cell ? "table" : "cells";
-    const last = out[out.length - 1];
-    if (last && last.kind === kind && last.cells[0].cell?.table === line.cell?.table) {
-      last.cells.push(line);
     } else {
-      out.push({ kind, cells: [line] });
+      const kind = line.cell ? "table" : "cells";
+      const last = out[out.length - 1];
+      if (last && last.kind === kind && last.cells[0].cell?.table === line.cell?.table) {
+        last.cells.push(line);
+      } else {
+        out.push({ kind, cells: [line] });
+      }
     }
+    blanks(line, "after");
   });
   return out;
 }
 
 /**
- * A table of a document, each cell where its place says. The rows and columns
- * drawn are the ones the cells name: a table read in part shows that part, and
- * a heading row that is not among them is not made up. The table scrolls in a
+ * A table of a document, each cell where its place says, and an empty cell where
+ * the document has no text. A table read in part shows that part, and a heading
+ * row that is not among its cells is not made up. The table scrolls in a
  * box of its own, so a wide one never moves the page around it, and its first
  * column stays in view, because that is where a row says what it is about.
  */
 function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
   const ctx = useCtx();
-  const rows = useMemo(() => tableGrid(cells), [cells]);
+  const { renderRowGap } = ctx;
+  const rows = useMemo(
+    () => tableGrid(cells, (above, below) => !!renderRowGap?.(above, below)),
+    [cells, renderRowGap],
+  );
   const first = rows[0]?.places[0]?.column;
   // Nothing reaches into the first row, so its cells are as wide as the table.
   const width = rows[0]?.places.reduce((n, p) => n + p.columnSpan, 0);
@@ -854,7 +867,8 @@ function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
               above && row - above.row > 1
                 ? ctx.renderRowGap?.(linesIn(above.places), linesIn(places))
                 : undefined;
-            const heads = places.every((p) => p.header || p.lines.length === 0);
+            const heads =
+              places.some((p) => p.header) && places.every((p) => p.header || isBlank(p));
             return (
               <React.Fragment key={row}>
                 {gap && (
@@ -868,10 +882,15 @@ function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
                   {places.map((p) => {
                     const Cell = p.header ? "th" : "td";
                     const stays = p.column === first && p.columnSpan === 1;
+                    const look = [
+                      styles.docCell,
+                      stays && styles.docCellStays,
+                      heads && isBlank(p) && styles.docCellAmongHeads,
+                    ];
                     return (
                       <Cell
                         key={p.column}
-                        className={cn(styles.docCell, stays && styles.docCellStays)}
+                        className={cn(look)}
                         {...(p.header ? { scope: heads ? "col" : "row" } : {})}
                         {...(p.rowSpan > 1 ? { rowSpan: p.rowSpan } : {})}
                         {...(p.columnSpan > 1 ? { colSpan: p.columnSpan } : {})}
@@ -890,6 +909,33 @@ function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
     </DirectionalText>
   );
 }
+
+/** The most cells drawn of a table with no text. A larger one has one column. */
+const MOST_BLANK = 1000;
+
+/** A table with no text in it. */
+function BlankTable({ size }: { size: RenderTableSize }): React.ReactElement {
+  const rows = countOf(size.rows, MOST_BLANK);
+  const columns = countOf(size.columns, MOST_COLUMNS);
+  const across = Array.from({ length: rows * columns > MOST_BLANK ? 1 : columns }, (_, i) => i);
+  return (
+    <div className={styles.docTableBox}>
+      <table className={styles.docTable}>
+        <tbody>
+          {Array.from({ length: rows }, (_, row) => (
+            <tr key={row}>
+              {across.map((column) => (
+                <td key={column} className={styles.docCell} />
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const isBlank = (place: TablePlace) => place.lines.length === 0;
 
 const linesIn = (places: readonly TablePlace[]) => places.flatMap((p) => p.lines);
 
@@ -929,19 +975,40 @@ interface GridCell {
  * The rows of a table from the places its lines name, with a blank wherever a
  * row has no cell and no cell above or beside it reaches in.
  *
+ * A table that states its columns gets every one of them, and the rows with no
+ * text between the rows here, above the line it begins with, and below its last
+ * one. `heldBack` says that the rows between two rows are not empty: the view
+ * leaves them out. Any other table, such as a worksheet, has the columns where a
+ * cell starts or ends, and the rows that hold a cell.
+ *
  * The numbers come from a document, which can claim anything, so the work and
- * the size of the result follow the cells that exist. A column is drawn where a
- * cell starts or ends. A cell reaches no further than the next cell, so a false
- * span never hides one.
+ * the size of the result follow the cells that exist. A cell reaches no further
+ * than the next cell, so a false span never hides one, and into no more rows once
+ * the table has far more covered places than cells.
+ *
+ * `layOut` in core/projection does the same for a document converted or opened
+ * from a file. Both are tested on core/projection/testdata/table-layout.json.
  */
-export function tableGrid(lines: readonly RenderLine[]): { row: number; places: TablePlace[] }[] {
+export function tableGrid(
+  lines: readonly RenderLine[],
+  heldBack?: (above: RenderLine[], below: RenderLine[]) => boolean,
+): { row: number; places: TablePlace[] }[] {
   const byRow = new Map<number, Map<number, GridCell>>();
   let lastStart = 1;
+  let stated = 0;
+  let begins = false;
+  let lastRow = 1;
   for (const line of lines) {
     if (!line.cell) continue;
     const row = countOf(line.cell.row);
     const column = countOf(line.cell.column);
     lastStart = Math.max(lastStart, column);
+    lastRow = Math.max(lastRow, row, countOf(line.cell.rows));
+    begins ||= line.cell.first ?? false;
+    const columnCount = countOf(line.cell.columns);
+    if (line.cell.columns !== undefined && columnCount <= MOST_COLUMNS) {
+      stated = Math.max(stated, columnCount);
+    }
     const at = byRow.get(row) ?? new Map<number, GridCell>();
     byRow.set(row, at);
     const cell = at.get(column);
@@ -955,25 +1022,55 @@ export function tableGrid(lines: readonly RenderLine[]): { row: number; places: 
         header: line.cell.header ?? false,
       });
   }
-  const rows = [...byRow.entries()]
+  const filled = [...byRow.entries()]
     .sort(([a], [b]) => a - b)
     .map(([row, at]) => ({ row, own: [...at.values()].sort((a, b) => a.column - b.column) }));
 
-  const edges = new Set<number>();
-  for (const { own } of rows) {
+  // How many blanks a table may have beside its cells, and how many places of
+  // the rows below its merged cells may cover.
+  const most = 20 * lines.length + 1000;
+  const rows: { row: number; own: GridCell[] }[] = [];
+  let budget = most;
+  const blankRows = (from: number, to: number) => {
+    if (stated === 0 || to - from > budget) return;
+    budget -= Math.max(to - from, 0);
+    for (let row = from; row < to; row++) rows.push({ row, own: [] });
+  };
+  const linesOf = (own: readonly GridCell[]) => own.flatMap((cell) => cell.lines);
+  for (const [i, at] of filled.entries()) {
+    const above = filled[i - 1];
+    if (above) {
+      const apart = at.row - above.row > 1 && heldBack?.(linesOf(above.own), linesOf(at.own));
+      if (!apart) blankRows(above.row + 1, at.row);
+    } else if (begins) {
+      blankRows(1, at.row);
+    }
+    rows.push(at);
+  }
+  blankRows((filled[filled.length - 1]?.row ?? lastRow) + 1, lastRow + 1);
+
+  // A table that states its columns ends there, or where its last cell starts.
+  const end = Math.max(stated, lastStart) + 1;
+  const edges = new Set<number>(stated > 0 ? [1, end] : []);
+  for (const { own } of filled) {
     for (const [i, cell] of own.entries()) {
-      cell.end = Math.min(cell.end, own[i + 1]?.column ?? lastStart + 1);
+      cell.end = Math.min(cell.end, own[i + 1]?.column ?? end);
       edges.add(cell.column).add(cell.end);
     }
+  }
+  // Cells scattered over a large grid leave far more blanks than there are
+  // cells. The blanks beside one another are then drawn as one.
+  const wide = stated > 0 && (end - 1) * rows.length > most;
+  if (stated > 0 && !wide) {
+    for (let column = 1; column < end; column++) edges.add(column);
   }
   const columns = [...edges].sort((a, b) => a - b);
   const indexOf = new Map(columns.map((column, i) => [column, i]));
   const width = columns.length - 1;
-  // Cells scattered over a large grid leave far more blanks than there are
-  // cells. The blanks beside one another are then drawn as one.
-  const sparse = width * rows.length > 20 * lines.length + 1000;
+  const sparse = wide || width * rows.length > most;
 
   let reaching: GridCell[] = [];
+  let covered = 0;
   return rows.map(({ row, own }) => {
     const places: TablePlace[] = [];
     const blanks = (from: number, to: number) => {
@@ -1017,7 +1114,8 @@ export function tableGrid(lines: readonly RenderLine[]): { row: number; places: 
       drawnTo = indexOf.get(cell.end)!;
     }
     blanks(drawnTo, width);
-    reaching = across;
+    for (const cell of fromAbove) covered += cell.end - cell.column;
+    reaching = covered > most ? [] : across;
     return { row, places };
   });
 }

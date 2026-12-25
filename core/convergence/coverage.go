@@ -38,6 +38,8 @@ type scopeTally struct {
 	// termsNotChecked counts units in a locale the terms govern that have no
 	// terminology result.
 	termsNotChecked int
+	outdatedFiles   int
+	unpairedFiles   []string
 }
 
 // CoverageTally accumulates unit states per (collection, locale) scope. Feed
@@ -101,8 +103,8 @@ func (t *CoverageTally) NoteRejectedAwaitingDraft(s Scope) { t.tally(s).rejected
 // NoteRejectedLeftForPerson records a unit whose drafts a reviewer rejected
 // as many times as the loop allows (tool.MaxRejections): the loop drafts it
 // no more, and a person writes its translation. It is not the loop's work, so
-// it is kept apart from RejectedAwaitingDraft, and like it it holds the scope
-// out of Shippable.
+// it is kept apart from RejectedAwaitingDraft. Both hold the scope out of
+// Shippable.
 func (t *CoverageTally) NoteRejectedLeftForPerson(s Scope) { t.tally(s).rejectedHeld++ }
 
 // NoteUnknownBasis records that a unit's record says nothing about the source in
@@ -129,6 +131,19 @@ func (t *CoverageTally) NoteFailingCheck(s Scope) { t.tally(s).failingChecks++ }
 // at its rung by the accompanying Add, and this withholds the scope's verdict
 // as a failing check does.
 func (t *CoverageTally) NoteTermsNotChecked(s Scope) { t.tally(s).termsNotChecked++ }
+
+// NoteOutdatedFile records a translated file that still holds a text its source
+// no longer has, or has its texts in another order than the source. Its units
+// are counted at their rungs by Add. The scope is withheld, because what would
+// ship is not a translation of the document there is.
+func (t *CoverageTally) NoteOutdatedFile(s Scope) { t.tally(s).outdatedFiles++ }
+
+// NoteUnpairedFile records a translated file that holds translations nothing
+// pairs with a text of its source for certain (LocaleCoverage.UnpairedFiles).
+func (t *CoverageTally) NoteUnpairedFile(s Scope, file string) {
+	st := t.tally(s)
+	st.unpairedFiles = append(st.unpairedFiles, file)
+}
 
 // Coverage returns the accumulated distribution for one scope, with ok=false
 // when the scope was never tallied.
@@ -207,6 +222,8 @@ func (t *CoverageTally) RollupGates(ship, established gate.RuleSet) []LocaleCove
 			RejectedLeftForPerson: st.rejectedHeld,
 			BasisUnknown:          st.basisUnknown,
 			TermsNotChecked:       st.termsNotChecked,
+			OutdatedFiles:         st.outdatedFiles,
+			UnpairedFiles:         st.unpairedFiles,
 		}
 		lc.AtLeast = map[string]int{}
 		for _, rung := range ladder {
@@ -235,11 +252,12 @@ func (t *CoverageTally) RollupGates(ship, established gate.RuleSet) []LocaleCove
 		// Stale content, content a reviewer turned down, and content failing the
 		// project's bound checks are withheld whether or not a bar was declared:
 		// a project with no gates has nothing else to catch them. A unit the terms govern
-		// with no terminology result is withheld too, because nobody checked it.
+		// with no terminology result is withheld too, because nobody checked it,
+		// and so is a file with texts its source no longer holds.
 		//
 		// This is the one place the verdict is decided, so every surface reading a
 		// LocaleCoverage gets the same answer to "does this ship".
-		if lc.Stale > 0 || lc.RejectedAwaitingDraft > 0 || lc.RejectedLeftForPerson > 0 || lc.FailingChecks > 0 || lc.TermsNotChecked > 0 {
+		if lc.Stale > 0 || lc.RejectedAwaitingDraft > 0 || lc.RejectedLeftForPerson > 0 || lc.FailingChecks > 0 || lc.TermsNotChecked > 0 || lc.OutdatedFiles > 0 {
 			lc.Shippable = false
 		}
 		lc.ShipState = shipState(lc, establishedMet)

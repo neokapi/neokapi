@@ -1,11 +1,11 @@
-// The shapes the Overview, the Reader and Decide render. The desktop backend and
+// The shapes the project screens render. The desktop backend and
 // the Bowrain server each produce them; the views read nothing else.
 
 import type { Anchor, PassageAddress, ReplaceTextOp, Run } from "@neokapi/contract-types";
 
-// --- The Reader (matches backend ReaderFileDTO, backend/reader.go) ---
+// --- A document (matches backend ReaderFileDTO, backend/reader.go) ---
 
-/** One content file as the Reader draws it. */
+/** One content file, with its findings and the rules that hold at it. */
 export interface ReaderFile {
   /** Project-relative and slash-separated. */
   path: string;
@@ -21,6 +21,7 @@ export interface ReaderFile {
   /** The context answer for the file, in the order `kapi context <path>` prints it. */
   rules: ReaderRule[];
   rules_total: number;
+  /** What could not be read, so that `rules` may not be all of them. */
   attention: string[];
   /** The fixes the change service refused in the last fix, with its reasons. */
   refused: ReaderRefusal[];

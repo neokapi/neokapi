@@ -593,6 +593,7 @@ func TestApplyChanges_ItsEventsNameTheRequest(t *testing.T) {
 	body, err := json.Marshal(change.Set{Ops: []change.Op{setText(at(plansDoc, sb.SourceID, "fr"), unit.Edition.Rev, "Rien ici.")}})
 	require.NoError(t, err)
 	c, rec := changesContext(t, projID, changeCaller{user: "translator", perms: platauth.PermAll, ws: wsID}, body)
+	atAddress(c, "rc")
 	c.Set("request_id", "req-of-the-page")
 	require.NoError(t, s.HandleApplyChanges(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

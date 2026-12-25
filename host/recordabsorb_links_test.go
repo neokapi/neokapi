@@ -133,6 +133,10 @@ func TestAbsorbCommittedRecord_PairsATextWithItsOwnLinks(t *testing.T) {
 			}
 			require.NoError(t, db.Memory().Add(t.Context(), wrong))
 			writeDoc(t, root, "src/en.md", tc.source+"\nMore.\n")
+			writeDoc(t, root, "src/nb.md", tc.nb+"\nMer.\n")
+			if tc.de != "" {
+				writeDoc(t, root, "src/de.md", tc.de+"\nMehr.\n")
+			}
 			absorb()
 			check()
 		})

@@ -81,6 +81,39 @@ func (s *Server) principalAt(c *echo.Context, projectID string) (principal.Princ
 	return p, nil
 }
 
+// principalsIn is principalAt for a request that asks about many projects, each
+// of them one the caller knows to be in the request's workspace. The first
+// question about another project than the request's own reads what the
+// principal holds in all of them.
+func (s *Server) principalsIn(c *echo.Context) func(projectID string) (principal.Principal, error) {
+	own, ok := principalOf(c)
+	var at func(projectID string) (principal.Principal, error)
+	return func(projectID string) (principal.Principal, error) {
+		switch {
+		case !ok:
+			return own, principal.ErrNoMember
+		case projectID == "" || projectID == own.ProjectID || s.AuthStore == nil:
+			return own, nil
+		}
+		if at == nil {
+			role, _ := c.Get("workspace_role").(platauth.Role)
+			plan, _ := c.Get("workspace_plan").(string)
+			read, err := s.principals().InWorkspace(c.Request().Context(), requestPrincipal(c, principal.Request{
+				UserID: own.UserID, WorkspaceID: own.WorkspaceID, Role: role, Plan: plan,
+			}))
+			if err != nil {
+				return principal.Principal{}, err
+			}
+			at = read
+		}
+		p, err := at(projectID)
+		if err != nil {
+			return principal.Principal{}, err
+		}
+		return p, nil
+	}
+}
+
 // viewableProjects reports, for a project of the request's workspace, whether
 // the caller may view its content. Each project resolves once per request; a
 // project outside the workspace, or one whose permissions cannot be read,

@@ -1,6 +1,7 @@
 package asciidoc
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -24,10 +25,15 @@ func FragmentAsciidoc(node *projection.RenderNode) string {
 		return strings.Join(parts, "\n\n")
 	case model.RoleTable:
 		var b strings.Builder
-		b.WriteString("|===\n")
-		for _, row := range node.Children {
-			for _, cell := range row.Children {
-				b.WriteString("| " + renderInlineAsciidoc(cell.Runs) + "\n")
+		grid, width := projection.TableCells(node)
+		b.WriteString("[cols=" + strconv.Itoa(width) + "]\n|===\n")
+		for _, row := range grid {
+			for _, cell := range row {
+				var lines []string
+				for _, leaf := range cell.Node.Leaves() {
+					lines = append(lines, renderInlineAsciidoc(leaf.Runs))
+				}
+				b.WriteString(cellLine(cell.Node.ColSpan, cell.Node.RowSpan, lines))
 			}
 		}
 		b.WriteString("|===")

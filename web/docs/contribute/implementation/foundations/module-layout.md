@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 id: module-layout
-title: "Note: The framework package layout and locale functions"
+title: "The framework package layout and locale functions"
 description: The primary package groups of the framework module and the functions core/locale provides for validating and normalizing locale tags.
 keywords: [package layout, core, memory, terms, providers, core/locale, Canonical, implementation note]
 architecture: ../../architecture/foundations/framework-and-modules.md

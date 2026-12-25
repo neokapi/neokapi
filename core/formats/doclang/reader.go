@@ -120,6 +120,8 @@ type Reader struct {
 	// path addresses each block by the containers enclosing it — see
 	// structural_name.go.
 	path docPath
+	// tables passes the parts on to the stream (emit).
+	tables *format.TableSizes
 }
 
 // NewReader creates a new DocLang reader.
@@ -160,6 +162,8 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 // Read returns a channel of PartResults.
 func (r *Reader) Read(ctx context.Context) <-chan model.PartResult {
 	return format.StreamParts(ctx, func(ctx context.Context, ch chan<- model.PartResult) error {
+		r.tables = format.NewTableSizes(ctx, ch)
+		defer r.tables.Flush()
 		r.readContent(ctx, ch)
 		return nil
 	})
@@ -538,7 +542,14 @@ func (r *Reader) parseTable(ctx context.Context, ch chan<- model.PartResult, dec
 	tid := fmt.Sprintf("g%d", r.groupCounter)
 	r.path.push(start.Name.Local, r.path.reserve(start.Name.Local))
 	defer r.path.pop()
-	if !r.emit(ctx, ch, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: tid, Name: start.Name.Local, Type: start.Name.Local}}) {
+	columns := 0
+	for _, row := range grid {
+		columns = max(columns, len(row))
+	}
+	places := model.NewGrid(columns)
+	if !r.emit(ctx, ch, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{
+		ID: tid, Name: start.Name.Local, Type: start.Name.Local, Properties: places.Properties(),
+	}}) {
 		return context.Canceled
 	}
 
@@ -564,8 +575,11 @@ func (r *Reader) parseTable(ctx context.Context, ch chan<- model.PartResult, dec
 		return ""
 	}
 	for rr := range grid {
-		var rowID string
-		rowOpen := false
+		r.groupCounter++
+		rowID := fmt.Sprintf("g%d", r.groupCounter)
+		if !r.emit(ctx, ch, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: rowID, Name: "table-row", Type: "table-row"}}) {
+			return context.Canceled
+		}
 		for cc := range grid[rr] {
 			t := grid[rr][cc]
 			if otslContinuation[t.name] { // covered by a span origin elsewhere
@@ -586,15 +600,6 @@ func (r *Reader) parseTable(ctx context.Context, ch chan<- model.PartResult, dec
 				rowSpan++
 			}
 
-			if !rowOpen {
-				r.groupCounter++
-				rowID = fmt.Sprintf("g%d", r.groupCounter)
-				if !r.emit(ctx, ch, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: rowID, Name: "table-row", Type: "table-row"}}) {
-					return context.Canceled
-				}
-				rowOpen = true
-			}
-
 			r.blockCounter++
 			b := model.NewBlock(fmt.Sprintf("b%d", r.blockCounter), txt)
 			// OTSL already gives a cell a grid address; it is a better name
@@ -606,17 +611,16 @@ func (r *Reader) parseTable(ctx context.Context, ch chan<- model.PartResult, dec
 			b.SourceLocale = r.locale()
 			b.Type = "table-cell"
 			role := otslCellTok[t.name]
-			b.SetStructure(&model.StructureAnnotation{Role: role, ColSpan: spanOrZero(colSpan), RowSpan: spanOrZero(rowSpan)})
+			b.SetSemanticRole(role, 0)
 			if kind := otslHeaderKind[t.name]; kind != "" {
 				b.SetTableHeaderKind(kind)
 			}
+			places.PlaceMerged(b, rr+1, cc+1, colSpan, rowSpan)
 			if !r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: b}) {
 				return context.Canceled
 			}
 		}
-		if rowOpen {
-			r.emit(ctx, ch, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: rowID}})
-		}
+		r.emit(ctx, ch, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: rowID}})
 	}
 
 	r.emit(ctx, ch, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: tid}})
@@ -690,22 +694,8 @@ func (r *Reader) scanOTSLGrid(dec *xml.Decoder) ([][]otslTok, string, error) {
 	}
 }
 
-// spanOrZero normalizes a span of 1 (a normal single cell) to 0 so the
-// StructureAnnotation field stays omitempty; >1 is preserved.
-func spanOrZero(span int) int {
-	if span <= 1 {
-		return 0
-	}
-	return span
-}
-
-func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *model.Part) bool {
-	select {
-	case ch <- model.PartResult{Part: part}:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+func (r *Reader) emit(ctx context.Context, _ chan<- model.PartResult, part *model.Part) bool {
+	return r.tables.Emit(part) && ctx.Err() == nil
 }
 
 func (r *Reader) emitError(ch chan<- model.PartResult, err error) {

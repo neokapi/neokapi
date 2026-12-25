@@ -232,8 +232,8 @@ func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 // draft profile, token spend) via /api/v1/<their-ws>/context-scans/<victim-id>.
 // 404 (anti-enumeration) on mismatch, mirroring jobInRequestWorkspace.
 func contextScanInRequestWorkspace(c *echo.Context, job *jobs.ContextScanJob) bool {
-	ws := c.Param("ws")
-	return ws != "" && job != nil && job.WorkspaceSlug == ws
+	wsID, _ := c.Get("workspace_id").(string)
+	return wsID != "" && job != nil && job.WorkspaceID == wsID
 }
 
 // HandleGetContextScan returns the status, progress, and (when completed) the

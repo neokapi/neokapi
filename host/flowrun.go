@@ -356,7 +356,7 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 	// each block as it leaves the reader. Without this the in-flow translate-after stage
 	// re-derives readiness from the checks alone, so a run would hold a unit
 	// `kapi status` reports as approved.
-	seedSourceState, seedErr := a.SourceStateSeeder(ctx, pctx.ProjectDir, string(pctx.SourceLocale))
+	seedSourceState, seedErr := a.SourceStateSeeder(ctx, pctx.Project, pctx.ProjectDir, string(pctx.SourceLocale))
 	if seedErr != nil && !errors.Is(seedErr, context.Canceled) {
 		// A real read failure is fatal rather than silent: without the approvals
 		// translate_after would hold units the project has already established,

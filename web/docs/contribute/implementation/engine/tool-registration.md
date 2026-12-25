@@ -1,7 +1,7 @@
 ---
 sidebar_position: 13
 id: tool-registration
-title: "Note: Tool metadata, schemas and registration (core/schema, core/registry)"
+title: "Tool metadata, schemas and registration (core/schema, core/registry)"
 description: The ToolMeta and IOPort field listings, the stand-off type constants, the flow locale resolver, the ComponentSchema type and its struct tags, the registration calls for tools and tool groups, and the content-immutability backstop.
 keywords: [ToolMeta, IOPort, ComponentSchema, SchemaProvider, ToolRegistry, RegisterGroup, ResolveFlowLocales, immutability backstop, implementation note]
 architecture: ../../architecture/engine/tool-system.md

@@ -143,7 +143,17 @@ const queue = {
   counts: { kinds: [], languages: [{ locale: "nb", waiting: 2 }] },
 };
 const context = {
-  terms: [],
+  point: { default: true, terms_total: 0 },
+  terms: [
+    {
+      source_term: "order",
+      target_terms: ["bestiller"],
+      domain: "",
+      status: "approved",
+      start: 15,
+      end: 20,
+    },
+  ],
   notes: [],
   judgement: { findings: [] },
   history: { match: { score: 100, source: "Ask first.", target: "Spør først.", kind: "exact" } },
@@ -230,6 +240,7 @@ describe("the page of a document", () => {
     const urls: string[] = [];
     const asked: PassageRequest[] = [];
     const sent: { to: string; set: ChangeSet }[] = [];
+    const concepts: unknown[] = [];
     const api = new RestApiAdapter("", null, async (url, init) => {
       urls.push(decodeURIComponent(url.replace(/\+/g, " ")));
       if (url.endsWith("/passages/read")) {
@@ -251,6 +262,10 @@ describe("the page of a document", () => {
       if (url.includes("/history?")) return Response.json(history);
       if (url.endsWith("/notes")) return Response.json(notes);
       if (url.endsWith("/changes/read")) return Response.json(languages);
+      if (url.endsWith("/concepts") && init?.method === "POST") {
+        concepts.push(JSON.parse(String(init.body)));
+        return Response.json(concepts[0], { status: 202 });
+      }
       if (url.endsWith("/jobs/j1")) return Response.json({ id: "j1", ...job?.() });
       const change = /\/streams\/main\/(changes(?:\/propose)?)$/.exec(url);
       if (!change) return Response.json([]);
@@ -284,7 +299,7 @@ describe("the page of a document", () => {
         </ApiProvider>
       </QueryClientProvider>,
     );
-    return { asked, urls, history: addresses, sent };
+    return { asked, urls, history: addresses, sent, concepts };
   }
 
   const link = (at: { block?: string; edition?: string; words?: string }) =>
@@ -689,6 +704,80 @@ describe("the page of a document", () => {
           value: { text: "Is this so?" },
         }),
       ]);
+    });
+  });
+
+  describe("words of the original", () => {
+    const translator: PermissionName[] = ["view_content", "translate"];
+    /** Selects words the original says at the place, as a reader does. */
+    function select(words: string) {
+      const drawn = document.querySelector('[data-passage-place] [data-passage-side="source"]')!;
+      const nodes = document.createTreeWalker(drawn, NodeFilter.SHOW_TEXT);
+      for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+        const at = node.textContent!.indexOf(words);
+        if (at >= 0) document.getSelection()!.setBaseAndExtent(node, at, node, at + words.length);
+      }
+      expect(String(document.getSelection())).toBe(words);
+      act(() => void document.dispatchEvent(new Event("selectionchange")));
+    }
+    const add = () => screen.queryByRole("button", { name: "Add a term" });
+
+    it("are added to the terms from the page, which reads its rules again", async () => {
+      const { concepts, asked, urls } = open(path({ block: "p2", edition: "nb" }), {
+        may: translator,
+      });
+      await waitFor(() => expect(place()).toContain("Ask before you order more."));
+      await screen.findByRole("button", { name: "Edit" });
+      expect(add()).toBeNull();
+      select("order more");
+      const reads = asked.length;
+      fireEvent.click(add()!);
+      const dialog = within(await screen.findByRole("dialog", { name: "Add a term" }));
+      expect(dialog.getByRole<HTMLInputElement>("textbox", { name: /^Term/ }).value).toBe(
+        "order more",
+      );
+      await userEvent.type(dialog.getByRole("textbox", { name: /^Translation/ }), "bestille mer");
+      await userEvent.click(dialog.getByRole("button", { name: "Suggest" }));
+      expect(await screen.findByText("Suggested. It waits for approval.")).toBeTruthy();
+      expect(concepts).toMatchObject([
+        { project_id: "p1", terms: [{ text: "order more" }, { text: "bestille mer" }] },
+      ]);
+      await waitFor(() => expect(asked.length).toBeGreaterThan(reads));
+      await waitFor(() =>
+        expect(document.activeElement?.hasAttribute("data-passage-place")).toBe(true),
+      );
+      for (const url of urls) expect(url).not.toMatch(/order more|bestille/);
+    });
+
+    it("are added while their translation is written, which stays as it is", async () => {
+      open(path({ block: "p2", edition: "nb" }), { may: translator });
+      fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+      await waitFor(() => expect(editor()).not.toBeNull());
+      rewrite("mer", "flere");
+      select("order more");
+      fireEvent.click(add()!);
+      const dialog = within(await screen.findByRole("dialog", { name: "Add a term" }));
+      await userEvent.click(dialog.getByRole("button", { name: "Suggest" }));
+      await screen.findByText("Suggested. It waits for approval.");
+      expect(editor().textContent).toBe("Spør før du bestiller flere.");
+      await waitFor(() => expect(document.activeElement).toBe(editor()));
+    });
+
+    it("are offered to nobody who only reads", async () => {
+      open(path({ block: "p2", edition: "nb" }));
+      await waitFor(() => expect(place()).toContain("Ask before you order more."));
+      await screen.findByRole("button", { name: "Copy link" });
+      select("order more");
+      expect(add()).toBeNull();
+    });
+
+    it("have a translation to insert while the reader writes", async () => {
+      open(path({ block: "p2", edition: "nb" }), { may: translator });
+      fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+      fireEvent.click(screen.getByRole("button", { name: "About the text" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Insert “bestiller”" }));
+      await waitFor(() => expect(editor().textContent).toContain("bestiller mer.bestiller"));
+      expect(screen.queryByRole("dialog")).toBeNull();
     });
   });
 

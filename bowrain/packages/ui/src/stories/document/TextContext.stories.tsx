@@ -56,6 +56,12 @@ type Story = StoryObj<typeof TextContext>;
 
 export const ATranslation: Story = { decorators: [createProvidersDecorator()] };
 
+/** While its reader types, the translation of a term is a button that writes it. */
+export const WhileWriting: Story = {
+  args: { onInsert: fn() },
+  decorators: [createProvidersDecorator()],
+};
+
 /** What it said before, and what it says in the other languages, unfolded. */
 export const VersionsAndLanguages: Story = {
   decorators: [createProvidersDecorator()],

@@ -11,6 +11,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	corememory "github.com/neokapi/neokapi/core/memory"
@@ -89,7 +90,7 @@ func translatePointFixture(t *testing.T) (platstore.ContentStore, editorVoiceCon
 
 	wsStores := newWorkspaceStores()
 	wsStores.termsFactory = func() terms.Store { return &testTermStore{tb} }
-	wsStores.memoryFactory = func(string) memory.Store { return tm }
+	wsStores.memoryFactory = func(storekey.Key) memory.Store { return tm }
 
 	voiceCtx := editorVoiceContext{
 		Voice: &editorFakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{

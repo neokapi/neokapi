@@ -66,17 +66,16 @@ actions it can carry out. For example, the desktop's own Overview passes
 its summary and a callback that runs the checks.
 
 A host can also implement `ProjectScreensPort`. The screen then reads the
-data and passes it to the view. A port supplies the Overview, Reader
-and Decide reads. It also reads a [passage](passages.md), so that a screen
-can show an item in its document. The kept rules read and the actions are
-optional. A host can offer a read-only preview by supplying only reads.
+data and passes it to the view. A port supplies the reads of the Overview,
+of Decide, and of a document's findings and rules. It also reads a
+[passage](passages.md), so that a screen can show an item in its document. The
+kept rules read and the actions are optional. A host can offer a read-only
+preview by supplying only reads.
 
-A host that has a page for a whole document leads there instead of to the
-Reader. The web application and the desktop do. They draw the document as a
-passage, with each fix at the text it changes, and put what the Reader's read
-answers beside it:
-the findings of the whole document, and the rules at its place for text in the
-language on the page.
+Every host opens a document in the same view. The view draws the document as a
+passage, with each fix at the text it changes where the host offers fixes. What
+the read of its findings and rules answers stands beside it: the findings of the
+whole document, and the rules at its place for text in the language on the page.
 
 A Decide answer carries addresses and no text around them: the first blocks
 a check would report for each option, beside the number of all of them, and
@@ -128,7 +127,7 @@ says which suggestions become questions.
   refused with a reason. Several fixes sent together can be written or
   proposed in part. A failed request is a refusal. The view must not report a
   written fix in any of the other cases.
-- `ScreenTarget` names a destination such as the Reader at a particular
+- `ScreenTarget` names a destination such as a document at a particular
   block. A block is named by its id or by the key an address gives it. `ScreenNavigation` maps that destination to a route or tab.
   A host with limited navigation declares which targets it can open.
 - When the host changes the project behind a screen, a late answer for

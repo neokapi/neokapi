@@ -45,8 +45,6 @@ type Writer struct {
 	// threadOf maps a block ID to the <thread> id it shares with the fragments
 	// it continues from / to (assigned in assignThreads). 0 = not threaded.
 	threadOf map[string]int
-	// tbl is the OTSL emission state for the table/index currently open, or nil.
-	tbl *tableCtx
 }
 
 // NewWriter creates a new DocLang writer.
@@ -127,8 +125,12 @@ func (w *Writer) Write(ctx context.Context, parts <-chan *model.Part) error {
 			if !ok {
 				w.assignThreads(all)
 				var b strings.Builder
-				for _, p := range all {
-					w.render(&b, p)
+				for i := 0; i < len(all); i++ {
+					if g, ok := all[i].Resource.(*model.GroupStart); ok && (g.Type == model.RoleTable || g.Type == model.RoleIndex) {
+						i = w.writeTable(&b, all, i)
+						continue
+					}
+					w.render(&b, all[i])
 				}
 				_, err := w.Output.Write([]byte(b.String()))
 				return err
@@ -162,11 +164,6 @@ func (w *Writer) render(b *strings.Builder, part *model.Part) {
 		w.closeGroup(b)
 	case model.PartBlock:
 		if blk, ok := part.Resource.(*model.Block); ok {
-			// Inside a table row, buffer cells: spans are resolved at row close.
-			if w.tbl != nil && w.parentGroup() == "table-row" {
-				w.tbl.rowCells = append(w.tbl.rowCells, blk)
-				return
-			}
 			w.writeBlock(b, blk)
 		}
 	}
@@ -215,15 +212,10 @@ func (w *Writer) openGroup(b *strings.Builder, g *model.GroupStart) {
 		w.padN(b, 1+len(w.groupStack))
 		b.WriteString("<ldiv/>")
 	}
-	// A table/index caption must precede its cells; flush the buffered caption
-	// before the first OTSL row opens. The caption is a child of the table.
-	if g.Type == "table-row" {
-		w.flushTableCaption(b, 1+len(w.groupStack))
-	}
 	w.groupStack = append(w.groupStack, g.Type)
 	// A container element sits at its own nesting level (= len(groupStack) now
-	// that it is on the stack); a table row emits no opening element.
-	if !inList && g.Type != "table-row" {
+	// that it is on the stack).
+	if !inList {
 		w.padN(b, len(w.groupStack))
 	}
 	switch g.Type {
@@ -234,7 +226,6 @@ func (w *Writer) openGroup(b *strings.Builder, g *model.GroupStart) {
 		}
 		fmt.Fprintf(b, "<list class=%q>\n", class)
 	case "table", "index":
-		w.tbl = &tableCtx{}
 		fmt.Fprintf(b, "<%s>\n", g.Type)
 	case "group", "field_region", "field_item":
 		fmt.Fprintf(b, "<%s>\n", g.Type)
@@ -250,8 +241,6 @@ func (w *Writer) openGroup(b *strings.Builder, g *model.GroupStart) {
 			w.padN(b, 1+len(w.groupStack))
 			fmt.Fprintf(b, "<label value=%q/>\n", sub)
 		}
-	case "table-row":
-		// OTSL rows are delimited by <nl/>; no opening element.
 	}
 }
 
@@ -260,24 +249,14 @@ func (w *Writer) closeGroup(b *strings.Builder) {
 		return
 	}
 	// selfLevel is the closing container's own nesting level (captured before the
-	// pop); childLevel is the level of content directly inside it.
+	// pop).
 	selfLevel := len(w.groupStack)
-	childLevel := selfLevel + 1
 	t := w.groupStack[len(w.groupStack)-1]
 	w.groupStack = w.groupStack[:len(w.groupStack)-1]
 	switch t {
-	case "table-row":
-		// The OTSL cell line is content of the table, at the row's own level.
-		w.emitOTSLRow(b, selfLevel)
-	case "list", "group", "field_region", "field_item", "picture":
+	case "list", "group", "field_region", "field_item", "picture", "table", "index":
 		w.padN(b, selfLevel)
 		fmt.Fprintf(b, "</%s>\n", t)
-	case "table", "index":
-		// A table/index with a caption but no rows still emits its caption.
-		w.flushTableCaption(b, childLevel)
-		w.padN(b, selfLevel)
-		fmt.Fprintf(b, "</%s>\n", t)
-		w.tbl = nil
 	}
 }
 
@@ -525,27 +504,112 @@ func (s *doclangInlineSink) flush() {
 
 // --- OTSL span-aware table emission ---
 
-// tableCtx tracks merged-cell span state across the rows of one table/index.
-type tableCtx struct {
-	rowCells []*model.Block // cells of the row currently being assembled
-	pending  []pendSpan     // remaining rowspans per absolute column
-}
-
-// pendSpan is a rowspan still occupying a column in rows below its origin.
-type pendSpan struct {
-	rows   int  // rows of the span still to be covered
-	origin bool // true at the span's origin column (→ ucel), false in its colspan tail (→ xcel)
-}
-
-func (t *tableCtx) pendingAt(col int) bool {
-	return col < len(t.pending) && t.pending[col].rows > 0
-}
-
-func (t *tableCtx) setPending(col, rows int, origin bool) {
-	for len(t.pending) <= col {
-		t.pending = append(t.pending, pendSpan{})
+// writeTable writes the table that opens at parts[start] and returns the index
+// of the part that closes it. The rows are the ones every writer lays out
+// (projection.AssembleTable). OTSL has a token for each column of a row: the cell
+// itself, <ecel/> where the row has none, <lcel/> for the columns a cell covers
+// beside it, and <ucel/> and <xcel/> for what a cell of a row above covers.
+func (w *Writer) writeTable(b *strings.Builder, parts []*model.Part, start int) int {
+	g, _ := parts[start].Resource.(*model.GroupStart)
+	w.openGroup(b, g)
+	end, table := projection.AssembleTable(parts, start)
+	level := 1 + len(w.groupStack)
+	for _, blk := range table.Lead {
+		w.writeBlock(b, blk)
 	}
-	t.pending[col] = pendSpan{rows: rows, origin: origin}
+	w.flushTableCaption(b, level)
+
+	var rows otslRows
+	rows.width = table.Columns
+	for _, row := range table.Rows {
+		w.padN(b, level)
+		rows.write(row.Cells, b, w.writeCell)
+		b.WriteString("<nl/>\n")
+	}
+	w.closeGroup(b)
+	return end
+}
+
+// otslRows writes the rows of one table from top to bottom.
+type otslRows struct {
+	width int
+	ends  projection.RowEnds
+	// open are the cells of the rows above that reach into the next row, from left
+	// to right.
+	open []openCell
+	// steps counts the work, for the tests.
+	steps int
+}
+
+// openCell is a cell that covers rows more rows below, in the columns from from to
+// to, without to.
+type openCell struct{ from, to, rows int }
+
+// write writes the tokens of one row. The work follows the cells of the row, the
+// ones open above it, and the tokens it writes.
+func (o *otslRows) write(cells []projection.TableCell, b *strings.Builder, writeCell func(*strings.Builder, projection.TableCell)) {
+	last, filled := 0, 0
+	if n := len(o.open); n > 0 {
+		last = o.open[n-1].to
+	}
+	for _, cell := range cells {
+		if len(cell.Content) > 0 {
+			last = max(last, cell.Column+cell.ColSpan)
+			filled++
+		}
+	}
+	last = o.ends.End(filled, last, o.width)
+
+	put := func(token string, from, to int) {
+		for range min(to, last) - from {
+			b.WriteString(token)
+			o.steps++
+		}
+	}
+	open := make([]openCell, 0, len(o.open))
+	keep := func(c openCell) {
+		if o.steps++; c.rows > 0 {
+			open = append(open, c)
+		}
+	}
+	above := o.open
+	covered := func(until int) {
+		for ; len(above) > 0 && above[0].from < until; above = above[1:] {
+			c := above[0]
+			put("<ucel/>", c.from, c.from+1)
+			put("<xcel/>", c.from+1, c.to)
+			c.rows--
+			keep(c)
+		}
+	}
+	for _, cell := range cells {
+		covered(cell.Column)
+		to := cell.Column + cell.ColSpan
+		if len(cell.Content) == 0 {
+			put("<ecel/>", cell.Column, to)
+		} else {
+			writeCell(b, cell)
+			put("<lcel/>", cell.Column+1, to)
+		}
+		keep(openCell{cell.Column, to, cell.RowSpan - 1})
+	}
+	covered(o.width)
+	o.open = open
+}
+
+// writeCell writes the token of a cell and its text. A cell holds text alone, so
+// the texts of several blocks, and of a table or a list inside it, are one.
+func (w *Writer) writeCell(b *strings.Builder, cell projection.TableCell) {
+	blocks := cell.Blocks()
+	bodies := make([]string, len(blocks))
+	token := "fcel"
+	for i, blk := range blocks {
+		bodies[i] = renderXMLBody(w.blockRuns(blk))
+		if i == 0 {
+			token = roleToOTSLToken(blk)
+		}
+	}
+	fmt.Fprintf(b, "<%s/>%s", token, strings.Join(bodies, " "))
 }
 
 // roleToOTSLToken maps a cell block's role + header sub-kind to its OTSL token.
@@ -565,53 +629,6 @@ func roleToOTSLToken(blk *model.Block) string {
 	default:
 		return "ched"
 	}
-}
-
-// emitOTSLRow renders the buffered cells of the current row, interleaving
-// span-continuation tokens (ucel/xcel) for rowspans inherited from rows above
-// and lcel for each cell's own colspan, then the <nl/> row terminator.
-func (w *Writer) emitOTSLRow(b *strings.Builder, level int) {
-	t := w.tbl
-	cells := t.rowCells
-	t.rowCells = nil
-
-	w.padN(b, level)
-	col, ci := 0, 0
-	for ci < len(cells) || t.pendingAt(col) {
-		if t.pendingAt(col) {
-			if t.pending[col].origin {
-				b.WriteString("<ucel/>")
-			} else {
-				b.WriteString("<xcel/>")
-			}
-			t.pending[col].rows--
-			col++
-			continue
-		}
-		cell := cells[ci]
-		ci++
-		colSpan, rowSpan := 1, 1
-		if s, ok := cell.Structure(); ok && s != nil {
-			if s.ColSpan > 1 {
-				colSpan = s.ColSpan
-			}
-			if s.RowSpan > 1 {
-				rowSpan = s.RowSpan
-			}
-		}
-		fmt.Fprintf(b, "<%s/>%s", roleToOTSLToken(cell), renderXMLBody(w.blockRuns(cell)))
-		for k := 1; k < colSpan; k++ {
-			b.WriteString("<lcel/>")
-		}
-		if rowSpan > 1 {
-			t.setPending(col, rowSpan-1, true)
-			for k := 1; k < colSpan; k++ {
-				t.setPending(col+k, rowSpan-1, false)
-			}
-		}
-		col += colSpan
-	}
-	b.WriteString("<nl/>\n")
 }
 
 // --- thread assignment ---

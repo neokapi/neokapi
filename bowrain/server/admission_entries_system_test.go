@@ -16,6 +16,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -169,7 +170,7 @@ func driveS13TermsSeed(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 	f := env.fixture(t)
 	id := "mx-seed-" + env.cellSuffix()
 	f.concepts = append(f.concepts, id)
-	rows, err := sqlterms.NewPostgresStoreFromDB(env.cs.DB(), "test")
+	rows, err := sqlterms.NewPostgresStoreFromDB(env.cs.DB(), storekeytest.Key(t, "test"))
 	require.NoError(t, err)
 	c := mxConcept(id, "seeded")
 	termscope.Limit(&c, f.A)

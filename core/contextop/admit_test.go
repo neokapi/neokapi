@@ -65,7 +65,7 @@ func (g *grants) Holds(n Need, at Landing) bool {
 	return slices.Contains(g.project, n)
 }
 
-func (g *grants) Reaches(points []map[string]string) bool {
+func (g *grants) Reaches(points []map[string]string, _ Landing) bool {
 	if g.region == "" {
 		return true
 	}

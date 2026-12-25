@@ -498,7 +498,8 @@ func TestFileRunner_XLSXMergedCellToHTML(t *testing.T) {
 
 	src, err := os.ReadFile("../formats/openxml/testdata/EksempelFiltrering.xlsx")
 	require.NoError(t, err)
-	merged := injectMerge(t, src, "A1:B1")
+	// The sheet ends in column G, so the heading there covers an empty column.
+	merged := injectMerge(t, src, "G1:H1")
 	dir := t.TempDir()
 	inputPath := filepath.Join(dir, "merged.xlsx")
 	require.NoError(t, os.WriteFile(inputPath, merged, 0o644))
@@ -510,7 +511,7 @@ func TestFileRunner_XLSXMergedCellToHTML(t *testing.T) {
 		mustReader(t, reg, "openxml"), mustWriter(t, reg, "html")))
 	got, err := os.ReadFile(htmlOut)
 	require.NoError(t, err)
-	assert.Contains(t, string(got), `colspan="2"`, "the merged A1:B1 header should render with colspan=2")
+	assert.Contains(t, string(got), `colspan="2"`, "the merged G1:H1 header should render with colspan=2")
 }
 
 func injectMerge(t *testing.T, src []byte, ref string) []byte {

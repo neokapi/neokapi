@@ -206,27 +206,27 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 
 	r.permit()
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	if err := r.route(ctx); err != nil {
 		return nil, err
 	}
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	if err := r.stage(ctx); err != nil {
 		return nil, err
 	}
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	r.sharedFiles()
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	r.prepareAssets(ctx)
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	for _, p := range r.plans {
 		if err := r.checkPlan(ctx, p); err != nil {
@@ -234,7 +234,7 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 		}
 	}
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 
 	if set.Mode == ModePreview {
@@ -246,7 +246,7 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 		return nil, err
 	}
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	// From here to the release, the change set holds the locks it settled
 	// under; a write its asset operations make to one of those files runs
@@ -257,7 +257,7 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 		return nil, err
 	}
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	if !all {
 		// An I/O error stopped the renames after some files landed. The
@@ -1171,8 +1171,9 @@ func (r *applyRun) recordOf(p *docPlan, st Staged) Record {
 
 // finish completes a refused result: every operation not refused is
 // not_applied, blocked by the first refusal.
-func (r *applyRun) finish() *Result {
+func (r *applyRun) finish(ctx context.Context) *Result {
 	r.res.Status = SetRefused
+	r.followMoved(ctx)
 	first := r.refused
 	for i := range r.res.Ops {
 		if r.res.Ops[i].Status == OpRefused {

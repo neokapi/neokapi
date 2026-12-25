@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
@@ -66,21 +68,42 @@ type sourceApprovals struct {
 	// the source under (state.ReadSource).
 	source model.LocaleID
 	byUnit map[[2]string]state.UnitState
+	// records holds the same approvals by document.
+	records map[string][]state.UnitState
 }
 
-// approves reports whether the unit's source approval still names the source
-// of b: by revision where the approval records one, so a changed link
-// withdraws it, and by hash where it was recorded before revisions.
-func (s sourceApprovals) approves(scope, unit string, b *model.Block) bool {
-	u, ok := s.byUnit[sourceUnitKey(scope, unit)]
-	return ok && u.BasisKnown() && !u.SourceStale(state.ReadSource(b, s.source))
+// approvedSource is the source approvals of one document beside the document
+// as a reader holds it now. An approval stays with the text it was given to
+// when a text added above takes that one's name (state.Follow).
+type approvedSource struct {
+	approvals sourceApprovals
+	scope     string
+	names     state.Names
+}
+
+// document matches the approvals of the document scope names with its blocks.
+func (s sourceApprovals) document(scope string, blocks []*model.Block) approvedSource {
+	return approvedSource{approvals: s, scope: scope, names: followBlocks(s.records[scope], blocks,
+		func(b *model.Block) state.Reading { return state.ReadSource(b, s.source) }, nil)}
+}
+
+// approves reports whether the approval given to the text of b still names it:
+// by revision where the approval records one, so a changed link withdraws it,
+// and by hash where it was recorded before revisions.
+func (d approvedSource) approves(b *model.Block) bool {
+	unit, ok := d.names.Recorded(blockKey(b))
+	if !ok {
+		return false
+	}
+	u, ok := d.approvals.byUnit[sourceUnitKey(d.scope, unit)]
+	return ok && u.BasisKnown() && !u.SourceStale(state.ReadSource(b, d.approvals.source))
 }
 
 func sourceUnitKey(scope, unit string) [2]string { return [2]string{scope, unit} }
 
 // loadSourceApprovals reads the committed source approvals for a project.
 func (a *App) loadSourceApprovals(ctx context.Context, root, sourceLang string) (sourceApprovals, error) {
-	out := sourceApprovals{source: model.LocaleID(sourceLang), byUnit: map[[2]string]state.UnitState{}}
+	out := sourceApprovals{source: model.LocaleID(sourceLang), byUnit: map[[2]string]state.UnitState{}, records: map[string][]state.UnitState{}}
 	if root == "" {
 		return out, nil
 	}
@@ -97,7 +120,9 @@ func (a *App) loadSourceApprovals(ctx context.Context, root, sourceLang string) 
 		if u.SourceStatus != model.SourceStatusEstablished || u.Variant != want {
 			continue
 		}
-		out.byUnit[sourceUnitKey(u.Scope, u.Unit)] = state.UnitState{ContentHash: u.ContentHash, Basis: u.Basis}
+		approval := state.UnitState{Unit: u.Unit, ContentHash: u.ContentHash, Basis: u.Basis}
+		out.byUnit[sourceUnitKey(u.Scope, u.Unit)] = approval
+		out.records[u.Scope] = append(out.records[u.Scope], approval)
 	}
 	return out, nil
 }
@@ -185,7 +210,7 @@ func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, root s
 		if level == model.TranslateAfterNone {
 			return nil
 		}
-		scope := docs.Scope(root, u.SourcePath)
+		approved := approvals.document(docs.Scope(root, u.SourcePath), blocks)
 		display := relativeToRoot(root, u.SourcePath)
 
 		for i, b := range blocks {
@@ -193,8 +218,7 @@ func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, root s
 				continue
 			}
 			text := model.RunsDisplayText(b.SourceRuns())
-			approved := approvals.approves(scope, blockKey(b), b)
-			if approved {
+			if approved.approves(b) {
 				establishSource(b)
 			}
 			check.SettleSourceStatus(ctx, b)
@@ -245,8 +269,9 @@ func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, root s
 //
 // The approvals are read once, when the run starts. A run is a snapshot of the
 // project anyway, and re-reading the store per block would put a query on the
-// hot path of every unit in the project.
-func (a *App) SourceStateSeeder(ctx context.Context, root, sourceLang string) (func(string, *model.Block), error) {
+// hot path of every unit in the project. A document with approvals is read
+// once more, because an approval is matched with the whole document.
+func (a *App) SourceStateSeeder(ctx context.Context, proj *project.KapiProject, root, sourceLang string) (func(string, *model.Block), error) {
 	approvals, err := a.loadSourceApprovals(ctx, root, sourceLang)
 	if err != nil {
 		return nil, err
@@ -254,12 +279,38 @@ func (a *App) SourceStateSeeder(ctx context.Context, root, sourceLang string) (f
 	if len(approvals.byUnit) == 0 {
 		return nil, nil
 	}
+	units, err := a.SourceUnitsFromProject(proj, root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve source content: %w", err)
+	}
 	docs := a.documentIndexOrEmpty(ctx, root)
+	var mu sync.Mutex
+	byPath := map[string]approvedSource{}
+	document := func(sourcePath string) approvedSource {
+		mu.Lock()
+		defer mu.Unlock()
+		if d, ok := byPath[sourcePath]; ok {
+			return d
+		}
+		scope := docs.Scope(root, sourcePath)
+		d := approvedSource{approvals: approvals, scope: scope}
+		if len(approvals.records[scope]) > 0 {
+			if i := slices.IndexFunc(units, func(u VerifyUnit) bool { return u.SourcePath == sourcePath }); i >= 0 {
+				// The run reports a source it cannot read. Here each approval
+				// then answers for the name it was given under.
+				if blocks, rerr := a.readSource(ctx, units[i]); rerr == nil {
+					d = approvals.document(scope, blocks)
+				}
+			}
+		}
+		byPath[sourcePath] = d
+		return d
+	}
 	return func(sourcePath string, b *model.Block) {
 		if b == nil || !b.Translatable {
 			return
 		}
-		if approvals.approves(docs.Scope(root, sourcePath), blockKey(b), b) {
+		if document(sourcePath).approves(b) {
 			establishSource(b)
 		}
 	}, nil
@@ -318,13 +369,13 @@ func (a *App) reviewSourceUnit(ctx context.Context, proj *project.KapiProject, r
 			// names the plugin to install.
 			return nil, NoReaderError(berr, ref.File, u.SourceFormat, a.discoveredPlugins()...)
 		}
-		scope := docs.Scope(root, u.SourcePath)
+		approved := approvals.document(docs.Scope(root, u.SourcePath), blocks)
 		for _, b := range blocks {
 			if !b.Translatable || blockKey(b) != ref.Key {
 				continue
 			}
 			text := model.RunsDisplayText(b.SourceRuns())
-			if approvals.approves(scope, ref.Key, b) {
+			if approved.approves(b) {
 				establishSource(b)
 			}
 			check.SettleSourceStatus(ctx, b)
@@ -343,9 +394,12 @@ func (a *App) reviewSourceUnit(ctx context.Context, proj *project.KapiProject, r
 			if serr != nil {
 				return nil, serr
 			}
+			records, rerr := sourceRecords(ctx, st, docs.Scope(root, u.SourcePath), blocks, sourceLang)
+			if rerr != nil {
+				return nil, rerr
+			}
 			var record *state.UnitState
-			k := state.Key{Scope: scope, Unit: ref.Key, Variant: sourceVariant(sourceLang)}
-			if us, found := st.Get(ctx, k); found {
+			if us, found := records.Of(ref.Key); found {
 				record = &us
 				info.Stale = us.SourceStale(state.ReadSource(b, model.LocaleID(sourceLang)))
 				if !info.Stale {
@@ -436,7 +490,18 @@ func (a *App) approveSourceUnit(ctx context.Context, projectPath, sourceLang str
 				return false, fmt.Errorf("source block %s is empty, so there is nothing to approve", ref.Key)
 			}
 			scope := a.documentIndexOrEmpty(ctx, root).Scope(root, u.SourcePath)
-			return a.recordSourceApproval(ctx, root, scope, blockKey(b), w, a.SourceLang)
+			st, serr := a.OpenProjectState(ctx, root)
+			if serr != nil {
+				return false, serr
+			}
+			records, rerr := sourceRecords(ctx, st, scope, blocks, a.SourceLang)
+			if rerr != nil {
+				return false, rerr
+			}
+			if rerr := records.refile(ctx, st, scope, sourceVariant(a.SourceLang)); rerr != nil {
+				return false, rerr
+			}
+			return a.recordSourceApproval(ctx, st, scope, blockKey(b), w, a.SourceLang)
 		}
 	}
 	return false, fmt.Errorf("source block %q not found in %s", ref.Key, ref.File)
@@ -451,11 +516,7 @@ type sourceWording struct {
 // recordSourceApproval writes the approval to the project state store, keyed by
 // (document, unit, source locale) and bound to the source wording's revision
 // and its hash.
-func (a *App) recordSourceApproval(ctx context.Context, root, scope, unit string, wording sourceWording, sourceLang string) (bool, error) {
-	st, err := a.OpenProjectState(ctx, root)
-	if err != nil {
-		return false, err
-	}
+func (a *App) recordSourceApproval(ctx context.Context, st *state.WorkStore, scope, unit string, wording sourceWording, sourceLang string) (bool, error) {
 	k := state.Key{Scope: scope, Unit: unit, Variant: sourceVariant(sourceLang)}
 	basis := state.SourceHash(wording.text)
 

@@ -43,6 +43,8 @@ type sharedProject struct {
 	db      *storage.DB
 	root    string
 	journal *countingJournal
+	// direct leaves the journal out, so a store writes the ledger itself.
+	direct bool
 }
 
 func newSharedProject(t *testing.T) *sharedProject {
@@ -56,10 +58,17 @@ func newSharedProject(t *testing.T) *sharedProject {
 
 func (p *sharedProject) checkout(name string) *state.WorkStore {
 	p.t.Helper()
-	w, err := state.OpenWorkFromDB(p.t.Context(), p.db, filepath.Join(p.root, name, ".kapi", "state"))
+	w, err := state.OpenWorkFromDB(p.t.Context(), p.db, p.committed(name))
 	require.NoError(p.t, err)
-	w.SetJournal(p.journal)
+	if !p.direct {
+		w.SetJournal(p.journal)
+	}
 	return w
+}
+
+// committed is where the checkout keeps its committed record.
+func (p *sharedProject) committed(name string) string {
+	return filepath.Join(p.root, name, ".kapi", "state")
 }
 
 func TestAFreshCheckoutTakesTheKeyTheProjectUses(t *testing.T) {

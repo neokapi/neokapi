@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -64,6 +65,7 @@ func newAutoExtractHarness(t *testing.T) *autoExtractHarness {
 	require.NoError(t, err)
 	queue := jobs.NewChannelQueue(64)
 	t.Cleanup(func() { _ = queue.Close() })
+	storekeytest.Workspace(t, db, "ws-1", autoExtractWorkspace)
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{
 		ID: autoExtractProject, Name: "Extract", DefaultSourceLanguage: "en",
 		TargetLanguages: []model.LocaleID{"nb"}, WorkspaceID: "ws-1",
@@ -84,7 +86,7 @@ func newAutoExtractHarness(t *testing.T) *autoExtractHarness {
 func (h *autoExtractHarness) spendQuota(t *testing.T) {
 	t.Helper()
 	require.NoError(t, h.s.QuotaStore.RecordUsage(t.Context(), jobs.AIUsageRecord{
-		WorkspaceSlug: autoExtractWorkspace, WorkspaceID: "ws-1", ProjectID: autoExtractProject,
+		WorkspaceID: "ws-1", ProjectID: autoExtractProject,
 		Model: "test", Operation: "translate", TotalTokens: int(jobs.DefaultMonthlyQuota),
 	}))
 }

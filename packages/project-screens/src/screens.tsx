@@ -18,7 +18,6 @@ import {
 import { decisionKey, type DecideCounts } from "./counts";
 import { OverviewView, type OverviewViewProps } from "./OverviewView";
 import { KeptRulesView } from "./KeptRulesView";
-import { ReaderView } from "./ReaderView";
 import type { ProjectScreensPort, ScreenNavigation } from "./port";
 import type {
   RuleAnswer,
@@ -150,30 +149,6 @@ function OverviewContent({ port, projectName, ...rest }: OverviewScreenProps) {
       }
     />
   );
-}
-
-export interface ReaderScreenProps extends ScreenNavigation {
-  port: ProjectScreensPort;
-  /** The file, project-relative. */
-  path: string;
-  focusBlockID?: string;
-  onBack?: () => void;
-  backLabel?: string;
-}
-
-/** The Reader on one file, read through the port. It draws no Fix. */
-export function ReaderScreen(props: ReaderScreenProps) {
-  return (
-    <PortScope port={props.port}>
-      <ReaderContent key={props.path} {...props} />
-    </PortScope>
-  );
-}
-
-function ReaderContent({ port, path, ...rest }: ReaderScreenProps) {
-  const { data, error } = usePortRead(port, "reader", () => port.readerFile(path), path);
-  if (!data) return <Pending error={error} title={t("The file could not be read")} />;
-  return <ReaderView {...rest} reader={data} />;
 }
 
 export interface DecideScreenProps extends ScreenNavigation {

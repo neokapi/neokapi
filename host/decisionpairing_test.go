@@ -192,21 +192,21 @@ func TestDecisionPairing_ASourceApprovalIsReadByItsRevision(t *testing.T) {
 	approvals, err := a.loadSourceApprovals(ctx, root, "en")
 	require.NoError(t, err)
 	scope := a.DocumentScope(ctx, root, filepath.Join(root, "docs", "guide.md"))
-	src := func() *model.Block {
+	approved := func() bool {
 		blocks, err := a.readBlocksAs(ctx, root, filepath.Join(root, "docs", "guide.md"), "", nil, "en")
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if blockKey(b) == key {
-				return b
+				return approvals.document(scope, blocks).approves(b)
 			}
 		}
 		require.FailNow(t, "no paragraph")
-		return nil
+		return false
 	}
-	assert.True(t, approvals.approves(scope, key, src()))
+	assert.True(t, approved())
 
 	writePairingFile(t, recipe, "docs/guide.md", "Read the [guide](https://b.example/guide) first.\n")
-	assert.False(t, approvals.approves(scope, key, src()), "the link moved under the approval")
+	assert.False(t, approved(), "the link moved under the approval")
 }
 
 // A translation a flow wrote is graded by the basis its write recorded, by

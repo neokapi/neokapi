@@ -22,16 +22,17 @@ import {
 } from "../lib/previewPort";
 import { api } from "../hooks/useApi";
 import type { VenuePreviewAnswer, VenuePreviewPart } from "../types/api";
+import { FERNWELL_PORT } from "../stories/fixtures/fernwellPort";
 import { VENUE_SIGNED_IN_VIEW, VENUE_VIEW, LOCAL_VIEW } from "../stories/fixtures/sharing";
 
 /** The Fernwell fixtures through the preview's reads. */
 function fernwellPort(): ProjectScreensPort {
   return {
-    overviewSummary: vi.fn(async () => MAP_PENDING),
-    readerFile: vi.fn(async () => READER_WITH_FIXES),
-    decideView: vi.fn(async () => DECIDE_VIEW),
-    keptRules: vi.fn(async () => KEPT_RULES),
-    passage: vi.fn(readKapiMart),
+    overviewSummary: vi.fn(FERNWELL_PORT.overviewSummary),
+    readerFile: vi.fn(FERNWELL_PORT.readerFile),
+    decideView: vi.fn(FERNWELL_PORT.decideView),
+    keptRules: vi.fn(FERNWELL_PORT.keptRules!),
+    passage: vi.fn(FERNWELL_PORT.passage),
   };
 }
 
@@ -49,8 +50,14 @@ function expectNoAction(sheet: HTMLElement) {
   expect(q.queryByRole("button", { name: /^Keep/ })).toBeNull();
   expect(q.queryByRole("button", { name: /^Not a rule/ })).toBeNull();
   expect(q.queryByRole("button", { name: /^Later/ })).toBeNull();
-  expect(q.queryByRole("button", { name: /^Fix/ })).toBeNull();
+  expect(q.queryByRole("button", { name: /^(Fix|Suggest|Edit|Approve)/ })).toBeNull();
   expect(q.queryByRole("button", { name: "Run on everything" })).toBeNull();
+}
+
+/** Open the first document Home lists. */
+async function openDocument(sheet: HTMLElement) {
+  await within(sheet).findByRole("heading", { name: "Fernwell" });
+  await userEvent.click(sheet.querySelector<HTMLElement>('[data-slot="overview-file-open"]')!);
 }
 
 describe("Bowrain preview", () => {
@@ -65,18 +72,46 @@ describe("Bowrain preview", () => {
     expectNoAction(sheet);
   });
 
-  it("opens a file in the Reader inside the sheet, and Back returns to the Overview", async () => {
+  it("opens a document inside the sheet, with no action, and Back returns to the Overview", async () => {
     const { sheet, port } = await openPreview();
-    await within(sheet).findByRole("heading", { name: "Fernwell" });
-    const open = Array.from(
-      sheet.querySelectorAll<HTMLElement>('[data-slot="overview-file-open"]'),
+    await openDocument(sheet);
+    await within(sheet).findByText(/to see your invoices/);
+    // The sheet's title, and the first heading of the document itself.
+    expect(within(sheet).getAllByRole("heading", { level: 1, name: "Billing" })).toHaveLength(2);
+    expect(port.passage).toHaveBeenCalledWith(
+      expect.objectContaining({ ref: { doc: "docs/billing.md" }, extent: "document" }),
     );
-    await userEvent.click(open[0]);
-    await within(sheet).findByRole("heading", { name: READER_WITH_FIXES.path });
-    expect(port.readerFile).toHaveBeenCalled();
     expectNoAction(sheet);
-    await userEvent.click(within(sheet).getByRole("button", { name: /Back/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Back" }));
     await within(sheet).findByRole("heading", { name: "Fernwell" });
+  });
+
+  it("lists the findings and the rules of the document, and leads from a finding to its text", async () => {
+    const { sheet, port } = await openPreview();
+    await openDocument(sheet);
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Findings and rules" }));
+    await screen.findByRole("heading", { name: "Rules here" });
+    expect(port.readerFile).toHaveBeenCalledWith("docs/billing.md");
+    expectNoAction(document.body);
+    await userEvent.click(screen.getByRole("button", { name: /Sign in, not Login/ }));
+    await waitFor(() =>
+      expect(
+        within(sheet)
+          .getByText(/to see your invoices/)
+          .closest("[aria-current]"),
+      ).toBeTruthy(),
+    );
+  });
+
+  it("says a read that failed where it stands, and offers to try again", async () => {
+    const port = fernwellPort();
+    vi.mocked(port.passage).mockRejectedValueOnce(
+      new PreviewRefusalError({ status: 0, message: "no route to host" }),
+    );
+    const { sheet } = await openPreview(port);
+    await openDocument(sheet);
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Try again" }));
+    await within(sheet).findByText(/to see your invoices/);
   });
 
   it("draws Rules with the questions and Kept by, and no Keep", async () => {
@@ -106,6 +141,25 @@ describe("Bowrain preview", () => {
         "true",
       ),
     );
+  });
+
+  it("opens the document of a suggestion at its text, on Home", async () => {
+    const { sheet, port } = await openPreview();
+    await userEvent.click(within(sheet).getByRole("tab", { name: "Rules" }));
+    const place = vi.mocked(port.passage);
+    await waitFor(() => expect(place).toHaveBeenCalled());
+    const { doc, block } = place.mock.calls[0][0].ref;
+    await userEvent.click(await within(sheet).findByRole("button", { name: doc.split("/").pop() }));
+    expect(within(sheet).getByRole("tab", { name: "Home" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await waitFor(() =>
+      expect(place).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ref: { doc, block }, extent: "document" }),
+      ),
+    );
+    await within(sheet).findByRole("button", { name: "Back" });
   });
 
   it("draws no Preview on a tab with no checkout", () => {
@@ -147,7 +201,7 @@ describe("the local preview port", () => {
     expect(previewSource(null)).toBe("local");
   });
 
-  it("opens the Overview, the Reader and Rules, and nothing else", () => {
+  it("opens the Overview, a document and Rules, and nothing else", () => {
     expect(previewOpens({ kind: "overview" })).toBe(true);
     expect(previewOpens({ kind: "reader", path: "a.md" })).toBe(true);
     expect(previewOpens({ kind: "rules" })).toBe(true);
@@ -178,16 +232,14 @@ function serverAnswers(part: VenuePreviewPart): VenuePreviewAnswer {
 }
 
 describe("the remote preview port", () => {
-  it("reads through VenuePreview, opening a file by the item name the Overview carries", async () => {
+  it("reads through VenuePreview, naming a document by its path", async () => {
     const preview = vi
       .spyOn(api, "venuePreview")
       .mockImplementation(async (_tab, part) => serverAnswers(part));
     const port = remotePreviewPort("t9", "Mira Holt");
     await expect(port.overviewSummary()).resolves.toBe(MAP_PENDING);
     await expect(port.readerFile("docs/billing.md")).resolves.toBe(READER_WITH_FIXES);
-    expect(preview).toHaveBeenCalledWith("t9", "reader", "/work/fernwell/docs/billing.md");
-    await expect(port.readerFile("docs/other.md")).resolves.toBe(READER_WITH_FIXES);
-    expect(preview).toHaveBeenLastCalledWith("t9", "reader", "docs/other.md");
+    expect(preview).toHaveBeenLastCalledWith("t9", "reader", "docs/billing.md");
     await expect(port.decideView()).resolves.toBe(DECIDE_VIEW);
     await expect(port.keptRules?.()).resolves.toBe(KEPT_RULES);
     expect(Object.keys(port).sort()).toEqual([
@@ -227,20 +279,6 @@ describe("the remote preview port", () => {
     expect(port.actorName?.({ kind: "agent", name: "claude-code" })).toBe("claude-code");
     // KAPI_SERVER_TOKEN stores no name: the screens then draw "you".
     expect(remotePreviewPort("t9").actorName?.({ kind: "person" })).toBeUndefined();
-  });
-
-  it("reads the Overview first for a file opened before any Overview read returned", async () => {
-    const preview = vi
-      .spyOn(api, "venuePreview")
-      .mockImplementation(async (_tab, part) => serverAnswers(part));
-    await expect(remotePreviewPort("t9").readerFile("docs/billing.md")).resolves.toBe(
-      READER_WITH_FIXES,
-    );
-    expect(preview.mock.calls).toEqual([
-      ["t9", "overview", ""],
-      ["t9", "reader", "/work/fernwell/docs/billing.md"],
-    ]);
-    vi.restoreAllMocks();
   });
 
   it("rejects a refused read with the refusal as it came", async () => {
@@ -337,17 +375,14 @@ describe("the connected preview", () => {
     vi.restoreAllMocks();
   });
 
-  it("draws a Reader refusal in place of the file, with Back to the Overview", async () => {
+  it("draws a refusal in place of the document, with Back to the Overview", async () => {
     vi.spyOn(api, "venuePreview").mockImplementation(async (_tab, part) =>
-      part === "reader"
+      part === "passage"
         ? { refusal: { status: 404, message: "no such item", action: "open" } }
         : serverAnswers(part),
     );
     const sheet = await openConnected();
-    await within(sheet).findByRole("heading", { name: "Fernwell" });
-    await userEvent.click(
-      Array.from(sheet.querySelectorAll<HTMLElement>('[data-slot="overview-file-open"]'))[0],
-    );
+    await openDocument(sheet);
     const body = await within(sheet).findByRole("alert");
     expect(body).toHaveTextContent("no such item");
     expect(within(sheet).getByRole("tab", { name: "Home" })).toBeInTheDocument();

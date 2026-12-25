@@ -15,29 +15,20 @@ const checkCategoryTargetSameAsSource = "target-same-as-source"
 
 // identicalTargetRule is the one definition of when a target identical to its
 // source is a settled outcome rather than a unit nobody translated. Both
-// surfaces that feed the ship gate ask it, and they must ask it the same way:
-// `kapi check`'s checks gate reports the finding and fails on it, and
-// computeLoopCheckExclusions demotes the unit below `translated` for the same
-// gate during `kapi up`. With the suppression on one surface and not the other,
-// the same project, the same string and the same gate got two answers — check
-// passed the unit and the convergence coverage held it back.
+// surfaces that feed the ship gate ask it, so they give one answer: the checks
+// gate of `kapi check`, and computeLoopCheckExclusions during `kapi up`.
 //
-// Two things settle the question, and a unit needs only one of them:
+// Either of two things settles it:
 //
 //   - The project's terms keep the string unchanged: an entry whose target is
-//     its source (a product name, a proper noun). Identity is what a correct
-//     target looks like for it.
-//   - The project's committed record APPROVES the unit in this locale, with both
-//     halves of the pairing it blessed still on disk. The rule is a heuristic for
-//     "nobody translated this", and an approval is a person having read the exact
-//     pairing and answered that question. A rejection is a decision too and
-//     settles nothing; neither does an approval whose translation has been edited
-//     since, or one whose source has moved — approvesTarget is the same reading
-//     the record absorber takes of the same decision.
+//     its source, such as a product name.
+//   - The project's record approves the unit in this locale, with both halves of
+//     the pairing still on disk. A person read the exact pairing. A rejection
+//     settles nothing, and neither does an approval of another translation or
+//     another source (approvesTarget).
 //
-// It is narrow on purpose: only target-same-as-source is suppressed. A dropped
-// placeholder on an approved unit is still a defect, and an approval does not
-// license it.
+// Only target-same-as-source is suppressed. A dropped placeholder on an approved
+// unit is still a defect.
 type identicalTargetRule struct {
 	// terms resolves the term rules governing a unit at its point, from which
 	// the do-not-translate half reads the strings kept unchanged there; nil
@@ -45,8 +36,7 @@ type identicalTargetRule struct {
 	terms    *unitTermRules
 	reviewed reviewedIndex
 	// root is the project root the rule resolves a unit's source path against,
-	// so it asks the index for the decision made in THAT document — the same
-	// identity the decision was recorded under.
+	// so it asks the index for the decision made in that document.
 	root string
 	// docs turns that path into the document's durable key, so a file that was
 	// renamed since the decision still answers for it.
@@ -56,10 +46,9 @@ type identicalTargetRule struct {
 // newIdenticalTargetRule builds the rule from the project's terms and its
 // committed decisions.
 //
-// The decisions are read only from a store that already exists. A gate is a read:
-// opening the project store CREATES it, migrations and all, so a `kapi check` on
-// a project that has never run would leave one behind — and a project with no
-// store has recorded no decision, which is exactly the empty index it yields.
+// The decisions are read only from a store that already exists. A gate is a
+// read, and opening the project store creates it. A project with no store has
+// recorded no decision, which is the empty index it gets.
 func (a *App) newIdenticalTargetRule(ctx context.Context, cmd Command, proj *project.KapiProject, root string) (*identicalTargetRule, error) {
 	r := &identicalTargetRule{
 		terms: a.newUnitTermRules(cmd, proj, root),
@@ -69,10 +58,8 @@ func (a *App) newIdenticalTargetRule(ctx context.Context, cmd Command, proj *pro
 	if !projectStoreExists(root) {
 		return r, nil
 	}
-	// Past the stat the store is there, so a failure to read it is a fault, not
-	// an absence. Swallowing it would silently drop every approval and report
-	// approved wording as untranslated — the defect this rule exists to close,
-	// re-introduced as a degradation.
+	// The store is there, so a failure to read it is a fault. Swallowing it
+	// would drop every approval and report approved wording as untranslated.
 	idx, err := a.loadReviewedCorrections(ctx, proj, root)
 	if err != nil {
 		return nil, fmt.Errorf("read the project's decisions for the checks gate: %w", err)
@@ -81,23 +68,44 @@ func (a *App) newIdenticalTargetRule(ctx context.Context, cmd Command, proj *pro
 	return r, nil
 }
 
+// identicalTargets is the rule for one document in one language.
+type identicalTargets struct {
+	rule       *identicalTargetRule
+	sourcePath string
+	blocks     []*model.Block
+	locale     string
+	// recorded is the project's record of the document, read when the first
+	// finding asks for it.
+	recorded *reviewedDocument
+}
+
+// document is the rule for the document sourcePath names, as blocks hold it
+// with its translation into locale.
+func (r *identicalTargetRule) document(sourcePath string, blocks []*model.Block, locale string) *identicalTargets {
+	return &identicalTargets{rule: r, sourcePath: sourcePath, blocks: blocks, locale: locale}
+}
+
 // settles reports whether the project's own record answers the identity for this
-// block, in this locale, in the document sourcePath names.
-func (r *identicalTargetRule) settles(sourcePath string, b *model.Block, locale string) bool {
+// block.
+func (d *identicalTargets) settles(b *model.Block) bool {
+	r := d.rule
 	if r == nil {
 		return false
 	}
-	if r.doNotTranslate(sourcePath, locale)[b.SourceText()] {
+	if r.doNotTranslate(d.sourcePath, d.locale)[b.SourceText()] {
 		return true
 	}
-	e, _, applies := r.reviewed.grade(r.docs.Scope(r.root, sourcePath), b, locale)
+	if d.recorded == nil {
+		d.recorded = r.reviewed.document(r.docs.Scope(r.root, d.sourcePath), d.blocks, d.locale)
+	}
+	e, _, applies := d.recorded.grade(b)
 	return approvesTarget(e, applies)
 }
 
 // suppresses reports whether a check finding is answered by the project's record,
 // and so is not a defect to report or to gate on.
-func (r *identicalTargetRule) suppresses(f check.Finding, sourcePath string, b *model.Block, locale string) bool {
-	return f.Category == checkCategoryTargetSameAsSource && r.settles(sourcePath, b, locale)
+func (d *identicalTargets) suppresses(f check.Finding, b *model.Block) bool {
+	return f.Category == checkCategoryTargetSameAsSource && d.settles(b)
 }
 
 // doNotTranslate returns the do-not-translate source texts of the terms bound

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/migrations"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -51,7 +52,7 @@ func TestUpgradeBackfillsNormalizedText(t *testing.T) {
 			assert.Equal(t, "filler term 1002", key)
 
 			for _, ws := range []string{"oak", "ash"} {
-				store, err := pgterms.NewPostgresStoreFromDB(db, ws)
+				store, err := pgterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, ws))
 				require.NoError(t, err)
 				matches, err := store.Lookup(ctx, "CAFÉ AU LAIT", terms.LookupOptions{SourceLocale: "en", MatchModes: []model.MatchStrategy{model.MatchStrategyNormalized}})
 				require.NoError(t, err)

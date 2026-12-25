@@ -199,15 +199,3 @@ export const READER_NOT_CHECKED: ReaderFile = {
   rules: [],
   rules_total: 0,
 };
-
-/** A fix the change service refused, with its reason, under the finding it was for. */
-export const READER_REFUSED: ReaderFile = {
-  ...READER_WITH_FIXES,
-  refused: [
-    {
-      finding_id: "b2c3-1",
-      reason:
-        'the edit introduces 1 failing finding in docs/billing.md#p2, listed with the document\'s findings: Prohibited pattern: Write "use"',
-    },
-  ],
-};

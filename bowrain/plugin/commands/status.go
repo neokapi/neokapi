@@ -3,11 +3,14 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"errors"
+
 	"github.com/neokapi/neokapi/host"
 
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/ref/refcache"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	"github.com/neokapi/neokapi/host/venue/project"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
@@ -48,6 +51,10 @@ type serverStatusJSON struct {
 	// not be built from the recipe, or a server that did not answer. The push
 	// count is still this checkout's own, and the pull count is not known.
 	Unreached string `json:"unreached,omitempty"`
+	// MovedTo is the project at the present address of its workspace, when the
+	// recipe names an address the workspace has given up. Unreached says so in
+	// words.
+	MovedTo string `json:"moved_to,omitempty"`
 }
 
 // governanceJSON is the governance axis of the built-in status report: the ref
@@ -168,6 +175,9 @@ func runServerStatus(cmd *cobra.Command, _ []string) error {
 	}
 	if unreached != nil {
 		out.Unreached = unreached.Error()
+		if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](unreached); ok {
+			out.MovedTo = moved.URL
+		}
 		out.PendingPull = 0
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 	}

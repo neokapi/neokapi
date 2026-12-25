@@ -16,13 +16,13 @@ import (
 // DigestRecipient is who a digest goes to, and the workspace it is from.
 type DigestRecipient struct {
 	Email         string
-	WorkspaceID   string
+	WorkspaceSlug string // the workspace's address now
 	WorkspaceName string
 }
 
-// DigestRecipientResolver reads who gets the digest of a workspace, given by its
-// slug. It answers nil for a person who is not in the workspace.
-type DigestRecipientResolver func(ctx context.Context, userID, workspaceSlug string) (*DigestRecipient, error)
+// DigestRecipientResolver reads who gets the digest of the workspace with the
+// id. It answers nil for a person who is not in the workspace.
+type DigestRecipientResolver func(ctx context.Context, userID, workspaceID string) (*DigestRecipient, error)
 
 // DigestWorker periodically assembles and sends notification digest emails.
 type DigestWorker struct {
@@ -144,7 +144,7 @@ func (w *DigestWorker) sendDigestForUser(ctx context.Context, ds bstore.DigestSe
 	if to == nil || to.Email == "" {
 		return nil
 	}
-	notifications, err := w.notifStore.ListUnreadIn(ctx, ds.UserID, to.WorkspaceID, ds.WorkspaceID, since)
+	notifications, err := w.notifStore.ListUnreadIn(ctx, ds.UserID, ds.WorkspaceID, since)
 	if err != nil {
 		return fmt.Errorf("list unread: %w", err)
 	}
@@ -155,7 +155,7 @@ func (w *DigestWorker) sendDigestForUser(ctx context.Context, ds bstore.DigestSe
 		return errNoAppOrigin
 	}
 
-	settings := applink.Absolute(w.appOrigin, applink.EmailSettings(ds.WorkspaceID))
+	settings := applink.Absolute(w.appOrigin, applink.EmailSettings(to.WorkspaceSlug))
 	subject, body := w.renderDigest(groupByCategory(notifications), to.WorkspaceName, settings)
 	if err := w.mailer.SendDigest(ctx, to.Email, subject, body); err != nil {
 		return fmt.Errorf("send digest email: %w", err)

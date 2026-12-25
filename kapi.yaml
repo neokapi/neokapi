@@ -517,7 +517,7 @@ collections:
       - path: "{bench,cli,cmd,core,examples,host,kapi,kpz,memory,plugins,providers,scripts,terms,voice}/**/*.go"
         comments:
           only: true
-      - path: "bowrain/{admission,ai,analytics,apierror,applink,auditoutbox,auth,billing,changes,cmd,connector,contextchange,contextscan,core,credentials,crypto,delivery,e2e,editorclient,event,forge,functionrunner,governlog,graph,jobs,knowledge,mailer,memory,migrations,observe,platformconfig,plugin,primpact,principal,proto,resilience,review,runtimedirs,safehttp,scripts,server,service,storage,store,sync,termcandidate,terms,termscope,termsinput,termslog,termspush,testutil,voice,voicelog,voicewrite}/**/*.go"
+      - path: "bowrain/{admission,ai,analytics,apierror,applink,auditoutbox,auth,billing,changes,cmd,connector,contextchange,contextscan,core,credentials,crypto,delivery,e2e,editorclient,event,forge,functionrunner,governlog,graph,jobs,knowledge,mailer,memory,migrations,observe,platformconfig,plugin,primpact,principal,proto,resilience,review,runtimedirs,safehttp,scripts,server,service,storage,store,storekey,sync,termcandidate,termproposal,terms,termscope,termsinput,termslog,termspush,testutil,voice,voicelog,voicewrite}/**/*.go"
         comments:
           only: true
       - path: "{apps/kapi-desktop,bowrain/apps/bowrain}/*.go"

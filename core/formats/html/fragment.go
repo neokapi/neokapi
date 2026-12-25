@@ -98,5 +98,5 @@ func fragmentCellHTML(node *projection.RenderNode) string {
 	if node.RowSpan > 1 {
 		attrs += fmt.Sprintf(` rowspan="%d"`, node.RowSpan)
 	}
-	return "<" + tag + attrs + ">" + renderRunsHTML(node.Runs) + "</" + tag + ">"
+	return "<" + tag + attrs + ">" + renderRunsHTML(node.Runs) + fragmentChildrenHTML(node) + "</" + tag + ">"
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	bstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -38,6 +39,7 @@ func newScanHarness(t *testing.T, blocks int) *scanHarness {
 	require.NoError(t, err)
 	qs, err := NewQuotaStore(db)
 	require.NoError(t, err)
+	storekeytest.Workspace(t, db, "ws-1", scanWorkspace)
 	queue := NewChannelQueue(64)
 	t.Cleanup(func() { _ = queue.Close() })
 	srv, spent := newExtractionModel(t)
@@ -326,7 +328,7 @@ func TestExtractionWorker_OverTheLimitOneScanOfCurrentContentWhenItReturns(t *te
 	require.NoError(t, h.queue.Enqueue(ctx, queued.ID))
 
 	require.NoError(t, h.quota.RecordUsage(ctx, AIUsageRecord{
-		WorkspaceSlug: scanWorkspace, ProjectID: h.projectID, Model: "test",
+		WorkspaceID: "ws-1", ProjectID: h.projectID, Model: "test",
 		Operation: "translate", TotalTokens: int(DefaultMonthlyQuota),
 	}))
 	h.run(t)

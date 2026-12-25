@@ -112,3 +112,13 @@ func (j *TranslationJob) Kind() string {
 		return "translation"
 	}
 }
+
+// workspaceUnknown reports whether the job names a workspace by its address
+// alone. Such a job opens no store of a workspace: without the id its rows
+// would be the ones that all unclaimed projects share.
+func (j *TranslationJob) workspaceUnknown() bool {
+	return j.WorkspaceID == "" && j.WorkspaceSlug != "" && j.WorkspaceSlug != unclaimedSlug
+}
+
+// unclaimedSlug is the address a job of a project without a workspace carries.
+const unclaimedSlug = "_anon"

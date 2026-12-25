@@ -92,6 +92,7 @@ func proposeChanges(t *testing.T, s *Server, wsID, projID string, perms platauth
 	body, err := json.Marshal(set)
 	require.NoError(t, err)
 	c, rec := changesContext(t, projID, changeCaller{user: "reviewer", perms: perms, ws: wsID}, body)
+	atAddress(c, "rc")
 	if err := s.HandleProposeChanges(c); err != nil {
 		require.ErrorIs(t, err, errAccessDenied)
 		return rec.Code, ProposedChanges{}

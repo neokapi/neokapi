@@ -24,6 +24,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bloblocal "github.com/neokapi/neokapi/bowrain/storage/localblob"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/convergence"
@@ -68,6 +70,8 @@ func initTestStoresOnDB(t *testing.T, srv *Server, db *storage.PgDB) {
 		srv.AuthStore = as
 		srv.Services.Auth = service.NewAuthService(as, srv.Config.JWTSecret)
 	}
+	srv.TermProposals, err = termproposal.NewStore(t.Context(), db)
+	require.NoError(t, err)
 
 	// Wire up blob store and job queue for async sync push.
 	if bs, err := bloblocal.New(t.TempDir()); err == nil {
@@ -81,14 +85,24 @@ func initTestStoresOnDB(t *testing.T, srv *Server, db *storage.PgDB) {
 
 	// The content memory is the store production opens, one per workspace on
 	// the test database; the terms store is in memory.
-	srv.wsStores.memoryFactory = func(slug string) memory.Store {
-		tm, err := sqlmemory.NewPostgresStoreFromDB(db, slug)
+	srv.wsStores.memoryFactory = func(key storekey.Key) memory.Store {
+		tm, err := sqlmemory.NewPostgresStoreFromDB(db, key)
 		require.NoError(t, err)
 		return tm
 	}
 	srv.wsStores.termsFactory = func() terms.Store {
 		return &testTermStore{terms.NewInMemoryStore()}
 	}
+}
+
+// storesAt returns the open stores of the workspace at an address.
+func storesAt(t *testing.T, srv *Server, slug string) *workspaceMemoryTerms {
+	t.Helper()
+	workspaceID, err := srv.wsStores.idAt(t.Context(), slug)
+	require.NoError(t, err)
+	key, err := srv.wsStores.keyOf(t.Context(), workspaceID)
+	require.NoError(t, err)
+	return srv.wsStores.getOrCreate(key)
 }
 
 // drainPushQueue processes all queued sync-push jobs immediately.

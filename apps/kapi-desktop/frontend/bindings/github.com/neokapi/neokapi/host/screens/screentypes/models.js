@@ -1165,8 +1165,8 @@ export class ReaderFileDTO {
         }
         if (!("attention" in $$source)) {
             /**
-             * Attention is what the context answer says to act on before relying on
-             * it, such as a binding that failed to load.
+             * Attention says what could not be read, such as a voice that failed to
+             * load, so that the rules listed may not be all of them.
              * @member
              * @type {string[]}
              */

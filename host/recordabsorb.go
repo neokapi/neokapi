@@ -96,6 +96,11 @@ type RecordAbsorbResult struct {
 	// hand the rejected wording back as the unit's next draft. A pair the
 	// memory holds from other origins stays usable for other units.
 	Rejected int `json:"rejected,omitempty"`
+	// Guessed counts translations paired with their source by place alone, in a
+	// document that holds another number of texts than its translated file
+	// (Overlaid.Guessed). Nothing says that they go together, so they are not
+	// learned.
+	Guessed int `json:"guessed,omitempty"`
 	// Skipped counts target artifacts already absorbed at their current digest.
 	Skipped int `json:"skipped,omitempty"`
 	// Unreadable counts target artifacts whose format could not be read back
@@ -138,7 +143,7 @@ func formatRecordLine(r RecordAbsorbResult) string {
 	// A pass that wrote nothing but declined a pairing the record contradicts
 	// still has something to say: that decline is why the unit beside it is
 	// about to be re-drafted rather than confirmed.
-	if !r.Absorbed() && r.Superseded == 0 {
+	if !r.Absorbed() && r.Superseded == 0 && r.Guessed == 0 {
 		return ""
 	}
 	line := fmt.Sprintf("absorbed: %d pair(s) from %d committed target document(s): %d learned, %d reconciled",
@@ -151,6 +156,10 @@ func formatRecordLine(r RecordAbsorbResult) string {
 	}
 	if r.Superseded > 0 {
 		line += fmt.Sprintf("; %d pair(s) whose source was rewritten since the translation was written", r.Superseded)
+	}
+	if r.Guessed > 0 {
+		line += fmt.Sprintf("; %d translation(s) not learned, because their files hold more or fewer texts than the sources "+
+			"and nothing recorded says which belong together", r.Guessed)
 	}
 	return line + formatContestedSources(r.ContestedSources)
 }
@@ -521,7 +530,7 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			res.Skipped++
 			continue
 		}
-		blocks, uerr := a.pairedRecordBlocks(ctx, u, sourceLocale)
+		blocks, over, uerr := a.pairedRecordBlocks(ctx, u, sourceLocale)
 		if uerr != nil && !errors.Is(uerr, errTargetUnreadable) && errors.Is(uerr, registry.ErrUnknownFormat) {
 			// No reader for the source's format is installed, so neither file was
 			// opened. The pair records no stamp and is absorbed on a machine that
@@ -540,9 +549,17 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			return res, uerr
 		}
 		res.Documents++
+		recorded := reviewed.document(u.scope, blocks, string(u.locale))
 		for _, b := range blocks {
-			e, basis, applies := reviewed.grade(u.scope, b, string(u.locale))
-			if applies && e.status == model.TargetStatusDraft && e.blessesTarget(b, u.locale) {
+			if over.Guessed[b] {
+				// Learned, the pair would answer for its source wherever that text
+				// appears, at full score, and nothing says that it is one.
+				res.Guessed++
+				continue
+			}
+			e, basis, applies := recorded.grade(b)
+			blesses := e.blessesTarget(recorded.reading(b))
+			if applies && e.status == model.TargetStatusDraft && blesses {
 				res.Rejected++
 				continue
 			}
@@ -559,7 +576,7 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			// available, skip the pair rather than record an incorrect association.
 			//
 			// Either of the following conditions establishes that the pair is superseded.
-			blessed, superseded, serr := supersededSource(b, u, e, basis, srcRuns, tgtRuns, prior, corpus)
+			blessed, superseded, serr := supersededSource(b, u, e, basis, blesses, srcRuns, tgtRuns, prior, corpus)
 			if serr != nil {
 				return res, serr
 			}
@@ -605,8 +622,8 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 						// What governed the answer. It travels with the answer
 						// because reuse is only safe under the rules the answer
 						// was approved under.
-						ContextFingerprint: governingFingerprintOf(b, u.locale, reviewed, u.scope),
-						TargetKind:         targetKindOf(b, u.locale, reviewed, u.scope),
+						ContextFingerprint: governingFingerprintOf(b, u.locale, recorded),
+						TargetKind:         targetKindOf(b, u.locale, recorded),
 						ItemPath:           u.sourceRel,
 						Locale:             model.NormalizeLocale(u.locale),
 						// No Unit: the record is of the pair in the file, and
@@ -932,7 +949,7 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 // locales silently serving the translation of a deleted sentence, which the loop
 // then confirmed as caught up.
 func supersededSource(
-	b *model.Block, u recordUnit, e reviewedEntry, basis basisVerdict,
+	b *model.Block, u recordUnit, e reviewedEntry, basis basisVerdict, blesses bool,
 	srcRuns, tgtRuns []model.Run, prior *priorSourceIndex, corpus *memoryAnswers,
 ) (blessed []model.Run, superseded bool, err error) {
 	// The record's basis names source wording that is gone, while its
@@ -942,7 +959,7 @@ func supersededSource(
 	// bases are handled alike. On a fresh clone the wording is unrecoverable,
 	// so no pair is written and the loop re-drafts. Once the target has also
 	// changed, the pair is absorbed as a fresh pairing.
-	if basis == basisStale && e.blessesTarget(b, u.locale) {
+	if basis == basisStale && blesses {
 		runs, _ := prior.runsFor(e.basis, e.contentHash, b)
 		return runs, true, nil
 	}
@@ -1205,18 +1222,20 @@ func recordRuns(b *model.Block, locale model.LocaleID, approved bool) (src, tgt 
 // format and config is the point: the target is the source document's shape in
 // another language, and a reader configured differently would pair different
 // blocks.
-func (a *App) pairedRecordBlocks(ctx context.Context, u recordUnit, sourceLocale model.LocaleID) ([]*model.Block, error) {
+func (a *App) pairedRecordBlocks(ctx context.Context, u recordUnit, sourceLocale model.LocaleID) ([]*model.Block, Overlaid, error) {
 	sourceBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.sourcePath, sourceLocale, u.locale, u.config)
 	if err != nil {
-		return nil, fmt.Errorf("read source %s: %w", u.sourceRel, err)
+		return nil, Overlaid{}, fmt.Errorf("read source %s: %w", u.sourceRel, err)
 	}
 	targetBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.targetPath, sourceLocale, u.locale, u.config)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", errTargetUnreadable, u.targetRel, err)
+		return nil, Overlaid{}, fmt.Errorf("%w: %s: %w", errTargetUnreadable, u.targetRel, err)
 	}
 	fileUnderSource(sourceBlocks, sourceLocale)
-	OverlayTargets(sourceBlocks, targetBlocks, u.locale)
-	return sourceBlocks, nil
+	over := a.OverlayRecordedTargets(ctx, TranslatedFile{
+		Root: u.root, Source: u.sourcePath, Path: u.targetPath, Format: u.format, Locale: u.locale,
+	}, sourceBlocks, targetBlocks)
+	return sourceBlocks, over, nil
 }
 
 // recordUnits enumerates the (source, target, locale) triples whose target the
@@ -1499,41 +1518,35 @@ func saveRecordDigests(ctx context.Context, db *projectdb.DB, stamps map[string]
 // block said that before", which is false.
 func recordChainKey(b *model.Block) string { return b.ChainKey() }
 
-// governingFingerprintOf reads the governing context a block's committed target
-// stands under, from the two places the statement can live.
-//
-// The target's own stamp answers first: a bilingual format keeps the producer's
-// Origin beside the words, and a stamp on the bytes in front of the reader is
-// the most direct statement there is. Most delivered formats keep no such slot
-// (a JSON catalog holds strings, a .properties file holds key=value), so the
-// project's decision record answers next: the context the decider approved
-// the unit under, or the producer's stamp the loop recorded when it wrote the
-// target. The record is read for the unit and locale, and only while it
-// describes the translation on disk.
-//
-// Empty when neither carries a statement: the answer was produced under no
-// governing context, or before anything recorded one. Both are true statements
-// about the answer rather than a missing value to paper over.
 // targetKindOf is how the translation a block holds for locale was made: its
 // own origin when it carries one, else the origin the flow's write that left
 // it recorded in the block history. Empty when neither says, as for wording a
 // person wrote in a file.
-func targetKindOf(b *model.Block, locale model.LocaleID, reviewed reviewedIndex, scope string) string {
+func targetKindOf(b *model.Block, locale model.LocaleID, recorded *reviewedDocument) string {
 	if kind := b.TargetOriginKind(locale); kind != "" {
 		return kind
 	}
 	if b == nil {
 		return ""
 	}
-	return reviewed.producerKind(scope, b, string(locale))
+	return recorded.producerKind(b)
 }
 
-func governingFingerprintOf(b *model.Block, locale model.LocaleID, reviewed reviewedIndex, scope string) string {
+// governingFingerprintOf reads the governing context a block's committed target
+// stands under. The target's own stamp answers first: a bilingual format keeps
+// the producer's Origin beside the words. Most delivered formats keep no such
+// slot, so the project's record answers next: the context the decider approved
+// the unit under, or the producer's stamp the loop recorded. The record is read
+// only while it describes the translation on disk.
+//
+// Empty when neither carries a statement: the answer was produced under no
+// governing context, or before anything recorded one.
+func governingFingerprintOf(b *model.Block, locale model.LocaleID, recorded *reviewedDocument) string {
 	if b == nil {
 		return ""
 	}
 	if t, ok := b.TargetEdition(locale); ok && t.Origin.ContextFingerprint != "" {
 		return t.Origin.ContextFingerprint
 	}
-	return reviewed.governingFingerprint(scope, b, string(locale))
+	return recorded.governingFingerprint(b)
 }

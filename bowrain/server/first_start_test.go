@@ -29,7 +29,7 @@ func TestFirstStartOnAnEmptyDatabase(t *testing.T) {
 
 	code, body := postJSON(t, srv.GetEcho(), token, "/api/v1/auth/me/onboarding", `{"slug":"ada"}`)
 	assert.Equal(t, http.StatusOK, code, "the workspace of one's own: %v", body)
-	for slug, want := range map[string]int{"fernwell": http.StatusCreated, "ada": http.StatusBadRequest} {
+	for slug, want := range map[string]int{"fernwell": http.StatusCreated, "ada": http.StatusConflict} {
 		code, body = postJSON(t, srv.GetEcho(), token, "/api/v1/workspaces", fmt.Sprintf(`{"name":"New","slug":%q}`, slug))
 		assert.Equal(t, want, code, "a workspace at %s: %v", slug, body)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -29,7 +30,7 @@ func TestAdmitAnswer_StandsOrFallsTogetherAcrossProjects(t *testing.T) {
 			own, other := sharedWorkspace(t, s)
 			// Ada manages terms in her own project and translates in the other.
 			ada := person(own.ID, manage)
-			ada.Elsewhere = map[string]platauth.Permission{other: platauth.PermViewContent | platauth.PermTranslate}
+			ada.Elsewhere = map[string]principal.Standing{other: {Permissions: platauth.PermViewContent | platauth.PermTranslate}}
 			put := func(k workspace.ProjectKey, conceptID string) workspace.Op {
 				at = at.Add(time.Second)
 				op, err := projector.TermsWrite(k, at, projector.Origin{By: "test"}, projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: conceptID}}})

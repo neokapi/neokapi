@@ -1777,16 +1777,15 @@ export function InspectArchiveEntry(tabID, archivePath, entry) {
 
 /**
  * InspectFile reads a content file through the project's format reader and
- * returns the editor ContentTree as JSON — the same structure the docs site's
+ * returns the editor ContentTree as JSON, the structure the docs site's
  * PreviewKit (DocumentViewer / FormatPreview) renders. Format detection is
  * content-aware and scoped to the project's declared plugins, and the project's
  * per-format config overrides are applied to the reader so the tree reflects how
- * the project actually parses the file.
+ * the project parses the file.
  * 
- * When committed target variants exist for the file's blocks (a project may have
- * translated/merged targets into a sibling target file), they are overlaid onto
- * the source blocks so BuildContentTree serializes `targets` and DocumentViewer's
- * source↔target toggle works. Source-only files simply yield source-only nodes.
+ * Where a translated file exists beside the source, its translations are laid
+ * over the source blocks, so the tree carries `targets` and DocumentViewer can
+ * switch between the two.
  * @param {string} tabID
  * @param {string} filePath
  * @returns {$CancellablePromise<string>}
@@ -1809,7 +1808,7 @@ export function InspectFile(tabID, filePath) {
  *     terms store and the terms the voice governing this file's point carries
  *     (coreprofile.MatchTermRulesInRuns), beside that voice's prohibited patterns;
  *   - rule-based check overlays (type "qa") from the shared source-only shape rules
- *     (double spaces, doubled words — check.HygieneOverlay).
+ *     (double spaces, doubled words: check.HygieneOverlay).
  * 
  * These mirror the overlay shapes the docs "Anatomy" explorer produces in
  * kapi/cmd/kapi-wasm-cli/lab_annotate.go, but use the project's real resources
@@ -2520,11 +2519,11 @@ export function Read(tabID, request) {
 }
 
 /**
- * ReaderFile reads one content file of the project a tab holds: its blocks,
- * the findings a checks run over that file reports on each, in the source and
- * in every translation, and the rules the context answer for it holds for text
- * in the source language. relPath is project-relative, or absolute inside the
- * project. A file the project keeps a translation in is refused: the source
+ * ReaderFile reads one content file of the project a tab holds. It answers with
+ * the file's blocks, with what a checks run over the file finds in each, in the
+ * source and in every translation. With them come the rules that hold there for
+ * text in the source language. relPath is project-relative, or absolute inside
+ * the project. A file the project keeps a translation in is refused: the source
  * is what is read.
  * 
  * The findings take the file's place in the last run over the project, so the

@@ -100,6 +100,10 @@ type tokenReaderState struct {
 	// slices join to the input byte for byte. The running sum is therefore
 	// an exact cursor that costs O(1) (#608, N1).
 	consumed int
+	// tables follows the page's tables, and widths is how many columns each
+	// has, by where its tag starts.
+	tables tablePlaces
+	widths map[int]int
 }
 
 // next advances the main tokenizer one token and tracks the consumed-byte
@@ -151,6 +155,9 @@ func newTokenReaderState(r *Reader, store *format.SkeletonStore) *tokenReaderSta
 // emit sends part, or holds it behind lastTextBlock while that block can
 // still change (see held).
 func (s *tokenReaderState) emit(ctx context.Context, ch chan<- model.PartResult, part *model.Part) bool {
+	if b, ok := part.Resource.(*model.Block); ok {
+		s.tables.place(b)
+	}
 	if s.lastTextBlock != nil {
 		s.held = append(s.held, part)
 		return true
@@ -307,6 +314,8 @@ func (s *tokenReaderState) run(content []byte, ctx context.Context, ch chan<- mo
 
 	// Save full content for forwardScanForBlockChildren lookahead.
 	s.content = content
+	s.tables.sizes = s.reader.tables
+	s.widths = tableWidths(content)
 
 	tokenizer := html.NewTokenizer(bytes.NewReader(content))
 	tokenizer.SetMaxBuf(0) // unlimited buffer
@@ -478,6 +487,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 		// document boundary is treated like a structural event for trailing
 		// whitespace inside the last text-block.
 		s.onStructuralEvent(ctx, ch)
+		s.tables.finish()
 	}()
 
 	for {
@@ -587,6 +597,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 					// The previous text-block, if any, is no longer the last,
 					// so nothing trims it now: it and the parts behind it go.
 					s.sendHeld(ctx, ch)
+					s.tables.place(block)
 					s.lastTextBlock = block
 					s.lastTextBlockEntries = s.store.EntriesWritten()
 					s.held = append(s.held, &model.Part{Type: model.PartBlock, Resource: block})
@@ -630,6 +641,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 			} else {
 				s.onStructuralEvent(ctx, ch)
 			}
+			s.tables.end(atom.Lookup(tagName))
 
 			s.store.WriteText(raw)
 
@@ -662,6 +674,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 				s.onStructuralEvent(ctx, ch)
 			}
 
+			s.tables.start(a, tokenAttr(attrs))
 			s.extractLangFromToken(raw, tag, attrs, ctx, ch)
 			if !translateNo {
 				// A void element reached at container level never goes
@@ -673,6 +686,9 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 				// but the language declaration is still spliced out as a
 				// typed SkeletonLang entry so the writer can retarget it.
 				s.writeStartTagSkeleton(raw, nil, langAttrKeys(attrs))
+			}
+			if a != atom.Table {
+				s.tables.end(a)
 			}
 		}
 	}
@@ -755,12 +771,20 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 		info.preserveWS = s.cfg.PreserveWhitespace || s.rules.preserveWhitespace(tag, attr)
 
 		s.onStructuralEvent(ctx, ch)
+		if a != atom.Table {
+			s.tables.start(a, attr)
+		}
 		s.extractLangFromToken(nil, tag, attrs, ctx, ch)
 
 		if !info.translateNo {
 			s.extractTokenAttrs(raw, tag, s.structuralName(s.currentStep), a, attrs, ctx, ch)
 		} else {
 			s.writeStartTagSkeleton(raw, nil, langAttrKeys(attrs))
+		}
+		if a == atom.Table {
+			// The table's own attributes stand outside of it.
+			at := s.consumed - len(raw)
+			s.tables.startTable(at, s.widths[at])
 		}
 
 		if a == atom.Head && s.needsCharsetMeta {
@@ -812,6 +836,7 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 		}
 
 		s.processLeafBlock(tokenizer, tag, a, attrs, info.preserveWS, ctx, ch)
+		s.tables.end(a)
 		info.isBlock = false
 		*stack = append(*stack, info)
 		*translateNo = info.translateNo
@@ -1139,7 +1164,7 @@ leafClosed:
 		block.Type = blockTypeFromTag(tag)
 		block.PreserveWhitespace = preserveWS
 		block.Properties = s.rules.properties(tag, tokenAttrNames(attrs), tokenAttr(attrs))
-		setStructuralRole(block, tag, func(key string) string { return getTokenAttr(attrs, key) })
+		setStructuralRole(block, tag)
 		markInteractiveAncestor(block, s.interactiveAncestor())
 		s.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})
 	}

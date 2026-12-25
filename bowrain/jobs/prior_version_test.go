@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -49,7 +50,7 @@ func newPriorFixture(t *testing.T) priorFixture {
 	db := pgtest.NewTestDB(t)
 	cs, err := bstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
-	tm, err := bmemory.NewPostgresStoreFromDB(db, priorWorkspace)
+	tm, err := bmemory.NewPostgresStoreFromDB(db, storekeytest.Key(t, priorWorkspace))
 	require.NoError(t, err)
 	js, err := NewJobStore(db)
 	require.NoError(t, err)

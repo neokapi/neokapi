@@ -345,6 +345,13 @@ func (s UnitState) ApprovesUnknown() bool {
 	return s.Status.Rank() >= model.TargetStatusEstablished.Rank() && !s.NamesTranslation()
 }
 
+// approves reports whether the record approves its translation or its source
+// wording.
+func (s UnitState) approves() bool {
+	return s.Status != model.TargetStatusDraft && (s.Decision.ReviewState == "approved" ||
+		s.Status == model.TargetStatusEstablished || s.SourceStatus == model.SourceStatusEstablished)
+}
+
 // Stale reports whether this state was recorded against a different translation
 // than the one the reader holds: the translation changed since the decision, so
 // the decision (an approval) no longer applies and the unit drops back down

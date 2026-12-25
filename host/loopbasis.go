@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/neokapi/neokapi/core/change"
@@ -12,37 +13,15 @@ import (
 
 // The basis of an undecided translation.
 //
-// A decision carries the source it blessed, so a source rewrite under a decided
-// translation is derived on read: the decision's basis no longer matches the
-// wording in front of the reader, the unit reads stale, coverage withholds the
-// scope, and the loop re-drafts it. An undecided translation needs the same
-// anchor, and the record of the flow that wrote it provides one: every
-// document a flow writes is recorded as a content.edit (host/flowchanges.go),
-// and each derived edition's transition in the block history carries the
-// source it was made from (its content hash, beside the source revision as
-// its basis), the revision of the translation it left, and the stamp of the
-// tool that produced it.
+// It is the row of the block history that left the edition at the revision it
+// holds now (history.Store.Wrote), and it answers only while two things hold:
 //
-// So the loop's own basis is the row of the block history that left the
-// edition at the revision it holds now (history.Store.Wrote), and it answers
-// only while two things hold:
+//   - A tool wrote it from a recorded source: a flow, or a pull whose record
+//     names the source this checkout held. Other wording is never re-drafted.
+//   - The file holds what the flow wrote. Every branch of the checkout shares
+//     the history, so that row is not always the latest.
 //
-//   - A tool wrote it from a recorded source: a flow, or kapi pull bringing
-//     down a venue's translation whose record names the source the checkout
-//     held. A translation a person or an agent wrote, a pulled one the venue
-//     made from other wording, or one that was in the tree before kapi ever
-//     ran, is not the loop's work: it grades basisNone or basisUnknown and is
-//     never re-drafted. The loop does not get to claim authorship of
-//     somebody's work by reading it.
-//   - The file holds what the flow wrote: a recorded change left the edition
-//     at its revision now. A translation somebody has since rewritten
-//     describes work they took over. The history is shared by every branch of
-//     the checkout, so the change that answers is not always the latest: a
-//     checkout of another branch brings back what a pass wrote there, and that
-//     pass's record answers for it again.
-//
-// A decision is never overruled by it: a unit with a recorded decision is
-// graded by the decision, whose basis is the decision's.
+// A unit with a recorded decision is graded by the decision's basis instead.
 
 // loopWrites reads the block history of a project for the last write a flow
 // made to each edition, one document at a time and once per document.
@@ -56,6 +35,8 @@ type loopWrites struct {
 	mu    sync.Mutex
 	byDoc map[string]map[[2]string]history.Row
 	byRev map[revisionOf]history.Row
+	// made holds the writes of each document read, by document and edition.
+	made map[[2]string]writesOf
 }
 
 // revisionOf names an edition of a block in a document at one revision.
@@ -72,6 +53,7 @@ func (a *App) newLoopWrites(ctx context.Context, root string) *loopWrites {
 	return &loopWrites{
 		app: a, ctx: context.WithoutCancel(ctx), root: root,
 		byDoc: map[string]map[[2]string]history.Row{}, byRev: map[revisionOf]history.Row{},
+		made: map[[2]string]writesOf{},
 	}
 }
 
@@ -131,6 +113,58 @@ func (w *loopWrites) at(doc, block, edition, rev string) (history.Row, bool) {
 	return r, true
 }
 
+// writesOf are the changes that left the translations of a document in one
+// language (history.Store.Made), latest first, and by the revision they left.
+type writesOf struct {
+	rows  []history.Row
+	byRev map[string][]history.Row
+}
+
+// madeLocked reads the writes of a document in one edition once, with w.mu held.
+func (w *loopWrites) madeLocked(doc, edition string) writesOf {
+	at := [2]string{doc, edition}
+	of, ok := w.made[at]
+	if !ok {
+		of.byRev = map[string][]history.Row{}
+		of.rows, _ = w.hist.Made(w.ctx, doc, edition)
+		for _, r := range of.rows {
+			of.byRev[r.After] = append(of.byRev[r.After], r)
+		}
+		w.made[at] = of
+	}
+	return of
+}
+
+// wrote returns the recorded change that left the translation read into locale:
+// the one filed under the block's own name, or the one that left the same
+// translation in the document under another, made from the source read holds
+// where one was. A text takes its translation along when it takes another name.
+// Failing both, it is the latest change under the block's name, whose After
+// then names another translation.
+func (w *loopWrites) wrote(doc, block, locale string, read state.Reading) (history.Row, bool) {
+	edition := editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical())
+	own, ok := w.at(doc, block, edition, read.Revision)
+	if read.Revision == "" || read.Revision == model.AbsentRevision ||
+		(ok && own.After == read.Revision && own.Origin != history.OriginObserved) || w == nil || w.open() == nil {
+		return own, ok
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if row, found := madeOf(w.madeLocked(doc, edition).byRev[read.Revision], read.HoldsBasis); found {
+		return row, true
+	}
+	return own, ok
+}
+
+// madeOf picks, among the changes that left one translation, latest first, the
+// one made from a source holds reports, else the latest.
+func madeOf(rows []history.Row, holds func(basis string) bool) (history.Row, bool) {
+	if len(rows) == 0 {
+		return history.Row{}, false
+	}
+	return rows[max(0, slices.IndexFunc(rows, func(r history.Row) bool { return holds(r.Basis) }))], true
+}
+
 // loopWrite reports whether a row records a translation a tool made from a
 // recorded source: a flow's draft, or a venue's translation kapi pull brought
 // down where the venue's record names the source the checkout held. It is
@@ -142,6 +176,13 @@ func loopWrite(r history.Row) bool {
 
 // latestLocked is last, with w.mu held.
 func (w *loopWrites) latestLocked(doc, block, edition string) (history.Row, bool) {
+	r, ok := w.rowsLocked(doc)[[2]string{block, edition}]
+	return r, ok
+}
+
+// rowsLocked is the latest recorded change to every edition of the document's
+// blocks, by block and edition, with w.mu held.
+func (w *loopWrites) rowsLocked(doc string) map[[2]string]history.Row {
 	rows, ok := w.byDoc[doc]
 	if !ok {
 		rows = map[[2]string]history.Row{}
@@ -153,8 +194,7 @@ func (w *loopWrites) latestLocked(doc, block, edition string) (history.Row, bool
 		}
 		w.byDoc[doc] = rows
 	}
-	r, ok := rows[[2]string{block, edition}]
-	return r, ok
+	return rows
 }
 
 // targetRevision is the revision of the block's translation in locale, as the
@@ -166,14 +206,11 @@ func targetRevision(b *model.Block, locale model.LocaleID) string {
 // record is the record a flow's write of a translation stands for, read
 // from the block history: the source the translation was made from and the
 // stamp of the tool that made it, while the translation is the one the flow
-// wrote (targetRev, its revision). It reports false for a translation no flow
+// wrote (read, what the unit holds). It reports false for a translation no flow
 // wrote, or one somebody rewrote since.
-func (w *loopWrites) record(doc, unit string, locale model.LocaleID, targetRev string) (state.UnitState, bool) {
-	if targetRev == "" {
-		return state.UnitState{}, false
-	}
-	row, ok := w.at(doc, unit, editionText(model.EditionKey{Locale: locale}.Canonical()), targetRev)
-	if !ok || !loopWrite(row) || row.After != targetRev {
+func (w *loopWrites) record(doc, unit string, locale model.LocaleID, read state.Reading) (state.UnitState, bool) {
+	row, ok := w.wrote(doc, unit, string(locale), read)
+	if read.Revision == "" || !ok || !loopWrite(row) || row.After != read.Revision {
 		return state.UnitState{}, false
 	}
 	return state.UnitState{

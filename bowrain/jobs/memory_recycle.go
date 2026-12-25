@@ -22,20 +22,20 @@ import (
 
 // MemoryResolver returns the project's server content memory for a workspace.
 // It mirrors the server's workspaceStores.getMemory: a per-workspace, PostgreSQL-
-// backed Store keyed by the workspace slug. It is optional on WorkerDeps,
+// backed Store, asked for by the workspace's id. It is optional on WorkerDeps,
 // when nil (self-hosted without a content memory, or a bare worker) the convergence job
 // degrades to the previous AI-only behavior. Errors are treated as "no content memory
 // available" by the caller, never fatal to a translation job.
 type MemoryResolver interface {
-	GetMemory(workspaceSlug string) (memory.Store, error)
+	GetMemory(workspaceID string) (memory.Store, error)
 }
 
 // MemoryResolverFunc adapts a plain function to the MemoryResolver interface.
-type MemoryResolverFunc func(workspaceSlug string) (memory.Store, error)
+type MemoryResolverFunc func(workspaceID string) (memory.Store, error)
 
 // GetMemory implements MemoryResolver.
-func (f MemoryResolverFunc) GetMemory(workspaceSlug string) (memory.Store, error) {
-	return f(workspaceSlug)
+func (f MemoryResolverFunc) GetMemory(workspaceID string) (memory.Store, error) {
+	return f(workspaceID)
 }
 
 // recycleResult reports how a recycle pass split the input blocks: which blocks
@@ -363,14 +363,10 @@ func linkedEntryID(sourceLocale, targetLocale model.LocaleID, sourceRuns, target
 // resolver, or nil when no resolver is configured or resolution fails (a content memory is
 // optional; its absence degrades to AI-only, never an error).
 func resolveJobMemory(deps *WorkerDeps, job *TranslationJob) memory.Store {
-	if deps == nil || deps.MemoryResolver == nil {
+	if deps == nil || deps.MemoryResolver == nil || job.workspaceUnknown() {
 		return nil
 	}
-	slug := job.WorkspaceSlug
-	if slug == "" {
-		slug = "_anon"
-	}
-	tm, err := deps.MemoryResolver.GetMemory(slug)
+	tm, err := deps.MemoryResolver.GetMemory(job.WorkspaceID)
 	if err != nil || tm == nil {
 		return nil
 	}

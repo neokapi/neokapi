@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/gate"
@@ -132,6 +133,10 @@ type StatusServerSection struct {
 	// Unreached is why the server could not be asked. The push count is
 	// still measured on this machine; the pull count is not known.
 	Unreached string `json:"unreached,omitempty"`
+	// MovedTo is the project at the present address of its workspace, when the
+	// server answered that the workspace has given up the one in the recipe.
+	// Unreached says so in words.
+	MovedTo string `json:"moved_to,omitempty"`
 }
 
 // StatusGovernance is the governance axis of the status report: the freshness
@@ -153,6 +158,10 @@ type StatusGovernance struct {
 	// never was. It dates the observation; it decides nothing, because a clock
 	// cannot say whether what it timed has moved since.
 	ObservedAt string `json:"observed_at,omitempty"`
+
+	// answered marks a comparison that was not made although the server
+	// answered: its workspace has moved. The content line gives the reason.
+	answered bool
 }
 
 // Divergence compares what this project observed against what the venue holds
@@ -364,7 +373,8 @@ func (o StatusOutput) writeCoverageGrid(w io.Writer) {
 // assumption invisible. It is counted, named, and it clears itself: the next
 // decision on the unit records a basis.
 func (o StatusOutput) writeBasisLines(w io.Writer) {
-	stale, unknown, failing, termsNotChecked := 0, 0, 0, 0
+	stale, unknown, failing, termsNotChecked, outdated := 0, 0, 0, 0, 0
+	var unpaired []string
 	// A locale is named as ungoverned only when terms govern none of its scopes.
 	var locales []string
 	scopes, ungovernedScopes := map[string]int{}, map[string]int{}
@@ -378,6 +388,8 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		rejected += lc.RejectedAwaitingDraft
 		leftForPerson += lc.RejectedLeftForPerson
 		termsNotChecked += lc.TermsNotChecked
+		outdated += lc.OutdatedFiles
+		unpaired = append(unpaired, lc.UnpairedFiles...)
 		if scopes[lc.Locale] == 0 {
 			locales = append(locales, lc.Locale)
 		}
@@ -404,6 +416,14 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		if awaitingReview > 0 {
 			fmt.Fprintf(w, "  %d have been re-drafted and await re-review: `kapi status --review`.\n", awaitingReview)
 		}
+	}
+	if outdated > 0 {
+		fmt.Fprintf(w, "\n%d translated file(s) hold a text the source no longer has, or hold its texts in another order. "+
+			"They do not ship. `kapi up` writes them from the source again.\n", outdated)
+	}
+	if len(unpaired) > 0 {
+		fmt.Fprintln(w)
+		writeUnpairedFiles(w, unpaired)
 	}
 	// A rejection on a source nobody has rewritten gets its own line rather than
 	// a third half of the stale split. Its basis names the source the project
@@ -436,6 +456,21 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		fmt.Fprintf(w, "\n%d block(s) hold a decision recorded before its source basis; they count as current "+
 			"until the block is decided again.\n", unknown)
 	}
+}
+
+// writeUnpairedFiles names the translated files kapi cannot pair with their
+// sources, and what a person can do about them. kapi status and a run say the
+// same.
+func writeUnpairedFiles(w io.Writer, files []string) {
+	if len(files) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "%d translated file(s) hold more or fewer texts than their source, and nothing recorded says which text each translation belongs to. "+
+		"A run without a provider leaves them as they are:\n", len(files))
+	for _, f := range files {
+		fmt.Fprintf(w, "  %s\n", termtext.Path(f))
+	}
+	fmt.Fprintln(w, filehome.SettlePairs+".")
 }
 
 // writeShipSummary closes the grid with the one number a release decision needs:
@@ -558,7 +593,9 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 	}
 	fmt.Fprintln(w)
 	statusLabel(w, "content")
-	if s.Unreached != "" {
+	if s.MovedTo != "" {
+		fmt.Fprintf(w, "%s · %d to push · %s", url, s.PendingPush, termtext.Plain(s.Unreached, unreachedTextLimit))
+	} else if s.Unreached != "" {
 		fmt.Fprintf(w, "%s · %d to push · server not reached: %s", url, s.PendingPush, termtext.Plain(s.Unreached, unreachedTextLimit))
 	} else {
 		fmt.Fprintf(w, "%s · %d to push · %d to pull", url, s.PendingPush, s.PendingPull)
@@ -570,7 +607,13 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 		fmt.Fprint(w, " · ", line)
 	}
 	fmt.Fprintln(w)
-	writeGovernanceLine(w, s.Governance)
+	governance := s.Governance
+	if governance != nil && s.MovedTo != "" {
+		g := *governance
+		g.answered = true
+		governance = &g
+	}
+	writeGovernanceLine(w, governance)
 	writeTermsLine(w, s.Terminology)
 }
 
@@ -618,6 +661,10 @@ func writeGovernanceLine(w io.Writer, g *StatusGovernance) {
 	if !compared {
 		if g.ObservedAt == "" {
 			fmt.Fprintln(w, "never observed; a push or pull records what the venue holds")
+			return
+		}
+		if g.answered {
+			fmt.Fprintf(w, "not checked (last observed %s)\n", g.ObservedAt)
 			return
 		}
 		fmt.Fprintf(w, "not checked; the venue could not be reached (last observed %s)\n", g.ObservedAt)
@@ -774,6 +821,11 @@ func shipCell(lc LocaleCoverage, s *output.Styles) string {
 	// content is there, it is just wrong, which no coverage threshold expresses.
 	if lc.FailingChecks > 0 {
 		return s.Warn.Render("blocked: checks")
+	}
+	// So is a file whose source lost or moved a text: every unit in it can be
+	// approved.
+	if lc.OutdatedFiles > 0 {
+		return s.Warn.Render("blocked: outdated file")
 	}
 	// A unit the project's terms govern with no terminology result is read the
 	// same way: a check that did not run is not one that passed.

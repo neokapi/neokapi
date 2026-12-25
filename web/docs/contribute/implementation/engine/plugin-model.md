@@ -1,7 +1,7 @@
 ---
 sidebar_position: 8
 id: plugin-model
-title: "Note: Plugin model (the in-process registry contract)"
+title: "Plugin model (the in-process registry contract)"
 description: "The in-process registry mechanism: how plugin packages blank-imported into a binary wire features into cli.App via init() registration (commands, MCP tools, recipe schema), and how kapi discovers and dispatches to plugin binaries."
 keywords: [plugin model, in-process registry, cli.App, init registration, blank import, plugin binary, implementation note]
 architecture: ../../architecture/engine/plugin-system.md

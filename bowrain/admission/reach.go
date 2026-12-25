@@ -14,11 +14,11 @@ import (
 )
 
 // txReach works out where a write lands from the logs of the workspace's
-// bound projects, as the store's transaction reads them. It reads every
-// operation each log holds, suggestions included, and lets no verdict hide
-// one, so it never finds a write landing in fewer projects than it does: a
-// project whose log holds a concept, as anyone wrote it, is one the concept
-// lands in.
+// bound projects, as the store's transaction reads them. It never finds a
+// write landing in fewer projects than it does. A concept lands in a project
+// whose log holds it, as anyone wrote it: every operation is read, suggestions
+// included. It also lands wherever it is in force: a removal or a narrowing
+// that stands as a suggestion takes it out of nothing.
 type txReach struct {
 	tx      platstore.ContextTx
 	project string
@@ -53,19 +53,30 @@ func (r *txReach) load(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		fold, err := projector.FoldTerms(ctx, unjudgedLog{tx: r.tx, project: p.ID, entries: entries}, workspace.ProjectKey(p.Key), time.Time{}, nil)
+		judged, err := ReadJudged(ctx, r.tx, p.ID)
 		if err != nil {
 			return err
 		}
-		for _, c := range fold.Concepts {
-			r.concepts[c.ID] = append(r.concepts[c.ID], p.ID)
+		logs := []projector.LogReader{unjudgedLog{tx: r.tx, project: p.ID, entries: entries}}
+		admitted, _ := (&Gate{}).Admit(entries, judged)
+		if storeWrites(admitted) != storeWrites(entries) {
+			logs = append(logs, GatedReader(r.tx, p.ID, admitted))
 		}
-		for id := range fold.Widened {
-			widened[id] = true
-		}
-		for _, rel := range fold.Relations {
-			r.addRelation(rel)
-			r.holders[rel.ID] = append(r.holders[rel.ID], p.ID)
+		for _, log := range logs {
+			fold, err := projector.FoldTerms(ctx, log, workspace.ProjectKey(p.Key), time.Time{}, nil)
+			if err != nil {
+				return err
+			}
+			for _, c := range fold.Concepts {
+				r.concepts[c.ID] = appendNew(r.concepts[c.ID], p.ID)
+			}
+			for id := range fold.Widened {
+				widened[id] = true
+			}
+			for _, rel := range fold.Relations {
+				r.addRelation(rel)
+				r.holders[rel.ID] = appendNew(r.holders[rel.ID], p.ID)
+			}
 		}
 	}
 	for id := range widened {
@@ -77,10 +88,26 @@ func (r *txReach) load(ctx context.Context) error {
 
 func (r *txReach) addRelation(rel termtypes.ConceptRelation) {
 	for _, id := range []string{rel.SourceID, rel.TargetID} {
-		if !slices.Contains(r.relations[rel.ID], id) {
-			r.relations[rel.ID] = append(r.relations[rel.ID], id)
+		r.relations[rel.ID] = appendNew(r.relations[rel.ID], id)
+	}
+}
+
+func appendNew(list []string, id string) []string {
+	if slices.Contains(list, id) {
+		return list
+	}
+	return append(list, id)
+}
+
+// storeWrites counts the operations that write terms or where they apply.
+func storeWrites(entries []Entry) int {
+	n := 0
+	for _, e := range entries {
+		if e.Op.Kind == projector.KindTerms || e.Op.Kind == projector.KindRules {
+			n++
 		}
 	}
+	return n
 }
 
 // Holdings is what the logs of a workspace's bound projects hold, as a

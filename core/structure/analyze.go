@@ -368,19 +368,25 @@ func ToParts(regions []Region, groupCounter *int) []*model.Part {
 // per-row GroupStart("table-row") groups of cell Blocks (role table-cell /
 // table-header). It mutates the cell Blocks — they are the caller-owned objects —
 // setting Block.Type to "table-cell" and the structure role (matching the docling
-// reader's emission). Empty cells (a column a row omits) contribute no block.
+// reader's emission) and the cell's place. Empty cells (a column a row omits)
+// contribute no block.
 // groupCounter is advanced for unique group IDs across pages and tables. This is
 // shared by the geometric tier-2 (ToParts) and the ML tier-3 (vision) so both
 // render tables identically.
 func TableToParts(t *Table, groupCounter *int) []*model.Part {
 	*groupCounter++
 	tid := fmt.Sprintf("tbl%d", *groupCounter)
-	parts := []*model.Part{{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: tid, Name: "table", Type: "table"}}}
+	columns := 0
 	for _, row := range t.Rows {
+		columns = max(columns, len(row))
+	}
+	grid := model.NewGridOf(tid, columns)
+	parts := []*model.Part{{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: tid, Name: "table", Type: "table", Properties: grid.Properties()}}}
+	for r, row := range t.Rows {
 		*groupCounter++
 		rid := fmt.Sprintf("%sr%d", tid, *groupCounter)
 		parts = append(parts, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: rid, Name: "table-row", Type: "table-row"}})
-		for _, cell := range row {
+		for c, cell := range row {
 			role := model.RoleTableCell
 			if cell.Header {
 				role = model.RoleTableHeader
@@ -388,6 +394,7 @@ func TableToParts(t *Table, groupCounter *int) []*model.Part {
 			for _, b := range cell.Blocks {
 				b.Type = "table-cell"
 				b.SetSemanticRole(role, 0)
+				grid.Place(b, r+1, c+1)
 				parts = append(parts, &model.Part{Type: model.PartBlock, Resource: b})
 			}
 		}

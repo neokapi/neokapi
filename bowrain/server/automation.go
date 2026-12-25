@@ -489,7 +489,7 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 	// fail on arrival and each be announced as a failure. Refuse once here
 	// instead. A check that errors lets the jobs through; the worker checks
 	// again. A provider that costs nothing is not refused.
-	if !overlay && s.projectAIMetered(ctx, proj) && s.overAIQuota(ctx, wsSlug) {
+	if !overlay && s.projectAIMetered(ctx, proj) && s.overAIQuota(ctx, proj.WorkspaceID) {
 		slog.Warn("translation jobs: skipped, workspace over its AI usage limit",
 			"workspace", wsSlug, "project", proj.ID)
 		return nil, errStallQuotaExceeded
@@ -607,13 +607,13 @@ func (s *Server) executeNotifyAction(ctx context.Context, action event.Automatio
 // extractionOverUsageLimit reports whether the workspace is over its monthly AI
 // usage limit, as createTranslationJobs asks it. A check that errors answers
 // no: the worker checks again.
-func (s *Server) extractionOverUsageLimit(ctx context.Context, wsSlug string) bool {
+func (s *Server) extractionOverUsageLimit(ctx context.Context, workspaceID string) bool {
 	if s.QuotaStore == nil {
 		return false
 	}
-	remaining, err := s.QuotaStore.CheckQuota(ctx, wsSlug)
+	remaining, err := s.QuotaStore.CheckQuota(ctx, workspaceID)
 	if err != nil {
-		slog.Warn("extraction jobs: usage-limit check failed; spawning anyway", "workspace", wsSlug, "error", err)
+		slog.Warn("extraction jobs: usage-limit check failed; spawning anyway", "workspace", workspaceID, "error", err)
 		return false
 	}
 	return remaining <= 0
@@ -656,8 +656,7 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 		return &jobs.ExtractionJob{
 			ID:            id.New(),
 			WorkspaceSlug: wsSlug,
-			// The billing identity of the same workspace: the abuse cap is
-			// keyed on the slug, the credit deduction on this.
+			// The abuse cap and the credit deduction both go by the id.
 			WorkspaceID: proj.WorkspaceID,
 			ProjectID:   projectID,
 			ItemName:    itemName,
@@ -674,7 +673,7 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 	// none of its own; one it names is counted.
 	ownProvider := proj.Properties["extraction_provider"]
 	extractionMetered := (ownProvider != "" && ownProvider != "platform") || s.projectAIMetered(ctx, proj)
-	if extractionMetered && s.extractionOverUsageLimit(ctx, wsSlug) {
+	if extractionMetered && s.extractionOverUsageLimit(ctx, proj.WorkspaceID) {
 		held := 0
 		for _, itemName := range itemNames {
 			if holder == nil {

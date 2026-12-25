@@ -3,7 +3,6 @@ package server
 import (
 	"cmp"
 	"context"
-	"errors"
 	"net/http"
 	"slices"
 
@@ -173,13 +172,19 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 		if err != nil {
 			return serverErr(c, err)
 		}
+		at, err := s.inboxPrincipals(ctx, userID, ws, tok)
+		if err != nil {
+			_ = permissionsUnavailable(c, err)
+			return nil
+		}
+		terms := s.newTermDecider(ctx, ws.ID, at)
 		for _, p := range projects {
-			perms, reach, err := s.inboxProjectAccess(ctx, userID, ws, p, tok)
+			may, err := at(p.ID)
 			if err != nil {
 				_ = permissionsUnavailable(c, err)
 				return nil
 			}
-			entry, ok, err := s.contextInbox(ctx, ws, p, userID, perms, reach)
+			entry, ok, err := s.contextInbox(ctx, ws, p, userID, may.Project, may.Coordinates, terms)
 			if err != nil {
 				return serverErr(c, err)
 			}
@@ -188,13 +193,13 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 				WorkspaceName: ws.Name,
 				Project:       p.ID,
 				ProjectName:   p.Name,
-				CanManage:     perms.Has(platauth.PermManageProject),
+				CanManage:     may.Project.Has(platauth.PermManageProject),
 			}
 			if ok {
 				out.Context = append(out.Context, entry)
 				proj.Waiting += entry.Waiting
 			}
-			if n, err := s.sourceApprovalsWaiting(ctx, userID, ws, p, tok); err != nil {
+			if n, err := s.sourceApprovalsWaiting(ctx, may, p); err != nil {
 				return serverErr(c, err)
 			} else if n > 0 {
 				out.Sources = append(out.Sources, sourceInboxEntry{
@@ -203,11 +208,7 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 				})
 				proj.Waiting += n
 			}
-			locales, err := s.reviewableLocales(ctx, userID, ws, p, tok)
-			if err != nil {
-				_ = permissionsUnavailable(c, err)
-				return nil
-			}
+			locales := reviewableLocales(may, p)
 			if saved, isSaved := followed[p.ID]; isSaved {
 				locales = keepFollowed(locales, saved)
 				proj.Saved = true
@@ -230,7 +231,7 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 				}
 				if proj.Waiting > 0 || proj.Saved || anyWaiting(counts) {
 					computed, err := s.reviewPlanFrom(ctx, ws, p, reviewInboxStream, planCaller{
-						userID: userID, perms: perms, reach: reach, locales: locales,
+						userID: userID, perms: may.Project, reach: may.Coordinates, locales: locales,
 						context: &callerContext{entry: entry, ok: ok},
 					}, b)
 					if err != nil {
@@ -297,75 +298,63 @@ func anyWaiting(counts map[string]deckSplit) bool {
 	return false
 }
 
-// inboxProjectAccess is what the user may do in the project and the
-// coordinates their grants reach, as the principal resolver resolves it and an
-// API token's scopes narrow it.
-func (s *Server) inboxProjectAccess(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, tok inboxToken) (platauth.Permission, platauth.CoordinateReach, error) {
-	pr, err := s.inboxPrincipal(ctx, userID, ws, p, tok)
-	return pr.Project, pr.Coordinates, err
-}
-
 // inboxToken is the API token a review inbox request carries: its scopes and
 // the workspace it was minted in, both empty for a request without one.
 type inboxToken struct {
 	scopes, workspace string
 }
 
-// inboxPrincipal is the user's principal on a project, narrowed by an API
-// token's scopes. Scopes that cannot be read grant nothing. An error is a
-// read that failed.
-func (s *Server) inboxPrincipal(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, tok inboxToken) (principal.Principal, error) {
-	pr, err := s.resolvePrincipal(ctx, principal.Request{
-		UserID: userID, ProjectID: p.ID, WorkspaceID: ws.ID, Role: ws.Role, Plan: ws.Plan,
+// inboxPrincipals answers for the user's principal on each project of ws,
+// narrowed by an API token's scopes. It reads what they hold in all of them
+// at once. Scopes that cannot be read grant nothing. An error is a read that
+// failed.
+func (s *Server) inboxPrincipals(ctx context.Context, userID string, ws *platauth.Workspace, tok inboxToken) (func(projectID string) (principal.Principal, error), error) {
+	at, err := s.principals().InWorkspace(ctx, principal.Request{
+		UserID: userID, WorkspaceID: ws.ID, Role: ws.Role, Plan: ws.Plan,
 		Scopes: tok.scopes, ScopesRead: true, TokenWorkspace: tok.workspace,
 	})
-	if errors.Is(err, principal.ErrUnreadableScope) {
-		return principal.Principal{}, nil
-	}
 	if principal.Unresolved(err) {
-		return principal.Principal{}, err
+		return nil, err
 	}
-	return pr, nil
+	if err != nil {
+		return func(string) (principal.Principal, error) { return principal.Principal{}, nil }, nil
+	}
+	return func(projectID string) (principal.Principal, error) {
+		p, err := at(projectID)
+		if principal.Unresolved(err) {
+			return principal.Principal{}, err
+		}
+		if err != nil {
+			return principal.Principal{}, nil //nolint:nilerr // no standing in the project
+		}
+		return p, nil
+	}, nil
 }
 
-// reviewableLocales is the project's target languages the user may review:
-// the review permission as the principal resolver resolves it, narrowed by an
-// API token's scopes, then by the languages the permission reaches.
-func (s *Server) reviewableLocales(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, tok inboxToken) ([]string, error) {
-	may, languages, err := s.reviewReach(ctx, userID, ws, p, tok)
-	if err != nil || !may {
-		return nil, err
+// reviewableLocales is the target languages of project p that may, a
+// principal on it, may review.
+func reviewableLocales(may principal.Principal, p *store.Project) []string {
+	if !may.Project.Has(platauth.PermReview) {
+		return nil
 	}
 	var out []string
 	for _, l := range p.TargetLanguages {
-		if len(languages) == 0 || slices.Contains(languages, string(l)) {
+		if len(may.Languages) == 0 || slices.Contains(may.Languages, string(l)) {
 			out = append(out, string(l))
 		}
 	}
-	return out, nil
+	return out
 }
 
 // sourceApprovalsWaiting counts the open proposed approvals of the project's
-// source the user may decide: none unless they may review the source
-// language.
-func (s *Server) sourceApprovalsWaiting(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, tok inboxToken) (int, error) {
-	if s.SourceProposalStore == nil || p.DefaultSourceLanguage == "" {
+// source that may, a principal on it, may decide: none unless they may review
+// the source language.
+func (s *Server) sourceApprovalsWaiting(ctx context.Context, may principal.Principal, p *store.Project) (int, error) {
+	if s.SourceProposalStore == nil || p.DefaultSourceLanguage == "" || !may.Project.Has(platauth.PermReview) {
 		return 0, nil
 	}
-	may, languages, err := s.reviewReach(ctx, userID, ws, p, tok)
-	if err != nil {
-		return 0, err
-	}
-	if !may || (len(languages) > 0 && !slices.Contains(languages, string(p.DefaultSourceLanguage))) {
+	if len(may.Languages) > 0 && !slices.Contains(may.Languages, string(p.DefaultSourceLanguage)) {
 		return 0, nil
 	}
 	return s.SourceProposalStore.CountOpenApprovals(ctx, p.ID, reviewInboxStream)
-}
-
-// reviewReach reports whether the user holds the review permission in the
-// project, as the principal resolver resolves it and an API token's scopes
-// narrow it, and the languages it reaches (empty: every language).
-func (s *Server) reviewReach(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, tok inboxToken) (bool, []string, error) {
-	pr, err := s.inboxPrincipal(ctx, userID, ws, p, tok)
-	return pr.Project.Has(platauth.PermReview), pr.Languages, err
 }

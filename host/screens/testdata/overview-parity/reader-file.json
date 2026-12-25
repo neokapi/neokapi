@@ -211,8 +211,6 @@
     }
   ],
   "rules_total": 5,
-  "attention": [
-    "this file sits under the `harbor-help` profile: the rules below are the ones that hold for it, and a rule held elsewhere in the project does not apply here"
-  ],
+  "attention": [],
   "refused": []
 }

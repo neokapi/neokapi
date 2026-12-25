@@ -1631,6 +1631,7 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/TermSheet.tsx" \
 	--src "src/components/UndoSnackbar.tsx" \
 	--src "src/components/UpdateBanner.tsx" \
+	--src "src/components/WordingFields.tsx" \
 	--src "src/components/content/DocumentList.tsx" \
 	--src "src/components/content/LanguageList.tsx" \
 	--src "src/components/explore/BlockPage.tsx" \

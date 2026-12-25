@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-title: 'Note: CLI conventions'
+title: 'CLI conventions'
 sidebar_label: CLI conventions
 description: "The four conventions every kapi command follows (input, output, exit code, project mode), the command surface and its intentional exceptions, the single config verb, and the kapi module layout."
 architecture: ../../architecture/surfaces/kapi-cli.md

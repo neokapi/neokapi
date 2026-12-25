@@ -26,7 +26,7 @@ func (s *Server) mcpChangeService(ctx context.Context, userID, tokenID, projectI
 	if err != nil {
 		return nil, nil, err
 	}
-	slug, err := s.storeName(ctx, proj.WorkspaceID)
+	slug, err := s.addressOf(ctx, proj.WorkspaceID)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -1,7 +1,7 @@
 ---
 sidebar_position: 10
 id: scaling-processing
-title: "Note: Scaling the processing primitive"
+title: "Scaling the processing primitive"
 description: How the same processing primitive runs in-process, as a queue-backed worker, and as a gRPC daemon, the interfaces that let it become an independently scalable service, and the plan for the first such services.
 keywords: [scale-out, processing primitive, RunOnParts, tool service, gRPC daemon, queue worker, context graph, autoscaling, implementation note]
 architecture:

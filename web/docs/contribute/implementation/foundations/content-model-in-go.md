@@ -1,7 +1,7 @@
 ---
 sidebar_position: 2
 id: content-model-in-go
-title: "Note: The content model in core/model"
+title: "The content model in core/model"
 description: The edition accessors and how a derivation's basis is matched, the block copy functions, which readers record span facts and how a translation carries them, how a preview draws them, why structure and geometry sit outside the annotation map, and the run projection functions.
 keywords: [core/model, editions, accessors, derivation, span facts, CarrySpanFacts, run projections, implementation note]
 architecture: ../../architecture/foundations/content-model.md

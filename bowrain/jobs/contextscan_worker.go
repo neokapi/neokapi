@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/safehttp"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
@@ -68,6 +70,9 @@ type ContextScanWorkerDeps struct {
 	// TermsResolver opens a workspace's terms store, where a project scan
 	// files its candidates. Optional; nil leaves them in the result only.
 	TermsResolver TermsResolver
+	// TermProposals keeps the target terms a term-proposal job proposes. Such
+	// a job fails before it asks the AI when it is nil.
+	TermProposals *termproposal.Store
 	// MaxJobAttempts bounds transient-failure retries before a job is failed.
 	// Zero uses defaultMaxJobAttempts.
 	MaxJobAttempts int
@@ -214,7 +219,7 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 	// credits, so without this pre-check a scan would bypass the abuse cap
 	// entirely. Mirrors the translation worker's pre-check.
 	if deps.QuotaStore != nil {
-		remaining, qerr := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceSlug)
+		remaining, qerr := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceID)
 		if qerr != nil {
 			slog.WarnContext(ctx, "brand-scan quota check failed", "workspace", job.WorkspaceSlug, "error", qerr)
 		} else if remaining <= 0 {
@@ -269,7 +274,11 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	defer stopHeartbeat()
 
 	var req ContextScanRequest
-	if err := json.Unmarshal(job.Request, &req); err != nil {
+	// A request naming work this worker does not know fails: read past, it
+	// would run as a scan of the whole project, and be billed as one.
+	dec := json.NewDecoder(bytes.NewReader(job.Request))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
 		return fmt.Errorf("decode brand-scan request: %w", err)
 	}
 	if !req.HasSource() {
@@ -277,9 +286,6 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	}
 	if req.TermProposals != nil {
 		return executeTermProposals(ctx, deps, job, epoch, &req)
-	}
-	if req.TermForms != nil {
-		return executeTermForms(ctx, deps, job, epoch, &req)
 	}
 
 	setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressReading, "reading-sources")
@@ -517,10 +523,11 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	setContextScanLogDone(deps, job.ID, len(terms), totalTokens)
 	if proj != nil && deps.EventBus != nil {
 		deps.EventBus.Publish(platev.Event{
-			Type:      platev.EventContextScanCompleted,
-			Source:    "context-scan-worker",
-			ProjectID: proj.project.ID,
-			Data:      map[string]string{"job_id": job.ID, "workspace_slug": job.WorkspaceSlug},
+			Type:        platev.EventContextScanCompleted,
+			Source:      "context-scan-worker",
+			WorkspaceID: job.WorkspaceID,
+			ProjectID:   proj.project.ID,
+			Data:        map[string]string{"job_id": job.ID, "workspace_slug": job.WorkspaceSlug},
 		})
 	}
 	return nil
@@ -813,14 +820,13 @@ func recordContextScanUsage(ctx context.Context, deps *ContextScanWorkerDeps, jo
 		return
 	}
 	if err := deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
-		WorkspaceSlug: job.WorkspaceSlug,
-		WorkspaceID:   job.WorkspaceID,
-		JobID:         job.ID,
-		Model:         usageModel,
-		Operation:     "context_scan",
-		PromptTokens:  usage.InputTokens,
-		OutputTokens:  usage.OutputTokens,
-		TotalTokens:   totalTokens,
+		WorkspaceID:  job.WorkspaceID,
+		JobID:        job.ID,
+		Model:        usageModel,
+		Operation:    "context_scan",
+		PromptTokens: usage.InputTokens,
+		OutputTokens: usage.OutputTokens,
+		TotalTokens:  totalTokens,
 	}); err != nil {
 		observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(totalTokens), err,
 			"operation", "context_scan", "job_id", job.ID,

@@ -130,6 +130,12 @@ An operation addresses `{doc, block, edition}`:
 - `edition` is an edition key such as `fr` or `en;channel=short`. An empty
   value means the document's own edition.
 
+Many formats name a block by its place, so a text added above it gives it
+another key, and an operation made from an earlier read then names another text.
+The service rejects it as `stale`. If another block now has the revision in
+`if_match`, the error names that block. The result then includes no current
+content, because a resend over it would replace another text.
+
 In text, a reference is `doc#block@edition`, with `%`, `#` and `@`
 percent-encoded inside a document name or a block key. `change.Ref.String`
 writes this form and `change.ParseRef` reads it. A surface that needs the exact
@@ -415,8 +421,19 @@ that second pass, the result is `doc_changed`. Two processes that edit
 different blocks of one file both land.
 
 An edition kept in a file of its own is written through that file's
-skeleton, so the home never rewrites the file from the document. If the
-format's writer cannot make a removal or a creation, or cannot read it back,
+skeleton, so everything else in the file stays. The layout can state which
+block of the document each block of the file translates, and which of these
+pairs are guesses. Three rules follow:
+
+- A change reaches the translation of its own text, wherever that text is in
+  the document now.
+- If the file has no place for a text, because the document gained it since,
+  the home writes the file from the document again. Every other translation
+  keeps its text. It does so only when it knows every pair.
+- The home rejects a change to a guessed pair as `unsupported`. The error names
+  the file and says what a person can do.
+
+If the format's writer cannot make a removal or a creation, or cannot read it back,
 the home rejects it as `unsupported`, and the other operations of the change
 set are `not_applied`. A home never deletes a file. The home reports what the
 document's writer declares. A home configured with a backup suffix copies
@@ -905,7 +922,8 @@ In a `partial` result, the operations on the files that were not written are
 `not_applied`. The decisions and asset operations are also `not_applied`,
 because they wait until all content has landed. The record contains what did
 land. A `stale` rejection includes the edition as it currently is, so the
-sender can rebase without another read. A resource bound that `core/safeio`
+sender can rebase without another read, unless
+[its text has another key now](#addressing-and-revisions). A resource bound that `core/safeio`
 reports is `budget_exceeded`.
 
 Some change sets are rejected before the service considers any operation,

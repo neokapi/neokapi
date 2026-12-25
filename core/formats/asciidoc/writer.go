@@ -202,6 +202,9 @@ func (w *Writer) blockText(block *model.Block) (string, error) {
 	default:
 		return spellEdgeSpaces(block.Type, model.RenderRunsWithData(src.Runs)), nil
 	}
+	if block.Type == blockTypeCell {
+		text = escapeCellPipes(text)
+	}
 	if block.Type == blockTypeAlt {
 		spelled, err := macroAttrValue(text, block.Properties[propAltQuoted] == "true", false)
 		if err != nil {
@@ -306,7 +309,7 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	// AsciiDoc has no blank-line row boundary to infer the column count from, so
 	// it collapses the grid into a single column (the reported bug). Promote the
 	// first row to a header when it is one.
-	if cols := tableColumnCount(table); cols > 0 {
+	if cols := table.Columns; cols > 0 {
 		attr := ""
 		if len(table.Rows) > 0 && table.Rows[0].Header {
 			attr = "%header,"
@@ -326,7 +329,11 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	}
 	for _, row := range table.Rows {
 		for _, c := range row.Cells {
-			if err = w.writeBlockNormalized(c.Block, sep); err != nil {
+			var lines []string
+			for _, b := range c.Blocks() {
+				lines = append(lines, escapeCellPipes(w.proseNormalized(b)))
+			}
+			if _, err = io.WriteString(w.Output, cellLine(c.ColSpan, c.RowSpan, lines)); err != nil {
 				return end, err
 			}
 		}
@@ -335,41 +342,41 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	return end, err
 }
 
-// tableColumnCount returns the table's logical column count, the widest row
-// summing each cell's column span, for the AsciiDoc `cols=N` attribute.
-func tableColumnCount(t projection.Table) int {
-	maxCols := 0
-	for _, row := range t.Rows {
-		n := 0
-		for _, c := range row.Cells {
-			span := 1
-			if s, ok := c.Block.Structure(); ok && s != nil && s.ColSpan > 1 {
-				span = s.ColSpan
-			}
-			n += span
-		}
-		if n > maxCols {
-			maxCols = n
-		}
+// cellLine is a table cell on a line of its own. Its blocks are lines of it, and
+// a cell with none is empty.
+func cellLine(colSpan, rowSpan int, lines []string) string {
+	line := cellSpan(colSpan, rowSpan) + "|"
+	if len(lines) > 0 {
+		line += " " + strings.Join(lines, " +\n")
 	}
-	return maxCols
+	return line + "\n"
 }
 
-// asciidocCellSpan returns the AsciiDoc cell-span prefix for a merged table cell
+// cellSpan returns the AsciiDoc cell-span prefix for a merged table cell
 // (e.g. "2+" colspan, ".2+" rowspan, "2.3+" both), or "" when unmerged.
-func asciidocCellSpan(b *model.Block) string {
-	s, ok := b.Structure()
-	if !ok || s == nil || (s.ColSpan <= 1 && s.RowSpan <= 1) {
+func cellSpan(colSpan, rowSpan int) string {
+	if colSpan <= 1 && rowSpan <= 1 {
 		return ""
 	}
 	col, row := "", ""
-	if s.ColSpan > 1 {
-		col = strconv.Itoa(s.ColSpan)
+	if colSpan > 1 {
+		col = strconv.Itoa(colSpan)
 	}
-	if s.RowSpan > 1 {
-		row = "." + strconv.Itoa(s.RowSpan)
+	if rowSpan > 1 {
+		row = "." + strconv.Itoa(rowSpan)
 	}
 	return col + row + "+"
+}
+
+// proseNormalized is a block's text with authored inline markup. A space that
+// starts a line of prose would make a paragraph literal, and is lost after a
+// marker (see spaceRef).
+func (w *Writer) proseNormalized(block *model.Block) string {
+	text := w.blockTextNormalized(block)
+	if rest, ok := strings.CutPrefix(text, " "); ok {
+		return spaceRef + rest
+	}
+	return text
 }
 
 // writeBlockNormalized renders one block with canonical AsciiDoc markers keyed
@@ -384,21 +391,18 @@ func (w *Writer) writeBlockNormalized(block *model.Block, sep func() error) erro
 
 	// Code blocks render their verbatim source text (no inline-markup
 	// projection); every other role authors inline markup from canonical types.
-	text := w.blockTextNormalized(block)
+	text := w.proseNormalized(block)
 	if role == model.RoleCode {
 		var err error
 		if text, err = w.blockText(block); err != nil {
 			return err
 		}
-	} else if rest, ok := strings.CutPrefix(text, " "); ok {
-		// A space that starts a line of prose would make a paragraph
-		// literal, and is lost after a marker (see spaceRef).
-		text = spaceRef + rest
 	}
 
 	switch role {
 	case model.RoleTableHeader, model.RoleTableCell:
-		_, err := fmt.Fprintf(w.Output, "%s| %s\n", asciidocCellSpan(block), text)
+		at := block.TablePlace()
+		_, err := io.WriteString(w.Output, cellLine(at.Columns, at.Rows, []string{text}))
 		return err
 	case model.RoleListItem:
 		level := max(block.HeadingLevel(), 1)

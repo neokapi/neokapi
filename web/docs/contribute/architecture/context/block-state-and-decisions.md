@@ -178,6 +178,53 @@ grading rules, the source revisions accepted under each reader's key and the
 three ship states are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#the-two-halves-of-the-pairing).
 
+### Decisions that follow their text {#a-decision-stays-with-its-text}
+
+A reader names a block by its position when the format gives it no key. A
+paragraph added at the top of a page therefore renames every block below it.
+A decision stays with the text it was made about:
+
+- kapi matches the records of a document with its blocks for the whole
+  document at once, by source and translation together, inline codes included.
+  Each record goes to one block at most. For equal pairs, the order in the
+  document decides.
+- The match only says which block a record is about. The record is then graded
+  against that block, so a text whose source or translation changed is stale
+  there. A rejection follows its text in the same way as an approval.
+- **A read records nothing.** `kapi status` and `kapi check` derive the match.
+  A run, a push, a pull and a new decision file the records under the new
+  names. Each keeps its person, its time and its verdict.
+- Equal texts with equal translations can have different verdicts. When one of
+  them is deleted, or another one is added before them, the document does not say
+  which verdict belongs to which text. None of the verdicts applies then, and the
+  texts wait for a reviewer. Equal verdicts apply to the texts as before.
+- A later rejection or withdrawal also reaches the names a decision had
+  before, so another checkout that still uses an old name sees it.
+
+A translated file has the shape its source had when kapi wrote it. Coverage,
+checks and review pair its blocks with the source that each translation was
+made from:
+
+- A bilingual file states its source text itself.
+- In a format that names each text by a key of its own, such as a JSON catalog,
+  a translation belongs to the text with the same key. The items of a list have
+  no such key.
+- Everywhere else the project's records state the source of each translation. A
+  block without a record is paired by its position.
+
+**A pair that is only a guess is never learned.** Where the source has more or
+fewer texts than the translated file and no record says which translation is
+whose, the pair by position is good enough to show. The content memory does not
+take it, and the run says how many it left out.
+
+**A file in an earlier shape is written again.** A translated file can still
+have a text that its source lost, or its texts in another order, while every
+text of the source is translated and approved. `kapi up` writes such a file
+again, `kapi status` names it, and its scope is withheld until then.
+
+The matching steps are in
+[Note: Decision ledger](../../implementation/context/decision-ledger.md#following-a-text).
+
 ### Stale and rejected blocks as work {#stale-and-rejected-blocks-are-work}
 
 A stale block is pending work on any scope. The fan-out handles it like a
@@ -199,7 +246,8 @@ delivered, and it waits for a reviewer again.
 **Only an approval updates the basis.** An approval records the source the
 reviewer saw and the governing fingerprint in force, so the block is current
 on both axes. A rejection or a withdrawal keeps the basis that the last
-approval or the producing run recorded.
+approval or the producing run recorded. Where neither recorded one, a
+rejection names the source in front of the reviewer.
 
 The counts are grouped by what each block waits for: stale awaiting a draft,
 stale awaiting review, and rejected awaiting a draft. The counters, the plan's

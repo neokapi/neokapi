@@ -2,11 +2,14 @@ package source
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/change"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/ref"
@@ -17,15 +20,10 @@ import (
 
 // What the venue holds decides whether the record goes.
 //
-// A client that only remembered sending it told the venue once and never again:
-// a stream it had not pushed to, and a venue that lost its ledger, both stayed
-// without decisions this project holds, and a removal on the venue's side was
-// permanent because the next push had nothing to say.
-//
-// The tree a push already fetches carries that stream's ref, and its decisions
-// component is the venue's answer about what it holds. A drafting run moves the
-// record's full fold but not that component, so this compares the two halves
-// that mean something: the record changed here, or the venue lacks what it says.
+// A stream this checkout has not pushed to holds none of its decisions, and a
+// venue can lose or remove some. The tree a push fetches carries the stream's
+// ref, whose decisions component says what the venue holds. The push compares it
+// with the record here and sends the record when the two differ.
 
 // heldHere is the decisions component of the project's record as the venue
 // holds it once it took the last push: the records that push sent, each under
@@ -158,4 +156,56 @@ func TestPush_NamesTheItemOfADecisionNoRunResolved(t *testing.T) {
 	require.NoError(t, err)
 	d := sentFor(t, srv, conn, "locales/en.json", "greeting")
 	assert.Equal(t, venue.ReviewStateApproved, d.ReviewState)
+}
+
+// A paragraph added above an approved text gives the text another name. The
+// push sends the approval under the name the text has now, with the time it
+// was made, and a preview leaves the checkout's own record as it is.
+func TestPush_SendsADecisionUnderTheNameItsTextHasNow(t *testing.T) {
+	srv := newRefServer(t, "proj1", ref.Ref{Content: 5})
+	conn := checkoutOf(t, srv, "en-US", map[string]string{
+		"docs/harbor.md":    "Moor the boat.\n\nSign the list.\n",
+		"i18n/fr/harbor.md": "Amarrez le bateau.\n\nSignez la liste.\n",
+	}, coreproj.Collection{Name: "docs", Path: "docs/*.md", Target: "i18n/{lang}/*.md"})
+	keys := keysOf(t, conn, "docs/harbor.md")
+	record := approveFrench(t, conn, "docs/harbor.md", keys["Sign the list."])
+
+	for name, body := range map[string]string{
+		"docs/harbor.md":    "Wear a vest.\n\nMoor the boat.\n\nSign the list.\n",
+		"i18n/fr/harbor.md": "Portez un gilet.\n\nAmarrez le bateau.\n\nSignez la liste.\n",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(conn.project.Root, filepath.FromSlash(name)), []byte(body), 0o644))
+	}
+	now := keysOf(t, conn, "docs/harbor.md")
+	require.NotEqual(t, keys["Sign the list."], now["Sign the list."], "the text took another name")
+
+	conn.preview = true
+	_, err := conn.projectDecisions(t.Context())
+	require.NoError(t, err)
+	st, err := conn.workingStore(t.Context())
+	require.NoError(t, err)
+	held, err := st.All(t.Context())
+	require.NoError(t, err)
+	require.Len(t, held, 1)
+	assert.Equal(t, keys["Sign the list."], held[0].Unit, "a preview records nothing")
+	conn.preview = false
+
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
+	require.NoError(t, err)
+	d := sentFor(t, srv, conn, "docs/harbor.md", now["Sign the list."])
+	assert.Equal(t, venue.ReviewStateApproved, d.ReviewState)
+	assert.Equal(t, record.Decision.At, d.DecidedAt, "the approval keeps its time")
+	assert.Len(t, srv.decisions, 1, "nothing is sent under the name the text had")
+}
+
+// keysOf is the key of each text of a document, as a push reads it.
+func keysOf(t *testing.T, c *Connector, item string) map[string]string {
+	t.Helper()
+	scan, err := c.scanLocal(t.Context(), nil)
+	require.NoError(t, err)
+	out := map[string]string{}
+	for _, b := range scan.blocks[item] {
+		out[b.SourceText()] = change.BlockKey(b)
+	}
+	return out
 }

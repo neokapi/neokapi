@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -140,18 +139,35 @@ func (s *NotificationStore) List(ctx context.Context, userID string, limit int, 
 		limit = 50
 	}
 
-	where := "user_id = $1"
+	where := "n.user_id = $1"
 	args := []any{userID}
 	if unreadOnly {
-		where += " AND read = false"
+		where += " AND n.read = false"
 	}
 
-	query := fmt.Sprintf(
-		`SELECT id, user_id, type, title, body, project_id, link_url, read, created_at, category, group_key, actor_id, actor_name, task_id, priority
-		 FROM notifications WHERE %s ORDER BY created_at DESC LIMIT $2`, where)
 	args = append(args, limit)
+	return s.list(ctx, where+" ORDER BY n.created_at DESC LIMIT $2", args...)
+}
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+// notificationsRead reads notifications with the address their links have now.
+//
+// A link opens a page of a workspace, and starts with the address the workspace
+// had when the notification was written. An address a workspace gave up is
+// reserved for it (workspace_slug_reservations): a link that names one opens
+// that workspace while the reservation holds, and afterwards when it was
+// written before the address was given up.
+const notificationsRead = `SELECT n.id, n.user_id, n.type, n.title, n.body, n.project_id, n.link_url, n.read, n.created_at,
+		n.category, n.group_key, n.actor_id, n.actor_name, n.task_id, n.priority, COALESCE(moved.slug, '')
+	 FROM notifications n
+	 LEFT JOIN workspace_slug_reservations r ON r.slug = split_part(n.link_url, '/', 2)
+	   AND (r.reserved_until > NOW() OR r.created_at >= n.created_at)
+	 LEFT JOIN workspaces moved ON moved.id = r.workspace_id
+	 WHERE `
+
+// list returns the notifications that where, with its ORDER BY and LIMIT,
+// selects.
+func (s *NotificationStore) list(ctx context.Context, where string, args ...any) ([]Notification, error) {
+	rows, err := s.db.QueryContext(ctx, notificationsRead+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -160,17 +176,16 @@ func (s *NotificationStore) List(ctx context.Context, userID string, limit int, 
 	var notifications []Notification
 	for rows.Next() {
 		var n Notification
-		var typ string
-		// created_at is written as RFC3339 text. PostgreSQL parses that into its
-		// TIMESTAMPTZ column; SQLite keeps it a string, so a *time.Time scan fails
-		// against the schema the tests use — notifications could be written happily
-		// and never read back. scanTime accepts both.
-		var createdAt scanTime
-		if err := rows.Scan(&n.ID, &n.UserID, &typ, &n.Title, &n.Body, &n.ProjectID, &n.LinkURL, &n.Read, &createdAt, &n.Category, &n.GroupKey, &n.ActorID, &n.ActorName, &n.TaskID, &n.Priority); err != nil {
+		var typ, moved string
+		if err := rows.Scan(&n.ID, &n.UserID, &typ, &n.Title, &n.Body, &n.ProjectID, &n.LinkURL, &n.Read, &n.CreatedAt,
+			&n.Category, &n.GroupKey, &n.ActorID, &n.ActorName, &n.TaskID, &n.Priority, &moved); err != nil {
 			return nil, err
 		}
 		n.Type = NotificationType(typ)
-		n.CreatedAt = createdAt.Time
+		n.CreatedAt = n.CreatedAt.UTC()
+		if moved != "" {
+			n.LinkURL = applink.At(moved, n.LinkURL)
+		}
 		notifications = append(notifications, n)
 	}
 	return notifications, rows.Err()
@@ -213,37 +228,13 @@ func (s *NotificationStore) MarkReadByGroupKey(ctx context.Context, groupKey str
 // ListUnreadIn returns the user's unread notifications from one workspace that
 // were created after since, newest first. A notification is from the workspace of
 // its project. One about no project is from the workspace its link opens.
-func (s *NotificationStore) ListUnreadIn(ctx context.Context, userID, workspaceID, workspaceSlug string, since time.Time) ([]Notification, error) {
-	query := `SELECT id, user_id, type, title, body, project_id, link_url, read, created_at, category, group_key, actor_id, actor_name, task_id, priority
-		 FROM notifications WHERE user_id = $1 AND read = false AND created_at > $2
-		   AND (project_id IN (SELECT id FROM projects WHERE workspace_id = $3)
-		     OR (project_id = '' AND (link_url = $4 OR link_url LIKE $5 ESCAPE '\')))
-		 ORDER BY created_at DESC`
-	link := applink.Workspace(workspaceSlug)
-	rows, err := s.db.QueryContext(ctx, query, userID, since.UTC().Format(time.RFC3339Nano),
-		workspaceID, link, likePrefix(link+"/"))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var notifications []Notification
-	for rows.Next() {
-		var n Notification
-		var typ string
-		// created_at is written as RFC3339 text. PostgreSQL parses that into its
-		// TIMESTAMPTZ column; SQLite keeps it a string, so a *time.Time scan fails
-		// against the schema the tests use — notifications could be written happily
-		// and never read back. scanTime accepts both.
-		var createdAt scanTime
-		if err := rows.Scan(&n.ID, &n.UserID, &typ, &n.Title, &n.Body, &n.ProjectID, &n.LinkURL, &n.Read, &createdAt, &n.Category, &n.GroupKey, &n.ActorID, &n.ActorName, &n.TaskID, &n.Priority); err != nil {
-			return nil, err
-		}
-		n.Type = NotificationType(typ)
-		n.CreatedAt = createdAt.Time
-		notifications = append(notifications, n)
-	}
-	return notifications, rows.Err()
+func (s *NotificationStore) ListUnreadIn(ctx context.Context, userID, workspaceID string, since time.Time) ([]Notification, error) {
+	return s.list(ctx, `n.user_id = $1 AND n.read = false AND n.created_at > $2
+		   AND (n.project_id IN (SELECT id FROM projects WHERE workspace_id = $3)
+		     OR (n.project_id = '' AND COALESCE(moved.id,
+		           (SELECT id FROM workspaces WHERE slug = split_part(n.link_url, '/', 2))) = $3))
+		 ORDER BY n.created_at DESC`,
+		userID, since.UTC().Format(time.RFC3339Nano), workspaceID)
 }
 
 // Delete removes a notification.

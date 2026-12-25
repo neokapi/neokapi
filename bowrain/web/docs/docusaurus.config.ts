@@ -425,10 +425,13 @@ const config: Config = {
           position: "left",
         },
         {
-          type: "docSidebar",
-          sidebarId: "forDevelopersSidebar",
+          type: "dropdown",
           label: "For Developers",
           position: "left",
+          items: [
+            { type: "docSidebar", sidebarId: "forDevelopersSidebar", label: "Overview" },
+            { type: "docSidebar", sidebarId: "architectureSidebar", label: "Architecture" },
+          ],
         },
         {
           href: KAPI_WEB_SITE,

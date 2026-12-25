@@ -19,17 +19,22 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/contextchange"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
-	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // deckKindTermTranslation is a card proposing the term a kept concept takes
@@ -49,9 +54,51 @@ const (
 type contextDeckTranslation struct {
 	// Term is the concept's source-language term.
 	Term string `json:"term"`
-	// Proposed is the term proposed in Locale.
-	Proposed string `json:"proposed"`
-	Locale   string `json:"locale"`
+	// Proposed is the term proposed in Locale, and Forms are the other forms
+	// proposed with it: the plural, the definite form, a case ending.
+	Proposed string   `json:"proposed"`
+	Forms    []string `json:"forms,omitempty"`
+	Locale   string   `json:"locale"`
+	// Suggested is what members who may not decide the proposal suggest for
+	// it, oldest first: all of it to a reader who may decide the proposal, and
+	// their own to anybody else.
+	Suggested []contextDeckSuggestion `json:"suggested,omitempty"`
+}
+
+// contextDeckSuggestion is the wording one member suggests for a proposed
+// target term.
+type contextDeckSuggestion struct {
+	// By is the member's shown name, empty for one who has none, and Mine
+	// says they are the reader.
+	By    string    `json:"by"`
+	Mine  bool      `json:"mine,omitempty"`
+	Text  string    `json:"text"`
+	Forms []string  `json:"forms,omitempty"`
+	At    time.Time `json:"at"`
+	user  string
+}
+
+// judgeTranslation judges a card of a proposed target term for its reader, who
+// decides it, or suggests one wording for it, or neither (card.may). The
+// card's revision is a digest of the wordings it shows, so a proposal replaced
+// by another, or suggested on since, is a new card.
+func (card *contextDeckCard) judgeTranslation(rv deckReviewer, bound bool) {
+	tr := card.Translation
+	if card.may != termDecides {
+		tr.Suggested = slices.DeleteFunc(tr.Suggested, func(sg contextDeckSuggestion) bool { return !sg.Mine })
+	}
+	shown := append([]string{tr.Locale, tr.Proposed}, tr.Forms...)
+	for _, sg := range tr.Suggested {
+		shown = append(append(shown, "", sg.user, sg.Text), sg.Forms...)
+	}
+	sum := sha256.Sum256([]byte(partjoin.NUL(shown...)))
+	card.Revision = "p" + hex.EncodeToString(sum[:8])
+
+	suggests := card.may == termSuggests
+	card.judge(rv, platauth.PermManageTerms, card.may == termDecides, bound, suggests && len(tr.Suggested) == 0)
+	if suggests && len(tr.Suggested) > 0 {
+		card.KeepRefused = keepRefusedSuggested
+	}
 }
 
 // termProposalItem is the item a concept's proposal for locale is dealt as.
@@ -69,30 +116,40 @@ func parseTermProposalItem(item contextop.ItemRef) (string, model.LocaleID, bool
 	return cid, model.LocaleID(loc), ok && cid != "" && loc != ""
 }
 
-// translationCards are the cards of the target terms proposed for a concept,
-// one per locale, each placed where the concept card stands: the same
-// reach, where and time. Its revision is a digest of the proposed text, so
-// a proposal replaced by another is a new card.
-func (s *Server) translationCards(ctx context.Context, cp termtypes.Concept, concept contextDeckCard, source model.LocaleID, names map[string]string) []contextDeckCard {
+// translationCards are the cards of the target terms proposed for a concept
+// that still lacks them, one per locale, each placed where the concept card
+// stands: the same reach, where and time. judgeTranslation makes each the
+// reader's.
+func (s *Server) translationCards(ctx context.Context, cp termtypes.Concept, proposed []termproposal.Proposal, concept contextDeckCard, source model.LocaleID, reader string, names map[string]string) ([]contextDeckCard, error) {
 	var out []contextDeckCard
-	for _, tr := range termcandidate.Translations(cp) {
-		sum := sha256.Sum256([]byte(partjoin.NUL(string(tr.Locale), tr.Text)))
+	for _, tr := range proposed {
+		base, err := termcandidate.TranslationRevision(cp, source, tr.Locale)
+		if err != nil {
+			return nil, err
+		}
+		var suggested []contextDeckSuggestion
+		for _, sg := range tr.Suggested {
+			name, _ := s.memberName(ctx, sg.User, names)
+			suggested = append(suggested, contextDeckSuggestion{By: name, Mine: sg.User == reader, Text: sg.Text, Forms: sg.Forms, At: sg.At, user: sg.User})
+		}
 		out = append(out, contextDeckCard{
-			Item:     termProposalItem(cp.ID, tr.Locale),
-			Kind:     deckKindTermTranslation,
-			Revision: "p" + hex.EncodeToString(sum[:8]),
-			Text:     cp.Definition,
-			Language: string(tr.Locale),
+			Item:         termProposalItem(cp.ID, tr.Locale),
+			Kind:         deckKindTermTranslation,
+			BaseRevision: base,
+			Text:         cp.Definition,
+			Language:     string(tr.Locale),
 			Translation: &contextDeckTranslation{
-				Term: termcandidate.SourceText(cp, source), Proposed: tr.Text, Locale: string(tr.Locale),
+				Term: termcandidate.SourceText(cp, source), Proposed: tr.Text, Forms: tr.Forms, Locale: string(tr.Locale),
+				Suggested: suggested,
 			},
-			Where:  concept.Where,
-			Reach:  concept.Reach,
-			At:     concept.At,
-			Author: s.memberAuthor(ctx, termcandidate.ProposerIdentity, names),
+			concept: cp,
+			Where:   concept.Where,
+			Reach:   concept.Reach,
+			At:      concept.At,
+			Author:  s.memberAuthor(ctx, termcandidate.ProposerIdentity, names),
 		})
 	}
-	return out
+	return out, nil
 }
 
 // mayReviewLanguage reports whether a reviewer's language scope covers
@@ -138,43 +195,88 @@ func followConcepts(cards []contextDeckCard) []contextDeckCard {
 // decision.
 var errProposalGone = errors.New("the proposed term changed or is gone")
 
+// termWording is what keeping a proposed target term writes: the term, its
+// other forms, and whether any of it is the reviewer's own.
+type termWording struct {
+	text  string
+	forms []string
+	own   bool
+}
+
+// wording is what a keep of the proposal p writes. Text replaces the proposed
+// term, and Forms, when the request names them, the proposed forms. A term in
+// the reviewer's own wording takes none of the proposal's forms, which are
+// forms of another word. Leaving a proposed form out keeps the server's
+// wording; a form the proposal does not hold is the reviewer's own. So is a
+// term of their own, unless another member suggested just that.
+func (req contextDeckDecideRequest) wording(p *contextDeckTranslation) termWording {
+	w := termWording{text: strings.TrimSpace(req.Text), forms: p.Forms}
+	if w.text == "" {
+		w.text = p.Proposed
+	}
+	w.own = w.text != p.Proposed
+	if w.own {
+		w.forms = nil
+	}
+	if req.Forms != nil {
+		w.forms = terms.NormalizeForms(w.text, *req.Forms)
+	}
+	beyond := func(held []string) bool {
+		return slices.ContainsFunc(w.forms, func(f string) bool { return !slices.Contains(held, f) })
+	}
+	w.own = w.own || beyond(p.Forms)
+	for _, sg := range p.Suggested {
+		if !sg.Mine && sg.Text == w.text && !beyond(sg.Forms) {
+			w.own = false
+		}
+	}
+	return w
+}
+
 // decideTermTranslation keeps or rejects a proposed target term. Keep makes
-// the proposal, or the reviewer's own wording in req.Text, the preferred
-// term of the concept in that language. Like a candidate keep, the decision
-// is the review: it writes the terms store directly, with no change set. When
-// the concept was reviewed before the keep, the keep attests the concept as
-// it then reads, in the reviewer's name, so it does not come back for review
-// as changed. The keep also starts a job that writes the kept term's forms
-// (expandFormsAfterKeep). Reject clears the proposal and records its text as
-// turned down, so it is not proposed again.
+// the proposal, or the reviewer's own wording, the preferred term of the
+// concept in that language, with its other forms (wording). Like a candidate
+// keep, the decision is the review: it writes the terms store directly, with
+// no change set. When the concept was reviewed before the keep, the keep
+// attests the concept as it then reads, in the reviewer's name, so it does not
+// come back for review as changed. Reject records the term as turned down, so
+// it is not proposed again, and leaves the concept as it is.
+//
+// Both hold wherever the concept applies. A keep by somebody who may not write
+// it there (termSuggests) is their suggestion: it waits with the proposal, and
+// goes with it when somebody who may decide the proposal does.
 func (s *Server) decideTermTranslation(c *echo.Context, src deckSource, rv deckReviewer, pending []contextDeckCard, card contextDeckCard, req contextDeckDecideRequest) error {
-	if s.wsStores == nil {
+	cid, loc, ok := parseTermProposalItem(card.Item)
+	if s.wsStores == nil || s.TermProposals == nil || card.Translation == nil || !ok {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
 	}
-	cid, loc, _ := parseTermProposalItem(card.Item)
 	if !rv.mayReviewLanguage(string(loc)) {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "no access to language: " + string(loc), Code: deckCodeNotOffered})
 	}
 	ctx := c.Request().Context()
-	tb, err := s.wsStores.getTerms(ctx, src.wsSlug)
-	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
-	}
-	// The decision is about the proposal the person saw. It is applied to
-	// the concept as it stands when written, and refused if that proposal is
-	// no longer the one stored (sqlterms.Rederive).
-	_, conceptPending := findCard(pending, contextop.ItemRef{Kind: contextop.ItemConcept, ID: cid})
-	text := strings.TrimSpace(req.Text)
-	if text == "" && card.Translation != nil {
-		text = card.Translation.Proposed
+	pair, proposed := termproposal.Pair{Concept: cid, Locale: loc}, card.Translation.Proposed
+	if req.Action == deckActionReject {
+		waited, err := s.TermProposals.TurnDown(ctx, src.wsID, pair, proposed)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if !waited {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: errProposalGone.Error(), Code: deckCodeNotPending})
+		}
+		s.touchPlanSnapshot(src.project.ID)
+		s.emitTermAnswer(c, src, pair, card.Translation, platev.ContextOpDrop, proposed)
+		return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeDropped})
 	}
 	// A keep in the reviewer's own wording is theirs to suggest under the
 	// workspace's separation-of-duties policy, as it is for a term rule: under
 	// block it is refused, since a target-term proposal records no author a
 	// second person could be told apart from.
-	edited := req.Action != deckActionReject && card.Translation != nil && text != card.Translation.Proposed
+	words := req.wording(card.Translation)
+	if card.Suggests {
+		return s.suggestTerm(c, src, rv, pair, card.Translation, words)
+	}
 	var sod platauth.SoDMode
-	if edited {
+	if words.own {
 		mode, err := s.sodMode(c, src.wsID)
 		if err != nil {
 			return serverErr(c, err)
@@ -187,26 +289,22 @@ func (s *Server) decideTermTranslation(c *echo.Context, src deckSource, rv deckR
 		}
 		sod = mode
 	}
-	concept, _, err := sqlterms.Rederive(ctx, tb, cid, "", func(concept termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
-		if !exists || card.Translation == nil || termcandidate.TranslationFor(concept, loc) != card.Translation.Proposed {
-			return concept, false, errProposalGone
-		}
-		if req.Action == deckActionReject {
-			termcandidate.RejectTranslation(&concept, loc)
-		} else {
-			termcandidate.KeepTranslation(&concept, loc, text)
-		}
-		concept.UpdatedAt = time.Now().UTC()
-		return concept, true, nil
-	})
+	_, conceptPending := findCard(pending, contextop.ItemRef{Kind: contextop.ItemConcept, ID: cid})
+	if _, err := s.requireTermsWrite(c, src.project.ID); err != nil {
+		return err
+	}
+	concept, err := s.keepProposal(c.Request().Context(), src, pair, proposed, card.BaseRevision, words)
+	if errors.Is(err, storage.ErrStale) {
+		return s.refuseStaleCard(c, src, rv, card)
+	}
 	if errors.Is(err, errProposalGone) {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: errProposalGone.Error(), Code: deckCodeNotPending})
 	}
+	if errors.Is(err, errOnlySuggested) {
+		return s.suggestTerm(c, src, rv, pair, card.Translation, words)
+	}
 	if err != nil {
 		return refuseConceptWrite(c, err)
-	}
-	if req.Action == deckActionReject {
-		return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeDropped})
 	}
 	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 		conceptEvent(knowledge.EventConceptUpdated, src.wsID, concept.ID, rv.userID),
@@ -219,9 +317,94 @@ func (s *Server) decideTermTranslation(c *echo.Context, src deckSource, rv deckR
 			return serverErr(c, err)
 		}
 	}
-	s.expandFormsAfterKeep(c, src, concept, loc)
 	s.recordSelfReview(c, src, rv, card)
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeKept})
+}
+
+// suggestTerm records words as what the reader suggests for a proposed target
+// term, in place of what they suggested before.
+func (s *Server) suggestTerm(c *echo.Context, src deckSource, rv deckReviewer, pair termproposal.Pair, tr *contextDeckTranslation, words termWording) error {
+	waited, err := s.TermProposals.Suggest(c.Request().Context(), src.wsID, pair, tr.Proposed, termproposal.Suggestion{
+		User: rv.userID, Text: words.text, Forms: words.forms, At: time.Now().UTC(),
+	})
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if !waited {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: errProposalGone.Error(), Code: deckCodeNotPending})
+	}
+	s.emitTermAnswer(c, src, pair, tr, platev.ContextOpPropose, words.text)
+	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeSuggested})
+}
+
+// emitTermAnswer publishes an answer to a proposed target term that changes no
+// concept, as the context change it is: the reader turned text down, or
+// suggested it.
+func (s *Server) emitTermAnswer(c *echo.Context, src deckSource, pair termproposal.Pair, tr *contextDeckTranslation, op platev.ContextOperation, text string) {
+	counts := platev.ContextCounts{}
+	counts.Add(platev.ContextItemTerm, op, 1)
+	s.emitContextChange(c, platev.EventContextRecorded, src.project.ID, pair.Concept, platev.ContextChange{
+		ActorKind: platev.ContextActorPerson,
+		Source:    contextchange.SourceDecide,
+		ItemID:    pair.Concept,
+		Counts:    counts,
+		Samples:   []platev.ContextSample{{Kind: platev.ContextItemTerm, Operation: op, Term: text}},
+		Extra:     map[string]string{"concept_id": pair.Concept, "term": tr.Term, "locale": string(pair.Locale)},
+	})
+}
+
+// errOnlySuggested is a keep that admission would let stand as a suggestion
+// only, because the concept applies where the person may not write it.
+var errOnlySuggested = errors.New("the keep stands as a suggestion")
+
+// keepProposal writes words as the preferred term of the pair's concept and
+// removes the proposal, in one transaction. The decision is about what the
+// person saw: it is refused with errProposalGone when that proposal no longer
+// waits, and with storage.ErrStale when the concept is no longer as the card
+// showed it (termcandidate.TranslationRevision). A write that admission lets stand as a suggestion only is
+// errOnlySuggested, and nothing of it is recorded.
+func (s *Server) keepProposal(ctx context.Context, src deckSource, pair termproposal.Pair, proposed, base string, words termWording) (termtypes.Concept, error) {
+	opened, err := s.wsStores.getTerms(ctx, src.wsSlug)
+	if err != nil {
+		return termtypes.Concept{}, err
+	}
+	tb, ok := opened.(*sqlterms.PostgresStore)
+	if !ok {
+		return termtypes.Concept{}, errNoPgDB
+	}
+	ctx, out := termslog.WithOutcome(ctx)
+	var kept termtypes.Concept
+	err = tb.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
+		concept, rev, found, err := bound.GetConceptAt(ctx, pair.Concept)
+		switch {
+		case err != nil:
+			return err
+		case !found || !termcandidate.NeedsTranslation(concept, src.project.DefaultSourceLanguage, pair.Locale):
+			return errProposalGone
+		}
+		now, err := termcandidate.TranslationRevision(concept, src.project.DefaultSourceLanguage, pair.Locale)
+		if err != nil {
+			return err
+		}
+		if now != base {
+			return storage.ErrStale
+		}
+		termcandidate.KeepTranslation(&concept, pair.Locale, words.text, words.forms)
+		concept.UpdatedAt = time.Now().UTC()
+		if _, err := bound.UpdateConcept(ctx, concept, "", rev); err != nil {
+			return err
+		}
+		kept = concept
+		if out.Suggested() {
+			return errOnlySuggested
+		}
+		waited, err := termproposal.Take(ctx, bound.Runner(), src.wsID, pair, proposed)
+		if err == nil && !waited {
+			err = errProposalGone
+		}
+		return err
+	})
+	return kept, err
 }
 
 // attestConceptAfterWrite records the reviewer's attestation of a concept
@@ -262,18 +445,19 @@ func (s *Server) attestConceptAfterWrite(c *echo.Context, src deckSource, rv dec
 }
 
 // enqueueTermProposals starts a job that proposes target terms for the
-// project's concepts (all of them when concepts is empty). It reports false
-// with no error when the platform has no job queue or the workspace has no
-// credits left, which leaves the concepts waiting for a later run.
-func (s *Server) enqueueTermProposals(ctx context.Context, wsID, wsSlug string, project *platstore.Project, concepts []string) (string, bool, error) {
-	if s.ContextScanStore == nil || s.ContextScanQueue == nil || len(project.TargetLanguages) == 0 {
+// project's concepts, the ones ask names. It reports false with no error when
+// the platform has no job queue or no store to keep the proposals in, or the
+// workspace has no credits left, which leaves the concepts waiting for a later
+// run.
+func (s *Server) enqueueTermProposals(ctx context.Context, wsID, wsSlug string, project *platstore.Project, ask jobs.TermProposalRequest) (string, bool, error) {
+	if s.ContextScanStore == nil || s.ContextScanQueue == nil || s.TermProposals == nil || len(project.TargetLanguages) == 0 {
 		return "", false, nil
 	}
 	if s.insufficientPlatformCredits(ctx, wsID, "platform") {
 		return "", false, nil
 	}
 	raw, err := json.Marshal(jobs.ContextScanRequest{
-		Project: project.ID, TermProposals: &jobs.TermProposalRequest{Concepts: concepts},
+		Project: project.ID, TermProposals: &ask,
 	})
 	if err != nil {
 		return "", false, err
@@ -297,14 +481,15 @@ func (s *Server) enqueueTermProposals(ctx context.Context, wsID, wsSlug string, 
 // stands, and the project-wide run picks the concept up later.
 func (s *Server) proposeAfterKeep(c *echo.Context, src deckSource, conceptID string) {
 	ctx := c.Request().Context()
-	if _, _, err := s.enqueueTermProposals(ctx, src.wsID, src.wsSlug, src.project, []string{conceptID}); err != nil {
+	if _, _, err := s.enqueueTermProposals(ctx, src.wsID, src.wsSlug, src.project, jobs.TermProposalRequest{Concepts: []string{conceptID}}); err != nil {
 		slog.WarnContext(ctx, "term proposal after keep was not started", "project", src.project.ID, "concept", conceptID, "error", err)
 	}
 }
 
 // termProposalsResponse answers a request to propose target terms.
 type termProposalsResponse struct {
-	// Waiting counts the concept and language pairs with no usable term.
+	// Waiting counts the concept and language pairs with no usable term and
+	// no proposal.
 	Waiting int `json:"waiting"`
 	// JobID is the job proposing them, empty when none was started.
 	JobID  string `json:"job_id,omitempty"`
@@ -313,10 +498,10 @@ type termProposalsResponse struct {
 
 // HandleProposeTermTranslations answers POST /:ws/:id/context/term-proposals:
 // it starts a job that proposes, with AI, the term each concept of the
-// project takes in each target language that has none, and files each
-// proposal on its concept for the context deck to deal. It answers 202 with
-// the job, or 200 with no job when nothing waits. The job's progress reads
-// at GET /:ws/context-scans/:job_id.
+// project takes in each target language that has none, with its other forms,
+// for the context deck to deal. A pair the AI gave no usable answer to before
+// is asked about again. It answers 202 with the job, or 200 with no job when
+// nothing waits. The job's progress reads at GET /:ws/context-scans/:job_id.
 func (s *Server) HandleProposeTermTranslations(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
 		return err
@@ -324,7 +509,7 @@ func (s *Server) HandleProposeTermTranslations(c *echo.Context) error {
 	if s.ContentStore == nil || s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content or terms store not configured"})
 	}
-	if s.ContextScanStore == nil || s.ContextScanQueue == nil {
+	if s.ContextScanStore == nil || s.ContextScanQueue == nil || s.TermProposals == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "context scan system not configured"})
 	}
 	ctx := c.Request().Context()
@@ -344,25 +529,19 @@ func (s *Server) HandleProposeTermTranslations(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	out := termProposalsResponse{}
-	source := project.DefaultSourceLanguage
-	for _, cp := range concepts {
-		if !termscope.AppliesIn(cp, project.ID) {
-			continue
-		}
-		for _, loc := range project.TargetLanguages {
-			if termcandidate.NeedsTranslation(cp, source, loc) {
-				out.Waiting++
-			}
-		}
+	held, err := s.TermProposals.In(ctx, project.WorkspaceID)
+	if err != nil {
+		return serverErr(c, err)
 	}
+	out := termProposalsResponse{}
+	out.Waiting, _ = termProposalsWaiting(concepts, held, project)
 	if out.Waiting == 0 {
 		return c.JSON(http.StatusOK, out)
 	}
 	if s.insufficientPlatformCredits(ctx, wsID, "platform") {
 		return c.JSON(http.StatusPaymentRequired, errInsufficientCredits)
 	}
-	jobID, started, err := s.enqueueTermProposals(ctx, wsID, c.Param("ws"), project, nil)
+	jobID, started, err := s.enqueueTermProposals(ctx, wsID, c.Param("ws"), project, jobs.TermProposalRequest{Again: true})
 	if err != nil {
 		return serverErr(c, err)
 	}

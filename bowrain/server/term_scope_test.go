@@ -16,6 +16,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -102,7 +103,7 @@ var scopeBackends = []struct {
 		return tb
 	}},
 	{"postgres", func(t *testing.T) terms.Store {
-		tb, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-scope-"+id.New())
+		tb, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-scope-"+id.New()))
 		require.NoError(t, err)
 		return tb
 	}},
@@ -133,7 +134,7 @@ func (f scopeFixture) governs(t *testing.T, pid, cid, sourceTerm string) map[str
 	// is asked through the cards it deals for every concept.
 	proj, err := f.srv.ContentStore.GetProject(ctx, pid)
 	require.NoError(t, err)
-	cards, _, err := f.srv.conceptCards(ctx, deckSource{project: proj, wsID: "ws", wsSlug: "ws"}, nil, map[string]string{})
+	cards, _, err := f.srv.conceptCards(ctx, deckSource{project: proj, wsID: "ws", wsSlug: "ws"}, "", nil, map[string]string{})
 	require.NoError(t, err)
 	out["deck"] = slices.ContainsFunc(cards, func(c contextDeckCard) bool { return c.Item.ID == cid })
 
@@ -264,6 +265,11 @@ func TestTermScope_ProposalsCountOnlyTheProjectsTerms(t *testing.T) {
 	concepts := []termtypes.Concept{cand("all"), cand("in-a", "a"), cand("in-ab", "a", "b")}
 	a := &platstore.Project{ID: "a", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}}
 	b := &platstore.Project{ID: "b", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}}
-	assert.Equal(t, 3, termProposalsWaiting(concepts, a))
-	assert.Equal(t, 2, termProposalsWaiting(concepts, b))
+	waiting := func(p *platstore.Project) int {
+		n, unasked := termProposalsWaiting(concepts, nil, p)
+		assert.Equal(t, n, unasked)
+		return n
+	}
+	assert.Equal(t, 3, waiting(a))
+	assert.Equal(t, 2, waiting(b))
 }

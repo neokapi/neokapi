@@ -45,6 +45,11 @@ func newFakeGovAuthStore() *fakeGovAuthStore {
 	}
 }
 
+// GetWorkspaceBySlug finds a workspace whose address is its id.
+func (*fakeGovAuthStore) GetWorkspaceBySlug(_ context.Context, slug string) (*platauth.Workspace, error) {
+	return &platauth.Workspace{ID: slug, Slug: slug}, nil
+}
+
 func (f *fakeGovAuthStore) add(wsID, userID string, role platauth.Role) *fakeGovAuthStore {
 	f.members[wsID] = append(f.members[wsID], &platauth.Membership{
 		WorkspaceID: wsID, UserID: userID, Role: role,

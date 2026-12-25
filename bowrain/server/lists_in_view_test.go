@@ -71,7 +71,7 @@ func TestLists_HoldTheProjectsInView(t *testing.T) {
 	}
 	for id, project := range map[string]string{"job-guide": env.pid, "job-gone": "gone"} {
 		require.NoError(t, srv.JobStore.CreateJob(ctx, &jobs.TranslationJob{
-			ID: id, WorkspaceSlug: env.ws, ProjectID: project, ItemName: "en.json", TargetLocale: "fr", Status: jobs.StatusQueued,
+			ID: id, WorkspaceID: env.wsID, WorkspaceSlug: env.ws, ProjectID: project, ItemName: "en.json", TargetLocale: "fr", Status: jobs.StatusQueued,
 		}))
 	}
 	_, err := srv.ConnectorConfigStore.Upsert(ctx, &bstore.ConnectorConfig{
