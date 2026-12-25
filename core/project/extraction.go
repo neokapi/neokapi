@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"gopkg.in/yaml.v3"
 )
@@ -103,6 +102,12 @@ type ExtractionFile struct {
 	Segments   int                     `yaml:"segments" json:"segments"`
 	Leverage   ExtractionLeverageStats `yaml:"leverage,omitempty" json:"leverage,omitzero"`
 	Skeleton   string                  `yaml:"skeleton,omitempty" json:"skeleton,omitempty"` // filename inside the batch dir
+	// Batch is the batch that wrote the file, which the file names too. A later
+	// batch that reuses the file records the same one.
+	Batch string `yaml:"batch,omitempty" json:"batch,omitempty"`
+	// Redaction is a hash of the redaction policy the source was extracted
+	// under and of its rules. It is empty when none governed the source.
+	Redaction string `yaml:"redaction,omitempty" json:"redaction,omitempty"`
 	// LeftOut numbers the texts of the source the extract does not hold because
 	// each still held a value a redaction rule withholds. The first text is 1.
 	LeftOut []int `yaml:"leftOut,omitempty" json:"leftOut,omitempty"`
@@ -287,27 +292,20 @@ func HashBytes(b []byte) string {
 }
 
 // ExtractionInputsHash fingerprints the non-source inputs that shape a file's
-// extracted *structure*: the recipe (format config, redaction, segmentation),
-// the output options, and redaction, what the caller says of the redaction
-// rules in force (nil for none). The recipe only names the rules file, and a
-// flag can name another. An incremental re-extract reuses a file only when this
-// matches a prior batch AND the file's own SourceHash is unchanged, so editing
-// the recipe correctly forces a re-extract.
+// extracted *structure*: the recipe (format config, segmentation) and the output
+// options. An incremental re-extract reuses a file only when this matches a prior
+// batch AND the file's own SourceHash and Redaction are unchanged, so editing the
+// recipe or a redaction rule forces a re-extract.
 //
-// It deliberately omits the content memory. The content memory affects only the *prefilled* targets (a
-// leverage convenience), not the source blocks or skeleton, and extract itself
-// touches the content memory cache on the first run, folding it in would make the hash
-// differ every time and defeat reuse. A reused file therefore keeps the prefill
-// it had when it was first extracted; `--force` re-extracts to refresh it from a
-// changed content memory.
-func ExtractionInputsHash(layout Layout, opts ExtractionOptions, redaction []byte) string {
+// It omits the content memory, which affects only the prefilled targets. Extract
+// itself touches the content-memory cache on the first run, so a hash of it would
+// differ every time. A reused file keeps the prefill it had when it was first
+// extracted, and `--force` refreshes it from a changed content memory.
+func ExtractionInputsHash(layout Layout, opts ExtractionOptions) string {
 	h := sha256.New()
 	if rb, err := os.ReadFile(layout.RecipePath); err == nil {
 		h.Write(rb)
 	}
 	fmt.Fprintf(h, "\x00%s\x00%v\x00%v\x00%s", opts.XLIFFVersion, opts.NoMemory, opts.Segmentation, opts.Format)
-	if len(redaction) > 0 {
-		partjoin.WriteNUL(h, "", string(redaction))
-	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }

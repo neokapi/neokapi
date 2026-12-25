@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -75,41 +75,26 @@ func resolveRedaction(cmd Command, ctx *project.ProjectContext, rootDir, relPath
 	return &eff, nil
 }
 
-// redactionInForce describes the redaction the sources are extracted under: each
-// policy, with a hash of the rules file it names. An earlier extract is used
-// again only when this is unchanged, so a new rule reaches every file. It is nil
-// when no source is redacted.
-func redactionInForce(rootDir string, files []project.ResolvedFile, specs map[string]*project.RedactionSpec) ([]byte, error) {
-	type policy struct {
+// redactionInForce returns a hash of the redaction policy a source is extracted
+// under and of the rules file it names, or "" when spec is nil. An earlier
+// extract is used again only when this is unchanged for its source, so a new rule
+// reaches every file it governs.
+func redactionInForce(rootDir string, spec *project.RedactionSpec) (string, error) {
+	if spec == nil {
+		return "", nil
+	}
+	rules, err := rootpath.ReadFile(rootDir, spec.Rules)
+	if err != nil {
+		return "", fmt.Errorf("redaction: read rules %s: %w", spec.Rules, err)
+	}
+	policy, err := json.Marshal(struct {
 		Spec  *project.RedactionSpec
 		Rules string
+	}{spec, project.HashBytes(rules)})
+	if err != nil {
+		return "", err
 	}
-	var in struct {
-		// Covers is what an extract looks through for a withheld value. It
-		// changes when that does, so an extract that was looked through less is
-		// written again.
-		Covers   string
-		Policies []policy
-	}
-	in.Covers = "every text of a unit"
-	for _, src := range files {
-		spec := specs[src.Relative]
-		if spec == nil {
-			continue
-		}
-		data, err := rootpath.ReadFile(rootDir, spec.Rules)
-		if err != nil {
-			return nil, fmt.Errorf("redaction: read rules %s: %w", spec.Rules, err)
-		}
-		p := policy{Spec: spec, Rules: project.HashBytes(data)}
-		if !slices.ContainsFunc(in.Policies, func(q policy) bool { return reflect.DeepEqual(p, q) }) {
-			in.Policies = append(in.Policies, p)
-		}
-	}
-	if len(in.Policies) == 0 {
-		return nil, nil
-	}
-	return json.Marshal(in)
+	return project.HashBytes(policy), nil
 }
 
 // Supported extract output formats (AD-017). PO is tracked as a
@@ -223,6 +208,7 @@ func (a *App) RunExtract(cmd Command) error {
 	// Each source is redacted under the policy that governs it, settled for
 	// every source before any is read.
 	redactionSpecs := make(map[string]*project.RedactionSpec, len(files))
+	inForce := make(map[string]string, len(files))
 	var redactionRules []string
 	for _, src := range files {
 		spec, err := resolveRedaction(cmd, pctx, layout.Root, filepath.ToSlash(src.Relative))
@@ -230,6 +216,9 @@ func (a *App) RunExtract(cmd Command) error {
 			return err
 		}
 		redactionSpecs[src.Relative] = spec
+		if inForce[src.Relative], err = redactionInForce(layout.Root, spec); err != nil {
+			return fmt.Errorf("extract: %w", err)
+		}
 		if spec != nil && !slices.Contains(redactionRules, spec.Rules) {
 			redactionRules = append(redactionRules, spec.Rules)
 		}
@@ -271,14 +260,10 @@ func (a *App) RunExtract(cmd Command) error {
 		},
 	}
 
-	redactionInputs, err := redactionInForce(layout.Root, files, redactionSpecs)
-	if err != nil {
-		return fmt.Errorf("extract: %w", err)
-	}
-	manifest.InputsHash = project.ExtractionInputsHash(layout, manifest.Options, redactionInputs)
+	manifest.InputsHash = project.ExtractionInputsHash(layout, manifest.Options)
 
-	// Incremental: reuse the latest prior batch's result for any source whose
-	// bytes AND inputs (recipe, content memory, options) are unchanged, so a re-extract only
+	// Incremental: reuse a prior batch's result for any source whose bytes AND
+	// inputs (recipe, redaction, options) are unchanged, so a re-extract only
 	// re-parses what actually changed. --force re-extracts everything.
 	force, _ := cmd.Flags().GetBool("force")
 	prior := loadReusablePrior(layout, manifest.InputsHash, force)
@@ -357,10 +342,21 @@ func (a *App) RunExtract(cmd Command) error {
 			}
 
 			// Reuse a prior batch's output when the source bytes are unchanged
-			// (inputs already matched). Copies the content-addressed skeleton into
-			// this batch dir as a byte copy, with no re-parse, so merge resolves it here.
-			if pe, ok := prior.reuse(string(tgt), src.Relative, sourceHash); ok {
-				if err := pe.copySkeleton(layout, batchDir, outPath); err == nil {
+			// (inputs already matched) and the output is still the file that batch
+			// wrote. Copies the content-addressed skeleton into this batch dir as a
+			// byte copy, with no re-parse, so merge resolves it here.
+			key := reuseKey{tgt: string(tgt), srcRel: src.Relative, sourceHash: sourceHash, redaction: inForce[src.Relative]}
+			if pe, raw, ok := prior.reuse(layout, key, outPath); ok {
+				held, err := reusedHolds(cmd.Context(), layout, pctx, src, redactionSpecs[src.Relative], pe.ef.Batch, format, raw)
+				if err == nil && held {
+					err = errors.New("it holds a value a redaction rule withholds, put there after kapi wrote it. Run kapi merge with the file, or kapi extract --force to write it again")
+				}
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "extract: %s → %s: %s: %s\n", termtext.Path(src.Relative), termtext.Path(string(tgt)), termtext.Path(outName), termtext.Error(err))
+					failures++
+					continue
+				}
+				if err := pe.copySkeleton(layout, batchDir); err == nil {
 					if pair.Output == "" {
 						rel, _ := filepath.Rel(layout.Root, outPath)
 						pair.Output = rel
@@ -408,6 +404,7 @@ func (a *App) RunExtract(cmd Command) error {
 			}
 			rel, _ := filepath.Rel(layout.Root, outPath)
 			ef.Skeleton = project.SkeletonFilename(strings.TrimPrefix(sourceHash, "sha256:"))
+			ef.Batch, ef.Redaction = batchID, inForce[src.Relative]
 			if pair.Output == "" {
 				pair.Output = rel
 			}
@@ -613,6 +610,10 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 		for i, b := range blocks {
 			places[b] = i + 1
 		}
+		source, err := rootpath.ReadFile(task.ctx.ProjectDir, task.source.Path)
+		if err != nil {
+			return project.ExtractionFile{}, err
+		}
 		doc := vaultDoc(task.source.Relative)
 		cfg := redactToolConfig(task.redaction, task.layout.Root, task.redactionVault, task.ctx.SourceLocale)
 		cfg.WholeBlock = true
@@ -620,7 +621,7 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 		if err != nil {
 			return project.ExtractionFile{}, fmt.Errorf("redaction: %w", err)
 		}
-		if check, err = newExtractCheck(policy, task.redactionVault, doc, task.format); err != nil {
+		if check, err = newExtractCheck(policy, task.redactionVault, doc, task.format, source); err != nil {
 			return project.ExtractionFile{}, fmt.Errorf("redaction: %w", err)
 		}
 	}
@@ -1053,18 +1054,16 @@ type priorEntry struct {
 }
 
 // priorBatch indexes every reusable per-file result across all prior batches
-// whose inputs (recipe, options) match the current run, keyed by content: the
-// (target, source, sourceHash) triple. Indexing by source hash (not just path)
-// means a file is reused exactly when its bytes match a prior extraction,
-// regardless of which batch produced it, so same-second batch timestamps can't
-// pick the wrong one.
+// whose inputs (recipe, options) match the current run, by what the result was
+// made from and then by the batch that wrote the file.
 type priorBatch struct {
-	byKey map[reuseKey]priorEntry
+	byKey map[reuseKey]map[string]priorEntry
 }
 
-// reuseKey is what a prior result is reused by: the target locale, the source
-// path and the source's hash.
-type reuseKey struct{ tgt, srcRel, sourceHash string }
+// reuseKey is what a prior result was made from: the target locale, the source
+// path, the source's hash and the redaction the source was extracted under
+// (redactionInForce).
+type reuseKey struct{ tgt, srcRel, sourceHash, redaction string }
 
 // loadReusablePrior indexes the reusable results of every prior batch whose
 // InputsHash matches. Returns nil (everything re-extracts) when forced, when
@@ -1080,7 +1079,7 @@ func loadReusablePrior(layout project.Layout, inputsHash string, force bool) *pr
 	if err != nil {
 		return nil
 	}
-	pb := &priorBatch{byKey: map[reuseKey]priorEntry{}}
+	pb := &priorBatch{byKey: map[reuseKey]map[string]priorEntry{}}
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
@@ -1091,10 +1090,14 @@ func loadReusablePrior(layout project.Layout, inputsHash string, force bool) *pr
 		}
 		for _, pair := range m.Pairs {
 			for _, ef := range pair.Files {
-				if ef.Skeleton == "" {
+				if ef.Skeleton == "" || ef.Batch == "" {
 					continue
 				}
-				pb.byKey[reuseKey{string(pair.TargetLocale), ef.Source, ef.SourceHash}] = priorEntry{ef: ef, batchID: m.BatchID}
+				key := reuseKey{string(pair.TargetLocale), ef.Source, ef.SourceHash, ef.Redaction}
+				if pb.byKey[key] == nil {
+					pb.byKey[key] = map[string]priorEntry{}
+				}
+				pb.byKey[key][ef.Batch] = priorEntry{ef: ef, batchID: m.BatchID}
 			}
 		}
 	}
@@ -1104,24 +1107,33 @@ func loadReusablePrior(layout project.Layout, inputsHash string, force bool) *pr
 	return pb
 }
 
-// reuse reports whether a prior batch holds a result for (tgt, srcRel) at exactly
-// this sourceHash (the source bytes are unchanged), and returns it plus the
-// batch dir its skeleton lives in.
-func (p *priorBatch) reuse(tgt, srcRel, sourceHash string) (priorEntry, bool) {
-	if p == nil {
-		return priorEntry{}, false
+// reuse returns the prior result for key that wrote the file at outPath, and the
+// bytes of that file. The file names the batch that wrote it, and it still does
+// when somebody has translated it since. An earlier extract put back at outPath,
+// or a file kapi did not write, names another batch or none, and is written
+// again.
+func (p *priorBatch) reuse(layout project.Layout, key reuseKey, outPath string) (e priorEntry, raw []byte, ok bool) {
+	if p == nil || len(p.byKey[key]) == 0 {
+		return priorEntry{}, nil, false
 	}
-	e, ok := p.byKey[reuseKey{tgt, srcRel, sourceHash}]
-	return e, ok
+	raw, err := rootpath.ReadFile(layout.Root, outPath)
+	if err != nil {
+		return priorEntry{}, nil, false
+	}
+	// A translator's editor may have saved the file as UTF-16.
+	ascii := bytes.ReplaceAll(raw, []byte{0}, nil)
+	for batch, e := range p.byKey[key] {
+		if bytes.Contains(ascii, []byte(batch)) {
+			return e, raw, true
+		}
+	}
+	return priorEntry{}, nil, false
 }
 
 // copySkeleton brings the prior batch's content-addressed skeleton into the new
-// batch dir and verifies the bilingual output still exists, so the reused result
-// is fully resolvable from this batch. It is a byte copy with no re-parse.
-func (e priorEntry) copySkeleton(layout project.Layout, batchDir, outPath string) error {
-	if _, err := statIn(layout.Root, outPath); err != nil {
-		return err // the prior bilingual output is gone; re-extract
-	}
+// batch dir, so the reused result is fully resolvable from this batch. It is a
+// byte copy with no re-parse.
+func (e priorEntry) copySkeleton(layout project.Layout, batchDir string) error {
 	src := filepath.Join(layout.ExtractionsDir(), e.batchID, e.ef.Skeleton)
 	dst := filepath.Join(batchDir, e.ef.Skeleton)
 	if src == dst {
@@ -1442,7 +1454,7 @@ func (a *App) extractOneKpz(ctx context.Context, task kpzInterchangeTask) error 
 				// A match that holds anything the policy withholds, from any
 				// file, is left out whole: its translation and its entry would
 				// carry the value.
-				held, herr := task.redacted.holds(ctx, m.Entry)
+				held, herr := task.redacted.holds(ctx, m.Entry, slices.Collect(maps.Values(m.Entry.Variants))...)
 				if herr != nil {
 					return herr
 				}

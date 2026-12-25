@@ -107,9 +107,10 @@ policy therefore contains a redacted copy of each source file, in which every
 placeholder is written as its visible token. The skeleton, the optional raw
 source and the content-memory lookups all read that copy. Memory matches and
 terms concepts that contain a withheld value are left out of the package.
-Extract scans the redacted bytes again with the same detector. It rejects a
-file in which a value remains: in markup, in a translation beside its text, or
-in a field the reader does not extract.
+Extract scans the redacted bytes and the texts of every language again with the
+same detector. It rejects a file in which a value remains: in markup, in a
+translation beside its text, or in a field the reader does not extract. It also
+rejects a file whose path holds a value.
 
 The manifest records the vault's ID. The vault is kept outside the package:
 with the project's batch vaults, or beside the package for an extract from

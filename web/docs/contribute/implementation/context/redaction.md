@@ -57,21 +57,24 @@ a package written under a policy contains a different file.
 mode. One step renders each placeholder as its visible token
 (`redaction.ShowTokens`), and the format writer writes the token as text. The
 skeleton, the raw source and the content-memory lookups all read that file. The
-policy's rules are compiled into a detector, which reads each memory match and
-each terms concept as JSON. A match or concept that contains a value is left
-out of the package.
+policy's rules are compiled into a detector. `redactedSource.holds` reads each
+memory match and each terms concept as JSON, and each text of a match with its
+inline codes left out. A match or concept that contains a value is left out of
+the package.
 
 Merge restores values by visible token within the block, in every plural form
 and select case (`redaction.RestoreTree`). The key is the file's name in the
 package and the block ID. Extract reads the original and the redacted file, and
 rejects the file when their block IDs differ, because merge matches by block.
-The same detector then reads the redacted bytes and the text of every redacted
-block, the text through `redaction.Egress.Holds`, which also reads it without
-its formatting. Extract rejects the file when either finds a value. A value can
-remain in the markup, in a translation beside its text, in a field the reader
-does not extract, or with emphasis marks inside. A policy that detects
-entities is rejected before anything is read, because extract runs no
-`entity-extract` step.
+The same detector then reads the redacted bytes. `redaction.Egress.Holds` reads
+each tag and each line of them again (`markupAndText`), and the texts of every
+block in every language, with its earlier translations and its notes
+(`blockTexts`), also without their formatting and codes. Extract rejects the file
+when any of these finds a value. A value can remain in the markup, in a
+translation beside its text, in a field the reader does not extract, or with
+formatting inside. The path of the file is read too, because the package and its
+name carry it. A policy that detects entities is rejected before anything is
+read, because extract runs no `entity-extract` step.
 
 The manifest records `redaction.vaultId` (`kpz.Redaction`), and the vault file
 records the same ID. In a project, `kapi extract --format kpz` stores the vault
@@ -125,15 +128,17 @@ visible token stands for one value in every edition of a block
 `host/extractwithheld.go` then renders the file through the writer of the extract
 and reads the result back: every text, attribute and note of an XLIFF file, every
 string and comment of a PO file. Each goes through `redaction.Egress.Holds` under
-the policy and the values the batch vault holds for the document. An id is read
-without its number or hash. On a hit, each unit is rendered and searched alone. A
+the policy and the values the batch vault holds for the document. The path of the
+source and every name are read whole. The one exception is an id a reader or a
+writer of kapi counts up to, such as `tu12` (`madeID`), when the source file does
+not hold it. On a hit, each unit is rendered and searched alone. A
 unit that holds a value first loses its content-memory translation, then is left
 out. The file without any unit is searched too, because it carries the path of
 the source: a hit there stops the extract of that file. The numbers of the texts
 left out are kept in the batch manifest (`ExtractionFile.LeftOut`), so a reused
 extract names them again.
-`ExtractionInputsHash` covers the policies and the bytes of their rules files, so
-an extract written under other rules is not reused.
+An extract is reused only under the policy and the rules it was written under
+([Incremental extraction](../multilingual/bilingual-interop.md#incremental-extraction)).
 
 On `kapi merge`, the incoming source is always restored, so per-block staleness
 compares original with original. The target is restored unless `--no-restore` is

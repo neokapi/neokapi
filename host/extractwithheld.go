@@ -13,8 +13,11 @@ import (
 
 	"github.com/neokapi/neokapi/core/formats/xliff2"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/redaction"
+	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/termtext"
+	"github.com/neokapi/neokapi/core/tools"
 )
 
 // An extracted file goes to somebody outside the project. Under a redaction
@@ -27,16 +30,37 @@ import (
 // extractCheck looks for withheld values in what an extract writes.
 type extractCheck struct {
 	egress *redaction.Egress
-	// found holds the values withheld from the file, which an id is searched
-	// for as it is written.
-	found *redaction.FoundValues
 	// format is the format of the extracted file, xliff2 or po.
 	format string
+	// source is the source file, which tells an id it holds from one kapi made.
+	source []byte
+}
+
+// reusedHolds reports whether raw, an extract of src that batch wrote and
+// somebody may have edited since, holds a value the policy in force withholds.
+func reusedHolds(ctx context.Context, layout project.Layout, pctx *project.ProjectContext, src project.ResolvedFile, spec *project.RedactionSpec, batch, format string, raw []byte) (bool, error) {
+	if spec == nil {
+		return false, nil
+	}
+	source, err := rootpath.ReadFile(layout.Root, src.Path)
+	if err != nil {
+		return false, err
+	}
+	rt, err := tools.NewRedactTool(redactToolConfig(spec, layout.Root, "", pctx.SourceLocale))
+	if err != nil {
+		return false, fmt.Errorf("redaction: %w", err)
+	}
+	check, err := newExtractCheck(rt.Policy(), layout.RedactionSidecarPath(batch), vaultDoc(src.Relative), format, source)
+	if err != nil {
+		return false, fmt.Errorf("redaction: %w", err)
+	}
+	return check.holds(ctx, raw)
 }
 
 // newExtractCheck returns a check under policy that also finds the values the
-// vault at vaultPath keeps for doc, the document the extract is made from.
-func newExtractCheck(policy *redaction.Policy, vaultPath, doc, format string) (*extractCheck, error) {
+// vault at vaultPath keeps for doc, the document the extract is made from. source
+// is the content of that document.
+func newExtractCheck(policy *redaction.Policy, vaultPath, doc, format string, source []byte) (*extractCheck, error) {
 	vault, err := redaction.OpenFileVault(vaultPath)
 	if err != nil {
 		return nil, err
@@ -60,8 +84,9 @@ func newExtractCheck(policy *redaction.Policy, vaultPath, doc, format string) (*
 		egress: redaction.NewEgress(
 			&redaction.Policy{Detector: dets, Options: policy.Options, Locale: policy.Locale},
 			&redaction.SecretAnnotation{Values: tokens}),
-		found:  found,
 		format: format,
+		// Read without the zero bytes of UTF-16, since ids are mostly ASCII.
+		source: bytes.ReplaceAll(source, []byte{0}, nil),
 	}, nil
 }
 
@@ -112,19 +137,15 @@ func (c *extractCheck) holds(ctx context.Context, raw []byte) (bool, error) {
 	if c.format == extractFormatPO {
 		read = poTexts
 	}
-	texts, names, err := read(raw)
+	texts, ids, err := read(raw)
 	if err != nil {
 		return false, fmt.Errorf("read the extract back: %w", err)
 	}
-	for _, n := range names {
-		ms, err := c.found.Detect(ctx, n, "")
-		if err != nil {
-			return false, fmt.Errorf("redaction: %w", err)
+	for _, id := range ids {
+		if madeID.MatchString(id) && !bytes.Contains(c.source, []byte(id)) {
+			continue
 		}
-		if len(ms) > 0 {
-			return true, nil
-		}
-		texts = append(texts, madeID.ReplaceAllString(n, ""))
+		texts = append(texts, id)
 	}
 	for _, t := range texts {
 		if strings.TrimSpace(t) == "" {
@@ -141,10 +162,11 @@ func (c *extractCheck) holds(ctx context.Context, raw []byte) (bool, error) {
 	return false, nil
 }
 
-// madeID is an id kapi made: a number after a few letters (tu12, s1), or a hash.
-// It is left out of a name before the policy reads it, since a rule about
-// numbers says nothing of an id.
-var madeID = regexp.MustCompile(`\b[a-z]{0,3}\d{1,6}\b|\b[0-9a-f]{12,}\b`)
+// madeID is an id a reader or a writer of kapi counts up to: of a text (tu12), a
+// text in a part of a book, a cell, and a segment, a code or its data (s1, d1,
+// rdx1). A rule about numbers says nothing of one. An id of this shape that the
+// source file holds is the file's own, and is read as every other name is.
+var madeID = regexp.MustCompile(`^(?:(?:sf\d+_)?tu\d+|cell-sheet\d+-[A-Z]+\d+|rdx\d+|[a-z]?\d{1,4})$`)
 
 // xliffMarkup lists the attributes that hold what the format or kapi says and
 // nothing of the content. Every other attribute is read as text.
@@ -160,12 +182,12 @@ var xliffMarkup = map[string]bool{
 // xliffNames lists the attributes that hold an id.
 var xliffNames = map[string]bool{"id": true, "startRef": true, "ref": true}
 
-// xliffTexts returns every text an XLIFF 2 file holds, and its ids and paths. The
+// xliffTexts returns every text an XLIFF 2 file holds, and its ids. The
 // text of a source, a target, a note and the data of a code is returned whole,
 // without the codes in it, and piece by piece as well. The sources and the
 // targets of a unit are returned joined too, since a segment can end inside a
 // value.
-func xliffTexts(raw []byte) (texts, names []string, err error) {
+func xliffTexts(raw []byte) (texts, ids []string, err error) {
 	dec := xml.NewDecoder(bytes.NewReader(raw))
 	type element struct {
 		name string
@@ -179,7 +201,7 @@ func xliffTexts(raw []byte) (texts, names []string, err error) {
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
-			return texts, names, nil
+			return texts, ids, nil
 		}
 		if err != nil {
 			return nil, nil, err
@@ -191,7 +213,7 @@ func xliffTexts(raw []byte) (texts, names []string, err error) {
 				switch {
 				case a.Name.Space == "xmlns" || a.Name.Local == "xmlns" || xliffMarkup[a.Name.Local]:
 				case xliffNames[a.Name.Local]:
-					names = append(names, a.Value)
+					ids = append(ids, a.Value)
 					el.path = a.Value == xliff2.FileNoteIDSourceFile
 				default:
 					el.kapi = el.kapi || a.Name.Local == "category" && a.Value == xliff2.FileNoteCategoryKapi
@@ -229,7 +251,7 @@ func xliffTexts(raw []byte) (texts, names []string, err error) {
 			switch {
 			case el.kapi:
 				if el.path {
-					names = append(names, el.text.String())
+					texts = append(texts, el.text.String())
 				}
 			case el.name == "source" || el.name == "target" || el.name == "data" || el.name == "note":
 				texts = append(texts, el.text.String())
@@ -238,9 +260,11 @@ func xliffTexts(raw []byte) (texts, names []string, err error) {
 	}
 }
 
-// poTexts returns every text a PO file WritePOExtract wrote holds, and its ids
-// and paths.
-func poTexts(raw []byte) (texts, names []string, _ error) {
+// poHeaderField is a header field WritePOExtract writes.
+var poHeaderField = regexp.MustCompile(`^"(?:MIME-Version|Content-Type|Content-Transfer-Encoding|Language): `)
+
+// poTexts returns every text a PO file WritePOExtract wrote holds, and its ids.
+func poTexts(raw []byte) (texts, ids []string, _ error) {
 	var quoted strings.Builder
 	flush := func() {
 		if quoted.Len() > 0 {
@@ -248,14 +272,26 @@ func poTexts(raw []byte) (texts, names []string, _ error) {
 			quoted.Reset()
 		}
 	}
+	// The header is the entry with an empty msgid. Its fields that kapi writes
+	// say nothing of the content, and a translator's editor adds others.
+	header, entries := true, 0
 	for line := range strings.Lines(string(raw)) {
 		line = strings.TrimRight(line, "\r\n")
+		if strings.HasPrefix(line, "msgid ") {
+			entries++
+			header = entries == 1 && line == `msgid ""`
+		}
+		if header && poHeaderField.MatchString(line) {
+			continue
+		}
 		if comment, ok := strings.CutPrefix(line, "#"); ok {
 			flush()
 			comment = strings.TrimLeft(comment, ".,:| ")
 			switch name, value, _ := strings.Cut(comment, " "); name + " " {
-			case poSourceFileCommentPrefix, poBlockCommentPrefix:
-				names = append(names, value)
+			case poBlockCommentPrefix:
+				ids = append(ids, value)
+			case poSourceFileCommentPrefix:
+				texts = append(texts, value)
 			case poBatchIDCommentPrefix, poSourceHashCommentPrefix, poIfMatchCommentPrefix, poBasisCommentPrefix:
 			default:
 				texts = append(texts, comment)
@@ -274,7 +310,7 @@ func poTexts(raw []byte) (texts, names []string, _ error) {
 		quoted.WriteString(POUnquote(line[at:]))
 	}
 	flush()
-	return texts, names, nil
+	return texts, ids, nil
 }
 
 // maxTextsNamed bounds how many texts a warning names.

@@ -284,6 +284,180 @@ func TestExtract_WritesNoExtractOfAFileWhosePathHoldsAValue(t *testing.T) {
 	assert.Empty(t, files)
 }
 
+// runExtract is kapi extract --json, with what it reported and what it said on
+// standard error.
+func runExtract(t *testing.T, a *App, recipe, format string) (res output.ExtractOutput, said string, err error) {
+	t.Helper()
+	cmd := extractCommand(t, recipe)
+	require.NoError(t, cmd.Flags().Set("format", format))
+	require.NoError(t, cmd.Flags().Set("no-memory", "true"))
+	cmd.Flags().Bool("json", true, "")
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	said = warningsOf(t, func() { err = a.RunExtract(cmd) })
+	require.NoError(t, json.Unmarshal(out.Bytes(), &res), out.String())
+	return res, said, err
+}
+
+// An extract is used again only when the file that lies there is the one written
+// under the rules now in force. The files are the repository's, so a checkout or
+// a restored copy can put another one there.
+func TestExtract_WritesAgainOverAFileThatIsNotTheExtract(t *testing.T) {
+	for _, format := range []string{ExtractFormatXLIFF2, extractFormatPO} {
+		t.Run(format, func(t *testing.T) {
+			a, recipe, dir := extractProject(t, "a.json", "json", `{"a": "Project Nightfall ships", "b": "This one stays"}`)
+			withhold(t, dir, redaction.Rule{Term: "Project Daybreak", Category: "Name"})
+			path, before, _ := extractOnly(t, a, recipe, dir, format)
+			require.Contains(t, before, "Project Nightfall")
+
+			withhold(t, dir, redaction.Rule{Term: "Project Nightfall", Category: "Name"})
+			_, content, _ := extractOnly(t, a, recipe, dir, format)
+			assertHoldsNoNightfall(t, content)
+
+			for name, lies := range map[string]string{
+				"an earlier extract":        before,
+				"a file kapi did not write": "Project Nightfall ships",
+				"nothing":                   "",
+			} {
+				require.NoError(t, os.WriteFile(path, []byte(lies), 0o644))
+				res, _, err := runExtract(t, a, recipe, format)
+				require.NoError(t, err, name)
+				assert.Zero(t, res.Reused, name)
+				got, err := os.ReadFile(path)
+				require.NoError(t, err)
+				assertHoldsNoNightfall(t, string(got))
+			}
+		})
+	}
+}
+
+// Somebody may have translated the extract where it lies. That work stays, and a
+// value typed into it does not go out again as kapi's extract.
+func TestExtract_KeepsATranslatedExtract(t *testing.T) {
+	for _, format := range []string{ExtractFormatXLIFF2, extractFormatPO} {
+		t.Run(format, func(t *testing.T) {
+			a, recipe, dir := extractProject(t, "a.json", "json", `{"a": "Project Nightfall ships", "b": "This one stays"}`)
+			path, content, _ := extractOnly(t, a, recipe, dir, format)
+			translated := translateWhatIsOwed(content)
+			require.NotEqual(t, content, translated)
+			require.NoError(t, os.WriteFile(path, []byte(translated), 0o644))
+			for range 2 {
+				res, _, err := runExtract(t, a, recipe, format)
+				require.NoError(t, err)
+				assert.Equal(t, 1, res.Reused)
+				got, err := os.ReadFile(path)
+				require.NoError(t, err)
+				assert.Equal(t, translated, string(got))
+			}
+
+			typed := []string{strings.Replace(translated, "stays, traduit", "stays, Project Nightfall", 1)}
+			if format == extractFormatPO {
+				typed = append(typed, strings.Replace(translated, `"Language: fr\n"`, "\"Language: fr\\n\"\n\"Last-Translator: Project Nightfall\\n\"", 1))
+			}
+			for _, typed := range typed {
+				require.NotEqual(t, translated, typed)
+				require.NoError(t, os.WriteFile(path, []byte(typed), 0o644))
+				res, said, err := runExtract(t, a, recipe, format)
+				require.Error(t, err)
+				assert.Zero(t, res.Reused)
+				assert.Equal(t, 1, res.Failures)
+				assert.Contains(t, said, filepath.Base(path)+": it holds a value a redaction rule withholds")
+				assert.NotContains(t, strings.ToLower(said), "nightfall")
+				got, err := os.ReadFile(path)
+				require.NoError(t, err)
+				assert.Equal(t, typed, string(got), "the translation is not written over")
+			}
+		})
+	}
+}
+
+// The rule in force is each file's own: when it moves from one file to another,
+// both are written again.
+func TestExtract_ARuleThatMovesToAnotherFileWritesBothAgain(t *testing.T) {
+	a, recipe, dir := extractProject(t, "a.json", "json", `{"a": "Project Nightfall ships", "b": "This one stays"}`)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "src", "b.json"), []byte(`{"a": "Project Nightfall ships", "b": "This one stays"}`), 0o644))
+	ruled := func(name string) {
+		proj, err := project.Load(recipe)
+		require.NoError(t, err)
+		proj.Defaults.Redaction = nil
+		proj.Collections = nil
+		for _, f := range []string{"a.json", "b.json"} {
+			c := project.Collection{Path: "src/" + f, Format: &project.FormatSpec{Name: "json"}, Target: "{lang}/" + f}
+			if f == name {
+				c.Redaction = &project.RedactionSpec{Enabled: true, Rules: "redact.yaml"}
+			}
+			proj.Collections = append(proj.Collections, c)
+		}
+		require.NoError(t, project.Save(recipe, proj))
+	}
+	holds := func() map[string]bool {
+		out := map[string]bool{}
+		for _, path := range extractBilingual(t, a, recipe, dir, ExtractFormatXLIFF2) {
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			out[strings.Split(filepath.Base(path), ".")[0]] = strings.Contains(string(data), "Nightfall")
+		}
+		return out
+	}
+	ruled("a.json")
+	first := holds()
+	require.Len(t, first, 2)
+	ruled("b.json")
+	second := holds()
+	for f, held := range first {
+		assert.Equal(t, !held, second[f], f)
+	}
+}
+
+// A number in the name of a text or in the path of a file is a value like any
+// other. The ids kapi makes for itself are none, whatever the rule.
+func TestExtract_ReadsTheWholeNameForAValue(t *testing.T) {
+	number := redaction.Rule{Pattern: `\b(?:ab\d{4}|\d{6})\b`, Category: "Customer"}
+	unit := func(id string) string {
+		return `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="app" source-language="en" target-language="fr" datatype="plaintext">
+    <body>
+      <trans-unit id="` + id + `"><source>It ships</source></trans-unit>
+      <trans-unit id="n2"><source>This one stays</source></trans-unit>
+    </body>
+  </file>
+</xliff>
+`
+	}
+	for _, format := range []string{ExtractFormatXLIFF2, extractFormatPO} {
+		for _, id := range []string{"ab1234", "123456", "customer-123456", "customer_ab1234"} {
+			t.Run(id+"/"+format, func(t *testing.T) {
+				a, recipe, dir := extractProject(t, "a.xlf", "xliff", unit(id))
+				withhold(t, dir, number)
+				_, content, said := extractOnly(t, a, recipe, dir, format)
+				assert.NotContains(t, content, id)
+				assert.NotContains(t, said, id)
+				assert.Contains(t, content, "This one stays")
+				assert.Contains(t, said, "left out 1 of its texts (by number: 1)")
+			})
+		}
+		t.Run("the path/"+format, func(t *testing.T) {
+			a, recipe, dir := extractProject(t, "ab1234.json", "json", `{"b": "This one stays"}`)
+			withhold(t, dir, number)
+			_, said, err := runExtract(t, a, recipe, format)
+			require.Error(t, err)
+			assert.Contains(t, said, "the path of the file holds a value a redaction rule withholds")
+			files, err := filepath.Glob(filepath.Join(dir, "out", "*"))
+			require.NoError(t, err)
+			assert.Empty(t, files)
+		})
+		t.Run("kapi's own ids/"+format, func(t *testing.T) {
+			a, recipe, dir := extractProject(t, "a.html", "html", `<p>It <b>ships</b> now</p><p>This one stays</p>`)
+			withhold(t, dir, redaction.Rule{Pattern: `\b[a-z]{0,2}\d+\b`, Category: "Customer"})
+			_, content, said := extractOnly(t, a, recipe, dir, format)
+			assert.Contains(t, content, "ships")
+			assert.Contains(t, content, "This one stays")
+			assert.NotContains(t, said, "left out")
+		})
+	}
+}
+
 // extractCommand is kapi extract in the project at recipe.
 func extractCommand(t *testing.T, recipe string) *EnvCommand {
 	t.Helper()

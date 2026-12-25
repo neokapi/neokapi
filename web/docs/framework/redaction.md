@@ -287,8 +287,11 @@ merge leaves the text as it is.
 The path of the source file is written into every extract, so kapi writes no
 extract of a file whose path holds a value.
 
-A changed rule reaches the next `kapi extract`, which then writes every file
-again.
+A changed rule reaches the next `kapi extract`, which then writes every file the
+rule covers again. kapi uses an earlier extract again only when the file is still
+the one it wrote under the same rule. An extract somebody has translated in place
+counts as that file, so the translations stay. If a value was typed into it,
+kapi reports the file and leaves it as it is.
 
 Pass `--redact-rules <path>` to point at a rules file directly, or enable
 redaction in `kapi.yaml` (below) so plain `kapi extract` redacts. Use
@@ -455,8 +458,8 @@ package in this project, so its vault is among the project's batch vaults.
 Extract rejects a file it cannot redact into a package: one in which the
 policy's rules still find a value once the blocks are redacted (in its markup,
 in a translation beside its text, in a field kapi does not read as a block, or
-with emphasis marks inside), and one whose block IDs change once the values are
-withheld. It also rejects a policy that detects entities, since a `.kpz`
+with formatting inside), one whose path holds a value, and one whose block IDs
+change once the values are withheld. It also rejects a policy that detects entities, since a `.kpz`
 extraction runs no entity-extract step.
 
 ## Related {#related}
