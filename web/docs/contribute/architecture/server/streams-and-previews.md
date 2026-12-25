@@ -65,7 +65,9 @@ server keeps both for as long as the stream exists.
 
 A stream created with `kapi stream create` starts as a copy of its parent's
 content, translations and approvals. It can be compared with its parent,
-merged into it and archived. An archived stream keeps its history. The stream
+merged into it and archived. A comparison reads what the two hold now: each text
+and each translation that differs, or that only one of them has, with its place in
+the document. An archived stream keeps its history. The stream
 also takes its parent's [content-model epoch](../foundations/identity.md#two-producers-two-vintages), and a
 merge raises the parent's to that of the stream. Each stream
 has its own freshness ref and pull cursor

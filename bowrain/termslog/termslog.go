@@ -93,6 +93,19 @@ func WithWriter(ctx context.Context, w platstore.Pusher) context.Context {
 	return context.WithValue(ctx, writerKey{}, w)
 }
 
+type aloneKey struct{}
+
+// WithAlone returns ctx whose terms writes the owner of the workspace decided
+// while nobody else could approve them (admission.Batch.Alone).
+func WithAlone(ctx context.Context) context.Context {
+	return context.WithValue(ctx, aloneKey{}, true)
+}
+
+func decidedAlone(ctx context.Context) bool {
+	alone, _ := ctx.Value(aloneKey{}).(bool)
+	return alone
+}
+
 // writerOf is the writer ctx names (WithWriter), or the member a request
 // authenticated as and the tool its token acts as, or fallback.
 func writerOf(ctx context.Context, fallback platstore.Pusher) platstore.Pusher {

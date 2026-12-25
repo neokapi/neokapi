@@ -374,6 +374,9 @@ message ContextExchange {
   // The changes this checkout had in force that the venue keeps for a person
   // to approve, by what the command read.
   repeated WaitingChange waiting = 11;
+  // The terms and rules sent that would wait for a reviewer, and took effect
+  // because the sender owns the workspace and nobody else could approve them.
+  repeated string in_effect = 12;
 }
 
 // A change to a term or a voice that waits for approval.

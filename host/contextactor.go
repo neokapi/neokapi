@@ -23,8 +23,9 @@ import (
 // kind is recorded as a person.
 //
 // So the environment answers. A caller states the kind outright with
-// KAPI_ACTOR, and otherwise kapi looks for the marker variable an agent host
-// exports to every command it runs.
+// KAPI_ACTOR. Otherwise a name or a session for an agent says that one is at
+// work, and so does the marker variable an agent host exports to every command
+// it runs.
 //
 // Reading a person as an agent costs a confirmation step; reading an agent as
 // a person puts an unreviewed rule on the record with a person's standing. A
@@ -49,7 +50,8 @@ const (
 // The table is data, and a row joins it after somebody has seen the variable in
 // that host's own shell rather than in its documentation. A row that names a
 // host wrongly attributes a person's work to an agent, so a guess costs more
-// here than a missing row does: an unrecognised host is covered by KAPI_ACTOR.
+// here than a missing row does: an unrecognised host is covered by the KAPI_
+// variables.
 type AgentHostMarker struct {
 	// Name is what an operation records as the agent's name.
 	Name string
@@ -107,7 +109,8 @@ func ResolveCommandActor(getenv func(string) string) (ResolvedActor, error) {
 	case string(optypes.ActorAgent):
 		return ResolvedActor{Actor: agentActor(getenv, agentHost), Host: agentHost.Name}, nil
 	case "":
-		if agentHost.Name == "" {
+		named := strings.TrimSpace(getenv(EnvAgentName)) != "" || strings.TrimSpace(getenv(EnvAgentSession)) != ""
+		if agentHost.Name == "" && !named {
 			return ResolvedActor{Actor: optypes.Actor{Kind: optypes.ActorPerson}}, nil
 		}
 		return ResolvedActor{Actor: agentActor(getenv, agentHost), Host: agentHost.Name}, nil
@@ -177,6 +180,10 @@ func (a *App) ActAs(actor optypes.Actor) {
 
 // commandActor answers who a request that states no actor belongs to.
 //
+// While this process serves an MCP client, that is the client's agent, whatever
+// the environment says: a tool that forgets to name the agent must not record its
+// write as a person's.
+//
 // Inside a `go test` binary the environment is not consulted unless KAPI_ACTOR
 // names the kind: a suite run from a coding agent's shell inherits that host's
 // marker, and every operation a test recorded would read as the agent.
@@ -189,6 +196,11 @@ func (a *App) commandActor() (ResolvedActor, error) {
 			resolved.Actor.Name = vcsPersonName()
 		}
 		return resolved, nil
+	}
+	if a.servingMCP {
+		agent := agentActor(os.Getenv, detectAgentHost(os.Getenv))
+		agent.Session = MCPSessionID()
+		return ResolvedActor{Actor: agent}, nil
 	}
 	if underTest() && os.Getenv(EnvActor) == "" {
 		// A test binary names nobody unless its TestMain names a person
@@ -211,7 +223,7 @@ func (a *App) commandActor() (ResolvedActor, error) {
 // agentRunning reports an agent driving this process: it serves an MCP
 // client, the actor resolves to an agent, or an agent host's marker is set
 // beside KAPI_ACTOR=person, which does not make an agent's answer a person's.
-// An assistant that runs kapi with neither marker is not detected.
+// An assistant that runs kapi with none of the variables is not detected.
 func (a *App) agentRunning() bool {
 	if a.servingMCP {
 		return true

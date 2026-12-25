@@ -30,14 +30,20 @@ func (p *gateProject) writeFile(t *testing.T, name, body string) {
 // of msgs/en.json, as somebody at this checkout does.
 func (p *gateProject) approve(t *testing.T) {
 	t.Helper()
-	nb := model.EditionKey{Locale: "nb"}
-	svc, err := p.conn.app.ChangeService(t.Context(), host.ChangeServiceOptions{Project: p.conn.project.RecipePath(), SourceLocale: "en"})
+	approve(t, p.conn, "msgs/en.json", "done", "nb")
+}
+
+// approve records that ada approved the translation of one text of doc.
+func approve(t *testing.T, c *Connector, doc, name string, language model.LocaleID) {
+	t.Helper()
+	key := model.EditionKey{Locale: language}
+	svc, err := c.app.ChangeService(t.Context(), host.ChangeServiceOptions{Project: c.project.RecipePath(), SourceLocale: "en"})
 	require.NoError(t, err)
 	op := change.Op{Kind: change.KindDecide, Body: &change.Decide{Outcome: change.OutcomeEstablish}}
-	_, err = svc.ReadEach(t.Context(), change.ReadRequest{Doc: "msgs/en.json", Editions: []model.EditionKey{nb}}, func(b *model.Block, r change.BlockRead) error {
-		if b.Name == "done" {
-			op.At, op.IfMatch = r.Ref, r.Editions["nb"].Rev
-			op.At.Edition = nb
+	_, err = svc.ReadEach(t.Context(), change.ReadRequest{Doc: doc, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
+		if b.Name == name {
+			op.At, op.IfMatch = r.Ref, r.Editions[string(language)].Rev
+			op.At.Edition = key
 		}
 		return nil
 	})
@@ -57,9 +63,9 @@ func madeBy(origin model.Origin, target string) apiclient.SyncBlock {
 	return apiclient.BlockToSyncBlock(b, "msgs/en.json")
 }
 
-// A push sends an approval and not the text it approves, so the server drafts a
-// translation of its own. The file keeps the approved one until somebody
-// decides on the draft, or the source changes.
+// A server that has a draft of a text keeps it when a push brings the approval
+// of another wording. The file keeps the approved one until somebody decides on
+// the draft, or the source changes.
 func TestPull_KeepsAnApprovedTranslationOverADraft(t *testing.T) {
 	const (
 		approvedFile = `{"saved": "Lagret i {path}", "done": "Fullført"}`

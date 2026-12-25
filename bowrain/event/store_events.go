@@ -312,12 +312,12 @@ func (s *EventEmittingStore) MergeStream(ctx context.Context, projectID, streamN
 	return result, nil
 }
 
-func (s *EventEmittingStore) DiffStream(ctx context.Context, projectID, streamName string) (*store.StreamDiff, error) {
+func (s *EventEmittingStore) DiffStream(ctx context.Context, projectID, streamName string, offset int) (*store.StreamDiff, error) {
 	bs, ok := s.inner.(store.StreamBranchStore)
 	if !ok {
 		return nil, fmt.Errorf("content store %T does not branch", s.inner)
 	}
-	return bs.DiffStream(ctx, projectID, streamName)
+	return bs.DiffStream(ctx, projectID, streamName, offset)
 }
 
 // --- Stream lock ---
@@ -749,6 +749,17 @@ var _ store.VerdictReader = (*EventEmittingStore)(nil)
 // ListVerdicts forwards the optional VerdictReader capability.
 func (s *EventEmittingStore) ListVerdicts(ctx context.Context, projectID, stream string) ([]store.UnitVerdict, error) {
 	return store.ListVerdicts(ctx, s.inner, projectID, stream)
+}
+
+var _ store.UntranslatedReader = (*EventEmittingStore)(nil)
+
+// ListUntranslated forwards the optional UntranslatedReader capability.
+func (s *EventEmittingStore) ListUntranslated(ctx context.Context, projectID, stream string, languages []string) ([]store.UntranslatedUnit, error) {
+	r, ok := s.inner.(store.UntranslatedReader)
+	if !ok {
+		return nil, nil
+	}
+	return r.ListUntranslated(ctx, projectID, stream, languages)
 }
 
 var _ store.RejectionReader = (*EventEmittingStore)(nil)

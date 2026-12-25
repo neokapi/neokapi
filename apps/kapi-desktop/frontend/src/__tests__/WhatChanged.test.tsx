@@ -26,6 +26,26 @@ describe("what changed", () => {
     expect(changesOf([checked])).toEqual([{ group: checked, rows: [] }]);
   });
 
+  it("says what came from a file, and leaves out the note of who wrote one", () => {
+    const note = (text: string) => ({ kind: "import", subject: { kind: "note" as const, text } });
+    const day = feedGroup({
+      id: "day",
+      actor: { kind: "person" },
+      entries: [
+        feedEntry({
+          id: "a",
+          ...note("decision record context/state, 285 decisions"),
+          import: { source: "decisions", path: "context/state", count: 285 },
+        }),
+        feedEntry({ id: "b", ...note("who wrote context/terms.ktb, from its git history") }),
+      ],
+    });
+    render(<WhatChanged projectKey="kapimart" feed={feedOf(day)} onOpen={vi.fn()} />);
+    const rows = document.querySelectorAll("[data-slot='what-changed-entry']");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("285 decisions from context/state");
+  });
+
   it("shows the first rules of a session and how many more it has", () => {
     render(<WhatChanged projectKey="kapimart" feed={feedOf(AGENT_SESSION)} onOpen={vi.fn()} />);
     expect(document.querySelectorAll("[data-slot='what-changed-entry']")).toHaveLength(3);

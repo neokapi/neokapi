@@ -252,8 +252,9 @@ tour starts only from a click: in the Help panel, in Get started, or on the
 stores the finished tours. [In-app help](in-app-help.md) describes the
 design.
 
-The feed of every project's operations is **Activity**, the second tab of Home
-([the feed](#the-feed-of-recorded-context-operations)).
+The feed of every project's operations is **Activity**
+([the feed](#the-feed-of-recorded-context-operations)). It opens from **All
+activity**, beside **What changed**.
 
 The Projects section reads the workspace's project registry
 ([the context store and graph](../context/context-store-and-graph.md)). The
@@ -295,7 +296,7 @@ foot. A place with more than one page shows them as tabs:
 
 | Place | Its pages |
 | --- | --- |
-| Home | Overview, Activity |
+| Home | Overview |
 | Review | One list, which its address can narrow to a kind |
 | Content | Documents, Languages, Checks |
 | Context | Explore, Terms, Rules, Voice, Content memory |
@@ -322,6 +323,8 @@ belong to the user and not to a project.
 
 A few pages open one step in, and the tab they were opened from stays marked:
 a document, the atlas under Explore, the runner, and what an assistant reads.
+Activity opens from **What changed** on Home, and leads back there. A project
+with no checkout on this machine opens it as its Home.
 
 ### The page of a document {#the-page-of-a-document}
 
@@ -521,7 +524,7 @@ that log and shows it in four places:
 
 - as each project's questions under Review
 - as the sessions on its Assistants page
-- in its Activity, a tab of Home
+- in its Activity, which opens from **What changed** on Home
 - in the Activity of all projects, which is the same feed read with no project
   key
 

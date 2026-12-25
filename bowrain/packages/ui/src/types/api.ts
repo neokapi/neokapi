@@ -10,6 +10,7 @@ import type {
   PassageCounts,
   PassageStanding,
 } from "@neokapi/contract-types";
+import type { FeedText } from "@neokapi/bowrain-client";
 import type { QueueKind } from "@neokapi/project-screens";
 import type { Validity } from "./brand-graph";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
@@ -266,19 +267,26 @@ export interface StreamInfo {
   kind?: "overlay";
 }
 
-/** Stream diff block change */
-export interface BlockChangeInfo {
-  block_id: string;
+/**
+ * A text or a translation that reads differently in a stream and its parent
+ * ("modified"), or that only the stream ("added") or only the parent has
+ * ("removed"). Its place is in the parent for what the stream does not have, and
+ * `was` is what the parent says.
+ */
+export interface StreamChange extends Omit<FeedText, "locale"> {
   change_type: "added" | "modified" | "removed";
-  old_hash: string;
-  new_hash: string;
+  /** The language of a translation. Absent for the text itself. */
+  locale?: string;
 }
 
-/** Stream diff result */
+/** How a stream and its parent differ. The numbers count every change, and `changes` can be a part. */
 export interface StreamDiffResult {
   stream_name: string;
   parent_name: string;
-  changes: BlockChangeInfo[];
+  added: number;
+  modified: number;
+  removed: number;
+  changes: StreamChange[];
 }
 
 /** Stream merge result */

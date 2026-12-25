@@ -81,6 +81,16 @@ describe("adding a term", () => {
     await waitFor(() => expect(onAdded).toHaveBeenCalledWith("Suggested. It waits for approval."));
   });
 
+  it("says that a word holds when nobody else could approve it", async () => {
+    const { onAdded } = open(
+      {},
+      { submitChangeset: vi.fn().mockResolvedValue({ id: "cs-new", status: "merged" }) },
+    );
+    await choose("Do not use");
+    await press("Suggest");
+    await waitFor(() => expect(onAdded).toHaveBeenCalledWith("Added to the terms."));
+  });
+
   it.each([
     ["Do not translate", { do_not_translate: true }, "approved"],
     ["Do not use", {}, "forbidden"],

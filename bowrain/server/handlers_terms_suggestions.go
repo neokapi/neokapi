@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -437,7 +438,7 @@ func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op works
 			return nil, err
 		}
 		reaches = may[0].May
-		rv.solo = s.approvesAlone(ctx, src, rv, [][]string{card.waiting}, [][]string{card.waitingBy})[0]
+		rv.alone, rv.solo = nil, s.approvesAlone(ctx, src, rv, [][]string{card.waiting}, [][]string{card.waitingBy})[0]
 	} else if src.key != "" {
 		// A suggestion whose keep changes a governed rule is decided as a
 		// governed change-set is: with the review permission too.
@@ -451,6 +452,10 @@ func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op works
 			return nil, err
 		}
 		reaches = may.keeps
+		card.decidedBy = decidedIn(projectID, func(other *termDecider, _ principal.Principal) (bool, error) {
+			may, err := other.answers(projectID, sg)
+			return may.keeps, err
+		})
 		also = sg.heldBy[1:]
 	}
 	card.judge(rv, platauth.PermManageTerms, reaches, src.key != "", true)

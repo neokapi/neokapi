@@ -1047,6 +1047,11 @@ export interface ContextPush extends SyncStatus {
    * change that holds one as a suggestion.
    */
   outside_region?: string[];
+  /**
+   * The terms and rules in effect without a review, because the sender owns the
+   * workspace and nobody else can approve them.
+   */
+  in_effect?: string[];
 }
 
 /** One file a rules-file write wrote or considered. */
@@ -1311,6 +1316,16 @@ export interface ContextFeedEntry {
   recipe?: string;
   /** What a whole voice-profile write changed, for the edit that records one. */
   voice?: ContextVoiceEdit;
+  /** The context file an import read. */
+  import?: ContextImport;
+}
+
+/** The context file an import read, and how much of what it held. */
+export interface ContextImport {
+  /** terms, memory, voice or decisions. */
+  source: string;
+  path?: string;
+  count?: number;
 }
 
 /** What a whole voice-profile write changed: each field as it stood and as it was written. */

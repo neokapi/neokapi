@@ -82,8 +82,10 @@ type StreamBranchStore interface {
 	// MergeStream fast-forwards a stream's parent onto it, or refuses because
 	// the parent has moved since the branch was taken.
 	MergeStream(ctx context.Context, projectID, streamName string, opts MergeOptions) (*MergeResult, error)
-	// DiffStream compares a stream against its parent by content.
-	DiffStream(ctx context.Context, projectID, streamName string) (*StreamDiff, error)
+	// DiffStream compares the texts and translations of a stream with its
+	// parent's. The answer lists the changes from offset on, as many as one
+	// answer holds, and none past the last.
+	DiffStream(ctx context.Context, projectID, streamName string, offset int) (*StreamDiff, error)
 }
 
 // TagSnapshotStore is the optional capability behind a pull at a release tag:
@@ -344,6 +346,12 @@ type PushApplier interface {
 	// itemName) would write it, read on the push's transaction. A push writes
 	// only the blocks it reports false for.
 	UnchangedBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) ([]bool, error)
+	// WriteBackBlocks is BlockStore.WriteBackBlocks on the push's transaction.
+	// A push writes a translation this way onto a block it did not send.
+	WriteBackBlocks(ctx context.Context, projectID, stream string, reads []*venue.StoredBlock) (WriteBackResult, error)
+	// LimitedBlocks is BlockAccessStore.LimitedBlocks on the push's
+	// transaction.
+	LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]BlockAccess, error)
 	SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error
 	PruneItemBlocks(ctx context.Context, projectID, stream, itemName string, keep []string) (int, error)
 	UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error)

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
@@ -143,13 +144,13 @@ func TestReviewChangeSet_TheMergePutsTheChangeInForce(t *testing.T) {
 // approved one no longer merges.
 func TestReviewChangeSet_AMergeOfAMovedChangeIsRefused(t *testing.T) {
 	env, f, ks := changeSetEnv(t)
+	other, _ := pushWaiting(t, env, f, pAdmin, banned("c-cs-moved", "movedword", "laterword"))
 	_, first := pushWaiting(t, env, f, pManager, banned("c-cs-moved", "movedword"))
 	base := "/api/v1/test/changesets/" + first.ChangesetID
 	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 
-	second, _ := pushWaiting(t, env, f, pAdmin, banned("c-cs-moved", "movedword", "laterword"))
-	status, refusal := keepShown(t, env, f, pManager, second, shownOf(t, waitingSuggestion(t, env, f, pManager, second)))
+	status, refusal := keepShown(t, env, f, pManager, other, shownOf(t, waitingSuggestion(t, env, f, pManager, other)))
 	require.Equal(t, http.StatusNoContent, status, refusal.Error)
 
 	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
@@ -169,6 +170,38 @@ func TestReviewChangeSet_AMergeOfAMovedChangeIsRefused(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, string(body))
 	firstOp, _ := pushedOpOf(t, ks, renewed.ID)
 	assert.NotNil(t, waitingSuggestion(t, env, f, pAdmin, firstOp)["approval"], "it still waits in the renewed change-set")
+}
+
+// A change-set whose rule is overtaken by a later edit that is approved has
+// nothing left to put in force, so it closes, and a merge of it is refused.
+func TestReviewChangeSet_AnOvertakenChangeCloses(t *testing.T) {
+	env, f, ks := changeSetEnv(t)
+	_, first := pushWaiting(t, env, f, pManager, banned("c-cs-late", "lateword"))
+	base := "/api/v1/test/changesets/" + first.ChangesetID
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
+	require.Equal(t, http.StatusOK, status, string(body))
+
+	closed := make(chan platev.Event, 2)
+	env.s.EventBus.Subscribe(knowledge.EventChangeSetAbandoned, func(ev platev.Event) { closed <- ev })
+	later, _ := pushWaiting(t, env, f, pAdmin, banned("c-cs-late", "lateword", "laterword"))
+	status, refusal := keepShown(t, env, f, pManager, later, shownOf(t, waitingSuggestion(t, env, f, pManager, later)))
+	require.Equal(t, http.StatusNoContent, status, refusal.Error)
+
+	cs, _ := changeSet(t, ks, first.ChangesetID)
+	assert.Equal(t, knowledge.ChangeSetAbandoned, cs.Status)
+	// The change that held the later edit closes too, with all of it approved.
+	ids := map[string]bool{}
+	for range 2 {
+		ev := <-closed
+		ids[ev.Data["changeset_id"]] = true
+		assert.NotEmpty(t, ev.Data["nothing_left"], "nobody withdrew it")
+	}
+	assert.True(t, ids[first.ChangesetID])
+	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
+	assert.Equal(t, http.StatusConflict, status, string(body))
+	for _, cs := range ks.changesets {
+		assert.NotEqual(t, knowledge.ChangeSetInReview, cs.Status, "nothing is proposed that changes nothing")
+	}
 }
 
 // pushedOpOf is the first log operation change-set id releases.

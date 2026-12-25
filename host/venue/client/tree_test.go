@@ -91,3 +91,35 @@ func TestOverlayTreeAsksForTheOverlayReading(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"POST 1 ", "GET 1 docs/**", "GET 1 "}, queries)
 }
+
+// A producer that asks about languages gets the gaps and the languages the
+// venue takes nothing for. A server that answers no such question names no
+// language, and the caller takes it for no answer.
+func TestTreeLackingAsksAboutLanguages(t *testing.T) {
+	for name, answer := range map[string]string{
+		"a venue that answers": `{"root_hash":"r","items":[{"path":"a.json","keys":["x","y"],"content":["1","2"],"lacks":{"nb":[1,1]}}],"languages":["nb","fr"],"refused_languages":["fr"]}`,
+		"an older one":         `{"root_hash":"r","items":[{"path":"a.json","keys":["x","y"],"content":["1","2"]}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, http.MethodPost, r.Method)
+				var body map[string][]string
+				assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+				assert.Equal(t, map[string][]string{"scope": {}, "languages": {"nb", "fr"}}, body)
+				_, _ = w.Write([]byte(answer))
+			}))
+			defer srv.Close()
+			got, err := NewWorkspaceClient(srv.URL, "ws", "p1", "tok").TreeLacking(t.Context(), nil, []string{"nb", "fr"})
+			require.NoError(t, err)
+			if name == "an older one" {
+				assert.Empty(t, got.Languages)
+				return
+			}
+			assert.Equal(t, []string{"nb", "fr"}, got.Languages)
+			assert.Equal(t, []string{"fr"}, got.RefusedLanguages)
+			lacking := got.Tree().Lacking()
+			assert.False(t, lacking("a.json", "x", "nb"))
+			assert.True(t, lacking("a.json", "y", "nb"))
+		})
+	}
+}

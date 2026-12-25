@@ -376,7 +376,7 @@ export type { ArchivedProjectsViewProps } from "./components/ArchivedProjectsVie
 export { StreamCreateDialog } from "./components/StreamCreateDialog";
 export type { StreamCreateDialogProps } from "./components/StreamCreateDialog";
 export { StreamDiffView } from "./components/StreamDiffView";
-export type { StreamDiffViewProps } from "./components/StreamDiffView";
+export type { StreamDiffLinkProps, StreamDiffViewProps } from "./components/StreamDiffView";
 export { StreamEditDialog } from "./components/StreamEditDialog";
 export type { StreamEditDialogProps } from "./components/StreamEditDialog";
 export { StreamMergeDialog } from "./components/StreamMergeDialog";
@@ -609,7 +609,7 @@ export type {
   NotificationInfo,
   StreamInfo,
   DashboardVisibility,
-  BlockChangeInfo,
+  StreamChange,
   StreamDiffResult,
   StreamMergeResult,
   CreateStreamRequest,

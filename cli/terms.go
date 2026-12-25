@@ -71,8 +71,15 @@ Outside a project and with no flag: same as --local (uses ./terms.db).`,
 
 func newTermsImportCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "import [file]",
-		Short:   "Import terms from CSV, JSON, TBX, or a native .terms.json bundle",
+		Use:   "import [file]",
+		Short: "Import terms from CSV, JSON, TBX, or a native .terms.json bundle",
+		Long: `Import terms from CSV, JSON, TBX, or a native .terms.json bundle.
+
+An import adds to the terms store and removes nothing. A CSV row adds its
+translation to the concept with the same source term, so a list for each
+language can be imported in turn. A term the store has already is changed where
+the file says something else about it. A term you take out of a file stays in the
+store: give it another status there to retire it.`,
 		Example: "  kapi terms import terms.csv -s en -t fr --header\n  kapi terms import vocab.csv -s en --monolingual --header\n  kapi terms import terms.tbx --format tbx\n  kapi terms import house-style.csv -s en --monolingual --advisory\n  kapi terms import seeds/terms.json",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -109,7 +116,7 @@ func newTermsImportCmd(a *App) *cobra.Command {
 			}
 			defer f.Close()
 
-			var count int
+			var result terms.ImportResult
 			switch strings.ToLower(format) {
 			case "csv", "tsv":
 				opts := terms.CSVImportOptions{
@@ -124,13 +131,13 @@ func newTermsImportCmd(a *App) *cobra.Command {
 				} else if format == "tsv" {
 					opts.Delimiter = '\t'
 				}
-				count, err = terms.ImportCSV(host.CmdContext(cmd), into, f, opts)
+				result, err = terms.ImportCSV(host.CmdContext(cmd), into, f, opts)
 			case "json":
-				count, err = terms.ImportJSON(host.CmdContext(cmd), into, f)
+				result, err = terms.ImportJSON(host.CmdContext(cmd), into, f)
 			case "tbx":
-				count, err = terms.ImportTBX(host.CmdContext(cmd), into, f, terms.TBXImportOptions{Domain: domain})
+				result, err = terms.ImportTBX(host.CmdContext(cmd), into, f, terms.TBXImportOptions{Domain: domain})
 			case "bundle":
-				count, err = ImportKTBFile(host.CmdContext(cmd), into, f)
+				result, err = host.AddKTBFile(host.CmdContext(cmd), into, f)
 			default:
 				return fmt.Errorf("unsupported format: %s (use csv, tsv, json, tbx, or bundle)", format)
 			}
@@ -151,9 +158,12 @@ func newTermsImportCmd(a *App) *cobra.Command {
 				return fmt.Errorf("count terms: %w", err)
 			}
 			return output.Print(cmd, output.TermsImportOutput{
-				Imported: count,
-				DBPath:   dbPath,
-				Total:    total,
+				Imported:     result.Concepts,
+				DBPath:       dbPath,
+				Total:        total,
+				TermsAdded:   result.Added,
+				TermsChanged: result.Changed,
+				TermsLeft:    result.Left,
 			})
 		},
 	}

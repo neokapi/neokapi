@@ -117,7 +117,7 @@ The checkout keeps its token in every case except a claim that is done.
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...]}` | `{ref, root_hash, items: [{path, id, keys, content, record, context, ordered, decided}]}` (`client.TreeResponse`, `venue.TreeItem`) |
+| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...], languages: [...]}` | `{ref, root_hash, languages, refused_languages, items: [{path, id, keys, content, record, context, ordered, decided, lacks}]}` (`client.TreeResponse`, `venue.TreeItem`) |
 | `<P>/sync/<ref>/tree?overlay=1` | as above | the preview tree: main's items with the preview stream's items over them |
 | `<P>/sync/<ref>/ref` | GET | `{content, context, terms, decisions}` (`ref.Ref`) |
 
@@ -126,7 +126,20 @@ is true when the server knows the place of every block (`blocks.position`), and 
 left out otherwise. `decided` names the verdicts on each block in a form that is
 equal for blocks with the same verdicts, with an empty string for a block without
 one. It is left out when no block of the item has a verdict. The ETag covers the
-content, the order and the verdicts (`bowsync.TreeTag`).
+content, the order, the verdicts and the missing translations
+(`bowsync.TreeTag`).
+
+`languages` in the request asks which blocks have no translation in each of them.
+The response repeats the languages it answers for. It names in
+`refused_languages` those the caller may not translate into. `lacks` maps a
+language to positions in `keys`, written as pairs: the first and the last
+position of each unbroken stretch. For example, `{"nb": [0, 3, 7, 7]}` stands for
+the blocks 0 to 3 and 7. After 20,000 stretches, the server answers with one
+stretch per item and language, from the first such block to the last. That
+stretch can cover a block that has a translation, and the server compares again
+when it applies the push. An overlay has no translations of its own, so its tree
+answers for no language. A client sends no translations into a language the
+response does not name.
 
 A client that does not send or read these fields matches equal texts by their
 names alone.
@@ -176,8 +189,15 @@ or when the grant route is missing, each chunk goes to
 `PUT <P>/sync/<ref>/push/chunks/<upload id>/<index>`.
 
 A chunk is a protobuf `SyncChunk` (`core/proto/sync/v1`) with `content_type`
-`blocks` and at most 500 blocks, optionally zstd-compressed. Its hash is the
-SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
+`blocks` or `translations` and at most 500 records, optionally zstd-compressed.
+Its hash is the SHA-256 of the bytes sent. Through the proxy a chunk stays under
+2 MiB.
+
+A record of a `translations` chunk is a `SyncTranslation`
+(`venue.FileTranslation`): `item_name`, `unit` (the block key), `variant` (the
+language) and `content` (the segments of a translation in a `SyncBlock`, with
+status and derivation). A record without one of the first three fails the push. A
+record of a block the server does not know is left out.
 
 ### Commit {#push-commit}
 
@@ -209,8 +229,9 @@ determine at commit time.
 `GET <P>/sync/<ref>/status?push_id=<id>` returns `client.PushStatusResponse`:
 `status` (`no_jobs`, `in_progress`, `completed`, `failed`), job counts,
 `reason` for a failure, `governance` (`venue.PushGovernance`: `refusals`,
-`units`, `units_truncated`, `proposed`), and `terms` and `ledger` (the
-outcomes of the push's parts) once applied. In `terms`
+`units`, `units_truncated`, `proposed`), and `terms`, `translations` and `ledger`
+(the outcomes of the push's parts) once applied. `translations`
+(`venue.PushTranslations`) is `{taken, refused}`, two counts by language. In `terms`
 (`venue.PushTermsOutcome`), `keeps_ids` says the server holds the direct edits
 under the ids the push named, except those listed in `suggested`. The push id
 `unchanged` identifies a
@@ -470,10 +491,18 @@ project no longer runs by is left out of the list.
 | --- | --- | --- |
 | `<P>/streams` | GET, `?include_archived=true` | `[{name, parent, base_cursor, archived, description, created_at, created_by}]` |
 | `<P>/streams` | POST | `{name, parent?, description?}` |
-| `<P>/streams/<name>/diff` | GET | `{stream_name, parent_name, changes: [{block_id, change_type, old_hash, new_hash}]}` |
+| `<P>/streams/<name>/diff?offset=<n>` | GET | `{stream_name, parent_name, added, modified, removed, changes: [{change_type, place: {doc, block, edition?}, locale?, source, text?, was?}]}` |
 | `<P>/streams/<name>/merge` | POST | `{dry_run}` → `{merged_blocks, added_blocks, modified_blocks, removed_blocks}` |
 | `<P>/streams/<name>` | DELETE | archives the stream; its history stays |
 | `<P>/tags` | POST | `{name, stream, kind: "release"}` → `{name, stream, kind, cursor, snapshot, created_by, created_at}`; kapi reports a tag with `snapshot: false` |
+
+A comparison names each text and each translation that reads differently, or
+that only one of the two streams has. `change_type` is `added` for what only the
+stream has, `removed` for what only its parent has, and `modified`. `source`,
+`text` and `was` are lists of runs: the original, the translation that `locale`
+names, and what the parent says. The changes come by document, in reading order.
+`added`, `modified` and `removed` count all of them. An answer can list fewer, so
+a client asks again from the `offset` after the last one it has.
 
 A server removes a preview stream when its pull request closes, and after a
 period with no preview push. The reference server that kapi is developed against
@@ -533,7 +562,7 @@ stores the context layout's objects at `/api/v1/<ws>/<project>/context/objects`:
 | `…/context/objects/<name>` | GET | the object's bytes |
 | `…/context/objects/read?names=<a,b,…>` | GET | framed objects, `Content-Type: application/vnd.kapi.context-objects` |
 | `…/context/authors?entries=<id,id,…>` | GET | `{authors: {<id>: <display name>}}`, for at most 200 entries of the project's log |
-| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review, outside_region}` when the batch left something to a reviewer |
+| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review, outside_region, in_effect}` when the batch left something to a reviewer, or an owner decided something in it alone |
 
 A list with `since`, empty or not, returns the `position` to send next time.
 With `changes: true`, `names` contains only the objects created since the
@@ -576,6 +605,11 @@ same list. `kapi context sync`, `kapi push` and `kapi up` print it.
 its pusher manages terms in. The server recorded the change that holds it as a
 suggestion. `venue.PushLedgerOutcome` and `venue.PushTermsOutcome` carry the
 same list, for the context log and for the terminology edits of a content push.
+
+`in_effect` names, by what they say, the terms and rules that the batch put in
+force without a reviewer, because its pusher
+[owns the workspace and nobody else may approve them](../../architecture/context/terms.md#an-owner-who-decides-alone).
+`venue.PushLedgerOutcome` carries the same list.
 
 A read requests at most 200 names and about 6 KiB of query. The response is a
 sequence of frames in name order: a 4-byte big-endian name length, the name, an

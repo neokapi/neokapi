@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"slices"
 	"sort"
 
@@ -169,15 +170,71 @@ func decidedRepeats(ti venue.TreeItem, decided map[string]string) []string {
 	return out
 }
 
+// maxLackingStretches bounds what a tree says about missing translations. A
+// text that differs from both its neighbors takes a stretch of its own.
+const maxLackingStretches = 20_000
+
+// MarkLacking names in tree, for each of languages, the texts of stream that
+// have no translation (venue.TreeItem.Lacks). It reports false where the store
+// cannot say.
+//
+// Past maxLackingStretches, each further document answers with one stretch
+// from its first such text to its last. That can name a text that has a
+// translation, so whoever takes a translation in asks again.
+func (d *DiffEngine) MarkLacking(ctx context.Context, projectID, stream string, tree venue.Tree, languages []string) (bool, error) {
+	reader, ok := platstore.Capability[platstore.UntranslatedReader](d.contentStore)
+	if !ok {
+		return false, nil
+	}
+	list, err := reader.ListUntranslated(ctx, projectID, stream, languages)
+	if err != nil {
+		return false, err
+	}
+	lacks := map[string]map[string][]string{} // item → unit → languages
+	for _, u := range list {
+		if lacks[u.ItemName] == nil {
+			lacks[u.ItemName] = map[string][]string{}
+		}
+		lacks[u.ItemName][u.Unit] = u.Languages
+	}
+	said := 0
+	for _, path := range SortedPaths(tree) {
+		units := lacks[path]
+		if len(units) == 0 {
+			continue
+		}
+		ti := tree[path]
+		at := map[string][]int{}
+		for i, key := range ti.Keys {
+			for _, language := range units[key] {
+				at[language] = append(at[language], i)
+			}
+		}
+		for _, language := range slices.Sorted(maps.Keys(at)) {
+			positions := at[language]
+			stretches := venue.Stretches(positions)
+			if said += len(stretches) / 2; said > maxLackingStretches {
+				stretches = []int{positions[0], positions[len(positions)-1]}
+			}
+			if ti.Lacks == nil {
+				ti.Lacks = map[string][]int{}
+			}
+			ti.Lacks[language] = stretches
+		}
+		tree[path] = ti
+	}
+	return true, nil
+}
+
 // TreeTag names everything a tree says: its content (TreeRootHash), the order of
-// each document and what was decided on its texts.
+// each document, what was decided on its texts and which translations it lacks.
 func TreeTag(tree venue.Tree) string {
 	hash := sha256.New()
 	enc := json.NewEncoder(hash)
 	_ = enc.Encode(TreeRootHash(tree))
 	for _, path := range SortedPaths(tree) {
 		ti := tree[path]
-		_ = enc.Encode([]any{path, ti.Ordered, ti.Keys, ti.Decided})
+		_ = enc.Encode([]any{path, ti.Ordered, ti.Keys, ti.Decided, ti.Lacks})
 	}
 	return hex.EncodeToString(hash.Sum(nil))
 }

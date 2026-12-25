@@ -268,27 +268,30 @@ func TestPushedRelation_ReplacesOnlyWhatItNames(t *testing.T) {
 		stored *termtypes.ConceptRelation
 		ops    []apiclient.ChangeSetOpInput
 		want   *termtypes.ConceptRelation // nil: the merge is a conflict
+		// since is what somebody stores after the push, gone when they remove
+		// the relation.
+		since *termtypes.ConceptRelation
 	}{
-		{"an addition", nil, []apiclient.ChangeSetOpInput{add(edited, nil)}, &edited},
-		{"an addition over a stored relation", &held, []apiclient.ChangeSetOpInput{add(edited, nil)}, nil},
-		{"an addition of what is stored", &held, []apiclient.ChangeSetOpInput{add(held, nil)}, &held},
-		{"a change of what is stored", &held, []apiclient.ChangeSetOpInput{add(edited, &held)}, &edited},
-		{"a change of type", &held, []apiclient.ChangeSetOpInput{add(ended, &held)}, &ended},
-		{"a change of what was stored before", &other, []apiclient.ChangeSetOpInput{add(edited, &held)}, nil},
-		{"a change of a removed relation", nil, []apiclient.ChangeSetOpInput{add(edited, &held)}, nil},
-		{"a change already made", &edited, []apiclient.ChangeSetOpInput{add(edited, &held)}, &edited},
-		{"a removal, then an addition", &held, []apiclient.ChangeSetOpInput{remove, add(edited, nil)}, &edited},
-		{"a removal, then a change", &held, []apiclient.ChangeSetOpInput{remove, add(edited, &held)}, nil},
-		{"two additions that differ", nil, []apiclient.ChangeSetOpInput{add(edited, nil), add(other, nil)}, nil},
-		{"a removal of what is stored", &held, []apiclient.ChangeSetOpInput{removeHeld}, gone},
-		{"a removal of what was stored before", &other, []apiclient.ChangeSetOpInput{removeHeld}, nil},
-		{"a removal already made", nil, []apiclient.ChangeSetOpInput{removeHeld}, gone},
-		{"a change, then a removal of what was stored before", &held, []apiclient.ChangeSetOpInput{add(edited, &held), removeHeld}, nil},
+		{"an addition", nil, []apiclient.ChangeSetOpInput{add(edited, nil)}, &edited, nil},
+		{"an addition over a stored relation", &held, []apiclient.ChangeSetOpInput{add(edited, nil)}, nil, nil},
+		{"an addition of what somebody added since", nil, []apiclient.ChangeSetOpInput{add(held, nil)}, &held, &held},
+		{"a change of what is stored", &held, []apiclient.ChangeSetOpInput{add(edited, &held)}, &edited, nil},
+		{"a change of type", &held, []apiclient.ChangeSetOpInput{add(ended, &held)}, &ended, nil},
+		{"a change of what was stored before", &other, []apiclient.ChangeSetOpInput{add(edited, &held)}, nil, nil},
+		{"a change of a removed relation", nil, []apiclient.ChangeSetOpInput{add(edited, &held)}, nil, nil},
+		{"a change that somebody made since", &held, []apiclient.ChangeSetOpInput{add(edited, &held)}, &edited, &edited},
+		{"a removal, then an addition", &held, []apiclient.ChangeSetOpInput{remove, add(edited, nil)}, &edited, nil},
+		{"a removal, then a change", &held, []apiclient.ChangeSetOpInput{remove, add(edited, &held)}, nil, nil},
+		{"two additions that differ", nil, []apiclient.ChangeSetOpInput{add(edited, nil), add(other, nil)}, nil, nil},
+		{"a removal of what is stored", &held, []apiclient.ChangeSetOpInput{removeHeld}, gone, nil},
+		{"a removal of what was stored before", &other, []apiclient.ChangeSetOpInput{removeHeld}, nil, nil},
+		{"a removal that somebody made since", &held, []apiclient.ChangeSetOpInput{removeHeld}, gone, gone},
+		{"a change, then a removal of what was stored before", &held, []apiclient.ChangeSetOpInput{add(edited, &held), removeHeld}, nil, nil},
 		{"its concept deleted and created again", &held, []apiclient.ChangeSetOpInput{
 			op(knowledge.OpConceptDelete, knowledge.ConceptDeletePayload{ConceptID: "c-berth"}),
 			op(knowledge.OpConceptCreate, knowledge.ConceptCreatePayload{Concept: again}),
 			add(edited, nil),
-		}, &edited},
+		}, &edited, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newPartsEnv(t)
@@ -304,6 +307,14 @@ func TestPushedRelation_ReplacesOnlyWhatItNames(t *testing.T) {
 			id := e.proposeAs(t, "ada-1", "ada", &apiclient.TermsEdits{Proposal: &apiclient.TermsProposal{
 				Name: "relations", Origin: knowledge.LegacyPushOrigin, Ops: tc.ops,
 			}}, nil).ChangesetID
+			if tc.since != nil {
+				if tc.stored != nil {
+					require.NoError(t, tb.DeleteRelation(ctx, tc.stored.ID))
+				}
+				if tc.since != gone {
+					require.NoError(t, tb.AddRelation(ctx, *tc.since))
+				}
+			}
 			require.NoError(t, e.ks.AddReview(ctx, &knowledge.ChangeSetReview{
 				WorkspaceID: partsWorkspace, ChangesetID: id, Reviewer: "carol", Verdict: knowledge.VerdictApprove, Basis: knowledge.BasisPeer,
 			}))
@@ -330,6 +341,52 @@ func TestPushedRelation_ReplacesOnlyWhatItNames(t *testing.T) {
 			}
 			require.Len(t, after, 1)
 			assert.True(t, sqlterms.SameRelation(*tc.want, after[0]), "the workspace holds %+v", after[0])
+		})
+	}
+}
+
+// Nobody has anything to approve in a push whose edits the terms hold already:
+// it opens no change-set, and the terms stay as they are.
+func TestPushedRelation_ProposesNothingThatIsInPlace(t *testing.T) {
+	was := termtypes.ConceptRelation{ID: "r-one", SourceID: "c-berth", TargetID: "c-quay", RelationType: graph.LabelReplacedBy, Note: "was"}
+	is := was
+	is.Note = "is"
+	for name, tc := range map[string]struct {
+		stored  []termtypes.ConceptRelation
+		op      knowledge.OpType
+		payload any
+	}{
+		"an addition of what is stored": {[]termtypes.ConceptRelation{is}, knowledge.OpRelationAdd, knowledge.RelationAddPayload{Relation: is}},
+		"a change already made":         {[]termtypes.ConceptRelation{is}, knowledge.OpRelationAdd, knowledge.RelationAddPayload{Relation: is, Replaces: &was}},
+		"a removal already made":        {nil, knowledge.OpRelationRemove, knowledge.RelationRemovePayload{RelationID: "r-one", Relation: &was}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newPartsEnv(t)
+			tb := e.termsStore(t)
+			for _, id := range []string{"c-berth", "c-quay"} {
+				require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: id, Terms: []termtypes.Term{{Text: id, Locale: "en", Status: model.TermApproved}}}))
+			}
+			for _, r := range tc.stored {
+				require.NoError(t, tb.AddRelation(t.Context(), r))
+			}
+			before, err := tb.ListRelations(t.Context(), nil)
+			require.NoError(t, err)
+			require.Len(t, before, len(tc.stored))
+			data, err := json.Marshal(tc.payload)
+			require.NoError(t, err)
+			out := e.proposeAs(t, "ada-1", "ada", &apiclient.TermsEdits{Proposal: &apiclient.TermsProposal{
+				Name: "relations", Origin: knowledge.LegacyPushOrigin, Ops: []apiclient.ChangeSetOpInput{{Op: string(tc.op), Payload: data}},
+			}}, nil)
+			assert.Empty(t, out.ChangesetID)
+			assert.Zero(t, out.ConceptsProposed)
+			for _, status := range []knowledge.ChangeSetStatus{knowledge.ChangeSetDraft, knowledge.ChangeSetInReview} {
+				sets, err := e.ks.ListChangeSets(t.Context(), partsWorkspace, status)
+				require.NoError(t, err)
+				assert.Empty(t, sets)
+			}
+			after, err := tb.ListRelations(t.Context(), nil)
+			require.NoError(t, err)
+			assert.Equal(t, before, after)
 		})
 	}
 }

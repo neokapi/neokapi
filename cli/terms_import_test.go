@@ -137,3 +137,31 @@ func openTermsFile(t *testing.T, path string) *terms.SQLiteStore {
 	t.Cleanup(func() { _ = tb.Close() })
 	return tb
 }
+
+// A list for each language, imported in turn, gives the concepts both translations. The
+// command says how many terms it added.
+func TestTermsImport_AListForEachLanguage(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "terms.db")
+	for _, list := range []struct{ language, translation, says string }{
+		{"nb", "brygge", "Terms: 2 added, 0 changed, 0 already there"},
+		{"fr", "jetée", "Terms: 1 added, 0 changed, 1 already there"},
+	} {
+		path := filepath.Join(dir, list.language+".csv")
+		require.NoError(t, os.WriteFile(path, []byte("pier,"+list.translation+"\n"), 0o644))
+		cmd := newTermsImportCmd(&App{})
+		AddResourceFlags(cmd)
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs([]string{path, "-s", "en", "-t", list.language, "--file", dbPath})
+		require.NoError(t, cmd.Execute())
+		assert.Contains(t, out.String(), list.says)
+	}
+	concepts, err := openTermsFile(t, dbPath).Concepts(t.Context())
+	require.NoError(t, err)
+	require.Len(t, concepts, 1)
+	for _, list := range []struct{ language, translation string }{{"en", "pier"}, {"nb", "brygge"}, {"fr", "jetée"}} {
+		assert.GreaterOrEqual(t, terms.TermIndex(&concepts[0], list.translation, model.LocaleID(list.language)), 0, list.translation)
+	}
+}

@@ -1,17 +1,13 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StreamDiffView } from "../components/StreamDiffView";
 import { StreamCreateDialog } from "../components/StreamCreateDialog";
 import { StreamEditDialog } from "../components/StreamEditDialog";
 import { StreamMergeDialog } from "../components/StreamMergeDialog";
 import { StreamSelector } from "../components/StreamSelector";
-import type {
-  StreamInfo,
-  StreamDiffResult,
-  BlockChangeInfo,
-  StreamMergeResult,
-} from "../types/api";
+import type { StreamInfo, StreamDiffResult, StreamMergeResult } from "../types/api";
+import { emptyDiff, partOfADiff, sampleDiff } from "../stories/components/fixtures";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -31,25 +27,6 @@ function makeStream(overrides: Partial<StreamInfo> = {}): StreamInfo {
   };
 }
 
-function makeDiff(overrides: Partial<StreamDiffResult> = {}): StreamDiffResult {
-  return {
-    stream_name: "feature/translations",
-    parent_name: "main",
-    changes: [],
-    ...overrides,
-  };
-}
-
-function makeChange(overrides: Partial<BlockChangeInfo> = {}): BlockChangeInfo {
-  return {
-    block_id: "block-1",
-    change_type: "added",
-    old_hash: "abc1234567890",
-    new_hash: "def9876543210",
-    ...overrides,
-  };
-}
-
 function makeMergeResult(overrides: Partial<StreamMergeResult> = {}): StreamMergeResult {
   return {
     merged_blocks: 5,
@@ -65,66 +42,61 @@ function makeMergeResult(overrides: Partial<StreamMergeResult> = {}): StreamMerg
 // ---------------------------------------------------------------------------
 
 describe("StreamDiffView", () => {
-  it("shows 'No differences' message when changes array is empty", () => {
-    render(<StreamDiffView diff={makeDiff()} />);
-    expect(screen.getByText(/No differences/)).toBeInTheDocument();
+  const compare = (diff: StreamDiffResult) => {
+    const onMore = vi.fn();
+    render(
+      <StreamDiffView
+        diff={diff}
+        sourceLocale="en"
+        link={(place, stream, props) => (
+          <a href={`/${stream}/${place.doc}?${place.block}&${place.edition ?? ""}`} {...props} />
+        )}
+        onMore={onMore}
+      />,
+    );
+    return onMore;
+  };
+
+  it("draws each text in its document, and opens it in the stream that has it", () => {
+    compare(sampleDiff);
+    const documents = screen.getAllByRole("region");
+    expect(documents.map((d) => d.getAttribute("aria-label"))).toEqual([
+      "docs/tickets.md",
+      "ui/en.json",
+    ]);
+    const [title, french, norwegian, removed] = within(documents[0]).getAllByRole("listitem");
+    expect(within(title).getByRole("link")).toHaveAttribute(
+      "href",
+      "/feature/translations/docs/tickets.md?h/title&",
+    );
+    expect(title).not.toHaveTextContent("Only in");
+    expect(french).toHaveTextContent(/Tickets and passes.*Billets et abonnements/);
+    expect(french).toHaveTextContent("Only in feature/translations");
+    // What the parent says is struck out beside what the stream says.
+    expect(norwegian.querySelector("del")).toHaveTextContent("billetten");
+    expect(norwegian.querySelector("ins")).toHaveTextContent("billett");
+    expect(removed).toHaveTextContent("Children under six do not need a ticket.");
+    expect(removed).toHaveTextContent("Only in main");
+    expect(within(removed).getByRole("link")).toHaveAttribute(
+      "href",
+      "/main/docs/tickets.md?h/title/p#2&",
+    );
+    expect(within(documents[1]).getAllByRole("listitem")[0]).toHaveTextContent("Pay amount");
   });
 
-  it("renders stream names", () => {
-    const diff = makeDiff({
-      stream_name: "feature/a",
-      parent_name: "main",
-      changes: [makeChange()],
-    });
-    render(<StreamDiffView diff={diff} />);
-    expect(screen.getByText("feature/a")).toBeInTheDocument();
-    expect(screen.getByText("main")).toBeInTheDocument();
+  it("counts every difference, and asks for the ones it does not list", async () => {
+    const onMore = compare(partOfADiff);
+    expect(screen.getByText("Different").parentElement).toHaveTextContent("214");
+    expect(screen.getAllByText("Only in main")[0].parentElement).toHaveTextContent("1");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Show 211 more" }));
+    expect(onMore).toHaveBeenCalledOnce();
   });
 
-  it("renders change counts", () => {
-    const diff = makeDiff({
-      changes: [makeChange(), makeChange({ block_id: "block-2" })],
-    });
-    render(<StreamDiffView diff={diff} />);
-    expect(screen.getByText("2 changes")).toBeInTheDocument();
-  });
-
-  it("renders singular 'change' for a single change", () => {
-    const diff = makeDiff({ changes: [makeChange()] });
-    render(<StreamDiffView diff={diff} />);
-    expect(screen.getByText("1 change")).toBeInTheDocument();
-  });
-
-  it("groups changes by type with labels", () => {
-    const diff = makeDiff({
-      changes: [
-        makeChange({ block_id: "b1", change_type: "added" }),
-        makeChange({ block_id: "b2", change_type: "modified" }),
-        makeChange({ block_id: "b3", change_type: "removed" }),
-      ],
-    });
-    render(<StreamDiffView diff={diff} />);
-    expect(screen.getByText("Added (1)")).toBeInTheDocument();
-    expect(screen.getByText("Modified (1)")).toBeInTheDocument();
-    expect(screen.getByText("Removed (1)")).toBeInTheDocument();
-  });
-
-  it("renders block IDs and hash prefixes", () => {
-    const diff = makeDiff({
-      changes: [
-        makeChange({
-          block_id: "block-42",
-          change_type: "modified",
-          old_hash: "abc1234567890",
-          new_hash: "def9876543210",
-        }),
-      ],
-    });
-    render(<StreamDiffView diff={diff} />);
-    expect(screen.getByText("block-42")).toBeInTheDocument();
-    // Hashes are sliced to 7 chars, joined by arrow
-    expect(screen.getByText(/abc1234/)).toBeInTheDocument();
-    expect(screen.getByText(/def9876/)).toBeInTheDocument();
+  it("offers no more when it lists them all, and says when there are none", () => {
+    compare(sampleDiff);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    compare(emptyDiff);
+    expect(screen.getByText("feature/translations says the same as main.")).toBeInTheDocument();
   });
 });
 

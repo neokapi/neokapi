@@ -13,18 +13,14 @@ import (
 
 // Which document is which, decided here.
 //
-// A producer computing WHAT CONTENT TO SEND is safe: it is an optimisation, and
-// content addressing verifies it, so a wrong answer is a missing object the
-// commit catches. Computing WHAT A DOCUMENT IS is not. A rename grafts one
-// document's approvals onto another, so "these two files are the same" is a
-// governance claim across a trust boundary, and a buggy or hostile producer
-// must not get to make it. The venue computes the transition — added, removed,
-// renamed — from the tree it was declared, against the content it holds.
+// A producer may decide what content to send: a wrong answer is a missing
+// object, and the commit notices it by its hash. It may not decide that two
+// files are the same document, because a rename carries one document's approvals
+// to another. So the venue works out what was added, removed and renamed, from
+// the tree a push declares and the content it holds.
 //
-// The two halves it decides are the two a payload of changed blocks cannot
-// express. A file that moved sends no block at all when its content is
-// unchanged, and a file that was deleted sends nothing by definition; both are
-// invisible to anything that reads only what arrived.
+// The changed blocks of a push say neither. A file that moved unchanged sends no
+// block, and a deleted file sends nothing.
 
 // identityPlan is what this push does to the project's item identities, decided
 // against the state the push started from and applied inside its transition.
@@ -154,13 +150,14 @@ func (p *identityPlan) applyRemovals(ctx context.Context, tx store.PushApplier, 
 	return p.Removals, nil
 }
 
-// followMoves files each decision record and edition write that names a path
-// this push moves a file away from under the path the file moves to, so it is
-// judged and recorded with the file. A path the push still declares holds the
-// file the push puts there, and a record naming it stays with that file.
-func (p *identityPlan) followMoves(declared venue.Tree, decisions []venue.UnitDecision, writes []venue.EditionWrite) ([]venue.UnitDecision, []venue.EditionWrite) {
+// followMoves files each decision record, edition write and translation that
+// names a path this push moves a file away from under the path the file moves
+// to, so it is judged and recorded with the file. A path the push still
+// declares holds the file the push puts there, and a record naming it stays
+// with that file.
+func (p *identityPlan) followMoves(declared venue.Tree, decisions []venue.UnitDecision, writes []venue.EditionWrite, translations []venue.FileTranslation) ([]venue.UnitDecision, []venue.EditionWrite, []venue.FileTranslation) {
 	if len(p.MovedFrom) == 0 {
-		return decisions, writes
+		return decisions, writes, translations
 	}
 	movedTo := make(map[string]string, len(p.MovedFrom))
 	for to, from := range p.MovedFrom {
@@ -169,7 +166,7 @@ func (p *identityPlan) followMoves(declared venue.Tree, decisions []venue.UnitDe
 		}
 	}
 	if len(movedTo) == 0 {
-		return decisions, writes
+		return decisions, writes, translations
 	}
 	followed := false
 	for i, d := range decisions {
@@ -182,8 +179,13 @@ func (p *identityPlan) followMoves(declared venue.Tree, decisions []venue.UnitDe
 			writes[i].ItemName = to
 		}
 	}
+	for i, t := range translations {
+		if to, moved := movedTo[t.Item]; moved {
+			translations[i].Item = to
+		}
+	}
 	if followed {
 		decisions = standingDecisions(decisions)
 	}
-	return decisions, writes
+	return decisions, writes, translations
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"github.com/labstack/echo/v5"
@@ -106,48 +107,115 @@ func (s *Server) settleAnswered(ctx context.Context, wsID string, project admiss
 	}
 }
 
-// settleReleases brings the open change-sets of a workspace that only
-// release operations of projectID up to what still waits for review, after
-// someone approved some of them or answered what they would settle. A
-// change-set none of whose operations still waits is retired: it has nothing
-// left to merge. One that still releases some is replaced, for its author, by
-// one that releases what of theirs waits now, so a merge stays possible. A
-// change-set that also holds terms operations stays as it is for its
-// reviewer.
+// settleMerged brings the open change-sets of a workspace that release what waits
+// in a project's log up to a merge of the change-set merged (settleReleases). The
+// merge can have released nothing itself: an edit made in Bowrain can say what a
+// push of the same term waits for. The merge stands when this fails, so a failure
+// is logged.
+func (s *Server) settleMerged(ctx context.Context, wsID, by, merged string) {
+	projects := map[string]bool{}
+	for _, status := range openChangeSets {
+		list, err := s.KnowledgeStore.ListChangeSets(ctx, wsID, status)
+		if err != nil {
+			slog.ErrorContext(ctx, "list the open change-sets after a merge", "change_set_id", merged, "error", err)
+			return
+		}
+		for _, cs := range list {
+			ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+			if err != nil {
+				slog.ErrorContext(ctx, "read an open change-set after a merge", "change_set_id", cs.ID, "error", err)
+				continue
+			}
+			releases, _ := knowledge.LogReleases(changeSetOpValues(ops))
+			for _, r := range releases {
+				projects[r.ProjectID] = true
+			}
+		}
+	}
+	for _, projectID := range slices.Sorted(maps.Keys(projects)) {
+		// Nothing waits in a deleted project.
+		if err := s.settleReleases(ctx, wsID, by, projectID); err != nil && !errors.Is(err, platstore.ErrNoContextProject) {
+			slog.ErrorContext(ctx, "bring the open change-sets to a merged one", "project_id", projectID, "change_set_id", merged, "error", err)
+		}
+	}
+}
+
+// openChangeSets are the statuses of a change-set that nobody has settled.
+var openChangeSets = []knowledge.ChangeSetStatus{knowledge.ChangeSetDraft, knowledge.ChangeSetInReview, knowledge.ChangeSetApproved}
+
+// settleReleases brings the open change-sets of a workspace that release
+// operations of projectID up to what still waits for review, after someone
+// approved some of them, merged another change-set or answered what they would
+// settle. One with nothing left to merge is retired: none of its operations
+// still waits, or all that it holds is in force already, as after a colleague's
+// change-set with the same edit was merged. One that only releases operations
+// and still changes something is replaced, for its author, by one that releases
+// what of theirs waits now, so a merge stays possible. A change-set that also
+// holds terms operations otherwise stays as it is for its reviewer.
 func (s *Server) settleReleases(ctx context.Context, wsID, by, projectID string) error {
 	if s.KnowledgeStore == nil {
 		return nil
 	}
-	_, _, waiting, err := s.projectWaiting(ctx, projectID)
+	key, _, waiting, err := s.projectWaiting(ctx, projectID)
 	if err != nil {
 		return err
 	}
-	for _, status := range []knowledge.ChangeSetStatus{knowledge.ChangeSetDraft, knowledge.ChangeSetInReview, knowledge.ChangeSetApproved} {
+	for _, status := range openChangeSets {
 		list, err := s.KnowledgeStore.ListChangeSets(ctx, wsID, status)
 		if err != nil {
 			return err
 		}
 		for _, cs := range list {
-			ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+			stored, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
 			if err != nil {
 				return err
 			}
-			left, only := releaseLeft(changeSetOpValues(ops), projectID, waiting)
+			ops := changeSetOpValues(stored)
+			left, only := releaseLeft(ops, projectID, waiting)
+			empty := only && len(left) == 0
+			if len(left) > 0 {
+				if empty, err = s.changesNothing(ctx, admission.Project{ID: projectID, Key: key}, ops, left); err != nil {
+					return err
+				}
+			}
 			switch {
-			case !only:
-				continue
-			case left == "":
-				if err := s.retireChangeSet(ctx, wsID, by, projectID, cs); err != nil {
-					return err
-				}
-			default:
-				if err := s.renewRelease(ctx, wsID, projectID, cs, left); err != nil {
-					return err
-				}
+			case empty:
+				err = s.retireChangeSet(ctx, wsID, by, projectID, cs)
+			case only:
+				err = s.renewRelease(ctx, wsID, projectID, cs, waiting[left[0]])
+			}
+			if err != nil {
+				return err
 			}
 		}
 	}
 	return nil
+}
+
+// changesNothing reports whether a merge of ops, whose operations left of
+// project still wait, would change nothing: the rules in force say all of it
+// (admission.Undecided), and the terms hold every other edit of ops already.
+func (s *Server) changesNothing(ctx context.Context, project admission.Project, ops []knowledge.ChangeSetOp, left []string) (bool, error) {
+	txs, ok := platstore.ContextTxs(s.ContentStore)
+	if !ok {
+		return false, nil
+	}
+	var changes []admission.Difference
+	if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
+		_, changes, err = admission.Undecided(ctx, tx, project, left)
+		return err
+	}); err != nil || len(changes) > 0 {
+		return false, err
+	}
+	slug, err := s.projectWorkspaceSlug(ctx, project.ID)
+	if err != nil {
+		return false, err
+	}
+	engine, err := s.knowledgeEngineFor(ctx, slug)
+	if err != nil {
+		return false, err
+	}
+	return engine.InForce(ctx, ops, project.ID)
 }
 
 // retireChangeSet abandons cs, which has nothing left to merge.
@@ -158,7 +226,9 @@ func (s *Server) retireChangeSet(ctx context.Context, wsID, by, projectID string
 		return err
 	}
 	slug, _ := s.projectWorkspaceSlug(ctx, projectID)
-	s.publishKnowledgeEventsIn(ctx, slug, by, append(events, changesetEvent(knowledge.EventChangeSetAbandoned, wsID, cs.ID, by)))
+	closed := changesetEvent(knowledge.EventChangeSetAbandoned, wsID, cs.ID, by)
+	closed.NothingLeft = true
+	s.publishKnowledgeEventsIn(ctx, slug, by, append(events, closed))
 	s.closeChangeSetReviewTasks(ctx, wsID, cs.ID, by)
 	return nil
 }
@@ -179,28 +249,25 @@ func (s *Server) renewRelease(ctx context.Context, wsID, projectID string, cs *k
 	return err
 }
 
-// releaseLeft reports whether ops are releases of projectID only, and
-// names the pusher of an operation of theirs that still waits, empty when
-// none does.
-func releaseLeft(ops []knowledge.ChangeSetOp, projectID string, waiting map[string]string) (sender string, only bool) {
-	if len(ops) == 0 {
-		return "", false
-	}
+// releaseLeft names the operations of projectID that ops release and that still
+// wait, and reports whether ops are releases of that project only. It names
+// none when ops release another project's operations too.
+func releaseLeft(ops []knowledge.ChangeSetOp, projectID string, waiting map[string]string) (left []string, only bool) {
 	releases, err := knowledge.LogReleases(ops)
-	if err != nil || len(releases) != len(ops) {
-		return "", false
+	if err != nil || len(releases) == 0 {
+		return nil, false
 	}
 	for _, r := range releases {
 		if r.ProjectID != projectID {
-			return "", false
+			return nil, false
 		}
 		for _, id := range r.Ops {
-			if by, ok := waiting[id]; ok && sender == "" {
-				sender = by
+			if _, waits := waiting[id]; waits && !slices.Contains(left, id) {
+				left = append(left, id)
 			}
 		}
 	}
-	return sender, true
+	return left, len(releases) == len(ops)
 }
 
 // releaseAuthors are the authors of cs that its own rows do not name: the

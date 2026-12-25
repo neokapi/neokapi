@@ -17,13 +17,12 @@ import (
 )
 
 // The commit endpoint answers a push with 202 Accepted and a push id, and
-// hands the work to a worker. So the 202 says "received", and only the worker
-// says "stored": it can refuse a bad chunk hash, a term or a kapi.yaml that
-// another push changed first, and then nothing of the push lands. A push
-// therefore waits for the worker, and the checkout counts what it sent as sent
-// only once the venue applied it. Until then the push is open: its id and what
-// it sent are on record in the sync cache (bproject.OpenPush), so a push that
-// was interrupted, or that outlasted the wait, can be asked about later.
+// hands the work to a worker. The worker can still refuse it, for a bad chunk
+// hash or a term or a kapi.yaml that another push changed first, and then
+// nothing of the push lands. So the checkout counts what it sent as sent only
+// once the venue applied it. Until then the push is open: its id and what it
+// sent are on record in the sync cache (bproject.OpenPush), so a push that was
+// interrupted, or that outlasted the wait, can be asked about later.
 
 // ingestWait bounds how a push waits for the venue to apply it.
 type ingestWait struct {
@@ -98,7 +97,7 @@ func (c *Connector) confirmIngest(ctx context.Context, pushID string, opts venue
 			return "", nil, none, &PushNotAppliedError{ID: pushID, Reason: st.Reason}
 		case st.Completed > 0:
 			return venueconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft,
-				Retired: st.Retired, Returned: st.Returned, Outside: st.Outside}, nil
+				Retired: st.Retired, Returned: st.Returned, Outside: st.Outside, Translations: st.Translations}, nil
 		case st.Total == 0:
 			if time.Since(began) >= wait.unlisted || over() {
 				return venueconn.IngestUnknown, st.Governance, none, nil

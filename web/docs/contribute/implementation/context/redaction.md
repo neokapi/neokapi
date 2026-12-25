@@ -272,7 +272,7 @@ blocks, so the last column says what happens under a policy that names it.
 | String | Source | Prompts | With entity detection |
 | --- | --- | --- | --- |
 | The block and its plural forms | the block | every prompt | Read |
-| Its translation | the block | review, quality check | Searched for the block's values, and read by no extractor |
+| Its translation | the block | review, quality check, external-command | The flow is refused (`refuseUnreadTranslations`) |
 | The neighbouring blocks | the document | translate | Read. A block no extractor read is one placeholder |
 | The neighbouring lines | the document | media-refine | Read |
 | The block's key | the block's name | translate | Left out |

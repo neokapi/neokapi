@@ -302,6 +302,125 @@ func TestAThirdEqualTextComesAndGoes(t *testing.T) {
 	}
 }
 
+// Three texts say the same, and the one that was rejected is written anew. Its record
+// stays at the key, where the note of the equal texts has the new text by then. The
+// approval of the last one stays on it when a paragraph is added above.
+func TestAnEqualTextIsWrittenAnewBeforeTheOthersMove(t *testing.T) {
+	stop, open := texts("Stop", "Stopp"), texts("Open", "Åpen")
+	for _, translation := range []string{"Åpen", "Åpent"} {
+		before := document(texts("Open", translation), open, stop, open)
+		anew := document(texts("Close", "Lukk"), open, stop, open)
+		above := document(texts("Welcome", "Velkommen"), texts("Close", "Lukk"), open, stop, open)
+		for name, shared := range ledgers(t) {
+			t.Run(translation+"/"+name, func(t *testing.T) {
+				here := shared.checkout("here")
+				note(t, here, before, before)
+				given(t, before, 0, "rejected", "bo", "2026-03-01T10:00:00Z", here)
+				given(t, before, 3, "approved", "bo", "2026-03-01T10:00:00Z", here)
+				refiled(t, here, note(t, here, before, anew))
+				assert.Equal(t, []string{"", "", "", "approved"}, verdicts(t, here, note(t, here, anew, anew)))
+				now := note(t, here, anew, above)
+				assert.Equal(t, []string{"", "", "", "", "approved"}, verdicts(t, here, now))
+				refiled(t, here, now)
+				assert.Equal(t, []string{"", "", "", "", "approved"}, verdicts(t, here, note(t, here, above, above)))
+			})
+		}
+	}
+}
+
+// The note of the equal texts can be older than the records, as after a snapshot of
+// another version was read in. It then says nothing about the texts, and each decision
+// stays on the text with its key.
+func TestANoteOfAnotherVersion(t *testing.T) {
+	open, shut := texts("Open", "Åpen"), texts("Close", "Lukk")
+	other, version := document(shut, open, open, shut), document(open, open, open, texts("Lock", "Lås"))
+	another := anotherForm(t, version)
+	for name, shared := range ledgers(t) {
+		t.Run(name, func(t *testing.T) {
+			here := shared.checkout("here")
+			given(t, version, 1, "approved", "bo", "2026-03-01T10:00:00Z", here)
+			given(t, version, 2, "rejected", "bo", "2026-03-01T10:00:00Z", here)
+			given(t, another, 3, "approved", "bo", "2026-03-01T10:00:00Z", here)
+			assert.Equal(t, []string{"", "approved", "rejected", "approved"}, verdicts(t, here, note(t, here, other, version)))
+		})
+	}
+}
+
+// anotherForm is doc for a reader that names each source by another of its revisions
+// (state.Reading.Bases).
+func anotherForm(t *testing.T, doc state.Document) state.Document {
+	read := doc.Read
+	doc.Read = func(i int) state.Reading {
+		r := read(i)
+		require.Greater(t, len(r.Bases), 1)
+		r.Basis = r.Bases[len(r.Bases)-1]
+		return r
+	}
+	return doc
+}
+
+// sourceOnly is doc as the approvals of its source see it (state.ReadSource).
+func sourceOnly(doc state.Document) state.Document {
+	read := doc.Read
+	doc.Read = func(i int) state.Reading {
+		r := read(i)
+		r.Revision, r.TargetHash = "", ""
+		return r
+	}
+	return doc
+}
+
+// A decision can name its source by another revision than the note of the equal texts
+// does. It stays with its text all the same when a paragraph is added above, on one of
+// the equal texts and on the text before them, for a translation and for a source.
+func TestADecisionInAnotherFormThanTheNote(t *testing.T) {
+	stop, open := texts("Stop", "Stopp"), texts("Open", "Åpen")
+	before := document(stop, open, open, open)
+	above := document(texts("Welcome", "Velkommen"), stop, open, open, open)
+	for kind, of := range map[string]func(state.Document) state.Document{
+		"translation": func(d state.Document) state.Document { return d },
+		"source":      sourceOnly,
+	} {
+		for name, shared := range ledgers(t) {
+			for at := range before.Units {
+				t.Run(kind+"/"+name+"/"+strconv.Itoa(at), func(t *testing.T) {
+					here := shared.checkout("here" + kind + strconv.Itoa(at))
+					note(t, here, of(before), of(before))
+					given(t, anotherForm(t, of(before)), at, "approved", "bo", "2026-03-01T10:00:00Z", here)
+					want := make([]string, len(above.Units))
+					want[at+1] = "approved"
+					assert.Equal(t, want, verdicts(t, here, note(t, here, of(before), of(above))))
+				})
+			}
+		}
+	}
+}
+
+// A rejection names its source by another revision than the note does, and its text is
+// drafted again. The rejection is about that text still, and not about an equal one that
+// has the translation it named.
+func TestARejectionInAnotherFormAndANewDraft(t *testing.T) {
+	open, anew := texts("Open", "Åpen"), texts("Open", "Lukk opp")
+	before, drafted := document(open, open), document(anew, open)
+	above := document(texts("Welcome", "Velkommen"), anew, open)
+	for name, shared := range ledgers(t) {
+		t.Run(name, func(t *testing.T) {
+			here := shared.checkout("here")
+			note(t, here, before, before)
+			given(t, anotherForm(t, before), 0, "rejected", "bo", "2026-03-01T10:00:00Z", here)
+			now := note(t, here, drafted, above)
+			held, err := here.Priors(t.Context(), "d-doc")
+			require.NoError(t, err)
+			names := state.Follow(held, now)
+			assert.Empty(t, names.Unsettled())
+			unit, ok := names.Recorded("p#2")
+			assert.True(t, ok)
+			assert.Equal(t, "p#1", unit)
+			assert.Equal(t, []string{"", "", ""}, verdicts(t, here, now))
+		})
+	}
+}
+
 // A project of a few checkouts, each with a version of one document of its own,
 // where some texts say the same. Every text has an identity that only the test
 // knows. Whatever the checkouts do, a text only ever shows a verdict that somebody

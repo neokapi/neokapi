@@ -27,6 +27,10 @@ type ContextExchange struct {
 	// region the sender manages terms in. The venue recorded each change that
 	// holds one as a suggestion.
 	OutsideRegion []string `json:"outside_region,omitempty"`
+	// InEffect names the terms and rules this machine sent that would wait for
+	// a reviewer, and took effect because the sender owns the workspace and
+	// nobody else could approve them.
+	InEffect []string `json:"in_effect,omitempty"`
 	// Waiting lists the changes this checkout had in force that the venue
 	// keeps for a person to approve, by what the command read. Each is listed
 	// by the command that first reads it.
@@ -85,7 +89,7 @@ func (c ContextExchange) Plain() ContextExchange {
 		waiting = append(waiting, change)
 	}
 	c.Waiting = waiting
-	c.LeftToReview, c.OutsideRegion = plainNames(c.LeftToReview), plainNames(c.OutsideRegion)
+	c.LeftToReview, c.OutsideRegion, c.InEffect = plainNames(c.LeftToReview), plainNames(c.OutsideRegion), plainNames(c.InEffect)
 	return c
 }
 
@@ -96,6 +100,18 @@ func plainNames(names []string) []string {
 		out = append(out, termtext.Plain(name, contextConceptLimit))
 	}
 	return out
+}
+
+// WriteInEffect says which changes to a term or a rule took effect without a
+// reviewer, because nobody but their sender could approve them
+// (ContextExchange.InEffect). It names each once, and writes nothing for no
+// names.
+func WriteInEffect(w io.Writer, names []string) {
+	names = plainNames(names)
+	slices.Sort(names)
+	if names = slices.Compact(names); len(names) > 0 {
+		fmt.Fprintf(w, "In effect: %s. You own the workspace and nobody else can approve this, so it doesn't wait for a review.\n", strings.Join(names, "; "))
+	}
 }
 
 // WriteLeftToReview says which decisions stand as suggestions, by the rules
@@ -153,6 +169,7 @@ func WriteContext(w io.Writer, exchange *ContextExchange) {
 	if c.Sent > 0 {
 		fmt.Fprintf(w, "Sent %s of the project's context\n", operations(c.Sent))
 	}
+	WriteInEffect(w, c.InEffect)
 	WriteLeftToReview(w, c.LeftToReview)
 	WriteOutsideRegion(w, c.OutsideRegion)
 	if c.SendError != "" {

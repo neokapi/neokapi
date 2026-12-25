@@ -1,6 +1,7 @@
 package terms
 
 import (
+	"cmp"
 	"context"
 	"encoding/xml"
 	"fmt"
@@ -106,11 +107,12 @@ type tbxTermNote struct {
 // ImportTBX reads a TBX (ISO 30042) document and imports its concepts.
 // It detects the dialect from the root element (<tbx> for TBX-Basic/v3,
 // <martif> for legacy TBX 2008/MARTIF) and maps each conceptEntry/termEntry
-// to a terms store Concept. Returns the number of concepts imported.
-func ImportTBX(ctx context.Context, tb Terminology, reader io.Reader, opts TBXImportOptions) (int, error) {
+// to a terms store Concept. The terms are added to those of the store
+// (ImportResult).
+func ImportTBX(ctx context.Context, tb Terminology, reader io.Reader, opts TBXImportOptions) (ImportResult, error) {
 	rows, err := ParseTBX(reader, opts)
 	if err != nil {
-		return 0, err
+		return ImportResult{}, err
 	}
 	return writeRows(ctx, tb, rows)
 }
@@ -162,13 +164,16 @@ func ParseTBX(reader io.Reader, opts TBXImportOptions) ([]ImportRow, error) {
 			}
 		}
 
+		var assumed []bool
 		for _, lang := range append(append([]tbxLangSec{}, entry.LangSecs...), entry.LangSets...) {
 			locale := model.LocaleID(strings.TrimSpace(lang.Lang))
 			for _, ts := range collectTermSecs(lang) {
-				term := buildTerm(ts, locale, defaultStatus)
+				term := buildTerm(ts, locale)
 				if term.Text == "" {
 					continue
 				}
+				assumed = append(assumed, term.Status == "")
+				term.Status = cmp.Or(term.Status, defaultStatus)
 				concept.Terms = append(concept.Terms, term)
 			}
 		}
@@ -177,7 +182,9 @@ func ParseTBX(reader io.Reader, opts TBXImportOptions) ([]ImportRow, error) {
 			// Skip entries that yielded no usable terms.
 			continue
 		}
-		rows = append(rows, rowOf(position+1, concept))
+		row := rowOf(position+1, concept)
+		row.assumed = assumed
+		rows = append(rows, row)
 	}
 	return rows, nil
 }
@@ -237,8 +244,9 @@ func collectTermSecs(lang tbxLangSec) []tbxTermSec {
 	return secs
 }
 
-// buildTerm converts a parsed term section into a terms store Term.
-func buildTerm(ts tbxTermSec, locale model.LocaleID, defaultStatus model.TermStatus) termtypes.Term {
+// buildTerm converts a parsed term section into a terms store Term, without a status
+// when the section gives none.
+func buildTerm(ts tbxTermSec, locale model.LocaleID) termtypes.Term {
 	text := strings.TrimSpace(ts.Term)
 	notes := ts.TermNotes
 	// MARTIF ntig nests the term and notes within a termGrp.
@@ -252,7 +260,6 @@ func buildTerm(ts tbxTermSec, locale model.LocaleID, defaultStatus model.TermSta
 	term := termtypes.Term{
 		Text:   text,
 		Locale: locale,
-		Status: defaultStatus,
 	}
 
 	for _, n := range notes {

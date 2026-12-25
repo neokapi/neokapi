@@ -534,6 +534,9 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.EntityID = ev.Data["changeset_id"]
 		a.Summary = "opened a change"
 	case knowledge.EventChangeSetAbandoned:
+		if ev.Data["nothing_left"] != "" {
+			return nil
+		}
 		a.Type = bstore.ActivityChangeSetAbandoned
 		a.EntityType = "changeset"
 		a.EntityID = ev.Data["changeset_id"]

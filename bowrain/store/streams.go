@@ -923,67 +923,6 @@ func bringQuestions(ctx context.Context, tx *sql.Tx, projectID, branch, parent s
 	return nil
 }
 
-// DiffStream compares a stream against its parent, by content.
-//
-// It reads both sides rather than replaying the change log. The log records
-// what a stream DID; a diff has to answer what the two streams ARE, and those
-// stop agreeing the moment a branch edits a unit back to the value its parent
-// already held: the log has two entries and the streams have no difference.
-//
-// The comparison is by key, which is what stable ids across streams buy: the
-// same unit carries the same id on both sides, so a difference is a hash
-// inequality rather than a guess about which block corresponds to which.
-func (s *PostgresStore) DiffStream(ctx context.Context, projectID, streamName string) (*platstore.StreamDiff, error) {
-	stream, err := s.GetStream(ctx, projectID, streamName)
-	if err != nil {
-		return nil, fmt.Errorf("get stream: %w", err)
-	}
-	parentName := storeutil.DefaultStream(stream.Parent)
-
-	diff := &platstore.StreamDiff{StreamName: streamName, ParentName: parentName}
-
-	// A full outer join over the two sides: present on one only is an add or a
-	// remove, present on both with differing content is a modification, and
-	// present on both alike contributes nothing. Content is the wording (the
-	// content hash) and the source revision, which also moves with an inline
-	// code, so a branch that changed only a link reports that block modified.
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT COALESCE(b.id, p.id),
-			CASE WHEN p.id IS NULL THEN 'added'
-			     WHEN b.id IS NULL THEN 'removed'
-			     ELSE 'modified' END
-		 FROM (SELECT id, content_hash, source_revision FROM blocks WHERE project_id=$1 AND stream=$2) b
-		 FULL OUTER JOIN
-		     (SELECT id, content_hash, source_revision FROM blocks WHERE project_id=$1 AND stream=$3) p
-		 ON p.id = b.id
-		 WHERE p.id IS NULL OR b.id IS NULL
-		    OR p.content_hash <> b.content_hash OR p.source_revision <> b.source_revision
-		 ORDER BY 1`,
-		projectID, streamName, parentName)
-	if err != nil {
-		return nil, fmt.Errorf("diff stream %q against %q: %w", streamName, parentName, err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var blockID, kind string
-		if err := rows.Scan(&blockID, &kind); err != nil {
-			return nil, fmt.Errorf("scan stream diff: %w", err)
-		}
-		var ct platstore.ChangeType
-		switch kind {
-		case "added":
-			ct = platstore.ChangeAdded
-		case "removed":
-			ct = platstore.ChangeRemoved
-		default:
-			ct = platstore.ChangeModified
-		}
-		diff.Changes = append(diff.Changes, platstore.BlockChange{BlockID: blockID, ChangeType: ct})
-	}
-	return diff, rows.Err()
-}
-
 // ---------------------------------------------------------------------------
 // Scan helper
 // ---------------------------------------------------------------------------

@@ -239,6 +239,16 @@ export class ContextExchange {
         }
         if (/** @type {any} */(false)) {
             /**
+             * InEffect names the terms and rules this machine sent that would wait for
+             * a reviewer, and took effect because the sender owns the workspace and
+             * nobody else could approve them.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["in_effect"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Waiting lists the changes this checkout had in force that the venue
              * keeps for a person to approve, by what the command read. Each is listed
              * by the command that first reads it.
@@ -312,9 +322,10 @@ export class ContextExchange {
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType3;
         const $$createField3_0 = $$createType3;
-        const $$createField4_0 = $$createType5;
-        const $$createField8_0 = $$createType7;
-        const $$createField9_0 = $$createType9;
+        const $$createField4_0 = $$createType3;
+        const $$createField5_0 = $$createType5;
+        const $$createField9_0 = $$createType7;
+        const $$createField10_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("left_to_review" in $$parsedSource) {
             $$parsedSource["left_to_review"] = $$createField2_0($$parsedSource["left_to_review"]);
@@ -322,14 +333,17 @@ export class ContextExchange {
         if ("outside_region" in $$parsedSource) {
             $$parsedSource["outside_region"] = $$createField3_0($$parsedSource["outside_region"]);
         }
+        if ("in_effect" in $$parsedSource) {
+            $$parsedSource["in_effect"] = $$createField4_0($$parsedSource["in_effect"]);
+        }
         if ("waiting" in $$parsedSource) {
-            $$parsedSource["waiting"] = $$createField4_0($$parsedSource["waiting"]);
+            $$parsedSource["waiting"] = $$createField5_0($$parsedSource["waiting"]);
         }
         if ("conflicts" in $$parsedSource) {
-            $$parsedSource["conflicts"] = $$createField8_0($$parsedSource["conflicts"]);
+            $$parsedSource["conflicts"] = $$createField9_0($$parsedSource["conflicts"]);
         }
         if ("rules_files" in $$parsedSource) {
-            $$parsedSource["rules_files"] = $$createField9_0($$parsedSource["rules_files"]);
+            $$parsedSource["rules_files"] = $$createField10_0($$parsedSource["rules_files"]);
         }
         return new ContextExchange(/** @type {Partial<ContextExchange>} */($$parsedSource));
     }

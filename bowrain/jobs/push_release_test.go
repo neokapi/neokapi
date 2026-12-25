@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"testing"
@@ -10,8 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue"
@@ -110,4 +113,67 @@ func TestPushRelease_ADropWithoutReviewIsReported(t *testing.T) {
 	assert.Equal(t, []string{"heldword"}, report.Ledger.LeftToReview)
 	assert.Equal(t, knowledge.ChangeSetInReview, e.statusOf(t, waits.ChangesetID))
 	assert.Empty(t, e.concepts(t))
+}
+
+// The push of a workspace's owner decides a rule at once while nobody else
+// could approve it. The report names the rule, and the edits the plugin sends
+// beside the log propose nothing, because the terms hold them.
+func TestPushRelease_AnOwnerAloneDecidesWithTheirPush(t *testing.T) {
+	e := newPartsEnv(t)
+	owned := true
+	e.deps.Others = func(context.Context, platstore.ContextTx, string, string) ([]principal.Member, bool, error) {
+		return nil, owned, nil
+	}
+	send := func(job string, change projector.TermsChange, edits *apiclient.TermsEdits) *venue.PushParts {
+		t.Helper()
+		op, err := projector.TermsWrite("prj_parts", time.Now(), projector.Origin{By: "import"}, change)
+		require.NoError(t, err)
+		op, err = projector.Attribute(op, optypes.Actor{Kind: optypes.ActorPerson, Name: "user-1"})
+		require.NoError(t, err)
+		op.ID = workspace.NewOpID(time.Now(), "")
+		data, err := workspace.EncodeSegment([]workspace.Op{op})
+		require.NoError(t, err)
+		require.NoError(t, e.push(t, job, map[string]any{
+			"terms":              edits,
+			"terms_author":       "user-1",
+			"context_objects":    []apiclient.ContextObjectWire{{Name: workspace.SegmentName("ada", op.ID), Data: data}},
+			"context_key":        "prj_parts",
+			"context_operations": 1,
+		}))
+		raw, err := e.deps.JobStore.PushParts(t.Context(), "push-"+job)
+		require.NoError(t, err)
+		var report venue.PushParts
+		require.NoError(t, json.Unmarshal([]byte(raw), &report))
+		require.NotNil(t, report.Ledger)
+		require.NotNil(t, report.Terms)
+		return &report
+	}
+
+	create := func(id, word string) (projector.TermsChange, *apiclient.TermsEdits) {
+		return forbids(id, word), proposalOf(t, knowledge.OpConceptCreate, forbidding(id, word, ""))
+	}
+	change, edits := create("c-own", "ownword")
+	alone := send("alone-1", change, edits)
+	assert.Equal(t, []string{"ownword"}, alone.Ledger.InEffect)
+	assert.Empty(t, alone.Terms.ChangesetID)
+	assert.Zero(t, alone.Terms.ConceptsProposed)
+	require.Len(t, e.concepts(t), 1)
+
+	removal, err := projector.TermsChange{DeleteConcepts: []string{"c-own"}}.Over(map[string]termtypes.Concept{"c-own": change.PutConcepts[0]})
+	require.NoError(t, err)
+	gone := send("alone-2", removal,
+		proposalOf(t, knowledge.OpConceptDelete, knowledge.ConceptDeletePayload{ConceptID: "c-own"}))
+	assert.Equal(t, []string{"ownword"}, gone.Ledger.InEffect)
+	assert.Empty(t, gone.Terms.ChangesetID)
+	require.Empty(t, e.concepts(t))
+
+	change, edits = create("c-back", "backword")
+	send("alone-3", change, edits)
+	owned = false
+	change, edits = create("c-next", "nextword")
+	waits := send("alone-4", change, edits)
+	assert.Empty(t, waits.Ledger.InEffect)
+	assert.Equal(t, []string{"nextword"}, waits.Terms.Waiting)
+	assert.Equal(t, 1, waits.Terms.ConceptsProposed)
+	assert.Len(t, e.concepts(t), 1, "the one before is still in force and this one waits")
 }

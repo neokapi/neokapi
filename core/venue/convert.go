@@ -1,10 +1,10 @@
-// Package sync provides converters between the Go content model and the
-// sync protocol protobuf types (Bowrain AD-009).
+// Package venue holds what a checkout and the server it syncs with exchange, and
+// converts it to and from the protobuf types of the protocol.
 //
-// The run/segment payloads are the canonical content-model wire schema
-// (core/proto/content/v1, converted by core/plugin/protoconvert — see
-// AD-034); this package only owns the sync-specific envelope (SyncBlock,
-// hashes, the *_json escapes) and the Merkle hash helpers.
+// The payloads of runs and segments are the wire schema of the content model
+// (core/proto/content/v1), converted by core/plugin/protoconvert. This package
+// owns the envelope around them (SyncBlock, hashes and the *_json fields) and the
+// Merkle hashes.
 package venue
 
 import (
@@ -39,9 +39,9 @@ func BlockToProto(b *model.Block, itemName string) *pb.SyncBlock {
 		IsReferent:         b.IsReferent,
 	}
 
-	// Source authoring state (written→established) rides as a reserved
-	// block property, symmetric with how a Target's status rides in its segment
-	// properties — keeping the round-trip lossless without a wire-shape change.
+	// Source authoring state (written→established) rides as a reserved block
+	// property, as a target's status rides in its segment properties. That
+	// loses nothing on the way and needs no field of its own.
 	// Copy-on-write so we never mutate the caller's Properties map.
 	auth := b.Authoritative(model.AuthorityPolicy{})
 	src, _ := b.Edition(auth)
@@ -80,10 +80,7 @@ func BlockToProto(b *model.Block, itemName string) *pb.SyncBlock {
 		if sb.Targets == nil {
 			sb.Targets = make(map[string]*pb.SyncSegmentList)
 		}
-		sb.Targets[string(keyText)] = &pb.SyncSegmentList{
-			Segments: []*contentv1.SegmentMessage{targetToSegment(e)},
-			Derived:  DerivationToProto(e.Derived),
-		}
+		sb.Targets[string(keyText)] = editionToSegments(e)
 	}
 
 	// Annotations (serialized as type-discriminated JSON so the polymorphic
@@ -113,14 +110,13 @@ func BlockToProto(b *model.Block, itemName string) *pb.SyncBlock {
 		sb.ContentRefJson = data
 	}
 
-	// Overlays — every run-anchored stand-off layer (segmentation, term, entity,
-	// qa, alignment, term-candidate, and any plugin-defined type) rides as a typed
-	// OverlayMessage via the canonical protoconvert overlay codec, so the type,
-	// run-index anchors, props, variant, and typed span value all survive. Unlike
-	// protoconvert.BlockToProto (which reconstructs segmentation from its
-	// multi-segment source/target boundaries and so excludes it), a SyncBlock
-	// carries source/target as a single wire segment — segmentation is not
-	// reconstructable from segment boundaries here, so it rides explicitly too.
+	// Overlays: every stand-off layer anchored in runs (segmentation, term,
+	// entity, qa, alignment, term-candidate and those of plugins) rides as a
+	// typed OverlayMessage through the overlay codec of protoconvert. The type,
+	// the anchors, props, variant and the value of a span all survive.
+	// protoconvert.BlockToProto leaves segmentation out, because its segments
+	// say it. A SyncBlock has one segment for each text, so it carries
+	// segmentation too.
 	for i := range b.Overlays {
 		sb.Overlays = append(sb.Overlays, protoconvert.OverlayToProto(b.Overlays[i]))
 	}
@@ -196,17 +192,7 @@ func ProtoToBlock(sb *pb.SyncBlock) (*model.Block, error) {
 		if err := key.UnmarshalText([]byte(keyText)); err != nil {
 			continue
 		}
-		var runs []model.Run
-		var first *contentv1.SegmentMessage
-		for _, seg := range list.Segments {
-			if first == nil {
-				first = seg
-			}
-			runs = append(runs, protoconvert.ProtoToRuns(seg.Runs)...)
-		}
-		e := segmentToEdition(runs, first)
-		e.Derived = ProtoToDerivation(list.Derived)
-		b.SetTargetEdition(key, e)
+		b.SetTargetEdition(key, segmentsToEdition(list))
 	}
 
 	// Annotations.
@@ -220,7 +206,7 @@ func ProtoToBlock(sb *pb.SyncBlock) (*model.Block, error) {
 		}
 	}
 
-	// Skeleton (discriminated codec — see MarshalSkeleton).
+	// Skeleton, in the form MarshalSkeleton writes.
 	if len(sb.SkeletonJson) > 0 {
 		skel, err := UnmarshalSkeleton(sb.SkeletonJson)
 		if err != nil {
@@ -245,9 +231,8 @@ func ProtoToBlock(sb *pb.SyncBlock) (*model.Block, error) {
 		}
 	}
 
-	// Overlays — reconstruct every stand-off layer via the canonical protoconvert
-	// overlay codec. An unregistered/future overlay kind degrades to a
-	// GenericAnnotation span value rather than panicking or being dropped.
+	// Overlays, through the overlay codec of protoconvert. An overlay of an
+	// unknown kind becomes a GenericAnnotation.
 	protoconvert.ApplyProtoOverlays(b, sb.Overlays)
 
 	return b, nil
@@ -263,8 +248,8 @@ func runsToSegment(id string, runs []model.Run) *contentv1.SegmentMessage {
 }
 
 // propSourceStatus is the reserved block-property key carrying a Block's source
-// authoring state (written→established) across the sync protocol — the
-// block-level counterpart of the per-target __status segment property.
+// authoring state (written→established) across the sync protocol, as the segment
+// property __status carries a target's.
 const propSourceStatus = "__source_status"
 
 // Wire-segment property keys carrying Target metadata across the protocol.
@@ -358,6 +343,30 @@ func targetToSegment(t model.Edition) *contentv1.SegmentMessage {
 	}
 }
 
+// editionToSegments encodes a derived edition with the basis it records.
+func editionToSegments(e model.Edition) *pb.SyncSegmentList {
+	return &pb.SyncSegmentList{
+		Segments: []*contentv1.SegmentMessage{targetToSegment(e)},
+		Derived:  DerivationToProto(e.Derived),
+	}
+}
+
+// segmentsToEdition is the reverse of editionToSegments: the runs of every
+// segment in one sequence, with the metadata of the first.
+func segmentsToEdition(list *pb.SyncSegmentList) model.Edition {
+	var runs []model.Run
+	var first *contentv1.SegmentMessage
+	for _, seg := range list.GetSegments() {
+		if first == nil {
+			first = seg
+		}
+		runs = append(runs, protoconvert.ProtoToRuns(seg.Runs)...)
+	}
+	e := segmentToEdition(runs, first)
+	e.Derived = ProtoToDerivation(list.GetDerived())
+	return e
+}
+
 // segmentToEdition rebuilds a derived edition from concatenated runs plus the
 // first wire segment's metadata properties.
 func segmentToEdition(runs []model.Run, first *contentv1.SegmentMessage) model.Edition {
@@ -436,9 +445,9 @@ func marshalAnnotations(anns map[string]model.Payload) ([]byte, error) {
 }
 
 // unmarshalAnnotations reconstructs typed annotations from the discriminated
-// envelopes written by marshalAnnotations, through model.DecodePayload — the
-// same decode the server store's hydration uses, so an annotation means one
-// thing whether it arrives over the wire or off a row.
+// envelopes written by marshalAnnotations. It uses model.DecodePayload, as the
+// server's store does when it reads a row, so an annotation means the same from
+// either.
 func unmarshalAnnotations(data []byte) (map[string]model.Payload, error) {
 	var env map[string]annotationEnvelope
 	if err := json.Unmarshal(data, &env); err != nil {
@@ -455,24 +464,21 @@ func unmarshalAnnotations(data []byte) (map[string]model.Payload, error) {
 	return out, nil
 }
 
-// BlockPropertyKeys is the set of property keys a producer's readers emit,
-// declared by a push so the far side knows what this producer is authoritative
-// about.
+// BlockPropertyKeys is the set of property keys a producer's readers emit. A
+// push declares it, so the far side knows which properties this producer
+// answers for.
 //
-// It scopes DELETION, not transfer — what to send is decided by the record hash
-// (RecordHash), per block, and needs no declaration.
+// It decides what is deleted. What is sent is decided by the record hash of each
+// block (RecordHash).
 //
-// The problem it solves is a fleet that is not one version. A CI runner pinned
-// to an older kapi reads the same files with a reader that records less, and
-// because the sync cache is not committed a fresh checkout declares every item,
-// so that producer really does push the whole corpus. Storing what it sent as
-// the whole truth would delete a property it has never heard of, and two
-// vintages would take turns adding and removing it. Declaring the keys it knows
-// lets the far side keep the rest.
+// Producers can have different versions. An older kapi reads the same files with
+// a reader that records less, and from a fresh checkout it pushes every item. If
+// the far side took what it sent as everything, it would delete a property the
+// older kapi doesn't know, and two versions would add and remove it in turns.
+// With the keys declared, the far side keeps the rest.
 //
-// Computed over every block the producer read, not the changed ones: a key is
-// declared because this reader emits it, and a push that carries one edited
-// string still knows what a note is.
+// The keys are those of every block the producer read, changed or not, because a
+// key belongs to the reader.
 func BlockPropertyKeys(blocks []*model.Block) []string {
 	var keys []string
 	for _, b := range blocks {

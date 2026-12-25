@@ -28,7 +28,7 @@ describe("the places", () => {
   });
 
   it("list a project's pages", () => {
-    expect(labels("home", LANGUAGES)).toEqual(["Overview", "Activity"]);
+    expect(labels("home", LANGUAGES)).toEqual(["Overview"]);
     // One list holds everything that waits.
     expect(labels("review", LANGUAGES)).toEqual(["Review"]);
     expect(labels("content", LANGUAGES)).toEqual(["Documents", "Languages", "Checks"]);
@@ -56,7 +56,8 @@ describe("the places", () => {
   });
 
   it("leave out what reads files on a project with no folder here", () => {
-    expect(labels("home", NO_FOLDER)).toEqual(["Activity"]);
+    // Activity is no tab, and it is what Home opens there.
+    expect(labels("home", NO_FOLDER)).toEqual([]);
     expect(labels("review", NO_FOLDER)).toEqual(["Review"]);
     expect(labels("content", NO_FOLDER)).toEqual([]);
     expect(labels("context", NO_FOLDER)).toEqual(["Explore", "Terms", "Content memory"]);
@@ -64,7 +65,7 @@ describe("the places", () => {
   });
 
   it("hold the app's own pages with All projects picked", () => {
-    expect(labels("home", null)).toEqual(["Overview", "Activity"]);
+    expect(labels("home", null)).toEqual(["Overview"]);
     expect(labels("settings", null)).toEqual([
       "General",
       "AI Models",
@@ -99,6 +100,8 @@ describe("an address", () => {
     expect(pageOf(addressOf("content"), LANGUAGES)).toBe("documents");
     expect(pageOf(addressOf("context:memory"), SOURCE_ONLY)).toBe("explore");
     expect(pageOf(addressOf("home:overview"), NO_FOLDER)).toBe("activity");
+    expect(pageOf(addressOf("home"), NO_FOLDER)).toBe("activity");
+    expect(pageOf(addressOf("home:activity"), LANGUAGES)).toBe("activity");
     expect(pageOf(addressOf("content"), NO_FOLDER)).toBeUndefined();
     expect(pageOf(addressOf("settings:credentials"), null)).toBe("credentials");
     expect(pageOf(addressOf("review"), null)).toBeUndefined();

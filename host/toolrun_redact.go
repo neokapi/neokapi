@@ -234,6 +234,30 @@ func refuseTypedInstruction(flowName string, t tool.Tool, cmd ...Command) error 
 	return fmt.Errorf("flow %q withholds the names entity-extract finds in the text, and nothing looks for names in --instruction, so kapi did not send it. Leave --instruction out, or write the instruction in kapi.yaml, on the step that translates", flowName)
 }
 
+// refuseUnreadTranslations refuses a step that sends translations to a provider or a
+// program, in a flow whose redact step detects entities. An extractor reads the
+// original only, so a name that stands only in a translation would go with it.
+// config is the step's, with the project's presets.
+func (a *App) refuseUnreadTranslations(flowName, toolName string, config map[string]any, t tool.Tool) error {
+	if !a.toolSendsBlocksOut(toolName, config) {
+		return nil
+	}
+	without := "leave " + toolName + " out of the flow"
+	if cfg, ok := t.Config().(*tools.ExternalCommandConfig); ok {
+		if !cfg.ApplyTarget {
+			return nil
+		}
+		without = "set apply_target to false on that step"
+	} else if !ReadsTargets(a.ToolReg.Schema(registry.ToolID(toolName))) {
+		return nil
+	}
+	rules := "let the redact step detect by rules alone (detectors: [rules], and no entity_types)"
+	if resolved := a.flowRedactionPolicy(); resolved.Spec != nil && hasDetector(resolved.Spec.Detectors, tools.DetectEntities) {
+		rules = fmt.Sprintf("set %s.detectors to [rules]", resolved.At)
+	}
+	return fmt.Errorf("flow %q withholds the names entity-extract finds in the original, and nothing looks for names in the translations %s reads, so kapi did not send them. To run it, %s, or %s", flowName, toolName, rules, without)
+}
+
 // placeholderBlocks counts the blocks a report holds a failing placeholder
 // finding on.
 func placeholderBlocks(r FindingsReport) int {

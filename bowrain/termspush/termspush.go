@@ -258,9 +258,10 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 // its context log sent for review.
 const waitingName = "Terms that wait for review"
 
-// propose records the governed operations, and the release of what the
-// project's context log holds for review, as one change-set and submits it. It
-// does nothing where there is neither.
+// propose records the governed operations that the terms do not hold yet
+// (knowledge.Outstanding), and the release of what the project's context log
+// holds for review, as one change-set and submits it. It does nothing where
+// there is neither.
 func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsProposal, res *Result) error {
 	var release *knowledge.LogReleasePayload
 	if p.Release != nil {
@@ -269,11 +270,21 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 			return fmt.Errorf("read what waits for review: %w", err)
 		}
 	}
-	if release == nil && (in == nil || len(in.Ops) == 0) {
-		return nil
-	}
 	if in == nil {
 		in = &apiclient.TermsProposal{Name: waitingName}
+	}
+	ops := make([]*knowledge.ChangeSetOp, 0, len(in.Ops))
+	for _, o := range in.Ops {
+		ops = append(ops, &knowledge.ChangeSetOp{
+			WorkspaceID: p.WorkspaceID, Op: knowledge.OpType(o.Op), Payload: o.Payload, BaseRev: o.BaseRev, CreatedBy: p.Actor,
+		})
+	}
+	ops, err := knowledge.Outstanding(ctx, stores.Terms, p.ProjectID, ops)
+	if err != nil {
+		return fmt.Errorf("read what the terms hold: %w", err)
+	}
+	if release == nil && len(ops) == 0 {
+		return nil
 	}
 	ks := stores.Knowledge
 	if ks == nil {
@@ -296,24 +307,16 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 	if err := ks.CreateChangeSet(ctx, cs); err != nil {
 		return fmt.Errorf("create change-set: %w", err)
 	}
-	ops := make([]*knowledge.ChangeSetOp, 0, len(in.Ops))
-	for _, o := range in.Ops {
-		op := &knowledge.ChangeSetOp{
-			WorkspaceID: p.WorkspaceID,
-			ChangesetID: cs.ID,
-			Op:          knowledge.OpType(o.Op),
-			Payload:     o.Payload,
-			BaseRev:     o.BaseRev,
-			CreatedBy:   p.Actor,
-		}
+	proposed := len(ops)
+	for _, op := range ops {
+		op.ChangesetID = cs.ID
 		// A deletion is of the concept as the push found it.
 		if err := knowledge.PinDeleteRevision(ctx, stores.Terms, op); err != nil {
 			return err
 		}
 		if err := ks.AppendOp(ctx, op); err != nil {
-			return fmt.Errorf("append change-set operation %q: %w", o.Op, err)
+			return fmt.Errorf("append change-set operation %q: %w", op.Op, err)
 		}
-		ops = append(ops, op)
 	}
 	if release != nil {
 		payload, err := json.Marshal(release)
@@ -339,7 +342,7 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 			Type: t, WorkspaceID: p.WorkspaceID, ChangesetID: csID, Actor: p.Actor, OnBehalfOf: p.OnBehalfOf,
 		})
 	}
-	res.Outcome.ConceptsProposed = len(in.Ops)
+	res.Outcome.ConceptsProposed = proposed
 	res.Outcome.ChangesetID = submitted.ID
 	res.Outcome.ChangesetUnchanged = submitted.Unchanged
 	audience, err := engine.AudienceOf(ctx, *cs, ops)

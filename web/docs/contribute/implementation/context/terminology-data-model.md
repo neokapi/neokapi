@@ -76,8 +76,28 @@ a JSON array in the `forms` column of `tb_terms` (SQLite migration 4). The
 `<termNote type="x-surfaceForm">` per form.
 
 `terms.ImportCSV` defaults to approved. In a bilingual row the status
-column applies to both terms. To preserve distinct statuses per language,
-use a terms bundle.
+column is the translation's, and a new source term takes it too. To preserve
+distinct statuses per language, use a terms bundle.
+
+### Importing into a store with terms {#importing-into-a-store}
+
+Every import of `kapi terms import` goes through `terms.writeRows`, which reads
+the store once and adds the file to it. `ImportResult` counts the terms added,
+changed and left. Nothing is removed.
+
+- A row with no concept id belongs to the concept with the derived id
+  (`terms.ImportID`) if that has the source term, or else to the only concept
+  that has it. Where several have it, the row gets a concept of its own.
+- A row with an id belongs to the concept with that id if the two share a term.
+  If they don't, it is stored under the derived id of its first term, and
+  `ImportResult.StoredAs` has the pair, so the relations of a bundle follow.
+- The two also have to hold for the same profile and coordinates. A concept has
+  one advisory marking and one text scope for all its rules, so a row that adds a
+  rule with other ones gets a concept of its own as well.
+- A status that the file doesn't give changes no stored term.
+
+`host.ImportKTBFile`, which `kapi store import` and the labs use, writes each
+concept of a bundle as the bundle has it.
 
 ### Choosing a translation {#choosing-a-translation}
 
@@ -396,7 +416,7 @@ can leave a status unset when it imports existing state.
 | Is a new or a removed term a governed choice? | `IsGovernedTerm` | The term is `preferred` or `forbidden`, or a rival's name. |
 | Does a new concept include a governed choice? | `GovernedCreate` | At least one term is a governed choice. |
 | Does an existing term change status? | `IsGovernedTransition` | The statuses differ and the term moves to `preferred` or `forbidden`, or leaves `forbidden`. |
-| What of an edit needs review? | `GovernedEdit` | At least one addition, transition or removal needs review under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server), a term's validity or competitor mark changes, or do-not-translate does. |
+| What of an edit needs review? | `GovernedEdit` | At least one addition, transition or removal needs review, or a concept that holds a governed term or is marked do-not-translate changes where it applies or whether it fails a check, under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server), a term's validity or competitor mark changes, or do-not-translate does. |
 
 A save on the server and the direct edits of a push both ask `GovernedEdit`, of the
 concept before and after the whole edit. It matches terms by

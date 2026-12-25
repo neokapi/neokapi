@@ -728,7 +728,7 @@ func contextMessage(c *venueconn.ContextExchange) *pb.ContextExchange {
 	out := &pb.ContextExchange{
 		Read: int32(c.Read), Sent: int32(c.Sent), Skipped: c.Skipped, NotRead: c.NotRead,
 		SendError: c.SendError, RulesFilesError: c.RulesFilesError, LeftToReview: c.LeftToReview,
-		OutsideRegion: c.OutsideRegion, Conflicts: pluginhost.ConflictMessages(c.Conflicts),
+		OutsideRegion: c.OutsideRegion, InEffect: c.InEffect, Conflicts: pluginhost.ConflictMessages(c.Conflicts),
 	}
 	for _, w := range c.Waiting {
 		out.Waiting = append(out.Waiting, &pb.WaitingChange{Kind: w.Kind, Name: w.Name, Change: w.Change})

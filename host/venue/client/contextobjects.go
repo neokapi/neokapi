@@ -239,15 +239,16 @@ func (c *Client) GetContextObject(ctx context.Context, name string, limit int64)
 }
 
 // ContextObjectsPushed is what the server answers a batch with when the
-// batch left something to a reviewer.
+// batch left something to a reviewer, or changed a governed rule without one.
 type ContextObjectsPushed struct {
 	// Terms is set when governed terms wait for review: the change-set they
 	// wait in, and the terms (its ChangesetID and Waiting).
 	Terms *venue.PushTermsOutcome `json:"terms"`
-	// LeftToReview and OutsideRegion are venue.PushLedgerOutcome's, for this
-	// batch.
+	// LeftToReview, OutsideRegion and InEffect are venue.PushLedgerOutcome's,
+	// for this batch.
 	LeftToReview  []string `json:"left_to_review,omitempty"`
 	OutsideRegion []string `json:"outside_region,omitempty"`
+	InEffect      []string `json:"in_effect,omitempty"`
 }
 
 // PutContextObjects writes one batch of objects, which the server writes in

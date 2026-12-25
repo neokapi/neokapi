@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -242,4 +243,51 @@ func TestRecordTerms_ARefusedWriteRecordsNothing(t *testing.T) {
 	names, err := cs.ListContextObjects(ctx, "p-a", workspace.RemoteLogDir)
 	require.NoError(t, err)
 	assert.Len(t, names, 1)
+}
+
+// A write that the owner of the workspace decided alone is recorded as theirs in
+// a log where it says only what they changed. In a log that lacks the version the
+// row has, it brings that along, and so it does for a row that no log holds.
+func TestRecordTerms_WhatTheOwnerDecidedAlone(t *testing.T) {
+	boat := termtypes.Concept{ID: "c-boat", Terms: []termtypes.Term{{Text: "boat", Locale: "en", Status: model.TermApproved}}}
+	defined := boat
+	defined.Definition = "what somebody else wrote"
+	for name, tc := range map[string]struct {
+		before func(t *testing.T, tb *sqlterms.PostgresStore)
+		alone  bool
+	}{
+		"a version the log holds": {func(t *testing.T, tb *sqlterms.PostgresStore) {
+			require.NoError(t, tb.AddConcept(managerCtx(t), defined))
+		}, true},
+		"a row that no log holds": {func(t *testing.T, tb *sqlterms.PostgresStore) {
+			require.NoError(t, tb.Replace(managerCtx(t), sqlterms.Projection{Concepts: []sqlterms.ProjectedConcept{{Concept: defined, Revision: "1"}}}))
+		}, false},
+		"a new term": {func(*testing.T, *sqlterms.PostgresStore) {}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cs, tb := fixture(t)
+			tc.before(t, tb)
+			decided := defined
+			decided.Terms = append(slices.Clone(decided.Terms), termtypes.Term{Text: "ship", Locale: "en", Status: model.TermForbidden})
+			ctx := termslog.WithAlone(managerCtx(t))
+			_, revision, held, err := tb.GetConceptAt(ctx, decided.ID)
+			require.NoError(t, err)
+			if held {
+				_, err = tb.UpdateConcept(ctx, decided, "", revision)
+			} else {
+				err = tb.AddConcept(ctx, decided)
+			}
+			require.NoError(t, err)
+			entries, err := admission.ReadProjectLog(t.Context(), cs, "p-a", keyA)
+			require.NoError(t, err)
+			last := slices.IndexFunc(entries, func(e admission.Entry) bool {
+				return e.Op.Kind == projector.KindTerms && strings.Contains(string(e.Op.Payload), "ship")
+			})
+			require.GreaterOrEqual(t, last, 0)
+			assert.Equal(t, tc.alone, admission.DecidedAlone(entries)[entries[last].Op.ID])
+			origin, err := projector.OriginOf(entries[last].Op)
+			require.NoError(t, err)
+			assert.Equal(t, tc.alone, origin.Cause == "", "a write that brings another version says where it comes from")
+		})
+	}
 }

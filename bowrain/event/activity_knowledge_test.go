@@ -221,6 +221,13 @@ func TestActivityRecorder_MapsKnowledgeEvents(t *testing.T) {
 	}
 }
 
+// A change-set that closed because nothing was left to merge is nobody's act,
+// so the feed does not say that somebody withdrew it.
+func TestActivityRecorder_LeavesOutAChangeWithNothingLeft(t *testing.T) {
+	data := map[string]string{"changeset_id": "cs-1", "nothing_left": "true"}
+	assert.Nil(t, mapEvent(knowledgeEvent(knowledge.EventChangeSetAbandoned, data)))
+}
+
 // The families are the feed's filter vocabulary: `?types=` matches a prefix, so
 // a UI asking for "concept" must get every concept.* entry and nothing else.
 func TestActivityRecorder_KnowledgeTypeFamilies(t *testing.T) {

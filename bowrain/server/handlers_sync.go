@@ -1105,6 +1105,9 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 		if len(parts.VoiceLeft) > 0 {
 			resp["voice_left"] = parts.VoiceLeft
 		}
+		if !parts.Translations.Empty() {
+			resp["translations"] = parts.Translations
+		}
 		// The files the push found gone, those that came back, and the
 		// items the recipe does not mention.
 		if len(parts.Retired) > 0 {

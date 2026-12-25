@@ -40,6 +40,7 @@ type scopeServer struct {
 	treeScopes [][]string
 	commits    []apiclient.PushCommitRequest
 	removals   []string
+	assets     []apiclient.AssetInput
 }
 
 func newScopeServer(t *testing.T, projectID string, stored []venue.TreeItem) *scopeServer {
@@ -96,6 +97,18 @@ func newScopeServer(t *testing.T, projectID string, stored []venue.TreeItem) *sc
 		ss.mu.Unlock()
 		w.WriteHeader(http.StatusAccepted)
 		_ = json.NewEncoder(w).Encode(map[string]any{"push_id": "p1", "status": "queued"})
+	})
+	mux.HandleFunc(base+"/assets/main/upload-url", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(apiclient.AssetUploadURLResponse{Exists: true})
+	})
+	mux.HandleFunc(base+"/assets/main", func(w http.ResponseWriter, r *http.Request) {
+		var asset apiclient.AssetInput
+		_ = json.NewDecoder(r.Body).Decode(&asset)
+		ss.mu.Lock()
+		ss.assets = append(ss.assets, asset)
+		ss.mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(apiclient.AssetResponse{ID: asset.BlobKey})
 	})
 	ss.Server = httptest.NewServer(mux)
 	t.Cleanup(ss.Close)

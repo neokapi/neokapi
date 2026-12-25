@@ -334,7 +334,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("a project's pages", () => {
   it.each([
-    ["home", "project home", "Overview"],
+    ["home", "project home", undefined],
     ["content", "documents page", "Documents"],
     ["content:checks", "checks page", "Checks"],
     // One list, so no row of tabs over it.
@@ -385,8 +385,11 @@ describe("a project's pages", () => {
     expect(
       await screen.findByText(`feed of ${CONTEXT_DIGEST.project} on session:sess-1`),
     ).toBeInTheDocument();
-    expect(marked()).toBe("Activity");
+    expect(marked()).toBeUndefined();
     expect(api.markProjectContextDigestSeen).toHaveBeenCalledWith("t1");
+    await click("Home");
+    expect(screen.queryByText(/feed of/)).toBeNull();
+    expect(screen.getByRole("button", { name: /suggestions that wait/ })).toBeInTheDocument();
   });
 
   it("says why Activity is empty when the project's records cannot be read", async () => {
@@ -504,6 +507,12 @@ describe("a project with no folder on this machine", () => {
     expect(screen.getByText(/atlas for t1/)).toBeInTheDocument();
   });
 
+  it("shows its activity as its Home", async () => {
+    render(<App start="home" contextOnly />);
+    expect(await screen.findByText(`feed of ${CONTEXT_DIGEST.project}`)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Home" })).toBeNull();
+  });
+
   it("shares by its own name", () => {
     render(<App start="settings:sharing" contextOnly />);
     expect(screen.getByText("sharing of Fernwell without a folder")).toBeInTheDocument();
@@ -512,10 +521,10 @@ describe("a project with no folder on this machine", () => {
 
 describe("with All projects picked", () => {
   it("holds every project's home and activity, and the app's settings", async () => {
-    render(<App start="home" all />);
-    expect(screen.getByText("workspace home")).toBeInTheDocument();
-    await click("Activity");
+    render(<App start="home:activity" all />);
     expect(screen.getByText("feed of every project")).toBeInTheDocument();
+    await click("Home");
+    expect(screen.getByText("workspace home")).toBeInTheDocument();
   });
 
   it("opens the app's settings on the section an address names", () => {

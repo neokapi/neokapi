@@ -22,11 +22,12 @@ type JSONStore struct {
 }
 
 // ImportJSON reads a JSON terms file and imports all concepts. A concept
-// that names no id takes ImportID of its first term.
-func ImportJSON(ctx context.Context, tb Terminology, reader io.Reader) (int, error) {
+// that names no id takes ImportID of its first term. The terms are added to those of
+// the store (ImportResult).
+func ImportJSON(ctx context.Context, tb Terminology, reader io.Reader) (ImportResult, error) {
 	rows, err := ParseJSON(reader)
 	if err != nil {
-		return 0, err
+		return ImportResult{}, err
 	}
 	return writeRows(ctx, tb, rows)
 }

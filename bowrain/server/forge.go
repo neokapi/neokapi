@@ -707,7 +707,12 @@ func translationOf(sb *venue.StoredBlock, locale, source model.LocaleID, decisio
 	runs = b.TargetRuns(locale)
 	basis, recorded := b.Derivation(k)
 	if !recorded && decision.Revision == model.RunsRevision(k, runs) {
-		basis = model.Derivation{From: model.Variant(source), Rev: decision.Basis}
+		basis = model.Derivation{Rev: decision.Basis}
+	}
+	if basis.From.IsZero() {
+		// A revision a push recorded names the source under no language. It is
+		// taken under the project's.
+		basis.From = model.Variant(source)
 	}
 	standing := b.BasisStanding(basis)
 	if standing == model.StandingStale {

@@ -46,6 +46,7 @@ export {
     ContextFeedGroup,
     ContextFilesNoticeDTO,
     ContextGovernsResult,
+    ContextImportDTO,
     ContextItemDTO,
     ContextLivesResult,
     ContextMapRequest,

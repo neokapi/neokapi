@@ -82,7 +82,9 @@ func TestRecipeValidate_FanOutPerExtensionBlock(t *testing.T) {
 		"automations": func(r *Recipe) {
 			r.Automations = []AutomationSpec{{ /* missing name */ }}
 		},
-		"assets":      nil, // AssetsSpec.Validate is a no-op today
+		"assets": func(r *Recipe) {
+			r.Assets = &AssetsSpec{MaxSize: "rather small"}
+		},
 		"brand_voice": nil, // VoiceSpec.Validate is a no-op today
 	}
 

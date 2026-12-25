@@ -286,6 +286,10 @@ func TestPull_RecordsTheBasisTheVenueGaveATranslation(t *testing.T) {
 			assert.Empty(t, w.Basis, "the push names no source for it")
 			assert.False(t, w.Produced(), "the venue marks no draft for it")
 			assert.False(t, w.KnowsNoBasis(), "and keeps its own basis")
+			writes, how, err := conn.projectEditionWrites(ctx, map[string][]*model.Block{"locales/en.json": {sent}}, map[*model.Block]string{sent: "greeting"})
+			require.NoError(t, err)
+			assert.Len(t, writes, 1)
+			assert.Empty(t, how, "the checkout knows that it pulled it, and not how it was made")
 
 			require.NoError(t, os.WriteFile(filepath.Join(conn.project.Root, "locales", "en.json"),
 				[]byte(`{"greeting": "Hello, everyone", "farewell": "Goodbye now"}`+"\n"), 0o644))

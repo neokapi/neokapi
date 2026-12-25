@@ -29,6 +29,14 @@ func (p *proposedOn) limitedTo(t *testing.T, region platauth.CoordinateFilter) {
 	}
 }
 
+// decidersIn leaves no member besides the owner who decides a term outside the
+// region: the admin as in limitedTo, and the manager of project A.
+func (p *proposedOn) decidersIn(t *testing.T, region platauth.CoordinateFilter) {
+	t.Helper()
+	p.limitedTo(t, region)
+	p.manages(t, matrixManager, p.f.A, region)
+}
+
 // answerByRoute keeps or drops the suggestion op of project A as who, on the
 // route of the suggestions themselves.
 func (p *proposedOn) answerByRoute(t *testing.T, who principalKind, op, answer string) (int, suggestedAnswer) {

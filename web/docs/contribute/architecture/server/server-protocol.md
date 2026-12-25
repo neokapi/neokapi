@@ -78,8 +78,9 @@ project URL identifies the server in both cases.
   `server-up` for [the update loop on the server](server-convergence.md).
   These three exchange the project's context with the content, and report it
   as one `connector.ContextExchange`, with the decisions the server left to a
-  reviewer, the terms outside the region the sender manages and the changes a
-  pull found waiting for approval
+  reviewer, the terms outside the region the sender manages, what took effect
+  because nobody but the sender may approve it, and the changes a pull found
+  waiting for approval
   ([Push and pull](push-and-pull.md#shared-context)).
   It also supplies the server information shown by `status` and `ls`.
 - **Plugin features.** A request field an older plugin would ignore, and
@@ -102,6 +103,7 @@ unchanged.
 | Reads and writes the project's files; the writer is responsible for format fidelity | Stores each stream's blocks, translations and assets |
 | `kapi.yaml` is authoritative for structure and governance | Stores the governance a push contains and resolves it the same way a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
 | Scans files and declares the items it read | Assigns each item its identity and keeps it across renames |
+| Sends the translations its files hold ([Push, pull and the sync tree](push-and-pull.md#translations-in-files)) | Names the blocks it has no translation of, and takes translations for those only |
 | Gates every translation it writes ([Push, pull and the sync tree](push-and-pull.md#the-pull-gate)) | Drafts, recycles and checks on its own keys ([The update loop on the server](server-convergence.md)) |
 | Records decisions in the workspace log | Is authoritative for the verdicts it accepts ([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)) |
 | Falls back to the last known translations, then to source | Publishes delivery bundles ([Content delivery](content-delivery.md)) |
@@ -222,6 +224,9 @@ responses where it matters, and kapi reads each one at the call that needs it:
 - A response that can include the freshness ref indicates whether it does. An
   absent ref and an empty ref mean different things. An absent ref provides no
   information. An empty ref means the server's governance is empty.
+- The tree repeats the languages it answers for when a push asks which blocks have
+  no translation. kapi sends no translations into a language the server does
+  not name.
 - A route the server does not have returns **404 or 405**. kapi treats this as
   a server older than the route. It then uses an older route (one object at a
   time instead of a batch read, a scope in the query instead of the body), or

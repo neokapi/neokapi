@@ -202,7 +202,7 @@ func TestChangesEach_AnUnwritableRuleStandsAlone(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, w.s.PutContextObjects(t.Context(), w.proj.ID, platstore.Member("ada"),
 			[]platstore.ContextObject{{Name: workspace.SegmentName("w1", bad.ID), Data: data}}))
-		mark, err := admission.ReviewVerdictSegment(w.proj.Key, bad.ID, []string{bad.ID}, []string{bad.ID}, nil, "ada")
+		mark, err := admission.VerdictOf(w.proj.Key, bad.ID, workspace.Verdict{Demoted: []string{bad.ID}, Review: []string{bad.ID}, By: "ada"})
 		require.NoError(t, err)
 		require.NoError(t, w.s.PutContextObjects(t.Context(), w.proj.ID, platstore.ServerPusher(), []platstore.ContextObject{mark}))
 		last := waitsFor(w.suggest(profile.TermRule{Term: "ship"}, contextop.Scope{}))

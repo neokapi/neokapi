@@ -88,9 +88,10 @@ from the environment they put a command in, and over MCP the server knows. So
 these calls take no flag naming you, and an entry you record reads back under
 `kapi context log --actor agent`.
 
-In a host kapi does not recognise, set `KAPI_AGENT_NAME` to what you are called
-and `KAPI_AGENT_SESSION` to an id that holds still for this task and differs
-from the last one.
+In a host kapi does not recognise, set `KAPI_ACTOR=agent`. Otherwise what you
+record counts as the person's own decision. Set `KAPI_AGENT_NAME` to what you are
+called and `KAPI_AGENT_SESSION` to an id that holds still for this task and
+differs from the last one.
 
 Read your own run back with `kapi context log --session this`, which is the
 session this command resolves for itself. End your task report with what it
@@ -204,8 +205,10 @@ Three artifacts, all plain files the user can review before anything binds:
 
 - **Content mapping**: which files the gates will watch: the `collections:` paths
   and formats, with `target:` patterns where translations already exist. Those
-  existing translations need no import step, the loop recycles them as content memory
-  leverage, and `kapi push` carries them as block targets.
+  existing translations need no import step. The loop recycles them as content
+  memory, and `kapi push` sends each one the server has no translation for. It
+  lists what it left out: files whose texts it can't pair with the original, and
+  languages the user may not translate into.
 
   Surfaces with genuinely different registers belong at different **points**: a
   named collection per surface, each bound to a `channel:` of the profile that
@@ -297,7 +300,8 @@ The user keeps the suggestions they agree with in `kapi context review`
 (`kapi context review --session <id> --keep all` keeps one run's). A person who has already decided can instead write the
 terms as `term` operations and run `kapi apply` on them, which records each as
 their decision; from your shell `kapi apply` refuses a `term` operation. A bulk
-`terms import` writes the store without recording a decision. Then verify the
+`terms import` writes the store without recording a decision. It adds to the store and
+removes nothing, so import one list per language in turn. Then verify the
 whole thing locally:
 
 ```bash
@@ -368,7 +372,7 @@ kapi init --server https://app.bowrain.cloud         # --workspace <slug> if the
 Then push:
 
 ```bash
-kapi push        # changed blocks, including any existing translations as targets
+kapi push        # changed blocks, and existing translations the server doesn't have
 ```
 
 On a workspace project, push prints the project and review URLs and, with the

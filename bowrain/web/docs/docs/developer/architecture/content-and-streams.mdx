@@ -35,7 +35,11 @@ concerns: one publishes an event for every change (see
   its whole transaction, and takes that lock before any other. The
   workspace's context lock, which a voice profile write and the admission of
   ledger operations take, comes after it. Two pushes to one stream therefore
-  wait in the same order and never deadlock.
+  wait in the same order and never deadlock. The translations a push brings from
+  the project's files land in the same transaction. `UntranslatedReader` names the
+  blocks that have none, and `PushApplier.WriteBackBlocks` writes onto the rows of
+  blocks the push did not send. Each translation is held to the block's access
+  state (`PushApplier.LimitedBlocks`).
 - **The change service** in the server applies edits and review decisions. It
   holds the rows a change set touches and compares the revision each operation
   names with what it holds, so a stale write is refused, never merged. A job
@@ -76,6 +80,12 @@ An overlay reads through to its parent, stores changed items, and is never
 merged. Preview drafting requires an opt-in.
 A preview push is limited to content so it cannot change project-wide
 context or review decisions.
+
+Comparing a stream with its parent reads what each holds now, not the log of
+changes. It names each text and each translation that differs, or that only one
+of them has, with its place in the document and both wordings. For a preview it
+covers the files the change touches or removes. The web app, `kapi stream diff`
+and the `diff_streams` tool read the same answer, in parts.
 
 A stream records the highest content model among the pushes it holds, in the
 same transaction as their content. The server refuses an ordinary push from a
