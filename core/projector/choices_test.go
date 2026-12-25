@@ -443,10 +443,12 @@ func TestEntriesInEveryOrder(t *testing.T) {
 	entries := since(projector.KindTerms)
 	require.Len(t, entries, 3)
 	domain := laterOf(entries[0], entries[1], "port", "ship")
+	added := laterOf(entries[0], entries[1],
+		[]string{"poste approved", "Liegeplatz approved"}, []string{"Liegeplatz approved", "poste approved"})
 	everyOrder(entries, func(reader *machine) {
 		c := reader.concept(t)
 		require.Equal(t, []any{domain, "A place for a ship."}, []any{c.Domain, c.Definition})
-		require.Equal(t, []string{"berth preferred", "Liegeplatz approved", "poste approved"}, termsOf(*c))
+		require.Equal(t, append([]string{"berth preferred"}, added...), termsOf(*c))
 		fold, err := projector.FoldTerms(t.Context(), reader.ws, key, time.Time{}, nil)
 		require.NoError(t, err)
 		require.Len(t, fold.Concepts, 1)
