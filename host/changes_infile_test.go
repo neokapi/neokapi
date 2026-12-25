@@ -2,7 +2,6 @@ package host
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -128,31 +127,14 @@ func TestChangeService_AReadNamesTheDocumentsOwnEdition(t *testing.T) {
 }
 
 func TestHeldLocale(t *testing.T) {
-	assert.Equal(t, model.LocaleID("nb"), heldLocale("x/messages.po", "", []model.LocaleID{"nb"}))
-	assert.Equal(t, model.LocaleID("de"), heldLocale("locales/de/messages.po", "", []model.LocaleID{"de", "nb"}))
-	assert.Equal(t, model.LocaleID("nb"), heldLocale("po/nb.po", "", []model.LocaleID{"de", "nb"}))
-	assert.Empty(t, heldLocale("po/messages.po", "", []model.LocaleID{"de", "nb"}), "nothing names one of several")
-	assert.Empty(t, heldLocale("de/nb.po", "", []model.LocaleID{"de", "nb"}), "two names for two languages say nothing")
-	assert.Equal(t, model.LocaleID("nb"), heldLocale("po/messages.po", "nb", []model.LocaleID{"de", "nb"}), "the header says")
-	assert.Equal(t, model.LocaleID("de"), heldLocale("po/nb.po", "de", []model.LocaleID{"de", "nb"}), "the header wins over the name")
-	assert.Equal(t, model.LocaleID("pt-BR"), heldLocale("po/messages.po", "pt_BR", []model.LocaleID{"pt-BR"}))
-	assert.Equal(t, model.LocaleID("fr"), heldLocale("po/messages.po", "fr", []model.LocaleID{"de", "nb"}), "a language no target names")
-}
-
-// The header of a PO catalog is the entry with an empty msgid that opens it;
-// a catalog whose first entry has a msgid continued on the next lines has
-// none.
-func TestPOHeaderField(t *testing.T) {
-	for name, tc := range map[string]struct{ po, want string }{
-		"one line per field":    {heldPO, "nb"},
-		"after comments":        {"# Norwegian\n#, fuzzy\nmsgid \"\"\nmsgstr \"\"\n\"Language: nb_NO\\n\"\n", "nb_NO"},
-		"the msgstr's own line": {"msgid \"\"\nmsgstr \"Language: de\\n\"\n\nmsgid \"a\"\nmsgstr \"b\"\n", "de"},
-		"no Language field":     {"msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain\\n\"\n", ""},
-		"no header":             {"msgid \"Book\"\nmsgstr \"Bok\"\n", ""},
-		"a continued msgid":     {"msgid \"\"\n\"Language: nb\"\nmsgstr \"x\"\n", ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tc.want, poHeaderField(strings.NewReader(tc.po), "Language"))
-		})
-	}
+	assert.Equal(t, model.LocaleID("nb"), heldLocale("x/messages.po", nil, []model.LocaleID{"nb"}))
+	assert.Equal(t, model.LocaleID("de"), heldLocale("locales/de/messages.po", nil, []model.LocaleID{"de", "nb"}))
+	assert.Equal(t, model.LocaleID("nb"), heldLocale("po/nb.po", nil, []model.LocaleID{"de", "nb"}))
+	assert.Empty(t, heldLocale("po/messages.po", nil, []model.LocaleID{"de", "nb"}), "nothing names one of several")
+	assert.Empty(t, heldLocale("de/nb.po", nil, []model.LocaleID{"de", "nb"}), "two names for two languages say nothing")
+	assert.Equal(t, model.LocaleID("nb"), heldLocale("po/messages.po", []model.LocaleID{"nb"}, []model.LocaleID{"de", "nb"}), "the header says")
+	assert.Equal(t, model.LocaleID("de"), heldLocale("po/nb.po", []model.LocaleID{"de"}, []model.LocaleID{"de", "nb"}), "the header wins over the name")
+	assert.Equal(t, model.LocaleID("pt-BR"), heldLocale("po/messages.po", []model.LocaleID{"pt_BR"}, []model.LocaleID{"pt-BR"}))
+	assert.Equal(t, model.LocaleID("fr"), heldLocale("po/messages.po", []model.LocaleID{"fr"}, []model.LocaleID{"de", "nb"}), "a language no target names")
+	assert.Equal(t, model.LocaleID("de"), heldLocale("a.xlf", []model.LocaleID{"fr-FR", "de-DE"}, []model.LocaleID{"de"}), "another spelling, in the second file of a document")
 }

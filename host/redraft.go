@@ -169,6 +169,16 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 		return nil, err
 	}
 
+	left, err := a.leftOutOf(proj, filepath.Dir(projectPath), nil, string(loc))
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range left {
+		if l.err.source == document {
+			return nil, l.err
+		}
+	}
+
 	var out ConvergeOutput
 	if err := a.RunDefaultFlowConverge(cmd, proj, projectPath, ConvergeOptions{
 		MaxPasses: 1,

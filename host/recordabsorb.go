@@ -1280,6 +1280,7 @@ func recordUnits(ctx context.Context, a *App, proj *project.KapiProject, pctx *p
 		if perr != nil {
 			return nil, perr
 		}
+		languages := a.targetLanguagesOf(proj, root, rf)
 		for _, loc := range rf.Item.ResolvedTargetLanguages(nil, proj.Defaults) {
 			targetPath := expandTargetTemplate(rf.Item.Path, rf.Item.Base, rf.Item.Target, rf.Relative, string(loc), root, proj.Defaults.LocaleFormat)
 			if targetPath == "" {
@@ -1287,6 +1288,9 @@ func recordUnits(ctx context.Context, a *App, proj *project.KapiProject, pctx *p
 			}
 			if blockedTargetPath(targetPath) != nil {
 				continue // an obstructed destination holds no translation
+			}
+			if languages.refuse(targetPath, loc) != nil {
+				continue // the file holds another language
 			}
 			units = append(units, recordUnit{
 				root:       root,

@@ -356,6 +356,18 @@ func sentence(msg string) string {
 	return strings.TrimRight(strings.TrimSpace(msg), ".")
 }
 
+// leftOut counts the translated files the run left as they are because they
+// are in another language (check.WarningTargetLanguage).
+func (o ConvergeOutput) leftOut() int {
+	n := 0
+	for _, w := range o.Warnings {
+		if w.Code == check.WarningTargetLanguage {
+			n++
+		}
+	}
+	return n
+}
+
 // FormatText renders the convergence summary.
 func (o ConvergeOutput) FormatText(w io.Writer) error {
 	defer writeSetAside(w, o.Warnings)
@@ -455,8 +467,8 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 		o.formatPlaceholderFindings(w)
 	} else if len(o.UnreadMedia) > 0 {
 		fmt.Fprintln(w, "Not up to date: files wait for an engine to read them.")
-	} else if len(unpaired) > 0 {
-		fmt.Fprintf(w, "Not up to date: %d translated file(s) were left as they are.\n", len(unpaired))
+	} else if left := len(unpaired) + o.leftOut(); left > 0 {
+		fmt.Fprintf(w, "Not up to date: %d translated file(s) were left as they are.\n", left)
 	} else if o.Converged {
 		fmt.Fprintln(w, o.upToDateLine())
 	} else if o.StallReason == convergence.StallSourceNotReady {
@@ -793,6 +805,14 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 	defer func() { a.writeTally = tally }()
 	var productionMu sync.Mutex
 	production := map[string]convergence.PassProduction{}
+	leftOut := map[string]map[string]bool{}
+	for _, l := range a.leftOutTargets(proj, root, resolved, "") {
+		loc := string(l.err.asked)
+		if leftOut[loc] == nil {
+			leftOut[loc] = map[string]bool{}
+		}
+		leftOut[loc][l.source] = true
+	}
 	redraftOwed := opts.redraft != nil
 	derive := func(cov []LocaleCoverage, excl *CheckExclusions, unstamped map[string]int) convergence.PassState {
 		pending := localesNeedingWork(cov, locales, unstamped)
@@ -850,6 +870,12 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 			// the sources split.
 			var err error
 			for _, group := range groups {
+				// A file whose target takes no translation into this language
+				// is not read for it, so nothing is drafted.
+				inputs := slices.DeleteFunc(slices.Clone(group.Inputs), func(path string) bool { return leftOut[locale][path] })
+				if len(inputs) == 0 {
+					continue
+				}
 				b, berr := groupBindings.at(group.Point, locale)
 				if berr != nil {
 					err = berr
@@ -857,7 +883,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 				}
 				worker.ProjectBindings = b
 				worker.flowRedaction = &group.Redaction
-				fb, ferr := worker.reviewFeedbackFor(ctx, pctx.Project, projectDir, locale, group.Inputs)
+				fb, ferr := worker.reviewFeedbackFor(ctx, pctx.Project, projectDir, locale, inputs)
 				if ferr != nil {
 					err = ferr
 					break
@@ -871,7 +897,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 				// stays armed and taps the worker's chain per file.
 				worker.flowFindings = facts.placeholders
 				worker.reviewRepeats = facts.repeats
-				if err = worker.runProjectStepsOver(ctx, cmd, flowName, spec, &rCtx, group.Inputs); err != nil {
+				if err = worker.runProjectStepsOver(ctx, cmd, flowName, spec, &rCtx, inputs); err != nil {
 					break
 				}
 			}
@@ -1511,9 +1537,9 @@ func checkUnitCounts(cov []LocaleCoverage, produced map[editionAt]int, waiting m
 func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.KapiProject, projectPath, flowName string, passes int, cov []LocaleCoverage, locales []model.LocaleID, translateAfter model.TranslateAfterLevel, blockedOnSource, totalSource int, facts *convergeFacts, opts ConvergeOptions, emit func(convergence.Event)) error {
 	out := buildConvergeOutput(flowName, passes, cov, locales, facts.redraftable)
 	out.Warnings = facts.unread.warnings()
-	// A source whose name cannot fill its target template got no file; the
-	// run passed over it and names it here.
+	// The run passed over a target it cannot write, and names it here.
 	out.Warnings = append(out.Warnings, a.unsafeTargetWarnings(proj, filepath.Dir(projectPath), "")...)
+	out.Warnings = append(out.Warnings, a.twoSpellings(ctx, proj, filepath.Dir(projectPath))...)
 	out.Monolingual = facts.monolingual
 	out.NoTargets = facts.noTargets
 	out.ExtractedFiles = facts.extractedFiles
@@ -1647,6 +1673,9 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 		out.Locales = report.Locales
 		out.ParkedScopes = report.ParkedScopes
 		out.Converged = report.Converged
+	}
+	if out.leftOut() > 0 {
+		out.Converged = false
 	}
 
 	// Everything this run wrote is the store's own output. Stamping it as

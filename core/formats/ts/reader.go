@@ -110,6 +110,20 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	r.readBuffered(ctx, ch, locale, br)
 }
 
+var _ format.TranslationLanguages = (*Reader)(nil)
+
+// TranslationLanguages names the language of the <TS> element.
+func (r *Reader) TranslationLanguages(in io.Reader) []model.LocaleID {
+	return format.XMLTranslationLanguages(in, func(e xml.StartElement) (string, bool) {
+		for _, a := range e.Attr {
+			if a.Name.Local == "language" {
+				return a.Value, false
+			}
+		}
+		return "", false
+	})
+}
+
 // readBuffered is the whole-document fallback: it reads the entire input, then
 // walks a decoder over the buffer. Raw skeleton bytes come from the buffer;
 // nothing is discarded.
@@ -861,7 +875,7 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 					}
 
 					// Set target locale
-					targetLocale := model.LocaleID(tsLanguage)
+					targetLocale := format.TranslationLocale(r.Doc.TargetLocale, model.LocaleID(tsLanguage))
 					if targetLocale == "" {
 						targetLocale = r.Doc.SourceLocale
 					}

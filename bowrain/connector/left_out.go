@@ -16,7 +16,7 @@ const maxNamedLeftOut = 20
 var leftOutWhy = map[platconn.LeftOutReason]string{
 	platconn.LeftOutNeedsDocument: "the source file is not in this repository",
 	platconn.LeftOutOtherText:     "the source file no longer holds the translated texts",
-	platconn.LeftOutOtherLanguage: "the source file holds translations into another language",
+	platconn.LeftOutOtherLanguage: "the source file or the translated file holds translations into another language",
 	platconn.LeftOutUnreadable:    "the source file could not be read or written back",
 	platconn.LeftOutLink:          "the file is a symbolic link, or a folder above it is one",
 }

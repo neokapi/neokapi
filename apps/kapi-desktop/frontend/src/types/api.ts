@@ -1980,7 +1980,8 @@ export interface ConvergenceReport {
   source?: SourceCoverage;
   locales: LocaleCoverage[];
   review: ReviewItem[];
-  /** Declared files the report could not measure (`format.no_reader`). */
+  /** Declared files the report could not measure (`format.no_reader`), and
+   *  targets a run leaves as they are (`target.other_language`). */
   warnings?: CheckWarning[] | null;
 }
 

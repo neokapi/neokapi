@@ -423,7 +423,11 @@ func (s *session) Place(k model.EditionKey) change.Place {
 		}
 		return place
 	}
-	return change.Place{Kind: change.PlaceNone, Why: s.doc.NoEditionFile}
+	none := change.Place{Kind: change.PlaceNone}
+	if s.doc.NoEditionFile != nil {
+		none.Why = s.doc.NoEditionFile(k)
+	}
+	return none
 }
 
 // editionFile is the file of edition k, with its format filled in.
@@ -492,7 +496,7 @@ func (s *session) readPass(src source, f Binding, fn func(*model.Block) error) p
 // so the reader models that translation and the writer writes it.
 func (s *session) ownPass(fn func(*model.Block) error) pass {
 	p := s.readPass(s.ownSource(), s.doc.Format, fn)
-	if s.doc.Editions == change.EditionsInFile {
+	if s.doc.Editions == change.EditionsInFile || !s.doc.TargetLocale.IsEmpty() {
 		p.target = s.doc.TargetLocale
 		p.writeLocale = s.doc.TargetLocale
 		p.declared = true

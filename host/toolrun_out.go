@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/registry"
 )
 
 // toolOutput is one document `kapi exec` writes, on its way to the file home
@@ -19,8 +20,11 @@ import (
 type toolOutput struct {
 	home   *filehome.Home
 	before string
-	run    flow.DocumentRun
-	done   bool
+	// spelled is how the destination names the language of the run, and empty
+	// when it does not (filehome.Home.CheckLanguage).
+	spelled model.LocaleID
+	run     flow.DocumentRun
+	done    bool
 }
 
 // projectRoot is the root of the project in scope, "" outside one.
@@ -84,6 +88,15 @@ func (a *App) openToolOutput(ctx context.Context, cfg ToolRunConfig, d flow.Docu
 		return nil, fmt.Errorf("read %s: %w", d.OutputPath, err)
 	}
 	out := &toolOutput{home: home, before: before}
+	if before != "" && a.FormatReg != nil {
+		if held, herr := a.FormatReg.NewReader(registry.FormatID(d.OutputFormat)); herr == nil {
+			out.spelled, err = home.CheckLanguage(d.OutputPath, held, a.toolSourceLocale(root), d.TargetLocale)
+			held.Close()
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	if docs != nil {
 		if out.run, err = docs.Open(ctx, d); err != nil {
 			return nil, err

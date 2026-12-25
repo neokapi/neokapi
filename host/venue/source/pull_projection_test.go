@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -197,4 +198,81 @@ func TestPull_ProjectionWithoutEarlierTranslationsReadsThemAgain(t *testing.T) {
 	assert.Equal(t, cursors[0], cursors[1], "the second pull starts the feed again")
 	pullNb(t, p)
 	assert.NotEqual(t, cursors[0], cursors[2], "and the next one goes on from there")
+}
+
+// TestPull_OneFileTakesOneLanguage pins a target that several languages of the
+// project share: the pull writes the first of them, keeps it on later pulls,
+// and names each translation into another one with the way out.
+func TestPull_OneFileTakesOneLanguage(t *testing.T) {
+	both := func() apiclient.SyncBlock {
+		b := &model.Block{ID: "row-done", Name: "done", Translatable: true, SourceLocale: "en"}
+		b.SetSourceText("Done")
+		for loc, words := range map[model.LocaleID]string{"nb": "Ferdig", "ja": "完了"} {
+			b.SetTargetEdition(model.EditionKey{Locale: loc}, model.Edition{Runs: []model.Run{model.TextR(words)}, Derived: &model.Derivation{Rev: sourceRev("Done")}})
+		}
+		return apiclient.BlockToSyncBlock(b, "msgs/en.json")
+	}
+	for name, file := range map[string]string{
+		"a file of the source's format": "out/all.json",
+		"another format":                "out/all.yaml",
+		"a catalog":                     "out/all.po",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := projectionProject(t, file, pageOf(both()), pageOf(both()))
+			// The change service reads the recipe from its file.
+			require.NoError(t, p.conn.project.Recipe.Save(p.conn.project.RecipePath()))
+			var after string
+			for range 2 {
+				res, err := p.conn.Pull(context.Background(), venueconn.PullOptions{})
+				require.NoError(t, err)
+				if after == "" {
+					after = p.read(t, file)
+				}
+				assert.Equal(t, after, p.read(t, file))
+				require.Len(t, res.Unwritten, 1, "%+v", res.Unwritten)
+				left := res.Unwritten[0]
+				assert.Equal(t, "ja", left.Language)
+				assert.Equal(t, file, left.File)
+				assert.Contains(t, left.Reason, "is the nb and ja target of msgs/en.json")
+				assert.Contains(t, left.Reason, file)
+				assert.Contains(t, left.Reason, "{lang}")
+			}
+			assert.Contains(t, after, "Ferdig")
+			assert.NotContains(t, after, "完了")
+		})
+	}
+}
+
+// TestPull_AFileKeepsItsLanguage pins what a pull does with a file that names
+// its language otherwise than the project does: another spelling stays, and a
+// file in another language stays as it is.
+func TestPull_AFileKeepsItsLanguage(t *testing.T) {
+	const held = "msgid \"\"\nmsgstr \"\"\n\"Language: %s\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\nmsgid \"Done\"\nmsgstr \"Gjort\"\n"
+	write := func(t *testing.T, p *gateProject, language string) string {
+		body := strings.Replace(held, "%s", language, 1)
+		require.NoError(t, os.MkdirAll(filepath.Join(p.root, "out"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(p.root, "out", "nb.po"), []byte(body), 0o644))
+		return body
+	}
+	page := func() apiclient.RichPullResponse { return pageOf(savedBlock(), doneBlock("Done", "Ferdig", "Done")) }
+
+	t.Run("another spelling", func(t *testing.T) {
+		p := projectionProject(t, "out/{lang}.po", page())
+		write(t, p, "nb_NO")
+		pullNb(t, p)
+		after := p.read(t, "out/nb.po")
+		assert.Contains(t, after, `"Language: nb_NO\n"`)
+		assert.Contains(t, after, "Ferdig")
+	})
+	t.Run("another language", func(t *testing.T) {
+		p := projectionProject(t, "out/{lang}.po", page())
+		before := write(t, p, "no")
+		res, err := p.conn.Pull(context.Background(), venueconn.PullOptions{Locales: []model.LocaleID{"nb"}})
+		require.NoError(t, err)
+		assert.Equal(t, before, p.read(t, "out/nb.po"))
+		require.Len(t, res.Unwritten, 2)
+		for _, left := range res.Unwritten {
+			assert.Contains(t, left.Reason, "out/nb.po was left as it is: it holds translations into no, ")
+		}
+	})
 }

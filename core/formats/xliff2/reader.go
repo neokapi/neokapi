@@ -48,6 +48,19 @@ type Reader struct {
 
 // Ensure Reader implements SkeletonStoreEmitter.
 var _ format.SkeletonStoreEmitter = (*Reader)(nil)
+var _ format.TranslationLanguages = (*Reader)(nil)
+
+// TranslationLanguages names the document's trgLang.
+func (r *Reader) TranslationLanguages(in io.Reader) []model.LocaleID {
+	return format.XMLTranslationLanguages(in, func(e xml.StartElement) (string, bool) {
+		for _, a := range e.Attr {
+			if a.Name.Local == "trgLang" {
+				return a.Value, false
+			}
+		}
+		return "", false
+	})
+}
 
 // NewReader creates a new XLIFF 2.x reader. The reader accepts the
 // OASIS 2.0, 2.1 and 2.2 document namespaces as a compatible family.
@@ -160,6 +173,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	srcLang := attrValue(root, "srcLang")
 	trgLang := attrValue(root, "trgLang")
+	filed := r.translationLocale(trgLang)
 	version := attrValue(root, "version")
 
 	// One pair of builders for the whole document. Unit ids are unique within a
@@ -230,9 +244,9 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		for _, child := range file.ChildElements() {
 			switch child.Tag {
 			case "group":
-				r.emitGroup(ctx, ch, child, model.LocaleID(trgLang), fileTranslate, fileProfile, scope, &names, &ids)
+				r.emitGroup(ctx, ch, child, filed, fileTranslate, fileProfile, scope, &names, &ids)
 			case "unit":
-				r.emitUnit(ctx, ch, child, model.LocaleID(trgLang), fileTranslate, fileProfile, scope, &names, &ids)
+				r.emitUnit(ctx, ch, child, filed, fileTranslate, fileProfile, scope, &names, &ids)
 			}
 		}
 
@@ -1062,6 +1076,12 @@ func (s *xliff2StreamState) parentTranslate() bool {
 	return true
 }
 
+// translationLocale is the language a unit's <target> is read as in a document
+// that declares trgLang.
+func (r *Reader) translationLocale(trgLang string) model.LocaleID {
+	return format.TranslationLocale(r.Doc.TargetLocale, model.LocaleID(trgLang))
+}
+
 // readContentStreaming uses streaming XML parsing for skeleton byte-offset tracking.
 func (r *Reader) readContentStreaming(ctx context.Context, ch chan<- model.PartResult, content []byte) {
 	rawText := string(content)
@@ -1370,7 +1390,7 @@ func (s *xliff2StreamState) emitUnit() {
 		applySizeRestriction(block, s.generalProfile(), s.unitSize)
 	}
 	// The streaming skeleton path tracks at most one target locale.
-	trgLang := model.LocaleID(s.trgLang)
+	trgLang := s.reader.translationLocale(s.trgLang)
 	var tgtSegs []seg
 	if segs, ok := s.targets[trgLang]; ok {
 		tgtSegs = segs
@@ -1496,7 +1516,7 @@ func (s *xliff2StreamState) finishTarget() {
 		original:    inner,
 	})
 	s.segHadTarget = true
-	tl := model.LocaleID(s.trgLang)
+	tl := s.reader.translationLocale(s.trgLang)
 	if tgt := inlineSeg(sid, inner, s.namespacesInScope()); hasTargetContent(tgt.Content.Inlines) && !tl.IsEmpty() {
 		s.targets[tl] = append(s.targets[tl], tgt)
 	}

@@ -121,8 +121,8 @@ const (
 	// LeftOutOtherText: the document of that name holds none of the texts
 	// that were translated.
 	LeftOutOtherText LeftOutReason = "other_text"
-	// LeftOutOtherLanguage: the document holds translations into another
-	// language, or says that it is for one.
+	// LeftOutOtherLanguage: the document, or the file the translation goes to,
+	// holds translations into another language or says that it is for one.
 	LeftOutOtherLanguage LeftOutReason = "other_language"
 	// LeftOutUnreadable: the document can't be read, or its format can't be
 	// written back into it.

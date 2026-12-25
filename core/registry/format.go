@@ -647,16 +647,17 @@ func (r *FormatRegistry) Detect(path string, opts DetectOptions) (FormatID, erro
 }
 
 // WriterFormatFor returns the format that writes outputPath for content read
-// as readerFormat. The writer defaults to the reader's format (same-in /
-// same-out round-trip), but a different output extension selects a different
-// writer: the output path is the caller's intent declaration, and it is how a
-// recipe target whose extension differs from its source projects cross-format
-// without a dedicated writer flag. The writer comes from the reader's engine
+// from inputPath as readerFormat. The writer defaults to the reader's format
+// (same-in / same-out round-trip), but a different output extension selects a
+// different writer: the output path is the caller's intent declaration, and it
+// is how a recipe target whose extension differs from its source projects
+// cross-format without a dedicated writer flag. An extension several formats
+// share (.xlf, .xml) says nothing against the format the input was read in. The writer comes from the reader's engine
 // when that engine writes the extension, so a format named with --format pins
 // the reader and the writer to one engine. Shared by the host flow runner and
 // the bowrain pull so both venues project cross-format targets identically.
-func (r *FormatRegistry) WriterFormatFor(readerFormat FormatID, outputPath string) FormatID {
-	if ext := format.Ext(outputPath); ext != "" {
+func (r *FormatRegistry) WriterFormatFor(readerFormat FormatID, inputPath, outputPath string) FormatID {
+	if ext := format.Ext(outputPath); ext != "" && ext != format.Ext(inputPath) {
 		opts := DetectOptions{
 			ExtensionOnly: true,
 			Writer:        true,

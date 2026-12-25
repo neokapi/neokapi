@@ -222,23 +222,28 @@ func TestResolve_ContentChoosesWithinEngine(t *testing.T) {
 func TestWriterFormatFor_PinsTheReadersEngine(t *testing.T) {
 	reg := engineRegistry()
 
-	assert.Equal(t, FormatID("json"), reg.WriterFormatFor("json", "out.json"))
-	assert.Equal(t, FormatID("xml"), reg.WriterFormatFor("json", "out.xml"))
-	assert.Equal(t, FormatID("okf_json"), reg.WriterFormatFor("okf_json", "out.json"))
-	assert.Equal(t, FormatID("okf_xml"), reg.WriterFormatFor("okf_json", "out.xml"))
+	assert.Equal(t, FormatID("json"), reg.WriterFormatFor("json", "in.json", "out.json"))
+	assert.Equal(t, FormatID("xml"), reg.WriterFormatFor("json", "in.json", "out.xml"))
+	assert.Equal(t, FormatID("okf_json"), reg.WriterFormatFor("okf_json", "in.json", "out.json"))
+	assert.Equal(t, FormatID("okf_xml"), reg.WriterFormatFor("okf_json", "in.json", "out.xml"))
 
 	// Even with the bridge preferred for the run, a built-in reader keeps a
 	// built-in writer.
 	reg.SetEngineOverride("okapi-bridge")
-	assert.Equal(t, FormatID("xml"), reg.WriterFormatFor("json", "out.xml"))
+	assert.Equal(t, FormatID("xml"), reg.WriterFormatFor("json", "in.json", "out.xml"))
 
 	// An engine with no writer for the extension yields to the order.
 	reg.SetEngineOverride("")
 	reg.RegisterFormatInfo("av_srt", FormatInfo{Extensions: []string{".srt"}, Source: "kapi-av", HasReader: true})
-	assert.Equal(t, FormatID("xml"), reg.WriterFormatFor("av_srt", "out.xml"))
+	assert.Equal(t, FormatID("xml"), reg.WriterFormatFor("av_srt", "in.srt", "out.xml"))
 
 	// No writer claims the extension: the reader's format stays.
-	assert.Equal(t, FormatID("json"), reg.WriterFormatFor("json", "out.idml"))
+	assert.Equal(t, FormatID("json"), reg.WriterFormatFor("json", "in.json", "out.idml"))
+
+	// Several formats claim the extension, and the input was read as one of
+	// them.
+	reg.RegisterFormatInfo("android", FormatInfo{Extensions: []string{".xml"}, HasReader: true, HasWriter: true})
+	assert.Equal(t, FormatID("android"), reg.WriterFormatFor("android", "values/strings.xml", "values-de/strings.xml"))
 }
 
 func TestResolve_WriterTakesOnlyWritableFormats(t *testing.T) {

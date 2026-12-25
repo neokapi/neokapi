@@ -9,12 +9,14 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
+	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/termtext"
@@ -38,6 +40,8 @@ type projection struct {
 	// anew writes the file as if none stood there: a pull of a release tag or
 	// a bundle, whose files are the same on every machine.
 	anew bool
+	// spelled is how the file p replaces names locale (projectedLanguage).
+	spelled model.LocaleID
 
 	gate  *pullGateFor
 	media []MediaReplacement
@@ -192,6 +196,9 @@ func (c *Connector) pullProjection(ctx context.Context, p projection) (bool, err
 	if err != nil {
 		return false, fmt.Errorf("read %s: %w", p.out, err)
 	}
+	if p.spelled, err = c.projectedLanguage(home, p); err != nil {
+		return false, err
+	}
 	var made bytes.Buffer
 	if err := c.renderProjection(ctx, p, give, &made); err != nil {
 		return false, err
@@ -235,6 +242,41 @@ func (c *Connector) pullProjection(ctx context.Context, p projection) (bool, err
 	}
 	defer func() { _ = produced.Release() }()
 	return true, produced.Commit(ctx)
+}
+
+// projectedLanguage is how the file that p replaces names its language, and
+// empty where it does not. A file that holds translations into another language
+// stays as it is, with a leftAsItIs error.
+func (c *Connector) projectedLanguage(home *filehome.Home, p projection) (model.LocaleID, error) {
+	if c.app != nil {
+		// The project can name the file for another of its languages too.
+		pctx := coreproj.NewProjectContext(&c.project.Recipe.KapiProject, c.project.RecipePath())
+		if rel, err := filepath.Rel(pctx.ProjectDir, p.source); err == nil {
+			source := filepath.ToSlash(rel)
+			if item, _, ok := pctx.Project.ItemForPath(source); ok && item.Target != "" {
+				if err := c.app.CheckTargetLanguage(pctx, &item, source, p.out, model.LocaleID(p.locale)); err != nil {
+					var other interface{ Reason() string }
+					if errors.As(err, &other) {
+						return "", leftAsItIs("it " + other.Reason())
+					}
+					return "", err
+				}
+			}
+		}
+	}
+	reader, err := c.formatReg.NewReader(c.formatReg.WriterFormatFor(registry.FormatID(p.format), p.source, p.out))
+	if err != nil {
+		return "", nil //nolint:nilerr // a format that is only written, as a compiled catalog
+	}
+	defer reader.Close()
+	spelled, err := home.CheckLanguage(p.out, reader, c.sourceLanguage(), model.LocaleID(p.locale))
+	if other, ok := errors.AsType[*format.OtherLanguageError](err); ok {
+		return "", leftAsItIs("it " + other.Reason())
+	}
+	if p.anew {
+		spelled = ""
+	}
+	return spelled, err
 }
 
 // keepProjected gives each text this pull has no translation for what file,
@@ -322,7 +364,7 @@ type namedText struct {
 // what it holds for each named text, by match key: the translation in a file
 // that holds both languages, and the text itself in any other.
 func (c *Connector) readProjected(ctx context.Context, p projection, data []byte) (map[string]namedText, error) {
-	name := string(c.formatReg.WriterFormatFor(registry.FormatID(p.format), p.out))
+	name := string(c.formatReg.WriterFormatFor(registry.FormatID(p.format), p.source, p.out))
 	reader, err := c.formatReg.NewReader(registry.FormatID(name))
 	if err != nil {
 		return nil, fmt.Errorf("create reader for %s: %w", name, err)
@@ -374,7 +416,7 @@ func (c *Connector) renderProjection(ctx context.Context, p projection, give fun
 	// projection. Writing source-format bytes to that path would corrupt the
 	// target (a JSON document under a .mo name, say).
 	// registry.WriterFormatFor is the same rule the host flow runner applies.
-	writerFormat := c.formatReg.WriterFormatFor(registry.FormatID(p.format), p.out)
+	writerFormat := c.formatReg.WriterFormatFor(registry.FormatID(p.format), p.source, p.out)
 	writer, err := c.formatReg.NewWriter(writerFormat)
 	if err != nil {
 		return fmt.Errorf("create writer for %s: %w", writerFormat, err)
@@ -459,7 +501,7 @@ func (c *Connector) renderProjection(ctx context.Context, p projection, give fun
 		}
 	}
 
-	writer.SetLocale(model.LocaleID(p.locale))
+	format.WriteInLanguage(writer, model.LocaleID(p.locale), p.spelled)
 
 	if err := writer.SetOutputWriter(w); err != nil {
 		return fmt.Errorf("set output: %w", err)

@@ -103,6 +103,8 @@ type following struct {
 	produced *filehome.Produced
 }
 
+func (f *following) Destination(d flow.Document) string { return d.OutputPath }
+
 func (f *following) Open(_ context.Context, d flow.Document) (flow.DocumentRun, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

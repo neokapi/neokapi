@@ -291,6 +291,8 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 	totalFiles := len(opts.InputPaths) * len(passes)
 	var filesDone atomic.Int64
 	var outputs []string
+	// leftOut are the files whose target holds another language (isLeftOut).
+	var leftOut []error
 	// canceled records that cancellation stopped the run before its last file.
 	var canceled bool
 
@@ -420,6 +422,10 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 			// Canonical output resolution: the matched project content
 			// item's target template, else the <base>_<lang><ext> sibling.
 			outputPath, oerr := a.resolveOutputPath(inputPath, "")
+			if isLeftOut(oerr) {
+				leftOut = append(leftOut, oerr)
+				continue
+			}
 			if oerr != nil {
 				return oerr
 			}
@@ -515,6 +521,9 @@ passLoop:
 			done, len(passes), duration.Round(time.Millisecond)),
 	})
 
+	if err := leftOutFiles(leftOut); err != nil {
+		return nil, err
+	}
 	return &FlowRunResult{
 		Flow:           opts.FlowName,
 		LocalePasses:   passes,

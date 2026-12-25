@@ -16,24 +16,29 @@ func TestReadBlocksConfigKey_SeparatesConfigurations(t *testing.T) {
 	withoutPatterns := map[string]any(nil)
 
 	assert.NotEqual(t,
-		readBlocksConfigKey("yaml", withPatterns, "en"),
-		readBlocksConfigKey("yaml", withoutPatterns, "en"),
+		readBlocksConfigKey("yaml", withPatterns, "en", ""),
+		readBlocksConfigKey("yaml", withoutPatterns, "en", ""),
 		"the same YAML read with and without keyPathPatterns yields different blocks")
 
 	assert.NotEqual(t,
-		readBlocksConfigKey("yaml", withPatterns, "en"),
-		readBlocksConfigKey("yaml", map[string]any{"key_path_patterns": []string{"title"}}, "en"),
+		readBlocksConfigKey("yaml", withPatterns, "en", ""),
+		readBlocksConfigKey("yaml", map[string]any{"key_path_patterns": []string{"title"}}, "en", ""),
 		"a narrower pattern set is a different question")
 
 	assert.NotEqual(t,
-		readBlocksConfigKey("mdx", nil, "en"),
-		readBlocksConfigKey("markdown", nil, "en"),
+		readBlocksConfigKey("mdx", nil, "en", ""),
+		readBlocksConfigKey("markdown", nil, "en", ""),
 		"the format still separates keys")
 
 	assert.NotEqual(t,
-		readBlocksConfigKey("yaml", nil, "en"),
-		readBlocksConfigKey("yaml", nil, "nb"),
+		readBlocksConfigKey("yaml", nil, "en", ""),
+		readBlocksConfigKey("yaml", nil, "nb", ""),
 		"the source language still separates keys")
+
+	assert.NotEqual(t,
+		readBlocksConfigKey("xliff", nil, "en", "de"),
+		readBlocksConfigKey("xliff", nil, "en", "fr"),
+		"the language translations are filed under separates keys")
 }
 
 // Go randomizes map iteration order, so a digest that walked the map as it came

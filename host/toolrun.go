@@ -330,6 +330,11 @@ func (a *App) RunToolOnFiles(ctx context.Context, cfg ToolRunConfig) error {
 	// per-document safeio budget still bounds the read).
 	admission := newFanoutAdmission()
 
+	// refused are the files whose target holds another language. One of them
+	// does not stop the others.
+	var refusedMu sync.Mutex
+	var refused []error
+
 	for _, file := range files {
 		g.Go(func() error {
 			releaseAdmission, admErr := admission.Acquire(ctx, safeio.FileWeight(file))
@@ -367,6 +372,12 @@ func (a *App) RunToolOnFiles(ctx context.Context, cfg ToolRunConfig) error {
 			active.Add(-1)
 			if bar != nil {
 				bar.Increment()
+			}
+			if isLeftOut(err) {
+				refusedMu.Lock()
+				refused = append(refused, err)
+				refusedMu.Unlock()
+				return nil
 			}
 			return err
 		})
@@ -408,15 +419,16 @@ func (a *App) RunToolOnFiles(ctx context.Context, cfg ToolRunConfig) error {
 		}
 	}
 
-	if collector == nil {
-		return nil
+	if collector != nil {
+		result, err := collector.Result()
+		if err != nil {
+			return fmt.Errorf("collector result: %w", err)
+		}
+		if err := printToolResult(cfg, result.Data); err != nil {
+			return errors.Join(err, leftOutFiles(refused))
+		}
 	}
-
-	result, err := collector.Result()
-	if err != nil {
-		return fmt.Errorf("collector result: %w", err)
-	}
-	return printToolResult(cfg, result.Data)
+	return leftOutFiles(refused)
 }
 
 // batchTraceInfo holds per-file timing for the batch-trace assembler in
@@ -556,18 +568,10 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 	var writer format.DataFormatWriter
 	if producesOutput {
 		writerFormatName := registryName
-		// Re-detect the writer format ONLY for a true conversion (the output
-		// extension differs from the input's). For a same-extension round trip,
-		// keep the reader's format so an ambiguous extension that was content-
-		// detected (e.g. .xliff → xliff2) isn't downgraded to the 1.x writer.
 		// The writer comes from the reader's engine (WriterFormatFor), so a
 		// format named with -f pins the reader and the writer to one engine.
 		if !cfg.InPlace {
-			outExt := format.Ext(outputPath)
-			inExt := format.Ext(filePath)
-			if outExt != "" && outExt != inExt {
-				writerFormatName = string(a.FormatReg.WriterFormatFor(registry.FormatID(registryName), outputPath))
-			}
+			writerFormatName = string(a.FormatReg.WriterFormatFor(registry.FormatID(registryName), filePath, outputPath))
 		}
 		var err error
 		writer, err = a.FormatReg.NewWriter(registry.FormatID(writerFormatName))
@@ -854,7 +858,7 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 
 	if producesOutput && writer != nil {
 		locale := model.LocaleID(cfg.TargetLang)
-		writer.SetLocale(locale)
+		format.WriteInLanguage(writer, locale, out.spelled)
 		writer.SetEncoding(a.InputEncoding())
 
 		// The writer renders into a file staged beside the destination, which

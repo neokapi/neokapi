@@ -1310,7 +1310,11 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 		}
 	}
 
-	writer.SetLocale(model.LocaleID(targetLang))
+	var spelled model.LocaleID
+	if doc != nil {
+		spelled = doc.spelled
+	}
+	format.WriteInLanguage(writer, model.LocaleID(targetLang), spelled)
 
 	// Single concurrent pipeline: feed Parts into the executor's input channel
 	// from a goroutine while the writer drains the executor's output channel

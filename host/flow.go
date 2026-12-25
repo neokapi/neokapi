@@ -438,6 +438,13 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 	// Materializing the localized files is then a separate `kapi merge`. An
 	// explicit -o (or no project) keeps the file-writing path below.
 	processOnly := a.ProjectContext != nil && projStore != nil && !cmd.Flags().Changed("output") && !a.convergeWriteFiles
+	if processOnly {
+		// A merge writes nothing into a target in another language, so
+		// nothing is drafted for it.
+		if _, _, err := a.projectItemTargetPath(inputPath, a.TargetLang); isLeftOut(err) {
+			return err
+		}
+	}
 	if processOnly && a.printOps != nil {
 		// Such a run writes no file, so it has no change set to print, and a
 		// run that prints writes nothing into the store either.
@@ -1135,6 +1142,12 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 	// writing batch inside a project doubles its own content every time.
 	processOnly := a.ProjectContext != nil && projStore != nil &&
 		!cmd.Flags().Changed("output") && !a.convergeWriteFiles
+	if processOnly {
+		// As in RunSingleFile.
+		if _, _, err := a.projectItemTargetPath(inputPath, a.TargetLang); isLeftOut(err) {
+			return nil, err
+		}
+	}
 	if processOnly && a.printOps != nil {
 		// As in RunSingleFile: nothing to print, and nothing written.
 		a.notePrintsNoFile(inputPath)
@@ -1198,9 +1211,8 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 
 	// Writer format defaults to the reader's format but a different output
 	// extension selects a different writer. See registry.WriterFormatFor,
-	// shared with the bowrain pull so both venues project cross-format
-	// targets identically.
-	writerFormatName := string(a.FormatReg.WriterFormatFor(registry.FormatID(registryName), outputPath))
+	// shared with the pull so both project cross-format targets identically.
+	writerFormatName := string(a.FormatReg.WriterFormatFor(registry.FormatID(registryName), inputPath, outputPath))
 	// Reader is pre-created and pre-configured by processFlowFile.
 	// Pass it via RunFileWithReaderWriter since format detection already happened.
 	writer, err := a.FormatReg.NewWriter(registry.FormatID(writerFormatName))
@@ -1414,7 +1426,8 @@ func unnamedTarget(err error) error {
 // claiming item declares no target: a file listed under a source-only item
 // before a targeted glob is source-only, and the glob's target is never
 // borrowed for it. A target that is a link out of the project is refused with
-// a *project.TargetOutsideError.
+// a *project.TargetOutsideError, and one in another language with a
+// *targetLanguageError.
 func (a *App) projectItemTargetPath(inputPath, lang string) (string, bool, error) {
 	item := a.projectItemFor(inputPath)
 	if item == nil || item.Target == "" {
@@ -1422,7 +1435,7 @@ func (a *App) projectItemTargetPath(inputPath, lang string) (string, bool, error
 	}
 	root := a.ProjectContext.ProjectDir
 	relSlash, _ := projectRelPath(root, inputPath)
-	out, err := project.ResolveTargetPath(item.Path, item.Base, item.Target, relSlash, lang)
+	out, err := project.ResolveTargetPathIn(item.Path, item.Base, item.Target, relSlash, lang, a.ProjectContext.Project.Defaults.LocaleFormat)
 	if err != nil {
 		return "", false, fmt.Errorf("%s: %w", relSlash, err)
 	}
@@ -1431,6 +1444,9 @@ func (a *App) projectItemTargetPath(inputPath, lang string) (string, bool, error
 	}
 	if err := project.CheckTargetInside(root, out); err != nil {
 		return "", false, fmt.Errorf("%s: %w", relSlash, err)
+	}
+	if err := a.CheckTargetLanguage(a.ProjectContext, item, relSlash, out, model.LocaleID(lang)); err != nil {
+		return "", false, err
 	}
 	return out, true, nil
 }

@@ -475,6 +475,9 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 		for _, locale := range locales {
 			entry := &project.ExtractionFile{Source: f.Relative}
 			targetPath, terr := resolveMergeOutputPath(entry, proj, layout.Root, locale)
+			if terr == nil && f.Item != nil && f.Item.Target != "" {
+				terr = a.targetLanguagesOf(proj, layout.Root, f).refuse(targetPath, locale)
+			}
 			if w, ok := unsafeTargetWarning(f.Relative, locale, terr); ok {
 				// A name the repository chose cannot stop the rest of the pass:
 				// the file is named and the other files are written.
@@ -556,9 +559,8 @@ type materializeReport struct {
 
 	Blocks    int
 	Unstamped []output.UnstampedDrafts
-	// Unnamed names each source whose name cannot fill its collection's
-	// target template safely: it has no target, and nothing was written for
-	// it (check.WarningUnsafeTargetName).
+	// Unnamed names each source with a target nothing was written to
+	// (unsafeTargetWarning).
 	Unnamed []check.Warning
 }
 
@@ -903,7 +905,11 @@ func (a *App) mergeOne(ctx context.Context, task mergeTask) (mergeStats, error) 
 	var err error
 	switch ext := format.Ext(task.input); ext {
 	case ".xliff", ".xlf":
-		rf, err = readReturnedXLIFF(ctx, task.layout.Root, task.input)
+		var targets []model.LocaleID
+		if task.project != nil {
+			targets = task.project.Defaults.TargetLanguages
+		}
+		rf, err = readReturnedXLIFF(ctx, task.layout.Root, task.input, targets)
 	case ".po":
 		if rf, err = readReturnedPO(task.layout.Root, task.input); err == nil {
 			err = settlePOLanguage(task, rf)
@@ -920,16 +926,25 @@ func (a *App) mergeOne(ctx context.Context, task mergeTask) (mergeStats, error) 
 
 // readReturnedXLIFF reads a returned XLIFF 2 file: the source it translates
 // from its kapi source-file note, the language of its translations from its
-// trgLang, and a block per unit with the revisions its metadata carries. A
-// file beneath root is read through it (rootpath.Open).
-func readReturnedXLIFF(ctx context.Context, root, path string) (*returnedFile, error) {
+// trgLang, in the spelling of targets, the project's languages, and a block per
+// unit with the revisions its metadata carries. A file beneath root is read
+// through it (rootpath.Open).
+func readReturnedXLIFF(ctx context.Context, root, path string, targets []model.LocaleID) (*returnedFile, error) {
 	reader := xliff2.NewReader()
 	f, err := rootpath.Open(root, path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	if err := format.OpenDocument(ctx, reader, &model.RawDocument{URI: path, Reader: f, FormatID: "xliff2"}); err != nil {
+	doc := &model.RawDocument{URI: path, Reader: f, FormatID: "xliff2"}
+	for _, named := range format.NamedTranslationLanguages(reader, doc) {
+		doc.TargetLocale = projectSpelling(targets, named)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("merge: read %s: %w", path, err)
+	}
+	doc.Reader = f
+	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		return nil, fmt.Errorf("xliff2 open: %w", err)
 	}
 	defer reader.Close()
@@ -961,6 +976,7 @@ func readReturnedXLIFF(ctx context.Context, root, path string) (*returnedFile, e
 	if locale == "" {
 		return nil, fmt.Errorf("merge: %s names no target language (trgLang)", path)
 	}
+	locale = format.TranslationLocale(doc.TargetLocale, locale)
 	return &returnedFile{
 		input: path, doc: srcRel, locale: locale,
 		batch:      xliff2.BatchIDFromLayer(layer),
@@ -1001,6 +1017,23 @@ func readReturnedPO(root, path string) (*returnedFile, error) {
 	return rf, nil
 }
 
+// projectSpelling is the project's name for the language of a returned file:
+// the same name, or another one for the same language, as de is for the de-DE
+// a translator's editor wrote. It is empty for a language that is none of the
+// project's targets.
+func projectSpelling(targets []model.LocaleID, named model.LocaleID) model.LocaleID {
+	same := model.LocaleID("")
+	for _, t := range targets {
+		if model.NormalizeLocale(t) == model.NormalizeLocale(named) {
+			return t
+		}
+		if same.IsEmpty() && format.SameLanguage(t, named) {
+			same = t
+		}
+	}
+	return same
+}
+
 // settlePOLanguage settles the language of a returned PO file's
 // translations. Its header names it, and the merge takes the recipe's
 // spelling of that language. A header that names none of the recipe's target
@@ -1012,12 +1045,7 @@ func settlePOLanguage(task mergeTask, rf *returnedFile) error {
 		return nil
 	}
 	targets := task.project.Defaults.TargetLanguages
-	settled := model.LocaleID("")
-	for _, t := range targets {
-		if model.NormalizeLocale(t) == model.NormalizeLocale(rf.locale) {
-			settled = t
-		}
-	}
+	settled := projectSpelling(targets, rf.locale)
 	if settled == "" && rf.batch != "" {
 		if m, err := project.LoadExtractionManifest(task.layout, rf.batch); err == nil {
 			src := project.ResolvedFile{Relative: filepath.FromSlash(rf.doc)}

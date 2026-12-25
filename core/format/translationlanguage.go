@@ -1,0 +1,183 @@
+package format
+
+import (
+	"encoding/xml"
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/neokapi/neokapi/core/locale"
+	"github.com/neokapi/neokapi/core/model"
+)
+
+// A file of a translation interchange format such as XLIFF, PO or Qt Linguist
+// holds translations into one language, and most of them name it. A project
+// names its languages itself, and the two spellings can differ: de in the
+// project and de-DE in the file.
+
+// TranslationLanguages is implemented by the reader of a format whose files
+// hold translations into one language beside their source.
+//
+// It returns the languages the file in r names for its translations, each
+// once and in the file's own spelling. An XLIFF 1.2 file can hold several
+// documents, each with a language of its own. It returns none for a file that
+// names none or that does not parse, which a read of the file reports.
+type TranslationLanguages interface {
+	TranslationLanguages(r io.Reader) []model.LocaleID
+}
+
+// NamedTranslationLanguages returns the languages the document doc names for
+// its translations, read by r's format (TranslationLanguages), and none for a
+// format that does not say. It consumes doc.Reader without closing it.
+func NamedTranslationLanguages(r DataFormatReader, doc *model.RawDocument) []model.LocaleID {
+	named, ok := r.(TranslationLanguages)
+	if !ok || settleEncoding(r, doc) != nil {
+		return nil
+	}
+	return named.TranslationLanguages(doc.Reader)
+}
+
+// XMLTranslationLanguages is TranslationLanguages for a format in XML. named
+// is asked for the language each element names, and reports whether the rest of
+// the document can name another.
+func XMLTranslationLanguages(in io.Reader, named func(xml.StartElement) (lang string, more bool)) []model.LocaleID {
+	d := xml.NewDecoder(in)
+	d.Strict = false
+	// The names and attributes looked at are ASCII in every charset a prolog
+	// can declare without a mark.
+	d.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil }
+	var out []model.LocaleID
+	for {
+		tok, err := d.RawToken()
+		if err != nil {
+			return out
+		}
+		start, ok := tok.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		lang, more := named(start)
+		if id := model.LocaleID(lang); lang != "" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+		if !more {
+			return out
+		}
+	}
+}
+
+// SameLanguage reports whether a and b name one language in two spellings, as
+// de and de-DE do, or zh-Hans and zh-CN (locale.Minimal). pt and pt-BR are two
+// languages, and so are de and de-AT.
+func SameLanguage(a, b model.LocaleID) bool {
+	return !a.IsEmpty() && !b.IsEmpty() && locale.Minimal(model.NormalizeLocale(a)) == locale.Minimal(model.NormalizeLocale(b))
+}
+
+// TranslationLocale is the language a reader files the translations of a file
+// under. That is told, the language the caller asks for, when the file names
+// the same language or none, and the file's own otherwise.
+func TranslationLocale(told, named model.LocaleID) model.LocaleID {
+	if named.IsEmpty() || SameLanguage(told, named) {
+		return told
+	}
+	return named
+}
+
+// HeldTranslationLocale is the language blocks hold the translations of a file
+// under that names its language as named: another spelling of it where a reader
+// was told one (TranslationLocale), and named otherwise. A writer that is told
+// no language writes that one.
+func HeldTranslationLocale(blocks []*model.Block, named model.LocaleID) model.LocaleID {
+	for _, b := range blocks {
+		if b == nil || b.HasTarget(named) {
+			continue
+		}
+		for _, l := range b.TargetLocales() {
+			if SameLanguage(l, named) {
+				return l
+			}
+		}
+	}
+	return named
+}
+
+// LanguageNamer is implemented by the writer of a format whose files name the
+// language of their translations.
+//
+// SetLocale tells a writer which translations to write, and the file keeps the
+// language it names. NameLanguage makes the writer write a file for that
+// language: the file names it as spelled, and a text that is translated only
+// into another language is written without a translation.
+type LanguageNamer interface {
+	NameLanguage(spelled model.LocaleID)
+}
+
+// WriteInLanguage tells w to write a file of translations into locale, from
+// the source file it is made from. That file can name another language, as
+// messages.en.xlf does for messages.fr.xlf (LanguageNamer). spelled is how the
+// file is to name locale, as fr-FR for fr, and empty for locale itself.
+func WriteInLanguage(w DataFormatWriter, locale, spelled model.LocaleID) {
+	w.SetLocale(locale)
+	if n, ok := w.(LanguageNamer); ok && !locale.IsEmpty() {
+		if spelled.IsEmpty() {
+			spelled = locale
+		}
+		n.NameLanguage(spelled)
+	}
+}
+
+// OnlyTranslation is b with the translations into other languages than locale
+// removed: b itself when it holds none, and a copy otherwise.
+func OnlyTranslation(b *model.Block, locale model.LocaleID) *model.Block {
+	var other []model.EditionKey
+	for k := range b.EachTargetEdition {
+		if !SameLanguage(k.Locale, locale) {
+			other = append(other, k)
+		}
+	}
+	if len(other) == 0 {
+		return b
+	}
+	b = b.CopyEditionSet()
+	for _, k := range other {
+		b.RemoveEdition(k)
+	}
+	return b
+}
+
+// SpellingOf returns how a file that names the languages named for its
+// translations spells locale: fr-FR for fr, and "" when none of them is
+// locale. other are the ones that are neither locale nor source, the language
+// the file is translated from, which a template names.
+func SpellingOf(locale, source model.LocaleID, named []model.LocaleID) (spelled model.LocaleID, other []model.LocaleID) {
+	for _, l := range named {
+		switch {
+		case SameLanguage(l, locale):
+			if spelled.IsEmpty() {
+				spelled = l
+			}
+		case !SameLanguage(l, source):
+			other = append(other, l)
+		}
+	}
+	return spelled, other
+}
+
+// OtherLanguageError refuses to write translations into Asked into the file at
+// Path, which holds translations into the languages Holds.
+type OtherLanguageError struct {
+	Path  string
+	Holds []model.LocaleID
+	Asked model.LocaleID
+}
+
+func (e *OtherLanguageError) Error() string { return e.Path + " " + e.Reason() }
+
+// Reason is the error without the name of the file.
+func (e *OtherLanguageError) Reason() string {
+	holds := make([]string, len(e.Holds))
+	for i, l := range e.Holds {
+		holds[i] = string(l)
+	}
+	return "holds translations into " + strings.Join(holds, ", ") + ", and one file holds one language, so no translation into " + string(e.Asked) + " is written there"
+}

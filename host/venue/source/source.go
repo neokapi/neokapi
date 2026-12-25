@@ -2626,7 +2626,7 @@ func (c *Connector) resolveTargetPath(itemName, locale string) string {
 		if it.Item.Target == "" {
 			return ""
 		}
-		resolved, err := coreproj.ResolveTargetPath(pattern, it.Item.Base, it.Item.Target, itemName, locale)
+		resolved, err := coreproj.ResolveTargetPathIn(pattern, it.Item.Base, it.Item.Target, itemName, locale, recipe.Defaults.LocaleFormat)
 		if err != nil {
 			return "" // a name the template cannot hold safely has no target
 		}

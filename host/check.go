@@ -944,7 +944,7 @@ func (a *App) checkFile(ctx context.Context, file string, validateMode format.Va
 	extractionStart := time.Now()
 
 	if validateMode != format.ValidationOff {
-		bl, fdiags, rerr := a.readBlocksValidated(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), validateMode)
+		bl, fdiags, rerr := a.readBlocksValidated(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), "", validateMode)
 		if rerr != nil {
 			return fail(asReadFailure(rerr))
 		}

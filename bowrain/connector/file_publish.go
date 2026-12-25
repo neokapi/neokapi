@@ -15,7 +15,6 @@ import (
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/format"
-	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/registry"
@@ -109,6 +108,9 @@ type translationWrite struct {
 	// is written to. They are one file for a translation updated inPlace.
 	from, to string
 	inPlace  bool
+	// spelled is how the files name the language of the translation, as fr-FR
+	// for fr, and empty where neither of them does.
+	spelled model.LocaleID
 }
 
 // planWrite finds the document a translation is written into. It answers a
@@ -190,6 +192,13 @@ func (c *FileConnector) render(ctx context.Context, w *translationWrite) (conten
 	}
 	defer skeleton.Close()
 
+	if !w.multilingual {
+		if ok, err := c.nameLanguage(w, reader); err != nil {
+			return nil, nil, err
+		} else if !ok {
+			return nil, []platconn.LeftOut{{Reason: platconn.LeftOutOtherLanguage}}, nil
+		}
+	}
 	original, parts, blocks, err := c.readDocument(ctx, reader, w, w.from)
 	if err != nil {
 		return nil, nil, err
@@ -216,7 +225,7 @@ func (c *FileConnector) render(ctx context.Context, w *translationWrite) (conten
 	if setter, ok := writer.(format.OriginalContentSetter); ok {
 		setter.SetOriginalContent(original)
 	}
-	writer.SetLocale(w.docs[0].Locale)
+	format.WriteInLanguage(writer, w.docs[0].Locale, w.spelled)
 	var out bytes.Buffer
 	if err := writer.SetOutputWriter(&out); err != nil {
 		return nil, nil, fmt.Errorf("set output: %w", err)
@@ -248,13 +257,8 @@ func (c *FileConnector) pair(id registry.FormatID) (format.DataFormatReader, for
 // many got one. reason says what was left out, and missed how many translations
 // a file updated in place has no use for.
 func (c *FileConnector) translate(w *translationWrite, doc platconn.DocumentTranslation, parts []*model.Part, blocks []*model.Block) (written int, reason platconn.LeftOutReason, missed int) {
-	if !w.multilingual {
-		// A file that names the language keeps its own spelling of it.
-		language, ok := fileLanguage(parts, doc.Locale)
-		if !ok {
-			return 0, platconn.LeftOutOtherLanguage, 0
-		}
-		doc.Locale = language
+	if !w.multilingual && !inLanguage(parts, doc.Locale) {
+		return 0, platconn.LeftOutOtherLanguage, 0
 	}
 	if !w.inPlace {
 		if written = translateDocument(doc, blocks, c.formatRegistry.NamesBlocksByKey(w.format)); written == 0 {
@@ -328,9 +332,10 @@ func (c *FileConnector) readDocument(ctx context.Context, reader format.DataForm
 		ReaderAt:     bytes.NewReader(original),
 		Size:         int64(len(original)),
 	}
-	if w.inPlace {
+	if w.inPlace || !w.spelled.IsEmpty() {
 		// What the file holds is the translation. A bilingual catalog may not
-		// name its language, and its texts are filed under this one.
+		// name its language, or spell it otherwise, and its texts are filed
+		// under this one.
 		raw.TargetLocale = w.docs[0].Locale
 	}
 	if err := format.OpenDocument(ctx, reader, raw); err != nil {
@@ -351,33 +356,64 @@ func (c *FileConnector) readDocument(ctx context.Context, reader format.DataForm
 	return original, parts, blocks, nil
 }
 
-// fileLanguage is the language a file holds translations into or says that it
-// is for, when that is the one asked for, in the file's own spelling: fr-FR is
-// the French of fr. A file that says nothing is in the language asked for. It
-// answers false for a file of another language. A bilingual format has one
-// language to a file, so a translation has no place in that one: the writer
-// would label it as the other language, or put it over the translations there.
-func fileLanguage(parts []*model.Part, asked model.LocaleID) (model.LocaleID, bool) {
-	var named []model.LocaleID
+// nameLanguage reads which language the document of w and the file the
+// translation goes to name for their translations, and answers false when that
+// is another one than the translation's. A bilingual format has one language to
+// a file, so a translation has no place there: the writer would label it as the
+// other language, or put it over the translations there. The file that is
+// written keeps its own spelling of the language.
+func (c *FileConnector) nameLanguage(w *translationWrite, reader format.DataFormatReader) (bool, error) {
+	doc := w.docs[0]
+	from, err := c.languagesOf(reader, w.from)
+	if err != nil {
+		return false, err
+	}
+	// A document that names its own source language takes no translation.
+	spelled, other := format.SpellingOf(doc.Locale, "", from)
+	if len(other) > 0 {
+		return false, nil
+	}
+	if w.to != w.from {
+		to, err := c.languagesOf(reader, w.to)
+		if err != nil {
+			return false, err
+		}
+		there, other := format.SpellingOf(doc.Locale, doc.SourceLocale, to)
+		if len(other) > 0 {
+			return false, nil
+		}
+		if !there.IsEmpty() {
+			spelled = there
+		}
+	}
+	w.spelled = spelled
+	return true, nil
+}
+
+// languagesOf are the languages the file at path names for its translations,
+// and none when there is no file.
+func (c *FileConnector) languagesOf(reader format.DataFormatReader, path string) ([]model.LocaleID, error) {
+	f, err := c.openContent(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return format.NamedTranslationLanguages(reader, &model.RawDocument{URI: path, Reader: io.NopCloser(f)}), nil
+}
+
+// inLanguage reports whether the translations a file holds, if it holds any,
+// are into language.
+func inLanguage(parts []*model.Part, language model.LocaleID) bool {
 	for _, p := range parts {
-		switch r := p.Resource.(type) {
-		case *model.Layer:
-			named = append(named, model.LocaleID(r.Properties["target-language"]))
-		case *model.Block:
-			named = append(named, r.TargetLocales()...)
+		b, ok := p.Resource.(*model.Block)
+		if ok && slices.ContainsFunc(b.TargetLocales(), func(l model.LocaleID) bool { return !format.SameLanguage(l, language) }) {
+			return false
 		}
 	}
-	language := asked
-	for _, l := range named {
-		if l.IsEmpty() {
-			continue
-		}
-		if locale.Minimal(l) != locale.Minimal(asked) {
-			return "", false
-		}
-		language = l
-	}
-	return language, true
+	return true
 }
 
 // translateDocument gives each text of a document read again its translation,

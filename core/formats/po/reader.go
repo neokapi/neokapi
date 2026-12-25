@@ -13,7 +13,6 @@ import (
 
 	coreenc "github.com/neokapi/neokapi/core/encoding"
 	"github.com/neokapi/neokapi/core/format"
-	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/safeio"
 )
@@ -44,6 +43,11 @@ type Reader struct {
 	hadUTF8BOM      bool         // input started with EF BB BF
 	crlfLineEndings bool         // input used \r\n (Windows / okapi-emitted) line endings
 	nPlurals        int          // plural-form count from the header's Plural-Forms (default 2)
+
+	// declared is the language the header names for the translations, empty
+	// when it names none or the source language, and targetLocale the language
+	// they are filed under.
+	declared, targetLocale model.LocaleID
 }
 
 // HadUTF8BOM reports whether the input started with a UTF-8 BOM. The
@@ -126,42 +130,24 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 	// Detect CRLF line endings before normalising. Most parsers want LF
 	// only; the writer re-emits CRLF when the source had it.
 	r.crlfLineEndings = bytes.Contains(utf8Bytes, []byte("\r\n"))
-	// A catalog read with no target language named files its msgstr values
-	// under the language its header declares, when that is not the source
-	// language: a fr.po carries French translations whoever reads it.
+	// A catalog files its msgstr values under the language its header
+	// declares, when that is not the source language: a fr.po carries French
+	// translations whoever reads it, and whatever language it was told.
+	source := doc.SourceLocale
+	if source.IsEmpty() {
+		source = model.LocaleEnglish
+	}
+	r.declared = headerLanguage(bytes.NewReader(utf8Bytes))
+	if format.SameLanguage(r.declared, source) {
+		r.declared = ""
+	}
+	r.targetLocale = format.TranslationLocale(doc.TargetLocale, r.declared)
 	if doc.TargetLocale.IsEmpty() {
-		source := doc.SourceLocale
-		if source.IsEmpty() {
-			source = model.LocaleEnglish
-		}
-		if lang := headerLanguage(utf8Bytes); lang != "" && model.NormalizeLocale(lang) != model.NormalizeLocale(source) {
-			doc.TargetLocale = lang
-		}
+		doc.TargetLocale = r.targetLocale
 	}
 	doc.Reader = io.NopCloser(bytes.NewReader(utf8Bytes))
 	r.Doc = doc
 	return nil
-}
-
-// languageHeaderRE matches the `Language:` field of a PO header, as the
-// header's msgstr spells it inside a quoted line.
-var languageHeaderRE = regexp.MustCompile(`(?m)^\s*"Language:\s*([A-Za-z0-9_@.-]+)\s*(?:\\n)?"`)
-
-// headerLanguage returns the language a catalog's header declares, as a
-// canonical locale, or "" when the header declares none or names no language
-// a locale can hold. Only the head of the catalog is scanned, where the header
-// sits.
-func headerLanguage(content []byte) model.LocaleID {
-	limit := min(len(content), 4096)
-	m := languageHeaderRE.FindSubmatch(content[:limit])
-	if m == nil {
-		return ""
-	}
-	id, err := locale.Canonical(string(m[1]))
-	if err != nil {
-		return ""
-	}
-	return id
 }
 
 // Read returns a channel of PartResults.
@@ -196,7 +182,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		locale = model.LocaleEnglish
 	}
 
-	targetLocale := r.Doc.TargetLocale
+	targetLocale := r.targetLocale
 
 	// Emit layer start
 	layer := &model.Layer{
@@ -206,6 +192,9 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		Locale:   locale,
 		Encoding: r.Doc.Encoding,
 		MimeType: "text/x-gettext-translation",
+	}
+	if !r.declared.IsEmpty() {
+		layer.Properties = map[string]string{"target-language": string(r.declared)}
 	}
 	if !r.emit(ctx, ch, &model.Part{Type: model.PartLayerStart, Resource: layer}) {
 		return

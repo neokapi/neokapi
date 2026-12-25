@@ -209,7 +209,7 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		return nil
 	}
 	if len(o.Scopes) == 0 {
-		if o.readNothing && len(o.Warnings) > 0 {
+		if unread, _ := setAsideCounts(o.Warnings); o.readNothing && unread > 0 {
 			fmt.Fprintln(w, "Nothing was priced: no installed reader opens this project's content, so a run would converge nothing.")
 			return nil
 		}
@@ -221,6 +221,10 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		}
 		if o.upToDate {
 			fmt.Fprintln(w, "Nothing to do: every language is up to date, so a run drafts nothing.")
+			return nil
+		}
+		if len(o.Warnings) > 0 {
+			fmt.Fprintln(w, "Nothing to do in the rest of the project: every block there has a committed target the project's content memory answers.")
 			return nil
 		}
 		fmt.Fprintln(w, "Nothing to do: every block has a committed target the project's content memory answers.")
@@ -347,15 +351,20 @@ func writeDrift(w io.Writer, d project.StoreDrift) {
 	fmt.Fprintf(w, "\n  Source drift: %s, so a run reads the source files before its first pass.\n", why)
 }
 
-// writeSetAside lists the content a plan or a run set aside because no
-// installed reader opens it, after everything else the output reports.
+// writeSetAside lists the content a plan or a run set aside, such as a file no
+// installed reader opens, and the notes on what it wrote, after everything else
+// the output reports.
 func writeSetAside(w io.Writer, warnings []check.Warning) {
 	if len(warnings) == 0 {
 		return
 	}
 	fmt.Fprintln(w)
 	for _, warning := range warnings {
-		fmt.Fprintf(w, "  Set aside: %s.\n", warning.Message)
+		about := "Set aside"
+		if warning.Code == check.WarningTwoSpellings {
+			about = "Note"
+		}
+		fmt.Fprintf(w, "  %s: %s.\n", about, warning.Message)
 	}
 }
 

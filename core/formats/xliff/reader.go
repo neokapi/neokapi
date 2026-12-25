@@ -196,6 +196,36 @@ type Reader struct {
 
 // Ensure Reader implements SkeletonStoreEmitter.
 var _ format.SkeletonStoreEmitter = (*Reader)(nil)
+var _ format.TranslationLanguages = (*Reader)(nil)
+
+// TranslationLanguages names the target-language of each <file>, and for one
+// that declares none the xml:lang of its <target> elements. A <target> in an
+// <alt-trans> is a proposal, which can be in any language.
+func (r *Reader) TranslationLanguages(in io.Reader) []model.LocaleID {
+	declared, ended := false, false
+	return format.XMLTranslationLanguages(in, func(e xml.StartElement) (string, bool) {
+		switch e.Name.Local {
+		case "file":
+			declared, ended = false, false
+			for _, a := range e.Attr {
+				if a.Name.Local == "target-language" && a.Value != "" {
+					declared = true
+					return a.Value, true
+				}
+			}
+		case "trans-unit":
+			ended = false
+		case "alt-trans":
+			// The unit's own target comes before its proposals.
+			ended = true
+		case "target":
+			if !declared && !ended {
+				return xmlLang(e.Attr), true
+			}
+		}
+		return "", true
+	})
+}
 
 // NewReader creates a new XLIFF 1.2 reader.
 func NewReader() *Reader {
@@ -1499,7 +1529,8 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 
 	// Build target segments. Prefer the file's target-language; fall
 	// back to the <target xml:lang="..."> attribute when the file
-	// element didn't declare a language. okapi reads the existing
+	// element didn't declare a language, and to the language the read
+	// asks for when neither does. okapi reads the existing
 	// target regardless of the <file> attribute, so storing it here
 	// lets pseudo-translate find an existing target as the base.
 	targetContent := tu.target
@@ -1507,6 +1538,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 	if effectiveTargetLang.IsEmpty() && tu.targetLang != "" {
 		effectiveTargetLang = model.LocaleID(tu.targetLang)
 	}
+	effectiveTargetLang = format.TranslationLocale(r.Doc.TargetLocale, effectiveTargetLang)
 	if targetContent != "" && !effectiveTargetLang.IsEmpty() {
 		// Parse the target body native IR once. It feeds the body-level
 		// annotation (so the writer can reconstruct mrk wrappers and
