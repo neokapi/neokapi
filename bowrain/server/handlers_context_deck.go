@@ -298,7 +298,7 @@ func (s *Server) HandleContextDeckCard(c *echo.Context) error {
 	item := contextop.ItemRef{Kind: contextop.ItemKind(c.QueryParam("kind")), ID: c.QueryParam("item")}
 	card, ok := findCard(cards, item)
 	if !ok && item.Kind == contextop.ItemOp {
-		if card, _, ok, err = s.suggestedTermCard(c.Request().Context(), src, rv, item.ID); err != nil {
+		if card, _, ok, err = s.suggestedTermCard(c.Request().Context(), src, rv, item.ID, false); err != nil {
 			return serverErr(c, err)
 		}
 	}
@@ -621,8 +621,10 @@ func (s *Server) recordSelfReview(c *echo.Context, src deckSource, rv deckReview
 // selfReviewCard records the keep of the member who directed the work on the
 // card where a peer decides it: an attestation on the self-review basis,
 // which puts nothing in force, keeps no suggestion and covers no revision.
-// The card moves to a peer, who sees who self-reviewed it.
-func (s *Server) selfReviewCard(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard, req contextDeckDecideRequest) error {
+// The card moves to a peer, who sees who self-reviewed it. also are the other
+// projects whose logs hold what the card is about: the review is recorded in
+// those where the member manages terms too.
+func (s *Server) selfReviewCard(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard, req contextDeckDecideRequest, also ...admission.Project) error {
 	st := &decideState{
 		project: src.project,
 		key:     src.key,
@@ -641,6 +643,16 @@ func (s *Server) selfReviewCard(c *echo.Context, src deckSource, rv deckReviewer
 	}
 	if card.Item.Kind == contextop.ItemOp {
 		attest.Target = card.Item.ID
+	}
+	if len(also) > 0 && st.member.Principal != nil {
+		p, err := s.withLogProjects(c, *st.member.Principal)
+		if err != nil {
+			return err
+		}
+		st.member.Principal = &p
+		st.also = slices.DeleteFunc(slices.Clone(also), func(there admission.Project) bool {
+			return !p.At(there.ID).Has(platauth.PermManageTerms)
+		})
 	}
 	recorded, err := s.recordPlan(c.Request().Context(), st, []contextop.Record{attest})
 	if err != nil {
@@ -936,6 +948,7 @@ func (s *Server) refuseStaleDrop(c *echo.Context, src deckSource, rv deckReviewe
 // was dealt with 409 stale and the card as it stands.
 func (s *Server) refuseStaleCard(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard) error {
 	ctx := c.Request().Context()
+	rv.terms.settledAgain()
 	cards, err := s.pendingContext(ctx, src, rv)
 	if err != nil {
 		return serverErr(c, err)

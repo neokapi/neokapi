@@ -155,7 +155,8 @@ func gatedOps(ctx context.Context, log LogReader, key workspace.ProjectKey, at t
 	return all, demoted, nil
 }
 
-// resolution is what an admitted operation says about a suggestion.
+// resolution is what an admitted operation says about a suggestion. It answers
+// one of its own kind alone.
 func resolution(origin Origin) (cause string, ok bool) {
 	if origin.By == OriginKeep || origin.By == OriginDrop {
 		return origin.Cause, origin.Cause != ""
@@ -196,7 +197,7 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 			}
 			continue
 		}
-		if cause, ok := resolution(origin); ok {
+		if cause, ok := resolution(origin); ok && pending[cause].Kind == op.Kind {
 			delete(pending, cause)
 		}
 		for _, s := range steps {

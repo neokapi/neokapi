@@ -282,6 +282,10 @@ type ContextTx interface {
 	ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]ObjectVersion, error)
 	GetContextObject(ctx context.Context, projectID, name string) (*ContextObject, error)
 	ContextKey(ctx context.Context, projectID string) (string, error)
+	// VersionsIn reads the versions of the objects of several projects under
+	// several directories, by project, all at once. A project that holds none
+	// has no entry.
+	VersionsIn(ctx context.Context, projectIDs, dirs []string) (map[string]map[string]ObjectVersion, error)
 	// BindContextKey binds as ContextObjectStore.BindContextKey does, on the
 	// transaction, so a refused write binds nothing.
 	BindContextKey(ctx context.Context, projectID, key string) (string, error)

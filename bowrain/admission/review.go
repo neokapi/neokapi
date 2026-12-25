@@ -13,6 +13,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -43,29 +44,23 @@ func workspaceLogs(ctx context.Context, tx platstore.ContextTx, project Project)
 	if !slices.ContainsFunc(listed, func(p platstore.ContextProject) bool { return p.ID == project.ID }) {
 		listed = append(listed, platstore.ContextProject{ID: project.ID, Key: string(project.Key)})
 	}
-	logs := []ProjectLog{{Project: project}}
+	var projects []Project
 	for _, p := range listed {
-		if p.Key == "" && p.ID != project.ID {
-			continue
+		switch {
+		case p.ID == project.ID:
+			projects = append(projects, project)
+		case p.Key != "":
+			projects = append(projects, Project{ID: p.ID, Key: workspace.ProjectKey(p.Key)})
 		}
-		l := ProjectLog{Project: Project{ID: p.ID, Key: workspace.ProjectKey(p.Key)}}
-		if p.ID == project.ID {
-			l.Project.Key = project.Key
-		}
-		entries, err := ReadProjectLog(ctx, tx, l.Project.ID, l.Project.Key)
-		if err != nil {
-			return nil, err
-		}
-		judged, err := ReadJudged(ctx, tx, l.Project.ID)
-		if err != nil {
-			return nil, err
-		}
-		l.Blobs = tx
-		l.Entries, l.Suggestions = (&Gate{}).Admit(entries, judged)
-		// The gate applied the verdicts. Left in, one that set an operation
-		// aside would hide what it changes when it is judged again.
-		l.Entries = slices.DeleteFunc(l.Entries, func(e Entry) bool { return e.Op.Kind == workspace.OpGateVerdict })
-		if p.ID == project.ID {
+	}
+	read, err := readLogs(ctx, tx, projects)
+	if err != nil {
+		return nil, err
+	}
+	logs := []ProjectLog{{Project: project}}
+	for _, r := range read {
+		l := r.admitted(tx)
+		if l.Project.ID == project.ID {
 			logs[0] = l
 			continue
 		}
@@ -74,15 +69,70 @@ func workspaceLogs(ctx context.Context, tx platstore.ContextTx, project Project)
 	return logs, nil
 }
 
+// projectLog is a project's log as the store holds it.
+type projectLog struct {
+	project Project
+	entries []Entry
+	judged  map[string]bool
+}
+
+// readLogs reads the logs of several projects on tx, listed with one query.
+func readLogs(ctx context.Context, tx platstore.ContextTx, projects []Project) ([]projectLog, error) {
+	ids := make([]string, len(projects))
+	for i, p := range projects {
+		ids[i] = p.ID
+	}
+	versions, err := tx.VersionsIn(ctx, ids, []string{workspace.RemoteLogDir, bstore.JudgedDir})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]projectLog, len(projects))
+	for i, p := range projects {
+		segments := map[string]platstore.ObjectVersion{}
+		var judgements []string
+		for name, v := range versions[p.ID] {
+			if strings.HasPrefix(name, bstore.JudgedDir) {
+				judgements = append(judgements, name)
+				continue
+			}
+			segments[name] = v
+		}
+		out[i].project = p
+		if out[i].entries, err = logOf(ctx, tx, p.ID, p.Key, segments); err != nil {
+			return nil, err
+		}
+		if out[i].judged, err = judgedBy(ctx, tx, p.ID, judgements); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// admitted is the log with what stands as a suggestion set apart, its blobs
+// read through blobs.
+func (p projectLog) admitted(blobs ObjectReader) ProjectLog {
+	l := ProjectLog{Project: p.project, Blobs: blobs}
+	l.Entries, l.Suggestions = (&Gate{}).Admit(p.entries, p.judged)
+	// The gate applied the verdicts. Left in, one that set an operation
+	// aside would hide what it changes when it is judged again.
+	l.Entries = slices.DeleteFunc(l.Entries, func(e Entry) bool { return e.Op.Kind == workspace.OpGateVerdict })
+	return l
+}
+
 // withOps is logs with ops accepted last in the first project's log.
 func withOps(logs []ProjectLog, ops []workspace.Op) []ProjectLog {
 	out := slices.Clone(logs)
-	entries := slices.Clone(out[0].Entries)
-	for _, op := range ops {
-		entries = append(entries, Entry{Op: op, AcceptedAt: 1<<63 - 1, Accepted: int64(len(entries) + 1)})
-	}
-	out[0].Entries = entries
+	out[0] = out[0].with(ops)
 	return out
+}
+
+// with is the log with ops accepted last.
+func (l ProjectLog) with(ops []workspace.Op) ProjectLog {
+	l.Entries = slices.Clone(l.Entries)
+	for _, op := range ops {
+		l.Entries = append(l.Entries, Entry{Op: op, AcceptedAt: 1<<63 - 1, Accepted: int64(len(l.Entries) + 1)})
+	}
+	return l
 }
 
 // split decides which of ops, in order, wait for review. waitingPuts are the

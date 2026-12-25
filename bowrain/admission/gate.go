@@ -44,7 +44,7 @@ func gated(kind string) bool {
 
 // Admit splits a project's log into the operations that take effect and the
 // suggestions: store writes the gate refused that no admitted keep or drop
-// has resolved. A governed context operation the gate refused, and a verdict
+// of their kind has resolved. A governed context operation the gate refused, and a verdict
 // read from anywhere but the server's own segment, take no effect. Other
 // operations pass as they are.
 //
@@ -70,7 +70,7 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 	}
 	demoted := workspace.Demoted(verdicts)
 	pending := map[string]workspace.Op{}
-	resolved := map[string]bool{}
+	resolved := map[answer]bool{}
 	var order []string
 	for _, e := range entries {
 		// An operation that waited was accepted when the server released it.
@@ -105,8 +105,10 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 		}
 		admitted = append(admitted, e)
 		if cause, ok := resolves(e.Op); ok {
-			delete(pending, cause)
-			resolved[cause] = true
+			if pending[cause].Kind == e.Op.Kind {
+				delete(pending, cause)
+			}
+			resolved[answer{e.Op.Kind, cause}] = true
 		}
 	}
 	for _, id := range order {
@@ -116,12 +118,36 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 		}
 		// A keep or a drop that waits as a suggestion of its own is moot once
 		// a person decided the suggestion it names.
-		if cause, ok := resolves(op); ok && resolved[cause] {
+		if cause, ok := resolves(op); ok && resolved[answer{op.Kind, cause}] {
 			continue
 		}
 		suggestions = append(suggestions, op)
 	}
 	return admitted, suggestions
+}
+
+// answer is a keep or a drop of the suggestion cause by an operation of kind.
+// A suggestion is answered by an operation of its own kind, which needed the
+// permission its store asks for.
+type answer struct{ kind, cause string }
+
+// checkAnswers refuses a keep or a drop among ops, which an append adds to the
+// log, that can be no answer: one of another kind than the store write it
+// names. A store write that names an operation of the context ledger carries
+// out what was decided there, and one that names nothing the log holds answers
+// nothing.
+func (l *logTx) checkAnswers(ops []workspace.Op) error {
+	for _, op := range ops {
+		cause, ok := resolves(op)
+		if !ok {
+			continue
+		}
+		if named := l.kinds[cause]; gated(named) && named != op.Kind {
+			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind,
+				Err: fmt.Errorf("it cannot keep or drop the %s operation it names", named)}
+		}
+	}
+	return nil
 }
 
 // resolves names the suggestion an operation keeps or drops.

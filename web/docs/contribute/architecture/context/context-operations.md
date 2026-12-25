@@ -777,6 +777,13 @@ records a terms write in the log of each bound project it reaches. It
 records a removal in the logs that contain what it removes. The workspace's
 lock is held while admission reads and writes.
 
+A terms write that stands as a suggestion in several logs has one id and is one
+suggestion. A keep or a drop lands in every project whose log holds it open, so
+it needs the permission in each. It settles the suggestion in the log that
+records it: the server records its members' answers in each of those logs, as one
+append. Only an operation of the suggestion's own kind answers it. A keep or a
+drop that names a store write of another kind is refused.
+
 If no project holds a concept or relation, a write must create it or
 repeat a removal that already took effect. For a repeated removal, the
 pusher must be able to read the project receiving the push. Its log must

@@ -22,13 +22,20 @@ import (
 type txReach struct {
 	tx      platstore.ContextTx
 	project string
+	// logs, when set, are the bound projects' logs, read already, and blobs
+	// is where their blobs are read from instead of tx.
+	logs  []projectLog
+	blobs ObjectReader
 
 	loaded bool
 	bound  []string
-	// concepts names the projects each concept applies in, relations the
-	// concepts each relation joins, and holders the projects whose logs
-	// hold each relation.
+	// open are the open suggestions of each project's log.
+	open map[string][]workspace.Op
+	// concepts names the projects each concept applies in, places the
+	// coordinates each log last put it at, relations the concepts each
+	// relation joins, and holders the projects whose logs hold each relation.
 	concepts  map[string][]string
+	places    map[string][]map[string]string
 	relations map[string][]string
 	holders   map[string][]string
 }
@@ -38,37 +45,40 @@ func (r *txReach) load(ctx context.Context) error {
 	if r.loaded {
 		return nil
 	}
-	projects, err := r.tx.WorkspaceProjects(ctx, r.project)
-	if err != nil {
-		return err
+	if r.logs == nil {
+		listed, err := r.tx.WorkspaceProjects(ctx, r.project)
+		if err != nil {
+			return err
+		}
+		if r.logs, err = readLogs(ctx, r.tx, boundProjects(listed)); err != nil {
+			return err
+		}
+	}
+	var blobs ObjectReader = r.tx
+	if r.blobs != nil {
+		blobs = r.blobs
 	}
 	r.concepts, r.relations, r.holders = map[string][]string{}, map[string][]string{}, map[string][]string{}
+	r.places, r.open = map[string][]map[string]string{}, map[string][]workspace.Op{}
 	widened := map[string]bool{}
-	for _, p := range projects {
-		if p.Key == "" {
-			continue
-		}
+	r.bound = nil
+	for _, l := range r.logs {
+		p := l.project
 		r.bound = append(r.bound, p.ID)
-		entries, err := ReadProjectLog(ctx, r.tx, p.ID, workspace.ProjectKey(p.Key))
-		if err != nil {
-			return err
-		}
-		judged, err := ReadJudged(ctx, r.tx, p.ID)
-		if err != nil {
-			return err
-		}
-		logs := []projector.LogReader{unjudgedLog{tx: r.tx, project: p.ID, entries: entries}}
-		admitted, _ := (&Gate{}).Admit(entries, judged)
-		if storeWrites(admitted) != storeWrites(entries) {
-			logs = append(logs, GatedReader(r.tx, p.ID, admitted))
+		logs := []projector.LogReader{unjudgedLog{blobs: blobs, project: p.ID, entries: l.entries}}
+		admitted, open := (&Gate{}).Admit(l.entries, l.judged)
+		r.open[p.ID] = open
+		if storeWrites(admitted) != storeWrites(l.entries) {
+			logs = append(logs, GatedReader(blobs, p.ID, admitted))
 		}
 		for _, log := range logs {
-			fold, err := projector.FoldTerms(ctx, log, workspace.ProjectKey(p.Key), time.Time{}, nil)
+			fold, err := projector.FoldTerms(ctx, log, p.Key, time.Time{}, nil)
 			if err != nil {
 				return err
 			}
 			for _, c := range fold.Concepts {
 				r.concepts[c.ID] = appendNew(r.concepts[c.ID], p.ID)
+				r.places[c.ID] = append(r.places[c.ID], c.Coordinates())
 			}
 			for id := range fold.Widened {
 				widened[id] = true
@@ -84,6 +94,31 @@ func (r *txReach) load(ctx context.Context) error {
 	}
 	r.loaded = true
 	return nil
+}
+
+// boundProjects are the projects whose context is bound to a key.
+func boundProjects(listed []platstore.ContextProject) []Project {
+	var out []Project
+	for _, p := range listed {
+		if p.Key != "" {
+			out = append(out, Project{ID: p.ID, Key: workspace.ProjectKey(p.Key)})
+		}
+	}
+	return out
+}
+
+// Holding implements reach.
+func (r *txReach) Holding(ctx context.Context, op workspace.Op) ([]string, error) {
+	if err := r.load(ctx); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range r.bound {
+		if slices.ContainsFunc(r.open[p], func(o workspace.Op) bool { return sameWrite(o, op) }) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 func (r *txReach) addRelation(rel termtypes.ConceptRelation) {
@@ -157,6 +192,18 @@ func (r *txReach) ConceptProjects(ctx context.Context, conceptID string) ([]stri
 	return projects, ok, nil
 }
 
+// conceptPlaces are the coordinates the logs hold a concept at, as anyone
+// wrote it. One that no log holds has a single place, the whole project.
+func (r *txReach) conceptPlaces(ctx context.Context, conceptID string) ([]map[string]string, error) {
+	if err := r.load(ctx); err != nil {
+		return nil, err
+	}
+	if places := r.places[conceptID]; len(places) > 0 {
+		return places, nil
+	}
+	return []map[string]string{nil}, nil
+}
+
 // RelationConcepts implements Reach.
 func (r *txReach) RelationConcepts(ctx context.Context, relationID string) ([]string, bool, error) {
 	if err := r.load(ctx); err != nil {
@@ -169,7 +216,7 @@ func (r *txReach) RelationConcepts(ctx context.Context, relationID string) ([]st
 // unjudgedLog is a project's log with every operation it holds and no
 // verdict, read on the store's transaction (projector.LogReader).
 type unjudgedLog struct {
-	tx      platstore.ContextTx
+	blobs   ObjectReader
 	project string
 	entries []Entry
 }
@@ -194,5 +241,5 @@ func (l unjudgedLog) Select(_ context.Context, q workspace.OpQuery) ([]workspace
 }
 
 func (l unjudgedLog) Blob(ctx context.Context, digest string) ([]byte, error) {
-	return blobReader{l: &logTx{tx: l.tx, project: Project{ID: l.project}}}.Blob(ctx, digest)
+	return ObjectBlobs{R: l.blobs, ProjectID: l.project}.Blob(ctx, digest)
 }

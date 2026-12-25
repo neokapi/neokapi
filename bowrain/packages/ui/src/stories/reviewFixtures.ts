@@ -186,6 +186,31 @@ export const termCard = {
     forms: ["sporingssiden", "sporingssider", "sporingssidene"],
     locale: "nb",
   },
+  writes: [
+    {
+      definition: "Where a parcel is now.",
+      applies: "project",
+      terms: [
+        { text: "tracking page", locale: "en", status: "approved" },
+        { text: "sporing", locale: "nb", status: "deprecated" },
+        {
+          text: "sporingsside",
+          locale: "nb",
+          status: "preferred",
+          forms: ["sporingssiden", "sporingssider", "sporingssidene"],
+        },
+      ],
+      was: {
+        definition: "Where a parcel is now.",
+        applies: "project",
+        terms: [
+          { text: "tracking page", locale: "en", status: "approved" },
+          { text: "sporing", locale: "nb", status: "deprecated" },
+        ],
+      },
+    },
+  ],
+  write_count: 1,
   where: { level: "project" },
   author: { name: "claude", kind: "agent" },
   own_work: false,
@@ -219,6 +244,7 @@ export const suggestedTermCard = {
       definition: "The page that shows where an order is.",
       advisory: true,
       applies: "projects",
+      projects: ["Returns portal", "Storefront"],
       more_details: true,
       terms: [
         {
@@ -234,6 +260,7 @@ export const suggestedTermCard = {
       was: {
         definition: "Where an order is.",
         applies: "projects",
+        projects: ["Returns portal", "Storefront"],
         terms: [
           { text: "tracking page", locale: "en", status: "approved" },
           { text: "sporing", locale: "nb", status: "approved" },
@@ -275,6 +302,13 @@ export const removedTermsCard = {
   ],
   removed_count: 2,
   links: { added: 1, removed: 2 },
+} as ContextCard;
+
+/** A suggested term that also applies where the reader does not manage terms. */
+export const elsewhereTermCard = {
+  ...suggestedTermCard,
+  actions: ["reject"],
+  keep_refused: "elsewhere",
 } as ContextCard;
 
 /** A suggestion that names a term of a project the card does not belong to. */

@@ -425,6 +425,42 @@ func (t contextTx) ContextObjectVersions(ctx context.Context, projectID, dir str
 	return contextObjectVersions(ctx, t.q, projectID, dir)
 }
 
+// VersionsIn implements platstore.ContextTx, in one query.
+func (t contextTx) VersionsIn(ctx context.Context, projectIDs, dirs []string) (map[string]map[string]platstore.ObjectVersion, error) {
+	for _, dir := range dirs {
+		if err := storeutil.CheckContextDir(dir); err != nil {
+			return nil, err
+		}
+	}
+	out := map[string]map[string]platstore.ObjectVersion{}
+	if len(projectIDs) == 0 || len(dirs) == 0 {
+		return out, nil
+	}
+	rows, err := t.q.QueryContext(ctx,
+		`SELECT project_id, name, sha256, pushed_at FROM context_objects
+		  WHERE project_id = ANY($1) AND EXISTS (SELECT 1 FROM unnest($2::text[]) dir WHERE starts_with(name, dir))`,
+		projectIDs, dirs)
+	if err != nil {
+		return nil, fmt.Errorf("list the versions of the context objects of %d projects: %w", len(projectIDs), err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var project string
+		var obj platstore.ContextObject
+		if err := rows.Scan(&project, &obj.Name, &obj.SHA256, &obj.PushedAt); err != nil {
+			return nil, fmt.Errorf("list the versions of the context objects of %d projects: %w", len(projectIDs), err)
+		}
+		if out[project] == nil {
+			out[project] = map[string]platstore.ObjectVersion{}
+		}
+		out[project][obj.Name] = obj.Version()
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the versions of the context objects of %d projects: %w", len(projectIDs), err)
+	}
+	return out, nil
+}
+
 func (t contextTx) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
 	return getContextObject(ctx, t.q, projectID, name)
 }

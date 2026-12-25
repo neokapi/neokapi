@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -48,6 +49,12 @@ type termDecider struct {
 	seen   map[string]principal.Principal
 	listed []string
 	read   bool
+
+	// settled are the server's proposals the reader meets as a member's
+	// suggestion instead (Server.withoutSuggested), by the operation of the
+	// write, once a deck asked. The logs of the workspace are read for them
+	// once, however many of its decks one request deals.
+	settled map[termproposal.Pair]string
 }
 
 // may is what the reader may do about concept cp from the deck of projectID,
@@ -79,15 +86,69 @@ func (d *termDecider) may(ctx context.Context, projectID string, source model.Lo
 				landing.Projects = append(landing.Projects, id)
 			}
 		}
-		if p, err = p.InProjects(landing.Projects, d.principal); err != nil {
-			return termNothing, err
-		}
 	}
-	holds := admission.Principal(p, projectID).Authority
-	if holds.Holds(contextop.NeedTerms, landing) && holds.Reaches([]map[string]string{cp.Coordinates()}, landing) {
+	holds, err := d.holds(p, projectID, landing, []map[string]string{cp.Coordinates()})
+	if err != nil {
+		return termNothing, err
+	}
+	if holds {
 		return termDecides, nil
 	}
 	return termSuggests, nil
+}
+
+// termAnswers is what the reader may do about a suggested write of terms.
+type termAnswers struct {
+	// here reports the right to manage the terms in the project whose log the
+	// suggestion was read from, and drops in every project whose log holds it.
+	// keeps takes it in every project a keep lands in too
+	// (admission.Reading.Lands).
+	here, drops, keeps bool
+}
+
+// answers reports what the reader may do about a write of terms that stands as
+// a suggestion in the log of projectID, at every point the write touches.
+func (d *termDecider) answers(projectID string, sg suggestedTerm) (may termAnswers, err error) {
+	if d == nil {
+		return may, nil
+	}
+	p, err := d.principal(projectID)
+	if err != nil || p.Kind != principal.Person {
+		return may, err
+	}
+	for _, ask := range []struct {
+		projects []string
+		may      *bool
+	}{{[]string{projectID}, &may.here}, {sg.holders(), &may.drops}, {sg.lands, &may.keeps}} {
+		if *ask.may, err = d.holds(p, projectID, contextop.Landing{Projects: ask.projects}, sg.points); err != nil || !*ask.may {
+			return may, err
+		}
+	}
+	return may, nil
+}
+
+// holds reports whether p, the reader in projectID, manages terms wherever a
+// write lands. A write that names no point counts as one on the whole project.
+func (d *termDecider) holds(p principal.Principal, projectID string, landing contextop.Landing, points []map[string]string) (bool, error) {
+	if len(points) == 0 {
+		points = []map[string]string{nil}
+	}
+	if len(landing.Projects) > 1 {
+		var err error
+		if p, err = p.InProjects(landing.Projects, d.principal); err != nil {
+			return false, err
+		}
+	}
+	at := admission.Principal(p, projectID).Authority
+	return at.Holds(contextop.NeedTerms, landing) && at.Reaches(points, landing), nil
+}
+
+// settledAgain has the settled proposals read again, for a request that deals
+// a deck once more after somebody's write.
+func (d *termDecider) settledAgain() {
+	if d != nil {
+		d.settled = nil
+	}
 }
 
 func (d *termDecider) principal(projectID string) (principal.Principal, error) {

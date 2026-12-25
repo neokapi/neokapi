@@ -39,6 +39,9 @@ type reach interface {
 	// RelationConcepts returns the two concepts a relation joins. held is
 	// false for a relation no project holds.
 	RelationConcepts(ctx context.Context, relationID string) (concepts []string, held bool, err error)
+	// Holding returns the bound projects whose logs hold the write op as an
+	// open suggestion.
+	Holding(ctx context.Context, op workspace.Op) ([]string, error)
 }
 
 // Project is the project an append lands in.
@@ -183,6 +186,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			Recorded:     lt.recorded,
 		}, batch.Ops)
 		if err != nil {
+			return nil, err
+		}
+		if err := lt.checkAnswers(adm.Ops); err != nil {
 			return nil, err
 		}
 		if j, adm, err = lt.waitForReview(ctx, j, adm); err != nil {
@@ -342,6 +348,8 @@ type logTx struct {
 	canRead bool
 	history []Entry
 	prior   *projector.TermsFold
+	// kinds are the kinds of the operations the log holds, by id (Select).
+	kinds map[string]string
 	// review are the operations of the append that wait for review
 	// (waitForReview).
 	review []string
@@ -357,7 +365,12 @@ func (l *logTx) Select(ctx context.Context) ([]workspace.Op, error) {
 		l.history = entries
 	}
 	out := make([]workspace.Op, 0, len(entries))
+	l.kinds = make(map[string]string, len(entries)+len(l.batch.Ops))
+	for _, op := range l.batch.Ops {
+		l.kinds[op.ID] = op.Kind
+	}
 	for _, e := range entries {
+		l.kinds[e.Op.ID] = e.Op.Kind
 		// A verdict counts only as a system write.
 		if e.Op.Kind == workspace.OpGateVerdict && !SystemWrite(e) {
 			continue
@@ -452,8 +465,9 @@ func (l *logTx) base(ctx context.Context, op workspace.Op) (string, error) {
 
 // landing works out where an operation's effect lands. A workspace write
 // lands in the workspace and every bound project. A terms write lands in
-// this project and in every project each concept it puts applies in.
-func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.KindRule, _ map[string]workspace.Op) (contextop.Landing, error) {
+// this project and in every project each concept it puts applies in. A keep or
+// a drop lands in every project whose log holds the suggestion too.
+func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.KindRule, byID map[string]workspace.Op) (contextop.Landing, error) {
 	switch rule.Reach {
 	case contextop.ReachWorkspace:
 		bound, err := l.reach.Bound(ctx)
@@ -521,6 +535,15 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 					}
 				}
 				add(projects)
+			}
+		}
+		if cause, ok := resolves(op); ok {
+			if suggestion, ok := byID[cause]; ok {
+				holding, err := l.reach.Holding(ctx, suggestion)
+				if err != nil {
+					return contextop.Landing{}, err
+				}
+				add(holding)
 			}
 		}
 		l.wrote.record(change, out.Projects)
