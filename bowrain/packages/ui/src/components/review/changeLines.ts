@@ -244,6 +244,22 @@ function releasedReplacement(c: LogReleasePayload["changes"][number]): ConceptRe
   }
 }
 
+/** The digests of what a change releases, which an approval of it names. */
+export function releaseDigests(ops: ChangeSetOp[]): string[] {
+  return ops.flatMap((op) =>
+    op.op === "log.release" ? [(op.payload as LogReleasePayload).digest] : [],
+  );
+}
+
+/** The status a released rule gives a term, before or after. */
+function releasedStatus(rules?: string): TermStatus | undefined {
+  try {
+    return JSON.parse(rules ?? "")[0]?.status;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The rules a push brought, each once. */
 function releaseLines({ changes }: LogReleasePayload, nameOf: NameOf): ChangeLine[] {
   // A recorded rule says what it holds the text to, so it stands for the
@@ -264,6 +280,16 @@ function releaseLines({ changes }: LogReleasePayload, nameOf: NameOf): ChangeLin
       }
     }
     if (c.kind === "term" && c.text) {
+      const [was, is] = [releasedStatus(c.before), releasedStatus(c.after)];
+      if (was && is && was !== is) {
+        // The rule does not say that the term had another status until now.
+        lines.set(JSON.stringify([c.text, c.locale]), {
+          text: statusText(c.text, is),
+          locale: c.locale,
+          detail: t("Status until now: {status}", { status: termStatusLabel(was).toLowerCase() }),
+        });
+        continue;
+      }
       const quoted = JSON.stringify(c.text).toLowerCase();
       if (rules.some((r) => r.includes(quoted))) continue;
     }

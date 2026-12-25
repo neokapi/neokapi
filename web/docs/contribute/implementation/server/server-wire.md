@@ -545,6 +545,13 @@ release as one `log.release` operation, `{project_id, ops, changes, digest,
 terms}`, where `terms` says that `changes` holds the terms its approval writes.
 Only the server writes one: a client operation of that type is refused.
 
+`POST /:ws/changesets/:id/approve` takes `{comment, shown}`. `shown` lists the
+digest of every `log.release` in the change-set as the client displayed it. For a
+change-set that holds one, an approval without `shown` gets 428 `update_app`, and
+one with other digests 409 `change_edited`. A merge of a release whose difference
+moved since the approval gets 409 `stale`: the server stores the new difference in
+the operation, and the change-set goes back to `in_review`.
+
 `left_to_review` names, by what they say, the rules that a decision in this
 batch was about when the server recorded that decision as a suggestion because
 [somebody else's change to the rule waits](../../architecture/context/terms.md#governed-writes-in-a-shared-log).

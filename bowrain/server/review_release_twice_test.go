@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"path"
 	"testing"
 	"time"
 
@@ -93,11 +94,26 @@ func (env *matrixEnv) waitingChange(t *testing.T, at checkout) *knowledge.Change
 func (env *matrixEnv) approveAndMerge(t *testing.T, reviewer principalKind, f *matrixFixture, cs *knowledge.ChangeSet) (int, knowledge.MergeResult) {
 	t.Helper()
 	path := "/changesets/" + cs.ID
-	env.ask(t, reviewer, f, http.MethodPost, path+"/approve", map[string]any{}, nil)
+	env.ask(t, reviewer, f, http.MethodPost, path+"/approve", env.shown(t, cs.ID), nil)
 	status, raw := env.send(t, reviewer, f, http.MethodPost, "/api/v1/test"+path+"/merge", nil)
 	var res knowledge.MergeResult
 	require.NoError(t, json.Unmarshal(raw, &res), string(raw))
 	return status, res
+}
+
+// shown is an approval by somebody who reads a change-set now. changeSet is its
+// id, or its address.
+func (env *matrixEnv) shown(t *testing.T, changeSet string) ReviewRequest {
+	t.Helper()
+	ops, err := env.s.KnowledgeStore.ListOps(t.Context(), "test-ws", path.Base(changeSet))
+	require.NoError(t, err)
+	releases, err := knowledge.LogReleases(changeSetOpValues(ops))
+	require.NoError(t, err)
+	var req ReviewRequest
+	for _, r := range releases {
+		req.Shown = append(req.Shown, r.Digest)
+	}
+	return req
 }
 
 // termsWrites counts the writes of terms in project A's context log.

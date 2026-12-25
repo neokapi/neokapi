@@ -417,18 +417,19 @@ again an hour later, and the others go on. Servers that run side by side take
 turns at a project's lock, and the second one finds the column set. The server
 logs how many rules of a project it put in force, took out and left waiting.
 
-For a decision that a push brought, the carrier also reads who stated its words
-(`sentWords`). It writes nothing if the decision's own push wrote them, or if
-somebody wrote them later without reversing the rule. That keeps a word that
-`kapi apply` entered as `approved` from becoming `preferred`.
+For a decision that a push brought, the carrier also reads who wrote its words
+(`sentWords`). A write that somebody made after the decision stays, unless it says
+the opposite. A rule that records no status takes the one its push gave the word
+to write, so a word entered as `approved` does not become `preferred`. Everything
+else is written as the rule says, and the difference shows it.
 
-A `log.release` with `terms: true` says what its operations change together with
-the store writes that its approval adds. One without the field comes from a
-server that added none. `termspush.StandingRelease` compares each with what the
-operations change now. The merge accepts both forms. The transaction of
-`CarryOutPast` reads the open releases of the workspace before it carries out the
-answers, and afterwards renews those that were still right. It returns a
-change-set that was approved to review if its difference became another one.
+A `log.release` with `terms: true` lists what its operations change together with
+the store writes that its approval adds. One without the field comes from a server
+that added none. `termspush.ReleaseNow` compares either list with what the
+operations change now. For a release without the field, a term that is not in the
+list counts as shown if a rule in the list states it
+(`admission.Difference.StatedBy`): the term had no governed status before, gets the
+one the rule gives it, and applies in that project alone.
 
 ### Co-authorship filters {#co-authorship-filters}
 

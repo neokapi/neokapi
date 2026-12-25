@@ -137,9 +137,11 @@ type pastWord struct {
 	language model.LocaleID
 }
 
-// pastWrite is when a write of the terms was accepted, and the cause it names.
+// pastWrite is when a write of the terms was accepted, its operation, and the
+// cause it names.
 type pastWrite struct {
 	at    int64
+	op    string
 	cause string
 }
 
@@ -204,7 +206,7 @@ func readPast(ctx context.Context, l ProjectLog, stored []Entry, language model.
 		}
 		wrote := func(was, is termtypes.Concept) {
 			for _, word := range wordsChanged(was, is) {
-				out.written[word] = pastWrite{at: e.AcceptedAt, cause: origin.Cause}
+				out.written[word] = pastWrite{at: e.AcceptedAt, op: e.Op.ID, cause: origin.Cause}
 			}
 		}
 		for _, id := range change.DeleteConcepts {

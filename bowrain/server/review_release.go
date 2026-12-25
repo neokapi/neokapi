@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 
@@ -266,12 +268,13 @@ func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID string, p principa
 		for i, r := range releases {
 			project := admission.Project{ID: r.ProjectID, Key: keys[i]}
 			if !r.Terms {
-				// It was proposed before an approval wrote the terms of a rule.
-				now, stands, err := termspush.StandingRelease(ctx, ctxTx, project, r)
+				// It is from before an approval wrote the terms of a rule, so
+				// its digest leaves them out.
+				now, shown, err := termspush.ReleaseNow(ctx, ctxTx, project, r)
 				if err != nil && !admission.IsNotWaiting(err) {
 					return err
 				}
-				if stands {
+				if shown {
 					r = now
 				}
 			}
@@ -322,6 +325,102 @@ func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID string, p principa
 		}
 	}
 	return res, released, nil
+}
+
+// renewReleases brings the releases of an approved change-set to what they change
+// now, and has it wait for an approval again: a merge writes what its approver
+// was shown. It returns the words that changed since, of the projects that inView
+// reports true for, and whether it renewed anything. It does not where nothing is
+// left to decide.
+func (s *Server) renewReleases(ctx context.Context, wsSlug, wsID, changeSetID string, inView func(projectID string) bool) (words []string, renewed bool, err error) {
+	ops, err := s.KnowledgeStore.ListOps(ctx, wsID, changeSetID)
+	if err != nil {
+		return nil, false, err
+	}
+	logs, err := s.releasedLogs(ctx, wsID, changeSetOpValues(ops))
+	if err != nil {
+		return nil, false, err
+	}
+	// Who may see a project is read after the lock is given back.
+	edited := map[string][]string{}
+	err = s.inTermsTx(ctx, wsSlug, func(ctx context.Context, tx platstore.ContextTx, _ knowledge.ConceptStore, ks knowledge.Store) error {
+		pg, ok := ks.(*knowledge.PostgresKnowledgeStore)
+		if !ok || tx == nil {
+			return nil
+		}
+		held, err := ks.ListOps(ctx, wsID, changeSetID)
+		if err != nil {
+			return err
+		}
+		if !knowledge.SameOps(ops, held) {
+			return errChangeSetEdited
+		}
+		for _, op := range held {
+			releases, err := knowledge.LogReleases([]knowledge.ChangeSetOp{*op})
+			if err != nil {
+				return err
+			}
+			for _, r := range releases {
+				now, shown, err := termspush.ReleaseNow(ctx, tx, admission.Project{ID: r.ProjectID, Key: logs[r.ProjectID].key}, r)
+				if admission.IsNotWaiting(err) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				if shown || len(now.Changes) == 0 {
+					continue
+				}
+				if err := pg.RenewRelease(ctx, wsID, changeSetID, op.Seq, now); err != nil {
+					return err
+				}
+				renewed = true
+				fresh, gone := termspush.ChangedSince(r.ProjectID, r, now)
+				for _, c := range slices.Concat(fresh, gone) {
+					if c.Kind == string(admission.RuleTerm) {
+						edited[r.ProjectID] = append(edited[r.ProjectID], c.Text)
+					}
+				}
+			}
+		}
+		if !renewed {
+			return nil
+		}
+		return ks.SetChangeSetStatus(ctx, wsID, changeSetID, knowledge.ChangeSetInReview)
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	for projectID, of := range edited {
+		if inView(projectID) {
+			words = append(words, of...)
+		}
+	}
+	slices.Sort(words)
+	return slices.Compact(words), renewed, nil
+}
+
+// maxWordsNamed is the most words that the sentence of a refused merge names.
+const maxWordsNamed = 3
+
+// renewedSentence says why a merge was refused after renewReleases.
+func renewedSentence(words []string) string {
+	const rest = " since this change was approved, so nothing was merged; the change now shows what it does today and waits for approval again"
+	if len(words) == 0 {
+		return "its terms were edited" + rest
+	}
+	quoted := make([]string, 0, maxWordsNamed)
+	for _, w := range words[:min(len(words), maxWordsNamed)] {
+		quoted = append(quoted, strconv.Quote(w))
+	}
+	said := strings.Join(quoted, ", ")
+	if more := len(words) - len(quoted); more > 0 {
+		said += fmt.Sprintf(" and %d more", more)
+	}
+	if len(words) == 1 {
+		return said + " was edited" + rest
+	}
+	return said + " were edited" + rest
 }
 
 // bindKnowledge is ks with its statements on tx, when it is a store that

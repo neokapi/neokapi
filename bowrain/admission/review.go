@@ -544,21 +544,6 @@ func Changes(ctx context.Context, tx platstore.ContextTx, project Project, ids [
 // ChangesEach is Changes for each group of waiting operations, reading the
 // log and folding the rules in force once.
 func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, groups [][]string) ([][]Difference, error) {
-	return changesEach(ctx, tx, project, groups, true)
-}
-
-// ChangesWithoutTerms is Changes without the terms that the approval of a rule
-// writes. A change that was proposed before an approval wrote them says it
-// changes this.
-func ChangesWithoutTerms(ctx context.Context, tx platstore.ContextTx, project Project, ids []string) ([]Difference, error) {
-	out, err := changesEach(ctx, tx, project, [][]string{ids}, false)
-	if err != nil {
-		return nil, err
-	}
-	return out[0], nil
-}
-
-func changesEach(ctx context.Context, tx platstore.ContextTx, project Project, groups [][]string, withTerms bool) ([][]Difference, error) {
 	logs, err := workspaceLogs(ctx, tx, project)
 	if err != nil {
 		return nil, err
@@ -586,14 +571,11 @@ func changesEach(ctx context.Context, tx platstore.ContextTx, project Project, g
 			}
 			ops = append(ops, entries[i].Op)
 		}
-		var carried []workspace.Op
-		if withTerms {
-			// A rule the terms cannot hold is shown without the term it would
-			// write. Nobody can approve it (MayApprove).
-			carried, err = c.writes(ctx, ops)
-			if _, unwritable := errors.AsType[*contextop.AdmitError](err); err != nil && !unwritable {
-				return nil, err
-			}
+		// A rule the terms cannot hold is shown without the term it would
+		// write. Nobody can approve it (MayApprove).
+		carried, err := c.writes(ctx, ops)
+		if _, unwritable := errors.AsType[*contextop.AdmitError](err); err != nil && !unwritable {
+			return nil, err
 		}
 		after, err := RulesInForce(ctx, withOps(logs, slices.Concat(ops, carried)))
 		if err != nil {

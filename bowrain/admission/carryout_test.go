@@ -1,6 +1,7 @@
 package admission_test
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -316,4 +317,76 @@ func TestRelease_LeavesTheWordsOfItsPush(t *testing.T) {
 		require.NoError(t, release(t, w.s, w.proj, []string{dock}, changes(t, w.s, w.proj, dock)))
 		assert.NotContains(t, w.words(), "en dock forbidden", "the reviewer decided between the two")
 	})
+}
+
+// The terms that a push sends beside a rule count as the rule's own only where
+// they say the same. Otherwise the approval writes what the rule says, and the
+// reviewer is shown that. What somebody wrote after the rule stays, unless it is
+// the opposite.
+func TestRelease_HoldsTheWordsOfItsPushToTheRule(t *testing.T) {
+	word := func(status model.TermStatus) termtypes.Concept {
+		return termtypes.Concept{ID: "term:en:quay", Terms: []termtypes.Term{{Text: "quay", Locale: "en", Status: status}}}
+	}
+	avoid, use := profile.TermRule{Term: "quay"}, profile.TermRule{Replacement: "quay"}
+	rival := profile.TermRule{Term: "quay", Competitor: true}
+	for _, tt := range []struct {
+		name string
+		rule profile.TermRule
+		// states is the standing that the rule records.
+		states model.TermStatus
+		// before and after are what the push writes about the word on each side
+		// of the rule.
+		before, after model.TermStatus
+		want          string
+		// shown is what the reviewer is shown of the word.
+		shown model.TermStatus
+	}{
+		{name: "a word to avoid, written as approved", rule: avoid, before: model.TermApproved, want: "forbidden", shown: model.TermForbidden},
+		{name: "a word to avoid, written as approved after the rule", rule: avoid, before: model.TermForbidden, after: model.TermApproved, want: "forbidden", shown: model.TermForbidden},
+		{name: "a rival's name, written as a word to avoid", rule: rival, before: model.TermForbidden, want: "forbidden rival", shown: model.TermForbidden},
+		{name: "a word to write, written as one to avoid", rule: use, before: model.TermForbidden, want: "preferred", shown: model.TermPreferred},
+		{name: "a preferred word, written as approved", rule: use, states: model.TermPreferred, before: model.TermApproved, want: "preferred", shown: model.TermPreferred},
+		{name: "a word to write, with no standing in the rule", rule: use, before: model.TermApproved, want: "approved"},
+		{name: "an approved word, preferred after the rule", rule: use, states: model.TermApproved, before: model.TermApproved, after: model.TermPreferred, want: "preferred", shown: model.TermPreferred},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			onBothStores(t, func(t *testing.T, w ruleWorld) {
+				write := func(status model.TermStatus) workspace.Op {
+					op, err := projector.TermsWrite(w.proj.Key, at, projector.Origin{By: "apply"}, puts(word(status)))
+					return later(t, op, err)
+				}
+				subject := optypes.Subject{Kind: optypes.SubjectTerm, Term: &tt.rule}
+				if tt.states != "" {
+					subject.Entry = &optypes.TermEntry{Status: tt.states}
+				}
+				ops := []workspace.Op{write(tt.before), ledgerOp(t, "ada", contextop.KindEdit, map[string]any{"subject": subject})}
+				if tt.after != "" {
+					ops = append(ops, write(tt.after))
+				}
+				judged, err := admit(t, w.s, memberOf(w.proj.ID, "ada", manage), w.proj, admission.Batch{Ops: ops, Pushed: true})
+				require.NoError(t, err)
+
+				waits := judged.IDs(contextop.Suggested)
+				require.Contains(t, waits, ops[1].ID)
+				shown := changes(t, w.s, w.proj, waits...)
+				var status string
+				for _, d := range shown {
+					if d.Key.Kind == admission.RuleTerm {
+						var rules []struct{ Status string }
+						require.NoError(t, json.Unmarshal([]byte(d.After), &rules))
+						status = rules[0].Status
+					}
+				}
+				assert.Equal(t, string(tt.shown), status)
+				require.NoError(t, release(t, w.s, w.proj, waits, shown))
+				held := w.terms()
+				require.Len(t, held, 1)
+				got := string(held[0].Terms[0].Status)
+				if held[0].Terms[0].CompetitorTerm {
+					got += " rival"
+				}
+				assert.Equal(t, tt.want, got)
+			})
+		})
+	}
 }

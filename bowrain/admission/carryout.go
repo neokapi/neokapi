@@ -101,10 +101,9 @@ func (c *carrier) terms(ctx context.Context, l ProjectLog) (own *projector.Terms
 // that the terms hold as it stands needs none.
 //
 // A checkout writes the terms of what a person decides in it, and a push brings
-// both. The words that a push wrote with a decision stay as it wrote them, and
-// so do the words that somebody wrote since without saying the opposite
-// (sentWords.stand). So a decision that waits gets a write only where its
-// push brought none.
+// both. So a decision that waits gets a write only where the words of its push
+// say something else than the rule, or nothing. What somebody wrote about the
+// words since stays, unless it says the opposite (sentWords.since).
 //
 // A rule that a correction contests stays in the terms until somebody decides
 // between the two, as it stays a governed rule until then (InForce).
@@ -182,14 +181,26 @@ func (c *carrier) writes(ctx context.Context, ops []workspace.Op) ([]workspace.O
 // decisions about.
 type sentWords struct {
 	past *pastLog
-	// at is when the last decision about each rule was accepted, by the rule's
-	// id, and last when the last of all was: a rule that a correction replaces
-	// is changed by the decision about another.
-	at   map[string]int64
-	last int64
+	// by is the last decision about each rule, by the rule's id, and last the
+	// last of all: a rule that a correction replaces is changed by the decision
+	// about another.
+	by   map[string]decided
+	last decided
 	// put are the words that the writes accepted with a decision say something
 	// about, by that time. A write that repeats what the terms said counts.
 	put map[int64]map[pastWord]bool
+}
+
+// decided is when a decision was accepted, and its operation.
+type decided struct {
+	at int64
+	op string
+}
+
+// before reports that w was written after the decision, later in the same push
+// or in another one.
+func (d decided) before(w pastWrite) bool {
+	return w.at > d.at || w.at == d.at && w.op > d.op
 }
 
 // sentWith reads the words around the waiting operations ops, once a rule asks
@@ -203,7 +214,7 @@ func (c *carrier) sentWith(ops []workspace.Op) func(context.Context) (*sentWords
 		if read != nil {
 			return read, nil
 		}
-		s := &sentWords{at: map[string]int64{}, put: map[int64]map[pastWord]bool{}}
+		s := &sentWords{by: map[string]decided{}, put: map[int64]map[pastWord]bool{}}
 		l, among := c.logs[0], opIDs(ops)
 		l.Entries = slices.Clone(l.Entries)
 		for _, e := range c.sent {
@@ -211,11 +222,19 @@ func (c *carrier) sentWith(ops []workspace.Op) func(context.Context) (*sentWords
 				continue
 			}
 			l.Entries = append(l.Entries, e)
-			if decidesRules(e.Op) {
-				id := answered(e.Op)
-				s.at[id], s.last = max(s.at[id], e.AcceptedAt), max(s.last, e.AcceptedAt)
-				s.put[e.AcceptedAt] = map[pastWord]bool{}
+			if !decidesRules(e.Op) {
+				continue
 			}
+			this := decided{e.AcceptedAt, e.Op.ID}
+			later := func(a, b decided) decided {
+				if cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(a.op, b.op)) < 0 {
+					return b
+				}
+				return a
+			}
+			id := answered(e.Op)
+			s.by[id], s.last = later(s.by[id], this), later(s.last, this)
+			s.put[e.AcceptedAt] = map[pastWord]bool{}
 		}
 		var err error
 		if s.past, err = readPast(ctx, l, nil, c.language); err != nil {
@@ -245,34 +264,67 @@ func (c *carrier) sentWith(ops []workspace.Op) func(context.Context) (*sentWords
 	}
 }
 
-// stand reports that the words of the rule r stay in the terms as somebody wrote
-// them: the push that brought the decision about r did, or somebody did since,
-// and the word is there without the opposite standing.
-func (s *sentWords) stand(r contextop.Record, concepts []termtypes.Concept) bool {
-	at, decided := s.at[r.ID]
-	if !decided {
-		at = s.last
+func (s *sentWords) decision(r contextop.Record) decided {
+	if d, ok := s.by[r.ID]; ok {
+		return d
 	}
+	return s.last
+}
+
+// since reports that somebody wrote each word of the rule r after the decision
+// about it, and that the terms still do what r says: a word to avoid is
+// forbidden, a rival's name, or as r marks it, and a word to write may be
+// written. What that person wrote stays.
+func (s *sentWords) since(r contextop.Record, concepts []termtypes.Concept) bool {
 	rule, _ := r.Rule()
 	avoids := len(rule.AllForms()) > 0
 	forms := []string{rule.Replacement}
 	if avoids {
 		forms, _ = contextop.SplitForms(rule)
 	}
-	stands := func(word pastWord) bool {
-		if written := s.past.written[word].at; written <= at {
-			return written == at && written > 0 || s.put[at][word]
-		}
-		i := terms.IndexOfTerm(concepts, word.text, word.language)
-		if i < 0 {
-			return false
-		}
-		t := concepts[i].Terms[terms.TermIndex(&concepts[i], word.text, word.language)]
-		return avoids == (t.Status.Discouraged() || t.CompetitorTerm)
-	}
+	d := s.decision(r)
 	return !slices.ContainsFunc(forms, func(form string) bool {
-		return !slices.ContainsFunc(s.past.inLanguages(r, form), stands)
+		return !slices.ContainsFunc(s.past.inLanguages(r, form), func(word pastWord) bool {
+			t, ok := word.in(concepts)
+			if !ok || !d.before(s.past.written[word]) {
+				return false
+			}
+			if avoids {
+				return t.CompetitorTerm || t.Status == model.TermForbidden || t.Status == r.Subject.TermStatus()
+			}
+			return !t.CompetitorTerm && !t.Status.Discouraged()
+		})
 	})
+}
+
+// standing is r with the status that its push gave the word to write, where r
+// states none: a word that was entered as approved does not become preferred.
+func (s *sentWords) standing(r contextop.Record, concepts []termtypes.Concept) contextop.Record {
+	rule, _ := r.Rule()
+	if len(rule.AllForms()) > 0 || r.Subject.Entry != nil && r.Subject.Entry.Status != "" {
+		return r
+	}
+	for _, word := range s.past.inLanguages(r, rule.Replacement) {
+		if t, ok := word.in(concepts); ok && s.put[s.decision(r).at][word] {
+			entry := optypes.TermEntry{}
+			if r.Subject.Entry != nil {
+				entry = *r.Subject.Entry
+			}
+			entry.Status = t.Status
+			r.Subject.Entry = &entry
+			return r
+		}
+	}
+	return r
+}
+
+// in finds the word among the terms.
+func (w pastWord) in(concepts []termtypes.Concept) (termtypes.Term, bool) {
+	i := terms.IndexOfTerm(concepts, w.text, w.language)
+	if i < 0 {
+		return termtypes.Term{}, false
+	}
+	return concepts[i].Terms[terms.TermIndex(&concepts[i], w.text, w.language)], true
 }
 
 // over collects writes over the terms own and concepts, which follow ops in the
@@ -349,7 +401,15 @@ func (w *ruleWrites) putIn(ctx context.Context, r contextop.Record, moved bool) 
 		}
 		return w.add(op, nil)
 	}
-	return w.terms(ctx, r, projector.WithRule(w.concepts, r, w.language, moved))
+	change := projector.WithRule(w.concepts, r, w.language, moved)
+	if w.sent != nil && !change.Empty() {
+		sent, err := w.sent(ctx)
+		if err != nil || sent.since(r, w.concepts) {
+			return err
+		}
+		change = projector.WithRule(w.concepts, sent.standing(r, w.concepts), w.language, moved)
+	}
+	return w.terms(r, change)
 }
 
 // takeOut takes back a rule that stands no more. A rule that names no language
@@ -362,25 +422,25 @@ func (w *ruleWrites) takeOut(ctx context.Context, r contextop.Record) error {
 		}
 		return w.add(op, nil)
 	}
-	return w.terms(ctx, r, projector.WithoutRule(w.concepts, r, w.language, "en"))
+	change := projector.WithoutRule(w.concepts, r, w.language, "en")
+	if w.sent != nil && !change.Empty() {
+		sent, err := w.sent(ctx)
+		if err != nil || sent.since(r, w.concepts) {
+			return err
+		}
+	}
+	return w.terms(r, change)
 }
 
 func (*ruleWrites) origin(r contextop.Record) projector.Origin {
 	return projector.Origin{By: Writer, Cause: r.ID}
 }
 
-// terms adds a change of the terms, unless the words of r stay as somebody wrote
-// them.
-func (w *ruleWrites) terms(ctx context.Context, r contextop.Record, change projector.TermsChange) error {
+// terms adds a change of the terms.
+func (w *ruleWrites) terms(r contextop.Record, change projector.TermsChange) error {
 	change, err := change.Over(byConceptID(w.held))
 	if err != nil || change.Empty() {
 		return err
-	}
-	if w.sent != nil {
-		sent, err := w.sent(ctx)
-		if err != nil || sent.stand(r, w.concepts) {
-			return err
-		}
 	}
 	if err := termsinput.Change(change); err != nil {
 		return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: r.ID, Kind: projector.KindTerms,

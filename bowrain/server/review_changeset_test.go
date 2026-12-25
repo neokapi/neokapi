@@ -125,11 +125,11 @@ func TestReviewChangeSet_TheMergePutsTheChangeInForce(t *testing.T) {
 	op, out := pushWaiting(t, env, f, pManager, banned("c-cs-merge", "mergeword"))
 	base := "/api/v1/test/changesets/" + out.ChangesetID
 
-	status, body := env.send(t, pManager, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pManager, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	assert.GreaterOrEqual(t, status, 400, "its author may not approve it: %s", body)
 	assert.Empty(t, env.termStatus(t, "c-cs-merge"))
 
-	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
 	require.Equal(t, http.StatusOK, status, string(body))
@@ -145,7 +145,7 @@ func TestReviewChangeSet_AMergeOfAMovedChangeIsRefused(t *testing.T) {
 	env, f, ks := changeSetEnv(t)
 	_, first := pushWaiting(t, env, f, pManager, banned("c-cs-moved", "movedword"))
 	base := "/api/v1/test/changesets/" + first.ChangesetID
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 
 	second, _ := pushWaiting(t, env, f, pAdmin, banned("c-cs-moved", "movedword", "laterword"))
@@ -273,7 +273,7 @@ func TestReviewChangeSet_AMergeSkipsAReleaseApprovedAsProposed(t *testing.T) {
 	require.Equal(t, knowledge.ChangeSetInReview, cs.Status, "the change-set holds more than the release")
 
 	base := "/api/v1/test/changesets/" + out.ChangesetID
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
 	require.Equal(t, http.StatusOK, status, string(body))
@@ -294,7 +294,7 @@ func TestReviewChangeSet_AMergeOfAReleaseSettledOtherwiseIsRefused(t *testing.T)
 	require.Equal(t, http.StatusNoContent, status, refusal.Error)
 
 	base := "/api/v1/test/changesets/" + out.ChangesetID
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
 	assert.Equal(t, http.StatusConflict, status, string(body))
@@ -353,7 +353,7 @@ func TestReviewChangeSet_APartApprovalRenewsTheChangeSet(t *testing.T) {
 	assert.Len(t, releases[0].Ops, 1, "it releases what still waits")
 
 	base := "/api/v1/test/changesets/" + renewed.ID
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
 	require.Equal(t, http.StatusOK, status, string(body))

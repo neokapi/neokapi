@@ -95,6 +95,39 @@ func (d Difference) subject() *optypes.Subject {
 	return &rule.Subject
 }
 
+// StatedBy reports that whoever read the difference rule, of a rule that a
+// ledger establishes, read d too: d puts a term of that rule in force, with the
+// standing the rule gives it and in the project alone. A term that had a
+// standing before, gets another one, or holds in other projects too is not in
+// what the rule says.
+func (d Difference) StatedBy(rule Difference, project string) bool {
+	subject := rule.subject()
+	if d.Key.Kind != RuleTerm || d.Before != "" || rule.After == "" || subject == nil || subject.Term == nil {
+		return false
+	}
+	var puts []termRule
+	if json.Unmarshal([]byte(d.After), &puts) != nil || len(puts) != 1 {
+		return false
+	}
+	t, says := puts[0], subject.Term
+	if t.Where.Widened || t.Where.Stream != "" || !slices.Equal(t.Where.Projects, []string{project}) || t.Advisory != says.Advisory {
+		return false
+	}
+	if named := subject.Language(); named != "" && model.NormalizeLocale(named) != model.NormalizeLocale(t.Locale) {
+		return false
+	}
+	is := func(word string) bool { return strings.EqualFold(word, t.Text) }
+	avoided := says.AllForms()
+	if slices.ContainsFunc(avoided, is) {
+		return t.Status == subject.TermStatus() && t.Competitor == says.Competitor
+	}
+	stands := model.TermPreferred
+	if len(avoided) == 0 {
+		stands = subject.TermStatus()
+	}
+	return is(says.Replacement) && t.Status == stands && !t.Competitor
+}
+
 // Differ returns the rules before and after do not share, sorted.
 func Differ(before, after InForce) []Difference {
 	var out []Difference

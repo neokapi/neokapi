@@ -53,6 +53,8 @@ export interface ChangeSetSummary {
   merged_by?: string;
   reviews?: Array<{ reviewer: string; verdict: string; basis?: string }>;
   solo_review?: boolean;
+  /** Only on the detail route. */
+  ops?: Array<{ op: string; payload: { digest?: string } }>;
 }
 
 /** What merging a change-set did (knowledge.MergeResult). */
@@ -850,7 +852,9 @@ export class BowrainAPI {
     changesetId: string,
     comment?: string,
   ): Promise<ChangeSetSummary> {
-    return this.post(`/${wsSlug}/changesets/${changesetId}/approve`, { comment });
+    const { ops = [] } = await this.getChangeset(wsSlug, changesetId);
+    const shown = ops.flatMap((op) => (op.op === "log.release" ? [op.payload.digest ?? ""] : []));
+    return this.post(`/${wsSlug}/changesets/${changesetId}/approve`, { comment, shown });
   }
 
   async mergeChangeset(wsSlug: string, changesetId: string): Promise<MergeResultInfo> {

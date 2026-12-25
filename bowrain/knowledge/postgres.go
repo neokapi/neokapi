@@ -991,7 +991,8 @@ func (s *PostgresKnowledgeStore) AppendOp(ctx context.Context, op *ChangeSetOp) 
 
 // RenewRelease replaces what the release at seq of an open change-set says it
 // changes with what the server works out now. The operations it releases stay
-// the same, so its reviewers approve the same change.
+// the same. An approval names what it was shown, so none covers the new text by
+// accident.
 func (s *PostgresKnowledgeStore) RenewRelease(ctx context.Context, workspaceID, changesetID string, seq int64, r LogReleasePayload) error {
 	payload, err := json.Marshal(r)
 	if err != nil {

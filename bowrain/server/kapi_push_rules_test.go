@@ -1,12 +1,12 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,6 +22,7 @@ import (
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
@@ -38,6 +39,9 @@ type kapiCheckout struct {
 	root   string
 	at     checkout
 	sent   map[string]bool
+	// writes changes what the pushed log says about the terms, for a client that
+	// sends terms beside a rule that says something else.
+	writes func(payload string) string
 }
 
 // person is the account the pusher's kapi names in what it records.
@@ -126,17 +130,35 @@ func (k *kapiCheckout) push(t *testing.T, env *matrixEnv, f *matrixFixture) {
 	var objects []apiclient.ContextObjectWire
 	for _, o := range contextPackage(t, k.app, k.recipe) {
 		if !k.sent[o.Name] && strings.HasPrefix(o.Name, workspace.RemoteLogDir) {
-			objects = append(objects, apiclient.ContextObjectWire{Name: o.Name, Data: o.Data})
+			objects = append(objects, apiclient.ContextObjectWire{Name: o.Name, Data: k.pushed(t, o.Data)})
 			k.sent[o.Name] = true
 		}
 	}
 	if len(objects) > 0 {
 		body["context_objects"] = objects
 	}
-	if edits := k.terms(t, env); !edits.Empty() {
+	if edits := k.terms(t, env); !edits.Empty() && k.writes == nil {
 		body["terms"] = edits
 	}
 	require.Less(t, env.commit(t, k.at.who, f, k.at.project, body), 300)
+}
+
+// pushed is a segment of the checkout's log with its terms as writes has them.
+func (k *kapiCheckout) pushed(t *testing.T, segment []byte) []byte {
+	t.Helper()
+	if k.writes == nil {
+		return segment
+	}
+	ops, err := workspace.DecodeSegment(segment, k.at.key)
+	require.NoError(t, err)
+	for i, op := range ops {
+		if op.Kind == projector.KindTerms {
+			ops[i].Payload = []byte(k.writes(string(op.Payload)))
+		}
+	}
+	segment, err = workspace.EncodeSegment(ops)
+	require.NoError(t, err)
+	return segment
 }
 
 // terms are the edits of the checkout's terms, sorted into direct and proposed
@@ -224,6 +246,9 @@ func TestKapiPush_ARuleAnotherMemberApproves(t *testing.T) {
 		// check says to write.
 		avoids bool
 		use    string
+		// writes are the terms that the push sends beside the rule, where they are
+		// not the ones kapi wrote for it.
+		writes func(payload string) string
 	}{
 		{name: "approved", entry: map[string]any{"status": "approved"}, want: model.TermApproved},
 		{name: "preferred", entry: map[string]any{"status": "preferred"}, want: model.TermPreferred},
@@ -232,10 +257,16 @@ func TestKapiPush_ARuleAnotherMemberApproves(t *testing.T) {
 		{name: "deprecated", entry: map[string]any{"status": "deprecated", "replacement": "dock"}, want: model.TermDeprecated, avoids: true, use: "dock"},
 		{name: "approved, known", before: model.TermApproved, entry: map[string]any{"status": "approved"}, want: model.TermApproved},
 		{name: "forbidden, known", before: model.TermApproved, entry: map[string]any{"status": "forbidden", "replacement": "dock"}, want: model.TermForbidden, avoids: true, use: "dock"},
+		{
+			name:  "forbidden, sent beside the word as approved",
+			entry: map[string]any{"status": "forbidden"}, want: model.TermForbidden, avoids: true,
+			writes: func(payload string) string { return strings.ReplaceAll(payload, `"forbidden"`, `"approved"`) },
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			env, f := writerEnv(t)
 			k := openKapi(t, checkout{f.A, f.KeyA, pAdmin})
+			k.writes = tt.writes
 			word := "quay"
 			if tt.before != "" {
 				require.Less(t, env.commit(t, pOwner, f, f.B, map[string]any{"terms": apiclient.TermsEdits{Creates: []apiclient.CreateConceptParams{{
@@ -246,6 +277,9 @@ func TestKapiPush_ARuleAnotherMemberApproves(t *testing.T) {
 			tt.entry["term"] = word
 			k.apply(t, tt.entry)
 			k.push(t, env, f)
+			if tt.writes != nil {
+				require.Equal(t, model.TermApproved, env.word(t, word))
+			}
 
 			cs := env.waitingChange(t, k.at)
 			status, res := env.approveAndMerge(t, pOwner, f, cs)
@@ -295,9 +329,21 @@ func (env *matrixEnv) decidedMeanwhile(t *testing.T, f *matrixFixture, rule core
 	env.ask(t, pOwner, f, http.MethodPost, "/"+f.A+"/rules/main/decide", ruleDecideRequest{ID: id, Answer: "keep"}, nil)
 }
 
-// A change is merged as its reviewer read it. When somebody edited the same word
-// since, the merge says so and writes nothing, and the reviewer decides on what
-// the change does now.
+// refusedAs asks for something of a change-set that the server refuses, and
+// returns the refusal.
+func (env *matrixEnv) refusedAs(t *testing.T, f *matrixFixture, path string, body any, status int, code string) ErrorResponse {
+	t.Helper()
+	got, raw := env.send(t, pOwner, f, http.MethodPost, "/api/v1/test/changesets/"+path, body)
+	require.Equal(t, status, got, "%s", raw)
+	var refused ErrorResponse
+	require.NoError(t, json.Unmarshal(raw, &refused))
+	require.Equal(t, code, refused.Code, "%s", raw)
+	return refused
+}
+
+// A merge writes what its approver was shown. When somebody edited the same word
+// since, it is refused and writes nothing. The change then shows what it does now
+// and waits for an approval of that, which a page from before cannot give.
 func TestKapiPush_SomebodyEditsTheWordMeanwhile(t *testing.T) {
 	for _, standing := range []model.TermStatus{model.TermApproved, model.TermPreferred} {
 		t.Run(string(standing), func(t *testing.T) {
@@ -307,29 +353,38 @@ func TestKapiPush_SomebodyEditsTheWordMeanwhile(t *testing.T) {
 			k.push(t, env, f)
 			cs := env.waitingChange(t, k.at)
 			rule := env.ruleAbout(t, f.A, "quay").ID
-			env.ask(t, pOwner, f, http.MethodPost, "/changesets/"+cs.ID+"/approve", map[string]any{}, nil)
+			before := env.shown(t, cs.ID)
+			env.refusedAs(t, f, cs.ID+"/approve", map[string]any{}, http.StatusPreconditionRequired, deckCodeUpdateApp)
+			env.ask(t, pOwner, f, http.MethodPost, "/changesets/"+cs.ID+"/approve", before, nil)
 
 			env.decidedMeanwhile(t, f, coreprofile.TermRule{Term: "quay"})
 			require.Equal(t, model.TermForbidden, env.word(t, "quay"))
 
-			status, raw := env.send(t, pOwner, f, http.MethodPost, "/api/v1/test/changesets/"+cs.ID+"/merge", nil)
-			assert.Equal(t, http.StatusConflict, status, "%s", raw)
-			var refused ErrorResponse
-			require.NoError(t, json.Unmarshal(raw, &refused))
-			assert.Equal(t, deckCodeStale, refused.Code)
+			refused := env.refusedAs(t, f, cs.ID+"/merge", nil, http.StatusConflict, deckCodeStale)
+			assert.Contains(t, refused.Error, `"quay" was edited since this change was approved`)
 			assert.Equal(t, model.TermForbidden, env.word(t, "quay"))
+			held, err := env.s.KnowledgeStore.GetChangeSet(t.Context(), "test-ws", cs.ID)
+			require.NoError(t, err)
+			assert.Equal(t, knowledge.ChangeSetInReview, held.Status)
+			env.refusedAs(t, f, cs.ID+"/approve", before, http.StatusConflict, codeChangeSetEdited)
 
-			card := env.ruleCard(t, f, pOwner, rule)
-			status, answer := keepAs(t, env, f, pOwner, card)
-			require.Equal(t, http.StatusOK, status, answer)
+			if standing == model.TermApproved {
+				status, res := env.approveAndMerge(t, pOwner, f, cs)
+				require.Equal(t, http.StatusOK, status, "%+v", res)
+			} else {
+				// The change also creates the concept, which is there by now, so
+				// only the card of the rule can be answered.
+				status, answer := keepAs(t, env, f, pOwner, env.ruleCard(t, f, pOwner, rule))
+				require.Equal(t, http.StatusOK, status, answer)
+			}
 			assert.Equal(t, standing, env.word(t, "quay"))
 		})
 	}
 }
 
-// earlier leaves a waiting change as an earlier server proposed it: it says
-// nothing about the terms that its approval writes.
-func (env *matrixEnv) earlier(t *testing.T, f *matrixFixture, cs *knowledge.ChangeSet) {
+// earlier leaves a waiting change as an earlier server proposed it: the terms
+// that its approval writes are not in the list.
+func (env *matrixEnv) earlier(t *testing.T, cs *knowledge.ChangeSet) {
 	t.Helper()
 	ops, err := env.s.KnowledgeStore.ListOps(t.Context(), "test-ws", cs.ID)
 	require.NoError(t, err)
@@ -337,20 +392,17 @@ func (env *matrixEnv) earlier(t *testing.T, f *matrixFixture, cs *knowledge.Chan
 		releases, err := knowledge.LogReleases([]knowledge.ChangeSetOp{*op})
 		require.NoError(t, err)
 		for _, r := range releases {
-			require.NoError(t, env.cs.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
-				was, err := admission.ChangesWithoutTerms(ctx, tx, admission.Project{ID: f.A, Key: f.KeyA}, r.Ops)
-				r.Digest, r.Terms = admission.ChangeDigest(was), false
-				return err
-			}))
+			r.Digest, r.Terms = "from before", false
+			r.Changes = slices.DeleteFunc(r.Changes, func(c knowledge.LogReleaseChange) bool { return c.Kind == string(admission.RuleTerm) })
 			require.NoError(t, env.s.KnowledgeStore.(*knowledge.PostgresKnowledgeStore).RenewRelease(t.Context(), "test-ws", cs.ID, op.Seq, r))
 		}
 	}
 }
 
-// A change that waits while the server is updated merges after it, whether it was
-// approved before the earlier answers of its project are carried out or is
-// approved after that. An answer that changes what an approved change does has it
-// approved again.
+// A change that waits while the server is updated merges after it, when its rule
+// says all that the approval writes. Where an earlier answer that the server
+// carries out meanwhile gave the word another standing, the change shows that and
+// is approved again first.
 func TestKapiPush_AChangeFromBeforeTheUpdate(t *testing.T) {
 	for _, tt := range []struct {
 		name string
@@ -360,13 +412,12 @@ func TestKapiPush_AChangeFromBeforeTheUpdate(t *testing.T) {
 		// answered has the pass put a rule in force that says to write the word
 		// this change avoids.
 		answered bool
-		again    bool
 	}{
 		{name: "merged first", pass: "never"},
 		{name: "approved after the pass", pass: "before the approval"},
 		{name: "approved before the pass", pass: "after the approval"},
 		{name: "the same word, approved after the pass", pass: "before the approval", answered: true},
-		{name: "the same word, approved before the pass", pass: "after the approval", answered: true, again: true},
+		{name: "the same word, approved before the pass", pass: "after the approval", answered: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			env, f := writerEnv(t)
@@ -377,7 +428,7 @@ func TestKapiPush_AChangeFromBeforeTheUpdate(t *testing.T) {
 			// approval writes that.
 			proposeKeeps(t, env, f, "utilise")
 			cs := env.waitingChange(t, checkout{f.A, f.KeyA, pManager})
-			env.earlier(t, f, cs)
+			env.earlier(t, cs)
 			pass := func(when string) {
 				if tt.pass != when {
 					return
@@ -388,24 +439,19 @@ func TestKapiPush_AChangeFromBeforeTheUpdate(t *testing.T) {
 					require.Equal(t, model.TermPreferred, env.word(t, "utilise"))
 				}
 			}
-			approve := func() {
-				env.ask(t, pOwner, f, http.MethodPost, "/changesets/"+cs.ID+"/approve", map[string]any{}, nil)
-			}
-			merge := func() (int, string) {
-				status, raw := env.send(t, pOwner, f, http.MethodPost, "/api/v1/test/changesets/"+cs.ID+"/merge", nil)
-				return status, string(raw)
-			}
 			pass("before the approval")
-			approve()
+			env.ask(t, pOwner, f, http.MethodPost, "/changesets/"+cs.ID+"/approve", env.shown(t, cs.ID), nil)
 			pass("after the approval")
-			status, raw := merge()
-			if tt.again {
-				require.Equal(t, http.StatusConflict, status, raw)
+			if tt.answered {
+				refused := env.refusedAs(t, f, cs.ID+"/merge", nil, http.StatusConflict, deckCodeStale)
+				assert.Contains(t, refused.Error, `"utilise" was edited since this change was approved`)
 				require.Equal(t, model.TermPreferred, env.word(t, "utilise"))
-				approve()
-				status, raw = merge()
+				status, res := env.approveAndMerge(t, pOwner, f, cs)
+				require.Equal(t, http.StatusOK, status, "%+v", res)
+			} else {
+				status, raw := env.send(t, pOwner, f, http.MethodPost, "/api/v1/test/changesets/"+cs.ID+"/merge", nil)
+				require.Equal(t, http.StatusOK, status, "%s", raw)
 			}
-			require.Equal(t, http.StatusOK, status, raw)
 			use, avoided := env.judges(t, f.A, "utilise")
 			assert.True(t, avoided)
 			assert.Equal(t, "use", use)

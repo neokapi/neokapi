@@ -6,17 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
-	"github.com/neokapi/neokapi/bowrain/termspush"
-	"github.com/neokapi/neokapi/core/workspace"
 )
 
 // Answers about rules that the server recorded before it wrote the terms with
@@ -137,14 +133,7 @@ func (s *Server) carryOutPastRulesOf(ctx context.Context, cs *bstore.PostgresSto
 		if carried, err = bstore.RulesCarriedOut(ctx, q, p.ID); err != nil || carried {
 			return err
 		}
-		changes, err := s.standingChanges(ctx, tx, q, p)
-		if err != nil {
-			return err
-		}
 		if did, err = admission.CarryOutPast(ctx, tx, admission.Project{ID: p.ID, Key: p.Key}, rights); err != nil {
-			return err
-		}
-		if err := changes.renew(ctx, tx); err != nil {
 			return err
 		}
 		return bstore.SetRulesCarriedOut(ctx, q, p.ID)
@@ -154,103 +143,6 @@ func (s *Server) carryOutPastRulesOf(ctx context.Context, cs *bstore.PostgresSto
 	}
 	slog.InfoContext(ctx, "carried out a project's earlier answers about rules", "project", p.ID, "workspace", p.WorkspaceID,
 		"in_force", did.InForce, "taken_out", did.TakenOut, "waiting", did.Waiting)
-	return nil
-}
-
-// standingChanges are the releases of a workspace's open changes that say what
-// they change today.
-type standingChanges struct {
-	ks  *knowledge.PostgresKnowledgeStore
-	all []standingChange
-}
-
-type standingChange struct {
-	set     *knowledge.ChangeSet
-	seq     int64
-	project admission.Project
-	// release is what the change says, and changes the digest of what it does.
-	release knowledge.LogReleasePayload
-	changes string
-}
-
-// standingChanges reads them on q before a project's earlier answers are carried
-// out. What those write changes what an open change says about the same terms,
-// and nobody edited a term by it.
-func (s *Server) standingChanges(ctx context.Context, tx platstore.ContextTx, q bstore.Runner, p bstore.UncarriedProject) (standingChanges, error) {
-	var out standingChanges
-	pg, ok := s.KnowledgeStore.(*knowledge.PostgresKnowledgeStore)
-	if !ok || p.WorkspaceID == "" {
-		return out, nil
-	}
-	out.ks = pg.Bind(q)
-	open, err := out.ks.ListOpenChanges(ctx, p.WorkspaceID)
-	if err != nil {
-		return out, err
-	}
-	open = slices.DeleteFunc(open, func(c knowledge.OpenChange) bool { return !c.Releases })
-	if len(open) == 0 {
-		return out, nil
-	}
-	projects, err := tx.WorkspaceProjects(ctx, p.ID)
-	if err != nil {
-		return out, err
-	}
-	keys := map[string]workspace.ProjectKey{}
-	for _, project := range projects {
-		keys[project.ID] = workspace.ProjectKey(project.Key)
-	}
-	for _, c := range open {
-		ops, err := out.ks.ListOps(ctx, p.WorkspaceID, c.ID)
-		if err != nil {
-			return out, err
-		}
-		for _, op := range ops {
-			releases, err := knowledge.LogReleases([]knowledge.ChangeSetOp{*op})
-			if err != nil {
-				return out, err
-			}
-			for _, r := range releases {
-				project := admission.Project{ID: r.ProjectID, Key: keys[r.ProjectID]}
-				if project.Key == "" {
-					continue // The project is gone, or nothing was pushed to it.
-				}
-				now, stands, err := termspush.StandingRelease(ctx, tx, project, r)
-				if err != nil && !admission.IsNotWaiting(err) {
-					return out, err
-				}
-				if stands {
-					out.all = append(out.all, standingChange{c.ChangeSet, op.Seq, project, r, now.Digest})
-				}
-			}
-		}
-	}
-	return out, nil
-}
-
-// renew has each of them say what it changes now. One that was approved, and that
-// does something else since the answers were carried out, waits for an approval
-// again.
-func (c standingChanges) renew(ctx context.Context, tx platstore.ContextTx) error {
-	for _, open := range c.all {
-		now, err := termspush.RenewedRelease(ctx, tx, open.project, open.release)
-		if admission.IsNotWaiting(err) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if now.Digest == open.release.Digest && open.release.Terms {
-			continue
-		}
-		if err := c.ks.RenewRelease(ctx, open.set.WorkspaceID, open.set.ID, open.seq, now); err != nil {
-			return err
-		}
-		if open.set.Status == knowledge.ChangeSetApproved && now.Digest != open.changes {
-			if err := c.ks.SetChangeSetStatus(ctx, open.set.WorkspaceID, open.set.ID, knowledge.ChangeSetInReview); err != nil {
-				return err
-			}
-		}
-	}
 	return nil
 }
 

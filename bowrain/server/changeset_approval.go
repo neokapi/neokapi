@@ -35,7 +35,8 @@ import (
 // of its edits, the owner is asked to split it.
 
 // errChangeSetEdited refuses a verdict on a change-set that was sent back,
-// edited and sent again while the reviewer read it.
+// edited and sent again while the reviewer read it, or whose release was renewed
+// meanwhile (renewReleases).
 var errChangeSetEdited = errors.New("this change was edited while you read it; open it again")
 
 // errApprovalLapsed refuses the merge of a change-set whose approver may no
@@ -483,14 +484,17 @@ func (s *Server) wroteAll(ctx context.Context, cs knowledge.ChangeSet, ops []kno
 // returnForApproval has an approved change-set wait for an approval again, and
 // tells the members who may give it.
 func (s *Server) returnForApproval(c *echo.Context, wsID string, cs *knowledge.ChangeSet, ops []knowledge.ChangeSetOp) error {
-	ctx := c.Request().Context()
-	if err := s.KnowledgeStore.SetChangeSetStatus(ctx, wsID, cs.ID, knowledge.ChangeSetInReview); err != nil {
+	if err := s.KnowledgeStore.SetChangeSetStatus(c.Request().Context(), wsID, cs.ID, knowledge.ChangeSetInReview); err != nil {
 		return err
 	}
+	s.tellReturned(c, wsID, cs, ops)
+	return nil
+}
+
+func (s *Server) tellReturned(c *echo.Context, wsID string, cs *knowledge.ChangeSet, ops []knowledge.ChangeSetOp) {
 	actor, _ := c.Get("user_id").(string)
 	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{changesetEvent(knowledge.EventChangeSetReturned, wsID, cs.ID, actor)})
 	s.summonChangeSetReviewers(c, cs, len(ops), true)
-	return nil
 }
 
 // othersMay is what the other reviewers of a workspace may approve of a

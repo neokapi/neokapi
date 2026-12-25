@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { ChangeSetOp, ChangeSetOpPayload, OpType } from "../../types/brand-graph";
-import { changeLines, changeNames, changeSetLines } from "./changeLines";
+import { changeLines, changeNames, changeSetLines, releaseDigests } from "./changeLines";
 
 const op = (kind: OpType, payload: ChangeSetOpPayload): ChangeSetOp => ({
   workspace_id: "ws-1",
@@ -133,6 +133,31 @@ describe("what a change does, in words", () => {
         digest: "d1",
       }),
     ).toEqual(['"teammates", not "team members"', "“banword”", "“Cloud”"]);
+  });
+
+  it("says that a pushed rule changes a status that a term has", () => {
+    const rule = (status: string) => JSON.stringify([{ text: "utilise", status }]);
+    const release = op("log.release", {
+      project_id: "p-1",
+      ops: ["op-1"],
+      changes: [
+        { kind: "ledger", id: "0wr1", text: '"use", not "utilise"', after: "{}" },
+        {
+          kind: "term",
+          id: "c-1",
+          locale: "en",
+          text: "utilise",
+          before: rule("preferred"),
+          after: rule("forbidden"),
+        },
+      ],
+      digest: "d1",
+    });
+    expect(changeLines(release, nameOf)).toEqual([
+      { text: '"use", not "utilise"', locale: undefined },
+      { text: "Avoid “utilise”", locale: "en", detail: "Status until now: preferred" },
+    ]);
+    expect(releaseDigests([release, op("concept.delete", { concept_id: "c-1" })])).toEqual(["d1"]);
   });
 
   it("says what a pushed replacement does, once", () => {

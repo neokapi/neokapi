@@ -30,26 +30,56 @@ func WaitingRelease(ctx context.Context, tx platstore.ContextTx, project admissi
 	}, nil
 }
 
-// StandingRelease is r with what its operations change now, and whether that is
-// what r says. It is not when somebody edited the terms since r was proposed, or
-// when some of the operations no longer wait. A release from before an approval
-// wrote the terms of a rule says it changes the rest.
-func StandingRelease(ctx context.Context, tx platstore.ContextTx, project admission.Project, r knowledge.LogReleasePayload) (now knowledge.LogReleasePayload, stands bool, err error) {
-	if now, err = RenewedRelease(ctx, tx, project, r); err != nil || r.Terms {
-		return now, err == nil && now.Digest == r.Digest, err
-	}
-	without, err := admission.ChangesWithoutTerms(ctx, tx, project, r.Ops)
-	return now, err == nil && admission.ChangeDigest(without) == r.Digest, err
-}
-
-// RenewedRelease is r with what its operations change now.
-func RenewedRelease(ctx context.Context, tx platstore.ContextTx, project admission.Project, r knowledge.LogReleasePayload) (knowledge.LogReleasePayload, error) {
+// ReleaseNow is r with what its operations change now, and whether whoever
+// approved r was shown all of that. They were when it is what r lists.
+//
+// A release from before an approval wrote the terms of a rule (Terms) lists the
+// rule without them. There a term counts as shown when a rule in the list states
+// it (admission.Difference.StatedBy).
+func ReleaseNow(ctx context.Context, tx platstore.ContextTx, project admission.Project, r knowledge.LogReleasePayload) (now knowledge.LogReleasePayload, shown bool, err error) {
 	diffs, err := admission.Changes(ctx, tx, project, r.Ops)
 	if err != nil {
-		return r, err
+		return r, false, err
 	}
-	r.Digest, r.Changes, r.Terms = admission.ChangeDigest(diffs), releaseChanges(diffs), true
-	return r, nil
+	now = r
+	now.Digest, now.Changes, now.Terms = admission.ChangeDigest(diffs), releaseChanges(diffs), true
+	if r.Terms {
+		return now, now.Digest == r.Digest, nil
+	}
+	fresh, gone := ChangedSince(project.ID, r, now)
+	return now, len(fresh)+len(gone) == 0, nil
+}
+
+// ChangedSince compares what the release r of a project lists with what it does
+// now: what a reviewer of r was not shown, and what it no longer does.
+func ChangedSince(projectID string, r, now knowledge.LogReleasePayload) (fresh, gone []knowledge.LogReleaseChange) {
+	same := func(a knowledge.LogReleaseChange) func(b knowledge.LogReleaseChange) bool {
+		return func(b knowledge.LogReleaseChange) bool { return a == b }
+	}
+	for _, was := range r.Changes {
+		if !slices.ContainsFunc(now.Changes, same(was)) {
+			gone = append(gone, was)
+		}
+	}
+	for _, is := range now.Changes {
+		stated := func(was knowledge.LogReleaseChange) bool {
+			return !r.Terms && differenceOf(is).StatedBy(differenceOf(was), projectID)
+		}
+		if !slices.ContainsFunc(r.Changes, same(is)) && !slices.ContainsFunc(r.Changes, stated) {
+			fresh = append(fresh, is)
+		}
+	}
+	return fresh, gone
+}
+
+// differenceOf is the difference that a release lists as c. The text of a rule
+// that a ledger established is made of what the rule says.
+func differenceOf(c knowledge.LogReleaseChange) admission.Difference {
+	key := admission.RuleKey{Kind: admission.RuleKind(c.Kind), ID: c.ID, Locale: c.Locale, Text: c.Text}
+	if key.Kind == admission.RuleLedger {
+		key.Text = ""
+	}
+	return admission.Difference{Key: key, Before: c.Before, After: c.After}
 }
 
 // LeftToReview names the rules a push answered whose answer stands as a

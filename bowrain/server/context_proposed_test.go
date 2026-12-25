@@ -174,7 +174,7 @@ func TestFeed_AnApprovalOfSeveralRulesIsOneEntry(t *testing.T) {
 	rules, changeSetID := proposeKeeps(t, env, f, "mx-rule-one", "mx-rule-two", "mx-rule-three")
 
 	base := "/api/v1/test/changesets/" + changeSetID
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
 	require.Equal(t, http.StatusOK, status, string(body))
