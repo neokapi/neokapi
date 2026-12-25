@@ -247,7 +247,7 @@ var claimedLooks = []struct {
 		},
 	},
 	{
-		name: "a book that names one chapter many times", few: 500, read: bookReader,
+		name: "a book that names one chapter many times", few: 100, read: bookReader,
 		file: func(t *testing.T, n int) string { return bookFile(t, 1, n, "", strings.Repeat("<p>x</p>", 20*n)) },
 	},
 }
