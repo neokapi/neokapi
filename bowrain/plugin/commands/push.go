@@ -68,6 +68,13 @@ merge request's CI job the overlay is named after the request.`,
 }
 
 func runPush(cmd *cobra.Command, args []string) error {
+	path, err := cli.RequireProjectPath(cmd)
+	if err != nil {
+		return err
+	}
+	if err := RefuseRedactedPush(path); err != nil {
+		return err
+	}
 	proj, err := requireServerProject(cmd, !pushDryRun && !pushPreview)
 	if err != nil {
 		return err
@@ -134,6 +141,9 @@ func (e *PushAutomationError) Unwrap() error { return e.Err }
 // alone. The report is nil when nothing was sent. A failed automation returns
 // a *PushAutomationError. The caller owns conn.
 func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connector, opts transfer.PushOptions) (*PushReport, error) {
+	if err := proj.Recipe.RefuseRedactedPush(); err != nil {
+		return nil, err
+	}
 	if err := runLocalAutomations(cmd, proj, project.HookPrePush); err != nil {
 		return nil, &PushAutomationError{Trigger: project.HookPrePush, Err: err}
 	}

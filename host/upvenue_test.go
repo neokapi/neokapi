@@ -145,6 +145,41 @@ func (s *serverUpStub) dispatchedArgs(t *testing.T) []string {
 	return args
 }
 
+// Under a redaction rule no run goes to the plumbing, since both of its runs
+// push. A plan and a project with no server send nothing, so they run here.
+func TestResolveUpVenue_RefusesToPushARedactedProject(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		connected bool
+		opts      UpVenueOptions
+		refused   bool
+	}{
+		{name: "at the server", connected: true, refused: true},
+		{name: "here, then pushed", connected: true, opts: UpVenueOptions{Local: true}, refused: true},
+		{name: "server demanded", connected: true, opts: UpVenueOptions{ForceServer: true}, refused: true},
+		{name: "a plan", connected: true, opts: UpVenueOptions{Plan: true}},
+		{name: "no server"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recipe := newVenueTestProject(t, tc.connected)
+			data, err := os.ReadFile(recipe)
+			require.NoError(t, err)
+			data = bytes.Replace(data, []byte("defaults:\n"), []byte("defaults:\n  redaction: {enabled: true, rules: no-such-file.yaml}\n"), 1)
+			require.NoError(t, os.WriteFile(recipe, data, 0o644))
+
+			dec, err := (&App{PluginHost: newServerUpStub(t).host}).ResolveUpVenue(recipe, tc.opts)
+			if !tc.refused {
+				require.NoError(t, err)
+				assert.Equal(t, UpVenueLocal, dec.Venue)
+				return
+			}
+			var refused *project.RedactedPushError
+			require.ErrorAs(t, err, &refused)
+			assert.Nil(t, dec.Route, "nothing to dispatch to")
+		})
+	}
+}
+
 // TestResolveUpVenue is the decision table both surfaces share.
 func TestResolveUpVenue(t *testing.T) {
 	cases := []struct {
