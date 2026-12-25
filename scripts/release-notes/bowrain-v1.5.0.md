@@ -12,9 +12,13 @@ The web app has four places, **Home**, **Review**, **Content** and **Context**, 
 
 **Home** says what needs you and what changed. **Needs you** has a row for each kind of entry in Review, with its number. It also names the work whose AI drafting is paused, with the reason and the button that helps. **What changed** shows the text or the rule itself, and an entry about a text opens it in its document. **Projects**, or **Languages** when you picked a project, shows how much is translated and approved. ([#5330](https://github.com/neokapi/neokapi/pull/5330))
 
+A decision about a term or a voice also says there what it led to, such as "42 texts checked, 9 drafted again, 3 wait for you". A click on a number lists its texts. ([#5347](https://github.com/neokapi/neokapi/pull/5347))
+
+A push shows up to three of its texts, with each change marked, and a link to the rest. What one person pushed to a project on one day is one card. ([#5364](https://github.com/neokapi/neokapi/pull/5364))
+
 **Settings** has five tabs, **General**, **People**, **Connections**, **Automations** and **Billing**, for the workspace or for the project you picked. Under **People**, an owner or admin gives a member another role or removes them. ([#5037](https://github.com/neokapi/neokapi/pull/5037))
 
-**Content** lists the documents of a project, with a column for each language that shows how much of a document is translated and how many of its texts wait for approval. Pick a collection, a language, or only the documents that are not translated, wait for approval or were rejected. A click on a cell opens the document in that language. With **All projects** picked, you see a table of your projects first. ([#5187](https://github.com/neokapi/neokapi/pull/5187))
+**Content** lists the documents of a project, with a column for each language that shows how much of a document is translated and how many of its texts wait for approval. Pick a collection, a language, or only the documents with texts that are not translated, fail a check, wait for approval or were rejected. A click on a cell opens the document in that language. With **All projects** picked, you see a table of your projects first. ([#5187](https://github.com/neokapi/neokapi/pull/5187), [#5347](https://github.com/neokapi/neokapi/pull/5347))
 
 A file you upload, and what **Fetch now** brings in from a website or a design, is drafted at once. You click nothing more, and the drafts use AI credits. To choose the moment yourself, open **Settings → General** of the project and set **When new content arrives** to **Wait until somebody starts a run**. ([#5186](https://github.com/neokapi/neokapi/pull/5186))
 
@@ -71,7 +75,7 @@ The phone app has the same places as the web app: **Home**, **Review**, **Conten
 - **Review** has two parts. **Suggestions** holds the changes to words and rules: each card shows what changes, where it applies and its impact, and you keep, edit or drop it. **Translations** holds the translations. The number on the tab says how much waits for you. ([#4188](https://github.com/neokapi/neokapi/pull/4188), [#5169](https://github.com/neokapi/neokapi/pull/5169))
 - **Fix** offers only translations that somebody approved: for the same words, or for this text before its original changed. ([#5345](https://github.com/neokapi/neokapi/pull/5345))
 - When somebody changed the text while you corrected it, your words are kept. **See your correction** shows them beside the text as it is now. ([#5345](https://github.com/neokapi/neokapi/pull/5345))
-- **Content** lists the documents and the languages of a project. Open a document to read the original or a translation.
+- **Content** lists the documents and the languages of a project. Open a document to read the original or a translation. It shows tables as tables, opens at the text you came for, and marks terms, findings, notes and decisions on their words. ([#5360](https://github.com/neokapi/neokapi/pull/5360))
 - **Activity** is a part of **Home**. **Explore** and **Pinned** are the parts of **Context**, and your account is under **Settings**.
 
 ### Choose which emails you get
@@ -159,6 +163,8 @@ A word that people correct often enough becomes a suggestion for review and no l
 
 Taking away a rule waits for review too. That is so for a replacement, such as "write “use”, not “utilize”", when you remove it on the term's page or in a checkout, and for a change set that edits or removes a term. ([#5258](https://github.com/neokapi/neokapi/pull/5258), [#5253](https://github.com/neokapi/neokapi/pull/5253))
 
+A term you remove and push leaves your project only; other projects that use it keep it. ([#5348](https://github.com/neokapi/neokapi/pull/5348))
+
 ### Rejecting a translation needs the permission to review
 
 A reviewer's rejection now ends the wait for review: the translation leaves Review and its counts until a new draft or an edit replaces it. So rejecting takes the permission to review its language, in the web app, on the phone and in a push, and so does taking back a reviewer's decision. A member who may only translate can edit the text or leave a note. ([#5156](https://github.com/neokapi/neokapi/pull/5156))
@@ -214,6 +220,12 @@ A site that reads the server's `ship.json` leaves a language out while one of it
 
 A translation somebody emptied counts as not translated, and the next run writes a draft of it. It counted as translated before. An empty original, as in `"suffix": ""`, has nothing to translate and no longer counts anywhere. It kept its language on Pending before, because no run could translate it. ([#5249](https://github.com/neokapi/neokapi/pull/5249))
 
+### A published bundle leaves out translations that fail a check
+
+When Bowrain builds a bundle for content delivery, it checks every translation with the rules in force at that moment: placeholders, terms, the voice and length limits. A translation that fails stays out of the bundle, and a site that reads the bundle shows the original text there. A published language can therefore cover less after the next change, also for texts nobody edited. Correct the translation, and the next bundle has it. `held_by.checks` in the bundle's ship record says how many are left out. ([#5359](https://github.com/neokapi/neokapi/pull/5359))
+
+If the voice of a project or a collection no longer exists, Bowrain publishes nothing new for the project, and the last bundle stays until you choose another voice. ([#5359](https://github.com/neokapi/neokapi/pull/5359))
+
 ### Roles and tokens
 
 - Only an owner can make or change an owner, and a workspace always keeps one. ([#4766](https://github.com/neokapi/neokapi/pull/4766))
@@ -234,6 +246,7 @@ A translation somebody emptied counts as not translated, and the next run writes
 - Restoring a project to a point in time is now `POST /api/v1/<workspace>/<project>/restore-to-point`. `restore` unarchives a project. ([#4800](https://github.com/neokapi/neokapi/pull/4800))
 - `POST /api/v1/<workspace>/<project>/actions/<stream>/export` is removed. It answered every request with an error. `GET /api/v1/<workspace>/<project>/items/<stream>/translated?item=&locale=` answers how much of an uploaded document is translated, and `POST` to the same address takes the original file and answers with the translated one. ([#5327](https://github.com/neokapi/neokapi/pull/5327))
 - `GET /api/v1/<workspace>/<project>/blocks/<stream>/<block>/fix-candidates` answers at most three translations approved for the same words, and one approved before the original changed, which carries `source`. ([#5345](https://github.com/neokapi/neokapi/pull/5345))
+- Merging a pushed removal of a term reports `concept.updated` in place of `concept.deleted` while another project uses the term. ([#5348](https://github.com/neokapi/neokapi/pull/5348))
 - Letting a term apply in the whole workspace answers 202 when the change waits for approval. It answered 200. ([#5330](https://github.com/neokapi/neokapi/pull/5330))
 - gRPC `CreateProject` needs `workspace_id` and no longer takes `properties`. gRPC calls apply the permissions of the REST routes. ([#4698](https://github.com/neokapi/neokapi/pull/4698))
 - The MCP voice tools, prompts and resources need the workspace. A term or voice change in a workspace with no project answers 409. ([#4104](https://github.com/neokapi/neokapi/pull/4104), [#4209](https://github.com/neokapi/neokapi/pull/4209))
@@ -281,6 +294,7 @@ A translation somebody emptied counts as not translated, and the next run writes
 - `POST /api/v1/projects/claim` can answer 503 with the code `project_claim_failed` and 409 with `project_claimed_by_another`. After a 503, make the same claim again. ([#5143](https://github.com/neokapi/neokapi/pull/5143))
 - The lists of a project's streams always include `main`, also in `kapi stream list` and the MCP tool `list_streams`. `PATCH` on a stream answers 400 for the property `content_model_epoch`, which only the server sets. ([#5135](https://github.com/neokapi/neokapi/pull/5135))
 - The socket of an open document, `GET /api/v1/<workspace>/<project>/collab/<document>`, passes on who is there and the text each person selected. It drops document messages and what else a client says about itself. ([#5129](https://github.com/neokapi/neokapi/pull/5129))
+- A review card and its copies have `place`, with `title`, `cell` and `key`, instead of `key`. ([#5360](https://github.com/neokapi/neokapi/pull/5360))
 - Asset uploads need the content's SHA-256. A request without it gets 426. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
 - A source proposal can have the status `settled`: somebody wrote the wording it asked for. Deciding on it answers 409, as it does for one that is already approved or rejected. ([#5090](https://github.com/neokapi/neokapi/pull/5090))
 - The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
@@ -335,9 +349,10 @@ A translation somebody emptied counts as not translated, and the next run writes
 - An email shows names, titles and texts the way they were typed. ([#5176](https://github.com/neokapi/neokapi/pull/5176), [#5179](https://github.com/neokapi/neokapi/pull/5179))
 - A push that is refused says why with a stable code. One that is slowed down says when to try again. ([#4807](https://github.com/neokapi/neokapi/pull/4807), [#4806](https://github.com/neokapi/neokapi/pull/4806))
 - A push keeps the notes and marks people put on a sentence, also when the sentence changes. So does a connector that reads its pages again. ([#5016](https://github.com/neokapi/neokapi/pull/5016))
+- The approval of an original text stays when a push, an upload or a fetch sends the same text again. In 1.4.0 it was lost, for example after an edit to another text of the file. ([#5358](https://github.com/neokapi/neokapi/pull/5358))
 - A status written in a bilingual file is not taken as an approval. ([#4774](https://github.com/neokapi/neokapi/pull/4774))
 - An approval counts for the wording, file and variant it was made on. One that doesn't say which wording it is about counts for none. A rejection that doesn't say so holds its text back until somebody writes another translation or decides again. ([#4685](https://github.com/neokapi/neokapi/pull/4685), [#4686](https://github.com/neokapi/neokapi/pull/4686), [#5219](https://github.com/neokapi/neokapi/pull/5219))
-- When a document holds the same text more than once, each keeps its own translation and decision after a push. When Bowrain can't tell which one a decision belongs to, the push names it, and the text waits for a person. ([#5302](https://github.com/neokapi/neokapi/pull/5302))
+- When a document holds the same text more than once, each keeps its own translation and decision after a push. When Bowrain can't tell which one a decision belongs to, the push names it, and the text waits for a person. ([#5302](https://github.com/neokapi/neokapi/pull/5302), [#5363](https://github.com/neokapi/neokapi/pull/5363))
 - A push over a file with more than 65,535 texts is stored, and a push that takes longer than 15 minutes is no longer reported as failed while it goes on. ([#5257](https://github.com/neokapi/neokapi/pull/5257))
 - A canceled run stops, and the next one takes up what it left. ([#4862](https://github.com/neokapi/neokapi/pull/4862))
 - A run reports what it drafted with AI, what it recycled and what was there already. ([#4813](https://github.com/neokapi/neokapi/pull/4813))
