@@ -80,6 +80,26 @@ export const DecideOnARemovedTranslation: Story = {
   },
 };
 
+/** An approval of a translation whose original changed after the reviewer read it. */
+export const ApproveBesideAChangedOriginal: Story = {
+  render: () => (
+    <StalePrompt
+      original
+      current={{ rev: "r:5d0b7e4418aa2c93", text: "Welcome to Fernwell" }}
+      locale="de-DE"
+      translation={{ action: "establish", language: "German" }}
+      onReapply={fn()}
+      onDiscard={fn()}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement);
+    await expect(await body.findByText(/Nothing was decided/)).toBeVisible();
+    await expect(body.getAllByRole("button")).toHaveLength(1);
+    await expect(body.getByRole("button")).toHaveTextContent("Close");
+  },
+};
+
 /** A save that uses a word the terms rule out. */
 export const SaveUsesARuledOutTerm: Story = {
   render: () => (

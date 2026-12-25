@@ -22,6 +22,11 @@ export interface StaleTranslation {
 export interface StalePromptProps {
   /** The edition as it stands now, from the change service's stale refusal. */
   current: CurrentEdition;
+  /**
+   * The original changed, and not the translation decided on (PendingStale):
+   * the prompt says that nothing was decided, and offers only to close.
+   */
+  original?: boolean;
   /** The codes that type the current text's chips. */
   codes?: Readonly<Record<string, CodeRead>>;
   /** The language the text is written in. */
@@ -85,13 +90,40 @@ function reapplyLabelFor(action: ChangeAction): string {
  * surface changed it. Nothing was written. The prompt shows the text as it
  * stands and asks before applying the change over it. A decision on a
  * translation someone removed has nothing to apply to, so the prompt offers
- * only to close.
+ * only to close. Neither has one whose original changed: the screen shows the
+ * new original, which the person reads the translation against.
  */
 export function StalePrompt(props: StalePromptProps) {
+  if (props.original) return <OriginalChangedPrompt {...props} />;
   return props.translation ? (
     <TranslationStalePrompt {...props} translation={props.translation} />
   ) : (
     <TextStalePrompt {...props} />
+  );
+}
+
+function OriginalChangedPrompt({ onDiscard, busy }: StalePromptProps) {
+  return (
+    <Alert variant="warning" data-slot="original-changed-prompt">
+      <TriangleAlert aria-hidden />
+      <AlertTitle>{t("The original changed since you opened this text")}</AlertTitle>
+      <AlertDescription>
+        <p>
+          {t(
+            "Nothing was decided. You see the new original now. Read the translation against it before you decide.",
+          )}
+        </p>
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={onDiscard}
+          disabled={busy}
+          data-slot="original-changed-close"
+        >
+          {t("Close")}
+        </Button>
+      </AlertDescription>
+    </Alert>
   );
 }
 

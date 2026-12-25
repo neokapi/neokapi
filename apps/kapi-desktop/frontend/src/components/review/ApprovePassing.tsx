@@ -3,7 +3,15 @@
 
 import { useRef, useState } from "react";
 import { CheckCheck, Loader2 } from "lucide-react";
-import { decideOp, readBlock, refusalMessage, type ChangePort } from "@neokapi/editor";
+import {
+  changeSet,
+  decideOp,
+  originalMoved,
+  readBlock,
+  refusalMessage,
+  staleRefusal,
+  type ChangePort,
+} from "@neokapi/editor";
 import {
   Button,
   Dialog,
@@ -15,7 +23,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { api } from "../../hooks/useApi";
-import { stillListed } from "../../lib/reviewQueue";
+import { originalIn, stillListed } from "../../lib/reviewQueue";
 import type { ReviewItem, ReviewUnitDetail } from "../../types/api";
 import { useError } from "../ErrorBanner";
 
@@ -52,9 +60,10 @@ export function ApprovePassing({
   const stopped = useRef(false);
 
   // Each translation is read as it is approved, so the approval binds to the
-  // text in the file at that moment, and its checks run again over that text.
-  // One that reads differently from its row, or that now has a finding, ends
-  // the batch: nothing is approved that the person has not seen.
+  // text in the file at that moment and to the original beside it, and its
+  // checks run again over that text. One that reads differently from its row,
+  // whose original does, or that now has a finding, ends the batch: nothing is
+  // approved that the person has not seen.
   const approve = async (items: readonly ReviewItem[]) => {
     const load =
       loadUnit ?? ((it: ReviewItem) => api.getReviewUnit(tabID, it.locale, it.file, it.key));
@@ -78,10 +87,28 @@ export function ApprovePassing({
           );
           break;
         }
-        const res = await changes.apply({ ops: [decideOp(read.ref, read.rev, "establish")] });
+        const originalChanged = () => {
+          onChanged(item, { source: unit.source });
+          stop(
+            item,
+            t(
+              "The original changed since the queue listed it. Read the translation against the new one.",
+            ),
+          );
+        };
+        if (!stillListed(unit.source, item.source)) {
+          originalChanged();
+          break;
+        }
+        const original = originalIn(read, unit.source_locale ?? item.source_locale ?? "");
+        const res = await changes.apply(
+          changeSet([decideOp(read.ref, { rev: read.rev, basis: original?.rev }, "establish")]),
+        );
         if (!res) break;
         if (res.status !== "applied") {
-          stop(item, refusalMessage(res));
+          const stale = staleRefusal(res);
+          if (stale && originalMoved(stale.op)) originalChanged();
+          else stop(item, refusalMessage(res));
           break;
         }
         onApproved(item);

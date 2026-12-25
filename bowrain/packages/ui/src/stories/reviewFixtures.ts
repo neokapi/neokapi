@@ -9,6 +9,7 @@ import type { PassageRead } from "@neokapi/ui-primitives/passage";
 import type { BlockInfo, SourceProposal } from "../types/api";
 import type { ChangeSetDetail } from "../types/brand-graph";
 import { sampleProject } from "./fixtures";
+import { mockRevision, mockSourceRevision } from "./mockContentChanges";
 
 /** Where the KapiMart site writes "shop". */
 export const [shopPlace, ...morePlaces] = reportedIn("shop", "store").places;
@@ -49,9 +50,9 @@ export const readWaiting: PassageRead = async ({ ref }) => {
     ref: { doc: waitingPlace.doc, block },
     role,
     ...(role === "heading" ? { level: 2 } : {}),
-    source: { rev: "r:0a1b2c3d4e5f6071", runs: [{ text: source }] },
+    source: { rev: mockSourceRevision(waitingBlock()), runs: [{ text: source }] },
     edition: {
-      rev: "r:1b2c3d4e5f60718a",
+      rev: mockRevision(waitingBlock(), waitingPlace.edition),
       runs: [{ text: edition }],
       status: block === "b1" ? "translated" : "established",
       waiting: block === "b1",

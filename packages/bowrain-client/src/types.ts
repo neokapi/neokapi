@@ -669,7 +669,7 @@ export interface BlockInfo {
   targets_runs?: Record<string, Run[]>;
   properties?: Record<string, string>;
   target_revisions?: Record<string, string>;
-  /** The revision of the source edition, once the server serves it. */
+  /** The revision of the source edition. */
   source_revision?: string;
   /** How the block reads in its document: heading, paragraph, list_item, code, ... */
   role?: string;
