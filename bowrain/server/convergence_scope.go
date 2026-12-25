@@ -92,6 +92,9 @@ type viewWork struct {
 	// moved, so a change past it says the view's drafts wrote something.
 	changesFrom  int64
 	changesKnown bool
+
+	// led counts for the decisions the marks name (convergence_decisions.go).
+	led *viewDecisions
 }
 
 type viewWorkKey struct{}
@@ -360,6 +363,9 @@ func (vw *viewWork) finish(ctx context.Context, canceled bool) []bstore.WorkRow 
 		return nil
 	}
 	answered, owed := vw.settle()
+	vw.mu.Unlock()
+	vw.finishDecisions(ctx)
+	vw.mu.Lock()
 	full := vw.derivedFull
 	covered := slices.Sorted(maps.Keys(vw.locales))
 	allLocales := vw.allLocales

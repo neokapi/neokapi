@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -190,6 +192,120 @@ func TestFeed_NamesTheVoiceProfile(t *testing.T) {
 	assert.Equal(t, []platev.ContextSample{{
 		Kind: platev.ContextItemVoiceProfile, Operation: platev.ContextOpEdit, Term: "Docs",
 	}}, out.Entries[0].Samples)
+}
+
+// An entry about a decision says what it led to in the projects the caller may
+// view, and each number lists its texts there.
+func TestFeed_SaysWhatADecisionLedTo(t *testing.T) {
+	env := newThingsEnv(t)
+	env.shutOut(t)
+	env.ofTheGuide(t)
+	ctx, srv, cs := t.Context(), env.srv, env.srv.ContentStore.(*bstore.PostgresStore)
+	runs := srv.ConvergenceRunStore
+	entry := func(a bstore.Activity) string {
+		t.Helper()
+		a.WorkspaceID = env.wsID
+		require.NoError(t, srv.ActivityStore.Create(ctx, &a))
+		return a.ID
+	}
+	set := bstore.Activity{Type: bstore.ActivityReviewDecided, Kind: bstore.FeedKindChangeSet, EntityID: "cs-1"}
+	approved, merged := set, set
+	approved.Data, merged.Data = map[string]string{"state": "approved"}, map[string]string{"state": "merged"}
+	entry(approved)
+	put := entry(merged)
+	voice := entry(bstore.Activity{EventID: "ev-voice", Type: bstore.ActivityContextChanged, Kind: bstore.FeedKindContextChange})
+	quiet := entry(bstore.Activity{EventID: "ev-quiet", Type: bstore.ActivityContextChanged, Kind: bstore.FeedKindContextChange})
+	for _, project := range []string{env.pid, env.feeds} {
+		proj, err := cs.GetProject(ctx, project)
+		require.NoError(t, err)
+		proj.TargetLanguages = []model.LocaleID{"nb"}
+		require.NoError(t, cs.UpdateProject(ctx, proj))
+		var blocks []*model.Block
+		for _, text := range []string{"One", "Two"} {
+			b := model.NewBlock(text, text)
+			b.SetTargetText("nb", text+" på norsk")
+			b.StampTargetProvenance("nb", model.TargetStatusTranslated, model.Origin{Kind: model.OriginAI})
+			blocks = append(blocks, b)
+		}
+		require.NoError(t, cs.StoreItem(ctx, project, "main", &platstore.Item{Name: "led.txt", Format: "txt"}))
+		require.NoError(t, cs.StoreBlocksForItem(ctx, project, "main", "led.txt", blocks))
+		require.NoError(t, cs.SetBlockOrder(ctx, project, "main", "led.txt", []string{"One", "Two"}))
+		rows, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: project, Stream: "main", ItemName: "led.txt"})
+		require.NoError(t, err)
+		require.Len(t, rows, 2)
+		slices.SortFunc(rows, func(a, b *venue.StoredBlock) int { return cmp.Compare(a.SourceID, b.SourceID) })
+		var refs []bstore.TranslationRef
+		for _, r := range rows {
+			refs = append(refs, bstore.TranslationRef{BlockID: r.Block.ID, Locale: "nb"})
+		}
+		require.NoError(t, runs.AskForDecisions(ctx, project, "main", []bstore.Decision{{ID: "ev-voice", Everything: true, At: time.Now()}, {ID: "cs-1", Concepts: []string{"c"}, At: time.Now()}}))
+		require.NoError(t, runs.RecordFailedFor(ctx, project, "main", "cs-1", refs))
+		require.NoError(t, runs.RecordFailedFor(ctx, project, "main", "ev-voice", refs[:1]))
+		require.NoError(t, runs.RecordDraftedAgain(ctx, project, "main", "nb", []string{refs[1].BlockID}))
+		require.NoError(t, runs.FinishDecisions(ctx, project, "main", []bstore.DecisionRun{
+			{Decision: "ev-voice", Checked: 2, Texts: refs}, {Decision: "cs-1", Checked: 2, Texts: refs},
+		}))
+	}
+
+	numbers := func(who, query string) map[string]*bstore.LedTo {
+		t.Helper()
+		rec := env.ask(t, who, http.MethodGet, "/feed?kind=context_change,change_set&limit=50"+query, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out FeedResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		got := map[string]*bstore.LedTo{}
+		for _, e := range out.Entries {
+			if e.LedTo != nil {
+				got[e.ID] = e.LedTo
+			}
+		}
+		return got
+	}
+	assert.Equal(t, map[string]*bstore.LedTo{voice: {Checked: 4, Waiting: 2}, put: {Checked: 4, Drafted: 2, Waiting: 2}}, numbers("owner", ""),
+		"the entry of a change set's approval, and a decision nothing was checked for, say nothing")
+	one := map[string]*bstore.LedTo{voice: {Checked: 2, Waiting: 1}, put: {Checked: 2, Drafted: 1, Waiting: 1}}
+	assert.Equal(t, one, numbers("owner", "&project_id="+env.feeds))
+	assert.Equal(t, one, numbers("member", ""), "a project the caller may not view does not count")
+	assert.Empty(t, numbers("guest", ""), "an entry of the workspace is not for who sees one project")
+
+	list := func(who, id, query string) (int, FeedLedToResponse) {
+		t.Helper()
+		rec := env.ask(t, who, http.MethodGet, "/feed/"+id+"/led-to"+query, "")
+		var out FeedLedToResponse
+		if rec.Code == http.StatusOK {
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		}
+		return rec.Code, out
+	}
+	said := func(out FeedLedToResponse) (texts []string) {
+		for _, x := range out.Items {
+			assert.NotEmpty(t, x.Project.Name)
+			assert.Equal(t, "led.txt", x.Place.Doc)
+			texts = append(texts, model.RunsText(x.Text))
+		}
+		return texts
+	}
+	code, all := list("owner", put, "?limit=3")
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, 4, all.Total)
+	assert.Equal(t, bstore.LedTo{Checked: 4, Drafted: 2, Waiting: 2}, all.LedTo)
+	assert.Equal(t, []string{"One på norsk", "Two på norsk", "One på norsk"}, said(all))
+	_, rest := list("owner", put, "?limit=3&offset=3")
+	assert.Equal(t, []string{"Two på norsk"}, said(rest))
+	_, drafted := list("member", put, "?show=drafted")
+	assert.Equal(t, 1, drafted.Total)
+	require.Equal(t, []string{"Two på norsk"}, said(drafted))
+	assert.Equal(t, env.pid, drafted.Items[0].Project.ID)
+	_, waiting := list("owner", voice, "?show=waiting&project_id="+env.feeds)
+	assert.Equal(t, []string{"One på norsk"}, said(waiting))
+	_, none := list("owner", quiet, "")
+	assert.Zero(t, none.Total)
+	code, _ = list("owner", put, "?show=all")
+	assert.Equal(t, http.StatusBadRequest, code)
+	for who, id := range map[string]string{"guest": put, "owner": env.activity, "member": "nothing"} {
+		code, _ = list(who, id, "")
+		assert.Equal(t, http.StatusNotFound, code, who)
+	}
 }
 
 // An entry about somebody's work on texts shows the last texts with what they

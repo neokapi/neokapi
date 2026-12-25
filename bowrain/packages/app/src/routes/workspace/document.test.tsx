@@ -181,7 +181,7 @@ const answer = ({ ref, only }: PassageRequest): Passage => ({
   schema: "kapi.passage/v1",
   ref,
   ...(only && { only }),
-  counts: { all: 3, untranslated: 0, waiting: 3, rejected: 0 },
+  counts: { all: 3, untranslated: 0, waiting: 3, rejected: 0, failing: 0 },
   ...(ref.words ? { words: { found: false } } : {}),
   document: { doc: DOC, title: "Prices", language: "en" },
   container: { kind: "document", title: "Prices", more_before: false, more_after: false },

@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { DocumentView, type PassageRead } from "../components/passage";
 import { foundRanges } from "../components/passage/found";
 import { readerOf } from "../stories/preview/documents";
-import { DOC, text, unit } from "../stories/preview/passages";
+import { DOC, mark, text, unit } from "../stories/preview/passages";
 
 afterEach(cleanup);
 
@@ -121,6 +121,21 @@ describe("a document narrowed to some of its texts", () => {
     fireEvent.click(chip("Waiting for approval 3"));
     await waitFor(() => expect(shown()).toHaveLength(8));
     expect(place()).toBe("h");
+  });
+
+  it("shows the translations that fail a check, by what is marked on them", async () => {
+    const marks = [
+      mark("finding", "b", "Lid is a cover here", { edition: "nb", fails: true }),
+      mark("term", "d", "The hook", { edition: "nb" }),
+      mark("term", "e", "The lid, in the original", { fails: true }),
+      mark("finding", "g", "No full stop", { edition: "nb", fails: true }),
+      mark("term", "h", "The lid is kept as it is", { state: "missed", fails: true }),
+    ];
+    const { read } = readerOf(units, { marks });
+    render(<Page open={{ ...NB, block: "g" }} read={read} />);
+    fireEvent.click(await screen.findByRole("button", named("Fails a check 3")));
+    await waitFor(() => expect(shown()).toEqual(["b", "g", "h"]));
+    expect(place()).toBe("g");
   });
 
   it("finds words in either language, and leads on by the keys", async () => {

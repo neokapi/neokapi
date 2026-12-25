@@ -627,6 +627,7 @@ POST /api/v1/:ws/:id/context/redraft          # Queue a new draft of one block i
 GET  /api/v1/projects/:id/ship.json           # Public per-locale ship manifest
 GET  /api/v1/:ws/audit-log/verify             # Verify the workspace audit chain
 GET  /api/v1/:ws/feed                         # The same feed for every project the caller may view, or for ?project_id=
+GET  /api/v1/:ws/feed/:entry/led-to           # The translations a decision had checked, drafted again or left waiting for the caller (?show=), paged
 GET  /api/v1/:ws/drafting                     # The streams whose AI drafting is paused, each with the reason
 GET  /api/v1/:ws/:id/feed                     # The project's feed: pushes, runs, reviews, changes to kapi.yaml, context and change sets
 GET  /api/v1/:ws/:id/feed/:entry/decisions    # The decisions a review entry counts, with the translations as they stand

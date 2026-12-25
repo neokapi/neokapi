@@ -96,7 +96,7 @@ export function DocumentView({
     opened.current = next && { doc, ...(from && { from }) };
     const stays =
       text && next?.standing && next.text === only?.text
-        ? standsSo(text.unit.edition, next.standing)
+        ? standsSo(text.unit.edition, next.standing, text.marks)
         : false;
     const place = next ? stays && block : from;
     onOnly?.(next, { doc, ...(place && { block: place }), ...(edition && { edition }) });

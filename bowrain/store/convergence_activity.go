@@ -44,6 +44,8 @@ type StreamActivity struct {
 	ViaMemory int `json:"via_memory,omitempty"`
 	ViaAI     int `json:"via_ai,omitempty"`
 	Tokens    int `json:"tokens,omitempty"`
+	// Produced counts the same targets by language.
+	Produced map[string]int `json:"produced,omitempty"`
 	// BlockedOnSource counts the blocks the views held on unsettled source.
 	BlockedOnSource int `json:"blocked_on_source,omitempty"`
 
@@ -134,6 +136,12 @@ func MergeActivity(records []StreamActivity) StreamActivity {
 			out.RunID = r.RunID
 			out.State = r.State
 			out.StallReason = r.StallReason
+		}
+		for l, n := range r.Produced {
+			if out.Produced == nil {
+				out.Produced = map[string]int{}
+			}
+			out.Produced[l] += n
 		}
 		for l, items := range r.Drafted {
 			if drafted[l] == nil {

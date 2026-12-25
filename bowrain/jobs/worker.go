@@ -1287,6 +1287,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			recordDraftMarks(ctx, deps.ContentStore, job.ProjectID, jobStream, ledger, unitByBlockID,
 				withoutFailedDrafts(repeats.without(blocks, unitByBlockID, tgtLocale), translateTool.FailedDrafts()), tgtLocale)
 			checkRedraft.stillFailing(ctx, blocks)
+			checkRedraft.draftedAgain(ctx, deps.DraftWork, blocks)
 			// AI drafts do NOT enter the content memory. The corpus has one door
 			// in, wording a decision approved (PromoteDecisionsToMemory), so a
 			// guess can never be offered back as approved wording. Draft reuse

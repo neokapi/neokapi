@@ -21,12 +21,18 @@ describe("how the translations stand", () => {
     render(
       <LanguageStanding
         languages={[language("de", 50, 150, 3), language("nb", 0, 0)]}
-        link={(locale, props) => <a href={`#${locale}`} {...props} />}
+        link={({ locale, failing }, props) => (
+          <a href={`#${locale}${failing ? "/failing" : ""}`} {...props} />
+        )}
       />,
     );
     const [german, norwegian] = screen.getAllByRole("listitem");
     expect(screen.getByRole("link", { name: "German" })).toHaveAttribute("href", "#de");
     expect(german).toHaveTextContent("50 of 200 approved · 3 fail a check");
+    expect(screen.getByRole("link", { name: "3 fail a check" })).toHaveAttribute(
+      "href",
+      "#de/failing",
+    );
     expect(widths(german)).toEqual(["75%", "25%"]);
     expect(norwegian).toHaveTextContent("0 of 200 approved");
     expect(norwegian).not.toHaveTextContent("fail");

@@ -992,10 +992,11 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			}
 		}
 		redrafts := o.newRedraftsOwed(ctx, projectID, stream)
-		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks, redrafts)
+		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks, redrafts, vw.decisions(ctx))
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
+		vw.recordFailedFor(ctx)
 		failingByLocale := failing.byLocale
 
 		var pending []string
@@ -1144,6 +1145,7 @@ func (o *convergenceOrchestrator) deriveItems(
 	// The checks, one item's blocks at a time.
 	failing := map[string]map[string]int{} // locale → item → failing blocks
 	redrafts := o.newRedraftsOwed(ctx, projectID, stream)
+	decisions := vw.decisions(ctx)
 	items := make([]string, 0, len(toCheck))
 	for item := range toCheck {
 		items = append(items, item)
@@ -1159,8 +1161,10 @@ func (o *convergenceOrchestrator) deriveItems(
 						continue
 					}
 					for _, loc := range toCheck[item] {
-						if checks.fails(ctx, item, sb.Block, loc) {
-							redrafts.note(ctx, checks, sb, loc)
+						v := checks.verdict(ctx, item, sb.Block, loc)
+						redraft := v.Failing != "" && redrafts.note(ctx, checks, sb, loc)
+						decisions.note(sb, loc, v, redraft)
+						if v.Failing != "" {
 							l := string(loc)
 							if failing[l] == nil {
 								failing[l] = map[string]int{}
@@ -1175,6 +1179,8 @@ func (o *convergenceOrchestrator) deriveItems(
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
 	}
+
+	vw.recordFailedFor(ctx)
 
 	var pending []string
 	produced, failingTotal := 0, 0
@@ -1287,6 +1293,7 @@ func countFailingBlocks(
 	excluded func(item string, loc model.LocaleID) bool,
 	checks *derivePointChecks,
 	redrafts *redraftsOwed,
+	decisions *viewDecisions,
 ) (failingCounts, error) {
 	out := failingCounts{
 		byLocale: make(map[model.LocaleID]int, len(locales)),
@@ -1320,8 +1327,10 @@ func countFailingBlocks(
 					if excluded != nil && excluded(sb.ItemName, loc) {
 						continue
 					}
-					if checks.fails(ctx, sb.ItemName, sb.Block, loc) {
-						redrafts.note(ctx, checks, sb, loc)
+					v := checks.verdict(ctx, sb.ItemName, sb.Block, loc)
+					redraft := v.Failing != "" && redrafts.note(ctx, checks, sb, loc)
+					decisions.note(sb, loc, v, redraft)
+					if v.Failing != "" {
 						out.byLocale[loc]++
 						countItem(loc, sb.ItemName)
 					}

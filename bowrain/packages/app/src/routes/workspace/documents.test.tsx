@@ -72,7 +72,7 @@ const page: DocumentsPage = {
   ],
   columns: ["nb", "de"],
 };
-const counts = { all: 24, untranslated: 0, waiting: 3, rejected: 0 };
+const counts = { all: 24, untranslated: 0, waiting: 3, rejected: 0, failing: 0 };
 
 afterEach(cleanup);
 

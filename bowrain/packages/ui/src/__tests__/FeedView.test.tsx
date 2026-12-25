@@ -34,8 +34,8 @@ function renderFeed(listFeed: ApiAdapter["listFeed"], props: Partial<FeedViewPro
   );
 }
 
-const addressOf = ({ entry, text, locale }: FeedTarget) =>
-  [entry.id, text?.place.block, locale].filter(Boolean).join("/");
+const addressOf = ({ entry, text, locale, show }: FeedTarget) =>
+  [entry.id, text?.place.block, locale, show].filter(Boolean).join("/");
 
 const shows = (entries: FeedEntry[]) => vi.fn().mockResolvedValue({ entries });
 
@@ -118,6 +118,37 @@ describe("FeedView", () => {
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     const german = card("e-run").querySelector('a[data-slot="feed-language"][href="#e-run/de"]');
     expect(german?.textContent).toBe("German 10");
+  });
+
+  it("says what a decision led to, each number a link to its texts", async () => {
+    renderFeed(shows(feedEveryKind));
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const line = card("e-context-approved").querySelector('[data-slot="feed-led-to"]')!;
+    expect(line.textContent).toBe("42 texts checked, 9 drafted again, 3 wait for you");
+    expect([...line.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      "#e-context-approved/checked",
+      "#e-context-approved/drafted",
+      "#e-context-approved/waiting",
+    ]);
+    expect(card("e-context").querySelector('[data-slot="feed-led-to"]')).toBeNull();
+  });
+
+  it("leaves out of the line what a decision did not lead to", async () => {
+    const decided = feedEveryKind.find((e) => e.led_to)!;
+    renderFeed(shows([{ ...decided, led_to: { checked: 1 } }]));
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    expect(cards()[0].querySelector('[data-slot="feed-led-to"]')?.textContent).toBe(
+      "1 text checked",
+    );
+  });
+
+  it("says of a decision without numbers that later ones have them", async () => {
+    const decided = feedEveryKind.find((e) => e.led_to)!;
+    renderFeed(shows([{ ...decided, led_to: { checked: 0, uncounted: true } }]));
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    const line = cards()[0].querySelector('[data-slot="feed-led-to"]')!;
+    expect(line.textContent).toBe("Checked with later changes");
+    expect(line.querySelector("a")).toBeNull();
   });
 
   it("draws no link for what the host has no page for", async () => {

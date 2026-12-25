@@ -18,7 +18,8 @@ import {
 } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { ApiAdapter, User, Workspace } from "@neokapi/ui";
+import type { ApiAdapter, FeedLedShow, User, Workspace } from "@neokapi/ui";
+import { FEED_LED_SHOWS } from "@neokapi/bowrain-client";
 import {
   DashboardSkeleton,
   HomeSkeleton,
@@ -553,6 +554,17 @@ const activityEntryRoute = createRoute({
     lazyRouteComponent(() => import("./workspace/project-feed-entry"), "ProjectFeedEntryRoute"),
     chooseProject(() => t("Activity")),
   ),
+});
+
+// The texts behind a number of a decision's entry: checked, drafted again, waiting.
+const activityLedToRoute = createRoute({
+  getParentRoute: () => placesRoute,
+  path: "activity/$entry/led-to",
+  validateSearch: (search: Record<string, unknown>): { show?: FeedLedShow } => ({
+    show: FEED_LED_SHOWS.find((s) => s === search.show),
+  }),
+  pendingComponent: TablePageSkeleton,
+  component: lazyRouteComponent(() => import("./workspace/feed-led-to"), "FeedLedToRoute"),
 });
 
 // What was done to terms, rules and voice, session by session.
@@ -1216,6 +1228,7 @@ const routeTree = rootRoute.addChildren([
       activityRoute,
       activityContextRoute,
       activityEntryRoute,
+      activityLedToRoute,
       tasksRoute,
       runsRoute,
       reviewRoute,
