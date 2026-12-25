@@ -49,12 +49,12 @@ const CHARACTERS: Record<string, string> = {
 };
 
 /** Codes with a text that never changes, by their subtype. */
-const FIXED: Record<string, string> = {
-  "openxml:noBreakHyphen": "\u2011",
+const FIXED = new Map([
+  ["openxml:noBreakHyphen", "\u2011"],
   // Word draws it only where it breaks a line.
-  "openxml:softHyphen": "",
-  "openxml:bidi": "",
-};
+  ["openxml:softHyphen", ""],
+  ["openxml:bidi", ""],
+]);
 
 /** Fields that mark a place for an index or a table, and show nothing where they stand. */
 const SILENT = new Set(["XE", "TC", "TA", "RD", "SET", "ASK", "PRIVATE"]);
@@ -129,7 +129,8 @@ function ownText(ph: PagePlaceholder): string | undefined {
     const open: OpenField[] = [];
     return fieldText(data ?? "", open, () => open.every((f) => f.result));
   }
-  if (Object.hasOwn(FIXED, subType)) return FIXED[subType];
+  const fixed = FIXED.get(subType);
+  if (fixed !== undefined) return fixed;
   if (MARK.test(type)) return "";
   if (TAB.test(type)) return "\t";
   return referenceWord(data);
@@ -145,7 +146,7 @@ function fieldText(data: string, open: OpenField[], onPage: () => boolean): stri
   // A simple field is one element, with its result inside it.
   const simple = /^<(?:\w+:)?(?:fldSimple|fld)\b/.test(data);
   for (const [, mark, code, words, character] of data.matchAll(FIELD_MARKUP)) {
-    const field = open.at(-1);
+    const field = open[open.length - 1];
     if (mark === "begin") open.push({ code: "", result: false, shows: false });
     else if (mark === "separate") {
       if (field) field.result = true;
