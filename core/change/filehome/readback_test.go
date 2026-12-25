@@ -243,3 +243,54 @@ func TestFileHome_AnEditKeepsTranslationsInTheLanguageTheFileNames(t *testing.T)
 		}
 	}
 }
+
+// An XLIFF 1.2 document can hold a <file> per language. An edit in one of them
+// writes every other text as it was, whichever language comes first and which
+// of them the project translates into, and a translation in another language
+// than its <file> is refused.
+func TestFileHome_AnXLIFFDocumentKeepsTheLanguageOfEachFile(t *testing.T) {
+	ctx := context.Background()
+	const document = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="a" source-language="en" target-language="fr-FR" datatype="plaintext">
+    <body>
+      <trans-unit id="1"><source>Save</source><target>Enregistrer</target></trans-unit>
+      <trans-unit id="2"><source>Close</source><target>Fermer</target></trans-unit>
+    </body>
+  </file>
+  <file original="b" source-language="en" target-language="de-DE" datatype="plaintext">
+    <body>
+      <trans-unit id="3"><source>Open</source><target>Aufmachen</target></trans-unit>
+      <trans-unit id="4"><source>Print</source><target>Drucken</target></trans-unit>
+    </body>
+  </file>
+</xliff>
+`
+	for name, body := range map[string]string{
+		"each names its language": document,
+		"the second names none":   strings.Replace(document, ` target-language="de-DE"`, "", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, map[string]string{"a.xlf": body})
+			f.svc = change.NewService(filehome.Formats{Registry: f.reg}, change.OneHome(filehome.New(
+				filehome.DirLayout{Root: f.dir, Formats: f.reg, SourceLocale: "en", TargetLocale: "de"}, filehome.Options{})))
+			for i, edit := range [][2]string{{"Save", "Save all"}, {"Open", "Open all"}} {
+				page, err := f.svc.Read(ctx, change.ReadRequest{Doc: "a.xlf"})
+				require.NoError(t, err)
+				b := page.Blocks[2*i]
+				require.Equal(t, edit[0], b.Text)
+				res, err := f.svc.Apply(ctx, change.Set{Ops: []change.Op{setOp(b.Ref, b.Rev, edit[1])}}, person)
+				require.NoError(t, err)
+				require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops[0].Error)
+				body = strings.Replace(body, ">"+edit[0]+"<", ">"+edit[1]+"<", 1)
+				assert.Equal(t, body, f.read(t, "a.xlf"))
+			}
+			for _, block := range []string{"1", "3"} {
+				res, err := f.svc.Apply(ctx, change.Set{Ops: []change.Op{setOp(change.Ref{Doc: "a.xlf", Block: block, Edition: model.EditionKey{Locale: "de"}}, change.AnyRevision, "Neu")}}, person)
+				require.NoError(t, err)
+				assert.Equal(t, change.SetRefused, res.Status, "block %s", block)
+				assert.Equal(t, body, f.read(t, "a.xlf"))
+			}
+		})
+	}
+}
