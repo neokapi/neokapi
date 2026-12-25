@@ -206,13 +206,21 @@ A decision stays with the text it was made about:
   number of approvals of a text never grows, and no verdict turns into another
   one.
 - A record never takes the place of a decision on another text. The new name of a
-  text can be the old name of an equal text with the same translation. If their
-  verdicts differ, the text that moved there has no verdict and waits for a
-  reviewer, and kapi names the decision it lost. If they are the same, the
-  decision that is there applies to both. An approval therefore never turns
-  into a rejection, nor a rejection into an approval, on any branch or checkout.
+  text can be the old name of an equal text with the same translation. When the
+  checkout has both texts, each keeps its own decision, with its person and time.
+  When it doesn't have the other text any more, nothing says which text the
+  decision under that name is about. If the two verdicts are the same, it applies.
+  If they differ, the text has no verdict and waits for a reviewer, and kapi names
+  the decision it lost.
+- A text that keeps its own decision in this way loses it in two cases. Another
+  checkout later decides the same words and translation otherwise, or withdraws the
+  decision, under a name that the equal texts share. Or the workspace doesn't have
+  the decision any more.
+  The text then waits for a reviewer, and the next run names what it lost. It never
+  gets the decision of the equal text.
 - A later rejection or withdrawal also reaches the names a decision had
-  before, so another checkout that still uses an old name sees it.
+  before, so another checkout that still uses an old name sees it. The same holds
+  for a rejection that comes in with a snapshot under a name that has the decision.
 
 A translated file has the shape its source had when kapi wrote it. Coverage,
 checks and review pair its blocks with the source that each translation was

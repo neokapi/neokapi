@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -41,6 +43,10 @@ func (a *App) refileDecisions(ctx context.Context, proj *project.KapiProject, ro
 	if err != nil {
 		return err
 	}
+	lost, err := st.DropLost(ctx)
+	if err != nil {
+		return err
+	}
 	all, err := st.All(ctx)
 	if err != nil {
 		return err
@@ -54,16 +60,26 @@ func (a *App) refileDecisions(ctx context.Context, proj *project.KapiProject, ro
 		e := edition{u.Scope, u.Variant}
 		records[e] = append(records[e], u)
 	}
-	if len(records) == 0 {
+	if len(records) == 0 && len(lost) == 0 {
 		return nil
 	}
 
 	units, err := a.UnitsFromProject(proj, root, "")
 	if err != nil {
+		for _, l := range lost {
+			nameLost(ctx, l.State.Scope, l)
+		}
 		return fmt.Errorf("resolve content: %w", err)
 	}
 	source := ResolveSourceLocale(a.SourceLang, proj.Defaults.SourceLanguage)
 	docs := a.documentIndexOrEmpty(ctx, root)
+	for _, l := range lost {
+		path := l.State.Scope
+		if i := slices.IndexFunc(units, func(u VerifyUnit) bool { return docs.Scope(root, u.SourcePath) == l.State.Scope }); i >= 0 {
+			path = relativeToRoot(root, units[i].SourcePath)
+		}
+		nameLost(ctx, path, l)
+	}
 	sources := newSourceBlockCache(a, ctx)
 	done := map[edition]bool{}
 	for _, u := range units {
@@ -101,4 +117,14 @@ func (a *App) refileDecisions(ctx context.Context, proj *project.KapiProject, ro
 		}
 	}
 	return nil
+}
+
+// nameLost says which decision on the document at path no longer holds, and why.
+func nameLost(ctx context.Context, path string, l state.LostDecision) {
+	if !l.Missing {
+		warnDropped(ctx, path, l.State, "another checkout has since replaced or withdrawn a decision on the same words and translation, and nothing says which of the equal texts that was about")
+		return
+	}
+	slog.WarnContext(ctx, "a decision was dropped, because the workspace no longer has its record; decide it again with `kapi status --review`",
+		"file", filepath.ToSlash(path), "language", editionText(l.State.Variant), "block", l.State.Unit)
 }

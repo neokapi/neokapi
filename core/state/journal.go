@@ -161,19 +161,16 @@ func (w *WorkStore) appendJournaled(ctx context.Context, recorded []UnitState, a
 			return fmt.Errorf("state: record decision: %w", err)
 		}
 	}
-	if revoked || w.checkout == "" {
+	var view []UnitState
+	if !revoked {
+		view = recorded[:1]
+	}
+	return w.putViews(ctx, view, func(tx *storage.Tx) error {
+		for _, u := range recorded {
+			if err := filedOver(ctx, tx, w.checkout, u, actor, revoked); err != nil {
+				return err
+			}
+		}
 		return nil
-	}
-	tx, err := w.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("state: record decision: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := putView(ctx, tx, w.checkout, recorded[0].Pairing(), false); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("state: record decision: %w", err)
-	}
-	return nil
+	})
 }

@@ -276,11 +276,56 @@ decision.
 The ledger has one answer for a key and a pair, for all checkouts and branches.
 `Refile` therefore writes nothing under a key where an entry on the same pair
 answers already. That entry is about an equal text that has the key on another
-branch, or had it before. The view points at it when it has the same verdict
-(`UnitState.sameVerdict`). When the verdict differs, or the entry withdraws a
-decision, the text gets no record. `Refile` returns those records, and
-`host.DocumentRecords` writes a warning with the file, the block, the verdict,
-the person and the time.
+branch, or had it before. There are two cases:
+
+- **The checkout has that text too.** The entry is the one of another of its
+  records, so the view row of the moved text names the text's own entry
+  (`unit_view.entry`), which stays under the old key. The row also names the entry
+  that answers under the new key (`unit_view.over_entry`). This is a pin
+  (`core/state/pin.go`).
+- **Nothing says whose entry it is.** The view points at it when it has the same
+  verdict (`UnitState.sameVerdict`). When the verdict differs, or the entry
+  withdraws a decision, the text gets no record. This happens, for example, when
+  the equal text was removed in an earlier edit. `Refile` returns those records,
+  and `host.DocumentRecords` writes a warning with the file, the block, the
+  verdict, the person and the time.
+
+Every read of a view row answers with its pin first (`applies`, `resolveView`,
+`GoverningTallies`). A pin holds while the two entries it names still answer under
+their keys. A later entry with the same verdict changes nothing. After one with
+another verdict, or a withdrawal, the row holds no decision, because the ledger
+doesn't say which of the equal texts it is about. It holds none either when the
+ledger doesn't have the entry. `WorkStore.DropLost` takes such rows out of the
+view, and `host.RefileDecisions` names each.
+
+- A decision made in this checkout on the pinned text replaces the pin.
+- A decision made here on the other text also reaches its old keys. Where such a
+  key has a pin, `over_entry` moves on to the new entry, so the pin holds.
+- A withdrawal of a pinned decision is recorded under the keys of its own entry
+  only.
+
+A snapshot names each text by its key and has no pins. When a line of it says
+something else than the entry under its key, the import reads the entries on the
+same words and translation under every key (`arrivals`, `pinFor`):
+
+- The line's decision is still the latest one under another key. The import pins the
+  row to it, so a checkout that changes to another branch and back has the same
+  decisions as before. A rejection under the line's key still answers over an
+  approval, unless it is known to be about another text: the snapshot or a decision
+  made here has it on that text, or the row was pinned over it already.
+- A later decision or a withdrawal has replaced it under another key, and the line's
+  key never had it. The import pins the row to the replaced entry, so the text has
+  no decision, and the next run names it.
+- Otherwise the later decision answers, as for any other line.
+
+An import of the checkout's own record keeps the rows that the checkout hasn't written
+out yet (`unit_view.exported`). Where a line has another decision on the text of such a
+row, the later of the two stands.
+
+A rejection that comes in with a snapshot is also recorded under the other keys of
+the decision it replaces, so an older snapshot doesn't bring the approval back. This
+doesn't happen when the snapshot has the replaced decision on another text, because
+those keys can be that text's.
 
 A key can thus hold entries about several texts, one after the other.
 `state.TextHistory` reads the ledger by text: it leaves out an entry that answers
@@ -861,10 +906,12 @@ unread. A branch switch can replace them while the store stays open.
 `.kapi/` directory by default. Give it a directory containing `state/`
 to read another snapshot. In `host/contextimport.go`,
 `importDecisionRecord` reads the supplied shards, imports the checkout's
-own shards, then records the incoming decisions. It skips rows that decide
-nothing and records existing pairs last to preserve the checkout's view.
-A repeated entry has the same content address. An older entry for the same
-pair cannot displace a newer decision.
+own shards, then takes the incoming decisions in (`WorkStore.ReadIn`). Both
+steps follow the same rule (`takeIn`). They skip rows that decide nothing. A
+repeated entry has the same content address. An older entry for the same pair
+cannot displace a newer decision or bring back a withdrawn one, and the report
+of the import says how many it left out (`decisions_left_out`). The second step
+points the view at existing pairs last, which preserves the checkout's view.
 
 **Writing the view.** The import calls `PersistRecords` to write the
 checkout's view. Both `WorkStore.Commit` and `RecordDiff` call
