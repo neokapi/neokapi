@@ -104,10 +104,9 @@ func (on *wording) pinned(unit string, at pin) (own Entry, holds bool) {
 	if !ok {
 		return Entry{}, false
 	}
-	filed, now := own.slot(), slot{unit: unit}
 	holds = !own.Revoked &&
-		!on.later(filed, at.entry, func(e *Entry) bool { return e.Revoked || !e.State.sameVerdict(own.State) }) &&
-		(filed == now || !on.later(now, at.over, func(e *Entry) bool { return e.contradicts(own.State) }))
+		!on.later(own.slot(), at.entry, func(e *Entry) bool { return e.Revoked || !e.State.sameVerdict(own.State) }) &&
+		!on.later(slot{unit: unit}, at.over, func(e *Entry) bool { return e.contradicts(own.State) })
 	own.State.Unit = unit
 	return own, holds
 }
