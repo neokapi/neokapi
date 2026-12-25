@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -97,6 +98,47 @@ func (s *Server) withFeedTexts(ctx context.Context, entries []FeedEntry, rows []
 		})
 	}
 	return nil
+}
+
+// feedPushTexts is how many texts an entry about a push shows.
+const feedPushTexts = 3
+
+// withPushedTexts adds the first texts of each entry about a push, the ones it
+// changed before the ones it added. sources is the source language of each project.
+// It takes one read for a page of any size.
+func (s *Server) withPushedTexts(ctx context.Context, entries []FeedEntry, rows []bstore.Activity, sources map[string]string) error {
+	reader, ok := platstore.TouchedBlocks(s.ContentStore)
+	if !ok {
+		return nil
+	}
+	var pushes []platstore.PushRef
+	var of []int
+	for i := range rows {
+		if a := &rows[i]; a.Kind == bstore.FeedKindPush && a.Data["correlation_id"] != "" {
+			pushes, of = append(pushes, platstore.PushRef{ProjectID: a.ProjectID, Stream: a.Stream, CorrelationID: a.Data["correlation_id"]}), append(of, i)
+		}
+	}
+	texts, err := reader.PushedTexts(ctx, pushes, feedPushTexts, nil)
+	if err != nil {
+		return err
+	}
+	for _, t := range texts {
+		i := of[t.Ref]
+		if shown, ok := pushedText(t, sources[rows[i].ProjectID]); ok {
+			entries[i].Texts = append(entries[i].Texts, shown)
+		}
+	}
+	return nil
+}
+
+// pushedText is a text of a push with its address. source is the source language.
+// It answers false for a translation whose variant names no edition.
+func pushedText(t platstore.WorkedText, source string) (FeedText, bool) {
+	edition, err := model.ParseEditionKey(t.Locale)
+	return FeedText{
+		Place: passage.At(t.ItemName, t.Unit, edition), Locale: cmp.Or(t.Locale, source),
+		Source: nonNilRuns(t.Source), Text: t.Text, Was: t.Was,
+	}, err == nil
 }
 
 // feedChangeParts is how many operations of a change set an entry shows, and how

@@ -1399,8 +1399,11 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 	// distinguish target_added vs target_modified on upsert.
 	type existingBlock struct {
 		sourceRevision string
-		locales        map[string]struct{}
+		// replaced is the source_json of a block whose source the write changes.
+		replaced string
+		locales  map[string]struct{}
 	}
+	var replaced []replacedSource
 	existingBlocks := map[string]existingBlock{}
 	oldTargetText := map[string]map[string]string{} // blockID → variant → prior text, for block_history
 	textFixes := map[string][]openTextFix{}         // blockID → the open proposals of a new wording
@@ -1409,7 +1412,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 	{
 		// Bound the prefetch to incoming blocks' resolved row IDs. Loading the
 		// whole item or project could exceed PostgreSQL's bind-parameter limit.
-		var ids []string
+		var ids, incoming []string
 		seen := map[string]struct{}{}
 		for _, b := range blocks {
 			rid := b.ID
@@ -1422,30 +1425,30 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 			}
 			if _, dup := seen[rid]; !dup {
 				seen[rid] = struct{}{}
-				ids = append(ids, rid)
+				ids, incoming = append(ids, rid), append(incoming, venue.SourceRevision(b, source))
 			}
 		}
 
 		const prefetchChunk = 5000
 		for start := 0; start < len(ids); start += prefetchChunk {
-			chunk := ids[start:min(start+prefetchChunk, len(ids))]
-
-			// The concatenated fragment is "$2,$3,…" from a count, never
-			// caller data; values travel as bind parameters below.
-			hashQuery := `SELECT id, source_revision FROM blocks WHERE project_id=$1 AND stream=$2 AND id IN (` +
-				placeholderList("pg", 3, len(chunk)) + `)`
-			hashRows, err := tx.QueryContext(ctx, hashQuery, append([]any{projectID, stream}, anyStrings(chunk)...)...)
+			end := min(start+prefetchChunk, len(ids))
+			hashRows, err := tx.QueryContext(ctx,
+				`SELECT b.id, b.source_revision, CASE WHEN b.source_revision <> k.revision THEN b.source_json ELSE '' END
+				 FROM unnest($3::text[], $4::text[]) AS k(id, revision)
+				 JOIN blocks b ON b.project_id=$1 AND b.stream=$2 AND b.id = k.id`,
+				projectID, stream, ids[start:end], incoming[start:end])
 			if err != nil {
 				return fmt.Errorf("batch hash lookup: %w", err)
 			}
 			var present []string
 			for hashRows.Next() {
-				var bid, rev string
-				if err := hashRows.Scan(&bid, &rev); err != nil {
+				had := existingBlock{locales: map[string]struct{}{}}
+				var bid string
+				if err := hashRows.Scan(&bid, &had.sourceRevision, &had.replaced); err != nil {
 					hashRows.Close()
 					return fmt.Errorf("scan source revision: %w", err)
 				}
-				existingBlocks[bid] = existingBlock{sourceRevision: rev, locales: map[string]struct{}{}}
+				existingBlocks[bid] = had
 				present = append(present, bid)
 			}
 			// A truncated read here silently drops existing blocks from the
@@ -1622,6 +1625,9 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 				if err := logChange(ctx, tx, projectID, stream, internalID, "source_modified", "", identity.ContentHash); err != nil {
 					return fmt.Errorf("log change for block %s: %w", internalID, err)
 				}
+				if existing.replaced != "" {
+					replaced = append(replaced, replacedSource{internalID, existing.replaced})
+				}
 				// The source half of every pairing this unit's decisions blessed
 				// has moved, its wording or an inline code, so the projections
 				// are re-derived against the stream's ledger. An approval made
@@ -1672,6 +1678,9 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		}
 	}
 
+	if err := recordReplacedSources(ctx, tx, projectID, stream, replaced, now); err != nil {
+		return err
+	}
 	return markWritten(ctx, tx, projectID, stream, changed, owed)
 }
 

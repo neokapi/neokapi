@@ -22,8 +22,9 @@ type TouchedBlock struct {
 // answers which blocks a feed entry affected, one bounded query at a time.
 type TouchedBlockReader interface {
 	// BlocksWrittenUnder returns a page of the blocks the writes recorded
-	// under one correlation id (a push) changed, in reading order, and how
-	// many there are in all.
+	// under one correlation id (a push) changed, and how many there are in
+	// all. The ones it changed come before the ones it added, each in reading
+	// order.
 	BlocksWrittenUnder(ctx context.Context, projectID, stream, correlationID string, limit, offset int) ([]TouchedBlock, int, error)
 	// TouchedBlocksByID describes the named blocks, in reading order. A block
 	// the stream no longer holds is left out.
@@ -36,7 +37,16 @@ type TouchedBlockReader interface {
 	// in one query. A text the stream no longer holds is left out, so each
 	// answer names the ref it is for.
 	WorkedTexts(ctx context.Context, refs []WorkedTextRef) ([]WorkedText, error)
+	// PushedTexts reads the first texts each push wrote, at most per of them and
+	// each block once, in one query: first the sources it changed, then the
+	// translations it changed, the sources it added and the translations it
+	// added. A text the stream no longer holds is left out. blocks, unless nil,
+	// narrows it to the blocks with those ids.
+	PushedTexts(ctx context.Context, pushes []PushRef, per int, blocks []string) ([]WorkedText, error)
 }
+
+// PushRef names a push by the correlation id its writes carry.
+type PushRef struct{ ProjectID, Stream, CorrelationID string }
 
 // WorkedTextRef names a text somebody worked on: the block, the variant of its
 // translation (empty for the source text), who worked on it and when. Their work
@@ -56,11 +66,13 @@ type WorkedText struct {
 	// ItemName is the document, and Unit the text's place in it
 	// (TouchedBlockRef.Unit).
 	ItemName, Unit string
-	Source         []model.Run
-	// Text is the translation as it was when the work ended, and Was what it was
-	// before the author changed it. Was is nil when they left the words alone,
-	// and for a translation that had none. For the source text, whose earlier
-	// wordings nothing keeps, both are nil.
+	// Locale is the variant of the translation, empty for the source text.
+	Locale string
+	Source []model.Run
+	// Text is the translation as it was when the work ended, and nil for the
+	// source text. Was is what the text said before the work changed it. It is
+	// nil when the words were left alone, for a text that was not there, and for
+	// a change of the source from before earlier sources were kept.
 	Text, Was []model.Run
 }
 

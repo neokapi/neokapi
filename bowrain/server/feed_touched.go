@@ -53,6 +53,9 @@ type touchedItem struct {
 	contextnav.Item
 	// Targets is a block's translation in each language it holds.
 	Targets map[string]string `json:"targets,omitempty"`
+	// Change is the text the push changed in the block, as the push left it, with
+	// what it said before. A block the push added has none.
+	Change *FeedText `json:"change,omitempty"`
 }
 
 // HandleFeedTouched lists what a feed entry affected:
@@ -110,6 +113,10 @@ func (s *Server) HandleFeedTouched(c *echo.Context) error {
 		}
 		resp.Total = total
 		resp.Items = asTouched(touchedItems(rows))
+		push := platstore.PushRef{ProjectID: proj.ID, Stream: stream, CorrelationID: correlation}
+		if err := withPushedChanges(ctx, reader, push, string(proj.DefaultSourceLanguage), rows, resp.Items); err != nil {
+			return serverErr(c, err)
+		}
 	case bstore.FeedKindReviewSummary:
 		items, err := s.reviewTouched(ctx, entry, proj.ID, stream, reader)
 		if err != nil {
@@ -138,6 +145,29 @@ func asTouched(items []contextnav.Item) []touchedItem {
 		out[i] = touchedItem{Item: it}
 	}
 	return out
+}
+
+// withPushedChanges adds what the push changed in each of its blocks, items[i]
+// being rows[i], in one query for the page.
+func withPushedChanges(ctx context.Context, reader platstore.TouchedBlockReader, push platstore.PushRef, source string, rows []platstore.TouchedBlock, items []touchedItem) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	ids, at := make([]string, len(rows)), make(map[platstore.TouchedBlockRef]int, len(rows))
+	for i, r := range rows {
+		ids[i], at[r.Ref()] = r.BlockID, i
+	}
+	texts, err := reader.PushedTexts(ctx, []platstore.PushRef{push}, len(ids), ids)
+	if err != nil {
+		return err
+	}
+	for _, t := range texts {
+		i, ok := at[platstore.TouchedBlockRef{ItemName: t.ItemName, Unit: t.Unit}]
+		if shown, named := pushedText(t, source); ok && named && t.Was != nil {
+			items[i].Change = &shown
+		}
+	}
+	return nil
 }
 
 // withTouchedTexts fills in each block item's source text and translations,

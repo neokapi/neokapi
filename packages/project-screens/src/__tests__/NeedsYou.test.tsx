@@ -35,6 +35,12 @@ describe("NeedsYou", () => {
     expect(screen.getByRole("heading").textContent).toContain("1,204");
   });
 
+  it("says the number of a single row once", () => {
+    show({ counts: { ...COUNTS, kinds: [{ kind: "change", waiting: 3 }] } });
+    expect(rows()[0].textContent).toContain("3");
+    expect(screen.getByRole("heading").textContent).toBe("Needs you");
+  });
+
   it("keeps Review's order of the kinds, however many wait", () => {
     show({ counts: { ...COUNTS, kinds: [...COUNTS.kinds].reverse() } });
     expect(rows().map((r) => r.dataset.kind)).toEqual(["change", "source", "translation"]);

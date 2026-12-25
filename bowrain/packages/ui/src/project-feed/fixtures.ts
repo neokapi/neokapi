@@ -18,6 +18,19 @@ export const feedEveryKind: FeedEntry[] = [
     actor: ada,
     counts: { files: 3, blocks: 40, collections: 2, files_removed: 1, source_proposed: 2 },
     project: help,
+    texts: [
+      {
+        place: { doc: "plans.json", block: "trial" },
+        locale: "en",
+        source: run("Try every plan free for 30 days."),
+        was: run("Try every plan free for 14 days."),
+      },
+      {
+        place: { doc: "plans.json", block: "invoice" },
+        locale: "en",
+        source: run("Invoices are sent on the first day of the month."),
+      },
+    ],
     stream: "main",
     link: { screen: "stream", id: "push-1", stream: "main" },
   },
@@ -287,4 +300,19 @@ export const feedLong: FeedEntry[] = [
     link: { screen: "recipe_diff", id: "e-long-recipe" },
   },
   ...feedEveryKind,
+];
+
+const pushed = (minutes: number, over: Partial<FeedEntry>): FeedEntry => ({
+  ...feedEveryKind[0],
+  id: `e-push-${minutes}`,
+  at: minutesAgo(minutes),
+  actor: { id: "u-ada", kind: "tool", name: "docs-sync" },
+  ...over,
+});
+
+/** The pushes of one tool on one day: texts it changed, texts it added, and a file it removed. */
+export const feedPushes: FeedEntry[] = [
+  pushed(5, { counts: { files: 1, blocks: 1 }, texts: feedEveryKind[0].texts?.slice(0, 1) }),
+  pushed(12, { counts: { files: 0, blocks: 0, files_removed: 1 }, texts: undefined }),
+  pushed(20, { counts: { files: 2, blocks: 24 }, texts: feedEveryKind[0].texts?.slice(1) }),
 ];

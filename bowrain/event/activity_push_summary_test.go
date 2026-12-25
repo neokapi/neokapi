@@ -101,9 +101,11 @@ func TestMapEventToActivity_PushSummary(t *testing.T) {
 			"items":          "web/a.md,web/b.md,web/c.md",
 			"files_count":    "3",
 			"blocks_count":   "128",
+			"files_returned": "2",
 		},
 	})
 	if assert.NotNil(t, a) {
+		assert.Equal(t, map[string]int{"files": 3, "blocks": 128, "files_returned": 2}, a.Counts)
 		assert.Equal(t, bstore.ActivityItemPushed, a.Type)
 		assert.Equal(t, "pushed 3 files · 128 blocks", a.Summary)
 		assert.NotContains(t, a.Summary, "web/a.md")

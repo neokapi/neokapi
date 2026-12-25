@@ -1,8 +1,8 @@
 // One card of the feed: the avatar of who acted, their name in bold with what
 // they did, and what changed: the texts they worked on, the rules they wrote,
 // the languages that were drafted. One actor's changes of one kind close
-// together are one card that opens to the earlier ones. A coverage milestone is
-// a card of its own.
+// together are one card that opens to the earlier ones, and their pushes of a day
+// are one that opens to each of them. A coverage milestone is a card of its own.
 //
 // The host draws the links, so that each place has an address of its own: the
 // card opens its entry, and a text or a language in it opens that.
@@ -33,6 +33,7 @@ import { changeLines, changeNames, type ChangeLine } from "../components/review/
 import type { ChangeSetOp } from "../types/brand-graph";
 import { FeedText } from "./FeedText";
 import {
+  PUSH_FACTS,
   actorName,
   authorOf,
   coAuthorLine,
@@ -40,6 +41,8 @@ import {
   ageText,
   countText,
   languageName,
+  pushLine,
+  pushSubject,
   suggestedByLine,
 } from "./labels";
 
@@ -142,6 +145,9 @@ const ABOVE = "relative z-1";
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+/** A link within a line of small text. */
+const INLINE = "rounded-sm underline decoration-border underline-offset-2 hover:decoration-current";
+
 /** A language as a chip, with a count, that opens it where the host has a page for it. */
 function LanguageChip({
   entry,
@@ -210,7 +216,7 @@ function axes(c: Record<string, string> | undefined): string {
 
 const ROW = "block rounded-lg bg-muted/50 px-3 py-2 text-left";
 
-/** The texts of an entry, each a link to its place in the document. */
+/** The texts of an entry, each a link to its place in the document. The rest opens the entry. */
 function Texts({ entry, total, link }: { entry: FeedEntry; total: number; link: FeedLinkTo }) {
   const texts = entry.texts ?? [];
   if (texts.length === 0) return null;
@@ -232,13 +238,26 @@ function Texts({ entry, total, link }: { entry: FeedEntry; total: number; link: 
           </div>
         );
       })}
-      {more > 0 && <More count={more} />}
+      {more > 0 && <More count={more} open={(props) => link({ entry }, props)} />}
     </div>
   );
 }
 
-function More({ count }: { count: number }) {
-  return <p className="text-[13px] text-muted-foreground">{t("+{count} more", { count })}</p>;
+/** How many more there are, as a link to them where there is one. */
+function More({
+  count,
+  open,
+}: {
+  count: number;
+  open?: (props: FeedLinkProps) => ReactElement | null;
+}) {
+  const children = t("and {count, number} more", { count });
+  return (
+    <p className="text-[13px] text-muted-foreground">
+      {open?.({ className: cn(ABOVE, FOCUS, INLINE), "data-slot": "feed-more", children }) ??
+        children}
+    </p>
+  );
 }
 
 /** What a rule, a term or a note says, in the words of the queue it is decided in. */
@@ -275,8 +294,8 @@ function Lines({ lines, more }: { lines: ChangeLine[]; more?: ReactNode }) {
   );
 }
 
-/** The most lines a card says of one change. */
-const CHANGE_LINES = 4;
+/** The most lines a card says of a change. */
+const CARD_LINES = 4;
 
 /** What the change looked like. */
 function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): ReactNode {
@@ -284,6 +303,7 @@ function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): React
   const c = entry.counts ?? {};
   switch (entry.kind) {
     case "push": {
+      const named = pushSubject(entry);
       const chips = [
         entry.stream && entry.stream !== "main" && (
           <Chip key="stream">
@@ -293,27 +313,29 @@ function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): React
             </span>
           </Chip>
         ),
-        c.files > 0 && <Chip key="files">{countText({ key: "files", n: c.files }, locale)}</Chip>,
-        c.files_removed > 0 && c.blocks !== undefined && (
-          <Chip key="removed" tone="removed">
-            {t("{count, plural, one {# file removed} other {# files removed}}", {
-              count: c.files_removed,
-            })}
-          </Chip>
+        // Several pushes can hold one file, and one text is in one.
+        c.files > 0 && !c.pushes && c.blocks !== 1 && (
+          <Chip key="files">{countText({ key: "files", n: c.files }, locale)}</Chip>
         ),
-        c.source_proposed > 0 && c.blocks !== undefined && (
-          <Chip key="proposed">
-            {countText({ key: "source_proposed", n: c.source_proposed }, locale)}
+        ...PUSH_FACTS.filter((key) => key !== named && c[key] > 0).map((key) => (
+          <Chip key={key} tone={key === "files_removed" ? "removed" : undefined}>
+            {countText({ key, n: c[key] }, locale)}
           </Chip>
-        ),
+        )),
       ].filter(Boolean);
-      return chips.length > 0 && <div className="flex flex-wrap gap-1.5">{chips}</div>;
+      return (
+        <div className="space-y-2.5 empty:hidden">
+          <Texts entry={entry} total={c.pushes ? 0 : (c.blocks ?? 0)} link={link} />
+          {chips.length > 0 && <div className="flex flex-wrap gap-1.5">{chips}</div>}
+        </div>
+      );
     }
     case "convergence_activity": {
       const drafted = (entry.standing ?? []).filter((s) => (s.produced ?? 0) > 0);
       const languages: { locale: string; produced?: number }[] =
         drafted.length > 0 ? drafted : (entry.locales ?? []).map((locale) => ({ locale }));
-      if (!c.produced || languages.length === 0) return null;
+      // The sentence of a run in one language names it.
+      if (!c.produced || languages.length === 0 || entry.locales?.length === 1) return null;
       return (
         <div className="flex flex-wrap gap-1.5">
           {languages.map((s) => (
@@ -321,7 +343,7 @@ function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): React
               key={s.locale}
               entry={entry}
               locale={s.locale}
-              count={languages.length > 1 ? s.produced : undefined}
+              count={s.produced}
               link={link}
             />
           ))}
@@ -422,6 +444,7 @@ function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): React
       const { samples, more } = contextSamples(entry);
       const waits = contextChangeLead(entry)?.waiting ?? 0;
       const waiting = waits > 0 && <Chip>{countText({ key: "propose", n: waits }, locale)}</Chip>;
+      const unsaid = more + Math.max(0, samples.length - CARD_LINES);
       if (samples.length === 0) {
         const kinds = Object.entries(c).filter(
           ([k, n]) => !CONTEXT_OPERATIONS.includes(k) && n > 0,
@@ -438,11 +461,11 @@ function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): React
       }
       return (
         <Lines
-          lines={samples.map((s) => ({ text: sampleLine(s) }))}
+          lines={samples.slice(0, CARD_LINES).map((s) => ({ text: sampleLine(s) }))}
           more={
-            (more > 0 || waiting) && (
+            (unsaid > 0 || waiting) && (
               <div className="flex items-center gap-3">
-                {more > 0 && <More count={more} />}
+                {unsaid > 0 && <More count={unsaid} />}
                 {waiting}
               </div>
             )
@@ -458,9 +481,9 @@ function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): React
       if (lines.length === 0) return null;
       return (
         <Lines
-          lines={lines.slice(0, CHANGE_LINES)}
+          lines={lines.slice(0, CARD_LINES)}
           more={
-            (entry.change.more || lines.length > CHANGE_LINES) && (
+            (entry.change.more || lines.length > CARD_LINES) && (
               <p className="text-[13px] text-muted-foreground">{t("And more")}</p>
             )
           }
@@ -499,11 +522,7 @@ function LedTo({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }) {
             {link(
               { entry, show },
               {
-                className: cn(
-                  ABOVE,
-                  FOCUS,
-                  "rounded-sm underline decoration-border underline-offset-2 hover:decoration-current",
-                ),
+                className: cn(ABOVE, FOCUS, INLINE),
                 children,
               },
             ) ?? children}
@@ -614,6 +633,8 @@ export function FeedCard({ card, showProject = false, link = noLink }: FeedCardP
   const entry = cardEntry(card);
   const name = actorName(entry);
   const earlier = card.entries.slice(1);
+  // The pushes of a day are one card about all of them, which opens to each.
+  const pushes = entry.kind === "push" && earlier.length > 0;
   // One step of a change set put it into effect.
   const decision = card.entries.find((e) => e.led_to);
   // Other members may have suggested the earlier ones.
@@ -635,7 +656,8 @@ export function FeedCard({ card, showProject = false, link = noLink }: FeedCardP
         <div className="min-w-0 flex-1 space-y-2.5">
           <div>
             <p className="text-[15px] leading-5 text-foreground">
-              {link({ entry }, { className: COVER, "data-slot": "feed-open", children: said }) ??
+              {(!pushes &&
+                link({ entry }, { className: COVER, "data-slot": "feed-open", children: said })) ||
                 said}
             </p>
             <Meta>
@@ -651,26 +673,29 @@ export function FeedCard({ card, showProject = false, link = noLink }: FeedCardP
           <Preview entry={entry} link={link} />
           {decision && <LedTo entry={decision} link={link} />}
           {earlier.length > 0 && (
-            <div className={ABOVE}>
+            <div className={pushes ? undefined : ABOVE}>
               {expanded && (
-                <ul className="mb-2 space-y-1.5 border-t border-border pt-2.5 text-sm">
-                  {earlier.map((e) => (
-                    <li key={e.id} className="flex items-baseline gap-3">
-                      <span className="min-w-0 flex-1">
-                        {link(
-                          { entry: e },
-                          {
-                            className: cn("rounded-sm hover:underline", FOCUS),
-                            "data-slot": "feed-earlier",
-                            children: entrySentence(e, locale),
-                          },
-                        ) ?? entrySentence(e, locale)}
-                      </span>
-                      <span className="shrink-0 text-[13px] text-muted-foreground">
-                        <Age at={e.at} />
-                      </span>
-                    </li>
-                  ))}
+                <ul className={cn(ABOVE, "mb-2 space-y-1.5 border-t border-border pt-2.5 text-sm")}>
+                  {(pushes ? card.entries : earlier).map((e) => {
+                    const said = pushes ? pushLine(e, locale) : entrySentence(e, locale);
+                    return (
+                      <li key={e.id} className="flex items-baseline gap-3">
+                        <span className="min-w-0 flex-1">
+                          {link(
+                            { entry: e },
+                            {
+                              className: cn("rounded-sm hover:underline", FOCUS),
+                              "data-slot": "feed-earlier",
+                              children: said,
+                            },
+                          ) ?? said}
+                        </span>
+                        <span className="shrink-0 text-[13px] text-muted-foreground">
+                          <Age at={e.at} />
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
               <button
@@ -679,15 +704,17 @@ export function FeedCard({ card, showProject = false, link = noLink }: FeedCardP
                 aria-expanded={expanded}
                 className={cn(
                   "inline-flex items-center gap-1 rounded-sm text-[13px] font-medium text-muted-foreground hover:text-foreground",
-                  FOCUS,
+                  pushes ? COVER : FOCUS,
                 )}
                 onClick={() => setExpanded((v) => !v)}
               >
                 {expanded
                   ? t("Show less")
-                  : t("{count, plural, one {# earlier} other {# earlier}}", {
-                      count: earlier.length,
-                    })}
+                  : pushes
+                    ? t("Show each push")
+                    : t("{count, plural, one {# earlier} other {# earlier}}", {
+                        count: earlier.length,
+                      })}
                 {expanded ? (
                   <ChevronUp className="size-3.5" />
                 ) : (

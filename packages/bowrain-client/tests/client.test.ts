@@ -195,6 +195,26 @@ describe("diffRuns", () => {
     expect(spans.filter((s) => s.op !== "same").map((s) => s.op)).toEqual(["del", "add"]);
     expect(spans.at(-1)).toMatchObject({ op: "same", token: { kind: "code", id: "1" } });
   });
+
+  it("reads neighbouring changed words as one change", () => {
+    const said = (before: string, after: string) => {
+      let line = "";
+      let op = "same";
+      for (const s of diffRuns([{ text: before }], [{ text: after }])) {
+        if (s.op !== op) line += { same: "|", del: "-", add: "+" }[s.op];
+        op = s.op;
+        line += s.token.kind === "text" ? s.token.text : "";
+      }
+      return line;
+    };
+    expect(said("Leave on the first day of May", "Leave in the last week of May")).toBe(
+      "Leave -on+in| the -first day+last week| of May",
+    );
+    expect(said("one two three", "one 2 3")).toBe("one -two three+2 3");
+    expect(said("a b c", "a x c")).toBe("a -b+x| c");
+    expect(said("a b", "a b c")).toBe("a b+ c");
+    expect(said("a b c", "c")).toBe("-a b |c");
+  });
 });
 
 describe("client", () => {

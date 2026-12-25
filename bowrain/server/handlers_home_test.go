@@ -52,6 +52,11 @@ func TestFeed_HoldsTheProjectsInView(t *testing.T) {
 		WorkspaceID: env.wsID, ProjectID: env.pid, Type: bstore.ActivityItemPushed, Kind: bstore.FeedKindConvergenceActivity,
 		Summary: "a run with nothing to do", Data: map[string]string{"state": "converged"},
 	}))
+	for _, counts := range []map[string]int{{"blocks": 0, "files_removed": 0, "collections": 4}, {"blocks": 0, "files_removed": 1}} {
+		require.NoError(t, srv.ActivityStore.Create(ctx, &bstore.Activity{
+			WorkspaceID: env.wsID, ProjectID: env.feeds, Type: bstore.ActivityItemPushed, Kind: bstore.FeedKindPush, Counts: counts,
+		}))
+	}
 
 	read := func(t *testing.T, who, query string) (int, FeedResponse) {
 		t.Helper()
@@ -90,11 +95,11 @@ func TestFeed_HoldsTheProjectsInView(t *testing.T) {
 		who, query string
 		want       []string
 	}{
-		{"owner", "", []string{"feeds", "guide", "workspace"}},
+		{"owner", "", []string{"feeds", "feeds", "guide", "workspace"}},
 		{"member", "", []string{"guide", "workspace"}},
 		{"guest", "", []string{"guide"}},
 		{"token", "", []string{"guide"}},
-		{"owner", "?project_id=" + env.feeds, []string{"feeds", "workspace"}},
+		{"owner", "?project_id=" + env.feeds, []string{"feeds", "feeds", "workspace"}},
 		{"guest", "?project_id=" + env.pid, []string{"guide"}},
 		{"owner", "?project_id=" + archived, []string{"workspace"}},
 	} {
@@ -102,6 +107,7 @@ func TestFeed_HoldsTheProjectsInView(t *testing.T) {
 	}
 	for _, e := range func() []FeedEntry { _, out := read(t, "owner", ""); return out.Entries }() {
 		assert.NotEqual(t, string(bstore.FeedKindConvergenceActivity), e.Kind, "a run that had nothing to do is no news")
+		assert.NotContains(t, e.Counts, "collections", "a push that changed nothing is no news")
 	}
 	code, _ := read(t, "member", "?project_id="+env.feeds)
 	assert.Equal(t, http.StatusNotFound, code, "a project the caller may not view")
@@ -395,6 +401,31 @@ func TestFeed_ShowsTheTextsSomebodyChanged(t *testing.T) {
 	assert.Equal(t, "Hei", model.RunsText(others.Texts[0].Text), "another person's later change is not theirs")
 }
 
+// Somebody's change of the source text shows what it said before.
+func TestFeed_ShowsTheSourceSomebodyChanged(t *testing.T) {
+	srv, token, stop := feedServer(t)
+	ctx, cs := t.Context(), srv.ContentStore
+	require.NoError(t, cs.StoreItem(ctx, "p-feed", "main", &platstore.Item{Name: "a.txt", Format: "txt", ItemType: "file"}))
+	require.NoError(t, cs.StoreBlocksForItem(ctx, "p-feed", "main", "a.txt", []*model.Block{model.NewBlock("one", "Hello")}))
+	for _, text := range []string{"Hello there", "Hello again"} {
+		stored, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: "p-feed", Stream: "main", ItemName: "a.txt"})
+		require.NoError(t, err)
+		b := stored[0].Block
+		b.SourceLocale = "en"
+		ref := at("a.txt", b.ID, "")
+		rec := serve(t, srv, http.MethodPost, "/api/v1/test/projects/p-feed/streams/main/changes", token,
+			change.Set{Ops: []change.Op{setText(ref, model.EditionRevision(b, ref.Edition), text)}})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+	stop()
+	entries := workspaceFeed(t, srv, token, "?kind="+string(bstore.FeedKindReviewSummary)).Entries
+	require.Len(t, entries, 1)
+	require.Len(t, entries[0].Texts, 1)
+	assert.Equal(t, "Hello again", model.RunsText(entries[0].Texts[0].Source))
+	assert.Equal(t, "Hello", model.RunsText(entries[0].Texts[0].Was))
+	assert.Nil(t, entries[0].Texts[0].Text)
+}
+
 // Somebody's own change of a term is in the feed with its words, and so is a
 // change set with what it changes. The change set's merge does not tell of the
 // same terms once more.
@@ -522,4 +553,67 @@ func TestRuleSample(t *testing.T) {
 			assert.Equal(t, tt.want, ruleSample(termtypes.Concept{Terms: tt.terms}))
 		})
 	}
+}
+
+// An entry about a push shows the first of its texts, the changed ones before the
+// new ones, each as the push left it with what it said before.
+func TestFeed_ShowsTheTextsOfAPush(t *testing.T) {
+	srv, token, _ := feedServer(t)
+	cs, ctx, pid := srv.ContentStore, t.Context(), "p-feed"
+	require.NoError(t, cs.StoreItem(ctx, pid, "main", &platstore.Item{Name: "page.txt", Format: "txt"}))
+	push := func(id string, texts [][3]string) FeedEntry {
+		t.Helper()
+		var blocks []*model.Block
+		for _, x := range texts {
+			b := model.NewBlock(x[0], x[1])
+			if x[2] != "" {
+				b.SetTargetText("fr", x[2])
+			}
+			blocks = append(blocks, b)
+		}
+		require.NoError(t, cs.StoreBlocksForItem(bstore.WithChangeContext(ctx, bstore.ChangeContext{CorrelationID: id}), pid, "main", "page.txt", blocks))
+		require.NoError(t, srv.ActivityStore.Create(ctx, &bstore.Activity{
+			ID: "e-" + id, WorkspaceID: "test-ws", ProjectID: pid, Stream: "main", Type: bstore.ActivityItemPushed, Kind: bstore.FeedKindPush,
+			Data: map[string]string{"correlation_id": id},
+		}))
+		return FeedEntry{ID: "e-" + id}
+	}
+	shown := func(e FeedEntry) (out []string) {
+		t.Helper()
+		for _, got := range workspaceFeed(t, srv, token, "").Entries {
+			if got.ID == e.ID {
+				for _, x := range got.Texts {
+					line := x.Place.Block + " " + x.Locale + ": " + model.RunsText(x.Source)
+					if x.Text != nil {
+						line += " = " + model.RunsText(x.Text)
+					}
+					if x.Was != nil {
+						line += " (was " + model.RunsText(x.Was) + ")"
+					}
+					out = append(out, line)
+				}
+			}
+		}
+		return out
+	}
+
+	first := push("p1", [][3]string{{"a", "Alpha", "Un"}, {"b", "Beta", ""}, {"c", "Gamma", ""}, {"d", "Delta", ""}})
+	assert.Equal(t, []string{"a en: Alpha", "b en: Beta", "c en: Gamma"}, shown(first), "a new text comes once, as its source")
+	second := push("p2", [][3]string{{"new", "New", ""}, {"a", "Alpha", "Une"}, {"b", "Beta two", ""}, {"c", "Gamma", ""}, {"d", "Delta", "Quatre"}})
+	assert.Equal(t, []string{"b en: Beta two (was Beta)", "a fr: Alpha = Une (was Un)", "new en: New"}, shown(second))
+	assert.Equal(t, []string{"a en: Alpha", "b en: Beta", "c en: Gamma"}, shown(first), "an entry says what its own push wrote")
+	third := push("p3", [][3]string{{"b", "Beta three", ""}})
+	assert.Equal(t, []string{"b en: Beta three (was Beta two)"}, shown(third))
+	assert.Equal(t, "b en: Beta two (was Beta)", shown(second)[0])
+
+	// The earlier wordings go with the document.
+	replaced := func() (n int) {
+		t.Helper()
+		require.NoError(t, cs.(*bstore.PostgresStore).SQLDB().QueryRowContext(ctx,
+			`SELECT count(*) FROM block_history WHERE project_id = $1 AND coded_text LIKE '%Beta%'`, pid).Scan(&n))
+		return n
+	}
+	assert.Equal(t, 2, replaced())
+	require.NoError(t, cs.DeleteProject(ctx, pid))
+	assert.Zero(t, replaced())
 }

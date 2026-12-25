@@ -284,7 +284,7 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		}
 		a.Counts = countsOf(ev.Data, map[string]string{
 			"files": "files_count", "blocks": "blocks_count",
-			"files_removed": "files_removed", "collections": "collections_count",
+			"files_removed": "files_removed", "files_returned": "files_returned", "collections": "collections_count",
 			"source_proposed": "source_proposed",
 		})
 	case platev.EventItemsRetired:

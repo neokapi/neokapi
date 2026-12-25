@@ -30,6 +30,7 @@ import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { PinButton } from "../context-explorer/PinButton";
 import { FeedCard } from "./FeedCard";
+import { FeedText } from "./FeedText";
 
 /** Items per page. */
 const PAGE = 50;
@@ -146,12 +147,16 @@ function TouchedRow({
       className="flex flex-col gap-1 border-t py-2 first:border-t-0"
       data-slot="feed-touched-item"
     >
-      <div className="flex items-start gap-2.5">
+      <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1 sm:flex-nowrap">
         {Icon && <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm" title={nodeLabel(item)}>
-            {nodeLabel(item)}
-          </span>
+        <div className="flex min-w-0 flex-1 basis-[75%] flex-col gap-0.5 sm:basis-0">
+          {item.change ? (
+            <FeedText text={item.change} />
+          ) : (
+            <span className="truncate text-sm" title={nodeLabel(item)}>
+              {nodeLabel(item)}
+            </span>
+          )}
           {targets.length > 0 && (
             <dl className="flex flex-col gap-0.5" data-slot="feed-touched-targets">
               {targets.map(([locale, text]) => (
@@ -170,7 +175,7 @@ function TouchedRow({
             {[kindLabel(item.ref.kind), ...facts].join(" · ")}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button size="sm" variant="ghost" onClick={() => onOpenNode(item.ref)}>
             {t("Open")}
           </Button>
@@ -239,7 +244,10 @@ export function FeedTouchedView({
         Object.values(i.targets ?? {}).some((x) => x.toLowerCase().includes(needle)) ||
         (i.document ?? "").toLowerCase().includes(needle)),
   );
-  const card = entry ? foldFeed([entry])[0] : undefined;
+  // The list holds the texts of a push.
+  const [card] = entry
+    ? foldFeed([entry.kind === "push" ? { ...entry, texts: undefined } : entry])
+    : [];
 
   let body: React.ReactNode;
   if (!api.getFeedTouched) {
