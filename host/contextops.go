@@ -849,10 +849,13 @@ func (a *App) ContextOperations(ctx context.Context, req ContextLogRequest) (Con
 			records = records[:req.Limit]
 		}
 	}
-	caught, err := checkRunsCaught(ctx, ledger, key, records)
-	if err != nil {
-		return ContextOperationList{}, err
+	runs := records
+	if req.narrows() {
+		if runs, err = checkRunsOf(ctx, ledger, key, records); err != nil {
+			return ContextOperationList{}, err
+		}
 	}
+	caught := runsCaught(runs)
 	out := ContextOperationList{Project: string(key), Operations: make([]ContextOperation, 0, len(records))}
 	for _, r := range records {
 		out.Operations = append(out.Operations, ContextOperation{Record: r, Caught: caught[r.ID]})
@@ -860,19 +863,21 @@ func (a *App) ContextOperations(ctx context.Context, req ContextLogRequest) (Con
 	return out, nil
 }
 
-// checkRunsCaught reads what each check run in records caught. A run is
-// compared with the session's previous run, which the filter that chose
-// records may have left out, so the project's check runs are read whole when
-// records holds one.
-func checkRunsCaught(ctx context.Context, ledger *contextop.Ledger, key workspace.ProjectKey, records []contextop.Record) (map[string]int, error) {
+// narrows reports whether the request can leave out operations of the kinds it
+// asks for.
+func (r ContextLogRequest) narrows() bool {
+	return r.ID != "" || r.Session != "" || r.Status != "" || r.Actor != "" || !r.Since.IsZero() || r.Limit > 0
+}
+
+// checkRunsOf reads the check runs that say what each run in records caught.
+// A run is compared with the session's previous run, which a narrowed read may
+// have left out, so the project's check runs are read whole when records holds
+// one.
+func checkRunsOf(ctx context.Context, ledger *contextop.Ledger, key workspace.ProjectKey, records []contextop.Record) ([]contextop.Record, error) {
 	if !slices.ContainsFunc(records, func(r contextop.Record) bool { return r.Kind == contextop.KindCheck }) {
 		return nil, nil
 	}
-	runs, err := ledger.Records(ctx, contextop.Filter{Project: key, Kinds: []contextop.Kind{contextop.KindCheck}})
-	if err != nil {
-		return nil, err
-	}
-	return runsCaught(runs), nil
+	return ledger.Records(ctx, contextop.Filter{Project: key, Kinds: []contextop.Kind{contextop.KindCheck}})
 }
 
 // logSession reads the session a log request narrows to, answering

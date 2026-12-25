@@ -442,47 +442,41 @@ func (a *App) contextFeed(ctx context.Context, key workspace.ProjectKey, limit i
 	if err != nil {
 		return nil, err
 	}
-	// The log is read whole and cut here: an entry the feed shows can act on
-	// an operation older than the last one shown. Check runs are read apart:
-	// one is recorded for every turn an assistant ends, and they are counted
-	// into their session rather than listed.
+	// The log is read once and whole, and cut here: an entry the feed shows can
+	// act on an operation older than the last one shown. Check runs are taken
+	// apart: one is recorded for every turn an assistant ends, and they are
+	// counted into their session rather than listed.
 	log, err := a.hostEngine().ContextOperations(ctx, host.ContextLogRequest{
 		Project:     string(key),
 		AllProjects: key == "",
-		Kinds:       feedKinds(),
+		Kinds:       append(feedKinds(), contextop.KindCheck),
 	})
 	if err != nil {
 		return nil, err
 	}
-	runs, err := a.hostEngine().ContextOperations(ctx, host.ContextLogRequest{
-		Project:     string(key),
-		AllProjects: key == "",
-		Kinds:       []contextop.Kind{contextop.KindCheck},
-	})
-	if err != nil {
-		return nil, err
-	}
+	subjects := subjectsOf(log.Operations)
 
 	out := &ContextFeed{
 		ProjectKey: string(key),
 		Groups:     []ContextFeedGroup{},
 		ReadOnly:   ws.Describe().ReadOnly,
 	}
-	shown := make([]contextop.Record, 0, len(log.Operations))
-	for _, op := range log.Operations {
-		shown = append(shown, op.Record)
-	}
-	subjects := subjectsOf(shown)
 	// A cut feed shows the operations from its oldest entry on, and a
 	// session that only ran checks before then is cut with them.
-	var since time.Time
-	if len(shown) > limit {
-		shown, out.Truncated = shown[:limit], true
-		since = shown[len(shown)-1].At
-	}
-	checks := make([]contextop.Record, 0, len(runs.Operations))
-	for _, op := range runs.Operations {
-		checks = append(checks, op.Record)
+	var (
+		shown, checks []contextop.Record
+		since         time.Time
+	)
+	for i := range log.Operations {
+		switch r := &log.Operations[i].Record; {
+		case r.Kind == contextop.KindCheck:
+			checks = append(checks, *r)
+		case len(shown) < limit:
+			shown = append(shown, *r)
+		case !out.Truncated:
+			out.Truncated = true
+			since = shown[len(shown)-1].At
+		}
 	}
 	out.Groups = groupContextFeed(shown, checks, subjects, registry, a.hostEngine().GovernanceInstant(), since)
 	return out, nil
@@ -725,23 +719,26 @@ func widenPreviewDTO(preview host.ContextWidenPreview) *ContextWidenPreview {
 	return out
 }
 
-// feedSubjects are the operations of a feed by their id, for the entries that
-// act on another one.
-type feedSubjects map[string]contextop.Record
+// feedSubjects finds the operation an entry acts on in the log the feed was
+// read from.
+type feedSubjects struct {
+	ops []host.ContextOperation
+	at  map[string]int
+}
 
-func subjectsOf(records []contextop.Record) feedSubjects {
-	out := make(feedSubjects, len(records))
-	for _, r := range records {
-		out[r.ID] = r
+func subjectsOf(ops []host.ContextOperation) feedSubjects {
+	at := make(map[string]int, len(ops))
+	for i := range ops {
+		at[ops[i].ID] = i
 	}
-	return out
+	return feedSubjects{ops: ops, at: at}
 }
 
 // about is the subject of the operation r acts on, followed to the one that
 // states it: a widening names the rule, and so does a keep of a keep. A reset
 // names the first operation it set aside.
-func (s feedSubjects) about(r contextop.Record) *ContextSubjectDTO {
-	for range len(s) {
+func (s feedSubjects) about(r *contextop.Record) *ContextSubjectDTO {
+	for range len(s.ops) {
 		if r.Kind.Bears() {
 			return nil
 		}
@@ -749,15 +746,15 @@ func (s feedSubjects) about(r contextop.Record) *ContextSubjectDTO {
 		if r.Kind == contextop.KindReset {
 			on = r.Before
 		}
-		next, ok := s[on]
+		i, ok := s.at[on]
 		if !ok {
 			return nil
 		}
-		if next.Kind.Bears() {
-			dto := subjectDTO(next.Subject)
+		r = &s.ops[i].Record
+		if r.Kind.Bears() {
+			dto := subjectDTO(r.Subject)
 			return &dto
 		}
-		r = next
 	}
 	return nil
 }
@@ -886,7 +883,7 @@ func groupContextFeed(records, checks []contextop.Record, subjects feedSubjects,
 			group.ProjectKey, group.ProjectName, group.Recipe = "", "", ""
 		}
 		entry := contextFeedEntry(r, registry.name(r.Project), registry.recipe(r.Project))
-		entry.About = subjects.about(r)
+		entry.About = subjects.about(&r)
 		group.Entries = append(group.Entries, entry)
 		countInto(group, r)
 	}
