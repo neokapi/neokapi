@@ -304,7 +304,7 @@ export function ReviewPlanSteps({
   onScan?: () => void;
   /** Runs the checks on the source text of every document. */
   onCheckSource?: () => void;
-  /** That check is running. */
+  /** The person asked for that check, and it has not ended. */
   checking?: boolean;
   busy?: boolean;
 }) {
@@ -312,6 +312,8 @@ export function ReviewPlanSteps({
   const products = planProducts(plan.coordinates.points);
   const untranslated = Object.entries(plan.context.untranslated).filter(([, n]) => n > 0);
   const failing = plan.languages.reduce((n, l) => n + l.failing, 0);
+  const { sourceFindings } = plan.exceptions;
+  const checkingSource = checking || plan.exceptions.checking;
   const pages = plan.languages.reduce((n, l) => n + l.pages, 0);
   const pagesTotal = plan.languages.reduce((n, l) => n + l.pagesTotal, 0);
   const scanning =
@@ -473,26 +475,35 @@ export function ReviewPlanSteps({
           level="exceptions"
           next={plan.next}
           state={stateOf("exceptions")}
-          done={(plan.exceptions.sourceFindings ?? 0) === 0 && failing === 0}
+          done={sourceFindings === 0 && failing === 0 && !checkingSource}
           title="Exceptions"
         >
           <p>
-            {plan.exceptions.sourceFindings === null
-              ? t("The source has not been checked yet")
-              : t(
-                  "{count, plural, one {# finding in the source} other {# findings in the source}}",
-                  { count: plan.exceptions.sourceFindings },
-                )}
-            {" · "}
-            {t(
-              "{count, plural, one {# translation fails a check} other {# translations fail a check}}",
-              { count: failing },
-            )}
+            {[
+              sourceFindings !== null
+                ? t(
+                    "{count, plural, one {# finding in the source} other {# findings in the source}}",
+                    { count: sourceFindings },
+                  )
+                : !checkingSource && t("The source has not been checked yet"),
+              t(
+                "{count, plural, one {# translation fails a check} other {# translations fail a check}}",
+                { count: failing },
+              ),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
-          {onCheckSource && (
-            <Button size="sm" variant="outline" disabled={checking} onClick={onCheckSource}>
-              {checking ? t("Checking the source text…") : t("Check the source text")}
+          {onCheckSource ? (
+            <Button size="sm" variant="outline" disabled={checkingSource} onClick={onCheckSource}>
+              {checkingSource
+                ? t("Checking the source text…")
+                : sourceFindings === null
+                  ? t("Check the source text")
+                  : t("Check again")}
             </Button>
+          ) : (
+            checkingSource && <p>{t("Checking the source text…")}</p>
           )}
           {(plan.exceptions.byRule.source.length > 0 ||
             Object.values(plan.exceptions.byRule.targets).some((rs) => rs.length > 0)) && (
@@ -630,6 +641,8 @@ export function ReviewPlanPanel({ ws, projectId, stream }: ReviewPlanPanelProps)
     enabled: !!api.getReviewPlan,
     // Deciding in the queue behind the sheet changes what the plan counts.
     refetchOnMount: "always",
+    // A push or a changed rule starts a check of the source.
+    refetchInterval: (q) => (q.state.data?.exceptions.checking ? 3000 : false),
   });
   const following = useFollowing();
   const check = useMutation({

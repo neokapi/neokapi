@@ -1837,6 +1837,17 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     76,
+		Description: "the texts and the rules a check tally was counted under",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 123; Apply adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "item_check_tallies", []string{
+				"basis TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

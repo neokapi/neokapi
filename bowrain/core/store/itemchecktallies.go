@@ -21,6 +21,10 @@ type ItemCheckTally struct {
 	// hard limit or the surface's guidance at the item's point. Nil for a
 	// tally recorded before the count was kept, which does not say.
 	OverLimit *int
+	// Basis names the texts and the rules the tally was counted under
+	// (jobs.ProjectCheck). An item whose basis is another one now has changed
+	// since. Empty for a tally that does not say.
+	Basis     string
 	CheckedAt time.Time
 }
 
@@ -36,6 +40,15 @@ type ItemCheckTallyStore interface {
 	// DeleteItemCheckTally removes one item's tally; an item with none is
 	// left as it is.
 	DeleteItemCheckTally(ctx context.Context, projectID, stream, itemID string) error
+}
+
+// ItemSourceDigester names what the items of a project's main stream say.
+type ItemSourceDigester interface {
+	// ItemSourceDigests returns, by item name, a digest of the item's
+	// translatable blocks and of the facts a check at the source language reads
+	// beside their text. It is another one once a block is written with another
+	// source, added or removed. An item with no translatable block has none.
+	ItemSourceDigests(ctx context.Context, projectID string) (map[string]string, error)
 }
 
 // ItemCheckTallies finds the tally store behind a content store, looking

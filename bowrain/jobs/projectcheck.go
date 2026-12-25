@@ -1,10 +1,13 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -17,14 +20,21 @@ import (
 )
 
 // ProjectCheckItemName is the sentinel ItemName that marks a job row as a
-// project-wide check: the checks at the source locale run over every item
-// of a stream, and each item's counts are written as its tally
+// project-wide check: the checks at the source locale run over the items of a
+// stream, and each item's counts are written as its tally
 // (store.ItemCheckTally). Like the model sweep, the job rides the
 // translation job table and queue.
 const ProjectCheckItemName = "__project_check__"
 
+// sourceCheckRevision names the revision of the checks at the source locale.
+// Bump it when they can find something else in the same text under the same
+// rules, so that every item is counted again.
+const sourceCheckRevision = "1"
+
 // NewProjectCheckJob builds the durable job that checks one stream of a
-// project, requested by createdBy.
+// project. A person asks for every item (createdBy). With no createdBy the
+// platform asks, and the job checks the items whose texts or rules changed
+// since they were counted (ProjectCheck.Changed).
 func NewProjectCheckJob(workspaceID, workspaceSlug, projectID, stream, createdBy string) *TranslationJob {
 	if stream == "" {
 		stream = "main"
@@ -91,26 +101,32 @@ func CheckItemSource(ctx context.Context, b PointCheckBinding, it ItemCheck, vis
 	if it.Item == "" {
 		return checks, errors.New("check an item: no item named")
 	}
+	it.Doc = doc
+	return checks, checkSourceUnder(ctx, b.Store, checks, it, visit)
+}
+
+// checkSourceUnder is CheckItemSource under checks resolved before.
+func checkSourceUnder(ctx context.Context, cs store.ContentStore, checks PointChecks, it ItemCheck, visit func(*venue.StoredBlock, []ItemFinding) error) error {
 	translatable := true
-	blocks, err := b.Store.GetBlocks(ctx, store.BlockQuery{
+	blocks, err := cs.GetBlocks(ctx, store.BlockQuery{
 		ProjectID: it.ProjectID, Stream: it.Stream, ItemName: it.Item, Translatable: &translatable, Order: store.BlockOrderDocument,
 	})
 	if err != nil {
-		return checks, fmt.Errorf("read the blocks of %s: %w", it.Item, err)
+		return fmt.Errorf("read the blocks of %s: %w", it.Item, err)
 	}
 	for _, sb := range blocks {
 		if sb == nil || sb.Block == nil {
 			continue
 		}
-		found, err := blockSourceFindings(ctx, sb.Block, checks, doc, source)
+		found, err := blockSourceFindings(ctx, sb.Block, checks, it.Doc, checks.SourceLocale)
 		if err != nil {
-			return checks, err
+			return err
 		}
 		if err := visit(sb, found); err != nil {
-			return checks, err
+			return err
 		}
 	}
-	return checks, nil
+	return nil
 }
 
 // blockSourceFindings runs the checks on one block, the standard set first
@@ -166,11 +182,14 @@ func FindingRuleTally(family string, f check.Finding) store.RuleTally {
 
 // ProjectCheck is one project-wide check of a stream.
 type ProjectCheck struct {
-	Binding     PointCheckBinding
-	Tallies     store.ItemCheckTallyStore
-	ProjectID   string
-	Stream      string
-	WorkspaceID string
+	Binding   PointCheckBinding
+	Tallies   store.ItemCheckTallyStore
+	ProjectID string
+	Stream    string
+	// Changed checks the items with no tally, and on the main stream those whose
+	// texts or rules are others than the ones their tally was counted under
+	// (store.ItemSourceDigester). Every item is checked otherwise.
+	Changed bool
 	// Progress is told how many items are checked of how many, after each
 	// item. Nil reports nothing.
 	Progress func(ctx context.Context, done, total int) error
@@ -180,46 +199,113 @@ type ProjectCheck struct {
 
 // ProjectCheckResult is what a project-wide check counted.
 type ProjectCheckResult struct {
-	Items     int
+	Items int
+	// Dropped is how many tallies went because the stream no longer lists their
+	// items.
+	Dropped   int
 	Findings  int
 	Fixable   int
 	CheckedAt time.Time
 }
 
-// Run checks every item of the stream at the source locale, item by item,
-// and records each item's tally. A block's findings are counted and let go,
-// so the check holds one item's blocks at a time.
+// sourceItem is an item to check, with the checks its texts are held to and
+// the basis its tally will name.
+type sourceItem struct {
+	*store.Item
+	checks PointChecks
+	basis  string
+}
+
+// sourceItems are the items to check of a stream, and the tallies to delete:
+// those of items the stream no longer lists.
+func (pc ProjectCheck) sourceItems(ctx context.Context) (check []sourceItem, gone []string, err error) {
+	if pc.Binding.Store == nil || pc.Tallies == nil {
+		return nil, nil, errors.New("project check: no content store or no tally store")
+	}
+	proj, err := pc.Binding.Store.GetProject(ctx, pc.ProjectID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("project check: %w", err)
+	}
+	if proj == nil {
+		return nil, nil, errors.New("project check: the project is unavailable")
+	}
+	items, err := pc.Binding.Store.ListItems(ctx, pc.ProjectID, pc.Stream)
+	if err != nil {
+		return nil, nil, fmt.Errorf("project check: list items: %w", err)
+	}
+	// Read before the texts, so that a text written meanwhile is one that
+	// changed since.
+	var texts map[string]string
+	if digester, ok := store.Capability[store.ItemSourceDigester](pc.Binding.Store); ok && pc.Stream == "main" {
+		if texts, err = digester.ItemSourceDigests(ctx, pc.ProjectID); err != nil {
+			return nil, nil, err
+		}
+	}
+	rules, err := NewStreamChecks(ctx, pc.Binding, proj, pc.Stream)
+	if err != nil {
+		return nil, nil, fmt.Errorf("project check: %w", err)
+	}
+	held, err := pc.Tallies.ListItemCheckTallies(ctx, pc.ProjectID, pc.Stream)
+	if err != nil {
+		return nil, nil, err
+	}
+	counted := make(map[string]string, len(held))
+	for _, t := range held {
+		counted[t.ItemID] = t.Basis
+	}
+	for _, it := range items {
+		if it == nil {
+			continue
+		}
+		at := sourceItem{Item: it}
+		var inForce string
+		if at.checks, inForce, err = rules.ofSource(ctx, it, proj.DefaultSourceLanguage); err != nil {
+			return nil, nil, fmt.Errorf("project check: %s: %w", it.Name, err)
+		}
+		if texts != nil {
+			at.basis = inForce + "/" + texts[it.Name]
+		}
+		last, known := counted[it.ID]
+		delete(counted, it.ID)
+		if !pc.Changed || !known || at.basis != last {
+			check = append(check, at)
+		}
+	}
+	return check, slices.Sorted(maps.Keys(counted)), nil
+}
+
+// Due reports whether a check of what changed has anything to do.
+func (pc ProjectCheck) Due(ctx context.Context) (bool, error) {
+	pc.Changed, pc.Stream = true, cmp.Or(pc.Stream, "main")
+	items, gone, err := pc.sourceItems(ctx)
+	return len(items)+len(gone) > 0, err
+}
+
+// Run checks the stream at the source locale, item by item, and records each
+// item's tally. A block's findings are counted and let go, so the check holds
+// one item's blocks at a time.
 func (pc ProjectCheck) Run(ctx context.Context) (ProjectCheckResult, error) {
 	var res ProjectCheckResult
-	if pc.Binding.Store == nil || pc.Tallies == nil {
-		return res, errors.New("project check: no content store or no tally store")
-	}
 	now := pc.Now
 	if now == nil {
 		now = time.Now
 	}
-	stream := pc.Stream
-	if stream == "" {
-		stream = "main"
-	}
-	items, err := pc.Binding.Store.ListItems(ctx, pc.ProjectID, stream)
+	pc.Stream = cmp.Or(pc.Stream, "main")
+	items, gone, err := pc.sourceItems(ctx)
 	if err != nil {
-		return res, fmt.Errorf("project check: list items: %w", err)
+		return res, err
 	}
 	res.CheckedAt = now().UTC()
 	for i, it := range items {
-		if it == nil {
-			continue
-		}
 		doc := it.Properties[store.ItemPropSourcePath]
 		if doc == "" {
 			doc = it.Name
 		}
-		tally := store.ItemCheckTally{ProjectID: pc.ProjectID, Stream: stream, ItemID: it.ID, CheckedAt: res.CheckedAt}
+		tally := store.ItemCheckTally{ProjectID: pc.ProjectID, Stream: pc.Stream, ItemID: it.ID, Basis: it.basis, CheckedAt: res.CheckedAt}
 		var rules store.RuleTallies
 		overLimit := 0
-		_, err := CheckItemSource(ctx, pc.Binding, ItemCheck{
-			ProjectID: pc.ProjectID, Stream: stream, WorkspaceID: pc.WorkspaceID, Item: it.Name, Doc: doc,
+		err := checkSourceUnder(ctx, pc.Binding.Store, it.checks, ItemCheck{
+			ProjectID: pc.ProjectID, Stream: pc.Stream, Item: it.Name, Doc: doc,
 		}, func(_ *venue.StoredBlock, found []ItemFinding) error {
 			tally.Findings += len(found)
 			if overALimit(found) {
@@ -253,26 +339,15 @@ func (pc ProjectCheck) Run(ctx context.Context) (ProjectCheckResult, error) {
 
 	// A tally of an item the stream no longer lists goes, so the Overview counts
 	// the items it shows.
-	listed := make(map[string]bool, len(items))
-	for _, it := range items {
-		if it != nil {
-			listed[it.ID] = true
+	for _, id := range gone {
+		if err := pc.Tallies.DeleteItemCheckTally(ctx, pc.ProjectID, pc.Stream, id); err != nil {
+			return res, err
 		}
-	}
-	held, err := pc.Tallies.ListItemCheckTallies(ctx, pc.ProjectID, stream)
-	if err != nil {
-		return res, err
-	}
-	for _, t := range held {
-		if !listed[t.ItemID] {
-			if err := pc.Tallies.DeleteItemCheckTally(ctx, pc.ProjectID, stream, t.ItemID); err != nil {
-				return res, err
-			}
-		}
+		res.Dropped++
 	}
 
-	// A stream with no items is checked as one step, done, so its job does
-	// not read as not started.
+	// A check with no items is one step, done, so its job does not read as not
+	// started.
 	if len(items) == 0 && pc.Progress != nil {
 		if err := pc.Progress(ctx, 1, 1); err != nil {
 			return res, err
@@ -317,16 +392,30 @@ func processProjectCheckJob(ctx context.Context, deps *WorkerDeps, job *Translat
 	}
 	emitLog(deps, job.StepID, "info", "Checking the project's items at the source language",
 		map[string]string{"project": job.ProjectID, "stream": job.Stream})
-	res, err := ProjectCheck{
-		Binding:     workerCheckBinding(deps, job),
-		Tallies:     tallies,
-		ProjectID:   job.ProjectID,
-		Stream:      job.Stream,
-		WorkspaceID: job.WorkspaceID,
+	pc := ProjectCheck{
+		Binding:   workerCheckBinding(deps, job),
+		Tallies:   tallies,
+		ProjectID: job.ProjectID,
+		Stream:    job.Stream,
+		Changed:   job.CreatedBy == "",
 		Progress: func(ctx context.Context, done, total int) error {
 			return deps.JobStore.UpdateJobProgress(ctx, job.ID, epoch, done, total)
 		},
-	}.Run(ctx)
+	}
+	res, err := pc.Run(ctx)
+	if err == nil {
+		// A text or a rule that changed during the check found it running and
+		// started none of its own, so it is checked here.
+		var due bool
+		if due, err = pc.Due(ctx); due && err == nil {
+			pc.Changed = true
+			var again ProjectCheckResult
+			if again, err = pc.Run(ctx); err == nil {
+				res.Items += again.Items
+				res.Dropped += again.Dropped
+			}
+		}
+	}
 	if err != nil {
 		if errors.Is(err, errLeaseLost) {
 			slog.InfoContext(ctx, "project check: lease lost mid-run; abandoning to fresh owner", "job_id", job.ID)
@@ -345,6 +434,13 @@ func processProjectCheckJob(ctx context.Context, deps *WorkerDeps, job *Translat
 		map[string]string{"project": job.ProjectID, "stream": job.Stream})
 	if _, err := deps.JobStore.CompleteJob(ctx, job.ID, epoch); err != nil {
 		return fmt.Errorf("set completed: %w", err)
+	}
+	// The review plan counts the findings. A check that wrote nothing leaves it
+	// alone, because counting the plan looks whether a check is due.
+	if plans, ok := store.ReviewPlanSnapshots(deps.ContentStore); ok && res.Items+res.Dropped > 0 {
+		if err := plans.MarkReviewPlanSnapshotsChanged(ctx, []string{job.ProjectID}, nil); err != nil {
+			slog.WarnContext(ctx, "project check: could not mark the review plan changed", "project", job.ProjectID, "error", err)
+		}
 	}
 	return nil
 }

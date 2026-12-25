@@ -24,12 +24,12 @@ func (s *PostgresStore) PutItemCheckTally(ctx context.Context, t platstore.ItemC
 		at = time.Now()
 	}
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO item_check_tallies (project_id, stream, item_id, findings, fixable, rules, over_limit, checked_at)
-		VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+		INSERT INTO item_check_tallies (project_id, stream, item_id, findings, fixable, rules, over_limit, basis, checked_at)
+		VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9)
 		ON CONFLICT (project_id, stream, item_id) DO UPDATE
 		   SET findings = EXCLUDED.findings, fixable = EXCLUDED.fixable, rules = EXCLUDED.rules,
-		       over_limit = EXCLUDED.over_limit, checked_at = EXCLUDED.checked_at`,
-		t.ProjectID, stream, t.ItemID, t.Findings, t.Fixable, platstore.EncodeRuleTallies(t.Rules), nullableInt(t.OverLimit), at.UTC()); err != nil {
+		       over_limit = EXCLUDED.over_limit, basis = EXCLUDED.basis, checked_at = EXCLUDED.checked_at`,
+		t.ProjectID, stream, t.ItemID, t.Findings, t.Fixable, platstore.EncodeRuleTallies(t.Rules), nullableInt(t.OverLimit), t.Basis, at.UTC()); err != nil {
 		return fmt.Errorf("record the check tally of item %s: %w", t.ItemID, err)
 	}
 	return nil
@@ -41,7 +41,7 @@ func (s *PostgresStore) ListItemCheckTallies(ctx context.Context, projectID, str
 		stream = "main"
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT item_id, findings, fixable, rules, over_limit, checked_at
+		SELECT item_id, findings, fixable, rules, over_limit, basis, checked_at
 		  FROM item_check_tallies WHERE project_id = $1 AND stream = $2 ORDER BY item_id`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list the check tallies of project %s: %w", projectID, err)
@@ -52,7 +52,7 @@ func (s *PostgresStore) ListItemCheckTallies(ctx context.Context, projectID, str
 		t := platstore.ItemCheckTally{ProjectID: projectID, Stream: stream}
 		var rules []byte
 		var over sql.NullInt64
-		if err := rows.Scan(&t.ItemID, &t.Findings, &t.Fixable, &rules, &over, &t.CheckedAt); err != nil {
+		if err := rows.Scan(&t.ItemID, &t.Findings, &t.Fixable, &rules, &over, &t.Basis, &t.CheckedAt); err != nil {
 			return nil, fmt.Errorf("list the check tallies of project %s: %w", projectID, err)
 		}
 		t.Rules = platstore.DecodeRuleTallies(rules)
@@ -79,7 +79,36 @@ func (s *PostgresStore) DeleteItemCheckTally(ctx context.Context, projectID, str
 	return nil
 }
 
-var _ platstore.ItemCheckTallyStore = (*PostgresStore)(nil)
+// ItemSourceDigests implements platstore.ItemSourceDigester. The digests of an
+// item's blocks are added up, so that the database reads the rows in any order.
+func (s *PostgresStore) ItemSourceDigests(ctx context.Context, projectID string) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT item_name, count(*) || '.' || sum(hashtextextended(
+		         concat_ws(E'\x1f', id, content_hash, source_revision, type, properties), 0)::numeric)
+		  FROM blocks WHERE project_id = $1 AND stream = 'main' AND translatable
+		 GROUP BY item_name`, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("digest the texts of project %s: %w", projectID, err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var item, digest string
+		if err := rows.Scan(&item, &digest); err != nil {
+			return nil, fmt.Errorf("digest the texts of project %s: %w", projectID, err)
+		}
+		out[item] = digest
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("digest the texts of project %s: %w", projectID, err)
+	}
+	return out, nil
+}
+
+var (
+	_ platstore.ItemCheckTallyStore = (*PostgresStore)(nil)
+	_ platstore.ItemSourceDigester  = (*PostgresStore)(nil)
+)
 
 // nullableInt writes a count that may be unknown: NULL for nil.
 func nullableInt(n *int) any {

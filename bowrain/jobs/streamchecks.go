@@ -1,26 +1,33 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // ErrVoiceUnresolved is the error for a place whose bound voice cannot be
 // used, so nothing says whether a translation there passes.
 var ErrVoiceUnresolved = errors.New("the voice bound here cannot be used")
 
-// StreamChecks holds the translations of one stream to the checks at their
-// places, for a walk over a whole project. It reads the terms once, each item
+// StreamChecks holds the translations and the sources of one stream to the
+// checks at their places, for a walk over a whole project. It reads the terms once, each item
 // once, and each place once: the items of a collection share their terms and
 // their voice, and only the limits are an item's own. It is not safe for
 // concurrent use.
@@ -38,6 +45,8 @@ type StreamChecks struct {
 	items  map[string]string              // item name to collection id
 	names  map[string]string              // collection id to name
 	places map[streamPlaceKey]streamPlace // what is in force there
+
+	sources map[string]sourcePlace // collection id to what its sources are held to
 }
 
 type streamPlaceKey struct {
@@ -54,11 +63,19 @@ type streamPlace struct {
 	voice    *coreprofile.VoiceProfile
 }
 
+// sourcePlace is what the source texts of one collection are held to, and a
+// digest of the terms and the voice among it.
+type sourcePlace struct {
+	checks PointChecks
+	rules  string
+}
+
 // NewStreamChecks reads what the checks of a project's stream share.
 func NewStreamChecks(ctx context.Context, b PointCheckBinding, proj *store.Project, stream string) (*StreamChecks, error) {
 	c := &StreamChecks{
 		projectID: proj.ID, stream: stream, workspaceID: proj.WorkspaceID, now: time.Now().UTC(),
 		items: map[string]string{}, names: map[string]string{}, places: map[streamPlaceKey]streamPlace{},
+		sources: map[string]sourcePlace{},
 	}
 	if b.Terms != nil {
 		held, err := b.Terms(ctx)
@@ -155,15 +172,100 @@ func (c *StreamChecks) place(ctx context.Context, item string, locale model.Loca
 		at.checks = checks
 		c.places[key] = at
 	}
+	var err error
+	at.checks.Constraints, err = c.limits(ctx, item, collection)
+	return at, err
+}
+
+// limits are an item's own length limits.
+func (c *StreamChecks) limits(ctx context.Context, item, collection string) (constraint.Constraint, error) {
 	if collection == "" {
-		return at, nil
+		return constraint.Constraint{}, nil
 	}
 	name, err := c.collectionName(ctx, collection)
 	if err != nil {
-		return streamPlace{}, err
+		return constraint.Constraint{}, err
 	}
-	at.checks.Constraints = store.GovernanceConstraints(c.governance, name, item, c.now)
-	return at, nil
+	return store.GovernanceConstraints(c.governance, name, item, c.now), nil
+}
+
+// ofSource is the checks the source texts of an item are held to, and a digest
+// of the rules among them. A voice that cannot be used is a finding there
+// (PointChecks.VoiceUnresolved).
+func (c *StreamChecks) ofSource(ctx context.Context, it *store.Item, source model.LocaleID) (PointChecks, string, error) {
+	at, ok := c.sources[it.CollectionID]
+	if !ok {
+		checks, err := ResolvePointChecks(ctx, c.binding, c.projectID, c.stream, it.Name, c.workspaceID, source)
+		if err != nil {
+			return PointChecks{}, "", err
+		}
+		checks.Terms = c.terms
+		at.checks = checks
+		words, err := sourceTerms(ctx, c.terms, source)
+		if err != nil {
+			return PointChecks{}, "", err
+		}
+		if at.rules, err = digestOf(sourceCheckRevision, source, checks.Voice, checks.VoiceUnresolved, words); err != nil {
+			return PointChecks{}, "", err
+		}
+		c.sources[it.CollectionID] = at
+	}
+	checks := at.checks
+	var err error
+	if checks.Constraints, err = c.limits(ctx, it.Name, it.CollectionID); err != nil {
+		return PointChecks{}, "", err
+	}
+	rules, err := digestOf(at.rules, checks.Constraints)
+	return checks, rules, err
+}
+
+// sourceTerm is what the check of a source text reads of a concept.
+type sourceTerm struct {
+	ID       string
+	Scope    string
+	Advisory bool
+	Keep     bool
+	Terms    []termtypes.Term
+}
+
+// sourceTerms are the concepts with a term in the source language, by id. A
+// change of a concept in another language leaves them as they are.
+func sourceTerms(ctx context.Context, tb terms.Terminology, source model.LocaleID) ([]sourceTerm, error) {
+	if tb == nil {
+		return nil, nil
+	}
+	concepts, err := tb.Concepts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("check terms: %w", err)
+	}
+	languages := terms.LookupLocales(source)
+	var out []sourceTerm
+	for _, c := range concepts {
+		held := sourceTerm{ID: c.ID, Scope: c.TextScope(), Advisory: c.Advisory, Keep: c.DoNotTranslate}
+		for _, t := range c.Terms {
+			if terms.InLocales(t.Locale, languages) {
+				held.Terms = append(held.Terms, t)
+			}
+		}
+		if len(held.Terms) == 0 {
+			continue
+		}
+		slices.SortFunc(held.Terms, func(a, b termtypes.Term) int {
+			return cmp.Or(cmp.Compare(a.Locale, b.Locale), cmp.Compare(a.Text, b.Text))
+		})
+		out = append(out, held)
+	}
+	slices.SortFunc(out, func(a, b sourceTerm) int { return cmp.Compare(a.ID, b.ID) })
+	return out, nil
+}
+
+// digestOf is a digest of what the parts say in JSON.
+func digestOf(parts ...any) (string, error) {
+	h := sha256.New()
+	if err := json.NewEncoder(h).Encode(parts); err != nil {
+		return "", fmt.Errorf("digest the rules in force: %w", err)
+	}
+	return hex.EncodeToString(h.Sum(nil)[:16]), nil
 }
 
 func (c *StreamChecks) collectionName(ctx context.Context, id string) (string, error) {

@@ -308,6 +308,17 @@ func (s *EventEmittingStore) DeleteItemCheckTally(ctx context.Context, projectID
 	return c.DeleteItemCheckTally(ctx, projectID, stream, itemID)
 }
 
+var _ store.ItemSourceDigester = (*EventEmittingStore)(nil)
+
+// ItemSourceDigests forwards the optional ItemSourceDigester capability.
+func (s *EventEmittingStore) ItemSourceDigests(ctx context.Context, projectID string) (map[string]string, error) {
+	c, err := capability[store.ItemSourceDigester](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.ItemSourceDigests(ctx, projectID)
+}
+
 var _ store.ItemCoordinateStore = (*EventEmittingStore)(nil)
 
 // ReplaceItemCoordinates forwards the optional ItemCoordinateStore capability.

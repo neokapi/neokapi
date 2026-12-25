@@ -714,6 +714,7 @@ groups.description text NOT NULL DEFAULT ''::text
 groups.id text NOT NULL
 groups.name text NOT NULL
 groups.workspace_id text NOT NULL
+item_check_tallies.basis text NOT NULL DEFAULT ''::text
 item_check_tallies.checked_at timestamp with time zone NOT NULL DEFAULT now()
 item_check_tallies.findings integer NOT NULL DEFAULT 0
 item_check_tallies.fixable integer NOT NULL DEFAULT 0

@@ -251,6 +251,9 @@ type planExceptionsDTO struct {
 	// the source; nil before any check.
 	SourceFindings *int   `json:"source_findings,omitempty"`
 	CheckedAt      string `json:"checked_at,omitempty"`
+	// Checking says a check of the source is queued or running, so the findings
+	// are about to change.
+	Checking bool `json:"checking,omitempty"`
 	// ByRule names the rules behind the most findings: in the source, as the
 	// last project-wide check counted them, and in each language the caller
 	// may review, over the translations the deck holds back.
@@ -380,13 +383,30 @@ type callerContext struct {
 	ok    bool
 }
 
-// computeReviewPlan builds a project's plan for one caller. The review plan
-// route and the review inbox both answer with it.
+// computeReviewPlan builds a project's plan for one caller, as the review plan
+// route answers it.
 func (s *Server) computeReviewPlan(ctx context.Context, ws *platauth.Workspace, proj *platstore.Project, stream string, caller planCaller) (reviewPlanResponse, error) {
 	b, err := s.planBasisOf(ctx, ws, proj, stream)
 	if err != nil {
 		return reviewPlanResponse{}, err
 	}
+	// Whoever followed a check of the source to its end reads what it counted,
+	// which the snapshot holds some seconds later. The check is looked for first,
+	// so one that ends in between is read as running.
+	checking, err := s.sourceCheckRunning(ctx, proj.ID, stream)
+	if err != nil {
+		return reviewPlanResponse{}, err
+	}
+	if b.snap.Exceptions, err = s.planExceptions(ctx, proj, stream); err != nil {
+		return reviewPlanResponse{}, err
+	}
+	if b.snap.Exceptions.SourceFindings == nil && !checking && stream == reviewInboxStream {
+		s.checkSourceWhenDue(ctx, proj, ws.Slug)
+		if checking, err = s.sourceCheckRunning(ctx, proj.ID, stream); err != nil {
+			return reviewPlanResponse{}, err
+		}
+	}
+	b.snap.Exceptions.Checking = checking
 	return s.reviewPlanFrom(ctx, ws, proj, stream, caller, b)
 }
 
@@ -428,6 +448,7 @@ func (s *Server) reviewPlanFrom(ctx context.Context, ws *platauth.Workspace, pro
 	out.Exceptions = planExceptionsDTO{
 		SourceFindings: b.snap.Exceptions.SourceFindings,
 		CheckedAt:      b.snap.Exceptions.CheckedAt,
+		Checking:       b.snap.Exceptions.Checking,
 		ByRule:         planRulesDTO{Source: b.snap.Exceptions.ByRule.Source, Targets: map[string][]planRuleDTO{}},
 	}
 	if out.Exceptions.ByRule.Source == nil {
