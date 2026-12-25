@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // ReviewFeedbackKey is the configuration key a drafting tool and a recycle
@@ -20,6 +21,12 @@ var ErrReviewFeedbackFromConfig = errors.New("review_feedback comes from the pro
 // ReviewFeedbackGrant is what a host hands a step under ReviewFeedbackKey.
 type ReviewFeedbackGrant struct {
 	Units ReviewFeedback
+	// Approved holds, by FeedbackUnitKey, the translation of each unit that
+	// its file holds and a person approved for the source the unit has now. A
+	// recycle step fills it as it is, before it asks the content memory: the
+	// memory keeps one answer for a source text, and two files may have
+	// approved different ones.
+	Approved map[string][]model.Run
 	// Repeated is told the Repeat name of each unit whose draft still
 	// repeated a rejected one after the retry. The draft is not kept, and
 	// the unit stays owed. Nil when the host does not count repeats.
@@ -36,6 +43,15 @@ type ReviewFeedbackGrant struct {
 // (blockstore.SourceRel), is the unit the grant asks to have drafted again.
 func (g ReviewFeedbackGrant) Redrafts(ctx context.Context, unit string) bool {
 	return g.Redraft != "" && g.Redraft == FeedbackUnitKey(blockstore.SourceRel(ctx), unit)
+}
+
+// ApprovedFor returns the approved translation of unit in the file the call's
+// context names (blockstore.SourceRel), nil when it has none.
+func (g ReviewFeedbackGrant) ApprovedFor(ctx context.Context, unit string) []model.Run {
+	if len(g.Approved) == 0 {
+		return nil
+	}
+	return g.Approved[FeedbackUnitKey(blockstore.SourceRel(ctx), unit)]
 }
 
 // LeavesUndrafted reports whether a drafting step calls no provider for unit,

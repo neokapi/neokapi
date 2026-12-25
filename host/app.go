@@ -231,10 +231,10 @@ type App struct {
 	// which stepToolConfig reads as the policy `defaults.redaction` declares.
 	flowRedaction *project.ResolvedRedaction
 
-	// flowReviewFeedback is the review feedback for the units of the files
+	// flowReviewFeedback is what reviewers decided about the units of the files
 	// the chain being built will process (host/reviewfeedback.go), handed to
-	// its drafting and recycle steps; nil when no unit carries any.
-	flowReviewFeedback tool.ReviewFeedback
+	// its drafting and recycle steps; empty when no unit carries any.
+	flowReviewFeedback tool.ReviewFeedbackGrant
 	// flowRedraft names the one unit (tool.FeedbackUnitKey) a person asked to
 	// have drafted again (host/redraft.go), handed to the chain's drafting
 	// step with the review feedback; empty for an ordinary run.

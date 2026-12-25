@@ -730,7 +730,10 @@ Staleness is one reason why a produced block is work. The plan tracks the
 other reasons separately. The content memory determines which blocks need a
 provider call, and the target files do not. The pipeline reads the source
 documents, `recycle` fills the blocks that the corpus has a match for, and
-`translate` drafts the rest. So `kapi up --plan` looks up every counted block
+`translate` drafts the rest. A block with an approved translation in its own
+file needs no match: the host reads those (`reviewFeedbackIndex.approvedIn`, with
+the grading that `status` uses) and hands them to `recycle`, which fills them
+first. The plan counts them as filled. So `kapi up --plan` looks up every counted block
 in the corpus. It reads the project's content memory and writes nothing. So a
 dry run prices the recycling of a real run without creating state.
 
