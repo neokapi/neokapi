@@ -2,7 +2,7 @@ package jobs
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"maps"
 	"testing"
 
@@ -95,11 +95,11 @@ func TestLoadItemLedger_IsTheItemsPartOfTheLedger(t *testing.T) {
 type itemLedgerOnly struct{ *bstore.PostgresStore }
 
 func (itemLedgerOnly) ListUnitDecisions(context.Context, string, string) ([]venue.UnitDecision, error) {
-	return nil, fmt.Errorf("a job read every decision of the stream")
+	return nil, errors.New("a job read every decision of the stream")
 }
 
 func (itemLedgerOnly) ListDraftBases(context.Context, string, string) ([]store.DraftBasis, error) {
-	return nil, fmt.Errorf("a job read every draft mark of the stream")
+	return nil, errors.New("a job read every draft mark of the stream")
 }
 
 // TestWorker_ReadsTheDecisionsOfItsItemOnly runs a job over a decided unit
