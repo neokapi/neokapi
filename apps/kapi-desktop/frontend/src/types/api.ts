@@ -1839,6 +1839,9 @@ export interface ReviewUnitDetail {
   /** Display text, placeholders included, for a surface that needs one string. */
   source: string;
   target: string;
+  /** The revisions of the translation and of the original read here. A decision about them names both. */
+  rev: string;
+  basis: string;
   /** The unit's content as runs; the page draws these, chips and all. */
   source_runs?: Run[];
   target_runs?: Run[];

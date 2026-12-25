@@ -9344,6 +9344,22 @@ export class ReviewUnitDetail {
              */
             this["target"] = "";
         }
+        if (!("rev" in $$source)) {
+            /**
+             * Rev is the revision of the translation read here, and Basis that of the
+             * original beside it. A decision about what was read names both.
+             * @member
+             * @type {string}
+             */
+            this["rev"] = "";
+        }
+        if (!("basis" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["basis"] = "";
+        }
         if (/** @type {any} */(false)) {
             /**
              * SourceRuns and TargetRuns are the unit's content as runs, which the
@@ -9454,26 +9470,26 @@ export class ReviewUnitDetail {
      * @returns {ReviewUnitDetail}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType92;
-        const $$createField7_0 = $$createType92;
-        const $$createField12_0 = $$createType157;
-        const $$createField13_0 = $$createType30;
-        const $$createField16_0 = $$createType159;
+        const $$createField8_0 = $$createType92;
+        const $$createField9_0 = $$createType92;
+        const $$createField14_0 = $$createType157;
+        const $$createField15_0 = $$createType30;
+        const $$createField18_0 = $$createType159;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("source_runs" in $$parsedSource) {
-            $$parsedSource["source_runs"] = $$createField6_0($$parsedSource["source_runs"]);
+            $$parsedSource["source_runs"] = $$createField8_0($$parsedSource["source_runs"]);
         }
         if ("target_runs" in $$parsedSource) {
-            $$parsedSource["target_runs"] = $$createField7_0($$parsedSource["target_runs"]);
+            $$parsedSource["target_runs"] = $$createField9_0($$parsedSource["target_runs"]);
         }
         if ("origin" in $$parsedSource) {
-            $$parsedSource["origin"] = $$createField12_0($$parsedSource["origin"]);
+            $$parsedSource["origin"] = $$createField14_0($$parsedSource["origin"]);
         }
         if ("findings" in $$parsedSource) {
-            $$parsedSource["findings"] = $$createField13_0($$parsedSource["findings"]);
+            $$parsedSource["findings"] = $$createField15_0($$parsedSource["findings"]);
         }
         if ("context" in $$parsedSource) {
-            $$parsedSource["context"] = $$createField16_0($$parsedSource["context"]);
+            $$parsedSource["context"] = $$createField18_0($$parsedSource["context"]);
         }
         return new ReviewUnitDetail(/** @type {Partial<ReviewUnitDetail>} */($$parsedSource));
     }

@@ -1249,6 +1249,12 @@ export interface ReadRequest {
   /** Blocks names blocks by key; empty reads every block. */
   blocks?: string[];
   /**
+   * FileKeys says that Blocks holds the keys of the file Doc names. A surface
+   * that shows the file of a translation sets it, because a key can name one
+   * block in that file and another in its source.
+   */
+  file_keys?: boolean;
+  /**
    * Editions names the editions to show that live in files of their own. The
    * editions a document holds itself are always shown.
    */

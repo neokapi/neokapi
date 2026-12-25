@@ -17,6 +17,7 @@ const NAME_PH = { id: "c1", type: "code", data: "{{name}}", equiv: "" };
 const ITEM: ReviewItem = {
   locale: "nb",
   file: "locales/nb.json",
+  relative: "locales/en-US.json",
   key: "/cordonFailed",
   collection: "Glossary",
   source: "Failed to cordon node name",
@@ -32,6 +33,8 @@ const UNIT: ReviewUnitDetail = {
   collection: ITEM.collection,
   source: ITEM.source,
   target: ITEM.target ?? "",
+  rev: "r:0",
+  basis: "r:0",
   source_runs: [{ text: "Failed to cordon node " }, { ph: NAME_PH }],
   target_runs: [
     { text: "Kunne ikke sperre node " },

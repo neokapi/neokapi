@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
@@ -21,9 +22,9 @@ import (
 // "parked" outcome. One queue holds every language, the source language among
 // them, and Languages says how many units each language has waiting.
 type reviewQueueOutput struct {
-	Project   string            `json:"project,omitempty"`
-	Pending   []ReviewQueueItem `json:"pending"`
-	Languages []ReviewLanguage  `json:"languages,omitempty"`
+	Project   string           `json:"project,omitempty"`
+	Pending   []reviewQueueRow `json:"pending"`
+	Languages []ReviewLanguage `json:"languages,omitempty"`
 	// Warnings name the declared files the queue could not read
 	// (check.WarningFormatNoReader).
 	Warnings []check.Warning `json:"warnings,omitempty"`
@@ -36,6 +37,22 @@ type reviewQueueOutput struct {
 	// limit is how many blocks the text form lists; zero lists every block
 	// (output.TextLimit).
 	limit int
+}
+
+// reviewQueueRow is one unit of the listing with the reference a decision on
+// it names. File is the translation's, and Key the source block's.
+type reviewQueueRow struct {
+	ReviewQueueItem
+	Ref change.Ref `json:"ref"`
+}
+
+// reviewQueueRows gives each item its reference.
+func reviewQueueRows(items []ReviewQueueItem) []reviewQueueRow {
+	rows := make([]reviewQueueRow, len(items))
+	for i, it := range items {
+		rows[i] = reviewQueueRow{ReviewQueueItem: it, Ref: ReviewQueueRef(it)}
+	}
+	return rows
 }
 
 // filterLabel names the languages a filtered listing asked for.

@@ -25,6 +25,7 @@ import type {
   HistoryEntry,
   OpResult,
   ReadPage,
+  ReadRequest,
   StructureRead,
 } from "@neokapi/contract-types";
 
@@ -190,11 +191,37 @@ export class MemoryChanges implements ChangePort {
     if (b) b.text = text;
   }
 
-  async read(request: { doc: string; blocks?: string[] }): Promise<ReadPage> {
-    const blocks = this.blocks
-      .filter((b) => b.doc === request.doc)
-      .filter((b) => !request.blocks?.length || request.blocks.includes(b.block))
-      .map((b) => this.toRead(b));
+  /**
+   * The translations of a document that live in files of their own, as a read
+   * of the document lists them beside their originals.
+   */
+  private besideOriginals(doc: string, editions: readonly string[], own: BlockRead[]) {
+    const reads = new Map(own.map((r) => [r.ref.block, r]));
+    for (const b of this.blocks) {
+      const { edition, ...at } = this.refOf(b);
+      if (at.doc !== doc || !edition || !editions.includes(edition)) continue;
+      const { ref: _ref, text, rev, codes, structures, editions: held, ops } = this.toRead(b);
+      const original = Object.values(held ?? {})[0];
+      const read: BlockRead = reads.get(at.block) ?? {
+        ref: at,
+        rev: original?.rev ?? "absent",
+        text: original?.text ?? "",
+        ops,
+      };
+      const translation = { rev, text, status: "", stale: false, codes, structures };
+      reads.set(at.block, { ...read, editions: { ...read.editions, [edition]: translation } });
+    }
+    return [...reads.values()];
+  }
+
+  async read(request: ReadRequest): Promise<ReadPage> {
+    const own = this.blocks.filter((b) => b.doc === request.doc).map((b) => this.toRead(b));
+    const named = new Map(this.blocks.map((b) => [JSON.stringify(this.refOf(b)), b.block]));
+    const blocks = this.besideOriginals(request.doc, request.editions ?? [], own).filter(
+      (r) =>
+        !request.blocks?.length ||
+        request.blocks.includes(named.get(JSON.stringify(r.ref)) ?? r.ref.block),
+    );
     return { doc: request.doc, home: "memory", format: "memory", head: "h", blocks };
   }
 

@@ -39,6 +39,7 @@ import (
 	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/storage/filelock"
 	"golang.org/x/text/cases"
@@ -569,10 +570,9 @@ func (s *session) Guessed(block string, k model.EditionKey) bool {
 	return s.guesses[guessedEdition{block, k.Canonical()}]
 }
 
-// DocumentBlockKey translates the key of a block in edition k's own file into
-// the key of the document block it holds the edition of.
+// DocumentBlockKey implements change.EditionKeyResolver.
 // The join is read once per edition and kept for the session.
-func (s *session) DocumentBlockKey(ctx context.Context, k model.EditionKey, key string) (string, bool, error) {
+func (s *session) DocumentBlockKey(ctx context.Context, k model.EditionKey, key string, fileKey bool) (string, bool, error) {
 	j, ok := s.keyJoins[k.Canonical()]
 	if !ok {
 		editions, ix, err := s.joinEditions(ctx, []model.EditionKey{k})
@@ -591,8 +591,14 @@ func (s *session) DocumentBlockKey(ctx context.Context, k model.EditionKey, key 
 	if j.je == nil {
 		return "", false, nil
 	}
-	got, found := j.je.documentKey(j.ix, key)
-	return got, found, nil
+	at, named := j.je.documentBlock(j.ix, key)
+	if !fileKey && named != reconcile.Lost && at != named {
+		return "", false, j.ambiguous(s.doc.Ref, key, at, named)
+	}
+	if at == reconcile.Lost {
+		return "", false, nil
+	}
+	return j.ix.keys[at], true, nil
 }
 
 // keyJoin is an edition's file joined to the document, for translating the
@@ -600,6 +606,30 @@ func (s *session) DocumentBlockKey(ctx context.Context, k model.EditionKey, key 
 type keyJoin struct {
 	je *joinedEdition
 	ix *blockIndex
+}
+
+// ambiguous refuses key, which names the block named in the document doc and,
+// in the edition's file, the edition of the block at. The two have the same
+// keys in other places once the document has gained or lost a block that the
+// file has not.
+func (j keyJoin) ambiguous(doc, key string, at, named int) *change.Error {
+	translates := "no block of " + doc
+	found := []int{named}
+	if at != reconcile.Lost {
+		translates = fmt.Sprintf("%q", j.ix.keys[at])
+		found = append(found, at)
+	}
+	e := &change.Error{Code: change.CodeAmbiguous,
+		Message: fmt.Sprintf("%q is one block in %s and another in %s, where it translates %s; address the block in %s, by its key there",
+			key, doc, j.je.file.Ref, translates, doc)}
+	for _, i := range found {
+		c := change.Candidate{Key: j.ix.keys[i]}
+		if j.ix.blocks != nil {
+			c = change.CandidateOf(j.ix.blocks[i])
+		}
+		e.Candidates = append(e.Candidates, c)
+	}
+	return e
 }
 
 func (s *session) Stage(ctx context.Context, want change.Want, e change.Editor) (change.Staged, error) {

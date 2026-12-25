@@ -7,7 +7,6 @@ import {
   changeSet,
   decideOp,
   originalMoved,
-  readBlock,
   refusalMessage,
   staleRefusal,
   type ChangePort,
@@ -23,7 +22,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { api } from "../../hooks/useApi";
-import { originalIn, stillListed } from "../../lib/reviewQueue";
+import { rowRef, stillListed } from "../../lib/reviewQueue";
 import type { ReviewItem, ReviewUnitDetail } from "../../types/api";
 import { useError } from "../ErrorBanner";
 
@@ -59,9 +58,9 @@ export function ApprovePassing({
   const running = done !== undefined;
   const stopped = useRef(false);
 
-  // Each translation is read as it is approved, so the approval binds to the
-  // text in the file at that moment and to the original beside it, and its
-  // checks run again over that text. One that reads differently from its row,
+  // Each translation is read and checked again as it is approved. The approval
+  // names the revisions of that translation and of the original beside it, so
+  // it is refused for any other text. One that reads differently from its row,
   // whose original does, or that now has a finding, ends the batch: nothing is
   // approved that the person has not seen.
   const approve = async (items: readonly ReviewItem[]) => {
@@ -74,8 +73,8 @@ export function ApprovePassing({
     try {
       for (const [i, item] of items.entries()) {
         if (stopped.current) break;
-        const [read, unit] = [await readBlock(changes, item.file, item.key), await load(item)];
-        if (!read || !unit) break;
+        const unit = await load(item);
+        if (!unit) break;
         const found = unit.findings.length > 0;
         if (found || !stillListed(unit.target, item.target)) {
           onChanged(item, { target: unit.target, has_findings: found });
@@ -100,10 +99,7 @@ export function ApprovePassing({
           originalChanged();
           break;
         }
-        const original = originalIn(read, unit.source_locale ?? item.source_locale ?? "");
-        const res = await changes.apply(
-          changeSet([decideOp(read.ref, { rev: read.rev, basis: original?.rev }, "establish")]),
-        );
+        const res = await changes.apply(changeSet([decideOp(rowRef(item), unit, "establish")]));
         if (!res) break;
         if (res.status !== "applied") {
           const stale = staleRefusal(res);

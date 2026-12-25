@@ -941,7 +941,7 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 			unread.warn(a, cmd)
 			_, readNothing := unread.unitsSkipped(root, append(append([]VerifyUnit{}, units...), srcUnits...))
 			return output.Print(cmd, reviewQueueOutput{
-				Project: proj.Name, Pending: queue.Pending, Languages: queue.Languages,
+				Project: proj.Name, Pending: reviewQueueRows(queue.Pending), Languages: queue.Languages,
 				Warnings: queue.Warnings, readNothing: readNothing, filter: langs,
 				limit: output.TextLimit(cmd),
 			})

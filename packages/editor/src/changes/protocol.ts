@@ -57,19 +57,16 @@ export function docPath(path: string): string {
 /**
  * Read one block of a document. `doc` may be the file of one edition, whose
  * read names that edition (a translation's file reads its translation).
- * `editions` names editions in files of their own to show beside it.
+ * `editions` names editions in files of their own to show beside it, and
+ * `file_keys` says that `block` is the key a surface showing `doc` has for it.
  */
 export async function readBlock(
   client: ChangePort,
   doc: string,
   block: string,
-  editions?: string[],
+  options?: Pick<ReadRequest, "editions" | "file_keys">,
 ): Promise<BlockRead | null> {
-  const page = await client.read({
-    doc: docPath(doc),
-    blocks: [block],
-    ...(editions && editions.length > 0 ? { editions } : {}),
-  });
+  const page = await client.read({ doc: docPath(doc), blocks: [block], ...options });
   return page?.blocks[0] ?? null;
 }
 

@@ -179,6 +179,21 @@ describe("FilePreview editing a unit", () => {
     });
   });
 
+  // The keys here are those of the file shown, which can be a translation's.
+  it("reads the unit by the key the shown file has for it", async () => {
+    const changes = source();
+    const read = vi.spyOn(changes, "read");
+    renderEditable(changes);
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await waitFor(() =>
+      expect(read).toHaveBeenCalledWith({
+        doc: "/abs/locales/en.json",
+        blocks: ["greeting"],
+        file_keys: true,
+      }),
+    );
+  });
+
   it("offers no edit, and draws no focus row, for a file opened whole", () => {
     render(
       <FilePreview

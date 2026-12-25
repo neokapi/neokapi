@@ -121,7 +121,7 @@ kapi apply <<<'{"ops":[{"op":"decide","at":{"doc":"src/locales/en/app.json","blo
 
 One queue lists every language. A translated block not yet approved is one row;
 a source block held back by your `translate_after` level is another, marked `source` in
-the locale column and `"isSource": true` in the JSON. `--lang` narrows the
+the locale column and `"is_source": true` in the JSON. Each row's `ref` in the JSON is the address a decision uses. `--lang` narrows the
 listing, and the source language is one of the choices:
 
 ```bash

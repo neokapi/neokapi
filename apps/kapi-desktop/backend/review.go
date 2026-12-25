@@ -30,6 +30,10 @@ type ReviewUnitDetail struct {
 	// (model.RunsDisplayText), for a surface that needs one string.
 	Source string `json:"source"`
 	Target string `json:"target"`
+	// Rev is the revision of the translation read here, and Basis that of the
+	// original beside it. A decision about what was read names both.
+	Rev   string `json:"rev"`
+	Basis string `json:"basis"`
 	// SourceRuns and TargetRuns are the unit's content as runs, which the
 	// Review page draws through the declared run projection so a placeholder
 	// reads as a chip with its own text.
@@ -207,6 +211,7 @@ func (a *App) GetReviewUnit(tabID, locale, file, key string) (*ReviewUnitDetail,
 
 	sourceLang := string(project.NewProjectContext(op.Project, op.Path).SourceLocale)
 	targetText := b.TargetText(loc)
+	read := state.ReadTarget(b, loc, model.LocaleID(sourceLang))
 
 	detail := &ReviewUnitDetail{
 		Locale:       locale,
@@ -215,6 +220,8 @@ func (a *App) GetReviewUnit(tabID, locale, file, key string) (*ReviewUnitDetail,
 		Collection:   rf.Collection,
 		Source:       model.RunsDisplayText(b.SourceRuns()),
 		Target:       model.RunsDisplayText(b.TargetRuns(loc)),
+		Rev:          read.Revision,
+		Basis:        read.Basis,
 		SourceRuns:   b.SourceRuns(),
 		TargetRuns:   b.TargetRuns(loc),
 		SourceLocale: sourceLang,
@@ -240,7 +247,6 @@ func (a *App) GetReviewUnit(tabID, locale, file, key string) (*ReviewUnitDetail,
 	if records, serr := engine.DocumentRecords(ctx, root, engine.DocumentScope(ctx, root, rf.Path), blocks, loc); serr == nil {
 		if us, found := records.Of(key); found {
 			record = &us
-			read := state.ReadTarget(b, loc, model.LocaleID(sourceLang))
 			if !us.Stale(read) {
 				if us.Status != "" {
 					detail.Status = string(us.Status)

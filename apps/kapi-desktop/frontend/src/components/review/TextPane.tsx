@@ -19,9 +19,7 @@ import {
   GatePrompt,
   StalePrompt,
   decideOp,
-  editionContent,
   invalidatedEditions,
-  readBlock,
   setContentOps,
   shownText,
   toChangeRuns,
@@ -55,7 +53,7 @@ import { api } from "../../hooks/useApi";
 import { useInvalidateOnEvent } from "../../hooks/useInvalidateOnEvent";
 import { CONTENT_EVENTS, type TabPassages } from "../../lib/passages";
 import { qk } from "../../lib/queryKeys";
-import { originalIn } from "../../lib/reviewQueue";
+import { readRow, rowRef } from "../../lib/reviewQueue";
 import type { ReviewItem, ReviewUnitDetail } from "../../types/api";
 import { ChangesCard } from "../edit/ChangesCard";
 import { AIHelp, type RunAIAction } from "./AIHelp";
@@ -123,7 +121,7 @@ export function TextPane({
   // text it opened on, so nothing reads it again meanwhile.
   const readQuery = useQuery({
     queryKey: [...queryKey, "read"],
-    queryFn: async () => (await readBlock(changes, item.file, item.key)) ?? null,
+    queryFn: () => readRow(changes, item),
     staleTime: 0,
     enabled: !editing,
   });
@@ -207,19 +205,15 @@ export function TextPane({
         : labelCodesFromRuns(read?.codes, unit?.target_runs, unit?.source_runs),
     [isSource, read?.codes, unit, model],
   );
-  const content = useMemo(() => {
-    const edition = read ? editionContent(read) : null;
-    return edition && { ...edition, codes };
-  }, [read, codes]);
+  const content = useMemo(() => (read ? { ...read, codes } : null), [read, codes]);
   const sourceLocale = item.source_locale ?? unit?.source_locale ?? "";
-  // The original of a translation, as the read holds it.
-  const original = isSource ? undefined : originalIn(read, sourceLocale);
+  const original = read?.original;
   // Its words and codes, for the editor of the translation.
   const reference = useMemo(() => original && { text: original.text, codes }, [original, codes]);
   const canWrite = !!read?.ops.includes("set_content");
 
   const { readPlace, failed } = usePlaceRead(passages.read);
-  const at = read?.ref ?? (item.relative ? { doc: item.relative, block: item.key } : undefined);
+  const at = read?.ref ?? (item.relative ? rowRef(item) : undefined);
   const place: PassageAddress | undefined = at && {
     doc: at.doc,
     block: at.block,

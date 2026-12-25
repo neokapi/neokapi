@@ -105,7 +105,7 @@ beside it ([Kapi Desktop](kapi-desktop.md)).
 
 The queue is a single list of the blocks that are waiting for a person. Each row
 states its language (`language`), and a row in the project's source language
-has `isSource` set. A list of every language includes the source language's
+has `is_source` set. A list of every language includes the source language's
 blocks among the translations. A language filter narrows the list. The result
 includes the pending count per language, so a surface offers the languages that
 have work instead of a lane switch.

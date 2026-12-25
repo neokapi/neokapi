@@ -158,11 +158,11 @@ func (p *docPlan) Edit(b *model.Block) ([]model.EditionKey, error) {
 	for _, k := range keys {
 		p.seen[k]++
 		if p.seen[k] == 1 {
-			p.first[k] = candidateOf(b)
+			p.first[k] = CandidateOf(b)
 			continue
 		}
 		ambiguous = append(ambiguous, k)
-		cands := []Candidate{p.first[k], candidateOf(b)}
+		cands := []Candidate{p.first[k], CandidateOf(b)}
 		for _, i := range p.byKey[k] {
 			p.results[i] = OpResult{I: i, Op: p.set.Ops[i].Kind, At: p.results[i].At}
 			p.refuse(i, &Error{Code: CodeAmbiguous, Field: "at/block", Candidates: cands,
@@ -471,8 +471,8 @@ func refOf(op Op) *Ref {
 	return &at
 }
 
-// candidateOf describes b as a candidate a refusal names.
-func candidateOf(b *model.Block) Candidate {
+// CandidateOf describes b as a candidate a refusal names.
+func CandidateOf(b *model.Block) Candidate {
 	ed, _ := b.Edition(model.EditionKey{})
 	return Candidate{Key: BlockKey(b), Rev: model.EditionRevision(b, model.EditionKey{}), Text: firstChars(model.RunsEditText(ed.Runs), 80)}
 }
@@ -506,7 +506,7 @@ func (c *candidates) offer(k string, b *model.Block) {
 	if len(c.items) == candidateLimit && s <= c.items[len(c.items)-1].score {
 		return
 	}
-	c.items = append(c.items, scored{score: s, c: candidateOf(b)})
+	c.items = append(c.items, scored{score: s, c: CandidateOf(b)})
 	slices.SortStableFunc(c.items, func(a, b scored) int { return b.score - a.score })
 	if len(c.items) > candidateLimit {
 		c.items = c.items[:candidateLimit]

@@ -24,6 +24,7 @@ const ITEMS: ReviewItem[] = [
   {
     locale: "de-DE",
     file: "locales/de-DE.json",
+    relative: "locales/en-US.json",
     key: "greeting",
     collection: "App",
     source_locale: "en-US",
@@ -34,6 +35,7 @@ const ITEMS: ReviewItem[] = [
   {
     locale: "fr-FR",
     file: "locales/fr-FR.json",
+    relative: "locales/en-US.json",
     key: "greeting",
     collection: "App",
     source_locale: "en-US",
@@ -44,6 +46,7 @@ const ITEMS: ReviewItem[] = [
   {
     locale: "fr-FR",
     file: "locales/fr-FR.json",
+    relative: "locales/en-US.json",
     key: "farewell",
     collection: "Docs",
     source_locale: "en-US",
@@ -61,6 +64,8 @@ function unitFor(item: ReviewItem): ReviewUnitDetail {
     collection: item.collection,
     source: item.source,
     target: item.target ?? "",
+    rev: textRev(item.target ?? ""),
+    basis: textRev(item.source),
     status: "translated",
     findings: item.has_findings
       ? [
@@ -185,9 +190,9 @@ describe("ReviewPage", () => {
       return el!;
     });
     expect(heading.textContent).toBe("greeting");
-    expect(screen.getByTitle("locales/de-DE.json").textContent).toBe("de-DE.json");
+    expect(screen.getByTitle("locales/en-US.json").textContent).toBe("en-US.json");
     expect(document.querySelector("[data-slot='review-text']")?.textContent).not.toContain(
-      "locales/de-DE.json",
+      "locales/en-US.json",
     );
   });
 
@@ -459,15 +464,14 @@ describe("ReviewPage", () => {
 
   it("ends the batch at a translation whose original changed, and leaves it waiting", async () => {
     let reads = 0;
-    const { changes } = renderPage({ kind: "translation" });
+    const changes = queueChanges(ITEMS);
     // The original of the second translation changes between its read and its
     // approval.
-    const read = changes.read.bind(changes);
-    changes.read = async (request) => {
-      const page = await read(request);
+    const loadUnit = async (item: ReviewItem) => {
       changes.rewriteOriginal("locales/fr-FR.json", "greeting", `Hi ${++reads}`);
-      return page;
+      return unitFor(item);
     };
+    renderPage({ kind: "translation", loadUnit }, changes);
     await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
     await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
     expect(await screen.findByText(/The original changed since the queue listed it/)).toBeVisible();
@@ -1173,7 +1177,7 @@ describe("ReviewPage: a decision is about the words on screen", () => {
 
   it("asks before approving a translation the document shows as it was", async () => {
     documentFromBefore();
-    const item = { ...ITEMS[0], relative: "locales/en-US.json" };
+    const item = ITEMS[0];
     const changes = queueChanges([item]);
     changes.touch(item.file, item.key, NEW);
     renderPage({ items: [item] }, changes);
@@ -1204,7 +1208,7 @@ describe("ReviewPage: a decision is about the words on screen", () => {
 
   it("offers no decision before the words are on screen", async () => {
     vi.spyOn(api, "passage").mockReturnValue(new Promise(() => {}));
-    const item = { ...ITEMS[0], relative: "locales/en-US.json" };
+    const item = ITEMS[0];
     const { changes } = renderPage({ items: [item] });
     await waitFor(() => expect(document.querySelector("[data-slot='review-edit']")).toBeEnabled());
     expect(document.querySelector("[data-slot='review-approve']")).toBeDisabled();
@@ -1227,6 +1231,106 @@ describe("ReviewPage: a decision is about the words on screen", () => {
     await waitFor(() => expect(rows()).toHaveLength(0));
     expect(boundTo(changes)).toEqual([textRev(now)]);
   });
+});
+
+// Nobody has written the translated file since its source gained or lost a text
+// at the top, so there the texts below it still have the keys they had. The key
+// of a row, which is the source's, names a neighbor in that file.
+describe.each([
+  { change: "gained", keys: ["p2", "p3"], inFile: ["p1", "p2"] },
+  { change: "lost", keys: ["p1", "p2"], inFile: ["p2", "p3"] },
+])("ReviewPage: a source that $change a text", ({ keys, inFile }) => {
+  const row = (key: string, source: string, target: string): ReviewItem => ({
+    ...ITEMS[0],
+    file: "docs/de/harbor.md",
+    relative: "docs/harbor.md",
+    has_findings: false,
+    key,
+    source,
+    target,
+  });
+  const TEXTS = [
+    row(keys[0], "Moor the boat.", "Das Boot festmachen."),
+    row(keys[1], "Unload the crates.", "Die Kisten ausladen."),
+  ];
+  const open = () => {
+    const changes = queueChanges(TEXTS, {
+      [`de-DE:${keys[0]}`]: { block: inFile[0] },
+      [`de-DE:${keys[1]}`]: { block: inFile[1] },
+    });
+    renderPage({ items: TEXTS, kind: "translation" }, changes);
+    return changes;
+  };
+  const shows = (item: ReviewItem) =>
+    waitFor(() =>
+      expect(document.querySelector("[data-slot='review-target']")?.textContent).toBe(item.target),
+    );
+  const at = (item: ReviewItem) => ({
+    at: { doc: "docs/harbor.md", block: item.key, edition: "de-DE" },
+    if_match: textRev(item.target!),
+  });
+  const approval = (item: ReviewItem) =>
+    expect.objectContaining({ ...at(item), basis: textRev(item.source), outcome: "establish" });
+  const sent = (changes: MemoryChanges) => changes.sets.flatMap(({ ops }) => ops);
+
+  it("approves the text of the row", async () => {
+    const changes = open();
+    await shows(TEXTS[0]);
+    await userEvent.click(rows()[1]);
+    await shows(TEXTS[1]);
+    await userEvent.click(await act("approve"));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(sent(changes)).toEqual([approval(TEXTS[1])]);
+  });
+
+  it("opens the next text after an approval", async () => {
+    const changes = open();
+    await shows(TEXTS[0]);
+    await userEvent.click(await act("approve"));
+    await shows(TEXTS[1]);
+    await userEvent.click(await act("approve"));
+    await waitFor(() => expect(rows()).toHaveLength(0));
+    expect(sent(changes)).toEqual(TEXTS.map(approval));
+  });
+
+  it("approves all that pass", async () => {
+    const changes = open();
+    await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
+    await waitFor(() => expect(rows()).toHaveLength(0));
+    expect(sent(changes)).toEqual(TEXTS.map(approval));
+  });
+
+  it("edits the text of the row", async () => {
+    const changes = open();
+    await shows(TEXTS[0]);
+    await userEvent.click(rows()[1]);
+    await shows(TEXTS[1]);
+    const editor = await openEditor();
+    expect(editor.textContent).toBe(TEXTS[1].target);
+    await userEvent.type(editor, "Jetzt ");
+    const text = editor.textContent;
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent(changes)).toHaveLength(1));
+    expect(sent(changes)).toEqual([{ op: "set_content", ...at(TEXTS[1]), text }]);
+  });
+});
+
+// The approval names the text that was checked, so it does not hold for
+// another one that stands at the address by then.
+it("ends the batch at a row whose address holds another text", async () => {
+  const items = [ITEMS[2]];
+  const changes = queueChanges(items);
+  const loadUnit = async (item: ReviewItem) => {
+    changes.touch(item.file, item.key, "Au suivant");
+    return unitFor(item);
+  };
+  renderPage({ kind: "translation", items, loadUnit }, changes);
+  await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
+  await screen.findByText(/The approvals stopped at farewell/);
+  expect(changes.sets).toHaveLength(1);
+  expect(rows()).toHaveLength(1);
 });
 
 describe("ReviewPage: words that are not saved", () => {
