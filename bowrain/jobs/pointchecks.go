@@ -307,6 +307,17 @@ func VoiceFindings(ctx context.Context, block *model.Block, checks PointChecks) 
 		}
 		return nil, nil
 	}
+	return vocabularyFindings(ctx, block, checks)
+}
+
+// WordFindings reports the words of a source text that a term rule in force at
+// the point is about, whether or not a voice is bound there.
+func WordFindings(ctx context.Context, block *model.Block, checks PointChecks) ([]check.Finding, error) {
+	found, err := vocabularyFindings(ctx, block, checks)
+	return slices.DeleteFunc(found, func(f check.Finding) bool { return VoiceFamily(f) != "terms" }), err
+}
+
+func vocabularyFindings(ctx context.Context, block *model.Block, checks PointChecks) ([]check.Finding, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

@@ -10,7 +10,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"github.com/neokapi/neokapi/bowrain/auth"
 	"io"
 	"maps"
 	"net/http"
@@ -22,6 +21,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/auth"
+	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
+
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -30,6 +33,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/primpact"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
+
 	fw "github.com/neokapi/neokapi/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -219,9 +224,11 @@ const (
 
 type prImpactEnv struct {
 	token string
-	s     *Server
-	gh    *fakePRGitHub
-	cs    *bstore.PostgresStore
+	// private makes acme/site a repository only people with access read.
+	private bool
+	s       *Server
+	gh      *fakePRGitHub
+	cs      *bstore.PostgresStore
 }
 
 // newPRImpactEnv is a PostgreSQL-backed server bound to acme/site through the
@@ -332,6 +339,9 @@ func prPayload(action string, n int, head, headRepo string) string {
 func (e *prImpactEnv) deliver(t *testing.T, action string, n int, head, headRepo string) {
 	t.Helper()
 	body := prPayload(action, n, head, headRepo)
+	if e.private {
+		body = strings.Replace(body, `"repository":{`, `"repository":{"private":true,`, 1)
+	}
 	req := httptest.NewRequest(http.MethodPost, "/api/webhooks/github-app", strings.NewReader(body))
 	req.Header.Set("X-GitHub-Event", "pull_request")
 	req.Header.Set("X-Hub-Signature-256", githubSign("app-secret", []byte(body)))
@@ -368,7 +378,7 @@ func TestPRImpact_OneCheckAndOneCommentWithCounts(t *testing.T) {
 	assert.Equal(t, "3 blocks to translate, 1 block removed, 1 file not read", done.Output.Title)
 	// app: "welcome" and errors.json's "e1" are new, "save" changed, "old"
 	// removed; 2 + 2 + 3 words to translate.
-	assert.Contains(t, done.Output.Summary, "| app | 2 | 1 | 1 | 7 |")
+	assert.Contains(t, done.Output.Summary, "| <code>app</code> | 2 | 1 | 1 | 7 |")
 	assert.Contains(t, done.Output.Summary, "| fr | 3 | 1 |", "content memory covers \"Save changes\" in French")
 	assert.Contains(t, done.Output.Summary, "| de | 3 | 0 |")
 	assert.Contains(t, done.Output.Summary, "<code>src/App.tsx</code>", "a generated source is named as not read here")
@@ -378,9 +388,73 @@ func TestPRImpact_OneCheckAndOneCommentWithCounts(t *testing.T) {
 	require.Len(t, comments, 1, "one comment")
 	for _, body := range comments {
 		assert.True(t, strings.HasPrefix(body, primpact.Marker))
-		assert.Contains(t, body, "| app | 2 | 1 | 1 | 7 |")
+		assert.Contains(t, body, "| <code>app</code> | 2 | 1 | 1 | 7 |")
 		assert.Contains(t, body, "[Open Site in Bowrain](https://app.example/test/content?project=proj1)")
 	}
+}
+
+// unreadTerms is a terms store that cannot be read.
+type unreadTerms struct{ *testTermStore }
+
+func (unreadTerms) Concepts(context.Context) ([]termtypes.Concept, error) {
+	return nil, errors.New("the terms cannot be read")
+}
+
+// The report lists each text the pull request writes: a changed one opens the
+// text the project holds now, and a new one has no link. It names the languages
+// content memory has no answer in, and in a private repository the words a term
+// rule says not to use. Anybody reads a public one, and it shows none.
+func TestPRImpact_ListsTheTextsWithALinkToEach(t *testing.T) {
+	e := newPRImpactEnv(t, "")
+	ctx := t.Context()
+	tb, err := e.s.wsStores.getTerms(ctx, "test")
+	require.NoError(t, err)
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "went-wrong", Terms: []termtypes.Term{
+		{Text: "problem", Locale: "en", Status: model.TermPreferred},
+		{Text: "Something went", Locale: "en", Status: model.TermForbidden},
+	}}))
+	held, err := e.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: "proj1", Stream: "main", ItemName: "locales/en.json"})
+	require.NoError(t, err)
+	i := slices.IndexFunc(held, func(b *venue.StoredBlock) bool { return b.Block.SourceText() == "Save" })
+	require.GreaterOrEqual(t, i, 0)
+
+	comment := func(n int, head string, private bool) string {
+		t.Helper()
+		e.flaggedPR(n, head)
+		e.private = private
+		e.deliver(t, "opened", n, head, "acme/site")
+		e.s.prImpact.wait()
+		_, _, comments, _ := e.gh.snapshot()
+		for id, body := range comments {
+			if e.gh.commentPR[id] == n {
+				return body
+			}
+		}
+		require.Fail(t, "no comment")
+		return ""
+	}
+	const doc = "https://app.example/test/p/proj1/s/main/at/locales/en.json"
+	list := []string{
+		"| [<code>Save changes</code>](" + doc + "?block=" + held[i].SourceID + ") | Changed | [<code>locales/en.json</code>](" + doc + ") | de |",
+		"| <code>Welcome back</code> | New | [<code>locales/en.json</code>](" + doc + ") | all languages |",
+		"| <code>Something went wrong</code> | New | <code>locales/errors.json</code> | all languages |",
+	}
+	body := comment(7, "head1111", true)
+	for _, row := range list[:2] {
+		assert.Contains(t, body, row+"  |\n")
+	}
+	assert.Contains(t, body, list[2]+" <code>Something went</code> |\n")
+	assert.NotContains(t, body, "problem", "the report does not say what the terms prefer")
+
+	body = comment(8, "head2222", false)
+	for _, row := range list {
+		assert.Contains(t, body, row+"\n")
+	}
+	assert.NotContains(t, body, "Words to avoid")
+
+	e = newPRImpactEnv(t, "")
+	e.s.wsStores.termsFactory = func() terms.Store { return unreadTerms{&testTermStore{terms.NewInMemoryStore()}} }
+	assert.Contains(t, comment(9, "head3333", true), "The project's terms could not be read, so no word is marked.")
 }
 
 func TestPRImpact_SecondPushEditsTheSameComment(t *testing.T) {
@@ -404,7 +478,8 @@ func TestPRImpact_SecondPushEditsTheSameComment(t *testing.T) {
 		_, existed := first[id]
 		assert.True(t, existed, "the same comment id")
 		assert.Contains(t, body, "`head222`")
-		assert.Contains(t, body, "| app | 1 | 1 | 1 | 5 |")
+		assert.Contains(t, body, "| <code>app</code> | 1 | 1 | 1 | 5 |")
+		assert.NotContains(t, body, "Welcome back", "a text the pull request no longer writes")
 	}
 	assert.Equal(t, 2, writes)
 }
@@ -498,7 +573,7 @@ func TestPRImpact_ForkIsReadThroughTheAppOnly(t *testing.T) {
 
 	creates, updates, comments, _ := e.gh.snapshot()
 	require.Len(t, creates, 1)
-	assert.Contains(t, lastUpdate(updates, 101).Output.Summary, "| app | 2 | 1 | 1 | 7 |",
+	assert.Contains(t, lastUpdate(updates, 101).Output.Summary, "| <code>app</code> | 2 | 1 | 1 | 7 |",
 		"a fork's files are read through the base repository")
 	require.Len(t, comments, 1)
 

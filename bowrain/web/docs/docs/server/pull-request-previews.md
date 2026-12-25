@@ -13,10 +13,10 @@ sees it before the change merges rather than after.
 
 Two reports appear on a pull request:
 
-- **The impact report**, the `Bowrain` check. It lists the blocks the pull
+- **The impact report**, the `Bowrain` check. It counts the blocks the pull
   request adds, changes and removes, and per target language how many need
-  translating and how many content memory already covers. It needs nothing but
-  the GitHub App.
+  translating and how many content memory already covers. It lists the new and
+  changed texts, each with its link. It needs nothing but the GitHub App.
 - **The preview**, the `Bowrain preview` check. Your CI pushes the pull
   request's content into a stream of its own, and Bowrain translates what
   content memory holds and checks the result there, without touching main.
@@ -38,8 +38,25 @@ what the project's stream holds. Nothing is drafted and no run starts, so the
 report costs no credits. A pull request from a fork gets the same report.
 
 The check's title states the result, such as *No content changes* or
-*12 blocks to translate*. Its summary lists the changes per collection and per
-language.
+*12 blocks to translate*. Its summary counts the changes per collection and per
+language. A table then lists the first 20 new and changed texts, in the order of
+the pull request:
+
+| Column | What it holds |
+| --- | --- |
+| **Text** | The text in the pull request. The link of a changed text opens the text the project holds now, in its document |
+| **Change** | *New* or *Changed* |
+| **File** | The file it is in. The link opens the document in the project |
+| **To translate into** | The languages in which content memory does not cover the text |
+| **Words to avoid** | The words in the text that a term rule of the project says not to use. The column appears in a private repository, when there is such a word |
+
+Whoever can open the project in Bowrain can open the links. Anyone can read the
+report in a public repository, so it leaves the words to avoid out there: they
+come from the project's terms, which the repository does not hold.
+
+Each push writes the report again from the latest commit, a force push included.
+A text that is no longer in the pull request leaves the table. The report says how
+many texts there are after the first 20.
 
 The report can also be posted as a comment. Choose when for each project in
 **Settings**, on the **Connections** tab, under **Pull request comment**:
