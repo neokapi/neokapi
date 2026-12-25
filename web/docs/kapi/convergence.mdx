@@ -532,10 +532,11 @@ afresh.
 This applies **in every language**, reviewed or not, and **whoever wrote the
 translation**: a run, you, or an agent through `kapi apply`, Kapi Desktop or the
 MCP tools. Each is kept under its own wording and each is drafted again. If the
-earlier translation still fits the new source, approve it before the run. A
-translation edited in the same commit as its source is the exception. Someone
-wrote that pairing on purpose, so kapi keeps it as it stands. kapi also keeps a
-translation typed into the file outside kapi, because nothing records its source.
+earlier translation still fits the new source, approve it before the run. To
+correct it, send the whole translation: a change of one word inside it
+(`replace_text`) leaves it stale. A translation edited in its file outside kapi is
+the exception. Nothing records the source of that wording, so kapi keeps the
+pairing as it stands.
 
 A run that drafts nothing (`--recycle-only`) leaves a stale translation in the
 file unless the content memory answers the new source.

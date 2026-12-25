@@ -270,7 +270,8 @@ func (e reviewedEntry) blessesTarget(r state.Reading) bool {
 }
 
 // lookup returns the record a block's text is graded by. That is the text's
-// recorded decision when it has one. Otherwise it is whichever of the unit's
+// recorded decision when it has one, unless the translation was changed after
+// it and its source after that. Otherwise it is whichever of the unit's
 // undecided record and the last write to the translation (its basis, from the
 // block history) describes the translation on disk, the write when both do.
 // Failing that, it is the undecided record, then the write, then nothing.
@@ -287,6 +288,13 @@ func (d *reviewedDocument) lookup(b *model.Block) (reviewedEntry, bool) {
 		e, recorded = d.index.byUnit[reviewUnitKey(d.scope, unit, d.locale)]
 	}
 	if recorded && e.decided {
+		if read := d.reading(b); !e.blessesTarget(read) {
+			// The wording was changed since the decision, and the source since
+			// the wording.
+			if w, wrote := d.recordedWrite(b); wrote && w.blessesTarget(read) && w.gradeBasis(read) == basisStale {
+				return w, true
+			}
+		}
 		return e, true
 	}
 	w, wrote := d.recordedWrite(b)

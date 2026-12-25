@@ -3,7 +3,9 @@
 package host
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -226,4 +228,116 @@ func TestARejectionOfATypedTranslationNamesItsSource(t *testing.T) {
 	assert.Equal(t, made.Basis, records[0].Basis)
 	assert.Equal(t, model.Origin{}, records[0].Origin)
 	assert.Equal(t, 1, p.standing().Stale)
+}
+
+// inside are the edits that change part of a translation and name no source.
+var inside = []struct {
+	name string
+	body func(text string) (change.Kind, change.Body)
+}{
+	{"replace_text", func(text string) (change.Kind, change.Body) {
+		return change.KindReplaceText, &change.ReplaceText{Edits: []change.TextEdit{
+			{Selection: firstWord(text), Text: "Hop"},
+		}}
+	}},
+	{"mark", func(text string) (change.Kind, change.Body) {
+		return change.KindMark, &change.Mark{Range: firstWord(text), Type: "fmt:bold"}
+	}},
+}
+
+// firstWord selects the first word of text.
+func firstWord(text string) change.Selection {
+	word, _, _ := strings.Cut(text, " ")
+	return change.Selection{Find: &word}
+}
+
+// editInside changes part of the French of the text at place i, as a person
+// who lets the checks report.
+func (p *followProject) editInside(i int, body func(string) (change.Kind, change.Body)) {
+	p.t.Helper()
+	b := p.read()[i]
+	ed := b.Editions["fr"]
+	at := b.Ref
+	at.Edition = model.Variant("fr")
+	kind, of := body(ed.Text)
+	res, err := changeService(p.t, p.a, p.recipe).Apply(p.t.Context(), change.Set{Gate: change.GateReport,
+		Ops: []change.Op{{Kind: kind, At: at, IfMatch: ed.Rev, Body: of}}}, change.Actor{Kind: change.ActorPerson, Name: "test"})
+	require.NoError(p.t, err)
+	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res)
+}
+
+// An edit inside a translation leaves it made from the source it was made
+// from. One made before that source changes does not hide the change, and one
+// made after it does not make the translation current.
+func TestAnEditInsideATranslationKeepsItsSource(t *testing.T) {
+	const text, changed = "Unload the crates.", "Unload the heavy crates before noon."
+	person := change.Actor{Kind: change.ActorPerson, Name: "test"}
+	made := map[string]func(p *followProject){
+		"typed":   func(p *followProject) { p.typeAs(p.read()[1], "Déchargez les caisses.", person) },
+		"drafted": func(p *followProject) { p.run() },
+		"approved": func(p *followProject) {
+			p.typeAs(p.read()[1], "Déchargez les caisses.", person)
+			p.decide(p.texts()[1].key, ReviewDecisionApproved)
+		},
+	}
+	for how, make := range made {
+		for _, edit := range inside {
+			for _, first := range []string{"source", "edit"} {
+				t.Run(how+"/"+edit.name+"/"+first+" first", func(t *testing.T) {
+					p := newTranslatedProject(t, followFormats[0], []string{"Moor the boat.", text}, nil)
+					make(p)
+					basis := p.lastWrite(text).Basis
+					require.NotEmpty(t, basis)
+					if first == "source" {
+						p.writeSource("Moor the boat.", changed)
+						p.editInside(1, edit.body)
+					} else {
+						p.editInside(1, edit.body)
+						p.writeSource("Moor the boat.", changed)
+					}
+					assert.Equal(t, basis, p.lastWrite(changed).Basis)
+					assert.Equal(t, 1, p.standing().StaleAwaitingDraft)
+
+					out := p.converge(recycleOnce)
+					assert.Equal(t, 1, out.StaleUnits())
+					assert.Empty(t, p.remembers(changed))
+				})
+			}
+		}
+	}
+}
+
+// Writing the whole translation again is a translation of the source in front
+// of the writer, and an edit inside wording nobody recorded names no source.
+func TestAnEditNamesNoSourceItDoesNotKnow(t *testing.T) {
+	const text, changed = "Unload the crates.", "Unload the heavy crates before noon."
+	person := change.Actor{Kind: change.ActorPerson, Name: "test"}
+	p := newTranslatedProject(t, followFormats[0], []string{text}, nil)
+	p.typeAs(p.read()[0], "Déchargez les caisses.", person)
+	p.writeSource(changed)
+	require.Equal(t, 1, p.standing().Stale)
+	p.typeAs(p.read()[0], "Déchargez les lourdes caisses avant midi.", person)
+	assert.Zero(t, p.standing().Stale)
+
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(p.recipe), filepath.FromSlash(p.target())), []byte("Videz les caisses.\n"), 0o644))
+	p.editInside(0, inside[0].body)
+	assert.Equal(t, []string{"Hop les caisses."}, p.held())
+	assert.Empty(t, p.lastWrite(changed).Basis)
+	assert.Zero(t, p.standing().Stale)
+}
+
+// A new draft of an approved text waits for a review, until its own source
+// changes: then it is outdated too, and a run drafts it.
+func TestADraftOfAnApprovedTextIsOutdatedInItsTurn(t *testing.T) {
+	p := newTranslatedProject(t, followFormats[0], []string{"Unload the crates."}, nil)
+	p.typeAs(p.read()[0], "Déchargez les caisses.", change.Actor{Kind: change.ActorPerson, Name: "test"})
+	p.decide(p.texts()[0].key, ReviewDecisionApproved)
+	p.writeSource("Unload the heavy crates.")
+	p.run()
+	require.Equal(t, 1, p.standing().StaleAwaitingReview)
+
+	p.writeSource("Unload the heavy crates before noon.")
+	assert.Equal(t, 1, p.standing().StaleAwaitingDraft)
+	assert.Equal(t, 1, p.converge(ConvergeOptions{MaxPasses: 1, noChecks: true}).RedraftedUnits())
+	assert.Equal(t, 1, p.standing().StaleAwaitingReview)
 }

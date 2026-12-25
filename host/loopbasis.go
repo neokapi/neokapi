@@ -144,7 +144,11 @@ func (w *loopWrites) madeLocked(doc, edition string) writesOf {
 // Failing both, it is the latest change under the block's name, whose After
 // then names another translation.
 func (w *loopWrites) wrote(doc, block, locale string, read state.Reading) (history.Row, bool) {
-	edition := editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical())
+	return w.wroteEdition(doc, block, editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical()), read)
+}
+
+// wroteEdition is wrote for the edition with the key edition.
+func (w *loopWrites) wroteEdition(doc, block, edition string, read state.Reading) (history.Row, bool) {
 	own, ok := w.at(doc, block, edition, read.Revision)
 	if read.Revision == "" || read.Revision == model.AbsentRevision ||
 		(ok && own.After == read.Revision && own.Origin != history.OriginObserved) || w == nil || w.open() == nil {

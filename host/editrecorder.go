@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/workhome"
 )
 
@@ -130,6 +131,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 
 	var edits []projector.Edit
 	var written []writtenUnit
+	writes := r.app.newLoopWrites(ctx, r.root)
 	for _, doc := range order {
 		transitions := byDoc[doc]
 		if len(transitions) == 0 {
@@ -152,7 +154,9 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 		}
 		keep := keptRuns{before: keepRuns, after: keepRuns}
 		for _, t := range transitions {
-			if statesBases && !stated[basisAt{t.Ref.Block, t.Ref.EditionText()}] {
+			if t.Basis == "" && rec.Origin != history.OriginObserved && editsInside(t) {
+				t.Basis = r.basisBefore(e.Doc.Key, t, writes)
+			} else if statesBases && !stated[basisAt{t.Ref.Block, t.Ref.EditionText()}] {
 				// The writer named the basis of every edition whose source it
 				// knows (WithStatedBases). The service's basis for any other,
 				// the source the checkout holds now, would claim it current.
@@ -206,6 +210,30 @@ func writesTranslation(t change.Transition) bool {
 		return false
 	}
 	return t.Role == change.RoleDerived && t.AfterRev != model.AbsentRevision && t.AfterRev != t.BeforeRev
+}
+
+// editsInside reports whether t changed part of a translation: its words, a
+// format or a code, by operations that name no source. The translation is
+// still made from the source it was made from. set_content is written from the
+// source in front of its writer, and names it.
+func editsInside(t change.Transition) bool {
+	return t.Role == change.RoleDerived && len(t.Ops) > 0 && !slices.Contains(t.Ops, change.KindSetContent) &&
+		t.BeforeRev != model.AbsentRevision && t.AfterRev != model.AbsentRevision
+}
+
+// basisBefore is the source the edition was made from before t changed it, as
+// the write that left it so names it. Empty when none does.
+func (r *editRecorder) basisBefore(doc string, t change.Transition, writes *loopWrites) string {
+	if t.Block == nil {
+		return ""
+	}
+	read := state.ReadSource(t.Block, model.LocaleID(r.app.SourceLocale()))
+	read.Revision = t.BeforeRev
+	row, ok := writes.wroteEdition(doc, t.Ref.Block, editionText(t.Block.EditionKeyOf(t.Ref.Edition)), read)
+	if !ok || row.After != t.BeforeRev {
+		return ""
+	}
+	return row.Basis
 }
 
 // writtenUnit is the identity a write tally counts a translation by: the

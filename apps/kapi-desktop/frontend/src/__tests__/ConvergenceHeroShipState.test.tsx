@@ -104,7 +104,6 @@ describe("ConvergenceHero ship states", () => {
           gated: false,
           shippable: false,
           ship_state: "withheld",
-          stale: 1,
           stale_awaiting_draft: 1,
         },
       ],
