@@ -51,6 +51,12 @@ const WarningTargetOutside = "target.outside_project"
 // out, and goes on with the rest. The warning's Source is the source file.
 const WarningTargetLanguage = "target.other_language"
 
+// WarningNoLanguage is the code of a warning naming a file that holds
+// translations and does not say into which language, where the project does not
+// say it either. The check left the translations out, and `kapi check --ship`
+// does not pass. The warning's Source is that file.
+const WarningNoLanguage = "target.no_language"
+
 // WarningTwoSpellings is the code of a warning naming a target that holds every
 // language and names one of them twice: as the project spells it, which is how
 // kapi writes it, and in another spelling (de and de-DE). The warning's Source

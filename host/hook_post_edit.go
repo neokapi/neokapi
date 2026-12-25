@@ -182,7 +182,7 @@ func (a *App) postEditCheck(cmd Command, projectPath, abs string) (run postEditR
 	if err != nil {
 		return run, false, fmt.Errorf("the project's content could not be resolved: %w", err)
 	}
-	formats := checkFormatsFrom(proj, pctx.ProjectDir, resolved)
+	formats := a.checkFormatsFrom(proj, pctx.ProjectDir, resolved)
 	if _, declared := formats.lookup(target); !declared {
 		return run, true, nil
 	}

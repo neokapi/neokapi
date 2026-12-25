@@ -275,6 +275,109 @@ func (a *App) translationLanguagesIn(root, path, name string) (named []model.Loc
 	return named, true, nil
 }
 
+// undetermined is the language tag for a language nobody named (ISO 639-3).
+const undetermined = model.LocaleID("und")
+
+// unnamedLanguage is the language to read the translations in the file at path
+// under when the file names none, or its source language: the one the project
+// has the file for. It is undetermined for a file that names none where the
+// project does not say either. It is empty for any other file, which is read as
+// it says itself, and for a source file whose translations have files of their
+// own. layout is nil outside a project.
+func (a *App) unnamedLanguage(layout *projectChangeLayout, root, path, name string, source model.LocaleID) model.LocaleID {
+	id := registry.FormatID(a.readFormatIn(root, path, name))
+	if !a.holdsTranslations(id) {
+		return ""
+	}
+	named, one, err := a.translationLanguagesIn(root, path, name)
+	if err != nil || !one || slices.ContainsFunc(named, func(l model.LocaleID) bool { return !format.SameLanguage(l, source) }) {
+		return "" // the read of the file reports err
+	}
+	held, elsewhere := layout.translationsIn(path)
+	if held.IsEmpty() && !elsewhere && len(named) == 0 {
+		return undetermined
+	}
+	return held
+}
+
+// translationsIn is the language the project has the file at path for: as the
+// target of one of its sources, or as one that holds its own translations. It
+// is empty for a file that is no target. elsewhere reports a source file whose
+// translations have files of their own.
+func (l *projectChangeLayout) translationsIn(path string) (held model.LocaleID, elsewhere bool) {
+	if l == nil {
+		return "", false
+	}
+	if abs, err := filepath.Abs(path); err == nil {
+		path, _ = rootSpelled(l.root, abs)
+	}
+	rel, ok := projectRelPath(l.root, path)
+	if !ok {
+		return "", false
+	}
+	if mayNameTranslation(l.proj, rel) {
+		// A broken pattern elsewhere in the recipe does not stop the read of
+		// this file.
+		if t, ok, err := l.translationFile(rel); ok && err == nil {
+			return t.locale, false
+		}
+	}
+	rf, ok := l.sourceFile(rel)
+	return "", ok && rf.Item != nil && rf.Item.Target != ""
+}
+
+// changeLayout is the layout of proj, in root.
+func (a *App) changeLayout(proj *project.KapiProject, root string) *projectChangeLayout {
+	return &projectChangeLayout{app: a, root: root, proj: proj, pctx: project.NewProjectContext(proj, filepath.Join(root, project.RecipeFileName))}
+}
+
+// holdsUnnamedTranslations reports whether the source file of u holds
+// translations whose language nobody names (unnamedLanguage).
+func (a *App) holdsUnnamedTranslations(ctx context.Context, layout *projectChangeLayout, u VerifyUnit) (bool, error) {
+	if u.OnlyComments {
+		return false, nil
+	}
+	name, cfg := a.unitFormat(u.SourceFormat, u.SourceConfig)
+	if a.unnamedLanguage(layout, u.ProjectRoot, u.SourcePath, name, model.LocaleID(a.SourceLocale())) != undetermined {
+		return false, nil
+	}
+	blocks, err := a.readTargetAs(ctx, u.ProjectRoot, u.SourcePath, name, cfg, a.SourceLocale(), undetermined)
+	return dropUndetermined(blocks), err
+}
+
+// dropUndetermined takes the translations read under undetermined from blocks,
+// and reports whether there were any.
+func dropUndetermined(blocks []*model.Block) (held bool) {
+	for _, b := range blocks {
+		if b.HasTarget(undetermined) {
+			held = true
+			b.RemoveEdition(model.Variant(undetermined))
+		}
+	}
+	return held
+}
+
+// languageUnnamed says that the translations in file were left unchecked
+// because nobody named their language, and fix what to write to name it, in a
+// file of the format name.
+func languageUnnamed(file, name string) (message, fix string) {
+	message = file + " names no language for its translations, so they were not checked"
+	fix = "name it in the file"
+	if line, ok := languageLines[preset.ParseFormatRef(name).RegistryName()]; ok {
+		fix = "name it in the file, as " + line + " does"
+	}
+	return message, fix + ", or make the file a target in " + project.RecipeFileName
+}
+
+// languageLines is how a file of each format names the language of its
+// translations, with German as the example.
+var languageLines = map[string]string{
+	"po":     `"Language: de\n" in the header`,
+	"xliff":  `target-language="de" on <file>`,
+	"xliff2": `trgLang="de" on <xliff>`,
+	"ts":     `language="de" on <TS>`,
+}
+
 // namedLanguages keeps the languages a file names while the file stays as it
 // is. A run asks for them at every step of every language.
 var namedLanguages sync.Map

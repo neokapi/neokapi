@@ -99,6 +99,13 @@ func (w *voiceWarnings) note(ctx context.Context, app *App, store coreprofile.St
 	return nil
 }
 
+// add collects a warning about one file.
+func (w *voiceWarnings) add(warning check.Warning) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.list = append(w.list, warning)
+}
+
 // merged is what the run reports: each warning once, in a stable order.
 func (w *voiceWarnings) merged() []check.Warning {
 	if w == nil {
