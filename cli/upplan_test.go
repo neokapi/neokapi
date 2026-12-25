@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
@@ -126,10 +127,12 @@ func TestUpPlan_NeverCreatesTheProjectStore(t *testing.T) {
 
 // TestUpPlan_LeverageComesFromTheStore: a clone's content-memory bundles price
 // nothing until `kapi store import` reads them, and price the run once it
-// has. The plan answers from the project store alone, so two
-// checkouts of one project quote the same work whatever their branches carry
-// (#1866).
+// has. The plan answers from the project's content memory and from the
+// translations the checkout holds, and from no bundle beside them (#1866).
 func TestUpPlan_LeverageComesFromTheStore(t *testing.T) {
+	// The workspace holds the content memory of every checkout of a project, so
+	// this one starts with a workspace of its own.
+	devenvtest.DataRoot(t)
 	recipe, root := compassCheckout(t)
 
 	storePath := project.LayoutAt(root).StorePath()

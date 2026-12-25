@@ -11,11 +11,13 @@ import (
 	"sort"
 	"strings"
 
+	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/schema"
@@ -108,13 +110,11 @@ type UpPlanScope struct {
 	// nothing else was quoted a provider bill for every unit the memory missed,
 	// then made zero provider calls (#1866).
 	OutOfReach int `json:"out_of_reach,omitempty"`
-	// UnreadTargets is the count of produced units the plan does not judge.
-	// Their committed translation has not been read into the project store
-	// yet, so the corpus has not been asked about them. A run reads them first:
-	// the seed phase absorbs the committed record before the pass. So this is a
-	// disclosure, not work. Pricing them would quote a provider call for every
-	// translation the run will recycle, and quoting zero would promise a free
-	// run.
+	// UnreadTargets is the count of units the plan cannot price. The run works
+	// on them when it passes over their language. The files show no reason why
+	// it should, and the checks that could give one read the project store,
+	// which this checkout does not have yet. `kapi up` creates the store before
+	// it prices its run, so its own line counts none.
 	UnreadTargets int `json:"unread_targets,omitempty"`
 	// TokenEstimate approximates the input tokens for the remaining AI work:
 	// source characters / 4 (a common chars-per-token heuristic, the
@@ -213,10 +213,10 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 			fmt.Fprintln(w, "Nothing was priced: no installed reader opens this project's content, so a run would converge nothing.")
 			return nil
 		}
-		if o.Totals.UnreadTargets > 0 {
-			fmt.Fprintf(w, "Not priced yet: this project's store has not read its committed translations, so "+
-				"what a run would recycle, and what it would draft, is not known. `kapi up` reads them "+
-				"before the pass; %d produced block(s) wait on that.\n", o.Totals.UnreadTargets)
+		if n := o.Totals.UnreadTargets; n > 0 {
+			fmt.Fprintf(w, "%d block(s) not priced: the content memory does not answer them, and this checkout "+
+				"has no project store yet, so whether a run drafts them is not known. "+
+				"`kapi up` creates the store and states its price before it drafts.\n", n)
 			return nil
 		}
 		if o.upToDate {
@@ -280,9 +280,9 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 				"Translating them again costs ≈%s tokens: run with --redraft=redraft.\n", n, compactTokens(o.Totals.OlderPromptTokens))
 		}
 	}
-	if o.Totals.UnreadTargets > 0 {
-		fmt.Fprintf(w, "\n  %d produced block(s) are not priced: the project store has not read their committed "+
-			"translations yet, and a run reads them before it drafts anything.\n", o.Totals.UnreadTargets)
+	if n := o.Totals.UnreadTargets; n > 0 {
+		fmt.Fprintf(w, "\n  %d block(s) are not priced: the content memory does not answer them, and this checkout "+
+			"has no project store yet, so whether a run drafts them is not known.\n", n)
 	}
 	if o.Totals.OutOfReach > 0 {
 		fmt.Fprintf(w, "\n  %d block(s) out of reach of flow %q: it has no step that would produce them, "+
@@ -394,8 +394,9 @@ type planRun struct {
 	// spec plans this flow in place of the one `kapi up` runs (a `kapi run`
 	// of a named flow), already resolved with the run's configuration.
 	spec *flow.StepsSpec
-	// allLocales prices every target language, for a run that passes over
-	// all of them rather than the ones convergence's first pass picks.
+	// allLocales prices every target language, for a run of a named flow. It
+	// passes over all of them rather than the ones convergence's first pass
+	// picks, and reads no committed translation into the content memory.
 	allLocales bool
 }
 
@@ -429,13 +430,6 @@ func (a *App) computeProjectPlan(ctx context.Context, proj *project.KapiProject,
 		return UpPlanOutput{}, fmt.Errorf("resolve content: %w", err)
 	}
 
-	// A content memory that exists and cannot be read fails the plan: read as
-	// empty, it would price every unit as new work. An absent store means the
-	// project has no content memory yet, so the work is priced from scratch.
-	// The plan checks that the store exists rather than opening it, because
-	// opening creates it and a dry run leaves no `work/store.db` in the checkout's state directory behind.
-	// The project's decisions are read under the same guard; an absent store
-	// gives an empty index, so nothing is stale.
 	basis := upPlanBasis{root: root, projectPath: projectPath, runConfig: run.runConfig(), spec: run.spec}
 	// A collection in a format no installed reader opens is left unpriced, and
 	// the plan names it.
@@ -444,24 +438,18 @@ func (a *App) computeProjectPlan(ctx context.Context, proj *project.KapiProject,
 	if lerr != nil {
 		return UpPlanOutput{}, fmt.Errorf("resolve project layout for %s: %w", projectPath, lerr)
 	}
+	// The plan checks that the store exists rather than opening it, because
+	// opening creates it and a dry run leaves no `work/store.db` in the
+	// checkout's state directory behind.
+	held, _ := storage.Exists(layout.StorePath())
+	db, err := a.planRecord(withExistingStoresOnly(ctx), &basis, proj, run, layout, held)
+	if err != nil {
+		return UpPlanOutput{}, err
+	}
 	// A project with no store has read nothing yet: every source file is
 	// drift, and the run's first extraction reads them all.
 	drift := project.StoreDrift{StoreMissing: true}
-	if held, _ := storage.Exists(layout.StorePath()); held {
-		db, derr := a.ProjectDB(ctx, layout.Root)
-		if derr != nil {
-			return UpPlanOutput{}, fmt.Errorf("open project store at %s: %w. The plan's "+
-				"leverage, token and cost figures are computed against it, so they would understate "+
-				"the work and overstate the spend; fix or remove the store before planning",
-				layout.StorePath(), derr)
-		}
-		if m := projector.MemoryView(db); m != nil {
-			basis.memory = m
-		}
-		if idx, rerr := a.loadReviewedCorrections(ctx, proj, layout.Root); rerr == nil {
-			basis.reviewed = idx
-		}
-		basis.settled = a.recordSettlement(ctx, db, proj, projectPath, layout.Root)
+	if db != nil {
 		basis.docs = a.documentIndexOrEmpty(ctx, layout.Root)
 		// The stored drafts a pass would serve instead of calling a provider
 		// live in the same store, and only there: past the stat above the store
@@ -479,6 +467,10 @@ func (a *App) computeProjectPlan(ctx context.Context, proj *project.KapiProject,
 			return UpPlanOutput{}, fmt.Errorf("resolve content: %w", rerr)
 		}
 		drift = db.DetectStoreDrift(ctx, resolved)
+	} else if !run.allLocales {
+		if basis.certain, err = a.planCertainLocales(withExistingStoresOnly(ctx), proj, root, units, basis.unread); err != nil {
+			return UpPlanOutput{}, err
+		}
 	}
 
 	plan, err := a.computeUpPlan(ctx, basis, proj, units)
@@ -498,6 +490,62 @@ func (a *App) computeProjectPlan(ctx context.Context, proj *project.KapiProject,
 		return plan, err
 	}
 	return plan, nil
+}
+
+// planRecord gives basis what the run knows of the committed translations when
+// its first pass starts: the project's decisions, and the content memory with
+// the committed translations in it. The run reads them into the memory first,
+// so the plan takes the same reading (readCommittedRecord) and looks up in the
+// memory as the reading leaves it. The two then agree on every text the memory
+// answers and every text the record declines.
+//
+// It opens the store a checkout has and creates none. A checkout without one
+// has decided nothing, and answers from the content memory and the block
+// history the workspace holds for the project, if it holds any. A content
+// memory that exists and cannot be read fails the plan: read as empty, it
+// would price every unit as new work.
+func (a *App) planRecord(ctx context.Context, basis *upPlanBasis, proj *project.KapiProject, run planRun, layout project.Layout, hasStore bool) (*projectdb.DB, error) {
+	var db *projectdb.DB
+	var err error
+	if hasStore {
+		if db, err = a.ProjectDB(ctx, layout.Root); err != nil {
+			return nil, fmt.Errorf("open project store at %s: %w. The plan's "+
+				"leverage, token and cost figures are computed against it, so they would understate "+
+				"the work and overstate the spend; fix or remove the store before planning",
+				layout.StorePath(), err)
+		}
+	}
+	reviewed, err := a.loadReviewedCorrections(ctx, proj, layout.Root)
+	if err != nil {
+		return nil, fmt.Errorf("read the project's decisions: %w", err)
+	}
+	var view memory.Store
+	if db != nil {
+		view = projector.MemoryView(db)
+	} else {
+		shared, raw, serr := a.existingContext(ctx, layout.Root)
+		if serr != nil {
+			return nil, fmt.Errorf("open the project's context: %w", serr)
+		}
+		if shared != nil {
+			view = shared.MemoryView()
+			if err := reviewed.loop.readFrom(raw); err != nil {
+				return nil, err
+			}
+		}
+	}
+	basis.reviewed = reviewed
+	held, _ := view.(recordMemory)
+	var read recordReading
+	// A run that prints its change set, and a run of a named flow, draw on the
+	// memory as it stands.
+	if !run.allLocales && a.printOps == nil {
+		if read, err = a.readCommittedRecord(ctx, db, held, reviewed, proj, basis.projectPath, layout.Root); err != nil {
+			return nil, fmt.Errorf("read the committed translations: %w", err)
+		}
+	}
+	basis.memory = read.after(held)
+	return db, nil
 }
 
 // planPassingLocales is the set of languages the run's first pass works on:
@@ -525,6 +573,29 @@ func (a *App) planPassingLocales(ctx context.Context, run planRun, proj *project
 	if err != nil {
 		return nil, err
 	}
+	locales := unitLocales(units)
+	unstamped, err := a.unstampedDrafts(ctx, root, locales)
+	if err != nil {
+		return nil, err
+	}
+	return localeSet(localesNeedingWork(cov, locales, unstamped)), nil
+}
+
+// planCertainLocales is the languages a run is certain to pass over in a
+// checkout with no project store: those whose files alone show work. The checks
+// resolve the project's terms out of the store, so the plan runs none. A
+// finding only ever adds a language to the ones a run passes over, so what the
+// files show stands, and of every other language the plan cannot tell.
+func (a *App) planCertainLocales(ctx context.Context, proj *project.KapiProject, root string, units []VerifyUnit, unread *UnreadSet) (map[string]bool, error) {
+	cov, err := a.shipCoverage(ctx, proj, root, units, nil, unread)
+	if err != nil {
+		return nil, err
+	}
+	return localeSet(localesNeedingPass(cov, unitLocales(units))), nil
+}
+
+// unitLocales is the target languages of units, each once, in their order.
+func unitLocales(units []VerifyUnit) []model.LocaleID {
 	var locales []model.LocaleID
 	seen := map[string]bool{}
 	for _, u := range units {
@@ -533,15 +604,16 @@ func (a *App) planPassingLocales(ctx context.Context, run planRun, proj *project
 			locales = append(locales, model.LocaleID(u.Locale))
 		}
 	}
-	unstamped, err := a.unstampedDrafts(ctx, root, locales)
-	if err != nil {
-		return nil, err
+	return locales
+}
+
+// localeSet is locales as a set.
+func localeSet(locales []model.LocaleID) map[string]bool {
+	set := make(map[string]bool, len(locales))
+	for _, loc := range locales {
+		set[string(loc)] = true
 	}
-	passing := map[string]bool{}
-	for _, loc := range localesNeedingWork(cov, locales, unstamped) {
-		passing[string(loc)] = true
-	}
-	return passing, nil
+	return set
 }
 
 // UpPlanProviderGroup is the target languages that use the same providers
@@ -789,18 +861,17 @@ func toolCallsProvider(s *schema.ComponentSchema) bool {
 }
 
 // upPlanBasis is what a plan is derived against besides the units themselves:
-// the corpus a run would recycle from, the decisions it would read, and the
-// target artifacts the record absorber has already had its say about.
+// the corpus a run would recycle from and the decisions it would read.
 type upPlanBasis struct {
 	// runConfig is the run flags' tool config the flow resolves with
 	// (convergeFlowSpec).
 	runConfig map[string]any
 	// spec, when set, is the flow to plan in place of convergence's.
-	spec     *flow.StepsSpec
-	memory   memory.ContentMemory
+	spec *flow.StepsSpec
+	// memory is the content memory as the run's first pass finds it, with the
+	// committed translations read into it (planRecord).
+	memory   *memory.Preview
 	reviewed reviewedIndex
-	// settled keys absolute target paths; see App.recordSettlement.
-	settled map[string]bool
 	// root is the project root a unit's source path is resolved against to name
 	// the document its decision was recorded in.
 	root string
@@ -818,9 +889,12 @@ type upPlanBasis struct {
 	// leaves them unpriced and names them.
 	unread *UnreadSet
 	// passing is the set of languages the run's first pass works on
-	// (planPassingLocales), nil when the plan cannot tell, as for a project
-	// with no store, where every language is priced.
+	// (planPassingLocales), nil where the run passes over every language and
+	// where the plan cannot tell.
 	passing map[string]bool
+	// certain is set where the plan cannot tell, for a checkout with no project
+	// store: the languages the run passes over for sure (planCertainLocales).
+	certain map[string]bool
 }
 
 // computeUpPlan derives the per-scope work plan from the verify units, against
@@ -847,6 +921,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 
 	rf := a.newReviewFeedbackIndex(proj, basis.root)
 	source := model.LocaleID(a.SourceLocale())
+	points := planPoints{app: a, proj: proj, root: basis.root, held: map[string]string{}}
 	for _, u := range units {
 		if basis.passing != nil && !basis.passing[u.Locale] {
 			// The run does not pass over this language, so nothing in it is
@@ -879,11 +954,10 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			s.OutdatedFiles++
 		}
 		target := model.LocaleID(u.Locale)
-		// Whether the record absorber has already read this artifact at the bytes
-		// on disk, which decides whether the corpus's silence about its units is
-		// final (see App.recordSettlement).
-		settled := basis.settled[u.TargetPath]
-		delivered := !missing && targetDelivered(basis.root, u.TargetPath)
+		point, perr := points.of(u)
+		if perr != nil {
+			return UpPlanOutput{}, perr
+		}
 		recorded := basis.reviewed.document(basis.docs.Scope(basis.root, u.SourcePath), blocks, u.Locale)
 		// A unit a reviewer rejected is owed a new draft: recycling leaves it
 		// for the drafter, so the corpus answering it changes nothing. One
@@ -903,32 +977,31 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// `kapi up` pass re-planned and re-translated a unit that was already
 			// done, billed AI work on content that needed none.
 			produced := !missing && model.RunsHaveContent(b.TargetRuns(target))
-			// A produced unit whose corpus answer the absorber has not settled
-			// yet is reported as unread. The seed phase runs before the pass and
-			// may pair this target with its source, so pricing it now would quote
-			// a provider call for a translation the run will recycle.
-			//
-			// That holds for a delivered file. A produced unit with no file on
-			// disk is a parked locale's draft from the workspace home, which the
-			// reuse question below prices. The absorber reads no guessed pair
-			// either, so the pass drafts that unit.
-			if produced && delivered && !settled && !over.Guessed[b] && recorded.basisFor(b) != basisStale {
-				s.UnreadTargets++
-				continue
-			}
 			// The pass is driven by the corpus, not by the target files: a recycle
 			// step fills what the content memory answers exactly and a drafting
 			// step produces the remainder (skip_matched). So this is the question
 			// that decides what a unit costs, and it is put to every unit the plan
 			// counts. It is a fact about the corpus alone, what the configured
 			// flow does with the answer is decided below.
-			answered := planMemoryExactHit(ctx, basis.memory, b, source, target)
+			answered := planMemoryExactHit(ctx, basis.memory, b, source, target, point)
 			unitFeedback := feedback[tool.FeedbackUnitKey(feedbackRel, blockKey(b))]
 			if unitFeedback.Held {
 				continue
 			}
 			if len(unitFeedback.Rejections) > 0 {
 				answered = false
+			}
+			// A provider step leaves a text made of inline codes alone as it is
+			// and asks for nothing, so such a unit is no work either.
+			if !answered && fl.CallsProvider && aitools.NothingToDraft(b.SourceRuns()) {
+				continue
+			}
+			if basis.certain != nil && !basis.certain[u.Locale] {
+				// The run may leave this language alone.
+				if !produced || !answered {
+					s.UnreadTargets++
+				}
+				continue
 			}
 			switch {
 			case !produced:
@@ -1030,30 +1103,53 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 	return out, nil
 }
 
-// targetDelivered reports whether a unit's target file is on disk beneath
-// root; a target that leads out of the project is not delivered. A produced
-// unit without one was read out of the workspace home, which is what a parked
-// locale's drafts look like between the run that drafted them and the review
-// that delivers them.
-func targetDelivered(root, targetPath string) bool {
-	_, err := statThrough(root, targetPath)
-	return err == nil
-}
-
 // planMemoryExactHit reports whether the content memory answers the block's
 // source the way recycle fills it: an unambiguous exact match or a cosmetic
 // edit of an approved source, whose target can take the inline codes of the
 // block (memory.ReuseOptions, memory.ReuseFor).
-func planMemoryExactHit(ctx context.Context, tm memory.ContentMemory, b *model.Block, source, target model.LocaleID) bool {
+//
+// point is where the unit asks from, which settles a source two collections
+// answer differently.
+func planMemoryExactHit(ctx context.Context, tm *memory.Preview, b *model.Block, source, target model.LocaleID, point string) bool {
 	if tm == nil {
 		return false
 	}
-	matches, err := tm.Lookup(ctx, b, source, target, memory.ReuseOptions(""))
+	matches, err := tm.ReuseLookup(ctx, b, source, target, point)
 	if err != nil {
 		return false
 	}
 	m, ok := memory.ReuseFor(matches, b.SourceRuns(), source, target)
 	return ok && !m.Ambiguous
+}
+
+// planPoints is the point each source file's fills ask the content memory
+// from, resolved once per file.
+type planPoints struct {
+	app  *App
+	proj *project.KapiProject
+	root string
+	held map[string]string
+}
+
+func (p planPoints) of(u VerifyUnit) (string, error) {
+	if at, ok := p.held[u.SourcePath]; ok {
+		return at, nil
+	}
+	if p.proj == nil {
+		return "", nil
+	}
+	gov, err := p.proj.ResolveGovernanceFor(p.app.unitGovernancePoint(p.root, u))
+	if err != nil {
+		return "", err
+	}
+	at := fillPoint(gov)
+	p.held[u.SourcePath] = at
+	return at, nil
+}
+
+// fillPoint is the point a fill under gov asks the content memory from.
+func fillPoint(gov *project.ResolvedGovernance) string {
+	return memory.NewPoint(gov.Profile, gov.Channel, "")
 }
 
 // EstimateTokens approximates the token count of a text as chars/4, rounded
