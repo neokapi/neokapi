@@ -291,6 +291,10 @@ type ChangeSetOp struct {
 	BaseRev     int64           `json:"base_rev"`
 	CreatedBy   string          `json:"created_by"`
 	CreatedAt   time.Time       `json:"created_at"`
+
+	// from is the project whose push proposed the operation, empty when it
+	// came another way (pushedFrom).
+	from string
 }
 
 // ChangeSetReview records a reviewer's verdict on a change-set. The merge gate

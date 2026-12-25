@@ -9,6 +9,7 @@ import (
 
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
@@ -47,8 +48,18 @@ func TestMergeChangeSet_KeepsAnEditMadeMeanwhile(t *testing.T) {
 // revision c1 has when it is proposed.
 func proposeDelete(t *testing.T, tb sqlterms.Store, store Store, ws string) ChangeSet {
 	t.Helper()
+	return proposeDeleteFrom(t, tb, store, ws, "")
+}
+
+// proposeDeleteFrom is proposeDelete for a deletion a push of a project
+// proposes, or for one proposed in the web app when it names none.
+func proposeDeleteFrom(t *testing.T, tb sqlterms.Store, store Store, ws, project string) ChangeSet {
+	t.Helper()
 	ctx := context.Background()
 	cs := &ChangeSet{ID: "cs-del", WorkspaceID: ws, Name: "Retire widget", CreatedBy: "alice"}
+	if project != "" {
+		cs.ProposeFromPush(project, "")
+	}
 	require.NoError(t, store.CreateChangeSet(ctx, cs))
 	op := mustOp(t, 0, OpConceptDelete, ConceptDeletePayload{ConceptID: "c1"})
 	op.WorkspaceID, op.ChangesetID = ws, cs.ID
@@ -111,6 +122,44 @@ func TestMergeChangeSet_DeletesOnlyTheConceptItWasProposedFor(t *testing.T) {
 		res, err := NewEngine(nil, raced, store).MergeChangeSet(ctx, ws, store, cs)
 		assertConflict(t, tb, res, err)
 	})
+}
+
+// A pushed deletion of a concept that another project holds takes it out of
+// the pushed project only, and only as it was proposed: an edit that lands
+// between the merge's check and its write is a conflict, and the concept stays
+// in both.
+func TestMergeChangeSet_TakesAConceptOutOfOneProjectAsItWasProposed(t *testing.T) {
+	const ws = "ws"
+	for name, edited := range map[string]bool{"as proposed": false, "edited during the merge": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			tb, store := termstest.Memory(), newMemStore()
+			shared := concept("c1", term("widget", "en-US", model.TermForbidden))
+			termscope.Limit(&shared, "p-a", "p-b")
+			_, err := tb.CreateConcept(ctx, shared, "")
+			require.NoError(t, err)
+			cs := proposeDeleteFrom(t, tb, store, ws, "p-a")
+
+			merged := tb
+			if edited {
+				merged = termstest.Interleaved(tb, termstest.SetDefinition(t, "a person's edit"))
+			}
+			res, err := NewEngine(nil, merged, store).MergeChangeSet(ctx, ws, store, cs)
+			held, _, ok, gerr := tb.GetConceptAt(ctx, "c1")
+			require.NoError(t, gerr)
+			require.True(t, ok)
+			if !edited {
+				require.NoError(t, err)
+				assert.Equal(t, []string{"p-b"}, termscope.Projects(held))
+				return
+			}
+			require.ErrorIs(t, err, ErrMergeConflict)
+			require.Len(t, res.Conflicts, 1)
+			require.NotNil(t, res.Conflicts[0].Current)
+			assert.Equal(t, "a person's edit", res.Conflicts[0].Current.Definition)
+			assert.Equal(t, []string{"p-a", "p-b"}, termscope.Projects(held))
+		})
+	}
 }
 
 // landsAfter creates a concept right after the nth read that misses it.

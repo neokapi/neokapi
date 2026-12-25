@@ -332,6 +332,13 @@ approve any of it. The change-set decides the waiting changes as follows:
   something else than the term that stands after the release. Before the release
   it checks the change-set's edits against the terms as they are, so a term that
   somebody else wrote or changed in the meantime is a conflict and stays theirs.
+  A pushed edit names no project, so it applies in the project it was pushed
+  from. A term it adds applies there, beside the projects that hold the term
+  already. A term it deletes leaves that project and stays in the others,
+  whoever pushed it, and leaves the workspace when no other project holds it. A
+  term of the whole workspace belongs to no single project, so its deletion
+  takes it out of the workspace. The preview of a change-set compares each
+  project's texts under the terms that apply in that project.
 - **Approval elsewhere.** A change approved on its own, exactly as the
   change-set proposed it, counts as settled: a merge skips it and applies the
   rest. A change-set that held only such changes is retired. One that held

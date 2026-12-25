@@ -34,7 +34,9 @@ sees an operation. When the checkout sends it again, with what was recorded
 since, the log holds the operations as that push brought them.
 
 A workspace combines the terms from its bound projects. A term kept for
-one project has that scope until someone widens it. Voice profiles have
+one project has that scope until someone widens it. An edit that a push
+sends applies in the project it was pushed from, so a term removed there stays
+in the other projects that hold it. Voice profiles have
 workspace scope. Project governance stays with its project. This distinction
 allows one workspace to set a common voice while two products give the
 same word different meanings.
@@ -87,8 +89,8 @@ hand.
 
 The workspace graph answers where a concept is already used. To estimate
 the effect of a proposed change, the knowledge service evaluates the draft
-against content. Stored relationships alone cannot predict matches for a
-new spelling.
+against content, each project's texts under the terms that apply in that
+project. Stored relationships alone cannot predict matches for a new spelling.
 
 ## One queue of decisions {#queue}
 
