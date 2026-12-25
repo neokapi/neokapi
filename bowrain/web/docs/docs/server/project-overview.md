@@ -137,8 +137,15 @@ them.
 - **This text** is about the text you selected: what was approved before for
   this text and for the same words elsewhere, the terms and the voice that
   apply, how the translation was written, and the notes. **Use this wording**
-  takes the recycled translation over. Anybody who can see the text can add a
-  note.
+  takes the recycled translation over.
+  - **Earlier versions** lists what the translation said before, with the person
+    and the day. **Restore** writes that wording again, and it waits for
+    approval.
+  - **Other languages** shows the same text in every other language, and marks
+    one that needs an update. Select it to open the document in that language.
+    On an original, the list is called **Translations**.
+  - Anybody who can see the text can add a note. The person who wrote it, or a
+    project manager, can delete it.
 - **Document** lists the [findings and the rules](#findings-and-rules).
 
 ### Fix a finding {#fix-a-finding}
@@ -171,7 +178,8 @@ written, with a link to the text.
 - Select a finding to go to its text. One that occurs in several texts is one
   line with its number of places, and each press leads to the next.
 - **Fix all** writes every fix of the document, and **Suggest all** suggests them.
-- **Rules here** lists the rules that apply to the document.
+- **Rules here** lists the rules that apply to the document. The voice is one
+  line. Select it to read what to write, what never to write, and examples.
 
 ### Send a teammate to a file {#send-a-teammate-to-a-file}
 
