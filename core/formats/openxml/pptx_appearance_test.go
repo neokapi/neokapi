@@ -339,3 +339,17 @@ func TestSlideAppearance_WrittenBack(t *testing.T) {
 	translated := looksOf(t, noSkeletonWrite(t, data, parts, "nb"))
 	assert.Equal(t, "NB Gate {#ffffff(light1) cell #4472c4(accent1)} blank 1,1+1 #4472c4", translated[1])
 }
+
+// The id of a table's style is kept as far as an id can go, however many pieces
+// it comes in.
+func TestReadDMLNode_StyleID(t *testing.T) {
+	const id = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"
+	read := func(inside string) string {
+		n, _ := parseDMLNode([]byte(`<tblPr><tableStyleId>` + inside + `</tableStyleId></tblPr>`))
+		require.NotNil(t, n)
+		return n.child("tableStyleId").string()
+	}
+	assert.Equal(t, id, read(id))
+	assert.Equal(t, id, read(id[:5]+"<!-- a -->"+id[5:9]+"<![CDATA["+id[9:]+"]]>"))
+	assert.Len(t, read(strings.Repeat("0<!---->", 1000)), longestStyleID)
+}

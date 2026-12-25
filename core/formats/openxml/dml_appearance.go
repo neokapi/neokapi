@@ -29,6 +29,10 @@ type dmlNode struct {
 // the change of a colour in a list level of a placeholder on a master.
 const dmlDepth = 10
 
+// longestStyleID is the most bytes the id of a table's style is read from. The
+// id is a GUID in braces, 38 bytes long.
+const longestStyleID = 64
+
 // dmlLookless are elements that say nothing about how a text looks.
 var dmlLookless = map[string]bool{
 	"extLst": true, "ln": true, "lnL": true, "lnR": true, "lnT": true, "lnB": true, "lnTlToBr": true, "lnBlToTr": true,
@@ -60,8 +64,8 @@ func readDMLNode(dec *xml.Decoder, start xml.StartElement, depth int) (dmlNode, 
 			}
 			n.children = append(n.children, child)
 		case xml.CharData:
-			if n.name == "tableStyleId" {
-				n.text += string(t)
+			if n.name == "tableStyleId" && len(n.text) < longestStyleID {
+				n.text += string(t[:min(len(t), longestStyleID-len(n.text))])
 			}
 		case xml.EndElement:
 			return n, nil
