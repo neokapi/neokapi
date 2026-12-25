@@ -75,8 +75,9 @@ describe("Bowrain preview", () => {
   it("opens a document inside the sheet, with no action, and Back returns to the Overview", async () => {
     const { sheet, port } = await openPreview();
     await openDocument(sheet);
-    await within(sheet).findByRole("heading", { level: 1, name: "Billing" });
-    expect(within(sheet).getByText(/to see your invoices/)).toBeInTheDocument();
+    await within(sheet).findByText(/to see your invoices/);
+    // The sheet's title, and the first heading of the document itself.
+    expect(within(sheet).getAllByRole("heading", { level: 1, name: "Billing" })).toHaveLength(2);
     expect(port.passage).toHaveBeenCalledWith(
       expect.objectContaining({ ref: { doc: "docs/billing.md" }, extent: "document" }),
     );
