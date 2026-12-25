@@ -86,7 +86,7 @@ func TestNotificationsLinkWhatTheyAreAbout(t *testing.T) {
 		{"version created", event(platev.EventVersionCreated, map[string]string{"label": "v1"}), "/acme/content?project=p1"},
 		{"review task", task(bstore.TaskReview, "p1", nil), "/acme/review?project=p1"},
 		{"translation task", task(bstore.TaskTranslate, "p1", map[string]string{"locale": "zh-Hant"}), "/acme/content?project=p1&locale=zh-Hant&show=untranslated"},
-		{"source proposal task", task(bstore.TaskSourceReview, "p1", map[string]string{"proposal_id": "x"}), "/acme/review?project=p1&kind=source"},
+		{"source proposal task", task(bstore.TaskSourceReview, "p1", map[string]string{"proposal_id": "x"}), "/acme/review?project=p1&kind=source&item=source%3Ax"},
 		{"context change task", task(bstore.TaskReviewTerms, "", map[string]string{"changeset_id": "cs1"}), "/acme/review?item=change%3Acs1"},
 		{"workspace task", task(bstore.TaskReview, "", nil), "/acme/tasks"},
 		{"deadline", func() {

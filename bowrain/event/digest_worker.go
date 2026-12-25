@@ -18,6 +18,11 @@ type DigestRecipient struct {
 	Email         string
 	WorkspaceSlug string // the workspace's address now
 	WorkspaceName string
+	// MayRead answers whether the person may read now what a notification is
+	// about. It was written for somebody who could then, and its title, its text
+	// and its link can name the content. An error is a read that failed: the
+	// digest waits for the worker's next look.
+	MayRead func(ctx context.Context, n *bstore.Notification) (bool, error)
 }
 
 // DigestRecipientResolver reads who gets the digest of the workspace with the
@@ -148,6 +153,17 @@ func (w *DigestWorker) sendDigestForUser(ctx context.Context, ds bstore.DigestSe
 	if err != nil {
 		return fmt.Errorf("list unread: %w", err)
 	}
+	kept := make([]bstore.Notification, 0, len(notifications))
+	for _, n := range notifications {
+		may, err := to.MayRead(ctx, &n)
+		if err != nil {
+			return fmt.Errorf("read what the person may read: %w", err)
+		}
+		if may {
+			kept = append(kept, n)
+		}
+	}
+	notifications = kept
 	if len(notifications) == 0 {
 		return nil
 	}
@@ -192,7 +208,8 @@ func groupByCategory(notifications []bstore.Notification) []categoryGroup {
 
 // renderDigest writes the digest's subject and its HTML. A name, a title or a
 // text is what a person or a document wrote, so each is escaped and reads as
-// typed. settingsURL is the page that turns the digest off.
+// typed. The title of a notification opens its link. settingsURL is the page
+// that turns the digest off.
 func (w *DigestWorker) renderDigest(groups []categoryGroup, workspace, settingsURL string) (subject, body string) {
 	var total int
 	for _, g := range groups {
@@ -248,10 +265,14 @@ func (w *DigestWorker) renderDigest(groups []categoryGroup, workspace, settingsU
 			if n.Priority == "high" {
 				priorityStyle = "border-left:3px solid #ef4444;padding-left:12px;"
 			}
+			title := html.EscapeString(n.Title)
+			if link := applink.Absolute(w.appOrigin, n.LinkURL); link != "" {
+				title = fmt.Sprintf(`<a href="%s" style="color:#0f172a;">%s</a>`, html.EscapeString(link), title)
+			}
 			b.WriteString(fmt.Sprintf(`<div style="margin-bottom:12px;%s">
 				<p style="margin:0;font-size:14px;font-weight:500;color:#0f172a;">%s</p>
 				<p style="margin:2px 0 0;font-size:13px;color:#64748b;">%s</p>
-			</div>`, priorityStyle, html.EscapeString(n.Title), html.EscapeString(n.Body)))
+			</div>`, priorityStyle, title, html.EscapeString(n.Body)))
 		}
 
 		b.WriteString(`</div>`)

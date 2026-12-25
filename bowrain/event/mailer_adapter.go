@@ -124,7 +124,7 @@ func (a *MailerAdapter) SendTaskAssigned(ctx context.Context, userID string, tas
 		TaskDescription: task.Description,
 		Priority:        cmp.Or(priorityLabels[task.Priority], string(task.Priority)),
 		AssignerName:    assigner,
-		TaskURL:         applink.Absolute(a.appOrigin, applink.Tasks(workspaceSlug)),
+		TaskURL:         applink.Absolute(a.appOrigin, TaskLink(workspaceSlug, task)),
 		SettingsURL:     applink.Absolute(a.appOrigin, applink.EmailSettings(workspaceSlug)),
 	})
 }

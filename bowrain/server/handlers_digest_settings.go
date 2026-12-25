@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -80,5 +82,34 @@ func (s *Server) digestRecipient(ctx context.Context, userID, workspaceID string
 	if err != nil {
 		return nil, err
 	}
-	return &event.DigestRecipient{Email: u.Email, WorkspaceSlug: ws.Slug, WorkspaceName: ws.Name}, nil
+	return &event.DigestRecipient{
+		Email: u.Email, WorkspaceSlug: ws.Slug, WorkspaceName: ws.Name,
+		MayRead: s.digestReader(userID, ws),
+	}, nil
+}
+
+// digestReader answers whether a member may read now what a notification of the
+// workspace is about: the change-set it asks them to review, the project it
+// belongs to, or the workspace, for a task that belongs to no project.
+func (s *Server) digestReader(userID string, ws *platauth.Workspace) func(context.Context, *bstore.Notification) (bool, error) {
+	read := map[string]bool{}
+	return func(ctx context.Context, n *bstore.Notification) (bool, error) {
+		about := n.ProjectID
+		changeSetID, review := strings.CutPrefix(n.GroupKey, changeSetGroupKey(""))
+		if review {
+			about = n.GroupKey // a review request names no project
+		}
+		may, known := read[about]
+		if known {
+			return may, nil
+		}
+		var err error
+		if review {
+			may = s.changeSetInViewOf(ctx, ws, changeSetID, userID)
+		} else if may, err = s.memberMayView(ctx, userID, ws.ID, n.ProjectID); err != nil {
+			return false, err
+		}
+		read[about] = may
+		return may, nil
+	}
 }

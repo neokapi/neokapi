@@ -38,7 +38,7 @@ func TestNoteMentionTellsThePersonAndLinksTheBlock(t *testing.T) {
 	require.Equal(t, []string{"translator"}, h.notes.Recipients())
 	n := h.notes.All()[0]
 	assert.Equal(t, "Otto mentioned you", n.Title)
-	assert.Equal(t, "/"+srcWSSlug+"/p/"+srcProject+"/s/main/translate/docs/pricing.json?block=u-1", n.LinkURL)
+	assert.Equal(t, "/"+srcWSSlug+"/p/"+srcProject+"/s/main/at/docs/pricing.json?block=u-1", n.LinkURL)
 }
 
 // The rule editor offers "notify" with no way to name a person, so a rule that

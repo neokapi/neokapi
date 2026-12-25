@@ -335,8 +335,8 @@ func TestUpdateJobLeftOut(t *testing.T) {
 		epoch     int64
 		set, want []string
 	}{
-		{epoch, []string{"the voice", "the limits"}, []string{"the voice", "the limits"}},
-		{epoch - 1, []string{"another"}, []string{"the voice", "the limits"}},
+		{epoch, []string{"the voice", "the limits: yaml:\n  line 3\r\n\tis not a list"}, []string{"the voice", "the limits: yaml: line 3 is not a list"}},
+		{epoch - 1, []string{"another"}, []string{"the voice", "the limits: yaml: line 3 is not a list"}},
 		{epoch, nil, nil},
 	} {
 		require.NoError(t, f.deps.JobStore.UpdateJobLeftOut(t.Context(), job.ID, tc.epoch, tc.set))

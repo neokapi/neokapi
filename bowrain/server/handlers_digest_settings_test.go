@@ -9,7 +9,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	"github.com/neokapi/neokapi/bowrain/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -205,7 +205,33 @@ func TestDigestGoesToAMemberOfTheWorkspace(t *testing.T) {
 
 	to, err := srv.digestRecipient(ctx, "test-user", "test-ws")
 	require.NoError(t, err)
-	assert.Equal(t, &event.DigestRecipient{Email: "test@example.com", WorkspaceSlug: "test", WorkspaceName: "Test"}, to)
+	assert.Equal(t, "test@example.com", to.Email)
+	assert.Equal(t, "test", to.WorkspaceSlug)
+	assert.Equal(t, "Test", to.WorkspaceName)
+
+	for project, workspace := range map[string]string{"ours": "test-ws", "closed": "test-ws", "theirs": "another"} {
+		require.NoError(t, srv.ContentStore.CreateProject(ctx, &platstore.Project{ID: project, Name: project, WorkspaceID: workspace}))
+	}
+	require.NoError(t, srv.AuthStore.CreateUser(ctx, &platauth.User{ID: "ada", Email: "ada@example.com", Name: "Ada"}))
+	require.NoError(t, srv.AuthStore.AddMember(ctx, "test-ws", "ada", platauth.RoleMember))
+	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
+		WorkspaceID: "test-ws", ProjectID: "closed", SubjectType: platauth.DenySubjectUser, SubjectID: "ada", DeniedPerms: platauth.PermViewContent,
+	}, nil))
+	ada, err := srv.digestRecipient(ctx, "ada", "test-ws")
+	require.NoError(t, err)
+	for project, may := range map[string]bool{"ours": true, "closed": false, "theirs": false, "gone": false, "": true} {
+		got, err := ada.MayRead(ctx, &bstore.Notification{ProjectID: project})
+		require.NoError(t, err, project)
+		assert.Equal(t, may, got, project)
+	}
+	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
+		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "ada", DeniedPerms: platauth.PermViewContent,
+	}, nil))
+	ada, err = srv.digestRecipient(ctx, "ada", "test-ws")
+	require.NoError(t, err)
+	got, err := ada.MayRead(ctx, &bstore.Notification{Title: "A task of the workspace"})
+	require.NoError(t, err)
+	assert.False(t, got, "a task of no project is for members who may view the workspace")
 
 	for name, args := range map[string][2]string{
 		"not in the workspace":  {"nils", "test-ws"},

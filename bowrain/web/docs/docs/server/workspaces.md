@@ -71,8 +71,9 @@ its own switches, and the last line of each email links to them.
 
 **Email digest** is off until you choose **Daily** or **Weekly**. The digest holds
 what you haven't read since the last one, and nothing is sent when there is nothing
-new. Each workspace sends its own digest and names itself in it. You can set hours in
-which no digest is sent.
+new. Each workspace sends its own digest and names itself in it. Each line opens what
+it is about, and the digest leaves out what you can no longer open. You can set hours
+in which no digest is sent.
 
 ### Workspace settings {#workspace-settings}
 
