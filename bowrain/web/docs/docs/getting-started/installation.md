@@ -95,6 +95,15 @@ winget install Neokapi.KapiCli
 kapi plugin install bowrain
 ```
 
+:::note WinGet gets a release later
+
+The Windows builds of kapi are signed after a release, so WinGet offers a new
+kapi a few days after its plugin is out. Install or update the plugin when
+`kapi version` prints the version of the plugin. An older kapi doesn't open a
+project that a newer plugin has opened.
+
+:::
+
 ### With kapi already installed {#with-kapi-already-installed}
 
 ```bash
