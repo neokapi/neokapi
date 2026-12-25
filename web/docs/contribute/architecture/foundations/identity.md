@@ -219,8 +219,18 @@ match for all of them at once. If the search were project-wide first, each block
 would take the first unmatched prior with the same words, often from another
 document. The translation and review attached to that prior would then move to a
 different file. When the block's own document is searched first, the block keeps
-its own key. Repeated text inside one document keeps its keys in document order,
-which is the order a server returns priors in.
+its own key.
+
+**Repeated text keeps its keys in document order.** When a paragraph is added
+above two equal texts, the second one can get the name the first one had. The
+name and the words then match the wrong prior. Equal texts are therefore matched
+first, by their order between the texts that occur once. A caller supplies the
+place of each prior in its document, which a server records with every push and
+every file it reads. When the number of equal texts in one place changes,
+nothing says which one was added or deleted. They keep their keys only when the
+same was decided about all of them. Otherwise each gets a new key, so no decision
+moves to another text. A format that names its blocks by keys of its own needs
+none of this, except for the items of a list.
 
 **Content is graded before context.** This resolves the ambiguous case. Suppose
 a paragraph is deleted and the one below moves into its place. Its words match

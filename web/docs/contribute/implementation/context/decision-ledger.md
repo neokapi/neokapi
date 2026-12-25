@@ -215,9 +215,9 @@ recovery of the source at a basis match the same keys.
 
 `state.Follow` takes the records of one document in one language and a fresh
 read of the document. It returns `state.Names`, which says under which key the
-record of each block was made. When every record finds its pair under its own
-key, it stops there. Otherwise `reconcile.Follow` matches the whole document,
-strongest signal first:
+record of each block was made. It stops there when every record finds its pair
+under its own key and no [equal texts](#equal-texts) have different verdicts.
+Otherwise `reconcile.Follow` matches the whole document, strongest signal first:
 
 1. A pair that one record names and one block holds. These are the anchors.
 2. Equal pairs between the same two anchors, in document order. Records and
@@ -235,17 +235,32 @@ strongest signal first:
 A record compares by revision when it has one and by hash when it has none, as
 in [Pairing halves](#the-two-halves-of-the-pairing).
 
-Between two anchors, the document can have fewer or more blocks with one pair
-than there are records of it. Which record belongs to which block is then a
-guess (`reconcile.Match.Guess`). If the records have the same verdict, they
-apply to the texts that are there. If the verdicts differ, none of them applies,
-and the records are spare.
+### Equal texts {#equal-texts}
 
-More blocks than records can also mean that one of the texts was never decided.
-The records then keep their blocks when all of them are in place, the anchors
-around them did not move, and no text was added. The block history says whether
-one was: it has the source of every translation kapi wrote, by the key the text
-had (`state.Document.Written`). Without a history, the records keep their blocks.
+Between two anchors, the document can have fewer or more blocks with one pair
+than before. Which record belongs to which block is then a guess
+(`reconcile.Match.Guess`). If the records have the same verdict, they apply to as
+many texts as there are records. If the verdicts differ, none of them applies,
+and the records are spare. `Names.Unsettled` lists them, and
+`host.DocumentRecords` writes a warning for each.
+
+A text nobody decided has no record, so the records alone do not say how many
+equal texts there were. Each time a checkout files its records, it also notes the
+equal texts of the document, decided or not, and the texts directly beside them
+that occur once (`WorkStore.NoteEqualTexts`). The note has the key, the source and
+the translation of each, as revisions and hashes. It is one row of `state_meta`
+for each checkout, document and variant (`equal_texts`), and a document without
+equal texts has none. `Follow` puts the noted texts beside the records, with no
+verdict. For this comparison, "undecided" is a verdict of its own.
+
+A checkout that imports another committed record of a document drops its note,
+because the keys in it are those of the record it had. Without a note, `Follow`
+asks the block history whether a text was added: it has the source of every
+translation kapi wrote, by the key the text had (`state.Document.Written`). The
+records keep their blocks when all of them are in place, the anchors around them
+did not move and the history shows no added text.
+
+### Filing {#filing}
 
 `WorkStore.Refile` files the records under the new keys. The entry in force for a
 text is written again with the new key, the same actor, origin and moment, and
@@ -257,6 +272,15 @@ view points only at the new key, so a snapshot has one line per text, and a spar
 record leaves the view. `host.RefileDecisions` does this for a project. The
 callers are `kapi up`, a push (a preview files nothing), a pull, and each
 decision.
+
+The ledger has one answer for a key and a pair, for all checkouts and branches.
+`Refile` therefore writes nothing under a key where an entry on the same pair
+answers already. That entry is about an equal text that has the key on another
+branch, or had it before. The view points at it when it has the same verdict
+(`UnitState.sameVerdict`). When the verdict differs, or the entry withdraws a
+decision, the text gets no record. `Refile` returns those records, and
+`host.DocumentRecords` writes a warning with the file, the block, the verdict,
+the person and the time.
 
 A key can thus hold entries about several texts, one after the other.
 `state.TextHistory` reads the ledger by text: it leaves out an entry that answers
@@ -750,6 +774,40 @@ of the review queue. A rejection without the mark, from before the server asked
 for the permission, still schedules a draft and leaves the translation in the
 queue.
 
+A pushed decision that the ledger has under another unit of the item, with the
+same variant, basis, revision, verdict and `decided_at`, is a copy. The push
+compares it as it was sent, before `nameVerdicts` fills in what it leaves out.
+What happens to a copy depends on the record that the ledger has for its unit:
+
+- The same verdict on the same wording: the stored record stays, with its time
+  and its person. Nothing is refused.
+- The opposite verdict on the same wording: the copy is refused with
+  `RefusedRepeatedVerdict`, and the refusal sends the stored record back.
+- No verdict on that wording, and the copy is a rejection: it is taken, and the
+  report counts it (`PushGovernance.Repeated`). The text is drafted again or
+  decided by a person.
+- No verdict on that wording, and the copy is an approval: it is taken while
+  there is a place for it, and refused with `RefusedRepeatedVerdict` otherwise.
+
+A stored record without a revision counts as one on the same wording, and so
+does a rejection without a basis. The places for an approval are the units on
+which the decision stood before the push, less those on which it still stands
+after it. When it stood on none, the places are the units of its records that
+are no longer in the document. They go to the copies in document order. There is
+no place when the document lost several texts of the same source and translation
+and they did not all have the same verdict.
+
+A checkout names a decision in the same way (`venue.UnitDecision.Made`). A pull
+reads the committed shards first, as a push does, because a fresh clone has the
+decisions only there, under the names the texts had. Before it records what the
+server sent, it looks for its own records of a decision that the pull brought
+for another text of the document, or for a text the document no longer has. When
+the server gave no verdict time for the unit of such a record, the record is a
+copy, and `WorkStore.LeaveOut` takes it out of the checkout's view. The ledger
+keeps the entry. The same happens when the pull brings a decision of the text's
+own: that one is recorded, even when the copy is the later of the two. The pull
+names a record that is left out when the text the decision was made on is gone.
+
 A server also orders verdicts by when it recorded them. The hosted server
 stores the time of each verdict in `unit_decisions.verdict_at`, which a write
 moves only when the record's status, review state, revision or basis changes;
@@ -812,7 +870,8 @@ pair cannot displace a newer decision.
 checkout's view. Both `WorkStore.Commit` and `RecordDiff` call
 `WorkStore.Import` before they write or compare shards. That call compares
 `state.CommittedDigest`, a digest of the file names and bytes, with the
-checkout's stamp in `state_meta`. A match skips the reload. A write leaves
+checkout's stamp in `state_meta`. A match skips the reload. A push, and a pull
+that brings decisions, call it before they read or record one. A write leaves
 unchanged files alone and removes shards for documents outside the view.
 A ledger handle with no checkout reads and writes no shards.
 
