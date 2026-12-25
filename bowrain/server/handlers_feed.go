@@ -15,7 +15,9 @@ import (
 	"github.com/neokapi/neokapi/bowrain/contextchange"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/contextop"
 )
 
 // The client screens a feed entry can open: a closed list. A link names a
@@ -95,6 +97,9 @@ type FeedEntry struct {
 	// ProposedBy are the members who proposed what the actor of a context
 	// change approved, the actor left out.
 	ProposedBy []FeedMember `json:"proposed_by,omitempty"`
+	// ApprovedAlone reports that the actor owns the workspace and approved work
+	// of their own, which no other member could approve.
+	ApprovedAlone bool `json:"approved_alone,omitempty"`
 	// Standing is a run's result per language, one entry per target
 	// language.
 	Standing []FeedStanding `json:"standing,omitempty"`
@@ -369,6 +374,7 @@ func feedEntryOf(a *bstore.Activity, memberName func(string) string, viewer stri
 	case bstore.FeedKindContextChange:
 		change := platev.ParseContextChange(a.Data)
 		e.Samples = change.Samples
+		e.ApprovedAlone = change.ReviewBasis == string(contextop.BasisSoloOwner)
 		for _, id := range change.ProposedBy {
 			if name := memberName(id); name != "" {
 				e.ProposedBy = append(e.ProposedBy, FeedMember{ID: id, Name: name, Viewer: viewer != "" && id == viewer})
@@ -382,6 +388,7 @@ func feedEntryOf(a *bstore.Activity, memberName func(string) string, viewer stri
 	case bstore.FeedKindChangeSet:
 		e.State = a.Data["state"]
 		e.Name = a.Data["changeset_name"]
+		e.ApprovedAlone = e.State == "approved" && a.Data["review_basis"] == string(knowledge.BasisSoloOwner)
 		e.Link = FeedLink{Screen: FeedScreenChangeSet, ID: a.EntityID}
 	case bstore.FeedKindCoverageMilestone:
 		locale := a.EntityID

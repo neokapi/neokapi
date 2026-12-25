@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { render } from "@testing-library/react";
 import type { ActivityInfo } from "../types/api";
-import { activitySentence } from "../project-feed/activitySentence";
+import { activityNote, activitySentence } from "../project-feed/activitySentence";
 
 /** A row whose stored summary must not show where the page has words of its own. */
 function row(over: Partial<ActivityInfo>): ActivityInfo {
@@ -18,6 +18,15 @@ function row(over: Partial<ActivityInfo>): ActivityInfo {
 }
 
 const said = (over: Partial<ActivityInfo>) => activitySentence(row(over), "en");
+
+describe("what an activity says beside its sentence", () => {
+  it("is that the owner approved their own work alone", () => {
+    const note = (review_basis: string) =>
+      activityNote(row({ kind: "change_set", data: { state: "approved", review_basis } }));
+    expect(note("solo_owner")).toBe("Approved alone, as the only reviewer");
+    expect(note("peer")).toBeUndefined();
+  });
+});
 
 describe("the sentence of an activity", () => {
   const gate = (type: string, gate_name: string, actual = "0", required = "0") =>

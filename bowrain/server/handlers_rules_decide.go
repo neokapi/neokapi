@@ -844,6 +844,11 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	if len(proposed) > 0 {
+		if st.member, err = s.memberEverywhere(c, st.member); err != nil {
+			return err
+		}
+	}
 	var recorded recordedPlan
 	if d.Voice != nil {
 		recorded, err = s.recordVoiceAnswer(ctx, st, plan, *d.Voice, req.Answer == ruleAnswerKeep)

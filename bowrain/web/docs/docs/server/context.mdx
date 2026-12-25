@@ -209,7 +209,21 @@ and approving a proposed term. These need a second person:
 />
 
 Everyone who added an edit to a change counts as an author, so none of them can
-approve it. A workspace owner who is its only reviewer can.
+approve it. Whoever approves or rejects a change manages every term in it, in
+each project the term applies in and in
+[their part of the content](/server/members-and-roles#project-level-members).
+The page of a change says who that is. Until the change is applied, the person
+who wrote it can withdraw it.
+
+When nobody else can approve any edit of a change that the workspace owner wrote,
+the owner approves it alone, and the activity and the audit log say so. When
+another member can approve some of the edits but not all, the page names their
+terms, and the owner sends those edits as a separate change.
+
+A change takes no more edits once it is sent for review. If its reviewer can no
+longer approve it when it is applied, for example because they left the workspace
+or a term moved to another brand, nothing is applied and the change waits for
+approval again.
 
 Bowrain checks each edit again when the change is applied. Suppose you ask to
 remove a German term, and a colleague forbids that term in the meantime. Applying

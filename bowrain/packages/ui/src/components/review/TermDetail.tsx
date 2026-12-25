@@ -66,14 +66,21 @@ function refusalTitle(error: unknown): string {
 }
 
 /** Why the reader may not keep the item. */
-function keepRefused(reason: ContextCard["keep_refused"]): string | undefined {
+/** Says that the owner approves their own work, before they do. */
+export function approvesAlone(): string {
+  return t("You wrote this and nobody else here can approve it, so you approve it yourself.");
+}
+
+function keepRefused({ keep_refused: reason, approval }: ContextCard): string | undefined {
   switch (reason) {
     case "own_work":
       return t("You wrote this, so another member keeps it.");
     case "unknown_author":
       return t("Nobody is recorded as writing this, so nobody can keep it.");
     case "no_permission":
-      return t("You can’t keep this in this project.");
+      return approval
+        ? t("A member who manages all of these terms approves this.")
+        : t("You can’t keep this in this project.");
     case "suggested":
       return t("You suggested this. Another member decides it.");
     case "contested":
@@ -269,7 +276,7 @@ export function TermDetail({
       ...(action === "keep" && wordingDecision(wording, edit)),
     });
   const mayKeep = card.actions.includes("keep") && (!editable || !!term.trim());
-  const why = keepRefused(card.keep_refused);
+  const why = keepRefused(card);
   const definition = entry.term?.definition ?? (card.term ? undefined : card.text);
   const { author } = card;
   // "Not a term" answers a proposal that does nothing but add one.
@@ -317,6 +324,9 @@ export function TermDetail({
       }
     >
       {why && <p className="text-sm text-muted-foreground">{why}</p>}
+      {!why && card.approval && card.basis === "solo_owner" && (
+        <p className="text-sm text-muted-foreground">{approvesAlone()}</p>
+      )}
       {decide.error != null && (
         <ErrorNotice error={decide.error} title={refusalTitle(decide.error)} variant="inline" />
       )}

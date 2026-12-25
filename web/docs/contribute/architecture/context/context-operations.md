@@ -760,7 +760,7 @@ member. A voice rule is credited to the import that first added it, or to the
 member the ledger names for the edit.
 
 An item no record names an author for has nobody who can be shown to be
-somebody else. Only the workspace's sole member can keep it.
+somebody else. Only an owner who is the workspace's one reviewer can keep it.
 
 ### Effect reach {#effect-reach}
 

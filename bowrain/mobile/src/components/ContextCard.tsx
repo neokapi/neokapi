@@ -36,11 +36,22 @@ import { RuleExamples } from "./RuleExamples";
 // What keeping the card approves: who proposed the waiting change, and each
 // governed rule it adds, changes or removes. The server refuses the keep when
 // the change differs from this list.
-function Approval({ approval }: { approval: NonNullable<Card["approval"]> }) {
+function Approval({
+  approval,
+  alone,
+}: {
+  approval: NonNullable<Card["approval"]>;
+  alone: boolean;
+}) {
   const proposed = proposedByNames(approval.proposed_by, activeLocale());
   return (
     <View testID="context-approval" className="gap-1">
       <Label>{t("Keeping this approves")}</Label>
+      {alone ? (
+        <Text testID="context-approves-alone" className="text-muted-foreground text-sm">
+          {t("You wrote this and nobody else here can approve it, so you approve it yourself.")}
+        </Text>
+      ) : null}
       {proposed ? (
         <Text testID="context-proposed" className="text-muted-foreground text-sm">
           {proposed}
@@ -487,7 +498,9 @@ export function ContextCard({
 
         <OriginLine card={card} onOpen={onOpenOrigin} />
 
-        {card.approval?.changes?.length ? <Approval approval={card.approval} /> : null}
+        {card.approval?.changes?.length ? (
+          <Approval approval={card.approval} alone={card.basis === "solo_owner"} />
+        ) : null}
 
         {card.self_review ? (
           <View testID="context-self-review" className="bg-muted rounded-xl px-3 py-2">

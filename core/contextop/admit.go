@@ -497,6 +497,12 @@ func AsSuggestions(j Judged, a Admission) (Judged, Admission) {
 	return j, a
 }
 
+// JudgeHeld decides an operation the log holds as if p made it now, where byID
+// holds the log by operation id. It records nothing.
+func JudgeHeld(ctx context.Context, p AdmitPrincipal, project AdmitProject, op workspace.Op, byID map[string]workspace.Op) (Judgement, error) {
+	return judge(ctx, p, project, op, byID)
+}
+
 // judge decides one operation against the log as byID holds it.
 func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op workspace.Op, byID map[string]workspace.Op) (Judgement, error) {
 	refuse := func(reason RefusalReason, err error) (Judgement, error) {

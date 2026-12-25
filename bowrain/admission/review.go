@@ -673,12 +673,72 @@ type Released struct {
 	Log []workspace.Op
 }
 
-// Release puts the waiting operations ids of a project in force, as by
+// ErrMayNotApprove refuses an approval by a member who may not make the change
+// themselves.
+var ErrMayNotApprove = errors.New("a member who may change all of these terms, wherever they apply, approves this")
+
+// Approval is what a member may do about operations that wait.
+type Approval struct {
+	// May reports that the member may put them in force: they review in the
+	// project whose log holds them, and admission would let each take effect as
+	// the member's own, wherever it lands and at every point it changes.
+	May bool
+	// Projects are the projects the operations land in.
+	Projects []string
+}
+
+// MayApprove answers for each group of operations that a project's log holds
+// what p may do about it.
+func MayApprove(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, groups [][]string) ([]Approval, error) {
+	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
+	if err != nil {
+		return nil, err
+	}
+	return mayApprove(ctx, &sharedReading{tx: tx}, entries, p, project, groups)
+}
+
+// mayApprove is MayApprove over the project's log entries, with the logs of the
+// workspace as logs reads them.
+func mayApprove(ctx context.Context, logs *sharedReading, entries []Entry, p principal.Principal, project Project, groups [][]string) ([]Approval, error) {
+	out := make([]Approval, len(groups))
+	reviews := p.At(project.ID).Has(ReviewPermission)
+	byID := make(map[string]workspace.Op, len(entries))
+	for _, e := range entries {
+		byID[e.Op.ID] = e.Op
+	}
+	reading, err := logs.read(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	for i, ids := range groups {
+		out[i].May = reviews && len(ids) > 0
+		for _, id := range ids {
+			lt := &logTx{tx: logs.tx, project: project, logs: logs, limited: p.Limited()}
+			landing := func(ctx context.Context, op workspace.Op, rule contextop.KindRule, byID map[string]workspace.Op) (contextop.Landing, error) {
+				l, err := lt.landing(ctx, op, rule, byID)
+				out[i].Projects = append(out[i].Projects, l.Projects...)
+				return l, err
+			}
+			j, err := contextop.JudgeHeld(ctx, Principal(p, project.ID), contextop.AdmitProject{Key: project.Key, Landing: landing}, byID[id], byID)
+			if failed := reading.Failed(); failed != nil {
+				return nil, failed
+			}
+			if _, refused := errors.AsType[*contextop.AdmitError](err); err != nil && !refused {
+				return nil, err
+			}
+			out[i].May = out[i].May && err == nil && j.Outcome == contextop.Admitted
+		}
+	}
+	return out, nil
+}
+
+// Release puts the waiting operations ids of a project in force, as p
 // approved them, when what they change has the digest shown
 // (ChangeDigest): the change the reviewer was shown. It returns *Overtaken,
-// and writes nothing, when they change anything else.
-func Release(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string) (Released, error) {
-	return release(ctx, tx, project, by, ids, shown, false)
+// and writes nothing, when they change anything else, and ErrMayNotApprove when
+// p may not approve them (MayApprove).
+func Release(ctx context.Context, tx platstore.ContextTx, project Project, p principal.Principal, ids []string, shown string) (Released, error) {
+	return release(ctx, tx, project, p, ids, shown, false)
 }
 
 // MergeRelease is Release for a change-set's merge. When an approval of
@@ -686,11 +746,11 @@ func Release(ctx context.Context, tx platstore.ContextTx, project Project, by st
 // them since, the release is settled and MergeRelease writes nothing. Any
 // other settlement of them returns what Release returns for operations that
 // no longer wait.
-func MergeRelease(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string) (Released, error) {
-	return release(ctx, tx, project, by, ids, shown, true)
+func MergeRelease(ctx context.Context, tx platstore.ContextTx, project Project, p principal.Principal, ids []string, shown string) (Released, error) {
+	return release(ctx, tx, project, p, ids, shown, true)
 }
 
-func release(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string, shown string, settledHolds bool) (Released, error) {
+func release(ctx context.Context, tx platstore.ContextTx, project Project, p principal.Principal, ids []string, shown string, settledHolds bool) (Released, error) {
 	if err := tx.LockWorkspace(ctx, project.ID); err != nil {
 		return Released{}, err
 	}
@@ -713,6 +773,13 @@ func release(ctx context.Context, tx platstore.ContextTx, project Project, by st
 	if len(now) == 0 || ChangeDigest(now) != shown {
 		return Released{}, &Overtaken{Now: now}
 	}
+	may, err := MayApprove(ctx, tx, p, project, [][]string{ids})
+	if err != nil {
+		return Released{}, err
+	}
+	if !may[0].May {
+		return Released{}, ErrMayNotApprove
+	}
 	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
 	if err != nil {
 		return Released{}, err
@@ -731,7 +798,7 @@ func release(ctx context.Context, tx platstore.ContextTx, project Project, by st
 			out.Senders = append(out.Senders, by)
 		}
 	}
-	verdict, err := ApprovalSegment(project.Key, latest, ids, by)
+	verdict, err := ApprovalSegment(project.Key, latest, ids, p.UserID)
 	if err != nil {
 		return Released{}, err
 	}
