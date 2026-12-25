@@ -519,8 +519,8 @@ ones a merged cell covers, finds the next free column with `model.MergedCells`.
 
 A writer reads a table with `projection.AssembleTable`, which returns its rows with
 every blank filled in, and reads the place of a single block with
-`block.TablePlace()`. Add the format to `core/formats/table_writing_test.go` and
-`core/formats/table_claims_test.go`. The first checks that every cell stays in its
+`block.TablePlace()`. Add the format to `writing_test.go` and `claims_test.go` in
+`core/formats/internal/tableclaims/`. The first checks that every cell stays in its
 column, and the second reads and writes tables that claim impossible sizes.
 
 ---
