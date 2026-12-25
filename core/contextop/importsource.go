@@ -1,11 +1,14 @@
 package contextop
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/core/workspace/slug"
 )
 
 // The kinds of context file an import reads.
@@ -118,25 +121,55 @@ func (r Record) ImportOf() (ImportSource, bool) {
 	return ImportSource{}, true
 }
 
-// arrivalText is the note a pull recorded when a workspace's terminology
-// arrived, before such notes carried an ImportSource (kapi 1.3.0-rc1 to
-// 1.5.0-rc9): "terminology from <workspace>: 67 concepts in the project's
-// terms store".
-var arrivalText = regexp.MustCompile(`^terminology from \S*: ([0-9]+) concepts? in the project's terms store$`)
+// ArrivalNote is the note a pull records when a workspace's terminology
+// arrives: "terminology from acme: 67 concepts in the project's terms store".
+// The log knows an arrival by these words (arrivalText), so they are written
+// here and nowhere else.
+func ArrivalNote(from string, concepts int) string {
+	noun := "concepts"
+	if concepts == 1 {
+		noun = "concept"
+	}
+	return fmt.Sprintf("terminology from %s: %d %s in the project's terms store", from, concepts, noun)
+}
 
-// arrivalOf is what a pull brought in, read from the note it recorded, for a
-// record that carries no ImportSource. It is nil for any other record. A tool
-// records an arrival, so the same words from a person or an agent stay a note
-// of theirs.
-func arrivalOf(kind Kind, actor optypes.Actor, subject optypes.Subject) *ImportSource {
-	if kind != KindObserve || actor.Kind != optypes.ActorTool || subject.Kind != optypes.SubjectNote {
-		return nil
+// arrivalText matches an ArrivalNote and nothing longer. Its workspace has to
+// be a slug besides, so no sentence fits in its place.
+var arrivalText = regexp.MustCompile(`^terminology from (\S+): ([0-9]+) concepts? in the project's terms store$`)
+
+// arrivalCount is how many concepts an observation says arrived. ok is false
+// for one that is not the note of an arrival. A tool records an arrival, so
+// the same words from a person or an agent stay a note of theirs, and so does
+// a note that says anything else, whatever import its writer put beside it.
+func arrivalCount(kind Kind, by optypes.Actor, subject optypes.Subject) (n int, ok bool) {
+	if kind != KindObserve || by.Kind != optypes.ActorTool || subject.Kind != optypes.SubjectNote {
+		return 0, false
 	}
 	m := arrivalText.FindStringSubmatch(subject.Text)
-	if m == nil {
+	if m == nil || slug.Check(m[1]) != nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(m[2])
+	return n, err == nil
+}
+
+// recorder is who recorded an operation: by, when a venue names someone else as
+// who decided it (Record.RecordedBy).
+func recorder(actor optypes.Actor, by *optypes.Actor) optypes.Actor {
+	if by != nil {
+		return *by
+	}
+	return actor
+}
+
+// arrivalOf is what a pull brought in, read from the note it recorded, for a
+// record that carries no ImportSource, as kapi 1.3.0-rc1 to 1.5.0-rc9 wrote
+// it. It is nil for any other record.
+func arrivalOf(kind Kind, by optypes.Actor, subject optypes.Subject) *ImportSource {
+	n, ok := arrivalCount(kind, by, subject)
+	if !ok {
 		return nil
 	}
-	n, _ := strconv.Atoi(m[1])
 	return &ImportSource{Source: ImportTerms, Count: n}
 }
 
@@ -151,12 +184,32 @@ func (r Record) VoiceWrite() bool {
 		strings.HasPrefix(r.Subject.Text, "voice profile ")
 }
 
+// arrived reports the note a pull records when a workspace's terminology
+// arrives. Whoever pushes an operation writes its payload, so the import it
+// names is not enough: the words are what a pull writes, and they say nothing
+// a rule could.
+func (r Record) arrived() bool {
+	_, ok := arrivalCount(r.Kind, recorder(r.Actor, r.RecordedBy), r.Subject)
+	return ok && r.Import != nil && r.Import.Source == ImportTerms
+}
+
+// IsArrival reports an operation of the log that is the note a pull records
+// when a workspace's terminology arrives. An operation that does not read is
+// none.
+func IsArrival(op workspace.Op) bool {
+	if op.Kind != OpKindPrefix+string(KindObserve) {
+		return false
+	}
+	r, ok, err := decode(op)
+	return err == nil && ok && r.arrived()
+}
+
 // Provenance reports a record of where context came from: an import of a
-// context file, or an observation that carries an ImportSource, such as the
-// note a pull records when a workspace's terminology arrives. It states no
-// rule of its own, so no reader offers it as a suggestion to keep.
+// context file, or the note a pull records when a workspace's terminology
+// arrives. It states no rule of its own, so no reader offers it as a
+// suggestion to keep.
 func (r Record) Provenance() bool {
-	return r.Kind == KindImport || r.Import != nil
+	return r.Kind == KindImport || r.arrived()
 }
 
 // Arrival reports a record of where context came from that is no decision

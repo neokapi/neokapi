@@ -56,7 +56,6 @@ export function opens(nav: ScreenNavigation, target: ScreenTarget): boolean {
  * port stable across renders (`useMemo`) rather than building it inline.
  */
 export interface ProjectScreensPort {
-  overviewSummary(): Promise<OverviewSummary>;
   /** One document. Its rules are for text in `language`, the original's when absent. */
   readerFile(path: string, language?: string): Promise<ReaderFile>;
   /**
@@ -89,10 +88,13 @@ export interface ProjectScreensPort {
   assign?(id: string, userId: string | null): Promise<void>;
   /** The members a question can be assigned to, read where assign is present. */
   members?(): Promise<ScreenMember[]>;
-  /** Run the checks over the whole project. Absent, the Overview draws no check action. */
-  runChecks?(): Promise<void>;
   /** The name a person is shown by. Absent, or answering nothing, a person with no name is "you". */
   actorName?(actor: ContextActor): string | undefined;
   /** Call onChange when what a screen reads changes. Answers the function that stops it. */
   subscribe?(onChange: (what: "overview" | "reader" | "decide") => void): () => void;
+}
+
+/** What the Overview reads as well. */
+export interface OverviewPort extends ProjectScreensPort {
+  overviewSummary(): Promise<OverviewSummary>;
 }

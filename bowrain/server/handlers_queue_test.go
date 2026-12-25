@@ -474,6 +474,80 @@ func TestReviewQueue_PagesAcrossTheKinds(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.do(t, http.MethodGet, "/api/v1/policy/review/queue?cursor=x", w.owner(), "").Code)
 }
 
+// everyRow asserts that each number of the queue has its rows: a kind and a
+// language count as many as the pages list for the reader to decide, and a read
+// of the numbers alone says the same. A change the reader wrote waits for
+// somebody else. It returns the total, the number beside Review and on Home.
+func everyRow(t *testing.T, read func(query string) queueResponse) int {
+	t.Helper()
+	kinds, languages := map[string]int{}, map[string]int{}
+	first := read("limit=2")
+	require.NotNil(t, first.Counts)
+	for page := first; ; page = read("limit=2&cursor=" + url.QueryEscape(page.Next)) {
+		for _, e := range page.Entries {
+			if e.Own {
+				continue
+			}
+			kinds[e.Kind]++
+			if e.Kind == queueTranslation {
+				languages[e.Locale]++
+			}
+		}
+		if page.Next == "" {
+			break
+		}
+	}
+	total := 0
+	for _, k := range first.Counts.Kinds {
+		assert.Equal(t, kinds[k.Kind], k.Waiting, "the rows of %s", k.Kind)
+		delete(kinds, k.Kind)
+		total += k.Waiting
+	}
+	assert.Empty(t, kinds, "rows of a kind without a number")
+	for _, l := range first.Counts.Languages {
+		assert.Equal(t, languages[l.Locale], l.Waiting, "the rows in %s", l.Locale)
+		delete(languages, l.Locale)
+	}
+	assert.Empty(t, languages, "rows in a language without a number")
+	assert.Equal(t, first.Counts, read("limit=0").Counts)
+	return total
+}
+
+func TestReviewQueue_NoNumberWithoutItsRow(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	as := func(bearer, scope string) func(string) queueResponse {
+		return func(query string) queueResponse { return w.read(t, bearer, "?"+scope+query) }
+	}
+	reviewer := w.role(t, "fr-counter", w.alpha, "reviewer", "fr")
+	alpha, all := everyRow(t, as(w.owner(), "project="+w.alpha+"&")), everyRow(t, as(w.owner(), ""))
+	assert.Greater(t, alpha, 5)
+	assert.Greater(t, all, alpha)
+	assert.Equal(t, 2, everyRow(t, as(reviewer, "")))
+
+	// What waits in an archived project waits for nobody.
+	beta := as(w.owner(), "project="+w.beta+"&")
+	require.Positive(t, everyRow(t, beta))
+	require.NoError(t, w.srv.ContentStore.ArchiveProject(t.Context(), w.beta))
+	assert.Less(t, everyRow(t, as(w.owner(), "")), all)
+	assert.Equal(t, http.StatusNotFound,
+		w.do(t, http.MethodGet, "/api/v1/policy/review/queue?limit=0&project="+w.beta, w.owner(), "").Code)
+
+	t.Run("a member limited to one brand", func(t *testing.T) {
+		env, f := writerEnv(t)
+		env.waitingRule(t, f, pManager, "acme")
+		env.waitingRule(t, f, pManager, "globex")
+		read := func(who principalKind) func(string) queueResponse {
+			return func(query string) (q queueResponse) {
+				env.ask(t, who, f, http.MethodGet, "/review/queue?"+query, nil, &q)
+				return q
+			}
+		}
+		everything := everyRow(t, read(pOwner))
+		env.manages(t, matrixAdmin, f.A, acmeRegion)
+		assert.Less(t, everyRow(t, read(pAdmin)), everything)
+	})
+}
+
 // A word rule from corrections that is proposed for the terms store is listed
 // there and nowhere else.
 func TestReviewQueue_ListsAProposedRuleOnce(t *testing.T) {

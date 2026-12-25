@@ -52,6 +52,21 @@ function chip(cls: string, display: CodeDisplay, title: string): ReactNode {
   );
 }
 
+const ROLE_CHIP: Record<CodeDisplay["role"], string> = {
+  placeholder: CHIP_PH,
+  choice: CHIP_GROUP,
+  reference: CHIP_SUB,
+  open: CHIP_PC,
+  close: CHIP_PC,
+};
+
+/** One code of a text as its chip, for a reading that draws the words itself. */
+export function CodeMark({ display }: { display: CodeDisplay }) {
+  // A character reference is prose: the reader sees its character.
+  if (display.kind === "character") return <>{display.name}</>;
+  return <>{chip(ROLE_CHIP[display.role], display, codeWord(display))}</>;
+}
+
 function reviewRuns(runs: readonly Run[]): RunSpec<Run, ReactNode> {
   const code = codeDisplays(runs as Parameters<typeof codeDisplays>[0]);
   const spec: RunSpec<Run, ReactNode> = {

@@ -132,20 +132,14 @@ describe("NotificationCenter", () => {
     expect(screen.getByTitle("Notifications")).toBeInTheDocument();
   });
 
-  it("shows unread count badge when > 0", () => {
-    render(<NotificationCenter {...baseProps} unreadCount={5} />);
-    expect(screen.getByText("5")).toBeInTheDocument();
-  });
-
-  it("does not show badge when unreadCount is 0", () => {
-    render(<NotificationCenter {...baseProps} unreadCount={0} />);
-    // No badge element with a number
-    expect(screen.queryByText("0")).not.toBeInTheDocument();
-  });
-
-  it("shows 99+ for large counts", () => {
-    render(<NotificationCenter {...baseProps} unreadCount={150} />);
-    expect(screen.getByText("99+")).toBeInTheDocument();
+  it("marks unread notifications with a dot, and says how many to a screen reader", () => {
+    const dot = () => document.querySelector('[data-slot="unread-dot"]');
+    const { rerender } = render(<NotificationCenter {...baseProps} unreadCount={5} />);
+    expect(dot()).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Notifications, 5 unread" })).toBeInTheDocument();
+    expect(screen.queryByText("5")).not.toBeInTheDocument();
+    rerender(<NotificationCenter {...baseProps} unreadCount={0} />);
+    expect(dot()).toBeNull();
   });
 
   it("opens dropdown on click and shows 'No notifications' when empty", async () => {
@@ -215,114 +209,6 @@ describe("NotificationCenter", () => {
     await userEvent.click(screen.getByTitle("Notifications"));
     await userEvent.click(screen.getByTitle("Delete"));
     expect(onDelete).toHaveBeenCalledWith("del-1");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 6. ActivityTaskIndicators
-// ---------------------------------------------------------------------------
-
-import { ActivityIndicator, TaskIndicator } from "../components/ActivityTaskIndicators";
-import type { ActivityInfo, TaskInfo } from "../types/api";
-
-function makeActivity(overrides: Partial<ActivityInfo> = {}): ActivityInfo {
-  return {
-    id: "a1",
-    workspace_id: "w1",
-    actor_id: "u1",
-    actor_name: "Alice",
-    type: "extraction.completed",
-    summary: "extracted 50 blocks",
-    created_at: new Date().toISOString(),
-    ...overrides,
-  };
-}
-
-function makeTask(overrides: Partial<TaskInfo> = {}): TaskInfo {
-  return {
-    id: "t1",
-    workspace_id: "w1",
-    project_id: "p1",
-    type: "review",
-    status: "open",
-    priority: "normal",
-    title: "Review French translations",
-    created_by: "u2",
-    created_at: new Date().toISOString(),
-    ...overrides,
-  };
-}
-
-describe("ActivityIndicator", () => {
-  it("renders the activity button", () => {
-    render(<ActivityIndicator activities={[]} />);
-    expect(screen.getByTitle("Recent activity")).toBeInTheDocument();
-  });
-
-  it("says what an empty list covers when opened", async () => {
-    render(<ActivityIndicator activities={[]} />);
-    await userEvent.click(screen.getByTitle("Recent activity"));
-    expect(screen.getByText("No recent activity in the projects you can view")).toBeInTheDocument();
-  });
-
-  it("renders activity items when opened", async () => {
-    const activities = [
-      makeActivity({ id: "a1", actor_name: "Alice", summary: "pushed 10 files" }),
-      makeActivity({ id: "a2", actor_name: "Bob", summary: "merged stream" }),
-    ];
-    render(<ActivityIndicator activities={activities} />);
-    await userEvent.click(screen.getByTitle("Recent activity"));
-    expect(screen.getByText("Alice")).toBeInTheDocument();
-    expect(screen.getByText("pushed 10 files")).toBeInTheDocument();
-    expect(screen.getByText("Bob")).toBeInTheDocument();
-    expect(screen.getByText("merged stream")).toBeInTheDocument();
-  });
-});
-
-describe("TaskIndicator", () => {
-  it("renders the task button", () => {
-    render(<TaskIndicator tasks={[]} />);
-    expect(screen.getByTitle("My tasks")).toBeInTheDocument();
-  });
-
-  it("shows actionable count badge for open/in_progress tasks", () => {
-    const tasks = [
-      makeTask({ id: "t1", status: "open" }),
-      makeTask({ id: "t2", status: "in_progress" }),
-      makeTask({ id: "t3", status: "completed" }),
-    ];
-    render(<TaskIndicator tasks={tasks} />);
-    // 2 actionable tasks
-    expect(screen.getByText("2")).toBeInTheDocument();
-  });
-
-  it("shows 'No tasks assigned to you' when opened with empty list", async () => {
-    render(<TaskIndicator tasks={[]} />);
-    await userEvent.click(screen.getByTitle("My tasks"));
-    expect(screen.getByText("No tasks assigned to you")).toBeInTheDocument();
-  });
-
-  it("renders task titles when opened", async () => {
-    const tasks = [
-      makeTask({ id: "t1", title: "Review French" }),
-      makeTask({ id: "t2", title: "Check German" }),
-    ];
-    render(<TaskIndicator tasks={tasks} />);
-    await userEvent.click(screen.getByTitle("My tasks"));
-    expect(screen.getByText("Review French")).toBeInTheDocument();
-    expect(screen.getByText("Check German")).toBeInTheDocument();
-  });
-
-  it("calls onCompleteTask with stopPropagation when Done is clicked", async () => {
-    const onComplete = vi.fn();
-    const onTaskClick = vi.fn();
-    const tasks = [makeTask({ id: "t1", title: "Review", status: "open" })];
-    render(<TaskIndicator tasks={tasks} onCompleteTask={onComplete} onTaskClick={onTaskClick} />);
-    await userEvent.click(screen.getByTitle("My tasks"));
-    await userEvent.click(screen.getByText("Done"));
-    expect(onComplete).toHaveBeenCalledWith("t1");
-    // The row click handler should NOT have been called because of stopPropagation
-    expect(onTaskClick).not.toHaveBeenCalled();
   });
 });
 

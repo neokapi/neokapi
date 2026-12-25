@@ -112,6 +112,7 @@ func (sc *streamChange) service() *change.Service {
 // request it came on when there is one.
 func (sc *streamChange) recorder() changes.Recorder {
 	return changes.Recorder{WorkspaceID: sc.wsID, ProjectID: sc.proj.ID, Stream: sc.stream,
+		SourceLocale: string(sc.proj.DefaultSourceLanguage),
 		Publish: func(_ context.Context, ev platev.Event) {
 			if sc.s.EventBus == nil {
 				return

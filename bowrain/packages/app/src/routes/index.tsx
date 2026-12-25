@@ -21,6 +21,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import type { ApiAdapter, User, Workspace } from "@neokapi/ui";
 import {
   DashboardSkeleton,
+  HomeSkeleton,
   EditorSkeleton,
   TablePageSkeleton,
   VoiceProfilesSkeleton,
@@ -51,7 +52,7 @@ import { resolveActiveWorkspace } from "./active-workspace";
 import { WorkspaceLayout } from "./workspace-layout";
 import { inProject, projectSearch, type ProjectSearch } from "./project-scope";
 import { byProject, chooseProject } from "./workspace/choose-project";
-import { ProjectDashboardRoute } from "./workspace/dashboard";
+import { ProjectHomeRoute, WorkspaceHomeRoute } from "./workspace/home";
 import { ProjectSettingsRoute } from "./workspace/project-settings";
 import { JoinRoute } from "./auth/join";
 import { ClaimRoute } from "./auth/claim";
@@ -505,11 +506,8 @@ const homeRoute = createRoute({
   path: "/",
   loaderDeps: projectDeps,
   loader: loadProject,
-  pendingComponent: DashboardSkeleton,
-  component: byProject(
-    lazyRouteComponent(() => import("./workspace/project-overview"), "ProjectOverviewRoute"),
-    ProjectDashboardRoute,
-  ),
+  pendingComponent: HomeSkeleton,
+  component: byProject(ProjectHomeRoute, WorkspaceHomeRoute),
 });
 
 const activityRoute = createRoute({

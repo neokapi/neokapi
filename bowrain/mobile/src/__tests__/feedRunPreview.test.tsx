@@ -33,3 +33,23 @@ describe("run preview standing", () => {
     }
   });
 });
+
+describe("the words of a context change", () => {
+  it("strikes out a word to avoid, and no term or voice that was saved", async () => {
+    const samples = [
+      { kind: "term_rule", term: "utilize", replacement: "use" },
+      { kind: "term", term: "invoice" },
+      { kind: "voice_profile", term: "Plain English" },
+    ];
+    const entry: FeedEntry = { ...run(), kind: "context_change", counts: { term: 3 }, samples };
+    await render(withTestProviders(<Preview entry={entry} />));
+    const struck = (words: string) =>
+      String(screen.getByText(words).props.className).includes("line-through");
+    expect(["utilize", "use", "invoice", "Plain English"].map(struck)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+});

@@ -5,6 +5,8 @@ import {
   CONTEXT_OPERATIONS,
   contextChangeLead,
   contextSamples,
+  settingChanges,
+  statesWordRule,
   targetChanges,
   type FeedEntry,
 } from "@neokapi/bowrain-client";
@@ -135,7 +137,7 @@ function ReviewPreview({ entry, onOpenLanguage }: PreviewProps) {
             colour: "bg-primary",
             label: t("Approved"),
           },
-          { key: "fixed", value: c.fixed ?? 0, colour: "bg-prism-3", label: t("Fixed") },
+          { key: "edited", value: c.edited ?? 0, colour: "bg-prism-3", label: t("Changed") },
           {
             key: "rejected",
             value: c.rejected ?? 0,
@@ -207,7 +209,7 @@ function RecipePreview({ entry, onOpenLanguage }: PreviewProps) {
       {collections.length > COLLECTION_CHIPS ? (
         <Chip>{t("+{count, number} more", { count: collections.length - COLLECTION_CHIPS })}</Chip>
       ) : null}
-      {(entry.diff?.settings ?? []).map((s) => (
+      {settingChanges(entry).map((s) => (
         <Chip key={`s-${s.name}`}>{`${s.name}: ${s.after || "–"}`}</Chip>
       ))}
     </ChipRow>
@@ -240,7 +242,11 @@ function ContextPreview({ entry }: PreviewProps) {
               <Text className="text-chip-foreground text-[14px]">
                 {s.replacement ? <Text className="font-semibold">{s.replacement}</Text> : null}
                 {s.replacement && s.term ? "  ←  " : null}
-                {s.term ? <Text className="line-through opacity-80">{s.term}</Text> : null}
+                {s.term ? (
+                  <Text className={statesWordRule(s) ? "line-through opacity-80" : "font-semibold"}>
+                    {s.term}
+                  </Text>
+                ) : null}
               </Text>
             </View>
           </View>

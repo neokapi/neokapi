@@ -73,7 +73,7 @@ describe("the sentence of an activity", () => {
       "Bowrain drafted 41 translations in 2 languages",
     );
     expect(run({ state: "converged" })).toBe("Bowrain had nothing to draft");
-    expect(run({ state: "failed" })).toBe("Bowrain could not finish a run");
+    expect(run({ state: "failed" })).toBe("Bowrain could not finish drafting");
     expect(run({ state: "parked", stall_reason: "needs_credits" })).toBe(
       "Bowrain stopped because the workspace is out of AI credits",
     );
@@ -89,7 +89,7 @@ describe("the sentence of an activity", () => {
 
     expect(
       said({ type: "item.pushed", kind: "push", stream: "main", counts: { files: 3, blocks: 15 } }),
-    ).toBe("Ada pushed 15 blocks to main");
+    ).toBe("Ada pushed 15 texts");
     expect(said({ type: "item.pushed", kind: "push", counts: { files_removed: 1 } })).toBe(
       "Ada removed 1 file",
     );
@@ -114,7 +114,7 @@ describe("the sentence of an activity", () => {
         kind: "change_set",
         data: { state: "merged", changeset_name: "Checkout terms" },
       }),
-    ).toBe("Ada merged a change set");
+    ).toBe("Ada put a change into effect");
     expect(
       said({ type: "context.changed", kind: "context_change", counts: { term_rule: 3, keep: 3 } }),
     ).toBe("Ada kept 3 term rules");

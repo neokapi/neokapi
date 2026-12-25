@@ -10,6 +10,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -56,8 +57,6 @@ func (s *Server) HandleWidenConcept(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	cid := c.Param("cid")
-	wsID, _ := c.Get("workspace_id").(string)
-	actor, _ := c.Get("user_id").(string)
 
 	tb, err := s.wsStores.getTerms(ctx, c.Param("ws"))
 	if err != nil {
@@ -76,6 +75,8 @@ func (s *Server) HandleWidenConcept(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	// The context the write is judged in, and reports into.
+	ctx = c.Request().Context()
 	if err := s.assertTermsRef(c, c.Param("ws")); err != nil {
 		if resp, ok := governanceConflict(c, err); ok {
 			return resp
@@ -86,8 +87,9 @@ func (s *Server) HandleWidenConcept(c *echo.Context) error {
 	// derived again from whatever the concept holds when it is written, so
 	// an edit saved in between stays.
 	found := true
-	_, widened, err := sqlterms.Rederive(ctx, tb, cid, "", func(concept termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
-		found = exists
+	var limited termtypes.Concept
+	concept, widened, err := sqlterms.Rederive(ctx, tb, cid, "", func(concept termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
+		found, limited = exists, concept
 		if !exists || !termscope.Widen(&concept) {
 			return concept, false, nil
 		}
@@ -100,15 +102,17 @@ func (s *Server) HandleWidenConcept(c *echo.Context) error {
 	if !found {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
 	}
-	if out.Suggested() {
-		return termsWritten(c, out, http.StatusOK, conceptScopeResponse{ConceptID: cid})
-	}
 	if widened {
 		// The event re-checks the targets of every project the concept now
-		// governs (review_recheck.go).
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptUpdated, wsID, cid, actor),
-		})
+		// governs (review_recheck.go). While it is only suggested, the term is
+		// for the readers of the projects it is still limited to.
+		if out.Suggested() {
+			concept = limited
+		}
+		s.conceptWritten(c, out, knowledge.EventConceptUpdated, platev.ContextOpEdit, concept)
+	}
+	if out.Suggested() {
+		return termsWritten(c, out, http.StatusOK, conceptScopeResponse{ConceptID: cid})
 	}
 	return c.JSON(http.StatusOK, conceptScopeResponse{ConceptID: cid, Projects: []string{}})
 }

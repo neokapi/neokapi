@@ -244,6 +244,8 @@ func (n *readNames) arguments(typ reflect.Type, position int) []reflect.Value {
 		values = []any{[]platstore.ItemUnit{{ItemName: n.item, Unit: n.unit}}}
 	case reflect.TypeFor[[]platstore.TouchedBlockRef]():
 		values = []any{[]platstore.TouchedBlockRef{{ItemName: n.item, Unit: n.unit}}}
+	case reflect.TypeFor[[]platstore.WorkedTextRef]():
+		values = []any{[]platstore.WorkedTextRef{{ProjectID: n.project, Stream: "main", BlockID: n.block, Locale: "nb"}}}
 	default:
 		v := reflect.New(typ).Elem()
 		if typ.Kind() == reflect.Struct {

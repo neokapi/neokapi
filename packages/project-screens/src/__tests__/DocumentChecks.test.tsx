@@ -21,7 +21,6 @@ async function open(file: ReaderFile, props: Partial<DocumentChecksProps> = {}) 
   render(
     <DocumentChecks
       port={{
-        overviewSummary: async () => MAP_PENDING,
         readerFile,
         decideView: async () => DECIDE_VIEW,
         passage: readKapiMart,
@@ -101,7 +100,6 @@ describe("what stands beside a document", () => {
   it("shows no rules of the language before, and keeps the findings of the original", async () => {
     const answers = new Map<string, (file: ReaderFile) => void>();
     const port = {
-      overviewSummary: async () => MAP_PENDING,
       readerFile: (_: string, language = "") =>
         new Promise<ReaderFile>((resolve) => void answers.set(language, resolve)),
       decideView: async () => DECIDE_VIEW,
@@ -137,7 +135,6 @@ describe("what stands beside a document", () => {
     const pending: ((file: ReaderFile) => void)[] = [];
     let changed!: (what: "reader") => void;
     const reading = (over: Partial<ProjectScreensPort> = {}): ProjectScreensPort => ({
-      overviewSummary: async () => MAP_PENDING,
       readerFile: () => new Promise((resolve) => void pending.push(resolve)),
       decideView: async () => DECIDE_VIEW,
       passage: readKapiMart,

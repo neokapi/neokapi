@@ -1,3 +1,4 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import { When } from "@neokapi/ui-primitives";
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { NotificationInfo } from "../types/api";
@@ -63,17 +64,23 @@ export function NotificationCenter({
 
   return (
     <div ref={ref} className="relative">
-      {/* Bell button with unread badge */}
+      {/* A dot, not a number: the one number of the frame is Review's. */}
       <button
         className="flex items-center justify-center w-7 h-7 rounded bg-transparent border-none cursor-pointer transition-colors text-muted-foreground hover:text-foreground relative"
         title="Notifications"
+        aria-label={
+          unreadCount > 0
+            ? t("Notifications, {count, number} unread", { count: unreadCount })
+            : undefined
+        }
         onClick={toggle}
       >
         <Bell className="w-4 h-4" />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[14px] h-3.5 rounded-full bg-destructive text-destructive-foreground text-[9px] font-bold px-0.5 leading-none">
-            {unreadCount > 99 ? "99+" : unreadCount}
-          </span>
+          <span
+            data-slot="unread-dot"
+            className="absolute top-0.5 right-0.5 size-2 rounded-full bg-destructive ring-2 ring-background"
+          />
         )}
       </button>
 

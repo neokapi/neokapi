@@ -39,20 +39,11 @@ import { queueTotal } from "@neokapi/project-screens";
 import { useUIStore } from "../stores/ui-store";
 import { pageFromPath, pageTarget } from "./places";
 import { allProjects, inProject, usePickedSearch, useProjectScope } from "./project-scope";
-import { taskTarget } from "./task-target";
-import {
-  activitiesQueryOptions,
-  projectQueryOptions,
-  projectsQueryOptions,
-  myTaskCountsQueryOptions,
-  myTasksQueryOptions,
-  reviewCountsQueryOptions,
-} from "../queries";
+import { projectQueryOptions, projectsQueryOptions, reviewCountsQueryOptions } from "../queries";
 import { useWorkspaceEvents } from "../hooks/useWorkspaceEvents";
 import { useDesktopFreshness } from "../hooks/useDesktopFreshness";
 import { useConnectivity } from "../hooks/useConnectivity";
 import { useNotifications } from "../hooks/useNotifications";
-import { useProjectName } from "../hooks/useProjectName";
 import type { WorkspaceRouteContext } from ".";
 
 /**
@@ -71,45 +62,20 @@ function documentFromPath(pathname: string, workspace: string): string | undefin
 // Workspace layout shell
 // ---------------------------------------------------------------------------
 
-/** Top bar with activity/task indicators — fetches data via React Query. */
+/** The top bar, with the reader's notifications and the state of the connection. */
 function ConnectedTopBar({
   user,
   onSignOut,
   onSettings,
   workspaceSlug,
-  onViewAllActivities,
-  onViewAllTasks,
-  onTaskClick,
-  onCompleteTask,
 }: {
   user: User | null;
   onSignOut?: () => void;
   onSettings?: () => void;
   workspaceSlug: string;
-  onViewAllActivities?: () => void;
-  onViewAllTasks?: () => void;
-  onTaskClick?: (task: import("@neokapi/ui").TaskInfo) => void;
-  onCompleteTask?: (taskId: string) => void;
 }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
   const connectivity = useConnectivity();
   const notifications = useNotifications(workspaceSlug);
-
-  const { data: activitiesData } = useQuery(activitiesQueryOptions(api, workspaceSlug));
-  const projectName = useProjectName(workspaceSlug);
-  const { data: myTasksData } = useQuery(myTasksQueryOptions(api, workspaceSlug));
-  // The dropdown shows one page; the badge counts every open task assigned to
-  // the caller, which only the server can answer.
-  const { data: myTaskCounts } = useQuery(myTaskCountsQueryOptions(api, workspaceSlug));
-
-  const markSeen = useCallback(() => {
-    void api.markActivitiesSeen(workspaceSlug).then(() => {
-      void queryClient.invalidateQueries({
-        queryKey: ["activities", workspaceSlug],
-      });
-    });
-  }, [api, workspaceSlug, queryClient]);
 
   return (
     <TopBar
@@ -119,16 +85,6 @@ function ConnectedTopBar({
       onSettings={onSettings}
       connectionState={connectivity.state}
       onRetryConnection={connectivity.retry}
-      activities={activitiesData?.activities}
-      newActivityCount={activitiesData?.new_count}
-      projectName={projectName}
-      myTasks={myTasksData?.tasks}
-      myTaskCount={myTaskCounts?.total}
-      onViewAllActivities={onViewAllActivities}
-      onMarkActivitiesSeen={markSeen}
-      onViewAllTasks={onViewAllTasks}
-      onTaskClick={onTaskClick}
-      onCompleteTask={onCompleteTask}
     />
   );
 }
@@ -226,13 +182,13 @@ export function WorkspaceLayout() {
 
   // The projects the picker offers. The picked one's own record carries its
   // streams; until it loads, the list names it.
-  const { data: projects = [] } = useQuery(projectsQueryOptions(adapter, ws));
+  const { data: projects } = useQuery(projectsQueryOptions(adapter, ws));
   const { data: fetchedProject } = useQuery({
     ...projectQueryOptions(adapter, ws, projectId ?? "", stream),
     enabled: !!projectId,
   });
   const project = projectId
-    ? (fetchedProject ?? projects.find((p) => p.id === projectId))
+    ? (fetchedProject ?? projects?.find((p) => p.id === projectId))
     : undefined;
 
   const pickedSearch = usePickedSearch();
@@ -257,7 +213,7 @@ export function WorkspaceLayout() {
       void navigate({
         to: pageTarget(place ?? "home", tab),
         params: { workspace: ws },
-        search: inProject(id, projects.find((p) => p.id === id)?.default_stream),
+        search: inProject(id, projects?.find((p) => p.id === id)?.default_stream),
       }),
     [navigate, ws, place, tab, projects],
   );
@@ -458,27 +414,6 @@ export function WorkspaceLayout() {
                     : undefined
                 }
                 workspaceSlug={ws}
-                onViewAllActivities={() => openPage("home", "activity")}
-                onViewAllTasks={() => openPage("home", "tasks")}
-                onTaskClick={(task) => {
-                  const target = taskTarget(ws, task);
-                  if (target) void navigate(target);
-                }}
-                onCompleteTask={async (taskId) => {
-                  await adapter.completeTask(ws, taskId);
-                  void queryClient.invalidateQueries({
-                    queryKey: ["myTasks", ws],
-                  });
-                  void queryClient.invalidateQueries({
-                    queryKey: ["tasks", ws],
-                  });
-                  void queryClient.invalidateQueries({
-                    queryKey: ["myTaskCounts", ws],
-                  });
-                  void queryClient.invalidateQueries({
-                    queryKey: ["taskCounts", ws],
-                  });
-                }}
               />
             }
             contentClassName={isSelfScrollingRoute ? "overflow-hidden" : "overflow-auto"}

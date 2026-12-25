@@ -57,7 +57,23 @@ func TestPushed_CountsWhatAdmissionDecided(t *testing.T) {
 	drop := ledgerOp(t, "o3", contextop.KindDrop, on("o1"))
 	signal := ledgerOp(t, "o4", contextop.KindSignal, on("o1"))
 	write := workspace.Op{ID: "o5", Kind: "terms.write"}
-	ops := []workspace.Op{observe, keep, drop, signal, write}
+	// noted is a note with what its writer put beside it as an import.
+	noted := func(id, text string, a optypes.Actor) workspace.Op {
+		return ledgerOp(t, id, contextop.KindObserve, by(map[string]any{
+			"subject": optypes.Subject{Kind: optypes.SubjectNote, Text: text},
+			"import":  contextop.ImportSource{Source: contextop.ImportTerms, Count: 12},
+		}, a))
+	}
+	pull := optypes.Actor{Kind: optypes.ActorTool, Name: "acme"}
+	arrival := noted("o6", contextop.ArrivalNote("acme", 12), pull)
+	ops := []workspace.Op{observe, keep, drop, signal, write, arrival}
+	// The writer of an operation fills in its payload, so a rule counts
+	// whatever it carries beside the rule.
+	beside := func(id string, source any) workspace.Op {
+		body := rule("cart", "basket")
+		body["import"] = source
+		return ledgerOp(t, id, contextop.KindObserve, body)
+	}
 
 	term := platev.ContextItemTermRule
 	tests := []struct {
@@ -100,6 +116,25 @@ func TestPushed_CountsWhatAdmissionDecided(t *testing.T) {
 			judged: contextop.Judged{Held: []string{"o2"}, Reinstated: []string{"o2"}},
 			want:   platev.ContextCounts{term: {platev.ContextOpKeep: 1}},
 			item:   "o1",
+		},
+		{
+			name: "a rule beside an import that names nothing, or something",
+			judged: as(contextop.Suggested,
+				beside("o7", nil), beside("o8", map[string]any{}),
+				beside("o9", contextop.ImportSource{Source: contextop.ImportTerms, Count: 12})),
+			want: platev.ContextCounts{term: {platev.ContextOpPropose: 3}},
+		},
+		{
+			name: "a note beside an import, in words no pull writes or from a person",
+			judged: as(contextop.Suggested,
+				noted("o10", "Always write studio.", pull),
+				noted("o11", contextop.ArrivalNote("acme", 12), optypes.Actor{Kind: optypes.ActorPerson, Name: "Ada"})),
+			want: platev.ContextCounts{platev.ContextItemNote: {platev.ContextOpPropose: 2}},
+		},
+		{
+			name:   "a note of what a pull brought",
+			judged: as(contextop.Suggested, arrival),
+			want:   platev.ContextCounts{},
 		},
 		{
 			name:  "the binding",

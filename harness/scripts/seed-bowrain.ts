@@ -693,10 +693,10 @@ async function ensureRunnableProject(ws: string, pid: string, token: string): Pr
 // ── the project behind the project-screens screenshots ───────────────────────────────
 
 /**
- * The project the Overview, document and Rules screenshots open
+ * The project the screenshots of Home, a document and Review open
  * (shoot-docs-screens.ts). A checkout connects it with
  * `kapi init --server`, sends its files with `kapi push`, and keeps its
- * context on the server the `server:` block names, so the Overview and Rules
+ * context on the server the `server:` block names, so Home and Review
  * read a ledger a checkout wrote.
  *
  * The recipe's id is fixed: the server keeps the id a connecting recipe sends
@@ -719,8 +719,7 @@ const SCREENS_PROJECT = {
 const SCREENS_IDENTITY: SeedIdentity = { session: "harness-seed", person: BOB.name };
 
 // account.md carries two blocks the "sign in, not log in" term rule finds, and
-// billing.md one: a take fixes one finding per theme in the first file with
-// findings, and the Overview lists files by path.
+// billing.md one: the document screenshot opens account.md.
 const SCREENS_FILES: Record<string, string> = {
   "docs/account.md": `# Your account
 

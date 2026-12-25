@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
@@ -358,4 +359,110 @@ func TestActivityStore_ProjectSet(t *testing.T) {
 			assert.Equal(t, tc.want, unseen)
 		})
 	}
+}
+
+// A roll-up row counts each item once, however often it is filed, and an item
+// filed again is the newest again.
+func TestActivityStore_RollupCountsAnItemOnce(t *testing.T) {
+	store := newTestActivityStore(t)
+	ctx := t.Context()
+	at := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	file := func(minute int, count string, items ...RollupItem) {
+		t.Helper()
+		require.NoError(t, store.AddToRollup(ctx, &Activity{
+			ID: "row", WorkspaceID: "acme", ProjectID: "a", ActorID: "u", Kind: FeedKindReviewSummary,
+			Type: ActivityReviewSummary, CreatedAt: at.Add(time.Duration(minute) * time.Minute), Counts: map[string]int{count: 1},
+		}, items...))
+	}
+	one := RollupItem{ID: "e1", BlockID: "b1", Locale: "nb"}
+	two := RollupItem{ID: "e2", BlockID: "b2", Locale: "nb"}
+	file(0, "edited", one, two)
+	file(1, "edited", one)
+	file(2, "approved", RollupItem{ID: "d1", BlockID: "b2", Locale: "nb"})
+	file(3, "approved", RollupItem{ID: "bulk"})
+	file(4, "edited", one, one)
+
+	row, err := store.Get(ctx, "row")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"edited": 2, "approved": 2}, row.Counts)
+	assert.True(t, row.CreatedAt.Equal(at), "the row keeps the time of its first item")
+
+	texts, err := store.RollupTexts(ctx, []string{"row", "unknown"}, 5)
+	require.NoError(t, err)
+	require.Len(t, texts["row"], 2, "an item about no single text is none")
+	assert.Equal(t, []string{"b1", "b2"}, []string{texts["row"][0].BlockID, texts["row"][1].BlockID}, "newest first")
+	assert.True(t, texts["row"][0].At.Equal(at.Add(4*time.Minute)))
+	assert.Empty(t, texts["unknown"])
+
+	texts, err = store.RollupTexts(ctx, []string{"row"}, 1)
+	require.NoError(t, err)
+	assert.Len(t, texts["row"], 1)
+
+	counts, err := store.RollupTextCounts(ctx, []string{"row", "unknown"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"row": 3}, counts, "two texts, one of them changed and approved, and one approved in bulk")
+
+	require.NoError(t, store.AddToRollup(ctx, &Activity{ID: "none"}))
+	row, err = store.Get(ctx, "none")
+	require.NoError(t, err)
+	assert.Nil(t, row, "a row that counts nothing is not made")
+	require.Error(t, store.AddToRollup(ctx, &Activity{ID: "none"}, RollupItem{BlockID: "b1"}))
+}
+
+// News leaves out what tells a reader nothing, and nothing else.
+func TestActivityStore_News(t *testing.T) {
+	store := newTestActivityStore(t)
+	ctx := t.Context()
+	for _, a := range []Activity{
+		{Summary: "quiet run", Kind: FeedKindConvergenceActivity, Type: ActivityWorkRechecked, Data: map[string]string{"state": "converged"}, Counts: map[string]int{"produced": 0}},
+		{Summary: "quiet run with no state", Kind: FeedKindConvergenceRun, Type: ActivityWorkRechecked},
+		{Summary: "drafted", Kind: FeedKindConvergenceActivity, Type: ActivityWorkRechecked, Data: map[string]string{"state": "converged"}, Counts: map[string]int{"produced": 3}},
+		{Summary: "waits for a review as before", Kind: FeedKindConvergenceActivity, Type: ActivityWorkRechecked, Data: map[string]string{"state": "parked", "stall_reason": "checks_failing"}},
+		{Summary: "stopped", Kind: FeedKindConvergenceActivity, Type: ActivityWorkRechecked, Data: map[string]string{"state": "parked", "stall_reason": "needs_credits"}},
+		{Summary: "opened", Kind: FeedKindChangeSet, Type: ActivityChangeSetOpened},
+		{Summary: "replaced", Kind: FeedKindChangeSet, Type: ActivityChangeSetSuperseded},
+		{Summary: "sent", Kind: FeedKindChangeSet, Type: "changeset.submitted"},
+		{Summary: "push", Kind: FeedKindPush, Type: ActivityItemPushed},
+	} {
+		a.WorkspaceID, a.ActorID = "acme", "u"
+		require.NoError(t, store.Create(ctx, &a))
+	}
+	res, err := store.List(ctx, ActivityQuery{WorkspaceID: "acme", FeedOnly: true, News: true, Limit: 20})
+	require.NoError(t, err)
+	var told []string
+	for _, a := range res.Activities {
+		told = append(told, a.Summary)
+	}
+	assert.ElementsMatch(t, []string{"drafted", "stopped", "sent", "push"}, told)
+	res, err = store.List(ctx, ActivityQuery{WorkspaceID: "acme", FeedOnly: true, Limit: 20})
+	require.NoError(t, err)
+	assert.Len(t, res.Activities, 9, "without News every row is listed")
+}
+
+// Version 121 names the text of the decisions filed before it, from the audit
+// log. Running it again changes nothing.
+func TestMigrations_RollupTexts121(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	for _, q := range []string{
+		`DROP INDEX idx_activity_rollup_events_activity`,
+		`ALTER TABLE activity_rollup_events DROP COLUMN block_id, DROP COLUMN locale`,
+		`INSERT INTO activity_rollup_events (event_id, activity_id) VALUES ('e1', 'row'), ('e2', 'row'), ('e3', 'row')`,
+		`INSERT INTO audit_log (event_id, event_type, resource_type, resource_id, data) VALUES
+			('e1', 'review.decided', 'block', 'b1', '{"locale":"nb"}'),
+			('e2', 'review.bulk_approved', 'project', 'p1', '{"locale":"nb"}'),
+			('', 'review.decided', 'block', 'b9', '{"locale":"nb"}')`,
+		`DELETE FROM store_schema_migrations WHERE version >= 121`,
+	} {
+		_, err := s.db.ExecContext(ctx, q)
+		require.NoError(t, err, q)
+	}
+	for range 2 {
+		require.NoError(t, storage.MigratePostgresNS(s.db, "store_schema_migrations", Migrations))
+	}
+	texts, err := NewActivityStore(s.db.DB).RollupTexts(ctx, []string{"row"}, 10)
+	require.NoError(t, err)
+	require.Len(t, texts["row"], 1)
+	assert.Equal(t, "b1", texts["row"][0].BlockID)
+	assert.Equal(t, "nb", texts["row"][0].Locale)
 }

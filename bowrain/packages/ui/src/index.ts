@@ -206,8 +206,14 @@ export { CreateWorkspaceDialog } from "./components/CreateWorkspaceDialog";
 export type { CreateWorkspaceDialogProps } from "./components/CreateWorkspaceDialog";
 export { WorkspaceSwitcher } from "./components/WorkspaceSwitcher";
 export { LocaleSelect, MultiLocaleSelect } from "./components/LocaleSelect";
-export { ProjectDashboard } from "./components/ProjectDashboard";
-export type { ProjectDashboardProps } from "./components/ProjectDashboard";
+export { FirstRun } from "./home/FirstRun";
+export type { FirstRunProps } from "./home/FirstRun";
+export { LanguageStanding, ProjectStanding, ProjectStandings } from "./home/Standing";
+export type {
+  LanguageStandingProps,
+  ProjectStandingProps,
+  StandingLinkProps,
+} from "./home/Standing";
 // The assistant lane, shared by every surface that offers it.
 export {
   StarterPromptCard,
@@ -216,15 +222,6 @@ export {
   STARTER_PACK_DOCS_URL,
 } from "./components/StarterPromptCard";
 export type { StarterPromptCardProps, StarterPromptProps } from "./components/StarterPromptCard";
-export { LoopStatusRow } from "./components/LoopStatusRow";
-export type {
-  LoopActivitySummary,
-  LoopVoiceHealth,
-  LoopRunStatus,
-  LoopShipStatus,
-  LoopStatusData,
-  LoopStatusRowProps,
-} from "./components/LoopStatusRow";
 export { OpenInDesktop } from "./components/OpenInDesktop";
 export { serverOrigin, setServerOrigin } from "./serverOrigin";
 export { TranslationEditor } from "./components/TranslationEditor";
@@ -277,6 +274,7 @@ export { ShipReadiness, type ShipReadinessProps } from "./components/ShipReadine
 export { ShipStateBadge, type ShipStateBadgeProps } from "./components/ShipStateBadge";
 export { ComplianceRateChip, type ComplianceRateChipProps } from "./components/ComplianceRateChip";
 export {
+  ConnectorDelivery,
   DeliveryPanel,
   type DeliveryPanelProps,
   type DeliveryConnectorStatus,
@@ -363,11 +361,6 @@ export type {
 } from "@neokapi/status-views";
 export { AutomationHistory } from "./components/AutomationHistory";
 export { NotificationCenter } from "./components/NotificationCenter";
-export { ActivityIndicator, TaskIndicator } from "./components/ActivityTaskIndicators";
-export type {
-  ActivityIndicatorProps,
-  TaskIndicatorProps,
-} from "./components/ActivityTaskIndicators";
 export { StreamSelector } from "./components/StreamSelector";
 export type { StreamSelectorProps } from "./components/StreamSelector";
 export {
@@ -412,6 +405,7 @@ export type { StreamMergeDialogProps } from "./components/StreamMergeDialog";
 // Skeletons
 export {
   DashboardSkeleton,
+  HomeSkeleton,
   EditorSkeleton,
   TablePageSkeleton,
   VoiceProfilesSkeleton,
@@ -683,6 +677,7 @@ export type {
   FeedScreen,
   ConvergenceRun,
   ConvergenceStream,
+  StoppedDrafting,
   ConvergenceStreamState,
   ConvergenceRunState,
   ConvergenceLocaleStanding,
@@ -694,10 +689,6 @@ export type {
   ConvergenceRunScope,
   ConvergenceEvent,
   ConvergenceEventType,
-  LoopRollup,
-  LoopRollupRun,
-  LoopRollupShip,
-  LoopRollupShipProject,
   TaskInfo,
   TaskPage,
   PendingReviewEntry,
@@ -1174,9 +1165,10 @@ export {
 } from "@neokapi/ui-primitives";
 
 // The project feed (GET /:ws/:id/feed): a column of cards of how a project changes.
-export { ProjectFeedView, projectFeedKey } from "./project-feed/ProjectFeedView";
-export { FeedCard, FeedAvatar, FeedPreview } from "./project-feed/FeedCard";
-export type { ProjectFeedViewProps } from "./project-feed/ProjectFeedView";
+export { FeedView, feedKey } from "./project-feed/FeedView";
+export { FeedCard, FeedAvatar } from "./project-feed/FeedCard";
+export type { FeedLinkProps, FeedLinkTo, FeedTarget } from "./project-feed/FeedCard";
+export type { FeedViewProps } from "./project-feed/FeedView";
 export { activitySentence } from "./project-feed/activitySentence";
 export { FeedTouchedView, TOUCHING_KINDS } from "./project-feed/FeedTouchedView";
 export type { FeedTouchedViewProps } from "./project-feed/FeedTouchedView";

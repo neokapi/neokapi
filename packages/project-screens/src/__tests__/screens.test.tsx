@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vite-plus/test";
 import { DecideScreen, KeptRulesScreen, OverviewScreen, QuestionScreen } from "../screens";
 import { GROUP_ABOVE } from "../KeptRulesView";
-import type { ProjectScreensPort } from "../port";
+import type { OverviewPort, ProjectScreensPort } from "../port";
 import type { RuleDecideResult, RulesDecideView } from "../types";
 import {
   DECIDE_IDS,
@@ -20,7 +20,7 @@ import {
 } from "../stories/fixtures";
 
 /** A port with the reads and no action: a read-only preview. */
-function readOnly(over: Partial<ProjectScreensPort> = {}): ProjectScreensPort {
+function readOnly(over: Partial<OverviewPort> = {}): OverviewPort {
   return {
     overviewSummary: async () => MAP_PENDING,
     readerFile: async () => READER_WITH_FIXES,
@@ -322,21 +322,6 @@ describe("the counts of the questions, read apart", () => {
 });
 
 describe("the screens over a port that acts", () => {
-  it("run the checks and read the Overview again", async () => {
-    const overviewSummary = vi.fn(async () => MAP_PENDING);
-    const runChecks = vi.fn(async () => {});
-    render(
-      <OverviewScreen
-        port={readOnly({ overviewSummary, runChecks })}
-        projectName="Fernwell"
-        navigate={vi.fn()}
-      />,
-    );
-    await userEvent.click(await screen.findByRole("button", { name: "Run on everything" }));
-    expect(runChecks).toHaveBeenCalled();
-    await waitFor(() => expect(overviewSummary).toHaveBeenCalledTimes(2));
-  });
-
   it("record an answer with the id and the form a kept name writes", async () => {
     const decide = vi.fn(async () => ({ answer: "keep" as const, kept: 1, dropped: 0, later: 0 }));
     render(

@@ -1060,8 +1060,7 @@ func recordConceptArrival(ctx context.Context, proj *bproject.Project, res *Pull
 	op, err := app.RecordContextObservation(ctx, host.ContextObserveRequest{
 		Actor:   optypes.Actor{Kind: optypes.ActorTool, Name: origin},
 		Project: proj.Layout.RecipePath,
-		Text: fmt.Sprintf("terminology from %s: %s in the project's terms store",
-			origin, plural(res.Concepts, "concept", "concepts")),
+		Text:    contextop.ArrivalNote(origin, res.Concepts),
 		// A record of what arrived, never a rule to keep.
 		Import: &contextop.ImportSource{Source: contextop.ImportTerms, Count: res.Concepts},
 	})
@@ -1098,14 +1097,6 @@ func sameBaseline(a, b *bproject.ConceptBaseline) bool {
 		}
 	}
 	return true
-}
-
-// plural renders a count with the right noun.
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprintf("%d %s", n, many)
 }
 
 // conceptEdits plans the project-level terminology part of a push: it builds

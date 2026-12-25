@@ -5,6 +5,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  ErrorNotice,
   Input,
   Label,
 } from "@neokapi/ui-primitives";
@@ -47,6 +48,10 @@ export interface ProjectFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSubmit: (data: ProjectFormData) => void;
+  /** The project is being saved. */
+  saving?: boolean;
+  /** Why it could not be saved. */
+  error?: unknown;
   /** When set, the dialog operates in edit mode with pre-populated fields. */
   editProject?: ProjectInfo;
   /** Workspace languages — when set, locale pickers are restricted to these. */
@@ -59,6 +64,8 @@ export function ProjectFormDialog({
   open,
   onOpenChange,
   onSubmit,
+  saving,
+  error,
   editProject,
   workspaceLanguages,
   initialName,
@@ -199,13 +206,22 @@ export function ProjectFormDialog({
             />
           </div>
         </div>
+        {!!error && (
+          <ErrorNotice
+            error={error}
+            title={isEdit ? "The project was not saved" : "The project was not created"}
+            variant="inline"
+          />
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
             Cancel
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={!name.trim() || (targetMode === "defined" && targetLangs.length === 0)}
+            disabled={
+              saving || !name.trim() || (targetMode === "defined" && targetLangs.length === 0)
+            }
             data-testid={isEdit ? "edit-project-submit" : "create-project-submit"}
           >
             {isEdit ? "Save" : "Create"}

@@ -444,7 +444,7 @@ func decode(op workspace.Op) (Record, bool, error) {
 		}
 	}
 	if body.Import == nil {
-		body.Import = arrivalOf(Kind(kind), body.Actor, body.Subject)
+		body.Import = arrivalOf(Kind(kind), recorder(body.Actor, body.RecordedBy), body.Subject)
 	}
 	return Record{
 		ID:         op.ID,

@@ -246,9 +246,10 @@ function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: Re
               markup={content?.markup}
               testID="explore-block-target"
             />
-          ) : (
+          ) : content?.source.text ? (
+            // An empty original asks for no translation.
             <Text className="text-muted-foreground text-base">Not translated yet</Text>
-          )}
+          ) : null}
           {targetLimit ? <LimitLine limit={targetLimit} testID="explore-block-limit" /> : null}
         </Labelled>
       ) : null}

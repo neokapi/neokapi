@@ -1,15 +1,11 @@
 package auth
 
 import (
-	"errors"
 	"fmt"
-	"regexp"
 	"strings"
-)
 
-// slugPattern matches valid slugs: lowercase alphanumeric + hyphens, 2-64 chars,
-// no leading/trailing hyphens, no consecutive hyphens.
-var slugPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$`)
+	"github.com/neokapi/neokapi/core/workspace/slug"
+)
 
 // apiRouteSlugs are the words an address under /api/v1/ has in the place of a
 // workspace. Routes that moved into /info stay in the list, so an older client
@@ -107,21 +103,7 @@ var ReservedProjectSlugs = map[string]bool{
 }
 
 // ValidateSlug checks that a slug meets format requirements.
-func ValidateSlug(slug string) error {
-	if len(slug) < 2 {
-		return errors.New("slug must be at least 2 characters")
-	}
-	if len(slug) > 64 {
-		return errors.New("slug must be at most 64 characters")
-	}
-	if strings.Contains(slug, "--") {
-		return errors.New("slug must not contain consecutive hyphens")
-	}
-	if !slugPattern.MatchString(slug) {
-		return errors.New("slug must contain only lowercase alphanumeric characters and hyphens, and must not start or end with a hyphen")
-	}
-	return nil
-}
+func ValidateSlug(s string) error { return slug.Check(s) }
 
 // ValidateWorkspaceSlug validates the slug of a new workspace, or the new slug
 // of one that exists (format + reserved name check).

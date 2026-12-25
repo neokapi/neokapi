@@ -17,6 +17,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/contextscan"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
@@ -473,7 +474,7 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 		resp.ConceptsCreated++
 		resp.ConceptIDs = append(resp.ConceptIDs, concept.ID)
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptCreated, wsID, concept.ID, actor),
+			conceptEdited(knowledge.EventConceptCreated, wsID, actor, platev.ContextOpAdd, concept, ""),
 		})
 	}
 	return c.JSON(http.StatusOK, resp)

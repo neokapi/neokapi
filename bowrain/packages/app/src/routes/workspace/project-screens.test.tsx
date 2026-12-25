@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, it, expect, vi } from "vite-plus/test";
+import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ApiAdapter, JobState, PermissionName } from "@neokapi/ui";
+import type { ApiAdapter, PermissionName } from "@neokapi/ui";
 import {
   QuestionScreen,
   memberName,
@@ -10,7 +10,6 @@ import {
   type RulesDecideView,
 } from "@neokapi/project-screens";
 import { DECIDE_IDS, DECIDE_VIEW } from "@neokapi/project-screens/fixtures";
-import { ProjectOverviewPage } from "./project-overview";
 import { FERNWELL_MEMBERS, fixtureScreensPort } from "./project-screens-fixture-port";
 import { bowrainOpens, permittedPort, restScreensPort } from "./project-screens-port";
 
@@ -22,52 +21,6 @@ const holding =
 
 const MEMBER = holding("view_content", "review", "manage_terms");
 const VIEWER = holding();
-
-describe("the Overview route", () => {
-  it("offers the project-wide check to a member who may review", async () => {
-    const runChecks = vi.fn(async () => {});
-    render(
-      <ProjectOverviewPage
-        port={permittedPort(fixtureScreensPort({ runChecks }), holding("view_content", "review"))}
-        projectName="Fernwell"
-        navigate={vi.fn()}
-      />,
-    );
-    await userEvent.click(await screen.findByRole("button", { name: "Run on everything" }));
-    expect(runChecks).toHaveBeenCalled();
-  });
-
-  it("draws no check action for a member who may only view", async () => {
-    render(
-      <ProjectOverviewPage
-        port={permittedPort(fixtureScreensPort(), holding("view_content"))}
-        projectName="Fernwell"
-        navigate={vi.fn()}
-      />,
-    );
-    await screen.findByRole("heading", { name: "Fernwell" });
-    expect(screen.queryByRole("button", { name: "Run on everything" })).toBeNull();
-  });
-
-  it("opens a file by its path", async () => {
-    const navigate = vi.fn();
-    render(
-      <ProjectOverviewPage
-        port={permittedPort(fixtureScreensPort(), MEMBER)}
-        projectName="Fernwell"
-        navigate={navigate}
-      />,
-    );
-    await screen.findByRole("heading", { name: "Fernwell" });
-    const open = await waitFor(() => {
-      const rows = document.querySelectorAll<HTMLElement>('[data-slot="overview-file-open"]');
-      expect(rows.length).toBeGreaterThan(0);
-      return rows;
-    });
-    await userEvent.click(open[0]);
-    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ kind: "reader" }));
-  });
-});
 
 /** A question of the review queue, read through the port. */
 const question = (port: ProjectScreensPort, id: string = DECIDE_IDS.store) => (
@@ -179,7 +132,7 @@ describe("the port", () => {
     expect(getDecideView).toHaveBeenLastCalledWith("acme", "p1", "main", { signal });
   });
 
-  it("opens the Overview, a document, Rules, the kept rules and the Source content page", () => {
+  it("opens Home, a document, Rules, the kept rules and the Source content page", () => {
     expect(bowrainOpens({ kind: "overview" })).toBe(true);
     expect(bowrainOpens({ kind: "reader", path: "a.md" })).toBe(true);
     expect(bowrainOpens({ kind: "rules" })).toBe(true);
@@ -212,134 +165,5 @@ describe("who may answer a question", () => {
         "deciding a term needs the manage_terms permission",
       ),
     );
-  });
-});
-
-describe("following the check's job", () => {
-  /** An adapter whose check starts job-1 and whose job answers each status in turn. */
-  function jobAdapter(statuses: JobState["status"][]) {
-    const getJob = vi.fn(async (_ws: string, id: string) => ({
-      id,
-      status: statuses.length > 1 ? statuses.shift()! : statuses[0],
-      progress: 0,
-    }));
-    const api = {
-      runProjectChecks: vi.fn(async () => ({ job_id: "job-1" })),
-      getJob,
-    } as unknown as ApiAdapter;
-    return { api, getJob };
-  }
-  const scope = { ws: "acme", projectId: "p1", stream: "main" };
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("waits longer between reads, up to 5 s, and reads the Overview again when the job completes", async () => {
-    vi.useFakeTimers();
-    const { api, getJob } = jobAdapter([
-      "queued",
-      "processing",
-      "processing",
-      "processing",
-      "processing",
-      "completed",
-    ]);
-    const port = restScreensPort(api, scope);
-    const changed = vi.fn();
-    port.subscribe!(changed);
-    const done = port.runChecks!();
-    for (const ms of [1000, 2000, 4000, 5000, 5000]) {
-      await vi.advanceTimersByTimeAsync(ms - 1);
-      const before = getJob.mock.calls.length;
-      await vi.advanceTimersByTimeAsync(1);
-      expect(getJob.mock.calls.length).toBe(before + 1);
-    }
-    await done;
-    expect(getJob).toHaveBeenCalledTimes(6);
-    expect(changed).toHaveBeenCalledWith("overview");
-  });
-
-  it("gives up after 10 minutes", async () => {
-    vi.useFakeTimers();
-    const { api } = jobAdapter(["processing"]);
-    const done = restScreensPort(api, scope).runChecks!();
-    const failed = expect(done).rejects.toThrow("The check did not finish");
-    await vi.advanceTimersByTimeAsync(10 * 60 * 1000 + 5000);
-    await failed;
-  });
-
-  it("reports a failed job with the job's own error", async () => {
-    const { api } = jobAdapter(["failed"]);
-    (api.getJob as ReturnType<typeof vi.fn>).mockResolvedValue({
-      id: "job-1",
-      status: "failed",
-      progress: 0,
-      error: "the stream holds no items",
-    });
-    await expect(restScreensPort(api, scope).runChecks!()).rejects.toThrow(
-      "the stream holds no items",
-    );
-  });
-
-  it("stops reading the job once disposed", async () => {
-    vi.useFakeTimers();
-    const { api, getJob } = jobAdapter(["processing"]);
-    const port = restScreensPort(api, scope);
-    const changed = vi.fn();
-    port.subscribe!(changed);
-    const done = port.runChecks!();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(getJob).toHaveBeenCalledTimes(1);
-    port.dispose();
-    await done;
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(getJob).toHaveBeenCalledTimes(1);
-    expect(changed).not.toHaveBeenCalled();
-  });
-});
-
-describe("disposing the port", () => {
-  const scope = { ws: "acme", projectId: "p1", stream: "main" };
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("schedules no wait when the job read in flight answers after dispose", async () => {
-    vi.useFakeTimers();
-    let answer: (v: JobState) => void = () => {};
-    const getJob = vi.fn(
-      () =>
-        new Promise<JobState>((resolve) => {
-          answer = resolve;
-        }),
-    );
-    const api = {
-      runProjectChecks: vi.fn(async () => ({ job_id: "job-1" })),
-      getJob,
-    } as unknown as ApiAdapter;
-    const port = restScreensPort(api, scope);
-    const done = port.runChecks!();
-    await vi.advanceTimersByTimeAsync(0);
-    port.dispose();
-    answer({ id: "job-1", status: "processing", progress: 0 });
-    await done;
-    expect(vi.getTimerCount()).toBe(0);
-    expect(getJob).toHaveBeenCalledTimes(1);
-  });
-
-  it("follows a job again after resume, as a StrictMode remount does", async () => {
-    const api = {
-      runProjectChecks: vi.fn(async () => ({ job_id: "job-1" })),
-      getJob: vi.fn(async () => ({ id: "job-1", status: "completed", progress: 100 })),
-    } as unknown as ApiAdapter;
-    const port = restScreensPort(api, scope);
-    port.dispose();
-    port.resume();
-    const changed = vi.fn();
-    port.subscribe!(changed);
-    await port.runChecks!();
-    expect(changed).toHaveBeenCalledWith("overview");
   });
 });

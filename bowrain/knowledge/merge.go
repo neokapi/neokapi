@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -60,6 +61,10 @@ type MergeEvent struct {
 	// at the moment it was exercised, not only in the review row. Empty on
 	// events that are not reviews.
 	ReviewBasis ReviewBasis `json:"review_basis,omitempty"`
+	// Change is what somebody's own edit of a concept or their decision on one
+	// changed, which the feed shows (event.ContextChange). A merge names none:
+	// the feed tells of its change-set.
+	Change *platev.ContextChange `json:"-"`
 }
 
 // MergeResult reports the outcome of merging a change-set: the conflicts that

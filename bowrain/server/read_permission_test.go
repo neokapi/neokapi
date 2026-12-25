@@ -31,6 +31,8 @@ var openReads = map[string]string{
 	"/api/v1/:ws/tasks":             "lists the tasks of the projects the caller may view",
 	"/api/v1/:ws/tasks/counts":      "counts the tasks of the projects the caller may view",
 	"/api/v1/:ws/activities":        "lists the activity of the projects the caller may view",
+	"/api/v1/:ws/feed":              "lists the feed of the projects the caller may view",
+	"/api/v1/:ws/drafting":          "lists the stopped drafting of the projects the caller may view",
 	"/api/v1/:ws/jobs":              "lists the jobs of the projects the caller may view",
 	"/api/v1/:ws/events":            "sends the events of the projects the caller may view",
 	"/api/v1/:ws/loop-rollup":       "sums the projects the caller may view",

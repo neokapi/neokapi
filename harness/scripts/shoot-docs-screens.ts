@@ -363,32 +363,23 @@ const WEB_SHOTS: WebShot[] = [
   },
   {
     name: "workspace-home",
-    open: (c) => go(c, "", '[data-testid^="project-card"]'),
+    open: (c) => go(c, "", '[data-slot="feed-card"]'),
   },
   {
     name: "project-overview",
-    open: (c) => go(c, `?project=${c.pid}`, '[data-slot="overview-suggestions"] [data-slot="overview-suggestion"]'),
+    open: async (c) => {
+      await go(c, `?project=${c.pid}`, '[data-slot="needs-you-row"]');
+      await c.page.waitForSelector('[data-slot="feed-card"]', { timeout: 20_000 });
+      await c.page.waitForSelector('[data-slot="language-standing"]', { timeout: 20_000 });
+    },
   },
   {
     name: "project-document",
     open: async (c) => {
-      await go(c, `?project=${c.pid}`, '[data-slot="overview-file"]');
-      const withFindings = c.page
-        .locator('[data-slot="overview-file"]')
-        .filter({ has: c.page.locator('[data-slot="overview-file-findings"]') })
-        .first();
-      if (!(await withFindings.count())) {
-        // A fresh seed has not been checked yet: run the check once, as a
-        // member would, so a file carries its finding.
-        await c.page.locator('[data-slot="overview-run"]').click();
-        await c.page.waitForFunction(
-          () => !document.querySelector('[data-slot="overview-run"]')?.textContent?.includes("Checking"),
-          undefined,
-          { timeout: 120_000 },
-        );
-        await withFindings.waitFor({ timeout: 30_000 });
-      }
-      await withFindings.locator('[data-slot="overview-file-open"]').click();
+      // The seed writes this document with a word its terms advise against.
+      const doc = '[data-slot="document"][data-document="docs/account.md"]';
+      await go(c, `/content?project=${c.pid}`, doc);
+      await c.page.locator(`${doc} [data-slot="document-open"]`).click();
       await c.page.waitForSelector("[data-passage-mark]", { timeout: 30_000 });
       await c.page.locator('[data-slot="document-findings"] li').first().waitFor({ timeout: 20_000 });
       await c.page.waitForSelector('[data-slot="reader-rules"]', { timeout: 20_000 });
