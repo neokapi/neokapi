@@ -43,6 +43,9 @@ type PushOptions struct {
 	Force bool
 	// DryRun resolves and reports without sending.
 	DryRun bool
+	// Waiting, when set, is called once when the venue is still applying the
+	// push a few seconds after it took it (connector.PushOptions.Waiting).
+	Waiting func(pushID string)
 	// Stream overrides the stream the connector would otherwise resolve from
 	// config or auto-detection. Empty leaves that resolution alone.
 	Stream string
@@ -233,9 +236,10 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	conn.SetPushParts(opts.Terms, objects)
 
 	result, err := conn.Push(ctx, connector.PushOptions{
-		Paths:  opts.Paths,
-		Force:  opts.Force,
-		DryRun: opts.DryRun,
+		Paths:   opts.Paths,
+		Force:   opts.Force,
+		DryRun:  opts.DryRun,
+		Waiting: opts.Waiting,
 	})
 	if err != nil {
 		return nil, explainRefusal(err, ledger)
@@ -296,9 +300,10 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 	defer conn.ClearPreview()
 	conn.SetPushParts(nil, nil)
 	result, err := conn.Push(ctx, connector.PushOptions{
-		Paths:  opts.Paths,
-		Force:  opts.Force,
-		DryRun: opts.DryRun,
+		Paths:   opts.Paths,
+		Force:   opts.Force,
+		DryRun:  opts.DryRun,
+		Waiting: opts.Waiting,
 	})
 	if err != nil {
 		return nil, err
@@ -350,8 +355,8 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 			return stage, fmt.Errorf("stage the governance in kapi.yaml: %w", err)
 		}
 	}
-	if stage.State == host.GovernanceConflict {
-		return stage, &host.GovernanceConflictError{Recipe: stage.Digest, Agreed: agreed.Digest, Head: stage.Head}
+	if stage.Conflict != nil {
+		return stage, stage.Conflict
 	}
 	return stage, nil
 }

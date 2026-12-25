@@ -158,6 +158,12 @@ type MCPPushOutput struct {
 	DryRun       bool `json:"dry_run,omitempty"`
 	UpToDate     bool `json:"up_to_date,omitempty"`
 
+	// Ingest is what the server did with the push: applied, queued while it
+	// is still applying it, or unknown when it could not be asked. PushID
+	// names the push. Both are absent when nothing was sent.
+	Ingest string `json:"ingest,omitempty"`
+	PushID string `json:"push_id,omitempty"`
+
 	// What became of the files the server holds and the checkout does not
 	// have, as 'kapi push --json' reports it.
 	output.PushItems
@@ -299,6 +305,8 @@ func handleProjectPush(ctx context.Context, a *cli.App, input MCPPushInput) (*mc
 		FilesScanned: rep.FilesScanned,
 		DryRun:       rep.DryRun,
 		UpToDate:     rep.UpToDate,
+		Ingest:       rep.Ingest,
+		PushID:       rep.PushID,
 		Context:      rep.Context,
 	}
 	return nil, out, err

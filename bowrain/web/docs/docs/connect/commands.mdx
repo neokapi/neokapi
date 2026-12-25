@@ -65,6 +65,12 @@ provider keys for that directory. Sign in once for each directory you use.
 
 `kapi push [paths...]` sends your changes.
 [What a push sends](/connect/push-and-pull#what-a-push-sends) describes them.
+The command ends when the server has stored them, and exits `1` when it
+[refuses them](/connect/push-and-pull#when-a-push-is-finished).
+
+With `--json`, `ingest` holds what the server did: `applied`, `failed` with a
+`reason`, `queued` while it is still storing the push, or `unknown` when it
+could not be asked. `push_id` names the push.
 
 | Option | Effect |
 | --- | --- |
@@ -122,6 +128,7 @@ With `--json`, the command prints one record on each line:
 | `type` | Holds |
 | --- | --- |
 | `run_started` | The run's `id`. `kapi status` finds the run by it if the connection ends |
+| `push` | The `push_id`, and `ingest`: what the [server did with it](#push) |
 | `items` | Files the push retired, brought back or kept |
 | `governance` | Decisions the server did not accept, with the reasons |
 | `context` | How much of the project's context was read and sent, and `send_error` if sending failed |
@@ -134,6 +141,7 @@ In a connected project, <KapiLink to="/reference/commands/status">`kapi status`<
 also shows:
 
 - what waits to be pushed and pulled, and when you last did either
+- your last push, until the server has stored it
 - a run in progress, and how far it has come
 - when the workspace's terms were last read
 - where a collection applies, if `kapi.yaml` and the workspace disagree

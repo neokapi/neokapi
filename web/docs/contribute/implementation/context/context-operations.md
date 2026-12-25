@@ -355,6 +355,18 @@ The id of a governance write must sort after its base. Its instant may be at
 most ten minutes after the server's clock. Admission rejects a later id with
 `contextop.RefusedOrder`.
 
+### What a governance write has taken in {#governance-taken}
+
+`governanceNotTaken` (`host/governancechange.go`) compares three governance
+documents: the one the checkout last agreed with, the head and the one in
+`kapi.yaml`. It descends into objects, and into a list whose entries each have
+a name of their own. The order of such a list is one value. Every other value,
+such as a list of languages, is compared as a whole. A field the head changed
+and `kapi.yaml` holds otherwise is a conflict. The project settings beside the
+document are compared the same way, under the `kapi.yaml` field each comes
+from. A checkout whose log lacks the write it last agreed with cannot compare,
+and keeps the conflict.
+
 ### Co-authorship filters {#co-authorship-filters}
 
 The deck and a review session filter to co-authored work with

@@ -206,6 +206,12 @@ under the ids the push named, except those listed in `suggested`. The push id
 `unchanged` identifies a
 push that ended at negotiation. It has no status to query.
 
+kapi asks every second, and every five seconds after the first minute. It
+stops after 15 minutes, after one minute without an answer, and after a few
+seconds when the server lists no job for the push. An answer that a repeated
+question cannot change, such as 403, ends the wait at once. The push it still
+waits for is `open_push` in the sync cache.
+
 Three more fields report the [retired items](../../architecture/server/push-and-pull.md#retired-items).
 `retired` and `returned` list item paths in path order. `outside_recipe` is
 `{count, items}` for a `whole_recipe` push, where `items` holds the first 20

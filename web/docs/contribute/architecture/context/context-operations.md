@@ -537,8 +537,12 @@ permission (`contextop.NeedProject`).
 
 Admission rejects a governance write whose `Base` is not the head
 (`contextop.RefusedStale`). Of two edits made over the same head, only the
-first is applied. The second is rejected at append, with the head it missed,
-and a person reconciles the two. A write that its author may not make is
+first is applied. The second is rejected at append, and a person reconciles
+the two. A pushed write that holds what the head holds is accepted, so two
+checkouts of one commit can push at the same time. One whose id sorts before
+the head is left out of the log, because the head already says the same.
+
+A write that its author may not make is
 stored as a suggestion. This includes a write from a narrowed token, a tool or
 a claim. A suggestion moves no head and changes no projection until a person
 who manages the project keeps it. If such a person sends the suggestion again,
@@ -562,7 +566,13 @@ anything, kapi first pulls the project's context. The cases are:
 - only the head changed, or the checkout never matched a head that it has:
   `kapi.yaml` is behind, and nothing is sent. Once the server has any
   governance, it is the project's governance source;
-- both changed: the push is rejected with both digests, and a person decides.
+- both changed, and `kapi.yaml` holds every field the head changed since the
+  agreement: the push includes a governance write over the head, which loses
+  nothing of it;
+- both changed otherwise: the push is refused before anything is sent. The
+  refusal names the fields `kapi.yaml` does not hold as the head does, and the
+  commit to merge when the head names one. A person brings the change into
+  `kapi.yaml` and pushes again.
 
 The write is sent as objects of the push's ledger part and is never recorded
 in the checkout's log. A rejected write therefore leaves nothing behind. The

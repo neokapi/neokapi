@@ -263,7 +263,16 @@ type AdmitError struct {
 	Err  error
 }
 
+// staleWrite says why a write of a chained kind was refused (RefusedStale).
+// governance.write is the one kind with a chain, and the person who pushed it
+// knows it as kapi.yaml.
+const staleWrite = "the settings in kapi.yaml were changed on the server after this checkout read them. " +
+	"Bring that change into your kapi.yaml, then push again"
+
 func (e *AdmitError) Error() string {
+	if e.Reason == RefusedStale {
+		return staleWrite
+	}
 	var b strings.Builder
 	if e.Op != "" {
 		fmt.Fprintf(&b, "operation %s (%s): ", workspace.ShortOpID(e.Op), e.Kind)
@@ -279,12 +288,6 @@ func (e *AdmitError) Error() string {
 		b.WriteString("only the venue records an operation of this kind")
 	case RefusedConflict:
 		b.WriteString("the project holds an operation with this id and other content")
-	case RefusedStale:
-		if e.Head == "" {
-			b.WriteString("it was written over an operation that is not the head of its kind; the project holds none")
-		} else {
-			fmt.Fprintf(&b, "it was written over an operation that is not the head of its kind; the head is %s", workspace.ShortOpID(e.Head))
-		}
 	case RefusedOrder:
 		b.WriteString("its id does not follow the head of its kind, or names an instant ahead of the venue's clock")
 	case RefusedActor:

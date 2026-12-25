@@ -2,6 +2,7 @@ package output
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -330,6 +331,32 @@ func TestPushOutput_FormatText_RefusedVerdicts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A push that the server has not confirmed says so with its id, and one that
+// landed says nothing of it. The JSON carries the state and the id of both.
+func TestPushOutput_SaysWhenAPushIsNotKnownToHaveLanded(t *testing.T) {
+	for state, want := range map[string]string{
+		"applied": "",
+		"queued":  "The server is still applying push p1, and kapi has stopped waiting for it. `kapi status` shows what became of it",
+		"unknown": "The server took push p1 and could not be asked whether it has been applied. `kapi status` asks again",
+	} {
+		out := PushOutput{Ingest: state, PushID: "p1", BlocksPushed: 1}
+		var b bytes.Buffer
+		if err := out.FormatText(&b); err != nil {
+			t.Fatal(err)
+		}
+		if want == "" && strings.Contains(b.String(), "p1") || !strings.Contains(b.String(), want) {
+			t.Errorf("%s: %q", state, b.String())
+		}
+		raw, err := json.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(raw); !strings.Contains(got, `"ingest":"`+state+`"`) || !strings.Contains(got, `"push_id":"p1"`) {
+			t.Errorf("%s: %s", state, got)
+		}
 	}
 }
 
