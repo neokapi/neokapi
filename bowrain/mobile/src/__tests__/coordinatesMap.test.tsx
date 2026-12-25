@@ -88,7 +88,7 @@ const map = (changed: boolean) =>
     ],
   });
 
-describe("coordinates map", () => {
+describe("your content in context", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPermissions.mockResolvedValue({ permissions: ["review", "manage_project"] });
@@ -98,6 +98,11 @@ describe("coordinates map", () => {
     mockMap.mockResolvedValue(map(true));
     await render(withTestProviders(<CoordinatesScreen />));
     expect(await screen.findByText("Since Ada confirmed")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Check which products, channels and languages your content belongs to. They decide the rules, terms and voice it gets.",
+      ),
+    ).toBeTruthy();
     expect(screen.getByText("New: neokapi / mobile")).toBeTruthy();
     expect(screen.getByText("Removed: neokapi / demos")).toBeTruthy();
     expect(screen.getByTestId("coordinates-removed")).toBeTruthy();
@@ -156,6 +161,6 @@ describe("coordinates map", () => {
     const button = await screen.findByTestId("coordinates-confirm");
     expect(button.props.className).toContain("rounded-3xl");
     expect(button.props.className).not.toContain("rounded-full");
-    expect(screen.getByText("Confirm these coordinates").props.className).toContain("text-center");
+    expect(screen.getByText("Confirm").props.className).toContain("text-center");
   });
 });

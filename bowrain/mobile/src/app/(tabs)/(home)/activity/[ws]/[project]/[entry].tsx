@@ -117,7 +117,7 @@ function CollectionRow({ c }: { c: FeedCollectionChange }) {
       {chips.length > 0 ? (
         <ChipRow>{chips}</ChipRow>
       ) : (
-        <Text className="text-muted-foreground text-sm">No coordinates</Text>
+        <Text className="text-muted-foreground text-sm">No product or channel</Text>
       )}
     </View>
   );
