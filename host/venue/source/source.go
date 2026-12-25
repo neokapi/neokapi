@@ -10,7 +10,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -136,7 +135,9 @@ type Connector struct {
 	// governance write (SetGovernanceAgreement).
 	governanceAgreement *host.GovernanceAgreement
 	governanceWritten   bool
-	pushLedger          []apiclient.ContextObjectWire
+	// ingestWait replaces defaultIngestWait when set.
+	ingestWait ingestWait
+	pushLedger []apiclient.ContextObjectWire
 	// preview makes the next push a preview into an overlay stream of the
 	// given origin (SetPreview).
 	preview bool
@@ -1035,6 +1036,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// cannot make that comparison and does not pretend to: it stays additive.
 	if len(changed) == 0 && len(missing.gone) == 0 && !missing.moved && !venueHoldsMoreBlocks(serverTree, localTree) &&
 		!c.PushContextChanged() && !sendRecord && !sendWrites && !c.pushPartsPending() {
+		if serverTree != nil && !c.preview && len(opts.Paths) == 0 {
+			if err := c.noteAllSent(ctx, hashMap); err != nil {
+				return nil, err
+			}
+		}
 		return &venueconn.PushResult{FilesScanned: len(hashMap), Kept: missing.kept}, nil
 	}
 
@@ -1100,6 +1106,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		served = resp.ServerRef
 	}
 
+	// What the push sent, on record before the wait below: a push that is
+	// interrupted, or outlasts the wait, leaves the checkout able to ask what
+	// became of it.
+	c.openPush(ctx, pushID, hashMap)
+
 	// Fetch and cache server metadata (best-effort).
 	c.fetchAndCacheMetadata(ctx)
 
@@ -1113,9 +1124,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// holds this content. The commit answers 202 and hands the work to a
 	// worker; a failed ingest with the cache already written is content the
 	// next push will conclude is present and never send again.
-	ingest, governance, parts, ierr := c.confirmIngest(ctx, pushID)
+	ingest, governance, parts, ierr := c.confirmIngest(ctx, pushID, opts)
 	if ierr != nil {
-		return nil, ierr
+		return nil, c.pushStopped(ctx, pushID, ierr)
 	}
 	// The venue's pre-check answers before the worker does, and says the
 	// same thing about the permission half. Keep whichever answer arrived.
@@ -1173,36 +1184,14 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	}
 	c.noteWritesSent(blockMap, current, writes, ingest == venueconn.IngestApplied)
 
-	// Update cache with per-file hashes.
-	for itemName, fileHashes := range hashMap {
-		fc, ok := c.cache.Files[itemName]
-		if !ok {
-			fc = &FileCache{Blocks: map[string]string{}}
-			c.cache.Files[itemName] = fc
-		}
-		maps.Copy(fc.Blocks, fileHashes)
-	}
-	// Update cache with per-file asset hashes, except for the assets that
-	// failed to upload. Recording those would tell the next push they are
-	// already on the server, and the retry it would otherwise perform is the
-	// only thing standing between a transient blob-store error and an image
-	// that is permanently absent from the translated page.
-	for itemName, assetHashes := range mediaHashMap {
-		fc, ok := c.cache.Files[itemName]
-		if !ok {
-			fc = &FileCache{Blocks: map[string]string{}, Assets: map[string]string{}}
-			c.cache.Files[itemName] = fc
-		}
-		if fc.Assets == nil {
-			fc.Assets = map[string]string{}
-		}
-		failedForItem := assets.FailedIDs[itemName]
-		for assetID, blobKey := range assetHashes {
-			if failedForItem[assetID] {
-				continue
-			}
-			fc.Assets[assetID] = blobKey
-		}
+	// What the push sent counts as sent once the venue applied it. A push the
+	// venue answered as unchanged had nothing left to apply.
+	sent := sentFiles(hashMap, mediaHashMap, assets.FailedIDs)
+	switch {
+	case ingest == venueconn.IngestApplied, pushID == "", pushID == apiclient.PushUnchanged:
+		c.noteSent(sent)
+	case c.cache.OpenPush != nil && c.cache.OpenPush.ID == pushID:
+		c.cache.OpenPush.Files = sent
 	}
 	// The governance this push agreed with the venue. A governance write is
 	// agreed only once the venue applied the push that carried it.
@@ -1210,9 +1199,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		c.cache.GovernanceAgreed, c.cache.GovernanceHead = a.Digest, a.Head
 	}
 	c.cache.LastSync = time.Now().UTC()
-	c.cache.ServerURL = c.project.Recipe.Server.ServerURL()
-	c.cache.ProjectID = c.project.Recipe.Server.ProjectID()
-	c.cache.Workspace = recipeWorkspaceFor(c.project.Recipe.Server, c.cache.ServerURL, c.cache.ProjectID)
+	c.noteDestination()
 
 	c.refs.Consume(c.stream, lastCursor)
 	c.recordGovernanceAfterPush(ctx, pushID, ingest, served)
@@ -1283,84 +1270,6 @@ func (c *Connector) recordGovernanceAfterPush(ctx context.Context, pushID, inges
 	}
 	for _, component := range []ref.Component{ref.ComponentContext, ref.ComponentDecisions} {
 		c.refs.SetIdentity(c.stream, component, "")
-	}
-}
-
-// ingestConfirmWindow bounds how long a push waits for the server to say what
-// it did with the upload. Kept short: the wait is a confirmation, not a
-// dependency. An ingest still queued when it elapses is reported as queued,
-// not treated as a failure.
-const ingestConfirmWindow = 6 * time.Second
-
-// confirmIngest asks the server what became of a committed push.
-//
-// The commit endpoint returns 202 Accepted with a push id and enqueues a worker
-// job; every other content type in this push (blocks, context, decisions) is
-// applied there, not in the request. So the 202 says "received", and only the
-// job says "stored". A client that reported the 202 as success would tell the
-// user their content had landed at the exact moment it might still be rejected.
-// The job can reject it for a bad chunk hash, an unsupported content type, or a
-// conflicting block. That client would then write the sync cache saying the
-// server holds it. The next push diffs against that cache, finds nothing to
-// send, and the content is stranded until someone runs --force.
-func (c *Connector) confirmIngest(ctx context.Context, pushID string) (string, *venue.PushGovernance, venue.PushParts, error) {
-	var none venue.PushParts
-	// The unchanged sentinel is the init fast path's: nothing was committed, so
-	// there is no job and nothing to confirm.
-	if c.client == nil || pushID == "" || pushID == apiclient.PushUnchanged {
-		return "", nil, none, nil
-	}
-
-	deadline := time.Now().Add(ingestConfirmWindow)
-	interval := 150 * time.Millisecond
-	for {
-		st, err := c.client.PushStatus(ctx, pushID)
-		// Being unable to ask is not a failure. A server with no job system, one
-		// too old for the endpoint, or a status call that errors leaves the push
-		// reported as unknown rather than refused. The alternative is refusing
-		// pushes that worked.
-		if err != nil {
-			return venueconn.IngestUnknown, nil, none, nil //nolint:nilerr // an unaskable server is unknown, not failed
-		}
-		// The aggregate status is safe to read this way because the ingest job
-		// is the FIRST job created for a push id. Convergence fans out
-		// translation jobs under the same id only after the push-completed
-		// event, which the ingest job emits on success. So `failed > 0 &&
-		// completed == 0` is the ingest itself failing, and any completed job
-		// means the ingest landed.
-		switch {
-		case st.Failed > 0 && st.Completed == 0:
-			if st.Reason != "" {
-				return "", nil, none, fmt.Errorf(
-					"push %s was not applied: %s (the local sync record was left untouched so the next push sends this content again)",
-					pushID, st.Reason)
-			}
-			return "", nil, none, fmt.Errorf(
-				"push %s was accepted but the server failed to apply it (%d job(s) failed); "+
-					"the local sync record was left untouched so the next push sends this content again",
-				pushID, st.Failed)
-		case st.Completed > 0:
-			return venueconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft,
-				Retired: st.Retired, Returned: st.Returned, Outside: st.Outside}, nil
-		case st.Total == 0:
-			// No job exists for this push id. Either the deployment runs no
-			// worker or the job has not been recorded yet; keep waiting, and
-			// report it as unconfirmed if it never appears.
-		}
-		if time.Now().After(deadline) {
-			if st.Total == 0 {
-				return venueconn.IngestUnknown, st.Governance, none, nil
-			}
-			return venueconn.IngestQueued, st.Governance, none, nil
-		}
-		select {
-		case <-ctx.Done():
-			return venueconn.IngestUnknown, st.Governance, none, nil
-		case <-time.After(interval):
-		}
-		if interval < time.Second {
-			interval *= 2
-		}
 	}
 }
 
@@ -1517,7 +1426,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// content arriving at a point the recipe cannot yet account for is the same
 	// divergence the venue refuses on the other side.
 	var recipeChanges []RecipeChangeOutcome
-	if !fixed {
+	if !fixed && !opts.DryRun {
 		recipeChanges = c.applyPendingRecipeChanges(ctx)
 	}
 	for _, r := range recipeChanges {
@@ -1529,7 +1438,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			slog.WarnContext(ctx, "kapi.yaml already says something else here; left as it is",
 				"path", r.Path, "recipe", r.Conflict)
 		case r.Applied:
-			slog.InfoContext(ctx, "kapi.yaml updated from the server; review it with git diff", "path", r.Path)
+			slog.InfoContext(ctx, "kapi.yaml updated from the server; review it with git diff", "path", r.Path, "value", r.Value)
 		}
 	}
 

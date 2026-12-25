@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/locale"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -18,6 +21,9 @@ type RecipeChangeOutcome struct {
 	Path string
 	// Applied is true when the working tree's recipe now says this.
 	Applied bool
+	// Value is what the recipe says at Path once the change is applied, as
+	// JSON.
+	Value string
 	// Conflict names the value the recipe already had, when it differed from
 	// the one proposed. A conflict is reported, never resolved: a coordinate is
 	// a decision, and overwriting one silently would make the venue the author
@@ -77,10 +83,22 @@ func (c *Connector) applyPendingRecipeChanges(ctx context.Context) []RecipeChang
 					return errConflict
 				}
 			}
-			if _, err := project.SetField(proj, ch.Path, ch.Value); err != nil {
+			value := ch.Value
+			if ch.Path == targetLanguagesPath {
+				var err error
+				if value, res.Conflict, err = takeLanguages(proj.Defaults.TargetLanguages, ch); err != nil {
+					res.Err = err
+					return err
+				}
+				if res.Conflict != "" {
+					return errConflict
+				}
+			}
+			if _, err := project.SetField(proj, ch.Path, value); err != nil {
 				res.Err = err
 				return err
 			}
+			res.Value = string(value)
 			return nil
 		})
 		switch {
@@ -101,6 +119,43 @@ func (c *Connector) applyPendingRecipeChanges(ctx context.Context) []RecipeChang
 		out = append(out, res)
 	}
 	return out
+}
+
+// targetLanguagesPath is the recipe field that lists the target languages.
+const targetLanguagesPath = "defaults.target_languages"
+
+// takeLanguages returns the target languages the recipe has once it takes ch.
+// A recipe that lists what the venue had before the change takes the venue's
+// list. One that was edited too takes what the change added and gives up what
+// it removed, and keeps its own languages. Where the venue does not say what
+// it had, a recipe with a language of its own is a conflict: nothing tells
+// whether it was added here or removed there.
+func takeLanguages(mine []model.LocaleID, ch apiclient.PendingRecipeChange) (value json.RawMessage, conflict string, err error) {
+	var now, was []string
+	if err := json.Unmarshal(ch.Value, &now); err != nil {
+		return nil, "", fmt.Errorf("read the change to %s: %w", ch.Path, err)
+	}
+	have := make([]string, len(mine))
+	for i, l := range mine {
+		have[i] = string(l)
+		if c, err := locale.Canonical(have[i]); err == nil {
+			have[i] = string(c)
+		}
+	}
+	if len(ch.Was) == 0 {
+		if own := project.ListChangeOf(now, have).Added; len(own) > 0 {
+			return nil, strings.Join(have, ", "), nil
+		}
+		return ch.Value, "", nil
+	}
+	if err := json.Unmarshal(ch.Was, &was); err != nil {
+		return nil, "", fmt.Errorf("read the change to %s: %w", ch.Path, err)
+	}
+	if slices.Equal(have, was) {
+		return ch.Value, "", nil
+	}
+	value, err = json.Marshal(project.ListChangeOf(was, now).Apply(have))
+	return value, "", err
 }
 
 // errConflict stops an edit whose change disagrees with what the recipe

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,7 +14,10 @@ import (
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/venue"
 
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -210,14 +214,59 @@ func (s *Server) HandleListPendingRecipeChanges(c *echo.Context) error {
 	if s.RecipeChangeStore == nil {
 		return c.JSON(http.StatusOK, []*bstore.PendingRecipeChange{})
 	}
-	changes, err := s.RecipeChangeStore.PendingRecipeChanges(c.Request().Context(), c.Param("id"))
+	changes, err := s.pendingRecipeChanges(c.Request().Context(), c.Param("id"))
 	if err != nil {
-		return serverErr(c, fmt.Errorf("list pending kapi.yaml changes: %w", err))
-	}
-	if changes == nil {
-		changes = []*bstore.PendingRecipeChange{}
+		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, changes)
+}
+
+// pendingRecipeChanges lists the changes that wait for a working tree of the
+// project. Once a push has written the project's governance, a change to a
+// setting the recipe owns is in force from the moment it is made. One the
+// project no longer runs by has then been followed by a push whose kapi.yaml
+// says otherwise, and it is left out: a pull that wrote it would undo what
+// that push decided.
+func (s *Server) pendingRecipeChanges(ctx context.Context, projectID string) ([]*bstore.PendingRecipeChange, error) {
+	changes, err := s.RecipeChangeStore.PendingRecipeChanges(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("list pending kapi.yaml changes: %w", err)
+	}
+	out := []*bstore.PendingRecipeChange{}
+	if len(changes) == 0 || s.ContentStore == nil {
+		return append(out, changes...), nil
+	}
+	owner, err := s.projectSettingsOwner(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("read who owns the project's settings: %w", err)
+	}
+	if owner != venue.ContextOwnerRecipe {
+		return append(out, changes...), nil
+	}
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("read the project: %w", err)
+	}
+	for _, ch := range changes {
+		var inForce any
+		switch ch.Path {
+		case recipePathTargetLanguages:
+			inForce = append([]model.LocaleID{}, proj.TargetLanguages...)
+		case recipePathConverge:
+			inForce = platstore.NormalizeConvergePolicy(proj.ConvergePolicy)
+		default:
+			out = append(out, ch)
+			continue
+		}
+		value, err := json.Marshal(inForce)
+		if err != nil {
+			return nil, fmt.Errorf("encode %s: %w", ch.Path, err)
+		}
+		if bytes.Equal(value, ch.Value) {
+			out = append(out, ch)
+		}
+	}
+	return out, nil
 }
 
 // HandleMarkRecipeChangeApplied settles one of the path project's changes once

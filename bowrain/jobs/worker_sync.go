@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/bowrain/termspush"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -158,6 +159,16 @@ func markJobFailed(ctx context.Context, deps *WorkerDeps, jobID, reason string) 
 	if err := deps.JobStore.UpdateJobStatus(ctx, jobID, StatusFailed, reason); err != nil {
 		slog.Error("could not record sync job failure", "job_id", jobID, "reason", reason, "error", err)
 	}
+}
+
+// pushFailure is why a push's transition failed, as `kapi push` shows it to
+// the person who pushed. A kapi.yaml that another push changed first says
+// what to do on its own, so it stands without the steps that led to it.
+func pushFailure(err error) string {
+	if ae, ok := errors.AsType[*contextop.AdmitError](err); ok && ae.Reason == contextop.RefusedStale {
+		return ae.Error()
+	}
+	return err.Error()
 }
 
 // pushStream returns the stream a push lands on. It creates a stream the project
@@ -615,7 +626,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		return finishReplayedPush(ctx, deps, job, &manifest, stream, manifestKey, raw)
 	}
 	if aerr != nil {
-		markJobFailed(ctx, deps, job.ID, aerr.Error())
+		markJobFailed(ctx, deps, job.ID, pushFailure(aerr))
 		return aerr
 	}
 	recordPushParts(ctx, deps, job.ID, parts)

@@ -3,6 +3,7 @@ package commands
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/neokapi/neokapi/host/venue/transfer"
@@ -10,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/venue/connector"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/source"
@@ -46,7 +48,9 @@ One push is one transaction on the server. Beside the content it carries:
 
 The server applies all of it or none of it. A refused terminology edit or
 ledger operation leaves the content where it was, and the push report lists
-each part.
+each part. The command ends once the server has applied the push, and fails
+with the reason when the server refuses it. After 15 minutes it stops waiting
+and says so: 'kapi status' then shows what became of the push.
 
 Collections are created on first push, unchanged content is a no-op, and a
 changed voice lands as a new version with server-side edits archived rather
@@ -95,6 +99,16 @@ func runPush(cmd *cobra.Command, args []string) error {
 	return err
 }
 
+// failedPush reports a push the server took and did not apply, nil when err is
+// another failure.
+func failedPush(stream string, err error) *PushReport {
+	refused, ok := errors.AsType[*source.PushNotAppliedError](err)
+	if !ok {
+		return nil
+	}
+	return &PushReport{Stream: stream, Ingest: connector.IngestFailed, PushID: refused.ID, Reason: refused.Reason}
+}
+
 // PushAutomationError reports a recipe automation that failed around a push.
 // Trigger is pre-push (nothing was pushed) or post-push (the push report has
 // been printed).
@@ -115,8 +129,10 @@ func (e *PushAutomationError) Unwrap() error { return e.Err }
 // cmd, then runs the post-push automations. Automations and the flows they run
 // print to cmd as well.
 //
-// The returned report is nil only when nothing was pushed. A failed
-// automation returns a *PushAutomationError. The caller owns conn.
+// A push the server took and did not apply returns a *PushNotAppliedError
+// beside a report that names it, which is printed in the structured formats
+// alone. The report is nil when nothing was sent. A failed automation returns
+// a *PushAutomationError. The caller owns conn.
 func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connector, opts transfer.PushOptions) (*PushReport, error) {
 	if err := runLocalAutomations(cmd, proj, project.HookPrePush); err != nil {
 		return nil, &PushAutomationError{Trigger: project.HookPrePush, Err: err}
@@ -147,9 +163,17 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		}
 	}
 
+	if opts.Waiting == nil {
+		opts.Waiting = sayWaiting(cmd.ErrOrStderr())
+	}
 	pr, err := transfer.PushProject(cmd.Context(), app, proj, conn, opts)
 	if err != nil {
-		return nil, withConflicts(err, exchange)
+		err = withConflicts(err, exchange)
+		report := failedPush(conn.Stream(), err)
+		if report != nil && output.ResolveFormat(cmd) != output.FormatText {
+			return report, errors.Join(err, output.Print(cmd, report.PushOutput))
+		}
+		return report, err
 	}
 	advanceConceptBaseline(proj, conn, opts.Terms, pr)
 	recordProposal(conn, proposal, opts.Terms, pr)
@@ -167,6 +191,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		AssetsFailed:          pr.AssetsFailed,
 		AssetErrors:           pr.AssetErrors,
 		Ingest:                pr.Ingest,
+		PushID:                sentPushID(pr),
 		VerdictsRetired:       pr.VerdictsRetired,
 		RecipeGovernance:      recipeGovernanceOutput(pr),
 		PushItems:             pushItems(pr),
@@ -203,7 +228,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 	out.CollectionsDeclared = pr.CollectionsDeclared
 	applyLoopStatus(&out, proj, conn.Stream(), opts.Preview)
 
-	report := &PushReport{PushOutput: out, PushID: pr.PushID, ChunkCount: pr.ChunkCount}
+	report := &PushReport{PushOutput: out, ChunkCount: pr.ChunkCount}
 	if err := output.Print(cmd, out); err != nil {
 		return report, err
 	}
@@ -229,8 +254,23 @@ func pushItems(pr *transfer.PushResult) output.PushItems {
 // transport details a daemon response carries beside it.
 type PushReport struct {
 	output.PushOutput
-	PushID     string
 	ChunkCount int
+}
+
+// sentPushID names the push on the server, "" when nothing was sent.
+func sentPushID(pr *transfer.PushResult) string {
+	if pr.PushID == apiclient.PushUnchanged {
+		return ""
+	}
+	return pr.PushID
+}
+
+// sayWaiting says on w, once, that a push waits for the server to apply it.
+func sayWaiting(w io.Writer) func(string) {
+	if app.Quiet {
+		return func(string) {}
+	}
+	return func(pushID string) { fmt.Fprintln(w, output.WaitingLine(pushID)) }
 }
 
 // applyLoopStatus fills the push output's loop footer from the recipe's server

@@ -117,6 +117,12 @@ func GovernanceOf(ctx context.Context, log LogReader, op workspace.Op) (Governan
 // instead; the two agree because admission refuses a write whose id does not
 // sort after the head (contextop.RefusedOrder).
 func GovernanceAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time) (*GovernanceHead, error) {
+	return lastGovernance(ctx, log, key, at, func(Governance) bool { return true })
+}
+
+// lastGovernance returns the last governance write as of at that match
+// accepts, nil for none.
+func lastGovernance(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time, match func(Governance) bool) (*GovernanceHead, error) {
 	ops, err := projectOps(ctx, log, key, KindGovernance, at)
 	if err != nil {
 		return nil, err
@@ -127,7 +133,7 @@ func GovernanceAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey
 			return nil, err
 		}
 		// A drop sets a suggestion aside and records no governance.
-		if len(steps) != 1 || steps[0].Governance == nil {
+		if len(steps) != 1 || steps[0].Governance == nil || !match(*steps[0].Governance) {
 			continue
 		}
 		return &GovernanceHead{ID: op.ID, Governance: *steps[0].Governance}, nil
@@ -139,6 +145,12 @@ func GovernanceAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey
 // checkout's log holds it, nil when it holds none.
 func (p *Projector) Governance(ctx context.Context) (*GovernanceHead, error) {
 	return GovernanceAsOf(ctx, p.log, p.key, time.Time{})
+}
+
+// GovernanceHolding returns the last governance write in this checkout's log
+// that holds the governance digest names, nil when none does.
+func (p *Projector) GovernanceHolding(ctx context.Context, digest string) (*GovernanceHead, error) {
+	return lastGovernance(ctx, p.log, p.key, time.Time{}, func(g Governance) bool { return g.Digest() == digest })
 }
 
 // GovernanceObjects returns a governance write of project key as the remote

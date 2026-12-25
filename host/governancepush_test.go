@@ -121,6 +121,26 @@ func TestStageGovernanceWrite(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, GovernanceConflict, st.State)
 		assert.Empty(t, st.Objects)
+		assert.EqualError(t, st.Conflict, "kapi.yaml was changed here and on the server, and your kapi.yaml does not hold the server's change yet: "+
+			"on the server server.converge is on-push. Run `kapi pull` for a change made in Bowrain, or edit kapi.yaml, then push again")
+	})
+
+	t.Run("a recipe that holds the venue's change writes its own over it", func(t *testing.T) {
+		both := gov("on-push")
+		both.Document = json.RawMessage(strings.Replace(string(both.Document), `"name":"govpush-stage"`, `"name":"renamed"`, 1))
+		require.NotEqual(t, gov("on-push").Digest(), both.Digest())
+		st, err := app.StageGovernanceWrite(ctx, root, both, agreed, nil)
+		require.NoError(t, err)
+		assert.Equal(t, GovernanceWritten, st.State)
+		assert.Equal(t, newer, st.Base)
+		assert.Nil(t, st.Conflict)
+	})
+
+	t.Run("a checkout that does not know what both held keeps the conflict", func(t *testing.T) {
+		st, err := app.StageGovernanceWrite(ctx, root, gov("on-push-too"), GovernanceAgreement{Digest: "gone", Head: first}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, GovernanceConflict, st.State)
+		assert.Empty(t, st.Conflict.NotTaken)
 	})
 
 	t.Run("a head this checkout never agreed with is the venue's governance", func(t *testing.T) {
