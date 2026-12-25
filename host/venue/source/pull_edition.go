@@ -160,10 +160,6 @@ func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBl
 			u, _ := recorded()(sb.ItemName, local)
 			d = venue.UnitDecision{Basis: u.Basis, Revision: u.Revision, ReviewState: u.Decision.ReviewState}
 		}
-		unnamed := d.ReviewState == venue.ReviewStateRejected && d.Revision == ""
-		if d.Revision != model.RunsRevision(key, e.Runs) {
-			d = venue.UnitDecision{}
-		}
 		d.Basis = venue.Basis(b, source, d.Basis)
 		held := func(rule, why string) *gateHold {
 			return &gateHold{Rule: rule, Detail: fmt.Sprintf(why,
@@ -174,7 +170,7 @@ func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBl
 			return held(gateStale, "the server made %s from an earlier source than %s, and has no newer translation")
 		case venue.RejectsWording(d, key, e.Runs):
 			return held(gateRejected, "a reviewer rejected %s as the translation of %s, and the server has no newer translation")
-		case unnamed:
+		case d.ReviewState == venue.ReviewStateRejected && d.Revision == "":
 			return held(gateRejected, "a reviewer rejected a translation of %[2]s, and the server has no record of whether it was %[1]s")
 		case approved != nil:
 			return approved(local, e)
