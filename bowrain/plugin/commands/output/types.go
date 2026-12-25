@@ -780,12 +780,13 @@ func (o PushOutput) formatContext(w io.Writer) {
 		return
 	}
 	read := *o.Context
-	read.Sent, read.LeftToReview, read.OutsideRegion = 0, nil, nil
+	read.Sent, read.LeftToReview, read.OutsideRegion, read.InEffect = 0, nil, nil, nil
 	connector.WriteContext(w, &read)
 }
 
-// formatContextLedger reports the context ledger part, and the terms the push
-// sent for a point outside the pusher's region.
+// formatContextLedger reports the context ledger part, what of it took effect
+// without a reviewer, and the terms the push sent for a point outside the
+// pusher's region.
 func (o PushOutput) formatContextLedger(w io.Writer) {
 	if o.Context != nil {
 		defer connector.WriteOutsideRegion(w, o.Context.OutsideRegion)
@@ -803,6 +804,7 @@ func (o PushOutput) formatContextLedger(w io.Writer) {
 	}
 	fmt.Fprintln(w)
 	if o.Context != nil {
+		connector.WriteInEffect(w, o.Context.InEffect)
 		connector.WriteLeftToReview(w, o.Context.LeftToReview)
 	}
 }

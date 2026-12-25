@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"github.com/labstack/echo/v5"
@@ -106,6 +107,42 @@ func (s *Server) settleAnswered(ctx context.Context, wsID string, project admiss
 	}
 }
 
+// settleMerged brings the open change-sets of a workspace that release what waits
+// in a project's log up to a merge of the change-set merged (settleReleases). The
+// merge can have released nothing itself: an edit made in Bowrain can say what a
+// push of the same term waits for. The merge stands when this fails, so a failure
+// is logged.
+func (s *Server) settleMerged(ctx context.Context, wsID, by, merged string) {
+	projects := map[string]bool{}
+	for _, status := range openChangeSets {
+		list, err := s.KnowledgeStore.ListChangeSets(ctx, wsID, status)
+		if err != nil {
+			slog.ErrorContext(ctx, "list the open change-sets after a merge", "change_set_id", merged, "error", err)
+			return
+		}
+		for _, cs := range list {
+			ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+			if err != nil {
+				slog.ErrorContext(ctx, "read an open change-set after a merge", "change_set_id", cs.ID, "error", err)
+				continue
+			}
+			releases, _ := knowledge.LogReleases(changeSetOpValues(ops))
+			for _, r := range releases {
+				projects[r.ProjectID] = true
+			}
+		}
+	}
+	for _, projectID := range slices.Sorted(maps.Keys(projects)) {
+		// Nothing waits in a deleted project.
+		if err := s.settleReleases(ctx, wsID, by, projectID); err != nil && !errors.Is(err, platstore.ErrNoContextProject) {
+			slog.ErrorContext(ctx, "bring the open change-sets to a merged one", "project_id", projectID, "change_set_id", merged, "error", err)
+		}
+	}
+}
+
+// openChangeSets are the statuses of a change-set that nobody has settled.
+var openChangeSets = []knowledge.ChangeSetStatus{knowledge.ChangeSetDraft, knowledge.ChangeSetInReview, knowledge.ChangeSetApproved}
+
 // settleReleases brings the open change-sets of a workspace that release
 // operations of projectID up to what still waits for review, after someone
 // approved some of them, merged another change-set or answered what they would
@@ -123,7 +160,7 @@ func (s *Server) settleReleases(ctx context.Context, wsID, by, projectID string)
 	if err != nil {
 		return err
 	}
-	for _, status := range []knowledge.ChangeSetStatus{knowledge.ChangeSetDraft, knowledge.ChangeSetInReview, knowledge.ChangeSetApproved} {
+	for _, status := range openChangeSets {
 		list, err := s.KnowledgeStore.ListChangeSets(ctx, wsID, status)
 		if err != nil {
 			return err

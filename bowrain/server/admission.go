@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -86,6 +87,21 @@ func (s *Server) judgeContext(ctx context.Context, projectID string, key workspa
 		return nil
 	}
 	return err
+}
+
+// otherReviewers lists who reviews besides the owner of a workspace
+// (admission.Others). A server with no auth store knows no member.
+func (s *Server) otherReviewers() admission.Others {
+	if s.AuthStore == nil {
+		return nil
+	}
+	return admission.OthersIn(func(tx platstore.ContextTx) principal.MemberStore {
+		members, ok := s.AuthStore.(*auth.PostgresAuthStore)
+		if content, same := postgresContentStore(s.ContentStore); ok && same && tx != nil && members.DB() == content.DB() {
+			return members.On(tx)
+		}
+		return s.AuthStore
+	})
 }
 
 // people answers whether an id is an account (admission.People), as the

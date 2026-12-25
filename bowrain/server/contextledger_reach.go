@@ -10,6 +10,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -150,7 +151,7 @@ func governingPermission(kind optypes.SubjectKind) platauth.Permission {
 
 // governingPermissions is every permission a governing operation can need. A
 // member holding all of them over an unbounded reach may record any decision.
-const governingPermissions = platauth.PermManageTerms | platauth.PermManageVoice | platauth.PermManageMemory
+const governingPermissions = admission.DecidingPermissions
 
 // checkPushObjects refuses a blob or a checkpoint from a pusher without
 // PermManageTerms, by the rule checkPushContent states.

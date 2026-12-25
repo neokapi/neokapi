@@ -229,29 +229,101 @@ func (e *Engine) InForce(ctx context.Context, ops []ChangeSetOp, projectID strin
 		if op.Op == OpLogRelease {
 			continue
 		}
-		var says bool
-		if id := relationIDOf(op); id != "" {
-			now, err := storedRelation(ctx, w, id)
-			if err != nil {
-				return false, err
-			}
-			if says, err = relationStands(op, now); err != nil {
-				return false, err
-			}
-		} else if id := conceptIDOf(op); id != "" {
-			now, err := conceptHeld(ctx, w, id)
-			if err != nil {
-				return false, err
-			}
-			if says, err = conceptStands(op, now.concept, in); err != nil {
-				return false, err
-			}
-		}
-		if !says {
-			return false, nil
+		if says, err := holds(ctx, w, in, op); err != nil || !says {
+			return false, err
 		}
 	}
 	return true, nil
+}
+
+// Outstanding returns the operations of a push from project that the terms do
+// not hold yet. Its own log can have written an edit already, when its sender
+// decides the edit without a reviewer, and then nobody has anything to approve.
+// An operation that cannot be read is outstanding, and so is one about a concept
+// or a relation that another outstanding one is about: a push can remove a
+// relation and add it again as it is.
+func Outstanding(ctx context.Context, concepts any, project string, ops []*ChangeSetOp) ([]*ChangeSetOp, error) {
+	w, ok := concepts.(sqlterms.ConceptWriter)
+	if !ok {
+		return ops, nil
+	}
+	in := map[string]bool{project: true}
+	left := map[*ChangeSetOp]bool{}
+	about := map[string]bool{}
+	leave := func(op *ChangeSetOp) {
+		left[op] = true
+		for _, id := range idsOf(*op) {
+			about[id] = true
+		}
+	}
+	for _, op := range ops {
+		var stands bool
+		if ValidateOp(*op) == nil {
+			var err error
+			if stands, err = holds(ctx, w, in, *op); err != nil {
+				return nil, err
+			}
+		}
+		if !stands {
+			leave(op)
+		}
+	}
+	for more := true; more; {
+		more = false
+		for _, op := range ops {
+			if !left[op] && slices.ContainsFunc(idsOf(*op), func(id string) bool { return about[id] }) {
+				leave(op)
+				more = true
+			}
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(ops), func(op *ChangeSetOp) bool { return !left[op] }), nil
+}
+
+// idsOf names the concepts and the relation that op is about: a relation with
+// the concepts it joins, where op says them.
+func idsOf(op ChangeSetOp) []string {
+	var ids []string
+	for _, id := range []string{conceptIDOf(op), relationIDOf(op)} {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	join := func(r *termtypes.ConceptRelation) {
+		if r != nil {
+			ids = append(ids, r.SourceID, r.TargetID)
+		}
+	}
+	var add RelationAddPayload
+	var remove RelationRemovePayload
+	switch {
+	case op.Op == OpRelationAdd && decodePayload(op, &add) == nil:
+		join(&add.Relation)
+		join(add.Replaces)
+	case op.Op == OpRelationRemove && decodePayload(op, &remove) == nil:
+		join(remove.Relation)
+	}
+	return ids
+}
+
+// holds reports whether the terms say what op proposes in one of projects.
+func holds(ctx context.Context, w sqlterms.ConceptWriter, projects map[string]bool, op ChangeSetOp) (bool, error) {
+	if id := relationIDOf(op); id != "" {
+		now, err := storedRelation(ctx, w, id)
+		if err != nil {
+			return false, err
+		}
+		return relationStands(op, now)
+	}
+	id := conceptIDOf(op)
+	if id == "" {
+		return false, nil
+	}
+	now, err := conceptHeld(ctx, w, id)
+	if err != nil {
+		return false, err
+	}
+	return conceptStands(op, now.concept, projects)
 }
 
 // addDeleted adds to scopes each concept that a release deleted, as it was

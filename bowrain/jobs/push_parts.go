@@ -63,7 +63,7 @@ type storedLedger struct {
 
 // applyPushLedger stores the ledger objects and binds the project's context
 // on tx.
-func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor string, people admission.People, l pushLedger) (storedLedger, error) {
+func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor string, people admission.People, others admission.Others, l pushLedger) (storedLedger, error) {
 	var none storedLedger
 	if l.empty() {
 		return none, nil
@@ -124,7 +124,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	// for the request that committed the push, and records the judgement on
 	// the push's transaction.
 	judged, err := admission.Admit(ctx, tx.ContextTx(), p, admission.Project{ID: projectID, Key: key},
-		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people})
+		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people, Others: others})
 	if err != nil {
 		if exists, ok := errors.AsType[*store.ContextObjectExistsError](err); ok {
 			return none, fmt.Errorf("the project already holds context object %s with other bytes", exists.Name)
@@ -138,6 +138,9 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 		return none, fmt.Errorf("name what the context ledger left to a reviewer: %w", err)
 	}
 	out.OutsideRegion = judged.Outside()
+	if out.InEffect, err = termspush.InEffect(ctx, tx.ContextTx(), admission.Project{ID: projectID, Key: key}, judged); err != nil {
+		return none, fmt.Errorf("name what took effect without a reviewer: %w", err)
+	}
 	subjects := contextchange.SubjectsIn(ops)
 	if contextchange.ActsOnHeld(ops) {
 		entries, err := admission.ReadProjectLog(ctx, tx.ContextTx(), projectID, key)

@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -264,6 +265,7 @@ func (s *Server) suggestedTermRows(ctx context.Context, p *queueProject, rv deck
 			continue
 		}
 		card := contextDeckCard{Kind: deckKindConcept, Author: s.pusherAuthor(ctx, sg.by, held.names)}
+		card.decidedBy = dropsWrite(p.ID, sg)
 		card.judge(rv, platauth.PermManageTerms, true, true, false)
 		if card.Basis == contextop.BasisSelfReview && sg.selfReviewed(src, rv, selfReviews) {
 			continue
@@ -670,6 +672,14 @@ func (s *Server) suggestedTermCard(ctx context.Context, src deckSource, rv deckR
 	return card, sg, true, nil
 }
 
+// dropsWrite is contextDeckCard.decidedBy for a suggested write of terms.
+func dropsWrite(projectID string, sg suggestedTerm) func(*termDecider, platauth.Permission) (bool, error) {
+	return decidedIn(projectID, func(other *termDecider, _ principal.Principal) (bool, error) {
+		may, err := other.answers(projectID, sg)
+		return may.drops, err
+	})
+}
+
 // cardOfSuggested is the card of a write whose effect was read, before
 // anybody's self-review of it. names caches the names of members.
 func (s *Server) cardOfSuggested(ctx context.Context, project *platstore.Project, key workspace.ProjectKey, rv deckReviewer, sg suggestedTerm, names map[string]string, suggests bool) (contextDeckCard, error) {
@@ -692,6 +702,7 @@ func (s *Server) cardOfSuggested(ctx context.Context, project *platstore.Project
 		governs: len(effect.Rules) > 0,
 	}
 	card.show(sg, *effect, project.ID, may.keeps, source)
+	card.decidedBy = dropsWrite(project.ID, sg)
 	card.judge(rv, platauth.PermManageTerms, may.drops, key != "", suggests)
 	switch {
 	case effect.Elsewhere():

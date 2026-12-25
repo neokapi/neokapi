@@ -226,6 +226,9 @@ func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID string, p principa
 		return nil, nil, err
 	}
 	ctx, outcome := termslog.WithOutcome(ctx)
+	if approval != nil && approval.alone != "" {
+		ctx = termslog.WithAlone(ctx)
+	}
 	takesEffect := func() error {
 		if outcome.Suggested() {
 			return errMergeSuggests

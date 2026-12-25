@@ -240,6 +240,17 @@ type logWriters struct {
 	gap bool
 	// decisions are the answers to the project's term rules.
 	decisions ruleDecisions
+	// alone and hand are what the owner of the workspace decided alone, and what
+	// a member made by hand (conceptRuns).
+	alone, hand *decidedRuns
+}
+
+// runs are the runs that the changes of a concept end in.
+func (w logWriters) runs(conceptID string) (out conceptRuns) {
+	if w.alone != nil {
+		out.alone, out.hand = w.alone.of[conceptID], w.hand.of[conceptID]
+	}
+	return out
 }
 
 // settledBy reports a concept whose words only carry out rules that somebody
@@ -358,6 +369,8 @@ func sameConcept(a, b termtypes.Concept) bool {
 	plain := func(c termtypes.Concept) termtypes.Concept {
 		c = terms.NormalizedConcept(c)
 		c.CreatedAt, c.UpdatedAt = time.Time{}, time.Time{}
+		// The store gives a source to a concept that names none.
+		c.Source = cmp.Or(c.Source, termtypes.TermSourceTerminology)
 		if len(c.Properties) == 0 {
 			c.Properties = nil
 		}
@@ -396,30 +409,47 @@ func sameConcept(a, b termtypes.Concept) bool {
 // (a scan's filing, a translation it proposes) credit nobody and take no
 // concept from the member who wrote it.
 func (s *Server) conceptWriters(ctx context.Context, src deckSource) (logWriters, error) {
-	entries, reader, err := s.deckLog(ctx, src)
+	entries, _, err := s.deckLog(ctx, src)
+	if err != nil {
+		return logWriters{}, err
+	}
+	src.log = entries
+	admitted, reader, err := s.admittedLog(ctx, src)
 	if err != nil || reader == nil {
 		return logWriters{}, err
 	}
-	judged, err := admission.ReadJudged(ctx, reader.objects, reader.project)
-	if err != nil {
-		return logWriters{}, fmt.Errorf("read what the project admitted: %w", err)
-	}
 	reads := &storeReads{LogReader: reader}
 	log := &termsWrites{reader: reads, imports: importsOf(src, entries),
-		entries: make(map[string]admission.Entry, len(entries)), kept: map[string]*termsWrite{}}
+		entries: make(map[string]admission.Entry, len(entries)), admitted: map[string]bool{}, kept: map[string]*termsWrite{}}
 	for _, e := range entries {
 		log.entries[e.Op.ID] = e
 	}
-	var gate admission.Gate
-	admitted, _ := gate.Admit(entries, judged)
-	// An operation that waited for review was accepted when it was released.
-	slices.SortStableFunc(admitted, func(a, b admission.Entry) int {
-		return cmp.Or(cmp.Compare(a.AcceptedAt, b.AcceptedAt), cmp.Compare(a.Accepted, b.Accepted))
-	})
+	for _, e := range admitted {
+		log.admitted[e.Op.ID] = true
+	}
 	decisions := readDecisions(admitted, src.records, src.project.DefaultSourceLanguage)
-	out := logWriters{of: map[string]conceptWriter{}, decisions: decisions}
+	alone, hand := newDecidedRuns(), newDecidedRuns()
+	hands := &handWrites{entries: log.entries}
+	out := logWriters{of: map[string]conceptWriter{}, decisions: decisions, alone: alone, hand: hand}
 	says := map[string]termtypes.Concept{}
 	for _, e := range admitted {
+		decided := ""
+		if src.decidedAlone[e.Op.ID] {
+			decided = ownerAlone
+		}
+		if e.Op.Kind == projector.KindRules {
+			ids, err := widened(ctx, reads, e.Op)
+			if err != nil {
+				alone.unread()
+				hand.unread()
+			}
+			for _, id := range ids {
+				was, held := says[id]
+				alone.spread(decided, was, held, id)
+				hand.spread(hands.by(e.Op.ID), was, held, id)
+			}
+			continue
+		}
 		if e.Op.Kind != projector.KindTerms {
 			continue
 		}
@@ -428,18 +458,24 @@ func (s *Server) conceptWriters(ctx context.Context, src deckSource) (logWriters
 			// Nobody can be shown to have written what a concept says until a
 			// later write changes it.
 			slog.WarnContext(ctx, "context deck: read a terms write", "project", src.project.ID, "op", e.Op.ID, "error", err)
-			out = logWriters{of: map[string]conceptWriter{}, gap: true, decisions: decisions}
+			out = logWriters{of: map[string]conceptWriter{}, gap: true, decisions: decisions, alone: alone, hand: hand}
+			alone.unread()
+			hand.unread()
 			continue
 		}
 		for _, id := range w.deletes {
 			// Whoever writes it again is its author, also with the same words.
 			delete(says, id)
 			delete(out.of, id)
+			alone.remove(id)
+			hand.remove(id)
 		}
 		rule := decisions.carriedOut(e, w)
 		for _, c := range w.puts {
 			was, held := says[c.ID]
 			says[c.ID] = c
+			alone.change(decided, was, held, c)
+			hand.change(log.handOf(ctx, hands, w, c), was, held, c)
 			prior := out.of[c.ID]
 			// Any other write ends the run of those that carry out rules.
 			settle := func(cw conceptWriter) {
@@ -513,6 +549,8 @@ type termsWrites struct {
 	reader  projector.LogReader
 	imports deckImports
 	entries map[string]admission.Entry
+	// admitted are the operations in force. The others are suggestions.
+	admitted map[string]bool
 	// kept holds the suggestions read so far, nil for an id that names none.
 	kept map[string]*termsWrite
 }
@@ -538,10 +576,27 @@ func (l *termsWrites) read(ctx context.Context, e admission.Entry) (*termsWrite,
 	return w, nil
 }
 
-// writerOf is who wrote the words of c in the write w. The words of a keep
-// are those of the suggestion it names, as long as the suggestion says the
-// same. A suggestion that cannot be read leaves them nobody's.
+// writerOf is who wrote the words of c in the write w. The words of a keep are
+// those of the suggestion it names, as long as the suggestion says the same.
 func (l *termsWrites) writerOf(ctx context.Context, w *termsWrite, c termtypes.Concept) importedBy {
+	return l.from(ctx, w, c, func(_ *termsWrite, suggested termtypes.Concept) bool {
+		return knowledge.SameWords(suggested, c)
+	}).by
+}
+
+// handOf is the member who made c by hand as the write w left it, empty where
+// nobody is shown to have. A member who keeps a suggestion as it is leaves it the
+// work of whoever made it. With any change it is their own.
+func (l *termsWrites) handOf(ctx context.Context, hands *handWrites, w *termsWrite, c termtypes.Concept) string {
+	return hands.by(l.from(ctx, w, c, func(keep *termsWrite, suggested termtypes.Concept) bool {
+		return hands.by(keep.id) != "" && !l.admitted[keep.keeps] && sameConcept(admission.PlacedAs(suggested, c), c)
+	}).id)
+}
+
+// from is the write that c in the write w comes from: the one a keep names, where
+// follows says so of the keep and of the concept it kept. One that cannot be read
+// is nobody's.
+func (l *termsWrites) from(ctx context.Context, w *termsWrite, c termtypes.Concept, follows func(keep *termsWrite, suggested termtypes.Concept) bool) *termsWrite {
 	for seen := map[string]bool{}; w.keeps != "" && !seen[w.id]; {
 		seen[w.id] = true
 		s, ok := l.kept[w.keeps]
@@ -555,16 +610,16 @@ func (l *termsWrites) writerOf(ctx context.Context, w *termsWrite, c termtypes.C
 			l.kept[w.keeps] = s
 		}
 		if s != nil && s.unread {
-			return importedBy{}
+			return &termsWrite{unread: true}
 		}
 		if s == nil || !slices.ContainsFunc(s.puts, func(p termtypes.Concept) bool {
-			return p.ID == c.ID && knowledge.SameWords(p, c)
+			return p.ID == c.ID && follows(w, p)
 		}) {
 			break
 		}
 		w = s
 	}
-	return w.by
+	return w
 }
 
 // mergedWriters names who wrote the words each concept got from a merged

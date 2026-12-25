@@ -151,6 +151,12 @@ credential for attended work: Claude writes, kapi applies and checks.
 | **IDE** (Claude Desktop, Cursor, Windsurf, VS Code) | the **MCP server** (`kapi mcp`) | `context_read` for a file the rules files do not cover, `context_note` for what it suggests, and `check_file`; `--tools` adds [more sets](/reference/mcp#available-tools) |
 | **CI** (no assistant in the loop) | the **CLI** directly | `kapi check` / `kapi check --ship` exit non-zero, failing the build |
 
+What an assistant records waits for you, and what you record is your decision.
+kapi recognises Claude Code and Codex, and every client of the MCP server. In any
+other tool that runs `kapi` commands for an assistant, set `KAPI_ACTOR=agent` in
+its environment
+([who recorded a note](/kapi/context-decisions#how-kapi-knows-who-recorded-a-note)).
+
 <details>
 <summary>Install the Agent Skill (Claude Code and any SKILL.md-aware tool)</summary>
 

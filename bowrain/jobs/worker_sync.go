@@ -523,7 +523,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		// The context ledger and the terminology after the content, on the
 		// same transaction: either failing rolls the content back with it.
-		stored, aerr := applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger)
+		stored, aerr := applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, deps.Others, ledger)
 		if aerr != nil {
 			return fmt.Errorf("context ledger: %w", aerr)
 		}

@@ -417,6 +417,9 @@ func ContextTxOn(q Runner) platstore.ContextTx { return contextTx{q: q} }
 // contextTx is platstore.ContextTx on one PostgreSQL transaction.
 type contextTx struct{ q Runner }
 
+// Runner is the transaction, for a store of the same database that reads on it.
+func (t contextTx) Runner() Runner { return t.q }
+
 func (t contextTx) ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error) {
 	return listContextObjects(ctx, t.q, projectID, dir)
 }

@@ -243,7 +243,8 @@ changes any of them is governed, and the server judges it by the pusher:
 - A pusher without the permission to manage terms records it as a
   suggestion.
 - A pusher with that permission records it as waiting for review. It takes
-  effect when another member who may approve the change does so.
+  effect when another member who may approve the change does so, or with the
+  push where [no other member may](#an-owner-who-decides-alone).
 - An operation that depends on a waiting one waits with it, and a decision
   that drops one drops both. A store write names the rule it carries out, so
   the terms a keep writes wait with the keep and one approval settles both.
@@ -389,6 +390,31 @@ in it, so either all of it takes effect or none of it does.
 Archiving, restoring and deleting a project need the permission to manage
 the project. So do the settings a push carries in a governance write; a
 pusher without that permission records them as suggestions.
+
+### An owner who decides alone {#an-owner-who-decides-alone}
+
+The owner of a workspace decides their own work once while no other member may
+approve it. What they push is in force with the push, and a change-set that they
+wrote alone is approved and merged when they send it:
+
+- **What counts as theirs.** A person decided it, by the actor that the
+  operation records. An operation of an agent, of a tool or of somebody else,
+  or one that names nobody, waits for the owner, and it neither holds up the
+  owner's own operations nor takes effect with them. A decision and the write
+  of the terms that carries it out are settled together, and a decision that
+  comes without its terms waits, since an approval writes them.
+- **When it is asked.** In the transaction that applies the change, for each
+  operation. When it cannot be read whether another member may approve one, the
+  operation waits.
+- **What the owner may do still counts.** A token with narrower rights than its
+  owner puts nothing in force that the token may not approve.
+- **Nobody is asked about it again.** The log records what the owner decided
+  alone, and Review leaves it out for every member. While the owner still
+  decides alone, it also leaves out for them what they wrote by hand and is in
+  use. Either lasts while the term or rule stands as the owner left it. A change
+  by an agent or by anybody else puts it in Review again.
+- **When somebody joins who may approve it.** The next change waits for them.
+  What is in force stays in force.
 
 ### Lookup and matching {#tiered-lookup-and-the-one-matcher}
 

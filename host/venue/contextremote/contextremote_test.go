@@ -247,7 +247,7 @@ func TestAPushReportsWhatWaitsForReview(t *testing.T) {
 
 	// The server names an answer it left to a reviewer once, in the answer to
 	// its batch, so the remote keeps it over the batches that follow.
-	answer.Store(`{"terms":null,"left_to_review":["\"use\", not \"boat\""],"outside_region":["ship"]}`)
+	answer.Store(`{"terms":null,"left_to_review":["\"use\", not \"boat\""],"outside_region":["ship"],"in_effect":["quay"]}`)
 	require.NoError(t, r.Put(t.Context(), obj))
 	terms, id, _ = r.WaitingForReview()
 	assert.Empty(t, terms)
@@ -258,4 +258,6 @@ func TestAPushReportsWhatWaitsForReview(t *testing.T) {
 	assert.Empty(t, r.LeftToReview(), "each is reported once")
 	assert.Equal(t, []string{"ship"}, r.OutsideRegion())
 	assert.Empty(t, r.OutsideRegion(), "each is reported once")
+	assert.Equal(t, []string{"quay"}, r.InEffect())
+	assert.Empty(t, r.InEffect(), "each is reported once")
 }

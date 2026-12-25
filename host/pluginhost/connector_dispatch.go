@@ -664,7 +664,7 @@ func contextExchange(c *pb.ContextExchange) *connector.ContextExchange {
 	out := &connector.ContextExchange{
 		Read: int(c.GetRead()), Sent: int(c.GetSent()), Skipped: c.GetSkipped(), NotRead: c.GetNotRead(),
 		SendError: c.GetSendError(), RulesFilesError: c.GetRulesFilesError(), LeftToReview: c.GetLeftToReview(),
-		OutsideRegion: c.GetOutsideRegion(), Conflicts: conflictsIn(c.GetConflicts()),
+		OutsideRegion: c.GetOutsideRegion(), InEffect: c.GetInEffect(), Conflicts: conflictsIn(c.GetConflicts()),
 	}
 	for _, w := range c.GetWaiting() {
 		out.Waiting = append(out.Waiting, connector.WaitingChange{Kind: w.GetKind(), Name: w.GetName(), Change: w.GetChange()})

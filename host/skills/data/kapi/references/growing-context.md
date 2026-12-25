@@ -88,9 +88,10 @@ from the environment they put a command in, and over MCP the server knows. So
 these calls take no flag naming you, and an entry you record reads back under
 `kapi context log --actor agent`.
 
-In a host kapi does not recognise, set `KAPI_AGENT_NAME` to what you are called
-and `KAPI_AGENT_SESSION` to an id that holds still for this task and differs
-from the last one.
+In a host kapi does not recognise, set `KAPI_ACTOR=agent`. Otherwise what you
+record counts as the person's own decision. Set `KAPI_AGENT_NAME` to what you are
+called and `KAPI_AGENT_SESSION` to an id that holds still for this task and
+differs from the last one.
 
 Read your own run back with `kapi context log --session this`, which is the
 session this command resolves for itself. End your task report with what it

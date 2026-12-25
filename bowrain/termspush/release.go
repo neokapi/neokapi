@@ -127,6 +127,20 @@ func LeftToReview(ctx context.Context, tx platstore.ContextTx, project admission
 	return slices.Compact(names), nil
 }
 
+// InEffect names the governed rules a push changed without another member's
+// approval, because its sender owns the workspace and nobody else could give it
+// (contextop.Judged.Alone), as a change that waits names them.
+func InEffect(ctx context.Context, tx platstore.ContextTx, project admission.Project, judged contextop.Judged) ([]string, error) {
+	if len(judged.Alone) == 0 {
+		return nil, nil
+	}
+	diffs, err := admission.ChangedBy(ctx, tx, project, judged.Alone)
+	if err != nil {
+		return nil, err
+	}
+	return waitingNames(releaseChanges(diffs)), nil
+}
+
 // releaseChanges is diffs as a release records them.
 func releaseChanges(diffs []admission.Difference) []knowledge.LogReleaseChange {
 	var out []knowledge.LogReleaseChange

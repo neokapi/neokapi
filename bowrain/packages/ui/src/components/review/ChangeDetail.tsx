@@ -157,6 +157,8 @@ function ChangePane({
   const conflicts = apply.data?.conflicts ?? conflictsOf(apply.error);
   const verdict = comment.trim() ? { comment: comment.trim() } : undefined;
   const digests = releaseDigests(change.ops);
+  // Sending it puts it in force: its author decides it alone.
+  const alone = change.solo_review && change.ops.every((op) => op.created_by === change.created_by);
 
   const discarding: DecisionAction[] = change.may_withdraw
     ? [
@@ -184,11 +186,15 @@ function ChangePane({
   if (status === "draft") {
     actions.push(...discarding, {
       id: "review-submit",
-      label: t("Send for review"),
+      label: alone ? t("Apply", "put a change in force") : t("Send for review"),
       role: "confirm",
       disabled: change.ops.length === 0,
       title: change.ops.length === 0 ? t("This draft changes nothing yet.") : undefined,
-      onAct: () => submit.mutate(undefined, { onSuccess: () => onAnswered({ outcome: "moved" }) }),
+      onAct: () =>
+        submit.mutate(undefined, {
+          onSuccess: (sent) =>
+            onAnswered({ outcome: sent.status === "merged" ? "decided" : "moved" }),
+        }),
     });
   } else if (own) {
     actions.push(...discarding);
@@ -273,8 +279,8 @@ function ChangePane({
       {change.split ? (
         <p className="text-sm text-muted-foreground">{howToSplit(change.split)}</p>
       ) : (
-        status === "in_review" &&
-        (readOnly || !decides || change.solo_review) && (
+        ((status === "in_review" && (readOnly || !decides || change.solo_review)) ||
+          (status === "draft" && !readOnly && alone)) && (
           <p className="text-sm text-muted-foreground">{whoApproves(change, own)}</p>
         )
       )}
