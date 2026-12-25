@@ -389,20 +389,6 @@ func (s *EventEmittingStore) ListProjectTags(ctx context.Context, projectID stri
 	return s.inner.ListProjectTags(ctx, projectID, kind)
 }
 
-// --- Stream membership ---
-
-func (s *EventEmittingStore) AddStreamMember(ctx context.Context, projectID, streamName, userID string) error {
-	return s.inner.AddStreamMember(ctx, projectID, streamName, userID)
-}
-
-func (s *EventEmittingStore) RemoveStreamMember(ctx context.Context, projectID, streamName, userID string) error {
-	return s.inner.RemoveStreamMember(ctx, projectID, streamName, userID)
-}
-
-func (s *EventEmittingStore) ListStreamMembers(ctx context.Context, projectID, streamName string) ([]string, error) {
-	return s.inner.ListStreamMembers(ctx, projectID, streamName)
-}
-
 // --- Collections (project-scoped) ---
 
 func (s *EventEmittingStore) CreateCollection(ctx context.Context, c *store.Collection) error {

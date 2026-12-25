@@ -152,7 +152,6 @@ func TestRedraft_RefusesWhereNoDraftWouldBeMade(t *testing.T) {
 	require.True(t, ok)
 	require.NoError(t, streams.CreateStream(ctx, &platstore.Stream{
 		ProjectID: "redraft-off", Name: "pr/1", Kind: platstore.StreamKindOverlay, Parent: "main",
-		Visibility: platstore.StreamPublic,
 	}))
 
 	post := func(stream string) (int, string) {
@@ -254,7 +253,7 @@ func TestRedraft_AsksWhatTheBlocksAccessAsks(t *testing.T) {
 	cs := &unreadStore{PostgresStore: s.ContentStore.(*bstore.PostgresStore)}
 	s.ContentStore = cs
 	require.NoError(t, cs.CreateStream(ctx, &platstore.Stream{
-		ProjectID: project, Name: "release", Parent: "main", Visibility: platstore.StreamPublic,
+		ProjectID: project, Name: "release", Parent: "main",
 	}))
 	states := map[string]map[string]string{
 		"main":    {"open": bstore.BlockAccessOpen, "held": bstore.BlockAccessRestricted, "out": bstore.BlockAccessPublished},

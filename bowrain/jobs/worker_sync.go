@@ -169,10 +169,9 @@ func pushStream(ctx context.Context, cs store.ContentStore, bs store.StreamBranc
 		return existing, err
 	}
 	created := &store.Stream{
-		ProjectID:  projectID,
-		Name:       name,
-		Parent:     "main",
-		Visibility: store.StreamPublic,
+		ProjectID: projectID,
+		Name:      name,
+		Parent:    "main",
 	}
 	if created.BaseCursor, err = cs.LatestCursor(ctx, projectID, "main"); err != nil {
 		return nil, fmt.Errorf("read the cursor of main: %w", err)

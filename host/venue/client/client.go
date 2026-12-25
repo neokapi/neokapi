@@ -926,22 +926,19 @@ func CreateWorkspace(ctx context.Context, serverURL, token, name, slug string) (
 
 // StreamInfo represents a stream in the API.
 type StreamInfo struct {
-	Name        string   `json:"name"`
-	Parent      string   `json:"parent"`
-	BaseCursor  int64    `json:"base_cursor"`
-	Archived    bool     `json:"archived"`
-	Visibility  string   `json:"visibility"`
-	Description string   `json:"description"`
-	CreatedAt   string   `json:"created_at"`
-	CreatedBy   string   `json:"created_by"`
-	SharedWith  []string `json:"shared_with,omitempty"`
+	Name        string `json:"name"`
+	Parent      string `json:"parent"`
+	BaseCursor  int64  `json:"base_cursor"`
+	Archived    bool   `json:"archived"`
+	Description string `json:"description"`
+	CreatedAt   string `json:"created_at"`
+	CreatedBy   string `json:"created_by"`
 }
 
 // CreateStreamRequest is the request body for creating a stream.
 type CreateStreamRequest struct {
 	Name        string `json:"name"`
 	Parent      string `json:"parent,omitempty"`
-	Visibility  string `json:"visibility,omitempty"`
 	Description string `json:"description,omitempty"`
 }
 

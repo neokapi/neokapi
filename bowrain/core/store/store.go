@@ -61,10 +61,6 @@ type StreamStore interface {
 	GetStreamTag(ctx context.Context, projectID, stream, tagName string) (*StreamTag, error)
 	DeleteStreamTag(ctx context.Context, projectID, stream, tagName string) error
 	ListProjectTags(ctx context.Context, projectID string, kind StreamTagKind) ([]*StreamTag, error)
-
-	AddStreamMember(ctx context.Context, projectID, streamName, userID string) error
-	RemoveStreamMember(ctx context.Context, projectID, streamName, userID string) error
-	ListStreamMembers(ctx context.Context, projectID, streamName string) ([]string, error)
 }
 
 // StreamBranchStore is the optional capability behind branching: taking a

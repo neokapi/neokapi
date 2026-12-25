@@ -41,7 +41,6 @@ func TestStreamStatusOutput_FormatText(t *testing.T) {
 			out: StreamStatusOutput{
 				Stream:           "feature-x",
 				Parent:           "main",
-				Visibility:       "private",
 				Active:           true,
 				Exists:           true,
 				Ahead:            5,
@@ -54,7 +53,6 @@ func TestStreamStatusOutput_FormatText(t *testing.T) {
 			contains: []string{
 				"Parent: main",
 				"State:  active",
-				"Visibility: private",
 				"Ahead of main: 5 block(s) (3 added, 1 modified, 1 removed)",
 				"Behind: 2 remote change(s) to pull",
 				"Pending push: 4 block(s) changed locally",

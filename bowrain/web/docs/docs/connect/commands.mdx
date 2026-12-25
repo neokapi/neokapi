@@ -151,7 +151,7 @@ A [stream](/connect/push-and-pull#streams) is a line of work on the server.
 | --- | --- |
 | `kapi stream list` | List the project's streams. `--all` includes archived ones |
 | `kapi stream status [stream]` | Show one stream, or the one you are working in |
-| `kapi stream create <name>` | Start a stream from `--parent`, which is `main` by default. `--visibility` takes `public`, `private` or `shared` and is stored with the stream. Everyone who can open the project can see the stream, whichever you choose |
+| `kapi stream create <name>` | Start a stream from `--parent`, which is `main` by default. Everyone who can open the project can see the stream |
 | `kapi stream diff <stream>` | Compare a stream with its parent |
 | `kapi stream merge <stream>` | Merge a stream into its parent. `--dry-run` shows what would change |
 | `kapi stream archive <stream>` | Put a stream away |
