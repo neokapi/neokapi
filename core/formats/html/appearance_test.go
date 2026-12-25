@@ -289,3 +289,31 @@ func TestAppearance_WrittenBack(t *testing.T) {
 	}
 	assert.NotEqual(t, model.ComputeLayoutHash(without[0]), model.ComputeLayoutHash(with[0]))
 }
+
+// A page can leave open whatever it likes. Each element that is open has a style,
+// and an end tag looks for its start among them, so there is a limit to both.
+func TestAppearance_LeftOpen(t *testing.T) {
+	const red = `<p style="color:red">Text</p>`
+	for name, tc := range map[string]struct {
+		body string
+		want []string
+	}{
+		"some elements": {red + strings.Repeat("<form>", 500) + red, []string{"Text {#ff0000}", "Text {#ff0000}"}},
+		"too many":      {red + strings.Repeat("<form>", 600) + red, []string{"Text", "Text"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, append(tc.want, strings.TrimSuffix(strings.TrimPrefix(plenty, "<p>"), "</p>")), looksBothWays(t, tc.body+plenty))
+		})
+	}
+
+	// The tree reader begins a text of its own with each of these.
+	inOneText := func(n int) string {
+		page := `<p align="center">` + strings.Repeat(`<li style="color:red">x`, n) + strings.Repeat("</dt>y", n) + "</p>" + plenty
+		for _, line := range looktest.Lines(testutil.FilterBlocks(readPage(t, page, false))) {
+			assert.NotContains(t, line, "center")
+		}
+		return looktest.Lines(testutil.FilterBlocks(readPage(t, page, true)))[0]
+	}
+	assert.Equal(t, strings.Repeat("x", 500)+strings.Repeat("y", 500)+" {center #ff0000}", inOneText(500))
+	assert.Equal(t, strings.Repeat("x", 600)+strings.Repeat("y", 600)+" {center}", inOneText(600))
+}

@@ -204,6 +204,13 @@ var claimedLooks = []struct {
 		},
 	},
 	{
+		// Each end tag looks for its start among the codes of the text.
+		name: "end tags with no start in one text", few: 5000, read: pageReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter},
+		file: func(t *testing.T, n int) string {
+			return `<p align="center">` + strings.Repeat(`<li style="color:red">x`, n) + strings.Repeat("</dt>x", n) + "</p>" + words
+		},
+	},
+	{
 		name: "a rule with a very long value, and a style in every element", few: fewCells, read: pageReader,
 		file: func(t *testing.T, n int) string {
 			long := strings.Repeat("x", 50*n)

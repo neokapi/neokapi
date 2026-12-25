@@ -18,6 +18,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/formats/internal/css"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/safeio"
 )
 
 // paint is a colour of the page. One that is not known is a picture, a gradient,
@@ -80,8 +81,8 @@ type styleKey struct {
 	tag    string
 }
 
-// mostKept is how many styles are kept, and longestTag the longest tag that is a
-// key to one.
+// mostKept is how many styles are kept for each kind of key, and longestTag the
+// longest tag that is a key to one.
 const mostKept, longestTag = 10000, 1000
 
 // headingSizes is how large HTML shows a heading against the text around it.
@@ -110,7 +111,9 @@ func newPageLooks(content []byte, sheet func(href string) *css.Sheet, budget *cs
 	if len(p.cascade.Sheets) == 0 && !mayHaveLooks(content) {
 		return nil
 	}
-	p.readCommon(content)
+	if !p.readCommon(content) {
+		return nil
+	}
 	return p
 }
 
@@ -168,13 +171,16 @@ func (p *pageLooks) readSheets(content []byte, sheet func(href string) *css.Shee
 const mostSheets = 100
 
 // readCommon goes through the page once and finds out what most of its text
-// looks like.
-func (p *pageLooks) readCommon(content []byte) {
+// looks like. It is false for a page that leaves too much open.
+func (p *pageLooks) readCommon(content []byte) bool {
 	const most = 1000
 	sizes, inks := map[float64]int{}, map[model.Color]int{}
 	all := 0
 	open := openStyles{page: p}
 	eachToken(content, func(z *html.Tokenizer, tt html.TokenType) {
+		if open.page == nil {
+			return
+		}
 		switch tt {
 		case html.TextToken:
 			s := open.top()
@@ -207,6 +213,9 @@ func (p *pageLooks) readCommon(content []byte) {
 			open.end(string(name))
 		}
 	})
+	if open.page == nil {
+		return false
+	}
 	p.size = p.body
 	if size, ok := mostOf(sizes, cmp.Compare[float64]); ok && sizes[p.body] < all/4 {
 		p.size = size
@@ -214,6 +223,7 @@ func (p *pageLooks) readCommon(content []byte) {
 	if ink, ok := mostOf(inks, func(a, b model.Color) int { return cmp.Compare(a.Value, b.Value) }); ok && grey(ink) {
 		p.common = ink
 	}
+	return true
 }
 
 // mostOf is the key with the largest count, the first in order of two alike.
@@ -302,6 +312,9 @@ func (p *pageLooks) node(n *html.Node) *style {
 	s := p.node(n.Parent)
 	if n.Type == html.ElementNode {
 		s = p.compute(s, n.Data, nodeAttr(n))
+		if len(p.nodes) == mostKept {
+			clear(p.nodes)
+		}
 		p.nodes[n] = s
 	}
 	return s
@@ -577,7 +590,8 @@ func (p *pageLooks) cellColor(s *style) model.Color {
 }
 
 // mark records on b, which stands directly in an element with the style s, how
-// it looks. The elements inside it are its codes.
+// it looks. The elements inside it are its codes. The parts of a text that leaves
+// more than mostOpen of them open say nothing.
 func (p *pageLooks) mark(b *model.Block, s *style) {
 	if p == nil {
 		return
@@ -592,6 +606,10 @@ func (p *pageLooks) mark(b *model.Block, s *style) {
 	var looks []model.Look
 	end := 0
 	for _, r := range b.SourceRuns() {
+		if len(open) > mostOpen {
+			looks = nil
+			break
+		}
 		t := open[len(open)-1].style
 		switch {
 		case r.PcOpen != nil:
@@ -677,15 +695,18 @@ func (p *pageLooks) look(t, s *style) model.Look {
 }
 
 // openStyles follows the open elements of a page that is read tag by tag, with
-// the end tags HTML lets a page leave out.
+// the end tags HTML lets a page leave out. Once more than mostOpen of them are
+// open, the page is nil and the rest of it says nothing.
 type openStyles struct {
 	page *pageLooks
 	open []*style
 }
 
-// mostOpen is how many of the open elements are searched for the one a tag ends.
-// A page that leaves out more end tags than that is no page.
-const mostOpen = 512
+// mostOpen is how many elements can be open at once, which is also how deep a
+// page can be. A browser closes some elements by rules that openStyles does not
+// follow, so more of them can seem open here. The most in 449 real pages and books
+// is 39.
+const mostOpen = safeio.DefaultMaxDepth
 
 func (o *openStyles) top() *style {
 	if n := len(o.open); n > 0 {
@@ -740,9 +761,14 @@ func (o *openStyles) start(raw []byte, tag string, read func() attrFunc) {
 	} else if pImplicitClosers[a] {
 		o.close([]atom.Atom{atom.Td, atom.Th, atom.Caption, atom.Button, atom.Object}, atom.P)
 	}
-	if !selfClosingElements[a] {
-		o.open = append(o.open, o.page.element(o.top(), string(raw), tag, read))
+	if selfClosingElements[a] {
+		return
 	}
+	if len(o.open) == mostOpen {
+		o.page, o.open = nil, nil
+		return
+	}
+	o.open = append(o.open, o.page.element(o.top(), string(raw), tag, read))
 }
 
 // end closes the innermost element with that name, and what is open in it.
@@ -756,8 +782,7 @@ func (o *openStyles) end(tag string) {
 	case atom.Table, atom.Thead, atom.Tbody, atom.Tfoot, atom.Tr, atom.Td, atom.Th, atom.Caption:
 		inTable = true
 	}
-	for i := len(o.open) - 1; i >= max(0, len(o.open)-mostOpen); i-- {
-		s := o.open[i]
+	for i, s := range slices.Backward(o.open) {
 		if s.Tag == tag {
 			o.open = o.open[:i]
 			return
@@ -773,12 +798,11 @@ func (o *openStyles) end(tag string) {
 // table stands between.
 func (o *openStyles) close(within []atom.Atom, ends ...atom.Atom) {
 	cut := len(o.open)
-	for i := len(o.open) - 1; i >= max(0, len(o.open)-mostOpen); i-- {
-		a := o.open[i].a
-		if a == atom.Table || slices.Contains(within, a) {
+	for i, s := range slices.Backward(o.open) {
+		if s.a == atom.Table || slices.Contains(within, s.a) {
 			break
 		}
-		if slices.Contains(ends, a) {
+		if slices.Contains(ends, s.a) {
 			cut = i
 		}
 	}
