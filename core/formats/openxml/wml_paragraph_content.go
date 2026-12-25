@@ -25,13 +25,14 @@ func (c *paragraphContent) add(runs ...textRun) {
 func (c *paragraphContent) hyperlink(d *rawDecoder, start xml.StartElement) error {
 	var attrs []xml.Attr
 	for _, a := range start.Attr {
-		// wrapHyperlinkRuns writes r:id from the id.
+		// hyperlinkCodes writes r:id from the id.
 		if a.Name.Local != "id" {
 			attrs = append(attrs, a)
 		}
 	}
-	before := c.runs
-	c.runs = nil
+	opens, closes := c.p.hyperlinkCodes(attrVal(start, "id"), attrs)
+	at := len(c.runs)
+	c.add(opens)
 	for {
 		tok, err := d.Token()
 		if err != nil {
@@ -46,10 +47,10 @@ func (c *paragraphContent) hyperlink(d *rawDecoder, start xml.StartElement) erro
 			if t.Name.Local != "hyperlink" {
 				continue
 			}
-			inside := c.runs
-			c.runs = before
-			if len(inside) > 0 {
-				c.add(c.p.wrapHyperlinkRuns(inside, attrVal(start, "id"), attrs)...)
+			if len(c.runs) == at+1 {
+				c.runs = c.runs[:at]
+			} else {
+				c.add(closes)
 			}
 			return nil
 		}
@@ -121,7 +122,7 @@ func (c *paragraphContent) child(d *rawDecoder, t xml.StartElement) error {
 		// the inner runs through dropTextRuns (since the surrounding field is non-
 		// extractable) — the inner `<w:t>Text of Heading 1</w:t>`
 		// is dropped, and the U+0013/U+0014 paired-code sentinels
-		// emitted by wrapHyperlinkRuns hit the all-sentinel
+		// emitted by hyperlink hit the all-sentinel
 		// `isEmptyRuns` branch where `runToXML` lacks an open/
 		// close hyperlink case and falls through to the default
 		// `<w:t>` text emit — exactly the apissue.docx /

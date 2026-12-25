@@ -3,6 +3,7 @@ package openxml
 import (
 	"encoding/xml"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -123,6 +124,45 @@ func TestEveryWordOfAParagraphIsReadAndKept(t *testing.T) {
 				assert.Equal(t, was, wordsIn(t, replayDocHead+edited+replayDocTail), "in an edit")
 			})
 		}
+	}
+}
+
+// Each link has its own codes around its runs, however deep it stands, and a link
+// without a run has none.
+func TestLinksInLinksKeepTheirRuns(t *testing.T) {
+	const depth = 200
+	content, want := "", ""
+	for i := depth; i > 0; i-- {
+		n := strconv.Itoa(i)
+		content = inElement(linkTo, plainRun("in"+n+" ")+content+inElement(linkTo, inElement(linkTo, ""))+plainRun("out"+n+" "))
+		want = "<in" + n + " " + want + "out" + n + " >"
+	}
+	for where, in := range map[string]func(string) string{
+		"in the body":   func(p string) string { return p },
+		"in a text box": oldTextBox,
+	} {
+		t.Run(where, func(t *testing.T) {
+			body := in(`<w:p>` + plainRun("one ") + content + inElement(linkTo, "") + plainRun("last") + `</w:p>`)
+			var got []string
+			for _, b := range readBlocksWith(t, replayDocx(t, body), "a.docx", nil) {
+				if b.Type == "property" {
+					continue
+				}
+				var out strings.Builder
+				for _, r := range b.SourceRuns() {
+					switch {
+					case r.Text != nil:
+						out.WriteString(r.Text.Text)
+					case r.PcOpen != nil:
+						out.WriteString("<")
+					case r.PcClose != nil:
+						out.WriteString(">")
+					}
+				}
+				got = append(got, out.String())
+			}
+			assert.Contains(t, got, "one "+want+"last")
+		})
 	}
 }
 
