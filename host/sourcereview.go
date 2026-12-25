@@ -527,7 +527,10 @@ func (a *App) recordSourceApproval(ctx context.Context, st *state.WorkStore, sco
 	k := state.Key{Scope: scope, Unit: unit, Variant: sourceVariant(sourceLang)}
 	basis := state.SourceHash(wording.text)
 
-	prev, hadPrev := st.Get(ctx, k)
+	prev, hadPrev, err := st.Held(ctx, k)
+	if err != nil {
+		return false, err
+	}
 	if hadPrev && prev.SourceStatus == model.SourceStatusEstablished && prev.ContentHash == basis && prev.Basis == wording.rev {
 		return false, nil // already approved, for this exact wording
 	}

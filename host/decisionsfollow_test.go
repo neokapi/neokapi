@@ -513,10 +513,7 @@ func TestDecisionsFollow_NeighborsWithDifferentVerdicts(t *testing.T) {
 	for _, order := range [][]string{{ReviewDecisionRejected, ReviewDecisionApproved}, {ReviewDecisionApproved, ReviewDecisionRejected}} {
 		for _, how := range []string{"a run", "a new decision"} {
 			t.Run(order[0]+" first/"+how, func(t *testing.T) {
-				var said bytes.Buffer
-				before := slog.Default()
-				slog.SetDefault(slog.New(slog.NewTextHandler(&said, &slog.HandlerOptions{Level: slog.LevelWarn})))
-				t.Cleanup(func() { slog.SetDefault(before) })
+				said := captureLog(t)
 
 				p := newTranslatedProject(t, followFormats[0],
 					[]string{"Moor the boat.", vest, vest, "Sign the list."}, []string{"Amarrez le bateau.", translated, translated, "Signez la liste."})
@@ -556,6 +553,16 @@ func TestDecisionsFollow_NeighborsWithDifferentVerdicts(t *testing.T) {
 	}
 }
 
+// captureLog returns what the test logs from here on, warnings and errors only.
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var said bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&said, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	return &said
+}
+
 // verdicts is what the ledger answers for each text equal to words, in document
 // order: A for approved, R for rejected, - for none. A decision that is out of
 // date is in lower case.
@@ -578,6 +585,54 @@ func (p *followProject) verdicts(words string) string {
 		out.WriteString(cmp.Or(is, "-"))
 	}
 	return out.String()
+}
+
+// One of two equal texts gets another translation, and then a paragraph is added above
+// them. A translation written through kapi leaves each verdict on its text. One that
+// somebody typed into the file is paired by place, which says nothing about equal
+// texts, so verdicts that differ are named and answer for neither.
+func TestDecisionsFollow_AnEqualTextIsTranslatedAgain(t *testing.T) {
+	const vest, translated, other = "Wear a vest.", "Portez un gilet.", "Mettez un gilet."
+	is := map[rune]string{'A': ReviewDecisionApproved, 'R': ReviewDecisionRejected}
+	for how, again := range map[string]func(*followProject, int){
+		"by a run":  func(p *followProject, _ int) { p.run() },
+		"by a tool": func(p *followProject, i int) { p.translate(p.texts()[1+i].key, other) },
+		"by hand": func(p *followProject, i int) {
+			french := []string{"Amarrez le bateau.", translated, translated}
+			french[1+i] = other
+			p.byHand([]string{"Moor the boat.", vest, vest}, french...)
+		},
+	} {
+		for _, had := range []string{"AR", "RA", "-R", "R-", "AA", "-A", "A-"} {
+			for i, which := range []string{"the first", "the second"} {
+				t.Run(which+" of "+had+" "+how, func(t *testing.T) {
+					p := newTranslatedProject(t, followFormats[0],
+						[]string{"Moor the boat.", vest, vest}, []string{"Amarrez le bateau.", translated, translated})
+					for i, verdict := range had {
+						if decision := is[verdict]; decision != "" {
+							p.decide(p.texts()[1+i].key, decision)
+						}
+					}
+					require.Equal(t, had, p.verdicts(vest))
+					again(p, i)
+					want, dropped := p.verdicts(vest), 0
+					if how == "by hand" {
+						if had == "AA" {
+							want = "Aa"
+						} else {
+							want, dropped = "--", len(strings.ReplaceAll(had, "-", ""))
+						}
+					}
+					p.writeSource("Close the gate.", "Moor the boat.", vest, vest)
+					assert.Equal(t, want, p.verdicts(vest), "before a run files them")
+					said := captureLog(t)
+					require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
+					assert.Equal(t, want, p.verdicts(vest))
+					assert.Equal(t, dropped, strings.Count(said.String(), "a decision was dropped"), said.String())
+				})
+			}
+		}
+	}
 }
 
 // The first of two equal texts has the name the second had, and its own decision
@@ -614,10 +669,7 @@ func TestDecisionsFollow_ALostDecisionIsNamed(t *testing.T) {
 		}, "the workspace no longer has its record"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var said bytes.Buffer
-			before := slog.Default()
-			slog.SetDefault(slog.New(slog.NewTextHandler(&said, &slog.HandlerOptions{Level: slog.LevelWarn})))
-			t.Cleanup(func() { slog.SetDefault(before) })
+			said := captureLog(t)
 			p := newTranslatedProject(t, followFormats[0],
 				[]string{"Moor the boat.", vest, vest}, []string{"Amarrez le bateau.", translated, translated})
 			p.decide(p.texts()[1].key, ReviewDecisionApproved)
@@ -675,10 +727,7 @@ func TestDecisionsFollow_EqualNeighbors(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			var said bytes.Buffer
-			before := slog.Default()
-			slog.SetDefault(slog.New(slog.NewTextHandler(&said, &slog.HandlerOptions{Level: slog.LevelWarn})))
-			t.Cleanup(func() { slog.SetDefault(before) })
+			said := captureLog(t)
 
 			texts, french := []string{moor}, []string{"Amarrez le bateau."}
 			for range tc.had {

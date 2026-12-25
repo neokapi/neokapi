@@ -350,6 +350,20 @@
       "names": [
         "the verdict times a venue reported"
       ]
+    },
+    "10": {
+      "description": "a view row can name its entry",
+      "identity": "c801af67dabb7c1be284759e7ac77736",
+      "names": [
+        "a view row can name its entry"
+      ]
+    },
+    "11": {
+      "description": "an entry can stand beside another one",
+      "identity": "95ba37be5f678b7b9f8b5d83cf28e379",
+      "names": [
+        "an entry can stand beside another one"
+      ]
     }
   },
   "termbase_migrations": {
