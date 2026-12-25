@@ -20,6 +20,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 )
@@ -628,13 +629,18 @@ func (r *planSnapshotRefresher) computeNow(ctx context.Context, ws *platauth.Wor
 // lookAtSource starts a check of a project's source texts when one is due. It
 // follows each count of the plan, because what makes a check due, a changed
 // text or rule, also marks the plan changed, and the marks of a burst are
-// counted once.
+// counted once. In a project that waits until somebody starts a run only a
+// changed text starts one.
 func (r *planSnapshotRefresher) lookAtSource(ctx context.Context, projectID string) {
 	proj, err := r.s.ContentStore.GetProject(ctx, projectID)
 	if err != nil || proj == nil {
 		return
 	}
-	r.s.checkSourceWhenDue(ctx, proj, "")
+	due := jobs.ProjectCheck.Due
+	if !checkedOnItsOwn(proj) {
+		due = jobs.ProjectCheck.TextsDue
+	}
+	r.s.checkSourceWhen(ctx, proj, "", due)
 }
 
 // read answers the stored snapshot when it was taken under fingerprint. A

@@ -228,11 +228,15 @@ func runChecksOnBlock(ctx context.Context, block *model.Block, checks pointCheck
 		return nil, err
 	}
 	issues := checkIssuesFromFindings(standard)
-	voice, err := voiceFindings(ctx, block, checks)
+	wording := voiceFindings
+	if checks.OfSource() {
+		wording = jobs.SourceFindings
+	}
+	found, err := wording(ctx, block, checks)
 	if err != nil {
 		return nil, err
 	}
-	return append(issues, checkIssuesFromFindings(voice)...), nil
+	return append(issues, checkIssuesFromFindings(found)...), nil
 }
 
 // standardFindings runs the standard per-locale checks on a scratch copy of

@@ -30,11 +30,23 @@ basis: a digest of the document's texts, and a digest of the terms, the voice
 and the limits that apply to it. The next job checks the documents whose basis
 is another one.
 
-`server/source_check.go` starts that job. It looks for a changed basis after a
-push, after each refresh of the stored plan, and when somebody reads the plan of
-a project without counts. A stream has one check at a time, and a change during
-a check is checked before the job ends. After a check that failed, the server
-waits an hour before it starts the next one.
+A source text is held to the terms and to the voice (`jobs.SourceFindings`). The
+terms hold in a project without a voice, as they do in `kapi check`. When a
+voice is bound and can't be used, that is a finding beside them.
+
+`server/source_check.go` starts that job. It looks for a changed basis:
+
+- after a push
+- after a change of a setting the checks read
+- after a change of the terms or a voice, in every project of the workspace that
+  has counts
+- after each refresh of the stored plan
+- when somebody reads the plan of a project without counts
+
+A changed rule starts no check in a project with `converge: manual`. The next
+changed text does, or a person who asks for one. A stream has one check at a
+time, and a change during a check is checked before the job ends. After a check
+that failed, the server waits an hour before it starts the next one.
 
 While a check is queued or runs, the plan carries `checking: true`.
 `POST /map/:ref/check` starts a check of every document, on any stream. When a

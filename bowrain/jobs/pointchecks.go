@@ -302,12 +302,32 @@ const VoiceUnresolvedCheck = "voice.unresolved"
 // bound at the point it finds nothing.
 func VoiceFindings(ctx context.Context, block *model.Block, checks PointChecks) ([]check.Finding, error) {
 	if checks.Voice == nil {
-		if checks.VoiceUnresolved != "" {
-			return []check.Finding{{Category: "voice", Check: VoiceUnresolvedCheck, Message: checks.VoiceUnresolved, Fails: true}}, nil
-		}
-		return nil, nil
+		return unresolvedVoice(checks), nil
 	}
 	return vocabularyFindings(ctx, block, checks)
+}
+
+// unresolvedVoice is the finding for a voice that is bound at the point and
+// cannot be used, none when the voice there is in order or none is bound.
+func unresolvedVoice(checks PointChecks) []check.Finding {
+	if checks.VoiceUnresolved == "" {
+		return nil
+	}
+	return []check.Finding{{Category: "voice", Check: VoiceUnresolvedCheck, Message: checks.VoiceUnresolved, Fails: true}}
+}
+
+// SourceFindings runs the wording rules in force at the point on a source text:
+// the terms the workspace retired, forbids or records as a competitor's, and
+// the voice's own rules when one is bound. The terms hold with or without a
+// voice, as they do in `kapi check`. A voice that cannot be used is a finding
+// beside them. A translation is held to its terms by BlockTermVerdict, so
+// VoiceFindings answers there.
+func SourceFindings(ctx context.Context, block *model.Block, checks PointChecks) ([]check.Finding, error) {
+	found, err := vocabularyFindings(ctx, block, checks)
+	if err != nil {
+		return nil, err
+	}
+	return append(unresolvedVoice(checks), found...), nil
 }
 
 // WordFindings reports the words of a source text that a term rule in force at

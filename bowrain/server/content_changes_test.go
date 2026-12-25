@@ -14,6 +14,8 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // readTargetRevision reads a block through the editor's blocks route and
@@ -273,4 +275,29 @@ func TestApplyChanges_ASourceEditNamesTheTranslationsItMakesStale(t *testing.T) 
 	assert.Equal(t, change.SetApplied, res.Status)
 	assert.Contains(t, res.Ops[0].Invalidates, change.Invalidation{Edition: "fr", Reason: change.ReasonBasisMoved})
 	assert.Equal(t, "Hello there", getStoredBlock(t, cs, pid, bid).SourceText())
+}
+
+// TestApplyChanges_ASourceEditIsHeldToTheTermsWithoutAVoice: an edit of the
+// original that brings in a forbidden term is refused in a project that binds no
+// voice.
+func TestApplyChanges_ASourceEditIsHeldToTheTermsWithoutAVoice(t *testing.T) {
+	srv, cs := newReviewTestServer(t)
+	srv.wsStores = newWorkspaceStores()
+	srv.wsStores.termsFactory = func() terms.Store { return &testTermStore{terms.NewInMemoryStore()} }
+	b := &model.Block{ID: "b1", Translatable: true}
+	b.SetSourceText("Hello")
+	pid, ids := seedReviewProject(t, cs, []*model.Block{b})
+	bid := ids["Hello"]
+	tb, err := srv.wsStores.getTerms(t.Context(), "acme")
+	require.NoError(t, err)
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-cheap", Terms: []termtypes.Term{
+		{Text: "cheap", Locale: "en", Status: model.TermForbidden},
+	}}))
+
+	_, res := sendChanges(t, srv, pid, fullCaller, change.Set{Ops: []change.Op{
+		setText(at("greetings.txt", bid, ""), sourceRev(t, cs, pid, bid), "Hello, a cheap plan")}})
+	require.NotEmpty(t, res.Ops)
+	require.NotNil(t, res.Ops[0].Error)
+	assert.Equal(t, change.CodeGateFailed, res.Ops[0].Error.Code)
+	assert.Equal(t, "Hello", getStoredBlock(t, cs, pid, bid).SourceText())
 }

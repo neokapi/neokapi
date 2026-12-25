@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -29,7 +30,7 @@ const ProjectCheckItemName = "__project_check__"
 // sourceCheckRevision names the revision of the checks at the source locale.
 // Bump it when they can find something else in the same text under the same
 // rules, so that every item is counted again.
-const sourceCheckRevision = "1"
+const sourceCheckRevision = "2"
 
 // NewProjectCheckJob builds the durable job that checks one stream of a
 // project. A person asks for every item (createdBy). With no createdBy the
@@ -130,17 +131,17 @@ func checkSourceUnder(ctx context.Context, cs store.ContentStore, checks PointCh
 }
 
 // blockSourceFindings runs the checks on one block, the standard set first
-// and then the voice, each finding with its family and fix.
+// and then the terms and the voice, each finding with its family and fix.
 func blockSourceFindings(ctx context.Context, b *model.Block, checks PointChecks, doc string, source model.LocaleID) ([]ItemFinding, error) {
 	standard, err := StandardFindings(ctx, b, checks)
 	if err != nil {
 		return nil, err
 	}
-	voice, err := VoiceFindings(ctx, b, checks)
+	wording, err := SourceFindings(ctx, b, checks)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ItemFinding, 0, len(standard)+len(voice))
+	out := make([]ItemFinding, 0, len(standard)+len(wording))
 	for _, f := range standard {
 		family := f.Check
 		if family == "" {
@@ -149,7 +150,7 @@ func blockSourceFindings(ctx context.Context, b *model.Block, checks PointChecks
 		out = append(out, ItemFinding{Finding: f, Family: family})
 	}
 	rev := check.SourceRevision(b, source)
-	for _, f := range voice {
+	for _, f := range wording {
 		out = append(out, ItemFinding{
 			Finding: f,
 			Family:  VoiceFamily(f),
@@ -214,6 +215,9 @@ type sourceItem struct {
 	*store.Item
 	checks PointChecks
 	basis  string
+	// newText is set for an item with no tally, and for one whose texts are
+	// others than the ones its tally was counted under.
+	newText bool
 }
 
 // sourceItems are the items to check of a stream, and the tallies to delete:
@@ -262,11 +266,13 @@ func (pc ProjectCheck) sourceItems(ctx context.Context) (check []sourceItem, gon
 		if at.checks, inForce, err = rules.ofSource(ctx, it, proj.DefaultSourceLanguage); err != nil {
 			return nil, nil, fmt.Errorf("project check: %s: %w", it.Name, err)
 		}
-		if texts != nil {
-			at.basis = inForce + "/" + texts[it.Name]
-		}
 		last, known := counted[it.ID]
 		delete(counted, it.ID)
+		at.newText = !known
+		if texts != nil {
+			at.basis = inForce + "/" + texts[it.Name]
+			at.newText = !known || last[strings.LastIndexByte(last, '/')+1:] != texts[it.Name]
+		}
 		if !pc.Changed || !known || at.basis != last {
 			check = append(check, at)
 		}
@@ -279,6 +285,14 @@ func (pc ProjectCheck) Due(ctx context.Context) (bool, error) {
 	pc.Changed, pc.Stream = true, cmp.Or(pc.Stream, "main")
 	items, gone, err := pc.sourceItems(ctx)
 	return len(items)+len(gone) > 0, err
+}
+
+// TextsDue reports whether a text changed since it was checked. It leaves out
+// what only a changed rule makes due.
+func (pc ProjectCheck) TextsDue(ctx context.Context) (bool, error) {
+	pc.Changed, pc.Stream = true, cmp.Or(pc.Stream, "main")
+	items, gone, err := pc.sourceItems(ctx)
+	return len(gone) > 0 || slices.ContainsFunc(items, func(it sourceItem) bool { return it.newText }), err
 }
 
 // Run checks the stream at the source locale, item by item, and records each
