@@ -37,7 +37,9 @@ const pgShipVoiceHeld = `COALESCE(v.voice_scoring = $5 AND v.voice_at = v.update
 // collections that have one of their own) or $4: the translatable blocks whose
 // target is a locale the pass rates, which is exactly the set the in-process
 // derivation visits. A variant carrying a tone or channel is neither counted nor
-// reported, matching the dashboard, whose locale scopes are locale-only.
+// reported, matching the dashboard, whose locale scopes are locale-only. Neither
+// is a translation somebody emptied (pgUnwritten), which the dashboard counts as
+// not translated.
 const shipGatePairs = `
 	FROM translations t
 	JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
@@ -48,7 +50,8 @@ const shipGatePairs = `
 		AND v.gate = COALESCE(g.gate, $4) AND v.basis = ` + pgShipBasis
 
 const shipGateScope = `
-	WHERE t.project_id = $1 AND t.stream = $2 AND b.translatable AND t.locale = ANY($3)`
+	WHERE t.project_id = $1 AND t.stream = $2 AND b.translatable AND t.locale = ANY($3)
+		AND (t.text <> '' OR NOT (` + pgUnwritten + `))`
 
 // shipGateArgs are the arguments shipGatePairs and shipGateScope read, $1 to $7.
 func shipGateArgs(q platstore.ShipGateQuery) []any {

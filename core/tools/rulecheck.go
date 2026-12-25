@@ -412,8 +412,9 @@ func textToTranslate(text string) string {
 }
 
 // addressPattern matches a web address written with its scheme or www, and an
-// e-mail address.
-var addressPattern = regexp.MustCompile(`(?i)\b(?:https?://|mailto:|www\.)[^\s<>"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+`)
+// e-mail address. An address is printable ASCII without <, > and ", so it ends
+// where a sentence in a script without spaces goes on.
+var addressPattern = regexp.MustCompile(`\b(?i:https?://|mailto:|www\.)[!#-;=?-~]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+`)
 
 // sameAsSource decides whether a target counts as identical to its source for
 // the `target-same-as-source` rule, honouring TargetSameAsSourceWithCodes.

@@ -187,6 +187,34 @@ func TestShipGateRollup(t *testing.T) {
 	})
 }
 
+// A translation somebody emptied is not translated: the dashboard doesn't count
+// it, and the gate has nothing to judge.
+func TestAnEmptiedTranslationIsNotTranslated(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := seedShipGateProject(t, s)
+	names, _ := shipGateNames(t, s, p.ID)
+	q := shipGateQuery(p.ID, "gate-1")
+	translated := func() int {
+		stats, err := s.GetBlockStats(ctx, p.ID, "main")
+		require.NoError(t, err)
+		n := 0
+		for _, b := range stats {
+			n += len(b.TargetLocales)
+		}
+		return n
+	}
+	require.Equal(t, 3, translated())
+
+	emptied := shipGateItemA("traduit")
+	emptied[0].SetTargetRuns(model.LocaleFrench, []model.Run{})
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "a.json", emptied))
+
+	assert.Equal(t, 2, translated())
+	assert.Equal(t, []string{"b2", "b4"}, staleNames(names, staleUnder(t, s, q)))
+	assert.Equal(t, 2, rollupOf(t, s, q).Pending())
+}
+
 // A failing verdict says whether the source's own text is all that is wrong, and
 // whether the checks changed under a translation that passed. The mark goes when
 // the translation passes, and a violation of the terms never has it.

@@ -2156,14 +2156,14 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 }
 
 // loadStreamTargetStates reads the locale and status of every translation in
-// a stream, keyed by block. It answers what LoadBlockTargetStates answers for
+// a stream that somebody or something has written, keyed by block. It answers what LoadBlockTargetStates answers for
 // every block of the stream in one scan of the stream's translations, where
 // naming the blocks costs a round trip per few thousand of them. A row of a
 // block the caller does not hold is never looked up.
 func loadStreamTargetStates(ctx context.Context, db Querier, projectID, stream string) (map[string][]TargetLocaleState, error) {
 	rows, err := db.QueryContext(ctx,
-		`SELECT block_id, locale, COALESCE(target_json->>'status', '') FROM translations
-		 WHERE project_id = $1 AND stream = $2`, projectID, stream)
+		`SELECT t.block_id, t.locale, COALESCE(t.target_json->>'status', '') FROM translations t
+		 WHERE t.project_id = $1 AND t.stream = $2 AND NOT (`+pgUnwritten+`)`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("load target states: %w", err)
 	}

@@ -139,6 +139,24 @@ func TestRuleCheck_RunAwareShapeRules(t *testing.T) {
 			want:   []string{"target-same-as-source"},
 		},
 		{
+			name:   "a sentence written on after an address without a space still reads as same-as-source",
+			source: []model.Run{checkTx("https://example.com/a。请打开")},
+			target: []model.Run{checkTx("https://example.com/a。请打开")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:   "an address with letters outside ASCII still reads as same-as-source",
+			source: []model.Run{checkTx("https://example.com/путь")},
+			target: []model.Run{checkTx("https://example.com/путь")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:    "an address with punctuation after it is not same-as-source",
+			source:  []model.Run{checkTx("(https://example.com/a?b=1&c=[2]).。")},
+			target:  []model.Run{checkTx("(https://example.com/a?b=1&c=[2]).。")},
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
 			// Under the old flattening both sides read "Bonjour", so the target
 			// looked identical to a source it does not resemble.
 			name:    "text equal but placeholders moved is not same-as-source",
