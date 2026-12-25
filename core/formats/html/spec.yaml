@@ -595,6 +595,23 @@ features:
     spec_refs:
       - "HTML Living Standard §13.2 Parsing HTML documents (https://html.spec.whatwg.org/multipage/parsing.html)"
     examples:
+      - name: items_without_end_tags
+        origin: "authored: HTML §13.1.2.4 lets a list leave out </li>"
+        input_xml: "<ul><li>One<li>Two</ul><p>After</p>"
+        block_count: 3
+        block_texts:
+          - "One"
+          - "Two"
+          - "After"
+      - name: rows_and_cells_without_end_tags
+        origin: "authored: HTML §13.1.2.4 lets a table leave out </td> and </tr>"
+        input_xml: "<table><tr><td>A<td>B<tr><td>C</table><p>After</p>"
+        block_count: 4
+        block_texts:
+          - "A"
+          - "B"
+          - "C"
+          - "After"
       - name: unclosed_paragraphs
         origin: "authored: HTML5 parser auto-closes <p> on next <p>"
         input_xml: "<p>text1<p>text2"
@@ -629,6 +646,8 @@ features:
       - html.TestSnippets_TextWithUnquotedAttributes
       - html.TestSnippets_TwoITextUnitsInARowNonWellformed
       - html.TestFullFile_Nonwellformed
+      - html.TestLeftOutEndTags
+      - html.TestStrayEndTags
 
   # ── Block id → block name ──────────────────────────────────────────
   - id: block_id_naming

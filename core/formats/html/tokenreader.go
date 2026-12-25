@@ -31,24 +31,20 @@ type tokenReaderState struct {
 	// <head> in that case so the output declares its UTF-8 encoding
 	// in transport headers.
 	needsCharsetMeta bool
-	// leafBlockTag is the tag name of the leaf block currently being
-	// processed by processLeafBlock (e.g. "body", "p"). Empty when no
-	// leaf block is active. Used by collectInlineTokens to recognise
-	// an end-tag that closes the enclosing leaf block, e.g. an
-	// unmatched `<sub>` should not swallow `</body>`. When seen, the
-	// raw bytes are stashed in deferredLeafEndTagRaw and the recursion
-	// unwinds.
-	leafBlockTag string
+	// leafAt is where the leaf block that is being read stands in pathStack, and
+	// staysOpen says that a block in one of its inline elements ended the text of
+	// the leaf and not the leaf.
+	leafAt    int
+	staysOpen bool
 	// deferredLeafEndTagRaw carries the raw bytes of a leaf block's
 	// end-tag that was encountered inside a still-open inline span.
 	// processLeafBlock consumes it on its next loop iteration.
 	deferredLeafEndTagRaw []byte
-	// deferredStart carries a block-level start tag that processLeafBlock
-	// consumed but couldn't process (HTML5 implicit-close pattern: a
-	// block-level start inside `<p>` etc. auto-closes the leaf and the
-	// block tag is processed at the parent level). The main loop replays
-	// it on its next iteration before calling tokenizer.Next().
+	// deferredStart is the start tag, and deferredEnd the end tag, that ended a
+	// leaf block whose own end tag is left out. processLeafBlock has read it, and
+	// the main loop takes it before it reads on.
 	deferredStart *deferredStartTag
+	deferredEnd   *deferredEndTag
 	// pendingWS buffers pure-whitespace TextTokens at top-level so we can
 	// decide later whether to flush them to skeleton or drop them. Okapi
 	// strips inter-element whitespace adjacent to a "text-unit" (a run of
@@ -80,13 +76,13 @@ type tokenReaderState struct {
 	content []byte
 	// pathStack holds the elements that are still OPEN, so the nested emit
 	// paths (leaf blocks, attribute blocks, raw bodies) can address a block by
-	// where it sits rather than by how many blocks came before it. It is not
-	// the `stack` local in processTokenStream: that one also holds elements
-	// already consumed whole by processLeafBlock, which are no longer
-	// ancestors of anything. rootOrdinals counts document-level steps, where
-	// there is no open element to hold the count. See structural_name.go.
+	// where it sits rather than by how many blocks came before it.
+	// rootOrdinals counts document-level steps, where there is no open element
+	// to hold the count. See structural_name.go.
 	pathStack    []pathFrame
 	rootOrdinals map[string]int
+	// open are the elements of pathStack.
+	open openElements
 	// leafOrdinals counts inline children within the leaf block currently
 	// being collected; it is scoped to that block and reset with it.
 	leafOrdinals map[string]int
@@ -156,8 +152,8 @@ func (s *tokenReaderState) remainingContent(tokenizer *html.Tokenizer) []byte {
 	return s.content[s.consumed:]
 }
 
-// passElements takes the tags of blocks that became codes of a leaf, which has
-// them where its own end tag is left out: "<td><p>One</td><td>".
+// passElements takes the tags of blocks that became codes of a leaf, such as a
+// `<div>` in a heading.
 func (s *tokenReaderState) passElements(runs []model.Run) {
 	for _, r := range runs {
 		if r.Ph == nil {
@@ -418,64 +414,6 @@ var knownLeafElements = map[atom.Atom]bool{
 	atom.Address: true,
 }
 
-// pImplicitClosers lists the block-level start tags that close an open
-// `<p>` (HTML5 §13.2.6.4.7, "in body" insertion mode). When
-// processLeafBlock meets one while collecting `<p>` content, it stops and
-// hands the start tag back to the main loop. The element is then processed
-// at the parent scope, as NekoHTML's auto-close does for Okapi's HtmlFilter.
-//
-// HTML5 §13.2.6.4.7 lists the start tags that close an open `<p>` in
-// button scope: address, article, aside, blockquote, center, details,
-// dialog, dir, div, dl, fieldset, figcaption, figure, footer, h1-h6, header,
-// hgroup, main, menu, nav, ol, p, plaintext, pre, section, summary, ul, hr,
-// form, table, listing, xmp.
-var pImplicitClosers = map[atom.Atom]bool{
-	atom.Address:    true,
-	atom.Article:    true,
-	atom.Aside:      true,
-	atom.Blockquote: true,
-	atom.Center:     true,
-	atom.Details:    true,
-	atom.Dialog:     true,
-	atom.Dir:        true,
-	atom.Div:        true,
-	atom.Dl:         true,
-	atom.Fieldset:   true,
-	atom.Figcaption: true,
-	atom.Figure:     true,
-	atom.Footer:     true,
-	atom.Form:       true,
-	atom.H1:         true, atom.H2: true, atom.H3: true,
-	atom.H4: true, atom.H5: true, atom.H6: true,
-	atom.Header:  true,
-	atom.Hgroup:  true,
-	atom.Hr:      true,
-	atom.Listing: true,
-	atom.Main:    true,
-	atom.Menu:    true,
-	atom.Nav:     true,
-	atom.Ol:      true,
-	atom.P:       true,
-	atom.Pre:     true,
-	atom.Section: true,
-	atom.Summary: true,
-	atom.Table:   true,
-	atom.Ul:      true,
-	atom.Xmp:     true,
-}
-
-// implicitlyClosesLeaf reports whether childAtom, a block-level start tag
-// inside the leaf processLeafBlock is collecting, closes that leaf by the
-// HTML5 parsing rules. Only `<p>` is closed this way. The other
-// knownLeafElements (`<title>`, `<pre>`, `<h1-6>`) cannot hold block
-// children, and their bytes are written inline.
-func implicitlyClosesLeaf(leafAtom, childAtom atom.Atom) bool {
-	if leafAtom == atom.P {
-		return pImplicitClosers[childAtom]
-	}
-	return false
-}
-
 // synthesizeOrphanInlineClose appends a PcClose run with empty Data for an
 // inline element that was implicitly closed by an HTML5-illegal block-level
 // child (adoption agency). Empty Data means the writer renders nothing for
@@ -498,10 +436,7 @@ func (s *tokenReaderState) synthesizeOrphanInlineClose(b *runBuilder, parentTag 
 	)
 }
 
-// deferredStartTag carries the pre-fetched fields of a start tag that the
-// main loop should replay without calling tokenizer.Next() / TagName() /
-// collectTokenAttrs again. Used by processLeafBlock to bounce an
-// HTML5-implicit-close block-level start back to the outer scope.
+// deferredStartTag is a start tag that was read and not yet taken.
 type deferredStartTag struct {
 	raw   []byte
 	tag   string
@@ -509,19 +444,72 @@ type deferredStartTag struct {
 	attrs []html.Attribute
 }
 
-// elementInfo tracks element nesting during tokenizer processing.
-type elementInfo struct {
-	tag          string
-	a            atom.Atom
-	translateNo  bool
-	preserveWS   bool
-	isBlock      bool
-	hasBlockKids bool
+// deferredEndTag is an end tag that was read and not yet taken.
+type deferredEndTag struct {
+	raw []byte
+	tag string
+	a   atom.Atom
+}
+
+// tagDeferred reports whether a tag that ends the leaf block waits for the main
+// loop.
+func (s *tokenReaderState) tagDeferred() bool {
+	return s.deferredStart != nil || s.deferredEnd != nil
+}
+
+// endedByStart is where the outermost open element stands that a start tag ends,
+// and -1 when it ends none. An inline element ends none.
+func (s *tokenReaderState) endedByStart(tag string, a atom.Atom) int {
+	if s.rules.inline(tag) || defaultRules().inline(tag) {
+		return -1
+	}
+	return s.open.endedByStart(a)
+}
+
+// startEndsLeaf takes a start tag inside of a leaf block. It reports whether the
+// tag ends the leaf, and leaves the tag to the main loop then. Otherwise it ends
+// the elements in the leaf that the tag ends.
+func (s *tokenReaderState) startEndsLeaf(raw []byte, tag string, a atom.Atom, attrs []html.Attribute) bool {
+	at := s.endedByStart(tag, a)
+	if at >= 0 && at <= s.leafAt {
+		s.deferredStart = &deferredStartTag{raw: raw, tag: tag, a: a, attrs: attrs}
+		return true
+	}
+	s.popTo(at)
+	return false
+}
+
+// endInLeaf takes an end tag inside of a leaf block. It reports whether the tag
+// ends the leaf, or an element around it, and leaves the tag to processLeafBlock
+// or the main loop then. at is where the element stands that the tag ends
+// otherwise, and -1 for a stray tag.
+func (s *tokenReaderState) endInLeaf(raw []byte, tag string, a atom.Atom) (at int, leaf bool) {
+	at = -1
+	if s.endsBlock(tag, a) {
+		at = s.open.endedByEnd(a)
+	} else {
+		for i := len(s.pathStack) - 1; i > max(s.leafAt, len(s.pathStack)-reach); i-- {
+			if s.pathStack[i].tag == tag {
+				at = i
+				break
+			}
+		}
+	}
+	if at < 0 && s.pathStack[s.leafAt].tag == tag {
+		at = s.leafAt
+	}
+	switch {
+	case at < 0 || at > s.leafAt:
+		return at, false
+	case at == s.leafAt:
+		s.deferredLeafEndTagRaw = raw
+	default:
+		s.deferredEnd = &deferredEndTag{raw: raw, tag: tag, a: a}
+	}
+	return at, true
 }
 
 func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx context.Context, ch chan<- model.PartResult) {
-	var stack []elementInfo
-	translateNo := false
 	defer func() {
 		// Flush any whitespace still buffered at end-of-document. The
 		// document boundary is treated like a structural event for trailing
@@ -531,13 +519,16 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 	}()
 
 	for {
-		// Replay any start tag deferred by processLeafBlock (HTML5
-		// implicit-close: e.g. <p>...<table>... auto-closes <p> and
-		// processes <table> at the outer scope).
-		if s.deferredStart != nil {
-			d := s.deferredStart
+		// The tag that ended a leaf block, such as the `<table>` in
+		// `<p>One<table>`, is taken where the leaf stood.
+		if d := s.deferredStart; d != nil {
 			s.deferredStart = nil
-			s.processStartTag(tokenizer, d.raw, d.tag, d.a, d.attrs, &stack, &translateNo, ctx, ch)
+			s.processStartTag(tokenizer, d.raw, d.tag, d.a, d.attrs, ctx, ch)
+			continue
+		}
+		if d := s.deferredEnd; d != nil {
+			s.deferredEnd = nil
+			s.processEndTag(d.raw, d.tag, d.a, ctx, ch)
 			continue
 		}
 
@@ -585,11 +576,9 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 
 		case html.TextToken:
 			text := string(raw)
-			preserveWS := false
-			if len(stack) > 0 {
-				preserveWS = stack[len(stack)-1].preserveWS
-			}
-			if !translateNo && hasNonWhitespace(text) {
+			n := len(s.pathStack)
+			preserveWS := n > 0 && s.pathStack[n-1].preserveWS
+			if !s.excluded() && hasNonWhitespace(text) {
 				// A bare text node outside a block is a text block. Its
 				// leading HTML white space is dropped, as Okapi's HTML
 				// filter trims it, and so is the pending white space
@@ -661,39 +650,11 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 				attrs = collectTokenAttrs(tokenizer)
 			}
 
-			s.processStartTag(tokenizer, raw, tag, a, attrs, &stack, &translateNo, ctx, ch)
+			s.processStartTag(tokenizer, raw, tag, a, attrs, ctx, ch)
 
 		case html.EndTagToken:
 			tagName, _ := tokenizer.TagName()
-			tag := string(tagName)
-
-			// Pop stack.
-			if len(stack) > 0 {
-				top := stack[len(stack)-1]
-				if top.tag == tag {
-					stack = stack[:len(stack)-1]
-				}
-			}
-			s.popPath(tag)
-
-			// Inline end tag is part of the text-unit; structural end tag
-			// (container close) ends it.
-			if s.rules.inline(tag) {
-				s.onInlineEvent()
-			} else {
-				s.onStructuralEvent(ctx, ch)
-			}
-			s.tables.end(atom.Lookup(tagName))
-			s.looks.end(tag)
-
-			s.store.WriteText(raw)
-
-			// Restore translateNo from parent.
-			if len(stack) > 0 {
-				translateNo = stack[len(stack)-1].translateNo
-			} else {
-				translateNo = false
-			}
+			s.processEndTag(raw, string(tagName), atom.Lookup(tagName), ctx, ch)
 
 		case html.SelfClosingTagToken:
 			tagName, hasAttr := tokenizer.TagName()
@@ -705,6 +666,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 				attrs = collectTokenAttrs(tokenizer)
 			}
 
+			s.popTo(s.endedByStart(tag, a))
 			if a == atom.Meta {
 				s.onStructuralEvent(ctx, ch)
 				s.handleMetaToken(raw, attrs, ctx, ch)
@@ -719,7 +681,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 
 			s.openElement(raw, tag, a, tokenAttr(attrs))
 			s.extractLangFromToken(raw, tag, attrs, ctx, ch)
-			if !translateNo {
+			if !s.excluded() {
 				// A void element reached at container level never goes
 				// through processStartTag, so it reserves its own step here.
 				step := s.reserveStep(tag, s.rules.elementID(tag, tokenAttr(attrs)))
@@ -740,16 +702,26 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 	}
 }
 
-// processStartTag handles a single StartTagToken. Extracted from the main
-// loop so it can be replayed by the deferred-start mechanism (HTML5
-// implicit-close: a block-level start inside `<p>` etc. auto-closes the
-// leaf and the block tag is processed at the parent level).
-func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte, tag string, a atom.Atom, attrs []html.Attribute, stack *[]elementInfo, translateNo *bool, ctx context.Context, ch chan<- model.PartResult) {
-	info := elementInfo{
-		tag:         tag,
-		a:           a,
-		translateNo: *translateNo,
+// processEndTag takes an end tag outside of a leaf block.
+func (s *tokenReaderState) processEndTag(raw []byte, tag string, a atom.Atom, ctx context.Context, ch chan<- model.PartResult) {
+	s.popPath(tag, a)
+	// The end tag of an inline element is part of the text unit, and the one of
+	// a container ends it.
+	if s.rules.inline(tag) {
+		s.onInlineEvent()
+	} else {
+		s.onStructuralEvent(ctx, ch)
 	}
+	s.tables.end(a)
+	s.looks.end(tag)
+	s.store.WriteText(raw)
+}
+
+// processStartTag takes a start tag outside of a leaf block, and reads the
+// element whole when it is a leaf.
+func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte, tag string, a atom.Atom, attrs []html.Attribute, ctx context.Context, ch chan<- model.PartResult) {
+	s.popTo(s.endedByStart(tag, a))
+	translateNo := s.excluded()
 	// Reserve this element's sibling ordinal here, once, in document order,
 	// before any branch below can emit or descend. The step is stashed on the
 	// state because processLeafBlock runs while the element is not yet an open
@@ -762,7 +734,7 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 	defer func() { s.currentStep = prevStep }()
 
 	if excluded, set := s.rules.exclusion(tag, attr); set {
-		info.translateNo = excluded
+		translateNo = excluded
 	}
 
 	if nonTranslatableElements[a] {
@@ -773,7 +745,6 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 		if s.reader.cfg.ExtractNonTranslatableContent() {
 			if role, ok := nonTranslatableContentRole(a, getTokenAttr(attrs, "type")); ok {
 				s.emitNonTranslatableContent(tokenizer, raw, tag, attrs, role, ctx, ch)
-				*stack = append(*stack, info)
 				return
 			}
 		}
@@ -786,7 +757,6 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 			},
 		})
 		s.consumeUntilClose(tokenizer, tag, ctx, ch)
-		*stack = append(*stack, info)
 		return
 	}
 
@@ -802,7 +772,7 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 			s.onStructuralEvent(ctx, ch)
 		}
 		s.extractLangFromToken(raw, tag, attrs, ctx, ch)
-		if !info.translateNo {
+		if !translateNo {
 			s.extractTokenAttrs(raw, tag, s.structuralName(s.currentStep), a, attrs, ctx, ch)
 		} else {
 			s.writeStartTagSkeleton(raw, nil, langAttrKeys(attrs))
@@ -813,14 +783,13 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 	isInline := s.rules.inline(tag)
 
 	if !isInline {
-		info.isBlock = true
-		info.preserveWS = s.cfg.PreserveWhitespace || s.rules.preserveWhitespace(tag, attr)
+		preserveWS := s.cfg.PreserveWhitespace || s.rules.preserveWhitespace(tag, attr)
 
 		s.onStructuralEvent(ctx, ch)
 		s.openElement(raw, tag, a, attr)
 		s.extractLangFromToken(nil, tag, attrs, ctx, ch)
 
-		if !info.translateNo {
+		if !translateNo {
 			s.extractTokenAttrs(raw, tag, s.structuralName(s.currentStep), a, attrs, ctx, ch)
 		} else {
 			s.writeStartTagSkeleton(raw, nil, langAttrKeys(attrs))
@@ -846,10 +815,8 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 			s.needsCharsetMeta = false
 		}
 
-		if info.translateNo {
-			*stack = append(*stack, info)
-			s.pushPath(tag, a, elemID, step)
-			*translateNo = info.translateNo
+		if translateNo {
+			s.pushPath(tag, a, elemID, step, true, preserveWS)
 			return
 		}
 
@@ -868,41 +835,37 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 			// and its inline child would become a bare text block that
 			// loses the white space before an `<input>`.
 			remaining := s.remainingContent(tokenizer)
-			hasBlockKids = s.forwardScanForBlockChildren(remaining, tag)
+			hasBlockKids = s.forwardScanForBlockChildren(remaining, len(s.content) > 0, tag, a)
 		}
-		info.hasBlockKids = hasBlockKids
 
 		if hasBlockKids {
-			*stack = append(*stack, info)
-			s.pushPath(tag, a, elemID, step)
-			*translateNo = info.translateNo
+			s.pushPath(tag, a, elemID, step, false, preserveWS)
 			return
 		}
 
-		s.processLeafBlock(tokenizer, tag, a, attrs, info.preserveWS, ctx, ch)
-		s.tables.end(a)
-		s.looks.end(tag)
-		info.isBlock = false
-		*stack = append(*stack, info)
-		*translateNo = info.translateNo
+		s.processLeafBlock(tokenizer, tag, a, attrs, preserveWS, ctx, ch)
+		if !s.staysOpen {
+			s.tables.end(a)
+			s.looks.end(tag)
+		}
 		return
 	}
 
 	s.onInlineEvent()
 	s.looks.start(raw, tag, func() attrFunc { return attr })
-	if !info.translateNo {
+	if !translateNo {
 		s.extractTokenAttrs(raw, tag, s.structuralName(s.currentStep), a, attrs, ctx, ch)
 	} else {
 		s.writeStartTagSkeleton(raw, nil, langAttrKeys(attrs))
 	}
-	*stack = append(*stack, info)
-	s.pushPath(tag, a, elemID, step)
-	*translateNo = info.translateNo
+	s.pushPath(tag, a, elemID, step, translateNo, false)
 }
 
-// processLeafBlock collects tokens until the element's closing tag, builds a
-// Runs sequence, and emits the block. The start tag raw bytes and closing tag
-// raw bytes go into the skeleton; the fragment content is the block reference.
+// processLeafBlock collects tokens until the element ends, builds a Runs
+// sequence, and emits the block. It ends at its own end tag, or where that is
+// left out, at the tag that ends it, which the main loop then takes. The start
+// tag raw bytes and closing tag raw bytes go into the skeleton; the fragment
+// content is the block reference.
 func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag string, a atom.Atom, attrs []html.Attribute, preserveWS bool, ctx context.Context, ch chan<- model.PartResult) {
 	// Inline children are ordinaled within this block. Save and restore so a
 	// nested leaf (an implicit close, a deferred start) does not inherit or
@@ -918,21 +881,18 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 	// so that trimmed leading/trailing whitespace can be written to the
 	// skeleton (preserving byte-exact roundtrip).
 
-	// Track the active leaf tag so collectInlineTokens can bail out when
-	// it sees an end-tag matching us (e.g. an unmatched `<sub>` should
-	// not swallow `</body>`).
-	prevLeafTag := s.leafBlockTag
-	s.leafBlockTag = tag
-	defer func() { s.leafBlockTag = prevLeafTag }()
+	s.leafAt, s.staysOpen = len(s.pathStack), false
+	s.pushInLeaf(tag, a, preserveWS)
 
-	// Collect tokens until matching close tag.
 	b := newRunBuilder()
 	idCounter := 0
-	depth := 1
 
 	var closeTagRaw []byte
 
-	for depth > 0 {
+	for closeTagRaw == nil {
+		if s.tagDeferred() {
+			break
+		}
 		// If a recursive collectInlineTokens already consumed the leaf
 		// block's end-tag (e.g. an unmatched inline like
 		// `<sub>fox</pub>` swallowing past `</body>`), it leaves the
@@ -971,6 +931,10 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 				childAttrs = collectTokenAttrs(tokenizer)
 			}
 
+			if s.startEndsLeaf(tokenRaw, childTag, childAtom, childAttrs) {
+				continue
+			}
+
 			// Extract translatable attributes on inline children.
 			childTransAttrs := s.extractTokenAttrsNoSkeleton(childTag, s.inlineChildName(childTag, childAttrs), childAtom, childAttrs, ctx, ch)
 
@@ -998,7 +962,7 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 				if childTranslateNo {
 					// Whole inline is non-translatable: consume as placeholder.
 					idCounter++
-					innerRaw := s.consumeRawUntilClose(tokenizer, childTag)
+					innerRaw := s.consumeExcluded(tokenizer, childTag, childAtom)
 					b.AddPh(
 						strconv.Itoa(idCounter),
 						"code:markup",
@@ -1045,40 +1009,14 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 							Reorderable: info.Constraints.Reorderable,
 						},
 					)
-					// Recursively collect inline content.
-					s.collectInlineTokens(tokenizer, childTag, b, &idCounter, info, ctx, ch)
-					// If the recursion saw a block-level start tag that
-					// HTML5-implicitly closed this inline (and therefore
-					// also this leaf, since leaves can't legally contain
-					// block children), unwind the leaf so the main loop
-					// can replay the deferred start. See the inline
-					// implicit-close branch in collectInlineTokens for
-					// the spec citation.
-					if s.deferredStart != nil {
-						goto leafClosed
-					}
+					s.collectInline(tokenizer, childTag, childAtom, b, &idCounter, info, ctx, ch)
 				}
-			} else if implicitlyClosesLeaf(a, childAtom) {
-				// HTML5 implicit close: a block-level start tag inside a
-				// leaf (e.g. `<p><table>`) auto-closes the leaf. Defer
-				// the start back to the main loop and end this leaf
-				// without a close tag (the writer omits it cleanly).
-				// Mirrors NekoHTML's behaviour, which okapi relies on.
-				s.deferredStart = &deferredStartTag{
-					raw:   tokenRaw,
-					tag:   childTag,
-					a:     childAtom,
-					attrs: childAttrs,
-				}
-				goto leafClosed
 			} else {
 				// A block element that does not close the leaf, such as a
 				// div inside h1. Its start tag stays in the block as a
-				// code, like a stray end tag, so its bytes round-trip. A
-				// nested element of the leaf's own tag counts toward the
-				// close that ends the leaf.
-				if childTag == tag {
-					depth++
+				// code, like a stray end tag, so its bytes round-trip.
+				if !selfClosingElements[childAtom] {
+					s.pushInLeaf(childTag, childAtom, preserveWS)
 				}
 				idCounter++
 				semType := htmlSemanticType(childTag)
@@ -1101,16 +1039,13 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 		case html.EndTagToken:
 			endTagName, _ := tokenizer.TagName()
 			endTag := string(endTagName)
-			if endTag == tag {
-				depth--
-				if depth == 0 {
-					closeTagRaw = tokenRaw
-					continue
-				}
-				// The close of a nested element of the leaf's own tag
-				// stays in the block as a code, as its start tag did.
+			at, ends := s.endInLeaf(tokenRaw, endTag, atom.Lookup(endTagName))
+			if ends {
+				continue
 			}
-			// Stray end-tag inside a leaf block, preserve the original
+			s.popTo(at)
+			// The end tag of a block in the leaf stays in the block as a code,
+			// as its start tag did. Stray end-tag inside a leaf block, preserve the original
 			// bytes as an inline-code placeholder so they round-trip
 			// verbatim. Mirrors okapi's HtmlFilter, which captures any
 			// markup that doesn't match a text path as an
@@ -1177,7 +1112,9 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 			)
 		}
 	}
-leafClosed:
+	if !s.staysOpen {
+		s.popTo(s.leafAt)
+	}
 
 	// Skeleton mode keeps the fragment's white space. The DOM reader
 	// (reader.go) normalizes it with collapseWhitespaceRuns instead.
@@ -1190,21 +1127,22 @@ leafClosed:
 	//
 	// Both rewrite the document's bytes, so the rendering before them goes
 	// to the skeleton as a SkeletonOriginal for the writer to replay while
-	// nothing edits the block.
+	// nothing edits the block. A leaf with nothing but such white space has no
+	// block, and its bytes go to the skeleton as they are.
+	hasID := s.rules.elementID(tag, tokenAttr(attrs)) != ""
 	if !preserveWS {
 		original := model.RenderRunsWithData(b.Runs())
 		s.peelEdgeNewlinesFromRuns(b)
 		s.collapseInternalNewlineRuns(b)
-		if rendered := model.RenderRunsWithData(b.Runs()); rendered != original {
+		if b.IsEmpty() && !hasID {
+			s.store.WriteText([]byte(original))
+		} else if rendered := model.RenderRunsWithData(b.Runs()); rendered != original {
 			s.store.WriteOriginal([]byte(rendered), []byte(original))
 		}
 	}
 
-	s.store.WriteRef(blockID)
-
-	// Emit block if it has content.
-	hasID := s.rules.elementID(tag, tokenAttr(attrs)) != ""
 	if !b.IsEmpty() || hasID {
+		s.store.WriteRef(blockID)
 		block := model.NewRunsBlock(blockID, b.Runs())
 		block.Name = s.structuralName(s.currentStep)
 		block.Type = blockTypeFromTag(tag)
@@ -1227,6 +1165,14 @@ leafClosed:
 // until the matching close tag for parentTag is found.
 func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parentTag string, b *runBuilder, idCounter *int, parentInfo *model.SpanTypeInfo, ctx context.Context, ch chan<- model.PartResult) {
 	for {
+		// A tag that ends the leaf ends its inline elements too.
+		if s.deferredLeafEndTagRaw != nil {
+			return
+		}
+		if s.tagDeferred() {
+			s.synthesizeOrphanInlineClose(b, parentTag, parentInfo)
+			return
+		}
 		tt := s.next(tokenizer)
 		if tt == html.ErrorToken {
 			return
@@ -1256,6 +1202,10 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 				childAttrs = collectTokenAttrs(tokenizer)
 			}
 
+			if s.startEndsLeaf(tokenRaw, childTag, childAtom, childAttrs) {
+				continue
+			}
+
 			if nonTranslatableElements[childAtom] {
 				*idCounter++
 				innerRaw := s.consumeRawUntilClose(tokenizer, childTag)
@@ -1271,7 +1221,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 
 			if childTranslateNo, _ := s.rules.exclusion(childTag, tokenAttr(childAttrs)); childTranslateNo {
 				*idCounter++
-				innerRaw := s.consumeRawUntilClose(tokenizer, childTag)
+				innerRaw := s.consumeExcluded(tokenizer, childTag, childAtom)
 				b.AddPh(
 					strconv.Itoa(*idCounter),
 					"code:markup",
@@ -1329,42 +1279,24 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 							Reorderable: info.Constraints.Reorderable,
 						},
 					)
-					s.collectInlineTokens(tokenizer, childTag, b, idCounter, info, ctx, ch)
-					// If the inner recursion bailed because it saw the
-					// leaf block's end-tag, propagate the unwind so we
-					// don't keep swallowing post-block skeleton.
-					if s.deferredLeafEndTagRaw != nil {
-						return
-					}
-					// If the inner recursion saw a block-level start tag
-					// (HTML5 adoption agency: e.g. `<a><h3>` implicitly
-					// closes the `<a>` and the enclosing leaf), unwind
-					// this frame too so processLeafBlock can flush.
-					if s.deferredStart != nil {
-						s.synthesizeOrphanInlineClose(b, parentTag, parentInfo)
-						return
-					}
+					s.collectInline(tokenizer, childTag, childAtom, b, idCounter, info, ctx, ch)
 				}
 			} else {
-				// A block-level start tag inside an inline span. By
-				// HTML5 §13.2.6.4.7 and the adoption agency, a flow-content
-				// block start (`<h1-6>`, `<p>`, `<table>`, `<div>`) closes
-				// the open phrasing element (`<a>`, `<font>`, `<b>`) and the
-				// enclosing leaf block, as NekoHTML does. Without this,
-				// `<a><h3>title</h3></a>` would lose its `<h3>` opener.
-				//
-				// The block start goes back to the main loop, and this
-				// inline run gets an empty close so the runs stay
-				// balanced. The close's Data is empty, so the writer
-				// renders nothing for it.
+				// A block in an inline element, such as the `<h3>` in
+				// `<div><a><h3>`. It is a text of its own, so the text of
+				// the leaf ends here, as in NekoHTML. The block start goes
+				// back to the main loop, and the runs of the inline
+				// elements get empty closes so they stay balanced. The
+				// writer renders nothing for those. The elements
+				// themselves stay open until their end tags.
 				s.deferredStart = &deferredStartTag{
 					raw:   tokenRaw,
 					tag:   childTag,
 					a:     childAtom,
 					attrs: childAttrs,
 				}
-				s.synthesizeOrphanInlineClose(b, parentTag, parentInfo)
-				return
+				s.staysOpen = true
+				continue
 			}
 
 		case html.EndTagToken:
@@ -1384,16 +1316,11 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 				)
 				return
 			}
-			// End-tag for the enclosing leaf block (e.g. `</body>` while
-			// still inside an unmatched `<sub>fox</pub>`). Stash the raw
-			// close-tag bytes so processLeafBlock picks them up, and
-			// unwind without consuming the close in the inline span.
-			// Mirrors okapi's HtmlFilter: a missing inline close auto-
-			// closes at the leaf-block boundary rather than swallowing
-			// trailing skeleton.
-			if s.leafBlockTag != "" && endTag == s.leafBlockTag {
-				s.deferredLeafEndTagRaw = tokenRaw
-				return
+			// The end of the leaf block, or of an element around it, ends an
+			// inline element whose end tag is missing, such as the `</body>`
+			// after an unmatched `<sub>fox</pub>`. Mirrors okapi's HtmlFilter.
+			if _, ends := s.endInLeaf(tokenRaw, endTag, atom.Lookup(endTagName)); ends {
+				continue
 			}
 			// Stray end-tag inside an inline run, same treatment as
 			// processLeafBlock: preserve the original close-tag bytes
@@ -1456,6 +1383,16 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 	}
 }
 
+// collectInline takes the content of an inline element of a leaf.
+func (s *tokenReaderState) collectInline(tokenizer *html.Tokenizer, tag string, a atom.Atom, b *runBuilder, idCounter *int, info *model.SpanTypeInfo, ctx context.Context, ch chan<- model.PartResult) {
+	at := len(s.pathStack)
+	s.pushInLeaf(tag, a, false)
+	s.collectInlineTokens(tokenizer, tag, b, idCounter, info, ctx, ch)
+	if !s.staysOpen {
+		s.popTo(at)
+	}
+}
+
 // findOpeningRunID finds the ID of the last unmatched PcOpen run whose Type
 // matches semType. Mirrors the legacy findOpeningSpanID but walks Runs.
 func findOpeningRunID(b *runBuilder, semType string) string {
@@ -1476,68 +1413,74 @@ func findOpeningRunID(b *runBuilder, semType string) string {
 	return "1"
 }
 
-// forwardScanForBlockChildren scans remaining buffered content to check if the
-// current element has block-level children. Returns true if any direct child
-// is a block-level start tag.
+// forwardScanForBlockChildren scans the content after a start tag, and reports
+// whether the element has a block-level element directly in it. The element ends
+// at its own end tag, at a tag that ends it where that is left out, or at the
+// end of the file.
 //
-// When the buffer is exhausted before finding the closing tag (ErrorToken),
-// we default to true (container). This is the safe choice: treating a leaf
-// as a container emits its text as bare text blocks (still translatable),
-// while treating a container as a leaf loses structural tags entirely (#151).
-func (s *tokenReaderState) forwardScanForBlockChildren(remaining []byte, parentTag string) bool {
+// An element that does not end in remaining is taken as a container (#151): its
+// text is then bare text, which is still translatable, while a container read as a
+// leaf would lose the structure in it. Where remaining is the whole rest of the
+// page and holds no block, the element is a leaf.
+func (s *tokenReaderState) forwardScanForBlockChildren(remaining []byte, whole bool, parentTag string, parent atom.Atom) bool {
 	if len(remaining) == 0 {
-		return true // buffer exhausted, assume container to avoid losing structure
+		return !whole
 	}
 	scanner := html.NewTokenizer(bytes.NewReader(remaining))
 	scanner.SetMaxBuf(0)
-	depth := 0
+	// The elements in the one asked for go on the same list, and off it again.
+	self := len(s.open)
+	s.open = append(s.open, elementOf[parent])
+	defer func() { s.open = s.open[:self] }()
 
+	blocks := false
 	for {
 		tt := scanner.Next()
 		if tt == html.ErrorToken {
-			return true // buffer exhausted, assume container
+			return !whole || blocks
 		}
 
 		switch tt {
 		case html.StartTagToken:
 			tagName, _ := scanner.TagName()
-			a := atom.Lookup(tagName)
-
-			if depth == 0 {
-				// Direct child: block-level if not inline and not script/style.
-				inline := s.rules.inline(string(tagName))
-				if !inline && !nonTranslatableElements[a] {
+			tag, a := string(tagName), atom.Lookup(tagName)
+			if at := s.endedByStart(tag, a); at >= 0 {
+				if at <= self {
+					return false
+				}
+				s.open = s.open[:at]
+			}
+			inline := s.rules.inline(tag)
+			if !inline && !nonTranslatableElements[a] {
+				if len(s.open) == self+1 {
 					return true
 				}
-				if inline && !selfClosingElements[a] {
-					depth++
-				}
-			} else if !selfClosingElements[a] {
-				depth++
+				blocks = true
+			}
+			if !selfClosingElements[a] && (inline || len(s.open) > self+1) {
+				s.open = append(s.open, elementOf[a])
 			}
 
 		case html.EndTagToken:
 			tagName, _ := scanner.TagName()
-			endTag := string(tagName)
-			// An end-tag matching parentTag closes the parent regardless
-			// of nested-inline depth: HTML5 §13.2.6.4.7 "in body" insertion
-			// mode treats unclosed inline phrasing-content (e.g. an open
-			// `<font>` when `</td>` arrives) as implicitly closed by the
-			// adoption agency algorithm, the `</td>` does belong to the
-			// parent, not to the open inline. Without this, sources with
-			// unclosed inline tags (`<td><font>text </td>`) cause the
-			// scanner to keep walking past `</td>`, exhaust the buffer,
-			// and misclassify the parent as a container, collapsing the
-			// text into a sequence of raw skeleton tags.
-			if endTag == parentTag {
+			// The end tag of the element ends it also where an inline element
+			// in it is still open, as in `<td><font>text </td>`.
+			tag, a := string(tagName), atom.Lookup(tagName)
+			if tag == parentTag {
 				return false
 			}
-			if depth > 0 {
-				depth--
+			if s.endsBlock(tag, a) {
+				if at := s.open.endedByEnd(a); at > self {
+					s.open = s.open[:at]
+				} else if at >= 0 {
+					return false
+				}
+			} else if n := len(s.open) - 1; n > self {
+				s.open = s.open[:n]
 			}
 
 		case html.SelfClosingTagToken:
-			// Self-closing at depth 0: not a block child.
+			// Self-closing: not a block child.
 		}
 	}
 }
@@ -1671,6 +1614,54 @@ func (s *tokenReaderState) consumeRawUntilClose(tokenizer *html.Tokenizer, tag s
 		}
 	}
 	return buf.Bytes()
+}
+
+// consumeExcluded takes the content of an inline element of a leaf that is not
+// for translation, and returns its bytes. A tag that ends the leaf ends the
+// element too, and is not part of it.
+func (s *tokenReaderState) consumeExcluded(tokenizer *html.Tokenizer, tag string, a atom.Atom) []byte {
+	var buf bytes.Buffer
+	self := len(s.pathStack)
+	s.pushInLeaf(tag, a, false)
+	defer s.popTo(self)
+	for {
+		tt := s.next(tokenizer)
+		if tt == html.ErrorToken {
+			return buf.Bytes()
+		}
+		raw := copyBytes(tokenizer.Raw())
+		switch tt {
+		case html.StartTagToken:
+			name, hasAttr := tokenizer.TagName()
+			tag, a := string(name), atom.Lookup(name)
+			var attrs []html.Attribute
+			if hasAttr {
+				attrs = collectTokenAttrs(tokenizer)
+			}
+			if at := s.endedByStart(tag, a); at >= 0 && at <= s.leafAt {
+				s.deferredStart = &deferredStartTag{raw: raw, tag: tag, a: a, attrs: attrs}
+				return buf.Bytes()
+			} else if at > self {
+				s.popTo(at)
+			}
+			if !selfClosingElements[a] {
+				s.pushInLeaf(tag, a, false)
+			}
+		case html.EndTagToken:
+			name, _ := tokenizer.TagName()
+			at, leaf := s.endInLeaf(raw, string(name), atom.Lookup(name))
+			switch {
+			case leaf:
+				return buf.Bytes()
+			case at == self:
+				buf.Write(raw)
+				return buf.Bytes()
+			case at > self:
+				s.popTo(at)
+			}
+		}
+		buf.Write(raw)
+	}
 }
 
 // handleMetaToken handles META tags for encoding, language, and translatable content.
