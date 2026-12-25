@@ -8,7 +8,10 @@ import {
   useCollaboration,
   useStream,
   PageContainer,
+  serverOrigin,
 } from "@neokapi/ui";
+import { passageLink } from "@neokapi/kapi-format";
+import { usePlatform } from "../../platform";
 import { projectQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
 import { inProject } from "../project-scope";
@@ -21,6 +24,7 @@ export function TranslateRoute() {
   const { activeWorkspace, user } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const ws = activeWorkspace.slug;
   const { activeStream } = useStream();
+  const platform = usePlatform();
 
   const { data: project } = useSuspenseQuery(
     projectQueryOptions(adapter, ws, projectId!, activeStream),
@@ -60,6 +64,21 @@ export function TranslateRoute() {
         fileName={fileName}
         surfaceTabs={surfaceTabs}
         onSelectedBlockChange={collabEnabled ? setSelectedBlock : undefined}
+        onOpenInBrowser={
+          platform.kind === "desktop"
+            ? (locale) =>
+                platform.openExternal(
+                  passageLink({
+                    server: serverOrigin(),
+                    workspace: ws,
+                    project: project.id,
+                    stream: activeStream,
+                    doc: fileName,
+                    edition: locale,
+                  }),
+                )
+            : undefined
+        }
         onBack={() =>
           navigate({
             to: "/$workspace/content",

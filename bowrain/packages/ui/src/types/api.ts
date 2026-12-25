@@ -2123,6 +2123,35 @@ export interface ItemInfo {
   translatable: number;
 }
 
+/** An item of a stream in one language, as a file. */
+export interface TranslatedFileRequest {
+  item: string;
+  locale: string;
+  stream?: string;
+}
+
+/** What an item's file would get in a language. */
+export interface FileTranslation {
+  /** How many texts the item has to translate. */
+  texts: number;
+  /** How many have a translation that may leave the project. */
+  translated: number;
+  /** How many others have one that waits for a reviewer. */
+  waiting: number;
+  /** False for a format whose files are only read. */
+  writable: boolean;
+  /** The name to save the translated file under. */
+  file_name: string;
+}
+
+/** A file with a translation written into it. */
+export interface TranslatedFile {
+  content: Blob;
+  /** How many texts the file has to translate, and how many are translated in it. */
+  texts: number;
+  translated: number;
+}
+
 export interface TaskInfo {
   id: string;
   workspace_id: string;

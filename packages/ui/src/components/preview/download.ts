@@ -1,5 +1,5 @@
 // Browser download helpers, shared by the file explorer and output viewer.
-// Both copy the bytes into a fresh buffer so the Blob never aliases the wasm
+// Bytes are copied into a fresh buffer so the Blob never aliases the wasm
 // runtime's memory (which can be reused or detached after the call returns).
 
 const enc = new TextEncoder();
@@ -8,7 +8,12 @@ const enc = new TextEncoder();
 export function downloadBytes(filename: string, data: Uint8Array): void {
   const copy = new Uint8Array(data.length);
   copy.set(data);
-  const url = URL.createObjectURL(new Blob([copy as BlobPart]));
+  downloadBlob(filename, new Blob([copy as BlobPart]));
+}
+
+/** Trigger a download of a blob under the given filename. */
+export function downloadBlob(filename: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = basename(filename);

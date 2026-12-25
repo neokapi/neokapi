@@ -1,0 +1,315 @@
+package connector
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/text/encoding/unicode"
+
+	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	"github.com/neokapi/neokapi/core/edit"
+	"github.com/neokapi/neokapi/core/formats"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/registry"
+)
+
+// uploaded reads a file as an upload does and answers it as the project holds
+// it, with into's translation of each text to translate.
+func uploaded(t *testing.T, reg *registry.FormatRegistry, name string, data []byte, locale model.LocaleID, into func(b *model.Block) []model.Run) (platconn.DocumentTranslation, []*model.Block, error) {
+	t.Helper()
+	id, err := reg.Detect(name, registry.DetectOptions{
+		Content: func() (io.ReadSeeker, error) { return bytes.NewReader(data), nil },
+	})
+	if err != nil {
+		return platconn.DocumentTranslation{}, nil, err
+	}
+	reader, err := reg.NewReader(id)
+	if err != nil {
+		return platconn.DocumentTranslation{}, nil, err
+	}
+	defer reader.Close()
+	project.WireReadSkeleton(reg, string(id), reader)
+	doc := platconn.DocumentTranslation{
+		Source: name, Path: name + "." + string(locale), Format: string(id), Locale: locale, SourceLocale: "en", Ordered: true,
+	}
+	_, blocks, _, err := readDocument(t.Context(), reader, &translationWrite{docs: []platconn.DocumentTranslation{doc}, format: id}, name, data)
+	if err != nil {
+		return doc, nil, err
+	}
+	document := reconcile.Document{Path: name, Blocks: blocks, Keyed: reg.NamesBlocksByKey(id)}
+	for _, r := range document.Resolve(name, nil) {
+		id := model.ComputeIdentity(r.Block)
+		text := platconn.TranslatedText{
+			Key: r.Key, ContentHash: id.ContentHash, ContextHash: id.ContextHash,
+			Codes: edit.CodesOnly(r.Block.SourceRuns()), Name: r.Block.Name,
+		}
+		if r.Block.Translatable && into != nil {
+			text.Translation, text.Current = into(r.Block), true
+		}
+		doc.Texts = append(doc.Texts, text)
+	}
+	return doc, blocks, nil
+}
+
+func allFormats(t *testing.T) *registry.FormatRegistry {
+	t.Helper()
+	reg := registry.NewFormatRegistry()
+	formats.RegisterAll(reg)
+	return reg
+}
+
+const mark = "¤"
+
+func marked(b *model.Block) []model.Run {
+	return append([]model.Run{model.TextR(mark)}, b.SourceRuns()...)
+}
+
+// Every sample file the formats keep, uploaded and given again as it was, gets
+// the translation of each of its texts, and nothing else in it moves.
+func TestTranslateFileOfEveryFormat(t *testing.T) {
+	reg := allFormats(t)
+	root := filepath.Join("..", "..", "core", "formats")
+	// The structure of this catalog takes no plural in a new language.
+	refused := map[string]bool{"xcstringseditor_variations.xcstrings": true}
+	// The mark in front of a definition's label is another definition.
+	labels := map[string]bool{"image-alt.md": true, "reference-definitions.md": true}
+	seen := map[string]int{}
+	require.NoError(t, filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.Contains(filepath.ToSlash(path), "/testdata/") {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		name := filepath.Base(path)
+		doc, blocks, err := uploaded(t, reg, name, data, "nb", marked)
+		translatable := slices.DeleteFunc(slices.Clone(blocks), func(b *model.Block) bool { return !b.Translatable })
+		if err != nil || len(translatable) == 0 || !WritesIntoFile(reg, registry.FormatID(doc.Format)) {
+			return nil //nolint:nilerr // an upload doesn't take this one
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		out, err := TranslateFile(t.Context(), reg, doc, data)
+		if refused[name] {
+			bad, ok := errors.AsType[*FileError](err)
+			assert.True(t, ok && bad.Read, rel)
+			return nil
+		}
+		if !assert.NoError(t, err, rel) {
+			return nil
+		}
+		assert.Equal(t, []int{len(translatable), len(translatable), 0}, []int{out.Texts, out.Known, len(out.Missing)}, rel)
+		if out.LeftOut == platconn.LeftOutOtherLanguage {
+			assert.Contains(t, []string{"xliff", "xliff2"}, doc.Format, "%s holds another language", rel)
+			assert.Nil(t, out.Content, rel)
+			return nil
+		}
+		assert.Equal(t, len(translatable), out.Translated, rel)
+		seen[doc.Format]++
+		if labels[name] || doc.Format == "po" {
+			return nil // a PO file without a header doesn't say its language
+		}
+
+		_, back, err := uploaded(t, reg, name, out.Content, "nb", nil)
+		if !assert.NoError(t, err, rel) || !assert.Len(t, back, len(blocks), rel) {
+			return nil
+		}
+		for i, b := range back {
+			if !b.Translatable {
+				continue // a spreadsheet names a table's column after its cell
+			}
+			got, want := b.TargetText("nb"), mark+blocks[i].SourceText()
+			if got == "" {
+				got = b.SourceText()
+			}
+			// A line break inside an HTML attribute reads as a space.
+			if strings.Join(strings.Fields(got), " ") != strings.Join(strings.Fields(want), " ") {
+				assert.Equal(t, want, got, rel)
+				return nil
+			}
+		}
+		return nil
+	}))
+	for _, format := range []string{"json", "yaml", "html", "markdown", "openxml", "odf", "epub", "po", "androidxml", "applestrings", "xcstrings", "resx", "csv", "srt"} {
+		assert.Positive(t, seen[format], format)
+	}
+}
+
+const guide = "# Bikes\n\nRent a bike in the harbour.\n\nOpen every day.\n\nOpen every day.\n\nAsk at the desk.\n"
+
+func inNorwegian(b *model.Block) []model.Run {
+	return []model.Run{model.TextR(map[string]string{
+		"Bikes": "Sykler", "Rent a bike in the harbour.": "Lei en sykkel i havna.",
+		"Open every day.": "Åpent hver dag.", "Ask at the desk.": "Spør i skranken.",
+	}[b.SourceText()])}
+}
+
+func TestTranslateFileComparesTheTexts(t *testing.T) {
+	reg := allFormats(t)
+	doc, _, err := uploaded(t, reg, "guide.md", []byte(guide), "nb", inNorwegian)
+	require.NoError(t, err)
+
+	cases := map[string]struct {
+		file string
+		want TranslatedFile
+		text string
+	}{
+		"the same file": {
+			file: guide,
+			want: TranslatedFile{Texts: 5, Known: 5, Translated: 5},
+			text: "# Sykler\n\nLei en sykkel i havna.\n\nÅpent hver dag.\n\nÅpent hver dag.\n\nSpør i skranken.\n",
+		},
+		"one text changed": {
+			file: strings.Replace(guide, "harbour", "station", 1),
+			want: TranslatedFile{Texts: 5, Known: 4, Translated: 4, Missing: []string{doc.Texts[1].Key}},
+			text: "# Sykler\n\nRent a bike in the station.\n\nÅpent hver dag.\n\nÅpent hver dag.\n\nSpør i skranken.\n",
+		},
+		"one text more": {
+			file: guide + "\nBring a helmet.\n",
+			want: TranslatedFile{Texts: 6, Known: 5, Translated: 5},
+			text: "# Sykler\n\nLei en sykkel i havna.\n\nÅpent hver dag.\n\nÅpent hver dag.\n\nSpør i skranken.\n\nBring a helmet.\n",
+		},
+		"two texts fewer": {
+			file: "# Bikes\n\nOpen every day.\n\nOpen every day.\n",
+			want: TranslatedFile{Texts: 3, Known: 3, Translated: 3, Missing: []string{doc.Texts[1].Key, doc.Texts[4].Key}},
+			text: "# Sykler\n\nÅpent hver dag.\n\nÅpent hver dag.\n",
+		},
+		"another file": {
+			file: "# Boats\n\nRent a boat.\n",
+			want: TranslatedFile{Texts: 2, Missing: keysOf(doc), LeftOut: platconn.LeftOutOtherText},
+		},
+		"an empty file": {want: TranslatedFile{Missing: keysOf(doc), LeftOut: platconn.LeftOutOtherText}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			got, err := TranslateFile(t.Context(), reg, doc, []byte(tc.file))
+			require.NoError(t, err)
+			assert.Equal(t, tc.text, string(got.Content))
+			got.Content = nil
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func keysOf(doc platconn.DocumentTranslation) []string {
+	out := make([]string, len(doc.Texts))
+	for i, t := range doc.Texts {
+		out[i] = t.Key
+	}
+	return out
+}
+
+// A text without a translation keeps its language, and a document without any
+// gives no file.
+func TestTranslateFileWithTextsLeft(t *testing.T) {
+	reg := allFormats(t)
+	doc, _, err := uploaded(t, reg, "guide.md", []byte(guide), "nb", inNorwegian)
+	require.NoError(t, err)
+	doc.Texts[4].Translation = nil
+	got, err := TranslateFile(t.Context(), reg, doc, []byte(guide))
+	require.NoError(t, err)
+	assert.Equal(t, []int{5, 5, 4}, []int{got.Texts, got.Known, got.Translated})
+	assert.Contains(t, string(got.Content), "Lei en sykkel")
+	assert.Contains(t, string(got.Content), "Ask at the desk.")
+
+	for i := range doc.Texts {
+		doc.Texts[i].Translation = nil
+	}
+	got, err = TranslateFile(t.Context(), reg, doc, []byte(guide))
+	require.NoError(t, err)
+	assert.Equal(t, TranslatedFile{Texts: 5, Known: 5}, got)
+}
+
+// A bilingual file is for one language. A file of another one is refused
+// before a translation goes over those it holds.
+// A text that the author has since marked as not for translation keeps its words.
+func TestTranslateFileWithATextNotForTranslation(t *testing.T) {
+	const file = `<resources>
+    <string name="title">Bikes</string>
+    <string name="hours">Open every day.</string>
+</resources>
+`
+	reg := allFormats(t)
+	doc, _, err := uploaded(t, reg, "res/values/strings.xml", []byte(file), "nb", inNorwegian)
+	require.NoError(t, err)
+	now := strings.Replace(file, `"title"`, `"title" translatable="false"`, 1)
+	got, err := TranslateFile(t.Context(), reg, doc, []byte(now))
+	require.NoError(t, err)
+	assert.Equal(t, strings.Replace(now, "Open every day.", "Åpent hver dag.", 1), string(got.Content))
+	got.Content, got.Missing = nil, nil
+	assert.Equal(t, TranslatedFile{Texts: 1, Known: 1, Translated: 1}, got)
+}
+
+func TestTranslateFileOfAnotherLanguage(t *testing.T) {
+	reg := allFormats(t)
+	file := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="a" source-language="en" target-language="fr" datatype="plaintext"><body>
+    <trans-unit id="1"><source>Bikes</source><target>Vélos</target></trans-unit>
+  </body></file>
+</xliff>
+`)
+	for locale, want := range map[model.LocaleID]string{"fr": "¤Bikes", "nb": ""} {
+		doc, _, err := uploaded(t, reg, "app.xlf", file, locale, marked)
+		require.NoError(t, err)
+		got, err := TranslateFile(t.Context(), reg, doc, file)
+		require.NoError(t, err)
+		assert.Equal(t, []int{1, 1}, []int{got.Texts, got.Known})
+		if want == "" {
+			assert.Equal(t, platconn.LeftOutOtherLanguage, got.LeftOut)
+			assert.Nil(t, got.Content)
+			continue
+		}
+		assert.Equal(t, strings.Replace(string(file), "Vélos", want, 1), string(got.Content))
+	}
+}
+
+// A file with a byte order mark comes back in the encoding the mark names.
+func TestTranslateFileKeepsTheEncoding(t *testing.T) {
+	reg := allFormats(t)
+	const strs = "\ufeff/* Title */\n\"title\" = \"Bikes\";\n"
+	encode := func(s string) []byte {
+		out, err := unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewEncoder().Bytes([]byte(s))
+		require.NoError(t, err)
+		return out
+	}
+	doc, _, err := uploaded(t, reg, "Localizable.strings", encode(strs), "nb", inNorwegian)
+	require.NoError(t, err)
+	got, err := TranslateFile(t.Context(), reg, doc, encode(strs))
+	require.NoError(t, err)
+	assert.Equal(t, encode(strings.Replace(strs, "Bikes", "Sykler", 1)), got.Content)
+}
+
+// An error says nothing of what is in the file.
+func TestTranslateFileThatCannotBeRead(t *testing.T) {
+	reg := allFormats(t)
+	doc, _, err := uploaded(t, reg, "app.json", []byte(`{"title": "Bikes"}`), "nb", inNorwegian)
+	require.NoError(t, err)
+	_, err = TranslateFile(t.Context(), reg, doc, []byte(`{"title": "Secret plan" "next": 1}`))
+	bad, ok := errors.AsType[*FileError](err)
+	require.True(t, ok, "%v", err)
+	assert.False(t, bad.Read)
+	assert.Equal(t, "the file can't be read as a json document", err.Error())
+	assert.NoError(t, errors.Unwrap(err))
+}
+
+func TestWritesIntoFile(t *testing.T) {
+	reg := allFormats(t)
+	for format, want := range map[registry.FormatID]bool{"openxml": true, "markdown": true, "doclang": false, "docling": false, "no-such": false} {
+		assert.Equal(t, want, WritesIntoFile(reg, format), format)
+	}
+}

@@ -52,6 +52,9 @@ import type {
   AITranslateFileRequest,
   TranslationStats,
   WordCountResult,
+  FileTranslation,
+  TranslatedFile,
+  TranslatedFileRequest,
   ProviderConfig,
   ProviderConfigWithKey,
   MemoryEntryInfo,
@@ -463,9 +466,9 @@ export class RestApiAdapter implements ApiAdapter {
   }
 
   /**
-   * Attempt a session refresh through the same deduplicated path the 401
-   * handling in fetchJSON uses, without carrying a request. An event stream
-   * that was refused with a 401 calls it before it is opened again.
+   * Attempt a session refresh, one for all that ask at the same time, without
+   * carrying a request. An event stream that was refused with a 401 calls it
+   * before it is opened again.
    */
   async refreshSession(): Promise<boolean> {
     if (!this.refreshPromise) {
@@ -502,108 +505,43 @@ export class RestApiAdapter implements ApiAdapter {
     return true;
   }
 
-  private async fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
-    const resp = await this.fetchImpl(`${this.baseUrl}${path}`, {
-      ...init,
-      headers: {
-        ...this.headers(),
-        ...(init?.headers as Record<string, string>),
-      },
-      credentials: "same-origin",
-    });
+  /**
+   * Sends one request and answers its response. An expired session is renewed
+   * once and the request sent again; a refusal is thrown as an ApiError.
+   */
+  private async send(
+    path: string,
+    init: RequestInit | undefined,
+    headers: () => Record<string, string>,
+  ): Promise<Response> {
+    const request = () =>
+      this.fetchImpl(`${this.baseUrl}${path}`, {
+        ...init,
+        headers: { ...headers(), ...(init?.headers as Record<string, string>) },
+        credentials: "same-origin",
+      });
+    let resp = await request();
     if (resp.status === 401) {
-      // Deduplicate concurrent refresh attempts.
-      if (!this.refreshPromise) {
-        this.refreshPromise = this.tryRefresh().finally(() => {
-          this.refreshPromise = null;
-        });
+      if (!(await this.refreshSession())) {
+        this.onSessionExpired?.();
+        // Block forever: the page is redirecting to login. Throwing would cause
+        // React Query to flash error UI before the navigation completes.
+        return new Promise<Response>(() => {});
       }
-      const refreshed = await this.refreshPromise;
-      if (refreshed) {
-        // Retry the original request with the new token.
-        const retry = await this.fetchImpl(`${this.baseUrl}${path}`, {
-          ...init,
-          headers: {
-            ...this.headers(),
-            ...(init?.headers as Record<string, string>),
-          },
-          credentials: "same-origin",
-        });
-        if (!retry.ok) {
-          const body = await retry.text();
-          throw httpError(retry, body);
-        }
-        if (retry.status === 204) return undefined as T;
-        return retry.json();
-      }
-      this.onSessionExpired?.();
-      // Block forever: the page is redirecting to login. Throwing would cause
-      // React Query to flash error UI before the navigation completes.
-      return new Promise<T>(() => {});
+      resp = await request(); // with the new token
     }
-    if (!resp.ok) {
-      const body = await resp.text();
-      throw httpError(resp, body);
-    }
+    if (!resp.ok) throw httpError(resp, await resp.text());
+    return resp;
+  }
+
+  private async fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
+    const resp = await this.send(path, init, () => this.headers());
     if (resp.status === 204) return undefined as T;
     return resp.json();
   }
 
-  private async fetchBlob(path: string, init?: RequestInit): Promise<Blob> {
-    const resp = await this.fetchImpl(`${this.baseUrl}${path}`, {
-      ...init,
-      headers: {
-        ...this.headers(),
-        ...(init?.headers as Record<string, string>),
-      },
-      credentials: "same-origin",
-    });
-    if (!resp.ok) {
-      const body = await resp.text();
-      throw httpError(resp, body);
-    }
-    return resp.blob();
-  }
-
   private async fetchText(path: string, init?: RequestInit): Promise<string> {
-    const resp = await this.fetchImpl(`${this.baseUrl}${path}`, {
-      ...init,
-      headers: {
-        ...this.headers(),
-        ...(init?.headers as Record<string, string>),
-      },
-      credentials: "same-origin",
-    });
-    if (resp.status === 401) {
-      if (!this.refreshPromise) {
-        this.refreshPromise = this.tryRefresh().finally(() => {
-          this.refreshPromise = null;
-        });
-      }
-      const refreshed = await this.refreshPromise;
-      if (refreshed) {
-        const retry = await this.fetchImpl(`${this.baseUrl}${path}`, {
-          ...init,
-          headers: {
-            ...this.headers(),
-            ...(init?.headers as Record<string, string>),
-          },
-          credentials: "same-origin",
-        });
-        if (!retry.ok) {
-          const body = await retry.text();
-          throw httpError(retry, body);
-        }
-        return retry.text();
-      }
-      this.onSessionExpired?.();
-      return new Promise<string>(() => {});
-    }
-    if (!resp.ok) {
-      const body = await resp.text();
-      throw httpError(resp, body);
-    }
-    return resp.text();
+    return (await this.send(path, init, () => this.headers())).text();
   }
 
   /** Returns the ref path segment (defaults to "main"). */
@@ -1678,20 +1616,42 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  async exportTranslatedFile(
+  /** The address of an item's file in a language. */
+  private translatedFileEp(
     workspaceSlug: string,
     projectId: string,
-    fileName: string,
-    targetLocale: string,
-    stream?: string,
-  ): Promise<Blob> {
-    return this.fetchBlob(
-      `${this.projectEp(workspaceSlug, projectId)}/actions/${this.ref(stream)}/export`,
-      {
-        method: "POST",
-        body: JSON.stringify({ item: fileName, target_locale: targetLocale }),
-      },
+    { item, locale, stream }: TranslatedFileRequest,
+  ): string {
+    return `${this.projectEp(workspaceSlug, projectId)}/items/${this.ref(stream)}/translated?item=${encodeURIComponent(item)}&locale=${encodeURIComponent(locale)}`;
+  }
+
+  async getFileTranslation(
+    workspaceSlug: string,
+    projectId: string,
+    request: TranslatedFileRequest,
+  ): Promise<FileTranslation> {
+    return this.fetchJSON(this.translatedFileEp(workspaceSlug, projectId, request));
+  }
+
+  async translateFile(
+    workspaceSlug: string,
+    projectId: string,
+    request: TranslatedFileRequest,
+    original: File,
+    partial?: boolean,
+  ): Promise<TranslatedFile> {
+    const body = new FormData();
+    body.append("files", original);
+    const resp = await this.send(
+      this.translatedFileEp(workspaceSlug, projectId, request) + (partial ? "&partial=true" : ""),
+      { method: "POST", body },
+      () => this.uploadHeaders(),
     );
+    return {
+      content: await resp.blob(),
+      translated: Number(resp.headers.get("X-Bowrain-Translated")),
+      texts: Number(resp.headers.get("X-Bowrain-Texts")),
+    };
   }
 
   async getTranslationDashboard(

@@ -44,7 +44,8 @@ is not written: the write would change the file the link leads to.
 
 A delivery leaves out a translation recorded as made for other words, and one in
 the wording a reviewer rejected. The project keeps such a one until a new draft
-or a person replaces it.
+or a person replaces it. A translation with no words in it, and one of a text that
+isn't for translation, stay behind as well.
 
 A link, an image or another inline code belongs to the document and not to the
 words, so a delivered translation holds those of the document on the branch. The
@@ -57,6 +58,14 @@ document.
 The connector reports what it left out and why, in the pull request and to the
 server. The server keeps the outcome of the last delivery on the connector, in
 counts and paths, and shows it to the members of the project it was made for.
+
+A document that a person uploaded has no repository to go back to, and the server
+keeps no file of it. A member who wants the translated file gives the original
+again, and the server writes the translations into that one, by the rules of a
+delivery: the same translations leave, and each finds its text in the same way. A
+file with other texts than the document is refused with the counts, and the person
+decides whether to go on with the texts that match. The server stores neither file,
+and no log line, error report or answer quotes one.
 
 ## Where connectors run {#where-connectors-run}
 

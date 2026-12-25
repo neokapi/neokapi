@@ -184,6 +184,15 @@ var messages = map[string]string{
 	"installation not found":                          "That GitHub installation is not connected to this workspace. Install the app from this workspace to connect it.",
 	"the GitHub setup link is no longer valid":        "This GitHub setup link has expired. Start the install again from this workspace.",
 
+	// The translated copy of an uploaded file. The screen that asks for it says
+	// how many texts are meant.
+	"nothing_translated":     "No translation of this document is ready to go out in that language yet.",
+	"file_differs":           "This file does not have the same texts as the document.",
+	"file_unreadable":        "This file could not be read. Choose the file the document was uploaded from.",
+	"file_unwritable":        "The translations could not be written into this file. Its structure does not allow them.",
+	"file_only_read":         "Bowrain reads files of this kind and can't write them.",
+	"file_in_other_language": "This file already holds translations into another language.",
+
 	// Workspace resolution. A lookup that could not be completed is not the
 	// same as a workspace that is not there, and the sentence says so: the
 	// client is told to retry rather than told its workspace is gone.

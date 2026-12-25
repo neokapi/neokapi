@@ -190,7 +190,11 @@ func (c *FileConnector) render(ctx context.Context, w *translationWrite) (conten
 	}
 	defer skeleton.Close()
 
-	original, parts, blocks, err := c.readDocument(ctx, reader, w, w.from)
+	original, err := c.fileContent(w.from)
+	if err != nil {
+		return nil, nil, err
+	}
+	parts, blocks, encoding, err := readDocument(ctx, reader, w, w.from, original)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -213,13 +217,23 @@ func (c *FileConnector) render(ctx context.Context, w *translationWrite) (conten
 		return nil, left, nil
 	}
 
+	content, err = writeDocument(ctx, writer, w.docs[0].Locale, original, encoding, parts)
+	return content, left, err
+}
+
+// writeDocument is the document original with the translations its parts hold,
+// in the encoding it was read in.
+func writeDocument(ctx context.Context, writer format.DataFormatWriter, language model.LocaleID, original []byte, encoding string, parts []*model.Part) ([]byte, error) {
 	if setter, ok := writer.(format.OriginalContentSetter); ok {
 		setter.SetOriginalContent(original)
 	}
-	writer.SetLocale(w.docs[0].Locale)
+	writer.SetLocale(language)
+	if encoding != "" {
+		writer.SetEncoding(encoding)
+	}
 	var out bytes.Buffer
 	if err := writer.SetOutputWriter(&out); err != nil {
-		return nil, nil, fmt.Errorf("set output: %w", err)
+		return nil, fmt.Errorf("set output: %w", err)
 	}
 	stream := make(chan *model.Part, len(parts))
 	for _, p := range parts {
@@ -227,9 +241,9 @@ func (c *FileConnector) render(ctx context.Context, w *translationWrite) (conten
 	}
 	close(stream)
 	if err := errors.Join(writer.Write(ctx, stream), writer.Close()); err != nil {
-		return nil, nil, fmt.Errorf("write document: %w", err)
+		return nil, fmt.Errorf("write document: %w", err)
 	}
-	return out.Bytes(), left, nil
+	return out.Bytes(), nil
 }
 
 func (c *FileConnector) pair(id registry.FormatID) (format.DataFormatReader, format.DataFormatWriter, error) {
@@ -257,7 +271,7 @@ func (c *FileConnector) translate(w *translationWrite, doc platconn.DocumentTran
 		doc.Locale = language
 	}
 	if !w.inPlace {
-		if written = translateDocument(doc, blocks, c.formatRegistry.NamesBlocksByKey(w.format)); written == 0 {
+		if _, written = translateDocument(doc, blocks, c.formatRegistry.NamesBlocksByKey(w.format)); written == 0 {
 			reason = platconn.LeftOutOtherText
 		}
 		return written, reason, 0
@@ -283,22 +297,26 @@ func (c *FileConnector) keepLanguages(ctx context.Context, w *translationWrite, 
 	if skeleton := format.NewWiredReadSkeleton(reader, writer); skeleton != nil {
 		defer skeleton.Close()
 	}
-	_, _, there, err := c.readDocument(ctx, reader, w, w.to)
+	held, err := c.fileContent(w.to)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil // no language yet
 	}
 	if err != nil {
 		return err
 	}
+	_, there, _, err := readDocument(ctx, reader, w, w.to, held)
+	if err != nil {
+		return err
+	}
 	priors := make([]reconcile.Prior, len(there))
-	held := make(map[string]*model.Block, len(there))
+	byKey := make(map[string]*model.Block, len(there))
 	for i, b := range there {
 		id, key := model.ComputeIdentity(b), strconv.Itoa(i)
 		priors[i] = reconcile.Prior{Key: key, Scope: w.docs[0].Source, ContentHash: id.ContentHash, ContextHash: id.ContextHash}
-		held[key] = b
+		byKey[key] = b
 	}
 	for _, r := range reconcile.Blocks(w.docs[0].Source, w.docs[0].Source, blocks, priors) {
-		h := held[r.Key]
+		h := byKey[r.Key]
 		if h == nil || r.Kind == reconcile.Edited && (h.Name == "" || h.Name != r.Block.Name) {
 			continue // a place alone does not say which text it was
 		}
@@ -307,19 +325,21 @@ func (c *FileConnector) keepLanguages(ctx context.Context, w *translationWrite, 
 	return nil
 }
 
-// readDocument reads the document at path, as a fetch reads it, with the
-// skeleton the writer needs. A link that leads out of the directory, a device or
-// a FIFO is refused.
-func (c *FileConnector) readDocument(ctx context.Context, reader format.DataFormatReader, w *translationWrite, path string) (original []byte, parts []*model.Part, blocks []*model.Block, err error) {
+// fileContent is the content of the file at path. A link that leads out of the
+// directory, a device or a FIFO is refused.
+func (c *FileConnector) fileContent(path string) ([]byte, error) {
 	f, err := c.openContent(path)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 	defer f.Close()
-	if original, err = io.ReadAll(safeio.DefaultBudget().Reader(f)); err != nil {
-		return nil, nil, nil, err
-	}
+	return io.ReadAll(safeio.DefaultBudget().Reader(f))
+}
 
+// readDocument reads original, the content of the document at path, as a fetch
+// reads it, with the skeleton the writer needs. encoding is the one its byte
+// order mark names, empty for a document without one.
+func readDocument(ctx context.Context, reader format.DataFormatReader, w *translationWrite, path string, original []byte) (parts []*model.Part, blocks []*model.Block, encoding string, err error) {
 	raw := &model.RawDocument{
 		URI:          path,
 		FormatID:     string(w.format),
@@ -334,11 +354,11 @@ func (c *FileConnector) readDocument(ctx context.Context, reader format.DataForm
 		raw.TargetLocale = w.docs[0].Locale
 	}
 	if err := format.OpenDocument(ctx, reader, raw); err != nil {
-		return nil, nil, nil, fmt.Errorf("open document: %w", err)
+		return nil, nil, "", fmt.Errorf("open document: %w", err)
 	}
 	for pr := range reader.Read(ctx) {
 		if pr.Error != nil {
-			return nil, nil, nil, fmt.Errorf("read document: %w", pr.Error)
+			return nil, nil, "", fmt.Errorf("read document: %w", pr.Error)
 		}
 		if pr.Part == nil {
 			continue
@@ -348,7 +368,7 @@ func (c *FileConnector) readDocument(ctx context.Context, reader format.DataForm
 			blocks = append(blocks, b)
 		}
 	}
-	return original, parts, blocks, nil
+	return parts, blocks, raw.Encoding, nil
 }
 
 // fileLanguage is the language a file holds translations into or says that it
@@ -381,13 +401,14 @@ func fileLanguage(parts []*model.Part, asked model.LocaleID) (model.LocaleID, bo
 }
 
 // translateDocument gives each text of a document read again its translation,
-// and answers how many got one. A text is known by its words, so one the
+// and answers how many got one, and the key the project holds each text under,
+// empty for one it doesn't know. A text is known by its words, so one the
 // repository has changed since keeps the language of the document. The same
 // words twice keep the two keys the project holds them under, in the order the
 // document reads. Where the repository has more or fewer of them than the
 // project, and their translations differ, they keep the language of the document
 // too. keyed is reconcile.Document's.
-func translateDocument(doc platconn.DocumentTranslation, blocks []*model.Block, keyed bool) (written int) {
+func translateDocument(doc platconn.DocumentTranslation, blocks []*model.Block, keyed bool) (known map[*model.Block]string, written int) {
 	priors := make([]reconcile.Prior, 0, len(doc.Texts))
 	texts := make(map[string]platconn.TranslatedText, len(doc.Texts))
 	for i, t := range doc.Texts {
@@ -402,10 +423,14 @@ func translateDocument(doc platconn.DocumentTranslation, blocks []*model.Block, 
 		texts[t.Key] = t
 	}
 	document := reconcile.Document{Path: doc.Source, Blocks: blocks, Keyed: keyed}
+	known = make(map[*model.Block]string, len(blocks))
 	for _, r := range document.Resolve(doc.Source, priors) {
-		t := texts[r.Key]
-		same := r.Kind == reconcile.Unchanged || r.Kind == reconcile.Moved
-		if !same || len(t.Translation) == 0 {
+		t, held := texts[r.Key]
+		if !held || r.Kind != reconcile.Unchanged && r.Kind != reconcile.Moved {
+			continue
+		}
+		known[r.Block] = r.Key
+		if len(t.Translation) == 0 || !r.Block.Translatable {
 			continue
 		}
 		if runs, ok := translationInto(r.Block, t, doc.Locale); ok {
@@ -413,7 +438,7 @@ func translateDocument(doc platconn.DocumentTranslation, blocks []*model.Block, 
 			written++
 		}
 	}
-	return written
+	return known, written
 }
 
 // translationInto is the translation t as text, a text of the file with the

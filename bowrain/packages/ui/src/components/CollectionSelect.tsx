@@ -21,7 +21,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@neokapi/ui-primitives";
-import type { CollectionInfo } from "../types/api";
+import type { CollectionInfo, ProjectInfo } from "../types/api";
 import { defaultGroupingAxis, groupCollectionsByAxis } from "./collectionGrouping";
 import { ChevronsUpDown, Layers, MoreHorizontal, Pencil, Plug, Plus, Trash2 } from "./icons";
 
@@ -39,6 +39,15 @@ export interface CollectionSelectProps {
 /** Whether a person can add, change and delete what a collection holds. */
 export function isEditableCollection(c: CollectionInfo): boolean {
   return c.editable ?? c.kind === "uploaded";
+}
+
+/**
+ * Whether a person uploaded a document, so that the project holds no other copy
+ * of it: collection is the id of the one it is in, empty for none.
+ */
+export function isUploadedDocument(project: ProjectInfo, collection: string | undefined): boolean {
+  const holds = project.collections?.find((c) => c.id === collection);
+  return project.editable !== false && (!holds || isEditableCollection(holds));
 }
 
 /** What a collection is called inside its group: the coordinate the group's name does not say. */

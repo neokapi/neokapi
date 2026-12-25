@@ -246,6 +246,7 @@ export {
 } from "./components/review/TranslationDetail";
 export { TextContext, type TextContextProps } from "./components/document/TextContext";
 export { AddTerm } from "./components/document/AddTerm";
+export { DownloadTranslation } from "./components/document/DownloadTranslation";
 export { ApprovePassing, type ApprovePassingProps } from "./components/review/ApprovePassing";
 export {
   ReviewLanguagesDialog,
@@ -369,7 +370,11 @@ export type {
 } from "./components/ActivityTaskIndicators";
 export { StreamSelector } from "./components/StreamSelector";
 export type { StreamSelectorProps } from "./components/StreamSelector";
-export { CollectionSelect, isEditableCollection } from "./components/CollectionSelect";
+export {
+  CollectionSelect,
+  isEditableCollection,
+  isUploadedDocument,
+} from "./components/CollectionSelect";
 export type { CollectionSelectProps } from "./components/CollectionSelect";
 export { CreateCollectionDialog } from "./components/CreateCollectionDialog";
 export type { CreateCollectionDialogProps } from "./components/CreateCollectionDialog";
@@ -749,6 +754,9 @@ export type {
   BlockStatusCounts,
   BlockCounts,
   ItemInfo,
+  FileTranslation,
+  TranslatedFile,
+  TranslatedFileRequest,
   BulkDeleteEntryResult,
   BulkDeleteResult,
   GovernedRefusal,

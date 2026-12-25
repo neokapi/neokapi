@@ -1028,8 +1028,14 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       target_chars: { "fr-FR": 200, "de-DE": 60 },
     }),
 
-    exportTranslatedFile: async () =>
-      new Blob(["mock export"], { type: "application/octet-stream" }),
+    getFileTranslation: async (_ws, _project, { item }) => ({
+      texts: 60,
+      translated: 52,
+      waiting: 5,
+      writable: true,
+      file_name: item,
+    }),
+    translateFile: async () => ({ content: new Blob(["mock file"]), texts: 60, translated: 52 }),
 
     lookupMemoryForBlock: async (): Promise<MemoryMatchInfo[]> => [
       {

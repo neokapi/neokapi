@@ -14,6 +14,7 @@ import { DocumentChecks, useDocumentText } from "@neokapi/project-screens";
 import {
   AddTerm,
   ConfirmDialog,
+  DownloadTranslation,
   OpenInDesktop,
   serverOrigin,
   TextContext,
@@ -117,6 +118,7 @@ export function DocumentRoute() {
     [ws, projectId, stream],
   );
   const source = project?.default_source_language;
+  const language = at.edition && parseEditionKey(at.edition).locale;
   const lanes = useMemo(
     () =>
       project
@@ -251,15 +253,28 @@ export function DocumentRoute() {
                 label={t("Language")}
                 data-slot="document-language"
                 lanes={lanes}
-                value={at.edition ? parseEditionKey(at.edition).locale : source}
-                onChange={(language) =>
+                value={language ?? source}
+                onChange={(to) =>
                   goTo({
                     doc: at.doc,
                     ...(at.block && { block: at.block }),
-                    ...(language !== source && { edition: language }),
+                    ...(to !== source && { edition: to }),
                   })
                 }
               />
+              {project && language && (
+                <DownloadTranslation
+                  project={project}
+                  stream={stream}
+                  item={at.doc}
+                  locale={language}
+                  onOpenInBrowser={
+                    platform.kind === "desktop"
+                      ? () => platform.openExternal(linkOf({ doc: at.doc, edition: language }))
+                      : undefined
+                  }
+                />
+              )}
             </>
           )
         }

@@ -29,6 +29,7 @@ import {
   OpenInDesktop,
   ReviewLanguagesDialog,
   isEditableCollection,
+  isUploadedDocument,
   useApi,
   useCallerPermissions,
   type CollectionInfo,
@@ -157,10 +158,8 @@ export function DocumentsRoute() {
     );
     setUploading(false);
   };
-  const removable = (d: DocumentItem & { collection_id?: string }) => {
-    const holds = collections.find((c) => c.id === d.collection_id);
-    return manages && project.editable !== false && (!holds || isEditableCollection(holds));
-  };
+  const removable = (d: DocumentItem & { collection_id?: string }) =>
+    manages && isUploadedDocument(project, d.collection_id);
 
   const [removing, setRemoving] = useState<string>();
   const [collectionForm, setCollectionForm] = useState<{ edit?: CollectionInfo }>();

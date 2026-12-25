@@ -103,6 +103,36 @@ To see part of the document, use the row under its name:
 
 Both work together, and **All** shows every text again.
 
+### Download the translation {#download-the-translation}
+
+A document you uploaded comes back as the same kind of file, in the language you are
+reading:
+
+1. Pick the language at the top, then click **Download translation**. Bowrain shows
+   how many of the texts are translated and how many wait for review.
+2. Click **Choose the original file**, and pick the file the document was uploaded
+   from.
+
+Bowrain writes the translation into that file and saves it to your downloads.
+Everything else in the file stays as it is. The file gets approved translations, or
+every translation in a project that ships without review. A text without one keeps the
+language of the original.
+
+You choose the file again because Bowrain keeps the texts of a document and not the
+file. It stores neither the file you choose nor the one you get.
+
+When the file differs from the document, Bowrain says how many texts match. **Download
+anyway** translates those and leaves the others as they are.
+
+A document from a connected repository or folder has no such button. Its translations
+[go back where it came from](/server/getting-started#where-the-translations-go).
+
+A script gets the same file from
+`POST /api/v1/{workspace}/{project}/items/main/translated?item={item}&locale={language}`,
+with the original in the `files` part of a multipart form. The caller needs the
+**view content** permission in that language. A file that differs is refused with the
+counts, and `partial=true` accepts it.
+
 ### Edit and approve a text {#edit-and-approve-a-text}
 
 Select a text, or go to it with the arrow keys. Its buttons are what your role
