@@ -36,7 +36,7 @@ func TestWriteContext(t *testing.T) {
 		{"a change that waits for approval", &ContextExchange{Read: 1, Waiting: []WaitingChange{{Kind: ConflictTerm, Name: "bo\x1b[31mat", Change: ChangeAdded}}},
 			"Read 1 operation of the project's context\n" +
 				"1 change to the project's rules waits for approval:\n" +
-				"  bo [31mat: new. Until then it is a suggestion: kapi check reports it and doesn't fail.\n"},
+				"  bo [31mat: new. Until then it is a suggestion, and kapi check doesn't fail on it.\n"},
 		{"changes of every kind that wait", &ContextExchange{Waiting: []WaitingChange{
 			{Kind: ConflictTerm, Name: "boat", Change: ChangeChanged}, {Kind: ConflictTerm, Name: "ship", Change: ChangeRemoved},
 			{Kind: ConflictVoice, Name: "House", Change: ChangeAdded}, {Kind: ConflictVoice, Name: "Harbour", Change: ChangeChanged},

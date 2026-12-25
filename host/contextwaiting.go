@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -46,7 +47,8 @@ func (a *App) pullContext(ctx context.Context, projectPath string, s *workspace.
 
 // waitingSince lists the changes to terms and voices that this machine
 // recorded or read before local position head, and that a verdict received
-// since keeps for a person to approve.
+// since keeps for a person to approve. A change that is in force without that
+// approval, because somebody else's was approved, is left out.
 func (a *App) waitingSince(ctx context.Context, ws *workspace.Workspace, key workspace.ProjectKey, head int64) ([]connector.WaitingChange, error) {
 	verdicts, err := ws.Select(ctx, workspace.OpQuery{Project: key, KindPrefix: workspace.OpGateVerdict})
 	if err != nil {
@@ -62,6 +64,9 @@ func (a *App) waitingSince(ctx context.Context, ws *workspace.Workspace, key wor
 	}
 	var out []connector.WaitingChange
 	for _, w := range writes {
+		if w.InForce {
+			continue
+		}
 		kind := connector.ConflictTerm
 		if w.Log == projector.KindVoice {
 			kind = connector.ConflictVoice
@@ -109,10 +114,12 @@ func (a *App) waitingInLog(ctx context.Context, ws *workspace.Workspace, key wor
 				change = connector.ChangeRemoved
 			}
 		}
-		if about.Subject.Kind != optypes.SubjectTerm || about.Subject.Term == nil {
+		if about.Subject.Kind != optypes.SubjectTerm || about.Subject.Term == nil || settledInLog(records, about, change) {
 			continue
 		}
-		name := about.Subject.Term.Term
+		// A rule goes by the word it says to avoid, or by the word to use when
+		// it names none to avoid.
+		name := cmp.Or(about.Subject.Term.Term, about.Subject.Term.Replacement)
 		if slices.ContainsFunc(writes, func(w projector.HeldWrite) bool {
 			return strings.EqualFold(w.Name, name)
 		}) || slices.ContainsFunc(out, func(c connector.WaitingChange) bool { return c.Name == name }) {
@@ -121,4 +128,18 @@ func (a *App) waitingInLog(ctx context.Context, ws *workspace.Workspace, key wor
 		out = append(out, connector.WaitingChange{Kind: connector.ConflictTerm, Name: name, Change: change})
 	}
 	return out, nil
+}
+
+// settledInLog reports whether the context log puts in force what change does
+// to the rule about without it: another record establishes a rule that says the
+// same in the same place, or the rule to remove is in force no longer.
+func settledInLog(records []contextop.Record, about contextop.Record, change string) bool {
+	if change == connector.ChangeRemoved {
+		return about.Status != optypes.StatusEstablished
+	}
+	return slices.ContainsFunc(records, func(r contextop.Record) bool {
+		return r.ID != about.ID && r.Kind.Bears() && r.Status == optypes.StatusEstablished &&
+			r.Subject.Kind == about.Subject.Kind && r.Subject.Phrase() == about.Subject.Phrase() &&
+			r.Scope.Describe() == about.Scope.Describe()
+	})
 }

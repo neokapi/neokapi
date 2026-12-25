@@ -3,6 +3,9 @@ package projector
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
+	"time"
 
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -29,6 +32,10 @@ type HeldWrite struct {
 	// Name is the wording the write is about, or the profile's name.
 	Name   string
 	Change HeldChange
+	// InForce says that the project's log already puts in force what the write
+	// says, as after somebody else's write of the same was approved. Nothing
+	// about it waits then.
+	InForce bool
 }
 
 // HeldWrites reads what the operations held names wrote to the terms and the
@@ -48,6 +55,7 @@ func HeldWrites(ctx context.Context, log LogReader, key workspace.ProjectKey, he
 		}
 		at := map[[2]string]int{}
 		var found []HeldWrite
+		var wrote []step
 		note := func(w HeldWrite) {
 			subject := [2]string{w.ID, w.Name}
 			i, ok := at[subject]
@@ -81,9 +89,22 @@ func HeldWrites(ctx context.Context, log LogReader, key workspace.ProjectKey, he
 			for _, s := range steps {
 				s.eachHeldWrite(note)
 			}
+			wrote = append(wrote, steps...)
+		}
+		if len(found) == 0 {
+			continue
+		}
+		inForce := termsInForce
+		if kind == KindVoice {
+			inForce = voicesInForce
+		}
+		stands, err := inForce(ctx, log, key, wrote)
+		if err != nil {
+			return nil, err
 		}
 		for _, w := range found {
 			if w.Change != "" {
+				w.InForce = stands(w)
 				out = append(out, w)
 			}
 		}
@@ -149,6 +170,79 @@ func (s step) eachHeldWrite(note func(HeldWrite)) {
 			voice(coreprofile.VoiceProfile{ID: id}, HeldRemoved)
 		}
 	}
+}
+
+// termsInForce returns what reports whether the terms in force in project key
+// say the same of a held write's wording with the writes wrote made in them.
+func termsInForce(ctx context.Context, log LogReader, key workspace.ProjectKey, wrote []step) (func(HeldWrite) bool, error) {
+	fold, err := FoldTerms(ctx, log, key, time.Time{}, nil)
+	if err != nil {
+		return nil, err
+	}
+	now := map[string]termtypes.Concept{}
+	for _, c := range fold.Concepts {
+		now[c.ID] = c
+	}
+	with := maps.Clone(now)
+	for _, s := range wrote {
+		for _, c := range s.PutConcepts {
+			var held *termtypes.Concept
+			if at, ok := with[c.ID]; ok {
+				held = &at
+			}
+			if with[c.ID], err = s.foldConcept(held, c); err != nil {
+				return nil, err
+			}
+		}
+		for _, id := range s.DeleteConcepts {
+			delete(with, id)
+		}
+	}
+	return func(w HeldWrite) bool {
+		is, held := now[w.ID]
+		then, holds := with[w.ID]
+		if !held || !holds {
+			return held == holds
+		}
+		change, err := conceptKind.changeOf(&is, then)
+		if err != nil {
+			return false
+		}
+		for _, f := range change.Fields {
+			if f.Field != string(venue.ConceptTerms) {
+				return false
+			}
+		}
+		return !slices.ContainsFunc(changedWordings(&change), func(c HeldWrite) bool { return c.Name == w.Name })
+	}, nil
+}
+
+// voicesInForce is termsInForce for the voices.
+func voicesInForce(ctx context.Context, log LogReader, key workspace.ProjectKey, wrote []step) (func(HeldWrite) bool, error) {
+	fold, err := FoldVoice(ctx, log, key, time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	with := maps.Clone(fold.Profiles)
+	for _, s := range wrote {
+		for _, p := range s.profiles() {
+			next, err := s.foldVoice(with[p.ID], *p)
+			if err != nil {
+				return nil, err
+			}
+			with[p.ID] = &next
+		}
+		for _, id := range s.DeleteProfiles {
+			delete(with, id)
+		}
+	}
+	return func(w HeldWrite) bool {
+		is, then := fold.Profiles[w.ID], with[w.ID]
+		if is == nil || then == nil {
+			return is == then
+		}
+		return sameProfile(is, then)
+	}, nil
 }
 
 // ruledWordings are the wordings a concept warns about, which a rule is known

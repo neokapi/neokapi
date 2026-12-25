@@ -64,6 +64,6 @@ func (c WaitingChange) until() string {
 	case c.Kind == ConflictVoice:
 		return "new. Until then it doesn't apply."
 	default:
-		return "new. Until then it is a suggestion: kapi check reports it and doesn't fail."
+		return "new. Until then it is a suggestion, and kapi check doesn't fail on it."
 	}
 }
