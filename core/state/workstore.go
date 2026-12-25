@@ -481,7 +481,8 @@ func (w *WorkStore) ReadIn(ctx context.Context, units []UnitState) (left int, er
 
 // takeIn records what units, the lines of a snapshot, add to the ledger, and points
 // this checkout's view at them. With whole they are the checkout's own record, and
-// its other rows go, except those it has not exported yet.
+// its other rows go, except those it has not exported yet. Where a line has another
+// decision on the text of such a row, the later one stands.
 //
 // A line older than the entry in force is not recorded. That is the same
 // last-writer-wins rule a venue pull follows, and it is what keeps a
@@ -518,7 +519,20 @@ func (w *WorkStore) takeIn(ctx context.Context, units []UnitState, whole bool) (
 	if err != nil {
 		return 0, err
 	}
-	if !whole {
+	if whole {
+		lines := make(map[Pairing]int, len(units))
+		for i, u := range units {
+			lines[u.Pairing()] = i
+		}
+		keep = slices.DeleteFunc(keep, func(p Pairing) bool {
+			i, ok := lines[p]
+			if !ok || view[p] == own[i] {
+				return false // One row, or two that say the same.
+			}
+			mine, holds := w.applies(ctx, p)
+			return !holds || Supersedes(units[i], mine)
+		})
+	} else {
 		for _, u := range arrived {
 			if err := w.allowed(ctx, u, u.Decision.By, OriginImport, false); err != nil {
 				return 0, err

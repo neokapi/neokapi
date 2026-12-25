@@ -318,6 +318,10 @@ same words and translation under every key (`arrivals`, `pinFor`):
   no decision, and the next run names it.
 - Otherwise the later decision answers, as for any other line.
 
+An import of the checkout's own record keeps the rows that the checkout hasn't written
+out yet (`unit_view.exported`). Where a line has another decision on the text of such a
+row, the later of the two stands.
+
 A rejection that comes in with a snapshot is also recorded under the other keys of
 the decision it replaces, so an older snapshot doesn't bring the approval back. This
 doesn't happen when the snapshot has the replaced decision on another text, because
