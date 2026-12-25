@@ -248,8 +248,8 @@ export class UnwrittenEdition {
         if (/** @type {any} */(false)) {
             /**
              * Rule names the pull gate's rule for a translation the gate held back
-             * (PullResult.Held): source, stale, rejected, codes, placeholders,
-             * markup or message.
+             * (PullResult.Held): source, stale, rejected, approved, codes,
+             * placeholders, markup or message.
              * @member
              * @type {string | undefined}
              */
