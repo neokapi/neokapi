@@ -539,9 +539,12 @@ export function passageDoc(
       ...(unit.tables_after && !passage.only ? { tablesAfter: unit.tables_after } : {}),
     };
     const pictures = (at: PicturePlace): RenderLine[] =>
-      (unit.pictures ?? []).flatMap((picture, i): RenderLine[] => {
-        if (picture.at !== at) return [];
-        const { row, column } = picture;
+      (unit.pictures ?? []).flatMap((given, i, all): RenderLine[] => {
+        if (given.at !== at) return [];
+        const { slide, row, column, ...rest } = given;
+        // The first picture of a slide names it for the others.
+        const named = slide === undefined || all[i - 1]?.slide === slide;
+        const picture = named ? rest : { ...rest, slide };
         return [
           {
             id: `${u.id}.picture.${i}`,

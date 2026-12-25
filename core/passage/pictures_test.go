@@ -83,3 +83,14 @@ func TestReader_ManyPictures(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, p.Units[0].Pictures, 100)
 }
+
+// Word gives every picture and shape a name, and shows it on no page.
+func TestRoleOf_NameOfADrawing(t *testing.T) {
+	name := &model.Block{Type: "property", Properties: map[string]string{"element": "drawing-name"}}
+	role, _ := passage.RoleOf(name)
+	assert.Equal(t, passage.RoleCaption, role)
+
+	shown := &model.Block{Type: "property", Properties: map[string]string{"element": "vml-textpath"}}
+	role, _ = passage.RoleOf(shown)
+	assert.Equal(t, passage.RoleParagraph, role, "a text a shape shows is a text of the page")
+}

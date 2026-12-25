@@ -815,10 +815,10 @@ function lineEl(p: RenderLine, index = 0): React.ReactElement {
 function PictureLine({ picture }: { picture: PassagePicture }): React.ReactElement {
   return (
     <figure className={styles.figure}>
-      <DocumentPicture picture={picture} />
       {picture.slide !== undefined && (
         <figcaption>{t("Slide {number}, which has no text", { number: picture.slide })}</figcaption>
       )}
+      <DocumentPicture picture={picture} />
     </figure>
   );
 }

@@ -793,7 +793,7 @@ th.docCellStays {
   display: inline-block;
   max-width: 100%;
   overflow: hidden;
-  vertical-align: bottom;
+  vertical-align: text-bottom;
 }
 .picture[data-sized] {
   width: min(
@@ -819,11 +819,16 @@ th.docCellStays {
   max-width: none;
   max-height: none;
 }
+/* A document is drawn on white paper, and so is what shows through a picture. */
+:global([data-theme="dark"]) .picture img,
+:global(.dark) .picture img {
+  background: #fff;
+}
 .figure {
   margin: 0 0 0.6rem;
 }
 .figure figcaption {
-  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
   color: var(--doc-muted);
   font-size: 0.75rem;
 }
@@ -859,6 +864,9 @@ th.docCellStays {
   color: var(--doc-fg);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
+}
+.pictureWhy {
+  max-width: 100%;
 }
 /* A small one has no room for words inside, so its frame is as wide as they are. */
 .picture.pictureChip {

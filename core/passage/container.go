@@ -149,6 +149,11 @@ func recordedRole(b *model.Block) (Role, int) {
 			return RoleParagraph, 0
 		}
 	}
+	if b.Properties["element"] == "drawing-name" {
+		// "Picture 1": the name an application gave a picture or a shape, which the
+		// document keeps and does not show. It stands with its picture.
+		return RoleCaption, 0
+	}
 	if role, level := roleOfName(strings.ToLower(b.Type)); role != "" {
 		if role == RoleHeading && level == 0 {
 			n, _ := strconv.Atoi(b.Properties["level"])
