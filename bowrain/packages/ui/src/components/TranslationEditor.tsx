@@ -43,7 +43,6 @@ import {
   decisionOutcome,
   markEntity,
   removeNote,
-  renderedRevision,
   revisionAfter,
   translationRuns,
   captureTargetStatus,
@@ -570,29 +569,20 @@ export function TranslationEditor({
         });
       };
       try {
-        // The decision binds to the wording the reviewer read: a translation
-        // someone changed since is held for the stale prompt before anything
-        // is recorded. Keeping it reads the block back as it stands.
-        await changes.sender.send(
-          [
-            decideTranslation(
-              fileName,
-              block,
-              targetLocale,
-              outcome,
-              renderedRevision(block, targetLocale),
-            ),
-          ],
-          {
-            context: { action: outcome, locale: targetLocale },
-            onApplied: () => {
-              void loadCounts();
-              onDecided?.();
-            },
-            onKept: () => refreshBlock(block.id),
-            onRefused: fail,
+        // The decision binds to the wording the reviewer read and the original
+        // beside it: when either changed since, it is held for the stale
+        // prompt before anything is recorded, and the block is read back as
+        // it stands.
+        await changes.sender.send([decideTranslation(fileName, block, targetLocale, outcome)], {
+          context: { action: outcome, locale: targetLocale },
+          onApplied: () => {
+            void loadCounts();
+            onDecided?.();
           },
-        );
+          onKept: () => refreshBlock(block.id),
+          onReadAgain: () => refreshBlock(block.id),
+          onRefused: fail,
+        });
       } catch (e) {
         fail(e);
       }

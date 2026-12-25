@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ChangeOp, OpResult } from "@neokapi/contract-types";
+import type { ChangeOp, OpResult, Passage } from "@neokapi/contract-types";
 
-import { decideOp, rebaseOps, wordsInPlainText } from "../changes";
+import { changeSet, decideOp, rebaseOps, shownText, wordsInPlainText } from "../changes";
 
 describe("wordsInPlainText", () => {
   it.each([
@@ -61,13 +61,43 @@ describe("decideOp", () => {
     { rev: "r:0123456789abcdef", want: "r:0123456789abcdef" },
     { rev: "absent", want: "absent" },
   ])("names the revision $rev read", ({ rev, want }) => {
-    const op = decideOp({ doc: "src/en.json", block: "title", edition: "nl" }, rev, "establish");
+    const at = { doc: "src/en.json", block: "title", edition: "nl" };
+    const op = decideOp(at, { rev }, "establish");
     expect(op).toEqual({
       op: "decide",
       at: { doc: "src/en.json", block: "title", edition: "nl" },
       if_match: want,
       outcome: "establish",
     });
+  });
+});
+
+describe("a decision beside an original", () => {
+  const at = { doc: "src/en.json", block: "title", edition: "nl" };
+
+  it("is held to that original, and one that showed none is not", () => {
+    const beside = decideOp(at, { rev: "r:1", basis: "r:0" }, "establish");
+    expect(changeSet([beside], { note: "Fine" })).toEqual({
+      ops: [{ op: "decide", at, if_match: "r:1", basis: "r:0", outcome: "establish" }],
+      note: "Fine",
+      require_basis: true,
+    });
+    const alone = decideOp(at, { rev: "r:1" }, "establish");
+    expect(changeSet([alone])).toEqual({ ops: [alone] });
+  });
+
+  it("names the texts a document shows", () => {
+    const passage = (edition?: string) =>
+      ({
+        ref: { doc: at.doc, block: at.block, ...(edition && { edition }) },
+        units: [
+          { ref: { block: "intro" }, source: { rev: "r:8" }, edition: { rev: "r:9" } },
+          { ref: { block: at.block }, source: { rev: "r:0" }, edition: { rev: "r:1" } },
+        ],
+      }) as Passage;
+    expect(shownText(passage("nl"))).toEqual({ rev: "r:1", basis: "r:0" });
+    expect(shownText(passage())).toEqual({ rev: "r:0" });
+    expect(shownText({ ...passage("nl"), units: [] })).toBeUndefined();
   });
 });
 

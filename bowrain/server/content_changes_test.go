@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,12 +13,19 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 )
 
 // readTargetRevision reads a block through the editor's blocks route and
 // returns the revision the route serves for one locale's target: the if_match
 // a client sends with an operation on that translation.
 func readTargetRevision(t *testing.T, srv *Server, pid, bid, locale string) string {
+	t.Helper()
+	return readServedBlock(t, srv, pid, bid).TargetRevisions[locale]
+}
+
+// readServedBlock reads a block through the editor's blocks route.
+func readServedBlock(t *testing.T, srv *Server, pid, bid string) BlockInfoResponse {
 	t.Helper()
 	e := echo.New()
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/acme/"+pid+"/blocks/main?item=greetings.txt", nil)
@@ -29,18 +35,13 @@ func readTargetRevision(t *testing.T, srv *Server, pid, bid, locale string) stri
 	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, srv.HandleGetFileBlocks(c))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	var payload []struct {
-		ID              string            `json:"id"`
-		TargetRevisions map[string]string `json:"target_revisions"`
-	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
-	for _, b := range payload {
+	for _, b := range decodeJSON[[]BlockInfoResponse](t, w) {
 		if b.ID == bid {
-			return b.TargetRevisions[locale]
+			return b
 		}
 	}
 	t.Fatalf("block %s is not served", bid)
-	return ""
+	return BlockInfoResponse{}
 }
 
 // changeTargetText stores another person's wording for a locale.
@@ -114,6 +115,48 @@ func TestApplyChanges_AnApprovalOfWordingThatChangedIsRefused(t *testing.T) {
 
 	rec, _ = sendChanges(t, srv, pid, fullCaller, change.Set{Ops: []change.Op{
 		decide(at("greetings.txt", bid, "fr"), res.Ops[0].Current.Rev, change.OutcomeEstablish)}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, model.TargetStatusEstablished, targetStatusOf(t, getStoredBlock(t, cs, pid, bid), "fr"))
+}
+
+// A reviewer approves a translation beside an original that was rewritten
+// after the reviewer read it. The approval is refused with the new original
+// and nothing is decided, whether the reviewer read the block or its document.
+func TestApplyChanges_AnApprovalBesideAnOriginalThatChangedIsRefused(t *testing.T) {
+	srv, wsID, _ := newRecheckHarness(t)
+	pid, ids := seedGovernedProject(t, srv, wsID, []*model.Block{pendingFrBlock("b1", "Hello", "Bonjour")})
+	bid := ids["Hello"]
+	cs := srv.ContentStore.(*bstore.PostgresStore)
+	fr := at("greetings.txt", bid, "fr")
+	reviewer := changeCaller{user: "u-reviewer", perms: testReviewer, ws: wsID}
+	served := readServedBlock(t, srv, pid, bid)
+	place := readPassage(t, srv, wsID, pid, passage.Request{Ref: passage.Address{Ref: fr}})
+	require.NotEmpty(t, place.Units)
+	approve := func(basis string) (*httptest.ResponseRecorder, change.Result) {
+		op := decide(fr, served.TargetRevisions["fr"], change.OutcomeEstablish)
+		op.Basis = basis
+		return sendChanges(t, srv, pid, reviewer, change.Set{RequireBasis: true, Ops: []change.Op{op}})
+	}
+
+	sb, err := cs.GetBlock(t.Context(), pid, "main", bid)
+	require.NoError(t, err)
+	sb.Block.SetSourceText("Welcome")
+	require.NoError(t, cs.StoreBlocks(t.Context(), pid, "main", []*model.Block{sb.Block}))
+
+	for _, basis := range []string{served.SourceRevision, place.Units[0].Source.Rev} {
+		require.NotEmpty(t, basis)
+		rec, res := approve(basis)
+		require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+		require.NotNil(t, res.Ops[0].Error)
+		assert.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+		assert.Equal(t, "basis", res.Ops[0].Error.Field)
+		assert.Equal(t, "Welcome", res.Ops[0].Current.Text)
+	}
+	assert.NotEqual(t, model.TargetStatusEstablished, targetStatusOf(t, getStoredBlock(t, cs, pid, bid), "fr"))
+
+	place = readPassage(t, srv, wsID, pid, passage.Request{Ref: passage.Address{Ref: fr}})
+	assert.Equal(t, place.Units[0].Source.Rev, readServedBlock(t, srv, pid, bid).SourceRevision)
+	rec, _ := approve(place.Units[0].Source.Rev)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, model.TargetStatusEstablished, targetStatusOf(t, getStoredBlock(t, cs, pid, bid), "fr"))
 }

@@ -138,6 +138,18 @@ describe("deciding a translation", () => {
     await waitFor(() => expect(target()).toHaveTextContent("Changez votre mot de passe"));
   });
 
+  it("decides nothing beside an original that changed, and shows the new one", async () => {
+    const { adapter, onAnswered } = await open();
+    adapter.rewriteOriginal("b1", "Choose a new password");
+    await userEvent.click(act("approve"));
+    expect(await screen.findByText(/^Nothing was decided/)).toBeVisible();
+    await waitFor(() => expect(source()).toHaveTextContent("Choose a new password"));
+    expect(onAnswered).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(act("approve"));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith({ outcome: "decided" }));
+  });
+
   it("keeps the item and says why when a push is being applied", async () => {
     const { onAnswered } = await open({
       prepare: (adapter) =>
@@ -368,6 +380,42 @@ describe("a translation in its document", () => {
     await userEvent.click(screen.getByTestId("unified-save"));
     await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(reads));
     expect(source()).toBeNull();
+  });
+
+  it("decides the texts the document shows, and none before it shows them", async () => {
+    // The document was read before the translation was saved again.
+    const older: PassageRead = async (request) => {
+      const passage = await readWaiting(request);
+      const [first, ...rest] = passage.units;
+      const edition = { ...first.edition!, rev: "r:older", runs: [{ text: "Ouvrez" }] };
+      return { ...passage, units: [{ ...first, edition }, ...rest] };
+    };
+    let show = () => {};
+    const { adapter, onAnswered, read } = await open({
+      read: (request) =>
+        new Promise((resolve) => {
+          show = () => resolve(older(request));
+        }),
+    });
+    expect(act("approve")).toBeDisabled();
+    expect(act("reject")).toBeDisabled();
+    show();
+    await waitFor(() => expect(act("approve")).toBeEnabled());
+    await userEvent.click(act("approve"));
+    expect(await screen.findByTestId("stale-prompt")).toBeVisible();
+    expect(adapter.opsOf("decide")).toMatchObject([{ if_match: "r:older" }]);
+    expect(onAnswered).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalled();
+  });
+
+  it("reads the document again when the original beside it changed", async () => {
+    const { adapter, read } = await open({ read: readWaiting });
+    await waitFor(() => expect(act("approve")).toBeEnabled());
+    adapter.rewriteOriginal("b1", "Choose a new password");
+    const reads = read.mock.calls.length;
+    await userEvent.click(act("approve"));
+    expect(await screen.findByText(/^Nothing was decided/)).toBeVisible();
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(reads));
   });
 
   it("falls back to the two texts when the document cannot be read", async () => {

@@ -90,6 +90,7 @@ func Run(t *testing.T, newEnv func(t *testing.T) Env) {
 		{"the same edition said again is unchanged", unchangedIsIdempotent},
 		{"a write keeps the file mode", modeKept},
 		{"a removed translation reads back absent, a replay is stale, and it is created again", removedEdition},
+		{"a decision made beside a source that moved is refused and changes nothing", decisionBesideAMovedSource},
 		{"a change set with no operation applies and writes nothing", emptyWritesNothing},
 	}
 	for _, tc := range cases {
@@ -405,6 +406,55 @@ func removeTranslation(t *testing.T, env Env, tr Translation) {
 	if holder != doc {
 		assert.Equal(t, docBefore, env.Snapshot(t, doc), "%s keeps its bytes: its translation lives in %s", doc, holder)
 	}
+}
+
+// decisionBesideAMovedSource approves a French translation as a person read it
+// beside a source somebody has rewritten since. The translation itself did not
+// move, so its own revision still holds, and the basis is what refuses it.
+func decisionBesideAMovedSource(t *testing.T, env Env) {
+	doc := env.Translated
+	if doc == "" {
+		doc = env.DocA
+	}
+	b := editable(t, env, doc, 1)[0]
+	at := b.Ref
+	at.Edition = translation
+	read, held := readEdition(t, env, doc, b.Ref.Block).Editions["fr"]
+	if !held {
+		res := apply(t, env, change.Set{Ops: []change.Op{setText(change.BlockRead{Ref: at}, model.AbsentRevision, "Traduction")}})
+		require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+		read = readEdition(t, env, doc, b.Ref.Block).Editions["fr"]
+	}
+	res := apply(t, env, change.Set{Ops: []change.Op{setText(b, b.Rev, b.Text+" rewritten")}})
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+	// A block its document keys by its words has another key now, and its
+	// translation follows it where the home keeps the two together.
+	now := readEdition(t, env, doc, editable(t, env, doc, 1)[0].Ref.Block)
+	fr, follows := now.Editions["fr"]
+	if follows {
+		at.Block = now.Ref.Block
+	} else {
+		fr = read
+	}
+
+	before := env.Snapshot(t, doc)
+	res = apply(t, env, change.Set{RequireBasis: true, Ops: []change.Op{{
+		Kind: change.KindDecide, At: at, IfMatch: fr.Rev, Basis: b.Rev,
+		Body: &change.Decide{Outcome: change.OutcomeEstablish},
+	}}})
+	require.Equal(t, change.SetRefused, res.Status)
+	require.NotNil(t, res.Ops[0].Error)
+	assert.Equal(t, before, env.Snapshot(t, doc))
+	assert.Equal(t, now, readEdition(t, env, doc, now.Ref.Block), "nothing was decided")
+	if !follows {
+		assert.Equal(t, change.CodeNotFound, res.Ops[0].Error.Code, "the text the person read is gone")
+		return
+	}
+	assert.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+	assert.Equal(t, "basis", res.Ops[0].Error.Field)
+	require.NotNil(t, res.Ops[0].Current)
+	assert.Equal(t, now.Rev, res.Ops[0].Current.Rev, "the refusal carries the source as it stands")
+	assert.Equal(t, now.Text, res.Ops[0].Current.Text)
 }
 
 func emptyWritesNothing(t *testing.T, env Env) {
