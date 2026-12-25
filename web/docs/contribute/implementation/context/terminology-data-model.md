@@ -222,6 +222,15 @@ from it (`check.Fix`, the rewrite and the blast radius skip it).
 `profile.MatchTermRulesInText` takes text without runs, such as text submitted
 for checking, and reads a reference written in it as literal characters.
 
+**Many terms, many texts.** The in-memory store lists the terms that a set of
+lookup options makes eligible once, and indexes them with `check.FormIndex`. The
+index holds one word of each form, the one the fewest forms share. `LookupAll`
+runs the matcher only for the terms whose word occurs in the text, so its cost
+follows the text and not the number of terms. The index names every term the
+matcher can find: each word of a match starts and ends where a word of the text
+does. A write to the store discards the list. The SQL stores read the terms for
+each call and scan for all of them (`LookupAllTiered`).
+
 **Source side of `term-check`.** An English source also finds a term's regular
 inflections, the endings -s, -es, -ed and -ing and -d after a final e, so "Two
 new alerts" uses `alert`. A derivation is a separate word ("translation" uses
@@ -416,13 +425,15 @@ can leave a status unset when it imports existing state.
 | Is a new or a removed term a governed choice? | `IsGovernedTerm` | The term is `preferred` or `forbidden`, or a rival's name. |
 | Does a new concept include a governed choice? | `GovernedCreate` | At least one term is a governed choice. |
 | Does an existing term change status? | `IsGovernedTransition` | The statuses differ and the term moves to `preferred` or `forbidden`, or leaves `forbidden`. |
-| What of an edit needs review? | `GovernedEdit` | At least one addition, transition or removal needs review, or a concept that holds a governed term or is marked do-not-translate changes where it applies or whether it fails a check, under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server), a term's validity or competitor mark changes, or do-not-translate does. |
+| What of an edit needs review? | `GovernedEdit` | At least one addition, transition or removal needs review, or a concept that holds a governed term or is marked do-not-translate changes where it applies or whether it fails a check, under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server), a term's validity or competitor mark changes, the other forms of a forbidden term, of a rival's name or of a term of a do-not-translate concept change, the case of such a term or of a preferred one does, or do-not-translate changes. |
 
 A save on the server and the direct edits of a push both ask `GovernedEdit`, of the
 concept before and after the whole edit. It matches terms by
 `termtypes.TermIdentity`, the locale and lowercased text. Renaming a forbidden
 term to a different spelling removes the old identity and therefore requires
-review. Forms belong to the same term and have no separate status.
+review. Forms belong to the same term and have no separate status. `GovernedEdit`
+compares them as `NormalizeForms` returns them, in any order. Case counts, since
+`profile.TermRule.MatchesCase` goes by it.
 
 A caller classifying a replacement needs the previous terms as well as
 the proposed terms. If a reviewer bans a term while a proposal is pending,

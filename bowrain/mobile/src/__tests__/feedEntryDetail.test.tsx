@@ -28,6 +28,7 @@ const recipe: FeedEntry = {
     collections: [
       ...collections,
       { name: "moved", change: "coordinates", before: { channel: "a" }, after: { channel: "b" } },
+      { name: "retired", change: "removed" },
     ],
     targets: { before: ["nb"], after: ["nb", "ja"] },
   },
@@ -46,6 +47,7 @@ describe("a feed entry's detail page", () => {
     expect(screen.getByTestId("detail-languages")).toBeTruthy();
     expect(screen.getByText("Japanese")).toBeTruthy();
     expect(screen.getByText("channel: a → b")).toBeTruthy();
+    expect(screen.getByText("No product or channel")).toBeTruthy();
     // Six rows show, then Show all.
     expect(screen.queryByTestId("collection-col-6")).toBeNull();
     await fireEvent.press(screen.getByText("Show all 8"));

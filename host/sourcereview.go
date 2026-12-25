@@ -170,13 +170,14 @@ type SourceQueueItem struct {
 // It settles exactly the way the coverage path and the in-flow translate-after stage settle,
 // through the shared check.SettleSourceStatus, with a committed establishment
 // seeded onto the block first so the settle keeps it.
-func (a *App) computeSourceQueue(ctx context.Context, proj *project.KapiProject, root string, units []VerifyUnit) ([]SourceQueueItem, error) {
-	return a.sourceQueue(ctx, proj, root, units, nil)
+func (a *App) computeSourceQueue(ctx context.Context, proj *project.KapiProject, recipe string, units []VerifyUnit) ([]SourceQueueItem, error) {
+	return a.sourceQueue(ctx, proj, recipe, units, nil)
 }
 
 // sourceQueue is computeSourceQueue recording in unread each unit whose source
 // no installed reader opens, for a caller that names what it left out.
-func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, root string, units []VerifyUnit, unread *UnreadSet) ([]SourceQueueItem, error) {
+func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, recipe string, units []VerifyUnit, unread *UnreadSet) ([]SourceQueueItem, error) {
+	root := filepath.Dir(recipe)
 	sourceLang := string(proj.Defaults.SourceLanguage)
 	approvals, err := a.loadSourceApprovals(ctx, root, sourceLang)
 	if err != nil {
@@ -184,6 +185,13 @@ func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, root s
 	}
 	level, _ := convergeTranslateAfter(proj)
 	docs := a.documentIndexOrEmpty(ctx, root)
+	var wording *wordingRules
+	if level != model.TranslateAfterNone {
+		if wording, err = a.newWordingRules(ctx, recipe, sourceLang); err != nil {
+			return nil, err
+		}
+		defer wording.close()
+	}
 
 	// Source content is shared across locales, so each source is judged once.
 	seen := map[string]bool{}
@@ -228,9 +236,13 @@ func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, root s
 			if approved.approves(b) {
 				establishSource(b)
 			}
-			check.SettleSourceStatus(ctx, b)
+			found, werr := wording.findings(ctx, u.SourcePath, b)
+			if werr != nil {
+				return werr
+			}
+			check.SettleSourceStatus(ctx, b, found...)
 
-			if level == model.TranslateAfterNone || level.AdmitsBlock(b) {
+			if level.AdmitsBlock(b) {
 				continue
 			}
 			items = append(items, SourceQueueItem{
@@ -344,7 +356,7 @@ func (a *App) SourceQueue(ctx context.Context, projectPath, sourceLang string) (
 	if err != nil {
 		return nil, fmt.Errorf("resolve source content: %w", err)
 	}
-	return a.computeSourceQueue(ctx, proj, root, units)
+	return a.computeSourceQueue(ctx, proj, projectPath, units)
 }
 
 // reviewSourceUnit answers ReviewUnitWithOptions for a unit in the source

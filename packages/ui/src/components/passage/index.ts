@@ -22,7 +22,7 @@ export { FixSaid } from "./Fixes";
 export type { FixOutcome, PassageFixes } from "./Fixes";
 export { growPassage } from "./grow";
 export type { PassageSide } from "./grow";
-export { LoadPictureContext } from "../preview/DocumentPicture";
+export { LoadPictureContext, whyWithheld } from "../preview/DocumentPicture";
 export type { LoadedPicture, LoadPicture } from "../preview/DocumentPicture";
 export { addTableHeads, tablesWithoutHeads } from "./tables";
 export { StandingToggles } from "./Narrow";

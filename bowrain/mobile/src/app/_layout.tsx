@@ -176,7 +176,10 @@ function Screens() {
           options={{ title: t("Languages you review") }}
         />
         <Stack.Screen name="review-languages" options={{ title: t("Languages you review") }} />
-        <Stack.Screen name="[ws]/[project]/coordinates" options={{ title: t("Coordinates map") }} />
+        <Stack.Screen
+          name="[ws]/[project]/coordinates"
+          options={{ title: t("Your content in context") }}
+        />
         <Stack.Screen
           name="[ws]/[project]/context"
           options={{ title: t("Suggestions"), headerTransparent: false }}

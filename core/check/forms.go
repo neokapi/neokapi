@@ -42,7 +42,8 @@ func FindTermFormsCased(text string, forms []string) [][2]int {
 }
 
 // FindTermFormsIn is FindTermForms against a text prepared once, for a caller
-// scanning one text for many terms. cased matches each form in its own casing.
+// scanning one text for many terms. cased matches each form in its own casing. A
+// caller scanning many texts asks a FormIndex first which terms can occur.
 func FindTermFormsIn(p *PreparedText, forms []string, cased bool) [][2]int {
 	var all [][2]int
 	for _, f := range forms {

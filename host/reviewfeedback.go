@@ -37,10 +37,20 @@ import (
 // which leaves a rejected unit for the drafter.
 var reviewFeedbackTools = map[string]bool{"translate": true, "recycle": true}
 
-// reviewFeedbackFor is the review feedback for the units of inputs, the source
-// files one chain is built for, in locale.
-func (a *App) reviewFeedbackFor(ctx context.Context, proj *project.KapiProject, root, locale string, inputs []string) (tool.ReviewFeedback, error) {
-	return a.newReviewFeedbackIndex(proj, root).forInputs(ctx, locale, inputs)
+// reviewFeedbackFor is what the project's decisions say to one chain about the
+// units of inputs, its source files, in locale: the feedback on the rejected
+// ones and the approved translations the files hold.
+func (a *App) reviewFeedbackFor(ctx context.Context, proj *project.KapiProject, root, locale string, inputs []string) (tool.ReviewFeedbackGrant, error) {
+	x := a.newReviewFeedbackIndex(proj, root)
+	units, err := x.forInputs(ctx, locale, inputs)
+	if err != nil {
+		return tool.ReviewFeedbackGrant{}, err
+	}
+	approved, err := x.approvedIn(ctx, locale, inputs)
+	if err != nil {
+		return tool.ReviewFeedbackGrant{}, err
+	}
+	return tool.ReviewFeedbackGrant{Units: units, Approved: approved}, nil
 }
 
 // reviewFeedbackIndex answers reviewFeedbackFor for many (locale, inputs)
@@ -206,6 +216,62 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 	return out, nil
 }
 
+// approvedIn is the translation of each unit of inputs, by
+// tool.FeedbackUnitKey, that its file in locale holds and a person approved. A
+// run writes the whole file again, and this is what keeps the approved texts in
+// it: the content memory has one answer for a source text, whichever file it
+// was approved in. An approval of another wording than the file's, or of an
+// earlier source, says nothing here (reviewedDocument.grade).
+func (x *reviewFeedbackIndex) approvedIn(ctx context.Context, locale string, inputs []string) (map[string][]model.Run, error) {
+	if x.proj == nil || x.root == "" || locale == "" || len(inputs) == 0 {
+		return nil, nil
+	}
+	if err := x.load(ctx); err != nil || x.noStore {
+		return nil, err
+	}
+	reviewed, err := x.a.loadReviewedCorrections(withExistingStoresOnly(ctx), x.proj, x.root)
+	if err != nil {
+		return nil, err
+	}
+	reviewed.source = x.sourceLocale
+	var out map[string][]model.Run
+	seen := make(map[string]bool, len(inputs))
+	for _, in := range inputs {
+		abs, aerr := filepath.Abs(in)
+		if aerr != nil || seen[abs] {
+			continue
+		}
+		seen[abs] = true
+		for _, u := range x.units[locale][abs] {
+			scope := x.docs.Scope(x.root, u.SourcePath)
+			if !slices.ContainsFunc(reviewed.records[reviewDocument{scope, locale}], establishes) {
+				continue
+			}
+			blocks, missing, berr := x.a.bilingualBlocks(ctx, u)
+			if berr != nil || missing {
+				continue // no translation to keep; the run itself reports a file it cannot read
+			}
+			recorded, rel := reviewed.document(scope, blocks, locale), blockstore.SourceNamespace(x.root, u.SourcePath)
+			for _, b := range blocks {
+				if !b.Translatable {
+					continue
+				}
+				if e, _, applies := recorded.grade(b); !approvesTarget(e, applies) {
+					continue
+				}
+				if out == nil {
+					out = map[string][]model.Run{}
+				}
+				out[tool.FeedbackUnitKey(rel, blockKey(b))] = b.TargetRuns(model.LocaleID(locale))
+			}
+		}
+	}
+	return out, nil
+}
+
+// establishes reports whether a record approves a translation.
+func establishes(u state.UnitState) bool { return u.Status == model.TargetStatusEstablished }
+
 // rejects reports whether an entry records a reviewer's rejection.
 func rejects(e state.Entry) bool {
 	return !e.Revoked && e.State.Decision.ReviewState == ReviewDecisionRejected
@@ -300,20 +366,24 @@ func (a *App) applyReviewFeedback(toolName string, config map[string]any, cmd Co
 	if err := refuseConfiguredReviewFeedback(toolName, config); err != nil {
 		return nil, err
 	}
-	if (len(a.flowReviewFeedback) == 0 && a.flowRedraft == "") || !reviewFeedbackTools[toolName] {
+	grant := a.flowReviewFeedback
+	grant.Redraft = a.flowRedraft
+	if toolName != "recycle" {
+		grant.Approved = nil
+	}
+	if (len(grant.Units) == 0 && len(grant.Approved) == 0 && grant.Redraft == "") || !reviewFeedbackTools[toolName] {
 		return config, nil
 	}
 	out := make(map[string]any, len(config)+1)
 	maps.Copy(out, config)
-	grant := tool.ReviewFeedbackGrant{Units: a.flowReviewFeedback, Redraft: a.flowRedraft}
 	if a.reviewRepeats != nil {
 		grant.Repeated = a.reviewRepeats.note
 	}
 	out[tool.ReviewFeedbackKey] = grant
-	if toolName == "translate" && len(a.flowReviewFeedback) > 0 && !a.reviewFeedbackMTNoted && aitools.IsMTProvider(stringConfig(config, "provider")) && cmd != nil {
+	if toolName == "translate" && len(grant.Units) > 0 && !a.reviewFeedbackMTNoted && aitools.IsMTProvider(stringConfig(config, "provider")) && cmd != nil {
 		a.reviewFeedbackMTNoted = true
 		fmt.Fprintf(cmd.ErrOrStderr(), "Note: machine translation takes no instructions, so the reviewers' reasons and notes for %s are not sent to it; those units are drafted again without them.\n",
-			pluralUnit(len(a.flowReviewFeedback), "rejected unit", "rejected units"))
+			pluralUnit(len(grant.Units), "rejected unit", "rejected units"))
 	}
 	return out, nil
 }
@@ -429,7 +499,7 @@ func (a *App) reviewRejections(ctx context.Context, req ReviewContextRequest, b 
 	if err != nil {
 		return nil
 	}
-	unit := fb[tool.FeedbackUnitKey(blockstore.SourceNamespace(req.Root, source), blockKey(b))]
+	unit := fb.Units[tool.FeedbackUnitKey(blockstore.SourceNamespace(req.Root, source), blockKey(b))]
 	out := make([]review.Rejection, 0, len(unit.Rejections))
 	for _, r := range unit.Rejections {
 		rr := review.Rejection{Text: r.Text, Note: r.Note}

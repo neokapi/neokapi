@@ -149,7 +149,7 @@ export function PassageText({
         drawn.length > 0 ? (
           drawn.map((p, i) => <DocumentPicture key={i} picture={p} />)
         ) : (
-          <InlineCodeChip code={c} plain />
+          <InlineCodeChip code={c} plain marked={on.length > 0} />
         );
       if (on.length === 0) return <React.Fragment key={key}>{chip}</React.Fragment>;
       return (

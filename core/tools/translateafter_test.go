@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/check"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
@@ -18,9 +19,10 @@ func srcBlock(text string) *model.Block {
 }
 
 // hold drives one block through the translate-after stage's Process pipeline, as a
-// real run does.
-func hold(t *testing.T, gt *TranslateAfterTool, b *model.Block) {
+// real run does: the run's reader has left what the word rules find on the block.
+func hold(t *testing.T, gt *TranslateAfterTool, b *model.Block, wording ...check.Finding) {
 	t.Helper()
+	check.SeedSourceWording(b, wording)
 	require.NoError(t, applyProduce(t, gt, b))
 }
 
@@ -77,6 +79,30 @@ func TestTranslateAfterTool_WhitespaceHeldAtWritten(t *testing.T) {
 
 	assert.Equal(t, model.SourceStatusNew, sourceStatus(b), "a major source finding keeps it unsettled")
 	assert.True(t, b.SourceHeld())
+}
+
+// The stage holds a text whose words fail a rule, and lets it through on the next
+// pass once they do not. A suggested rule holds nothing.
+func TestTranslateAfterTool_HoldsAFailingWord(t *testing.T) {
+	b := srcBlock("Log in at the account page.")
+	gt := NewTranslateAfterTool(model.TranslateAfterWritten)
+	hold(t, gt, b, check.Finding{Category: "vocabulary", Fails: true})
+	assert.True(t, b.SourceHeld())
+	assert.False(t, check.SourceWordingSeeded(b), "the verdict is taken")
+
+	hold(t, gt, b, check.Finding{Category: "vocabulary", Fails: true, Suggested: true})
+	assert.False(t, b.SourceHeld())
+}
+
+// A run that did not ask the word rules is refused, whether the text would have
+// passed or not: a runner without them shows up at once.
+func TestTranslateAfterTool_RefusesATextNobodyJudged(t *testing.T) {
+	b := srcBlock("Hello world")
+	err := applyProduce(t, NewTranslateAfterTool(model.TranslateAfterWritten), b)
+	require.ErrorContains(t, err, "the word rules were not read")
+
+	b.Translatable = false
+	require.NoError(t, applyProduce(t, NewTranslateAfterTool(model.TranslateAfterWritten), b), "no text to judge")
 }
 
 // TestProducersSkipHeldSource: both producers — recycle and AI translate — skip

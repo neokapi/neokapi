@@ -6,6 +6,7 @@
 // the page that decides it.
 
 import { useState } from "react";
+import { Check } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { inProject } from "../project-scope";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -125,8 +126,8 @@ function InvolvementDetail({ involvement }: { involvement: ReviewInvolvement }) 
     default:
       return (
         <>
-          You decide the coordinates, the context and the exceptions, and read a sample of pages.
-          Content that clears every check is approved by the checks.
+          You decide where context applies, the rules and terms, and the exceptions, and read a
+          sample of pages. Content that clears every check is approved by the checks.
         </>
       );
   }
@@ -167,7 +168,7 @@ function Step({
               : "bg-muted text-muted-foreground"
         }`}
       >
-        {done ? "✓" : n}
+        {done ? <Check className="size-3.5" role="img" aria-label={t("Done")} /> : n}
       </span>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-baseline gap-2">
@@ -367,8 +368,14 @@ export function ReviewPlanSteps({
           next={plan.next}
           state={stateOf("coordinates")}
           done={!coordinatesOpen(plan.coordinates)}
-          title="Coordinates"
+          title="Where context applies"
         >
+          {coordinatesOpen(plan.coordinates) && onConfirmCoordinates && (
+            <p data-testid="plan-coordinates-lead">
+              Check which products, channels and languages your content belongs to. They decide the
+              rules, terms and voice it gets.
+            </p>
+          )}
           <p>
             {plan.coordinates.targetLanguages.length > 0
               ? t("{source} into {targets}", {
@@ -392,7 +399,7 @@ export function ReviewPlanSteps({
           )}
           {coordinatesOpen(plan.coordinates) && onConfirmCoordinates && (
             <Button size="sm" variant="outline" disabled={busy} onClick={onConfirmCoordinates}>
-              Confirm coordinates
+              Confirm
             </Button>
           )}
         </Step>

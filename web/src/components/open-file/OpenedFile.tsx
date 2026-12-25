@@ -11,13 +11,19 @@ import {
 import Link from "@docusaurus/Link";
 import Translate, { translate } from "@docusaurus/Translate";
 import { Download, Plus, X } from "lucide-react";
-import { FormatPreview, type ContentTree } from "@neokapi/ui-primitives/preview";
-import type { KapiRuntime } from "@neokapi/kapi-playground/runtime";
+import {
+  FormatPreview,
+  LoadPictureContext,
+  type ContentTree,
+  type ShownPictures,
+} from "@neokapi/ui-primitives/preview";
+import type { DocumentPictures, KapiRuntime } from "@neokapi/kapi-playground/runtime";
 import { useKapiPlaygroundConfig } from "../KapiPlayground/config";
 import type { FileToOpen } from "./OpenFile";
 import { applyFix, fixText, possibleFixes } from "./fixes";
 import { collectMarks, type Mark } from "./marks";
 import type { PageEngine } from "./pageEngine";
+import { filePictures } from "./pictures";
 import { addWord, parseWord, type Word } from "./words";
 import styles from "./open.module.css";
 
@@ -62,7 +68,7 @@ async function readTree(
   rt: KapiRuntime,
   path: string,
   words: readonly Word[],
-): Promise<{ tree: ContentTree; writable: boolean }> {
+): Promise<{ tree: ContentTree; writable: boolean; pictures: DocumentPictures }> {
   const read = await rt.inspectAnnotated(path, {
     term: false,
     brand: true,
@@ -70,9 +76,14 @@ async function readTree(
     pack: PACK,
     words: words.map((w) => ({ use: w.use, avoid: w.avoid })),
     fix: true,
+    pictures: true,
   });
   if (!read.ok || !read.tree) throw new Error(read.error ?? "");
-  return { tree: read.tree as unknown as ContentTree, writable: !!read.writable };
+  return {
+    tree: read.tree as unknown as ContentTree,
+    writable: !!read.writable,
+    pictures: read.pictures ?? {},
+  };
 }
 
 function download(name: string, bytes: Uint8Array) {
@@ -136,6 +147,7 @@ export default function OpenedFile({
     tree: ContentTree;
     /** Whether kapi can change the file and keep the rest of it as it is. */
     writable: boolean;
+    pictures: DocumentPictures;
     version: Version;
   } | null>(null);
   // A fix names the text it was made for, so one the file could take before
@@ -188,6 +200,21 @@ export default function OpenedFile({
       current = false;
     };
   }, [assets, engine, file, inTurn, version, words]);
+
+  // A fix changes words and no picture, so they are read from the file as it came.
+  const [pictures] = useState(() =>
+    filePictures((use) =>
+      inTurn(async () => {
+        const rt = await engine.runtime(assets);
+        return withFile(rt, file.name, file.bytes, (path) => use((id) => rt.picture(path, id)));
+      }),
+    ),
+  );
+  useEffect(() => pictures.close, [pictures]);
+  const shownPictures = useMemo<ShownPictures | undefined>(
+    () => (shown ? { doc: file.name, at: shown.pictures } : undefined),
+    [shown, file.name],
+  );
 
   useEffect(() => heading.current?.focus(), []);
 
@@ -275,7 +302,13 @@ export default function OpenedFile({
             aria-label={translate({ id: "home.open.document", message: "The document" })}
             tabIndex={0}
           >
-            <FormatPreview tree={shown.tree} selectedBlockId={selected} />
+            <LoadPictureContext.Provider value={pictures.load}>
+              <FormatPreview
+                tree={shown.tree}
+                pictures={shownPictures}
+                selectedBlockId={selected}
+              />
+            </LoadPictureContext.Provider>
           </div>
           <aside className={styles.side}>
             <p className={styles.srOnly} role="status">

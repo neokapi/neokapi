@@ -14,6 +14,7 @@ const ENGINE_GLOBALS = [
   "kapiPreview",
   "labInspect",
   "labInspectAnnotated",
+  "labPicture",
   "labSegment",
   "labSegmentEngines",
   "labSegmentAsync",
@@ -114,6 +115,41 @@ describe("makeRuntime", () => {
       Promise.resolve({ ok: true, json: "{}", writable: false });
     const rt = makeRuntime(createMemFS());
     expect((await rt.inspectAnnotated("/p/a.pdf", { fix: true })).writable).toBe(false);
+  });
+
+  it("inspectAnnotated says where the document shows its pictures", async () => {
+    installCoreGlobals();
+    const pictures = { b1: [{ id: "word/media/a.png", at: "below" }] };
+    globalThis.labInspectAnnotated = () =>
+      Promise.resolve({ ok: true, json: "{}", pictures: JSON.stringify(pictures) });
+    const rt = makeRuntime(createMemFS());
+    expect((await rt.inspectAnnotated("/p/a.docx", { pictures: true })).pictures).toEqual(pictures);
+  });
+
+  it("picture hands over the bytes, or the code of a refusal", async () => {
+    installCoreGlobals();
+    const rt = makeRuntime(createMemFS());
+    expect(await rt.picture("/p/a.docx", "a.png")).toEqual({
+      ok: false,
+      error: "labPicture unavailable in this wasm build",
+    });
+
+    const data = new Uint8Array([137, 80]);
+    const fn = vi.fn((_path: string, id: string) =>
+      Promise.resolve(
+        id === "a.png"
+          ? { ok: true, type: "image/png", data }
+          : { ok: false, error: "a kind nobody draws", code: "unsupported" },
+      ),
+    );
+    globalThis.labPicture = fn;
+    expect(await rt.picture("/p/a.docx", "a.png")).toEqual({ ok: true, type: "image/png", data });
+    expect(await rt.picture("/p/a.docx", "b.emf")).toEqual({
+      ok: false,
+      error: "a kind nobody draws",
+      code: "unsupported",
+    });
+    expect(fn).toHaveBeenLastCalledWith("/p/a.docx", "b.emf");
   });
 
   it("inspectAnnotated degrades when the global is absent (older wasm build)", async () => {

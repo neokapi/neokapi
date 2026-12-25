@@ -203,6 +203,13 @@ opened it. The kit draws a picture, and plays a media node, only from an address
 that holds its own bytes (`data:` or `blob:`). Any other picture shows its text.
 A host that knows an address is safe gives the kit a function that resolves it.
 
+The tree of a document names no picture that an Office file holds. A host that has
+the file says where each one stands (`pictures`), in the form
+[a passage](passages.md#pictures) gives them, and hands over the bytes of one when
+a reader comes near it (`LoadPictureContext`). The kit draws the picture in its
+text, in its table cell, or above or below its block. Without a host's word, a
+picture in a text stays a small sign with its alternative text.
+
 The kit has no commit path. This keeps it a light UI package with few
 dependencies, which all of those consumers share. A host that edits builds the
 commit next to the viewer, on top of the change service. Kapi Desktop's

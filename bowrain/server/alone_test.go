@@ -731,6 +731,42 @@ func TestAlone_ADecisionBringsAnotherVersion(t *testing.T) {
 	}
 }
 
+// The other forms of a word to avoid are part of the rule. The owner who changes
+// them has decided about the rule, and is asked nothing more.
+func TestAlone_TheFormsOfARule(t *testing.T) {
+	const word = "mx klaxon"
+	for name, change := range map[string]func(t *testing.T, env *matrixEnv, f *matrixFixture, was, now termtypes.Concept){
+		"with a push": func(t *testing.T, env *matrixEnv, f *matrixFixture, was, now termtypes.Concept) {
+			env.pushAsOwner(t, f, f.A, writtenOver(t, f.KeyA, optypes.Actor{Kind: optypes.ActorPerson, Name: matrixOwner}, projector.Origin{By: "import"}, &was, now))
+			require.NoError(t, env.s.materializeProjectTerms(t.Context(), f.A))
+		},
+		"with a change": func(t *testing.T, env *matrixEnv, f *matrixFixture, was, now termtypes.Concept) {
+			env.sendAlone(t, f, map[string]any{"op": knowledge.OpTermUpdate, "payload": knowledge.TermUpdatePayload{
+				ConceptID: was.ID, Locale: "en", Text: word, Term: now.Terms[0],
+			}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, f := writerEnv(t)
+			onlyTheOwner(t, env)
+			was := termtypes.Concept{ID: "c-klaxon", Terms: []termtypes.Term{{Text: word, Locale: "en", Status: model.TermForbidden, Forms: []string{"mx klaxons"}}}}
+			env.pushAsOwner(t, f, f.A, writtenOver(t, f.KeyA, optypes.Actor{Kind: optypes.ActorPerson, Name: matrixOwner}, projector.Origin{By: "import"}, nil, was))
+			require.NoError(t, env.s.materializeProjectTerms(t.Context(), f.A))
+			require.Empty(t, askedAbout(t, env, f, pOwner))
+
+			now := was
+			now.Terms = slices.Clone(was.Terms)
+			now.Terms[0].Forms = []string{"mx klaxons", "mx klaxoned"}
+			change(t, env, f, was, now)
+			assert.Equal(t, now.Terms[0].Forms, env.storedConcept(t, was.ID).Terms[0].Forms)
+			assert.Empty(t, askedAbout(t, env, f, pOwner))
+			open, err := env.s.KnowledgeStore.ListChangeSets(t.Context(), "test-ws", knowledge.ChangeSetInReview)
+			require.NoError(t, err)
+			assert.Empty(t, open)
+		})
+	}
+}
+
 // What an agent suggests can be decided by the owner's own change that says the
 // same. The change that waited has nothing left to approve then, and is closed.
 func TestAlone_AChangeThatLeavesAnotherNothing(t *testing.T) {

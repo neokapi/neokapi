@@ -49,6 +49,13 @@ file with tracked changes. Before the page offers an operation, it makes it in
 a copy and reads the copy back (`web/src/components/open-file/fixes.ts`). It
 leaves out one that reads back as anything other than what the engine reported.
 
+The pictures of an Office file are on the page too. `inspectAnnotated` with
+`pictures: true` says where each one stands, and `picture` reads one out of the
+file when a visitor comes near it (`web/src/components/open-file/pictures.ts`).
+Pictures asked for together are read with the file handed to the engine once. The
+page shows each through a `blob:` address of its own, keeps it until the file is
+closed, and requests nothing. A picture that the file only links to stays a frame.
+
 The playground supplies the configuration to its consumers. Its plugin
 manager in `src/plugins.ts` shares boot progress and calls `bootKapiRuntime`.
 The playground wrapper in `src/runtime.ts` adds a PDF bridge. It fetches

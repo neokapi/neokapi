@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"maps"
 
@@ -40,40 +41,58 @@ func VenueOwnedProperty(key string) bool {
 // against another revision goes back to the authored baseline first, a person's
 // approval included, because it describes a source the block no longer holds.
 //
+// wording is what the word rules and the voice at the item's place find in the
+// source (jobs.StreamChecks.SettleSource resolves them).
+//
 // It changes sb and writes nothing. A run settles a stream this way and
 // persists what moved; an estimate settles what it reads and drops it.
-func SettleSource(ctx context.Context, sb *venue.StoredBlock) {
+func SettleSource(ctx context.Context, sb *venue.StoredBlock, wording ...check.Finding) {
 	b := sb.Block
-	if sourceChangedSinceSettle(b, sb.SourceRevision) {
+	if sourceChangedSinceSettle(sb) {
 		b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusNew))
 	}
-	check.SettleSourceStatus(ctx, b)
-	StampSettledRevision(b, sb.SourceRevision)
+	check.SettleSourceStatus(ctx, b, wording...)
+	StampSettledRevision(b, cmp.Or(sb.SourceRevision, bareRevision(b)))
 }
 
 // SourceSettled reports whether the source status of sb was stamped against
 // the source it holds now.
 func SourceSettled(sb *venue.StoredBlock) bool {
-	return sb.SourceRevision != "" && SettledRevision(sb.Block) == sb.SourceRevision
+	at := SettledRevision(sb.Block)
+	return at != "" && (at == sb.SourceRevision || at == bareRevision(sb.Block))
 }
 
-// sourceChangedSinceSettle reports whether the revision of a block's current
-// source differs from the revision its source status was last stamped
-// against. A block with no committed status (New) has nothing stale to reset.
-// A block with a committed status but no recorded revision is a status that
-// has not yet been through a settle pass, e.g. an approval pushed from the
-// wire (core/venue carries __source_status but not the settled revision). It
-// reads as unchanged, so the first settle verifies the approval instead of
-// dropping it, and records the revision that shows any later change.
-func sourceChangedSinceSettle(b *model.Block, currentRevision string) bool {
+// bareRevision is the revision of the source wording under no language: what a
+// row is settled at when the store has given it no revision, because its source
+// was last written before the store kept them. The store gives it one with the
+// next write, of a translation too, and the wording is then still the one that
+// was judged.
+func bareRevision(b *model.Block) string {
+	return venue.SourceRevision(b, "")
+}
+
+// SourceReady reports whether a project at level lets the source of sb be
+// translated: it was settled at the wording it holds now, and the level admits
+// what settling found. A status stamped on another wording says nothing about
+// this one, so a text whose rules could not be read since it changed waits.
+func SourceReady(level model.TranslateAfterLevel, sb *venue.StoredBlock) bool {
+	return level == model.TranslateAfterNone || (SourceSettled(sb) && level.AdmitsBlock(sb.Block))
+}
+
+// sourceChangedSinceSettle reports whether the source of sb differs from the one
+// its source status was last stamped against. A block with no committed status
+// (New) has nothing stale to reset. A block with a committed status but no
+// recorded revision is a status that has not yet been through a settle pass, e.g.
+// an approval pushed from the wire (core/venue carries __source_status but not the
+// settled revision). It reads as unchanged, so the first settle verifies the
+// approval instead of dropping it, and records the revision that shows any later
+// change.
+func sourceChangedSinceSettle(sb *venue.StoredBlock) bool {
+	b := sb.Block
 	if src, _ := b.Edition(b.Authoritative(model.AuthorityPolicy{})); src.Status == model.Status(model.SourceStatusNew) {
 		return false
 	}
-	prev := SettledRevision(b)
-	if prev == "" || currentRevision == "" {
-		return false
-	}
-	return prev != currentRevision
+	return SettledRevision(b) != "" && !SourceSettled(sb)
 }
 
 // SettledRevision reads the source revision a block's source status was last

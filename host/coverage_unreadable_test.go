@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/formats"
-	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -56,7 +55,7 @@ func TestSettleSourceStatesSurvivesAMissingReader(t *testing.T) {
 		{SourcePath: pluginOnly, SourceFormat: "sourcecode", Locale: "nb"},
 	}
 
-	states, _, unreadable, err := a.settleSourceStates(context.Background(), "", "en", model.TranslateAfterNone, units)
+	states, unreadable, err := a.settleSourceStates(context.Background(), "", "en", units)
 	require.NoError(t, err, "a missing reader is a missing optional dependency, not a failure")
 	assert.Equal(t, []string{"sourcecode"}, unreadable, "the skip is reported by name")
 	assert.NotEmpty(t, states, "the collections that DO read are still measured")
@@ -73,6 +72,6 @@ func TestSettleSourceStatesStillFailsOnARealReadError(t *testing.T) {
 	a := appWithFormats()
 	units := []VerifyUnit{{SourcePath: missing, SourceFormat: "markdown", Locale: "nb"}}
 
-	_, _, _, err := a.settleSourceStates(context.Background(), "", "en", model.TranslateAfterNone, units)
+	_, _, err := a.settleSourceStates(context.Background(), "", "en", units)
 	require.Error(t, err, "a file that does not exist is not a missing plugin")
 }

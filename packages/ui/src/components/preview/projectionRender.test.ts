@@ -37,8 +37,8 @@ describe("inlineSegments", () => {
         kind: "placeholder",
         type: "media:image",
         id: "i",
-        equiv: "logo",
         attrs: { src: "/l.png", alt: "Logo" },
+        display: { role: "placeholder", kind: "image", name: "logo" },
       },
     ]);
   });

@@ -1,14 +1,13 @@
 import React, { useMemo } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { drawLook, groundOf, textLook } from "@neokapi/kapi-format";
-import type { PassagePicture } from "@neokapi/contract-types";
 import { cn } from "../../lib/utils";
 import { DirectionalText, type TextDirection } from "../../lib/text-direction";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { InlineCodeChip, codeMarkFor, weaveInline } from "./inlineContent";
 import { highlightSpansByBlock, type PreviewHighlights } from "./highlights";
 import { useBlockElementProps, type BlockAttrs, type BlockElementProps } from "./blockElement";
-import { DocumentPicture } from "./DocumentPicture";
+import { PictureLine } from "./DocumentPicture";
 import DataPreview, { type DataCodeSource } from "./DataPreview";
 import { isKeyedFormat } from "./formatFamily";
 import { lookProps, type LookProps } from "./look";
@@ -25,6 +24,7 @@ import type {
 } from "./renderDoc";
 import { colLabel, lineSideText, treeToRenderDoc } from "./renderDoc";
 import RenderedDocument, { type RenderedBlocks } from "./RenderedDocument";
+import type { ShownPictures } from "./placePictures";
 import type { ResolveImage } from "./ownBytes";
 import { sheetGrid } from "./sheetGrid";
 import {
@@ -162,6 +162,12 @@ export interface FormatPreviewProps {
    * text, and a host that knows an address is safe answers here.
    */
   resolveImage?: ResolveImage;
+  /**
+   * The pictures the document holds, and where it shows them. Each is drawn in
+   * its place, with the bytes that `LoadPictureContext` gives for it, or as a
+   * frame of its size.
+   */
+  pictures?: ShownPictures;
   className?: string;
 }
 
@@ -500,7 +506,7 @@ function inlineNodes(
     // so the mark goes around the chip drawn for it.
     (code, key) => {
       const mark = codeMarkFor(marks, code);
-      const chip = <InlineCodeChip code={code} />;
+      const chip = <InlineCodeChip code={code} marked={mark !== undefined} />;
       return mark ? (
         <OverlayMark key={key} overlay={mark}>
           {chip}
@@ -811,18 +817,6 @@ function lineEl(p: RenderLine, index = 0): React.ReactElement {
   return <Line key={p.id} line={p} index={index} />;
 }
 
-/** A picture with a line of its own, among the texts of its document. */
-function PictureLine({ picture }: { picture: PassagePicture }): React.ReactElement {
-  return (
-    <figure className={styles.figure}>
-      {picture.slide !== undefined && (
-        <figcaption>{t("Slide {number}, which has no text", { number: picture.slide })}</figcaption>
-      )}
-      <DocumentPicture picture={picture} />
-    </figure>
-  );
-}
-
 function Doc({ paragraphs }: { paragraphs: RenderLine[] }): React.ReactElement {
   return (
     <div className={styles.page}>
@@ -1101,6 +1095,7 @@ export default function FormatPreview({
   renderBlock,
   renderRowGap,
   resolveImage,
+  pictures,
   className,
 }: FormatPreviewProps): React.ReactElement {
   const model = useMemo<RenderDoc>(() => {
@@ -1241,6 +1236,7 @@ export default function FormatPreview({
               locale={model.sourceLocale}
               blocks={blocks}
               {...(resolveImage ? { resolveImage } : {})}
+              {...(pictures ? { pictures } : {})}
             />
           ) : (
             <PreviewBody doc={model} gridHeaders={gridHeaders} />

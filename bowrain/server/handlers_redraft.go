@@ -155,7 +155,11 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 	if row == nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no block " + unit + " in " + document})
 	}
-	if jobs.SourceHeld(proj, row) {
+	held, err := jobs.SourceHeld(c.Request().Context(), s.sourceRules(proj), proj, stream, row)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if held {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: "the original is not ready to be translated"})
 	}
 	block := row.Block

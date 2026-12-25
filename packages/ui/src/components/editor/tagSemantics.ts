@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { humanCodeName, referenceWord } from "@neokapi/kapi-format";
+import { codeKind, humanCodeName, pageTexts, referenceWord } from "@neokapi/kapi-format";
 import type { SpanInfo } from "../../types/span";
 import { getDefaultRegistry, readableLabel, type ColorScheme } from "../../vocabularies";
 import { isDeletable, isCloneable } from "./tagConstraints";
@@ -61,10 +61,36 @@ export function isReference(span: SpanInfo): boolean {
 /** A chip's label, with a space drawn so that the chip is not empty. */
 const inChip = (label: string) => (label.trim() === "" ? "\u2423" : label);
 
+/**
+ * The word for a code a word processor keeps: a part of a field, a bookmark, an
+ * end of a commented range, an equation, a character of a symbol font. The part
+ * of a field that holds its result is named by it. Undefined for any other code.
+ */
+function officeCodeWord(span: SpanInfo): string | undefined {
+  switch (codeKind(span.type, span.sub_type)) {
+    case "field": {
+      const own = pageTexts([])({ type: span.type, subType: span.sub_type, data: span.data });
+      return own?.trim() || t("Field");
+    }
+    case "bookmark":
+      return t("Bookmark");
+    case "comment":
+      return t("Comment");
+    case "equation":
+      return t("Equation");
+    case "symbol":
+      return t("Symbol");
+    default:
+      return undefined;
+  }
+}
+
 /** Rich chip label from vocabulary: "B>" for bold opening, "/I" for italic closing, "br" for break. */
 export function semanticLabel(span: SpanInfo): string {
   const characters = referenceCharacters(span);
   if (characters !== undefined) return inChip(characters);
+  const word = officeCodeWord(span);
+  if (word !== undefined) return word;
   // Use display_text from the backend when it reads as words.
   if (span.display_text && readableLabel(span.display_text)) {
     return inChip(span.display_text);

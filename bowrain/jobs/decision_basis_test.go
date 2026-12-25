@@ -252,7 +252,7 @@ func TestEstimateConvergence_PricesTheRunsOwnPredicate(t *testing.T) {
 	proj, err := f.cs.GetProject(ctx, f.projectID)
 	require.NoError(t, err)
 
-	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
+	est, err := EstimateConvergence(ctx, f.cs, nil, nil, PointCheckBinding{Store: f.cs}, proj, "")
 	require.NoError(t, err)
 
 	require.Len(t, est.Locales, 1)
@@ -414,7 +414,7 @@ func TestDecisionLedger_NeedsDraft_DraftedStaleUnitWaitsOnReview(t *testing.T) {
 
 	proj, err := f.cs.GetProject(ctx, f.projectID)
 	require.NoError(t, err)
-	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
+	est, err := EstimateConvergence(ctx, f.cs, nil, nil, PointCheckBinding{Store: f.cs}, proj, "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, est.Totals.Pending, "the quote prices the re-draft")
 
@@ -430,7 +430,7 @@ func TestDecisionLedger_NeedsDraft_DraftedStaleUnitWaitsOnReview(t *testing.T) {
 	assert.Equal(t, srcRevision("Colour picker (the wording before the fix)"), rec.Basis)
 	assert.Equal(t, srcRevision(basisStaleSource), rec.draftBasis)
 
-	est, err = EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
+	est, err = EstimateConvergence(ctx, f.cs, nil, nil, PointCheckBinding{Store: f.cs}, proj, "")
 	require.NoError(t, err)
 	assert.Zero(t, est.Totals.Pending, "the quote owes nothing for a unit awaiting review")
 
@@ -583,7 +583,7 @@ func TestDecisionLedger_NeedsDraft_RejectedUnitOwesADraft(t *testing.T) {
 
 	proj, err := f.cs.GetProject(ctx, f.projectID)
 	require.NoError(t, err)
-	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
+	est, err := EstimateConvergence(ctx, f.cs, nil, nil, PointCheckBinding{Store: f.cs}, proj, "")
 	require.NoError(t, err)
 	assert.Equal(t, 2, est.Totals.Pending, "the quote prices the stale unit and the refused one")
 
@@ -596,7 +596,7 @@ func TestDecisionLedger_NeedsDraft_RejectedUnitOwesADraft(t *testing.T) {
 	rec = ledger[decisionUnitKey{item: f.item, unit: "fresh", variant: "fr"}]
 	assert.Equal(t, venue.ReviewStateRejected, rec.ReviewState, "the verdict is still the reviewer's")
 
-	est, err = EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
+	est, err = EstimateConvergence(ctx, f.cs, nil, nil, PointCheckBinding{Store: f.cs}, proj, "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, est.Totals.Pending, "the quote owes nothing more for the refused unit")
 

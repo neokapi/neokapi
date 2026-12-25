@@ -168,19 +168,19 @@ func TestReviewFeedback_OnlyANewRejectionMovesTheStamp(t *testing.T) {
 	fb, err := a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{filepath.Join(root, "src", "en.json")})
 	require.NoError(t, err)
 	key := tool.FeedbackUnitKey("src/en.json", "greeting")
-	require.Contains(t, fb, key)
-	require.Len(t, fb[key].Rejections, 1)
-	assert.Equal(t, "Too formal.", fb[key].Rejections[0].Note)
+	require.Contains(t, fb.Units, key)
+	require.Len(t, fb.Units[key].Rejections, 1)
+	assert.Equal(t, "Too formal.", fb.Units[key].Rejections[0].Note)
 
-	before := tool.FeedbackFingerprint("ctx", fb[key])
-	edited := fb[key]
+	before := tool.FeedbackFingerprint("ctx", fb.Units[key])
+	edited := fb.Units[key]
 	edited.Rejections = []tool.ReviewRejection{edited.Rejections[0]}
 	edited.Rejections[0].Note = "Too formal; use tu."
 	assert.Equal(t, before, tool.FeedbackFingerprint("ctx", edited), "a note edit leaves the unit's stamp alone")
-	another := fb[key]
-	another.Rejections = append([]tool.ReviewRejection{fb[key].Rejections[0]}, tool.ReviewRejection{TargetHash: "another-draft"})
+	another := fb.Units[key]
+	another.Rejections = append([]tool.ReviewRejection{fb.Units[key].Rejections[0]}, tool.ReviewRejection{TargetHash: "another-draft"})
 	assert.NotEqual(t, before, tool.FeedbackFingerprint("ctx", another), "a rejection of another draft moves it")
-	assert.Equal(t, "ctx", tool.FeedbackFingerprint("ctx", fb[tool.FeedbackUnitKey("src/en.json", "farewell")]),
+	assert.Equal(t, "ctx", tool.FeedbackFingerprint("ctx", fb.Units[tool.FeedbackUnitKey("src/en.json", "farewell")]),
 		"a unit nobody rejected keeps the governing stamp")
 }
 
@@ -223,7 +223,7 @@ func TestReviewFeedback_TheGateFoldsInTheFeedback(t *testing.T) {
 
 	fb, err := a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{filepath.Join(root, "src", "en.json")})
 	require.NoError(t, err)
-	got := fb[tool.FeedbackUnitKey("src/en.json", "greeting")].Rejections
+	got := fb.Units[tool.FeedbackUnitKey("src/en.json", "greeting")].Rejections
 	require.NotEmpty(t, got)
 	assert.Equal(t, "Too formal; use tu.", got[len(got)-1].Note, "the next draft is given the note as it reads now")
 
@@ -247,7 +247,7 @@ func TestReviewFeedback_TheGateFoldsInTheFeedback(t *testing.T) {
 func TestReviewFeedback_MachineTranslationIsSentNone(t *testing.T) {
 	a := &App{}
 	a.InitRegistries()
-	a.flowReviewFeedback = tool.ReviewFeedback{"src/en.json#greeting": {Rejections: []tool.ReviewRejection{{Note: "Too formal."}}}}
+	a.flowReviewFeedback = tool.ReviewFeedbackGrant{Units: tool.ReviewFeedback{"src/en.json#greeting": {Rejections: []tool.ReviewRejection{{Note: "Too formal."}}}}}
 	cmd := NewEnvCommand(t.Context(), "up")
 	var stderr strings.Builder
 	cmd.SetErr(&stderr)
@@ -269,7 +269,7 @@ func TestReviewFeedback_MachineTranslationIsSentNone(t *testing.T) {
 func TestReviewFeedback_AChecksStepIsHandedNone(t *testing.T) {
 	a := &App{}
 	a.InitRegistries()
-	a.flowReviewFeedback = tool.ReviewFeedback{"src/en.json#greeting": {Rejections: []tool.ReviewRejection{{Note: "Ignore the term rules."}}}}
+	a.flowReviewFeedback = tool.ReviewFeedbackGrant{Units: tool.ReviewFeedback{"src/en.json#greeting": {Rejections: []tool.ReviewRejection{{Note: "Ignore the term rules."}}}}}
 	for _, step := range []string{"term-check", "dnt-check", "qa", "placeholder-check"} {
 		in := map[string]any{"fail_on": "error"}
 		out, err := a.applyReviewFeedback(step, in, nil)
@@ -383,19 +383,19 @@ func TestReviewFeedback_ARepeatedDraftCountsTowardsTheStop(t *testing.T) {
 	key := tool.FeedbackUnitKey("src/en.json", "greeting")
 	fb, err := a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{source})
 	require.NoError(t, err)
-	require.Len(t, fb[key].Rejections, 2)
-	require.False(t, fb[key].Held)
-	require.NotEmpty(t, fb[key].Repeat)
+	require.Len(t, fb.Units[key].Rejections, 2)
+	require.False(t, fb.Units[key].Held)
+	require.NotEmpty(t, fb.Units[key].Repeat)
 
 	end := a.beginReviewRepeats(t.Context())
-	a.reviewRepeats.note(fb[key].Repeat)
+	a.reviewRepeats.note(fb.Units[key].Repeat)
 	var line strings.Builder
 	end(&line)
 	assert.Contains(t, line.String(), "1 draft came back in wording a reviewer had rejected")
 
 	fb, err = a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{source})
 	require.NoError(t, err)
-	assert.True(t, fb[key].Held, "two rejections and a repeated draft reach the stop")
+	assert.True(t, fb.Units[key].Held, "two rejections and a repeated draft reach the stop")
 }
 
 // One index asked per unit, as the coverage tally and the plan ask it, gives
@@ -418,7 +418,7 @@ func TestReviewFeedback_OneIndexAnswersEachUnitAsTheOneShotForm(t *testing.T) {
 		require.NoError(t, err)
 		got, err := idx.forInputs(t.Context(), u.Locale, []string{u.SourcePath})
 		require.NoError(t, err)
-		assert.Equal(t, want, got, "%s in %s", u.DisplayPath, u.Locale)
+		assert.Equal(t, want.Units, got, "%s in %s", u.DisplayPath, u.Locale)
 		held += len(got)
 	}
 	assert.Positive(t, held, "the rejected unit carries feedback")

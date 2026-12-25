@@ -461,10 +461,10 @@ func (c *Connector) applyPull(ctx context.Context, services *pullServices, svc *
 // bases (pulledBases) says which source the venue made each translation
 // from. A translation made from the source this checkout holds is recorded
 // with that source as its basis, so it reads stale here once the source
-// moves. Any other is recorded with none (host.WithStatedBases): the source
-// the checkout holds would claim it current, and nothing says that it was made
-// from it. One the venue made from an earlier source is held (recordedHolds).
-func (c *Connector) pullEdition(ctx context.Context, services *pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
+// moves. Any other is recorded with none (host.WithStatedBases), because
+// nothing says that it was made from that source. unsent, where given, holds
+// back what would replace a wording the venue never had (unsentHere).
+func (c *Connector) pullEdition(ctx context.Context, services *pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, unsent unsentRule, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
 	svc, err := c.pullService(ctx, services, locale, media)
 	if err != nil {
 		return false, nil, err
@@ -473,6 +473,7 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 	// matches holds, for each operation, the match key of its translation.
 	var ops []change.Op
 	var matches []string
+	var wordings []fileWording
 	// A translation the pull gate holds back is never sent, so the block
 	// keeps what the file holds for it.
 	var refused []refusedEdition
@@ -501,6 +502,10 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 		if basis, known := bases[match]; known && basis.names(b, c.project.Recipe.Defaults.SourceLanguage) {
 			op.Basis = r.Rev
 		}
+		if w, other := fileWordingOf(b, key, runs); other {
+			w.op, w.unit, w.block = len(ops), gate.units[match], r.Ref.Block
+			wordings = append(wordings, w)
+		}
 		ops = append(ops, op)
 		matches = append(matches, match)
 		return nil
@@ -512,6 +517,15 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 		if r.hold != nil && !found[r.match] {
 			refused = append(refused, r)
 		}
+	}
+	if unsent != nil && len(wordings) > 0 {
+		holds, err := unsent(ctx, wordings)
+		if err != nil {
+			return false, nil, err
+		}
+		var held []refusedEdition
+		ops, matches, held = withoutHeld(ops, matches, holds)
+		refused = append(refused, held...)
 	}
 	for len(ops) > 0 {
 		set := change.Set{Gate: change.GateReport, Note: "pull " + locale, Ops: ops}

@@ -140,8 +140,10 @@ func TestSettleSource_TranslateAfterNone_NoOp(t *testing.T) {
 func TestGateItemsBySource(t *testing.T) {
 	s, cs, _ := sourceFirstHarness(t)
 	mkProject(t, cs, "p", nil) // default written
-	// item "ready" has a written block; item "held" has only unsettled blocks.
-	storeSourceBlock(t, cs, "p", "ready.json", "r1", "ok", model.SourceStatusWritten)
+	// A run settled item "ready", and item "held" arrived after it.
+	storeSourceBlock(t, cs, "p", "ready.json", "r1", "ok", model.SourceStatusNew)
+	_, err := s.convergence.settleSource(t.Context(), "p", "main")
+	require.NoError(t, err)
 	storeSourceBlock(t, cs, "p", "held.json", "h1", "nope", model.SourceStatusNew)
 
 	prod, blocked, err := s.convergence.gateItemsBySource(t.Context(), "p", "main", []string{"ready.json", "held.json"})
@@ -223,7 +225,7 @@ func TestEstimateHoldsTheSourceARunWillHold(t *testing.T) {
 			before := settledStatusByID(t, cs, "p")
 			proj, err := cs.GetProject(t.Context(), "p")
 			require.NoError(t, err)
-			est, err := jobs.EstimateConvergence(t.Context(), cs, nil, nil, proj, "main")
+			est, err := jobs.EstimateConvergence(t.Context(), cs, nil, nil, s.sourceRules(proj), proj, "main")
 			require.NoError(t, err)
 			assert.Equal(t, jobs.SourceReadiness{Gate: level, Total: 5, Ready: want.ready, Held: want.held}, est.Source)
 			assert.Equal(t, want.ready, est.Totals.Pending, "every text that is ready owes its one language a draft")

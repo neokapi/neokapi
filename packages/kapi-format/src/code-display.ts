@@ -16,9 +16,14 @@
  * to make one. No field ever holds markup: a name is letters, digits and a
  * few separators, and a code without such a name shows its kind. A character
  * reference such as `&mdash;` is named by the characters it stands for.
+ *
+ * Some codes are text on the page: a character reference, the result of a
+ * field. Others are nothing on it, such as a bookmark. `page` says so, and a
+ * surface for reading draws it in place of a chip.
  */
 import type { Run } from "./block.ts";
 import { referenceWord } from "./character-reference.ts";
+import { isFieldCode, pageTexts, type PageTexts } from "./page-text.ts";
 import { projectRuns, type ModelRunSpec } from "./run-projection.ts";
 
 /** What part a code plays in the sequence. */
@@ -36,7 +41,9 @@ export type CodeRole =
 
 /**
  * What a code is, for a surface to word: `link`, `bold`, `italic`, `code`,
- * `break`, `image`, `variable`, `content` (an optional piece of UI),
+ * `break`, `tab`, `image`, `variable`, `content` (an optional piece of UI),
+ * `field` (a part of a field a word processor fills in, such as a page number),
+ * `bookmark` and `comment` (a place the file marks and a page does not show),
  * `character` (a character reference, which text a person reads draws as text),
  * `element` (any other markup) or `unknown` (a run kind the surface does not
  * know).
@@ -47,10 +54,17 @@ export type CodeKind =
   | "italic"
   | "code"
   | "break"
+  | "tab"
   | "image"
   | "variable"
   | "content"
   | "character"
+  | "field"
+  | "bookmark"
+  | "comment"
+  | "footnote"
+  | "equation"
+  | "symbol"
   | "element"
   | "unknown";
 
@@ -67,6 +81,12 @@ export interface CodeDisplay {
    * words `kind`.
    */
   readonly name?: string;
+  /**
+   * The text a page shows where the code stands, which is empty for a code it
+   * shows nothing for. Absent for a code a page has no text for: a surface draws
+   * its name or its kind, and ends the line at a `break`.
+   */
+  readonly page?: string;
   readonly [codeDisplayBrand]: true;
 }
 
@@ -135,11 +155,24 @@ export function codeKind(type: string, subType?: string): CodeKind {
   if (/(^|:)(italic|emphasis)$/.test(type)) return "italic";
   if (/(^|:)(break|lb|linebreak)$/.test(type)) return "break";
   if (/(^|:)(image|img)$/.test(type)) return "image";
+  if (/(^|:)tab$/.test(type)) return "tab";
+  if (/(^|:)bookmark$/.test(type)) return "bookmark";
+  if (/(^|:)commentRange$/.test(type)) return "comment";
+  if (/(^|:)footnote$/.test(type)) return "footnote";
+  if (subType?.endsWith(":cr")) return "break";
+  if (subType?.endsWith(":oMath")) return "equation";
+  if (subType?.endsWith(":sym")) return "symbol";
+  if (isFieldCode({ type, subType })) return "field";
   return "element";
 }
 
-function make(role: CodeRole, kind: CodeKind, name?: string): CodeDisplay {
-  return (name ? { role, kind, name } : { role, kind }) as CodeDisplay;
+function make(role: CodeRole, kind: CodeKind, name?: string, page?: string): CodeDisplay {
+  return {
+    role,
+    kind,
+    ...(name ? { name } : {}),
+    ...(page === undefined ? {} : { page }),
+  } as CodeDisplay;
 }
 
 /**
@@ -205,20 +238,28 @@ type Placeholder = {
   data?: string;
 };
 
-function placeholderDisplay(ph: Placeholder): CodeDisplay {
+function placeholderDisplay(ph: Placeholder, texts: PageTexts): CodeDisplay {
   const characters = referenceWord(ph.data);
-  if (characters !== undefined) return make("placeholder", "character", characters);
+  if (characters !== undefined) return make("placeholder", "character", characters, characters);
+  const page = texts(ph);
   // A placeholder with no type stands for a value.
   const kind = ph.type || ph.subType ? codeKind(ph.type ?? "", ph.subType) : "variable";
   // A code finder's placeholder carries its name only in its native form
   // (i18next's `{{name}}`); humanCodeName takes the name from inside it
   // and rejects anything else.
-  return make("placeholder", kind, codeName(kind, ph.disp, ph.equiv, ph.data));
+  // The part of a field that holds its result is named by it, so that an editor
+  // can tell it from the parts around it.
+  const name = kind === "field" ? page?.trim() : undefined;
+  return make("placeholder", kind, name || codeName(kind, ph.disp, ph.equiv, ph.data), page);
 }
 
-/** What a reader sees for a placeholder, for a surface that writes one string. */
-export function placeholderWord(ph: Placeholder): string {
-  return codeWord(placeholderDisplay(ph));
+/**
+ * What a reader sees for a placeholder, for a surface that writes one string.
+ * `texts` are the page texts of the sequence it is in.
+ */
+export function placeholderWord(ph: Placeholder, texts: PageTexts = pageTexts([])): string {
+  const display = placeholderDisplay(ph, texts);
+  return display.page ?? codeWord(display);
 }
 
 /** The displays of the codes in one run sequence. */
@@ -226,8 +267,9 @@ export function codeDisplays(runs: readonly Run[]): CodeDisplays {
   const closings = new Map(
     projectRuns(runs, OPENINGS).filter((e): e is readonly [string, CodeDisplay] => e !== null),
   );
+  const texts = pageTexts(runs);
   return {
-    ph: placeholderDisplay,
+    ph: (ph) => placeholderDisplay(ph, texts),
     pcOpen: (pc) => {
       const kind = codeKind(pc.type, pc.subType);
       return make("open", kind, codeName(kind, pc.disp, pc.equiv));
@@ -255,10 +297,17 @@ export const CODE_KIND_WORDS: Readonly<Record<CodeKind, string>> = {
   italic: "italic",
   code: "code",
   break: "line break",
+  tab: "tab",
   image: "image",
   variable: "value",
   content: "content",
   character: "character",
+  field: "field",
+  bookmark: "bookmark",
+  comment: "comment",
+  footnote: "footnote",
+  equation: "equation",
+  symbol: "symbol",
   element: "styled text",
   unknown: "code",
 };

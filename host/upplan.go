@@ -999,6 +999,8 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			}
 			if len(unitFeedback.Rejections) > 0 {
 				answered = false
+			} else if e, _, applies := recorded.grade(b); !missing && approvesTarget(e, applies) {
+				answered = true // recycling keeps the approved translation the file holds
 			}
 			// A provider step leaves a text made of inline codes alone as it is
 			// and asks for nothing, so such a unit is no work either.

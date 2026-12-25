@@ -1003,7 +1003,7 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 			unread := a.newUnreadSetFor("listed for review")
 			opts := ReviewQueueOptions{Languages: langs, MarkFindings: true}
 			prog.Phase("building the review queue", 0)
-			queue, qerr := a.computeUnifiedReviewQueue(cmd.Context(), proj, root, units, srcUnits,
+			queue, qerr := a.computeUnifiedReviewQueue(cmd.Context(), proj, projectPath, units, srcUnits,
 				opts, unread, a.newFindingMarks(cmd, root, opts))
 			if qerr != nil {
 				return fmt.Errorf("compute review queue: %w", qerr)

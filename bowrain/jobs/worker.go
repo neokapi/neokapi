@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -858,14 +859,11 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		return fmt.Errorf("get blocks: %w", err)
 	}
 
-	// Source-first convergence: translate only the blocks whose source has
-	// settled to (or above) the project's translate_after level. A block held
-	// below the level is skipped here, never translated into this locale, so a partially
-	// settled item translates only its ready segments and an off-brand /
-	// un-term-checked source is not fanned out. The orchestrator already refuses
-	// to spawn a job for an item with nothing producible; this is the per-block
-	// enforcement that also protects the direct auto-translate path.
-	storedBlocks = gateBlocksBySource(storedBlocks, store.TranslateAfterFor(proj))
+	// The orchestrator spawns no job for an item with nothing to translate; this
+	// is the hold of each text in it.
+	if storedBlocks, err = readyToDraft(ctx, deps.CheckBinding(proj.WorkspaceID), proj, jobStream, storedBlocks); err != nil {
+		return err
+	}
 
 	srcLocale := proj.DefaultSourceLanguage
 	tgtLocale := model.LocaleID(job.TargetLocale)
@@ -1160,7 +1158,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// is not sent. Its draft would not land, because the commit requires
 		// the source it was read at, and the block stays owed for the next
 		// pass.
-		chunk, err = currentSourceOnly(ctx, deps.ContentStore, query, chunk)
+		chunk, err = currentSourceOnly(ctx, deps.ContentStore, query, chunk, srcLocale)
 		if err != nil {
 			return fmt.Errorf("re-read chunk %d-%d: %w", i, end, err)
 		}
@@ -1344,7 +1342,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 // currentSourceOnly re-reads the chunk's blocks and keeps those whose source is
 // still the one the job read. One bounded read per chunk.
-func currentSourceOnly(ctx context.Context, cs store.ContentStore, query store.BlockQuery, chunk []*venue.StoredBlock) ([]*venue.StoredBlock, error) {
+func currentSourceOnly(ctx context.Context, cs store.ContentStore, query store.BlockQuery, chunk []*venue.StoredBlock, source model.LocaleID) ([]*venue.StoredBlock, error) {
 	query.IDs = make([]string, 0, len(chunk))
 	for _, sb := range chunk {
 		query.IDs = append(query.IDs, sb.Block.ID)
@@ -1357,12 +1355,12 @@ func currentSourceOnly(ctx context.Context, cs store.ContentStore, query store.B
 	current := make(map[string]string, len(now))
 	for _, sb := range now {
 		if sb != nil && sb.Block != nil {
-			current[sb.Block.ID] = sourceRevisionOf(sb)
+			current[sb.Block.ID] = sourceRevisionOf(sb, source)
 		}
 	}
 	kept := chunk[:0:0]
 	for _, sb := range chunk {
-		if rev, ok := current[sb.Block.ID]; ok && rev == sourceRevisionOf(sb) {
+		if rev, ok := current[sb.Block.ID]; ok && rev == sourceRevisionOf(sb, source) {
 			kept = append(kept, sb)
 		}
 	}
@@ -1374,12 +1372,14 @@ func currentSourceOnly(ctx context.Context, cs store.ContentStore, query store.B
 }
 
 // sourceRevisionOf is the revision of the block's source: the one the store
-// stamped, or the authoritative edition's when a row carries none.
-func sourceRevisionOf(sb *venue.StoredBlock) string {
+// stamped, or, on a row that carries none, the one it would stamp. The project's
+// source language keys it, as in the store, and not the language on the block,
+// which the job sets on the blocks it holds.
+func sourceRevisionOf(sb *venue.StoredBlock, source model.LocaleID) string {
 	if sb.SourceRevision != "" {
 		return sb.SourceRevision
 	}
-	return model.EditionRevision(sb.Block, sb.Block.Authoritative(model.AuthorityPolicy{}))
+	return venue.SourceRevision(sb.Block, source)
 }
 
 // leaseRenewer is the lease-heartbeat surface shared by every leased job
@@ -1644,40 +1644,53 @@ func ProjectDNTTerms(proj *store.Project) []string {
 	return terms
 }
 
-// gateBlocksBySource keeps only the blocks whose source clears the source-first
-// gate (epic 019): a block the settle phase explicitly held below the gate is
-// dropped so it is never translated. It is the per-block refinement of the
-// orchestrator's item-level gate, so a partially-settled item translates only
-// its ready segments.
+// readyToDraft keeps the blocks whose source is ready to be translated at the
+// project's translate_after level. It is the per-block refinement of the
+// orchestrator's item-level hold, so an item that is partly ready has only its
+// ready texts translated, and it holds for a job no run asked for.
 //
-// A block that was never settled (SourceStatusNew, no committed status) is
-// PASSED THROUGH: the worker is not the settle phase, and holding an unstamped
-// block here would silently strand every non-source-first path (auto-translate,
-// projects that never ran a settle pass). The hold applies only to what settlement
-// committed below the level: a block a settle pass left short of it, or one
-// whose source fails its checks. A non-translatable block (no source to hold) and level `none`
-// (TranslateAfterNone) always pass.
-func gateBlocksBySource(blocks []*venue.StoredBlock, gate model.TranslateAfterLevel) []*venue.StoredBlock {
-	if gate == model.TranslateAfterNone {
-		return blocks
+// A text a run settled at its present wording carries the answer. Any other is
+// judged here, under the rules at its place, as the next run will judge it: a text
+// that arrived since the run read the item is not sent unjudged. The verdict is
+// for this job, and settling writes the stored one. A text whose rules cannot be
+// read is left out. A block that is not translatable has no source to hold.
+func readyToDraft(ctx context.Context, b PointCheckBinding, proj *store.Project, stream string, blocks []*venue.StoredBlock) ([]*venue.StoredBlock, error) {
+	level := store.TranslateAfterFor(proj)
+	if level == model.TranslateAfterNone {
+		return blocks, nil
 	}
+	var rules *StreamChecks
 	kept := blocks[:0:0]
 	for _, sb := range blocks {
 		if sb == nil || sb.Block == nil {
 			continue
 		}
-		src, _ := sb.Block.Edition(sb.Block.Authoritative(model.AuthorityPolicy{}))
-		if !sb.Block.Translatable || src.Status == model.Status(model.SourceStatusNew) || gate.AdmitsBlock(sb.Block) {
+		judged := sb
+		if sb.Block.Translatable && !store.SourceSettled(sb) {
+			if rules == nil {
+				var err error
+				if rules, err = NewStreamChecks(ctx, b, proj, stream); err != nil {
+					return nil, fmt.Errorf("read the rules of the original: %w", err)
+				}
+			}
+			own := *sb
+			own.Block = sb.Block.CopyEditions(slices.Clone)
+			own.Block.Properties, own.Block.Annotations = maps.Clone(sb.Block.Properties), maps.Clone(sb.Block.Annotations)
+			rules.SettleSource(ctx, &own)
+			judged = &own
+		}
+		if !sb.Block.Translatable || store.SourceReady(level, judged) {
 			kept = append(kept, sb)
 		}
 	}
-	return kept
+	return kept, nil
 }
 
 // SourceHeld reports whether a translation job leaves the block out because its
 // source is not ready to be translated in the project.
-func SourceHeld(proj *store.Project, sb *venue.StoredBlock) bool {
-	return len(gateBlocksBySource([]*venue.StoredBlock{sb}, store.TranslateAfterFor(proj))) == 0
+func SourceHeld(ctx context.Context, b PointCheckBinding, proj *store.Project, stream string, sb *venue.StoredBlock) (bool, error) {
+	kept, err := readyToDraft(ctx, b, proj, stream, []*venue.StoredBlock{sb})
+	return len(kept) == 0, err
 }
 
 // storedBlocksToParts converts stored blocks to Part slice (same as editor.go).

@@ -24,12 +24,14 @@ import type {
   ContentTree,
   DescribeRequest,
   FormatDescription,
+  PassagePicture,
   ReadPage,
   ReadRequest,
 } from "@neokapi/contract-types";
 import type {
   EngineABI,
   RawInspectResponse,
+  RawPictureResponse,
   RawPreviewResponse,
   RawSegmentResponse,
   RawWorkspaceExport,
@@ -90,7 +92,25 @@ export interface AnnotateOptions {
    * under the engine's working directory.
    */
   fix?: boolean;
+  /** Say where the document shows its pictures, which `picture` reads. */
+  pictures?: boolean;
 }
+
+/**
+ * The pictures of a document, by the id of the block each stands at. The ones
+ * before its first block are under an empty id.
+ */
+export type DocumentPictures = Record<string, PassagePicture[]>;
+
+/** A picture a document holds, or why it is not given. */
+export type PictureResult =
+  | { ok: true; type: string; data: Uint8Array }
+  | {
+      ok: false;
+      error: string;
+      /** `unsupported` for a kind nobody draws, `budget_exceeded` for one too large. */
+      code?: string;
+    };
 
 /**
  * One word rule: the forms to use, marked as terms, and the forms to avoid,
@@ -118,6 +138,8 @@ export interface InspectResult {
    * is. No finding has a `fix` when it cannot.
    */
   writable?: boolean;
+  /** With `pictures`: where the document shows each of its pictures. */
+  pictures?: DocumentPictures;
 }
 
 export interface TraceRunResult {
@@ -340,6 +362,12 @@ export interface KapiRuntime {
    * (term/brand/qa); all default to true. Wraps the `labInspectAnnotated` global.
    */
   inspectAnnotated(path: string, opts?: AnnotateOptions): Promise<InspectResult>;
+  /**
+   * Read a picture a file holds, by the id `inspectAnnotated` gives with
+   * `pictures`. The engine reads it from the file alone, and its type from its
+   * bytes, and refuses one of a kind or a size that nobody draws.
+   */
+  picture(path: string, id: string): Promise<PictureResult>;
   /** Run a KBF spec operation against the canonical Go engine. */
   kbf(req: KbfRequest): Promise<KbfResponse>;
   /** Segment raw text with a named engine ("" = default srx) and locale. */
@@ -500,6 +528,7 @@ function facade(engine: Engine): KapiRuntime {
         tree: res.json ? (JSON.parse(res.json) as ContentTree) : undefined,
         bytes: res.bytes,
         writable: res.writable,
+        ...(res.pictures ? { pictures: JSON.parse(res.pictures) as DocumentPictures } : {}),
       };
     } catch (e) {
       return { ok: false, error: `parse content tree: ${(e as Error).message}` };
@@ -547,6 +576,18 @@ function facade(engine: Engine): KapiRuntime {
       // let the engine default all annotators on.
       const args = opts ? [path, JSON.stringify(opts)] : [path];
       return parseInspect((await engine.call("labInspectAnnotated", args)) as RawInspectResponse);
+    },
+    picture: async (path: string, id: string): Promise<PictureResult> => {
+      if (!engine.has("labPicture")) {
+        return { ok: false, error: "labPicture unavailable in this wasm build" };
+      }
+      const res = (await engine.call("labPicture", [path, id])) as RawPictureResponse;
+      if (res.ok && res.type && res.data) return { ok: true, type: res.type, data: res.data };
+      return {
+        ok: false,
+        error: res.error ?? "the picture could not be read",
+        ...(res.code ? { code: res.code } : {}),
+      };
     },
     kbf: async (req: KbfRequest): Promise<KbfResponse> => {
       if (!engine.has("kbf")) {

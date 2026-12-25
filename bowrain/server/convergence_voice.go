@@ -112,6 +112,7 @@ func (s *Server) markVoiceReach(ev platev.Event) error {
 		// Event-bus callback: the marks outlive the request that changed
 		// the voice.
 		ctx := context.Background()
+		s.convergence.markFailingSources(ctx, ev.WorkspaceID)
 		if ev.Type == platev.EventRecipeChanged {
 			if ev.ProjectID == "" {
 				return nil

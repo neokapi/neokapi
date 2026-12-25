@@ -364,6 +364,10 @@ func emptyTables(b *model.Block) (before, after []TableSize) {
 // any number of them there, and every one is drawn.
 const mostPictures = 100
 
+// PicturesAt names the pictures b holds, as an answer names those of a unit, for a
+// surface that draws a document from its blocks.
+func PicturesAt(b Block) []Picture { return picturesOf(b, cellOf(b.Block)) }
+
 // picturesOf are the pictures at b, which is in cell where it is in a table.
 func picturesOf(b Block, cell *Cell) []Picture {
 	in := b.Pictures[:min(len(b.Pictures), mostPictures)]
