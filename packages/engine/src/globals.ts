@@ -13,6 +13,7 @@
 import type {
   EngineABI,
   RawInspectResponse,
+  RawPictureResponse,
   RawPreviewResponse,
   RawSegmentResponse,
   RawWorkspaceExport,
@@ -45,6 +46,12 @@ declare global {
   var labInspectAnnotated:
     | ((path: string, optsJSON?: string) => Promise<RawInspectResponse>)
     | undefined;
+  /**
+   * Read a picture a document holds, by the id `labInspectAnnotated` gives with
+   * `pictures`. A picture of a kind or a size that nobody draws is refused.
+   */
+  // eslint-disable-next-line no-var
+  var labPicture: ((path: string, id: string) => Promise<RawPictureResponse>) | undefined;
   /** Segment raw text with a named engine ("" = default) and locale. Synchronous. */
   // eslint-disable-next-line no-var
   var labSegment:

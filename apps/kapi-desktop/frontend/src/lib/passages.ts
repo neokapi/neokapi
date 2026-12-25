@@ -11,6 +11,7 @@ import {
   PassageRefused,
   type LoadedPicture,
   type LoadPicture,
+  whyWithheld,
   type PassageRead,
 } from "@neokapi/ui-primitives/passage";
 
@@ -91,8 +92,7 @@ interface PictureAnswer {
 export function pictureOf(raw: string | null | undefined): LoadedPicture {
   const { url, error } = raw ? (JSON.parse(raw) as PictureAnswer) : {};
   if (url) return { url };
-  if (error?.code === "unsupported") return { withheld: "kind" };
-  return { withheld: error?.code === "budget_exceeded" ? "size" : "failed" };
+  return { withheld: whyWithheld(error?.code) };
 }
 
 /** Reads the pictures of a tab's documents out of their files, and again when the files change. */

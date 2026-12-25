@@ -274,6 +274,16 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   place of the lab's demo voice. A command typed in a lab resolves stores as it does
   natively: inside a project, to the project's stores, and outside one, to the
   standalone store that a flag or the working directory points to.
+- **The pictures of a document.** `labInspectAnnotated` with `pictures: true`
+  adds `pictures`: the pictures by the id of the block each stands at, as JSON, in
+  the form of [a passage](passages.md#the-pictures-of-a-checkout). The ones before
+  the first block are under an empty id. The page tree leaves out some blocks, such
+  as the alternative text of a picture on a slide. A picture at one of those is
+  given at the block before it. `labPicture(path, id)` returns a Promise of
+  `{ok, type, data}` with the picture as a `Uint8Array`, or of
+  `{ok: false, error, code}` with the change contract's code. It goes through the
+  change service, so it reads documents below the working directory, and it applies
+  the kinds and limits of `core/picture`.
 - **Resetting a directory.** `kapiReset(dir)` forgets every project checked
   out at or below `dir` in the workspace. It calls `App.ForgetProjectsUnder`,
   which closes the stores it has open there, reads the registry for the
