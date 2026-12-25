@@ -1645,7 +1645,10 @@ export interface ConvergenceLocaleStanding {
   produced?: number;
   via_memory?: number;
   via_ai?: number;
+  /** Drafted before the run. */
   via_drafts?: number;
+  /** Translations that failed a check when the last pass was checked. */
+  failing_checks?: number;
 }
 
 /**

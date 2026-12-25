@@ -150,6 +150,14 @@ reason. `kapi up --json` prints the same events as NDJSON, and the desktop app
 reads the same shape. Every surface therefore renders a run the same way,
 wherever the run executes.
 
+The counts of an event are those of its pass. A language's own standing in the
+run (`convergence.Standing`) adds the passes up: how many of its texts have a
+translation, how many of those the run drafted with AI or recycled, how many an
+earlier run had drafted, and how many fail a check after the last pass. A text
+that a later pass drafts again counts once. A server stores that standing in the
+run's record, so a client that reads the record and one that followed the events
+report the same numbers.
+
 A server sends a run's events as server-sent events, each with an id. A client
 that loses the connection reconnects with the last id it received, and the
 server replays only the later events. The client treats a connection that

@@ -170,6 +170,15 @@ export class Event {
         }
         if (/** @type {any} */(false)) {
             /**
+             * FailingByLocale is FailingChecks by language, without the languages
+             * where nothing fails (pass_done).
+             * @member
+             * @type {{ [_ in string]?: number } | undefined}
+             */
+            this["failing_by_locale"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Source-first fields (settle_source stage / pass_done / done). SettledSource
              * is how many source blocks the settlement phase stamped this pass;
              * BlockedOnSource is how many remain below the translate_after level, the count the UI
@@ -241,9 +250,13 @@ export class Event {
      */
     static createFrom($$source = {}) {
         const $$createField4_0 = $$createType0;
+        const $$createField17_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pending" in $$parsedSource) {
             $$parsedSource["pending"] = $$createField4_0($$parsedSource["pending"]);
+        }
+        if ("failing_by_locale" in $$parsedSource) {
+            $$parsedSource["failing_by_locale"] = $$createField17_0($$parsedSource["failing_by_locale"]);
         }
         return new Event(/** @type {Partial<Event>} */($$parsedSource));
     }

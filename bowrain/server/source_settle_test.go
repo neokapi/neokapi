@@ -299,6 +299,9 @@ func TestDrive_HoldsOnSource(t *testing.T) {
 	// the whole locale is held on source.
 	mkProject(t, cs, "p", map[string]string{"translate_after": "established"})
 	storeSourceBlock(t, cs, "p", "a.json", "b1", "A well-formed sentence.", model.SourceStatusNew)
+	translated := model.NewBlock("b2", "Another sentence.")
+	translated.SetTargetText(model.LocaleFrench, "Une autre phrase.")
+	require.NoError(t, cs.StoreBlocksForItem(t.Context(), "p", "main", "b.json", []*model.Block{translated}))
 	// The source review tasks follow work.held, which the stream's activity
 	// summary publishes.
 	bus := event.NewChannelEventBus()
@@ -318,7 +321,10 @@ func TestDrive_HoldsOnSource(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, bstore.ConvergenceRunParked, got.State)
 	assert.Equal(t, convergence.StallSourceNotReady, got.StallReason)
-	assert.Equal(t, 1, got.BlockedOnSource)
+	assert.Equal(t, 2, got.BlockedOnSource)
+	assert.Equal(t, []convergence.LocaleStanding{
+		{Locale: "fr", State: convergence.LocaleParked, Units: 2, Produced: 1, ViaDraft: 1},
+	}, got.Standing, "the run says what French has already")
 
 	// Once the stream is quiet, a source-review task is created for the held
 	// source. Count directly (the TaskStore.List readback scans timestamps in

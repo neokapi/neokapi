@@ -206,6 +206,30 @@ func TestDerive_ItemScopedProjectUnaffected(t *testing.T) {
 	assert.Equal(t, 1, st.Produced)
 }
 
+// A pass counts the translations that fail a check in each language, so a
+// run's page can say it beside the language.
+func TestDerive_CountsFailingChecksByLanguage(t *testing.T) {
+	s, cs, _, p := newDeriveHarness(t, []model.LocaleID{model.LocaleFrench, model.LocaleGerman})
+	ctx := t.Context()
+	p.Properties = map[string]string{"dnt_terms": "Bravo"}
+	require.NoError(t, cs.UpdateProject(ctx, p))
+	require.NoError(t, cs.StoreItem(ctx, p.ID, "main", &platstore.Item{
+		Name: "app.json", Format: "json", ItemType: "file",
+	}))
+	first := model.NewBlock("first", "Say Bravo")
+	first.SetTargetText(model.LocaleFrench, "Dites bravo")
+	first.SetTargetText(model.LocaleGerman, "Sag Bravo")
+	second := model.NewBlock("second", "Bravo again")
+	second.SetTargetText(model.LocaleFrench, "Encore Bravo")
+	second.SetTargetText(model.LocaleGerman, "Noch einmal Bravo")
+	require.NoError(t, cs.StoreBlocksForItem(ctx, p.ID, "main", "app.json", []*model.Block{first, second}))
+
+	st, err := s.convergence.deriveFunc(p.ID, "main", nil)(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, st.FailingChecks)
+	assert.Equal(t, map[string]int{"fr": 1}, st.FailingByLocale)
+}
+
 // seedStaleUnit stores two translated fr blocks under an item, records one of
 // them in the ledger against the source as it reads now (a reviewer's approval
 // when decided, the loop's own basis otherwise), and then rewrites that

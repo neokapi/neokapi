@@ -4,7 +4,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { ConvergenceRunView } from "../ConvergenceRunView";
 import type { ConvergenceOutcome, ConvergenceRunModel } from "../convergence-model";
 
-const model: ConvergenceRunModel = { live: true, passes: [] };
+const model: ConvergenceRunModel = { passes: [] };
 
 function outcome(over: Partial<ConvergenceOutcome>): ConvergenceOutcome {
   return { converged: false, passes: 1, ...over };
@@ -81,7 +81,7 @@ describe("ConvergenceRunView — what a server run says on top", () => {
     expect(within(note).getByText(/still running/)).toBeInTheDocument();
     expect(within(note).getByText(/what had landed/)).toBeInTheDocument();
     // A run that is still going has no verdict yet: neither line is shown.
-    expect(container.textContent).not.toMatch(/waiting for review by a person/);
+    expect(container.textContent).not.toMatch(/Waiting for review by a person/);
     expect(container.textContent).not.toMatch(/Up to date/);
   });
 
@@ -100,7 +100,7 @@ describe("ConvergenceRunView — what a server run says on top", () => {
     const note = container.querySelector('[data-slot="convergence-watch-ended"]') as HTMLElement;
     expect(note.getAttribute("data-run-state")).toBe("parked");
     expect(within(note).getByText(/ended after the watch/)).toBeInTheDocument();
-    expect(container.textContent).toMatch(/waiting for review by a person/);
+    expect(container.textContent).toMatch(/Waiting for review by a person/);
   });
 
   it("says nothing was pulled when the pull was skipped", () => {

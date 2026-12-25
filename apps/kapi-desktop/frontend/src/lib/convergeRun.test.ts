@@ -13,7 +13,6 @@ describe("reduceConvergeRun (typed converge_event stream)", () => {
     const model = reduceConvergeRun([
       ce({ type: "pass_start", pass: 1, max_passes: 6, pending: ["fr-FR", "de-DE"] }),
     ]);
-    expect(model.live).toBe(true);
     expect(model.passes).toHaveLength(1);
     expect(model.passes[0]).toMatchObject({ pass: 1, maxPasses: 6 });
     expect(model.passes[0].rows.map((r) => [r.locale, r.state])).toEqual([
@@ -60,7 +59,7 @@ describe("reduceConvergeRun (typed converge_event stream)", () => {
     expect(model.passes[0].rows[0]).toMatchObject({ state: "running", done: 8, units: 20 });
   });
 
-  it("records the pass summary on pass_done", () => {
+  it("records which translations fail a check on pass_done", () => {
     const model = reduceConvergeRun([
       ce({ type: "pass_start", pass: 1, max_passes: 6, pending: ["fr-FR", "de-DE"] }),
       ce({ type: "locale_done", pass: 1, locale: "fr-FR", units: 20, done: 20 }),
@@ -70,16 +69,11 @@ describe("reduceConvergeRun (typed converge_event stream)", () => {
         produced: 40,
         produced_delta: 40,
         failing_checks: 3,
+        failing_by_locale: { "de-DE": 3 },
         pending: ["de-DE"],
       }),
     ]);
-    expect(model.passes[0]).toMatchObject({
-      settled: true,
-      produced: 40,
-      producedDelta: 40,
-      failingChecks: 3,
-      pending: ["de-DE"],
-    });
+    expect(model.passes[0].failing).toEqual({ "de-DE": 3 });
   });
 
   it("accumulates multiple passes and the run outcome", () => {

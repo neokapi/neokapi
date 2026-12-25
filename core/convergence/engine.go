@@ -57,6 +57,9 @@ type PassState struct {
 	// FailingChecks counts produced units demoted by the venue's bound
 	// checks (they read at draft for gating).
 	FailingChecks int
+	// FailingByLocale is FailingChecks by language. A language where nothing
+	// fails may be left out.
+	FailingByLocale map[string]int
 	// NewlyOwed counts the work this derivation found owed that no earlier
 	// derivation of the run had found, such as translations a recheck found
 	// failing once their locale was fully covered. The next pass drafts it,
@@ -259,6 +262,7 @@ func Loop(ctx context.Context, opts LoopOptions, f LoopFuncs, emit *Emitter) (Lo
 			ProducedDelta:    delta,
 			WaitingForReview: after.WaitingForReview,
 			FailingChecks:    after.FailingChecks,
+			FailingByLocale:  after.FailingByLocale,
 			Pending:          after.Pending,
 			ViaMemory:        pass.ViaMemory,
 			ViaAI:            pass.ViaAI,

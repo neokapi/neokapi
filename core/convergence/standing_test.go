@@ -104,3 +104,78 @@ func TestStanding_ExplicitLocaleStateWins(t *testing.T) {
 	})
 	assert.Equal(t, convergence.LocaleParked, s.Locales()[0].State)
 }
+
+// A run of several passes keeps what each of them drafted and recycled, and
+// counts a unit drafted again once. A server run reports the units an earlier
+// pass recycled as drafts it found. A local run recycles them again.
+func TestStanding_PassesAddUp(t *testing.T) {
+	locale := func(typ convergence.EventType, pass, done, memory, ai, drafts int) convergence.Event {
+		return convergence.Event{Type: typ, Pass: pass, Locale: "de", Units: 40,
+			Done: done, ViaMemory: memory, ViaAI: ai, ViaDraft: drafts}
+	}
+	const progress, done = convergence.EventUnitProgress, convergence.EventLocaleDone
+	first := locale(done, 1, 35, 20, 10, 5)
+	for _, tc := range []struct {
+		name               string
+		events             []convergence.Event
+		produced           int
+		memory, ai, drafts int
+	}{
+		{"one pass", nil, 35, 20, 10, 5},
+		{"a pass that has only begun", []convergence.Event{locale(progress, 2, 5, 0, 0, 5)}, 35, 20, 10, 5},
+		{"a pass with nothing to do", []convergence.Event{locale(done, 2, 0, 0, 0, 0)}, 35, 20, 10, 5},
+		{"three drafted again, server", []convergence.Event{locale(done, 2, 35, 0, 3, 32)}, 35, 20, 13, 2},
+		{"three drafted again, local", []convergence.Event{locale(done, 2, 35, 20, 3, 12)}, 35, 20, 13, 2},
+		{"nine drafted again", []convergence.Event{locale(done, 2, 35, 0, 9, 26)}, 35, 20, 15, 0},
+		{"two more drafted, server", []convergence.Event{locale(done, 2, 37, 0, 2, 35)}, 37, 20, 12, 5},
+		{"two more drafted, local", []convergence.Event{locale(done, 2, 37, 20, 2, 15)}, 37, 20, 12, 5},
+		{"four more recycled, server", []convergence.Event{locale(done, 2, 39, 4, 0, 35)}, 39, 24, 10, 5},
+		{"four more recycled, local", []convergence.Event{locale(done, 2, 39, 24, 0, 15)}, 39, 24, 10, 5},
+		{"one drafted again from memory", []convergence.Event{locale(done, 2, 35, 1, 0, 34)}, 35, 21, 10, 4},
+		{"four recycled and three drafted again", []convergence.Event{locale(done, 2, 39, 4, 3, 32)}, 39, 24, 13, 2},
+		{"more drafted again than were recycled", []convergence.Event{locale(done, 2, 35, 0, 15, 20)}, 35, 20, 15, 0},
+		{"three passes", []convergence.Event{
+			locale(done, 2, 37, 0, 2, 35),
+			{Type: convergence.EventPassStart, Pass: 3},
+			locale(done, 3, 40, 1, 2, 37),
+		}, 40, 21, 14, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := convergence.NewStanding()
+			for _, ev := range append([]convergence.Event{
+				{Type: convergence.EventPassStart, Pass: 1},
+				first,
+				{Type: convergence.EventPassStart, Pass: 2},
+			}, tc.events...) {
+				s.Observe(ev)
+			}
+			got := s.Locales()[0]
+			assert.Equal(t, []int{tc.produced, tc.memory, tc.ai, tc.drafts},
+				[]int{got.Produced, got.ViaMemory, got.ViaAI, got.ViaDraft}, "produced, recycled, with AI, from before")
+		})
+	}
+}
+
+// pass_done says in which languages a translation fails a check, and a pass
+// that clears one takes its count away.
+func TestStanding_FailingChecksByLocale(t *testing.T) {
+	s := convergence.NewStanding()
+	failing := func() map[string]int {
+		out := map[string]int{}
+		for _, l := range s.Locales() {
+			out[l.Locale] = l.FailingChecks
+		}
+		return out
+	}
+	for _, ev := range []convergence.Event{
+		{Type: convergence.EventPassStart, Pass: 1, Pending: []string{"de", "fr"}},
+		{Type: convergence.EventLocaleDone, Pass: 1, Locale: "de", Units: 10, Done: 10},
+		{Type: convergence.EventLocaleDone, Pass: 1, Locale: "fr", Units: 10, Done: 10},
+		{Type: convergence.EventPassDone, Pass: 1, FailingChecks: 3, FailingByLocale: map[string]int{"de": 1, "fr": 2}},
+	} {
+		s.Observe(ev)
+	}
+	assert.Equal(t, map[string]int{"de": 1, "fr": 2}, failing())
+	s.Observe(convergence.Event{Type: convergence.EventPassDone, Pass: 2, FailingChecks: 1, FailingByLocale: map[string]int{"fr": 1}})
+	assert.Equal(t, map[string]int{"de": 0, "fr": 1}, failing())
+}

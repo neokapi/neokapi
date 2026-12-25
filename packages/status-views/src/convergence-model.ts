@@ -8,38 +8,30 @@
 /** A locale's lifecycle within a pass, mirroring the CLI live renderer. */
 export type LocaleRowState = "queued" | "running" | "done";
 
-/** One locale's live cell in a pass: unit progress + the content memory/AI split. */
+/** One locale in a pass: how far it is, and where its translations came from. */
 export interface ConvergenceLocaleRow {
   locale: string;
-  /** Denominator a progress bar renders against (0 until locale_start). */
+  /** How many texts there are (0 until locale_start). */
   units: number;
-  /** Committed targets so far in this pass. */
+  /** How many have a translation so far. */
   done: number;
   viaMemory: number;
   viaAI: number;
+  /** Translations an earlier run or an earlier pass drafted. */
+  viaDraft: number;
   state: LocaleRowState;
-  /**
-   * Authoritative per-locale ship verdict (shippable | parked | pending), when
-   * the source carries one (bowrain's terminal standing / compat state events).
-   * Undefined while a live stream is state-less — the badge falls back to
-   * `state` (the coverage-derived lifecycle).
-   */
-  localeState?: string;
 }
 
-/** One pass of a run: its live locale rows plus the post-derivation summary. */
+/** One pass of a run: its locale rows, and what its checks found. */
 export interface ConvergencePassView {
   pass: number;
-  /** Cap on passes (0 when unknown, e.g. a compat path). */
+  /** Cap on passes (0 when unknown). */
   maxPasses: number;
   rows: ConvergenceLocaleRow[];
-  /** True once the pass's post-derivation (pass_done) has arrived. */
-  settled: boolean;
-  produced?: number;
-  producedDelta?: number;
+  /** How many translations fail a check. Absent until the pass is checked. */
   failingChecks?: number;
-  /** Locales still short of their gate after the pass. */
-  pending?: string[];
+  /** `failingChecks` by locale, without the locales where nothing fails. */
+  failing?: Record<string, number>;
 }
 
 /** The reduced run model the live view renders. */
@@ -50,13 +42,57 @@ export interface ConvergenceRunModel {
   materializedFiles?: number;
   /** True once the terminal `done` event has been folded in. */
   done?: boolean;
-  /**
-   * True when the model was built from a typed per-locale event stream (live
-   * locale rows). Explicitly false for a compatibility path built from coarser
-   * pass summaries (no per-locale rows); undefined when the distinction does not
-   * apply.
-   */
-  live?: boolean;
+}
+
+/** A locale over all the passes of a run. */
+export interface ConvergenceRunLocale extends ConvergenceLocaleRow {
+  /** Translations that failed a check when the last pass was checked. */
+  failing: number;
+}
+
+/**
+ * Where each locale of a run stands now, in the order the run took them up. It
+ * counts the way convergence.Standing in core/convergence does: what the passes
+ * recycled and drafted adds up, a text drafted again counts once, and what the
+ * first pass found drafted is from before the run, as long as no pass drafted it
+ * again.
+ */
+export function runLocales(passes: readonly ConvergencePassView[]): ConvergenceRunLocale[] {
+  const now = new Map<string, ConvergenceRunLocale>();
+  for (const { rows, failing } of passes) {
+    for (const row of rows) {
+      const before = now.get(row.locale);
+      now.set(row.locale, before ? addPass(before, row) : { ...row, failing: 0 });
+    }
+    if (failing) for (const l of now.values()) l.failing = failing[l.locale] ?? 0;
+  }
+  return [...now.values()];
+}
+
+/** A locale after one more pass. */
+function addPass(before: ConvergenceRunLocale, row: ConvergenceLocaleRow): ConvergenceRunLocale {
+  // The pass counts its texts from zero, or had nothing to do. What an earlier
+  // pass drafted still stands.
+  if (row.done < before.done) return { ...before, state: row.state };
+  const { done } = row;
+  // A local run recycles every text again in each pass. A server counts the
+  // texts an earlier pass recycled as drafts it found, so there are more of
+  // those than were drafted.
+  const recycled =
+    row.viaDraft > before.viaAI + before.viaDraft
+      ? before.viaMemory + row.viaMemory
+      : Math.max(before.viaMemory, row.viaMemory);
+  const viaMemory = Math.min(recycled, done);
+  const viaAI = Math.min(before.viaAI + row.viaAI, done - viaMemory);
+  return {
+    ...before,
+    units: row.units || before.units,
+    done,
+    viaMemory,
+    viaAI,
+    viaDraft: Math.min(before.viaDraft, done - viaMemory - viaAI),
+    state: row.state,
+  };
 }
 
 /** A parked (locale, collection) scope — a deep-link target into review. */

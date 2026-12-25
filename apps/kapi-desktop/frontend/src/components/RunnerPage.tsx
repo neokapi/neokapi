@@ -69,9 +69,8 @@ export interface RunnerPageProps {
   scopeLabel?: string;
   /**
    * Convergence mode (Catch up): the run goes through the shared
-   * `kapi up` engine and the page renders passes (extracted / produced /
-   * failing checks / waiting for review) instead of raw flow logs. Custom-flow runs keep
-   * the classic runner view.
+   * `kapi up` engine and the page shows how far each language is instead of
+   * raw flow logs. Custom-flow runs keep the classic runner view.
    */
   converge?: boolean;
   jobID?: string;
@@ -506,6 +505,7 @@ export function RunnerPage({
           running={state === "running"}
           canceled={state === "canceled"}
           onOpenReview={onOpenReview}
+          onOpenChecks={onNavigate && (() => onNavigate("content:checks"))}
         />
       )}
 

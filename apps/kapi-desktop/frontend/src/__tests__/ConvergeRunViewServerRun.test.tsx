@@ -54,7 +54,7 @@ describe("ConvergeRunView: a server run's result", () => {
     );
 
     expect(screen.getByText("The run is still running on the server.")).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/waiting for review by a person/);
+    expect(container.textContent).not.toMatch(/Waiting for review by a person/);
   });
 
   it("shows neither for a local run", () => {

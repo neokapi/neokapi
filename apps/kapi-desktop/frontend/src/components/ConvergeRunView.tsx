@@ -12,6 +12,8 @@ export interface ConvergeRunViewProps {
   canceled?: boolean;
   /** Open the Review page filtered to a (collection, locale) scope waiting for review. */
   onOpenReview?: (scope: { collection?: string; locale?: string }) => void;
+  /** Open Checks, where a failing check is explained. */
+  onOpenChecks?: () => void;
 }
 
 /**
@@ -21,7 +23,13 @@ export interface ConvergeRunViewProps {
  * shared outcome shape. All presentation lives in @neokapi/status-views, shared
  * with bowrain's Runs surface.
  */
-export function ConvergeRunView({ events, running, canceled, onOpenReview }: ConvergeRunViewProps) {
+export function ConvergeRunView({
+  events,
+  running,
+  canceled,
+  onOpenReview,
+  onOpenChecks,
+}: ConvergeRunViewProps) {
   const model = reduceConvergeRun(events);
   const result: ConvergeOutput | undefined = events.find(
     (e) => e.type === "complete" && e.converge_result,
@@ -33,6 +41,9 @@ export function ConvergeRunView({ events, running, canceled, onOpenReview }: Con
       running={running}
       canceled={canceled}
       onOpenReview={onOpenReview}
+      link={
+        onOpenChecks && ((_, props) => <button type="button" onClick={onOpenChecks} {...props} />)
+      }
       result={
         result
           ? {

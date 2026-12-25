@@ -67,6 +67,14 @@ func (e *CheckExclusions) totalFailing() int {
 	return total
 }
 
+// failingByLocale returns the count of failing units per locale (nil when nil).
+func (e *CheckExclusions) failingByLocale() map[string]int {
+	if e == nil {
+		return nil
+	}
+	return e.ByLocale
+}
+
 // computeLoopCheckExclusions runs the project's bound target-side checks over
 // the produced units, with the engines `kapi check --ship` gates on. The
 // rule-based checkset (placeholder/tag integrity, plus the default placeholder

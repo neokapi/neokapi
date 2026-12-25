@@ -497,6 +497,15 @@ A run (`client.ConvergenceRun`) contains `id`, `project_id`, `stream`,
 `stall_reason`, `current_stage`, `current_locale`, `blocked_on_source`,
 `created_at` and `finished_at`.
 
+Each entry of `locales` contains `locale`, `state` (`shippable`, `parked` or
+`pending`), `units`, `produced`, `via_memory`, `via_ai`, `via_drafts` and
+`failing_checks`, over all passes of the run. In the events the same counts are
+those of one pass, and `pass_done` contains `failing_by_locale` beside
+`failing_checks`. An earlier pass that recycled a text leaves it to the next one
+as a draft it finds, so a server counts it under `via_drafts` there. A local run
+recycles every text again in each pass and counts it under `via_memory` again.
+`Standing` accounts for both.
+
 The event stream is server-sent events. Each frame is `id: <seq>` and
 `data: <convergence.Event JSON>`. A client that reconnects sends
 `Last-Event-ID` with the last id it saw, and the server replays the events

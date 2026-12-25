@@ -43,13 +43,17 @@ function open(
     role = "member",
     may = [],
     status = 200,
-  }: { role?: string; may?: PermissionName[]; status?: number } = {},
+    failing = 0,
+  }: { role?: string; may?: PermissionName[]; status?: number; failing?: number } = {},
 ) {
   const asked: string[] = [];
   const api = new RestApiAdapter("", null, async (url, init) => {
     const path = new URL(url, "http://host").pathname.replace("/api/v1/acme", "");
     asked.push(`${init?.method ?? "GET"} ${path}`);
     if (path.endsWith("/permissions")) return Response.json({ permissions: may, languages: [] });
+    if (path.includes("/dashboard/")) {
+      return Response.json({ locale_stats: [{ locale: "de", failing_checks: failing }] });
+    }
     if (path.endsWith("/recheck")) return Response.json({ run_id: "r2" });
     if (path.includes("/convergence/runs/")) {
       return Response.json(status === 200 ? { ...RUN, ...over } : { error: "gone" }, { status });
@@ -98,11 +102,27 @@ describe("a run of the drafting", () => {
     open({});
     expect(await screen.findByRole("heading", { name: "Drafting" })).toBeInTheDocument();
     expect(screen.getByText(/After a push/)).toBeInTheDocument();
-    expect(screen.getByText("12/12")).toBeInTheDocument();
-    expect(screen.getByText("What it drafted waits for a person")).toBeInTheDocument();
+    expect(screen.getByText("12 of 12 drafted")).toBeInTheDocument();
+    expect(screen.getByText("4 with AI, 8 recycled")).toBeInTheDocument();
+    expect(screen.getByText("Drafts wait for a person")).toBeInTheDocument();
     expect(href(screen.getByRole("link", { name: "Review" }))).toBe(
       "/acme/review?project=p1&stream=spring&kind=translation",
     );
+  });
+
+  const failed = { failing_checks: 2, locales: [{ ...RUN.locales![0], failing_checks: 2 }] };
+
+  it("leads to the texts of a language that fail a check", async () => {
+    open(failed, { failing: 2 });
+    const link = await screen.findByRole("link", { name: "2 fail a check" });
+    expect(href(link)).toBe("/acme/content?project=p1&stream=spring&locale=de&show=failing");
+  });
+
+  it("leads nowhere where no text of the language fails a check now", async () => {
+    const { asked } = open(failed);
+    expect(await screen.findByText("2 fail a check")).toBeInTheDocument();
+    await waitFor(() => expect(asked).toContainEqual(expect.stringMatching(/dashboard/)));
+    expect(screen.queryByRole("link", { name: "2 fail a check" })).not.toBeInTheDocument();
   });
 
   it.each([
