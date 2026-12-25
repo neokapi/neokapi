@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/storage"
 	"github.com/stretchr/testify/assert"
@@ -135,95 +134,6 @@ func TestListProfiles(t *testing.T) {
 	assert.Len(t, profiles, 1)
 }
 
-func TestScoreStorage(t *testing.T) {
-	ctx := t.Context()
-	store := newTestStore(t)
-
-	score := &coreprofile.StoredScore{
-		ID:        "s1",
-		ProjectID: "proj1",
-		Stream:    "main",
-		BlockID:   "block1",
-		ProfileID: "p1",
-		Locale:    "en-US",
-		Score:     85,
-		Dimensions: []coreprofile.DimensionScore{
-			{Dimension: coreprofile.DimensionTone, Score: 90, Penalty: 1, Issues: 1},
-			{Dimension: coreprofile.DimensionStyle, Score: 80, Penalty: 5, Issues: 1},
-		},
-		Findings: []coreprofile.VoiceFinding{
-			{Category: string(coreprofile.DimensionTone), Message: "too informal"},
-		},
-		CheckedAt: time.Now(),
-	}
-
-	require.NoError(t, store.StoreScore(ctx, score))
-
-	scores, err := store.GetScores(ctx, "proj1", "en-US")
-	require.NoError(t, err)
-	require.Len(t, scores, 1)
-	assert.Equal(t, 85, scores[0].Score)
-	assert.Len(t, scores[0].Dimensions, 2)
-	assert.Len(t, scores[0].Findings, 1)
-
-	// No scores for different locale
-	scores, err = store.GetScores(ctx, "proj1", "fr-FR")
-	require.NoError(t, err)
-	assert.Empty(t, scores)
-
-	// Empty locale means ALL locales (the project-wide read the score
-	// endpoints and the voice rollup use), not "rows with an empty locale".
-	scores, err = store.GetScores(ctx, "proj1", "")
-	require.NoError(t, err)
-	assert.Len(t, scores, 1)
-}
-
-// TestScoreLocaleNormalization verifies scores are stored and queried under the
-// canonical BCP-47 locale, so a score written as "pt-br" is found by a "pt-BR"
-// query and vice versa — no silent miss from a casing/format mismatch.
-func TestScoreLocaleNormalization(t *testing.T) {
-	ctx := t.Context()
-	store := newTestStore(t)
-
-	require.NoError(t, store.StoreScore(ctx, &coreprofile.StoredScore{
-		ID: "s1", ProjectID: "proj1", Stream: "main", BlockID: "b1",
-		ProfileID: "p1", Locale: "pt-br", Score: 70, CheckedAt: time.Now(),
-	}))
-
-	// Canonical query finds the non-canonically-written score.
-	scores, err := store.GetScores(ctx, "proj1", "pt-BR")
-	require.NoError(t, err)
-	require.Len(t, scores, 1)
-	assert.Equal(t, model.LocaleID("pt-BR"), scores[0].Locale) // stored canonical
-
-	// Non-canonical query also finds it (query side normalizes too).
-	scores, err = store.GetScores(ctx, "proj1", "PT-br")
-	require.NoError(t, err)
-	assert.Len(t, scores, 1)
-}
-
-func TestScoreTrends(t *testing.T) {
-	ctx := t.Context()
-	store := newTestStore(t)
-
-	now := time.Now()
-	for i := range 3 {
-		require.NoError(t, store.StoreScore(ctx, &coreprofile.StoredScore{
-			ID:        fmt.Sprintf("s%d", i),
-			ProjectID: "proj1",
-			BlockID:   fmt.Sprintf("b%d", i),
-			ProfileID: "p1",
-			Locale:    "en-US",
-			Score:     80 + i*5,
-			CheckedAt: now.Add(-time.Duration(i) * 24 * time.Hour),
-		}))
-	}
-
-	trends, err := store.GetScoreTrends(ctx, "proj1", 30)
-	require.NoError(t, err)
-	assert.NotEmpty(t, trends)
-}
-
 func TestProfileVersioning(t *testing.T) {
 	ctx := t.Context()
 	store := newTestStore(t)
@@ -312,74 +222,6 @@ func TestProfileTags(t *testing.T) {
 
 	// Delete nonexistent tag.
 	require.Error(t, store.DeleteProfileTag(ctx, "p1", "nonexistent"))
-}
-
-func TestGetScoresByStream(t *testing.T) {
-	ctx := t.Context()
-	store := newTestStore(t)
-
-	now := time.Now()
-	for i := range 3 {
-		require.NoError(t, store.StoreScore(ctx, &coreprofile.StoredScore{
-			ID:             fmt.Sprintf("s%d", i),
-			ProjectID:      "proj1",
-			Stream:         "main",
-			BlockID:        fmt.Sprintf("b%d", i),
-			ProfileID:      "p1",
-			ProfileVersion: 1,
-			Locale:         "en-US",
-			Score:          80 + i*5,
-			CheckedAt:      now.Add(-time.Duration(i) * time.Hour),
-		}))
-	}
-
-	// Add a score on a different stream.
-	require.NoError(t, store.StoreScore(ctx, &coreprofile.StoredScore{
-		ID:             "s-exp",
-		ProjectID:      "proj1",
-		Stream:         "experiment",
-		BlockID:        "b0",
-		ProfileID:      "p1",
-		ProfileVersion: 2,
-		Locale:         "en-US",
-		Score:          92,
-		CheckedAt:      now,
-	}))
-
-	// Get scores for main stream.
-	scores, err := store.GetScoresByStream(ctx, "proj1", "main")
-	require.NoError(t, err)
-	assert.Len(t, scores, 3)
-	assert.Equal(t, 1, scores[0].ProfileVersion)
-
-	// Get scores for experiment stream.
-	scores, err = store.GetScoresByStream(ctx, "proj1", "experiment")
-	require.NoError(t, err)
-	require.Len(t, scores, 1)
-	assert.Equal(t, 92, scores[0].Score)
-	assert.Equal(t, 2, scores[0].ProfileVersion)
-}
-
-func TestScoreProfileVersion(t *testing.T) {
-	ctx := t.Context()
-	store := newTestStore(t)
-
-	require.NoError(t, store.StoreScore(ctx, &coreprofile.StoredScore{
-		ID:             "s1",
-		ProjectID:      "proj1",
-		Stream:         "main",
-		BlockID:        "b1",
-		ProfileID:      "p1",
-		ProfileVersion: 3,
-		Locale:         "en-US",
-		Score:          88,
-		CheckedAt:      time.Now(),
-	}))
-
-	scores, err := store.GetScoresByStream(ctx, "proj1", "main")
-	require.NoError(t, err)
-	require.Len(t, scores, 1)
-	assert.Equal(t, 3, scores[0].ProfileVersion)
 }
 
 func TestCorrectionStorage(t *testing.T) {

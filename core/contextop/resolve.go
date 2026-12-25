@@ -205,7 +205,7 @@ func Resolve(records []Record, widened []WidenedRule, req ResolveRequest) Resolu
 	seen := map[string]bool{}
 	binding := make([]profile.TermRule, 0, len(widened))
 	for _, w := range widened {
-		rule, ok := w.Subject.Rule()
+		rule, ok := w.Subject.CheckedRule()
 		if !ok || !req.answers(w.Scope) {
 			continue
 		}
@@ -228,7 +228,7 @@ func Resolve(records []Record, widened []WidenedRule, req ResolveRequest) Resolu
 		if r.Scope.Level == LevelWorkspace || r.Project != req.Project || !req.answers(r.Scope) {
 			continue
 		}
-		rule, ok := r.Rule()
+		rule, ok := r.CheckedRule()
 		if !ok {
 			continue
 		}
@@ -257,7 +257,7 @@ func Resolve(records []Record, widened []WidenedRule, req ResolveRequest) Resolu
 		if !answersIn(r, req.Project) || !req.answers(r.Scope) {
 			continue
 		}
-		rule, ok := r.Rule()
+		rule, ok := r.CheckedRule()
 		if !ok {
 			continue
 		}

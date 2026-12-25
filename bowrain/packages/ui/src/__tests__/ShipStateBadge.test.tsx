@@ -37,6 +37,15 @@ describe("ShipStateBadge", () => {
     expect((await screen.findAllByText(/2 with no terminology result/)).length).toBeGreaterThan(0);
   });
 
+  it("names translations still being checked as the reason a locale is pending", async () => {
+    const user = userEvent.setup();
+    render(
+      <ShipStateBadge state="pending" approvedBlocks={0} totalBlocks={10} checkPendingBlocks={7} />,
+    );
+    await user.hover(screen.getByTestId("ship-state-pending"));
+    expect((await screen.findAllByText(/7 not checked yet/)).length).toBeGreaterThan(0);
+  });
+
   it("reads ungoverned terminology off the compliance basis", () => {
     expect(termsNotGoverned({ compliance_basis: "checks" })).toBe(true);
     expect(termsNotGoverned({ compliance_basis: "voice+checks" })).toBe(true);
@@ -101,12 +110,17 @@ describe("ShipStateBadge", () => {
         approvedBlocks={40}
         totalBlocks={50}
         rejectedAwaitingDraft={3}
+        rejectedAwaitingPerson={1}
       />,
     );
     await user.hover(screen.getByTestId("ship-state-pending"));
-    expect((await screen.findAllByText(/3 turned down, awaiting a draft/)).length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      (
+        await screen.findAllByText(
+          /3 turned down, awaiting a draft · 1 turned down, awaiting a person/,
+        )
+      ).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText(/stale, awaiting a draft/)).toBeNull();
   });
 

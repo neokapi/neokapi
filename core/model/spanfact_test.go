@@ -1,6 +1,8 @@
 package model
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,6 +35,39 @@ func TestSpanFacts(t *testing.T) {
 	}
 	assert.True(t, ValidSpanRole(SpanRoleProductName))
 	assert.False(t, ValidSpanRole("slogan"))
+}
+
+func TestPairedCodeSpans(t *testing.T) {
+	open := func(id string) Run { return Run{PcOpen: &PcOpenRun{ID: id}} }
+	end := func(id string) Run { return Run{PcClose: &PcCloseRun{ID: id}} }
+	many := make([]Run, 0, 200_001)
+	for range 200_000 {
+		many = append(many, open("1"))
+	}
+	many = append(many, open("2"))
+
+	for name, tc := range map[string]struct {
+		runs []Run
+		want []string
+	}{
+		"none":                      {[]Run{{Text: &TextRun{Text: "x"}}}, nil},
+		"one in the other":          {[]Run{open("1"), open("2"), end("2"), end("1")}, []string{"1 1-3", "2 2-2"}},
+		"one after the other":       {[]Run{open("1"), end("1"), open("1"), end("1")}, []string{"1 1-1", "1 3-3"}},
+		"across each other":         {[]Run{open("1"), open("2"), end("1"), end("2")}, []string{"1 1-2", "2 2-3"}},
+		"an end for two of them":    {[]Run{open("1"), open("1"), end("1"), end("1")}, []string{"1 1-2", "1 2-2"}},
+		"an end before its start":   {[]Run{end("1"), open("1")}, nil},
+		"one that is left open":     {[]Run{open("1"), open("2"), end("2")}, []string{"2 2-2"}},
+		"many that are left open":   {many, nil},
+		"many, and the last closes": {append(slices.Clone(many), end("2")), []string{"2 200001-200001"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			PairedCodeSpans(tc.runs, func(open *PcOpenRun, inner Anchor) {
+				got = append(got, fmt.Sprintf("%s %d-%d", open.ID, inner.Start.Run, inner.End.Run))
+			})
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }
 
 func codedLatin(target []Run) *Block {

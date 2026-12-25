@@ -1,9 +1,9 @@
 ---
-title: Local Development
+title: Local development
 sidebar_position: 10
 ---
 
-# Local Development
+# Local development
 
 A full bowrain instance is a few cooperating processes: the **server** (REST +
 gRPC API; also drives the runs), an **async worker** (processes the
@@ -28,7 +28,7 @@ is up, and the same Traefik falls back to the host server when it is gone. The
 *standalone* mode is a separate, self-contained project (its own deps, no Traefik)
 for CI and quick starts.
 
-For running a production instance, see [Self-Hosting](../server/self-hosting.md)
+For running a production instance, see [Self-hosting](../server/self-hosting.md)
 instead. All commands below run from the `bowrain/` directory.
 
 ## Prerequisites {#prerequisites}
@@ -146,7 +146,7 @@ kapi add en.json
 kapi state path
 ```
 
-Check that the recipe has a direct project URL and the terminal prints
+Check that `kapi.yaml` has a direct project URL and the terminal prints
 a claim link. Keep that link private. Anonymous creation needs no Keycloak
 login. The checkout can share context after you sign in to this server
 and [claim the project](/connect#without-an-account). To start with a

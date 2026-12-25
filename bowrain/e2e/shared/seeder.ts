@@ -8,7 +8,7 @@
  *   1. Foundation  — workspace + projects + file uploads
  *   2. Language     — content-memory entries + terminology concepts
  *   3. Voice  — voice profile from starter pack
- *   4. Collaboration — stream + tasks
+ *   4. Collaboration — stream
  *   5. Automation   — automation rules
  */
 
@@ -23,7 +23,6 @@ import {
   MEMORY_ENTRIES,
   CONCEPTS,
   BRAND_PROFILE,
-  TASKS,
   AUTOMATION_RULES,
   STREAM,
 } from "./seed-data.js";
@@ -41,7 +40,6 @@ export interface StoryContext {
   projects: Record<string, { id: string; name: string }>;
   voiceProfileId?: string;
   stream?: string;
-  taskIds?: string[];
   memoryCount: number;
   conceptCount: number;
 }
@@ -174,7 +172,7 @@ export async function seedBrandVoice(ctx: StoryContext): Promise<StoryContext> {
 }
 
 // ---------------------------------------------------------------------------
-// Layer 4: Collaboration — stream + tasks
+// Layer 4: Collaboration — stream
 // ---------------------------------------------------------------------------
 
 export async function seedCollaboration(ctx: StoryContext): Promise<StoryContext> {
@@ -205,36 +203,8 @@ export async function seedCollaboration(ctx: StoryContext): Promise<StoryContext
     }
   }
 
-  // Create tasks.
-  const taskIds: string[] = [];
-  console.log(`[seed] Creating ${TASKS.length} tasks...`);
-
-  for (const def of TASKS) {
-    const taskBody: Record<string, unknown> = {
-      title: def.title,
-    };
-    if (def.description) taskBody.description = def.description;
-    if (def.type) taskBody.type = def.type;
-    if (def.priority) taskBody.priority = def.priority;
-
-    // Associate with project if specified.
-    if (def.projectIndex !== undefined) {
-      const projDef = PROJECTS[def.projectIndex];
-      const proj = projDef ? projects[projDef.name] : undefined;
-      if (proj) taskBody.project_id = proj.id;
-    }
-
-    try {
-      const task = await api.createTask(wsSlug, taskBody as Parameters<typeof api.createTask>[1]);
-      taskIds.push(task.id);
-      console.log(`[seed]   Task "${def.title}" (${task.id})`);
-    } catch (err) {
-      console.log(`[seed]   Task creation failed: ${err instanceof Error ? err.message : err}`);
-    }
-  }
-
-  console.log(`[seed] Collaboration complete: ${taskIds.length} tasks`);
-  return { ...ctx, stream: streamId, taskIds };
+  console.log(`[seed] Collaboration complete`);
+  return { ...ctx, stream: streamId };
 }
 
 // ---------------------------------------------------------------------------
@@ -295,8 +265,7 @@ export async function fullSeed(api: BowrainAPI): Promise<StoryContext> {
     `[seed] Full seed complete: ws=${ctx.wsSlug}, ` +
       `${Object.keys(ctx.projects).length} projects, ` +
       `${ctx.memoryCount} content-memory entries, ` +
-      `${ctx.conceptCount} concepts, ` +
-      `${ctx.taskIds?.length ?? 0} tasks`,
+      `${ctx.conceptCount} concepts`,
   );
   return ctx;
 }

@@ -1,6 +1,6 @@
 // Where the review plan's steps open, for the Home tab and the Review tab
-// alike. Each opener records the project as the one last opened, so Home and
-// the Activity tab follow the person to it.
+// alike. Each opener records the project as the one last opened, so the parts
+// that show one project follow the person to it.
 import type { PlanLevel, ReviewInboxLanguage, ReviewInboxProject } from "@neokapi/bowrain-client";
 import { router } from "expo-router";
 

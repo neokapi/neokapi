@@ -13,7 +13,7 @@ Issue #4361 holds this item, written against release 1.5.0-rc4:
 > remain. Needs a kapi change.
 
 A value outside the blocks is anything in a target file that comes from the
-source and is not a translation: a key the recipe does not translate, such as
+source and is not a translation: a key `kapi.yaml` does not translate, such as
 a narration sidecar's `setup`, `command` or `aspects`, and the file's layout.
 When such a value changes in the source alone, the target file is stale until
 something writes it again from the source.
@@ -33,11 +33,11 @@ target files in two passes.
    `host/venue/source/pull_edition.go:233`, `pullService`). The file is
    rendered from the source's skeleton, so every value outside the blocks
    comes from the current source. Any other target is written by
-   `writeTranslatedFile` (`source.go:2649`), which reads the current source and
-   writes the target through a skeleton wired from that read.
+   `pullProjection` (`host/venue/source/pull_projection.go`), which reads the
+   current source and writes the target through a skeleton wired from that read.
 2. **Every other existing translation.** `followSources`
    (`host/venue/source/pull_follow.go:28`, called at `source.go:1901`) writes
-   each existing target of a recipe item again from its source's skeleton,
+   each existing target of a `kapi.yaml` item again from its source's skeleton,
    each block with the translation the file already holds. A file whose bytes
    already match is left alone. This pass came with #4442 (merged
    2026-12-14), after the item was written.
@@ -49,7 +49,7 @@ The second pass covers a target only when all of these hold:
   `pull_edition.go:129`);
 - its language is one the pull was asked for. With no `--lang`, that is
   `defaults.target_languages` (`source.go:1487`), and the server's list when
-  the recipe names none.
+  `kapi.yaml` names none.
 
 A pull leaves no translation in the project store. A service built with
 `Materialize` writes every edition to its file and keeps nothing in the
@@ -81,7 +81,7 @@ The command exits 0 and gives no reason.
 | Claim | On `main` |
 | --- | --- |
 | A server-mode `kapi merge` writes nothing | Holds, for the reason above. |
-| A fresh pull keeps stale values outside the blocks | No longer holds for a target that exists and keeps its source's extension (#4442). Every target the dogfood recipe declares has that shape. |
+| A fresh pull keeps stale values outside the blocks | No longer holds for a target that exists and keeps its source's extension (#4442). Every target the dogfood project's `kapi.yaml` declares has that shape. |
 | 15 stale nb sidecars, 21 defects | nb left the loop on 2026-12-15 (#4511): `kapi.yaml` sets `target_languages: [qpa]` and leaves nb frozen. |
 
 The defects are counted by `scripts/check-derived-content.mjs`, the content
@@ -118,7 +118,7 @@ Options:
 
 - **Follow frozen languages too.** The follow pass rewrites each file with its
   own block text, so it changes no translation and spends nothing. It needs a
-  list of frozen languages in the recipe. #4794 (open) adds
+  list of frozen languages in `kapi.yaml`. #4794 (open) adds
   `defaults.frozen_languages`; the pass would cover `target_languages` and
   `frozen_languages`.
 - **Remove the frozen language's targets** from the repository. This loses the
@@ -129,7 +129,7 @@ Options:
 ### 3. `kapi merge` in a checkout that pulls
 
 `wrote=0` with exit 0 reads as success with nothing to do. In a checkout whose
-recipe has a `server:` block and whose store holds no target, merge could say
+`kapi.yaml` has a `server:` block and whose store holds no target, merge could say
 that the pull writes the translations and follows the sources, and that the
 store holds none to write.
 
@@ -138,12 +138,12 @@ store holds none to write.
 - A target file that does not exist yet is written only when the server sends
   a translation of the item.
 - A target in another format than its source follows the source only when the
-  server sends a new translation of that item. The dogfood recipe declares no
+  server sends a new translation of that item. The dogfood project's `kapi.yaml` declares no
   such target.
 
 ## Recommendation
 
 Drop the `kapi merge` step from the item: the pull already does what the step
-was meant to do. Extend the follow pass to the recipe's frozen languages once
+was meant to do. Extend the follow pass to the project manifest's frozen languages once
 #4794 adds `defaults.frozen_languages`, and give `kapi merge` a line that
 explains an empty result in a checkout that pulls.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/blockstore"
+	coreedit "github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/project"
@@ -95,6 +96,11 @@ type RecordAbsorbResult struct {
 	// hand the rejected wording back as the unit's next draft. A pair the
 	// memory holds from other origins stays usable for other units.
 	Rejected int `json:"rejected,omitempty"`
+	// Guessed counts translations paired with their source by place alone, in a
+	// document that holds another number of texts than its translated file
+	// (Overlaid.Guessed). Nothing says that they go together, so they are not
+	// learned.
+	Guessed int `json:"guessed,omitempty"`
 	// Skipped counts target artifacts already absorbed at their current digest.
 	Skipped int `json:"skipped,omitempty"`
 	// Unreadable counts target artifacts whose format could not be read back
@@ -137,7 +143,7 @@ func formatRecordLine(r RecordAbsorbResult) string {
 	// A pass that wrote nothing but declined a pairing the record contradicts
 	// still has something to say: that decline is why the unit beside it is
 	// about to be re-drafted rather than confirmed.
-	if !r.Absorbed() && r.Superseded == 0 {
+	if !r.Absorbed() && r.Superseded == 0 && r.Guessed == 0 {
 		return ""
 	}
 	line := fmt.Sprintf("absorbed: %d pair(s) from %d committed target document(s): %d learned, %d reconciled",
@@ -150,6 +156,10 @@ func formatRecordLine(r RecordAbsorbResult) string {
 	}
 	if r.Superseded > 0 {
 		line += fmt.Sprintf("; %d pair(s) whose source was rewritten since the translation was written", r.Superseded)
+	}
+	if r.Guessed > 0 {
+		line += fmt.Sprintf("; %d translation(s) not learned, because their files hold more or fewer texts than the sources "+
+			"and nothing recorded says which belong together", r.Guessed)
 	}
 	return line + formatContestedSources(r.ContestedSources)
 }
@@ -224,20 +234,105 @@ type recordAnswer struct {
 // recordPair collects every answer the committed record gives for one source
 // content key, in one locale.
 type recordPair struct {
-	order      int
-	locale     model.LocaleID
-	sourceRuns []model.Run
+	order        int
+	sourceLocale model.LocaleID
+	locale       model.LocaleID
+	sourceRuns   []model.Run
 	// unit is the block this pairing was read off, so the entry it writes joins
 	// that block's version chain rather than standing alone as a source string
-	// somebody once approved. Empty when the format resolved no durable
-	// identity, which is a true statement about the answer: nothing links it to
-	// what came before.
+	// somebody once approved. It is the text's key in its file, which another
+	// text can have too: a reader checks the pair against the record
+	// (textVersions.worded).
 	unit string
 	// answers is keyed by (point, target text): one point can answer a source
 	// twice, two keys of one catalog holding the same English and different
 	// Norwegian, and two points can give the same answer.
 	answers map[[2]string]*recordAnswer
-	origin  memory.Origin
+	// texts are the texts of the record this source stands for, one for each
+	// answer and each set of codes. They have the same words and can hold other
+	// links (runsBeside).
+	texts  []recordText
+	origin memory.Origin
+}
+
+// recordText is one text of the record beside its translation.
+type recordText struct {
+	source, target []model.Run
+	// codes is what the codes of source hold (edit.CodesKey), and answer the
+	// normalized wording of target.
+	codes, answer string
+}
+
+// addText keeps the first text that gives an answer beside a set of codes.
+func (p *recordPair) addText(source, target []model.Run, answer string) {
+	t := recordText{source: source, target: target, codes: coreedit.CodesKey(source), answer: answer}
+	if !slices.ContainsFunc(p.texts, func(o recordText) bool { return o.codes == t.codes && o.answer == t.answer }) {
+		p.texts = append(p.texts, t)
+	}
+}
+
+// runsBeside returns answer as the translation of source, which has the words
+// of the pair and codes of its own. Where the record holds a text with these
+// codes, the translation is that text's (own), a link a person changed for the
+// language included. Otherwise it is the translation of another text with the
+// codes of source. ok is false when the answer's codes do not fit source.
+func (p *recordPair) runsBeside(source []model.Run, answer string) (runs []model.Run, own, ok bool) {
+	codes := coreedit.CodesKey(source)
+	for _, own := range []bool{true, false} {
+		for _, t := range p.texts {
+			if t.answer != answer || (t.codes == codes) != own {
+				continue
+			}
+			if runs, _, ok := coreedit.WithCodesOf(source, t.source, t.target, p.locale); ok {
+				return runs, own, true
+			}
+		}
+	}
+	return nil, false, false
+}
+
+// sourceOf is the first text that gives answer, which an entry made for the
+// answer holds as its source.
+func (p *recordPair) sourceOf(answer string) []model.Run {
+	for _, t := range p.texts {
+		if t.answer == answer {
+			return t.source
+		}
+	}
+	return p.sourceRuns
+}
+
+// set writes answer into e, as the translation of the source e holds. So the
+// two halves of an entry have the same links, except where a person changed
+// one for the language. It reports false, and leaves e alone, when the codes
+// of the answer do not fit that source.
+func (p *recordPair) set(e *memory.Entry, answer string, now time.Time) bool {
+	runs, _, ok := p.runsBeside(p.sourceIn(e), answer)
+	if !ok {
+		return false
+	}
+	e.Variants[p.locale] = runs
+	e.Origins = withRecordOrigin(e.Origins, p.origin, now)
+	e.UpdatedAt = now
+	return true
+}
+
+// holds reports whether e gives answer, with the codes it has in the text of
+// the record that e stands for, if there is one.
+func (p *recordPair) holds(e *memory.Entry, answer string) bool {
+	if memory.NormalizeText(e.VariantText(p.locale)) != answer {
+		return false
+	}
+	runs, own, ok := p.runsBeside(p.sourceIn(e), answer)
+	return !ok || !own || coreedit.CodesKey(runs) == coreedit.CodesKey(e.Variant(p.locale))
+}
+
+// sourceIn is the text of e in the language the record is translated from.
+func (p *recordPair) sourceIn(e *memory.Entry) []model.Run {
+	if runs, ok := e.Variants[p.sourceLocale]; ok {
+		return runs
+	}
+	return e.Variant(p.sourceLocale)
 }
 
 // answerKey is the identity of one answer: the point that approved it and the
@@ -357,23 +452,12 @@ func displayPoint(point string) string {
 	return strings.Join(rungs, "/")
 }
 
-// absorbCommittedRecord reads every committed target artifact the recipe binds,
-// pairs it with its source through the collection's own format binding, and
-// writes the pairs into the project content memory.
-//
-// The digest stamp decides more than cost here: it decides who spoke last. An
-// artifact whose bytes have not moved since it was absorbed has already had its
-// say, and the store may legitimately have moved on since, a recompiled seed, a
-// venue pull, an approval. Re-asserting the unchanged artifact over that later
-// state would be the very erasure this reads the record to prevent. So a fresh
-// clone (no stamps at all) absorbs everything and the record supersedes the
-// seeds compiled moments earlier, while a later run only ever applies the
-// artifacts that actually changed.
+// absorbCommittedRecord reads the committed translations (readCommittedRecord)
+// and writes what they teach into the project content memory.
 func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj *project.KapiProject, projectPath string, layout project.Layout) (RecordAbsorbResult, error) {
-	var res RecordAbsorbResult
 	writer, err := a.Projector(ctx, layout.Root)
 	if err != nil {
-		return res, err
+		return RecordAbsorbResult{}, err
 	}
 	writer = writer.With(projector.Origin{By: "absorb"})
 	tm := writer.Memory()
@@ -382,50 +466,125 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 		// with, the same posture the seed phase takes: nothing to project
 		// into, and no stamp recorded, so the record absorbs the first time a
 		// store is there.
-		return res, nil
+		return RecordAbsorbResult{}, nil
 	}
+	// The decisions the project holds, so a pair the record's own basis
+	// contradicts is not written into the memory as if it were a translation of
+	// the source beside it.
+	reviewed, err := a.loadReviewedCorrections(ctx, proj, layout.Root)
+	if err != nil {
+		return RecordAbsorbResult{}, err
+	}
+	read, err := a.readCommittedRecord(ctx, db, tm, reviewed, proj, projectPath, layout.Root)
+	if err != nil || read.digests == nil {
+		return read.result, err
+	}
+	if len(read.entries) > 0 {
+		if err := tm.BulkAddWithStream(ctx, read.entries, ""); err != nil {
+			return read.result, fmt.Errorf("record %d content-memory entr%s from the committed translations: %w",
+				len(read.entries), map[bool]string{true: "y", false: "ies"}[len(read.entries) == 1], err)
+		}
+		a.RebuildMemorySearchIndexes(ctx, tm)
+	}
+	if err := read.relearn.finish(ctx, db, writer, read.dropped); err != nil {
+		return read.result, err
+	}
+	return read.result, saveRecordDigests(ctx, db, read.digests)
+}
 
+// recordMemory is what a reading of the committed translations asks of the
+// content memory they are read into.
+type recordMemory interface {
+	FullScoreEntries(ctx context.Context, runs []model.Run, sourceLocale model.LocaleID) ([]memory.Entry, error)
+	Entries(ctx context.Context) ([]memory.Entry, error)
+	Candidates() memory.CandidateSource
+}
+
+// recordReading is what the committed translations teach a content memory, not
+// yet written into it. A run writes it (absorbCommittedRecord), and a plan
+// looks up in the memory as the write would leave it (recordReading.after), so
+// the two give one answer for each text.
+type recordReading struct {
+	result RecordAbsorbResult
+	// entries are written into the content memory, and dropped are the ids of
+	// the entries the write takes out.
+	entries []memory.Entry
+	dropped []string
+	// digests is the stamp of each artifact read, nil for a project with none.
+	digests map[string]string
+	relearn recordRelearn
+}
+
+// after is the content memory tm as writing the reading leaves it. tm is nil
+// for a project that has none yet.
+func (r recordReading) after(tm recordMemory) *memory.Preview {
+	if tm == nil || r.relearn.empty {
+		return memory.NewPreview(nil, r.entries, r.dropped)
+	}
+	return memory.NewPreview(tm.Candidates, r.entries, r.dropped)
+}
+
+// readCommittedRecord reads every committed target artifact the recipe binds,
+// pairs it with its source through the collection's own format binding, and
+// resolves what the pairs teach the content memory tm. It writes nothing. A
+// plan of a project with no store passes a nil db, and a nil tm where no
+// content memory exists either.
+//
+// The digest stamp decides more than cost here: it decides who spoke last. An
+// artifact whose bytes have not moved since it was absorbed has already had its
+// say, and the store may have moved on since, a recompiled seed, a
+// venue pull, an approval. Re-asserting the unchanged artifact over that later
+// state would be the very erasure this reads the record to prevent. So a fresh
+// clone (no stamps at all) absorbs everything and the record supersedes the
+// seeds compiled moments earlier, while a later run only ever applies the
+// artifacts that actually changed.
+func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm recordMemory, reviewed reviewedIndex, proj *project.KapiProject, projectPath, root string) (recordReading, error) {
+	var read recordReading
+	res := &read.result
 	pctx := project.NewProjectContext(proj, projectPath)
 	sourceLocale := pctx.SourceLocale
 	if sourceLocale == "" {
 		sourceLocale = model.LocaleID("en")
 	}
-	units, err := recordUnits(ctx, a, proj, pctx, layout.Root)
+	units, err := recordUnits(ctx, a, proj, pctx, root)
 	if err != nil {
-		return res, err
+		return read, err
 	}
 	if len(units) == 0 {
-		return res, nil
+		return read, nil
 	}
 
-	// The decisions the project holds, so a pair the record's own basis
-	// contradicts is not written into the memory as if it were a translation of
-	// the source beside it. A state store that cannot be read yields an empty
-	// index, no decisions, so no pair is contradicted, which is the same
-	// posture every other reader of it takes.
-	reviewed, rerr := a.loadReviewedCorrections(ctx, proj, layout.Root)
-	if rerr != nil {
-		return res, rerr
+	var earlier blockstore.Store
+	if db != nil {
+		earlier = a.projectBlocksAutocommit(db)
 	}
-	prior := newPriorSourceIndex(ctx, a.projectBlocksAutocommit(db), sourceLocale)
+	prior := newPriorSourceIndex(ctx, earlier, sourceLocale)
+	if read.relearn, err = beginRecordRelearn(ctx, db, tm); err != nil {
+		return read, err
+	}
+	if read.relearn.empty {
+		// The content memory of a first run answers nothing, so it is asked
+		// nothing: a query for each translation costs more than the reading.
+		tm = nil
+	}
 	// What the corpus already answers, so a rewritten unit's committed target can
 	// be recognized as the loop's own last output for the wording that is gone.
 	corpus := &memoryAnswers{ctx: ctx, tm: tm, source: sourceLocale, cache: map[string][]memory.Entry{}}
 
-	relearn, err := beginRecordRelearn(ctx, db, tm)
-	if err != nil {
-		return res, err
+	// A re-learn reads every committed target, whatever its stamp says.
+	stamps := map[string]string{}
+	if !read.relearn.owed {
+		stamps = loadRecordDigests(ctx, db)
 	}
-
-	stamps := loadRecordDigests(ctx, db)
 	next := make(map[string]string, len(units))
+	read.digests = next
 	pairs := map[[2]string]*recordPair{}
 	order := 0
 
 	for _, u := range units {
 		digest, ok, derr := recordDigest(u)
 		if derr != nil {
-			return res, derr
+			return read, derr
 		}
 		if !ok {
 			continue // no committed target for this locale yet
@@ -435,7 +594,7 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			res.Skipped++
 			continue
 		}
-		blocks, uerr := a.pairedRecordBlocks(ctx, u, sourceLocale)
+		blocks, over, uerr := a.pairedRecordBlocks(ctx, u, sourceLocale)
 		if uerr != nil && !errors.Is(uerr, errTargetUnreadable) && errors.Is(uerr, registry.ErrUnknownFormat) {
 			// No reader for the source's format is installed, so neither file was
 			// opened. The pair records no stamp and is absorbed on a machine that
@@ -451,12 +610,20 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 				res.Unreadable++
 				continue
 			}
-			return res, uerr
+			return read, uerr
 		}
 		res.Documents++
+		recorded := reviewed.document(u.scope, blocks, string(u.locale))
 		for _, b := range blocks {
-			e, basis, applies := reviewed.grade(u.scope, b, string(u.locale))
-			if applies && e.status == model.TargetStatusDraft && e.blessesTarget(b, u.locale) {
+			if over.Guessed[b] {
+				// Learned, the pair would answer for its source wherever that text
+				// appears, at full score, and nothing says that it is one.
+				res.Guessed++
+				continue
+			}
+			e, basis, applies := recorded.grade(b)
+			blesses := e.blessesTarget(recorded.reading(b))
+			if applies && e.status == model.TargetStatusDraft && blesses {
 				res.Rejected++
 				continue
 			}
@@ -473,9 +640,9 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			// available, skip the pair rather than record an incorrect association.
 			//
 			// Either of the following conditions establishes that the pair is superseded.
-			blessed, superseded, serr := supersededSource(b, u, e, basis, srcRuns, tgtRuns, prior, corpus)
+			blessed, superseded, serr := supersededSource(b, u, e, basis, blesses, srcRuns, tgtRuns, prior, corpus)
 			if serr != nil {
-				return res, serr
+				return read, serr
 			}
 			if superseded {
 				res.Superseded++
@@ -505,11 +672,12 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			if !ok {
 				order++
 				p = &recordPair{
-					order:      order,
-					locale:     u.locale,
-					sourceRuns: srcRuns,
-					unit:       recordChainKey(b),
-					answers:    map[[2]string]*recordAnswer{},
+					order:        order,
+					sourceLocale: sourceLocale,
+					locale:       u.locale,
+					sourceRuns:   srcRuns,
+					unit:         blockKey(b),
+					answers:      map[[2]string]*recordAnswer{},
 					origin: memory.Origin{
 						Source:    recordOriginSource,
 						Key:       u.targetRel,
@@ -518,14 +686,18 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 						// What governed the answer. It travels with the answer
 						// because reuse is only safe under the rules the answer
 						// was approved under.
-						ContextFingerprint: governingFingerprintOf(b, u.locale, reviewed, u.scope),
-						TargetKind:         targetKindOf(b, u.locale, reviewed, u.scope),
+						ContextFingerprint: governingFingerprintOf(b, u.locale, recorded),
+						TargetKind:         targetKindOf(b, u.locale, recorded),
 						ItemPath:           u.sourceRel,
+						Locale:             model.NormalizeLocale(u.locale),
+						// No Unit: the record is of the pair in the file, and
+						// several texts of the file can hold it.
 					},
 				}
 				pairs[key] = p
 			}
 			text := memory.NormalizeText(model.FlattenRuns(tgtRuns))
+			p.addText(srcRuns, tgtRuns, text)
 			if _, ok := p.answers[answerKey(u.point, text)]; !ok {
 				order++
 				p.answers[answerKey(u.point, text)] = &recordAnswer{
@@ -536,16 +708,11 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 	}
 
 	asserted := map[string]bool{}
-	if err := a.writeRecordPairs(ctx, tm, pairs, sourceLocale, asserted, &res); err != nil {
-		return res, err
+	if read.entries, err = resolveRecordPairs(ctx, tm, pairs, sourceLocale, asserted, res); err != nil {
+		return read, err
 	}
-	if err := relearn.finish(ctx, db, writer, asserted); err != nil {
-		return res, err
-	}
-	if err := saveRecordDigests(ctx, db, next); err != nil {
-		return res, err
-	}
-	return res, nil
+	read.dropped = read.relearn.unasserted(asserted)
+	return read, nil
 }
 
 // stampCommittedRecord records every target artifact's current digest as
@@ -589,56 +756,18 @@ func (a *App) stampCommittedRecord(ctx context.Context, proj *project.KapiProjec
 	_ = saveRecordDigests(ctx, db, stamps)
 }
 
-// recordSettlement is the set of committed target artifacts the absorber has
-// already had its say about at the bytes they hold now, the ones the next pass
-// stamps as skipped. It is read-only: the stamps and a digest, no store write.
-//
-// The plan needs it to read the content memory's silence. A run spends a
-// provider call on a unit the corpus does not answer. Before the absorber has
-// read the artifacts, silence about a produced unit means "not asked yet", and
-// pricing it would quote a provider call for every translation the run is
-// about to recycle. After it, silence means the absorber declined a pairing,
-// and the pass will draft the unit.
-//
-// Keyed by absolute target path, expanded exactly as recordUnits and
-// UnitsFromProject both expand it, so the two resolutions cannot drift apart.
-func (a *App) recordSettlement(ctx context.Context, db *projectdb.DB, proj *project.KapiProject, projectPath, root string) map[string]bool {
-	settled := map[string]bool{}
-	if db == nil {
-		return settled
-	}
-	stamps := loadRecordDigests(ctx, db)
-	if len(stamps) == 0 {
-		return settled
-	}
-	units, err := recordUnits(ctx, a, proj, project.NewProjectContext(proj, projectPath), root)
-	if err != nil {
-		return settled
-	}
-	for _, u := range units {
-		digest, ok, derr := recordDigest(u)
-		if derr != nil || !ok {
-			continue
-		}
-		if stamps[u.targetRel] == digest {
-			settled[u.targetPath] = true
-		}
-	}
-	return settled
-}
-
-// writeRecordPairs resolves each source's winning target, reconciles the entries
-// already in the store that answer the same source differently, and writes the
-// whole set in one transaction followed by one index rebuild.
+// resolveRecordPairs resolves each source's winning target against the entries
+// already in the store that answer the same source differently, and returns the
+// entries to write. The caller writes them in one transaction.
 //
 // asserted collects the entry ids this pass says the current identity mints, so
 // a re-learn can sweep the absorber's rows it did not reach. An entry the store
 // already holds with the same identity and the same wording is asserted and
 // left alone: writing it again would move only the instants it records about
 // its own history, and those may have arrived with an import.
-func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs map[[2]string]*recordPair, sourceLocale model.LocaleID, asserted map[string]bool, res *RecordAbsorbResult) error {
+func resolveRecordPairs(ctx context.Context, tm recordMemory, pairs map[[2]string]*recordPair, sourceLocale model.LocaleID, asserted map[string]bool, res *RecordAbsorbResult) ([]memory.Entry, error) {
 	if len(pairs) == 0 {
-		return nil
+		return nil, nil
 	}
 	keys := make([][2]string, 0, len(pairs))
 	for k := range pairs {
@@ -655,20 +784,36 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 	// would put the first locale back the way it was. Correcting one staged copy
 	// keeps both.
 	staged := map[string]int{}
-	stage := func(e memory.Entry) (entry *memory.Entry, fresh bool) {
-		if i, ok := staged[e.ID]; ok {
-			return &write[i], false
+	//
+	// stage puts an answer of p into the staged copy of e, and reports whether it
+	// staged the first one. ok is false when the codes of the answer do not fit
+	// the source e holds, and then nothing is staged.
+	stage := func(e memory.Entry, p *recordPair, answer string) (fresh, ok bool) {
+		if i, held := staged[e.ID]; held {
+			return false, p.set(&write[i], answer, now)
+		}
+		if !p.set(&e, answer, now) {
+			return false, false
 		}
 		staged[e.ID] = len(write)
 		write = append(write, e)
-		return &write[len(write)-1], true
+		return true, true
+	}
+	// learn stages an entry the absorber owns.
+	learn := func(e memory.Entry, p *recordPair, answer string) {
+		switch fresh, ok := stage(e, p, answer); {
+		case !ok:
+			res.Refused++
+		case fresh:
+			res.Learned++
+		}
 	}
 
 	for _, k := range keys {
 		p := pairs[k]
-		existing, err := tm.FullScoreEntries(ctx, p.sourceRuns, sourceLocale)
+		existing, err := fullScoreEntries(ctx, tm, p.sourceRuns, sourceLocale)
 		if err != nil {
-			return fmt.Errorf("read content-memory entries for a committed pair: %w", err)
+			return nil, fmt.Errorf("read content-memory entries for a committed pair: %w", err)
 		}
 		byID := make(map[string]memory.Entry, len(existing))
 		for _, e := range existing {
@@ -690,7 +835,7 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 				if !e.HasLocale(p.locale) {
 					continue
 				}
-				if memory.NormalizeText(e.VariantText(p.locale)) == win.text {
+				if p.holds(&e, win.text) {
 					asserted[e.ID] = true
 					held = true
 					continue
@@ -701,10 +846,10 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 				// the ambiguity rule (AD-009) would demote both and a full-score
 				// fill policy would take neither, the disagreement would cost
 				// the translation instead of resolving it.
-				s, fresh := stage(e)
-				s.Variants[p.locale] = win.runs
-				s.Origins = withRecordOrigin(s.Origins, p.origin, now)
-				s.UpdatedAt = now
+				fresh, ok := stage(e, p, win.text)
+				if !ok {
+					continue
+				}
 				if fresh {
 					res.Reconciled++
 				}
@@ -725,31 +870,17 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 				// a seed did. It is corrected rather than replaced, so its
 				// origins and the instants it records about its own history stay
 				// as they arrived.
-				s, fresh := stage(e)
-				s.Variants[p.locale] = win.runs
-				s.Origins = withRecordOrigin(s.Origins, p.origin, now)
-				s.UpdatedAt = now
-				if fresh {
-					res.Learned++
-				}
+				learn(e, p, win.text)
 				continue
 			}
-			origin := p.origin
-			origin.AddedAt = now
-			s, fresh := stage(memory.Entry{
+			learn(memory.Entry{
 				ID:          id,
 				HintSrcLang: sourceLocale,
 				Variants:    map[model.LocaleID][]model.Run{sourceLocale: p.sourceRuns},
-				Origins:     []memory.Origin{origin},
 				Unit:        p.unit,
 				CreatedAt:   now,
 				UpdatedAt:   now,
-			})
-			s.Variants[p.locale] = win.runs
-			s.UpdatedAt = now
-			if fresh {
-				res.Learned++
-			}
+			}, p, win.text)
 			continue
 		}
 
@@ -769,39 +900,31 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 			written[id] = true
 			asserted[id] = true
 			if e, ok := byID[id]; ok {
-				if recordEntryHolds(e, point, p.locale, answer.text, p.origin) {
+				if p.holds(&e, answer.text) && recordEntryHolds(e, point, p.locale, answer.text, p.origin) {
 					// The store already says exactly this.
 					continue
 				}
 				// The store already holds this point's entry: correct it in
 				// place, so the other locales it carries survive the write.
-				s, fresh := stage(e)
-				s.Point = point
-				s.Variants[p.locale] = answer.runs
-				s.Origins = withRecordOrigin(s.Origins, p.origin, now)
-				s.UpdatedAt = now
-				if fresh && memory.NormalizeText(e.VariantText(p.locale)) != answer.text {
+				same := memory.NormalizeText(e.VariantText(p.locale)) == answer.text
+				e.Point = point
+				switch fresh, ok := stage(e, p, answer.text); {
+				case !ok:
+					res.Refused++
+				case fresh && !same:
 					res.Reconciled++
 				}
 				continue
 			}
-			origin := p.origin
-			origin.AddedAt = now
-			s, fresh := stage(memory.Entry{
+			learn(memory.Entry{
 				ID:          id,
 				HintSrcLang: sourceLocale,
-				Variants:    map[model.LocaleID][]model.Run{sourceLocale: p.sourceRuns},
-				Origins:     []memory.Origin{origin},
+				Variants:    map[model.LocaleID][]model.Run{sourceLocale: p.sourceOf(answer.text)},
 				Point:       point,
 				Unit:        p.unit,
 				CreatedAt:   now,
 				UpdatedAt:   now,
-			})
-			s.Variants[p.locale] = answer.runs
-			s.UpdatedAt = now
-			if fresh {
-				res.Learned++
-			}
+			}, p, answer.text)
 		}
 
 		// Every other entry the store answers this source with (a seed, an
@@ -814,27 +937,24 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 				continue
 			}
 			answer := p.resolve(e.Point)
-			if memory.NormalizeText(e.VariantText(p.locale)) == answer.text {
+			if p.holds(&e, answer.text) {
 				continue
 			}
-			s, fresh := stage(e)
-			s.Variants[p.locale] = answer.runs
-			s.Origins = withRecordOrigin(s.Origins, p.origin, now)
-			s.UpdatedAt = now
-			if fresh {
+			if fresh, _ := stage(e, p, answer.text); fresh {
 				res.Reconciled++
 			}
 		}
 	}
-	if len(write) == 0 {
-		return nil
+	return write, nil
+}
+
+// fullScoreEntries is the entries tm answers runs with at full score, none
+// where the project has no content memory yet.
+func fullScoreEntries(ctx context.Context, tm recordMemory, runs []model.Run, sourceLocale model.LocaleID) ([]memory.Entry, error) {
+	if tm == nil {
+		return nil, nil
 	}
-	if err := tm.BulkAddWithStream(ctx, write, ""); err != nil {
-		return fmt.Errorf("record %d content-memory entr%s from the committed translations: %w",
-			len(write), map[bool]string{true: "y", false: "ies"}[len(write) == 1], err)
-	}
-	a.RebuildMemorySearchIndexes(ctx, tm)
-	return nil
+	return tm.FullScoreEntries(ctx, runs, sourceLocale)
 }
 
 // supersededSource decides whether a committed pair translates the source now
@@ -851,7 +971,7 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 // locales silently serving the translation of a deleted sentence, which the loop
 // then confirmed as caught up.
 func supersededSource(
-	b *model.Block, u recordUnit, e reviewedEntry, basis basisVerdict,
+	b *model.Block, u recordUnit, e reviewedEntry, basis basisVerdict, blesses bool,
 	srcRuns, tgtRuns []model.Run, prior *priorSourceIndex, corpus *memoryAnswers,
 ) (blessed []model.Run, superseded bool, err error) {
 	// The record's basis names source wording that is gone, while its
@@ -861,7 +981,7 @@ func supersededSource(
 	// bases are handled alike. On a fresh clone the wording is unrecoverable,
 	// so no pair is written and the loop re-drafts. Once the target has also
 	// changed, the pair is absorbed as a fresh pairing.
-	if basis == basisStale && e.blessesTarget(b, u.locale) {
+	if basis == basisStale && blesses {
 		runs, _ := prior.runsFor(e.basis, e.contentHash, b)
 		return runs, true, nil
 	}
@@ -1043,7 +1163,7 @@ func (p *priorSourceIndex) scan() (sources [][]model.Run, byHash map[string][]mo
 // full-score query is the same one for all of them.
 type memoryAnswers struct {
 	ctx    context.Context
-	tm     *projector.Memory
+	tm     recordMemory
 	source model.LocaleID
 	cache  map[string][]memory.Entry
 }
@@ -1055,7 +1175,7 @@ func (m *memoryAnswers) answers(src []model.Run, locale model.LocaleID, tgt []mo
 	entries, ok := m.cache[key]
 	if !ok {
 		var err error
-		entries, err = m.tm.FullScoreEntries(m.ctx, src, m.source)
+		entries, err = fullScoreEntries(m.ctx, m.tm, src, m.source)
 		if err != nil {
 			return false, fmt.Errorf("read content-memory entries for a rewritten block: %w", err)
 		}
@@ -1071,12 +1191,14 @@ func (m *memoryAnswers) answers(src []model.Run, locale model.LocaleID, tgt []mo
 }
 
 // withRecordOrigin adds the record origin to an entry's origins, replacing the
-// one this artifact left last time so a re-absorbed entry does not accumulate a
-// row per run.
+// one this artifact left last time for the same language so a re-absorbed entry
+// does not accumulate a row per run. One that names no language was written
+// before origins did, and the first language read from its artifact takes its
+// place.
 func withRecordOrigin(origins []memory.Origin, origin memory.Origin, now time.Time) []memory.Origin {
 	origin.AddedAt = now
 	for i, o := range origins {
-		if o.Source == recordOriginSource && o.Key == origin.Key {
+		if o.Records(origin) || (o.Locale == "" && o.Source == origin.Source && o.Key == origin.Key) {
 			origins[i] = origin
 			return origins
 		}
@@ -1122,18 +1244,42 @@ func recordRuns(b *model.Block, locale model.LocaleID, approved bool) (src, tgt 
 // format and config is the point: the target is the source document's shape in
 // another language, and a reader configured differently would pair different
 // blocks.
-func (a *App) pairedRecordBlocks(ctx context.Context, u recordUnit, sourceLocale model.LocaleID) ([]*model.Block, error) {
-	sourceBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.sourcePath, sourceLocale, u.locale, u.config)
+func (a *App) pairedRecordBlocks(ctx context.Context, u recordUnit, sourceLocale model.LocaleID) ([]*model.Block, Overlaid, error) {
+	held := u.locale
+	if !samePath(u.sourcePath, u.targetPath) {
+		held = "" // the source file holds none of its translations
+	}
+	sourceBlocks, err := a.recordSource(ctx, u, sourceLocale, held)
+	if err != nil {
+		return nil, Overlaid{}, err
+	}
+	over, err := a.pairRecordTarget(ctx, u, sourceLocale, sourceBlocks)
+	if err != nil {
+		return nil, Overlaid{}, err
+	}
+	return sourceBlocks, over, nil
+}
+
+// recordSource reads the source of u, with the translations into held where the
+// file holds them itself.
+func (a *App) recordSource(ctx context.Context, u recordUnit, sourceLocale, held model.LocaleID) ([]*model.Block, error) {
+	blocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.sourcePath, sourceLocale, held, u.config)
 	if err != nil {
 		return nil, fmt.Errorf("read source %s: %w", u.sourceRel, err)
 	}
+	fileUnderSource(blocks, sourceLocale)
+	return blocks, nil
+}
+
+// pairRecordTarget puts the translations of u's target onto its source blocks.
+func (a *App) pairRecordTarget(ctx context.Context, u recordUnit, sourceLocale model.LocaleID, sourceBlocks []*model.Block) (Overlaid, error) {
 	targetBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.targetPath, sourceLocale, u.locale, u.config)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", errTargetUnreadable, u.targetRel, err)
+		return Overlaid{}, fmt.Errorf("%w: %s: %w", errTargetUnreadable, u.targetRel, err)
 	}
-	fileUnderSource(sourceBlocks, sourceLocale)
-	OverlayTargets(sourceBlocks, targetBlocks, u.locale)
-	return sourceBlocks, nil
+	return a.overlayRecorded(ctx, TranslatedFile{
+		Root: u.root, Source: u.sourcePath, Path: u.targetPath, Format: u.format, Locale: u.locale,
+	}, sourceLocale, sourceBlocks, targetBlocks), nil
 }
 
 // recordUnits enumerates the (source, target, locale) triples whose target the
@@ -1156,6 +1302,7 @@ func recordUnits(ctx context.Context, a *App, proj *project.KapiProject, pctx *p
 		if perr != nil {
 			return nil, perr
 		}
+		languages := a.targetLanguagesOf(proj, root, rf)
 		for _, loc := range rf.Item.ResolvedTargetLanguages(nil, proj.Defaults) {
 			targetPath := expandTargetTemplate(rf.Item.Path, rf.Item.Base, rf.Item.Target, rf.Relative, string(loc), root, proj.Defaults.LocaleFormat)
 			if targetPath == "" {
@@ -1163,6 +1310,9 @@ func recordUnits(ctx context.Context, a *App, proj *project.KapiProject, pctx *p
 			}
 			if blockedTargetPath(targetPath) != nil {
 				continue // an obstructed destination holds no translation
+			}
+			if languages.refuse(targetPath, loc) != nil {
+				continue // the file holds another language
 			}
 			units = append(units, recordUnit{
 				root:       root,
@@ -1286,49 +1436,60 @@ func recordEntryID(sourceKey, point string) string {
 // bound to no location, competing at full score with the governing approvals
 // for every reader that cannot name its point.
 type recordRelearn struct {
+	// owed is false for a store already under the current identity, which is
+	// every pass after the first.
+	owed bool
+	// empty says that the content memory held no entry at all.
+	empty bool
 	// stale is the absorber's entry ids as the store held them before the pass.
-	// Nil for a store already under the current identity, which is every pass
-	// after the first.
 	stale map[string]bool
 }
 
 // beginRecordRelearn reads what the absorber taught a store written under an
-// older identity, and clears every absorb stamp so this pass reads every
-// committed target rather than skipping the ones whose bytes have not moved.
-func beginRecordRelearn(ctx context.Context, db *projectdb.DB, tm *projector.Memory) (recordRelearn, error) {
-	scheme, _, err := db.Meta(ctx, MetaRecordScheme)
-	if err == nil && scheme == recordSchemeCurrent {
-		return recordRelearn{}, nil
+// older identity. The pass then reads every committed target rather than
+// skipping the ones whose bytes have not moved. A nil db is a project with no
+// store, which holds no identity yet.
+func beginRecordRelearn(ctx context.Context, db *projectdb.DB, tm recordMemory) (recordRelearn, error) {
+	if db != nil {
+		if scheme, _, err := db.Meta(ctx, MetaRecordScheme); err == nil && scheme == recordSchemeCurrent {
+			return recordRelearn{}, nil
+		}
 	}
-	entries, eerr := tm.Entries(ctx)
-	if eerr != nil {
-		return recordRelearn{}, fmt.Errorf("read the content memory to re-learn the committed record: %w", eerr)
+	r := recordRelearn{owed: true, stale: map[string]bool{}}
+	if tm == nil {
+		return r, nil
 	}
-	r := recordRelearn{stale: map[string]bool{}}
+	entries, err := tm.Entries(ctx)
+	if err != nil {
+		return recordRelearn{}, fmt.Errorf("read the content memory to re-learn the committed record: %w", err)
+	}
+	r.empty = len(entries) == 0
 	for _, e := range entries {
 		if strings.HasPrefix(e.ID, recordEntryPrefix) {
 			r.stale[e.ID] = true
 		}
 	}
-	if serr := saveRecordDigests(ctx, db, map[string]string{}); serr != nil {
-		return recordRelearn{}, serr
-	}
 	return r, nil
 }
 
-// finish drops the absorber's rows the pass did not assert, and records that
-// the store is keyed under the identity in force.
-func (r recordRelearn) finish(ctx context.Context, db *projectdb.DB, writer *projector.Projector, asserted map[string]bool) error {
-	if r.stale == nil {
-		return nil
-	}
-	ids := make([]string, 0, len(r.stale))
+// unasserted is the absorber's rows the pass did not assert, in order.
+func (r recordRelearn) unasserted(asserted map[string]bool) []string {
+	var ids []string
 	for id := range r.stale {
 		if !asserted[id] {
 			ids = append(ids, id)
 		}
 	}
 	sort.Strings(ids)
+	return ids
+}
+
+// finish drops the rows ids names, and records that the store is keyed under
+// the identity in force.
+func (r recordRelearn) finish(ctx context.Context, db *projectdb.DB, writer *projector.Projector, ids []string) error {
+	if !r.owed {
+		return nil
+	}
 	batch := writer.Batch()
 	for _, id := range ids {
 		if derr := batch.Memory().Delete(ctx, id); derr != nil {
@@ -1362,7 +1523,7 @@ func recordEntryHolds(e memory.Entry, point string, locale model.LocaleID, text 
 		return false
 	}
 	for _, o := range e.Origins {
-		if o.Source != recordOriginSource || o.Key != origin.Key {
+		if !o.Records(origin) {
 			continue
 		}
 		o.AddedAt = origin.AddedAt
@@ -1401,56 +1562,35 @@ func saveRecordDigests(ctx context.Context, db *projectdb.DB, stamps map[string]
 	return nil
 }
 
-// recordChainKey returns the key for a block's version history:
-// model.Block.ChainKey, kept as a named call site because the reasoning about
-// WHY a chain is keyed this way belongs beside the write path that stamps it.
-//
-// The block's resolved Key, then its structural address, then its name. A Key
-// survives reconciled edits; a structural address is translation-invariant;
-// key paths and catalog IDs are already suitable names. It deliberately stops
-// there rather than falling through to the block's ID, as convergence.BlockKey
-// does. An id is assigned per read, so keying a chain on one would braid
-// unrelated answers together and fragment a real chain, both silently. For a
-// version chain an unstable key is worse than no key: empty says "this block
-// has no history", which is merely unhelpful, while a wrong key says "this
-// block said that before", which is false.
-func recordChainKey(b *model.Block) string { return b.ChainKey() }
-
-// governingFingerprintOf reads the governing context a block's committed target
-// stands under, from the two places the statement can live.
-//
-// The target's own stamp answers first: a bilingual format keeps the producer's
-// Origin beside the words, and a stamp on the bytes in front of the reader is
-// the most direct statement there is. Most delivered formats keep no such slot
-// (a JSON catalog holds strings, a .properties file holds key=value), so the
-// project's decision record answers next: the context the decider approved
-// the unit under, or the producer's stamp the loop recorded when it wrote the
-// target. The record is read for the unit and locale, and only while it
-// describes the translation on disk.
-//
-// Empty when neither carries a statement: the answer was produced under no
-// governing context, or before anything recorded one. Both are true statements
-// about the answer rather than a missing value to paper over.
 // targetKindOf is how the translation a block holds for locale was made: its
 // own origin when it carries one, else the origin the flow's write that left
 // it recorded in the block history. Empty when neither says, as for wording a
 // person wrote in a file.
-func targetKindOf(b *model.Block, locale model.LocaleID, reviewed reviewedIndex, scope string) string {
+func targetKindOf(b *model.Block, locale model.LocaleID, recorded *reviewedDocument) string {
 	if kind := b.TargetOriginKind(locale); kind != "" {
 		return kind
 	}
 	if b == nil {
 		return ""
 	}
-	return reviewed.producerKind(scope, b, string(locale))
+	return recorded.producerKind(b)
 }
 
-func governingFingerprintOf(b *model.Block, locale model.LocaleID, reviewed reviewedIndex, scope string) string {
+// governingFingerprintOf reads the governing context a block's committed target
+// stands under. The target's own stamp answers first: a bilingual format keeps
+// the producer's Origin beside the words. Most delivered formats keep no such
+// slot, so the project's record answers next: the context the decider approved
+// the unit under, or the producer's stamp the loop recorded. The record is read
+// only while it describes the translation on disk.
+//
+// Empty when neither carries a statement: the answer was produced under no
+// governing context, or before anything recorded one.
+func governingFingerprintOf(b *model.Block, locale model.LocaleID, recorded *reviewedDocument) string {
 	if b == nil {
 		return ""
 	}
 	if t, ok := b.TargetEdition(locale); ok && t.Origin.ContextFingerprint != "" {
 		return t.Origin.ContextFingerprint
 	}
-	return reviewed.governingFingerprint(scope, b, string(locale))
+	return recorded.governingFingerprint(b)
 }

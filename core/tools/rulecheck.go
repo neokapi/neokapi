@@ -3,7 +3,9 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"golang.org/x/text/encoding/ianaindex"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/icu"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/schema"
 	"github.com/neokapi/neokapi/core/tool"
@@ -40,7 +43,7 @@ type RuleCheckConfig struct {
 	CheckEmptySource              bool   `json:"check_empty_source,omitempty"                schema:"title=Warn on Non-Empty Target with Empty Source,description=Check for non-empty target when source is empty,default=true,group=general"`
 	CheckTargetSameAsSource       bool   `json:"check_target_same_as_source,omitempty"         schema:"title=Warn on Target Same as Source,description=Check when target text is identical to source text,default=true,group=general"`
 	TargetSameAsSourceWithCodes   bool   `json:"target_same_as_source_with_codes,omitempty"     schema:"title=Include Codes in Comparison,description=Include inline codes when comparing source and target for identity,default=true,group=general"`
-	TargetSameAsSourceWithNumbers bool   `json:"target_same_as_source_with_numbers,omitempty"   schema:"title=Include Number-Only Segments,description=Include number-only segments in same-as-source comparison,default=true,group=general"`
+	TargetSameAsSourceWithNumbers bool   `json:"target_same_as_source_with_numbers,omitempty"   schema:"title=Include Number-Only Segments,description=Include number-only segments in same-as-source comparison,default=false,group=general"`
 	CheckDoubleSpaces             bool   `json:"check_double_spaces,omitempty"               schema:"title=Check Double Spaces,description=Check for double spaces in target text,default=true,group=general"`
 	CheckDoubledWord              bool   `json:"check_doubled_word,omitempty"                schema:"title=Warn on Doubled Words,description=Check for consecutive repeated words in target text,default=true,group=general"`
 	DoubledWordExceptions         string `json:"doubled_word_exceptions,omitempty"           schema:"title=Doubled Word Exceptions,description=Semicolon-separated list of words allowed to repeat (e.g. sie;vous;nous),group=general"`
@@ -113,7 +116,7 @@ func (c *RuleCheckConfig) Reset() {
 	c.CheckEmptySource = true
 	c.CheckTargetSameAsSource = true
 	c.TargetSameAsSourceWithCodes = true
-	c.TargetSameAsSourceWithNumbers = true
+	c.TargetSameAsSourceWithNumbers = false
 	c.CheckDoubleSpaces = true
 	c.CheckDoubledWord = true
 	c.DoubledWordExceptions = "sie;vous;nous"
@@ -359,17 +362,18 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	// that merely moved a placeholder is not "identical"; the word/number
 	// heuristics below stay on the plain text, which is what they are about.
 	// Whether the *codes* count too is TargetSameAsSourceWithCodes: see
-	// sameAsSource. A source with nothing to translate (see hasTextToTranslate)
-	// keeps its target as it is, so that target is not reported.
+	// sameAsSource. A source with nothing to translate (see textOutsideCode and
+	// textToTranslate) keeps its target as it is, so that target is not reported,
+	// and neither is one that is only a number unless
+	// TargetSameAsSourceWithNumbers asks for it.
 	if conf.CheckTargetSameAsSource && tgtShape != "" && srcShape != "" &&
 		sameAsSource(conf, srcShape, tgtShape, v.SourceRuns(), v.TargetRuns(conf.TargetLocale)) {
-		if hasTextToTranslate(sourceText) {
-			if conf.TargetSameAsSourceWithNumbers || !isNumberOnly(sourceText) {
-				findings = append(findings, check.Finding{
-					Category: "target-same-as-source",
-					Message:  "Target is identical to source",
-				})
-			}
+		text := textToTranslate(textOutsideCode(v.SourceRuns()))
+		if containsWordChar(text) && (conf.TargetSameAsSourceWithNumbers || !isNumberOnly(text)) {
+			findings = append(findings, check.Finding{
+				Category: TargetSameAsSourceCategory,
+				Message:  "Target is identical to source",
+			})
 		}
 	}
 
@@ -381,15 +385,39 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	return findings
 }
 
-// hasTextToTranslate reports whether text has a word outside its code and
-// its interpolation tokens. Placeholder runs are already absent from text.
-// What a format holds as plain text can still be nothing to translate: a
-// value that is one Markdown code span ("`translated`" in a YAML reference),
-// or a message of ICU or printf arguments ("{value} {label}", "%s: %d") in a
-// plain JSON catalog. Code spans are check.CodeSpans; tokens are
-// check.InterpolationToken, the narrow reading placeholder parity uses, so a
-// braced run of prose ("{draught, number}") still counts as words.
-func hasTextToTranslate(text string) bool {
+// textOutsideCode is the text of runs with each code span as a space. A code
+// span is a [model.TypeInlineCode] pair, as readers hold `server.url` in a table
+// cell and a <code> element: its content is a command, a path or a name, which
+// every language keeps as it is. Every other inline code is absent, as from
+// [model.RunsText].
+func textOutsideCode(runs []model.Run) string {
+	view := model.NewHygieneView(runs)
+	text := view.Text()
+	var b strings.Builder
+	for i, r := range text {
+		code, ok := model.Run{}, false
+		if r == model.ObjectReplacement {
+			code, ok = view.Code(i)
+		}
+		switch {
+		case !ok:
+			b.WriteRune(r)
+		case code.PcOpen != nil && code.PcOpen.Type == model.TypeInlineCode:
+			b.WriteByte(' ')
+		}
+	}
+	return b.String()
+}
+
+// textToTranslate is what text holds outside its code, its web and e-mail
+// addresses and its interpolation tokens, each of which stands as a space here.
+// Placeholder runs are already absent from text. What a format holds as plain
+// text can still be nothing to translate: a value that is one Markdown code span
+// ("`translated`" in a YAML reference), an address, or a message of ICU or printf
+// arguments ("{value} {label}", "%s: %d") in a plain JSON catalog. Code spans are
+// check.CodeSpans; tokens are check.InterpolationToken, the narrow reading
+// placeholder parity uses, so a braced run of prose ("{draught, number}") stays.
+func textToTranslate(text string) string {
 	spans := check.CodeSpans(text)
 	if len(spans) > 0 {
 		var b strings.Builder
@@ -405,8 +433,13 @@ func hasTextToTranslate(text string) bool {
 		b.WriteString(text[at:])
 		text = b.String()
 	}
-	return containsWordChar(check.InterpolationToken.ReplaceAllString(text, " "))
+	return check.InterpolationToken.ReplaceAllString(addressPattern.ReplaceAllString(text, " "), " ")
 }
+
+// addressPattern matches a web address written with its scheme or www, and an
+// e-mail address. An address is printable ASCII without <, > and ", so it ends
+// where a sentence in a script without spaces goes on.
+var addressPattern = regexp.MustCompile(`\b(?i:https?://|mailto:|www\.)[!#-;=?-~]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+`)
 
 // sameAsSource decides whether a target counts as identical to its source for
 // the `target-same-as-source` rule, honouring TargetSameAsSourceWithCodes.
@@ -744,7 +777,7 @@ func (h *checkRouteHandler) checkPatternAndCodeIssues(conf *RuleCheckConfig, v t
 		sourceRuns := v.SourceRuns()
 		if runsHaveInline(sourceRuns) && v.HasTarget(conf.TargetLocale) {
 			targetRuns := v.TargetRuns(conf.TargetLocale)
-			findings = append(findings, checkCodeDifferencesRuns(sourceRuns, targetRuns, conf.StrictCodeOrder)...)
+			findings = append(findings, checkCodeDifferencesRuns(conf.TargetLocale, sourceRuns, targetRuns, conf.StrictCodeOrder)...)
 		}
 	}
 
@@ -1215,105 +1248,265 @@ func (h *checkRouteHandler) checkPatterns(sourceText, targetText string) []check
 	return findings
 }
 
-// checkCodeDifferencesRuns compares source and target inline codes
-// by type, walking Run sequences. Direct Run-native port of
-// checkCodeDifferences.
-func checkCodeDifferencesRuns(source, target []model.Run, strictOrder bool) []check.Finding {
-	sourceTypes := inlineCodeTypes(source)
-	targetTypes := inlineCodeTypes(target)
+// checkCodeDifferencesRuns compares the inline codes of a target in locale with
+// its source's by type.
+//
+// A message with plural forms is held form by form, because a language writes
+// the forms it has: Japanese writes other alone, and Russian four. The target's
+// other form carries the codes of the source's other form. Every further form
+// carries, of each type, as many codes as one of the source's forms or a number
+// between them, so "One file" beside "{count} files" leaves a translation free
+// to name the count for one. A form that stands for one number alone in the
+// target's language may leave that number out, and carries every other code
+// (model.OneNumberForm). The cases of a select are compared by name.
+func checkCodeDifferencesRuns(locale model.LocaleID, source, target []model.Run, strictOrder bool) []check.Finding {
+	sourceForms, sourceCases := codeBranches(source)
+	targetForms, targetCases := codeBranches(target)
+	pivots := pluralPivots(source, target)
 
 	var findings []check.Finding
-	sourceCounts := countStrings(sourceTypes)
-	targetCounts := countStrings(targetTypes)
-
-	for typ, srcCount := range sourceCounts {
-		tgtCount := targetCounts[typ]
-		if tgtCount < srcCount {
-			findings = append(findings, check.Finding{
-				Category: "missing-code",
-				Message:  fmt.Sprintf("Inline code %q missing from target (%d in source, %d in target)", typ, srcCount, tgtCount),
-			})
+	reported := map[string]bool{}
+	report := func(category, typ, format string, inSource, inTarget int) {
+		if reported[category+typ] {
+			return
 		}
+		reported[category+typ] = true
+		findings = append(findings, check.Finding{
+			Category: category,
+			Message:  fmt.Sprintf(format, typ, inSource, inTarget),
+		})
 	}
-	for typ, tgtCount := range targetCounts {
-		srcCount := sourceCounts[typ]
-		if tgtCount > srcCount {
-			findings = append(findings, check.Finding{
-				Category: "extra-code",
-				Message:  fmt.Sprintf("Extra inline code %q in target (%d in source, %d in target)", typ, srcCount, tgtCount),
-			})
-		}
-	}
-
-	if strictOrder && len(findings) == 0 {
-		minLen := min(len(targetTypes), len(sourceTypes))
-		for i := range minLen {
-			if sourceTypes[i] != targetTypes[i] {
-				findings = append(findings, check.Finding{
-					Category: "code-order",
-					Message:  "Inline code order differs between source and target",
-				})
-				break
+	reordered := false
+	for _, name := range union(sourceCases, targetCases) {
+		for _, form := range targetForms {
+			targetCodes := inlineCodes(target, form, name, pivots)
+			sourceCodes := inlineCodes(source, form, name, pivots)
+			var free []string
+			if model.OneNumberForm(string(locale), form) {
+				free = pivotsWriting(target, form)
+			}
+			// The fewest and the most codes of each type one form of the
+			// source holds. The target's other form answers to the source's.
+			against := sourceForms
+			if form == model.PluralOther {
+				against = sourceForms[:1]
+			}
+			var fewest, most map[string]int
+			for _, sourceForm := range against {
+				codes := inlineCodes(source, sourceForm, name, pivots)
+				counts, owed := countCodes(codes, nil), codesOwed(codes, targetCodes, free)
+				if fewest == nil {
+					fewest, most = owed, counts
+					continue
+				}
+				for typ, n := range fewest {
+					fewest[typ] = min(n, owed[typ])
+				}
+				for typ, n := range counts {
+					most[typ] = max(most[typ], n)
+				}
+			}
+			targetCounts := countCodes(targetCodes, nil)
+			for _, typ := range slices.Sorted(maps.Keys(fewest)) {
+				if n := targetCounts[typ]; n < fewest[typ] {
+					report("missing-code", typ, "Inline code %q missing from target (%d in source, %d in target)", fewest[typ], n)
+				}
+			}
+			for _, typ := range slices.Sorted(maps.Keys(targetCounts)) {
+				if n := targetCounts[typ]; n > most[typ] {
+					report("extra-code", typ, "Extra inline code %q in target (%d in source, %d in target)", most[typ], n)
+				}
+			}
+			if len(sourceCodes) == len(targetCodes) && !slices.EqualFunc(sourceCodes, targetCodes, func(a, b inlineCode) bool { return a.typ == b.typ }) {
+				reordered = true
 			}
 		}
 	}
 
+	if strictOrder && len(findings) == 0 && reordered {
+		findings = append(findings, check.Finding{
+			Category: "code-order",
+			Message:  "Inline code order differs between source and target",
+		})
+	}
 	return findings
 }
 
-// inlineCodeTypes returns an ordered list of inline-code Type strings
-// walking text-adjacent Ph / PcOpen / PcClose / Sub runs (skipping
-// TextRuns but recursing through plural / select forms).
-func inlineCodeTypes(runs []model.Run) []string {
-	var types []string
+// inlineCode is one inline code a reader meets: its type, and the pivot of the
+// plural whose number it writes, empty for any other code.
+type inlineCode struct {
+	typ   string
+	pivot string
+}
+
+// countCodes counts codes by type: all of them, or only those writing the
+// number of a plural on one of pivots.
+func countCodes(codes []inlineCode, pivots []string) map[string]int {
+	out := map[string]int{}
+	for _, c := range codes {
+		if pivots == nil || slices.Contains(pivots, c.pivot) {
+			out[c.typ]++
+		}
+	}
+	return out
+}
+
+// codesOwed counts by type the codes a target owes a form of its source: all of
+// them but the numbers of the plurals on the pivots in free that the target
+// leaves out.
+func codesOwed(source, target []inlineCode, free []string) map[string]int {
+	owed := countCodes(source, nil)
+	if len(free) == 0 {
+		return owed
+	}
+	written := countCodes(target, free)
+	for typ, n := range countCodes(source, free) {
+		owed[typ] -= max(0, n-written[typ])
+	}
+	return owed
+}
+
+// codeBranches returns the plural forms and the select cases runs write, at any
+// depth, each with other first. A message without them has other alone.
+func codeBranches(runs []model.Run) (forms []model.PluralForm, cases []string) {
+	formSet, caseSet := map[model.PluralForm]bool{}, map[string]bool{}
 	var walk func(rs []model.Run)
 	walk = func(rs []model.Run) {
 		for _, r := range rs {
-			switch {
-			case r.Ph != nil:
-				types = append(types, r.Ph.Type)
-			case r.PcOpen != nil:
-				types = append(types, r.PcOpen.Type)
-			case r.PcClose != nil:
-				types = append(types, r.PcClose.Type)
-			case r.Sub != nil:
-				types = append(types, "sub")
-			case r.Plural != nil:
-				// Walk in a canonical plural-form order so the list
-				// is deterministic across maps.
-				for _, f := range []model.PluralForm{model.PluralZero, model.PluralOne, model.PluralTwo, model.PluralFew, model.PluralMany, model.PluralOther} {
-					if form, ok := r.Plural.Forms[f]; ok {
-						walk(form)
-					}
+			if r.Plural != nil {
+				for form, branch := range r.Plural.Forms {
+					formSet[form] = true
+					walk(branch)
 				}
-			case r.Select != nil:
-				if form, ok := r.Select.Cases["other"]; ok {
-					walk(form)
-				}
-				// Sort-stable iteration over the remaining keys.
-				keys := make([]string, 0, len(r.Select.Cases))
-				for k := range r.Select.Cases {
-					if k != "other" {
-						keys = append(keys, k)
-					}
-				}
-				for _, k := range keys {
-					walk(r.Select.Cases[k])
+			}
+			if r.Select != nil {
+				for name, branch := range r.Select.Cases {
+					caseSet[name] = true
+					walk(branch)
 				}
 			}
 		}
 	}
 	walk(runs)
-	return types
+	delete(formSet, model.PluralOther)
+	delete(caseSet, selectOther)
+	forms = append([]model.PluralForm{model.PluralOther}, slices.Sorted(maps.Keys(formSet))...)
+	cases = append([]string{selectOther}, slices.Sorted(maps.Keys(caseSet))...)
+	return forms, cases
 }
 
-// countStrings counts occurrences of each string.
-func countStrings(ss []string) map[string]int {
-	counts := make(map[string]int)
-	for _, s := range ss {
-		counts[s]++
+// selectOther is the case a select falls back to.
+const selectOther = "other"
+
+// union is a, then what b holds beside it.
+func union(a, b []string) []string {
+	out := slices.Clone(a)
+	for _, s := range b {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
 	}
-	return counts
+	return out
+}
+
+// inlineCodes returns the inline codes a reader meets, in order, when every
+// plural in runs shows form and every select the case name. A plural without the
+// form, and a select without the case, shows its other. pivots are the plurals
+// of the message, by which a code that writes one's number is known.
+func inlineCodes(runs []model.Run, form model.PluralForm, name string, pivots []string) []inlineCode {
+	var codes []inlineCode
+	var walk func(rs []model.Run, inside string)
+	walk = func(rs []model.Run, inside string) {
+		for _, r := range rs {
+			switch {
+			case r.Ph != nil:
+				codes = append(codes, inlineCode{typ: r.Ph.Type, pivot: numberOf(r.Ph, inside, pivots)})
+			case r.PcOpen != nil:
+				codes = append(codes, inlineCode{typ: r.PcOpen.Type})
+			case r.PcClose != nil:
+				codes = append(codes, inlineCode{typ: r.PcClose.Type})
+			case r.Sub != nil:
+				codes = append(codes, inlineCode{typ: "sub"})
+			case r.Plural != nil:
+				branch, ok := r.Plural.Forms[form]
+				if !ok {
+					branch = r.Plural.Forms[model.PluralOther]
+				}
+				walk(branch, r.Plural.Pivot)
+			case r.Select != nil:
+				branch, ok := r.Select.Cases[name]
+				if !ok {
+					branch = r.Select.Cases[selectOther]
+				}
+				walk(branch, inside)
+			}
+		}
+	}
+	walk(runs, "")
+	return codes
+}
+
+// numberOf returns the pivot of the plural whose number ph writes, or empty for
+// a code that writes something else. ICU's # writes the number of the plural it
+// stands in, inside, and any other placeholder the number of the plural on the
+// argument it names. A plural that names no pivot is one whose number cannot be
+// told from its other codes.
+func numberOf(ph *model.PlaceholderRun, inside string, pivots []string) string {
+	if ph.Data == "#" {
+		return inside
+	}
+	for _, s := range []string{ph.Equiv, ph.Data} {
+		if slices.Contains(pivots, s) {
+			return s
+		}
+		nodes, err := icu.Parse(s)
+		if err == nil && len(nodes) == 1 && !nodes[0].Type.Picker() && slices.Contains(pivots, nodes[0].ArgName) {
+			return nodes[0].ArgName
+		}
+	}
+	return ""
+}
+
+// pluralPivots returns the argument each plural in messages chooses its form
+// by, at any depth, once each.
+func pluralPivots(messages ...[]model.Run) []string {
+	var out []string
+	for _, runs := range messages {
+		walkPlurals(runs, func(p *model.PluralRun) {
+			if p.Pivot != "" && !slices.Contains(out, p.Pivot) {
+				out = append(out, p.Pivot)
+			}
+		})
+	}
+	return out
+}
+
+// pivotsWriting returns the pivots of the plurals in runs that write form.
+func pivotsWriting(runs []model.Run, form model.PluralForm) []string {
+	var out []string
+	walkPlurals(runs, func(p *model.PluralRun) {
+		if _, ok := p.Forms[form]; ok && p.Pivot != "" && !slices.Contains(out, p.Pivot) {
+			out = append(out, p.Pivot)
+		}
+	})
+	return out
+}
+
+// walkPlurals calls visit for each plural in runs, at any depth.
+func walkPlurals(runs []model.Run, visit func(*model.PluralRun)) {
+	for _, r := range runs {
+		if r.Plural != nil {
+			visit(r.Plural)
+			for _, branch := range r.Plural.Forms {
+				walkPlurals(branch, visit)
+			}
+		}
+		if r.Select != nil {
+			for _, branch := range r.Select.Cases {
+				walkPlurals(branch, visit)
+			}
+		}
+	}
 }
 
 // RuleCheckCanaries is the known-bad input the rule checker must flag under

@@ -132,7 +132,7 @@ conformance suite therefore checks each rule by name.
 | At least one capability section is populated                                                                | A plugin with no capabilities cannot be dispatched to.                                          |
 | `daemon` is present **exactly** when a `formats`, `tools`, `segmenters`, `comments`, or `source_connectors` is declared | The host reads the daemon's timeouts and handshake shape before it execs it.                     |
 | Every `comments[]` entry specifies a `language` matching `[a-z][a-z0-9]*`, its `extensions`, its comment `markers` (`line`, `block`), and a `canary` with `source` and `block` | The host reads every file with one of those extensions through the plugin, together with the canary, and reads single comment lines through the markers. |
-| Every referenced JSON Schema resolves inside the plugin directory and parses                                | An unreadable schema degrades recipe validation to a structural-only check.                      |
+| Every referenced JSON Schema resolves inside the plugin directory and parses                                | An unreadable schema degrades the validation of `kapi.yaml` to a structural-only check.                      |
 | Every non-bundled `models[].files[]` pins a 64-hex lowercase `sha256` and an `https` URL                     | The signed manifest is the only trust root for model bytes; the host rejects an unpinned one.     |
 | At most one model asset is `default`                                                                        | Otherwise "the default model" is ambiguous.                                                    |
 
@@ -392,7 +392,7 @@ continues a line comment onto the next line when the line ends with it. The
 host uses the markers to read one comment line for the comment layer's
 `LineText`, without calling the plugin. A line comment is complete to the end
 of its line, unless a splice ends the line. A delimited comment is complete
-only when it closes on the line where it opens. When a recipe declares comment
+only when it closes on the line where it opens. When a `kapi.yaml` declares comment
 directives, the host locates a file a second time with the marker lines
 blanked. The plugin's result must therefore depend only on the bytes.
 
@@ -560,10 +560,10 @@ loads those schemas through `core/format/schema` for CLI introspection and UI
 forms. The plugin must validate each parameter's *value* itself, because only
 the plugin defines what it accepts.
 
-### Recipe schema extensions {#recipe-schema-extensions}
+### Project manifest schema extensions {#recipe-schema-extensions}
 
 `schema_extensions` never crosses a process boundary. Each entry binds a
-recipe YAML key at a scope (`project`, `defaults`, `collection`, `item`) to a
+`kapi.yaml` YAML key at a scope (`project`, `defaults`, `collection`, `item`) to a
 JSON Schema file in the plugin directory:
 
 ```json
@@ -575,10 +575,10 @@ JSON Schema file in the plugin directory:
 }
 ```
 
-kapi compiles that schema at registration time, and validates the recipe's
+kapi compiles that schema at registration time, and validates the project manifest's
 value under that key at parse time. If a schema cannot be read, parsed or
 compiled, kapi falls back to a structural-only check and prints a warning. One
-plugin's broken schema never stops a recipe from loading. For that reason the
+plugin's broken schema never stops a `kapi.yaml` from loading. For that reason the
 conformance suite treats an unreadable schema as a plugin failure.
 
 ## Model assets {#model-assets}

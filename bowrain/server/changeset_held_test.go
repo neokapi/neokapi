@@ -95,7 +95,7 @@ func TestReviewChangeSet_AnAnswerWithoutReviewLeavesAColleaguesChange(t *testing
 				rules, changeSetID := proposeKeeps(t, env, f, "mx-rule-held")
 				base, want := "/api/v1/test/changesets/"+changeSetID, knowledge.ChangeSetInReview
 				if approved {
-					status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+					status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 					require.Equal(t, http.StatusOK, status, string(body))
 					want = knowledge.ChangeSetApproved
 				}
@@ -219,7 +219,7 @@ func TestReviewChangeSet_AMemberWhoMayOnlySuggest(t *testing.T) {
 			ID: "role-suggests", WorkspaceID: "test-ws", Name: "suggests", DisplayName: "Suggests",
 			Permissions: platauth.PermViewContent | platauth.PermTranslate,
 		}))
-		require.NoError(t, env.s.AuthStore.RemoveProjectMember(t.Context(), f.A, matrixManager))
+		require.NoError(t, env.s.AuthStore.RemoveProjectMember(t.Context(), f.A, matrixManager, nil, nil))
 		grantProjectRole(t, env.s, "test-ws", f.A, matrixManager, "suggests", nil)
 	}
 
@@ -322,7 +322,7 @@ func TestReviewChangeSet_ADroppedSuggestionWithoutReviewLeavesIt(t *testing.T) {
 			op, waits := pushWaiting(t, env, f, pManager, banned("c-cs-held", "heldword"))
 			base := "/api/v1/test/changesets/" + waits.ChangesetID
 			if approved {
-				status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+				status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 				require.Equal(t, http.StatusOK, status, string(body))
 			}
 
@@ -376,11 +376,12 @@ func TestDecideRule_AKeepWithoutReviewIsForbidden(t *testing.T) {
 func TestReviewChangeSet_TheProjectSaysWhoClosesOrRejectsIt(t *testing.T) {
 	const manages = platauth.PermViewContent | platauth.PermManageTerms | platauth.PermManageVoice
 	for _, route := range []struct {
-		name  string
-		ended knowledge.ChangeSetStatus
+		name    string
+		ended   knowledge.ChangeSetStatus
+		refusal string
 	}{
-		{"abandon", knowledge.ChangeSetAbandoned},
-		{"reject", knowledge.ChangeSetDraft},
+		{"abandon", knowledge.ChangeSetAbandoned, admission.ErrMayNotWithdraw.Error()},
+		{"reject", knowledge.ChangeSetDraft, codeApprovesOther},
 	} {
 		send := func(t *testing.T, env *matrixEnv, f *matrixFixture, id string) (int, string) {
 			t.Helper()
@@ -395,7 +396,7 @@ func TestReviewChangeSet_TheProjectSaysWhoClosesOrRejectsIt(t *testing.T) {
 
 			status, body := send(t, env, f, out.ChangesetID)
 			assert.Equal(t, http.StatusForbidden, status, body)
-			assert.Contains(t, body, admission.ErrMayNotWithdraw.Error())
+			assert.Contains(t, body, route.refusal)
 			cs, _ := changeSet(t, ks, out.ChangesetID)
 			assert.Equal(t, knowledge.ChangeSetInReview, cs.Status, "a refusal changes nothing")
 			reviews, err := ks.ListReviews(t.Context(), "test-ws", out.ChangesetID)

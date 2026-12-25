@@ -4,70 +4,35 @@
 import { t, tx, type TxParamValue } from "@neokapi/i18n-react/runtime";
 import type { ReactNode } from "react";
 import { formatList } from "@neokapi/ui-primitives";
-import type {
-  FeedActor,
-  FeedActorKind,
-  FeedCard,
-  FeedCount,
-  FeedEntry,
-} from "@neokapi/bowrain-client";
+import type { FeedActor, FeedActorKind, FeedCount, FeedEntry } from "@neokapi/bowrain-client";
 import {
   CONTEXT_OPERATIONS,
   ageOf,
   contextChangeLead,
-  mainCount,
+  reviewedTexts,
+  settingChanges,
   targetChanges,
 } from "@neokapi/bowrain-client";
 
-/** The label of a feed kind: Push, Run, Review. */
+/** The label of a feed kind, as the filter names it. */
 export function kindLabel(kind: string): string {
   switch (kind) {
     case "push":
       return t("Push", "project feed kind");
     case "convergence_activity":
-      return t("Run", "project feed kind");
+      return t("AI drafts", "project feed kind");
     case "review_summary":
       return t("Review", "project feed kind");
     case "recipe_change":
-      return t("Recipe", "project feed kind");
+      return t("Project settings", "project feed kind");
     case "context_change":
       return t("Context", "project feed kind");
     case "change_set":
-      return t("Change", "project feed kind");
+      return t("Suggested changes", "project feed kind");
     case "coverage_milestone":
       return t("Coverage", "project feed kind");
     default:
       return t("Change", "project feed kind");
-  }
-}
-
-/** A run's outcome or a change set's step; an unknown one as the server sent it. */
-export function stateLabel(state: string): string {
-  switch (state) {
-    case "converged":
-      return t("converged", "run outcome");
-    case "parked":
-      return t("parked", "run outcome");
-    case "failed":
-      return t("failed", "run outcome");
-    case "canceled":
-      return t("canceled", "run outcome");
-    case "submitted":
-      return t("submitted", "change set step");
-    case "approved":
-      return t("approved", "change set step");
-    case "rejected":
-      return t("rejected", "change set step");
-    case "merged":
-      return t("merged", "change set step");
-    case "created":
-      return t("opened", "change set step");
-    case "abandoned":
-      return t("abandoned", "change set step");
-    case "superseded":
-      return t("superseded", "change set step");
-    default:
-      return state;
   }
 }
 
@@ -92,7 +57,7 @@ export function unitLabel(key: string, count: number): string {
     case "files":
       return t("{count, plural, one {file} other {files}}", { count });
     case "blocks":
-      return t("{count, plural, one {block} other {blocks}}", { count });
+      return t("{count, plural, one {text} other {texts}}", { count });
     case "passes":
       return t("{count, plural, one {pass} other {passes}}", { count });
     case "locales":
@@ -107,10 +72,14 @@ export function unitLabel(key: string, count: number): string {
       return t("rejected", "review count");
     case "unreviewed":
       return t("sent back", "review count");
-    case "fixed":
-      return t("fixed", "review count");
+    case "edited":
+      return t("changed", "review count");
     case "bulk_approved":
       return t("approved in bulk", "review count");
+    case "files_returned":
+      return t("{count, plural, one {file brought back} other {files brought back}}", { count });
+    case "files_removed":
+      return t("{count, plural, one {file removed} other {files removed}}", { count });
     case "source_proposed":
       return t(
         "{count, plural, one {source approval sent for review} other {source approvals sent for review}}",
@@ -185,7 +154,7 @@ function formatNumber(n: number, locale: string): string {
   }
 }
 
-/** One count with its unit: "40 blocks", "90%". */
+/** One count with its unit: "40 texts", "90%". */
 export function countText(c: FeedCount, locale: string): string {
   if (c.key === "percent") return `${formatNumber(c.n, locale)}%`;
   return `${formatNumber(c.n, locale)} ${unitLabel(c.key, c.n)}`;
@@ -208,32 +177,9 @@ export function languageName(code: string, locale: string): string {
   }
 }
 
-/** The row's primary line: "Push · main", "Run · converged", "nb · 90%". */
-export function entryTitle(e: FeedEntry, locale: string): string {
-  if (e.kind === "coverage_milestone" && e.locales?.[0]) {
-    const lang = languageName(e.locales[0], locale);
-    const pct = e.counts.percent;
-    return pct !== undefined ? `${lang} · ${countText({ key: "percent", n: pct }, locale)}` : lang;
-  }
-  let object: string | undefined;
-  switch (e.kind) {
-    case "push":
-      object = e.stream;
-      break;
-    case "convergence_activity":
-    case "change_set":
-      object = e.state ? stateLabel(e.state) : undefined;
-      break;
-    case "review_summary":
-      object = e.locales?.[0] ? languageName(e.locales[0], locale) : undefined;
-      break;
-    case "recipe_change": {
-      const cols = e.diff?.collections ?? [];
-      object = cols.length === 1 ? cols[0].name : undefined;
-      break;
-    }
-  }
-  return object ? `${kindLabel(e.kind)} · ${object}` : kindLabel(e.kind);
+/** A language inside a sentence, after "in" or "into" or as one of a list. */
+export function languageInSentence(code: string, locale: string): string {
+  return TEST_LANGUAGE.test(code) ? t("a test language") : languageName(code, locale);
 }
 
 /**
@@ -342,66 +288,108 @@ function contextSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode 
     case "attest":
       return tx("{actor} reviewed {items}", { actor, items });
     case "propose":
-      return tx("{actor} proposed {items}", { actor, items });
+      return tx("{actor} suggested {items}", { actor, items });
     default:
       return tx("{actor} added {items}", { actor, items });
   }
 }
 
-/** Who proposed what the entry's actor approved: "Proposed by Ana and Bo". */
-export function proposedByLine(e: FeedEntry, locale: string): string | undefined {
-  const by = e.proposed_by ?? [];
-  if (by.length === 1 && by[0].viewer) return t("Proposed by you");
-  const names = by.flatMap((m) => m.name ?? []);
-  return names.length > 0 ? t("Proposed by {names}", { names: listOf(names, locale) }) : undefined;
+/** Says that the owner approved work of their own, which nobody else could approve. */
+export function approvedAlone(): string {
+  return t("Approved alone, as the only reviewer");
 }
 
-function changeSetSentence(state: string, actor: Actor, name: string): ReactNode {
+/**
+ * Who suggested what the entry's actor approved: "Suggested by Ana and Bo". For
+ * their own work, that nobody else could approve it.
+ */
+export function suggestedByLine(e: FeedEntry, locale: string): string | undefined {
+  if (e.approved_alone) return approvedAlone();
+  const by = e.proposed_by ?? [];
+  if (by.length === 1 && by[0].viewer) return t("Suggested by you");
+  const names = by.flatMap((m) => m.name ?? []);
+  return names.length > 0 ? t("Suggested by {names}", { names: listOf(names, locale) }) : undefined;
+}
+
+/** What somebody did with a suggested change, by the change's name where it has one. */
+function changeSetSentence(state: string, actor: Actor, name: string | undefined): ReactNode {
+  const change = name ? t("“{name}”", { name }) : t("a change");
   switch (state) {
-    case "created":
-      return tx("{actor} opened {name}", { actor, name });
     case "approved":
-      return tx("{actor} approved {name}", { actor, name });
+      return tx("{actor} approved {change}", { actor, change });
     case "rejected":
-      return tx("{actor} rejected {name}", { actor, name });
+      return tx("{actor} rejected {change}", { actor, change });
     case "merged":
-      return tx("{actor} merged {name}", { actor, name });
+      return tx("{actor} put {change} into effect", { actor, change });
     case "abandoned":
-      return tx("{actor} abandoned {name}", { actor, name });
+      return tx("{actor} withdrew {change}", { actor, change });
     case "superseded":
-      return tx("{actor} replaced {name}", { actor, name });
+      return tx("{actor} replaced {change}", { actor, change });
+    case "returned":
+      return name
+        ? tx("“{name}” waits for approval again", { name })
+        : t("A change waits for approval again");
     default:
-      return tx("{actor} submitted {name} for review", { actor, name });
+      return tx("{actor} suggested {change}", { actor, change });
   }
+}
+
+/** What the sentence of a push counts. The other numbers of a push stand beside it. */
+export function pushSubject({ counts: c }: FeedEntry): string | undefined {
+  if (c.pushes) return "blocks";
+  return PUSH_FACTS.find((key) => c[key]) ?? (c.blocks === undefined ? undefined : "blocks");
 }
 
 function pushSentence(e: FeedEntry, actor: Actor): ReactNode {
   const c = e.counts ?? {};
-  if (c.blocks === undefined) {
-    // A push that stored nothing and sent source approvals for review.
-    if (c.source_proposed) {
+  if (c.pushes && !c.blocks) {
+    return tx("{actor} pushed {times, plural, one {# time} other {# times}}", {
+      actor,
+      times: c.pushes,
+    });
+  }
+  if (c.pushes) {
+    return tx(
+      "{actor} pushed {times, plural, one {# time} other {# times}}, {count, plural, one {# text} other {# texts}}",
+      { actor, times: c.pushes, count: c.blocks },
+    );
+  }
+  switch (pushSubject(e)) {
+    case "source_proposed":
       return tx(
         "{count, plural, one {{actor} sent # source approval for review} other {{actor} sent # source approvals for review}}",
         { actor, count: c.source_proposed },
       );
-    }
-    if (c.files_removed) {
+    case "files_removed":
       return tx("{count, plural, one {{actor} removed # file} other {{actor} removed # files}}", {
         actor,
         count: c.files_removed,
       });
-    }
-    return tx("{actor} synced the repository", { actor });
+    case "files_returned":
+      return tx(
+        "{count, plural, one {{actor} brought back # file} other {{actor} brought back # files}}",
+        { actor, count: c.files_returned },
+      );
+    case undefined:
+      return tx("{actor} synced the repository", { actor });
   }
-  return e.stream
-    ? tx(
-        "{count, plural, one {{actor} pushed # block to {stream}} other {{actor} pushed # blocks to {stream}}}",
-        { actor, count: c.blocks, stream: e.stream },
-      )
-    : tx("{count, plural, one {{actor} pushed # block} other {{actor} pushed # blocks}}", {
-        actor,
-        count: c.blocks,
-      });
+  return tx("{count, plural, one {{actor} pushed # text} other {{actor} pushed # texts}}", {
+    actor,
+    count: c.blocks,
+  });
+}
+
+/** What a push did, in the order its line and its card say it. */
+export const PUSH_FACTS = ["blocks", "source_proposed", "files_returned", "files_removed"] as const;
+
+/** One push of several by one person: how much it wrote, and what else it did. */
+export function pushLine(e: FeedEntry, locale: string): string {
+  const facts = PUSH_FACTS.filter((key) => e.counts[key]);
+  if (facts.length === 0) return entrySentence(e, locale);
+  return listOf(
+    facts.map((key) => countText({ key, n: e.counts[key] }, locale)),
+    locale,
+  );
 }
 
 /** Why a run stopped on something other than review, or undefined for any other reason. */
@@ -478,11 +466,11 @@ function parkedSentence(
 
 function runSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   const c = e.counts ?? {};
-  if (e.state === "failed") return tx("{actor} could not finish a run", { actor });
-  if (e.state === "canceled") return tx("{actor} canceled a run", { actor });
+  if (e.state === "failed") return tx("{actor} could not finish drafting", { actor });
+  if (e.state === "canceled") return tx("{actor} stopped drafting", { actor });
   const produced = c.produced ?? 0;
   const n = e.locales?.length ?? c.locales ?? 0;
-  const language = n === 1 && e.locales ? languageName(e.locales[0], locale) : undefined;
+  const language = n === 1 && e.locales ? languageInSentence(e.locales[0], locale) : undefined;
   if (e.state === "parked") return parkedSentence(e.stall_reason, actor, produced, n, language);
   if (produced === 0) return tx("{actor} had nothing to draft", { actor });
   if (language) {
@@ -501,9 +489,9 @@ function runSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
 function reviewedOneKind(kind: string, actor: Actor, count: number, language: string): ReactNode {
   const values = { actor, count, language };
   switch (kind) {
-    case "fixed":
+    case "edited":
       return tx(
-        "{count, plural, one {{actor} fixed # translation in {language}} other {{actor} fixed # translations in {language}}}",
+        "{count, plural, one {{actor} changed # text in {language}} other {{actor} changed # texts in {language}}}",
         values,
       );
     case "rejected":
@@ -530,16 +518,19 @@ function reviewSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   // the detail.
   const kinds: Record<string, number> = {
     approved: (c.approved ?? 0) + (c.bulk_approved ?? 0),
-    fixed: c.fixed ?? 0,
+    edited: c.edited ?? 0,
     rejected: c.rejected ?? 0,
     unreviewed: c.unreviewed ?? 0,
   };
   const decided = Object.keys(kinds).filter((k) => kinds[k] > 0);
-  const count = decided.reduce((sum, k) => sum + kinds[k], 0);
+  const count = reviewedTexts(
+    e,
+    decided.reduce((sum, k) => sum + kinds[k], 0),
+  );
   const accepted = c.source_accepted ?? 0;
   const declined = c.source_declined ?? 0;
   const sources = accepted + declined;
-  const language = e.locales?.[0] ? languageName(e.locales[0], locale) : "";
+  const language = e.locales?.[0] ? languageInSentence(e.locales[0], locale) : "";
 
   if (!language) {
     return count
@@ -586,20 +577,20 @@ function reviewSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
 function recipeSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   const { added, removed } = targetChanges(e);
   const collections = e.diff?.collections ?? [];
-  const settings = e.diff?.settings ?? [];
+  const settings = settingChanges(e);
   const groups = [added, removed, collections, settings].filter((g) => g.length > 0);
   if (groups.length === 0) return tx("{actor} made a change", { actor });
   if (groups.length > 1 || collections.length > 1) {
     // The preview lists each change; the sentence counts them.
     const count = added.length + removed.length + collections.length + settings.length;
     return tx(
-      "{count, plural, one {{actor} made # change to the recipe} other {{actor} made # changes to the recipe}}",
+      "{count, plural, one {{actor} made # change to the project settings} other {{actor} made # changes to the project settings}}",
       { actor, count },
     );
   }
   const names = (codes: string[]) =>
     listOf(
-      codes.map((l) => languageName(l, locale)),
+      codes.map((l) => languageInSentence(l, locale)),
       locale,
     );
   if (added.length) return tx("{actor} added {languages}", { actor, languages: names(added) });
@@ -622,8 +613,8 @@ function recipeSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
 }
 
 /**
- * What happened, as one sentence with the actor in it: "Ana pushed 40 blocks
- * to main", "Ana proposed 6 term rules". With no actor given, the sentence
+ * What happened, as one sentence with the actor in it: "Ana pushed 40 texts",
+ * "Ana suggested 6 term rules". With no actor given, the sentence
  * names them as `actorName` does and is a string, for a label or a list; a
  * node given as the actor, such as their name in bold, is drawn inside it.
  */
@@ -644,7 +635,7 @@ export function entrySentence(e: FeedEntry, locale: string, actor?: ReactNode): 
     case "context_change":
       return contextSentence(e, locale, who);
     case "change_set":
-      return changeSetSentence(e.state ?? "", who, e.name || t("a change set"));
+      return changeSetSentence(e.state ?? "", who, e.name);
     case "coverage_milestone": {
       const language = e.locales?.[0] ? languageName(e.locales[0], locale) : "";
       return t("{language} reached {percent}%", { language, percent: c.percent ?? 0 });
@@ -652,45 +643,4 @@ export function entrySentence(e: FeedEntry, locale: string, actor?: ReactNode): 
     default:
       return tx("{actor} made a change", { actor: who });
   }
-}
-
-/** The sentence of a folded card: "Ana ran 3 times". */
-export function foldedSentence(card: FeedCard, locale: string): string;
-export function foldedSentence(card: FeedCard, locale: string, actor: ReactNode): ReactNode;
-export function foldedSentence(card: FeedCard, locale: string, actor?: ReactNode): ReactNode {
-  const lead = card.entries[0];
-  const who: Actor = actor ?? actorName(lead);
-  const count = card.entries.length;
-  if (count >= 2) {
-    switch (lead.kind) {
-      case "push":
-        return tx("{count, plural, one {{actor} pushed # time} other {{actor} pushed # times}}", {
-          actor: who,
-          count,
-        });
-      case "convergence_activity":
-        return tx("{count, plural, one {{actor} ran # time} other {{actor} ran # times}}", {
-          actor: who,
-          count,
-        });
-      case "context_change":
-        return tx(
-          "{count, plural, one {{actor} made # context change} other {{actor} made # context changes}}",
-          { actor: who, count },
-        );
-      case "change_set":
-        return tx(
-          "{count, plural, one {{actor} updated # change set} other {{actor} updated # change sets}}",
-          { actor: who, count },
-        );
-    }
-  }
-  return entrySentence(lead, locale, who);
-}
-
-/** The count a row leads with, worded, or undefined. */
-export function mainCountText(e: FeedEntry, locale: string): string | undefined {
-  if (e.kind === "coverage_milestone") return undefined;
-  const c = mainCount(e);
-  return c ? countText(c, locale) : undefined;
 }

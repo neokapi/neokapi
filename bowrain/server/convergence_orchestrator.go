@@ -99,6 +99,9 @@ type convergenceOrchestrator struct {
 	// drafters holds the runs that have named the provider drafting them, so
 	// each run names it once however many passes and locales it drafts.
 	drafters map[string]bool // runID → named
+	// leftOut holds what each run has said its drafts are written without, so
+	// a run says each once.
+	leftOut map[string]map[string]bool // runID → reason
 	// recycled names each view and language an overlay's production pass
 	// has recycled (convergence_overlay.go), freed when the view ends.
 	recycled map[recycledKey][]string
@@ -170,6 +173,7 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		cancels:  map[string]context.CancelFunc{},
 		tokens:   map[string]int{},
 		drafters: map[string]bool{},
+		leftOut:  map[string]map[string]bool{},
 		recycled: map[recycledKey][]string{},
 
 		instanceID:      id.New(),
@@ -200,13 +204,15 @@ func (o *convergenceOrchestrator) addRunTokens(runID string, tokens int) {
 
 // takeRunTokens reads and clears a run's accumulated AI token usage, called
 // once, at the terminal state, so the map never grows past the in-flight runs.
-// It also forgets whether the run named its drafting provider.
+// It also forgets whether the run named its drafting provider, and what it said
+// its drafts leave out.
 func (o *convergenceOrchestrator) takeRunTokens(runID string) int {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	n := o.tokens[runID]
 	delete(o.tokens, runID)
 	delete(o.drafters, runID)
+	delete(o.leftOut, runID)
 	return n
 }
 
@@ -219,6 +225,41 @@ func (o *convergenceOrchestrator) firstDraft(runID string) bool {
 		return false
 	}
 	o.drafters[runID] = true
+	return true
+}
+
+// sayLeftOut says in a run's log what the drafts of its jobs are written
+// without. Every job at the same binding meets the same missing voice, so the
+// run and the service log get one line for each reason and not one for each job.
+func (o *convergenceOrchestrator) sayLeftOut(ctx context.Context, projectID, stream, runID string, pass int, jobList []*jobs.TranslationJob, emit *convergence.Emitter) {
+	for _, j := range jobList {
+		for _, why := range j.LeftOut {
+			if !o.firstLeftOut(runID, why) {
+				continue
+			}
+			slog.WarnContext(ctx, "convergence: drafts are written without a part of their context",
+				"project", projectID, "stream", stream, "run", runID, "left_out", why)
+			emit.Emit(convergence.Event{
+				Type:    convergence.EventLog,
+				Stage:   convergence.StageAITranslate,
+				Pass:    pass,
+				Message: jobs.LeftOutLine(why),
+			})
+		}
+	}
+}
+
+// firstLeftOut reports whether a run has yet to say why, marking it said.
+func (o *convergenceOrchestrator) firstLeftOut(runID, why string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.leftOut[runID][why] {
+		return false
+	}
+	if o.leftOut[runID] == nil {
+		o.leftOut[runID] = map[string]bool{}
+	}
+	o.leftOut[runID][why] = true
 	return true
 }
 
@@ -275,11 +316,19 @@ func (s *Server) subscribeConvergeOnPush() {
 			if err := s.markAddedLanguages(ev); err != nil {
 				return err
 			}
+			if slices.ContainsFunc(platev.ParseRecipeChange(ev.Data).Settings, func(ch platev.SettingChange) bool {
+				return ch.Name == venue.SettingTranslateAfter
+			}) {
+				// Another level may ask less of the source.
+				if err := s.releaseSourceHolds(ev); err != nil {
+					return err
+				}
+			}
 			if changesVoice(ev) {
 				return s.markVoiceReach(ev)
 			}
 			return nil
-		case platev.EventSourceReviewCompleted, platev.EventSourceApprovalAccepted:
+		case platev.EventSourceApprovalAccepted:
 			// Settled source releases the work held on it
 			// (convergence_holds.go).
 			return s.releaseSourceHolds(ev)
@@ -951,15 +1000,17 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			}
 		}
 		redrafts := o.newRedraftsOwed(ctx, projectID, stream)
-		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks, redrafts)
+		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks, redrafts, vw.decisions(ctx))
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
+		vw.recordFailedFor(ctx)
 		failingByLocale := failing.byLocale
 
 		var pending []string
 		produced := 0
 		failingTotal := 0
+		failingHere := map[string]int{}
 		unitTotals := map[string]int{}
 		for _, loc := range locales {
 			l := string(loc)
@@ -975,6 +1026,9 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			// (they read as not-produced for gating, like local up).
 			failing := failingByLocale[loc]
 			failingTotal += failing
+			if failing > 0 {
+				failingHere[l] = failing
+			}
 			effective := max(st.translated-failing, 0)
 			produced += effective
 			if effective < st.total {
@@ -995,11 +1049,12 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			vw.derivedAs(true, localeNames(locales), allLocales, owed, unnamed)
 		}
 		return convergence.PassState{
-			Pending:       pending,
-			Produced:      produced,
-			FailingChecks: failingTotal,
-			NewlyOwed:     newlyOwed,
-			UnitTotals:    unitTotals,
+			Pending:         pending,
+			Produced:        produced,
+			FailingChecks:   failingTotal,
+			FailingByLocale: failingHere,
+			NewlyOwed:       newlyOwed,
+			UnitTotals:      unitTotals,
 		}, nil
 	}
 }
@@ -1103,6 +1158,7 @@ func (o *convergenceOrchestrator) deriveItems(
 	// The checks, one item's blocks at a time.
 	failing := map[string]map[string]int{} // locale → item → failing blocks
 	redrafts := o.newRedraftsOwed(ctx, projectID, stream)
+	decisions := vw.decisions(ctx)
 	items := make([]string, 0, len(toCheck))
 	for item := range toCheck {
 		items = append(items, item)
@@ -1118,8 +1174,10 @@ func (o *convergenceOrchestrator) deriveItems(
 						continue
 					}
 					for _, loc := range toCheck[item] {
-						if checks.fails(ctx, item, sb.Block, loc) {
-							redrafts.note(ctx, checks, sb, loc)
+						v := checks.verdict(ctx, item, sb.Block, loc)
+						redraft := v.Failing != "" && redrafts.note(ctx, checks, sb, loc)
+						decisions.note(sb, loc, v, redraft)
+						if v.Failing != "" {
 							l := string(loc)
 							if failing[l] == nil {
 								failing[l] = map[string]int{}
@@ -1135,8 +1193,11 @@ func (o *convergenceOrchestrator) deriveItems(
 		}
 	}
 
+	vw.recordFailedFor(ctx)
+
 	var pending []string
 	produced, failingTotal := 0, 0
+	failingHere := map[string]int{}
 	unitTotals := map[string]int{}
 	for _, loc := range locales {
 		l := string(loc)
@@ -1149,6 +1210,7 @@ func (o *convergenceOrchestrator) deriveItems(
 			failingTotal += f
 			produced += max(c.translated-f, 0)
 			if f > 0 {
+				failingHere[l] += f
 				addOwed(item, l)
 			}
 		}
@@ -1159,11 +1221,12 @@ func (o *convergenceOrchestrator) deriveItems(
 	newlyOwed := redrafts.count() + o.markRecheckFailures(ctx, vw, failing)
 	vw.derivedAs(false, localeNames(locales), allLocales, owed, false)
 	return convergence.PassState{
-		Pending:       pending,
-		Produced:      produced,
-		FailingChecks: failingTotal,
-		NewlyOwed:     newlyOwed,
-		UnitTotals:    unitTotals,
+		Pending:         pending,
+		Produced:        produced,
+		FailingChecks:   failingTotal,
+		FailingByLocale: failingHere,
+		NewlyOwed:       newlyOwed,
+		UnitTotals:      unitTotals,
 	}, nil
 }
 
@@ -1205,7 +1268,7 @@ func blockCoverage(
 		platstore.DefaultBlockBatch,
 		func(batch []*venue.StoredBlock) error {
 			for _, sb := range batch {
-				if sb == nil || sb.Block == nil || !sb.Block.Translatable || skip[sb.ItemName] {
+				if sb == nil || sb.Block == nil || !sb.Block.AsksForTranslation() || skip[sb.ItemName] {
 					continue
 				}
 				for _, loc := range locales {
@@ -1246,6 +1309,7 @@ func countFailingBlocks(
 	excluded func(item string, loc model.LocaleID) bool,
 	checks *derivePointChecks,
 	redrafts *redraftsOwed,
+	decisions *viewDecisions,
 ) (failingCounts, error) {
 	out := failingCounts{
 		byLocale: make(map[model.LocaleID]int, len(locales)),
@@ -1279,8 +1343,10 @@ func countFailingBlocks(
 					if excluded != nil && excluded(sb.ItemName, loc) {
 						continue
 					}
-					if checks.fails(ctx, sb.ItemName, sb.Block, loc) {
-						redrafts.note(ctx, checks, sb, loc)
+					v := checks.verdict(ctx, sb.ItemName, sb.Block, loc)
+					redraft := v.Failing != "" && redrafts.note(ctx, checks, sb, loc)
+					decisions.note(sb, loc, v, redraft)
+					if v.Failing != "" {
 						out.byLocale[loc]++
 						countItem(loc, sb.ItemName)
 					}
@@ -1343,6 +1409,15 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		if err != nil {
 			return convergence.PassProduction{}, fmt.Errorf("load project: %w", err)
 		}
+		// What the locale has already, for a pass that drafts nothing there: a
+		// run held before its first draft says how far the locale is.
+		stands := passSplit(o.localeTranslatedBlocks(ctx, proj, stream, locale), 0, 0)
+		if stands.Done > 0 {
+			emit.Emit(convergence.Event{
+				Type: convergence.EventUnitProgress, Pass: pass, Locale: locale,
+				Done: stands.Done, ViaDraft: stands.ViaDraft,
+			})
+		}
 		items, err := s.ContentStore.ListItems(ctx, projectID, runStream(stream))
 		if err != nil {
 			return convergence.PassProduction{}, fmt.Errorf("list items: %w", err)
@@ -1366,7 +1441,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			})
 		}
 		if len(itemNames) == 0 {
-			return convergence.PassProduction{}, nil
+			return stands, nil
 		}
 
 		// Source-first convergence: before spawning translation jobs, drop
@@ -1389,7 +1464,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			if len(blocked) > 0 {
 				return convergence.PassProduction{}, errStallSourceNotReady
 			}
-			return convergence.PassProduction{}, nil // nothing to do (already covered), not a hold
+			return stands, nil // nothing to do (already covered), not a hold
 		}
 		itemNames = producible
 
@@ -1437,7 +1512,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			return convergence.PassProduction{}, err
 		}
 		if len(jobIDs) == 0 {
-			return convergence.PassProduction{}, nil
+			return stands, nil
 		}
 		// Recycling is no draft: an overlay's jobs name no provider, count no
 		// attempt and ask for no review.
@@ -1494,6 +1569,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 					inProgress++
 				}
 			}
+			o.sayLeftOut(ctx, projectID, stream, runID, pass, jobList, emit)
 			passTokens = tokens
 			split = passSplit(o.localeTranslatedBlocks(ctx, proj, stream, locale), viaMemory, viaAI)
 			emit.Emit(convergence.Event{
@@ -1621,7 +1697,7 @@ func (o *convergenceOrchestrator) createSourceReviewTasks(ctx context.Context, p
 			"stall_reason":      convergence.StallSourceNotReady,
 		},
 	}
-	o.server.createSourceReviewTask(ctx, event.AutomationAction{Config: map[string]string{}}, ev, "")
+	o.server.createSourceReviewTask(ctx, ev, "")
 }
 
 // streamItemNames lists the stream's items, comma-separated; "" when the

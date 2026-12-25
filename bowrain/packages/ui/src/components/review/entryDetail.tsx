@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { PassageAddress } from "@neokapi/contract-types";
-import { LocaleLabel } from "@neokapi/ui-primitives";
+import type { RuleWhere, RuleWhereGroup } from "@neokapi/bowrain-client";
+import { LocaleLabel, formatList } from "@neokapi/ui-primitives";
 import type { PassageRead } from "@neokapi/ui-primitives/passage";
 import { shown, type QueueEntry } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -72,6 +73,41 @@ export function HiddenIn({ text }: { text: string }) {
       {t("With its hidden characters: {text}", { text: said })}
     </p>
   );
+}
+
+/** One collection a rule applies to, or the files of it that it does. */
+function groupInWords({ name, files = [], more_files: more = 0 }: RuleWhereGroup): string {
+  const root = name === ".";
+  if (files.length === 0) return root ? t("The project’s root folder") : shown(name);
+  const group = root ? t("the project’s root folder", "after the files in it") : shown(name);
+  const names = files.map(shown);
+  return more > 0
+    ? t("{files} and {count, plural, one {# more file} other {# more files}} in {name}", {
+        files: names.join(", "),
+        count: more,
+        name: group,
+      })
+    : t("{files} in {name}", "files in a collection", { files: formatList(names), name: group });
+}
+
+/** The part of the project a rule applies to, one collection a line. */
+export function RuleApplies({ where }: { where: RuleWhere }) {
+  switch (where.kind) {
+    case "workspace":
+      return t("Every project in the workspace");
+    case "nowhere":
+      return t("No file of this project");
+    case "part":
+      return (
+        <ul className="flex flex-col gap-1">
+          {(where.groups ?? []).map((group) => (
+            <li key={group.name}>{groupInWords(group)}</li>
+          ))}
+        </ul>
+      );
+    default:
+      return t("This project");
+  }
 }
 
 /** The facts about an item, each a name and a value. */

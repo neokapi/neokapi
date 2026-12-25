@@ -122,6 +122,8 @@ const (
 	opCheckpoint = "checkpoint.write"
 )
 
+const opAttest = OpKindPrefix + string(KindAttest)
+
 // registry holds every kind. A store write that governs nothing and is not a
 // governed store (content memory, decisions, edits, checkpoints) is carried
 // only in a terms custodian's push, since a blob or a checkpoint can hold
@@ -142,7 +144,7 @@ var registry = func() map[string]KindRule {
 		// record is refused rather than kept as a suggestion of a suggestion.
 		{Kind: OpKindPrefix + string(KindEstablish), Effect: EffectGoverns, Need: NeedSubject, NoSubject: NeedTerms, Targets: true, Reach: ReachProject},
 		{Kind: OpKindPrefix + string(KindCheck), Effect: EffectNone, Need: NeedSubject, NoSubject: NeedTerms, Reach: ReachProject},
-		{Kind: OpKindPrefix + string(KindAttest), Effect: EffectNone, Need: NeedSubject, NoSubject: NeedTerms, Reach: ReachProject},
+		{Kind: opAttest, Effect: EffectNone, Need: NeedSubject, NoSubject: NeedTerms, Reach: ReachProject},
 
 		{Kind: opTerms, Effect: EffectGoverns, Need: NeedTerms, Reach: ReachShared, Suggests: true},
 		{Kind: opVoice, Effect: EffectGoverns, Need: NeedVoice, Reach: ReachWorkspace, Suggests: true},
@@ -256,84 +258,119 @@ func (e *UnreadableError) Error() string {
 // Is reports ErrUnreadable.
 func (e *UnreadableError) Is(target error) bool { return target == ErrUnreadable }
 
-// maxTargetHops bounds how far SubjectOf follows a chain of operations that
+// maxTargetHops bounds how far aboutOf follows a chain of operations that
 // act on others.
 const maxTargetHops = 8
 
-// SubjectOf returns the subject kind a context operation is about. An
-// operation that acts on another (a keep, a drop, a widening) is about what
-// its target holds, followed through any operation that itself acts on
-// another; when it also declares a subject of its own, that kind must be the
-// target's. An operation with no target is about its own subject.
+// about is what an operation is about: a subject, or for a review of an item
+// that another store holds, the kind of that item.
+type about struct {
+	subject optypes.SubjectKind
+	item    ItemKind
+}
+
+// aboutOf returns what a context operation is about. An operation that acts on
+// another (a keep, a drop, a widening) is about what its target holds, followed
+// through any operation that itself acts on another; when it also declares a
+// subject of its own, that kind must be the target's. An operation with no
+// target is about its own subject, and a review of a concept or of a voice's
+// rule about that item.
 //
 // It refuses each of these with an *UnreadableError: a payload that does not
 // decode, a subject kind this package does not declare, and a target the log
-// (byID) does not hold. It also refuses a declared kind other than the
-// target's, and an operation that acts on another but names neither.
-func SubjectOf(op workspace.Op, byID map[string]workspace.Op) (optypes.SubjectKind, error) {
-	own, target, err := subjectFields(op)
+// (byID) does not hold. It also refuses a declared kind other than the target's,
+// an operation that acts on another but names neither, and a review whose target
+// or subject is not its item's.
+func aboutOf(op workspace.Op, byID map[string]workspace.Op) (about, error) {
+	own, target, err := aboutFields(op)
 	if err != nil {
-		return "", err
+		return about{}, err
 	}
 	if target == "" {
-		if own == "" {
+		if own == (about{}) {
 			if r, err := RuleOf(op.Kind); err == nil && r.Targets {
-				return "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "it names neither the operation it acts on nor a subject"}
+				return about{}, &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "it names neither the operation it acts on nor a subject"}
 			}
 		}
 		return own, nil
 	}
-	resolved := optypes.SubjectNone
+	var resolved about
 	at := target
 	for hop := 0; ; hop++ {
 		if hop == maxTargetHops {
-			return "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "the chain of operations it acts on is too long to follow"}
+			return about{}, &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "the chain of operations it acts on is too long to follow"}
 		}
 		t, ok := byID[at]
 		if !ok {
-			return "", &UnreadableError{ID: op.ID, Kind: op.Kind, Target: at}
+			return about{}, &UnreadableError{ID: op.ID, Kind: op.Kind, Target: at}
 		}
-		held, next, err := subjectFields(t)
+		held, next, err := aboutFields(t)
 		if err != nil {
-			return "", err
+			return about{}, err
 		}
-		if held != "" || next == "" {
+		// A review is about what the operation it reviews is about, whatever
+		// subject it declares.
+		if next == "" || held != (about{}) && t.Kind != opAttest {
 			resolved = held
 			break
 		}
 		at = next
 	}
-	if own != "" && own != resolved {
-		return "", &UnreadableError{ID: op.ID, Kind: op.Kind, Declared: own, Held: resolved}
+	if own.subject != "" && own != resolved {
+		return about{}, &UnreadableError{ID: op.ID, Kind: op.Kind, Declared: own.subject, Held: resolved.subject}
 	}
 	return resolved, nil
 }
 
-// subjectFields reads the subject kind and the target a context operation's
-// payload carries.
-func subjectFields(op workspace.Op) (optypes.SubjectKind, string, error) {
+// aboutFields reads what a context operation's payload declares it is about,
+// and the target it carries.
+func aboutFields(op workspace.Op) (about, string, error) {
 	var body struct {
 		Subject struct {
 			Kind optypes.SubjectKind `json:"kind"`
 		} `json:"subject"`
 		Target string `json:"target"`
+		Attest struct {
+			Item ItemRef `json:"item"`
+		} `json:"attest"`
+	}
+	unreadable := func(why string) (about, string, error) {
+		return about{}, "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: why}
 	}
 	if len(op.Payload) > 0 {
 		if err := json.Unmarshal(op.Payload, &body); err != nil {
-			return "", "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "its payload does not decode: " + err.Error()}
+			return unreadable("its payload does not decode: " + err.Error())
 		}
 	}
 	if body.Subject.Kind != optypes.SubjectNone {
 		if _, ok := SubjectNeed(body.Subject.Kind); !ok {
-			return "", "", &UnreadableError{ID: op.ID, Kind: op.Kind, Why: fmt.Sprintf("%q is not a subject kind", body.Subject.Kind)}
+			return unreadable(fmt.Sprintf("%q is not a subject kind", body.Subject.Kind))
 		}
 	}
-	return body.Subject.Kind, body.Target, nil
+	if op.Kind != opAttest {
+		return about{subject: body.Subject.Kind}, body.Target, nil
+	}
+	// A review names its item. A target or a subject beside it says the same or
+	// the review cannot be read.
+	switch item := body.Attest.Item; item.Kind {
+	case ItemOp:
+		if item.ID == "" || body.Target != item.ID {
+			return unreadable("it does not act on the operation it reviews")
+		}
+		return about{subject: body.Subject.Kind}, body.Target, nil
+	case ItemConcept, ItemVoiceRule:
+		if body.Target != "" || body.Subject.Kind != optypes.SubjectNone {
+			return unreadable(fmt.Sprintf("it reviews a %s and names another subject", item.Kind))
+		}
+		return about{item: item.Kind}, "", nil
+	default:
+		return unreadable(fmt.Sprintf("it reviews %q, which is not a kind of item", item.Kind))
+	}
 }
 
 // NeedOf returns what an operation's author needs to record it, as the log
 // holding byID reads: the kind's Need, with NeedSubject resolved through
-// SubjectOf. A kind the registry does not list, and a context operation whose
+// aboutOf. A kind the registry does not list, and a context operation whose
 // subject cannot be read, are refused with an error. NeedSetting is returned
 // as it is: the caller reads the setting names (SettingRuleOf).
 func NeedOf(op workspace.Op, byID map[string]workspace.Op) (Need, error) {
@@ -344,14 +381,20 @@ func NeedOf(op workspace.Op, byID map[string]workspace.Op) (Need, error) {
 	if !r.Context() {
 		return r.Need, nil
 	}
-	subject, err := SubjectOf(op, byID)
+	is, err := aboutOf(op, byID)
 	if err != nil {
 		return NeedRefused, err
 	}
 	if r.Need != NeedSubject {
 		return r.Need, nil
 	}
-	if need, ok := SubjectNeed(subject); ok {
+	switch is.item {
+	case ItemConcept:
+		return NeedTerms, nil
+	case ItemVoiceRule:
+		return NeedVoice, nil
+	}
+	if need, ok := SubjectNeed(is.subject); ok {
 		return need, nil
 	}
 	if r.NoSubject == NeedRefused {

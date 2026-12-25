@@ -1,15 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import {
-  $getSelection,
-  $isRangeSelection,
-  COMMAND_PRIORITY_CRITICAL,
-  KEY_ESCAPE_COMMAND,
-  KEY_ENTER_COMMAND,
-} from "lexical";
+import { COMMAND_PRIORITY_CRITICAL, KEY_ESCAPE_COMMAND, KEY_ENTER_COMMAND } from "lexical";
 import type { SpanInfo } from "../../types/span";
-import { $createTagChipNode } from "./TagChipNode";
+import type { PlacedCodes } from "./MissingCodes";
+import { $placeCodes } from "./placeCodes";
 import { TagChipComponent } from "./TagChipComponent";
 import { useAvailableSpans } from "./useAvailableSpans";
 import {
@@ -115,35 +110,16 @@ export function IntellisensePlugin({ sourceSpans, usedSpans }: IntellisensePlugi
     return () => document.removeEventListener("mousedown", handleClick);
   }, [isOpen, editor]);
 
-  const insertTag = useCallback(
-    (span: SpanInfo) => {
-      editor.update(() => {
-        const selection = $getSelection();
-        if ($isRangeSelection(selection)) {
-          selection.insertNodes([$createTagChipNode(span)]);
-        }
-      });
+  const insert = useCallback(
+    (codes: PlacedCodes) => {
+      editor.update(() => $placeCodes(codes));
       setIsOpen(false);
       editor.focus();
     },
     [editor],
   );
-
-  const insertPair = useCallback(
-    (opening: SpanInfo, closing: SpanInfo) => {
-      editor.update(() => {
-        const selection = $getSelection();
-        if ($isRangeSelection(selection)) {
-          const openNode = $createTagChipNode(opening);
-          const closeNode = $createTagChipNode(closing);
-          selection.insertNodes([openNode, closeNode]);
-        }
-      });
-      setIsOpen(false);
-      editor.focus();
-    },
-    [editor],
-  );
+  const insertTag = (span: SpanInfo) => insert([span]);
+  const insertPair = (opening: SpanInfo, closing: SpanInfo) => insert([opening, closing]);
 
   if (!isOpen || !position || sourceSpans.length === 0) return null;
 
@@ -157,6 +133,8 @@ export function IntellisensePlugin({ sourceSpans, usedSpans }: IntellisensePlugi
 
   return createPortal(
     <div
+      // Drawn outside the page, which marks its own content for a session recording.
+      data-sensitive=""
       ref={dropdownRef}
       className="fixed z-50 animate-in fade-in-0 slide-in-from-top-1 duration-100"
       style={{ top: position.top, left: position.left }}

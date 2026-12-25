@@ -16,12 +16,12 @@
 // every other assertion. The download has to be the file with the one word
 // changed.
 //
-// Build with an analytics key (POSTHOG_KEY=phc_test) to run it with analytics
-// on, as the published site has it. The report says how many requests left the
-// origin before the file was opened, so a run without analytics shows.
+// Analytics is on, as on the published site, and has to have sent its page view
+// before the file is opened: a run without it would prove too little.
 //
 // Usage: node web/scripts/assert-opened-file-stays.mjs
-// Needs a production build (web/build). Exits non-zero on any violation.
+// Needs a production build (web/build) with the engine beside it. Set
+// DOCS_BASE_URL to what it was built with. Exits non-zero on any violation.
 
 import { readFile } from "node:fs/promises";
 import { visitorContext, withBuiltSite } from "./lib/built-site.mjs";
@@ -93,7 +93,8 @@ async function fixAndDownload(page, file) {
   return readFile(await download.path(), "utf8");
 }
 
-async function audit(browser, origin, file) {
+async function audit(browser, site, file) {
+  const { origin } = new URL(site);
   const context = await visitorContext(browser);
   const requests = [];
   context.on("request", (r) =>
@@ -107,8 +108,14 @@ async function audit(browser, origin, file) {
       route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, body: "{}" }),
   );
   const page = await context.newPage();
-  await page.goto(`${origin}/`, { waitUntil: "networkidle", timeout: 60_000 });
-  // What the page itself has to send, such as a page view, is gone by now.
+  // The page view goes out in a batch, a while after the page has loaded, and on a
+  // busy machine later still.
+  const pageView = page
+    .waitForRequest((r) => new URL(r.url()).origin !== origin, { timeout: 60_000 })
+    .catch(() => null);
+  await page.goto(`${site}/`, { waitUntil: "networkidle", timeout: 60_000 });
+  await pageView;
+  // Whatever else the page itself has to send follows in the next batch.
   await page.waitForTimeout(4_000);
   const before = requests.length;
   const away = requests.filter((r) => new URL(r.url).origin !== origin).length;
@@ -119,7 +126,7 @@ async function audit(browser, origin, file) {
     mimeType: file.mimeType,
     buffer: Buffer.from(file.body),
   });
-  const failures = [];
+  const failures = away > 0 ? [] : ["analytics sent nothing, so this says nothing about it"];
   await page
     .waitForFunction((marker) => document.body.innerText.includes(marker), MARKER, {
       timeout: 120_000,
@@ -151,10 +158,10 @@ async function audit(browser, origin, file) {
   return { requests: requests.length - before, away, failures, unread: held.has(UNREAD) };
 }
 
-const failed = await withBuiltSite(async (browser, origin) => {
+const failed = await withBuiltSite(async (browser, site) => {
   let count = 0;
   for (const file of FILES) {
-    const result = await audit(browser, origin, file);
+    const result = await audit(browser, site, file);
     console.log(
       `${result.failures.length ? "FAIL" : "PASS"} ${file.name}: ${result.requests} requests after opening; ${result.away} had left the origin before it${result.unread ? `; ${UNREAD}` : ""}`,
     );

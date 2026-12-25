@@ -89,7 +89,7 @@ func (s *Server) HandleGetReviewDeckCollections(c *echo.Context) error {
 	deckScopeFrom(colls).apply(&q)
 	wsID, _ := c.Get("workspace_id").(string)
 	if _, err := s.classifyDeck(ctx, wsID, decks, proj, q, policy, deckClassifyBudget); err != nil {
-		return serverErr(c, err)
+		return gateErr(c, err)
 	}
 	// The counts by collection, the hold and the language's counts read
 	// independently, so they run side by side.

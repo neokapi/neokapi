@@ -52,11 +52,14 @@ export interface ConvergenceEvent {
    *  number `viaMemory`. */
   via_memory?: number;
   via_ai?: number;
+  via_drafts?: number;
 
   // Post-derivation (pass_done).
   produced?: number;
   produced_delta?: number;
   failing_checks?: number;
+  /** `failing_checks` by locale, without the locales where nothing fails. */
+  failing_by_locale?: Record<string, number>;
 
   // locale_done → shippable|parked|pending; done → converged|parked|failed|canceled.
   state?: string;
@@ -70,19 +73,16 @@ export interface ConvergenceEvent {
 
 /** A fresh, empty run model — the fold's identity. */
 export function emptyRunModel(): ConvergenceRunModel {
-  return { passes: [], logs: [], done: false, live: true };
+  return { passes: [], logs: [], done: false };
 }
 
 function newRow(locale: string): ConvergenceLocaleRow {
-  return { locale, units: 0, done: 0, viaMemory: 0, viaAI: 0, state: "queued" };
+  return { locale, units: 0, done: 0, viaMemory: 0, viaAI: 0, viaDraft: 0, state: "queued" };
 }
 
 /**
- * deriveRowState derives a locale's lifecycle from coverage alone. The live
- * stream does not carry a per-locale ship verdict, so the streaming badge is
- * driven by progress: all units covered → done, some work started → running,
- * else queued. The authoritative shippable/parked verdict arrives separately
- * (a run's terminal standing), never inferred here.
+ * deriveRowState derives a locale's lifecycle from coverage alone: all units
+ * covered → done, some work started → running, else queued.
  */
 function deriveRowState(row: ConvergenceLocaleRow): LocaleRowState {
   if (row.units > 0 && row.done >= row.units) return "done";
@@ -122,7 +122,6 @@ export function applyEvent(model: ConvergenceRunModel, ev: ConvergenceEvent): Co
         pass: ev.pass ?? model.passes.length + 1,
         maxPasses: ev.max_passes ?? 0,
         rows: (ev.pending ?? []).map(newRow),
-        settled: false,
       });
       if (ev.extracted_files || ev.extracted_blocks) {
         model.logs?.push(
@@ -147,6 +146,7 @@ export function applyEvent(model: ConvergenceRunModel, ev: ConvergenceEvent): Co
         row.done = ev.done ?? 0;
         row.viaMemory = ev.via_memory ?? 0;
         row.viaAI = ev.via_ai ?? 0;
+        row.viaDraft = ev.via_drafts ?? 0;
         row.state = deriveRowState(row);
       }
       break;
@@ -159,23 +159,17 @@ export function applyEvent(model: ConvergenceRunModel, ev: ConvergenceEvent): Co
         row.done = ev.done ?? row.done;
         row.viaMemory = ev.via_memory ?? row.viaMemory;
         row.viaAI = ev.via_ai ?? row.viaAI;
+        row.viaDraft = ev.via_drafts ?? row.viaDraft;
         // locale_done is terminal for the row within this pass.
         row.state = "done";
-        // The live stream is state-less; only adopt a ship verdict when the
-        // event actually carries one. Never clobber a prior verdict with
-        // undefined.
-        if (ev.state) row.localeState = ev.state;
       }
       break;
     }
     case "pass_done": {
       const pass = currentPass();
       if (pass) {
-        pass.settled = true;
-        pass.produced = ev.produced;
-        pass.producedDelta = ev.produced_delta;
-        pass.failingChecks = ev.failing_checks;
-        pass.pending = ev.pending;
+        pass.failingChecks = ev.failing_checks ?? 0;
+        pass.failing = ev.failing_by_locale ?? {};
       }
       break;
     }
@@ -186,7 +180,6 @@ export function applyEvent(model: ConvergenceRunModel, ev: ConvergenceEvent): Co
       if (ev.message) model.logs?.push(ev.message);
       break;
     case "done":
-      model.finalState = ev.state;
       model.done = true;
       break;
   }

@@ -10,6 +10,7 @@ import {
 import {
   DECISION_KEY,
   GRACE_MS,
+  hidesCard,
   holdDecision,
   LOG_KEY,
   NOTICES_KEY,
@@ -153,6 +154,31 @@ describe("the offline decision queue", () => {
     await flush();
     const notices = qc.getQueryData<DecisionNotice[]>(NOTICES_KEY) ?? [];
     expect(notices.map((n) => [n.kind, n.card.key])).toEqual([["stale", "b3:nb"]]);
+  });
+
+  it("gives a card back with the reason when the person may not reject it", async () => {
+    const message = "you may not reject a translation: it takes the review permission";
+    const s = server(() => ({
+      status: 403,
+      body: {
+        schema: "kapi.change-result/v1",
+        status: "refused",
+        record: null,
+        docs: [],
+        ops: [{ i: 0, op: "decide", status: "refused", error: { code: "not_permitted", message } }],
+      },
+    }));
+    setDecisionClient(s.client);
+    const qc = createQueryClient();
+    holdDecision(qc, made(5, "reject"));
+    expect(readLog(qc).map(hidesCard)).toEqual([true]);
+    queue(qc, made(5, "reject"));
+    await settled(qc, "d5");
+    expect(readLog(qc).map(hidesCard)).toEqual([false]);
+    const notices = qc.getQueryData<DecisionNotice[]>(NOTICES_KEY) ?? [];
+    expect(notices.map((n) => [n.kind, n.card.key, n.message])).toEqual([
+      ["refused", "b5:nb", message],
+    ]);
   });
 
   /**

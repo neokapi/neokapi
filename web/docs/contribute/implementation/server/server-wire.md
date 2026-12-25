@@ -62,7 +62,7 @@ before it refreshes.
 | `/api/v1/join/<invite code>` | POST | joins a workspace |
 | `/api/v1/projects/anonymous` | POST, no auth | `{id?, context_key?, name, default_source_language, target_languages?, email?}` → `{project_id, context_key, claim_token}` |
 | `/api/v1/<ws>/projects` | POST | the same fields → `{id, workspace_slug, context_key}` |
-| `/api/v1/projects/claim` | POST | `{claim_token}` → `{project_id, workspace_slug}` |
+| `/api/v1/projects/claim` | POST | `{claim_token}` → `{project_id, workspace_slug}`; see [Claiming a project](#claim) |
 | `/api/v1/projects/<project>` | GET, DELETE | `{id, name, default_source_language, target_languages, workspace_id}` |
 | `<P>` | GET | `{id, name, default_source_language, target_languages, properties}` |
 | `/api/v1/<ws>/<project>?view=summary` | GET | contains `context_key`, the key the checkout adopts |
@@ -77,19 +77,72 @@ An anonymous response includes a `context_key`. The checkout adopts it and
 stores the claim token in its sync state. The direct URL
 `<server>/projects/<project>` has no workspace for the context object routes.
 The first connection skips that read. After a successful `kapi auth claim` in
-the project, the recipe points to `<server>/<ws>/<project>` and the checkout
+the project, `kapi.yaml` points to `<server>/<ws>/<project>` and the checkout
 can pull the log on the next sync.
 
 `properties` contains settings a person sets on the server, such as
 `redraft_on_contract_change` (`venue.PropertyRedraftOnContractChange`).
 
+### Claiming a project {#claim}
+
+The project and its claim token are in two stores, so a claim runs in steps that
+can each be repeated:
+
+1. Read the token, and the person's own workspace.
+2. Move the project there. The edit holds the project's row, so of two people
+   with one token the first gets the project.
+3. Record who redeemed the claim. That person continues the writer ids the
+   checkout pushed under.
+4. Add what a project created in a workspace has: the default collection, and
+   the person as a member who can review.
+5. Delete the token.
+
+A step that fails gives `project_claim_failed`, and the next attempt goes
+through the steps again. `Server.openClaim` resolves the token for every other
+request. It refuses a token whose project is in a workspace, so a claim that
+stopped after step 2 leaves nothing open.
+
+`kapi auth claim` reads the answer:
+
+| Answer | Status | What kapi does |
+| --- | --- | --- |
+| `invalid claim token`, `claim token expired` | 400 | looks for the project in the person's workspaces and connects the checkout to it, or says how to start again |
+| `project_claimed_by_another` | 409 | says to ask the person who claimed it |
+| `no personal workspace found` | 400 | prints the sentence of the answer |
+| `project_claim_failed` | 503 | prints the sentence of the answer |
+
+The checkout keeps its token in every case except a claim that is done.
+
 ## The tree and the ref {#tree-and-ref}
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...]}` | `{ref, root_hash, items: [{path, id, keys, content, record, context}]}` (`client.TreeResponse`, `venue.TreeItem`) |
+| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...], languages: [...]}` | `{ref, root_hash, languages, refused_languages, items: [{path, id, keys, content, record, context, ordered, decided, lacks}]}` (`client.TreeResponse`, `venue.TreeItem`) |
 | `<P>/sync/<ref>/tree?overlay=1` | as above | the preview tree: main's items with the preview stream's items over them |
 | `<P>/sync/<ref>/ref` | GET | `{content, context, terms, decisions}` (`ref.Ref`) |
+
+The lists of an item have one entry for each block, in document order. `ordered`
+is true when the server knows the place of every block (`blocks.position`), and is
+left out otherwise. `decided` names the verdicts on each block in a form that is
+equal for blocks with the same verdicts, with an empty string for a block without
+one. It is left out when no block of the item has a verdict. The ETag covers the
+content, the order, the verdicts and the missing translations
+(`bowsync.TreeTag`).
+
+`languages` in the request asks which blocks have no translation in each of them.
+The response repeats the languages it answers for. It names in
+`refused_languages` those the caller may not translate into. `lacks` maps a
+language to positions in `keys`, written as pairs: the first and the last
+position of each unbroken stretch. For example, `{"nb": [0, 3, 7, 7]}` stands for
+the blocks 0 to 3 and 7. After 20,000 stretches, the server answers with one
+stretch per item and language, from the first such block to the last. That
+stretch can cover a block that has a translation, and the server compares again
+when it applies the push. An overlay has no translations of its own, so its tree
+answers for no language. A client sends no translations into a language the
+response does not name.
+
+A client that does not send or read these fields matches equal texts by their
+names alone.
 
 The scope is sent in the body because a long scope exceeds URL length limits.
 If the server returns 404 or 405 to the POST, kapi sends the scope as repeated
@@ -106,7 +159,7 @@ If the server returns 404 or 405 to the POST, kapi sends the scope as repeated
 | `project_id`, `stream` | the target |
 | `item_hashes`, `root_hash` | change indicators over the changed subset, never a whole-project Merkle root |
 | `context_hash` | `venue.ContextHashOf` the declared collections; empty when the push does not report them |
-| `collections` | the collection names the recipe declares |
+| `collections` | the collection names `kapi.yaml` declares |
 | `content_model_epoch`, `allow_model_downgrade` | the producer's epoch, and `--force` |
 | `source_language` | the source language at the time the source revisions were taken |
 | `preview`, `origin` | a preview push and its origin `{kind, ref}` |
@@ -118,7 +171,7 @@ The response, `client.PushInitResponse`:
 | `upload_id` | identifies the push in the routes that follow |
 | `status` | `unchanged` or `diff_computed` |
 | `context_changed` | the declared context differs from the server's |
-| `undeclared_collections` | recipe-owned collections missing from the push; reported only |
+| `undeclared_collections` | `kapi.yaml`-owned collections missing from the push; reported only |
 | `transport` | `direct` (presigned uploads) or `proxy` (through the API) |
 | `ref` | the stream's freshness ref; the commit checks it |
 | `parts` | the parts applied beside content: `terms`, `context_objects` |
@@ -136,8 +189,15 @@ or when the grant route is missing, each chunk goes to
 `PUT <P>/sync/<ref>/push/chunks/<upload id>/<index>`.
 
 A chunk is a protobuf `SyncChunk` (`core/proto/sync/v1`) with `content_type`
-`blocks` and at most 500 blocks, optionally zstd-compressed. Its hash is the
-SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
+`blocks` or `translations` and at most 500 records, optionally zstd-compressed.
+Its hash is the SHA-256 of the bytes sent. Through the proxy a chunk stays under
+2 MiB.
+
+A record of a `translations` chunk is a `SyncTranslation`
+(`venue.FileTranslation`): `item_name`, `unit` (the block key), `variant` (the
+language) and `content` (the segments of a translation in a `SyncBlock`, with
+status and derivation). A record without one of the first three fails the push. A
+record of a block the server does not know is left out.
 
 ### Commit {#push-commit}
 
@@ -149,7 +209,7 @@ SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
 | `chunks` | `[{index, content_type, hash, record_count, byte_size}]` |
 | `items` | `[{name, format, block_index_json, preview_html, collection}]`, aligned with `SyncItemMeta` |
 | `scope`, `tree` | `venue.Scope` and `venue.Tree` ([Push, pull and the sync tree](../../architecture/server/push-and-pull.md#the-scope)) |
-| `whole_recipe` | the scope is the whole recipe rather than named paths, so the server reports the items it leaves out |
+| `whole_recipe` | the scope is the whole project manifest rather than named paths, so the server reports the items it leaves out |
 | `block_property_keys` | the property keys this producer's readers emit |
 | `contexts` | `SyncContextEntry` list, sent only when `context_changed` |
 | `decisions` | `venue.UnitDecision` list |
@@ -157,7 +217,7 @@ SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
 | `terms` | `client.TermsEdits`: concept and relation edits, and a governed `proposal` with `expected_terms_ref`. A new concept or relation names its `id` |
 | `context_objects` | `[{name, data}]`, data base64 |
 | `expected_ref` | the compare-and-swap ref |
-| `content_model_epoch` | recorded on the stream once committed |
+| `content_model_epoch` | recorded on the stream, in the transaction that stores the content |
 | `preview`, `origin`, `head` | a preview push |
 
 The response is 202 with `{stored, new_cursor, push_id, governance}`.
@@ -169,12 +229,20 @@ determine at commit time.
 `GET <P>/sync/<ref>/status?push_id=<id>` returns `client.PushStatusResponse`:
 `status` (`no_jobs`, `in_progress`, `completed`, `failed`), job counts,
 `reason` for a failure, `governance` (`venue.PushGovernance`: `refusals`,
-`units`, `units_truncated`, `proposed`), and `terms` and `ledger` (the
-outcomes of the push's parts) once applied. In `terms`
+`units`, `units_truncated`, `proposed`), and `terms`, `translations` and `ledger`
+(the outcomes of the push's parts) once applied. `translations`
+(`venue.PushTranslations`) is `{taken, refused}`, two counts by language. In `terms`
 (`venue.PushTermsOutcome`), `keeps_ids` says the server holds the direct edits
 under the ids the push named, except those listed in `suggested`. The push id
 `unchanged` identifies a
 push that ended at negotiation. It has no status to query.
+
+kapi asks every second, and every five seconds after the first minute. It
+stops after 15 minutes, after one minute without an answer, and after a few
+seconds when the server lists no job for the push. An answer that a repeated
+question cannot change, such as 403, ends the wait at once. The push it still
+waits for is `open_push` in the sync cache. The MCP tool `project_push` stops 45
+seconds after it was called, because several agents end a call after 60.
 
 Three more fields report the [retired items](../../architecture/server/push-and-pull.md#retired-items).
 `retired` and `returned` list item paths in path order. `outside_recipe` is
@@ -197,7 +265,7 @@ This section implements
 | Column | Meaning |
 | --- | --- |
 | `source_revision` | the source runs with their codes (`venue.SourceRevision`), under the project's source language |
-| `content_hash`, `context_hash`, `translatable` | the rest of what the block's record hash covers, so the server can compute the record a file that holds the base would send |
+| `content_hash`, `context_hash`, `translatable` | the rest of what the block's record hash covers, so the server can compute the record a file that holds the base would send. The hash of the place in a table, of the look and of what is not shown is the `@layout` property of the stored block. |
 | `gone` | the file no longer holds the block, and the server keeps it because of a change made there |
 
 Two source texts are the same text when their `source_revision` is. The digest
@@ -396,12 +464,17 @@ then asks for the whole ledger on its next pull.
 
 `GET <P>/sync/<ref>/blocks?item_name=<path>` reads one item's blocks.
 
-Recipe changes approved on the server:
+Changes to `kapi.yaml` approved on the server:
 
 | Route | Method | Response |
 | --- | --- | --- |
-| `/api/v1/<ws>/projects/<project>/recipe-changes` | GET | `[{id, path, value, status, created_by, created_at}]`, oldest first; 404 means none |
+| `/api/v1/<ws>/projects/<project>/recipe-changes` | GET | `[{id, path, value, was, status, created_by, created_at}]`, oldest first; 404 means none |
 | `/api/v1/<ws>/projects/<project>/recipe-changes/<id>/applied` | POST | 200 or 204; marking twice is harmless |
+
+`was` is what the field held before the change, or before the first of several
+that no pull took in between. It is absent where nobody recorded it. Once a
+push has written the project's governance, a change to `kapi.yaml` that the
+project no longer runs by is left out of the list.
 
 ## Assets {#assets}
 
@@ -416,12 +489,20 @@ Recipe changes approved on the server:
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/streams` | GET, `?include_archived=true` | `[{name, parent, base_cursor, archived, visibility, description, created_at, created_by, shared_with}]` |
-| `<P>/streams` | POST | `{name, parent?, visibility?, description?}` |
-| `<P>/streams/<name>/diff` | GET | `{stream_name, parent_name, changes: [{block_id, change_type, old_hash, new_hash}]}` |
+| `<P>/streams` | GET, `?include_archived=true` | `[{name, parent, base_cursor, archived, description, created_at, created_by}]` |
+| `<P>/streams` | POST | `{name, parent?, description?}` |
+| `<P>/streams/<name>/diff?offset=<n>` | GET | `{stream_name, parent_name, added, modified, removed, changes: [{change_type, place: {doc, block, edition?}, locale?, source, text?, was?}]}` |
 | `<P>/streams/<name>/merge` | POST | `{dry_run}` → `{merged_blocks, added_blocks, modified_blocks, removed_blocks}` |
 | `<P>/streams/<name>` | DELETE | archives the stream; its history stays |
 | `<P>/tags` | POST | `{name, stream, kind: "release"}` → `{name, stream, kind, cursor, snapshot, created_by, created_at}`; kapi reports a tag with `snapshot: false` |
+
+A comparison names each text and each translation that reads differently, or
+that only one of the two streams has. `change_type` is `added` for what only the
+stream has, `removed` for what only its parent has, and `modified`. `source`,
+`text` and `was` are lists of runs: the original, the translation that `locale`
+names, and what the parent says. The changes come by document, in reading order.
+`added`, `modified` and `removed` count all of them. An answer can list fewer, so
+a client asks again from the `offset` after the last one it has.
 
 A server removes a preview stream when its pull request closes, and after a
 period with no preview push. The reference server that kapi is developed against
@@ -444,6 +525,15 @@ A run (`client.ConvergenceRun`) contains `id`, `project_id`, `stream`,
 `passes`, `locales` (`convergence.LocaleStanding`), `failing_checks`, `error`,
 `stall_reason`, `current_stage`, `current_locale`, `blocked_on_source`,
 `created_at` and `finished_at`.
+
+Each entry of `locales` contains `locale`, `state` (`shippable`, `parked` or
+`pending`), `units`, `produced`, `via_memory`, `via_ai`, `via_drafts` and
+`failing_checks`, over all passes of the run. In the events the same counts are
+those of one pass, and `pass_done` contains `failing_by_locale` beside
+`failing_checks`. An earlier pass that recycled a text leaves it to the next one
+as a draft it finds, so a server counts it under `via_drafts` there. A local run
+recycles every text again in each pass and counts it under `via_memory` again.
+`Standing` accounts for both.
 
 The event stream is server-sent events. Each frame is `id: <seq>` and
 `data: <convergence.Event JSON>`. A client that reconnects sends
@@ -471,7 +561,8 @@ stores the context layout's objects at `/api/v1/<ws>/<project>/context/objects`:
 | `…/context/objects?dir=<dir>&since=<position>` | GET | `{names: [...], position, changes}` |
 | `…/context/objects/<name>` | GET | the object's bytes |
 | `…/context/objects/read?names=<a,b,…>` | GET | framed objects, `Content-Type: application/vnd.kapi.context-objects` |
-| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review}` when the batch left something to a reviewer |
+| `…/context/authors?entries=<id,id,…>` | GET | `{authors: {<id>: <display name>}}`, for at most 200 entries of the project's log |
+| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review, outside_region, in_effect}` when the batch left something to a reviewer, or an owner decided something in it alone |
 
 A list with `since`, empty or not, returns the `position` to send next time.
 With `changes: true`, `names` contains only the objects created since the
@@ -488,14 +579,37 @@ review. Its `changeset_id` names the pusher's open change-set for the project an
 of this batch. The client keeps the latest answer of a sync
 (`contextremote.Remote.WaitingForReview`), and the review page is
 `<server>/<ws>/context/changes/<changeset_id>`. The change-set holds the
-release as one `log.release` operation, `{project_id, ops, changes, digest}`,
-which only the server writes: a client operation of that type is refused.
+release as one `log.release` operation, `{project_id, ops, changes, digest,
+terms}`, where `terms` says that `changes` holds the terms its approval writes. A
+change is `{kind, id, locale, text, before, after, stated}`. `stated` marks a term
+that a rule among the changes states in full, and a client shows every change
+without it.
+Only the server writes one: a client operation of that type is refused.
+
+`POST /:ws/changesets/:id/approve` takes `{comment, shown}`. `shown` lists the
+digest of every `log.release` in the change-set as the client displayed it. For a
+change-set that holds one, an approval without `shown` gets 428 `update_app`, and
+one with other digests 409 `change_edited`. A merge of a release whose difference
+moved since the approval gets 409 `stale`: the server stores the new difference in
+the operation, and the change-set goes back to `in_review`. So does a change-set
+with a release whose other operations conflict with an edit since.
 
 `left_to_review` names, by what they say, the rules that a decision in this
 batch was about when the server recorded that decision as a suggestion because
 [somebody else's change to the rule waits](../../architecture/context/terms.md#governed-writes-in-a-shared-log).
 The ledger outcome of a content push (`venue.PushLedgerOutcome`) carries the
 same list. `kapi context sync`, `kapi push` and `kapi up` print it.
+
+`outside_region` names, by its first term, each concept of the batch at a point
+[outside the region](../../architecture/context/context-operations.md#effect-reach)
+its pusher manages terms in. The server recorded the change that holds it as a
+suggestion. `venue.PushLedgerOutcome` and `venue.PushTermsOutcome` carry the
+same list, for the context log and for the terminology edits of a content push.
+
+`in_effect` names, by what they say, the terms and rules that the batch put in
+force without a reviewer, because its pusher
+[owns the workspace and nobody else may approve them](../../architecture/context/terms.md#an-owner-who-decides-alone).
+`venue.PushLedgerOutcome` carries the same list.
 
 A read requests at most 200 names and about 6 KiB of query. The response is a
 sequence of frames in name order: a 4-byte big-endian name length, the name, an
@@ -505,8 +619,14 @@ response. A name that does not exist in the project has no frame.
 Rejections contain a `code`: `object_exists` (409, the name exists with other bytes),
 `no_object` (404), `invalid_name` (400), `no_project` (404),
 `project_key_mismatch` (409), `checkout_key` (422), `outside_reach` (403),
-`invalid_segment` (400), `operation_conflict` (409) and `governance_moved`
-(409).
+`invalid_segment` (400), `operation_conflict` (409), `governance_moved`
+(409) and `both_changed` (409, somebody else changed a field that the push
+changes too).
+
+The authors route names who pushed an entry, so that a checkout can say who
+wrote the other version of a field. It needs the permission to view the project's
+content, leaves out an entry the project's log does not hold, and never returns
+an email address.
 
 ## Read views {#read-views}
 
@@ -529,7 +649,7 @@ body.
 #### Count over a stream {#decide-counts}
 
 A count reads the source text of every block of the stream, one row at a time,
-and keeps the texts that may write one of the wordings asked about. With
+and picks the texts that may write one of the wordings asked about. With
 `?counts=false` the `decide` route answers without it. It then reads the first
 50 files the suggestions were seen in, and marks each question with a count to
 come `uncounted`.
@@ -538,7 +658,22 @@ Requests that ask about the same wordings of the same stream while the texts are
 being read share one read. A server process runs two such reads at a time, and
 the others wait. The read holds texts and no answer: what a member may see is
 decided for each request. It ends when the last request that waits for it does,
-and a request its client closed is logged with status 499.
+and a request its client closed is logged with status 499. A request that joined
+a read under way asks for the mark below when the read ends, and reads again when
+a text was written in between.
+
+The picked texts stay in the process for the next count. Before each count the
+database answers a mark of the stream's source texts (`SourceTextMark`), and the
+kept texts are used only under the mark they were read with. The mark is a hash of the columns a text is
+read from and of its place in the order, over the same rows as the read. It is
+the same after a translation, an approval or a change of a block's access, so a
+drafting run reads no text again. The database goes through the rows for it and
+sends none. A question with a wording the kept texts were not read for is read
+for, whatever its spelling has in common with theirs.
+
+A process keeps 32 MB of texts in all and 8 MB for one stream. The stream longest
+without use makes room, a stream over its share is read for each count, and texts
+nobody counted over for ten minutes are dropped.
 
 The workspace's terms are read and curated under `/api/v1/<ws>/concepts`,
 `/api/v1/<ws>/changesets` and `/api/v1/<ws>/graph`. `client/knowledge.go` lists
@@ -555,9 +690,17 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 | --- | --- | --- |
 | `client_too_old` | 426 | the route belongs to a retired protocol; the body names `minimum_version` and `install` |
 | `governance_moved` | 409 | a compare-and-swap failed; the body contains `component` |
+| `stream_lookup_failed` | 503 | the server could not read the stream the request turns on; the request can be sent again |
+| `source_owner_lookup_failed` | 503 | the server could not read who owns the project's source, so it takes no change of it; the request can be sent again |
+| `claim_lookup_failed` | 503 | the server could not check the claim token of the request, which may still work; the request can be sent again |
+| `project_claim_failed` | 503 | a claim did not finish; the same token still claims the project |
+| `project_claimed_by_another` | 409 | the project of the claim token is in somebody else's workspace |
 | `ai_unavailable` | 503 | the AI provider is down; `Retry-After` gives the time to retry |
 | `authorization_pending`, `slow_down`, `expired_token` | 4xx | device-grant polling, as defined in RFC 8628 |
 | the context object codes | as listed | see [Context objects](#context-objects) |
+
+A read or a write that fails on the server is a 500 with the request reference,
+or a 503 where the table names a code.
 
 A push can be rejected for an older content-model epoch, a source-language
 mismatch, or a preview into the wrong stream kind. These rejections are 400 or

@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { ContextCard } from "../components/ContextCard";
 import { SinceCard, Summary } from "../components/ContextSession";
+import { contextWhereLabels } from "../lib/labels";
 import {
   contextCardId,
   contextCopyKind,
@@ -17,6 +18,7 @@ import {
   sinceHasNews,
   widestReach,
 } from "../lib/contextDeck";
+import { keptBeforeText } from "../lib/labels";
 
 const rule: Card = {
   item: { kind: "op", id: "0a1" },
@@ -151,8 +153,44 @@ describe("a context decision", () => {
       kind: "term_translation",
       translation: { term: "content memory", proposed: "innhaldsminne", locale: "nb" },
     };
-    expect(contextDecision(tr, "keep", "innhaldsminne").text).toBeUndefined();
-    expect(contextDecision(tr, "keep", "innhaldsminnet").text).toBe("innhaldsminnet");
+    expect(contextDecision(tr, "keep", { text: "innhaldsminne" }).text).toBeUndefined();
+    expect(contextDecision(tr, "keep", { text: "innhaldsminnet" }).text).toBe("innhaldsminnet");
+  });
+});
+
+describe("where a change applies", () => {
+  const at = (part: Card["where"]["in"]) =>
+    contextWhereLabels({ level: "project", coordinates: { channel: "a" }, in: part });
+
+  it("names the collections, and the files in one the rule only partly covers", () => {
+    expect(
+      at({
+        kind: "part",
+        groups: [
+          { name: "Website" },
+          { name: "Online Store", files: ["error-messages.properties"] },
+          { name: ".", files: ["a.md", "b.md", "c.md"], more_files: 2 },
+          { name: "." },
+        ],
+      }),
+    ).toEqual([
+      "Website",
+      "error-messages.properties in Online Store",
+      "a.md, b.md, c.md and 2 more files in the project’s root folder",
+      "The project’s root folder",
+    ]);
+    expect(at({ kind: "project" })).toEqual(["This project"]);
+    expect(at({ kind: "nowhere" })).toEqual(["No file of this project"]);
+  });
+
+  it("says what a voice rule reads, and how long a rule applies", () => {
+    expect(contextWhereLabels({ level: "project", coordinates: { text: "prose" } })).toEqual([
+      "This project",
+      "text: prose",
+    ]);
+    const until = contextWhereLabels({ level: "workspace", valid_to: "2027-06-30T12:00:00Z" });
+    expect(until).toHaveLength(2);
+    expect(until[1]).toMatch(/^until .*2027/);
   });
 });
 
@@ -166,6 +204,22 @@ describe("ContextCard", () => {
     expect(screen.getByTestId("context-where")).toHaveTextContent("This project · product: kapi");
     expect(screen.getByTestId("context-author")).toHaveTextContent(/claude-code/);
     expect(screen.getByTestId("context-author")).toHaveTextContent(/Agent · Session 0ab4e399/);
+  });
+
+  it("shows a word to write, a word to avoid, and a rule stated in a sentence", async () => {
+    const view = await render(
+      <ContextCard card={{ ...rule, term: { term: "", replacement: "encryption" } }} />,
+    );
+    expect(screen.getByTestId("context-use")).toHaveTextContent("encryption");
+    expect(screen.queryByTestId("context-avoid")).toBeNull();
+    await view.rerender(<ContextCard card={{ ...rule, term: { term: "widgetron" } }} />);
+    expect(screen.queryByTestId("context-use")).toBeNull();
+    expect(screen.getByText("Avoid")).toBeOnTheScreen();
+    expect(screen.getByTestId("context-avoid")).toHaveTextContent("widgetron");
+    await view.rerender(
+      <ContextCard card={{ ...rule, term: undefined, text: "In nb, accept logg på." }} />,
+    );
+    expect(screen.getByText("In nb, accept logg på.")).toBeOnTheScreen();
   });
 
   it("shows a concept's terms, source first, and says who keeps a person's own item", async () => {
@@ -299,7 +353,12 @@ describe("ContextCard", () => {
       revision: "p1",
       text: "A shared place for a team's projects.",
       language: "nb",
-      translation: { term: "workspace", proposed: "arbeidsområde", locale: "nb" },
+      translation: {
+        term: "workspace",
+        proposed: "arbeidsområde",
+        forms: ["arbeidsområder", "arbeidsområdet"],
+        locale: "nb",
+      },
       where: { level: "project" },
       author: { kind: "tool", name: "term-proposal", agent_authored: true },
       own_work: false,
@@ -312,10 +371,56 @@ describe("ContextCard", () => {
     expect(screen.getByText("NB")).toBeTruthy();
     expect(screen.getByTestId("context-translation-source")).toHaveTextContent("workspace");
     expect(screen.getByTestId("context-translation-proposed")).toHaveTextContent("arbeidsområde");
+    expect(screen.getByTestId("context-translation-forms")).toHaveTextContent(
+      "arbeidsområder, arbeidsområdet",
+    );
     expect(screen.getByTestId("context-reach")).toHaveTextContent(/Used in 40 blocks/);
     expect(contextCopyKind(translation)).toBe("translation");
     expect(contextCopyKind({ kind: "concept", proposed: true })).toBe("candidate");
     expect(contextCopyKind(concept)).toBe("item");
+  });
+
+  it("says that the reader suggested a term, and what", async () => {
+    await render(
+      <ContextCard
+        card={{
+          ...concept,
+          kind: "term_translation",
+          translation: {
+            term: "workspace",
+            proposed: "arbeidsområde",
+            locale: "nb",
+            suggested: [{ by: "Mai Berg", mine: true, text: "arbeidsflate", at: "" }],
+          },
+          actions: ["later"],
+          keep_refused: "suggested",
+        }}
+      />,
+    );
+    expect(screen.getByTestId("context-suggested")).toHaveTextContent(/arbeidsflate.*You/);
+    expect(screen.getByTestId("context-keep-refused")).toHaveTextContent(
+      "You suggested this. Another member decides it.",
+    );
+  });
+
+  it("says that a rule was kept once, and why it waits again", async () => {
+    await render(
+      <ContextCard card={{ ...concept, lapsed: { by: "Ada Lovelace", why: "rights" } }} />,
+    );
+    expect(screen.getByTestId("context-kept-before")).toHaveTextContent(
+      "Kept by Ada Lovelace, who can no longer decide about this term.",
+    );
+    expect(keptBeforeText({ why: "rights" })).toBe(
+      "Kept by a member who can no longer decide about this term.",
+    );
+    expect(keptBeforeText({ why: "token" })).toBe(
+      "Kept with an API token that can't decide about this term.",
+    );
+    expect(keptBeforeText({ by: "Ada", why: "terms" })).toBe(
+      "Kept by Ada, but the terms say to write this word.",
+    );
+    expect(keptBeforeText({ by: "Ada", why: "dates" })).toBeUndefined();
+    expect(keptBeforeText()).toBeUndefined();
   });
 
   it("marks a note recorded in an agent host's shell, changed since its review", async () => {

@@ -26,10 +26,10 @@ routes into a workspace, see [Connectors](/server/connectors).
 
 The connector reads a single Figma file, identified by its file key.
 
-| Direction | Content |
-| --------- | ------- |
-| Fetch (in) | Every text layer in the file with non-empty content. Each text layer becomes one block, named after the layer. Where the layer has a bounding box, the block has a display hint recording the frame position and a rough character-length estimate, which downstream tools can use for length-aware drafting. |
-| Publish (out) | Not supported. |
+It reads every text layer in the file with non-empty content. Each text layer
+becomes one block, named after the layer. Where the layer has a bounding box, the
+block has a display hint with the frame position and a rough character-length
+estimate, which downstream tools can use for length-aware drafting.
 
 ## Prerequisites and credentials {#prerequisites-and-credentials}
 
@@ -80,21 +80,21 @@ layer as a block on the target project's main content stream. Call
 ```
 
 The response reports how many items were fetched. A fetch stores source content
-and starts no run. Catch the content up as you would any project content, for
-example by starting a run or by letting the project's `server.converge` policy
-produce and review targets.
+and starts a [run](/server/staying-up-to-date#who-starts-a-run), which checks
+the text and drafts its translations.
 
-To use the translated strings, export them from Bowrain or read them through
-the API, and apply them to the design by hand or through a separate Figma
-integration.
+A script or a Figma plugin of your own can take the translations to the design.
+See
+[Taking translations to a website or a design](/server/connectors#taking-translations-out).
+Bowrain stores the file under its file key.
 
 Call `GET /api/v1/{workspace}/connectors/{id}/status` to see the connector's
 current view of the file.
 
 ## Limitations {#limitations}
 
-- The connector is pull-only. Figma's general REST API does not support writing
-  text back, so there is no publish path; a publish call returns an error.
+- The connector reads only. Figma's REST API has no call that writes text into a
+  design.
 - It reads one file per connector instance, identified by `file_key`.
 - Only text layers are read. Component names, variables, and other non-text
   content are out of scope.

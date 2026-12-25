@@ -218,6 +218,13 @@ func TestHookStop_TwoUsesInOneBlockAreTwoFindings(t *testing.T) {
 	assert.Equal(t, 1, runs[0].Check.Failing)
 	assert.Equal(t, 1, runs[0].Caught, "fixing one of the two is one caught")
 
+	newest, err := app.ContextOperations(t.Context(), ContextLogRequest{
+		Project: recipeOf(root), Kinds: []contextop.Kind{contextop.KindCheck}, Limit: 1,
+	})
+	require.NoError(t, err)
+	require.Len(t, newest.Operations, 1)
+	assert.Equal(t, 1, newest.Operations[0].Caught, "a read without the run before counts the same")
+
 	got, err := app.SessionOutcomes(t.Context(), ContextSessionRequest{Project: recipeOf(root), Session: "s1"})
 	require.NoError(t, err)
 	assert.Equal(t, SessionOutcomes{Session: "s1", Checked: 2, Failing: 1, Caught: 1, Files: 1}, got)

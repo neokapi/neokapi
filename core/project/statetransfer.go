@@ -130,7 +130,7 @@ func PlanImport(l Layout) (StateTransfer, error) {
 // PlanRelink lists the state of the checkout kapi recorded at from that
 // `kapi state relink` would move into the layout's checkout: the vault, the
 // sync state and the saved filters. The work directory is rebuilt instead.
-// The record must name exactly one other state directory at that location.
+// Exactly one other state directory recorded at that location may hold any.
 //
 // The state must be this project's. A record of another project is refused,
 // naming both. A record that cannot say (written before kapi recorded the
@@ -148,6 +148,10 @@ func PlanRelink(l Layout, from string, opts RelinkOptions) (StateTransfer, error
 		if c.Record.Path == path && filepath.Clean(c.Dir) != filepath.Clean(own) {
 			found = append(found, c)
 		}
+	}
+	if len(found) > 1 {
+		// Only the ones that hold something to bring across make a choice.
+		found = slices.DeleteFunc(found, func(c dataroot.Checkout) bool { return !holdsKeptState(c) })
 	}
 	switch len(found) {
 	case 0:
@@ -185,10 +189,7 @@ func PlanRelink(l Layout, from string, opts RelinkOptions) (StateTransfer, error
 		out.SyncProject = &b
 	}
 	for _, f := range files {
-		// The work directory is rebuilt where the checkout is now; what
-		// cannot be rebuilt is what comes across. The record, and a temporary
-		// file a stopped write of it left, stay with the directory.
-		if f.path == dataroot.CheckoutRecordFilename || dataroot.IsRecordTemp(f.path) || strings.HasPrefix(filepath.ToSlash(f.path), WorkDirName+"/") {
+		if !isKeptState(f.path) {
 			continue
 		}
 		p := filepath.ToSlash(f.path)
@@ -203,6 +204,40 @@ func PlanRelink(l Layout, from string, opts RelinkOptions) (StateTransfer, error
 	out.Servers = syncServers(root, append(slices.Clone(out.Files), out.Withheld...))
 	out.RemovesSource = len(out.Withheld) == 0
 	return out, nil
+}
+
+// isKeptState reports whether the file at path, relative to a checkout's state
+// directory, is state a relink brings across: what cannot be rebuilt. The work
+// directory is rebuilt where the checkout is now, and the record, with a
+// temporary file a stopped write of it left, stays with the directory.
+func isKeptState(path string) bool {
+	return path != dataroot.CheckoutRecordFilename && !dataroot.IsRecordTemp(path) &&
+		!strings.HasPrefix(filepath.ToSlash(path), WorkDirName+"/")
+}
+
+// holdsKeptState reports whether c's state directory holds state a relink
+// brings across. A directory that cannot be read counts as holding some, so a
+// person hears of it.
+func holdsKeptState(c dataroot.Checkout) bool {
+	root, err := os.OpenRoot(c.Dir)
+	if err != nil {
+		return true
+	}
+	defer root.Close()
+	kept := false
+	err = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && path == WorkDirName:
+			return fs.SkipDir
+		case !d.IsDir() && isKeptState(filepath.FromSlash(path)):
+			kept = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return kept || err != nil
 }
 
 // ApplyTransfer takes the files a transfer showed into the layout's state

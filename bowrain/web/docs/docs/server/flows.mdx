@@ -25,19 +25,19 @@ streams them through its tools and writes the results back.
     { label: "Read blocks", sub: "from the project", edge: "load", role: "io" },
     { label: "Tools", sub: "recycle · translate · checks", edge: "stream", role: "translate" },
     { label: "Write results", sub: "back to the project", edge: "store", role: "io" },
-    { label: "Runs", sub: "progress and outcome", edge: "report" },
+    { label: "Home", sub: "progress and outcome", edge: "report" },
   ]}
 />
 
-Progress and the outcome appear on the project's **Runs** page, and in
-`kapi up`'s terminal view when the run was started from a checkout.
+A run that drafts shows on the project's [**Home**](/server/runs#a-streams-state),
+and in `kapi up`'s terminal view when it was started from a checkout.
 
 ## Triggering flows {#triggering-flows}
 
 ### As part of a run {#as-part-of-a-run}
 
 Every run drives the project's default flow: recycle from memory, draft, check.
-Start one from the **Runs** page with **Run now**, from a checkout with
+Start one with **Run now** on the project's **Home**, from a checkout with
 [`kapi up`](/connect/commands#up), or let the project's `server.converge` policy
 start one on every push.
 
@@ -145,7 +145,7 @@ curl -X POST https://app.bowrain.cloud/api/v1/acme/proj-1/flows \
   }'
 ```
 
-In a [connected repository](/connect), the recipe can hold flows of its own.
+In a [connected repository](/connect), `kapi.yaml` can hold flows of its own.
 `kapi run` uses those on your machine, and the server uses the flows saved here.
 
 ## Composing multi-step work {#composing-multi-step-work}

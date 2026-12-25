@@ -45,6 +45,47 @@ func pushWork(data map[string]string) []bstore.WorkMark {
 	return marks
 }
 
+// The triggers of a run started for content that arrived without a push
+// (contentArrived). The wire values are fixed: they are persisted on run rows,
+// and the page of a run has a label for each.
+const (
+	triggerUpload = "upload"
+	triggerFetch  = "fetch"
+)
+
+// contentArrived follows content that reached a stream without a push: a file
+// a person uploaded, or what a fetch stored. changed names the items whose
+// texts are not the ones the stream held (store.Replaced). Like a push
+// (startOnPushRun) it marks each for drafting in every language and starts a
+// run when the project converges on push. A manual project's next run reads the
+// marks. A run that does not start is logged, and the reconciler takes the
+// marked stream.
+//
+// A mark for a changed source starts the item's draft attempts again and frees
+// work that waits for a person (MarkWork), so an item that arrived unchanged
+// is never marked, and an arrival that changed nothing starts no run.
+func (s *Server) contentArrived(ctx context.Context, trigger, workspaceID, projectID, stream string, changed []string) {
+	// The content is stored, so what follows from it outlives the request.
+	ctx = context.WithoutCancel(ctx)
+	s.shipInputsChanged(ctx, workspaceID, projectID, stream)
+	if s.convergence == nil || len(changed) == 0 {
+		return
+	}
+	marks := make([]bstore.WorkMark, 0, len(changed))
+	for _, item := range changed {
+		marks = append(marks, bstore.WorkMark{Item: item, Kind: bstore.WorkDraft, Source: true})
+	}
+	s.convergence.markWork(ctx, projectID, stream, marks...)
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err == nil && s.convergesOnPush(ctx, proj, stream) {
+		_, _, err = s.convergence.StartRun(ctx, projectID, stream, trigger, nil)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: no run was started for new content",
+			"project", projectID, "stream", stream, "trigger", trigger, "error", err)
+	}
+}
+
 // convergeAddedLanguagesClaim is the claim a recipe change's language marks
 // are made under, once per event. It is apart from convergeOnPushGroup's
 // claim, which the voice recheck of the same event takes.

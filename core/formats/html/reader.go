@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/internal/css"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/safeio"
 	"golang.org/x/net/html"
@@ -109,6 +110,18 @@ type Reader struct {
 	cfg           *Config
 	vocab         *model.VocabularyRegistry
 	skeletonStore *format.SkeletonStore
+	tables        *format.TableSizes
+	// sheet gives a style sheet a page links to, nil where none is at hand, and
+	// styling is what the pages that share them may cost together.
+	sheet   func(href string) *css.Sheet
+	styling *css.Budget
+}
+
+// SetStyleSheets gives the reader the style sheets a page links to. A page on
+// its own is read without them. sheet returns nil for one that is not there, and
+// budget is one for all the pages of a book.
+func (r *Reader) SetStyleSheets(sheet func(href string) *css.Sheet, budget *css.Budget) {
+	r.sheet, r.styling = sheet, budget
 }
 
 // SetSkeletonStore sets the skeleton store for tokenizer-based streaming.
@@ -163,6 +176,8 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 // Read returns a channel of PartResults.
 func (r *Reader) Read(ctx context.Context) <-chan model.PartResult {
 	return format.StreamParts(ctx, func(ctx context.Context, ch chan<- model.PartResult) error {
+		r.tables = format.NewTableSizes(ctx, ch)
+		defer r.tables.Flush()
 		r.readContent(ctx, ch)
 		return nil
 	})
@@ -195,6 +210,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		return
 	}
 	bom, content := format.SplitBOM(content)
+	if err := checkDepth(content, r.Doc.URI); err != nil {
+		ch <- model.PartResult{Error: fmt.Errorf("html: parsing: %w", err)}
+		return
+	}
 
 	if r.skeletonStore != nil {
 		// Tokenizer path: streaming, no DOM.
@@ -222,8 +241,11 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			return
 		}
 
-		visitor := &readerVisitor{reader: r, ctx: ctx, ch: ch, names: &domNamer{rules: r.cfg.rules()}}
+		visitor := &readerVisitor{reader: r, ctx: ctx, ch: ch, names: &domNamer{rules: r.cfg.rules()}, looks: newPageLooks(content, r.sheet, r.styling)}
 		walker := newDOMWalker(r.cfg, visitor)
+		walker.looks = visitor.looks
+		walker.tables.fills = r.tables
+		visitor.tables = walker.tables
 		walker.walk(doc)
 	}
 
@@ -237,7 +259,21 @@ type readerVisitor struct {
 	ctx    context.Context
 	ch     chan<- model.PartResult
 	// names gives each block its structural name. See structural_name.go.
-	names *domNamer
+	names  *domNamer
+	tables *tablePlaces
+	looks  *pageLooks
+}
+
+// mark records how b looks, which stands directly in the node n.
+func (v *readerVisitor) mark(b *model.Block, n *html.Node) {
+	if v.looks != nil {
+		v.looks.mark(b, v.looks.node(n))
+	}
+}
+
+func (v *readerVisitor) emitBlock(block *model.Block) {
+	v.tables.place(block)
+	v.reader.emit(v.ctx, v.ch, &model.Part{Type: model.PartBlock, Resource: block})
 }
 
 func (v *readerVisitor) onContainerStart(groupID, groupType string, props map[string]string) {
@@ -278,7 +314,7 @@ func (v *readerVisitor) onContentBlock(blockID string, n *html.Node, role, body 
 		block.Properties["type"] = t
 	}
 	v.reader.applyStructureFacets(block, n)
-	v.reader.emit(v.ctx, v.ch, &model.Part{Type: model.PartBlock, Resource: block})
+	v.emitBlock(block)
 }
 
 func (v *readerVisitor) onTextBlock(blockID string, n *html.Node) {
@@ -290,7 +326,8 @@ func (v *readerVisitor) onTextBlock(blockID string, n *html.Node) {
 	block := model.NewBlock(blockID, text)
 	block.Name = v.names.path(n)
 	markInteractiveAncestor(block, domInteractiveAncestor(n.Parent))
-	v.reader.emit(v.ctx, v.ch, &model.Part{Type: model.PartBlock, Resource: block})
+	v.mark(block, n.Parent)
+	v.emitBlock(block)
 }
 
 func (v *readerVisitor) onAttributeBlock(blockID string, n *html.Node, attrKey string) {
@@ -299,7 +336,10 @@ func (v *readerVisitor) onAttributeBlock(blockID string, n *html.Node, attrKey s
 	block.Name = v.names.attributePath(n, attrKey)
 	block.Type = attrKey
 	block.IsReferent = true
-	v.reader.emit(v.ctx, v.ch, &model.Part{Type: model.PartBlock, Resource: block})
+	if v.looks != nil {
+		v.looks.markCell(block, v.looks.node(n))
+	}
+	v.emitBlock(block)
 }
 
 func (v *readerVisitor) onMetaBlock(blockID string, n *html.Node) {
@@ -310,7 +350,7 @@ func (v *readerVisitor) onMetaBlock(blockID string, n *html.Node) {
 	block.Type = "content"
 	block.IsReferent = true
 	v.reader.applyStructureFacets(block, n)
-	v.reader.emit(v.ctx, v.ch, &model.Part{Type: model.PartBlock, Resource: block})
+	v.emitBlock(block)
 }
 
 func (v *readerVisitor) onBlockElement(blockID string, n *html.Node, preserveWS bool) {
@@ -344,7 +384,8 @@ func (v *readerVisitor) onBlockElement(blockID string, n *html.Node, preserveWS 
 	// The block's own element counts: a standalone <a> or <button> is a
 	// block of its own whose text sits inside it.
 	markInteractiveAncestor(block, domInteractiveAncestor(n))
-	v.reader.emit(v.ctx, v.ch, &model.Part{Type: model.PartBlock, Resource: block})
+	v.mark(block, n)
+	v.emitBlock(block)
 }
 
 func (v *readerVisitor) onMixedContentBlock(blockID string, parent *html.Node, runStart, runEnd *html.Node, preserveWS bool) {
@@ -365,7 +406,8 @@ func (v *readerVisitor) onMixedContentBlock(blockID string, parent *html.Node, r
 	v.reader.applyStructuralRole(block, parent)
 	v.reader.applyStructureFacets(block, parent)
 	markInteractiveAncestor(block, domInteractiveAncestor(parent))
-	v.reader.emit(v.ctx, v.ch, &model.Part{Type: model.PartBlock, Resource: block})
+	v.mark(block, parent)
+	v.emitBlock(block)
 }
 
 // collectInlineContent builds a Runs slice from a block element's inline
@@ -561,7 +603,7 @@ var htmlRoleMap = map[string]string{
 // applyStructuralRole sets a block's normalized SemanticRole from its HTML
 // element (see setStructuralRole), plus a code block's language.
 func (r *Reader) applyStructuralRole(block *model.Block, n *html.Node) {
-	if !setStructuralRole(block, n.Data, func(key string) string { return getAttr(n, key) }) {
+	if !setStructuralRole(block, n.Data) {
 		return
 	}
 	if block.SemanticRole() == model.RoleCode {
@@ -575,11 +617,10 @@ func (r *Reader) applyStructuralRole(block *model.Block, n *html.Node) {
 }
 
 // setStructuralRole sets a block's normalized SemanticRole from the element it
-// was read from, named by tag, with its attributes read through attr: heading
-// level from h1–h6, th → table-header, and a merged table cell's spans. Both
-// readers call it, so a block carries the same role whichever one read it. It
-// reports whether the block's type maps to a role.
-func setStructuralRole(block *model.Block, tag string, attr func(string) string) bool {
+// was read from, named by tag: heading level from h1–h6, and th → table-header.
+// Both readers call it, so a block carries the same role whichever one read it.
+// It reports whether the block's type maps to a role.
+func setStructuralRole(block *model.Block, tag string) bool {
 	role, ok := htmlRoleMap[block.Type]
 	if !ok {
 		return false
@@ -608,18 +649,6 @@ func setStructuralRole(block *model.Block, tag string, attr func(string) string)
 	}
 	block.SetSemanticRole(role, level)
 
-	// Carry merged-cell extents on table cells so cross-format writers and the
-	// preview reconstruct spanned grids aligned (HTML colspan/rowspan default to
-	// 1; only record a real merge).
-	if role == model.RoleTableCell || role == model.RoleTableHeader {
-		cs, rs := spanValue(attr("colspan")), spanValue(attr("rowspan"))
-		if cs > 1 || rs > 1 {
-			if s, ok := block.Structure(); ok && s != nil {
-				s.ColSpan, s.RowSpan = cs, rs
-				block.SetStructure(s)
-			}
-		}
-	}
 	return true
 }
 
@@ -881,12 +910,7 @@ func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *mod
 		r.findCodes(b)
 		markSpanFacts(b)
 	}
-	select {
-	case ch <- model.PartResult{Part: part}:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+	return r.tables.Emit(part) && ctx.Err() == nil
 }
 
 // Close releases resources.

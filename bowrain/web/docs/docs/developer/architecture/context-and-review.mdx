@@ -34,7 +34,9 @@ sees an operation. When the checkout sends it again, with what was recorded
 since, the log holds the operations as that push brought them.
 
 A workspace combines the terms from its bound projects. A term kept for
-one project has that scope until someone widens it. Voice profiles have
+one project has that scope until someone widens it. An edit that a push
+sends applies in the project it was pushed from, so a term removed there stays
+in the other projects that hold it. Voice profiles have
 workspace scope. Project governance stays with its project. This distinction
 allows one workspace to set a common voice while two products give the
 same word different meanings.
@@ -71,14 +73,22 @@ reviewer approves it on the deck, where the client shows what it changes
 and echoes that back, or by merging the change set. Either holds only while
 the change is what the reviewer saw. A merge applies the release and the
 change set's own edits together or not at all, and a change set that is not
-approved releases nothing. Its author or a reviewer may abandon it, and a
-reviewer may reject it; either withdraws the change, and the checkout does
-not propose it again until the edit changes. A reviewer who keeps or drops
-the rule itself withdraws the change too. The same answer from a member who
-may not review is recorded as a suggestion, unless the waiting change is
-their own, and the change stays with its reviewer. The activity feed lists the write
+approved releases nothing. Whoever may approve it may reject or abandon it, and
+its author may abandon it. Each withdraws the change, and the checkout does
+not propose it again until the edit changes. When an approval elsewhere leaves
+a change set with nothing to put in force, for example because a colleague sent
+the same edit, the server closes it. An answer to the rule itself, a
+keep or a drop, by a member who may approve the change withdraws it too. The
+same answer from anybody else is recorded as a suggestion, unless the waiting
+change is their own, and the change stays with its reviewer. The activity feed lists the write
 as proposed while it waits. The entry for its approval names the reviewer and
 the member who proposed it. See <KapiLink to="/next/contribute/architecture/context/terms#governed-writes-in-a-shared-log">governed writes in a shared log</KapiLink>.
+
+An answer about a term rule also writes the term, so the rule governs the
+server's checks and drafts at once, and every checkout after its next pull. See
+<KapiLink to="/next/contribute/architecture/context/context-operations#an-answer-takes-effect-where-it-is-given">answers given on a server</KapiLink>.
+A card carries `lapsed` when an earlier answer to its rule no longer counts,
+with the member who gave it and the reason.
 
 A deck card carries `self_review` when the member who directed its current
 wording recorded a self-review of it. The card still waits for another
@@ -87,8 +97,8 @@ hand.
 
 The workspace graph answers where a concept is already used. To estimate
 the effect of a proposed change, the knowledge service evaluates the draft
-against content. Stored relationships alone cannot predict matches for a
-new spelling.
+against content, each project's texts under the terms that apply in that
+project. Stored relationships alone cannot predict matches for a new spelling.
 
 ## One queue of decisions {#queue}
 
@@ -99,8 +109,19 @@ the <KapiLink to="/next/contribute/architecture/surfaces/passages">passage contr
 with one line about what waits. The queue holds no copy of a decision: an
 entry comes from the store that owns it, and the route of its kind decides it.
 
+A suggestion for a term of the whole workspace stands in the log of every
+project. It is one entry, under the first project the queue covers, and one
+answer settles it in each log. An answer that a push brings to one log leaves
+the suggestion open in the others.
+
+A term and a language make one entry. When a member suggests a term in a
+language the server also has a proposal for, a reader who may keep the
+suggestion gets the suggestion. The server's proposal returns when the
+suggestion is dropped. A reader who may not keep the suggestion still gets the
+proposal.
+
 The server applies the reader's permissions before it counts. The number a
-reader sees is the number of entries they may decide, so it tells them
+reader sees is the number of entries they may answer, so it tells them
 nothing about work in a project or a language they cannot reach. Pages follow
 the key of the last entry. A decision made between two pages hides no other
 entry.

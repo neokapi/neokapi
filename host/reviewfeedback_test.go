@@ -361,10 +361,10 @@ func TestReviewFeedback_ARecipeCannotSetIt(t *testing.T) {
 	a, cmd := feedbackApp(t, root)
 	_, _, err = a.stepToolConfig(flow.FlowStep{Tool: "translate", Config: map[string]any{tool.ReviewFeedbackKey: map[string]any{}}}, cmd, nil)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "Remove review_feedback from the recipe")
+	assert.Contains(t, err.Error(), "Remove review_feedback from kapi.yaml")
 	_, _, err = a.buildToolByName("recycle", map[string]any{tool.ReviewFeedbackKey: map[string]any{}})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "Remove review_feedback from the recipe")
+	assert.Contains(t, err.Error(), "Remove review_feedback from kapi.yaml")
 }
 
 // A draft that came back equal to a rejected one counts towards the stop: two

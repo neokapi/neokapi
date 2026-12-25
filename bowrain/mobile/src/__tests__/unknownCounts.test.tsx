@@ -2,21 +2,16 @@
 // never as zero: a failed inbox must not tell a person that nothing waits.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
+import { startAt } from "./routerMock";
 import { createTestQueryClient, withTestProviders } from "./testProviders";
+import { LanguageList } from "../components/content/LanguageList";
 import { inboxKey } from "../lib/home";
 import Workspaces from "../app/(tabs)/(home)/workspaces";
 import Projects from "../app/(tabs)/(home)/[ws]/index";
 import ProjectHome from "../app/(tabs)/(home)/[ws]/[project]/index";
 import ReviewInbox from "../app/(tabs)/review/index";
 
-const mockParams: { current: Record<string, string> } = { current: {} };
-jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() },
-  Stack: { Screen: () => null },
-  Redirect: () => null,
-  useLocalSearchParams: () => mockParams.current,
-  useFocusEffect: () => undefined,
-}));
+jest.mock("expo-router", () => jest.requireActual("./routerMock").expoRouter);
 
 /** Every call to a client method, and the answer the test gives each method. */
 const mockCalls: string[] = [];
@@ -47,6 +42,7 @@ const project = {
 };
 
 beforeEach(() => {
+  startAt();
   mockCalls.length = 0;
   mockAnswers.clear();
 });
@@ -68,7 +64,7 @@ describe("a failed inbox", () => {
   });
 
   it("leaves the project cards unloaded, with a retry", async () => {
-    mockParams.current = { ws: "acme" };
+    startAt({ ws: "acme" });
     mockAnswers.set("projects", async () => [project]);
     mockAnswers.set("reviewHome", fail);
     await render(withTestProviders(<Projects />));
@@ -77,16 +73,25 @@ describe("a failed inbox", () => {
     expect(screen.getByTestId("counts-failed")).toBeTruthy();
   });
 
-  it("leaves a project's language cards unloaded, with a retry", async () => {
-    mockParams.current = { ws: "acme", project: "p1" };
+  it("leaves a project's lines unloaded, with a retry", async () => {
+    startAt({ ws: "acme", project: "p1" });
     mockAnswers.set("projects", async () => [project]);
-    mockAnswers.set("permissions", async () => ({ permissions: ["review"], languages: [] }));
     mockAnswers.set("reviewPlan", async () => ({ next: null }));
     mockAnswers.set("feed", async () => ({ entries: [] }));
     mockAnswers.set("reviewHome", fail);
     await render(withTestProviders(<ProjectHome />));
-    // The language card and the context row both say so.
+    // The suggestions and the languages both say so.
     expect(await screen.findAllByText("Not loaded")).toHaveLength(2);
+    expect(screen.queryByText("Nothing waiting for you")).toBeNull();
+    expect(await screen.findByTestId("counts-failed")).toBeTruthy();
+  });
+
+  it("leaves the languages of a project unloaded, with a retry", async () => {
+    mockAnswers.set("projects", async () => [project]);
+    mockAnswers.set("permissions", async () => ({ permissions: ["review"], languages: [] }));
+    mockAnswers.set("reviewHome", fail);
+    await render(withTestProviders(<LanguageList recent={{ ws: "acme", project: "p1" }} />));
+    expect(await screen.findByTestId("language-nb")).toHaveTextContent(/Not loaded/);
     expect(screen.queryByText("Nothing waiting for you")).toBeNull();
     expect(await screen.findByTestId("counts-failed")).toBeTruthy();
   });
@@ -100,7 +105,7 @@ describe("a failed inbox", () => {
   });
 
   it("marks the project badges as unknown, not as nothing waiting", async () => {
-    mockParams.current = { ws: "acme" };
+    startAt({ ws: "acme" });
     mockAnswers.set("projects", async () => [project]);
     mockAnswers.set("reviewHome", fail);
     await render(withTestProviders(<Projects />));
@@ -145,7 +150,7 @@ describe("what a list has shown", () => {
   };
 
   it("keeps its order when a retried inbox would re-sort it", async () => {
-    mockParams.current = { ws: "acme" };
+    startAt({ ws: "acme" });
     mockAnswers.set("projects", async () => [project, second]);
     mockAnswers.set("reviewHome", fail);
     await render(withTestProviders(<Projects />));

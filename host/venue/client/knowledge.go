@@ -132,13 +132,6 @@ type ImpactSummary struct {
 	ComputedAt     time.Time `json:"computed_at"`
 }
 
-// ChangeSetCounts is the workspace's change-sets bucketed by lifecycle status,
-// every known status present.
-type ChangeSetCounts struct {
-	Total    int            `json:"total"`
-	ByStatus map[string]int `json:"by_status"`
-}
-
 // ConceptStatusCounts is the workspace vocabulary counted by term lifecycle
 // status. A concept counts under every status one of its terms carries, so the
 // buckets overlap and do not sum to Total.
@@ -502,16 +495,6 @@ func (c *Client) GetChangeset(ctx context.Context, id string) (*ChangeSetDetail,
 	return &out, nil
 }
 
-// ChangesetCounts returns the workspace's change-sets bucketed by lifecycle
-// status (GET /api/v1/:ws/changesets/counts).
-func (c *Client) ChangesetCounts(ctx context.Context) (*ChangeSetCounts, error) {
-	var out ChangeSetCounts
-	if err := c.getWorkspaceJSON(ctx, "/changesets/counts", nil, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
 // GetChangesetBlastRadius returns a change-set's blast radius over stored
 // content (GET /api/v1/:ws/changesets/:id/blast-radius). A submitted
 // change-set answers from the summary computed at submit: totals only, with
@@ -612,10 +595,8 @@ type CreateConceptParams struct {
 	Terms          []TermInfo `json:"terms"`
 }
 
-// UpdateConceptParams applies an ordinary concept edit (PUT
-// /api/v1/:ws/concepts/:cid): domain, definition, and the full terms list.
-// The PUT must not entail a governed status transition or the server refuses it
-// with a 409. A concept-sync push keeps the governed terms at their baseline
+// UpdateConceptParams is an ordinary concept edit in a push: domain, definition,
+// and the full terms list. A push keeps the governed terms at their baseline
 // status here and routes the real transition through a change-set.
 type UpdateConceptParams struct {
 	Domain     string `json:"domain"`
@@ -680,12 +661,6 @@ func (c *Client) CreateConcept(ctx context.Context, params CreateConceptParams) 
 		return nil, err
 	}
 	return &out, nil
-}
-
-// UpdateConcept applies an ordinary concept edit (PUT /api/v1/:ws/concepts/:cid).
-// The server replies 204 No Content, so nothing is decoded.
-func (c *Client) UpdateConcept(ctx context.Context, conceptID string, params UpdateConceptParams) error {
-	return c.knowledgeWrite(ctx, http.MethodPut, "/concepts/"+url.PathEscape(conceptID), params, nil)
 }
 
 // DeleteConcept requests a direct concept deletion (DELETE

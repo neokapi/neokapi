@@ -13,9 +13,13 @@ import { structuresOf } from "./structures";
 
 type Entry<T> = [string, T];
 
+/** The type of a character reference (`&mdash;`), which some readers call by another. */
+const REFERENCE_TYPE = "code:entity";
+
 /**
  * A code as a change read lists it; a text equivalent equal to the data is not
- * one. A character reference is labelled with the character it stands for.
+ * one. A character reference is one in every format, labelled with the character
+ * it stands for.
  */
 function readCode(
   kind: string,
@@ -32,8 +36,10 @@ function readCode(
   if (c.attrs) out.attrs = c.attrs;
   if (c.equiv && c.equiv !== c.data) out.equiv = c.equiv;
   const character = referenceWord(c.data);
-  if (character !== undefined) out.disp = character;
-  else if (c.disp && c.disp !== c.data) out.disp = c.disp;
+  if (character !== undefined) {
+    out.type = REFERENCE_TYPE;
+    out.disp = character;
+  } else if (c.disp && c.disp !== c.data) out.disp = c.disp;
   return out;
 }
 

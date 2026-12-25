@@ -12,6 +12,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -187,4 +188,41 @@ func TestContextDeck_AMemberNamedAfterAnotherStaysTheAuthor(t *testing.T) {
 	status, raw := keepAs(t, env, f, pManager, card)
 	assert.NotEqual(t, http.StatusOK, status, raw)
 	assert.Equal(t, optypes.StatusSuggested, env.ruleStatus(t, f.A, rule.ID))
+}
+
+// The card of a suggested term says everything a keep of it puts in force: a
+// word to write reads as one, and a standing or a language, which the fields of
+// a term rule have no place for, is stated in the card's text.
+func TestContextDeck_ATermCardSaysWhatAKeepPutsInForce(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	d := newDesktop(t, f.KeyA)
+	for _, tt := range []struct {
+		name    string
+		subject optypes.Subject
+		term    *contextDeckTermRule
+		text    string
+	}{
+		{"a word to write", optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{Replacement: "mx-write"}},
+			&contextDeckTermRule{Replacement: "mx-write"}, ""},
+		{"a word to avoid", optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{Term: "mx-avoid"}},
+			&contextDeckTermRule{Term: "mx-avoid"}, ""},
+		{"an accepted word in another language", optypes.Subject{
+			Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{Replacement: "mx-accept"},
+			Entry: &optypes.TermEntry{Status: model.TermAdmitted, Locale: "nb"}, Text: "Seen in the help pages.",
+		}, nil, "In nb, accept mx-accept. Seen in the help pages."},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rule := recordedAs(t, env, f, d, platstore.Pusher{UserID: matrixManager}, contextop.Record{
+				Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: "claude"}, Kind: contextop.KindObserve, Subject: tt.subject,
+			})
+			card := deckCardWhere(t, deckAs(t, env, f, pAdmin), func(c contextDeckCard) bool { return c.Item.ID == rule.ID })
+			assert.Equal(t, deckKindTermRule, card.Kind)
+			assert.Equal(t, tt.term, card.Term)
+			assert.Equal(t, tt.text, card.Text)
+			status, raw := keepAs(t, env, f, pAdmin, card)
+			require.Equal(t, http.StatusOK, status, raw)
+			assert.Equal(t, optypes.StatusEstablished, env.ruleStatus(t, f.A, rule.ID))
+		})
+	}
 }

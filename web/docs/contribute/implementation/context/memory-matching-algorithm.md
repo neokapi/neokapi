@@ -44,6 +44,22 @@ translation's origin; the local absorber takes it from the target's origin or,
 when the file carries none, from the flow's write in the block history. Both
 are empty when the writer did not know them.
 
+`Locale`, `ProjectID`, `Point` and `Unit` say what the origin stands for: the
+language, the project whose approval it records, where that project held the text,
+and the text's history key. A server approval writes one origin for each text, and
+has the unit in its `Key`. The absorber writes one for each file and language, with
+no `Unit`, because it stands for every text of the file that holds the pair.
+`Source`, `Key`, `Locale` and `ProjectID` identify an origin (`Origin.Records`), so
+a writer that comes back replaces its own.
+
+An origin written before these fields existed is read by the verdict it records,
+where the review history has its person and its time. Otherwise it speaks for a
+language only on an entry that holds no other, for a project only when the entry
+and its history name no other, and for any text. An entry then held one approval
+origin for a unit and a language, whoever approved after, so a rejection on that
+unit removes such an origin once no other project stands by the pair there
+(`Entry.ApprovedElsewhere`).
+
 **Review history.** Each `Decision` holds the locale, the action (`approved` or
 `rejected`), who decided and when, the note, the sorted reason codes, the unit,
 the item path and the project. Both stores keep the history in
@@ -192,14 +208,59 @@ store has its own versioned column. Its recycle pass and run estimate
 read every pending block of a run in one query per exact key column, plus one
 query for the cosmetic key.
 
-`memory.FirstReusable` takes the best match whose target contains the source's
-text placeholders (`memory.SameTextPlaceholders`). `memory/leverage.Provider`
-uses both for every request, block or text, and reports the edit kind on the
-match: `None` for an exact tier, `Cosmetic` otherwise. The `recycle` tool fills
-based on the kind alone, on its block, flattened-text and segment paths. It
-fills nothing that its provider did not classify. Extract's pre-fill and the
-`kapi up` plan use the same check. A block with no exact or cosmetic match goes
+`memory.ReuseFor` takes the best match whose target contains the source's text
+placeholders (`memory.SameTextPlaceholders`) and can take the source's inline
+codes. `edit.WithCodesOf` writes them: it pairs the codes of the source, of the
+entry's source and of its target by id and type, and puts the source's own code
+in each place of the target. When the source and the entry's source hold the
+same, an address the target changed is kept if the code's own data writes it
+once, as a Markdown link does. It must hold no character that some format
+escapes or ends an address with (a quote, a bracket, a space, an ampersand), and
+an edit must be allowed to write it (`change.RunsCodeURL`). An Office link names its address by a number of
+its own file, so it always takes the source's code. Of several exact matches,
+one approved with the codes of the source comes first. One that takes over other
+codes scores 0.99 at most.
+
+`memory/leverage.Provider` answers a block with `ReuseFor`, and reports a match
+whose codes do not pair up as `Unfit`, which is recorded and never filled. A
+text request carries no codes, and `memory.FirstReusable` answers it by its
+text placeholders. The provider reports the edit kind on the match: `None` for
+an exact tier, `Cosmetic` otherwise. The `recycle` tool fills based on the kind
+alone, on its block, flattened-text and segment paths. It fills nothing that its
+provider did not classify. Extract's pre-fill, the `kapi up` plan and the review
+history (`review.ApprovedFor`) use `ReuseFor` too. The matches the server's
+editor lists get their codes from `WithCodesOf`. A block with no exact or cosmetic match goes
 to the drafter, which requests its prior version.
+
+### Codes of a stored translation {#codes-of-a-stored-translation}
+
+A draft in the block store is an overlay on its block, and it is found by the
+words of the block. `TargetOverlay.SourceCodes` holds the codes of the source
+the draft was made from. `TargetOverlay.For(block)` returns the draft for the
+block as it was read now. It writes the block's own codes (`edit.WithCodesOf`),
+and turns an approved draft whose codes changed into a draft for review. A
+draft stored without the codes of its source is used only when its codes hold
+what the block's do (`edit.OwnCodes`). `kapi merge`, the pre-fill of
+`kapi extract` and a run's lookup of stored drafts read through `For`.
+`kapi pull` writes no code the server sent ([push and
+pull](../../architecture/server/push-and-pull.md)).
+
+### Entries for texts with other links {#entries-for-texts-with-other-links}
+
+`edit.CodesKey` gives what the codes of a text hold: where its links lead, its
+images with their descriptions, its variables. It is empty for a text without
+such codes.
+
+The server's ID of a promoted entry (`tmseed-`) is a hash of the two languages
+and the two texts. For a pair with a code key, the ID also covers the keys of
+both texts. An entry promoted before the keys were part of the ID stays under
+the ID of its words, and so does its review history. It stands for the pair
+whose links it holds. A rejection withdraws the approval from both IDs.
+
+An entry learned from the committed translations (`record:`) is identified by its
+source text and its point. `recordPair.set` writes each translation with the
+codes of the source the entry holds. The text of the record that has these
+codes gives the translation where there is one.
 
 ## Entity Adaptation {#entity-adaptation}
 
@@ -260,45 +321,107 @@ A store that keeps version chains also implements `VersionReader`.
 
 ## Version chains {#version-chains}
 
-An entry has `Unit`, the block's history key (`model.Block.ChainKey`: the
-block key, else its structural address, else its name; the `unit` column on
-`tm_entries`, SQLite migration v5). It is empty for a seed, an import, or an
-entry written before the column existed, and is never backfilled. On the server,
-promoting an approval into the memory stores the entry under the stored block's
-chain key and the item's collection point.
+An entry has `Unit` (the `unit` column on `tm_entries`, SQLite migration v5). On
+the server it is the stored block's history key (`model.Block.ChainKey`, its
+durable `Key`), written with the item's collection point when an approval is
+promoted into the memory. In a project on disk it is the text's name in its file,
+which a text of another file can have too, so it only narrows a search
+([below](#versions-in-a-project)). It is empty for a seed, an import, or an
+entry written before the column existed, and is never backfilled.
 
 `memory.VersionReader` is the optional capability of returning a block's prior
 translations. Both the in-memory and the SQLite backends implement it:
 
 ```go
 type VersionQuery struct {
-    Unit  string // required
-    Point string // narrow to one point; empty = every point the block has sat at
-    Limit int    // newest first; zero = DefaultVersionLimit (10)
+    Unit    string // required
+    Point   string // narrow to one point; empty = every point the block has sat at
+    Project string // one project's answers, and those that name none; empty = every project's
+    Locale  model.LocaleID // the answers in one language; empty = every language's
+    Limit   int    // newest first; zero = DefaultVersionLimit (10)
 }
 
 type Version struct {
     Entry              Entry
-    ContextFingerprint string // from the entry's most recent origin; empty if ungoverned
+    ContextFingerprint string // what it was approved under, in the language and project asked for; empty if ungoverned
 }
 
 Versions(ctx, q VersionQuery, excludeID string) ([]Version, error)
 ```
+
+`Locale` is applied before `Limit`. The server writes an entry for each language
+pair, and kapi's absorber one for each source and point with every language it
+has there, so the newest entry of a unit can hold no text in the language asked
+for.
+
+An entry names the project and the unit whose approval made it. Another approval
+of the same pair shares the entry, whether another project gave it or the same one
+on another unit. `Project` answers with the languages whose last verdict by that
+project in the review history approves the unit asked for, dated by that approval.
+So a chain holds an entry that names another unit when the history has an approval
+of this one: SQLite and PostgreSQL select by the unit on `tm_entries` and by the project
+and the unit on `memory_entry_decisions`. A language the history does not name is
+an answer for the entry's own project and unit only, approved before the history
+was kept. An imported decision does not count. The fingerprint and the point are
+those the unit's own origin recorded, so a draft that asks from where its project
+holds the text finds it, and what was written on the entry about another text is
+left out.
+
+Without `Project` the history is not read, and the chain holds the entries that
+name the unit.
+
+`review.PriorVersionOf` passes over an answer that is the block's current source
+and translation: once a text is approved, it is the newest answer of its own
+chain, and what a reviewer reads is the one before it.
 
 `Version.GovernedBy(fingerprint)` is true only when both fingerprints are
 non-empty and equal. `memory/leverage.PriorVersionFor` walks the chain with
 `Limit: 1`, applies that gate, and returns the source and target texts of the
 prior translation, or nothing.
 
+### Versions in a project {#versions-in-a-project}
+
+`host/textversions.go` answers for a project on disk: for a run
+(`recordedMemory`, a `Provider` over the project's memory), for the review pane
+and for the `previous_versions` shelf of the context graph.
+
+1. The document is read as coverage reads it
+   ([Following a text](decision-ledger.md#following-a-text)). So the text has the
+   decision and the write that are its own, whatever its name was.
+2. `said` lists the translation the file holds, with the source its record names,
+   and the ones before it. Each write names the translation it replaced (`Before`).
+   A rejected translation is left out.
+3. In a format that names its texts by key, the writes are those under the text's
+   own key. In a format that counts its texts, the list ends at a translation that
+   the record gives to texts with different sources (`ofOneText`).
+4. `worded` takes the words from the memory. It asks for the entries with the
+   translation the file holds, then for those with the name the text had. The
+   entry must have the source and the translation at the revisions of the record.
+
+The previous wording is there when a run or Kapi Desktop read the project between
+the translation and the change of the source. A sentence that two files share has
+one entry, under the name it had in the first. The other file finds it only while
+it still holds the translation.
+
+A `textVersions` answers for one run or one request. It reads each document, each
+translation's writes and each answer of the memory once, so a run with many
+changed texts does the work of one pass over the document.
+
+### The contract for producers {#producer-contract}
+
 The producer-facing contract is `core/memory.Provider` (`Lookup(ctx, Request)`
 and `PriorVersion(ctx, VersionRequest)`), implemented by
 `memory/leverage.Provider` over any `memory.ContentMemory`. A store that does not
-implement `VersionReader` returns false from `PriorVersion`. The translate tool
-caches one result per unit for a run, because a run has one point and one
-governing fingerprint.
+implement `VersionReader` returns false from `PriorVersion`, and so does one that
+is asked about a block without a history key. The request also has the block's key
+in its file (`UnitKey`), for a provider that has a project's record. The translate
+tool caches one result per file and block for a run, because a run has one point
+and one governing fingerprint.
 
-The `.kmb` bundle contains `point`, `unit` and each origin's `contextFp`,
-`targetKind` and `itemPath`, and each entry's `decisions`.
+The `.kmb` bundle contains `point`, `unit`, each origin's `contextFp`,
+`targetKind`, `itemPath`, `locale`, `projectId`, `point` and `unit`, and each
+entry's `decisions`. The fields are additions within schema version 1.0: a reader that
+does not know one ignores it, and leaves it out of a bundle it writes.
 Compiling a bundle into the store also writes each entry's fingerprint onto the
 record row for the entry's unit, when that row has no fingerprint and is about
 that translation. The absorber that runs after the compile then finds the
@@ -407,11 +530,13 @@ are in the code. The store is the `memory/` package.
 | --- | --- |
 | The entry's point, unit and fingerprint | `Point`, `Entry.Unit` and each origin's `ContextFingerprint` |
 | How an approved target was made, and its file | each origin's `TargetKind` and `ItemPath`; columns `target_kind` and `item_path` on `tm_entry_origins` |
+| The language, project, point and text an origin stands for | each origin's `Locale`, `ProjectID`, `Point` and `Unit`; columns `locale`, `project_id`, `point` and `unit` on `tm_entry_origins` |
 | A pair's review history | `Entry.Decisions`, `memory.DecisionHistory`; table `memory_entry_decisions` |
 | The cosmetic key | `edit.WordsKey` in the edit classifier, `core/edit` |
 | A block's history key | `model.Block.ChainKey` |
 | A version chain | `memory.VersionReader.Versions` |
 | The gated prior version | `memory/leverage.PriorVersionFor` |
+| The versions of a text in a project | `host/textversions.go` |
 | The producer interface | `core/memory.Provider`, with `Lookup` and `PriorVersion`; `memory/leverage.Provider` adapts the `memory` package to it; `core/memory.NullProvider` returns nothing |
 | Granting a corpus to a tool | the config key `core/memory.ConfigKey` (`memory`) |
 | The store interface below the provider | `memory.ContentMemory`, taking a `*model.Block`, with `LookupSegment` and `LookupText` |

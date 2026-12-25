@@ -312,7 +312,7 @@ func TestFormatterTrust_CoversTheFilesItRuns(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(exe), 0o755))
 		require.NoError(t, os.WriteFile(exe, []byte("#!/bin/sh\necho one\n"), 0o755))
 		trust = newFormatterTrust(false)
-		trust.ask = func(project.ExecSite) (bool, error) { return true, nil }
+		trust.ask = func(string, project.ExecSite) (bool, error) { return true, nil }
 		require.NoError(t, trust.allow(config, "oxfmt", []string{exe}, nil))
 		return config, exe, trust
 	}
@@ -351,7 +351,7 @@ func TestFormatterTrust_CoversTheFilesItRuns(t *testing.T) {
 		require.NoError(t, os.WriteFile(interp, []byte("#!/bin/sh\nexec /bin/sh \"$@\"\n"), 0o755))
 		require.NoError(t, os.WriteFile(exe, []byte("#!"+interp+"\necho one\n"), 0o755))
 		require.NoError(t, (&formatterTrust{decided: map[[2]string]error{}, hashed: map[string]string{},
-			ask: func(project.ExecSite) (bool, error) { return true, nil }}).allow(config, "oxfmt", []string{exe}, nil))
+			ask: func(string, project.ExecSite) (bool, error) { return true, nil }}).allow(config, "oxfmt", []string{exe}, nil))
 		require.NoError(t, unattended(config, exe))
 		require.NoError(t, os.WriteFile(interp, []byte("#!/bin/sh\nexec /bin/bash \"$@\"\n"), 0o755))
 		require.Error(t, unattended(config, exe))

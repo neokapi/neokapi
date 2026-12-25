@@ -438,6 +438,38 @@ func TestRecordEditionWrites_LeavesADraftMarkThatAlreadySaysIt(t *testing.T) {
 	assert.Equal(t, first, updatedAt(), "the second push wrote nothing to the record")
 }
 
+// A push that sends the record of a rejected draft again brings no new draft,
+// so the unit is still owed one. A draft a run made since is another matter,
+// also when it says the same, because the source it was made from changed.
+func TestRecordEditionWrites_ARejectedDraftSentAgainIsNoNewDraft(t *testing.T) {
+	s := newTestStore(t)
+	p := createTestProject(t, s)
+	ctx := t.Context()
+	pushWrites(t, s, p.ID, "", []*model.Block{blockWithTarget("greeting", "Hello", "Hei", model.TargetStatusTranslated)}, nil)
+	_, err := s.UpsertUnitDecisions(ctx, p.ID, "main", []venue.UnitDecision{{
+		ItemName: "en.json", Unit: "greeting", Variant: "nb",
+		Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected,
+		Revision: nbRevision(t, s, p.ID, "greeting"), Basis: sourceRevision("Hello"),
+		DecidedBy: "u-reviewer", Updated: "2026-08-04T10:00:00Z",
+	}})
+	require.NoError(t, err)
+	mark := func() string {
+		t.Helper()
+		var basis string
+		require.NoError(t, s.db.QueryRowContext(ctx,
+			`SELECT draft_basis FROM unit_decisions WHERE project_id=$1 AND unit='greeting' AND variant='nb'`, p.ID).Scan(&basis))
+		return basis
+	}
+	w := venue.EditionWrite{ItemName: "en.json", Unit: "greeting", Variant: "nb", Revision: nbRevision(t, s, p.ID, "greeting"),
+		Basis: sourceRevision("Hello"), Writer: venue.WriterTool, Origin: "flow:up"}
+
+	pushWrites(t, s, p.ID, "u-ada", nil, []venue.EditionWrite{w})
+	assert.Empty(t, mark(), "the rejected draft again")
+	w.Basis = sourceRevision("Hello there")
+	pushWrites(t, s, p.ID, "u-ada", nil, []venue.EditionWrite{w})
+	assert.Equal(t, sourceRevision("Hello there"), mark(), "a draft of another source")
+}
+
 // The member whose push brings in a translation revision answers for it
 // whatever the push says about its writer, and a push that sends a revision
 // the venue already holds leaves its attribution alone. A translation the

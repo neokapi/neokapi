@@ -7,7 +7,7 @@ prompt and model:
 
 | Arm | What the cell holds |
 | --- | --- |
-| `kapi` | `kapi init --agents all --no-rules-files` (the MCP entry and the skill for each host), the recipe, the voice read in with `kapi store import`, and each held rename noted and kept by a person with `kapi context review --keep`. The voice file is removed afterwards, because the context lives in the store. |
+| `kapi` | `kapi init --agents all --no-rules-files` (the MCP entry and the skill for each host), `kapi.yaml`, the voice read in with `kapi store import`, and each held rename noted and kept by a person with `kapi context review --keep`. The voice file is removed afterwards, because the context lives in the store. |
 | `kapifiles` | The same kapi project with the rules files kapi writes: `.kapi/rules.md`, loaded by the root `AGENTS.md` and `CLAUDE.md`, and a `.claude/rules/kapi-*.md` for each folder whose rules differ, written with `kapi context sync --files-only` once the rules are held. |
 | `rulesfile` | The same rules as a writing guide in `CLAUDE.md` and `AGENTS.md`, which each host loads into every session by itself. |
 | `bare` | The content and nothing else. |

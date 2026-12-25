@@ -142,7 +142,7 @@ time, and the stores through roots on theirs.
 **The fingerprint** holds:
 
 - the build (as the check cache names it) and every plugin's fingerprint;
-- the recipe's path and bytes, the working directory, the data and
+- the project manifest's path and bytes, the working directory, the data and
   configuration directories, the run's format, encoding and source language,
   and every `KAPI_*` variable except `KAPI_CPUPROFILE` and `KAPI_TRACE`;
 - the result's own inputs: for `explain`, the content resolution (each file's
@@ -163,10 +163,10 @@ seconds. A result is recorded only from a run whose fingerprint was trusted
 and unchanged when it ended, so a run that wrote to a store (usage counts, a
 first suggestions pass) records nothing, and the next run records the result.
 
-**Time.** Governance depends on the instant a run resolves it at: a recipe
+**Time.** Governance depends on the instant a run resolves it at: a `kapi.yaml`
 profile's window, and the `valid_from` and `valid_to` the terms, the graph
 edges and the context operations carry. A recorded result holds every such
-boundary the recipe and the stores name, read when the stores change: the
+boundary `kapi.yaml` and the stores name, read when the stores change: the
 columns of those names in every store database, and the keys of those names
 in the JSON of payload and property columns. A result computed at one
 instant is served at another only when no boundary lies between them.
@@ -191,7 +191,7 @@ switches the snapshot off alone.
 to equal one computed without any cache, and requires a run to compute again
 after each change the snapshot must notice: an edited file of the same size,
 an added, renamed and deleted file, a new translation, a changed ignore file
-and recipe, a kept rule, a review decision, another build, and a validity
+and `kapi.yaml`, a kept rule, a review decision, another build, and a validity
 window closing between two runs. `core/project/listings_test.go` holds the
 content index to the same equivalence over added, removed and renamed files
 and directories, a directory replaced by a file, and a directory replaced by
@@ -216,7 +216,7 @@ content changes in, so a per-file key is no coarser in practice.
 match.
 
 - The run: the build (version, commit and the digest of the executable, so a
-  rebuilt binary of the same version misses), the recipe's bytes, the working
+  rebuilt binary of the same version misses), the project manifest's bytes, the working
   directory and project root, the source language and encoding, `--format`,
   `--validate`, the length and pattern flags, every installed plugin's
   fingerprint (a plugin can read a format, find a language's comments, or
@@ -238,7 +238,9 @@ what a check reports.
 
 **What an entry holds:** the file's findings, its analyzer runs with their
 canary outcomes, the context records, its extraction and analyzer time, its
-block counts, the uses of each suggestion's forms in its text, the
+block counts, the uses of each suggestion's forms in its text, a digest of
+each text with a link or a picture and the addresses in it, which the links of
+other files' translations are compared with (`host/check_links.go`), the
 plugins its reads reached, and the Overview's read of it: the arguments the
 reader read it with and how many of its blocks hold content. Beside the
 entry, in an indexed column, the run records how many of the file's blocks

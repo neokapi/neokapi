@@ -1041,10 +1041,12 @@ type Writer struct {
 
 	// fromSource makes preferredRuns answer with a block's source runs, so a
 	// block can be rendered as it would be with nothing translated and
-	// compared with its rendering for the target. asRead makes it answer with
-	// the source runs the reader read, before any edit.
+	// compared with its rendering for the target.
 	fromSource bool
-	asRead     bool
+
+	// readAgain holds the blocks of a second read of the original package,
+	// for the edited blocks that lack the source as read (sourceAsRead).
+	readAgain map[string]*model.Block
 	// changed names the blocks whose rendering can differ from the
 	// rendering of the runs the reader emitted: a block with target runs for
 	// the locale, a block whose source runs were edited in place, and a block
@@ -1214,6 +1216,12 @@ func (w *Writer) Write(ctx context.Context, parts <-chan *model.Part) error {
 	}
 	w.setBlocks(blocks)
 	defer w.setBlocks(nil)
+	w.readAgain = nil
+	if w.skeletonStore != nil {
+		if err := w.loadReadSource(ctx); err != nil {
+			return err
+		}
+	}
 
 	// Resolve the source archive: prefer re-opening from the path (no second
 	// in-memory copy) and fall back to held bytes.
@@ -1276,6 +1284,8 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 	// each part, held back until the part's post-passes have run.
 	var replay wmlReplayState
 	replays := map[string][][]byte{}
+	// The parts that hold a translation of one of their blocks.
+	translated := map[string]bool{}
 
 	for {
 		entry, err := w.skeletonStore.Next()
@@ -1333,11 +1343,15 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 				continue
 			}
 			if refID == skelWMLRegionEnd {
-				replay.end(&currentBuf, nil)
+				if err := w.endRegion(&replay, &currentBuf, nil); err != nil {
+					return err
+				}
 				continue
 			}
 			if span, ok := strings.CutPrefix(refID, skelWMLRegionEndSpanPrefix); ok {
-				replay.end(&currentBuf, []byte(span))
+				if err := w.endRegion(&replay, &currentBuf, []byte(span)); err != nil {
+					return err
+				}
 				continue
 			}
 			if refID == skelWMLRegionSkip {
@@ -1355,8 +1369,12 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 					w.partStrict = bytes.Contains(currentBuf.Bytes(), []byte(wmlStrictNamespace))
 					partStrictKnown = true
 				}
+				if w.changed[refID] && !w.writesSource(block) {
+					translated[currentPart] = true
+				}
 				rendered := w.renderBlock(block, info.docType)
 				if replay.open {
+					replay.refs = append(replay.refs, refID)
 					rendered = w.replayInRegion(&replay, block, info.docType, rendered)
 				}
 				currentBuf.WriteString(rendered)
@@ -1461,7 +1479,10 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 		// and scope rationale (list-style/table-style defaults are
 		// preserved). Fixture: DrawingML_Test.docx <a:endParaRPr
 		// lang="en-US" dirty="0">.
-		if bytes.Contains(data, []byte("<a:p")) {
+		// A chart or diagram part is DrawingML throughout and has no replay
+		// regions, so there the strip runs only when the part holds a
+		// translation. An edit of the source keeps the properties of every run.
+		if (isWMLPart(name) || translated[name]) && bytes.Contains(data, []byte("<a:p")) {
 			data = []byte(stripDMLRunPropertyAttrs(string(data)))
 		}
 		// Pull a leading `<w:fldChar w:fldCharType="end"/>` run out of
@@ -1737,6 +1758,7 @@ func (w *Writer) reparseSkeleton(ctx context.Context, blocks map[string]*model.B
 		store.Close()
 		return nil, nil, fmt.Errorf("openxml: reparsing the original package: %w", err)
 	}
+	w.readAgain = maps.Clone(merged)
 	maps.Copy(merged, blocks)
 	return store, merged, nil
 }
@@ -1805,6 +1827,26 @@ func (w *Writer) renderBlock(block *model.Block, dt docType) string {
 	perRunSrcStart := blockPerRunSrcRunStartFlags(block)
 	perRunInFieldDisplay := blockPerRunInFieldDisplayFlags(block)
 	perRunSourceHadRPr := blockPerRunSourceHadRPrFlags(block)
+	off := blockOffRPr(block)
+
+	// An edit joins and splits text runs, so each text run takes the
+	// properties of the source run its characters were read in. In a
+	// translation, an icon does (see translatedIcons).
+	var source []int
+	if m, ok := w.matchBlockEdit(block); ok {
+		runs, source = m.splitRuns(runs)
+	} else if split, from, ok := w.translatedIcons(block, runs); ok {
+		runs, source = split, from
+	}
+	if source != nil {
+		read, _ := w.sourceAsRead(block)
+		n := countTextRuns(read)
+		perRunRPr = pickRuns(perRunRPr, source, n, sourceRPr)
+		perRunSrcStart = pickRuns(perRunSrcStart, source, n, true)
+		perRunInFieldDisplay = pickRuns(perRunInFieldDisplay, source, n, false)
+		perRunSourceHadRPr = pickRuns(perRunSourceHadRPr, source, n, false)
+		off.perRun = pickRuns(off.perRun, source, n, off.common)
+	}
 	// Cross-paragraph field straddle marker set by wml.go's
 	// flushPendingFieldBlock (see the "openxml:field-straddle" property
 	// comment there). When true the writer mirrors upstream Okapi
@@ -1826,14 +1868,14 @@ func (w *Writer) renderBlock(block *model.Block, dt docType) string {
 		// paragraphs. The skeleton around the block is replayed as the
 		// source wrote it.
 		return stripWMLSkippableElementsString(
-			w.renderWMLBlock(runs, sourceRPr, perRunRPr, perRunSrcStart, perRunInFieldDisplay, perRunSourceHadRPr, fieldStraddle),
+			w.renderWMLBlock(runs, sourceRPr, perRunRPr, off, perRunSrcStart, perRunInFieldDisplay, perRunSourceHadRPr, fieldStraddle),
 			w.partStrict)
 	case docTypePPTX:
 		return w.renderDMLBlock(runs, block)
 	case docTypeXLSX:
 		return w.renderSMLBlock(runs, block)
 	default:
-		return w.renderWMLBlock(runs, sourceRPr, perRunRPr, perRunSrcStart, perRunInFieldDisplay, perRunSourceHadRPr, fieldStraddle)
+		return w.renderWMLBlock(runs, sourceRPr, perRunRPr, off, perRunSrcStart, perRunInFieldDisplay, perRunSourceHadRPr, fieldStraddle)
 	}
 }
 
@@ -2093,13 +2135,9 @@ func stripToggleMirrorChildren(s string, dd docDefaultsToggles) string {
 	if s == "" {
 		return s
 	}
-	// #607 KEEP (confirmed): reimplementing canBeSkipped against the real
-	// resolved style chain (docDefaults ∪ pStyle basedOn-walk ∪ rStyle, which
-	// styles.go already computes) showed ZERO divergence from this heuristic
-	// across all 185 fixtures. A structural chain-resolver would regress
-	// 1341-textbox-with-a-hyperlink.docx, whose latent "Hyperlink" rStyle is
-	// absent from styles.xml: Okapi's preCombined includes latent-style props,
-	// while a styleMap lookup resolves absent→"" and would wrongly strip.
+	// Reading the styles instead of the pair gives the same result on all 185
+	// fixtures but one: 1341-textbox-with-a-hyperlink.docx uses a latent
+	// "Hyperlink" style that styles.xml does not hold (#607).
 
 	// The text gate stays at WRITE time because it inspects post-translation run
 	// text: AI translation into Arabic/Hebrew injects complex-script content a
@@ -2355,6 +2393,21 @@ func stripWMLElement(s, name string) string {
 	}
 }
 
+// joinRPr joins the rPr a run states with the toggles the open codes switch on.
+// A toggle that is on takes the place of the same property switched off, which
+// a translation meets where it puts bold on a text that had none.
+func joinRPr(rPr, toggles string) string {
+	if rPr == "" || toggles == "" {
+		return rPr + toggles
+	}
+	for _, name := range [...]string{"b", "i", "u", "strike", "vertAlign", "vanish"} {
+		if stripWMLElement(toggles, name) != toggles {
+			rPr = stripWMLElement(rPr, name)
+		}
+	}
+	return rPr + toggles
+}
+
 // countTextRuns returns the number of text-bearing model runs (one
 // per non-nil r.Text with non-empty Text). Used to gate the per-run
 // rPr sidecar alignment guard in renderWMLBlock: when this count
@@ -2391,7 +2444,7 @@ func countTextRuns(runs []model.Run) int {
 // one rPr-less <w:r>.
 //
 // Per ECMA-376-1 §17.3.2.
-func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []string, perRunSrcStart []bool, perRunInFieldDisplay []bool, perRunSourceHadRPr []bool, fieldStraddle bool) string {
+func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []string, off offRPr, perRunSrcStart []bool, perRunInFieldDisplay []bool, perRunSourceHadRPr []bool, fieldStraddle bool) string {
 	if w.expanded == nil {
 		w.expanded = map[string]bool{}
 		defer func() { w.expanded = nil }()
@@ -2408,6 +2461,9 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 	// common-rPr behaviour for ambiguous paragraphs.
 	if len(perRunRPr) != countTextRuns(runs) {
 		perRunRPr = nil
+	}
+	if len(off.perRun) != countTextRuns(runs) {
+		off.perRun = nil
 	}
 	// Mirror the same alignment guard for the srcRunStart sidecar:
 	// it must have one entry per post-merge text-bearing run. If the
@@ -2443,9 +2499,9 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 		}
 	}
 
-	// effectiveRPr returns the per-run rPr to emit at text-run index
-	// idx (0-based, counting only text-bearing model.Run.Text
-	// emissions).
+	// slotRPr returns the per-run rPr the reader recorded for text-run index
+	// idx (0-based, counting only text-bearing model.Run.Text emissions),
+	// without the properties the text switches off.
 	//
 	// When the per-run sidecar survived the alignment guard above, the
 	// slot is authoritative, even when it is the empty string: that means
@@ -2456,35 +2512,43 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 	// bare runs surface as `<w:r><w:t>…</w:t></w:r>` with no rPr, distinct
 	// from neighbours per RunMerger.canRunPropertiesBeMerged
 	// (RunMerger.java:156-229).
-	effectiveRPr := func(idx int) string {
-		var base string
+	slotRPr := func(idx int) string {
 		// sourceRPr is only consulted when the sidecar was dropped (the
 		// alignment guard set perRunRPr to nil) or when the index is out
 		// of range. Both defensive paths preserve pre-#592 behaviour for
 		// paragraphs the sidecar cannot describe.
-		switch {
-		case perRunRPr == nil:
-			base = sourceRPr
-		case idx < 0 || idx >= len(perRunRPr):
-			base = sourceRPr
-		default:
-			base = perRunRPr[idx]
+		if idx < 0 || idx >= len(perRunRPr) {
+			return sourceRPr
 		}
-		if base == "" {
-			return base
-		}
-		// bCs/iCs are stripped on-the-fly when the corresponding run
-		// text contains no complex-script characters (mirrors upstream
-		// Okapi RunParser.java:219-229 + ContentCategoriesDetection.java
-		// :134-138; ECMA-376-1 §17.3.2.16 / .17). When the text DOES
-		// carry complex-script content, the source's bCs/iCs survive
-		// verbatim, which fixes the 1200-* RTL synthesis cluster.
-		var text string
+		return perRunRPr[idx]
+	}
+	// forText strips bCs/iCs on-the-fly when the text of run idx contains no
+	// complex-script characters (mirrors upstream Okapi
+	// RunParser.java:219-229 + ContentCategoriesDetection.java:134-138;
+	// ECMA-376-1 §17.3.2.16 / .17). When the text DOES carry complex-script
+	// content, the source's bCs/iCs survive verbatim, which fixes the 1200-*
+	// RTL synthesis cluster.
+	forText := func(idx int, rPr string) string {
+		text := ""
 		if idx >= 0 && idx < len(textRunTexts) {
 			text = textRunTexts[idx]
 		}
-		return adjustRPrForRunText(base, text, w.docDefaults)
+		return adjustRPrForRunText(rPr, text, w.docDefaults)
 	}
+	// plainRPr is the slot of run idx as emitted. The places that put a run
+	// without text into the <w:r> of a text compare it: such a run shows
+	// nothing of a property that is off.
+	plainRPr := func(idx int) string { return forText(idx, slotRPr(idx)) }
+	// effectiveRPr is the rPr to emit for run idx: its slot, and what its text
+	// switches off. sourceFull is the same for a run without text.
+	effectiveRPr := func(idx int) string {
+		own := off.common
+		if idx >= 0 && idx < len(off.perRun) {
+			own = off.perRun[idx]
+		}
+		return forText(idx, slotRPr(idx)+own)
+	}
+	sourceFull := sourceRPr + off.common
 
 	// textSrcStart returns true iff the text-run at idx began a fresh
 	// source <w:r>. Defaults to true when the sidecar is absent so
@@ -2663,25 +2727,23 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 			return
 		}
 		buf.WriteString(`<w:rPr>`)
-		buf.WriteString(base)
-		buf.WriteString(runProps)
+		buf.WriteString(joinRPr(base, runProps))
 		buf.WriteString(`</w:rPr>`)
 	}
 
 	// emitNonTextRPr is used by Ph runs (br/tab/footnoteRef) that
 	// emit their own <w:r> wrapper. They reuse the paragraph-common
-	// sourceRPr (NOT a per-text-run slot) because they are not
+	// sourceFull (NOT a per-text-run slot) because they are not
 	// text-bearing and don't consume a sidecar slot; the sidecar
 	// is aligned to text runs only (perRunRPrFragments skips line
 	// breaks and sentinel runs by construction; see
 	// source_rpr.go).
 	emitNonTextRPr := func() {
-		if sourceRPr == "" && runProps == "" {
+		if sourceFull == "" && runProps == "" {
 			return
 		}
 		buf.WriteString(`<w:rPr>`)
-		buf.WriteString(sourceRPr)
-		buf.WriteString(runProps)
+		buf.WriteString(joinRPr(sourceFull, runProps))
 		buf.WriteString(`</w:rPr>`)
 	}
 
@@ -2689,27 +2751,6 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 		r := runs[runIdx]
 		switch {
 		case r.Text != nil:
-			// Snapshot whether a prior inline-tab/br left a speculative
-			// `<w:t xml:space="preserve">` open inside the surrounding
-			// `<w:r>` (pendingTReopen=true). When this text Run lands its
-			// chars into that open `<w:t>` (instead of spawning a fresh
-			// `<w:r>`), no later increment of textRunIdx happens, so
-			// subsequent per-run-rPr comparisons would lag by one slot.
-			// The flag drives a textRunIdx bump AFTER the rPr check, which
-			// still compares the previously-emitted run's rPr against the
-			// candidate's rPr, so we mustn't bump before it.
-
-			// Fixture TestLTinsideBoxFails.docx footer1.xml is the
-			// canonical case: source paragraph has tabbed run "Last
-			// Updated: …" followed by a trailing space run carrying only
-			// `<w:rPr><w:lang/></w:rPr>` (whose lang gets parse-time
-			// stripped, leaving rPrChildren empty). A lagging index makes
-			// the writer compare the space run's slot against "Last
-			// Updated"'s slot (both `<w:sz/>`), so it fuses. Upstream Okapi
-			// RunMerger.canRunPropertiesBeMerged (RunMerger.java:156-229)
-			// correctly sees the space run's rPr as empty and refuses the
-			// merge.
-			willJoinViaPendingTReopen := inRun && pendingTReopen
 			// When the next text run's effectiveRPr differs from the
 			// currently-open <w:r>'s rPr, close the current run and open
 			// a new one so per-run rPr boundaries (Phase 1-5 sidecar) are
@@ -2753,14 +2794,12 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 					closeRun()
 				}
 			}
-			// If the comparison above didn't close the run AND we're
-			// joining via the pendingTReopen path, advance textRunIdx
-			// now so subsequent comparisons (and the per-run-rPr writes
-			// inside emitRPr) reference the correct slot. The other
-			// "joining without close" paths (inRunNoText, inFieldEndRun)
-			// each bump textRunIdx themselves; pendingTReopen had no
-			// matching bump until this fix.
-			if willJoinViaPendingTReopen && inRun && len(r.Text.Text) > 0 {
+			// This text joins the run that is open, so textRunIdx moves on to
+			// it: the slots of the sidecars are one per text run, whether it
+			// opens a <w:r> or not. In footer1.xml of
+			// TestLTinsideBoxFails.docx, a run of spaces with no properties
+			// stands behind a tab and text with a size.
+			if inRun && len(r.Text.Text) > 0 {
 				textRunIdx++
 			}
 			// If a prior standalone <w:br/> / <w:tab/> left an <w:r>
@@ -2819,7 +2858,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				// tab-after-hyperlink case).
 				openRPr := inRunNoTextRPr
 				if openRPr == "" {
-					openRPr = sourceRPr
+					openRPr = sourceFull
 				}
 				if nextRPr == openRPr {
 					textRunIdx++
@@ -2961,7 +3000,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				// text-run's <w:r> rPr); the tab would otherwise emit a
 				// standalone <w:r> with bCs still present, losing the
 				// source-run envelope.
-				curRPr := effectiveRPr(textRunIdx)
+				curRPr := plainRPr(textRunIdx)
 				var text string
 				if textRunIdx >= 0 && textRunIdx < len(textRunTexts) {
 					text = textRunTexts[textRunIdx]
@@ -3054,7 +3093,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 			if r.Ph.Type == TypeField && inRun && !pendingTReopen {
 				if info := detectFldCharBeginForMerge(r.Ph.Data); info.ok {
 					if isExtractableFldCharBeginRun(runs, runIdx) {
-						curRPr := effectiveRPr(textRunIdx) + runProps
+						curRPr := plainRPr(textRunIdx) + runProps
 						if curRPr == info.rprChildren {
 							buf.WriteString(`</w:t>`)
 							buf.WriteString(info.innerFldChar)
@@ -3095,7 +3134,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 			// three separate <w:r>s.
 			if r.Ph.Type == TypeImage && r.Ph.SubType == SubTypeImageInline &&
 				inRun && !pendingTReopen &&
-				effectiveRPr(textRunIdx) == "" && runProps == "" &&
+				plainRPr(textRunIdx) == "" && runProps == "" &&
 				!strings.HasPrefix(r.Ph.Data, "<w:rPr>") {
 				expanded := w.expandDrawingMarkers(r.Ph.Data)
 				buf.WriteString(`</w:t>`)
@@ -3451,7 +3490,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 					emitNonTextRPr()
 					buf.WriteString(brXMLBranch)
 					inRunNoText = true
-				} else if sourceRPr != "" || runProps != "" {
+				} else if sourceFull != "" || runProps != "" {
 					buf.WriteString(`<w:r>`)
 					emitNonTextRPr()
 					buf.WriteString(brXMLBranch + `</w:r>`)
@@ -3520,7 +3559,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				// + active toggles), fuse them into one <w:r>.
 				if !keepOpen && runIdx+1 < len(runs) && runs[runIdx+1].Text != nil {
 					nextRPr := effectiveRPr(textRunIdx + 1)
-					tabRPr := sourceRPr + runProps
+					tabRPr := sourceFull + runProps
 					if nextRPr == tabRPr {
 						keepOpen = true
 					}
@@ -3563,7 +3602,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				if !keepOpen && runIdx+1 < len(runs) && runs[runIdx+1].Text != nil {
 					nextRPr := effectiveRPr(textRunIdx + 1)
 					prevRPr := effectiveRPr(textRunIdx)
-					tabRPr := sourceRPr + runProps
+					tabRPr := sourceFull + runProps
 					if nextRPr != tabRPr && nextRPr != "" && nextRPr == prevRPr {
 						inheritedNextRPr = nextRPr
 						keepOpen = true
@@ -3585,7 +3624,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 					runIdx+1 < len(runs) && runs[runIdx+1].Text != nil &&
 					!textSrcStart(textRunIdx+1) {
 					nextRPr := effectiveRPr(textRunIdx + 1)
-					tabRPr := sourceRPr + runProps
+					tabRPr := sourceFull + runProps
 					if nextRPr != "" && nextRPr != tabRPr {
 						inheritedNextRPr = nextRPr
 					}
@@ -3630,7 +3669,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 					} else {
 						buf.WriteString(`</w:r>`)
 					}
-				} else if sourceRPr != "" || runProps != "" {
+				} else if sourceFull != "" || runProps != "" {
 					buf.WriteString(`<w:r>`)
 					emitNonTextRPr()
 					buf.WriteString(`<w:tab/>`)
@@ -3744,7 +3783,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 						buf.WriteString(`<w:r>` + r.Ph.Data)
 						inRunNoText = true
 						inRunNoTextRPr = embeddedRPr
-					} else if sourceRPr != "" || runProps != "" {
+					} else if sourceFull != "" || runProps != "" {
 						buf.WriteString(`<w:r>`)
 						emitNonTextRPr()
 						buf.WriteString(r.Ph.Data)
@@ -3756,7 +3795,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 					continue
 				}
 				if r.Ph.SubType == SubTypeBidi {
-					if sourceRPr != "" || runProps != "" {
+					if sourceFull != "" || runProps != "" {
 						buf.WriteString(`<w:r>`)
 						emitNonTextRPr()
 						buf.WriteString(r.Ph.Data)
@@ -3764,7 +3803,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 						buf.WriteString(`<w:r>` + r.Ph.Data)
 					}
 					inRunNoText = true
-				} else if sourceRPr != "" || runProps != "" {
+				} else if sourceFull != "" || runProps != "" {
 					buf.WriteString(`<w:r>`)
 					emitNonTextRPr()
 					buf.WriteString(r.Ph.Data + `</w:r>`)
@@ -3783,7 +3822,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				// already in document order.
 				if strings.HasPrefix(r.Ph.Data, `<w:rPr>`) {
 					buf.WriteString(`<w:r>` + r.Ph.Data + `</w:r>`)
-				} else if sourceRPr != "" || runProps != "" {
+				} else if sourceFull != "" || runProps != "" {
 					buf.WriteString(`<w:r>`)
 					emitNonTextRPr()
 					buf.WriteString(r.Ph.Data + `</w:r>`)
@@ -4429,8 +4468,8 @@ func (w *Writer) removeWMLProp(current, spanType string) string {
 // form (`<w:b/>`) when the source authored it, or the explicit-on form
 // (`<w:b w:val="1"/>`) when the source carried a val of "1", "true" or
 // "on". An empty data or any non-toggle spanType falls back to
-// addWMLProp's hardcoded canonical form, preserving the legacy code path
-// for non-bold/italic toggles.
+// addWMLProp's hardcoded canonical form. An underline has its kind in the form
+// too (`<w:u w:val="double"/>`).
 //
 // Per ECMA-376-1 §17.3.2.1 (CT_OnOff <w:b>) and §17.3.2.13
 // (CT_OnOff <w:i>) the bare element and val="1"/"true"/"on" are
@@ -4448,6 +4487,12 @@ func (w *Writer) addWMLPropForm(current, spanType, data string, opens map[string
 		}
 		opens[spanType] = form
 		return current + form
+	case TypeUnderline:
+		// The kind of the line (single, double, dotted) is in the form.
+		if strings.HasPrefix(data, "<w:u ") {
+			opens[spanType] = data
+			return current + data
+		}
 	}
 	return w.addWMLProp(current, spanType)
 }
@@ -4457,7 +4502,7 @@ func (w *Writer) addWMLPropForm(current, spanType, data string, opens map[string
 // to removeWMLProp's hardcoded canonical form).
 func (w *Writer) removeWMLPropForm(current, spanType string, opens map[string]string) string {
 	switch spanType {
-	case TypeBold, TypeItalic:
+	case TypeBold, TypeItalic, TypeUnderline:
 		if form, ok := opens[spanType]; ok && form != "" {
 			delete(opens, spanType)
 			return strings.ReplaceAll(current, form, "")
@@ -4718,7 +4763,7 @@ func (w *Writer) expandDrawingMarkers(payload string) string {
 			return xmlesc.AttrExact(model.FlattenRuns(runs))
 		case "PARA":
 			fieldStraddle := block.Properties != nil && block.Properties["openxml:field-straddle"] == "true"
-			return w.renderWMLBlock(runs, blockSourceRPrXML(block), blockPerRunRPrFragments(block), blockPerRunSrcRunStartFlags(block), blockPerRunInFieldDisplayFlags(block), blockPerRunSourceHadRPrFlags(block), fieldStraddle)
+			return w.renderWMLBlock(runs, blockSourceRPrXML(block), blockPerRunRPrFragments(block), blockOffRPr(block), blockPerRunSrcRunStartFlags(block), blockPerRunInFieldDisplayFlags(block), blockPerRunSourceHadRPrFlags(block), fieldStraddle)
 		case "TEXT":
 			// Character-data marker: emit xml-escaped text only,
 			// without the run/text-element wrapper. Used for bare
@@ -5271,12 +5316,6 @@ const xmlWhitespace = " \t\r\n"
 // runs of the authoritative edition. Returns nil if neither is available,
 // matching the earlier getFragment contract.
 func (w *Writer) preferredRuns(block *model.Block) []model.Run {
-	if w.asRead {
-		if runs, _ := block.SourceAsRead(); len(runs) > 0 {
-			return runs
-		}
-		return nil
-	}
 	if !w.fromSource && !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
 		if runs := block.TargetRuns(w.Locale); len(runs) > 0 {
 			return runs
@@ -5286,6 +5325,39 @@ func (w *Writer) preferredRuns(block *model.Block) []model.Run {
 		return source
 	}
 	return nil
+}
+
+// loadReadSource reads the original package again when an edited block does
+// not hold the source its reader produced: one a caller changed with
+// SetSourceRuns, or one that crossed a wire. sourceAsRead then answers from
+// that read.
+func (w *Writer) loadReadSource(ctx context.Context) error {
+	for id, b := range w.blocks {
+		if !w.edited[id] || sourceRunsAsRead(b) || !w.writesSource(b) {
+			continue
+		}
+		if _, ok := w.sourceAsRead(b); ok {
+			continue
+		}
+		store, _, err := w.reparseSkeleton(ctx, nil)
+		if err != nil {
+			return err
+		}
+		return store.Close()
+	}
+	return nil
+}
+
+// sourceAsRead returns the source runs the reader produced for a block, and
+// false when neither the block nor a second read of the package holds them.
+func (w *Writer) sourceAsRead(b *model.Block) ([]model.Run, bool) {
+	if read, _ := b.SourceAsRead(); isSourceAsStamped(b, read) {
+		return read, true
+	}
+	if again := w.readAgain[b.ID]; again != nil {
+		return again.SourceRuns(), true
+	}
+	return nil, false
 }
 
 // setBlocks installs the block index a Write renders from, and the sets of
@@ -5351,22 +5423,13 @@ func (w *Writer) renderBlockFromSource(block *model.Block, dt docType) string {
 	return w.renderBlock(block, dt)
 }
 
-// renderBlockAsRead renders a block from the source runs the reader read,
-// before any edit in place.
-func (w *Writer) renderBlockAsRead(block *model.Block, dt docType) string {
-	w.asRead = true
-	defer func() { w.asRead = false }()
-	return w.renderBlock(block, dt)
-}
-
 // replayInRegion compares a block's rendering for the target with its
 // rendering from the source runs while a replay region is open. A block that
 // renders the same leaves the region eligible. One that differs closes the
-// door on replaying the region whole, and keeps what it can: every direct
-// child of the paragraph that rendered the same goes back as the source wrote
-// it. A block whose source runs were edited in place is compared with the
-// runs the reader read, when the block kept them, so the runs an edit leaves
-// alone keep their bytes and their split (replayUnchangedChildren).
+// door on replaying the region whole, and a translated one keeps what it can:
+// every direct child of the paragraph that rendered the same goes back as the
+// source wrote it. The end of the region writes an edit of the source
+// (endRegion).
 func (w *Writer) replayInRegion(s *wmlReplayState, block *model.Block, dt docType, rendered string) string {
 	blockSpan := s.blockSpan
 	s.blockSpan = nil
@@ -5375,10 +5438,7 @@ func (w *Writer) replayInRegion(s *wmlReplayState, block *model.Block, dt docTyp
 	}
 	if w.edited[block.ID] {
 		s.mismatch = true
-		if _, edited := block.SourceAsRead(); !edited || blockSpan == nil || !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-			return rendered
-		}
-		return replayUnchangedChildren(rendered, w.renderBlockAsRead(block, dt), blockSpan)
+		return rendered
 	}
 	src := w.renderBlockFromSource(block, dt)
 	if src == rendered {
@@ -5389,4 +5449,41 @@ func (w *Writer) replayInRegion(s *wmlReplayState, block *model.Block, dt docTyp
 		return rendered
 	}
 	return replayUnchangedChildren(rendered, src, blockSpan)
+}
+
+// endRegion closes a replay region. A region whose blocks were edited goes back
+// as its own bytes with the edits written into them (patchRegion). An edit
+// that cannot be written that way would change the formatting of text it leaves
+// alone, so endRegion returns the refusal of its block. So does an edit beside a
+// translation in the region, since the region is rendered then.
+func (w *Writer) endRegion(s *wmlReplayState, buf *bytes.Buffer, span []byte) error {
+	if span == nil {
+		span = s.span
+	}
+	switch {
+	case !s.open || !s.mismatch:
+	case w.translatesAny(s.refs):
+		for _, b := range w.regionBlocks(s.refs) {
+			if w.changed[b.ID] && w.writesSource(b) && !sourceRunsAsRead(b) {
+				return format.RefuseBlock(w.FormatName, "", b, errEditBesideTranslation)
+			}
+		}
+	default:
+		patched, refused, err := w.patchRegion(span, s.refs)
+		if err != nil {
+			return format.RefuseBlock(w.FormatName, "", refused, err)
+		}
+		s.mismatch = false
+		span = []byte(patched)
+	}
+	s.end(buf, span)
+	return nil
+}
+
+// translatesAny reports whether the writer writes a translation of one of the
+// blocks the refs name, or of a block a drawing in one holds.
+func (w *Writer) translatesAny(refs []string) bool {
+	return slices.ContainsFunc(w.regionBlocks(refs), func(b *model.Block) bool {
+		return w.changed[b.ID] && !w.writesSource(b)
+	})
 }

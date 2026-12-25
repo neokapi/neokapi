@@ -99,13 +99,21 @@ func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, s
 // policy or the authorship it judges by could not be read.
 var errGateUnread = errors.New("the review gate could not be opened")
 
-// gateErr answers 503 for a gate that could not be opened, and serverErr for
-// every other error.
+// errStreamUnread marks a gate that could not be opened because the row of the
+// stream it is for could not be read.
+var errStreamUnread = errors.New("the stream could not be read")
+
+// gateErr answers 503 for a gate that could not be opened, because what it
+// judges by could not be read, and serverErr for every other error.
 func gateErr(c *echo.Context, err error) error {
-	if errors.Is(err, errGateUnread) {
+	switch {
+	case errors.Is(err, errStreamUnread):
+		return streamUnavailable(c, err)
+	case errors.Is(err, errGateUnread), errors.Is(err, errRulesUnread):
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+	default:
+		return serverErr(c, err)
 	}
-	return serverErr(c, err)
 }
 
 // vet asks the gate about one block's target and renders a refusal the way the
@@ -248,7 +256,8 @@ func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID
 // Otherwise it is resolved through jobs.TranslateBinding, the binding the
 // editor translate and the worker's jobs read. No voice and no terms yield
 // the empty fingerprint, which reads as an ad-hoc decision and never fails the
-// review.
+// review. So does a context that cannot be read: the decision then names none,
+// rather than one that did not govern it.
 //
 // The ledger resolves each item's points once per locale.
 func (l *reviewLedger) governingFingerprint(ctx context.Context, sb *venue.StoredBlock, locale string) string {
@@ -259,10 +268,15 @@ func (l *reviewLedger) governingFingerprint(ctx context.Context, sb *venue.Store
 	if sb.Block != nil {
 		ref = constraint.BlockOf(sb.Block)
 	}
-	return l.stampsFor(ctx, sb.ItemName, locale).For(ref).ContextFP
+	stamps := l.stampsFor(ctx, sb.ItemName, locale)
+	if stamps == nil {
+		return ""
+	}
+	return stamps.For(ref).ContextFP
 }
 
-// stampsFor resolves the stamps of an item's blocks for a locale, once.
+// stampsFor resolves the stamps of an item's blocks for a locale, once. It is
+// nil when what governs the item could not be read.
 func (l *reviewLedger) stampsFor(ctx context.Context, itemName, locale string) *coreprofile.PlacedStamps {
 	key := [2]string{itemName, locale}
 	if stamps, ok := l.governing[key]; ok {
@@ -282,7 +296,6 @@ func (l *reviewLedger) stampsFor(ctx context.Context, itemName, locale string) *
 		Store:            l.srv.ContentStore,
 		Voice:            voiceCtx.Voice,
 		WorkspaceDefault: voiceCtx.WorkspaceDefault,
-		Terms:            editorTerms(ctx, voiceCtx, l.workspaceSlug, l.projectID),
 		Project:          l.project,
 		WorkspaceID:      l.project.WorkspaceID,
 		ProjectID:        l.projectID,
@@ -290,7 +303,21 @@ func (l *reviewLedger) stampsFor(ctx context.Context, itemName, locale string) *
 		ItemName:         itemName,
 		TargetLocale:     model.LocaleID(locale),
 	}
-	stamps := b.Stamps(ctx)
+	var stamps *coreprofile.PlacedStamps
+	tb, err := editorTerms(ctx, voiceCtx, l.workspaceSlug, l.projectID)
+	if err != nil {
+		err = b.TermsUnread(ctx, err)
+	} else {
+		b.Terms = tb
+		var governs jobs.GoverningContext
+		if governs, err = b.Resolve(ctx); err == nil {
+			stamps = governs.Stamps()
+		}
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "a decision is recorded without the context that governs it, which could not be read",
+			"project", l.projectID, "stream", l.stream, "item", itemName, "error", err)
+	}
 	l.governing[key] = stamps
 	return stamps
 }
@@ -452,15 +479,16 @@ func unitDecisionFor(sb *venue.StoredBlock, locale string, status model.TargetSt
 	}
 }
 
-// reviewGateFor names the permission a review call needs. Approving is the
-// review permission; withdrawing an approval or rejecting is the translate
-// permission that edits the target, so a translator can take back their own
-// work without holding review.
-func reviewGateFor(approving bool) platauth.Permission {
-	if approving {
-		return platauth.PermReview
+// reviewGateFor names the permission a review call needs before its blocks are
+// read. An approval and a rejection end the wait for a reviewer, so both take
+// the review permission. A withdrawal takes translate, and for each block
+// whose reviewer's decision it would take back, review as well
+// (streamPolicy.withdraw).
+func reviewGateFor(outcome change.Outcome) platauth.Permission {
+	if outcome == change.OutcomeWithdraw {
+		return platauth.PermTranslate
 	}
-	return platauth.PermTranslate
+	return platauth.PermReview
 }
 
 // emitReviewDecisionAudit records one review decision in the audit log: who

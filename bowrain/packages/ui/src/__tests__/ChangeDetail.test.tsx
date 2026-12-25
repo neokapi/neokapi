@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readKapiMart } from "@neokapi/project-screens/fixtures";
 import type { ApiAdapter } from "../api/adapter";
@@ -30,7 +30,8 @@ describe("a change to the terms", () => {
     const { read } = open();
     expect(await screen.findByText("Avoid “store”")).toBeInTheDocument();
     expect(screen.getByText("One word for the place people buy.")).toBeInTheDocument();
-    expect(screen.getByText("KapiMart")).toBeInTheDocument();
+    // The projects it reaches are read after the change.
+    expect(await screen.findByText("KapiMart")).toBeInTheDocument();
     await waitFor(() =>
       expect(read).toHaveBeenCalledWith(expect.objectContaining({ ref: shopPlace })),
     );
@@ -46,6 +47,39 @@ describe("a change to the terms", () => {
       expect(onAnswered).toHaveBeenCalledWith(expect.objectContaining({ outcome: "moved" })),
     );
     expect(approve).toHaveBeenCalledWith("demo", "cs-1", { comment: "Reads well" });
+  });
+
+  it("is approved as the page shows it, and read again when it says something else", async () => {
+    const release = (digest: string): ChangeSetDetail["ops"] => [
+      {
+        ...sampleChange.ops[0],
+        op: "log.release",
+        payload: {
+          project_id: "p-1",
+          ops: ["op-1"],
+          changes: [{ kind: "ledger", id: "r-1", text: `Avoid “${digest}”`, after: "{}" }],
+          digest,
+        },
+      },
+    ];
+    const getChangeset = vi
+      .fn()
+      .mockResolvedValueOnce({ ...sampleChange, ops: release("before") })
+      .mockResolvedValue({ ...sampleChange, ops: release("now") });
+    const approveChangeset = vi
+      .fn()
+      .mockRejectedValueOnce(apiErrorFromResponse(409, JSON.stringify({ error: "open it again" })))
+      .mockResolvedValue(sampleChange);
+    open({}, { getChangeset, approveChangeset });
+    await screen.findByText("Avoid “before”");
+    await userEvent.click(act("approve"));
+    await screen.findByText("Avoid “now”");
+    await userEvent.click(act("approve"));
+    await waitFor(() => expect(approveChangeset).toHaveBeenCalledTimes(2));
+    expect(approveChangeset.mock.calls.map(([, , req]) => req)).toEqual([
+      { shown: ["before"] },
+      { shown: ["now"] },
+    ]);
   });
 
   it.each([
@@ -67,6 +101,102 @@ describe("a change to the terms", () => {
     expect(act("discard")).toHaveTextContent("Withdraw");
   });
 
+  it.each(["draft", "in_review", "approved"] as const)(
+    "is taken out of review by the member who may, in %s",
+    async (status) => {
+      open({ status }, {}, true);
+      await screen.findByText("Avoid “store”");
+      expect(act("discard")).toBeEnabled();
+      cleanup();
+      open({ status, may_withdraw: false }, {}, true);
+      await screen.findByText("Avoid “store”");
+      expect(act("discard")).toBeNull();
+    },
+  );
+
+  it("says who decides it, to somebody who may not and to its author", async () => {
+    const approval = { may: false, projects: ["Storefront", "Returns portal"], more_projects: 1 };
+    const first = open({ approval });
+    expect(
+      await screen.findByText(
+        "A member who manages these terms in Storefront, Returns portal and 1 other project decides this.",
+      ),
+    ).toBeVisible();
+    expect(act("approve")).toBeNull();
+    expect(act("reject")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "a" });
+    fireEvent.keyDown(document.body, { key: "r" });
+    expect(first.onAnswered).not.toHaveBeenCalled();
+    cleanup();
+
+    open({ approval: { may: true, projects: ["Storefront"] } }, {}, true);
+    expect(
+      await screen.findByText(
+        "You wrote this, so another member who manages these terms in Storefront approves it.",
+      ),
+    ).toBeVisible();
+    expect(act("approve")).toBeNull();
+  });
+
+  it("asks its author to send separately what another member can approve", async () => {
+    open({ split: { terms: ["alert", "siren"] } }, {}, true);
+    expect(
+      await screen.findByText(
+        "Another member can approve the edits of “alert”, “siren”, but not the whole change. Send those edits separately.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/You wrote this/)).toBeNull();
+    expect(act("approve")).toBeNull();
+    cleanup();
+
+    open({ status: "draft", split: { terms: ["alert"], more_terms: 2 } });
+    expect(
+      await screen.findByText(/the edits of “alert” and 2 other terms, but not the whole change/),
+    ).toBeVisible();
+    cleanup();
+
+    open({ status: "draft", split: { terms: [], more_terms: 1 } });
+    expect(await screen.findByText(/can approve some of these edits/)).toBeVisible();
+  });
+
+  it("says before the approval that its author approves it alone", async () => {
+    open({ solo_review: true, approval: { may: true, projects: ["Storefront"] } });
+    expect(
+      await screen.findByText(
+        "You wrote this and nobody else here can approve it, so you approve it yourself.",
+      ),
+    ).toBeVisible();
+    expect(act("approve")).toBeEnabled();
+    expect(screen.queryByText(/A member who manages/)).toBeNull();
+  });
+
+  it.each([
+    ["merged", "decided"],
+    ["in_review", "moved"],
+  ] as const)("applies the draft of an owner who decides alone: %s", async (status, outcome) => {
+    const { onAnswered } = open(
+      { status: "draft", solo_review: true },
+      { submitChangeset: vi.fn().mockResolvedValue({ ...sampleChange, status }) },
+    );
+    expect(await screen.findByText(/so you approve it yourself/)).toBeVisible();
+    expect(act("submit")).toHaveTextContent("Apply");
+    await userEvent.click(act("submit"));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith({ outcome }));
+  });
+
+  it("sends a draft that holds another member's edit for review", async () => {
+    const [first] = sampleChange.ops;
+    open({
+      status: "draft",
+      solo_review: true,
+      ops: [first, { ...first, seq: 9, created_by: "u-somebody" }],
+    });
+    await screen.findAllByText("Avoid “store”");
+    expect(act("submit")).toHaveTextContent("Send for review");
+    expect(screen.queryByText(/so you approve it yourself/)).toBeNull();
+  });
+
   it("names the edits that an apply was refused over", async () => {
     const body = JSON.stringify({
       error: "conflict",
@@ -81,6 +211,21 @@ describe("a change to the terms", () => {
     expect(
       await screen.findByText(/These terms changed after it was written: “shop”/),
     ).toBeVisible();
+    expect(onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("gives the server's reason where it edits terms another member decides", async () => {
+    const reason =
+      "this change edits terms that another member decides, so nothing was merged; it stays open until a member who manages all of its terms merges it";
+    const body = JSON.stringify({ error: reason, code: "terms_decided_by_others" });
+    const { onAnswered } = open(
+      { status: "approved" },
+      { mergeChangeset: vi.fn().mockRejectedValue(apiErrorFromResponse(403, body)) },
+    );
+    await screen.findByText("Avoid “store”");
+    await userEvent.click(act("apply"));
+    expect(await screen.findByText(new RegExp(reason, "i"))).toBeVisible();
+    expect(act("apply")).toBeEnabled();
     expect(onAnswered).not.toHaveBeenCalled();
   });
 

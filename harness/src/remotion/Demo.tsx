@@ -14,6 +14,7 @@ import { TitleCard, OutroCard } from "./components/Cards.tsx";
 import { ArtifactView } from "./components/ArtifactView.tsx";
 import { PromptCard } from "./components/PromptCard.tsx";
 import { DesktopScene } from "./components/DesktopScene.tsx";
+import { PhoneScene } from "./components/PhoneScene.tsx";
 import { Captions } from "./components/Captions.tsx";
 import { ChapterLine } from "./components/Chapter.tsx";
 import { SceneSeries, type SceneSlot } from "./SceneSeries.tsx";
@@ -101,10 +102,27 @@ export const Demo: React.FC<DemoProps> = ({ id, capture, narration, beats, capti
       case "desktop": {
         const b = scene.beat ? beatById.get(scene.beat) : undefined;
         if (!screencast || !b) return terminalScene(scene, t, lay);
-        const prev = scenes[idx - 1];
-        const prevBeat = prev?.kind === "desktop" && prev.beat ? (beatById.get(prev.beat) ?? null) : null;
-        const next = scenes[idx + 1];
-        const nextBeat = next?.kind === "desktop" && next.beat ? (beatById.get(next.beat) ?? null) : null;
+        if (b.clip) {
+          return (
+            <PhoneScene
+              demoId={id}
+              clip={b.clip}
+              beat={b}
+              sceneDurationFrames={t.durationFrames}
+              layout={lay}
+              crop={scene.crop}
+              zoom={scene.zoom}
+              highlight={scene.highlight?.box}
+            />
+          );
+        }
+        // A beat on the phone is another picture, so the camera never pans from or to it.
+        const windowBeat = (s: (typeof scenes)[number] | undefined) => {
+          const near = s?.kind === "desktop" && s.beat ? beatById.get(s.beat) : undefined;
+          return near && !near.clip ? near : null;
+        };
+        const prevBeat = windowBeat(scenes[idx - 1]);
+        const nextBeat = windowBeat(scenes[idx + 1]);
         return (
           <DesktopScene
             demoId={id}

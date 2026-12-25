@@ -50,16 +50,6 @@ func builtInAutomationRules() []event.AutomationRule {
 				{Type: "auto_extract"},
 			},
 		},
-		// Fan out review tasks after source review (Bowrain AD-014). Source
-		// review is an independent workflow beside push convergence.
-		{
-			ID:        event.BuiltInRuleID("fan-out-after-source-review"),
-			Name:      "fan-out-after-source-review",
-			EventType: platev.EventSourceReviewCompleted,
-			Actions: []event.AutomationAction{
-				{Type: "create_review_tasks", Config: map[string]string{"mode": "review"}},
-			},
-		},
 	}
 }
 
@@ -257,7 +247,7 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 
 	case "create_source_review":
 		s.runAction(actionCtx, action.Type, cancel, func() {
-			s.createSourceReviewTask(actionCtx, action, ev, stepID)
+			s.createSourceReviewTask(actionCtx, ev, stepID)
 		})
 
 	case "write_overlay":
@@ -320,14 +310,14 @@ func (s *Server) executeWriteOverlay(ctx context.Context, action event.Automatio
 
 	bs, err := s.OpenBlockstore(ev.ProjectID, stream)
 	if err != nil {
-		s.appendAutomationLog(ctx, stepID, "error", "write_overlay: open blockstore: "+err.Error(), nil)
+		s.overlayStepFailed(ctx, stepID, "open the block store", err)
 		return
 	}
 	defer func() { _ = bs.Close() }()
 
 	sess, err := bs.Begin(ctx)
 	if err != nil {
-		s.appendAutomationLog(ctx, stepID, "error", "write_overlay: begin session: "+err.Error(), nil)
+		s.overlayStepFailed(ctx, stepID, "begin a session", err)
 		return
 	}
 	defer func() { _ = sess.Close() }()
@@ -337,17 +327,25 @@ func (s *Server) executeWriteOverlay(ctx context.Context, action event.Automatio
 		BlockHash: blockID,
 		Payload:   []byte(payload),
 	}); err != nil {
-		s.appendAutomationLog(ctx, stepID, "error", "write_overlay: put overlay: "+err.Error(), nil)
+		s.overlayStepFailed(ctx, stepID, "write the overlay", err)
 		_ = sess.Rollback()
 		return
 	}
 	if err := sess.Commit(); err != nil {
-		s.appendAutomationLog(ctx, stepID, "error", "write_overlay: commit: "+err.Error(), nil)
+		s.overlayStepFailed(ctx, stepID, "commit the overlay", err)
 		return
 	}
 	s.appendAutomationLog(ctx, stepID, "info", "write_overlay: wrote "+kind+" on "+blockID, map[string]string{
 		"kind": kind, "block": blockID, "stream": stream,
 	})
+}
+
+// overlayStepFailed records on a write_overlay step that the server could not
+// do what it names, and logs the cause against the step.
+func (s *Server) overlayStepFailed(ctx context.Context, stepID, what string, err error) {
+	slog.ErrorContext(ctx, "automation: write_overlay failed", "step", stepID, "doing", what, "error", err)
+	s.appendAutomationLog(ctx, stepID, "error",
+		"write_overlay: the server could not "+what+". Its log holds the cause under this step.", nil)
 }
 
 // appendAutomationLog records one AutomationLog entry against a step
@@ -481,7 +479,7 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 	// fail on arrival and each be announced as a failure. Refuse once here
 	// instead. A check that errors lets the jobs through; the worker checks
 	// again. A provider that costs nothing is not refused.
-	if !overlay && s.projectAIMetered(ctx, proj) && s.overAIQuota(ctx, wsSlug) {
+	if !overlay && s.projectAIMetered(ctx, proj) && s.overAIQuota(ctx, proj.WorkspaceID) {
 		slog.Warn("translation jobs: skipped, workspace over its AI usage limit",
 			"workspace", wsSlug, "project", proj.ID)
 		return nil, errStallQuotaExceeded
@@ -599,13 +597,13 @@ func (s *Server) executeNotifyAction(ctx context.Context, action event.Automatio
 // extractionOverUsageLimit reports whether the workspace is over its monthly AI
 // usage limit, as createTranslationJobs asks it. A check that errors answers
 // no: the worker checks again.
-func (s *Server) extractionOverUsageLimit(ctx context.Context, wsSlug string) bool {
+func (s *Server) extractionOverUsageLimit(ctx context.Context, workspaceID string) bool {
 	if s.QuotaStore == nil {
 		return false
 	}
-	remaining, err := s.QuotaStore.CheckQuota(ctx, wsSlug)
+	remaining, err := s.QuotaStore.CheckQuota(ctx, workspaceID)
 	if err != nil {
-		slog.Warn("extraction jobs: usage-limit check failed; spawning anyway", "workspace", wsSlug, "error", err)
+		slog.Warn("extraction jobs: usage-limit check failed; spawning anyway", "workspace", workspaceID, "error", err)
 		return false
 	}
 	return remaining <= 0
@@ -648,8 +646,7 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 		return &jobs.ExtractionJob{
 			ID:            id.New(),
 			WorkspaceSlug: wsSlug,
-			// The billing identity of the same workspace: the abuse cap is
-			// keyed on the slug, the credit deduction on this.
+			// The abuse cap and the credit deduction both go by the id.
 			WorkspaceID: proj.WorkspaceID,
 			ProjectID:   projectID,
 			ItemName:    itemName,
@@ -666,7 +663,7 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 	// none of its own; one it names is counted.
 	ownProvider := proj.Properties["extraction_provider"]
 	extractionMetered := (ownProvider != "" && ownProvider != "platform") || s.projectAIMetered(ctx, proj)
-	if extractionMetered && s.extractionOverUsageLimit(ctx, wsSlug) {
+	if extractionMetered && s.extractionOverUsageLimit(ctx, proj.WorkspaceID) {
 		held := 0
 		for _, itemName := range itemNames {
 			if holder == nil {
@@ -770,9 +767,10 @@ func (s *Server) createReviewTasks(ctx context.Context, action event.AutomationA
 // of `locales` of an already-loaded governed project (the caller owns the
 // workflowReviewEnabled gate). createReviewTasks fans out to every configured
 // target language; RV-E's re-check (recheckProjectTargets) reuses this to
-// re-queue only the locales whose approved targets it demoted. The per-locale
-// dedup against open tasks and the owner-reach fallback are shared, so both
-// callers route work to a person the same way.
+// re-queue only the locales whose approved targets it demoted. A language in
+// which nothing waits gets no task, and one whose task is still open no second
+// one. That and the owner-reach fallback are shared, so both callers route work
+// to a person the same way.
 func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Project, locales []model.LocaleID, action event.AutomationAction, ev platev.Event, stepID string) {
 	if s.TaskStore == nil || s.AuthStore == nil {
 		return
@@ -818,15 +816,33 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 		return d
 	}
 
-	// Load existing open tasks for deduplication.
-	existingLocales := s.existingOpenTaskLocales(ctx, proj.WorkspaceID, proj.ID, string(taskType))
+	// A language of the stream whose task is still open is not announced again.
+	stream := runStream(ev.Data["stream"])
+	open, err := s.openTasks(ctx, proj, taskType)
+	if err != nil {
+		slog.WarnContext(ctx, "create-review-tasks: could not list the open tasks", "project", proj.ID, "error", err)
+		return
+	}
+	announced := map[string]bool{}
+	for _, t := range open {
+		if runStream(t.Stream) == stream {
+			announced[t.Data["locale"]] = true
+		}
+	}
 
+	waits := s.waitingWork(proj)
 	var taskIDs []string
 	for _, locale := range locales {
 		localeStr := string(locale)
 
-		// Skip if an open/in-progress task already exists for this locale.
-		if existingLocales[localeStr] {
+		if announced[localeStr] {
+			continue
+		}
+		// Nobody is told about a language in which nothing waits.
+		if some, err := waits(ctx, &bstore.Task{Type: taskType, Stream: stream, Data: map[string]string{"locale": localeStr}}); err != nil {
+			slog.WarnContext(ctx, "create-review-tasks: could not tell whether a language has work; its task is opened",
+				"project", proj.ID, "locale", localeStr, "error", err)
+		} else if !some {
 			continue
 		}
 
@@ -852,7 +868,7 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 			task := &bstore.Task{
 				WorkspaceID: proj.WorkspaceID,
 				ProjectID:   proj.ID,
-				Stream:      "main",
+				Stream:      stream,
 				Type:        taskType,
 				Status:      bstore.TaskStatusOpen,
 				Priority:    priority,
@@ -870,7 +886,7 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 			task := &bstore.Task{
 				WorkspaceID: proj.WorkspaceID,
 				ProjectID:   proj.ID,
-				Stream:      "main",
+				Stream:      stream,
 				Type:        taskType,
 				Status:      bstore.TaskStatusOpen,
 				Priority:    priority,
@@ -903,15 +919,14 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 // reviewTaskText is the title of the notification that a language's review or
 // translation task was opened.
 func reviewTaskText(taskType bstore.TaskType, locale string) string {
-	language := event.LanguageName(locale)
 	if taskType == bstore.TaskTranslate {
-		return "Translate into " + language
+		return "Translate into " + event.LanguageInSentence(locale)
 	}
-	return "Review the " + language + " translations"
+	return "Review the " + event.LanguageName(locale) + " translations"
 }
 
 // createSourceReviewTask creates a source review task before language fan-out (Bowrain AD-014).
-func (s *Server) createSourceReviewTask(ctx context.Context, action event.AutomationAction, ev platev.Event, stepID string) {
+func (s *Server) createSourceReviewTask(ctx context.Context, ev platev.Event, stepID string) {
 	if s.ContentStore == nil || s.TaskStore == nil {
 		return
 	}
@@ -926,32 +941,33 @@ func (s *Server) createSourceReviewTask(ctx context.Context, action event.Automa
 		return
 	}
 
-	// Who the summons reaches. A rule that names a reviewer routes to exactly
-	// that person, as long as they are a member who may view the project.
-	// Otherwise it reaches every member entitled to edit the source
-	// (sourceOwners), with the first of them carrying the assignment. A run held
-	// below the translate_after level is blocked until somebody settles the
-	// source, so the hold must not depend on one member being available.
-	reviewer := action.Config["reviewer"]
-	if reviewer != "" {
-		if ok, err := s.memberMayView(ctx, reviewer, proj.WorkspaceID, proj.ID); err != nil || !ok {
-			slog.WarnContext(ctx, "create-source-review: the reviewer the rule names is not a member who may view the project; the source's editors are told instead",
-				"project", proj.ID, "rule", action.Name, "error", err)
-			reviewer = ""
-		}
+	// While the stream's source still waits, it is not announced again.
+	stream := runStream(ev.Data["stream"])
+	open, err := s.openTasks(ctx, proj, bstore.TaskSourceReview)
+	if err != nil {
+		slog.WarnContext(ctx, "create-source-review: could not list the open tasks", "project", proj.ID, "error", err)
+		return
 	}
-	owners := []string{reviewer}
-	if reviewer == "" {
-		owners = s.sourceOwners(ctx, proj)
-		if len(owners) > 0 {
-			reviewer = owners[0]
-		}
+	if slices.ContainsFunc(open, func(t bstore.Task) bool {
+		return t.Data["proposal_id"] == "" && runStream(t.Stream) == stream
+	}) {
+		return
+	}
+
+	// The summons reaches every member entitled to edit the source, with the
+	// first of them carrying the assignment. A run held below the
+	// translate_after level is blocked until somebody settles the source, so
+	// the hold must not depend on one member being available.
+	owners := s.sourceOwners(ctx, proj)
+	reviewer := ""
+	if len(owners) > 0 {
+		reviewer = owners[0]
 	}
 
 	task := &bstore.Task{
 		WorkspaceID: proj.WorkspaceID,
 		ProjectID:   proj.ID,
-		Stream:      "main",
+		Stream:      stream,
 		Type:        bstore.TaskSourceReview,
 		Status:      bstore.TaskStatusOpen,
 		Priority:    bstore.TaskPriorityNormal,
@@ -1144,28 +1160,4 @@ func (s *Server) pushPoints(ctx context.Context, projectID, items string) []map[
 		points = append(points, col.Context)
 	}
 	return points
-}
-
-// existingOpenTaskLocales returns a set of locales that already have open or in-progress tasks
-// for the given project and task type. Used for deduplication.
-func (s *Server) existingOpenTaskLocales(ctx context.Context, wsID, projectID, taskType string) map[string]bool {
-	result := map[string]bool{}
-	if s.TaskStore == nil {
-		return result
-	}
-	res, err := s.TaskStore.List(ctx, bstore.TaskQuery{
-		WorkspaceID: wsID,
-		ProjectID:   projectID,
-		Type:        taskType,
-		Statuses:    []string{string(bstore.TaskStatusOpen), string(bstore.TaskStatusInProgress)},
-	})
-	if err != nil {
-		return result
-	}
-	for _, t := range res.Tasks {
-		if locale := t.Data["locale"]; locale != "" {
-			result[locale] = true
-		}
-	}
-	return result
 }

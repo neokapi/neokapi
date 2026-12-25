@@ -363,7 +363,7 @@ const Sibling = memo(function Sibling({
               </View>
             ) : (
               <Text className="text-foreground text-sm" numberOfLines={2}>
-                {card.text ?? card.term?.term}
+                {card.text ?? (card.term?.term || card.term?.replacement)}
               </Text>
             )}
           </View>

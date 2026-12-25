@@ -20,6 +20,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 )
@@ -444,11 +445,9 @@ func (r *planSnapshotRefresher) resolveSlugs(ctx context.Context) {
 	r.slugs = nil
 	r.mu.Unlock()
 	for slug := range slugs {
-		ws, err := r.s.AuthStore.GetWorkspaceBySlug(ctx, slug)
-		if err != nil || ws == nil {
-			continue
+		if wsID, err := r.s.workspaceAt(ctx, slug); err == nil {
+			r.touch(nil, []string{wsID})
 		}
-		r.touch(nil, []string{ws.ID})
 	}
 }
 
@@ -535,6 +534,9 @@ func (r *planSnapshotRefresher) refresh(ctx context.Context, c platstore.ReviewP
 	if err == nil {
 		err = r.complete(ctx, c, snap, pause)
 	}
+	if err == nil {
+		r.lookAtSource(ctx, c.ProjectID)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "review plan snapshot: compute failed", "project", c.ProjectID, "stream", c.Stream, "error", err)
 		if rerr := r.store.ReleaseReviewPlanSnapshot(context.WithoutCancel(ctx), c, max(r.cfg.retry, pause)); rerr != nil {
@@ -554,12 +556,12 @@ func (r *planSnapshotRefresher) now() time.Time {
 // computeClaimed reads the project a claim names and counts its plan.
 func (r *planSnapshotRefresher) computeClaimed(ctx context.Context, c platstore.ReviewPlanSnapshotClaim) (planSnapshot, error) {
 	proj, err := r.s.ContentStore.GetProject(ctx, c.ProjectID)
-	if err != nil || proj == nil {
-		return planSnapshot{}, errNoProject
+	if err != nil {
+		return planSnapshot{}, noSuchProject(err)
 	}
 	ws, err := r.s.AuthStore.GetWorkspace(ctx, proj.WorkspaceID)
-	if err != nil || ws == nil {
-		return planSnapshot{}, errNoProject
+	if err != nil {
+		return planSnapshot{}, noSuchProject(err)
 	}
 	colls, err := r.s.ContentStore.ListCollections(ctx, proj.ID, c.Stream)
 	if err != nil {
@@ -619,7 +621,26 @@ func (r *planSnapshotRefresher) computeNow(ctx context.Context, ws *platauth.Wor
 			slog.WarnContext(ctx, "review plan snapshot: could not store", "project", proj.ID, "error", err)
 		}
 	}
+	// The first plan of a project nobody has looked at since its last push.
+	r.s.checkSourceWhenDue(ctx, proj, ws.Slug)
 	return snap, nil
+}
+
+// lookAtSource starts a check of a project's source texts when one is due. It
+// follows each count of the plan, because what makes a check due, a changed
+// text or rule, also marks the plan changed, and the marks of a burst are
+// counted once. In a project that waits until somebody starts a run only a
+// changed text starts one.
+func (r *planSnapshotRefresher) lookAtSource(ctx context.Context, projectID string) {
+	proj, err := r.s.ContentStore.GetProject(ctx, projectID)
+	if err != nil || proj == nil {
+		return
+	}
+	due := jobs.ProjectCheck.Due
+	if !checkedOnItsOwn(proj) {
+		due = jobs.ProjectCheck.TextsDue
+	}
+	r.s.checkSourceWhen(ctx, proj, "", due)
 }
 
 // read answers the stored snapshot when it was taken under fingerprint. A

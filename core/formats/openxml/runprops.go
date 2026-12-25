@@ -12,6 +12,10 @@ type runProps struct {
 	// paragraph records. It takes no part in equal, isEmpty or merging, so
 	// it never changes how runs are coalesced or written.
 	lang string
+	// look is what the run states of its colours and its size, for what the
+	// paragraph records about how it looks. Nil where it states nothing. Like
+	// lang it takes no part in equal, isEmpty or merging.
+	look *runLook
 	bold bool
 	// boldXML preserves the source serialisation of an explicit-on
 	// `<w:b ...>` toggle (e.g. `<w:b w:val="1"/>`). Empty means the
@@ -48,47 +52,11 @@ type runProps struct {
 	// on the hidden table runs; the WSO post-pass lifts vanish into
 	// a synthesised pStyle and the bridge preserves the explicit-on
 	// form there.
-	vanishXML string
-	// vanishExplicit is true when the source rPr carried an explicit
-	// <w:vanish.../> element, regardless of its toggle value (true,
-	// false, off, 0). This distinguishes "direct rPr overrides
-	// inherited vanish" from "no direct vanish at all" so that
-	// inheritance from pStyle/docDefaults can be applied only when the
-	// run did not specify vanish itself. Mirrors upstream Okapi's
-	// minified() preCombined.contains(p) rule
-	// (RunProperties.java:497-540): a directly specified property is
-	// kept iff it is not already in the inherited hierarchy with the
-	// SAME value — an override (e.g. directly false against inherited
-	// true) is preserved.
-	vanishExplicit bool
-	// boldClear/italicClear/strikeClear are set when a style entry
-	// explicitly authored a clearing-form toggle — `<w:b w:val="0"/>`,
-	// `<w:i w:val="false"/>`, `<w:strike w:val="off"/>` etc. — so
-	// mergeProps can apply the clear during basedOn-chain resolution.
-	// Without this, a child style's explicit-off toggle never overrides
-	// a parent style's bare-on toggle (mergeProps only sets bool fields
-	// when src is true; it had no signal to clear them). Mirrors
-	// upstream Okapi RunProperties.minified() chain semantics
-	// (RunProperties.java:497-540) and ECMA-376-1 §17.3.2.1
-	// (CT_OnOff: explicit val="0"/false/off CLEARS the toggle in the
-	// resolved style chain). Fixture `document-style-definitions.docx`
-	// is the canonical case: `Normal1` basedOn `Style1` (bold=true)
-	// authors `<w:b w:val="0"/>` to clear the inherited bold; without
-	// the clear-tracking the resolved Normal1 chain incorrectly carries
-	// bold=true and `subtractProps` strips the per-run `<w:b/>` from
-	// any direct override on a Normal1-styled paragraph's middle run.
-	//
-	// These fields are populated only by parseStyles for style entries.
-	// Per-run rPr keeps the existing explicit-off path: parseRunProps
-	// preserves the clearing form in rPrChildren so it survives into
-	// the per-run sidecar, and the writer emits it verbatim.
-	boldClear   bool
-	italicClear bool
-	strikeClear bool
-	fontName    string // primary font name from <w:rFonts> (ascii or hAnsi)
-	fontNameCS  string // complex script font name
-	fontNameEA  string // East Asian font name
-	otherXML    string // serialized non-formatting properties we preserve but don't compare
+	vanishXML  string
+	fontName   string // primary font name from <w:rFonts> (ascii or hAnsi)
+	fontNameCS string // complex script font name
+	fontNameEA string // East Asian font name
+	otherXML   string // serialized non-formatting properties we preserve but don't compare
 	// rPrChildren is the ordered list of <w:rPr> child element
 	// serializations as they appeared on the source <w:r>, used to
 	// preserve per-run rPr through the writer (#592).
@@ -101,6 +69,12 @@ type runProps struct {
 	// list to avoid double-emission. Bowrain Issue #592 + ECMA-376-1
 	// §17.3.2.30.
 	rPrChildren []rPrChild
+	// rPrOff holds the properties the run states at their default value: a
+	// toggle that is off, no underline, black text. The run says so because
+	// its style says otherwise, so a translation has to say it too. They take
+	// no part in comparing or merging runs, nor in the codes of a block: two
+	// texts that differ in nothing else are one text run.
+	rPrOff []rPrChild
 	// smlRPr is the ordered list of a SpreadsheetML rich-text run's <rPr>
 	// children as the source wrote them, INCLUDING the toggles, which is what
 	// separates it from rPrChildren.
@@ -326,9 +300,8 @@ func (rp runProps) equalTextAware(other runProps, rText, otherText string) bool 
 // through.
 //
 // For runs with detected text and empty rPrChildren, native cannot
-// safely materialise the inherited rFonts (the styleMap is not
-// accessible from the merge gate without changes to mergeRuns in
-// wml.go), so those cases continue to refuse the merge. Fixture
+// know the inherited rFonts (it reads no properties from a style), so
+// those cases continue to refuse the merge. Fixture
 // 851.docx — runs with empty rPr inheriting Normal style's
 // `<w:rFonts w:ascii="Courier New"/>` adjacent to runs with direct
 // `<w:rFonts w:ascii="Far East"/>` over East-Asian text — is the
@@ -1446,18 +1419,7 @@ func (rp runProps) appendClosingRuns(b *runBuilder, ids *spanIDs) {
 // rFonts, lang, highlight, bCs, iCs, …). Mirroring upstream Okapi
 // RunBuilder.java (lines 73-188): every rPr child not classified as a
 // toggle by RunSkippableElements becomes a tracked Property on the run.
-// styleChainNames (when non-nil) is the set of WordprocessingML rPr
-// child element local names contributed by docDefaults + the
-// paragraph style's resolved basedOn chain (see
-// styleMap.effectiveRPrChildNames). Passed through to
-// minifyRPrChildren so explicit-off WPML toggles can be preserved
-// when they clear a style-chain toggle by name (RunProperties.java
-// :497-540, `preCombined.contains(p.getName())` branch). When nil
-// (style optimisation disabled, or caller has no style context), the
-// minifier falls back to its current behaviour (always strip default-
-// valued WPML toggles); this matches the documented "lacks
-// pStyle/docDefault inheritance" comment on minifyRPrChildren.
-func parseRunProps(d *rawDecoder, aggressive bool, styleChainNames map[string]bool) (runProps, error) {
+func parseRunProps(d *rawDecoder, aggressive bool) (runProps, error) {
 	var props runProps
 	var otherParts []string
 
@@ -1554,6 +1516,14 @@ func parseRunProps(d *rawDecoder, aggressive bool, styleChainNames map[string]bo
 						props.lang = strings.TrimSpace(a.Value)
 					}
 				}
+			}
+
+			switch local {
+			case "rStyle", "highlight", "sz", "color", "shd":
+				if props.look == nil {
+					props.look = &runLook{}
+				}
+				props.look.read(local, attrsOf(t))
 			}
 
 			switch {
@@ -1704,13 +1674,21 @@ func parseRunProps(d *rawDecoder, aggressive bool, styleChainNames map[string]bo
 				}
 			case local == "strike":
 				props.strike = !hasAttrVal(t, "val", "0") && !hasAttrVal(t, "val", "false")
-				if err := skipElement(d); err != nil {
+				raw, err := serializeWithCapture(d, t)
+				if err != nil {
 					return props, err
+				}
+				if !props.strike {
+					props.rPrOff = append(props.rPrOff, rPrChild{name: local, xml: raw.wmlPrefixed})
 				}
 			case local == "vertAlign":
 				props.vertAlign = attrVal(t, "val")
-				if err := skipElement(d); err != nil {
+				raw, err := serializeWithCapture(d, t)
+				if err != nil {
 					return props, err
+				}
+				if props.vertAlign == "baseline" {
+					props.rPrOff = append(props.rPrOff, rPrChild{name: local, xml: raw.wmlPrefixed})
 				}
 			case local == "vanish":
 				// Toggle property per ECMA-376-1 §17.3.2.42 (<w:vanish>).
@@ -1735,7 +1713,6 @@ func parseRunProps(d *rawDecoder, aggressive bool, styleChainNames map[string]bo
 				// the immediate Normal style chain has no vanish).
 				off := hasAttrVal(t, "val", "0") || hasAttrVal(t, "val", "false") || hasAttrVal(t, "val", "off")
 				props.vanish = !off
-				props.vanishExplicit = true
 				if off {
 					raw, err := serializeRPrChildElement(d, t)
 					if err != nil {
@@ -1807,251 +1784,50 @@ func parseRunProps(d *rawDecoder, aggressive bool, styleChainNames map[string]bo
 				slices.Sort(otherParts)
 				props.otherXML = strings.Join(otherParts, "")
 			}
-			// Apply RunProperties.minified() — strip default-valued
-			// run-property entries from props.rPrChildren before the
-			// downstream WSO/source-rPr passes see them. Mirrors upstream
-			// RunPropertiesParser → RunProperties.minified(combined) in
-			// RunParser.java:280-294 + RunProperties.java:497-540.
-			//
-			// Native lacks pStyle/docDefault inheritance ("combined" is
-			// effectively empty), so only the no-op-default branch of
-			// upstream's minified() applies here: a directly-specified
-			// property with a clearing-formatting value (false/0/none/
-			// nil/etc.) drops out because it would not have been there
-			// anyway in the inherited hierarchy. The "drop p when
-			// preCombined.contains(p)" branch is a no-op here.
-			//
-			// Without this, redundant `<w:rtl w:val="0"/>`,
-			// `<w:vanish w:val="false"/>`, etc. round-trip into
-			// synthesised pStyles via WSO and diverge from the upstream
-			// reference (reordered-zip.docx).
-			// Defer the strip of default-valued entries that depend on
-			// the rStyle chain. wml.go runs minifyRPrChildren again
-			// per-run with the merged paraChain ∪ rStyleChain — entries
-			// that need the rStyle context to be preserved (e.g.
-			// `<w:u w:val="none"/>` against an rStyle-supplied
-			// `<w:u w:val="single"/>`) survive this parse-time pass.
-			// 834.docx footnotes is the canonical fixture (rStyle="a6"
-			// / Hyperlink). Strict mode (paired-toggle bCs/iCs
-			// preservation, rtl-with-sibling preservation) still runs.
-			props.rPrChildren = minifyRPrChildrenDeferred(props.rPrChildren, styleChainNames)
+			var off []rPrChild
+			props.rPrChildren, off = splitDefaultRPr(props.rPrChildren)
+			props.rPrOff = append(props.rPrOff, off...)
 			fuseBareOnToggleMirrorPair(&props)
 			return props, nil
 		}
 	}
 }
 
-// minifyRPrChildren drops rPr child entries that carry a default-valued
-// no-op formatting toggle / property. Mirrors upstream Okapi
-// RunProperties.Default.minified() in
-// okapi/filters/openxml/RunProperties.java:497-540 plus the omitted-
-// default constant tables on RunProperties.java:370-402.
+// splitDefaultRPr takes the entries out of children that state the value a
+// property has without them (a toggle that is off, no underline, black text),
+// the omitted-default tables of Okapi's RunProperties.minified()
+// (RunProperties.java:370-402, 497-540), and returns them as off. Three of them
+// stay among the children:
 //
-// The native parser never reaches this function with toggle children
-// for the "model" toggles (b, i, u, strike, vertAlign, vanish) — those
-// are normalised into runProps fields and never enter rPrChildren.
-// Other WPML toggle properties (rtl, caps, smallCaps, dstrike, outline,
-// shadow, emboss, imprint, webHidden, cs, specVanish, snapToGrid, oMath)
-// land in rPrChildren via the default branch of parseRunProps, so this
-// is where they have to be filtered.
-//
-// References:
-//   - ECMA-376-1 §17.3.2 toggle properties default to "true" (an
-//     attribute-less element means on). Explicit `w:val="0"` /
-//     `w:val="false"` / `w:val="off"` is a no-op when no parent style
-//     turns the toggle on.
-//   - okapi/filters/openxml/RunPropertyFactory.java:201-222 enumerates
-//     the WpmlToggleRunProperty set; those names trigger the
-//     `WpmlToggleRunProperty && !getToggleValue()` branch on
-//     RunProperties.java:506-510.
-//   - RunProperties.java:370-402 lists the value-defaulted run
-//     properties (none/nil for u/highlight/em/effect/brd, 0 for kern/
-//     position, baseline for vertAlign, …). The matching branches on
-//     RunProperties.java:511-525 strip those when the value matches the
-//     documented default.
-//
-// styleChainNames (when non-nil) is the set of WordprocessingML rPr
-// child element local names that appear in the resolved style chain
-// of the run's paragraph (docDefaults + basedOn chain). Mirrors
-// upstream Okapi RunProperties.minified()'s
-// `preCombined.contains(p.getName())` guard (RunProperties.java:527):
-// when an rPr child is a WPML toggle with an explicit-off value AND
-// the style chain has the property by name, the explicit-off form is
-// preserved because it functions as a clearing override against the
-// inherited toggle. A nil map preserves the legacy behaviour
-// (always strip default-valued toggles), matching native's pre-#xxx
-// pStyle-inheritance-absent baseline.
-func minifyRPrChildren(children []rPrChild, styleChainNames map[string]bool) []rPrChild {
-	return minifyRPrChildrenWithMode(children, styleChainNames, false)
-}
-
-// minifyRPrChildrenDeferred behaves like minifyRPrChildren but DEFERS
-// the "strip default-valued entries whose name is absent from the
-// chain" rule. Used at parse time inside parseRunProps where the
-// supplied chain only covers the paragraph's pStyle — the rStyle
-// chain is unknown until the wml.go run-loop applies subtractProps +
-// late minify. Without deferral, a run that authors
-// `<w:u w:val="none"/>` to clear an inherited Hyperlink-style
-// underline gets stripped at parse time (paragraph chain has no `u`)
-// and the late minify with the merged chain (which DOES include `u`
-// from the rStyle) has no entry left to preserve.
-//
-// 834.docx footnotes runs (rStyle="a6" / Hyperlink) are the canonical
-// fixture: nested SDT runs carry `<w:u w:val="none"/>` to clear the
-// inherited Hyperlink underline; without deferral the merged
-// "śďţ 2" run loses its clearing form.
-//
-// Strict mode (paired-toggle bCs/iCs preservation, rtl-with-sibling
-// preservation) still runs — those rules don't depend on rStyle
-// chain context.
-func minifyRPrChildrenDeferred(children []rPrChild, styleChainNames map[string]bool) []rPrChild {
-	return minifyRPrChildrenWithMode(children, styleChainNames, true)
-}
-
-// minifyRPrChildrenWithMode is the internal worker. When deferDefault
-// is true, default-valued entries that would be stripped because the
-// chain doesn't carry the name are PRESERVED — the caller must run
-// minifyRPrChildren again with the augmented chain.
-func minifyRPrChildrenWithMode(children []rPrChild, styleChainNames map[string]bool, deferDefault bool) []rPrChild {
-	if len(children) == 0 {
-		return children
-	}
-	// Paired-toggle preservation signal for `bCs` / `iCs`. When the
-	// SAME rPr also carries an explicit-off `<w:b>` / `<w:i>`, the
-	// authoring tool authored the complex-script clearing override
-	// alongside the Latin clearing override — a strong indicator that
-	// the inherited style chain has the complex-script toggle ON (the
-	// only case where upstream Okapi's
-	// RunProperties.minified() preserves the clearing form per
-	// `preCombined.contains("bCs")` in RunProperties.java:497-540).
-	// Fixture 1311.docx is the canonical case: a `Heading2`-styled
-	// paragraph whose direct rPr clears both <w:b> and <w:bCs>.
-	// Native has no preCombined view at minify time but DOES see
-	// the b-bCs / i-iCs pairing in rPrChildren (because the explicit-
-	// off forms of <w:b> and <w:i> are now preserved in rPrChildren
-	// — see the parseRunProps `case local == "b"` / `case local ==
-	// "i"` clearing-form branches). Keeping the paired bCs/iCs
-	// clearing form mirrors upstream's effective behaviour for
-	// fixtures that author both halves of the pair together; the
-	// default no-op-strip path still applies when the pair is
-	// absent (so isolated `<w:bCs w:val="false"/>` on a paragraph
-	// with no bCs in its style chain continues to be stripped).
-	//
-	// Per ECMA-376-1 §17.3.2.16 (<w:bCs>) and §17.3.2.17 (<w:iCs>)
-	// these are independent toggle properties. Per §17.3.2.1 (<w:b>)
-	// and §17.3.2.13 (<w:i>) the Latin halves are independent too.
-	// The pairing-as-signal heuristic only fires when the source
-	// authors both clearing forms together, so it cannot falsely
-	// promote a lone <w:bCs w:val="false"/>.
+//   - <w:bCs> and <w:iCs> beside a switched-off <w:b> or <w:i>, the pair an
+//     authoring tool writes where the style has both (1311.docx).
+//   - <w:rtl> beside a property that stays. Okapi drops it only where the
+//     whole <w:rPr> goes with it (830-2.docx beside reordered-zip.docx).
+func splitDefaultRPr(children []rPrChild) (kept, off []rPrChild) {
 	keepBCs := hasExplicitOffByName(children, "b")
 	keepICs := hasExplicitOffByName(children, "i")
-	// Empirical Okapi behavior: <w:rtl w:val="0"/> is preserved in run
-	// rPr whenever the rPr also carries other formatting that survives
-	// minified() — it's only stripped when the rPr would otherwise be
-	// emptied entirely (the reordered-zip.docx case where rtl=0 is the
-	// SOLE child of <w:rPr> and the upstream writer drops the empty
-	// rPr after stripping).
-	//
-	// Reading RunProperties.minified() (RunProperties.java:497-540) at
-	// face value, the `<w:rtl w:val="0"/>` toggle should land in the
-	// drop branch (WpmlToggleRunProperty && !getToggleValue() &&
-	// !preCombined.contains("rtl")) for any rPr whose paragraph-style
-	// chain doesn't author rtl. But empirically, running the bridge
-	// against 830-2.docx KEEPS the entry on every text-bearing run AND
-	// on the empty placeholder run. Two equally-shaped runs in 830-2
-	// vs reordered-zip — same source rPr `<w:rPr><w:rtl w:val="0"/>
-	// </w:rPr>` — diverge: reordered-zip's rPr is emptied (because rtl
-	// is the only child) while 830-2's is preserved (because the run
-	// either has no text body or has text alongside other rPr
-	// children). The most parsimonious model is "Okapi only collapses
-	// rtl=0 when the post-strip rPr would itself collapse" — possibly
-	// realised through some downstream re-emit path we haven't located
-	// in the source. Mirror that effective behaviour with a sibling
-	// check: keep rtl=0 when the rPr has any non-default-valued
-	// sibling, drop it otherwise so reordered-zip.docx still emits
-	// `<w:r><w:t>` without an empty `<w:rPr/>`.
-	hasRtlPreservingSibling := func() bool {
-		for _, c := range children {
-			if c.name == "rtl" {
-				continue
-			}
-			if !isDefaultValuedRPrChild(c) {
-				return true
-			}
-		}
-		return false
-	}()
-	out := children[:0]
+	keepRtl := slices.ContainsFunc(children, func(c rPrChild) bool {
+		return c.name != "rtl" && !isDefaultValuedRPrChild(c)
+	})
+	kept = children[:0]
 	for _, c := range children {
-		if keepBCs && c.name == "bCs" {
-			out = append(out, c)
-			continue
+		switch {
+		case !isDefaultValuedRPrChild(c),
+			keepBCs && c.name == "bCs",
+			keepICs && c.name == "iCs",
+			keepRtl && c.name == "rtl":
+			kept = append(kept, c)
+		default:
+			off = append(off, c)
 		}
-		if keepICs && c.name == "iCs" {
-			out = append(out, c)
-			continue
-		}
-		if isDefaultValuedRPrChild(c) {
-			// Mirror upstream Okapi RunProperties.minified()'s
-			// `preCombined.contains(p.getName())` guard
-			// (RunProperties.java:527). An explicit-off WPML toggle
-			// (e.g. <w:rtl w:val="0"/>) is a CLEARING override when
-			// the run's resolved style chain carries the toggle by
-			// name — dropping it would let the inherited toggle leak
-			// through and change effective formatting. Fixture
-			// 899.docx (Normal style has <w:rtl/>) is the canonical
-			// case: each run carries <w:rtl w:val="0"/> to suppress
-			// the inherited <w:rtl/>; upstream Okapi keeps the
-			// clearing form so the synthesised paragraph styles emit
-			// <w:rtl w:val="0"/> in their rPr.
-			//
-			// When styleChainNames is nil (no style context — caller
-			// disabled style optimisation OR is a unit test that does
-			// not load styles.xml), fall through to the unconditional
-			// strip to preserve the legacy behaviour for the
-			// reordered-zip.docx-style fixtures whose source Normal
-			// style has no rtl property.
-			if c.name == "rtl" && hasRtlPreservingSibling {
-				out = append(out, c)
-				continue
-			}
-			if styleChainNames == nil || !styleChainNames[c.name] {
-				// Defer the strip ONLY when the caller provided a
-				// chain that doesn't carry `c.name`. With a nil chain
-				// (no style context — caller disabled style optimisation
-				// OR a unit test that does not load styles.xml), keep
-				// the legacy "always strip default-valued entries"
-				// behaviour so style-context-free callers stay byte-
-				// equivalent (TestParseRunProps_StripsDefaultValuedRtl
-				// and the reordered-zip.docx fixture path rely on this).
-				if deferDefault && styleChainNames != nil {
-					// Caller (parseRunProps) only sees the paragraph
-					// chain; the rStyle chain may add `c.name` and
-					// flip this strip into a "preserve as clearing
-					// override". Keep verbatim and let the late
-					// minify in wml.go (with paraChain ∪ rStyleChain)
-					// decide. Fixture 834.docx footnotes: rStyle="a6"
-					// (Hyperlink) chain has `<w:u w:val="single"/>`,
-					// so a per-run `<w:u w:val="none"/>` clearing
-					// form must round-trip; without deferral the
-					// parse-time minify (paragraph chain only) drops
-					// it and the late minify has nothing left.
-					out = append(out, c)
-					continue
-				}
-				continue
-			}
-		}
-		out = append(out, c)
 	}
-	return out
+	return kept, off
 }
 
 // hasExplicitOffByName reports whether children contain an rPr child
 // element with the given local name whose `val` attribute equals "0",
 // "false", or "off" — the WPML clearing-form signature per ECMA-376-1
-// §17.3.2. Used by minifyRPrChildren to detect paired-toggle
-// preservation signals (b ↔ bCs / i ↔ iCs).
+// §17.3.2.
 func hasExplicitOffByName(children []rPrChild, name string) bool {
 	for _, c := range children {
 		if c.name != name {
@@ -2072,13 +1848,11 @@ func hasExplicitOffByName(children []rPrChild, name string) bool {
 // that mirror upstream Okapi's RunPropertyFactory.WpmlTogglePropertyName
 // enum (RunPropertyFactory.java:201-222). Each toggle defaults to "true"
 // per ECMA-376-1 §17.3.2, so an explicit `w:val="0"` / `"false"` / `"off"`
-// is a no-op and gets stripped by RunProperties.minified() WHEN the
-// inherited style chain does not also carry the property by name.
+// states the default.
 //
 // The members b, i, u (handled separately), strike, vertAlign, vanish are
 // excluded from this set in native because parseRunProps maps them onto
-// runProps struct fields rather than into rPrChildren — they never reach
-// minifyRPrChildren.
+// runProps struct fields rather than into rPrChildren.
 var wpmlToggleNames = map[string]bool{
 	"caps":       true,
 	"smallCaps":  true,
@@ -2098,74 +1872,10 @@ var wpmlToggleNames = map[string]bool{
 	"iCs":        true,
 }
 
-// stripExplicitOffVanish returns children with any
-// `<w:vanish w:val="0"/>` / `<w:vanish w:val="false"/>` /
-// `<w:vanish w:val="off"/>` entry removed. Used by the wml.go
-// run-loop AFTER folding the rStyle chain into the chain-name set,
-// so the strip only fires when the merged chain doesn't author
-// vanish by name. Vanish is intentionally excluded from
-// `wpmlToggleNames` so the parse-time minify pass (which only sees
-// the paragraph's chain) doesn't strip the clearing form
-// prematurely. Fixture lang.docx is the canonical case: the editform
-// rStyle chain authors `<w:vanish/>`, so the per-run
-// `<w:vanish w:val="0"/>` clearing override must round-trip; without
-// the deferred-strip split, the parse-time minify (which only sees
-// the empty pStyle chain) drops it before wml.go can decide.
-func stripExplicitOffVanish(children []rPrChild) []rPrChild {
-	out := children[:0]
-	for _, c := range children {
-		if c.name == "vanish" {
-			val, ok := parseRPrChildVal(c.xml)
-			if ok && (val == "0" || val == "false" || val == "off") {
-				continue
-			}
-		}
-		out = append(out, c)
-	}
-	return out
-}
-
-// stripChainAbsentSzCs returns children with `<w:szCs .../>` removed
-// when the merged style chain (paragraph style ∪ rStyle, with
-// docDefaults folded in) does NOT author szCs by name. Mirrors the
-// `else { v = true }` branch of upstream Okapi's
-// RunParser.canBeSkipped (RunParser.java:236-250): when
-// `preCombinedRunProperties.contains(name)` is false the property is
-// unconditionally skippable, which feeds the no-CS-text strip at
-// RunParser.java:226-228 (RUN_PROPERTY_COMPLEX_SCRIPT_FONT_SIZE
-// added to skippableProperties when
-// !runFonts.containsDetectedComplexScriptContentCategories — the
-// upstream gate is text-driven, the caller is responsible for that
-// guard).
-//
-// Per ECMA-376-1 §17.3.2.39 (CT_HpsMeasure szCs — complex-script
-// font size), szCs is the paired complex-script side of `<w:sz>`
-// (§17.3.2.38). When neither the chain nor the run text is
-// complex-script bearing the property is a no-op duplicate of
-// `<w:sz>` and Okapi drops it at parse time.
-//
-// The OTHER half of canBeSkipped — chain HAS szCs and the run's
-// szCs xml byte-equals the chain's szCs xml — is already handled by
-// the chain-XML-match strip in wml.go (the loop that consults
-// `effectiveRPrChildXML`). This helper closes the missing branch.
-//
-// Caller contract: invoke only when the run's text is
-// non-complex-script (containsComplexScriptText == false) AND the
-// merged chainNames map does NOT contain "szCs". The two-fold gate
-// keeps the strip semantically equivalent to upstream and avoids
-// dropping a legitimate value override for paragraphs whose chain
-// inherits a different szCs (947-non-cs.docx counterexample:
-// docDefaults declares `<w:szCs val="24"/>`, so chainNames["szCs"]
-// is true — the strip is gated off and the run's `<w:szCs val="28"/>`
-// override survives into the synth common rPr).
-//
-// MissingPara.docx canonical case: no style or docDefaults declares
-// szCs by name; every translatable paragraph's runs carry
-// `<w:rPr><w:szCs val="…"/></w:rPr>` (often with rFonts/sz too) on
-// ASCII text. Without this strip native lifts szCs into a synth
-// `Normal2` paragraph style, diverging from upstream which strips it
-// at parse time and never lifts it.
-func stripChainAbsentSzCs(children []rPrChild) []rPrChild {
+// withoutSzCs returns children without <w:szCs>, the size of complex-script
+// text (ECMA-376-1 §17.3.2.39), which says nothing about a run that has no such
+// text. Mirrors the strip of Okapi's RunParser.java:226-228.
+func withoutSzCs(children []rPrChild) []rPrChild {
 	out := children[:0]
 	for _, c := range children {
 		if c.name == "szCs" {
@@ -2228,64 +1938,17 @@ var rPrOmittedWithNoStrike = map[string]bool{
 	"strike": true,
 }
 
-// rPrOmittedWithBlack lists run-property elements whose `val="000000"` is
-// the implicit document-default per upstream Okapi WordStyleDefinition
-// .DocumentDefaults.addExplicitDefaults() (WordStyleDefinition.java:164-228).
-// When a docDefault `<w:rPrDefault>` lacks an explicit `<w:color>` child,
-// upstream injects a synthetic `<w:color w:val="000000"/>` into the
-// pre-combined run properties so any directly-specified `<w:color w:val=
-// "000000"/>` on a run becomes a no-op duplicate of the precombined
-// default and is dropped by RunProperties.minified()'s
-// `preCombined.contains(p)` branch (RunProperties.java:504).
-//
-// Native does not materialise a precombined view, so we mirror the
-// effective behaviour: drop `<w:color w:val="000000"/>` from rPrChildren
-// unconditionally when the inherited style chain does not carry a
-// `<w:color>` (the styleChainNames guard in minifyRPrChildren). When the
-// style chain DOES carry a non-000000 color, the directly-specified
-// 000000 is a real clearing override and must be preserved — that case
-// goes through the `styleChainNames[c.name]` branch in minifyRPrChildren.
-//
-// References:
-//   - WordStyleDefinition.java:122 explicitDefaultColorPropertyValue =
-//     systemColorValues.valueFor(Color.System.DEFAULT_FOREGROUND_NAME).asRgb()
-//     where DEFAULT_FOREGROUND_NAME = "windowText" → "000000".
-//   - WordStyleDefinition.java:192-227 addExplicitDefaults() — adds the
-//     synthetic ColorRunProperty with val=000000 to the docDefaults rPr.
-//   - RunProperties.java:497-540 minified() — drops properties already
-//     present (by equality) in the preCombined chain.
-//   - ECMA-376-1 §17.3.2.6 (`<w:color>`).
-//
-// Fixtures: 830-7.docx (run-level redundant `<w:color w:val="000000"/>`),
-// 1335-doc-properties.docx (synthesised paragraph style picking up the
-// runs' redundant color).
+// rPrOmittedWithBlack lists run-property elements whose val="000000" is the
+// document default of Okapi's WordStyleDefinition.addExplicitDefaults()
+// (WordStyleDefinition.java:164-228), such as <w:color> (ECMA-376-1 §17.3.2.6;
+// 830-7.docx, 1335-doc-properties.docx).
 var rPrOmittedWithBlack = map[string]bool{
 	"color": true,
 }
 
-// rPrExplicitOffBINames lists the run-property elements whose explicit-off
-// form (val="0"|"false"|"off") is a no-op when the inherited style chain
-// does not carry the property by name. The `b` and `i` toggles are
-// "model" toggles in native (parseRunProps lifts the bare-on form into
-// runProps.bold / runProps.italic and discards the element), but the
-// EXPLICIT-OFF branch in parseRunProps preserves the clearing form in
-// rPrChildren so it can survive when the resolved style chain turns the
-// toggle ON (1311.docx Heading2 case). When the style chain does NOT
-// carry the toggle, the clearing form is a no-op duplicate of the
-// implicit default-off and must be stripped — otherwise it leaks into
-// synthesised paragraph styles via WSO and diverges from upstream
-// (1335-doc-properties.docx is the canonical case: every run carries
-// `<w:b w:val="0"/>` + `<w:i w:val="0"/>` against a Normal-based pStyle
-// whose chain has no b/i, so upstream RunProperties.minified() drops
-// both before WSO computes commonRunProperties).
-//
-// Per ECMA-376-1 §17.3.2.1 (`<w:b>`) and §17.3.2.13 (`<w:i>`) these
-// toggles default to OFF in the absence of an inherited override, so the
-// explicit-off form is a no-op. Upstream Okapi handles these via the
-// `WpmlToggleRunProperty && !getToggleValue()` branch on
-// RunProperties.java:506-510, gated by the same
-// `!preCombined.contains(p.getName())` guard
-// (RunProperties.java:527) that `styleChainNames[c.name]` mirrors.
+// rPrExplicitOffBINames lists the model toggles whose switched-off form reaches
+// rPrChildren: parseRunProps reads the form that is on into runProps.bold and
+// runProps.italic (ECMA-376-1 §17.3.2.1, §17.3.2.13).
 var rPrExplicitOffBINames = map[string]bool{
 	"b": true,
 	"i": true,
@@ -2308,12 +1971,6 @@ func isDefaultValuedRPrChild(c rPrChild) bool {
 		}
 		return false
 	}
-	// b / i model toggles default to OFF: an explicit-off value is a
-	// no-op duplicate of the implicit default. The clearing form
-	// reaches rPrChildren via the explicit-off branches in parseRunProps
-	// (lines 676-688 for `b`, 711-723 for `i`); the styleChainNames
-	// guard in minifyRPrChildren preserves it when the inherited style
-	// chain turns the toggle ON.
 	if rPrExplicitOffBINames[c.name] && hasVal {
 		switch val {
 		case "0", "false", "off":
@@ -2398,11 +2055,7 @@ func parseRPrChildVal(elemXML string) (string, bool) {
 // (Namespaces.java:26-27). Without this, raw-captured rPr from a
 // Strict OOXML document would re-hydrate as transitional WPML and
 // parseRunProps would incorrectly strip <w:lang> from rPrChildren.
-// styleChainNames (when non-nil) is forwarded to parseRunProps →
-// minifyRPrChildren so explicit-off WPML toggles can be preserved
-// as style-chain clearing overrides. See parseRunProps for the
-// upstream-Okapi citation.
-func parseRunPropsFromRaw(rPrXML string, aggressive bool, strict bool, styleChainNames map[string]bool) (runProps, error) {
+func parseRunPropsFromRaw(rPrXML string, aggressive bool, strict bool) (runProps, error) {
 	wNS := wmlNamespace
 	if strict {
 		wNS = wmlStrictNamespace
@@ -2431,39 +2084,7 @@ func parseRunPropsFromRaw(rPrXML string, aggressive bool, strict bool, styleChai
 			}
 		}
 	}
-	return parseRunProps(d, aggressive, styleChainNames)
-}
-
-// rawRPrCacheKey identifies a parseRunPropsFromRaw result. aggressive and
-// strict are constant for a given wmlParser (cfg.AggressiveCleanup /
-// p.strict), so only the raw rPr blob and the resolved style-chain
-// fingerprint vary within a part.
-type rawRPrCacheKey struct {
-	rPr   string
-	chain string
-}
-
-// chainKeyFor returns a stable content fingerprint of a style-chain name
-// set (sorted local names joined on NUL). Two distinct maps with the same
-// content yield the same key, so paragraphs sharing a resolved style chain
-// share cache entries. The fingerprint is computed per call rather than
-// memoized by map pointer: effectiveRPrChildNames returns a fresh map per
-// paragraph, and a pointer-keyed memo could return a stale fingerprint if
-// the GC recycled an address for a different-content map. The sort+join of
-// a handful of names is cheap relative to the decoder spin this cache
-// avoids. nil → "".
-func (p *wmlParser) chainKeyFor(styleChainNames map[string]bool) string {
-	if len(styleChainNames) == 0 {
-		return ""
-	}
-	names := make([]string, 0, len(styleChainNames))
-	for n := range styleChainNames {
-		names = append(names, n)
-	}
-	slices.Sort(names)
-	// "\x00" separator keeps the join unambiguous (rPr child local names
-	// never contain NUL).
-	return strings.Join(names, "\x00")
+	return parseRunProps(d, aggressive)
 }
 
 // parseRunPropsFromRawCached memoizes parseRunPropsFromRaw within the part
@@ -2471,27 +2092,28 @@ func (p *wmlParser) chainKeyFor(styleChainNames map[string]bool) string {
 // slice so callers may mutate it in place (e.g. the minification passes in
 // parseParagraph reuse the slice's backing array) without corrupting the
 // cached entry — the result is byte-identical to the uncached path.
-func (p *wmlParser) parseRunPropsFromRawCached(rPrXML string, styleChainNames map[string]bool) (runProps, error) {
-	key := rawRPrCacheKey{rPr: rPrXML, chain: p.chainKeyFor(styleChainNames)}
+func (p *wmlParser) parseRunPropsFromRawCached(rPrXML string) (runProps, error) {
 	if p.rawRPrCache != nil {
-		if cached, ok := p.rawRPrCache[key]; ok {
+		if cached, ok := p.rawRPrCache[rPrXML]; ok {
 			cached.rPrChildren = slices.Clone(cached.rPrChildren)
+			cached.rPrOff = slices.Clone(cached.rPrOff)
 			return cached, nil
 		}
 	}
-	props, err := parseRunPropsFromRaw(rPrXML, p.cfg.AggressiveCleanup, p.strict, styleChainNames)
+	props, err := parseRunPropsFromRaw(rPrXML, p.cfg.AggressiveCleanup, p.strict)
 	if err != nil {
 		return runProps{}, err
 	}
 	if p.rawRPrCache == nil {
-		p.rawRPrCache = map[rawRPrCacheKey]runProps{}
+		p.rawRPrCache = map[string]runProps{}
 	}
 	// Store a copy whose rPrChildren is independent of the returned slice
 	// so a later cache hit (which clones again) and the current caller's
 	// mutations never alias the same backing array.
 	stored := props
 	stored.rPrChildren = slices.Clone(props.rPrChildren)
-	p.rawRPrCache[key] = stored
+	stored.rPrOff = slices.Clone(props.rPrOff)
+	p.rawRPrCache[rPrXML] = stored
 	return props, nil
 }
 

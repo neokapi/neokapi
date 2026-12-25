@@ -104,3 +104,62 @@ func TestBackfillCosmeticKeys(t *testing.T) {
 	require.NotEmpty(t, matches)
 	assert.Equal(t, "label", matches[0].Entry.ID)
 }
+
+func linkEntry(id, address, target, targetAddress string) Entry {
+	link := func(words, address string) []model.Run {
+		return []model.Run{
+			model.PcOpenR(model.PcOpenRun{ID: "1", Type: "link:hyperlink", Data: "[", Attrs: map[string]string{model.AttrHref: address}}),
+			model.TextR(words),
+			{PcClose: &model.PcCloseRun{ID: "1", Type: "link:hyperlink", Data: "](" + address + ")"}},
+		}
+	}
+	return Entry{ID: id, HintSrcLang: "en", Variants: map[model.LocaleID][]model.Run{
+		"en": link("Read the guide", address), "nb": link(target, targetAddress),
+	}}
+}
+
+// A translation approved with the links of the text comes before one that has
+// to take them over, and it alone decides whether the answer is ambiguous.
+func TestReuseForPrefersTheSameCodes(t *testing.T) {
+	t.Parallel()
+	const own, other = "https://a.example/own", "https://a.example/other"
+	for name, tm := range reuseStores(t) {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			lookup := func(t *testing.T) (Reuse, bool) {
+				t.Helper()
+				b := &model.Block{ID: "b", Translatable: true}
+				b.SetSourceRuns(linkEntry("", own, "", "").Variants["en"])
+				matches, err := tm.Lookup(ctx, b, "en", "nb", ReuseOptions(""))
+				require.NoError(t, err)
+				return ReuseFor(matches, b.SourceRuns(), "en", "nb")
+			}
+			href := func(r Reuse) string { return r.Target[0].PcOpen.Attr(model.AttrHref) }
+
+			require.NoError(t, tm.Add(ctx, linkEntry("a", other, "Les veiledningen", other)))
+			got, ok := lookup(t)
+			require.True(t, ok)
+			assert.Equal(t, own, href(got))
+			assert.True(t, got.Recoded)
+			assert.InDelta(t, ScoreNearExact, got.Score, 1e-9, "it is no exact match of the whole text")
+			assert.False(t, got.Ambiguous)
+
+			require.NoError(t, tm.Add(ctx, linkEntry("b", other, "Les guiden", other)))
+			got, ok = lookup(t)
+			require.True(t, ok)
+			assert.True(t, got.Ambiguous, "two wordings, none approved with this link")
+
+			require.NoError(t, tm.Add(ctx, linkEntry("c", own, "Se guiden", own)))
+			got, ok = lookup(t)
+			require.True(t, ok)
+			assert.Equal(t, "c", got.Entry.ID)
+			assert.False(t, got.Recoded)
+			assert.False(t, got.Ambiguous, "one wording was approved with this link")
+
+			require.NoError(t, tm.Add(ctx, linkEntry("d", own, "Åpne guiden", own)))
+			got, ok = lookup(t)
+			require.True(t, ok)
+			assert.True(t, got.Ambiguous, "two wordings were approved with this link")
+		})
+	}
+}

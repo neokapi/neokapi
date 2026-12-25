@@ -35,7 +35,7 @@ func (a *App) GetSourceUnitContext(tabID, file, key string) (*host.ReviewContext
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("project has no recipe loaded")
+		return nil, errors.New("project has no kapi.yaml loaded")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

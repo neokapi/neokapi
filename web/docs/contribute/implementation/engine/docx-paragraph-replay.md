@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 title: Docx paragraph replay
-description: "How a WordprocessingML round trip writes an unchanged paragraph back as its original bytes, which original bytes a rendered paragraph keeps, and what the corpus test and the parity slice measure."
+description: "How a WordprocessingML round trip writes an unchanged paragraph back as its original bytes, how an edit is written into those bytes, which original bytes a rendered paragraph keeps, and what the corpus tests and the parity slice measure."
 keywords: [docx, WordprocessingML, paragraph replay, byte fidelity, skeleton, OpenXML, parity, neokapi]
 architecture: ../../architecture/engine/format-system.md
 ---
@@ -10,7 +10,7 @@ architecture: ../../architecture/engine/format-system.md
 
 Implements [the format system](../../architecture/engine/format-system.md).
 
-An untranslated round trip through `core/formats/openxml` returns 151 of the
+An untranslated round trip through `core/formats/openxml` returns 153 of the
 185 docx fixtures that upstream Okapi ships byte for byte. For comparison, it
 returns 86 of 87 xlsx and 86 of 86 pptx fixtures. This note describes the
 mechanism that achieves this for WordprocessingML, the cases it does not
@@ -126,15 +126,81 @@ place. A rendering from an edited source must then be compared separately. The
 reader therefore stamps every block it emits with a digest of the source runs
 (`source_fingerprint.go`, the `openxml-source-fingerprint` annotation). The
 writer replays nothing over a block whose runs differ from the digest. The
-docx region renders such a block whole, and the SpreadsheetML and DrawingML
-source forms are held back the same way. A block that reaches the writer
-without the stamp is treated as edited. A path that drops annotations
-therefore loses replay and never loses an edit.
+docx region writes the edit into the paragraph's bytes
+([below](#an-edited-paragraph)), and the SpreadsheetML and DrawingML source
+forms are held back. A block that reaches the writer without the stamp is
+treated as edited. A path that drops annotations therefore loses replay and
+never loses an edit.
 
 The spans stay as placeholders (`<!--kapi-replay-N-->`) until the part's
 post-passes have run. These include the revision strip and the run fusions in
 `postWML`. `restoreWMLReplays` puts the spans back last. No pass rewrites bytes
 from the source.
+
+### An edited paragraph {#an-edited-paragraph}
+
+The runs of a paragraph can differ in color, size, language or font, and the
+model has no code where one of these changes. A paragraph rendered from edited
+runs would lose the difference. An edit of the source is therefore written into
+the bytes of the region, and the paragraph is not rendered.
+
+The rule for run properties:
+
+- A character the edit leaves in place keeps the run it is in.
+- New text goes into the run of the first character it replaces.
+- An insertion goes into the run before it. At the start of a paragraph, or
+  behind a code such as a line break, it goes into the run after it.
+- An insertion with a code or the end of the paragraph on both sides gets a new
+  run, for example behind a bold word that ends the paragraph. The run takes the
+  properties of the nearest text with the same codes around it. When there is no
+  such text, it takes those of the nearest text without the properties that the
+  other codes stand for.
+- An icon, which is a `<w:sym>` or a private-use character in a symbol font,
+  keeps its run, and new text never goes into that run.
+
+`matchEdit` (`wml_edit.go`) pairs the edited text with the text as read by
+position: the codes first, then the words between them, and then the characters
+at both ends of each stretch that differs. `Block.SourceAsRead` holds the text as read. For a
+block that lost it on the way, the writer reads the original package again.
+
+`patchRegion` (`wml_edit_patch.go`) finds each block's paragraph in the bytes of
+the region, and replaces the content of the `<w:t>` elements that changed. A run
+that the edit leaves without content goes, and so does a link whose text the edit
+removed. A link that holds something else, such as a bookmark, the end of a
+comment's range or hidden words, loses only the text. `newRuns`
+(`wml_edit_insert.go`) writes the runs that an insertion needs. The copy of a text
+box in `<mc:Fallback>` takes the same edit. When the copy holds other text, it
+goes, because it would show the text from before the edit.
+
+The writer refuses the edit of a block in four cases, and the document keeps its
+bytes:
+
+| Case | Reason |
+| --- | --- |
+| The edit adds, moves or removes a code: formatting such as bold, or an object such as a line break | `errEditMovesCodes` |
+| The edit adds text where it would not show as such: in the instruction of a field, in a page number, in the run of an icon | `errEditHasNoRoom` |
+| The text of the block is not in the bytes in exactly one place | `errEditNotPlaced` |
+| Another block of the region has a translation, so the region is rendered | `errEditBesideTranslation` |
+
+An edit that names more words than it changes is written like one that names
+only those, because `model.ApplyTextEdits` leaves out the words both texts start
+and end with. An edit that writes a word into formatting it did not have is one
+of the first case.
+
+### A translated paragraph {#a-translated-paragraph}
+
+A translation has no characters to keep, so the writer renders it. When it has
+as many text runs as the source, each one takes the properties of the source run
+in its place. Otherwise every text run takes those that all runs share, and a
+color, a highlight or a size of single words is lost.
+
+An icon keeps its run in both cases. `translatedIcons` (`wml_icons.go`) cuts the
+translation at each private-use character the source holds, and gives that piece
+the run of the character in the source. A piece of other text takes the
+properties of the source run in the place of its own run when there are as many
+runs. Otherwise it takes those of the source's piece in its place, when there are
+as many pieces, and the shared ones when there are not. A source run that holds
+nothing but icons never gives its font to text.
 
 ### Unchanged children of a changed paragraph {#a-changed-paragraph-keeps-what-did-not-change}
 
@@ -176,17 +242,26 @@ next to a rendered one.
 
 **`xml:space`.** ECMA-376-1 §17.3.3.31 leaves whitespace handling in `<w:t>`
 to XML. A consumer may collapse a leading or trailing space when the attribute
-is missing. The writer adds the attribute, and `wmlTextIsSpaceSafe` renders the
-paragraph instead of replaying it over that repair. SpreadsheetML has the same
-rule in `smlTextIsSpaceSafe`. XML whitespace is space, tab, carriage return and
-line feed. A narrow no-break space or a line separator at the edge of a
-`<w:t>` is content, and such a paragraph replays.
+is missing. The writer adds the attribute: `declareWMLTextSpace` puts it into the
+bytes that the paragraph replays, and the rest of the paragraph stays as it is.
+SpreadsheetML renders such a string instead (`smlTextIsSpaceSafe`). XML
+whitespace is space, tab, carriage return and line feed. A narrow no-break space
+or a line separator at the edge of a `<w:t>` is content, and such a paragraph
+replays without the attribute.
 
 **Nested content.** A textbox paragraph inside a drawing, a `<m:nor/>` prose
 span inside an equation, and a drawing's alt text are separate blocks. Each is
 a ref inside the host paragraph's region, or a marker in the host block's
 payload, and is compared like any other block. A translated textbox causes its
 host paragraph to render.
+
+**Paragraph content.** `paragraphContent` reads the content of a `<w:p>` for the body
+and for a text box. Runs, links, content controls, insertions, moved text and smart tags
+hold words to translate, and each can stand inside another. A simple field and a formula
+go into the block as one code. A deletion is left out, and so is a bookmark or a comment
+range inside a control, an insertion or a smart tag. In a text box, the paragraphs can
+also stand in a table, a content control, a custom XML element or a smart tag
+(`holdsTxbxBlocks`).
 
 **Core properties.** `docProps/core.xml` keeps its byte order mark. Go's
 decoder reports the mark as character data in the prolog, so
@@ -208,8 +283,21 @@ longer needs its entry.
 | Group | Fixtures | Reason |
 | --- | ---: | --- |
 | Revision acceptance | 30 | A paragraph containing revision markup is rendered, and the accepted document differs from the source by design |
-| DrawingML paragraphs in chart and diagram parts | 3 | Rebuilt from the model, and a DOCX package takes Okapi's `DrawingRunProperties` attribute strip on write |
+| DrawingML paragraphs in chart parts | 1 | Rebuilt around the text, and an empty `<a:pPr/>` is left out |
 | The `xml:space` repair | 1 | `952-1.docx` contains a `<w:t>` with a trailing space and no `xml:space="preserve"` |
+
+`TestEditKeepsFormatting` in `edit_formatting_test.go` edits one word in every
+paragraph of every Word, PowerPoint and Excel fixture at once. It compares the run
+properties of each character before and after, and allows no difference. Three
+fixtures (`Outsample.docx`, `Peeksample.docx` and `Tagsample.docx`) have a run
+inside a `<w:t>`, where the schema allows only text, and their edit is refused.
+`TestTextAddedAtTheEnds` adds a word in front of every paragraph of the Word
+fixtures and one behind it, and reads the paragraphs again. `noRoomAtAnEnd` lists
+the paragraphs that refuse it, all of them beside a field that continues in the
+next paragraph or beside hidden text. `TestEditOfAnyLengthKeepsFormatting` deletes
+a word, adds one, replaces two, and replaces the whole text.
+`TestTranslationKeepsTheIconsOfEveryFile` in `wml_icons_test.go` translates every
+paragraph as one text between two codes, and compares the font of each icon.
 
 `TestByteFidelity_CorpusUntouchedParts` states the weaker contract for parts
 from which the reader extracted nothing. Its exclusions are the same

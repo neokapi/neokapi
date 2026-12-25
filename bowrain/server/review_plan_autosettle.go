@@ -124,8 +124,8 @@ func (s *Server) settleReviewPlan(c *echo.Context, ws *platauth.Workspace, proje
 	// Read inside the guard: a pass that just finished may have taken the
 	// first pass.
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
-	if err != nil || proj == nil {
-		return reviewPlanSettleResponse{}, errNoProject
+	if err != nil {
+		return reviewPlanSettleResponse{}, noSuchProject(err)
 	}
 	_, pi, err := s.involvementScopeOf(ctx, proj, stream)
 	if err != nil {

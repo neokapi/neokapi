@@ -118,7 +118,7 @@ func (a *App) DeclareChannel(tabID, profile, channel string) (*project.KapiProje
 		return nil, fmt.Errorf("tab %q not found", tabID)
 	}
 	if op.Project == nil {
-		return nil, errors.New("the tab has no project recipe")
+		return nil, errors.New("the tab has no kapi.yaml")
 	}
 	if err := op.Project.DeclareChannel(profile, channel); err != nil {
 		return nil, err
@@ -141,7 +141,7 @@ func (a *App) RenameChannel(tabID, profile, oldChannel, newChannel string) (*pro
 		return nil, fmt.Errorf("tab %q not found", tabID)
 	}
 	if op.Project == nil {
-		return nil, errors.New("the tab has no project recipe")
+		return nil, errors.New("the tab has no kapi.yaml")
 	}
 	if err := op.Project.RenameChannel(profile, oldChannel, newChannel); err != nil {
 		return nil, err

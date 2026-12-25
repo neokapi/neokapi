@@ -306,10 +306,12 @@ func (r *Reader) scanDeprecatedStream(rd io.Reader) {
 		}
 	}
 
-	for {
+	// The inner JSON reader refuses a document that is malformed or nested
+	// deeper than the limit, so the scan only has to stop there.
+	for len(stack) <= safeio.DefaultMaxDepth {
 		tok, err := dec.Token()
 		if err != nil {
-			break // EOF or malformed; the inner JSON reader surfaces parse errors
+			break
 		}
 		switch t := tok.(type) {
 		case json.Delim:
@@ -334,6 +336,9 @@ func (r *Reader) scanDeprecatedStream(rd io.Reader) {
 				advanceParent()
 			}
 		default:
+			if len(stack) == 0 {
+				continue // the document is one value, with no token in it
+			}
 			top := stack[len(stack)-1]
 			if top.isObj {
 				if top.expectKey {

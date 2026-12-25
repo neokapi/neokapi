@@ -3407,4 +3407,267 @@ var Migrations = []storage.Migration{
 				ON block_conflicts (project_id, stream, block_id);
 		`,
 	},
+	{
+		Version:     113,
+		Description: "the ship gate's verdict records the translation's voice standing",
+		SQL: `
+			-- voice is the pair's standing against the bar of the voice in
+			-- force where the block sits (core/store.VoiceCompliance), judged
+			-- with the rest of the verdict. voice_scoring is the revision of
+			-- the scoring that judged it (core/store.ShipVoiceScoring), and
+			-- voice_at the updated_at of the verdict it was judged with. A
+			-- standing counts while both are the present ones, so a row
+			-- written before these columns has none, and neither has a row a
+			-- server of the previous release writes over during an upgrade:
+			-- the next pass judges those pairs, and their checks and
+			-- terminology count meanwhile. Additive, with no rewrite of
+			-- existing rows.
+			ALTER TABLE ship_verdicts
+				ADD COLUMN IF NOT EXISTS voice         TEXT NOT NULL DEFAULT '',
+				ADD COLUMN IF NOT EXISTS voice_scoring INTEGER NOT NULL DEFAULT 0,
+				ADD COLUMN IF NOT EXISTS voice_at      TIMESTAMPTZ;
+		`,
+	},
+	{
+		Version:     114,
+		Description: "the last finished answer of the public ship manifest",
+		SQL: `
+			-- One row per language of a stream whose public manifest has been
+			-- read: what the manifest said of the language while everything in
+			-- it was judged (core/store.ShipFeedEntry). Sites that read the
+			-- manifest go on with it while a pass judges the language again,
+			-- through a restart and on every server of a deployment.
+			-- waiting_since is when a read first found translations of the
+			-- language still to be judged, and NULL while none wait.
+			CREATE TABLE IF NOT EXISTS ship_feed (
+				project_id         TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream             TEXT NOT NULL,
+				locale             TEXT NOT NULL,
+				state              TEXT NOT NULL,
+				terms_not_governed BOOLEAN NOT NULL DEFAULT FALSE,
+				waiting_since      TIMESTAMPTZ,
+				PRIMARY KEY (project_id, stream, locale)
+			);
+		`,
+	},
+	{
+		Version:     115,
+		Description: "rejections by a reviewer, the draft mark of a rejected translation somebody has written since, and blocks by item and unit",
+		SQL: `
+			-- A rejection takes a translation out of the review queue, so it
+			-- takes the review permission. by_reviewer says that a verdict
+			-- was given under that rule. Before this version the translate
+			-- permission was enough and no record says which the person held,
+			-- so no stored row is marked: a translation rejected earlier
+			-- waits for review as it did. A server of the previous release
+			-- leaves the column out, and what it writes is not marked either.
+			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS by_reviewer BOOLEAN NOT NULL DEFAULT FALSE;
+
+			-- The review queue looks up the block of every rejected
+			-- translation, by item and unit. On the item alone it read every
+			-- block of the document for each of them. The index serves the
+			-- lookups of idx_blocks_item_id too, so it replaces that one.
+			CREATE INDEX IF NOT EXISTS idx_blocks_item_unit ON blocks(project_id, stream, item_id, source_id);
+			DROP INDEX IF EXISTS idx_blocks_item_id;
+
+			-- A rejected translation waits for a new draft until its row
+			-- carries a draft mark for the source its block holds. A write
+			-- of the translation sets the mark; before this version only a
+			-- run's write did, so a translation a person wrote after its
+			-- rejection has none and would count as rejected still. The
+			-- history says which those are: a change of the translation
+			-- recorded after the decision. The two times can come from two
+			-- clocks. A translation marked by mistake waits for a reviewer
+			-- all the same, and only is not drafted again by a run.
+			--
+			-- The rejected rows are few and have an index of their own
+			-- (version 102). No row is removed, and a server of the previous
+			-- release reads a mark as it always has.
+			UPDATE unit_decisions d SET draft_basis = b.source_revision
+			FROM blocks b
+			WHERE d.review_state = 'rejected' AND d.draft_basis = ''
+				AND b.project_id = d.project_id AND b.stream = d.stream
+				AND b.item_id = d.item_id AND b.source_id = d.unit AND b.source_revision <> ''
+				AND EXISTS (SELECT 1 FROM block_history h
+					WHERE h.project_id = b.project_id AND h.stream = b.stream
+						AND h.block_id = b.id AND h.locale = d.variant
+						AND h.change_type IN ('target_added', 'target_modified')
+						AND h.created_at > d.updated_at);
+		`,
+	},
+	{
+		Version:     116,
+		Description: "the voice's averages are counted from the ship verdicts, one state per day",
+		SQL: `
+			-- voice_score is the score behind a verdict's voice standing, and
+			-- voice_lost what the findings took from each dimension
+			-- (core/store.VoiceTally), as numbers: no text and no finding.
+			-- voice_score is NULL where nothing was scored, voice_lost also
+			-- where nothing was found. They count while the standing does, and
+			-- the scoring that writes them has a revision of its own
+			-- (core/store.ShipVoiceScoring), so a row a server of an earlier
+			-- release writes has neither.
+			--
+			-- voice_days holds what they add up to at the end of each day, by
+			-- language and voice. A pass writes the day's rows in place of the
+			-- ones the day had, so a day is one state and never a sum of
+			-- several. A trend starts with the first day recorded.
+			--
+			-- voice_scores, where the averages were read from, is neither
+			-- written nor read any more and stays as it is.
+			ALTER TABLE ship_verdicts
+				ADD COLUMN IF NOT EXISTS voice_score INTEGER,
+				ADD COLUMN IF NOT EXISTS voice_lost  JSONB;
+			CREATE TABLE IF NOT EXISTS voice_days (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				day        DATE NOT NULL,
+				locale     TEXT NOT NULL,
+				profile_id TEXT NOT NULL,
+				texts      INTEGER NOT NULL,
+				waiting    INTEGER NOT NULL,
+				score      BIGINT NOT NULL,
+				lost       JSONB NOT NULL DEFAULT '{}',
+				counted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (project_id, stream, day, locale, profile_id)
+			);
+		`,
+	},
+	{
+		Version:     117,
+		Description: "how the last delivery to a repository went",
+		SQL: `
+			-- What the last delivery of a project's translations through the
+			-- connector did (store.ConnectorLastDelivery): when, its outcome,
+			-- how many files it wrote and left out, and the paths of the first
+			-- few it left out. '' before the first one.
+			ALTER TABLE connector_configs
+				ADD COLUMN IF NOT EXISTS last_delivery TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     118,
+		Description: "stored verdicts name the wording they judged",
+		// Fills the empty revision of a verdict where the store shows which
+		// wording was judged (nameverdicts.go). It adds no column
+		// and removes no row, a revision needs Go, and a server of the
+		// previous release reads the result as any other verdict.
+		Revision: "1",
+		Apply:    nameVerdicts,
+	},
+	{
+		Version:     119,
+		Description: "what a kapi.yaml field held before a change waiting for the working tree",
+		SQL: `
+			-- The JSON value the field had before the change, so that a pull
+			-- can bring the change into a kapi.yaml that was edited as well
+			-- (PendingRecipeChange.Was). '' where nobody recorded it.
+			ALTER TABLE pending_recipe_changes
+				ADD COLUMN IF NOT EXISTS was TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     120,
+		Description: "what a ship verdict was made with and why it fails",
+		SQL: `
+			-- same_text marks a verdict whose only failure is that the
+			-- translation is its source's text. checks names the revision of
+			-- the checks that made it, and is empty for every verdict made
+			-- before the column. found_by_new_checks marks a translation that
+			-- began to fail when the checks changed and has not passed since:
+			-- nobody's change made it fail, so no event announces it.
+			ALTER TABLE ship_verdicts
+				ADD COLUMN IF NOT EXISTS same_text BOOLEAN NOT NULL DEFAULT FALSE,
+				ADD COLUMN IF NOT EXISTS checks TEXT NOT NULL DEFAULT '',
+				ADD COLUMN IF NOT EXISTS found_by_new_checks BOOLEAN NOT NULL DEFAULT FALSE;
+		`,
+	},
+	{
+		Version:     121,
+		Description: "the texts a feed entry about review or editing counts",
+		SQL: `
+			-- An item of a roll-up row names the text it is about, so that the
+			-- feed shows the text (ActivityStore.RollupTexts). An item is a
+			-- decision, by the event that announced it, or a text somebody
+			-- changed. locale is the variant of the translation, '' for the
+			-- source text; both are '' for an item about no single text.
+			ALTER TABLE activity_rollup_events ADD COLUMN IF NOT EXISTS block_id TEXT COLLATE "C" NOT NULL DEFAULT '';
+			ALTER TABLE activity_rollup_events ADD COLUMN IF NOT EXISTS locale   TEXT NOT NULL DEFAULT '';
+			-- The decisions filed before name their text in the audit log.
+			UPDATE activity_rollup_events r
+			SET block_id = a.resource_id, locale = COALESCE(a.data->>'locale', '')
+			FROM audit_log a
+			WHERE a.event_id = r.event_id AND a.event_id <> ''
+			  AND a.event_type = 'review.decided' AND a.resource_type = 'block' AND r.block_id = '';
+			CREATE INDEX IF NOT EXISTS idx_activity_rollup_events_activity
+				ON activity_rollup_events(activity_id, created_at DESC);
+		`,
+	},
+	{
+		Version:     122,
+		Description: "what a decision led to, and the translations that fail a check",
+		SQL: `
+			-- The decisions a check mark answers, comma-separated, so that the
+			-- run that reads the mark can count for them. A server of the
+			-- previous release leaves the column alone.
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS decisions TEXT NOT NULL DEFAULT '';
+			-- One row per stream whose translations a decision asks to check
+			-- (Decision). concepts are the terms it changed; everything says it
+			-- can reach any text. checked and texts are how many translations the
+			-- run checked for it and the first of them, once checked_at is set.
+			-- uncounted says later decisions were checked with it and counted.
+			CREATE TABLE IF NOT EXISTS decision_checks (
+				decision   TEXT NOT NULL,
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				decided_at TIMESTAMPTZ NOT NULL,
+				concepts   TEXT[] NOT NULL DEFAULT '{}',
+				everything BOOLEAN NOT NULL DEFAULT FALSE,
+				checked_at TIMESTAMPTZ,
+				checked    INTEGER NOT NULL DEFAULT 0,
+				texts      JSONB NOT NULL DEFAULT '[]',
+				uncounted  BOOLEAN NOT NULL DEFAULT FALSE,
+				PRIMARY KEY (decision, project_id, stream)
+			);
+			-- The translations that failed the check a decision asked for. A
+			-- translation has one row, for the last decision it failed for, so
+			-- nothing is counted for two. drafted is set once it is drafted again.
+			CREATE TABLE IF NOT EXISTS decision_texts (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				block_id   TEXT COLLATE "C" NOT NULL,
+				locale     TEXT NOT NULL,
+				decision   TEXT NOT NULL,
+				drafted    BOOLEAN NOT NULL DEFAULT FALSE,
+				PRIMARY KEY (project_id, stream, block_id, locale)
+			);
+			CREATE INDEX IF NOT EXISTS idx_decision_texts_decision ON decision_texts(decision);
+			-- The translations that fail a check are few among the verdicts.
+			CREATE INDEX IF NOT EXISTS idx_ship_verdicts_failing
+				ON ship_verdicts(project_id, stream, locale, block_id) WHERE fails;
+		`,
+	},
+	{
+		Version:     123,
+		Description: "the texts and the rules a check tally was counted under",
+		SQL: `
+			-- basis is a digest of the file's texts and of the terms, the voice
+			-- and the limits in force there when its findings were counted. A
+			-- check of the project counts a file again once it is another one.
+			-- '' in every row counted before the column.
+			ALTER TABLE item_check_tallies ADD COLUMN IF NOT EXISTS basis TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     124,
+		Description: "which projects' earlier answers about rules changed the terms",
+		SQL: `
+			-- An answer about a term rule changes the project's terms with it.
+			-- rules_carried_at is when the answers a project held from before
+			-- that were carried out (admission.CarryOutPast), and NULL while
+			-- they wait. A new project has none, so it starts as done.
+			ALTER TABLE projects ADD COLUMN IF NOT EXISTS rules_carried_at TIMESTAMPTZ;
+			ALTER TABLE projects ALTER COLUMN rules_carried_at SET DEFAULT NOW();
+		`,
+	},
 }

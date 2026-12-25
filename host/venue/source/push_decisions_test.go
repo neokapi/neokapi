@@ -2,14 +2,20 @@ package source
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/ref"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
@@ -17,15 +23,10 @@ import (
 
 // What the venue holds decides whether the record goes.
 //
-// A client that only remembered sending it told the venue once and never again:
-// a stream it had not pushed to, and a venue that lost its ledger, both stayed
-// without decisions this project holds, and a removal on the venue's side was
-// permanent because the next push had nothing to say.
-//
-// The tree a push already fetches carries that stream's ref, and its decisions
-// component is the venue's answer about what it holds. A drafting run moves the
-// record's full fold but not that component, so this compares the two halves
-// that mean something: the record changed here, or the venue lacks what it says.
+// A stream this checkout has not pushed to holds none of its decisions, and a
+// venue can lose or remove some. The tree a push fetches carries the stream's
+// ref, whose decisions component says what the venue holds. The push compares it
+// with the record here and sends the record when the two differ.
 
 // heldHere is the decisions component of the project's record as the venue
 // holds it once it took the last push: the records that push sent, each under
@@ -158,4 +159,133 @@ func TestPush_NamesTheItemOfADecisionNoRunResolved(t *testing.T) {
 	require.NoError(t, err)
 	d := sentFor(t, srv, conn, "locales/en.json", "greeting")
 	assert.Equal(t, venue.ReviewStateApproved, d.ReviewState)
+}
+
+// A paragraph added above an approved text gives the text another name. The
+// push sends the approval under the name the text has now, with the time it
+// was made, and a preview leaves the checkout's own record as it is.
+func TestPush_SendsADecisionUnderTheNameItsTextHasNow(t *testing.T) {
+	srv := newRefServer(t, "proj1", ref.Ref{Content: 5})
+	conn := checkoutOf(t, srv, "en-US", map[string]string{
+		"docs/harbor.md":    "Moor the boat.\n\nSign the list.\n",
+		"i18n/fr/harbor.md": "Amarrez le bateau.\n\nSignez la liste.\n",
+	}, coreproj.Collection{Name: "docs", Path: "docs/*.md", Target: "i18n/{lang}/*.md"})
+	keys := keysOf(t, conn, "docs/harbor.md")
+	record := approveFrench(t, conn, "docs/harbor.md", keys["Sign the list."])
+
+	for name, body := range map[string]string{
+		"docs/harbor.md":    "Wear a vest.\n\nMoor the boat.\n\nSign the list.\n",
+		"i18n/fr/harbor.md": "Portez un gilet.\n\nAmarrez le bateau.\n\nSignez la liste.\n",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(conn.project.Root, filepath.FromSlash(name)), []byte(body), 0o644))
+	}
+	now := keysOf(t, conn, "docs/harbor.md")
+	require.NotEqual(t, keys["Sign the list."], now["Sign the list."], "the text took another name")
+
+	conn.preview = true
+	_, err := conn.projectDecisions(t.Context())
+	require.NoError(t, err)
+	st, err := conn.workingStore(t.Context())
+	require.NoError(t, err)
+	held, err := st.All(t.Context())
+	require.NoError(t, err)
+	require.Len(t, held, 1)
+	assert.Equal(t, keys["Sign the list."], held[0].Unit, "a preview records nothing")
+	conn.preview = false
+
+	_, err = conn.Push(context.Background(), venueconn.PushOptions{})
+	require.NoError(t, err)
+	d := sentFor(t, srv, conn, "docs/harbor.md", now["Sign the list."])
+	assert.Equal(t, venue.ReviewStateApproved, d.ReviewState)
+	assert.Equal(t, record.Decision.At, d.DecidedAt, "the approval keeps its time")
+	assert.Len(t, srv.decisions, 1, "nothing is sent under the name the text had")
+}
+
+// Two neighbors with one wording and one translation have different verdicts,
+// and a paragraph is added above, so the first takes the name the second had. A
+// push sends each text's own verdict, with its own time, under the name the text
+// has now. A pull files them the same way.
+func TestPush_NeighborsWithDifferentVerdicts(t *testing.T) {
+	fr := model.EditionKey{Locale: "fr"}
+	for _, order := range [][]string{{venue.ReviewStateRejected, venue.ReviewStateApproved}, {venue.ReviewStateApproved, venue.ReviewStateRejected}} {
+		for _, how := range []string{"push", "pull"} {
+			t.Run(order[0]+" first/"+how, func(t *testing.T) {
+				srv := newRefServer(t, "proj1", ref.Ref{Content: 5})
+				conn := checkoutOf(t, srv, "en-US", map[string]string{
+					"docs/harbor.md":    "Moor the boat.\n\nOpen\n\nOpen\n",
+					"i18n/fr/harbor.md": "Amarrez le bateau.\n\nOuvrir\n\nOuvrir\n",
+				}, coreproj.Collection{Name: "docs", Path: "docs/*.md", Target: "i18n/{lang}/*.md"})
+				st, err := conn.workingStore(t.Context())
+				require.NoError(t, err)
+				keys := orderedKeys(t, conn, "docs/harbor.md")
+				for i, verdict := range order {
+					u := approveFrench(t, conn, "docs/harbor.md", keys[i+1])
+					u.Decision.ReviewState, u.Status = verdict, model.TargetStatusEstablished
+					if verdict == venue.ReviewStateRejected {
+						u.Status = model.TargetStatusDraft
+					}
+					u.Updated = fmt.Sprintf("2026-03-0%dT10:00:00Z", i+1)
+					u.Decision.At = u.Updated
+					require.NoError(t, st.Put(t.Context(), u))
+				}
+				for name, body := range map[string]string{
+					"docs/harbor.md":    "Wear a vest.\n\nMoor the boat.\n\nOpen\n\nOpen\n",
+					"i18n/fr/harbor.md": "Portez un gilet.\n\nAmarrez le bateau.\n\nOuvrir\n\nOuvrir\n",
+				} {
+					require.NoError(t, os.WriteFile(filepath.Join(conn.project.Root, filepath.FromSlash(name)), []byte(body), 0o644))
+				}
+				now := orderedKeys(t, conn, "docs/harbor.md")
+				require.Equal(t, keys[2], now[2], "the first text has the name the second had")
+
+				if how == "push" {
+					_, err = conn.Push(context.Background(), venueconn.PushOptions{})
+					require.NoError(t, err)
+					require.Len(t, srv.decisions, 2)
+					for i, verdict := range order {
+						d := sentFor(t, srv, conn, "docs/harbor.md", now[i+2])
+						assert.Equal(t, verdict, d.ReviewState)
+						assert.Equal(t, fmt.Sprintf("2026-03-0%dT10:00:00Z", i+1), d.DecidedAt)
+					}
+				} else {
+					_, _, err = conn.recordPulled(t.Context(), []venue.UnitDecision{{
+						ItemName: "docs/harbor.md", Unit: now[1], Variant: "fr",
+						ReviewState: venue.ReviewStateRejected, Status: string(model.TargetStatusDraft), Updated: "2026-03-05T10:00:00Z",
+					}})
+					require.NoError(t, err)
+				}
+				scope := reconcile.DocumentKeyFor("docs/harbor.md")
+				for i, verdict := range order {
+					u, held := st.Get(t.Context(), state.Key{Scope: scope, Unit: now[i+2], Variant: fr})
+					require.True(t, held, "text %d has its verdict", i+1)
+					assert.Equal(t, verdict, u.Decision.ReviewState)
+					assert.Equal(t, fmt.Sprintf("2026-03-0%dT10:00:00Z", i+1), u.Decision.At)
+				}
+			})
+		}
+	}
+}
+
+// orderedKeys is the key of each text of a document in its order, as a push
+// reads them.
+func orderedKeys(t *testing.T, c *Connector, item string) []string {
+	t.Helper()
+	scan, err := c.scanLocal(t.Context(), nil)
+	require.NoError(t, err)
+	var out []string
+	for _, b := range scan.blocks[item] {
+		out = append(out, change.BlockKey(b))
+	}
+	return out
+}
+
+// keysOf is the key of each text of a document, as a push reads it.
+func keysOf(t *testing.T, c *Connector, item string) map[string]string {
+	t.Helper()
+	scan, err := c.scanLocal(t.Context(), nil)
+	require.NoError(t, err)
+	out := map[string]string{}
+	for _, b := range scan.blocks[item] {
+		out[b.SourceText()] = change.BlockKey(b)
+	}
+	return out
 }

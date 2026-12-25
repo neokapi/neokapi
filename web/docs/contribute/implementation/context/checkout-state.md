@@ -49,7 +49,7 @@ identity of its root folder. kapi reads the identity from the operating
 system. On Unix it is the device, the inode and the birth time (where the file
 system records a birth time). On Windows it is the volume serial number and the
 file index. The browser build uses the location only. The files in the
-checkout do not affect the key. A recipe can copy the id of another project,
+checkout do not affect the key. A `kapi.yaml` can copy the id of another project,
 but a folder cannot take the identity of another folder. As a result, a
 repository cloned into the location of an earlier project starts with no
 state, and two checkouts of one project have separate state. `checkout.json`,
@@ -69,15 +69,17 @@ next to the state, records the location and the identity.
   record whose location resolves to the same folder.
 - **Another folder at a recorded location** (a checkout was deleted and
   something else was cloned there) gets fresh state. kapi keeps the earlier
-  state under its own key and reports this once. If the earlier state belongs
-  to this project, the notice prints the relink command. Otherwise the notice
-  says that the state belongs to another project.
+  state under its own key. If that state holds more than `work/`, which kapi
+  rebuilds, kapi reports it once. If the earlier state belongs to this
+  project, the notice prints the relink command. Otherwise the notice says
+  that the state belongs to another project.
 - **A copy, a restored backup or a checkout moved to another volume** has
   a different identity and starts without state. kapi rebuilds `work/`. To
   bring the rest across, run `kapi state relink --from <old location>`.
 - **A volume mounted again with new device numbers** gives the checkout fresh
-  state. kapi reports the earlier record at the location once. The vault and
-  the sync state stay where they are until you run `kapi state relink`.
+  state. kapi reports the earlier state at the location once, if it holds more
+  than `work/`. The vault and the sync state stay where they are until you run
+  `kapi state relink`.
 - **A state directory with no record** (for example, one that a CI cache
   restored into the directory printed by `kapi state path`) belongs to the
   checkout through its key alone. kapi writes the record on first use.
@@ -96,9 +98,9 @@ that has none.
 
 ## One-time notices {#one-time-notices}
 
-There are two one-time notices. One reports state recorded for another folder
-at the location. The other reports state that an earlier kapi left in the
-checkout. kapi records a notice as given in `checkout.json` only when a person
+There are two one-time notices. One reports state kept for another folder at
+the location, when a relink has something to bring across. The other reports
+state that an earlier kapi left in the checkout. kapi records a notice as given in `checkout.json` only when a person
 saw it (`project.StateNotice`, `project.RecordStateNoticeGiven`). That is the
 case when all of these are true:
 
@@ -138,24 +140,24 @@ An agent or an MCP call cannot run either command. `kapi state path` prints
 the directory.
 
 `checkout.json` also records the project that the state belongs to: the
-recipe's `id` and its name (`dataroot.CheckoutProject`). kapi writes these
+project manifest's `id` and its name (`dataroot.CheckoutProject`). kapi writes these
 when it first writes the checkout's state, and keeps them current. A relink
 compares the recorded project with the checkout's project
 (`project.PlanRelink`). These cases count as different projects:
 
 - two different ids;
-- an id in the record, and no id in the current recipe;
-- two recipes with no id and different names.
+- an id in the record, and no id in the current project manifest;
+- two project manifests with no id and different names.
 
 For a different project, kapi rejects the relink and prints both projects.
 Some records lack the information to decide, because kapi wrote them before
-it recorded the project, or because the recipe has no id. For such a record,
+it recorded the project, or because `kapi.yaml` has no id. For such a record,
 the relink moves the saved filters. It leaves the vault and the sync state in
 the state directory, unless the person passes `--same-project`.
 
 The sync state is bound to one server project: the cache's `server_url`,
 `workspace` and `project_id`. kapi compares them after the host's server URL
-normalisation. A relink moves the sync state only when the recipe's server
+normalisation. A relink moves the sync state only when the project manifest's server
 block sets every one of those fields, and each one equals the cache's value.
 If a field differs, the sync state belongs to another server project, and it
 stays where it is whatever the person passes. If either side leaves a field
@@ -165,7 +167,7 @@ source directory only after every file is in place and has been read back.
 The plan states this.
 
 `kapi state import` skips this comparison. The state it moves is in the same
-folder as the recipe, so the folder identifies the project. Its plan shows the
+folder as `kapi.yaml`, so the folder identifies the project. Its plan shows the
 servers that issued the sync state before the person confirms.
 
 kapi sends a claim token in the sync state only to the server and project
@@ -187,8 +189,8 @@ of the project, must not be a link and, on Unix, must be private to the user
 (`dataroot.PrepareCacheDir`). Several checkouts may share it.
 
 kapi files an entry under three values: the source's path relative to the
-project root, the content hash, and a key over the parse configuration, the
-recipe and the build. A clone in another folder finds the entry, and a file
+project root, the content hash, and a key over the parse configuration,
+`kapi.yaml` and the build. A clone in another folder finds the entry, and a file
 from another project does not. The size and modification time stand for the
 content only in the checkout that recorded them. kapi discards an entry when
 its recorded files fail to match their digests, and parses the file again.

@@ -17,6 +17,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -56,7 +57,7 @@ func (s *Server) registerConceptRoutes(g *echo.Group) {
 	g.POST("/concepts/rebuild", s.HandleRebuildTerms)
 
 	g.GET("/concepts/:cid", s.HandleGetConcept)
-	g.PUT("/concepts/:cid", s.HandleUpdateConcept)
+	g.PATCH("/concepts/:cid", s.HandleUpdateConcept)
 	g.DELETE("/concepts/:cid", s.HandleDeleteConcept)
 	g.POST("/concepts/:cid/widen", s.HandleWidenConcept)
 
@@ -92,7 +93,7 @@ func (s *Server) registerConceptRoutes(g *echo.Group) {
 // ---------------------------------------------------------------------------
 // Shared request/response DTOs (concept-graph-specific; concept and term DTOs
 // are reused from editor.go: ConceptInfoResponse, TermInfoResponse,
-// AddConceptRequest, UpdateConceptRequest, TermSearchResponse).
+// AddConceptRequest, TermSearchResponse).
 // ---------------------------------------------------------------------------
 
 // AddConceptRelationRequest creates a relation from the path concept (the
@@ -218,7 +219,10 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 	var total int
 	switch {
 	case stream != "" && stream != "main" && s.ContentStore != nil:
-		chain := buildStreamChain(ctx, s.ContentStore, c.QueryParam("project_id"), stream)
+		chain, cerr := buildStreamChain(ctx, s.ContentStore, c.QueryParam("project_id"), stream)
+		if cerr != nil {
+			return streamUnavailable(c, cerr)
+		}
 		concepts, total, err = tb.SearchForStream(ctx, query, locale, "", stream, chain[1:], offset, limit)
 	case sortBy == conceptSortUpdatedAt:
 		concepts, total, err = searchConceptsByRecency(ctx, tb, query, locale, offset, limit)
@@ -417,8 +421,6 @@ func (s *Server) HandleCreateConcept(c *echo.Context) error {
 	}
 
 	ws := c.Param("ws")
-	wsID, _ := c.Get("workspace_id").(string)
-	actor, _ := c.Get("user_id").(string)
 
 	termList := venue.EditedTerms(nil, req.Terms)
 	if terms.GovernedCreate(termList) {
@@ -455,11 +457,7 @@ func (s *Server) HandleCreateConcept(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	if !out.Suggested() {
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptCreated, wsID, concept.ID, actor),
-		})
-	}
+	s.conceptWritten(c, out, knowledge.EventConceptCreated, platev.ContextOpAdd, concept)
 	return termsWritten(c, out, http.StatusCreated, conceptInfoAt(concept, rev))
 }
 
@@ -483,77 +481,6 @@ func (s *Server) HandleGetConcept(c *echo.Context) error {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", c.Param("cid"))})
 	}
 	return c.JSON(http.StatusOK, conceptInfoAt(concept, rev))
-}
-
-// HandleUpdateConcept applies ordinary concept edits (definition, notes,
-// non-status term metadata, adding admitted/approved/proposed/deprecated terms).
-// A governed transition (setting a term forbidden or preferred, un-forbidding a
-// term) is refused with a change-set hint; it travels through a change-set.
-func (s *Server) HandleUpdateConcept(c *echo.Context) error {
-	if s.wsStores == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
-	}
-
-	ws := c.Param("ws")
-	cid := c.Param("cid")
-	wsID, _ := c.Get("workspace_id").(string)
-	actor, _ := c.Get("user_id").(string)
-
-	var req UpdateConceptRequest
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-
-	tb, err := s.wsStores.getTerms(c.Request().Context(), ws)
-	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
-	}
-
-	existing, ok, err := tb.GetConcept(c.Request().Context(), cid)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	if !ok {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
-	}
-	if !termscope.VisibleTo(existing, s.viewableProjects(c)) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
-	}
-	out, err := s.requireConceptWrite(c, existing)
-	if err != nil {
-		return err
-	}
-	if req.BaseRevision == "" {
-		return refuseUnversioned(c, "this concept")
-	}
-
-	newTerms := venue.EditedTerms(existing.Terms, req.Terms)
-	if terms.GovernedUpdate(existing.Terms, newTerms) {
-		return conceptGovernedConflict(c, "a term status transition to/from forbidden or preferred")
-	}
-	if req.DoNotTranslate != nil && *req.DoNotTranslate != existing.DoNotTranslate {
-		return conceptGovernedConflict(c, "setting or clearing a concept's do-not-translate flag")
-	}
-
-	existing.Domain = req.Domain
-	existing.Definition = req.Definition
-	existing.Terms = newTerms
-	existing.UpdatedAt = time.Now()
-
-	// The edit was made on what the person read: the store writes it only
-	// when the concept is still at that revision, in the statement that
-	// writes. The governed-transition checks above read the stored concept,
-	// and a concept that moved since is refused before it could matter.
-	if _, err := tb.UpdateConcept(c.Request().Context(), existing, "", req.BaseRevision); err != nil {
-		return refuseConceptWrite(c, err)
-	}
-
-	if !out.Suggested() {
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptUpdated, wsID, cid, actor),
-		})
-	}
-	return termsWritten(c, out, http.StatusNoContent, nil)
 }
 
 // HandleDeleteConcept refuses a direct concept deletion: a deletion is governed
@@ -716,8 +643,6 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 	}
 
 	cid := c.Param("cid")
-	wsID, _ := c.Get("workspace_id").(string)
-	actor, _ := c.Get("user_id").(string)
 
 	var req AddConceptRelationRequest
 	if err := c.Bind(&req); err != nil {
@@ -766,39 +691,38 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 		if resp, ok := termsWriteRefused(c, err); ok {
 			return resp
 		}
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 
-	if !out.Suggested() {
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptRelationAdded, wsID, cid, actor),
-		})
-	}
+	s.conceptWritten(c, out, knowledge.EventConceptRelationAdded, platev.ContextOpEdit, source)
 	return termsWritten(c, out, http.StatusCreated, rel)
 }
 
-// HandleDeleteConceptRelation removes a relation by ID (an ordinary edit).
+// HandleDeleteConceptRelation removes a relation by ID. Removing a REPLACED_BY
+// relation takes a rule out of force, so it goes through a change-set as adding
+// one does.
 func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
 
 	cid := c.Param("cid")
-	wsID, _ := c.Get("workspace_id").(string)
-	actor, _ := c.Get("user_id").(string)
 
 	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
 	// The relation is removed through a concept it joins, and changes both.
-	ends, found, err := relationEnds(c.Request().Context(), tb, cid, c.Param("rid"))
+	rel, ends, found, err := relationOf(c.Request().Context(), tb, cid, c.Param("rid"))
 	if err != nil {
 		return serverErr(c, err)
 	}
 	visible := s.viewableProjects(c)
 	if !found || slices.ContainsFunc(ends, func(cp termtypes.Concept) bool { return !termscope.VisibleTo(cp, visible) }) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q has no relation %q", cid, c.Param("rid"))})
+	}
+	if rel.RelationType == graph.LabelReplacedBy {
+		return conceptGovernedConflict(c, "the removal of a REPLACED_BY relation")
 	}
 	out, err := s.requireConceptRemoval(c, ends...)
 	if err != nil {
@@ -811,36 +735,34 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 		return notFoundOr(c, err, "relation")
 	}
 
-	if !out.Suggested() {
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptRelationRemoved, wsID, cid, actor),
-		})
+	if i := slices.IndexFunc(ends, func(cp termtypes.Concept) bool { return cp.ID == cid }); i >= 0 {
+		s.conceptWritten(c, out, knowledge.EventConceptRelationRemoved, platev.ContextOpEdit, ends[i])
 	}
 	return termsWritten(c, out, http.StatusNoContent, nil)
 }
 
-// relationEnds reads the concepts a relation of concept cid joins. found is
-// false when cid holds no relation rid.
-func relationEnds(ctx context.Context, tb terms.Store, cid, rid string) ([]termtypes.Concept, bool, error) {
+// relationOf reads a relation of concept cid and the concepts it joins. found
+// is false when cid holds no relation rid.
+func relationOf(ctx context.Context, tb terms.Store, cid, rid string) (rel termtypes.ConceptRelation, ends []termtypes.Concept, found bool, err error) {
 	rels, err := tb.RelationsOf(ctx, cid, nil)
 	if err != nil {
-		return nil, false, err
+		return rel, nil, false, err
 	}
 	i := slices.IndexFunc(rels, func(r termtypes.ConceptRelation) bool { return r.ID == rid })
 	if i < 0 {
-		return nil, false, nil
+		return rel, nil, false, nil
 	}
-	var ends []termtypes.Concept
-	for _, id := range []string{rels[i].SourceID, rels[i].TargetID} {
+	rel = rels[i]
+	for _, id := range []string{rel.SourceID, rel.TargetID} {
 		cp, ok, err := tb.GetConcept(ctx, id)
 		if err != nil {
-			return nil, false, err
+			return rel, nil, false, err
 		}
 		if ok {
 			ends = append(ends, cp)
 		}
 	}
-	return ends, true, nil
+	return rel, ends, true, nil
 }
 
 // ---------------------------------------------------------------------------

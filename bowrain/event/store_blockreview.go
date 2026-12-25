@@ -28,12 +28,7 @@ func (s *EventEmittingStore) ReviewBlock(ctx context.Context, projectID, stream,
 		func(current *venue.StoredBlock, prev *venue.UnitDecision) (store.BlockReview, error) {
 			review, err := judge(current, prev)
 			if err == nil && !review.KeepBlock {
-				_, in = s.stage(ctx, platev.Event{
-					Type:      platev.EventBlockUpdated,
-					Source:    "store",
-					ProjectID: projectID,
-					Data:      map[string]string{"block_id": blockID},
-				})
+				_, in = s.stage(ctx, blockEvent(platev.EventBlockUpdated, projectID, stream, map[string]string{"block_id": blockID}))
 			}
 			return review, err
 		})

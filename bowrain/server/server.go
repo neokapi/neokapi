@@ -18,6 +18,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/labstack/echo/v5"
@@ -31,7 +32,6 @@ import (
 	coreg "github.com/neokapi/neokapi/core/graph"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/registry"
-	"github.com/neokapi/neokapi/core/rulesview"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 	libtools "github.com/neokapi/neokapi/core/tools"
 
@@ -92,11 +92,13 @@ type Server struct {
 	// recheckQueue lets one review recheck answer for a burst of concept
 	// events (review_recheck_queue.go). Set by subscribeReviewRecheck.
 	recheckQueue *recheckQueue
-	// termSnapshots keeps each workspace's terms snapshot under the revision
-	// it was read at (termSnapshotCache).
+	// termSnapshots keeps the terms of the projects checked lately, each under
+	// the revision it was read at.
 	termSnapshots termSnapshotCache
 	// sourceReads runs the reads that count what a suggestion changes.
-	sourceReads sharedReads[*rulesview.Source]
+	sourceReads sharedReads[*keptSource]
+	// keptSources is what those reads left for the next count.
+	keptSources keptSources
 	// contextLogs keeps each project's context ledger log as last read,
 	// under the segments it was read from (ContextLedger).
 	contextLogs contextLogCache
@@ -266,6 +268,12 @@ type Server struct {
 
 	// deckSorter sorts the review decks in the background. Nil without PostgreSQL.
 	deckSorter *deckSorter
+	// shipJudge judges translations against the ship gate in the background.
+	// Nil without PostgreSQL, and a read then judges everything itself.
+	shipJudge *shipJudge
+	// rulesJudged names, by stream, the rules under which this server last found
+	// every translation judged (judgeUnderRules).
+	rulesJudged sync.Map
 	// lockDB is the PostgreSQL database the server takes advisory locks on,
 	// such as the one that keeps two settle passes of a project apart. Nil
 	// without PostgreSQL.
@@ -326,9 +334,6 @@ type Server struct {
 	failureMailOnce sync.Once
 	failureMailQ    *failureMailQueue
 
-	// deadlineChecker periodically scans for tasks approaching their deadline. Nil when not configured.
-	deadlineChecker *event.DeadlineChecker
-
 	// progressTracker detects translation progress milestones. Nil when not configured.
 	progressTracker *event.ProgressTracker
 
@@ -355,9 +360,16 @@ type Server struct {
 	// overlaySweeper deletes overlays no preview has touched for
 	// store.OverlayIdleAfter (#4487). Nil when the store keeps no overlays.
 	overlaySweeper *jobs.OverlayIdleSweeper
+
+	// runRetention deletes old automation runs.
+	runRetention *event.RunRetentionCleaner
 	// pendingCarryStop stops the pending carry sweep
 	// (overlay_pending_carry.go).
 	pendingCarryStop chan struct{}
+
+	// stopPastRules ends the pass over earlier answers about rules
+	// (past_rules.go) and waits for it.
+	stopPastRules func()
 
 	// stepCompletionTracker monitors async automation steps. Nil when not configured.
 	stepCompletionTracker *event.StepCompletionTracker
@@ -394,11 +406,19 @@ type Server struct {
 	// ContextScanStore persists AI brand-scan job state (epic 016). Nil when not configured.
 	ContextScanStore jobs.ContextScanJobStore
 
+	// TermProposals holds the target terms the server proposes until a person
+	// answers them. Nil without PostgreSQL, where none are proposed.
+	TermProposals *termproposal.Store
+
 	// ContextScanQueue enqueues brand-scan job IDs. Nil when not configured.
 	ContextScanQueue jobs.Queue
 
+	// connectionCheckEvery overrides how often the caller of an open connection
+	// is judged, for a test. It is set before the server takes requests.
+	connectionCheckEvery time.Duration
+
 	// dashboardCache caches translation dashboard stats per project/stream.
-	dashboardCache sync.Map // map[string]*dashboardCacheEntry
+	dashboardCache sync.Map // map[dashboardKey]*dashboardCacheEntry
 
 	// settling holds the projects a settle pass runs for on this instance.
 	settling sync.Map // map[string]struct{}
@@ -543,6 +563,7 @@ func NewServer(cfg Config) *Server {
 		collabHub:      newCollabHub(),
 	}
 	installOwner = s
+	s.wsStores.workspaceAt = s.workspaceAt
 
 	// Build the at-rest secrets cipher once (also seals the short-lived elevated
 	// access token for passkey step-up). An invalid/empty key is pass-through.
@@ -678,6 +699,7 @@ func NewServer(cfg Config) *Server {
 			s.JobStore = pg.Job
 			s.ExtractionJobStore = pg.Extraction
 			s.ContextScanStore = pg.ContextScan
+			s.TermProposals = pg.TermProposals
 			if pgStore, ok := pg.Content.(*bstore.PostgresStore); ok {
 				s.RecipeChangeStore = pgStore
 			}
@@ -726,6 +748,7 @@ func NewServer(cfg Config) *Server {
 			s.PreferenceStore = bstore.NewPreferenceStore(pgSQL)
 			s.DigestStore = bstore.NewDigestStore(pgSQL)
 			s.deckSorter = s.startDeckSorter(pgSQL)
+			s.shipJudge = s.startShipJudge(pgSQL)
 			s.lockDB = pgSQL
 			s.VoiceStore = pg.Brand
 			s.KnowledgeStore = pg.Knowledge
@@ -845,17 +868,14 @@ func NewServer(cfg Config) *Server {
 		s.subscribeReviewRecheck()
 	}
 
-	// Unclaimed-project purge (epic 003 item 6): periodically remove expired
-	// anonymous projects, both the unclaimed auth records
-	// (auth.PurgeExpiredUnclaimed, which nothing else calls) and the orphaned
-	// content-store projects the anonymous-create flow leaves behind
-	// (handlers_claim.go). Claimed projects are guarded. Same ticker/goroutine
-	// lifecycle as the convergence sweep and the other periodic cleaners; the
-	// deletions run through the event-emitting content store wired above.
+	// Unclaimed-project purge: periodically remove the expired projects the
+	// anonymous-create flow leaves behind (handlers_claim.go), with their claim
+	// records. A claimed project stays. The deletions run through the
+	// event-emitting content store wired above.
 	if s.AuthStore != nil && s.ContentStore != nil && s.wsStores.pgDB != nil {
 		s.unclaimedPurger = jobs.NewUnclaimedProjectPurger(jobs.UnclaimedPurgeConfig{
 			Lister:   jobs.NewPgUnclaimedLister(s.wsStores.pgDB),
-			Auth:     s.AuthStore,
+			Records:  s.AuthStore,
 			Projects: s.ContentStore,
 			Interval: time.Hour,
 		})
@@ -865,6 +885,7 @@ func NewServer(cfg Config) *Server {
 		s.overlaySweeper = jobs.NewOverlayIdleSweeper(jobs.OverlaySweepConfig{List: overlays, Delete: s.ContentStore})
 	}
 	s.startPendingCarrySweep()
+	s.startPastRules()
 
 	// Wire up activity recorder (Bowrain AD-014).
 	if s.ActivityStore != nil {
@@ -958,38 +979,20 @@ func NewServer(cfg Config) *Server {
 	s.recordSourceApprovalLapses()
 
 	// Wire up digest workers (Bowrain AD-014).
-	if s.DigestStore != nil && s.Mailer != nil {
-		// resolveEmail converts a user ID to their email address.
-		var resolveEmail event.UserEmailResolver
-		if s.AuthStore != nil {
-			resolveEmail = func(ctx context.Context, userID string) (string, error) {
-				u, err := s.AuthStore.GetUser(ctx, userID)
-				if err != nil {
-					return "", err
-				}
-				return u.Email, nil
-			}
-		}
-
-		// Daily digest runs every hour, checking for users due for daily digest.
+	if s.DigestStore != nil && s.Mailer != nil && s.AuthStore != nil {
+		// The daily digests that are due go out once an hour.
 		s.DailyDigestWorker = event.NewDigestWorker(
-			s.NotificationStore, s.DigestStore, s.Mailer, resolveEmail,
+			s.NotificationStore, s.DigestStore, s.Mailer, s.digestRecipient, cfg.AppPublicURL,
 			bstore.DigestDaily, 1*time.Hour,
 		)
 		s.DailyDigestWorker.Start()
 
-		// Weekly digest runs every 6 hours, checking for users due for weekly digest.
+		// The weekly digests that are due go out every six hours.
 		s.WeeklyDigestWorker = event.NewDigestWorker(
-			s.NotificationStore, s.DigestStore, s.Mailer, resolveEmail,
+			s.NotificationStore, s.DigestStore, s.Mailer, s.digestRecipient, cfg.AppPublicURL,
 			bstore.DigestWeekly, 6*time.Hour,
 		)
 		s.WeeklyDigestWorker.Start()
-	}
-
-	// Wire up deadline checker (Bowrain AD-014).
-	if s.TaskStore != nil && s.NotificationDispatcher != nil {
-		s.deadlineChecker = event.NewDeadlineChecker(s.TaskStore, s.NotificationDispatcher, 1*time.Hour)
-		s.deadlineChecker.Start()
 	}
 
 	// Wire up progress milestone tracker (Bowrain AD-014).
@@ -1024,7 +1027,7 @@ func NewServer(cfg Config) *Server {
 
 	// Wire up run retention cleaner (Bowrain AD-013): delete runs older than 30 days, check daily.
 	if s.AutomationRunStore != nil {
-		_ = event.NewRunRetentionCleaner(s.AutomationRunStore, 30*24*time.Hour, 24*time.Hour)
+		s.runRetention = event.NewRunRetentionCleaner(s.AutomationRunStore, 30*24*time.Hour, 24*time.Hour)
 	}
 
 	// Wire up graph sync if graph store is available.
@@ -1042,6 +1045,7 @@ func NewServer(cfg Config) *Server {
 	// A landed push can make the project's term scan due, so the server
 	// starts it rather than waiting for someone to ask.
 	s.subscribeTermScanOnPush()
+	s.subscribeSourceCheck()
 	s.subscribeReachOnPush()
 	// A stream that drafted translations and went quiet is followed by the
 	// review plan's settle pass, when the policy in force leaves them to the
@@ -1050,6 +1054,8 @@ func NewServer(cfg Config) *Server {
 	// The stream activity events create review tasks and announce ship
 	// gates (convergence_consumers.go).
 	s.subscribeConvergenceConsumers()
+	// Tasks whose work is done close by themselves (task_settle.go).
+	s.subscribeTaskSettle()
 	s.subscribePendingCarries()
 	// The review plan and the review inbox read a snapshot of each
 	// project's counts, recomputed in the background after changes.
@@ -1459,7 +1465,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			// the rate. The durable backstop is a bucket TTL in bowrain-infra.
 			chunkRateLimit := RateLimitSyncPush(600, 120)
 			flatSyncGroup := v1.Group("/projects/:id/sync/:ref")
-			flatSyncGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore))
+			flatSyncGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore, s.openClaim))
 			// Resolve the principal (claim-token grant, project membership, or
 			// the project's workspace role, narrowed by an API token's scopes)
 			// so the sync handlers' permission checks enforce rather than fail
@@ -1483,7 +1489,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			// Flat project-scoped convergence for unclaimed projects:
 			// /api/v1/projects/:id/convergence/....
 			flatProjectGroup := v1.Group("/projects")
-			flatProjectGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore))
+			flatProjectGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore, s.openClaim))
 			flatProjectGroup.Use(s.ProjectAccessMiddleware())
 			s.registerConvergenceRoutes(flatProjectGroup)
 		}
@@ -1801,7 +1807,6 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/connectors/:id/status", s.HandleConnectorStatus)
 	g.GET("/connectors/:id/content", s.HandleConnectorContent)
 	g.POST("/connectors/:id/fetch", s.HandleFetch)
-	g.POST("/connectors/:id/publish", s.HandlePublish)
 	g.POST("/connectors/:id/deliveries", s.HandleDeliverFiles)
 	g.GET("/connectors/:id/deliveries/:delivery", s.HandleDeliveryStatus)
 
@@ -1821,14 +1826,14 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	s.registerContextGraphRoutes(g)
 
 	// Brand profiles, Bowrain AD-011: /:ws/voice-profiles
+	g.GET("/permissions", s.HandleGetWorkspacePermissions)
 	g.GET("/voice-profiles", s.HandleListVoiceProfiles)
 	g.POST("/voice-profiles", s.HandleCreateVoiceProfile)
 	g.GET("/voice-profiles/:id", s.HandleGetVoiceProfile)
-	g.PUT("/voice-profiles/:id", s.HandleUpdateVoiceProfile)
+	g.PATCH("/voice-profiles/:id", s.HandleUpdateVoiceProfile)
 	g.DELETE("/voice-profiles/:id", s.HandleDeleteVoiceProfile)
 	g.POST("/voice-profiles/:id/check", s.HandleCheckVoice, aiLimit)
 	g.POST("/voice-profiles/from-starter", s.HandleCreateFromStarter)
-	g.POST("/voice-profiles/upsert", s.HandleUpsertVoiceProfile)
 	g.POST("/voice-profiles/rebuild", s.HandleRebuildVoice)
 	g.GET("/voice-profiles/suggested-rules", s.HandleGetSuggestedRules)
 	g.GET("/voice-profiles/:id/candidates", s.HandleListCandidates)
@@ -1847,7 +1852,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/projects/:id/recipe-changes/:changeID/applied", s.HandleMarkRecipeChangeApplied)
 
 	// Workspace voice compliance rollup, the all-surfaces board aggregating
-	// every project's stored scores/trends into one matrix: /:ws/voice/rollup
+	// the last recorded voice state of every project into one matrix: /:ws/voice/rollup
 	g.GET("/voice/rollup", s.HandleGetVoiceRollup)
 
 	// AI brand onboarding scans, epic 016: /:ws/context-scans. The scan
@@ -1876,24 +1881,12 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/digest-settings", s.HandleGetDigestSettings)
 	g.PUT("/digest-settings", s.HandleUpdateDigestSettings)
 
-	// Activities, Bowrain AD-011: /:ws/activities
-	g.GET("/activities", s.HandleListActivities)
-	g.POST("/activities/seen", s.HandleMarkActivitiesSeen)
+	// What changed in the workspace, or in one project: /:ws/feed.
+	g.GET("/feed", s.HandleFeed)
+	g.GET("/feed/:entry/led-to", s.HandleFeedLedTo)
 
-	// Loop rollup, workspace-home aggregate (latest convergence run +
-	// ship-state rollup): /:ws/loop-rollup
-	g.GET("/loop-rollup", s.HandleWorkspaceLoopRollup)
-
-	// Tasks, Bowrain AD-011: /:ws/tasks (no more /my/tasks, use ?assignee_id=me)
-	g.GET("/tasks", s.HandleListTasks)
-	g.GET("/tasks/counts", s.HandleGetTaskCounts)
-	g.POST("/tasks", s.HandleCreateTask)
-	g.GET("/tasks/:taskId", s.HandleGetTask)
-	g.PATCH("/tasks/:taskId", s.HandleUpdateTask)
-	g.DELETE("/tasks/:taskId", s.HandleDeleteTask)
-	g.POST("/tasks/:taskId/assign", s.HandleAssignTask)
-	g.POST("/tasks/:taskId/complete", s.HandleCompleteTask)
-	g.POST("/tasks/:taskId/cancel", s.HandleCancelTask)
+	// Where AI drafting stands still, and why: /:ws/drafting.
+	g.GET("/drafting", s.HandleStoppedDrafting)
 
 	// Workspace audit log, Bowrain AD-011: /:ws/audit-log
 	g.GET("/audit-log", s.HandleListWorkspaceAuditLog)
@@ -2031,6 +2024,8 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/projects/:id/streams/:stream/changes/history", s.HandleChangeHistory)
 	// A place in its document, with what is recorded about it (core/passage).
 	g.POST("/projects/:id/streams/:stream/passages/read", s.HandleReadPassage)
+	// The documents of a stream, a page at a time.
+	g.POST("/projects/:id/streams/:stream/documents/read", s.HandleReadDocuments)
 
 	// Tags, Bowrain AD-011: /:ws/:id/tags (peer to streams)
 	g.GET("/:id/tags", s.HandleListProjectTags)
@@ -2058,12 +2053,16 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/:id/items/:ref/one", s.HandleGetItem) // ?item=path/to/file
 	g.POST("/:id/items/:ref", s.HandleUploadFiles)
 	g.DELETE("/:id/items/:ref", s.HandleRemoveFile) // ?item=path/to/file
+	// The document in another language, written into the file a person gives
+	// again. Reading and writing that file is throttled as a synchronous
+	// translation is.
+	g.GET("/:id/items/:ref/translated", s.HandleGetFileTranslation) // ?item=&locale=
+	g.POST("/:id/items/:ref/translated", s.HandleTranslateFile, aiLimit)
 
 	// Blocks, Bowrain AD-011: /:ws/:id/blocks/:ref
 	g.GET("/:id/blocks/:ref", s.HandleGetFileBlocks) // ?item=&locale=&status=&q=&translatable=
 	g.GET("/:id/blocks/:ref/counts", s.HandleGetBlockCounts)
 	g.POST("/:id/blocks/:ref/bulk-review", s.refuseTool(s.HandleBulkReviewBlocks))
-	g.POST("/:id/blocks/:ref/bulk-apply-memory", s.HandleBulkApplyMemory)
 	g.GET("/:id/blocks/:ref/:bid", s.HandleGetBlock)
 	// Who may change a block's content (the access ladder), which a change set
 	// does not move.
@@ -2111,7 +2110,6 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// A per-IP AI throttle (003) still fronts it so a client cannot burst spend.
 	g.POST("/:id/actions/:ref/ai-translate", s.HandleAITranslate, aiLimit)
 	g.POST("/:id/actions/:ref/tm-translate", s.HandleMemoryTranslate)
-	g.POST("/:id/actions/:ref/export", s.HandleExportTranslatedFile)
 	g.POST("/:id/actions/:ref/qa-check", s.HandleCheckFile)
 	g.POST("/:id/actions/:ref/qa-check-block", s.HandleCheckBlock)
 	g.POST("/:id/actions/:ref/term-enforce", s.HandleTermEnforce)
@@ -2191,8 +2189,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/:id/conflicts/:conflict/decide", s.refuseTool(s.HandleDecideConflict))
 
 	// Voice, Bowrain AD-011: /:ws/:id/voice/:ref
-	g.GET("/:id/voice/:ref/scores", s.HandleGetVoiceScores)
-	g.GET("/:id/voice/:ref/scores/:locale", s.HandleGetVoiceScoresByLocale)
+	g.GET("/:id/voice/:ref/summary", s.HandleGetVoiceSummary)
 	g.GET("/:id/voice/:ref/trends", s.HandleGetVoiceTrends)
 	g.GET("/:id/voice/:ref/drift", s.HandleGetVoiceDrift)
 	g.POST("/:id/voice/:ref/drift-check", s.HandleRunVoiceDriftCheck)
@@ -2342,17 +2339,20 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	if s.WeeklyDigestWorker != nil {
 		s.WeeklyDigestWorker.Close()
 	}
-	if s.deadlineChecker != nil {
-		s.deadlineChecker.Close()
-	}
 	if s.unclaimedPurger != nil {
 		s.unclaimedPurger.Close()
 	}
 	if s.overlaySweeper != nil {
 		s.overlaySweeper.Close()
 	}
+	if s.runRetention != nil {
+		s.runRetention.Close()
+	}
 	if s.pendingCarryStop != nil {
 		close(s.pendingCarryStop)
+	}
+	if s.stopPastRules != nil {
+		s.stopPastRules()
 	}
 	if s.progressTracker != nil {
 		s.progressTracker.Close()
@@ -2390,6 +2390,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.deckSorter != nil {
 		s.deckSorter.Close()
+	}
+	if s.shipJudge != nil {
+		s.shipJudge.Close()
 	}
 	if s.SIEMExporter != nil {
 		s.SIEMExporter.Close()
@@ -2476,7 +2479,7 @@ func (s *Server) notifiedProject(ctx context.Context, projectID string) (event.P
 	if err != nil {
 		return event.ProjectRef{}, err
 	}
-	return event.ProjectRef{Name: proj.Name, WorkspaceSlug: s.workspaceSlugOf(ctx, proj.WorkspaceID)}, nil
+	return event.ProjectRef{Name: proj.Name, WorkspaceID: proj.WorkspaceID, WorkspaceSlug: s.workspaceSlugOf(ctx, proj.WorkspaceID)}, nil
 }
 
 // resolveNotificationTargets returns user IDs of workspace/project members
@@ -2499,6 +2502,9 @@ func (s *Server) resolveNotificationTargets(ctx context.Context, projectID strin
 // requestBaseURL returns the base URL (scheme + host) for the current request,
 // respecting X-Forwarded-Host and X-Forwarded-Proto headers set by reverse
 // proxies. Falls back to the direct request host and scheme.
+//
+// It is for an answer to the client that made the request. The links of an
+// email start with mailOrigin.
 func requestBaseURL(c *echo.Context) string {
 	host := c.Request().Header.Get("X-Forwarded-Host")
 	if host == "" {
@@ -2517,7 +2523,7 @@ func requestBaseURL(c *echo.Context) string {
 func (s *Server) corsConfig() middleware.CORSConfig {
 	cfg := middleware.CORSConfig{
 		AllowMethods: []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPatch, http.MethodPost, http.MethodDelete, http.MethodOptions},
-		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization, "X-Requested-With"},
+		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization, "X-Requested-With", observe.RequestIDHeader},
 		// Expose the correlation ID so cross-origin clients (desktop app, CLI)
 		// can read it off any response and attach it as the error "reference".
 		ExposeHeaders: []string{observe.RequestIDHeader},

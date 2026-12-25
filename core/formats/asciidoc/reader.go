@@ -39,6 +39,9 @@ type Reader struct {
 	locale       model.LocaleID
 	aborted      bool
 
+	// tables passes the parts on to the stream (emit).
+	tables *format.TableSizes
+
 	// names and pendingAnchor implement structural naming — see naming.go.
 	// addrNames and pendingAddress compose the translation-invariant address
 	// that travels beside each name.
@@ -46,6 +49,10 @@ type Reader struct {
 	pendingAnchor  string
 	addrNames      model.NameBuilder
 	pendingAddress string
+
+	// pendingTable is what the attribute lines above say, for a table that
+	// follows.
+	pendingTable tableAttrs
 }
 
 // groupFrame is one open structural group on the reader's stack. level and
@@ -90,17 +97,6 @@ var (
 	// `include::chapter.adoc[]`. Group 1 is the name, group 3 the attribute
 	// list.
 	reBlockMacro = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*)::(\S*?)\[(.*)\][ \t]*$`)
-
-	// reCellSpec matches an AsciiDoc table cell SPAN spec preceding a `|`:
-	// `N+` (colspan N), `.M+` (rowspan M), `N.M+` (both). Alignment/style/repeat
-	// operators are not parsed here.
-	reCellSpec = regexp.MustCompile(`^(\d+)?(?:\.(\d+))?\+$`)
-
-	// reColsAttr captures the value of a table `cols=` attribute, quoted or bare
-	// (e.g. cols=3, cols="1,1,1", cols="3*"). reHeaderOpt matches the header
-	// option in either the `%header` shorthand or `options="header"` long form.
-	reColsAttr  = regexp.MustCompile(`cols\s*=\s*(?:"([^"]*)"|([^,\s\]]+))`)
-	reHeaderOpt = regexp.MustCompile(`%header\b|options\s*=\s*"?[^"\]]*\bheader\b`)
 )
 
 // NewReader creates a new AsciiDoc reader.
@@ -139,7 +135,11 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 
 // Read returns a channel of PartResults.
 func (r *Reader) Read(ctx context.Context) <-chan model.PartResult {
-	return format.StreamParts(ctx, r.readContent)
+	return format.StreamParts(ctx, func(ctx context.Context, ch chan<- model.PartResult) error {
+		r.tables = format.NewTableSizes(ctx, ch)
+		defer r.tables.Flush()
+		return r.readContent(ctx, ch)
+	})
 }
 
 func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) error {
@@ -153,6 +153,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) er
 	r.skelText(string(bom))
 	r.names.Reset()
 	r.pendingAnchor = ""
+	r.pendingTable = tableAttrs{}
 
 	r.locale = r.Doc.SourceLocale
 	if r.locale.IsEmpty() {
@@ -232,6 +233,10 @@ func (r *Reader) processHeader(ctx context.Context, ch chan<- model.PartResult, 
 func (r *Reader) processBlock(ctx context.Context, ch chan<- model.PartResult, lines []srcLine, i int) int {
 	line := lines[i]
 	text := line.text
+	// An attribute line is about the next block. A blank line, a title, a comment
+	// or another attribute line can stand between the two.
+	attrs := r.pendingTable
+	r.pendingTable = tableAttrs{}
 
 	switch {
 	case strings.TrimSpace(text) == "":
@@ -239,12 +244,15 @@ func (r *Reader) processBlock(ctx context.Context, ch chan<- model.PartResult, l
 		// attribute binds to the block immediately below it, so a blank line
 		// drops any anchor that has not been claimed.
 		r.pendingAnchor = ""
+		r.pendingTable = attrs
 		return i + 1
 
 	case reCommentDelim.MatchString(text):
+		r.pendingTable = attrs
 		return r.consumeDelimited(ctx, ch, lines, i, "comment-block", reCommentDelim)
 
 	case strings.HasPrefix(text, "//"):
+		r.pendingTable = attrs
 		r.emitData(ctx, ch, "comment", string(r.source[line.start:line.end]))
 		return i + 1
 
@@ -257,7 +265,7 @@ func (r *Reader) processBlock(ctx context.Context, ch chan<- model.PartResult, l
 
 	case reTableDelim.MatchString(text):
 		if r.cfg.ExtractTableCells {
-			return r.processTable(ctx, ch, lines, i)
+			return r.processTable(ctx, ch, lines, i, attrs)
 		}
 		return r.consumeDelimited(ctx, ch, lines, i, "table", reTableDelim)
 
@@ -266,24 +274,20 @@ func (r *Reader) processBlock(ctx context.Context, ch chan<- model.PartResult, l
 		return i + 1
 
 	case reBlockAttr.MatchString(text):
-		// A block-attribute line applies to the block that immediately follows.
-		// When that block is a table, capture its `cols=` / `%header` so the table
-		// parses with the right column count and header even when each cell is on
-		// its own line (no blank-line row boundary to infer the width from). The
-		// attribute bytes still ride the skeleton for a byte-exact round-trip.
+		// A block-attribute line applies to the block that follows. A table takes
+		// its columns and its header from there, so that it parses even when each
+		// cell is on its own line (no blank-line row boundary to infer the width
+		// from). The attribute bytes ride the skeleton for a byte-exact round-trip.
 		if anchor := blockAnchor(text); anchor != "" {
 			// An author-assigned address for the block below — see naming.go.
 			r.pendingAnchor = anchor
 		}
-		if r.cfg.ExtractTableCells && i+1 < len(lines) && reTableDelim.MatchString(lines[i+1].text) {
-			cols, header := parseTableAttrs(text)
-			r.emitData(ctx, ch, "block-attribute", string(r.source[line.start:line.end]))
-			return r.processTableWith(ctx, ch, lines, i+1, cols, header)
-		}
+		r.pendingTable = attrs.with(text)
 		r.emitData(ctx, ch, "block-attribute", string(r.source[line.start:line.end]))
 		return i + 1
 
 	case isBlockTitle(text):
+		r.pendingTable = attrs
 		if r.cfg.ExtractBlockTitles {
 			r.emitBlock(ctx, ch, line.start, line.start+1, line.contentEnd,
 				r.sectionPath("block-title"), "block-title", model.RoleCaption, 0, nil)
@@ -510,17 +514,11 @@ func (r *Reader) processList(ctx context.Context, ch chan<- model.PartResult, li
 // processTable parses a `|===` table into a table group of table-row groups of
 // cell blocks. Header cells carry RoleTableHeader, body cells RoleTableCell.
 // Cell text round-trips byte-exact via the skeleton; the pipes, specs, and
-// newlines stay skeleton.
-func (r *Reader) processTable(ctx context.Context, ch chan<- model.PartResult, lines []srcLine, i int) int {
-	return r.processTableWith(ctx, ch, lines, i, 0, false)
-}
-
-// processTableWith is processTable with optional column/header overrides parsed
-// from a preceding `[cols=N,%header]` block attribute. attrCols > 0 sets the
-// column count (so per-line cells group into rows of N); attrHeader promotes the
-// first row to a header. When both are zero/false the table is inferred from its
-// content (cells on the first row; header when a blank line follows it).
-func (r *Reader) processTableWith(ctx context.Context, ch chan<- model.PartResult, lines []srcLine, i, attrCols int, attrHeader bool) int {
+// newlines stay skeleton. attrs says how many columns there are (so per-line cells
+// group into rows), where their texts stand, and whether the first row is a
+// header. What it does not say is inferred from the content: the columns from the
+// cells on the first row, a header from a blank line after it.
+func (r *Reader) processTable(ctx context.Context, ch chan<- model.PartResult, lines []srcLine, i int, attrs tableAttrs) int {
 	// Find the closing delimiter (or run to EOF).
 	closeIdx := -1
 	for j := i + 1; j < len(lines); j++ {
@@ -536,7 +534,7 @@ func (r *Reader) processTableWith(ctx context.Context, ch chan<- model.PartResul
 
 	cells := r.collectTableCells(lines, i+1, end)
 	if len(cells) == 0 {
-		// No usable cells — fall back to verbatim skeleton.
+		// No cells — fall back to verbatim skeleton.
 		next := end + 1
 		if closeIdx < 0 {
 			next = len(lines)
@@ -545,67 +543,66 @@ func (r *Reader) processTableWith(ctx context.Context, ch chan<- model.PartResul
 		return next
 	}
 
-	// Default column count = cells on the first content row. Header row when a
+	// Default column count = columns the first content row covers. Header row when a
 	// blank line immediately follows the first content row. An explicit
 	// `[cols=N]` / `%header` attribute overrides the inference.
 	colCount := cells[0].rowCells
 	header := cells[0].headerRow
-	if attrCols > 0 {
-		colCount = attrCols
+	if n := attrs.cols.count(); n > 0 {
+		colCount = n
 	}
-	if attrHeader {
-		header = true
-	}
+	header = header || attrs.header
 
 	// A cell's address is its table plus its row and column. The table's own path
 	// is claimed once so a second table under the same heading cannot renumber
 	// this one's cells.
 	tablePath := r.names.Name(r.sectionPath("table"))
-	if !r.openGroup(ctx, ch, "table", "table", 0, nil) {
+	grid := model.NewGrid(colCount)
+	if !r.openGroup(ctx, ch, "table", "table", 0, grid.Properties()) {
 		return len(lines)
 	}
-	col := 0
-	rowNum := 0
-	rowIsHeader := header
-	rowOpen := false
+	rows := tableRows{columns: min(colCount, model.MaxTableColumns)}
 	for _, c := range cells {
-		if col == 0 {
+		opens, row, col := rows.next(c)
+		isHeader := header && row == 0 // only the first row may be a header
+		if opens {
+			if row > 0 {
+				r.closeGroup(ctx, ch) // the table-row before
+			}
 			props := map[string]string(nil)
-			if rowIsHeader {
+			if isHeader {
 				props = map[string]string{"header": "true"}
 			}
 			if !r.openGroup(ctx, ch, "table-row", "table-row", 0, props) {
 				return len(lines)
 			}
-			rowOpen = true
+		}
+		if c.empty() {
+			continue // no text, so no block; its bytes stay skeleton
 		}
 		role := model.RoleTableCell
-		if rowIsHeader {
+		if isHeader {
 			role = model.RoleTableHeader
 		}
 		props := map[string]string{"column": strconv.Itoa(col)}
-		span := 1
 		if c.colspan > 1 {
 			props["colspan"] = strconv.Itoa(c.colspan)
-			span = c.colspan
 		}
 		if c.rowspan > 1 {
 			props["rowspan"] = strconv.Itoa(c.rowspan)
 		}
-		r.emitBlock(ctx, ch, c.cStart, c.cStart, c.cEnd,
-			fmt.Sprintf("%s/r%dc%d", tablePath, rowNum, col), "table-cell", role, 0, props)
-		col += span
-		if col >= colCount {
-			r.closeGroup(ctx, ch) // table-row
-			rowOpen = false
-			col = 0
-			rowNum++
-			rowIsHeader = false // only the first row may be a header
+		at := c.side
+		if at == 0 {
+			at = attrs.cols.side(col)
 		}
+		r.emitPlacedBlock(ctx, ch, c.cStart, c.cStart, c.cEnd,
+			fmt.Sprintf("%s/r%dc%d", tablePath, row, col), "table-cell", role, 0, props,
+			func(b *model.Block) {
+				grid.PlaceMerged(b, row+1, col+1, c.colspan, c.rowspan)
+				b.MarkAppearance(model.AppearanceAnnotation{Align: at.align(b.SourceText())}, nil)
+			})
 	}
-	if rowOpen {
-		r.closeGroup(ctx, ch) // trailing partial row
-	}
+	r.closeGroup(ctx, ch) // the last table-row
 	r.closeGroup(ctx, ch) // table
 
 	if closeIdx < 0 {
@@ -614,54 +611,56 @@ func (r *Reader) processTableWith(ctx context.Context, ch chan<- model.PartResul
 	return closeIdx + 1
 }
 
-// parseTableAttrs extracts the column count and header flag from a table
-// block-attribute line (e.g. `[%header,cols=3]`). cols is 0 when no parseable
-// `cols=` is present (the caller then infers from content).
-func parseTableAttrs(line string) (cols int, header bool) {
-	if m := reColsAttr.FindStringSubmatch(line); m != nil {
-		val := m[1]
-		if val == "" {
-			val = m[2]
-		}
-		cols = colsCount(val)
-	}
-	header = reHeaderOpt.MatchString(line)
-	return cols, header
+// tableRows says where each cell of a table stands. AsciiDoc has no mark for the
+// end of a row: a row is full once its cells, and the ones that reach in from the
+// rows above, cover every column.
+type tableRows struct {
+	columns  int
+	row, col int
+	open     bool
+	merged   model.MergedCells
 }
 
-// colsCount derives the logical column count from a `cols=` value: a plain
-// integer (`3`), a comma list of column specs (`1,1,1` → 3), or the repeat form
-// (`3*` / `3*<spec>` → 3). Returns 0 when it cannot be determined.
-func colsCount(spec string) int {
-	spec = strings.TrimSpace(spec)
-	if spec == "" {
-		return 0
+// next places the table's next cell. opens reports whether a row begins with it.
+// row and col count from 0.
+func (t *tableRows) next(c tableCell) (opens bool, row, col int) {
+	t.col = t.merged.Free(t.row+1, t.col+1, t.columns+1) - 1
+	if t.open && t.col >= t.columns {
+		t.open = false
+		t.row++
 	}
-	if star := strings.IndexByte(spec, '*'); star > 0 {
-		if n, err := strconv.Atoi(strings.TrimSpace(spec[:star])); err == nil && n > 0 {
-			return n
+	if !t.open {
+		opens, t.open = true, true
+		if t.col = t.merged.Free(t.row+1, 1, t.columns+1) - 1; t.col >= t.columns {
+			// Cells from above cover the whole row, which no table has.
+			t.merged.Clear()
+			t.col = 0
 		}
 	}
-	if strings.Contains(spec, ",") {
-		return len(strings.Split(spec, ","))
-	}
-	if n, err := strconv.Atoi(spec); err == nil && n > 0 {
-		return n
-	}
-	return 0
+	at := model.LimitPlace(t.row+1, t.col+1, c.colspan, c.rowspan)
+	t.merged.Add(at)
+	row, col = t.row, t.col
+	t.col += at.Columns
+	// A repeated cell stands in the columns after it too. Its text is one text,
+	// read at the first of them.
+	t.col = max(t.col, min(t.col+c.repeat-1, t.columns))
+	return opens, row, col
 }
 
-// tableCell is one non-empty cell's content byte range plus per-first-cell
-// metadata used for column/header inference.
+// tableCell is one cell's content byte range plus per-first-cell metadata used
+// for column/header inference.
 type tableCell struct {
-	cStart, cEnd     int
-	colspan, rowspan int  // merged-cell extents (0 = default 1)
-	rowCells         int  // cells on the first content row (only set on cells[0])
-	headerRow        bool // first content row is a header (only set on cells[0])
+	cStart, cEnd int
+	cellSpec
+	rowCells  int  // columns the first content row covers (only set on cells[0])
+	headerRow bool // first content row is a header (only set on cells[0])
 }
 
-// collectTableCells scans the table body lines [from,to) and returns the
-// non-empty cells in document order with absolute byte offsets.
+// empty reports whether the cell holds no text.
+func (c tableCell) empty() bool { return c.cEnd <= c.cStart }
+
+// collectTableCells scans the table body lines [from,to) and returns the cells
+// in document order with absolute byte offsets.
 func (r *Reader) collectTableCells(lines []srcLine, from, to int) []tableCell {
 	var cells []tableCell
 	firstContent := -1
@@ -675,17 +674,11 @@ func (r *Reader) collectTableCells(lines []srcLine, from, to int) []tableCell {
 			firstContent = j
 		}
 		base := lines[j].start
-		n := lineCellCount(text)
-		if j == firstContent {
-			firstRowCells = n
-		}
 		for _, seg := range splitCells(text) {
-			cs := base + seg.start
-			ce := base + seg.end
-			if ce <= cs {
-				continue // empty cell — stays skeleton
+			if j == firstContent {
+				firstRowCells += max(seg.colspan, seg.repeat, 1)
 			}
-			cells = append(cells, tableCell{cStart: cs, cEnd: ce, colspan: seg.colspan, rowspan: seg.rowspan})
+			cells = append(cells, tableCell{cStart: base + seg.start, cEnd: base + seg.end, cellSpec: seg.cellSpec})
 		}
 	}
 	if len(cells) > 0 {
@@ -699,90 +692,78 @@ func (r *Reader) collectTableCells(lines []srcLine, from, to int) []tableCell {
 	return cells
 }
 
-// cellSeg is the trimmed content byte range of one cell within a line, plus any
-// colspan/rowspan parsed from the cell's span spec (0 = default 1).
+// cellSeg is the trimmed content byte range of one cell within a line, with its
+// specifier.
 type cellSeg struct {
-	start, end       int
-	colspan, rowspan int
+	start, end int
+	cellSpec
 }
 
 // splitCells splits a PSV table line on `|` separators and returns the trimmed
-// content range of each cell (relative to the line). A span spec immediately
-// preceding a `|` (`2+`, `.3+`, `2.3+`) — whether in the leading segment or as
+// content range of each cell (relative to the line). A specifier immediately
+// preceding a `|` (`2+`, `^`, `.3+>s`) — whether in the leading segment or as
 // the trailing token of the previous cell — attaches to the cell that `|` opens.
+// A `|` after a backslash is text of its cell.
 func splitCells(line string) []cellSeg {
 	var out []cellSeg
 	n := len(line)
-	firstPipe := strings.IndexByte(line, '|')
-	if firstPipe < 0 {
+	firstPipe := nextPipe(line, 0)
+	if firstPipe == n {
 		return out
 	}
-	// A span spec in the leading segment binds to the first cell.
-	pendCol, pendRow := parseCellSpec(line[:firstPipe])
+	// A specifier at the start of the line binds to the first cell. After text, the
+	// line goes on with the last cell of the line before.
+	pending, ok := parseCellSpec(strings.TrimLeft(line[:firstPipe], " \t"))
+	if !ok {
+		_, pending = trailingCellSpec(line[:firstPipe])
+	}
 	for i := firstPipe; i >= 0 && i < n; {
 		segStart := i + 1
-		j := segStart
-		for j < n && line[j] != '|' {
-			j++
-		}
-		// When another `|` follows, a span spec may be the trailing token of this
+		j := nextPipe(line, segStart)
+		// When another `|` follows, a specifier may be the trailing token of this
 		// cell's text — it belongs to the NEXT cell, so strip it from this one.
 		rawEnd := j
-		nextCol, nextRow := 0, 0
+		var next cellSpec
 		if j < n {
-			if specStart, c, rr := trailingCellSpec(line, segStart, j); specStart >= 0 {
-				rawEnd = specStart
-				nextCol, nextRow = c, rr
+			at, spec := trailingCellSpec(line[segStart:j])
+			if at >= 0 {
+				rawEnd = segStart + at
 			}
+			next = spec
 		}
 		cs, ce := trimSpaceRange(line, segStart, rawEnd)
-		if ce > cs {
-			out = append(out, cellSeg{start: cs, end: ce, colspan: pendCol, rowspan: pendRow})
-		}
-		pendCol, pendRow = nextCol, nextRow
+		out = append(out, cellSeg{start: cs, end: ce, cellSpec: pending})
+		pending = next
 		i = j
 	}
 	return out
 }
 
-// parseCellSpec parses an AsciiDoc cell span spec token (e.g. "2+", ".3+",
-// "2.3+"); returns (0,0) when s is not a span spec. A bare "+" means span 1.
-func parseCellSpec(s string) (col, row int) {
-	m := reCellSpec.FindStringSubmatch(strings.TrimSpace(s))
-	if m == nil {
-		return 0, 0
+// nextPipe is the offset of the first `|` from from on that separates cells, and
+// the length of the line where none does.
+func nextPipe(line string, from int) int {
+	for ; from < len(line); from++ {
+		if line[from] == '|' && (from == 0 || line[from-1] != '\\') {
+			break
+		}
 	}
-	col, row = 1, 1
-	if m[1] != "" {
-		col, _ = strconv.Atoi(m[1])
-	}
-	if m[2] != "" {
-		row, _ = strconv.Atoi(m[2])
-	}
-	return col, row
+	return from
 }
 
-// trailingCellSpec reports whether the last whitespace-delimited token of
-// line[from:to] is a cell span spec. It returns the spec's start offset (so the
-// caller can trim it off the current cell) and the parsed col/row, or (-1,0,0).
-func trailingCellSpec(line string, from, to int) (specStart, col, row int) {
-	end := to
-	for end > from && (line[end-1] == ' ' || line[end-1] == '\t') {
-		end--
+// escapeCellPipes writes a backslash before every `|` of a cell's text that would
+// end the cell (nextPipe).
+func escapeCellPipes(text string) string {
+	if !strings.Contains(text, "|") {
+		return text
 	}
-	start := end
-	for start > from && line[start-1] != ' ' && line[start-1] != '\t' {
-		start--
+	var b strings.Builder
+	for i := range len(text) {
+		if text[i] == '|' && (i == 0 || text[i-1] != '\\') {
+			b.WriteByte('\\')
+		}
+		b.WriteByte(text[i])
 	}
-	if c, r := parseCellSpec(line[start:end]); c != 0 {
-		return start, c, r
-	}
-	return -1, 0, 0
-}
-
-// lineCellCount returns the number of `|`-separated cells on a table line.
-func lineCellCount(line string) int {
-	return strings.Count(line, "|")
+	return b.String()
 }
 
 // trimSpaceRange returns the [start,end) sub-range of s[start:end] with leading
@@ -853,6 +834,15 @@ func (r *Reader) consumeVerbatimContent(ctx context.Context, ch chan<- model.Par
 func (r *Reader) emitBlock(ctx context.Context, ch chan<- model.PartResult,
 	lineStart, contentStart, contentEnd int, name, blockType, role string, level int, props map[string]string) bool {
 
+	return r.emitPlacedBlock(ctx, ch, lineStart, contentStart, contentEnd, name, blockType, role, level, props, nil)
+}
+
+// emitPlacedBlock is emitBlock for a cell, which place gives its place in the
+// table.
+func (r *Reader) emitPlacedBlock(ctx context.Context, ch chan<- model.PartResult,
+	lineStart, contentStart, contentEnd int, name, blockType, role string, level int, props map[string]string,
+	place func(*model.Block)) bool {
+
 	r.blockCounter++
 	id := fmt.Sprintf("tu%d", r.blockCounter)
 	text := string(r.source[contentStart:contentEnd])
@@ -871,15 +861,8 @@ func (r *Reader) emitBlock(ctx context.Context, ch chan<- model.PartResult,
 		block.Properties["level"] = strconv.Itoa(level)
 	}
 	maps.Copy(block.Properties, props)
-	// Promote table-cell span props to the typed structure annotation so
-	// geometry/structure consumers (and DocLang export) see the merged extents.
-	if s, ok := block.Structure(); ok && s != nil {
-		if v := block.Properties["colspan"]; v != "" {
-			s.ColSpan, _ = strconv.Atoi(v)
-		}
-		if v := block.Properties["rowspan"]; v != "" {
-			s.RowSpan, _ = strconv.Atoi(v)
-		}
+	if place != nil {
+		place(block)
 	}
 
 	r.skelEmitGap(lineStart)
@@ -1016,14 +999,12 @@ func (r *Reader) skelEmitGap(pos int) {
 	}
 }
 
-func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *model.Part) bool {
-	select {
-	case ch <- model.PartResult{Part: part}:
-		return true
-	case <-ctx.Done():
+func (r *Reader) emit(ctx context.Context, _ chan<- model.PartResult, part *model.Part) bool {
+	if !r.tables.Emit(part) || ctx.Err() != nil {
 		r.aborted = true
 		return false
 	}
+	return true
 }
 
 // Close releases resources.

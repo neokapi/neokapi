@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/ai/ner"
@@ -163,4 +164,34 @@ func TestLocaleToLanguage(t *testing.T) {
 	assert.Equal(t, "fr", localeToLanguage("fr-FR"))
 	assert.Equal(t, "de", localeToLanguage("de"))
 	assert.Equal(t, "zh", localeToLanguage("zh-Hans-CN"))
+}
+
+// A document the service reports an error for, answers nothing about, or reads
+// only the beginning of is one it did not read.
+func TestProvider_SaysWhatItDidNotRead(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		resp := analyzeResponse{Results: analyzeResults{
+			Documents: []documentResult{{ID: "0"}, {ID: "3"}, {ID: "-1"}, {ID: "9"}},
+			Errors:    []documentError{{ID: "1"}},
+		}}
+		w.Header().Set("Content-Type", "application/json")
+		assert.NoError(t, json.NewEncoder(w).Encode(resp))
+	}))
+	defer server.Close()
+	p, err := New(ner.Config{Endpoint: server.URL, APIKey: "key"})
+	require.NoError(t, err)
+
+	responses, err := p.DetectEntitiesBatch(t.Context(), []ner.Request{
+		{Text: "Hello"}, {Text: "Ask Ada"}, {Text: "Go on"}, {Text: strings.Repeat("a", maxDocChars-1) + "é, Ada"},
+	})
+	require.NoError(t, err)
+	var unread []bool
+	for _, r := range responses {
+		unread = append(unread, r.Unread)
+	}
+	assert.Equal(t, []bool{false, true, true, true}, unread)
+
+	one, err := p.DetectEntities(t.Context(), ner.Request{Text: strings.Repeat("a", maxDocChars+1)})
+	require.NoError(t, err)
+	assert.True(t, one.Unread)
 }

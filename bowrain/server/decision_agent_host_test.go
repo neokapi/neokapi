@@ -32,7 +32,7 @@ func TestReviewProvenance_TheNoteStandsAlone(t *testing.T) {
 		"held apart": {ReviewState: venue.ReviewStateRejected, Note: "Too formal.", AgentHost: "claude-code"},
 		"folded in":  {ReviewState: venue.ReviewStateRejected, Note: "Too formal. (recorded as a person in a claude-code shell)"},
 	} {
-		p := reviewProvenanceOf(&d, sb, "fr")
+		p := reviewProvenanceOf(&d, sb, "fr", nil)
 		assert.Equal(t, "Too formal.", p.Note, name)
 		assert.Equal(t, "claude-code", p.AgentHost, name)
 	}

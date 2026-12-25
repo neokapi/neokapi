@@ -187,18 +187,18 @@ func (s *Server) HandleCreateProjectTranslationJob(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 
-	// Resolve the owning workspace from the path-scoped project. The slug
-	// routes the job's content memory (recycle reads, AI-draft seeding): as a
-	// literal "_anon" it pointed every claimed project's job at the shared
-	// anonymous memory, losing leverage and leaking wording across tenants. A
-	// genuinely unclaimed project still resolves to no workspace and keeps the
-	// anonymous slug.
-	workspaceSlug := "_anon"
-	if s.ContentStore != nil && s.AuthStore != nil {
-		if proj, err := s.ContentStore.GetProject(ctx, projectID); err == nil && proj != nil && proj.WorkspaceID != "" {
-			if ws, err := s.AuthStore.GetWorkspace(ctx, proj.WorkspaceID); err == nil && ws != nil && ws.Slug != "" {
-				workspaceSlug = ws.Slug
-			}
+	// The job belongs to the workspace of the path-scoped project: its id says
+	// whose content memory the job reads and writes. A project nobody has
+	// claimed is in no workspace.
+	workspaceID, workspaceSlug := "", unclaimedSlug
+	if s.ContentStore != nil {
+		proj, err := s.ContentStore.GetProject(ctx, projectID)
+		if err != nil {
+			return notFoundOr(c, err, "project")
+		}
+		workspaceID = proj.WorkspaceID
+		if slug := s.workspaceSlugOf(ctx, workspaceID); slug != "" {
+			workspaceSlug = slug
 		}
 	}
 
@@ -206,6 +206,7 @@ func (s *Server) HandleCreateProjectTranslationJob(c *echo.Context) error {
 	job := &jobs.TranslationJob{
 		ID:               id.New(),
 		WorkspaceSlug:    workspaceSlug,
+		WorkspaceID:      workspaceID,
 		ProjectID:        projectID,
 		ItemName:         req.ItemName,
 		Stream:           refParam(c),
@@ -240,10 +241,10 @@ func (s *Server) HandleGetJob(c *echo.Context) error {
 	id := c.Param("id")
 	job, err := s.JobStore.GetJob(c.Request().Context(), id)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})
+		return notFoundOr(c, err, "job")
 	}
 	// Cross-tenant guard: GetJob resolves by GLOBAL id (unlike ListJobs, which
-	// filters WHERE workspace_slug). Without this a caller could read another
+	// filters by workspace). Without this a caller could read another
 	// tenant's job (project id, file paths, provider config, tokens, errors) via
 	// /api/v1/<their-ws>/jobs/<victim-job-id>. 404 (anti-enumeration) on mismatch.
 	if !jobInRequestWorkspace(c, job) {
@@ -253,16 +254,16 @@ func (s *Server) HandleGetJob(c *echo.Context) error {
 		return err
 	}
 
-	return c.JSON(http.StatusOK, publicJob(job))
+	return c.JSON(http.StatusOK, publicJob(job, c.Param("ws")))
 }
 
 // jobInRequestWorkspace reports whether the job belongs to the workspace the
-// request is scoped to. TranslationJob.WorkspaceSlug stores the workspace SLUG
-// (as :ws in the path), so the comparison is against c.Param("ws"). Fails closed
-// when the path carries no workspace slug.
+// request is scoped to, by the workspace's id: another workspace may have had
+// the address the job was queued under. Fails closed when the request names no
+// workspace.
 func jobInRequestWorkspace(c *echo.Context, job *jobs.TranslationJob) bool {
-	ws := c.Param("ws")
-	return ws != "" && job != nil && job.WorkspaceSlug == ws
+	wsID, _ := c.Get("workspace_id").(string)
+	return wsID != "" && job != nil && job.WorkspaceID == wsID
 }
 
 // HandleListJobs lists a workspace's recent jobs in the projects the caller may
@@ -277,26 +278,28 @@ func (s *Server) HandleListJobs(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	jobList, err := s.JobStore.ListJobs(c.Request().Context(), c.Param("ws"), listed.projects, 50)
+	wsID, _ := c.Get("workspace_id").(string)
+	jobList, err := s.JobStore.ListJobs(c.Request().Context(), wsID, listed.projects, 50)
 	if err != nil {
 		return serverErr(c, err)
 	}
 
 	public := make([]*jobs.TranslationJob, len(jobList))
 	for i, j := range jobList {
-		public[i] = publicJob(j)
+		public[i] = publicJob(j, c.Param("ws"))
 	}
 	return c.JSON(http.StatusOK, public)
 }
 
-// publicJob is a job as the workspace sees it: its failure reason in plain
-// terms (resilience.PublicReason). The stored job keeps the provider's text.
-func publicJob(j *jobs.TranslationJob) *jobs.TranslationJob {
-	if j == nil || j.Error == "" {
-		return j
-	}
+// publicJob is a job as the workspace at an address (slug) sees it: with that
+// address, and its failure reason in plain terms (resilience.PublicReason). The
+// stored job keeps the provider's text and the address it was queued under.
+func publicJob(j *jobs.TranslationJob, slug string) *jobs.TranslationJob {
 	out := *j
-	out.Error = resilience.PublicReason(resilience.FailureClass(j.ErrorClass), j.Error)
+	out.WorkspaceSlug = slug
+	if j.Error != "" {
+		out.Error = resilience.PublicReason(resilience.FailureClass(j.ErrorClass), j.Error)
+	}
 	return &out
 }
 
@@ -310,11 +313,12 @@ func (s *Server) HandleGetAIUsage(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "quota tracking not configured"})
 	}
 
-	ws := c.Param("ws")
-	summary, err := s.QuotaStore.GetUsageSummary(c.Request().Context(), ws)
+	wsID, _ := c.Get("workspace_id").(string)
+	summary, err := s.QuotaStore.GetUsageSummary(c.Request().Context(), wsID)
 	if err != nil {
 		return serverErr(c, err)
 	}
+	summary.WorkspaceSlug = c.Param("ws")
 
 	return c.JSON(http.StatusOK, summary)
 }
@@ -334,7 +338,7 @@ func (s *Server) HandleDeleteJob(c *echo.Context) error {
 	// in-flight job via /api/v1/<their-ws>/jobs/<victim-job-id>.
 	job, err := s.JobStore.GetJob(ctx, id)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})
+		return notFoundOr(c, err, "job")
 	}
 	if !jobInRequestWorkspace(c, job) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})

@@ -49,12 +49,15 @@ type output struct {
 //     format description reflected from core/change (see change.go).
 //   - passage.gen.ts: a place in its document, the request and the answer
 //     reflected from core/passage (see passage.go).
+//   - fieldsave.gen.ts: a save that names the fields it changes, reflected
+//     from core/venue (see fieldsave.go).
 var outputs = []output{
 	{"packages/contract-types/src/contract.gen.ts", emit},
 	{"packages/contract-types/src/content.gen.ts", emitContent},
 	{"packages/contract-types/src/review.gen.ts", emitReview},
 	{"packages/contract-types/src/change.gen.ts", emitChange},
 	{"packages/contract-types/src/passage.gen.ts", emitPassage},
+	{"packages/contract-types/src/fieldsave.gen.ts", emitFieldSave},
 	{"core/proto/content/v1/content.schema.json", emitSchema},
 }
 

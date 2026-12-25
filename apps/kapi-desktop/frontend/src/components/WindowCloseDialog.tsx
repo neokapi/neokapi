@@ -25,10 +25,12 @@ interface WindowCloseDialogProps {
 
 /**
  * WindowCloseDialog asks once, when the window is closing, about every tab
- * that holds it: unsaved changes, a running flow, or both. With unsaved
- * changes it offers Save all, Discard all or Cancel; a running flow stops when
- * the window closes. With only running flows it offers what closing a tab
- * offers: Cancel Flow & Close, or Keep running.
+ * that holds it: unsaved changes, a running flow, words typed into a text, or
+ * several of them. With unsaved changes it offers Save all, Discard all or
+ * Cancel; a running flow stops when the window closes. Typed words are saved on
+ * the page that holds them, so with those alone it offers to close without them
+ * or to stay. With only running flows it offers what closing a tab offers:
+ * Cancel Flow & Close, or Keep running.
  */
 export function WindowCloseDialog({
   rows,
@@ -41,19 +43,28 @@ export function WindowCloseDialog({
   const failedIDs = new Set(failed.map((tab) => tab.id));
   const anyUnsaved = rows.some((row) => row.unsaved);
   const anyRunning = rows.some((row) => row.running);
+  const anyTyped = rows.some((row) => row.typed);
   // Focus starts on the action that keeps the work, so Enter never drops it.
   const keepRef = useRef<HTMLButtonElement>(null);
 
   const title = !anyUnsaved
-    ? t("A flow is running")
+    ? anyTyped
+      ? t("The text you wrote is not saved")
+      : t("A flow is running")
     : anyRunning
       ? t("Unsaved changes and a running flow")
       : t("Unsaved changes");
   const description = !anyUnsaved
-    ? t("Cancel the flow and close, or keep it running?")
-    : anyRunning
-      ? t("Save before closing? Running flows stop when the window closes.")
-      : t("Save before closing?");
+    ? anyTyped
+      ? anyRunning
+        ? t("Closing the window drops your words and stops the running flow.")
+        : t("Closing the window drops your words.")
+      : t("Cancel the flow and close, or keep it running?")
+    : anyTyped
+      ? t("Save before closing? The text you are writing is saved on its own page.")
+      : anyRunning
+        ? t("Save before closing? Running flows stop when the window closes.")
+        : t("Save before closing?");
 
   return (
     <Dialog
@@ -83,7 +94,7 @@ export function WindowCloseDialog({
             >
               {failedIDs.has(row.id) ? (
                 <AlertCircle size={14} className="shrink-0 text-destructive" aria-hidden />
-              ) : row.running && !row.unsaved ? (
+              ) : row.running && !row.unsaved && !row.typed ? (
                 <Loader2 size={14} className="shrink-0 text-muted-foreground" aria-hidden />
               ) : (
                 <FileText size={14} className="shrink-0 text-muted-foreground" aria-hidden />
@@ -94,6 +105,9 @@ export function WindowCloseDialog({
               )}
               {row.running && (
                 <span className="text-xs text-muted-foreground">{t("Flow running")}</span>
+              )}
+              {row.typed && (
+                <span className="text-xs text-muted-foreground">{t("Text not saved")}</span>
               )}
               {failedIDs.has(row.id) && (
                 <span className="text-xs text-destructive">{t("Not saved")}</span>
@@ -119,6 +133,15 @@ export function WindowCloseDialog({
               </Button>
               <Button ref={keepRef} disabled={saving} onClick={onSaveAll} className="sm:ml-4">
                 Save all
+              </Button>
+            </>
+          ) : anyTyped ? (
+            <>
+              <Button disabled={saving} variant="outline" onClick={onDiscardAll}>
+                Close without saving
+              </Button>
+              <Button ref={keepRef} disabled={saving} onClick={onCancel} className="sm:ml-4">
+                Stay
               </Button>
             </>
           ) : (

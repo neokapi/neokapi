@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useParams, useSearch } from "@tanstack/react-router";
 
 /**
@@ -43,4 +44,18 @@ export function useProjectScope(): { projectId?: string; stream: string } {
   return params.projectId
     ? { projectId: params.projectId, stream: params.stream ?? "main" }
     : { projectId: search.project, stream: (search.project && search.stream) || "main" };
+}
+
+/**
+ * The search with which another place opens on the project picked now. A place
+ * reads it off the address, which has a new pick before the page that shows it
+ * has loaded. A document names its project in the path.
+ */
+export function usePickedSearch(): (address: Record<string, unknown>) => ProjectSearch {
+  const inPath = !!useParams({ strict: false }).projectId;
+  const { projectId, stream } = useProjectScope();
+  return useCallback(
+    (address) => (inPath ? inProject(projectId, stream) : projectSearch(address)),
+    [inPath, projectId, stream],
+  );
 }

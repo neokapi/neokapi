@@ -100,6 +100,20 @@ words never fills, however high it scores; the translate step receives the
 block's prior version as reference instead (below). An answer whose
 placeholders differ from the source's is passed over.
 
+The words are reused, and links and images are not. A filled translation leads
+where the text it was filled into leads, whatever address the approved text had.
+If a translation leads to another address on purpose, such as a page in its own
+language, that address is reused only for a text with the same link as the
+approved source.
+
+A fill whose links or images differ from the approved text's is a draft that
+waits for review. A sentence that your content repeats with other links is
+therefore reviewed once for each of them.
+
+The same holds when a stored translation is written into a file. If you correct
+a link in the source after a translation was drafted or approved, `kapi merge`
+writes the corrected link beside the approved words.
+
 Every match recycle finds is recorded as an `AltTranslation` annotation
 (matched source/target runs, score, match type), and a filled target is
 committed with provenance (`Origin{Kind: "memory", Tool: "recycle"}`), its
@@ -149,7 +163,8 @@ Recycle matches by *source text*: the same sentence, or a cosmetic edit of it,
 gets the same translation. The translate step also looks up by *block*: what
 was the last approved translation of this block, before its source was
 edited? That translation goes into the prompt as reference, so the model redrafts
-from wording a person already accepted.
+from wording a person already accepted. In a project, kapi reads this from its
+record of the file.
 
 The read is gated on governance. A `VersionRequest` names the block (the block's
 identity across edits), the point the content sits at, the source and target
@@ -163,7 +178,8 @@ where a block's neighbours come free from the document in hand.
 
 ```go
 v, ok := corpus.PriorVersion(ctx, memory.VersionRequest{
-    Unit:       block.ChainKey(),
+    Unit:       block.ChainKey(), // the durable key, empty when it has none
+    UnitKey:    block.UnitKey(),  // the key in its file
     Point:      "kapimart/web",
     Source:     "en",
     Target:     "nb",

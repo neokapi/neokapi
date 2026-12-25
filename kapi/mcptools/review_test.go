@@ -1,7 +1,9 @@
 package mcptools
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/host"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -397,6 +400,120 @@ func TestHandleReviewBlock_AcceptsASourceLanguageBlock(t *testing.T) {
 			assert.Equal(t, "en.json", out.Block.Context.Point.Path)
 			assert.True(t, out.Block.Context.Point.IsSource)
 			assert.Equal(t, "a", out.Block.Context.Neighbourhood.Key)
+		})
+	}
+}
+
+// The ref of a row of `kapi status --review --json` is the address every
+// command and tool takes, copied as it is. The source here gained or lost a
+// text since the translated file was written, so in that file the row's key
+// names another text.
+func TestARefOfTheReviewListNamesItsTextEverywhere(t *testing.T) {
+	const before = "Moor the boat.\n\nUnload the crates.\n\nSign the list.\n"
+	norwegian := map[string]string{
+		"Moor the boat.": "Fortøy båten.", "Unload the crates.": "Loss kassene.", "Sign the list.": "Signer listen.",
+	}
+	for name, now := range map[string]string{
+		"gained": "Wear a vest.\n\n" + before,
+		"lost":   "Unload the crates.\n\nSign the list.\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(host.EnvActor, "person")
+			root := t.TempDir()
+			proj := filepath.Join(root, "kapi.yaml")
+			require.NoError(t, os.WriteFile(proj, []byte("version: v1\nname: harbor-"+name+"\ndefaults:\n  source_language: en\n  target_languages: [nb]\ncollections:\n  - path: harbor.md\n    target: \"{lang}/harbor.md\"\n"), 0o644))
+			source := filepath.Join(root, "harbor.md")
+			require.NoError(t, os.WriteFile(source, []byte(before), 0o644))
+			a := testApp()
+			session := reviewSession(t, a, "translator")
+
+			type block struct {
+				Ref      json.RawMessage `json:"ref"`
+				Rev      string          `json:"rev"`
+				Text     string          `json:"text"`
+				Editions map[string]struct {
+					Rev  string `json:"rev"`
+					Text string `json:"text"`
+				} `json:"editions"`
+			}
+			read := func(args map[string]any) []block {
+				var page struct {
+					Blocks []block `json:"blocks"`
+				}
+				args["project"], args["editions"] = proj, []string{"nb"}
+				require.False(t, call(t, session, "read_blocks", args, &page))
+				return page.Blocks
+			}
+			var ops []any
+			for _, b := range read(map[string]any{"doc": "harbor.md"}) {
+				var at map[string]any
+				require.NoError(t, json.Unmarshal(b.Ref, &at))
+				at["edition"] = "nb"
+				ops = append(ops, map[string]any{"op": "set_content", "at": at, "if_match": "absent", "text": norwegian[b.Text]})
+			}
+			var written struct {
+				Status string `json:"status"`
+			}
+			require.False(t, call(t, session, "apply_edits", map[string]any{"project": proj, "ops": ops}, &written))
+			require.Equal(t, "applied", written.Status)
+			require.NoError(t, os.WriteFile(source, []byte(now), 0o644))
+
+			run := func(cmd *cobra.Command, args ...string) []byte {
+				var out bytes.Buffer
+				cmd.SetOut(&out)
+				cmd.SetErr(io.Discard)
+				cmd.SilenceUsage = true
+				cmd.SetArgs(append(args, "-p", proj))
+				require.NoError(t, cmd.ExecuteContext(t.Context()), out.String())
+				return out.Bytes()
+			}
+			type row struct {
+				Ref    json.RawMessage `json:"ref"`
+				Source string          `json:"source"`
+				Target string          `json:"target"`
+			}
+			list := func() []row {
+				var listed struct {
+					Pending []row `json:"pending"`
+				}
+				require.NoError(t, json.Unmarshal(run(cli.NewStatusCmd(a), "--review", "--json"), &listed))
+				return listed.Pending
+			}
+			rows := list()
+			require.NotEmpty(t, rows)
+			for i, r := range rows {
+				require.Equal(t, norwegian[r.Source], r.Target)
+
+				var picture ReviewBlockOutput
+				require.False(t, call(t, session, "review_block", map[string]any{"project": proj, "at": r.Ref}, &picture))
+				assert.Equal(t, r.Target, picture.Block.Target)
+
+				var at BlockRef
+				require.NoError(t, json.Unmarshal(r.Ref, &at))
+				got := read(map[string]any{"doc": at.Doc, "blocks": []string{at.Block}})
+				require.Len(t, got, 1)
+				assert.Equal(t, r.Target, got[0].Editions["nb"].Text)
+				assert.Equal(t, picture.Rev, got[0].Editions["nb"].Rev)
+
+				op := map[string]any{"op": "decide", "at": r.Ref, "if_match": picture.Rev, "outcome": "prereview", "score": 90}
+				require.False(t, call(t, session, "apply_edits", map[string]any{"project": proj, "ops": []any{op}}, &written))
+
+				op["outcome"] = "establish"
+				delete(op, "score")
+				set, err := json.Marshal(map[string]any{"ops": []any{op}})
+				require.NoError(t, err)
+				path := filepath.Join(t.TempDir(), "set.json")
+				require.NoError(t, os.WriteFile(path, set, 0o644))
+				run(cli.NewApplyCmd(a), path)
+				var waiting, want []string
+				for _, w := range list() {
+					waiting = append(waiting, w.Target)
+				}
+				for _, w := range rows[i+1:] {
+					want = append(want, w.Target)
+				}
+				assert.Equal(t, want, waiting)
+			}
 		})
 	}
 }

@@ -62,7 +62,7 @@ func TestPushStoresTheHashTheClientComputesForABlockSettlementStamped(t *testing
 		require.NoError(t, db.QueryRowContext(ctx,
 			`SELECT content_hash, context_hash, source_revision FROM blocks WHERE project_id=$1 AND source_id='p1'`,
 			project).Scan(&content, &context, &revision))
-		return model.ComputeRecordHash(content, context, revision, true)
+		return model.ComputeRecordHash(content, context, revision, "", true)
 	}
 	storedProps := func() map[string]string {
 		rows, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: project, Stream: stream, ItemName: item})
@@ -196,7 +196,7 @@ func TestPushDropsASettleStampTheClientSent(t *testing.T) {
 					assert.Equal(t, venueStamp, row.Block.Properties[store.PropSettledRevision])
 				}
 				assert.Equal(t, "2", row.Block.Properties["level"], "the properties the producer read are stored")
-				assert.Equal(t, honest, model.ComputeRecordHash(row.ContentHash, row.ContextHash, row.SourceRevision, true))
+				assert.Equal(t, honest, model.ComputeRecordHash(row.ContentHash, row.ContextHash, row.SourceRevision, "", true))
 			}
 
 			// A new row: nothing is stored to merge with.

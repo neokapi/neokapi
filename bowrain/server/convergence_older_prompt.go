@@ -195,7 +195,7 @@ type RunOlderPrompt struct {
 var (
 	errRedraftValue   = errors.New(`redraft must be "keep" or "redraft"`)
 	errRedraftManager = errors.New("--redraft decides for the whole project, which needs the manage-project permission. " +
-		"Run without it, or ask a project manager to decide on the Runs page or to set " +
+		"Run without it, or ask a project manager to decide on the project's Home page or to set " +
 		`"When the AI prompt changes" in the project settings`)
 )
 

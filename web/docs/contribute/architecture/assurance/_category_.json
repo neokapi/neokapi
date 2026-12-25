@@ -1,12 +1,5 @@
 {
   "key": "architecture-assurance",
   "label": "Assurance",
-  "position": 6,
-  "collapsible": true,
-  "collapsed": true,
-  "link": {
-    "type": "generated-index",
-    "slug": "/contribute/architecture/assurance",
-    "description": "How the framework is tested, documented and kept at parity."
-  }
+  "position": 6
 }

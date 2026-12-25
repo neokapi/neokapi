@@ -20,7 +20,9 @@
 
 import { t } from "@neokapi/i18n-react/runtime";
 import { uiLocaleTag } from "@neokapi/ui-primitives";
+import type { BothChanged } from "@neokapi/contract-types";
 import { ApiError } from "./ApiError";
+import { asBothChanged, changedFieldName } from "./bothChanged";
 import { NetworkError } from "./NetworkError";
 
 export interface AppError {
@@ -152,6 +154,18 @@ function pushInProgress(): Phrase {
   };
 }
 
+/** A save refused for what somebody else changed meanwhile: it names each field. */
+function bothChangedError(both: BothChanged, err: ApiError): AppError {
+  return {
+    title: t("Someone else changed this after you opened it"),
+    detail: both.fields.map(changedFieldName).join(" · "),
+    hint: t("Open it again to see their version."),
+    code: both.code,
+    status: err.status,
+    reference: err.referenceId,
+  };
+}
+
 function creditsPhrase(obj: Record<string, unknown>): Phrase {
   const resetsAt = typeof obj.resets_at === "string" ? formatResetDay(obj.resets_at) : undefined;
   return {
@@ -249,10 +263,14 @@ const STATUS_PHRASES: Record<number, () => Phrase> = {
  * contract test holds each entry against the Go source.
  */
 export const PERMISSION_REFUSALS: readonly string[] = [
+  "drafting a published text again takes ",
+  "drafting a restricted text again takes the review permission for ",
   "insufficient permissions",
   "insufficient project permissions",
   "insufficient workspace permissions",
-  "moving an approved translation takes the review permission for ",
+  "re-drafting an approved translation takes the review permission for ",
+  "taking back a rejection takes the review permission for ",
+  "taking back an approval takes the review permission for ",
   "you may not ",
   "no access to language: ",
   "no review permission for ",
@@ -552,6 +570,8 @@ export function parseAppError(input: unknown, fallbackTitle: string = genericTit
   // and reference from the structured fields — the header-derived reference is
   // available even when the body carried none.
   if (input instanceof ApiError) {
+    const both = asBothChanged(input);
+    if (both) return bothChangedError(both, input);
     const base = isRecord(input.body)
       ? fromObject(input.body, input.status, 0)
       : fromString(`${input.status}: ${input.bodyText}`, fallbackTitle);

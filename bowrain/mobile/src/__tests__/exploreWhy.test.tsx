@@ -8,7 +8,7 @@ import {
 } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import NodeScreen from "../app/(tabs)/explore/[ws]/[project]/node";
+import NodeScreen from "../app/(tabs)/(context)/explore/[ws]/[project]/node";
 import WhySheet from "../app/[ws]/[project]/why";
 import { whyRows } from "../components/explore/WhyRows";
 import { withTestProviders } from "./testProviders";

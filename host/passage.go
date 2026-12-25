@@ -10,8 +10,11 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/core/picture"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/state"
 	coretools "github.com/neokapi/neokapi/core/tools"
 )
 
@@ -39,12 +42,25 @@ func (a *App) Passage(ctx context.Context, recipe string, q passage.Request) (*p
 	if err != nil {
 		return nil, err
 	}
+	decided := &decisions{app: a, layout: layout}
 	r := &passage.Reader{
-		Source:  &passage.Documents{Service: svc, Describe: layout.describe},
-		Markers: []passage.Marker{&checkMarks{app: a, recipe: recipe, layout: layout}},
+		Source:  &passage.Documents{Service: svc, Describe: layout.describe, Stand: decided.stand},
+		Markers: []passage.Marker{&checkMarks{app: a, recipe: recipe, layout: layout}, decided},
 		Keyed:   func(format string) bool { return a.FormatReg.NamesBlocksByKey(registry.FormatID(format)) },
 	}
 	return r.Read(ctx, q)
+}
+
+// Picture reads a picture that a document of the project at recipe shows, by the id
+// a passage gives it (passage.Picture.ID). It is read from the document's own file,
+// and nothing is loaded from anywhere else. A picture that is not drawn is refused
+// with a *change.Error.
+func (a *App) Picture(ctx context.Context, recipe, doc, id string) (*picture.Image, error) {
+	svc, err := a.ChangeService(ctx, ChangeServiceOptions{Project: recipe, Origin: "passage", Unchecked: true})
+	if err != nil {
+		return nil, err
+	}
+	return svc.Picture(ctx, doc, id)
 }
 
 // describe says what the recipe knows of the document at ref: the collection
@@ -65,6 +81,109 @@ func (l *projectChangeLayout) describe(_ context.Context, ref string) (passage.D
 		writes = append(writes, model.Variant(loc))
 	}
 	return doc, writes, nil
+}
+
+// decisions are the decisions on the translations of one document of a
+// checkout, which the project's ledger holds. The review queue goes by the same
+// decisions: once the translation or its source has changed, the passage shows
+// an undecided translation, and the queue has it back.
+type decisions struct {
+	app    *App
+	layout *projectChangeLayout
+	// doc and locale say what records are about.
+	doc     string
+	locale  model.LocaleID
+	records DocumentRecords
+	// on is the decision on each block that has one, by its key.
+	on map[string]state.UnitState
+}
+
+// stand says what a reviewer decided on the edition of b (passage.Documents).
+// A rejected one has left the review queue, so no reviewer has anything to
+// decide about it.
+func (d *decisions) stand(ctx context.Context, doc string, b *passage.Block, edition model.EditionKey) {
+	if !b.Translatable || edition.Canonical() != model.Variant(edition.Locale).Canonical() {
+		return
+	}
+	if d.on == nil || d.doc != doc || d.locale != edition.Locale {
+		d.doc, d.locale, d.on = doc, edition.Locale, map[string]state.UnitState{}
+		d.records = d.read(ctx)
+	}
+	u, ok := d.records.Of(change.BlockKey(b.Block))
+	if !ok {
+		return
+	}
+	e, decided := decisionEntry(u)
+	read := state.ReadTarget(b.Block, edition.Locale, model.LocaleID(d.app.SourceLocale()))
+	if !decided || e.approvesUnknown() || !e.blessesTarget(read) || e.gradeBasis(read) == basisStale {
+		return
+	}
+	if u.Status == model.TargetStatusEstablished {
+		b.Status = string(u.Status)
+	} else {
+		b.Rejected, b.AwaitsDraft = true, true
+	}
+	d.on[change.BlockKey(b.Block)] = u
+}
+
+// read reads the decisions on the document's translations, each by the name
+// its text has now. A project with no store holds none.
+func (d *decisions) read(ctx context.Context) DocumentRecords {
+	root := d.layout.root
+	db := d.app.existingProjectDB(ctx, root)
+	if db == nil {
+		return DocumentRecords{}
+	}
+	scope := d.doc
+	if !reconcile.IsDocumentKey(scope) {
+		scope = d.app.documentIndexOrEmpty(ctx, root).Key(d.doc)
+	}
+	// Which decision is about which text is settled over the whole document,
+	// and the passage holds a part of it.
+	var blocks []*model.Block
+	if rf, ok := d.layout.sourceFile(d.doc); ok {
+		if u, ok := d.layout.editionUnits(rf)[model.NormalizeLocale(d.locale)]; ok {
+			if read, _, err := d.app.bilingualBlocks(ctx, u); err == nil {
+				blocks = read
+			}
+		}
+	}
+	records, err := d.app.translationRecords(ctx, db.Work(), root, scope, blocks, d.locale)
+	if err != nil {
+		return DocumentRecords{}
+	}
+	return records
+}
+
+// Kinds is the one kind the ledger holds.
+func (*decisions) Kinds() []passage.MarkKind {
+	return []passage.MarkKind{passage.MarkDecision}
+}
+
+// Marks are the decisions on the translations of q's blocks.
+func (d *decisions) Marks(_ context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	var out []passage.Mark
+	for _, b := range q.Blocks {
+		key := change.BlockKey(b.Block)
+		u, ok := d.on[key]
+		if !ok {
+			continue
+		}
+		decision, title := ReviewDecisionApproved, "Approved"
+		if u.Status == model.TargetStatusDraft {
+			decision, title = ReviewDecisionRejected, "Rejected"
+		}
+		said, _ := u.Decision.Said()
+		if note, _, _ := strings.Cut(strings.TrimSpace(said), "\n"); note != "" {
+			title += ": " + note
+		}
+		at := change.Ref{Block: key, Edition: q.Edition}
+		out = append(out, passage.Mark{
+			Kind: passage.MarkDecision, ID: at.String(), Ref: passage.Address{Ref: at}, State: decision, Title: title,
+			Reasons: u.Decision.Reasons, By: u.Decision.By, At: u.Decision.At,
+		})
+	}
+	return out, nil
 }
 
 // checkMarks marks a passage with what the check of its document finds: the

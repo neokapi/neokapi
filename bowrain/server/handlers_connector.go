@@ -47,13 +47,6 @@ type FetchRequest struct {
 	Paths       []string `json:"paths,omitempty"`
 }
 
-// PublishRequest is the request for publishing content to a connector.
-type PublishRequest struct {
-	ConnectorID string `json:"connector_id"`
-	ProjectID   string `json:"project_id"`
-	Message     string `json:"message,omitempty"`
-}
-
 // connectorInfo is the API view of a connector on the listing: identity and
 // which config fields are set, never a secret. Config carries the persisted
 // config with secret values redacted to "" (the key is kept so a UI can show
@@ -399,47 +392,6 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	return c.JSON(http.StatusOK, FetchResponse{ItemsFetched: len(items), NotTaken: gate.Kept()})
 }
 
-func (s *Server) HandlePublish(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
-		return err
-	}
-	if s.Services == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
-	}
-
-	var req PublishRequest
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-	if req.ProjectID == "" {
-		return apiErr(c, http.StatusBadRequest, "project_id is required")
-	}
-
-	wsID, _ := c.Get("workspace_id").(string)
-	if err := s.authorizeTransferProject(c, wsID, req.ProjectID); err != nil {
-		return err
-	}
-	connID := connectorIDFromRequest(c, req.ConnectorID)
-	if err := s.connectorInView(c, wsID, connID, "connector not found"); err != nil {
-		return err
-	}
-	err := s.Services.Connector.Publish(c.Request().Context(), wsID, connID, req.ProjectID, connector.PublishOptions{
-		Message: req.Message,
-	})
-	if refused := s.connectorRefusal(c, err); refused != nil {
-		return refused
-	}
-	if errors.Is(err, service.ErrConnectorNotFound) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
-	}
-	if err != nil {
-		return serverErr(c, err)
-	}
-	s.touchConnectorLastSync(c.Request().Context(), wsID, connID)
-
-	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
-}
-
 // HandleConnectorStatus reports one connector's sync state.
 //
 // The DEFAULT read is cheap. It is all the polling surfaces (the setup
@@ -465,13 +417,8 @@ func (s *Server) HandleConnectorStatus(c *echo.Context) error {
 	if refused := s.connectorRefusal(c, err); refused != nil {
 		return refused
 	}
-	if errors.Is(err, service.ErrConnectorNotFound) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
-	}
 	if err != nil {
-		// Unknown to both the live service and the config store: nothing to
-		// report a status for.
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return notFoundOr(c, err, "connector", service.ErrConnectorNotFound)
 	}
 	return c.JSON(http.StatusOK, status)
 }
@@ -480,13 +427,21 @@ func (s *Server) HandleConnectorStatus(c *echo.Context) error {
 // fan out into an unbounded number of live probes.
 const maxConnectorStatusBatch = 100
 
+// ConnectorStatusResponse is a connector's sync state, and how the last
+// delivery of its project's translations went. last_delivery is absent before
+// the first one.
+type ConnectorStatusResponse struct {
+	venueconn.SyncStatus
+	LastDelivery *bstore.ConnectorLastDelivery `json:"last_delivery,omitempty"`
+}
+
 // ConnectorStatusBatchResponse answers the batched connector-status read.
 // `statuses` is keyed by the connector id asked for and carries the same
 // element the per-connector route returns; `unknown` names the ids that the
 // per-connector route answers with a 404.
 type ConnectorStatusBatchResponse struct {
-	Statuses map[string]*venueconn.SyncStatus `json:"statuses"`
-	Unknown  []string                         `json:"unknown"`
+	Statuses map[string]*ConnectorStatusResponse `json:"statuses"`
+	Unknown  []string                            `json:"unknown"`
 }
 
 // HandleConnectorStatusBatch reports the sync state of many connectors in one
@@ -519,7 +474,7 @@ func (s *Server) HandleConnectorStatusBatch(c *echo.Context) error {
 	probe := boolParam(c, "probe")
 	ctx := c.Request().Context()
 
-	statuses := make(map[string]*venueconn.SyncStatus, len(ids))
+	statuses := make(map[string]*ConnectorStatusResponse, len(ids))
 	unknown := []string{}
 	visible := s.viewableProjects(c)
 	for _, connID := range ids {
@@ -554,7 +509,7 @@ func (s *Server) HandleConnectorStatusBatch(c *echo.Context) error {
 // would otherwise 404 every poll and the recorded last_error (with the failed
 // import behind it) would never reach the client. An error is returned only
 // when the probe failed AND no stored row exists.
-func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe bool) (*venueconn.SyncStatus, error) {
+func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe bool) (*ConnectorStatusResponse, error) {
 	var cfg *bstore.ConnectorConfig
 	if s.ConnectorConfigStore != nil {
 		if got, cfgErr := s.ConnectorConfigStore.Get(ctx, wsID, connID); cfgErr == nil {
@@ -584,27 +539,44 @@ func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe
 	}
 
 	// Replace the connector's own (fabricated) LastSync with the authoritative
-	// stored timestamp: the real time of the last successful fetch/publish, or a
+	// stored timestamp: the real time of the last successful fetch or delivery, or a
 	// zero value the client renders as "never synced" until the first sync. A
 	// recorded sync failure (e.g. a background ingest that failed) joins the
 	// reported errors so the panel and setup page can surface it.
+	answer := &ConnectorStatusResponse{SyncStatus: *status}
 	if cfg != nil {
-		status.LastSync = cfg.LastSyncAt
+		answer.LastSync = cfg.LastSyncAt
 		if cfg.LastError != "" {
-			status.Errors = append(status.Errors, cfg.LastError)
+			answer.Errors = append(answer.Errors, cfg.LastError)
 		}
+		answer.LastDelivery = boundDelivery(cfg)
 	}
-	return status, nil
+	return answer, nil
 }
 
 // storedConnectorStatus projects a stored connector row onto a sync status: the
-// authoritative last-sync time plus whatever the last ingest recorded.
-func storedConnectorStatus(connID string, cfg *bstore.ConnectorConfig) *venueconn.SyncStatus {
-	status := &venueconn.SyncStatus{ConnectorID: connID, LastSync: cfg.LastSyncAt}
+// authoritative last-sync time plus whatever the last ingest and the last
+// delivery recorded.
+func storedConnectorStatus(connID string, cfg *bstore.ConnectorConfig) *ConnectorStatusResponse {
+	status := &ConnectorStatusResponse{
+		ConnectorID:  connID,
+		LastSync:     cfg.LastSyncAt,
+		LastDelivery: boundDelivery(cfg),
+	}
 	if cfg.LastError != "" {
 		status.Errors = append(status.Errors, cfg.LastError)
 	}
 	return status
+}
+
+// boundDelivery is the connector's last delivery when it was one of the project
+// the connector is bound to. It names files of the project it was made for, and
+// the status is shown to whoever may view the project bound now.
+func boundDelivery(cfg *bstore.ConnectorConfig) *bstore.ConnectorLastDelivery {
+	if d := cfg.LastDelivery; d != nil && d.ProjectID == cfg.Config["project_id"] {
+		return d
+	}
+	return nil
 }
 
 // touchConnectorLastSync records a successful sync time for a connector (and
@@ -630,6 +602,33 @@ func (s *Server) setConnectorLastError(ctx context.Context, wsID, connID string,
 	}
 	if err := s.ConnectorConfigStore.SetLastError(ctx, wsID, connID, syncErr.Error()); err != nil {
 		slog.WarnContext(ctx, "record connector last-error", "connector", connID, "error", err)
+	}
+}
+
+// maxStatusPaths bounds the files a connector's status names under what its
+// last delivery left out.
+const maxStatusPaths = 3
+
+// setConnectorLastDelivery records how a delivery of a project's translations
+// went, best effort like setConnectorLastError. The names of the files are the
+// project's own; a failure's cause goes to the log alone.
+func (s *Server) setConnectorLastDelivery(ctx context.Context, cfg bstore.ConnectorConfig, outcome string, report connector.PublishReport) {
+	if s.ConnectorConfigStore == nil {
+		return
+	}
+	d := bstore.ConnectorLastDelivery{
+		ProjectID:    cfg.Config["project_id"],
+		At:           time.Now().UTC().Truncate(time.Second),
+		Outcome:      outcome,
+		Files:        report.Files,
+		LeftOut:      len(report.LeftOut),
+		LeftOutPaths: []string{},
+	}
+	for _, left := range report.LeftOut[:min(len(report.LeftOut), maxStatusPaths)] {
+		d.LeftOutPaths = append(d.LeftOutPaths, left.Path)
+	}
+	if err := s.ConnectorConfigStore.SetLastDelivery(ctx, cfg.WorkspaceID, cfg.ID, d); err != nil {
+		slog.WarnContext(ctx, "record connector last delivery", "connector", cfg.ID, "error", err)
 	}
 }
 
@@ -812,7 +811,7 @@ func (s *Server) authorizeConnectorProject(c *echo.Context, wsID, id string) err
 	return s.requireOnProject(c, p, platauth.PermManageConnectors)
 }
 
-// authorizeTransferProject lets a connector fetch into or publish from the
+// authorizeTransferProject lets a connector move content to or from the
 // project a request body names, where the route's own check does not see it.
 // It answers as authorizeConnectorProject does. An empty id names no project.
 // The project the connector itself is bound to is judged where the connector

@@ -39,6 +39,7 @@ import (
 	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/storage/filelock"
 	"golang.org/x/text/cases"
@@ -194,7 +195,7 @@ func (h *Home) contain(path string) error {
 			return nil
 		}
 		return &change.Error{Code: change.CodeInvalid, Field: "at/doc",
-			Message: path + " lies outside the project. Move the recipe or the target so the target lies inside the project"}
+			Message: path + " lies outside the project. Move kapi.yaml or the target so the target lies inside the project"}
 	}
 	if _, err := rootpath.Contain(absRoot, path); err != nil {
 		return &change.Error{Code: change.CodeInvalid, Field: "at/doc", Message: err.Error()}
@@ -354,6 +355,8 @@ type session struct {
 	doc      Doc
 	caps     change.Capabilities
 	keyJoins map[model.EditionKey]keyJoin
+	// guesses are the editions the last Read joined by guess.
+	guesses map[guessedEdition]bool
 	// overlay holds, while a stage runs, the files a structural edit
 	// rewrote, by path: every pass of the stage reads them from here.
 	overlay map[string][]byte
@@ -421,7 +424,11 @@ func (s *session) Place(k model.EditionKey) change.Place {
 		}
 		return place
 	}
-	return change.Place{Kind: change.PlaceNone, Why: s.doc.NoEditionFile}
+	none := change.Place{Kind: change.PlaceNone}
+	if s.doc.NoEditionFile != nil {
+		none.Why = s.doc.NoEditionFile(k)
+	}
+	return none
 }
 
 // editionFile is the file of edition k, with its format filled in.
@@ -490,9 +497,10 @@ func (s *session) readPass(src source, f Binding, fn func(*model.Block) error) p
 // so the reader models that translation and the writer writes it.
 func (s *session) ownPass(fn func(*model.Block) error) pass {
 	p := s.readPass(s.ownSource(), s.doc.Format, fn)
-	if s.doc.Editions == change.EditionsInFile {
+	if s.doc.Editions == change.EditionsInFile || !s.doc.TargetLocale.IsEmpty() {
 		p.target = s.doc.TargetLocale
 		p.writeLocale = s.doc.TargetLocale
+		p.declared = true
 	}
 	return p
 }
@@ -505,25 +513,30 @@ func (s *session) Read(ctx context.Context, want change.Want, fn func(*model.Blo
 	if head == "" {
 		return "", &change.Error{Code: change.CodeNotFound, Field: "at/doc", Message: "no document " + s.doc.Ref}
 	}
+	own := s.ownPass(fn)
+	own.pictures = want.Pictures
 	if len(want.Editions) == 0 {
-		return head, s.ownPass(fn).run(ctx)
+		return head, own.run(ctx)
 	}
 	// One pass over the document: its blocks are held while the files of the
 	// editions it joins are read and paired with them, which needs every
 	// block's key before it pairs any.
 	var blocks []*model.Block
 	ix := &blockIndex{}
-	if err := s.ownPass(func(b *model.Block) error {
+	own.fn = func(b *model.Block) error {
 		blocks = append(blocks, b)
 		ix.add(b)
 		return nil
-	}).run(ctx); err != nil {
+	}
+	if err := own.run(ctx); err != nil {
 		return "", err
 	}
+	ix.blocks = blocks
 	editions, err := s.joinIndexed(ctx, want.Editions, ix)
 	if err != nil {
 		return "", err
 	}
+	s.guesses = guessesOf(editions, ix)
 	for i, b := range blocks {
 		join(editions, i, b)
 		if err := fn(b); err != nil {
@@ -536,10 +549,95 @@ func (s *session) Read(ctx context.Context, want change.Want, fn func(*model.Blo
 	return head, nil
 }
 
-// DocumentBlockKey translates the key of a block in edition k's own file into
-// the key of the document block it holds the edition of.
+// Picture implements change.PictureSession for a document whose format keeps its
+// pictures in the file.
+func (s *session) Picture(part string) (io.ReadCloser, error) {
+	reader, err := s.doc.Format.NewReader()
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+	pictures, ok := reader.(format.PictureOpener)
+	if !ok {
+		return nil, &change.Error{Code: change.CodeUnsupported, Capability: "pictures", Message: "the " + s.doc.Format.Name + " format keeps no pictures in the file"}
+	}
+	src := s.ownSource()
+	if src.root == "" {
+		src.root = s.h.root
+	}
+	doc := &model.RawDocument{URI: src.String()}
+	var file *os.File
+	if src.data != nil || src.entry != "" {
+		data, err := src.entryBytes()
+		if err != nil {
+			return nil, err
+		}
+		setBytes(doc, data)
+	} else {
+		if file, err = src.open(); err != nil {
+			return nil, err
+		}
+		info, err := file.Stat()
+		if err != nil {
+			file.Close()
+			return nil, err
+		}
+		doc.ReaderAt, doc.Size = file, info.Size()
+	}
+	r, err := pictures.OpenPicture(doc, part)
+	if err != nil {
+		if file != nil {
+			file.Close()
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, &change.Error{Code: change.CodeNotFound, Field: "picture", Message: s.doc.Ref + " holds no such picture"}
+		}
+		return nil, err
+	}
+	return pictureFile{r, file}, nil
+}
+
+// pictureFile is a picture that is read out of a file, which closes with it.
+type pictureFile struct {
+	io.ReadCloser
+	file *os.File
+}
+
+func (p pictureFile) Close() error {
+	err := p.ReadCloser.Close()
+	if p.file != nil {
+		err = errors.Join(err, p.file.Close())
+	}
+	return err
+}
+
+// guessedEdition names an edition of a block that was joined by guess.
+type guessedEdition struct {
+	block string
+	key   model.EditionKey
+}
+
+// guessesOf lists the guesses among the pairs of editions (Pairs.Guess).
+func guessesOf(editions []*joinedEdition, ix *blockIndex) map[guessedEdition]bool {
+	out := map[guessedEdition]bool{}
+	for _, je := range editions {
+		for si, guess := range je.guess {
+			if guess {
+				out[guessedEdition{ix.keys[si], je.key}] = true
+			}
+		}
+	}
+	return out
+}
+
+// Guessed implements change.GuessingSession for the last Read.
+func (s *session) Guessed(block string, k model.EditionKey) bool {
+	return s.guesses[guessedEdition{block, k.Canonical()}]
+}
+
+// DocumentBlockKey implements change.EditionKeyResolver.
 // The join is read once per edition and kept for the session.
-func (s *session) DocumentBlockKey(ctx context.Context, k model.EditionKey, key string) (string, bool, error) {
+func (s *session) DocumentBlockKey(ctx context.Context, k model.EditionKey, key string, fileKey bool) (string, bool, error) {
 	j, ok := s.keyJoins[k.Canonical()]
 	if !ok {
 		editions, ix, err := s.joinEditions(ctx, []model.EditionKey{k})
@@ -558,8 +656,14 @@ func (s *session) DocumentBlockKey(ctx context.Context, k model.EditionKey, key 
 	if j.je == nil {
 		return "", false, nil
 	}
-	got, found := j.je.documentKey(j.ix, key)
-	return got, found, nil
+	at, named := j.je.documentBlock(j.ix, key)
+	if !fileKey && named != reconcile.Lost && at != named {
+		return "", false, j.ambiguous(s.doc.Ref, key, at, named)
+	}
+	if at == reconcile.Lost {
+		return "", false, nil
+	}
+	return j.ix.keys[at], true, nil
 }
 
 // keyJoin is an edition's file joined to the document, for translating the
@@ -567,6 +671,30 @@ func (s *session) DocumentBlockKey(ctx context.Context, k model.EditionKey, key 
 type keyJoin struct {
 	je *joinedEdition
 	ix *blockIndex
+}
+
+// ambiguous refuses key, which names the block named in the document doc and,
+// in the edition's file, the edition of the block at. The two have the same
+// keys in other places once the document has gained or lost a block that the
+// file has not.
+func (j keyJoin) ambiguous(doc, key string, at, named int) *change.Error {
+	translates := "no block of " + doc
+	found := []int{named}
+	if at != reconcile.Lost {
+		translates = fmt.Sprintf("%q", j.ix.keys[at])
+		found = append(found, at)
+	}
+	e := &change.Error{Code: change.CodeAmbiguous,
+		Message: fmt.Sprintf("%q is one block in %s and another in %s, where it translates %s; address the block in %s, by its key there",
+			key, doc, j.je.file.Ref, translates, doc)}
+	for _, i := range found {
+		c := change.Candidate{Key: j.ix.keys[i]}
+		if j.ix.blocks != nil {
+			c = change.CandidateOf(j.ix.blocks[i])
+		}
+		e.Candidates = append(e.Candidates, c)
+	}
+	return e
 }
 
 func (s *session) Stage(ctx context.Context, want change.Want, e change.Editor) (change.Staged, error) {

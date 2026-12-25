@@ -11,10 +11,13 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -86,6 +89,21 @@ func (s *Server) judgeContext(ctx context.Context, projectID string, key workspa
 	return err
 }
 
+// otherReviewers lists who reviews besides the owner of a workspace
+// (admission.Others). A server with no auth store knows no member.
+func (s *Server) otherReviewers() admission.Others {
+	if s.AuthStore == nil {
+		return nil
+	}
+	return admission.OthersIn(func(tx platstore.ContextTx) principal.MemberStore {
+		members, ok := s.AuthStore.(*auth.PostgresAuthStore)
+		if content, same := postgresContentStore(s.ContentStore); ok && same && tx != nil && members.DB() == content.DB() {
+			return members.On(tx)
+		}
+		return s.AuthStore
+	})
+}
+
 // people answers whether an id is an account (admission.People), as the
 // server's readers resolve one (personName). A server with no auth store
 // shows no recorded name as an account, so it answers Accounts, or that no
@@ -112,6 +130,28 @@ func (s *Server) people() admission.People {
 // errNoPrincipal refuses a write whose request resolved no principal on a
 // server that resolves principals.
 var errNoPrincipal = &contextop.AdmitError{Reason: contextop.RefusedUnattributed}
+
+// errNotEverywhere refuses a write that lands in the whole workspace, by a
+// principal whose rights in one of its projects were not read (withLogProjects).
+// Judged without them, the write would be measured by the rights they hold where
+// the request came in.
+var errNotEverywhere = &contextop.AdmitError{Reason: contextop.RefusedUnattributed,
+	Err: errors.New("what the member may do in each project of the workspace was not read; try again")}
+
+// judgedEverywhere refuses p for a write that lands in all of projects unless p
+// was resolved in each of them. A server without accounts resolves nobody, and
+// judges a write by unguardedPrincipal.
+func (s *Server) judgedEverywhere(p principal.Principal, projects []voicewrite.Project) error {
+	if s.AuthStore == nil {
+		return nil
+	}
+	for _, at := range projects {
+		if !p.ResolvedIn(at.ID) {
+			return errNotEverywhere
+		}
+	}
+	return nil
+}
 
 // admissionPrincipal is the principal a request's writes to a project's log
 // are judged by: the one the access middleware resolved. A server with an
@@ -155,6 +195,10 @@ func admissionRefusal(c *echo.Context, err error) (error, bool) {
 	}
 	status, code := http.StatusForbidden, contextOutsideReachCode
 	switch ae.Reason {
+	case contextop.RefusedBothChanged:
+		if both, ok := errors.AsType[*admission.BothChangedError](err); ok {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: both.Message(), Code: venue.CodeBothChanged}), true
+		}
 	case contextop.RefusedRouted:
 		code = contextPinnedNamespaceCode
 	case contextop.RefusedConflict:

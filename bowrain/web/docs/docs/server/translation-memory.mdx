@@ -26,6 +26,18 @@ A run can reuse eligible entries before drafting new text.
 Open **Context**, then **Content memory**. The page is the same whichever project
 you have picked, because every project draws on the workspace's memory.
 
+## One memory for the workspace {#one-memory}
+
+A workspace has one content memory, and all its projects use it. A run in one
+project can reuse a translation that was approved in another, also when some members
+of the first project can't open the other one. They then read that translation in
+their own project. The list on this page, and the matches beside a text, hold only
+entries from projects you may view.
+
+To keep the wording of a project to itself, give the project a
+[workspace of its own](/server/workspaces#creating-a-workspace). A workspace shares no
+content memory, terms or voice profiles with another.
+
 ## The list {#the-list}
 
 The page is a list of pairs beside a detail pane. Each row shows an entry's source
@@ -85,10 +97,14 @@ The content memory is also used in the editor and in every run:
   matches with scores and match types, with one-click apply.
 - **Bulk recycle**: the editor's
   [file-wide operations](/server/translation-editor#file-wide-operations)
-  pre-fill targets from the content memory across the whole file; exact and
-  high-confidence fuzzy matches land as drafts for review.
+  pre-fill targets from the content memory across the whole file. A text with
+  the same words as an approved one, apart from punctuation, case or spacing, gets
+  its translation as a draft for review.
 - **In a run**: every [run](/server/staying-up-to-date) recycles from memory before it drafts,
   so approved wording is reused before any credit is spent.
+
+A reused translation keeps the links and images of the text it is used for. The
+address in the approved text is never copied to a text that links elsewhere.
 
 ## Match scores {#match-scores}
 

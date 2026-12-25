@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -97,6 +98,11 @@ func TestVoiceWriteProfile(t *testing.T) {
 func TestContextDeck_BulkOperationsDealTheirItems(t *testing.T) {
 	s, wsID, owner := newRecheckHarness(t)
 	ctx := context.Background()
+	// A second member who reviews reads the deck: an owner who decides alone is
+	// asked about nothing they wrote themselves.
+	peer := &platauth.User{ID: "peer", Name: "Peer", Email: "peer@example.com"}
+	require.NoError(t, s.AuthStore.CreateUser(ctx, peer))
+	require.NoError(t, s.AuthStore.AddMember(ctx, wsID, peer.ID, platauth.RoleAdmin))
 	proj := &platstore.Project{
 		Name: "Dogfood", WorkspaceID: wsID, DefaultSourceLanguage: "en",
 		TargetLanguages: []model.LocaleID{"nb"}, Properties: map[string]string{},
@@ -125,7 +131,7 @@ func TestContextDeck_BulkOperationsDealTheirItems(t *testing.T) {
 		}))
 	}
 
-	tb, err := s.wsStores.getTerms(ctx, "ws") // the slug the routes are read under
+	tb, err := s.wsStores.getTerms(ctx, "rc")
 	require.NoError(t, err)
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c-kapi", Definition: "The command line.", DoNotTranslate: true,
@@ -162,12 +168,13 @@ func TestContextDeck_BulkOperationsDealTheirItems(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	caller := &decideCaller{userID: owner, perms: decideAll}
+	caller := &decideCaller{userID: peer.ID, perms: decideAll}
 	e := echo.New()
 	g := e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			c.Set("user_id", caller.userID)
 			c.Set("workspace_id", wsID)
+			atAddress(c, "rc")
 			setCallerPermissions(c, caller.perms)
 			return next(c)
 		}

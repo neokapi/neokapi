@@ -90,16 +90,16 @@ thin/internal.
 | `schema.go` | `Schema() *FormatSchema` with `Groups` + `Properties` + conditional `Visible(ConditionExpr)`. Feeds CLI introspection, UI forms, and generated reference docs. |
 | `transform.go` | Okapi config-kind transformer registered in `init()`; maps Okapi param names → native config keys. Only formats with an Okapi-bridge counterpart. |
 | `spec.yaml` + `spec_test.go` | Executable spec; see §3. |
-| `scanner.go`/`parse.go`/`catalog.go`/`encode.go`/`rewrite.go`/`path.go` | The byte-faithful tokenizer family used by re-tokenize formats (xcstrings/arb/json). |
+| `scanner.go`/`parse.go`/`catalog.go`/`encode.go`/`rewrite.go`/`path.go` | The byte-faithful tokenizer family used by re-tokenize formats (arb/json). xcstrings keeps each entry as a tree with its bytes (`node.go`, `entry.go`). |
 
 **Three round-trip strategies (the main axis of divergence):**
 
 1. **SkeletonStore binary stream** (`core/format/skeleton.go`: `[type:1B][len:4B
    BE][data]` of `SkeletonText`/`SkeletonRef`/`SkeletonLang`; reader implements
    `SkeletonStoreEmitter`, writer `SkeletonStoreConsumer`): properties, html
-   (token), xliff2 (streaming), openxml, idml.
-2. **Original-bytes-on-layer + re-tokenize-and-splice**: xcstrings (via
-   `unsafe.String` sharing the read buffer), arb, json.
+   (token), xliff2 (streaming), openxml, idml, xcstrings.
+2. **Original-bytes-on-layer + re-tokenize-and-splice**: arb, json. xcstrings
+   does the same, one entry at a time, where no skeleton store is wired.
 3. **DOM patch / re-serialize**: xliff2's **default** etree writer
    *intentionally* normalizes formatting / attribute order / namespaces
    (idempotent but **not** byte-equal, ~21 tracked fails, #560); html's DOM path

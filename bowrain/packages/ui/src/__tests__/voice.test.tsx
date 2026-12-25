@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VoiceScoreGauge } from "../voice/VoiceScoreGauge";
 import { VoiceDimensionBreakdown } from "../voice/VoiceDimensionBreakdown";
@@ -252,7 +252,7 @@ describe("VoiceProfileList", () => {
   const defaultProps = {
     onSelect: vi.fn(),
     onCreate: vi.fn(),
-    onDelete: vi.fn().mockResolvedValue(undefined),
+    onDelete: vi.fn().mockResolvedValue(true),
   };
 
   function renderList(profiles: VoiceProfile[] = [], overrides = {}) {
@@ -273,13 +273,26 @@ describe("VoiceProfileList", () => {
     expect(screen.getByText("Brand B")).toBeInTheDocument();
   });
 
+  it("says that a deletion is a suggestion, and that it waits", async () => {
+    const user = userEvent.setup();
+    renderList([makeProfile()], { suggests: true, onDelete: vi.fn().mockResolvedValue(false) });
+    await user.click(screen.getByRole("button", { name: /Delete/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(
+      "Your change is a suggestion. A member who manages voice profiles in the whole workspace decides it.",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Suggested.");
+    expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+
   it("shows empty state when no profiles", () => {
     renderList([]);
     // Without onScanVoice (a server without the brand-scan job system) the
     // empty state must not advertise the hosted scan.
     expect(
       screen.getByText(
-        "No voice profiles yet. A profile binds one under profiles.<name>.voice in a recipe. Define one by hand, or draft one locally with the kapi Agent Skill.",
+        "No voice profiles yet. A profile binds one under profiles.<name>.voice in a project's kapi.yaml. Define one by hand, or draft one locally with the kapi Agent Skill.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Scan your brand")).not.toBeInTheDocument();

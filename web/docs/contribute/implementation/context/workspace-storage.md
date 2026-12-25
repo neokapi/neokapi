@@ -35,7 +35,7 @@ keys. Otherwise the name is a sanitized prefix of at most 32 bytes, followed by
 the first eight bytes of the key's SHA-256 in hex. An empty key uses the file
 `unidentified.db`.
 
-A recipe with neither an `id:` nor a `name:` gets the key
+A `kapi.yaml` with neither an `id:` nor a `name:` gets the key
 `workspace.KeyForCheckout(normalizedRoot)`. This is `at_` followed by the
 first ten bytes of `SHA-256` over the slash-separated normalized checkout
 path, in lowercase unpadded base32.
@@ -107,11 +107,11 @@ returns.
 ## Project registration on first use {#projects-register-on-first-use}
 
 The host [binds the workspace](https://github.com/neokapi/neokapi/blob/main/host/projectstore.go)
-using the recipe's `id`, then its `name`, then the
+using the project manifest's `id`, then its `name`, then the
 [checkout fallback](https://github.com/neokapi/neokapi/blob/main/core/workspace/local.go).
 Opening a project in a writable workspace registers its key, display name,
 checkout path and last-active time in `workspace.db`. A draft waits until
-its recipe is on disk. A read-only workspace skips registration.
+its `kapi.yaml` is on disk. A read-only workspace skips registration.
 
 Opening another checkout adds its path to the same registration. An
 unchanged registration writes nothing, so the log's revision stays the same
@@ -411,14 +411,16 @@ A pass that writes many rows, such as an import or a run's
 absorbed record, collects them into one batch. The batch is recorded as one
 operation per store.
 
-Applying a `voice.write` step writes each profile in the step. A profile that
-is missing from the store is created. An existing profile is updated when its
-content differs, and the replaced version is archived. A writer that records
-into the project's log without its own checkout, such as a shared server,
-builds the operation with `projector.VoiceWrite`. That writer cannot see which
-profiles a checkout has. So the same operation applies to a checkout that never
-had the profile and to a checkout with an older version. Removing a profile
-that the checkout does not have is not an error. The profile's id is its name
+A step of a `terms.write` or a `voice.write` holds each record it puts whole, and
+beside it the changes that led there: `concept_changes` and `voice_changes` hold,
+by record id, `{new, fields: [{field, key, was, now}]}`. Applying the step makes the
+changes in the record the store has. A record that is missing from the store
+is created. An existing one is updated when its content differs, and the
+replaced version of a voice profile is archived. A writer that records into the
+project's log without its own checkout, such as a shared server, reads what the
+log holds and builds the operation with `projector.TermsChange.Over` or
+`projector.VoiceWriteOver`. Both leave out what changes nothing. Removing a
+profile that the checkout does not have is not an error. The profile's id is its name
 as spelled by `profile.Slug`. The writer records the operation next to the
 `context.edit` that describes the change. The history reads the context
 operation, and the store applies the `voice.write`.
@@ -552,7 +554,9 @@ revision in the history's last record. A revision from an earlier change
 counts as explained, so a checkout of another branch records nothing. The read
 checks the history again at the end (`history.Store.Reached`). So if a writer
 in another process recorded its own change during the read, that change counts
-as the explanation. An edition with no history is left alone. A flow's read of
+as the explanation. A translation that moved with its text is explained too: the
+document held it under another name, or the block no longer shows one that was
+made from another text (`history.Store.Made`). An edition with no history is left alone. A flow's read of
 a document that it has just committed is not observed (`change.Unobserved`).
 The same applies to every read of a run that prints its change set instead of
 writing it.
@@ -628,7 +632,7 @@ between is delivered by reading again. A run that delivers a locale first
 replaces the drafts from an earlier run with its own.
 
 A translation's file can also appear in other ways. A person writes it,
-`kapi pull` or a checkout adds it, or a pass writes it after the recipe
+`kapi pull` or a checkout adds it, or a pass writes it after `kapi.yaml`
 switched to `manual`. The end of every run **settles** such an edition. The
 workspace releases each block that the file already contains and each draft
 that a tool made. It keeps the wording that a person or an agent wrote and that
@@ -652,10 +656,10 @@ withheld values, in kept drafts too.
 
 ## Sharing through a remote {#sharing-through-a-remote}
 
-`host.ResolveContextBackend` reads the recipe without opening a store.
+`host.ResolveContextBackend` reads `kapi.yaml` without opening a store.
 `ContextBackendInfo.From` records how it resolved the backend.
 
-| Recipe | Backend | `From` |
+| Project manifest | Backend | `From` |
 | --- | --- | --- |
 | No `server.url` | `local` | `default` |
 | `server.url` | `server` | `venue` |
@@ -664,7 +668,7 @@ withheld values, in kept drafts too.
 Opening the server's remote also requires a project in a workspace.
 
 `kapi pull`, `kapi push` and `kapi up` exchange the context of a project on a
-server through one helper in the venue plugin.
+server through one helper in the server plugin.
 `kapi context sync` pulls, settles a merge when `--merged` gives one,
 and pushes (`host.App.SyncProjectContext`). `kapi context sync --status`
 reports the backend and the last known distance without contacting it. Every
@@ -755,9 +759,9 @@ segments.
 Outgoing segments also leave out received operations (`Op.Received`, the
 `received` column of `workspace_ops`). The projector sets the flag in the same
 insert that records the operation, when it is a `decision.record` whose entry
-came from a venue (`state.OriginVenue`), or any write whose origin is `pull`
+came from a server (`state.OriginVenue`), or any write whose origin is `pull`
 (`projector.OriginPull`): a translation a pull wrote to its file, or terms it
-copied from the venue. The flag stays with the row in this log and is not
+copied from the server. The flag stays with the row in this log and is not
 written into a segment. The operation replays like any other. The migration
 that adds the column marks the operations a log already holds from the origin
 in each payload. An edit stored in a blob keeps its origin in the blob and is
@@ -959,7 +963,7 @@ the content memory's variants, the terms store's terms, the block cache's
 `targets/<locale>` overlays and its `block_texts` rows. The stores apply
 `locale.Normalize` on every write, read and list. So a producer that writes
 `targets/nb_NO` and a reader that requests `targets/nb-NO` use one overlay.
-Rows that a store wrote before it normalized locales use the recipe's spelling
+Rows that a store wrote before it normalized locales use the project manifest's spelling
 from that time. `projectdb.NonCanonicalLocales` reports them across both
 pools, with the pool of each row. `kapi status` and `kapi up` print the report
 once, with the fix for that pool. The projection is derived, so deleting the

@@ -41,7 +41,7 @@ func (c *Connector) followSources(ctx context.Context, services *pullServices, l
 				continue
 			}
 			out := c.resolveTargetPath(item, loc)
-			if out == "" || !c.pullsAnEdition(item, out) {
+			if out == "" || out == item || !c.pullsAnEdition(item, out) {
 				continue
 			}
 			if _, err := rootpath.CheckRegular(c.project.Root, c.project.ResolvePath(out)); err != nil {

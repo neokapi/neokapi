@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T09:30:43Z",
+  "generatedAt": "2026-12-25T06:44:21Z",
   "kind": "tool",
   "entries": [
     {
@@ -421,7 +421,7 @@
         "parameters": {
           "api_key": {
             "description": "API key for the AI provider.",
-            "help": "Credential for the selected provider. Local providers such as Ollama may\nnot require a key. Prefer supplying credentials through the credential store\nor environment rather than committing them to a recipe.\n",
+            "help": "Credential for the selected provider. Local providers such as Ollama may\nnot require a key. Prefer supplying credentials through the credential store\nor environment rather than committing them to `kapi.yaml`.\n",
             "values": "string"
           },
           "domain": {
@@ -589,7 +589,7 @@
         "parameters": {
           "api_key": {
             "description": "API key for the AI provider.",
-            "help": "Credential for the selected provider. A local provider such as Ollama may\nneed none. Prefer the credential store or the environment over writing a\nkey into a recipe.\n",
+            "help": "Credential for the selected provider. A local provider such as Ollama may\nneed none. Prefer the credential store or the environment over writing a\nkey into `kapi.yaml`.\n",
             "values": "string"
           },
           "model": {
@@ -755,7 +755,7 @@
         "parameters": {
           "api_key": {
             "description": "API key for the AI provider.",
-            "help": "Credential for the selected provider. A local provider such as Ollama may\nneed none. Prefer the credential store or the environment over writing a\nkey into a recipe.\n",
+            "help": "Credential for the selected provider. A local provider such as Ollama may\nneed none. Prefer the credential store or the environment over writing a\nkey into `kapi.yaml`.\n",
             "values": "string"
           },
           "domain": {
@@ -1239,7 +1239,7 @@
         }
       },
       "doc": {
-        "overview": "The **Do-Not-Translate Check** tool guards terms that must reach the target\nunchanged: product names, trademarks, code identifiers. For each configured\nterm that appears in the source as a whole word, it verifies the term is\npresent verbatim in the target; when it is missing, the block carries a\nfinding that fails the check (the \"the AI translated your product name\" case). It is\nread-only: it annotates findings and never rewrites content.\n\nThe list of protected terms is supplied programmatically rather than as a\nschema field. A project, recipe, or checkset provides them, and the terms store\ncan contribute more. A target locale is required; blocks without a target for\nthat locale are skipped. The only schema-level option controls whether a\ncase-folded match in the target is accepted.\n",
+        "overview": "The **Do-Not-Translate Check** tool guards terms that must reach the target\nunchanged: product names, trademarks, code identifiers. For each configured\nterm that appears in the source as a whole word, it verifies the term is\npresent verbatim in the target; when it is missing, the block carries a\nfinding that fails the check (the \"the AI translated your product name\" case). It is\nread-only: it annotates findings and never rewrites content.\n\nThe list of protected terms is supplied programmatically rather than as a\nschema field. The project's `kapi.yaml` or a checkset provides them, and the terms store\ncan contribute more. A target locale is required; blocks without a target for\nthat locale are skipped. The only schema-level option controls whether a\ncase-folded match in the target is accepted.\n",
         "parameters": {
           "case_insensitive": {
             "description": "Accept a case-folded match in the target instead of requiring exact case.",
@@ -1389,7 +1389,7 @@
         }
       },
       "doc": {
-        "overview": "The **External Command** tool pipes each block's text through an external\ncommand-line program and captures the program's standard output as the new\ntext. It lets a pipeline reuse an existing CLI filter (a custom normalizer,\na spell-fixer, a transliterator) without writing a native tool.\n\nText can be sent to the command on standard input or substituted into the\nargument list via the `${source}` and `${target}` placeholders. A command is\nrequired, and a target locale is required when applying to the target. Each\ninvocation has a timeout; the exit code is recorded on the block, and a\nnon-zero exit leaves the text unchanged and records the error.\n\n**This tool runs code the recipe chooses, so it is gated.** It is exec-class:\na project that names it in a flow runs commands with your privileges and your\nenvironment, and a recipe is bound by entering a directory. kapi therefore\nasks once per project, before anything else happens with it, and remembers the\nanswer; an unattended run with nobody to ask refuses rather than assumes.\n`KAPI_TRUST_EXEC=1` grants it where the pipeline author decides, rather than\nthe repository being processed. The same classification withholds this\ntool from the agent surface, from the engine API, and from any recipe arriving\ninside a `.kpz`. See\n[Execution trust](/contribute/architecture/engine/execution-trust).\n\n**A redaction policy applies.** The program may send what it reads anywhere,\nso in a project that declares a [redaction policy](/framework/redaction) the\nprogram reads each withheld value as its placeholder, such as\n`[REDACTED:Person]`, and kapi puts the original back into the program's\noutput. A flow that runs this tool needs a `redact` step ahead of it. An\noutput that drops, alters, repeats or adds a placeholder leaves the block\nunchanged and records a failing `external-command.redaction-placeholder`\nfinding that names the block and the placeholder. `kapi exec` and `kapi up`\nprint the findings and exit with code 3, the code a failed check uses.\n",
+        "overview": "The **External Command** tool pipes each block's text through an external\ncommand-line program and captures the program's standard output as the new\ntext. It lets a pipeline reuse an existing CLI filter (a custom normalizer,\na spell-fixer, a transliterator) without writing a native tool.\n\nText can be sent to the command on standard input or substituted into the\nargument list via the `${source}` and `${target}` placeholders. A command is\nrequired, and a target locale is required when applying to the target. Each\ninvocation has a timeout; the exit code is recorded on the block, and a\nnon-zero exit leaves the text unchanged and records the error.\n\n**This tool runs code the project chooses, so it is gated.** It is exec-class:\na project that names it in a flow runs commands with your privileges and your\nenvironment, and a project is bound by entering a directory. kapi therefore\nasks once per project, before anything else happens with it, and remembers the\nanswer; an unattended run with nobody to ask refuses rather than assumes.\n`KAPI_TRUST_EXEC=1` grants it where the pipeline author decides, rather than\nthe repository being processed. The same classification withholds this\ntool from the agent surface, from the engine API, and from any project arriving\ninside a `.kpz`. See\n[Execution trust](/contribute/architecture/engine/execution-trust).\n\n**A redaction policy applies.** The program may send what it reads anywhere,\nso in a project that declares a [redaction policy](/framework/redaction) the\nprogram reads each withheld value as its placeholder, such as\n`[REDACTED:Person]`, and kapi puts the original back into the program's\noutput. A flow that runs this tool needs a `redact` step ahead of it. An\noutput that drops, alters, repeats or adds a placeholder leaves the block\nunchanged and records a failing `external-command.redaction-placeholder`\nfinding that names the block and the placeholder. `kapi exec` and `kapi up`\nprint the findings and exit with code 3, the code a failed check uses.\n",
         "parameters": {
           "apply_source": {
             "description": "Process source text.",
@@ -1414,7 +1414,7 @@
           },
           "command": {
             "description": "The executable to run.",
-            "help": "Path or name of the command-line program to execute for each block. Its\nstandard output replaces the block text. A name is looked up on `PATH`.\nIn a recipe, the command runs in the project root, the directory that\nholds `kapi.yaml`, wherever kapi was started, and a relative path is read\nfrom there. The directory kapi was started in reaches the command as\n`KAPI_INVOKE_DIR`. `kapi exec external-command` runs the command you\ntype in the current directory. A project's approval checks the content\nof a script named here or as an argument, not one that code given\ninline (`sh -c '...'`, `node -e '...'`), `npm run` or `make` runs: name\nthe script itself to have it checked.\n",
+            "help": "Path or name of the command-line program to execute for each block. Its\nstandard output replaces the block text. A name is looked up on `PATH`.\nIn a project, the command runs in the project root, the directory that\nholds `kapi.yaml`, wherever kapi was started, and a relative path is read\nfrom there. The directory kapi was started in reaches the command as\n`KAPI_INVOKE_DIR`. `kapi exec external-command` runs the command you\ntype in the current directory. A project's approval checks the content\nof a script named here or as an argument, not one that code given\ninline (`sh -c '...'`, `node -e '...'`), `npm run` or `make` runs: name\nthe script itself to have it checked.\n",
             "values": "string (required)"
           },
           "send_as_stdin": {
@@ -2485,7 +2485,7 @@
             "type": "boolean",
             "title": "Include Number-Only Segments",
             "description": "Include number-only segments in same-as-source comparison",
-            "default": true
+            "default": false
           }
         }
       },
@@ -2537,7 +2537,7 @@
           },
           "check_code_difference": {
             "description": "Verify that the target has the same inline codes as the source.",
-            "help": "Reports findings when inline codes are missing from or extra in the target\ncompared with the source, counted by code type.\n",
+            "help": "Reports findings when inline codes are missing from or extra in the target\ncompared with the source, counted by code type.\nThe forms of a plural are compared one by one, because each language has\nforms of its own. A form that stands for one number only in the target\nlanguage, such as `one` in German, may leave that number out. In French\n`one` stands for 0 and 1, so the number has to be there.\n",
             "values": "`true` / `false` (default `true`)"
           },
           "check_corrupted_characters": {
@@ -2613,7 +2613,7 @@
           },
           "check_target_same_as_source": {
             "description": "Report a target identical to its source.",
-            "help": "Reports a finding when the target equals the source and contains at least\none letter or digit. Number-only blocks are governed by\n`target_same_as_source_with_numbers`.\n",
+            "help": "Reports a finding when the target equals the source and holds words.\nPlaceholders, web addresses and e-mail addresses are not words. Text in a\nMarkdown code span is. Number-only blocks are governed by\n`target_same_as_source_with_numbers`.\n",
             "values": "`true` / `false` (default `true`)"
           },
           "check_trailing_whitespace": {
@@ -2735,8 +2735,8 @@
           },
           "target_same_as_source_with_numbers": {
             "description": "Include number-only blocks in the same-as-source comparison.",
-            "help": "When enabled, blocks containing only numbers and punctuation are included\nin the same-as-source check. Disable it to ignore them, since they are\noften legitimately identical.\n",
-            "values": "`true` / `false` (default `true`)"
+            "help": "When enabled, blocks containing only numbers and punctuation are included\nin the same-as-source check. They are left out by default, since they are\noften legitimately identical.\n",
+            "values": "`true` / `false` (default `false`)"
           }
         },
         "limitations": [
@@ -3347,7 +3347,7 @@
         "parameters": {
           "api_key": {
             "description": "API key for the AI provider.",
-            "help": "Credential for the selected provider. Local providers such as Ollama may not\nrequire a key. Prefer the credential store or environment over committing\nkeys to a recipe.\n",
+            "help": "Credential for the selected provider. Local providers such as Ollama may not\nrequire a key. Prefer the credential store or environment over committing\nkeys to `kapi.yaml`.\n",
             "values": "string"
           },
           "model": {
@@ -3460,7 +3460,7 @@
         }
       },
       "doc": {
-        "overview": "The **Script** tool runs a user-provided ES5 JavaScript program for every\npart in the stream. The script receives the current part as a `part` object\nand can read and modify block source and target text. It is an escape hatch\nfor bespoke transformations that no built-in tool covers.\n\nInside the script, `part.type` identifies the part and `part.block` exposes\nthe block (with `id`, `translatable`, `source`, and `targets`). Helper\nfunctions are available: `emit(part)` forwards a part, `skip()` drops the\ncurrent part, and `log(msg)` writes a message to standard error. When the\nscript neither emits nor skips, the part passes through with any in-place\ntext edits applied. The script is provided inline or read from a `.js` file.\n\n**This tool runs code the recipe chooses, so it is gated.** It is exec-class:\nthe script is recipe-supplied, `file` reads a path the recipe names, and a\nrecipe is bound by entering a directory. kapi therefore asks once per project,\nbefore anything else happens with it, and remembers the answer; an unattended\nrun with nobody to ask refuses rather than assumes. `KAPI_TRUST_EXEC=1` grants\nit where the pipeline author decides, rather than the repository being\nprocessed. The same classification withholds this tool from the agent surface,\nfrom the engine API, and from any recipe arriving inside a `.kpz`. See\n[Execution trust](/contribute/architecture/engine/execution-trust).\n",
+        "overview": "The **Script** tool runs a user-provided ES5 JavaScript program for every\npart in the stream. The script receives the current part as a `part` object\nand can read and modify block source and target text. It is an escape hatch\nfor bespoke transformations that no built-in tool covers.\n\nInside the script, `part.type` identifies the part and `part.block` exposes\nthe block (with `id`, `translatable`, `source`, and `targets`). Helper\nfunctions are available: `emit(part)` forwards a part, `skip()` drops the\ncurrent part, and `log(msg)` writes a message to standard error. When the\nscript neither emits nor skips, the part passes through with any in-place\ntext edits applied. The script is provided inline or read from a `.js` file.\n\n**This tool runs code the project chooses, so it is gated.** It is exec-class:\nthe project supplies the script, `file` reads a path it names, and a\nproject is bound by entering a directory. kapi therefore asks once per project,\nbefore anything else happens with it, and remembers the answer; an unattended\nrun with nobody to ask refuses rather than assumes. `KAPI_TRUST_EXEC=1` grants\nit where the pipeline author decides, rather than the repository being\nprocessed. The same classification withholds this tool from the agent surface,\nfrom the engine API, and from any project arriving inside a `.kpz`. See\n[Execution trust](/contribute/architecture/engine/execution-trust).\n",
         "parameters": {
           "code": {
             "description": "Inline ES5 JavaScript source.",
@@ -3475,7 +3475,7 @@
           },
           "script_file": {
             "description": "Path to a JavaScript file.",
-            "help": "Path to a `.js` file to load and run, used when `source` is `file`.\nRequired in that mode. In a recipe, a relative path is read from the\nproject root, the directory that holds `kapi.yaml`, wherever kapi was\nstarted; with `kapi exec script` it is read from the current directory.\n",
+            "help": "Path to a `.js` file to load and run, used when `source` is `file`.\nRequired in that mode. In a project, a relative path is read from the\nproject root, the directory that holds `kapi.yaml`, wherever kapi was\nstarted; with `kapi exec script` it is read from the current directory.\n",
             "values": "file path",
             "dependsOn": [
               {
@@ -4548,7 +4548,7 @@
           "Operates on translatable blocks with non-empty source; other parts pass through unchanged.",
           "Blocks with inline codes are translated through a placeholder-preserving prompt and reconstructed from the response.",
           "Each translation is recorded as an alternate-translation annotation tagged with the provider.",
-          "In a project, a block a reviewer rejected is drafted again, and the prompt carries the latest three rejected drafts of it with the reasons and the reviewer's note. The notes are quoted, cut when long, and stated after the terms and rules, which they do not change. The note is redacted under the project's redaction policy like the rest of the request. A machine translation engine is sent none of it. A draft that comes back in rejected wording is not kept and counts towards the stop. After three rejections of drafts of one source the block is drafted no more and waits for a person. A recipe cannot set `review_feedback`."
+          "In a project, a block a reviewer rejected is drafted again, and the prompt carries the latest three rejected drafts of it with the reasons and the reviewer's note. The notes are quoted, cut when long, and stated after the terms and rules, which they do not change. The note is redacted under the project's redaction policy like the rest of the request. A machine translation engine is sent none of it. A draft that comes back in rejected wording is not kept and counts towards the stop. After three rejections of drafts of one source the block is drafted no more and waits for a person. `kapi.yaml` cannot set `review_feedback`."
         ],
         "examples": [
           {
@@ -4728,7 +4728,7 @@
         }
       },
       "doc": {
-        "overview": "The **Voice Vocabulary Check** tool is the deterministic gate a voice profile\ncarries: the forbidden terms, the competitor terms and the prohibited style\npatterns, matched over each block's source text with no model and no network.\nA forbidden term and a competitor term each fail the check unless the rule is\nmarked advisory, which makes a match report only; where the rule names a\nreplacement, the finding carries it as the suggestion. Terms match whole-word\nand Unicode-aware, so `use` never fires inside `user`; style patterns match as\nthe regular expression the author wrote them as.\n\nWhen the project binds a terms store, the tool enforces that too: the\nvocabulary the project *decided*, alongside the lists the profile carries. A\ncompetitor or forbidden entry fails unless it is marked advisory, and a\nretired one only reports, the softer reading for a word that was the\nproject's own until a decision replaced it. The alternative comes from the concept: its preferred\nterm in the same language, or the replacement the term's note names. Lookup\nasks in the block's own language and, when that names a region, in the bare\nlanguage beneath it, so a project writing `en-GB` is still held to a decision\nrecorded as `en`.\n\nFindings and an overall score are attached as a `voice` annotation. The profile\nand the terms store are supplied by the host rather than by step configuration:\na recipe names this tool as a step (`kapi init` scaffolds exactly that) and the\nproject's `defaults.voice` binding decides what it enforces. The standalone\ncommand is `kapi check --profile`.\n\nThis is the half to run before `voice-check`, its LLM-judged sibling: what a\nrule can decide should not be spent on a model.\n",
+        "overview": "The **Voice Vocabulary Check** tool is the deterministic gate a voice profile\ncarries: the forbidden terms, the competitor terms and the prohibited style\npatterns, matched over each block's source text with no model and no network.\nA forbidden term and a competitor term each fail the check unless the rule is\nmarked advisory, which makes a match report only; where the rule names a\nreplacement, the finding carries it as the suggestion. Terms match whole-word\nand Unicode-aware, so `use` never fires inside `user`; style patterns match as\nthe regular expression the author wrote them as.\n\nWhen the project binds a terms store, the tool enforces that too: the\nvocabulary the project *decided*, alongside the lists the profile carries. A\ncompetitor or forbidden entry fails unless it is marked advisory, and a\nretired one only reports, the softer reading for a word that was the\nproject's own until a decision replaced it. The alternative comes from the concept: its preferred\nterm in the same language, or the replacement the term's note names. Lookup\nasks in the block's own language and, when that names a region, in the bare\nlanguage beneath it, so a project writing `en-GB` is still held to a decision\nrecorded as `en`.\n\nFindings and an overall score are attached as a `voice` annotation. The profile\nand the terms store are supplied by the host rather than by step configuration:\n`kapi.yaml` names this tool as a step (`kapi init` scaffolds exactly that) and the\nproject's `defaults.voice` binding decides what it enforces. The standalone\ncommand is `kapi check --profile`.\n\nThis is the half to run before `voice-check`, its LLM-judged sibling: what a\nrule can decide should not be spent on a model.\n",
         "limitations": [
           "The profile and the terms store are supplied programmatically; neither is a schema parameter.",
           "Matching is lexical, whole-word and case-insensitive, with no account of inflection or morphology.",

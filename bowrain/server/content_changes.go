@@ -21,6 +21,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 )
 
 // maxChangeSetBytes bounds the body of a change set sent to a stream.
@@ -111,6 +112,7 @@ func (sc *streamChange) service() *change.Service {
 // request it came on when there is one.
 func (sc *streamChange) recorder() changes.Recorder {
 	return changes.Recorder{WorkspaceID: sc.wsID, ProjectID: sc.proj.ID, Stream: sc.stream,
+		SourceLocale: string(sc.proj.DefaultSourceLanguage),
 		Publish: func(_ context.Context, ev platev.Event) {
 			if sc.s.EventBus == nil {
 				return
@@ -197,7 +199,7 @@ func refuseBusyDecisions(res *change.Result) {
 }
 
 // landed does what a change set that landed asks of the rest of the server.
-// It reports whether an approval emptied the project's review queue and handed
+// It reports whether a decision emptied the project's review queue and handed
 // off to a completing run. The proposed source approvals the change set's
 // source writes lapsed, collected on ctx, go to the audit trail.
 func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
@@ -208,14 +210,14 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 	sc.mu.Lock()
 	written := maps.Clone(sc.written)
 	sc.mu.Unlock()
-	decided := len(sc.decide.approved) > 0 || slices.ContainsFunc(res.Ops, func(r change.OpResult) bool {
+	decided := len(sc.decide.reviewed) > 0 || slices.ContainsFunc(res.Ops, func(r change.OpResult) bool {
 		return r.Op == change.KindDecide && r.Status == change.OpApplied
 	})
 	if len(written) == 0 && !decided {
 		return false
 	}
 	sc.s.shipInputsChanged(ctx, sc.wsID, sc.proj.ID, sc.stream)
-	sc.markRewordedSource(ctx, res)
+	sc.markChangedSource(ctx, res)
 	if sc.c != nil {
 		for doc, ids := range written {
 			for _, id := range ids {
@@ -223,38 +225,47 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 			}
 		}
 	}
-	if len(sc.decide.approved) == 0 || sc.holdLoop {
+	if len(sc.decide.reviewed) == 0 || sc.holdLoop {
 		return false
 	}
-	locales := make([]model.LocaleID, 0, len(sc.decide.approved))
-	for l := range sc.decide.approved {
+	locales := make([]model.LocaleID, 0, len(sc.decide.reviewed))
+	for l := range sc.decide.reviewed {
 		locales = append(locales, l)
 	}
 	slices.Sort(locales)
 	return sc.s.advanceReviewLoop(ctx, sc.proj, sc.stream, locales, sc.sender.userID)
 }
 
-// markRewordedSource marks the items whose source a request reworded as work
-// for the stream's drafting, as a push of the same edit does (pushWork). A
-// project that drafts on push takes the marks at once; another's next run does.
-func (sc *streamChange) markRewordedSource(ctx context.Context, res *change.Result) {
+// markChangedSource marks the items whose source a request reworded or approved
+// as work for the stream's drafting, as a push of the same edit does
+// (pushWork). Either can be what an item's held drafting waits for. A project
+// that drafts on push takes the marks at once; another's next run does.
+func (sc *streamChange) markChangedSource(ctx context.Context, res *change.Result) {
 	if sc.c == nil || sc.s.convergence == nil {
 		return
 	}
-	var marks []bstore.WorkMark
+	docs := slices.Clone(sc.decide.sourcesApproved)
 	for _, op := range res.Ops {
-		// An edit of the source names the translations it leaves behind.
-		if op.Status != change.OpApplied || op.At == nil || len(op.Invalidates) == 0 {
-			continue
+		if op.Status == change.OpApplied && op.At != nil && rewordsSource(op) {
+			docs = append(docs, op.At.Doc)
 		}
-		m := bstore.WorkMark{Item: op.At.Doc, Kind: bstore.WorkDraft, Source: true}
-		if !slices.Contains(marks, m) {
-			marks = append(marks, m)
-		}
+	}
+	slices.Sort(docs)
+	var marks []bstore.WorkMark
+	for _, doc := range slices.Compact(docs) {
+		marks = append(marks, bstore.WorkMark{Item: doc, Kind: bstore.WorkDraft, Source: true})
 	}
 	if len(marks) > 0 {
 		sc.s.convergence.markWork(context.WithoutCancel(ctx), sc.proj.ID, sc.stream, marks...)
 	}
+}
+
+// rewordsSource reports whether an operation that landed changed the wording of
+// a source. One that has translations names them as left behind; one that has
+// none yet can be what their drafting waits for.
+func rewordsSource(op change.OpResult) bool {
+	return len(op.Invalidates) > 0 ||
+		op.At.Edition.IsZero() && (op.Op == change.KindSetContent || op.Op == change.KindReplaceText)
 }
 
 // stampNotes stamps each note a change set adds with its author and the time
@@ -325,8 +336,9 @@ func (s *Server) HandleApplyChanges(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, change.ErrorResult(&change.Error{Code: change.CodeNotFound, Message: "project not found"}))
+	if err != nil {
+		cerr := projectRefusal(ctx, projectParam(c), err)
+		return c.JSON(cerr.Code.HTTPStatus(), change.ErrorResult(cerr))
 	}
 	// A stream that holds no item named by an operation answers it not_found.
 	stream := unescapeParam(c.Param("stream"))
@@ -444,7 +456,7 @@ func (s *Server) notifyNoteMentions(c *echo.Context, proj *store.Project, stream
 		}
 		link := ""
 		if op.At != nil {
-			link = applink.Block(c.Param("ws"), proj.ID, stream, op.At.Doc, op.At.Block)
+			link = applink.Passage(c.Param("ws"), proj.ID, stream, passage.Address{Ref: *op.At})
 		}
 		for _, email := range parseMentions(note.Text) {
 			user, err := s.AuthStore.GetUserByEmail(ctx, email)

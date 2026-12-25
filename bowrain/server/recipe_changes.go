@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,11 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/venue"
 
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -54,7 +59,7 @@ func (s *Server) HandleApproveAxis(c *echo.Context) error {
 		return err
 	}
 	if s.RecipeChangeStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "recipe changes not configured"})
+		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kapi.yaml changes not configured"})
 	}
 
 	var req ApproveAxisRequest
@@ -93,7 +98,7 @@ func (s *Server) HandleApproveAxis(c *echo.Context) error {
 		}
 		ref, cerr := s.channelRefFor(c.Request().Context(), projectID, collection, axis, value)
 		if cerr != nil {
-			return c.JSON(http.StatusConflict, ErrorResponse{Error: cerr.Error()})
+			return refusedOr(c, http.StatusConflict, cerr)
 		}
 		path, value = "collections."+collection+".channel", ref
 	}
@@ -111,7 +116,7 @@ func (s *Server) HandleApproveAxis(c *echo.Context) error {
 		CreatedBy:   recipeChangeActor(c),
 	}
 	if err := s.RecipeChangeStore.ProposeRecipeChange(c.Request().Context(), ch); err != nil {
-		return serverErr(c, fmt.Errorf("propose recipe change %s: %w", ch.Path, err))
+		return serverErr(c, fmt.Errorf("propose kapi.yaml change %s: %w", ch.Path, err))
 	}
 	return c.JSON(http.StatusOK, ch)
 }
@@ -139,7 +144,7 @@ func (s *Server) channelRefFor(ctx context.Context, projectID, collection, axis,
 		channel = value
 	}
 	if product == "" {
-		return "", fmt.Errorf("collection %q sits at no product, and a channel is a surface OF a product: approve the product for it first", collection)
+		return "", refusal.Newf("collection %q sits at no product, and a channel is a surface OF a product: approve the product for it first", collection)
 	}
 	if channel == "" {
 		// A product with no channel is a coherent point — the collection sits
@@ -157,21 +162,23 @@ func (s *Server) channelRefFor(ctx context.Context, projectID, collection, axis,
 // days later is the failure this check exists to move forward.
 func (s *Server) collectionPoint(ctx context.Context, projectID, collection string) (map[string]string, error) {
 	if s.ContentStore == nil {
-		return nil, errors.New("collections are not readable here, so the point cannot be resolved")
+		return nil, refusal.New("collections are not readable here, so the point cannot be resolved")
 	}
 	streams := []string{"main"}
-	if list, err := s.ContentStore.ListStreams(ctx, projectID, false); err == nil {
-		for _, st := range list {
-			if st != nil && st.Name != "" && st.Name != "main" {
-				streams = append(streams, st.Name)
-			}
+	list, err := s.ContentStore.ListStreams(ctx, projectID, false)
+	if err != nil {
+		return nil, fmt.Errorf("list the project's streams: %w", err)
+	}
+	for _, st := range list {
+		if st != nil && st.Name != "" && st.Name != "main" {
+			streams = append(streams, st.Name)
 		}
 	}
 	var known []string
 	for _, stream := range streams {
 		cols, err := s.ContentStore.ListCollections(ctx, projectID, stream)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("list the collections of stream %s: %w", stream, err)
 		}
 		for _, col := range cols {
 			if col == nil || col.Name == "" {
@@ -185,9 +192,9 @@ func (s *Server) collectionPoint(ctx context.Context, projectID, collection stri
 	}
 	sort.Strings(known)
 	if len(known) == 0 {
-		return nil, errors.New("this project declares no collections yet: push one before placing it")
+		return nil, refusal.New("this project declares no collections yet: push one before placing it")
 	}
-	return nil, fmt.Errorf("no collection named %q (declared: %s)", collection, strings.Join(slices.Compact(known), ", "))
+	return nil, refusal.Newf("no collection named %q (declared: %s)", collection, strings.Join(slices.Compact(known), ", "))
 }
 
 // recipeChangeActor is the signed-in user recorded on a proposal, so a recipe
@@ -207,14 +214,59 @@ func (s *Server) HandleListPendingRecipeChanges(c *echo.Context) error {
 	if s.RecipeChangeStore == nil {
 		return c.JSON(http.StatusOK, []*bstore.PendingRecipeChange{})
 	}
-	changes, err := s.RecipeChangeStore.PendingRecipeChanges(c.Request().Context(), c.Param("id"))
+	changes, err := s.pendingRecipeChanges(c.Request().Context(), c.Param("id"))
 	if err != nil {
-		return serverErr(c, fmt.Errorf("list pending recipe changes: %w", err))
-	}
-	if changes == nil {
-		changes = []*bstore.PendingRecipeChange{}
+		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, changes)
+}
+
+// pendingRecipeChanges lists the changes that wait for a working tree of the
+// project. Once a push has written the project's governance, a change to a
+// setting the recipe owns is in force from the moment it is made. One the
+// project no longer runs by has then been followed by a push whose kapi.yaml
+// says otherwise, and it is left out: a pull that wrote it would undo what
+// that push decided.
+func (s *Server) pendingRecipeChanges(ctx context.Context, projectID string) ([]*bstore.PendingRecipeChange, error) {
+	changes, err := s.RecipeChangeStore.PendingRecipeChanges(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("list pending kapi.yaml changes: %w", err)
+	}
+	out := []*bstore.PendingRecipeChange{}
+	if len(changes) == 0 || s.ContentStore == nil {
+		return append(out, changes...), nil
+	}
+	owner, err := s.projectSettingsOwner(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("read who owns the project's settings: %w", err)
+	}
+	if owner != venue.ContextOwnerRecipe {
+		return append(out, changes...), nil
+	}
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("read the project: %w", err)
+	}
+	for _, ch := range changes {
+		var inForce any
+		switch ch.Path {
+		case recipePathTargetLanguages:
+			inForce = append([]model.LocaleID{}, proj.TargetLanguages...)
+		case recipePathConverge:
+			inForce = platstore.NormalizeConvergePolicy(proj.ConvergePolicy)
+		default:
+			out = append(out, ch)
+			continue
+		}
+		value, err := json.Marshal(inForce)
+		if err != nil {
+			return nil, fmt.Errorf("encode %s: %w", ch.Path, err)
+		}
+		if bytes.Equal(value, ch.Value) {
+			out = append(out, ch)
+		}
+	}
+	return out, nil
 }
 
 // HandleMarkRecipeChangeApplied settles one of the path project's changes once
@@ -226,14 +278,14 @@ func (s *Server) HandleMarkRecipeChangeApplied(c *echo.Context) error {
 		return err
 	}
 	if s.RecipeChangeStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "recipe changes not configured"})
+		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kapi.yaml changes not configured"})
 	}
 	err := s.RecipeChangeStore.MarkRecipeChangeApplied(c.Request().Context(), projectParam(c), c.Param("changeID"))
 	if errors.Is(err, bstore.ErrRecipeChangeNotFound) {
-		return apiErr(c, http.StatusNotFound, "recipe change not found")
+		return apiErr(c, http.StatusNotFound, "kapi.yaml change not found")
 	}
 	if err != nil {
-		return serverErr(c, fmt.Errorf("mark recipe change applied: %w", err))
+		return serverErr(c, fmt.Errorf("mark kapi.yaml change applied: %w", err))
 	}
 	return c.NoContent(http.StatusNoContent)
 }

@@ -352,16 +352,28 @@ func (w *world) steers() (map[string]bool, map[string]termtypes.Concept) {
 
 // rules reads the governed rules in force as admission does.
 func (w *world) rules() InForce {
-	var out InForce
+	rules, _ := w.inForce()
+	return rules
+}
+
+// standings are the rules in force with every term of the workspace.
+func (w *world) standings() InForce {
+	rules, held := w.inForce()
+	out, err := rules.withStandings(held)
+	require.NoError(w.t, err)
+	return out
+}
+
+func (w *world) inForce() (rules InForce, held WorkspaceTerms) {
 	require.NoError(w.t, w.s.InContextTx(w.t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
 		logs, err := workspaceLogs(ctx, tx, w.projects[0])
 		if err != nil {
 			return err
 		}
-		out, err = RulesInForce(ctx, logs)
+		rules, held, err = inForce(ctx, logs)
 		return err
 	}))
-	return out
+	return rules, held
 }
 
 func (w *world) admit(p Project, ops []workspace.Op, pushed bool) (contextop.Judged, error) {
@@ -444,11 +456,12 @@ func (w *world) approve() {
 	}
 	i := w.r.IntN(len(w.proposals))
 	pr := w.proposals[i]
-	before := w.rules()
+	before := w.standings()
 	steers, _ := w.steers()
 	var released Released
+	ben := principal.Principal{Kind: principal.Person, UserID: "ben", Project: platauth.PermAll, Workspace: platauth.PermAll}
 	err := w.s.InContextTx(w.t.Context(), func(ctx context.Context, tx platstore.ContextTx) (err error) {
-		released, err = Release(ctx, tx, pr.project, "ben", pr.ids, ChangeDigest(pr.shown))
+		released, err = Release(ctx, tx, pr.project, ben, pr.ids, ChangeDigest(pr.shown))
 		return err
 	})
 	w.note("approve %v in %s: %v", pr.ids, pr.project.ID, err)
@@ -457,7 +470,7 @@ func (w *world) approve() {
 	} else {
 		assert.Empty(w.t, released.Ops, "a refused approval names no operation")
 	}
-	got := Differ(before, w.rules())
+	got := Differ(before, w.standings())
 	if overtaken, ok := errors.AsType[*Overtaken](err); ok {
 		w.did["approvals overtaken"]++
 		assert.Empty(w.t, got, "a refused approval changed a governed rule")
@@ -474,7 +487,12 @@ func (w *world) approve() {
 	}
 	require.NoError(w.t, err)
 	w.did["approvals"]++
-	assert.Equal(w.t, pr.shown, got, "an approval changed something other than what its reviewer was shown")
+	// The mark says how a page shows a difference, which the rules do not hold.
+	shown := slices.Clone(pr.shown)
+	for i := range shown {
+		shown[i].Stated = false
+	}
+	assert.Equal(w.t, shown, got, "an approval changed something other than what its reviewer was shown")
 	if after, _ := w.steers(); len(got) == 0 {
 		assert.Equal(w.t, steers, after)
 	}

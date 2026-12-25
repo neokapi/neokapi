@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -143,9 +144,26 @@ func DigestChangeSet(name string, ops []*ChangeSetOp, audience Audience) *Change
 	return sum
 }
 
+// OneDecision marks the events of one act, such as a push of terms, as one decision
+// and returns its id. The ones of a change-set are part of that one, and an event
+// that names a decision keeps it. With no other event the id is empty.
+func OneDecision(events []MergeEvent) string {
+	decision := ""
+	for i := range events {
+		if events[i].ChangesetID != "" || events[i].DecisionID != "" {
+			continue
+		}
+		if decision == "" {
+			decision = id.New()
+		}
+		events[i].DecisionID = decision
+	}
+	return decision
+}
+
 // PlatformEvent is the platform event a knowledge event is published as. The
-// activity recorder and the notification dispatcher key on the workspace slug,
-// so it rides in the data beside the ids the event names. fallbackActor
+// data holds the address of the workspace (wsSlug), which a notification's link
+// starts with, beside the ids the event names. fallbackActor
 // attributes an event that names no actor, and summary, when set, adds the
 // change-set's op counts, the project it is about, and its name where whoever
 // reads the event may read the change-set (Audience.File), so the feed can show
@@ -163,12 +181,19 @@ func PlatformEvent(ev MergeEvent, source, wsSlug, fallbackActor string, summary 
 	}
 	put("workspace_slug", wsSlug)
 	put("changeset_id", ev.ChangesetID)
+	put("decision_id", ev.DecisionID)
 	put("on_behalf_of", ev.OnBehalfOf)
 	put("review_basis", string(ev.ReviewBasis))
 	put("concept_id", ev.ConceptID)
 	put("profile_id", ev.ProfileID)
 	put("project_id", ev.ProjectID)
 	put("stream", ev.Stream)
+	if ev.NothingLeft {
+		data["nothing_left"] = "true"
+	}
+	if ev.Change != nil {
+		maps.Copy(data, ev.Change.Data())
+	}
 	if summary != nil {
 		project, named := summary.Audience.File(ev.ProjectID)
 		put("project_id", project)

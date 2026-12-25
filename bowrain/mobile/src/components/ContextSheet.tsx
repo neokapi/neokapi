@@ -8,6 +8,7 @@
 import type {
   Concept,
   DeckCard,
+  DeckCopy,
   ProjectScope,
   ReviewContext,
   StoryIndex,
@@ -19,7 +20,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "rea
 import { t } from "@neokapi/i18n-react/runtime";
 
 import { markBusy } from "../lib/busy";
-import { fileName, humanize } from "../lib/where";
+import { fileName, humanize, placeName } from "../lib/where";
 import { InContextView, type LoadContainer } from "./InContextView";
 import { RunText } from "./RunText";
 import { SafeAreaView } from "./SafeArea";
@@ -123,6 +124,25 @@ function sameRuns(a: readonly Run[] | undefined, b: readonly Run[] | undefined):
   return JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 }
 
+/** Another text of the project that takes the same translation. */
+function Copy({ copy }: { copy: DeckCopy }) {
+  const place = placeName(copy.place);
+  return (
+    <View testID="details-copy" className="gap-0.5">
+      <Text className="text-foreground text-sm font-medium">{fileName(copy.item)}</Text>
+      {place ? (
+        <Text
+          className={`text-muted-foreground text-xs ${place.key ? "font-mono" : ""}`}
+          selectable
+          translate="no"
+        >
+          {place.text}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 function Neighbour({ source, same, testID }: { source: Run[]; same: boolean; testID: string }) {
   return (
     <View testID={testID} className="bg-muted gap-1 rounded-xl px-3 py-2">
@@ -224,6 +244,7 @@ function DetailsBody({
   const point = ctx.data?.point;
   const hood = ctx.data?.neighbourhood;
   const match = ctx.data?.history?.match;
+  const place = placeName(card.place);
   const before = hood?.before ?? [];
   const after = hood?.after ?? [];
   const extraAxes = Object.entries(point?.coordinates ?? {}).filter(
@@ -241,20 +262,15 @@ function DetailsBody({
           <Row key={axis} label={humanize(axis)} value={value} />
         ))}
         <Row label="File" value={card.item} mono />
-        {card.name ? <Row label="Key" value={card.name} mono /> : null}
+        {place ? (
+          <Row label={place.key ? t("Key") : t("Place")} value={place.text} mono={place.key} />
+        ) : null}
       </Section>
 
       {card.copies && card.copies.length > 0 ? (
         <Section title="Same translation">
           {card.copies.map((c) => (
-            <View key={c.blockId} testID="details-copy" className="gap-0.5">
-              <Text className="text-foreground text-sm font-medium">{fileName(c.item)}</Text>
-              {c.name ? (
-                <Text className="text-muted-foreground font-mono text-xs" selectable>
-                  {c.name}
-                </Text>
-              ) : null}
-            </View>
+            <Copy key={c.blockId} copy={c} />
           ))}
         </Section>
       ) : null}
@@ -315,10 +331,7 @@ function DetailsBody({
           ) : null}
 
           {match ? (
-            <Section title="Closest in content memory">
-              <Text className="text-muted-foreground text-xs">
-                {t("{score}% match", { score: Math.round(match.score) })}
-              </Text>
+            <Section title="Approved before for the same words">
               {match.target_runs && match.target_runs.length > 0 ? (
                 <RunText runs={drawable(match.target_runs)} size="base" />
               ) : (

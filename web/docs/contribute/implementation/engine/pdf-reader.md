@@ -1,7 +1,7 @@
 ---
 sidebar_position: 21
 id: pdf-reader
-title: "Note: The PDF reader (kapi-pdfium and the browser bridge)"
+title: "The PDF reader (kapi-pdfium and the browser bridge)"
 description: The build split that registers the PDF reader per target, the kapi-pdfium module layout, how tier 1 reads a tagged structure tree, how tier 3 renders a page raster and runs the host decorator, and how the plugin bundles PDFium.
 keywords: [PDF, PDFium, kapi-pdfium, build tags, struct tree, page raster, tier 3, rpath, implementation note]
 architecture: ../../architecture/engine/document-structure-tiers.md

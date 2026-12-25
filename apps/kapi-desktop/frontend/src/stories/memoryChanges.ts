@@ -1,8 +1,9 @@
 /**
  * An in-memory ChangePort, for Storybook stories and component tests: a few
  * blocks held as a read shows them, a revision per edition computed from its
- * content, and change sets applied with the contract's precondition, so a
- * stale revision is refused with the edition as it stands. Term rules stand in
+ * content, and change sets applied with the contract's preconditions, so a
+ * stale revision is refused with the edition as it stands, and a decision
+ * beside an original that moved with that original. Term rules stand in
  * for the commit check: a set_content whose text holds a rule's term is
  * refused gate_failed with a finding, and lands with it under gate report. It
  * is a stand-in for the change service the desktop reaches through its
@@ -24,6 +25,7 @@ import type {
   HistoryEntry,
   OpResult,
   ReadPage,
+  ReadRequest,
   StructureRead,
 } from "@neokapi/contract-types";
 
@@ -75,6 +77,9 @@ function revOf(content: string): string {
   }
   return `r:${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
+
+/** The revision an edition with this wording and no plurals has here. */
+export const textRev = (text: string): string => revOf(JSON.stringify({ text, structures: [] }));
 
 const DEFAULT_OPS: ChangeOpKind[] = ["set_content", "replace_text", "annotate", "unannotate"];
 
@@ -134,6 +139,16 @@ export class MemoryChanges implements ChangePort {
     return holder?.editions?.[at.edition];
   }
 
+  /**
+   * The original a translation stands beside: the edition its own file's read
+   * holds, or the block it is an edition of.
+   */
+  private originalOf(b: MemoryEdition, at: ChangeRef): MemoryEdition | undefined {
+    if (!at.edition) return undefined;
+    if ("doc" in b) return Object.values((b as MemoryBlock).editions ?? {})[0];
+    return this.blocks.find((x) => sameRef(this.refOf(x), { doc: at.doc, block: at.block }));
+  }
+
   private refOf(b: MemoryBlock): ChangeRef {
     return b.ref ?? { doc: b.doc, block: b.block };
   }
@@ -161,17 +176,52 @@ export class MemoryChanges implements ChangePort {
     };
   }
 
+  /** Rewrite the original of a translation read from its own file, the same way. */
+  rewriteOriginal(doc: string, block: string, text: string): void {
+    for (const b of this.blocks.filter((x) => x.doc === doc && x.block === block)) {
+      b.editions = Object.fromEntries(
+        Object.entries(b.editions ?? {}).map(([key, e]) => [key, { ...e, text }]),
+      );
+    }
+  }
+
   /** Change a block as another writer would, behind every reader's back. */
   touch(doc: string, block: string, text: string): void {
     const b = this.blocks.find((x) => x.doc === doc && x.block === block);
     if (b) b.text = text;
   }
 
-  async read(request: { doc: string; blocks?: string[] }): Promise<ReadPage> {
-    const blocks = this.blocks
-      .filter((b) => b.doc === request.doc)
-      .filter((b) => !request.blocks?.length || request.blocks.includes(b.block))
-      .map((b) => this.toRead(b));
+  /**
+   * The translations of a document that live in files of their own, as a read
+   * of the document lists them beside their originals.
+   */
+  private besideOriginals(doc: string, editions: readonly string[], own: BlockRead[]) {
+    const reads = new Map(own.map((r) => [r.ref.block, r]));
+    for (const b of this.blocks) {
+      const { edition, ...at } = this.refOf(b);
+      if (at.doc !== doc || !edition || !editions.includes(edition)) continue;
+      const { ref: _ref, text, rev, codes, structures, editions: held, ops } = this.toRead(b);
+      const original = Object.values(held ?? {})[0];
+      const read: BlockRead = reads.get(at.block) ?? {
+        ref: at,
+        rev: original?.rev ?? "absent",
+        text: original?.text ?? "",
+        ops,
+      };
+      const translation = { rev, text, status: "", stale: false, codes, structures };
+      reads.set(at.block, { ...read, editions: { ...read.editions, [edition]: translation } });
+    }
+    return [...reads.values()];
+  }
+
+  async read(request: ReadRequest): Promise<ReadPage> {
+    const own = this.blocks.filter((b) => b.doc === request.doc).map((b) => this.toRead(b));
+    const named = new Map(this.blocks.map((b) => [JSON.stringify(this.refOf(b)), b.block]));
+    const blocks = this.besideOriginals(request.doc, request.editions ?? [], own).filter(
+      (r) =>
+        !request.blocks?.length ||
+        request.blocks.includes(named.get(JSON.stringify(r.ref)) ?? r.ref.block),
+    );
     return { doc: request.doc, home: "memory", format: "memory", head: "h", blocks };
   }
 
@@ -221,6 +271,21 @@ export class MemoryChanges implements ChangePort {
         res.current = { rev, text: b.text };
         if (refused < 0) refused = i;
         return;
+      }
+      const original = this.originalOf(b, at!);
+      if (op.op === "decide" && set.require_basis && op.basis && original) {
+        const basis = this.rev(original);
+        if (op.basis !== basis) {
+          res.status = "refused";
+          res.error = {
+            code: "stale",
+            field: "basis",
+            message: `the original is at ${basis}, not ${op.basis}`,
+          };
+          res.current = { rev: basis, text: original.text };
+          if (refused < 0) refused = i;
+          return;
+        }
       }
       res.before = rev;
       const findings = this.findingsOf(op);
@@ -307,6 +372,13 @@ export class MemoryChanges implements ChangePort {
     this.log.set(key, entries);
   }
 }
+
+/** A row of the review queue with the revisions its texts have here. */
+export const listedRow = (row: ReviewItem): ReviewItem => ({
+  rev: textRev(row.target ?? ""),
+  basis: textRev(row.source),
+  ...row,
+});
 
 /**
  * A change service holding the units of a review queue, each read from the

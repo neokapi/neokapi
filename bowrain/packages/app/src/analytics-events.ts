@@ -28,12 +28,9 @@ function segmentsToFeature(path: string): string {
  */
 const PAGE_FEATURES: Record<string, string | readonly [picked: string, all: string]> = {
   "": ["map", "dashboard"],
-  activity: ["feed", "activities"],
   "activity/$entry": "feed",
-  "activity/context": "context_activity",
   review: ["review", "review_inbox"],
   content: "project_source",
-  "content/languages": "project_overview",
   "context/explorer/pinned": "pinned",
   "context/terms": "context_concepts",
   "context/terms/$cid": "context_concepts",

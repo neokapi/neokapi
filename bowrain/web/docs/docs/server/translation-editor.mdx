@@ -180,17 +180,17 @@ file, before or instead of per-block editing.
   for the whole file. Pseudo-translation shows truncation, layout and encoding
   problems before any real translation is done.
 - **Recycle from memory.** Pre-fill targets from the
-  [content memory](/server/translation-memory) across the whole file. Exact and
-  high-confidence fuzzy matches are saved as drafts you can then check in the
-  [review](/server/review).
+  [content memory](/server/translation-memory) across the whole file. The
+  translation of a text with the same words is saved as a draft you can then
+  check in the [review](/server/review).
 - **AI draft.** Draft every untranslated block with the workspace's provider
   or your own key, steered by the voice profile and the terms that apply at each
   block's point. Start it from the editor's AI actions.
 
 Each operation reports how many blocks it filled.
 
-## File export {#file-export}
+## Getting the translated file {#file-export}
 
-Click **Export** in the header to download the file in its original format
-with all translations applied. The browser and the desktop app both download
-the file.
+Bowrain keeps the text of a file, not the file itself, so the translated file is
+written where the original is. In a [connected folder](/connect) that holds the
+original, run [`kapi pull`](/connect/push-and-pull#what-a-pull-writes).

@@ -74,7 +74,7 @@ the earlier labs left, so each lab stands alone.
 
 Every lab seeds its sandbox under `/learn/<id>`, and Play starts the whole
 `/learn` tree over (`KapiRuntime.reset`), not the lab's own directory. The
-engine keys a project by its recipe's `name:`, so every lab that runs in one
+engine keys a project by its project manifest's `name:`, so every lab that runs in one
 sample is one project with one context, and the workspace outlives the page:
 resetting only this lab's directory would leave the decisions and the memory
 another lab, or an earlier visit, built in force here. The reset forgets the

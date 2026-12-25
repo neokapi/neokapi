@@ -106,7 +106,7 @@ type AITranslateTool struct {
 	// constraints are the point's length and modality constraints; each
 	// block's own facts are combined with them (limitOf).
 	constraints constraint.Constraint
-	// priorCache memoizes priorVersions by chain unit. See priorFor: one block
+	// priorCache memoizes prior versions by file and block. See priorFor: one block
 	// asks five times in a run, and every asker must get the same answer.
 	priorMu    sync.Mutex
 	priorCache map[string]*prompt.PriorVersion
@@ -151,7 +151,14 @@ type translateRun struct {
 	// corrective retry (FailedDrafts).
 	failedMu sync.Mutex
 	failed   []FailedDraft
+	// leftOut holds the units kapi sent nothing for (LeftOut).
+	leftOut redaction.LeftOut
 }
+
+// LeftOut is the units kapi sent no request for, because the request still
+// held a value a redaction rule withholds. Each names its unit by its place,
+// and the unit stays owed.
+func (t *AITranslateTool) LeftOut() []*redaction.HeldError { return t.run.leftOut.All() }
 
 // FailedDrafts is the units whose reply failed draft validation after the
 // corrective retry, with the reason. None of them was given a target by this
@@ -258,13 +265,13 @@ func (t *AITranslateTool) reuses(ctx context.Context, b *model.Block, stored blo
 	if fb.Held {
 		// A unit rejected tool.MaxRejections times is drafted no more: it
 		// keeps the draft it has, under whatever it was made, for a person.
-		return stored.ReusableFor(blockstore.AsReadSourceText(b), stored.Config, stored.ContextFingerprint())
+		return stored.ReusableFor(b, t.targetLocale, stored.Config, stored.ContextFingerprint())
 	}
 	want := t.cacheFingerprint(ctx, b)
 	if contract, rest, ok := t.madeUnder(stored.Config); ok && (keepOlder || contract == t.contract) {
 		stored.Config = t.configFP + rest
 	}
-	return stored.ReusableFor(blockstore.AsReadSourceText(b), want, tool.FeedbackFingerprint(t.contextFP, fb))
+	return stored.ReusableFor(b, t.targetLocale, want, tool.FeedbackFingerprint(t.contextFP, fb))
 }
 
 // madeUnder reads a stored target's configuration as this tool's own under an
@@ -361,7 +368,10 @@ func (t *AITranslateTool) restampStored(ctx context.Context, sess blockstore.Ses
 // key. It reports whether the block was served.
 func (t *AITranslateTool) serveStored(ctx context.Context, sess blockstore.Session, o blockstore.Overlay, b *model.Block) bool {
 	var cached blockstore.TargetOverlay
-	if err := json.Unmarshal(o.Payload, &cached); err != nil || !t.ReusesStoredTarget(ctx, b, cached) || t.applyStored(ctx, b, cached) != nil {
+	if err := json.Unmarshal(o.Payload, &cached); err != nil || !t.ReusesStoredTarget(ctx, b, cached) {
+		return false
+	}
+	if cached, _ = cached.For(b, t.targetLocale); t.applyStored(ctx, b, cached) != nil {
 		return false
 	}
 	p := t.forBlock(constraint.BlockOf(b))
@@ -420,13 +430,14 @@ func (t *AITranslateTool) storedTarget(ctx context.Context, block *model.Block, 
 		return p.storedTarget(ctx, block, target, configFP)
 	}
 	return blockstore.TargetOverlay{
-		Runs:     block.TargetRuns(t.targetLocale),
-		Text:     target,
-		Status:   string(model.TargetStatusDraft),
-		Provider: string(t.provider.Name()),
-		Config:   configFP,
-		Source:   blockstore.BlockSourceStamp(block),
-		Origin:   blockstore.OverlayOrigin(t.aiOrigin(ctx, block.UnitKey())),
+		Runs:        block.TargetRuns(t.targetLocale),
+		Text:        target,
+		Status:      string(model.TargetStatusDraft),
+		Provider:    string(t.provider.Name()),
+		Config:      configFP,
+		Source:      blockstore.BlockSourceStamp(block),
+		SourceCodes: blockstore.BlockSourceCodes(block),
+		Origin:      blockstore.OverlayOrigin(t.aiOrigin(ctx, block.UnitKey())),
 	}
 }
 
@@ -1216,7 +1227,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 		DoNotTranslate: t.keptVerbatimFor(maskedSource),
 		VoiceGuide:     t.voiceGuide,
 		Instruction:    t.instruction,
-		BlockContext:   t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
+		BlockContext:   t.contextFor(ctx, v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
 	}
 	valid := func(resp *aiprovider.TranslateResponse) error {
 		return validateDraft(t.targetLocale, original, restore(resp.Translation), nil, nil, model.ModelCodes{})
@@ -1227,14 +1238,14 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 	}
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
-	if t.repeatsRejected(ctx, v.UnitKey(), restore(resp.Translation)) {
-		req.BlockContext = t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
+	if t.repeatsRejected(ctx, v.UnitKey(), []model.Run{model.TextR(restore(resp.Translation))}) {
+		req.BlockContext = t.contextFor(ctx, v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
 		again, rerr := t.draft(ctx, req, valid)
 		if rerr != nil {
 			return "", nil, rerr
 		}
 		resp = again
-		if t.repeatsRejected(ctx, v.UnitKey(), restore(resp.Translation)) {
+		if t.repeatsRejected(ctx, v.UnitKey(), []model.Run{model.TextR(restore(resp.Translation))}) {
 			return "", nil, errRepeatsRejected
 		}
 	}
@@ -1250,7 +1261,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
 	runs, err := tool.TranslateStructures(sourceRuns, func(seq []model.Run) ([]model.Run, error) {
 		if needsCodedRoute(seq) {
-			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 			return out, err
 		}
 		text, _, err := t.translatePlain(v, model.RunsText(seq), keep)
@@ -1376,19 +1387,19 @@ func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.
 // translateWithInlineCodes translates a block that contains inline codes
 // (translateCoded) and writes the target.
 func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
-	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 	if err != nil {
 		return err
 	}
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
-	if t.repeatsRejected(v.Context(), v.UnitKey(), model.RunsText(targetRuns)) {
-		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+	if t.repeatsRejected(v.Context(), v.UnitKey(), targetRuns) {
+		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 		if rerr != nil {
 			return rerr
 		}
 		targetRuns, resp = again, againResp
-		if t.repeatsRejected(v.Context(), v.UnitKey(), model.RunsText(targetRuns)) {
+		if t.repeatsRejected(v.Context(), v.UnitKey(), targetRuns) {
 			return errRepeatsRejected
 		}
 	}
@@ -1454,12 +1465,11 @@ func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model
 }
 
 // readCodedReply reads a model's reply to the tagged text of sourceRuns
-// (model.RunsModelText) back into runs, with the source's bytes in place of
-// whatever the reply holds for each code span and other text the source
-// marked NoTranslate. sourceRuns has been through model.BracketNoTranslate, so
-// every protected byte sits inside a code the restore finds it by. The
-// restore holds for every provider, including one that rewrites the inside of
-// a code.
+// (model.RunsModelText) back into runs. For each code span and other text the
+// source marked NoTranslate, it puts the source's bytes in place of whatever the
+// reply holds. sourceRuns has been through model.BracketNoTranslate, so every
+// protected byte sits inside a code the restore finds it by. The restore holds
+// for every provider, including one that rewrites the inside of a code.
 func readCodedReply(codes model.ModelCodes, reply string, sourceRuns []model.Run) []model.Run {
 	return model.RestoreNonTranslatable(codes.ParseRuns(reply, sourceRuns), sourceRuns)
 }
@@ -1559,14 +1569,25 @@ var errRepeatsRejected = errors.New("the draft repeats one a reviewer rejected")
 // A unit whose reply failed draft validation after the corrective retry is
 // left the same way, without a new draft, and recorded with the reason
 // (FailedDrafts).
+//
+// So is a unit whose request still held a value a redaction rule withholds:
+// nothing was sent for it (LeftOut).
 func (t *AITranslateTool) leaveRepeated(v tool.VariantView, err error) error {
+	if t.run.leftOut.Take(err) {
+		t.emitProgress(true, "")
+		return nil
+	}
 	if errors.Is(err, errDraftInvalid) {
 		reason := err.Error()
 		if rej, ok := errors.AsType[*draftRejection](err); ok {
 			reason = rej.reason
 		}
+		failed := FailedDraft{BlockID: v.ID(), UnitKey: v.UnitKey(), Reason: reason}
+		if entry, ok := v.Annotations()[redaction.SecretAnnotationKey].(*redaction.SecretAnnotation); ok && entry != nil {
+			failed.Place = entry.Place
+		}
 		t.run.failedMu.Lock()
-		t.run.failed = append(t.run.failed, FailedDraft{BlockID: v.ID(), UnitKey: v.UnitKey(), Reason: reason})
+		t.run.failed = append(t.run.failed, failed)
 		t.run.failedMu.Unlock()
 		t.emitProgress(true, "")
 		return nil
@@ -1579,13 +1600,18 @@ func (t *AITranslateTool) leaveRepeated(v tool.VariantView, err error) error {
 	return nil
 }
 
-// repeatsRejected reports whether text is a draft a reviewer already
-// rejected for the unit, by the hash the rejection recorded. The host may no
-// longer hold the wording of an earlier rejected draft, so a model can return
-// it unknowingly; the hash still identifies it.
-func (t *AITranslateTool) repeatsRejected(ctx context.Context, key, text string) bool {
+// repeatsRejected reports whether draft is one a reviewer already rejected for
+// the unit, by the hash the rejection recorded. The prompt does not always show
+// the wording of a rejected draft (rejectionsFor), so a model can return it
+// unknowingly; the hash still identifies it. The hash is of the wording with the
+// values a redact step withheld, so they are put back before it is compared.
+func (t *AITranslateTool) repeatsRejected(ctx context.Context, key string, draft []model.Run) bool {
 	fb := t.feedback.ForBlock(ctx, key)
-	if len(fb.Rejections) == 0 || text == "" {
+	if len(fb.Rejections) == 0 {
+		return false
+	}
+	text := model.RunsText(redaction.EgressFrom(ctx).Restore(draft))
+	if text == "" {
 		return false
 	}
 	h := state.TargetHash(text)
@@ -1611,7 +1637,10 @@ func (t *AITranslateTool) learnedText(ctx context.Context, key, hash string) str
 }
 
 // rejectionsFor is what the prompt says about a unit's rejected drafts: each
-// rejection with its reasons in the words a person reads.
+// rejection with its reasons in the words a person reads. A block redacted by the
+// names in its text sends the reasons alone, and a wording only when the model
+// returned it in this run. Somebody else can have written the draft, the note and
+// what a check says, with a name in them that nothing looked for.
 func (t *AITranslateTool) rejectionsFor(ctx context.Context, key string) []prompt.Rejection {
 	fb := t.feedback.ForBlock(ctx, key)
 	if len(fb.Rejections) == 0 {
@@ -1619,6 +1648,9 @@ func (t *AITranslateTool) rejectionsFor(ctx context.Context, key string) []promp
 	}
 	out := make([]prompt.Rejection, 0, len(fb.Rejections))
 	for _, r := range fb.Rejections {
+		if redaction.EgressFrom(ctx).BlocksOnly() {
+			r.Text, r.Note, r.Check = "", "", ""
+		}
 		text := r.Text
 		if text == "" {
 			text = t.learnedText(ctx, key, r.TargetHash)
@@ -1873,7 +1905,7 @@ func (t *AITranslateTool) blockContext(ctx context.Context, b *model.Block, neig
 
 	// The key travels with the block, so it is available on every path.
 	pc := prompt.Context{Key: blockKey(b), Rejections: t.rejectionsFor(ctx, b.UnitKey())}
-	t.attachPrior(ctx, b.ChainKey(), &pc)
+	t.attachPrior(ctx, b.UnitKey(), b.ChainKey(), &pc)
 
 	if t.contextPolicy != ContextNeighbours || neighbours == nil {
 		return pc
@@ -1915,7 +1947,8 @@ func (t *AITranslateTool) cacheFingerprint(ctx context.Context, b *model.Block) 
 	if b == nil {
 		return t.configFP
 	}
-	if d := t.contextFor(ctx, b.ID, b.Name, b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
+	ctx = redaction.BindBlocks(ctx, b) // as the request is made, so priorFor answers the same
+	if d := t.contextFor(ctx, b.ID, blockKey(b), b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
 		return blockstore.ReuseConfig(t.configFP+":"+d, b)
 	}
 	return blockstore.ReuseConfig(t.configFP, b)
@@ -1927,8 +1960,8 @@ func (t *AITranslateTool) cacheFingerprint(ctx context.Context, b *model.Block) 
 // The fingerprint passed is the tool's own (the governance that is about to
 // reach the model), so the comparison is between what governed the old answer
 // and what governs this one, rather than against anything a caller supplied.
-func (t *AITranslateTool) attachPrior(ctx context.Context, unit string, pc *prompt.Context) {
-	if pv := t.priorFor(ctx, unit); pv != nil {
+func (t *AITranslateTool) attachPrior(ctx context.Context, unitKey, unit string, pc *prompt.Context) {
+	if pv := t.priorFor(ctx, unitKey, unit); pv != nil {
 		pc.Prior = pv
 	}
 }
@@ -1938,27 +1971,32 @@ func (t *AITranslateTool) attachPrior(ctx context.Context, unit string, pc *prom
 // One block asks for its prior version five times in a run: the packer asks to
 // decide whether to batch it, cacheFingerprint asks three times (the skip check,
 // the hit comparison and the write-back), and the translation itself asks once.
-// They must all get the same answer: a fingerprint computed from a different
-// answer than the prompt carried is a cache key that describes nothing, and
-// paying for five reads to guarantee that would be the wrong way round.
+// All five must get the same answer, or the draft is stored under a key its
+// prompt does not match.
 //
-// A run has one point and one governing fingerprint, so the unit is the whole
-// key. A nil entry means asked and answered nothing, which is why presence in
-// the map is the test rather than a nil check.
-func (t *AITranslateTool) priorFor(ctx context.Context, unit string) *prompt.PriorVersion {
-	if t.corpus == nil || unit == "" {
+// A run has one point and one governing fingerprint, so the file and the block's
+// key in it are the whole key: a run serves several files, and two can hold a
+// block of one key. A nil entry means asked and answered nothing, so presence in
+// the map is the test.
+//
+// ctx is bound to the block. A block redacted by the names in its text sends no
+// earlier version, which can hold other names.
+func (t *AITranslateTool) priorFor(ctx context.Context, unitKey, unit string) *prompt.PriorVersion {
+	if t.corpus == nil || unitKey == "" || redaction.EgressFrom(ctx).BlocksOnly() {
 		return nil
 	}
+	of := tool.FeedbackUnitKey(blockstore.SourceRel(ctx), unitKey)
 
 	t.priorMu.Lock()
 	defer t.priorMu.Unlock()
-	if pv, asked := t.priorCache[unit]; asked {
+	if pv, asked := t.priorCache[of]; asked {
 		return pv
 	}
 
 	var pv *prompt.PriorVersion
 	if v, ok := t.corpus.PriorVersion(ctx, corememory.VersionRequest{
 		Unit:       unit,
+		UnitKey:    unitKey,
 		Point:      t.point,
 		Source:     t.sourceLocale,
 		Target:     t.targetLocale,
@@ -1969,7 +2007,7 @@ func (t *AITranslateTool) priorFor(ctx context.Context, unit string) *prompt.Pri
 	if t.priorCache == nil {
 		t.priorCache = make(map[string]*prompt.PriorVersion)
 	}
-	t.priorCache[unit] = pv
+	t.priorCache[of] = pv
 	return pv
 }
 
@@ -2008,7 +2046,8 @@ func (t *AITranslateTool) keptVerbatimFor(texts ...string) []string {
 // contextFor is the reference material for one block: its key always, and its
 // neighbours when the tool holds the document in order. The reviewers'
 // rejections are read by unitKey (model.Block.UnitKey), the key review feedback
-// is filed under; unit is the chain key the block's history is read by.
+// is filed under, and the block's history by both: unit is its chain key
+// (model.Block.ChainKey).
 //
 // limit is the constraint on the block's slot (limitOf). It reaches the model
 // whatever the context policy: it is a rule the draft must meet, not reference
@@ -2028,7 +2067,7 @@ func (t *AITranslateTool) contextFor(ctx context.Context, id, name, unitKey, uni
 	// No document in hand, so neighbours are unavailable. The prior version does
 	// not need them: it is the block's own history, keyed on the unit the caller
 	// passed, and the single-block path never buffers a document.
-	t.attachPrior(ctx, unit, &pc)
+	t.attachPrior(ctx, unitKey, unit, &pc)
 	return pc
 }
 
@@ -2089,11 +2128,41 @@ func indexOfEntry(all []blockEntry, e blockEntry) int {
 
 // blockKey is where the block lives in the document, `app.settings.title`, the
 // thing that makes a bare "Save" mean something. Readers put it in Name.
+//
+// A Markdown reader names a block after the headings above it, in their own
+// words. Under a redaction policy the block's structural address is sent in
+// place of that name (`h/h#2/p`), since a rule cannot find a value in the form a
+// heading gives it there. A block redacted by the names in its text sends no key,
+// since nothing looked for names in one.
 func blockKey(b *model.Block) string {
 	if b == nil {
 		return ""
 	}
-	return strings.TrimSpace(b.Name)
+	return keyUnder(redaction.EntryOf(b), b.StructuralAddress(), b.Name)
+}
+
+// viewKey is blockKey for a block a tool reads through its view.
+func viewKey(v tool.BlockView) string {
+	ann, address := v.Annotations(), ""
+	entry, _ := ann[redaction.SecretAnnotationKey].(*redaction.SecretAnnotation)
+	if s, ok := ann[model.AnnoStructure].(*model.StructureAnnotation); ok {
+		address = s.Address
+	}
+	return keyUnder(entry, address, v.Name())
+}
+
+// keyUnder is the key a request gives a block with this redaction entry,
+// structural address and name.
+func keyUnder(entry *redaction.SecretAnnotation, address, name string) string {
+	if entry != nil && entry.Policy != nil {
+		if entry.Policy.Entities {
+			return ""
+		}
+		if address != "" {
+			return address
+		}
+	}
+	return strings.TrimSpace(name)
 }
 
 // packBatches groups entries into calls. An explicit batchSize override (a
@@ -2147,7 +2216,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		if entry.block == nil {
 			continue
 		}
-		segments[i].Prior = t.priorFor(ctx, entry.block.ChainKey())
+		segments[i].Prior = t.priorFor(ctx, entry.block.UnitKey(), entry.block.ChainKey())
 		segments[i].RejectedDrafts = t.rejectionsFor(ctx, entry.block.UnitKey())
 		segments[i].Limit = prompt.SegmentLimitOf(t.limitOf(entry.block))
 	}
@@ -2198,6 +2267,11 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		if errors.Is(err, aiprovider.ErrOutputTruncated) && len(entries) > 1 {
 			return t.splitAndRetry(ctx, entries)
 		}
+		// One block of the batch holds a value a redaction rule withholds.
+		// Halving finds it, and the others are translated without it.
+		if _, held := errors.AsType[*redaction.HeldError](err); held && len(entries) > 1 {
+			return t.splitAndRetry(ctx, entries)
+		}
 		return fmt.Errorf("translate batch: %w", err)
 	}
 	t.addUsage(resp.Usage)
@@ -2242,11 +2316,13 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 	for i, entry := range entries {
 		text, ok := translations[i]
 		var codedRuns, targetRuns []model.Run
+		draft := []model.Run{model.TextR(text)}
 		if entry.hasInlineCodes {
 			codedRuns = entry.sourceRuns
 			targetRuns = readCodedReply(entry.codes, text, entry.sourceRuns)
+			draft = model.UnbracketNoTranslate(targetRuns)
 		}
-		if !ok || text == "" || t.repeatsRejected(ctx, entry.block.UnitKey(), text) ||
+		if !ok || text == "" || t.repeatsRejected(redaction.BindBlocks(ctx, entry.block), entry.block.UnitKey(), draft) ||
 			validateDraft(t.targetLocale, entry.sourceText, text, codedRuns, targetRuns, entry.codes) != nil {
 			// Missing, equal to a draft a reviewer rejected, or not usable as a
 			// translation: drafted on its own, where the rejected wording is

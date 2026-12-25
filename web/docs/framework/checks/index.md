@@ -160,7 +160,9 @@ the list before you rely on a pass:
 `empty` marks a file of no bytes, and `properties` a file whose properties were
 checked. The text output names the same files, each on a line that starts with
 `no content:`. A code file kapi reads for its comments is never listed. With
-`--ship`, each gate has its own list, under `coverage.no_content`.
+`--ship`, each gate has its own list, under `coverage.no_content`, and one gate
+whose files all lack content makes the whole run exit `4`, also when the other
+gates pass.
 
 Every `did_not_run` verdict carries a `did_not_run_cause`, and the causes share
 exit code `4`, so read the cause before acting on it:
@@ -212,6 +214,17 @@ profile applies to:
   stderr. A check of a directory or a glob does the same for each file it
   finds, including a file no format claims, such as `go.mod`. A file named on
   the command line in such a format fails the check instead.
+- `target.other_language`: a translated file in another language than the
+  project asks for there, or a target without `{lang}` that several languages
+  share. `source` is the source file. kapi neither counts nor writes that
+  language of the file. The ship gate fails for it, and `kapi check --ship` then
+  reports a finding in place of the warning. See
+  [The language of a target file](/reference/project-manifest#the-language-of-a-target-file).
+- `target.no_language`: a PO, XLIFF or Qt Linguist file that holds translations
+  and doesn't name their language, where `kapi.yaml` doesn't either. `source` is
+  the file, and the message shows what to write in it. The check reads the
+  source texts alone. `kapi check --ship` reports a finding that fails in place
+  of the warning.
 
 Warnings never change the summary, the score, the verdict or the exit code. Fix the configuration they name. `kapi check` prints them after the
 verdict, `kapi check --ship` carries the same array, and the MCP check tools
@@ -279,7 +292,7 @@ wholly new, and reads each changed file once. `kapi check --staged` checks what
 a commit made now would record: the staged changes, with each file read from the
 index. An unstaged edit or an untracked file leaves the result unchanged, and a
 finding's lines are the lines in the index. Inside a project, a staged file
-is content when the recipe declares its path, whether or not the working tree
+is content when `kapi.yaml` declares its path, whether or not the working tree
 still contains it. An index with an unresolved merge conflict is rejected.
 `--diff-file <path>` reads a unified diff you already have, or standard input
 with `-`. Named files narrow the scope.
@@ -292,12 +305,12 @@ untracked files and uncommitted edits never count, a finding's lines are the
 lines in B, and the range checks the same from any checkout, including one
 at another commit.
 
-Every diff check uses the recipe, voice profiles and terms on disk
+Every diff check uses `kapi.yaml`, voice profiles and terms on disk
 where kapi runs. For a range, those are the current rules, never the
 versions in B, so each commit in a range is checked against today's rules. A pull
 request check needs that, and so does a search of history for the commit where
 a file first broke a rule. Inside a project, a file in B is
-content when that recipe declares its path.
+content when that `kapi.yaml` declares its path.
 [Check changes in git](/kapi/recipes/verify-content#check-changes-in-git) has a
 pre-commit hook, a pull request check, a sweep for the commits that added
 findings and a `git bisect run` wrapper built on these flags.
@@ -316,7 +329,7 @@ changed line inside a comment checks that comment whole, and a change to code or
 to directives alone leaves the file `untouched`. Where the language has a
 formatter, it compares only the comments the change touched, and it catches its
 canary as it does when kapi checks the whole file.
-When a recipe declares the comments of a file a reader parses, such as a YAML,
+When a `kapi.yaml` declares the comments of a file a reader parses, such as a YAML,
 Markdown or PO file with `comments: true`, each comment is a block beside the
 reader's blocks, and a changed line takes whichever block it sits in.
 
@@ -335,7 +348,7 @@ The report's `scope` lists every file the diff names with a status:
   rename or a mode change;
 - `no_content`, `no_reader` or `deleted`, where the reason of a `no_reader`
   file the project declares in a plugin's format names the plugin to install;
-- `out_of_scope`, for a file a project's recipe does not declare as content, or
+- `out_of_scope`, for a file a project's `kapi.yaml` does not declare as content, or
   one outside the files named;
 - `did_not_run`, with the reason, for a changed file whose touched content
   cannot be located: a format that keeps no record of where its content sits, a
@@ -465,6 +478,15 @@ against its source):
 - **Target terms**: the `terms.target` analyzer checks a translation against the
   renderings the project [terms store](/framework/terminology) requires, through
   the `term-check` tool.
+- **Link targets**: the `links.target` analyzer compares where the links and
+  pictures of a translation lead with the ones of the source. A translation of
+  one page that was used again on another page with the same words can still lead
+  to the first page. That is a `links.wrong-address` finding, which names the
+  right address and the file the other text stands in. It reports and never
+  fails. The other texts are those in the files of the run and those the
+  [project store](/kapi/project-store) holds, so a check of one file reads no
+  other file. An address that no text with the same words has, such as a page in
+  the translation's language, is not reported.
 
 The full rule-based family (whitespace, inline-code integrity, cross-block
 consistency, optional LLM review) is documented under

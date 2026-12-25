@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,7 +44,7 @@ func TestHandleGetDigestSettings_Default(t *testing.T) {
 
 	var settings bstore.DigestSettings
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &settings))
-	assert.Equal(t, bstore.DigestDaily, settings.Frequency)
+	assert.Equal(t, bstore.DigestOff, settings.Frequency)
 	assert.Equal(t, "user-1", settings.UserID)
 	assert.Equal(t, "ws-1", settings.WorkspaceID)
 	assert.Equal(t, "UTC", settings.Timezone)
@@ -67,7 +69,7 @@ func TestHandleGetDigestSettings_NilStore(t *testing.T) {
 
 	var settings bstore.DigestSettings
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &settings))
-	assert.Equal(t, bstore.DigestDaily, settings.Frequency)
+	assert.Equal(t, bstore.DigestOff, settings.Frequency)
 }
 
 func TestHandleUpdateDigestSettings_Valid(t *testing.T) {
@@ -194,4 +196,51 @@ func TestHandleUpdateDigestSettings_Roundtrip(t *testing.T) {
 	assert.Equal(t, "Europe/Berlin", settings.Timezone)
 	assert.Equal(t, "23:00", settings.QuietStart)
 	assert.Equal(t, "07:00", settings.QuietEnd)
+}
+
+func TestDigestGoesToAMemberOfTheWorkspace(t *testing.T) {
+	srv, _ := newTestServer(t)
+	ctx := t.Context()
+	require.NoError(t, srv.AuthStore.CreateUser(ctx, &platauth.User{ID: "nils", Email: "nils@example.com", Name: "Nils"}))
+
+	to, err := srv.digestRecipient(ctx, "test-user", "test-ws")
+	require.NoError(t, err)
+	assert.Equal(t, "test@example.com", to.Email)
+	assert.Equal(t, "test", to.WorkspaceSlug)
+	assert.Equal(t, "Test", to.WorkspaceName)
+
+	for project, workspace := range map[string]string{"ours": "test-ws", "closed": "test-ws", "theirs": "another"} {
+		require.NoError(t, srv.ContentStore.CreateProject(ctx, &platstore.Project{ID: project, Name: project, WorkspaceID: workspace}))
+	}
+	require.NoError(t, srv.AuthStore.CreateUser(ctx, &platauth.User{ID: "ada", Email: "ada@example.com", Name: "Ada"}))
+	require.NoError(t, srv.AuthStore.AddMember(ctx, "test-ws", "ada", platauth.RoleMember))
+	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
+		WorkspaceID: "test-ws", ProjectID: "closed", SubjectType: platauth.DenySubjectUser, SubjectID: "ada", DeniedPerms: platauth.PermViewContent,
+	}, nil))
+	ada, err := srv.digestRecipient(ctx, "ada", "test-ws")
+	require.NoError(t, err)
+	for project, may := range map[string]bool{"ours": true, "closed": false, "theirs": false, "gone": false, "": true} {
+		got, err := ada.MayRead(ctx, &bstore.Notification{ProjectID: project})
+		require.NoError(t, err, project)
+		assert.Equal(t, may, got, project)
+	}
+	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
+		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "ada", DeniedPerms: platauth.PermViewContent,
+	}, nil))
+	ada, err = srv.digestRecipient(ctx, "ada", "test-ws")
+	require.NoError(t, err)
+	got, err := ada.MayRead(ctx, &bstore.Notification{Title: "A task of the workspace"})
+	require.NoError(t, err)
+	assert.False(t, got, "a task of no project is for members who may view the workspace")
+
+	for name, args := range map[string][2]string{
+		"not in the workspace":  {"nils", "test-ws"},
+		"the workspace is gone": {"test-user", "gone"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			to, err := srv.digestRecipient(ctx, args[0], args[1])
+			require.NoError(t, err)
+			assert.Nil(t, to)
+		})
+	}
 }

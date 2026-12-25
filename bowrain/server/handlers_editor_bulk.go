@@ -4,12 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"reflect"
-	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/changes"
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
@@ -43,7 +40,7 @@ type BlockResult struct {
 }
 
 // BulkReviewResponse reports the batch. ReviewCompleted is true when the
-// approvals emptied the project's whole review queue and the completing
+// decisions emptied the project's whole review queue and the completing
 // convergence run was handed off.
 type BulkReviewResponse struct {
 	Results         []BlockResult `json:"results"`
@@ -103,16 +100,14 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 	default:
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: `status must be "translated" or "draft"`})
 	}
-	// Approving is the review permission for the language; withdrawing an
-	// approval or rejecting stays with translate.
-	if err := s.requireLanguagePermission(c, reviewGateFor(req.Approve), req.TargetLocale); err != nil {
+	if err := s.requireLanguagePermission(c, reviewGateFor(outcome), req.TargetLocale); err != nil {
 		return err
 	}
 
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, pid)
+	proj, err := s.requestProject(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return err
 	}
 	stored, err := s.ContentStore.GetBlocks(ctx, store.BlockQuery{
 		ProjectID: pid, Stream: stream, IDs: req.BlockIDs, Limit: len(req.BlockIDs),
@@ -202,206 +197,6 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 		out.Results = append(out.Results, *br)
 	}
 	return c.JSON(http.StatusOK, out)
-}
-
-// BulkApplyMemoryRequest applies the best content-memory match to a selection
-// of blocks. Threshold is the minimum score a match must reach; it defaults to
-// 1, an exact match.
-type BulkApplyMemoryRequest struct {
-	BlockIDs     []string `json:"block_ids"`
-	TargetLocale string   `json:"target_locale"`
-	Threshold    *float64 `json:"threshold,omitempty"`
-	// Preview asks what the pass WOULD write and writes nothing. The response
-	// is the same one the pass returns, so a surface can name every match and
-	// every skip before a reviewer commits to them — the point of the flag is
-	// that the answer comes from the pass itself rather than from a second
-	// prediction of it.
-	Preview bool `json:"preview,omitempty"`
-}
-
-// AppliedMemory names a block that took a match, and what it took.
-type AppliedMemory struct {
-	BlockID string  `json:"block_id"`
-	Text    string  `json:"text"`
-	Score   float64 `json:"score"`
-}
-
-// SkippedMemory names a block that took nothing, and why.
-type SkippedMemory struct {
-	BlockID string `json:"block_id"`
-	Reason  string `json:"reason"`
-}
-
-// BulkApplyMemoryResponse reports the pass.
-type BulkApplyMemoryResponse struct {
-	Applied []AppliedMemory `json:"applied"`
-	Skipped []SkippedMemory `json:"skipped"`
-}
-
-// HandleBulkApplyMemory writes the best content-memory match above the
-// threshold into each selected block's target, in one request. The workspace
-// memory and the project's source language resolve once, and the accepted
-// matches are committed through the stream's change service as the
-// content-memory tool's drafts: a block a person changed since the pass read
-// it keeps the person's change and is reported skipped.
-//
-// POST /:ws/:id/blocks/:ref/bulk-apply-memory
-//
-//	{ "block_ids": ["b1","b2"], "target_locale": "fr", "threshold": 1 }
-func (s *Server) HandleBulkApplyMemory(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermTranslate); err != nil {
-		return err
-	}
-	if s.ContentStore == nil || s.wsStores == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
-	}
-
-	ws := c.Param("ws")
-	pid := projectParam(c)
-	stream := streamParam(c)
-
-	var req BulkApplyMemoryRequest
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-	if req.TargetLocale == "" {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "target_locale is required"})
-	}
-	if err := canonicalTargetLocale(&req.TargetLocale); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-	if len(req.BlockIDs) == 0 {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "block_ids is required"})
-	}
-	if len(req.BlockIDs) > maxBulkBlocks {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error: fmt.Sprintf("block_ids holds %d blocks, more than the %d a single request applies", len(req.BlockIDs), maxBulkBlocks),
-		})
-	}
-	if err := s.requireLanguagePermission(c, platauth.PermTranslate, req.TargetLocale); err != nil {
-		return err
-	}
-	threshold := 1.0
-	if req.Threshold != nil {
-		threshold = *req.Threshold
-	}
-
-	ctx := c.Request().Context()
-	resp := BulkApplyMemoryResponse{Applied: []AppliedMemory{}, Skipped: []SkippedMemory{}}
-
-	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
-	}
-	viewed, err := s.listInView(c)
-	if err != nil {
-		return err
-	}
-	lookup, err := newMemoryLookup(ctx, s.ContentStore, s.wsStores, ws, pid, viewed.memory())
-	if err != nil {
-		return serverErr(c, err)
-	}
-	if lookup == nil {
-		for _, bid := range req.BlockIDs {
-			resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: bid, Reason: "content memory is empty"})
-		}
-		return c.JSON(http.StatusOK, resp)
-	}
-
-	stored, err := s.ContentStore.GetBlocks(ctx, store.BlockQuery{
-		ProjectID: pid, Stream: stream, IDs: req.BlockIDs, Limit: len(req.BlockIDs),
-	})
-	if err != nil {
-		return serverErr(c, err)
-	}
-	// The state each block was read in, before a match changes it in place.
-	pass := beginToolPass(stored, proj.DefaultSourceLanguage)
-	byID := make(map[string]*model.Block, len(stored))
-	for _, sb := range stored {
-		byID[sb.Block.ID] = sb.Block
-	}
-
-	loc := model.LocaleID(req.TargetLocale)
-	var drafted []*model.Block
-	for _, bid := range req.BlockIDs {
-		b := byID[bid]
-		switch {
-		case b == nil:
-			resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: bid, Reason: "block not found"})
-			continue
-		case !b.Translatable:
-			resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: bid, Reason: "block is not translatable"})
-			continue
-		}
-		may, err := s.blockEditAllowed(c, pid, bid, req.TargetLocale)
-		if err != nil {
-			return permissionsUnavailable(c, err)
-		}
-		if !may {
-			// The access state a person's edit meets: restricted or published
-			// content is not editable by an ordinary translate permission.
-			resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: bid, Reason: "not permitted to edit this block"})
-			continue
-		}
-		matches, err := lookup.matches(ctx, b, req.TargetLocale)
-		if err != nil {
-			resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: bid, Reason: "content-memory lookup failed"})
-			continue
-		}
-		if len(matches) == 0 || matches[0].Score < threshold || matches[0].Target == "" {
-			resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: bid, Reason: "no match at or above the threshold"})
-			continue
-		}
-		best := matches[0]
-		// The match is applied to the block this request read, which a preview
-		// then never commits — the preview's verdict is the pass's own rather
-		// than a second copy of it.
-		memoryTarget(b, loc, best.Target)
-		drafted = append(drafted, b)
-		resp.Applied = append(resp.Applied, AppliedMemory{BlockID: bid, Text: best.Target, Score: best.Score})
-	}
-
-	if len(drafted) == 0 || req.Preview {
-		return c.JSON(http.StatusOK, resp)
-	}
-	wsID, _ := c.Get("workspace_id").(string)
-	landed, err := pass.commit(ctx, s.commitTo(c, proj, stream, wsID), "bulk-apply-memory", drafted)
-	if err != nil {
-		return serverErr(c, fmt.Errorf("store blocks: %w", err))
-	}
-	took := make(map[string]bool, len(landed))
-	for _, id := range landed {
-		took[id] = true
-	}
-	applied := resp.Applied[:0]
-	for _, a := range resp.Applied {
-		if took[a.BlockID] {
-			applied = append(applied, a)
-			continue
-		}
-		resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: a.BlockID, Reason: "the block changed since it was read"})
-	}
-	resp.Applied = applied
-	return c.JSON(http.StatusOK, resp)
-}
-
-// memoryTarget writes text as b's translation into loc, produced by the
-// content memory: an established translation whose wording the match changes
-// drops to translated, since the approval judged other wording.
-func memoryTarget(b *model.Block, loc model.LocaleID, text string) {
-	before, had := b.TargetEdition(loc)
-	established := had && model.TargetStatus(before.Status) == model.TargetStatusEstablished
-	oldRuns := b.TargetRuns(loc)
-	b.SetTargetText(loc, text)
-	t, ok := b.TargetEdition(loc)
-	if !ok {
-		return
-	}
-	t.Origin = model.Origin{Kind: model.OriginMemory, Timestamp: time.Now().UTC().Format(time.RFC3339)}
-	if established && !reflect.DeepEqual(oldRuns, t.Runs) {
-		t.Status = model.Status(model.TargetStatusTranslated)
-	}
-	b.SetTargetEdition(model.Variant(loc), t)
 }
 
 // canonicalTargetLocale rewrites a request's target locale in the one

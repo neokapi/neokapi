@@ -8,6 +8,9 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as model$0 from "../../model/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as profile$0 from "../../profile/models.js";
 
 /**
@@ -274,8 +277,8 @@ export const Status = {
 };
 
 /**
- * Subject is what an operation is about. Exactly one field is set, and Kind
- * says which.
+ * Subject is what an operation is about. Kind says which of Term, Memory and
+ * Text states it.
  */
 export class Subject {
     /**
@@ -296,6 +299,15 @@ export class Subject {
              * @type {profile$0.TermRule | null | undefined}
              */
             this["term"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Entry is the standing and the language of a term rule, nil when they
+             * are the usual ones.
+             * @member
+             * @type {TermEntry | null | undefined}
+             */
+            this["entry"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -325,12 +337,16 @@ export class Subject {
     static createFrom($$source = {}) {
         const $$createField1_0 = $$createType1;
         const $$createField2_0 = $$createType3;
+        const $$createField3_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("term" in $$parsedSource) {
             $$parsedSource["term"] = $$createField1_0($$parsedSource["term"]);
         }
+        if ("entry" in $$parsedSource) {
+            $$parsedSource["entry"] = $$createField2_0($$parsedSource["entry"]);
+        }
         if ("memory" in $$parsedSource) {
-            $$parsedSource["memory"] = $$createField2_0($$parsedSource["memory"]);
+            $$parsedSource["memory"] = $$createField3_0($$parsedSource["memory"]);
         }
         return new Subject(/** @type {Partial<Subject>} */($$parsedSource));
     }
@@ -355,7 +371,9 @@ export const SubjectKind = {
 
     /**
      * SubjectTerm is a term rule: the form to avoid (and its other forms), what
-     * to write instead, how hard it bites.
+     * to write instead, how hard it bites. A rule with a replacement and no
+     * form to avoid states a word the project writes, and one with a form and
+     * no replacement states a word it avoids.
      */
     SubjectTerm: "term",
 
@@ -370,8 +388,56 @@ export const SubjectKind = {
     SubjectNote: "note",
 };
 
+/**
+ * TermEntry is the standing and the language of a term entry of a change set,
+ * which its rule cannot hold. A suggestion carries both, so keeping it writes
+ * the entry that was suggested. A surface that offers to keep a suggestion
+ * with one prints its sentence (rulesview.Sentence), which says them.
+ */
+export class TermEntry {
+    /**
+     * Creates a new TermEntry instance.
+     * @param {Partial<TermEntry>} [$$source = {}] - The source object to create the TermEntry.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * Status is approved or admitted for a word the project accepts, and
+             * deprecated for a word to avoid that is retired. Empty is preferred for a
+             * word to write and forbidden for a word to avoid (Subject.TermStatus).
+             * @member
+             * @type {model$0.TermStatus | undefined}
+             */
+            this["status"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Locale is the term's language when it is not the language the project is
+             * written in.
+             * @member
+             * @type {model$0.LocaleID | undefined}
+             */
+            this["locale"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TermEntry instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {TermEntry}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new TermEntry(/** @type {Partial<TermEntry>} */($$parsedSource));
+    }
+}
+
 // Private type creation functions
 const $$createType0 = profile$0.TermRule.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = MemoryPair.createFrom;
+const $$createType2 = TermEntry.createFrom;
 const $$createType3 = $Create.Nullable($$createType2);
+const $$createType4 = MemoryPair.createFrom;
+const $$createType5 = $Create.Nullable($$createType4);

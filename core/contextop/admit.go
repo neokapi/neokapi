@@ -42,6 +42,19 @@ const (
 type Landing struct {
 	Projects  []string
 	Workspace bool
+	// Points are the points a store write governs, for a principal whose
+	// grants reach less than everything. A context operation's are read from
+	// the operation.
+	Points []Point
+}
+
+// Point is one point a write governs.
+type Point struct {
+	// At are its coordinates. With none it is the whole project.
+	At map[string]string
+	// Name says in the writer's words what the write puts there. It is empty
+	// for something the writer did not name.
+	Name string
 }
 
 // Authority is what a principal may do, as its venue resolves it.
@@ -52,9 +65,10 @@ type Authority interface {
 	// Holds reports whether the principal holds need at every place the
 	// landing names. NeedNothing is held by any principal that writes.
 	Holds(need Need, at Landing) bool
-	// Reaches reports whether the principal's grants reach every point,
-	// each a set of coordinates; an empty point is the whole project.
-	Reaches(points []map[string]string) bool
+	// Reaches reports whether the principal's grants reach every point, each
+	// a set of coordinates, in the log's project and in every project the
+	// landing names; an empty point is the whole project.
+	Reaches(points []map[string]string, at Landing) bool
 }
 
 // SystemAuthority is an Authority that vouches for a write the venue makes
@@ -145,6 +159,9 @@ type Judgement struct {
 	Outcome Outcome
 	// Why says why an operation was kept as a suggestion or refused.
 	Why string
+	// Outside names what the operation puts outside the coordinates its
+	// principal holds (Point.Name), when that is why it is a suggestion.
+	Outside []string
 }
 
 // Judged is what Admit decided about each operation it was given that the
@@ -156,6 +173,10 @@ type Judged struct {
 	// Reinstated names the held operations, demoted before, that this
 	// append admits.
 	Reinstated []string
+	// Alone names the admitted operations that change a governed rule and would
+	// have waited for another member's approval, had there been a member to give
+	// it. The one who sent them decided them alone.
+	Alone []string
 }
 
 // IDs returns the ids of the operations admission decided o for.
@@ -167,6 +188,17 @@ func (j Judged) IDs(o Outcome) []string {
 		}
 	}
 	return out
+}
+
+// Outside names what the judged operations put outside the coordinates their
+// principal holds (Judgement.Outside), each once, in order.
+func (j Judged) Outside() []string {
+	var out []string
+	for _, x := range j.Ops {
+		out = append(out, x.Outside...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // Outcome returns what admission decided about the operation with id, and
@@ -218,6 +250,10 @@ const (
 	// accept from its author (AdmitProject.Recorded): one that names another
 	// account than the one that sent it.
 	RefusedActor RefusalReason = "actor"
+	// RefusedBothChanged is a pushed write of a field that another member
+	// changed too, when neither had seen what the other wrote. Err says which
+	// term or voice it is about.
+	RefusedBothChanged RefusalReason = "both_changed"
 )
 
 // AdmitError refuses an append, naming the operation and why. Nothing of the
@@ -235,7 +271,16 @@ type AdmitError struct {
 	Err  error
 }
 
+// staleWrite says why a write of a chained kind was refused (RefusedStale).
+// governance.write is the one kind with a chain, and the person who pushed it
+// knows it as kapi.yaml.
+const staleWrite = "the settings in kapi.yaml were changed on the server after this checkout read them. " +
+	"Bring that change into your kapi.yaml, then push again"
+
 func (e *AdmitError) Error() string {
+	if e.Reason == RefusedStale {
+		return staleWrite
+	}
 	var b strings.Builder
 	if e.Op != "" {
 		fmt.Fprintf(&b, "operation %s (%s): ", workspace.ShortOpID(e.Op), e.Kind)
@@ -251,16 +296,12 @@ func (e *AdmitError) Error() string {
 		b.WriteString("only the venue records an operation of this kind")
 	case RefusedConflict:
 		b.WriteString("the project holds an operation with this id and other content")
-	case RefusedStale:
-		if e.Head == "" {
-			b.WriteString("it was written over an operation that is not the head of its kind; the project holds none")
-		} else {
-			fmt.Fprintf(&b, "it was written over an operation that is not the head of its kind; the head is %s", workspace.ShortOpID(e.Head))
-		}
 	case RefusedOrder:
 		b.WriteString("its id does not follow the head of its kind, or names an instant ahead of the venue's clock")
 	case RefusedActor:
 		b.WriteString("it is recorded as another account's work")
+	case RefusedBothChanged:
+		b.WriteString("another member changed the same field")
 	case RefusedRouted:
 		fmt.Fprintf(&b, "the setting %s changes only through the venue's own routes", e.Setting)
 	case RefusedPermission:
@@ -374,6 +415,9 @@ func Judge(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		}
 	}
 	for _, op := range fresh {
+		if refused := checkShape(op); refused != nil {
+			return out, Admission{}, refused
+		}
 		if project.Recorded != nil {
 			if err := project.Recorded(ctx, op, PayloadActor(op)); err != nil {
 				return out, Admission{}, err
@@ -469,6 +513,12 @@ func AsSuggestions(j Judged, a Admission) (Judged, Admission) {
 	return j, a
 }
 
+// JudgeHeld decides an operation the log holds as if p made it now, where byID
+// holds the log by operation id. It records nothing.
+func JudgeHeld(ctx context.Context, p AdmitPrincipal, project AdmitProject, op workspace.Op, byID map[string]workspace.Op) (Judgement, error) {
+	return judge(ctx, p, project, op, byID)
+}
+
 // judge decides one operation against the log as byID holds it.
 func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op workspace.Op, byID map[string]workspace.Op) (Judgement, error) {
 	refuse := func(reason RefusalReason, err error) (Judgement, error) {
@@ -513,20 +563,34 @@ func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op works
 			}
 		}
 	}
-	if why == "" && rule.Governs() && rule.Context() {
-		points, err := pointsOf(ctx, op, byID)
-		if err != nil {
-			return refuse(RefusedUnreadable, err)
+	var outside []string
+	if why == "" && rule.Governs() {
+		points := landing.Points
+		if rule.Context() {
+			at, err := pointsOf(ctx, op, byID)
+			if err != nil {
+				return refuse(RefusedUnreadable, err)
+			}
+			points = make([]Point, len(at))
+			for i, coordinates := range at {
+				points[i].At = coordinates
+			}
 		}
-		if !p.Authority.Reaches(points) {
+		for _, point := range points {
+			if p.Authority.Reaches([]map[string]string{point.At}, landing) {
+				continue
+			}
 			why = "it governs a point outside the coordinates the principal holds"
+			if point.Name != "" && !slices.Contains(outside, point.Name) {
+				outside = append(outside, point.Name)
+			}
 		}
 	}
 	if why == "" {
 		return Judgement{Op: op, Outcome: Admitted}, nil
 	}
 	if rule.Governs() && rule.Suggests {
-		return Judgement{Op: op, Outcome: Suggested, Why: why}, nil
+		return Judgement{Op: op, Outcome: Suggested, Why: why, Outside: outside}, nil
 	}
 	return Judgement{}, &AdmitError{Reason: RefusedPermission, Op: op.ID, Kind: op.Kind, Err: errors.New(why)}
 }

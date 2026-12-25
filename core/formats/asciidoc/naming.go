@@ -76,7 +76,7 @@ func (r *Reader) trail() []string {
 	out := make([]string, 0, len(r.groupStack))
 	for _, f := range r.groupStack {
 		if f.kind == "section" && f.title != "" {
-			out = append(out, f.title)
+			out = append(out, model.SharedStep(f.title))
 		}
 	}
 	return out
@@ -88,7 +88,7 @@ func (r *Reader) addrTrail() []string {
 	out := make([]string, 0, len(r.groupStack))
 	for _, f := range r.groupStack {
 		if f.kind == "section" && f.addr != "" {
-			out = append(out, f.addr)
+			out = append(out, model.SharedStep(f.addr))
 		}
 	}
 	return out

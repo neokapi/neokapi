@@ -3,10 +3,12 @@ package project
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // StateNotice shows a person a one-time line about a checkout's state and
@@ -49,7 +51,7 @@ func LegacyStateIn(l Layout) []string {
 // The names of the one-time lines about a checkout's state. The checkout's
 // record keeps each in its told set once a person was shown it.
 const (
-	// NoticeEarlierAtPath: state recorded for another directory at the
+	// NoticeEarlierAtPath: state kept for another directory at the
 	// checkout's location, which `kapi state relink` takes.
 	NoticeEarlierAtPath = "earlier-at-path"
 	// NoticeWorkInTree: a `.kapi/work` in the checkout, which kapi no longer
@@ -82,7 +84,7 @@ func PendingStateNotices(l Layout) []PendingStateNotice {
 		told = rec.Told
 	}
 	var out []PendingStateNotice
-	if !told[NoticeEarlierAtPath] && dataroot.RecordedElsewhereAt(l.Root) {
+	if !told[NoticeEarlierAtPath] && slices.ContainsFunc(dataroot.RecordedElsewhereAt(l.Root), holdsKeptState) {
 		out = append(out, PendingStateNotice{Name: NoticeEarlierAtPath, Message: earlierAtPathMessage(l)})
 	}
 	if _, err := rootpath.Stat(l.Root, filepath.Join(l.StateDir, WorkDirName)); err == nil && !told[NoticeWorkInTree] {
@@ -98,7 +100,7 @@ func PendingStateNotices(l Layout) []PendingStateNotice {
 		}
 		out = append(out, PendingStateNotice{
 			Name:    NoticeStateInTree,
-			Message: fmt.Sprintf("kapi: %s in this checkout hold saved data kapi no longer reads; to use it here, run `kapi state import -p %s`.", strings.Join(names, ", "), l.Root),
+			Message: fmt.Sprintf("kapi: %s in this checkout hold saved data kapi no longer reads; to use it here, run `kapi state import -p %s`.", strings.Join(names, ", "), termtext.ShellArg(l.Root)),
 		})
 	}
 	return out
@@ -125,7 +127,7 @@ func earlierAtPathMessage(l Layout) string {
 	if other := OtherProjectAt(l); other != "" {
 		return fmt.Sprintf("kapi: saved data recorded for an earlier checkout at %s belongs to %s, another project, so this checkout starts with none and kapi keeps that data where it is.", l.Root, other)
 	}
-	return fmt.Sprintf("kapi: saved data recorded for an earlier checkout at %s belongs to another directory, so this checkout starts with none; if it is this checkout's, run `kapi state relink --from %s`.", l.Root, l.Root)
+	return fmt.Sprintf("kapi: saved data recorded for an earlier checkout at %s belongs to another directory, so this checkout starts with none; if it is this checkout's, run `kapi state relink --from %s`.", l.Root, termtext.ShellArg(l.Root))
 }
 
 // NoticeState gives the one-time lines about the checkout's state

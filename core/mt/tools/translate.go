@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/tool"
 	mtprovider "github.com/neokapi/neokapi/providers/mt"
@@ -47,7 +48,14 @@ type MTTranslateTool struct {
 	// reused counts the blocks this run served from the block store instead of
 	// sending to the MT API. See AITranslateTool.ReusedTargets.
 	reused atomic.Int64
+	// leftOut holds the units kapi sent nothing for (LeftOut).
+	leftOut redaction.LeftOut
 }
+
+// LeftOut is the units kapi sent no request for, because the text still held a
+// value a redaction rule withholds. Each names its unit by its place, and the
+// unit stays owed.
+func (t *MTTranslateTool) LeftOut() []*redaction.HeldError { return t.leftOut.All() }
 
 // ReusedTargets is how many blocks this tool served from the block store rather
 // than translating.
@@ -64,9 +72,9 @@ func (t *MTTranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block
 	}
 	fb := t.feedback.ForBlock(ctx, b.UnitKey())
 	if fb.Held {
-		return stored.ReusableFor(blockstore.AsReadSourceText(b), stored.Config, stored.ContextFingerprint())
+		return stored.ReusableFor(b, t.targetLocale, stored.Config, stored.ContextFingerprint())
 	}
-	return stored.ReusableFor(blockstore.AsReadSourceText(b), blockstore.ReuseConfig(t.configFP, b), tool.FeedbackFingerprint(t.stamps.For(constraint.BlockOf(b)).ContextFP, fb))
+	return stored.ReusableFor(b, t.targetLocale, blockstore.ReuseConfig(t.configFP, b), tool.FeedbackFingerprint(t.stamps.For(constraint.BlockOf(b)).ContextFP, fb))
 }
 
 // MTTranslateConfig holds configuration for the MT translate tool.
@@ -190,6 +198,9 @@ func (t *MTTranslateTool) translate(v tool.VariantView) error {
 		runs, err := tool.TranslateStructures(sourceRuns, func(seq []model.Run) ([]model.Run, error) {
 			return t.translateSequence(v.Context(), seq)
 		})
+		if t.leftOut.Take(err) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -201,13 +212,12 @@ func (t *MTTranslateTool) translate(v tool.VariantView) error {
 		return nil
 	}
 
-	resp, err := t.provider.Translate(v.Context(), mtprovider.TranslateRequest{
-		Source:       sourceText,
-		SourceLocale: t.sourceLocale,
-		TargetLocale: t.targetLocale,
-	})
+	resp, err := t.send(v.Context(), sourceText)
+	if t.leftOut.Take(err) {
+		return nil
+	}
 	if err != nil {
-		return fmt.Errorf("%s-translate: %w", string(t.provider.Name()), err)
+		return err
 	}
 
 	if t.repeatsRejected(v, resp.Translation) {
@@ -238,28 +248,38 @@ func (t *MTTranslateTool) repeatsRejected(v tool.VariantView, text string) bool 
 	return false
 }
 
-// translateSequence translates one run sequence that holds no plural or
-// select: its text alone, or, when it holds inline codes, through semantic
-// HTML.
-func (t *MTTranslateTool) translateSequence(ctx context.Context, seq []model.Run) ([]model.Run, error) {
-	if !model.RunsHaveInlineCodes(seq) {
-		resp, err := t.provider.Translate(ctx, mtprovider.TranslateRequest{
-			Source:       model.RunsText(seq),
-			SourceLocale: t.sourceLocale,
-			TargetLocale: t.targetLocale,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("%s-translate: %w", string(t.provider.Name()), err)
-		}
-		return []model.Run{model.TextR(resp.Translation)}, nil
+// send asks the engine for text, the finished source of one request. The
+// block was redacted before it came here, so its values are placeholders. Text
+// that still holds one is not sent (redaction.HeldError).
+func (t *MTTranslateTool) send(ctx context.Context, text string) (*mtprovider.TranslateResponse, error) {
+	if err := redaction.EgressFrom(ctx).Check(ctx, text); err != nil {
+		return nil, err
 	}
 	resp, err := t.provider.Translate(ctx, mtprovider.TranslateRequest{
-		Source:       model.RunsSemanticHTML(seq, t.vocab),
+		Source:       text,
 		SourceLocale: t.sourceLocale,
 		TargetLocale: t.targetLocale,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%s-translate: %w", string(t.provider.Name()), err)
+	}
+	return resp, nil
+}
+
+// translateSequence translates one run sequence that holds no plural or
+// select: its text alone, or, when it holds inline codes, through semantic
+// HTML.
+func (t *MTTranslateTool) translateSequence(ctx context.Context, seq []model.Run) ([]model.Run, error) {
+	if !model.RunsHaveInlineCodes(seq) {
+		resp, err := t.send(ctx, model.RunsText(seq))
+		if err != nil {
+			return nil, err
+		}
+		return []model.Run{model.TextR(resp.Translation)}, nil
+	}
+	resp, err := t.send(ctx, model.RunsSemanticHTML(seq, t.vocab))
+	if err != nil {
+		return nil, err
 	}
 	// Whether a provider honours <code> is the provider's business, and a
 	// translated command is worse than an untranslated sentence, so the
@@ -339,6 +359,7 @@ func (t *MTTranslateTool) sessionHandleBlock(
 		if sc, err := sess.GetOverlay(overlayKind, hash); err == nil && len(sc.Payload) > 0 {
 			var cached blockstore.TargetOverlay
 			if err := json.Unmarshal(sc.Payload, &cached); err == nil && t.ReusesStoredTarget(ctx, block, cached) {
+				cached, _ = cached.For(block, t.targetLocale)
 				err := tool.WriteAs(ctx, block, t.ToolName, func(v tool.VariantView) error {
 					if len(cached.Runs) > 0 {
 						v.SetTargetRuns(t.targetLocale, cached.Runs)
@@ -363,13 +384,14 @@ func (t *MTTranslateTool) sessionHandleBlock(
 
 	if target := block.TargetText(t.targetLocale); target != "" {
 		payload, err := json.Marshal(blockstore.TargetOverlay{
-			Runs:     block.TargetRuns(t.targetLocale),
-			Text:     target,
-			Status:   string(model.TargetStatusDraft),
-			Provider: string(t.provider.Name()),
-			Config:   blockstore.ReuseConfig(t.configFP, block),
-			Source:   blockstore.BlockSourceStamp(block),
-			Origin:   blockstore.OverlayOrigin(t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))),
+			Runs:        block.TargetRuns(t.targetLocale),
+			Text:        target,
+			Status:      string(model.TargetStatusDraft),
+			Provider:    string(t.provider.Name()),
+			Config:      blockstore.ReuseConfig(t.configFP, block),
+			Source:      blockstore.BlockSourceStamp(block),
+			SourceCodes: blockstore.BlockSourceCodes(block),
+			Origin:      blockstore.OverlayOrigin(t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))),
 		})
 		if err != nil {
 			return fmt.Errorf("translate: encode overlay: %w", err)

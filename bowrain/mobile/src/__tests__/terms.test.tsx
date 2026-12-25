@@ -89,7 +89,7 @@ describe("terms in a string", () => {
       onPress: () => {},
     };
     const parts = markedParts(runs, [mark]);
-    expect(parts.get(runs[2])).toEqual([{ start: 5, end: 11, mark }]);
+    expect(parts.get(runs[2])).toEqual([{ start: 5, end: 11, mark, last: true }]);
     expect(parts.has(runs[0])).toBe(false);
   });
 
@@ -162,7 +162,7 @@ describe("terms inside plural forms", () => {
   it("marks a term where its form is drawn", () => {
     const mark = { anchor: pathed("one", 2, 15), onPress: () => {} };
     const parts = markedParts(target, [mark]);
-    expect(parts.get(one[0])).toEqual([{ start: 2, end: 15, mark }]);
+    expect(parts.get(one[0])).toEqual([{ start: 2, end: 15, mark, last: true }]);
     expect(parts.has(other[0])).toBe(false);
   });
 

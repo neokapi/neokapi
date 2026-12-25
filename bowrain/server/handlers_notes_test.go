@@ -25,14 +25,22 @@ func removeNote(item, bid, id string) change.Op {
 	return change.Op{Kind: change.KindUnannotate, At: at(item, bid, ""), Body: &change.Unannotate{Type: noteAnnotation, ID: id}}
 }
 
-// listNotes reads a block's notes through the notes route.
+// listNotes reads a block's notes through the notes route, as somebody who only
+// reads.
 func listNotes(t *testing.T, srv *Server, pid, bid string) []BlockNoteResponse {
+	t.Helper()
+	return listNotesAs(t, srv, pid, bid, changeCaller{perms: platauth.PermViewContent})
+}
+
+// listNotesAs reads a block's notes as caller.
+func listNotesAs(t *testing.T, srv *Server, pid, bid string, caller changeCaller) []BlockNoteResponse {
 	t.Helper()
 	e := echo.New()
 	rec := httptest.NewRecorder()
 	c := e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "ref", Value: "main"}, {Name: "bid", Value: bid}})
-	setCallerPermissions(c, platauth.PermViewContent)
+	setCallerPermissions(c, caller.perms)
+	c.Set("user_id", caller.user)
 	require.NoError(t, srv.HandleListBlockNotes(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var notes []BlockNoteResponse
@@ -96,6 +104,10 @@ func TestNotes_RemovingANoteTakesItsAuthorOrAManager(t *testing.T) {
 			t.Cleanup(func() {
 				_, _ = sendChanges(t, srv, pid, manager, change.Set{Ops: []change.Op{removeNote("greetings.txt", bid, id)}})
 			})
+
+			listed := listNotesAs(t, srv, pid, bid, tc.remover)
+			require.Len(t, listed, 1)
+			assert.Equal(t, tc.wantGone, listed[0].Removable, "the list says who may remove the note")
 
 			rec, res = sendChanges(t, srv, pid, tc.remover, change.Set{Ops: []change.Op{removeNote("greetings.txt", bid, id)}})
 			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())

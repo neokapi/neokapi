@@ -1,47 +1,56 @@
-// The Overview (view id "map"): the page a project tab opens on, drawn by @neokapi/project-screens'
-// OverviewView. This page reads it through the desktop backend and fills the parts
-// only the desktop has: the deeper look's row, the Connect your AI card, Add
-// files and the file preview.
+// Home of a project: the page its tab opens on, in the overview shape
+// (packages/ui/docs/page-patterns.md). It answers what the project needs from
+// the person and what changed in it. At the side stand its languages, its files
+// and what the last check found, each leading to the page that holds them.
 //
-// The page renders from one read, OverviewSummary, which the backend answers from
-// what it already holds. It reads again when the store sync finishes, when the
-// files change and when the context changes. Findings come from the last
-// checks run over the whole project: the page runs one the first time it opens
-// a tab that has none, and again when the person asks. A file's Open leads to
-// the Reader when the block cache holds blocks for it, and to the preview when
-// it holds none.
+// "Needs you" counts what Review lists, from the same reads (useWaiting), so the
+// two never disagree. The rest renders from one read, OverviewSummary (see
+// useOverviewSummary). Findings come from the last checks run over the whole
+// project: the page runs one the first time it opens a tab that has none, and
+// again when the person asks.
 //
-// "Deeper look with AI" under "Suggestions" reads the files with the
-// connected model and files what it proposes as suggestions, which appear as
-// rows when the run ends. With no model connected the button opens the
-// Connect your AI card in its place.
+// "Deeper look with AI" reads the files with the connected model and files what
+// it proposes as suggestions, which Review then asks about. With no model
+// connected the button opens the Connect your AI card in its place.
 
-import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Play, Sparkles } from "lucide-react";
 import {
   Button,
   ErrorNotice,
   LoadingSpinner,
+  PageContainer,
+  PageHeader,
   ScrollArea,
+  StatRow,
+  type StatItem,
   useOptionalGuide,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
-import { OverviewView, type ScreenTarget } from "@neokapi/project-screens";
+import {
+  FilesList,
+  NeedsYou,
+  OverviewSteps,
+  ReadLine,
+  type PausedWork,
+  type QueueCounts,
+  type QueueFilter,
+  type ScreenTarget,
+} from "@neokapi/project-screens";
 import { api } from "../hooks/useApi";
 import { ConnectAICard } from "./ConnectAICard";
 import { qk } from "../lib/queryKeys";
 import { desktopView } from "../lib/screenTargets";
-import { useInvalidateOnEvent } from "../hooks/useInvalidateOnEvent";
-import { useStoreSyncState } from "../hooks/useProjectStoreSync";
-import { FilePreview } from "./FilePreview";
+import { useConvergence, type ConvergenceRead } from "../hooks/useConvergence";
+import { useOverviewSummary } from "../hooks/useOverviewSummary";
+import { useProjectKey } from "../hooks/useProjectKey";
+import { useWaiting } from "../hooks/useWaiting";
+import { AddFilesButton } from "./DocumentsPage";
+import { HomeLanguages } from "./HomeLanguages";
+import { WhatChanged } from "./WhatChanged";
 import { GUIDE_IDS } from "../guide/guides";
-import type {
-  DeeperLookModel,
-  DeeperLookResult,
-  OverviewFileRow,
-  OverviewSummary,
-} from "../types/api";
+import type { ContextFeed, DeeperLookModel, DeeperLookResult, OverviewSummary } from "../types/api";
 
 /** The tabs the Overview has run a first check for in this session. */
 const autoChecked = new Set<string>();
@@ -67,71 +76,63 @@ function noModelError(error: unknown): boolean {
   return /no AI provider configured/.test(String((error as Error)?.message ?? error));
 }
 
+/** Answers already read, for Storybook and tests, which reach no backend. */
+export interface GivenOverview {
+  summary: OverviewSummary;
+  waiting?: QueueCounts;
+  feed?: ContextFeed;
+  convergence?: ConvergenceRead;
+}
+
 export interface OverviewPageProps {
   tabID: string;
   /** The project's name, the page title. */
   projectName: string;
-  /** Pre-loaded summary for Storybook and tests, which reach no backend. */
-  summary?: OverviewSummary;
+  /** Whether the project declares a target language. One without has no languages block. */
+  languages: boolean;
+  given?: GivenOverview;
   /** Pre-loaded deeper look model, for Storybook and tests. */
   deeperLookModel?: DeeperLookModel;
-  /** Open the Decide view, on one row when a key is given. */
-  onDecide: (rowKey?: string) => void;
-  /** Go to another view of the project: "checks", "context:atlas", … */
+  /** Go to another page of the project: "content:checks", "home:activity", … */
   onNavigate: (view: string) => void;
-  /**
-   * Open a file the block cache has read in the Reader, by its
-   * project-relative path. A file with no blocks opens in the preview.
-   */
-  onOpenReader?: (relative: string) => void;
+  /** Open Review on what waits, narrowed to a kind and a language. */
+  onOpenReview: (to: QueueFilter) => void;
   /**
    * The project waits to be set up: its folder is empty, or it matches a
    * preset. The files' empty state then leads to the page that sets it up.
    */
   setupPending?: boolean;
-  /** Drawn under the counts: the Overview's notices and language standing. */
-  standing?: React.ReactNode;
+  /** What stops work on the project, drawn above the rest (OverviewNotices). */
+  notices?: React.ReactNode;
 }
 
 export function OverviewPage({
   tabID,
   projectName,
-  summary: given,
+  languages,
+  given,
   deeperLookModel: givenModel,
-  onDecide,
   onNavigate,
-  onOpenReader,
+  onOpenReview,
   setupPending,
-  standing,
+  notices,
 }: OverviewPageProps) {
   const guide = useOptionalGuide();
   const qc = useQueryClient();
   const key = qk.overviewSummary(tabID);
-  const query = useQuery({
-    queryKey: key,
-    queryFn: () => api.overviewSummary(tabID),
-    enabled: !given,
-    placeholderData: (previous) => previous,
-  });
-  useInvalidateOnEvent(["project:extracted", "project-files-changed", "workspace:changed"], [key]);
-
-  // The store sync records when it found the cache current, so the page reads
-  // again each time one settles.
-  const { syncing } = useStoreSyncState(tabID);
-  const wasSyncing = useRef(syncing);
-  useEffect(() => {
-    if (wasSyncing.current && !syncing) void qc.invalidateQueries({ queryKey: key });
-    wasSyncing.current = syncing;
-  }, [syncing, qc, key]);
-
-  const summary = given ?? query.data ?? null;
+  const { summary, error, syncing } = useOverviewSummary(tabID, given?.summary);
 
   const dismissSteps = useMutation({
     mutationFn: () => api.dismissOverviewSteps(tabID),
     onSettled: () => qc.invalidateQueries({ queryKey: key }),
   });
 
+  // The run outlives the page: a person who comes back finds it still running,
+  // or why it failed, rather than a page that knows of no check.
+  const runKey = ["run-checks", tabID];
   const run = useMutation({
+    mutationKey: runKey,
+    gcTime: Infinity,
     mutationFn: () =>
       api.runChecks(tabID, {
         id: "",
@@ -140,30 +141,295 @@ export function OverviewPage({
       }),
     onSettled: () => qc.invalidateQueries({ queryKey: key }),
   });
+  const runs = useMutationState({
+    filters: { mutationKey: runKey, exact: true },
+    select: (mutation) => mutation.state,
+  });
+  const lastRun = runs[runs.length - 1];
+  const running = lastRun?.status === "pending";
 
   // A tab that has not been checked in this session is checked once, as soon
   // as the files are read, so the findings count is there when the page is.
   useEffect(() => {
-    if (given || !summary || syncing || run.isPending) return;
+    if (given || !summary || syncing || running) return;
     if (summary.findings !== null || summary.files === 0 || autoChecked.has(tabID)) return;
     autoChecked.add(tabID);
     run.mutate();
-  }, [given, summary, syncing, run, tabID]);
+  }, [given, summary, syncing, running, run, tabID]);
 
+  const read = useConvergence(tabID, {}, languages && !given);
+  const standing = given ? given.convergence : read;
+
+  const navigate = (target: ScreenTarget) => onNavigate(desktopView(target));
+
+  if (!summary) {
+    return (
+      <PageContainer width="wide">
+        <PageHeader help="overview" title={projectName} />
+        {error ? (
+          <ErrorNotice error={error} title={t("The project could not be read")} />
+        ) : (
+          <LoadingSpinner />
+        )}
+      </PageContainer>
+    );
+  }
+
+  return (
+    <ScrollArea className="h-full">
+      <PageContainer width="wide" data-slot="overview" className="space-y-8">
+        <div className="flex flex-col gap-5">
+          <PageHeader
+            help="overview"
+            className="mb-0"
+            title={projectName}
+            subtitle={<ReadLine summary={summary} />}
+            actions={
+              <Button
+                size="sm"
+                variant="outline"
+                data-slot="overview-run"
+                disabled={running || summary.files === 0}
+                onClick={() => run.mutate()}
+              >
+                {running ? <LoadingSpinner size="sm" /> : <Play size={14} />}
+                {running ? <>Checking</> : <>Run on everything</>}
+              </Button>
+            }
+          />
+          {lastRun?.status === "error" && (
+            <ErrorNotice error={lastRun.error} title={t("The checks did not run")} />
+          )}
+          {notices}
+        </div>
+
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
+          <div className="min-w-0 space-y-8">
+            {summary.files === 0 && (
+              <section data-slot="overview-files">
+                <FilesList
+                  rows={summary.file_rows}
+                  setupPending={setupPending}
+                  addFiles={<AddFilesButton tabID={tabID} />}
+                  navigate={navigate}
+                />
+              </section>
+            )}
+            {summary.steps && summary.steps.length > 0 && (
+              <OverviewSteps
+                steps={summary.steps}
+                onRun={() => run.mutate()}
+                running={running}
+                onDismiss={given ? undefined : () => dismissSteps.mutate()}
+                onGuide={guide ? () => guide.start(GUIDE_IDS.project) : undefined}
+                navigate={navigate}
+              />
+            )}
+            <div className="space-y-3">
+              <Waiting
+                tabID={tabID}
+                languages={languages}
+                given={given?.waiting}
+                paused={languages ? pausedWork(standing, onNavigate) : []}
+                onOpenReview={onOpenReview}
+              />
+              <DeeperLook
+                tabID={tabID}
+                given={givenModel}
+                disabled={summary.files === 0}
+                onDone={() => {
+                  void qc.invalidateQueries({ queryKey: key });
+                  void qc.invalidateQueries({ queryKey: qk.rulesDecide(tabID) });
+                }}
+              />
+            </div>
+            <Changed tabID={tabID} given={given?.feed} onNavigate={onNavigate} />
+          </div>
+          <aside className="min-w-0 space-y-6">
+            {languages && (
+              <HomeLanguages
+                report={standing?.convergence ?? null}
+                error={standing?.derivationError}
+                onOpen={() => onNavigate("content:languages")}
+              />
+            )}
+            <Counts summary={summary} running={running} onNavigate={onNavigate} />
+          </aside>
+        </div>
+      </PageContainer>
+    </ScrollArea>
+  );
+}
+
+/** What a person decides next, counted as Review lists it. */
+function Waiting({
+  tabID,
+  languages,
+  given,
+  paused,
+  onOpenReview,
+}: {
+  tabID: string;
+  languages: boolean;
+  given?: QueueCounts;
+  paused: readonly PausedWork[];
+  onOpenReview: (to: QueueFilter) => void;
+}) {
+  const { counts, error } = useWaiting(tabID, languages, given);
+  return (
+    <NeedsYou
+      counts={counts}
+      error={error}
+      paused={paused}
+      link={(to, props) => <button type="button" onClick={() => onOpenReview(to)} {...props} />}
+    />
+  );
+}
+
+/** What keeps the project's translations standing still until a person acts. */
+function pausedWork(
+  read: ConvergenceRead | undefined,
+  onNavigate: (view: string) => void,
+): PausedWork[] {
+  const act = (label: string, view: string) => (
+    <Button
+      variant="link"
+      size="sm"
+      className="h-auto p-0 text-xs"
+      onClick={() => onNavigate(view)}
+    >
+      {label}
+    </Button>
+  );
+  if (!read) return [];
+  if (read.filesMissing) {
+    return [
+      {
+        id: "files-missing",
+        title: t("Project files are missing or moved"),
+        detail: t("Reopen the project to continue."),
+      },
+    ];
+  }
+  const paused: PausedWork[] = [];
+  if (read.lastRunError && read.lastRunError.kind !== "canceled") {
+    paused.push({
+      id: "run",
+      title: t("The last run failed"),
+      action: act(t("Languages"), "content:languages"),
+    });
+  }
+  if (read.plan?.plan?.no_targets) {
+    paused.push({
+      id: "no-targets",
+      title: t("No target folder set"),
+      action: act(t("Set target folder"), "settings:files"),
+    });
+  }
+  return paused;
+}
+
+/** The project's newest sessions, each opening in Activity. */
+function Changed({
+  tabID,
+  given,
+  onNavigate,
+}: {
+  tabID: string;
+  given?: ContextFeed;
+  onNavigate: (view: string) => void;
+}) {
+  const { key, isPending, error } = useProjectKey(tabID, !given);
+  // A project the workspace holds no context for has recorded nothing.
+  const none = !isPending && !error && !key;
+  return (
+    <WhatChanged
+      projectKey={key}
+      error={error}
+      feed={given ?? (none ? NO_FEED : undefined)}
+      onOpen={(session) => onNavigate(session ? `home:activity:${session}` : "home:activity")}
+    />
+  );
+}
+
+const NO_FEED: ContextFeed = { groups: [], truncated: false, read_only: false };
+
+/**
+ * The project's files and what the last check found in them, each leading to its
+ * page. Before a first check there is nothing found and nothing ruled out, so it
+ * says that in place of a number.
+ */
+function Counts({
+  summary,
+  running,
+  onNavigate,
+}: {
+  summary: OverviewSummary;
+  running: boolean;
+  onNavigate: (view: string) => void;
+}) {
+  const { files, findings } = summary;
+  const items: StatItem[] = [
+    {
+      id: "files",
+      value: files,
+      label: t("{count, plural, one {file} other {files}}", "a count on the Overview", {
+        count: files,
+      }),
+      onClick: () => onNavigate("content:documents"),
+    },
+  ];
+  if (findings !== null) {
+    items.push({
+      id: "findings",
+      value: findings,
+      label: t("{count, plural, one {finding} other {findings}}", "a count on the Overview", {
+        count: findings,
+      }),
+      tone: findings > 0 ? "warning" : "default",
+      hint: running ? t("Checking") : undefined,
+      onClick: () => onNavigate("content:checks"),
+    });
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
+      <StatRow data-slot="overview-counts" items={items} />
+      {findings === null && files > 0 && (
+        <span data-slot="overview-unchecked" className="text-xs text-muted-foreground">
+          {running ? t("Checking") : t("Not checked yet")}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The deeper look, with the card that connects a model when there is none. */
+function DeeperLook({
+  tabID,
+  given,
+  disabled,
+  onDone,
+}: {
+  tabID: string;
+  given?: DeeperLookModel;
+  disabled: boolean;
+  onDone: () => void;
+}) {
+  const qc = useQueryClient();
   const modelKey = qk.deeperLookModel(tabID);
   const modelQuery = useQuery({
     queryKey: modelKey,
     queryFn: () => api.deeperLookModel(tabID),
-    enabled: !givenModel,
+    enabled: !given,
   });
-  const lookModel = givenModel ?? modelQuery.data ?? null;
+  const model = given ?? modelQuery.data ?? null;
   const [connectOpen, setConnectOpen] = useState(false);
-  const [lookResult, setLookResult] = useState<DeeperLookResult | null>(null);
+  const [result, setResult] = useState<DeeperLookResult | null>(null);
   const look = useMutation({
     mutationFn: () => api.deeperLook(tabID),
-    onMutate: () => setLookResult(null),
+    onMutate: () => setResult(null),
     onSuccess: (res) => {
-      if (res) setLookResult(res);
+      if (res) setResult(res);
     },
     onError: (error) => {
       if (noModelError(error)) {
@@ -171,111 +437,44 @@ export function OverviewPage({
         setConnectOpen(true);
       }
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+    onSettled: onDone,
   });
   useEffect(() => {
-    if (!lookResult) return;
-    const id = setTimeout(() => setLookResult(null), DEEPER_LOOK_RESULT_MS);
+    if (!result) return;
+    const id = setTimeout(() => setResult(null), DEEPER_LOOK_RESULT_MS);
     return () => clearTimeout(id);
-  }, [lookResult]);
-
-  const [preview, setPreview] = useState<OverviewFileRow | null>(null);
-  const filesRef = useRef<HTMLElement>(null);
-
-  // Decide and the Reader open through the tab's own handlers, which also
-  // reset the hub's pin and remember the page the Reader returns to.
-  const navigate = (target: ScreenTarget) => {
-    if (target.kind === "rules") onDecide(target.row);
-    else if (target.kind === "reader") onOpenReader?.(target.path);
-    else onNavigate(desktopView(target));
-  };
-  const canNavigate = (target: ScreenTarget) => target.kind !== "reader" || !!onOpenReader;
-
-  if (!summary) {
-    return query.error ? (
-      <div className="p-6">
-        <ErrorNotice error={query.error} title={t("The project could not be read")} />
-      </div>
-    ) : (
-      <div className="p-6">
-        <LoadingSpinner />
-      </div>
-    );
-  }
-
+  }, [result]);
   return (
-    <ScrollArea className="h-full">
-      <OverviewView
-        projectName={projectName}
-        summary={summary}
-        running={run.isPending}
-        runError={run.error}
-        onRun={() => run.mutate()}
-        onDismissSteps={given ? undefined : () => dismissSteps.mutate()}
-        onStepsGuide={guide ? () => guide.start(GUIDE_IDS.project) : undefined}
-        standing={standing}
-        deeperLook={
-          <DeeperLookRow
-            state={{
-              model: lookModel?.connected ? (lookModel.model ?? lookModel.provider ?? "") : null,
-              pending: lookModel === null,
-              running: look.isPending,
-              result: lookResult,
-              error: look.error && !noModelError(look.error) ? look.error : undefined,
-            }}
-            disabled={summary.files === 0}
-            onRun={() => {
-              // Until the backend says whether a model is connected, a click has
-              // nothing to run and nothing to offer.
-              if (lookModel === null) return;
-              if (!lookModel.connected) setConnectOpen((open) => !open);
-              else look.mutate();
-            }}
-          />
-        }
-        connectAI={
-          connectOpen &&
-          lookModel &&
-          !lookModel.connected && (
-            <ConnectAICard
-              description={t(
-                "Pick the model kapi reads your files with. You can change it any time in Settings.",
-              )}
-              onConfigured={() => {
-                setConnectOpen(false);
-                void qc.invalidateQueries({ queryKey: ["ai"] });
-              }}
-            />
-          )
-        }
-        navigate={navigate}
-        canNavigate={canNavigate}
-        setupPending={setupPending}
-        onShowFiles={() => filesRef.current?.scrollIntoView({ behavior: "smooth" })}
-        onPreviewFile={setPreview}
-        addFiles={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={async () => {
-              const added = await api.addFilesDialog(tabID, "");
-              if (added && added.length > 0) void qc.invalidateQueries({ queryKey: key });
-            }}
-          >
-            Add files
-          </Button>
-        }
-        filePreview={
-          <FilePreview
-            tabID={tabID}
-            filePath={preview?.path ?? null}
-            filename={preview?.relative ?? ""}
-            onClose={() => setPreview(null)}
-          />
-        }
-        filesRef={filesRef}
+    <>
+      <DeeperLookRow
+        state={{
+          model: model?.connected ? (model.model ?? model.provider ?? "") : null,
+          pending: model === null,
+          running: look.isPending,
+          result,
+          error: look.error && !noModelError(look.error) ? look.error : undefined,
+        }}
+        disabled={disabled}
+        onRun={() => {
+          // Until the backend says whether a model is connected, a click has
+          // nothing to run and nothing to offer.
+          if (model === null) return;
+          if (!model.connected) setConnectOpen((open) => !open);
+          else look.mutate();
+        }}
       />
-    </ScrollArea>
+      {connectOpen && model && !model.connected && (
+        <ConnectAICard
+          description={t(
+            "Pick the model kapi reads your files with. You can change it any time in App settings.",
+          )}
+          onConfigured={() => {
+            setConnectOpen(false);
+            void qc.invalidateQueries({ queryKey: ["ai"] });
+          }}
+        />
+      )}
+    </>
   );
 }
 

@@ -2,9 +2,10 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"maps"
-	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -39,9 +40,6 @@ const defaultProfileSlug = "default"
 // unboundProfilePrefix marks a slug built from a voice profile id rather than a
 // coordinate point.
 const unboundProfilePrefix = "voice~"
-
-// maxProjectsScanned bounds the score reads behind the check-standing summary.
-const maxProjectsScanned = 100
 
 // ContextProfileVoice is the voice governing a profile: the hub profile the
 // point's collections bind, plus the size of what it enforces.
@@ -116,17 +114,15 @@ type ContextProfileTerms struct {
 	ConceptCount int `json:"concept_count"`
 }
 
-// ContextProfileChecks is a profile's standing: what the stored voice checks say
-// about the content governed here.
+// ContextProfileChecks is a profile's standing: what the translations its voice
+// governs score on average, as last recorded.
 //
-// Scoped by the VOICE, not by the point. A stored score records the voice
-// profile it resolved through, and that is the narrowest coordinate the check
-// itself carries — so two points sharing one voice share this number, and the
-// card says so rather than implying a precision the data does not have.
+// It is counted by voice, not by point: two points that share a voice share this
+// number. ScoredBlocks counts translations.
 type ContextProfileChecks struct {
 	Score        int `json:"score"`
 	ScoredBlocks int `json:"scored_blocks"`
-	// Findings is the total the scored blocks raised across every dimension.
+	// Findings is the total they raised across every dimension.
 	Findings      int        `json:"findings"`
 	LastCheckedAt *time.Time `json:"last_checked_at,omitempty"`
 }
@@ -167,7 +163,6 @@ func (s *Server) HandleListContextProfiles(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
-	wsSlug := c.Param("ws")
 
 	listed, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
@@ -195,7 +190,7 @@ func (s *Server) HandleListContextProfiles(c *echo.Context) error {
 		Profiles:  points.profiles(voices),
 		Axes:      points.axes(),
 		Terms:     ContextProfileTerms{ConceptCount: concepts},
-		Scan:      s.latestContextScan(ctx, wsSlug),
+		Scan:      s.latestContextScan(ctx, wsID),
 		ScanScope: "workspace",
 	}
 	resp.Profiles = append(resp.Profiles, unboundVoiceProfiles(voices, points.boundVoiceIDs)...)
@@ -441,72 +436,46 @@ func unboundVoiceProfiles(voices map[string]*ContextProfileVoice, bound map[stri
 	return out
 }
 
-// attachCheckStanding fills Checks from the stored voice checks, grouped by the
-// voice each score resolved through.
-//
-// The scores are read per project, as the workspace rollup reads them, and the
-// fan-out is bounded by maxProjectsScanned: past the cap the standing
-// under-reports rather than turning a page into an unbounded set of queries.
-// Every read is best-effort — an unreadable project leaves the rest standing.
+// attachCheckStanding fills Checks from the last voice state recorded of each
+// project, as the workspace rollup reads them, added up by voice. States that
+// cannot be read leave the profiles without a standing.
 func (s *Server) attachCheckStanding(
 	ctx context.Context, projects []*store.Project, wsID string, profiles []ContextProfile,
 ) {
 	if s.VoiceStore == nil {
 		return
 	}
-	type acc struct {
-		total, blocks, findings int
-		last                    time.Time
+	held := slices.DeleteFunc(slices.Clone(projects), func(p *store.Project) bool {
+		return p == nil || p.WorkspaceID != wsID || p.Archived
+	})
+	states, err := s.voiceStates(ctx, held, 1)
+	if err != nil {
+		slog.WarnContext(ctx, "context profiles: the voice scores could not be read", "workspace", wsID, "error", err)
+		return
 	}
-	byVoice := map[string]*acc{}
-	scanned := 0
-	for _, p := range projects {
-		if p == nil || p.WorkspaceID != wsID || p.Archived {
-			continue
-		}
-		if scanned >= maxProjectsScanned {
-			break
-		}
-		scanned++
-		scores, err := s.VoiceStore.GetScores(ctx, p.ID, "")
-		if err != nil {
-			continue
-		}
-		for _, sc := range scores {
-			if sc == nil || sc.ProfileID == "" {
-				continue
+	byVoice := map[string]store.VoiceDay{}
+	for _, days := range states {
+		for _, d := range lastVoiceState(days) {
+			sum := byVoice[d.ProfileID]
+			sum.Add(d.VoiceTally)
+			if d.CountedAt.After(sum.CountedAt) {
+				sum.CountedAt = d.CountedAt
 			}
-			a := byVoice[sc.ProfileID]
-			if a == nil {
-				a = &acc{}
-				byVoice[sc.ProfileID] = a
-			}
-			a.total += sc.Score
-			a.blocks++
-			a.findings += len(sc.Findings)
-			if sc.CheckedAt.After(a.last) {
-				a.last = sc.CheckedAt
-			}
+			byVoice[d.ProfileID] = sum
 		}
 	}
 	for i := range profiles {
 		if profiles[i].Voice == nil {
 			continue
 		}
-		a := byVoice[profiles[i].Voice.ID]
-		if a == nil || a.blocks == 0 {
+		sum := byVoice[profiles[i].Voice.ID]
+		score := sum.Overall()
+		if score == nil {
 			continue
 		}
-		standing := &ContextProfileChecks{
-			Score:        int(math.Round(float64(a.total) / float64(a.blocks))),
-			ScoredBlocks: a.blocks,
-			Findings:     a.findings,
+		profiles[i].Checks = &ContextProfileChecks{
+			Score: *score, ScoredBlocks: sum.Texts, Findings: sum.Issues(), LastCheckedAt: &sum.CountedAt,
 		}
-		if !a.last.IsZero() {
-			checked := a.last
-			standing.LastCheckedAt = &checked
-		}
-		profiles[i].Checks = standing
 	}
 }
 
@@ -537,11 +506,11 @@ func (s *Server) sharedVocabulary(c *echo.Context) (int, []coreprofile.TermRule,
 
 // latestContextScan returns the workspace's most recent scan, or nil when none has
 // run. A scan carries no coordinates, so this is the whole workspace's answer.
-func (s *Server) latestContextScan(ctx context.Context, wsSlug string) *ContextProfileScan {
-	if s.ContextScanStore == nil || wsSlug == "" {
+func (s *Server) latestContextScan(ctx context.Context, workspaceID string) *ContextProfileScan {
+	if s.ContextScanStore == nil || workspaceID == "" {
 		return nil
 	}
-	jobs, err := s.ContextScanStore.ListContextScanJobs(ctx, wsSlug, 1)
+	jobs, err := s.ContextScanStore.ListContextScanJobs(ctx, workspaceID, 1)
 	if err != nil || len(jobs) == 0 {
 		return nil
 	}

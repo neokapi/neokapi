@@ -2,8 +2,18 @@
 // The reader answers a page at a time, by the rules of the passage contract: a
 // page opens around its place, and a cursor continues from the end of another.
 
-import type { Passage, PassageMark, PassageRequest, PassageUnit } from "@neokapi/contract-types";
+import type {
+  Passage,
+  PassageCounts,
+  PassageMark,
+  PassageRequest,
+  PassageStanding,
+  PassageText,
+  PassageUnit,
+} from "@neokapi/contract-types";
 import { PassageRefused, type PassageRead } from "../../components/passage";
+import { standsSo } from "../../components/passage/Narrow";
+import { runsText } from "../../components/preview/renderDoc";
 import type { Run } from "../../components/preview/types";
 import { guideUnits, mark, passage, unit, wordsAt } from "./passages";
 
@@ -42,6 +52,21 @@ export const longDocument: PassageUnit[] = [
   ...Array.from({ length: 40 }, (_, i) => step(i + 1)).flat(),
 ];
 
+/** How the translations of the long document stand: some to write, some to decide, most approved. */
+const STANDS: Partial<PassageText>[] = [
+  { status: "established" },
+  { status: "translated", waiting: true },
+  { status: "established" },
+  { status: "translated", rejected: true },
+  { status: "untranslated" },
+];
+
+/** The long document with a Norwegian edition, which repeats the original for these stories. */
+export const translatedDocument: PassageUnit[] = longDocument.map((u, i) => ({
+  ...u,
+  edition: { ...u.source, rev: "r:nb", ...STANDS[i % STANDS.length] },
+}));
+
 const SAID = "The person on duty reads the log of export 12";
 
 /** What is recorded about the long document. */
@@ -61,13 +86,49 @@ export interface SampleReader {
   asked: PassageRequest[];
 }
 
+/** How many of `units` that say the words of a request stand how, and which of them it keeps. */
+function narrow(
+  units: readonly PassageUnit[],
+  { ref, only }: PassageRequest,
+  marks: readonly PassageMark[],
+): { kept: readonly PassageUnit[]; counts: PassageCounts } {
+  const words = only?.text?.toLowerCase() ?? "";
+  const says = units.filter((u) =>
+    [u.source, u.edition].some((of) =>
+      runsText((of?.runs ?? []) as Run[])
+        .toLowerCase()
+        .includes(words),
+    ),
+  );
+  const of = (u: PassageUnit) => marks.filter((m) => m.ref.block === u.ref.block);
+  const how = (standing: PassageStanding) =>
+    ref.edition ? says.filter((u) => standsSo(u.edition, standing, of(u))) : [];
+  const kept = new Set(only?.standing ? how(only.standing) : says);
+  return {
+    kept: units.filter((u) => kept.has(u) || u.ref.block === ref.block),
+    counts: {
+      all: says.length,
+      untranslated: how("untranslated").length,
+      waiting: how("waiting").length,
+      rejected: how("rejected").length,
+      failing: how("failing").length,
+    },
+  };
+}
+
 /** Reads `units` as a server does, `size` at a time. It keeps what it was asked. */
 export function readerOf(
-  units: readonly PassageUnit[],
+  all: readonly PassageUnit[],
   { size = 40, marks = longMarks, wait = 0 } = {},
 ): SampleReader {
   const asked: PassageRequest[] = [];
-  const page = (from: number, to: number, request: PassageRequest): Passage => {
+  const page = (
+    units: readonly PassageUnit[],
+    from: number,
+    to: number,
+    request: PassageRequest,
+    counts?: PassageCounts,
+  ): Passage => {
     const shown = units.slice(Math.max(0, from), to);
     const start = Math.max(0, from);
     const end = Math.min(units.length, to);
@@ -86,6 +147,8 @@ export function readerOf(
     return passage({
       ref: request.ref,
       ...(found ? { words: found } : {}),
+      ...(request.only ? { only: request.only } : {}),
+      ...(counts ? { counts } : {}),
       units: shown,
       marks: marks.filter((m) => has.has(m.ref.block ?? "")),
       container: {
@@ -99,16 +162,17 @@ export function readerOf(
     });
   };
   const answer = (request: PassageRequest): Passage => {
+    const { kept: units, counts } = narrow(all, request, marks);
     const [side, at] = request.cursor?.split(":") ?? [];
-    if (side === "before") return page(Number(at) - size, Number(at), request);
-    if (side === "after") return page(Number(at), Number(at) + size, request);
-    if (!request.ref.block) return page(0, size, request);
+    if (side === "before") return page(units, Number(at) - size, Number(at), request);
+    if (side === "after") return page(units, Number(at), Number(at) + size, request);
+    if (!request.ref.block) return page(units, 0, size, request, counts);
     const place = units.findIndex((u) => u.ref.block === request.ref.block);
     if (place < 0) {
       throw new PassageRefused({ code: "not_found", field: "block", message: "no such block" });
     }
     const before = Math.floor((size - 1) / 2);
-    return page(place - before, place + size - before, request);
+    return page(units, place - before, place + size - before, request, counts);
   };
   return {
     asked,

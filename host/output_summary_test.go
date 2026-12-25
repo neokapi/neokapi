@@ -155,7 +155,7 @@ func TestReviewQueueTextSummaryIsBounded(t *testing.T) {
 	for i := range pending {
 		pending[i] = ReviewQueueItem{Locale: "nb", File: "docs/a.md", Key: fmt.Sprintf("k%d", i), Source: "Some text"}
 	}
-	out := reviewQueueOutput{Pending: pending, Warnings: bigWarnings(400), limit: output.SummaryRows}
+	out := reviewQueueOutput{Pending: reviewQueueRows(pending), Warnings: bigWarnings(400), limit: output.SummaryRows}
 	summary := formatted(t, out)
 	assert.LessOrEqual(t, lineCount(summary), summaryLineBudget)
 	assert.Contains(t, summary, "10000 block(s) awaiting review:")

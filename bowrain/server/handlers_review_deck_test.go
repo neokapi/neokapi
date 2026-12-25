@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/model"
@@ -31,13 +33,14 @@ import (
 // revisions make through the real changes route.
 
 // deckCall calls a review route as the router would: in workspace "rc", as
-// user, holding perms, with the query given.
+// user, holding perms, with the query given. The query's ref names the stream,
+// main where it has none.
 func deckCall(t *testing.T, s *Server, h echo.HandlerFunc, wsID, projID, bid, user string, perms platauth.Permission, langs []string, query url.Values) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequest(http.MethodGet, "/?"+query.Encode(), nil)
 	rec := httptest.NewRecorder()
 	c := echo.New().NewContext(r, rec)
-	names, values := []string{"ws", "id", "ref"}, []string{"rc", projID, "main"}
+	names, values := []string{"ws", "id", "ref"}, []string{"rc", projID, cmp.Or(query.Get("ref"), "main")}
 	if bid != "" {
 		names, values = append(names, "bid"), append(values, bid)
 	}
@@ -213,7 +216,7 @@ func TestReviewDeck_MarksTheCallersOwnWork(t *testing.T) {
 func fixHarness(t *testing.T) (*Server, string) {
 	t.Helper()
 	s, wsID, _ := newRecheckHarness(t)
-	s.wsStores.memoryFactory = func(string) memory.Store { return &testMemoryStore{memory.NewInMemoryStore()} }
+	s.wsStores.memoryFactory = func(storekey.Key) memory.Store { return &testMemoryStore{memory.NewInMemoryStore()} }
 	s.PlatformConfig = platformconfig.NewInMemoryService(platformconfig.Defaults{AIProvider: "demo"}, nil)
 	return s, wsID
 }
@@ -253,18 +256,34 @@ func TestFixCandidates_TermMemoryAndAI(t *testing.T) {
 		"en": sb.Block.SourceRuns(),
 		"fr": {model.TextR("Ouvrez l'espace")},
 	}}))
+	name := model.PhR(model.PlaceholderRun{ID: "1", Type: "var", Data: "{name}", Equiv: "name"})
+	require.NoError(t, tm.Add(ctx, memory.Entry{ID: "m3", Variants: map[model.LocaleID][]model.Run{
+		"en": {model.TextR("Open the workspaces "), name},
+		"fr": {model.TextR("Ouvrez les espaces "), name},
+	}}))
+	require.NoError(t, tm.Add(ctx, memory.Entry{ID: "m4", Unit: sb.Block.ChainKey(), ProjectID: projID, Variants: map[model.LocaleID][]model.Run{
+		"en": {model.TextR("Show the workspace "), name},
+		"fr": {model.TextR("Affichez l'espace "), name},
+	}}))
 
 	res := readFixes(t, s, wsID, projID, bid, url.Values{"locale": {"fr"}, "reason": {"wrong_term"}})
 	assert.Equal(t, targetRev(t, s.ContentStore.(*bstore.PostgresStore), projID, bid, "fr"), res.TargetRevision)
 	assert.Equal(t, "Ouvrez votre atelier {name}", res.CurrentText)
 	kinds := map[reviewdeck.FixKind]reviewdeck.FixCandidate{}
+	var approved []string
 	for _, c := range res.Candidates {
+		if c.Kind == reviewdeck.FixMemory {
+			approved = append(approved, c.Label+": "+c.Text+" / "+c.Source)
+		}
 		kinds[c.Kind] = c
 		assert.True(t, model.DiffRunCodes(sb.Block.SourceRuns(), c.Runs).Balanced(), "every candidate keeps the placeholder: %s", c.Text)
 	}
 	require.Contains(t, kinds, reviewdeck.FixTerm, "%+v", res)
 	assert.Equal(t, "Ouvrez votre espace de travail {name}", kinds[reviewdeck.FixTerm].Text)
-	assert.Contains(t, kinds, reviewdeck.FixMemory)
+	assert.Equal(t, []string{
+		"Approved before for the same words: Ouvrez l'espace de travail {name} / ",
+		"Approved before the source changed: Affichez l'espace {name} / Show the workspace {name}",
+	}, approved, "nothing from a text that reads alike")
 	assert.Equal(t, reviewdeck.FixTerm, res.Candidates[0].Kind, "a wrong term puts the term fix first")
 	assert.NotContains(t, kinds, reviewdeck.FixAI, "no AI rewrite unless asked")
 	require.NotEmpty(t, res.Dropped, "the memory match that lost its placeholder is dropped")

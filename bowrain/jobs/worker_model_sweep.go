@@ -84,7 +84,10 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 
 	// The standing voice context, resolved through the same #1334 binding the
 	// translation worker applies to every AI job.
-	sc := resolveSweepContext(ctx, deps, job, proj)
+	sc, err := resolveSweepContext(ctx, deps, job, proj)
+	if err != nil {
+		return err
+	}
 	if sc.Empty() {
 		slog.InfoContext(ctx, "model sweep: project has no context (no profile, term rules, or DNT); nothing to measure",
 			"job_id", job.ID, "project", job.ProjectID)
@@ -179,15 +182,14 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 		// counted so the unrecorded platform spend is still visible.
 		if deps.QuotaStore != nil {
 			if err := deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
-				WorkspaceSlug: job.WorkspaceSlug,
-				WorkspaceID:   job.WorkspaceID,
-				ProjectID:     job.ProjectID,
-				JobID:         job.ID,
-				Model:         candidate,
-				Operation:     "model_sweep",
-				PromptTokens:  ctxTokens.InputTokens + bareTokens.InputTokens,
-				OutputTokens:  ctxTokens.OutputTokens + bareTokens.OutputTokens,
-				TotalTokens:   tokens,
+				WorkspaceID:  job.WorkspaceID,
+				ProjectID:    job.ProjectID,
+				JobID:        job.ID,
+				Model:        candidate,
+				Operation:    "model_sweep",
+				PromptTokens: ctxTokens.InputTokens + bareTokens.InputTokens,
+				OutputTokens: ctxTokens.OutputTokens + bareTokens.OutputTokens,
+				TotalTokens:  tokens,
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(tokens), err,
 					"operation", "model_sweep", "job_id", job.ID,

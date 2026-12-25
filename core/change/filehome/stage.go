@@ -136,24 +136,24 @@ func (st *staged) run(ctx context.Context) error {
 		gone[i] = map[int]bool{}
 	}
 	ownChanged := false
-	// The editions the editor removed from blocks the document holds them in,
-	// by block index, which the write is read back for (verifyRemoved).
-	removed := map[int][]model.EditionKey{}
+	// The translations the editor changed in the document's own file, which is
+	// read back for them (verify).
+	var ownBack readBack
 	// The editions the editor changed in the document's own file, by the id
 	// the file's reader gives the block, for a block its writer refuses.
 	ownEdited := map[string][]editedEdition{}
 	si := 0
 	edit := func(b *model.Block) error {
 		join(editions, si, b)
+		was := heldEditions(b)
 		keys, err := st.e.Edit(b)
+		var own []model.EditionKey
 		for _, k := range keys {
 			at := slices.IndexFunc(editions, func(je *joinedEdition) bool { return je.key == k.Canonical() })
 			if at < 0 {
 				ownChanged = true
 				ownEdited[b.ID] = append(ownEdited[b.ID], editedEdition{key: change.BlockKey(b), edition: k})
-				if _, held := b.Edition(k); !held {
-					removed[si] = append(removed[si], k)
-				}
+				own = append(own, k)
 				continue
 			}
 			ed, held := b.Edition(editions[at].key)
@@ -165,16 +165,23 @@ func (st *staged) run(ctx context.Context) error {
 				gone[at][si] = true
 			}
 		}
+		ownBack.addOwn(si, b, own, was)
 		unjoin(editions, b)
 		si++
 		return err
 	}
 
 	st.e.Begin()
+	// member is the document as the pass wrote it, for a member of an archive,
+	// whose staged file is the archive.
+	var member bytes.Buffer
 	if st.want.Own {
 		own.tmp, own.after, own.diff, err = st.write(ctx, s.doc.Path, s.ownSource(), func(out io.Writer) error {
 			p := s.ownPass(edit)
 			p.out = out
+			if s.doc.Entry != "" {
+				p.out = io.MultiWriter(out, &member)
+			}
 			p.edits = func() bool { return ownChanged }
 			return p.run(ctx)
 		})
@@ -205,8 +212,16 @@ func (st *staged) run(ctx context.Context) error {
 		_ = own.tmp.Discard()
 		own.tmp, own.after, own.diff = nil, own.before, nil
 	}
-	if len(removed) > 0 && own.tmp != nil && s.doc.Entry == "" {
-		if err := st.verifyRemoved(ctx, own.tmp, removed); err != nil {
+	if len(ownBack.blocks) > 0 && own.tmp != nil {
+		data := member.Bytes()
+		if s.doc.Entry == "" {
+			if data, err = own.tmp.ReadAll(); err != nil {
+				return err
+			}
+		}
+		p := s.ownPass(nil)
+		p.src = p.src.with(data)
+		if err := st.verify(ctx, p, s.doc.Ref, ownBack); err != nil {
 			return err
 		}
 	}
@@ -233,7 +248,7 @@ func (st *staged) run(ctx context.Context) error {
 				}
 				continue
 			}
-			if !s.h.materialize || je.file.Bilingual || !je.exists {
+			if !s.h.materialize || je.file.Bilingual || !je.exists || je.unsure {
 				continue
 			}
 			// The translation follows the document even though no content
@@ -265,45 +280,6 @@ func (st *staged) run(ctx context.Context) error {
 		}
 	}
 	return st.lockKeys()
-}
-
-// verifyRemoved reads back the document as the stage wrote it to the file at
-// staged and refuses the change when a translation the editor removed from a
-// block is still there. Some bilingual writers write a translation of every
-// unit and fill one the block does not hold from its source, as the Okapi
-// filters they follow do: such a write would replace the translation with the
-// source rather than remove it.
-func (st *staged) verifyRemoved(ctx context.Context, staged *atomicfile.Staged, removed map[int][]model.EditionKey) error {
-	data, err := staged.ReadAll()
-	if err != nil {
-		return err
-	}
-	s := st.s
-	var kept *change.Error
-	var keptKey string
-	var keptEdition model.EditionKey
-	si := 0
-	p := s.ownPass(func(b *model.Block) error {
-		for _, k := range removed[si] {
-			if _, held := b.Edition(k); held && kept == nil {
-				text, _ := k.Canonical().MarshalText()
-				keptKey, keptEdition = change.BlockKey(b), k
-				kept = &change.Error{Code: change.CodeUnsupported, Capability: string(change.KindRemoveEdition), Field: "at/edition",
-					Message: fmt.Sprintf("the %s writer writes a translation of every block, taking the source where a block holds none, so removing translation %s of block %s from %s would write its source in its place; give the translation new content with set_content instead",
-						s.doc.Format.Name, text, keptKey, s.doc.Ref)}
-			}
-		}
-		si++
-		return nil
-	})
-	p.src = p.src.with(data)
-	if err := p.run(ctx); err != nil {
-		return err
-	}
-	if kept != nil {
-		return st.refuseEdition(keptKey, keptEdition, kept)
-	}
-	return nil
 }
 
 // refuseEdition refuses with err the operations that changed edition k of
@@ -407,17 +383,43 @@ func (st *staged) lockKeys() error {
 // skeleton, as kapi merge writes a target file. So is every file under
 // Options.Materialize, except a bilingual file that still holds every block
 // of the document and nothing else. That file keeps its own skeleton, so its
-// header (language, plural rule) and comments stay. A bilingual file a
-// translation was removed from is read back (verifyEditionRemoved). Any other
-// file loses the block that held it (restructureEditionFile).
+// header (language, plural rule) and comments stay.
 func (st *staged) writeEdition(ctx context.Context, f *stagedFile, je *joinedEdition, ix *blockIndex, changed map[int][]model.Run, gone map[int]bool) error {
 	s := st.s
+
+	// A bilingual file is read back for the translations the change made and
+	// removed (verifyEdition). Any other file loses the block that held a
+	// removed one (restructureEditionFile).
+
+	// A file whose document changed its shape since has no place for some of
+	// its texts. Where every translation in it is known (Pairs.Rebuild), a
+	// change to such a text writes the file again from the document's skeleton.
+	// Where a pair is a guess, a change that writes it or carries it over is
+	// refused.
+
 	inPlace := je.exists && !s.h.materialize
 	if je.exists && s.h.materialize && je.file.Bilingual && !je.drifted(ix) {
 		inPlace = true
 	}
+	homeless := je.homeless(ix, changed, gone)
+	if inPlace && len(homeless) > 0 && je.rebuild {
+		inPlace = false
+	}
+	if keys := je.guessed(ix, changed, homeless, inPlace); len(keys) > 0 {
+		return st.refuseEach(je, keys, func([]string) *change.Error { return je.unsettled(s.doc.Ref) })
+	}
 	if inPlace {
 		return st.writeEditionInPlace(ctx, f, je, ix, changed, gone)
+	}
+	// The file is written again from the document, with the translations into
+	// one language.
+	var other *change.Error
+	if je.spelled, other = st.languageOf(je); other != nil {
+		keys := make([]string, 0, len(changed))
+		for si := range changed {
+			keys = append(keys, ix.keys[si])
+		}
+		return st.refuseEach(je, keys, func([]string) *change.Error { return other })
 	}
 	// written maps the id of each block the change gave new runs to its
 	// place in the document, for a block the writer refuses.
@@ -433,19 +435,21 @@ func (st *staged) writeEdition(ctx context.Context, f *stagedFile, je *joinedEdi
 			return editedEdition{key: ix.keys[at], edition: je.key}, true
 		})
 	}
+	// The file is written from the document's skeleton, so its blocks have
+	// the document's keys.
+	if je.file.Bilingual {
+		var back readBack
+		back.addEdition(je, ix, changed, gone, func(si int) string { return ix.keys[si] })
+		return st.verifyEdition(ctx, f, je, back)
+	}
 	if len(gone) == 0 {
 		return nil
 	}
-	// The file is written from the document's skeleton, so its blocks have
-	// the document's keys.
 	removed := make(map[string]string, len(gone))
 	for si := range gone {
 		removed[ix.keys[si]] = ix.keys[si]
 	}
-	if !je.file.Bilingual {
-		return st.restructureEditionFile(ctx, f, je, removed, nil)
-	}
-	return st.verifyEditionRemoved(ctx, f, je, removed)
+	return st.restructureEditionFile(ctx, f, je, removed, nil)
 }
 
 // editionPass returns a writer of edition je's file from the document's
@@ -458,15 +462,21 @@ func (st *staged) editionPass(ctx context.Context, je *joinedEdition, changed ma
 	return func(out io.Writer) error {
 		si := 0
 		return pass{src: src, format: s.doc.Format, locale: s.doc.SourceLocale, encoding: s.doc.Encoding, out: out,
-			writeLocale: je.key.Locale, writerSource: src,
+			writeLocale: je.key.Locale, spelled: je.spelled, writerSource: src,
 			fn: func(b *model.Block) error {
 				runs, ok := changed[si]
 				if ok && !gone[si] && written != nil {
 					written[b.ID] = si
 				}
-				if ti, paired := je.match[si]; !ok && paired {
-					// A block the change leaves keeps what the file held.
-					runs, ok = je.held(ti)
+				if ti, paired := je.match[si]; paired {
+					if je.file.Multilingual {
+						format.KeepTranslations(b, je.blocks[ti], je.key.Locale)
+						b.RemoveEdition(je.key)
+					}
+					if !ok {
+						// A block the change leaves keeps what the file held.
+						runs, ok = je.held(ti)
+					}
 				}
 				if ok && !gone[si] {
 					b.SetEdition(je.key, model.Edition{Runs: runs})
@@ -557,26 +567,15 @@ func (st *staged) writeEditionInPlace(ctx context.Context, f *stagedFile, je *jo
 		unpaired, created = append(unpaired, created...), nil
 	}
 	if len(unpaired) > 0 {
-		refusal := func(keys []string) *change.Error {
-			return &change.Error{Code: change.CodeUnsupported, Capability: "edition", Field: "at/block",
-				Message: fmt.Sprintf("%s holds no block that pairs with %s of %s, and an edition is written only into a block its file already holds; add the block to %s first",
-					je.file.Ref, blockList(keys), s.doc.Ref, je.file.Ref)}
-		}
 		keys := make([]string, 0, len(unpaired))
 		for _, si := range unpaired {
 			keys = append(keys, ix.keys[si])
 		}
-		slices.Sort(keys)
-		if r, ok := st.e.(change.EditionRefuser); ok {
-			each := true
-			for _, k := range keys {
-				each = r.RefuseEdition(k, je.key, refusal([]string{k})) && each
-			}
-			if each {
-				return change.ErrRefused
-			}
-		}
-		return refusal(keys)
+		return st.refuseEach(je, keys, func(keys []string) *change.Error {
+			return &change.Error{Code: change.CodeUnsupported, Capability: "edition", Field: "at/block",
+				Message: fmt.Sprintf("%s holds no block that pairs with %s of %s, and an edition is written only into a block its file already holds; add the block to %s first",
+					je.file.Ref, blockList(keys), s.doc.Ref, je.file.Ref)}
+		})
 	}
 	// A bilingual file holds the edition as its translation, read and
 	// written in the edition's language; any other file holds it as its own
@@ -600,8 +599,8 @@ func (st *staged) writeEditionInPlace(ctx context.Context, f *stagedFile, je *jo
 	var err error
 	f.tmp, f.after, f.diff, err = st.write(ctx, je.file.Path, src, func(out io.Writer) error {
 		return pass{src: src, format: je.file.Format, locale: s.doc.SourceLocale, target: lang, encoding: s.doc.Encoding, out: out,
-			writeLocale: lang,
-			edits:       func() bool { return true },
+			writeLocale: lang, declared: true,
+			edits: func() bool { return true },
 			fn: func(b *model.Block) error {
 				if _, ok := docBlock[ti]; ok {
 					written[b.ID] = ti
@@ -632,15 +631,79 @@ func (st *staged) writeEditionInPlace(ctx context.Context, f *stagedFile, je *jo
 		})
 	}
 	if je.file.Bilingual {
-		if len(removed) == 0 {
-			return nil
-		}
-		return st.verifyEditionRemoved(ctx, f, je, removed)
+		var back readBack
+		back.addEdition(je, ix, changed, gone, func(si int) string { return change.BlockKey(je.blocks[je.match[si]]) })
+		return st.verifyEdition(ctx, f, je, back)
 	}
 	if len(removed) == 0 && len(created) == 0 {
 		return nil
 	}
 	return st.restructureEditionFile(ctx, f, je, removed, creations(je, ix, created, changed, goneAt))
+}
+
+// refuseEach refuses the operations on edition je of the blocks the document
+// keys keys, each with the error refusal gives its key, or the whole change
+// where the editor refuses no operation of its own.
+func (st *staged) refuseEach(je *joinedEdition, keys []string, refusal func(keys []string) *change.Error) error {
+	slices.Sort(keys)
+	if r, ok := st.e.(change.EditionRefuser); ok {
+		each := true
+		for _, k := range keys {
+			each = r.RefuseEdition(k, je.key, refusal([]string{k})) && each
+		}
+		if each {
+			return change.ErrRefused
+		}
+	}
+	return refusal(keys)
+}
+
+// homeless lists the document blocks a change translates that the edition's
+// file has no place for: it holds no partner of them, and its writer adds none
+// under their key.
+func (je *joinedEdition) homeless(ix *blockIndex, changed map[int][]model.Run, gone map[int]bool) []int {
+	if !je.exists || je.file.Bilingual {
+		return nil
+	}
+	var out []int
+	for si := range changed {
+		if _, ok := je.match[si]; !ok && !gone[si] {
+			out = append(out, si)
+		}
+	}
+	if len(out) == 0 || !addsBlocks(je.file.Format) {
+		return out
+	}
+	taken := make(map[string]bool, len(je.blocks))
+	for _, b := range je.blocks {
+		taken[change.BlockKey(b)] = true
+	}
+	docKey, fileKey := je.anyPair(ix)
+	return slices.DeleteFunc(out, func(si int) bool { return !taken[translateKey(ix.keys[si], docKey, fileKey)] })
+}
+
+// guessed lists the keys of the document blocks a write cannot place, because
+// what the file holds for them is a guess. In place, that is a changed block
+// with such a partner, or with none, because a guess can be its translation. A
+// file written from the document's skeleton takes every translation along, so
+// every text without a sure partner has to be among the changed ones.
+func (je *joinedEdition) guessed(ix *blockIndex, changed map[int][]model.Run, homeless []int, inPlace bool) []string {
+	if !je.unsure {
+		return nil
+	}
+	loses := false
+	for si, b := range ix.blocks {
+		_, paired := je.match[si]
+		_, covered := changed[si]
+		loses = loses || (b.Translatable && !covered && (!paired || je.guess[si]))
+	}
+	var out []string
+	for si := range changed {
+		if (inPlace && (je.guess[si] || slices.Contains(homeless, si))) || (!inPlace && loses) {
+			out = append(out, ix.keys[si])
+		}
+	}
+	return out
 }
 
 // addsBlocks reports whether the writer of format b adds a block to a
@@ -870,13 +933,11 @@ func (st *staged) verifyCreated(ctx context.Context, je *joinedEdition, data []b
 	return nil
 }
 
-// verifyEditionRemoved reads back the bilingual file of a joined edition as
-// the stage wrote it, in the edition's language. It refuses the change when a
-// block removed names (by the file's key, mapped to the document's) still
-// holds the translation the editor removed. A writer that fills a unit with no
-// translation from its source, as the XLIFF and TMX writers do, would replace
-// the translation with the source rather than remove it.
-func (st *staged) verifyEditionRemoved(ctx context.Context, f *stagedFile, je *joinedEdition, removed map[string]string) error {
+// verifyEdition reads back the bilingual file of a joined edition as the
+// stage wrote it, in the edition's language (verify). A writer that fills a
+// unit with no translation from its source, as the XLIFF and TMX writers do,
+// would replace a removed translation with the source rather than remove it.
+func (st *staged) verifyEdition(ctx context.Context, f *stagedFile, je *joinedEdition, want readBack) error {
 	if f.tmp == nil {
 		return nil
 	}
@@ -885,27 +946,8 @@ func (st *staged) verifyEditionRemoved(ctx context.Context, f *stagedFile, je *j
 		return err
 	}
 	s := st.s
-	var kept *change.Error
-	var keptKey string
-	p := pass{src: source{path: je.file.Path, root: s.h.root}.with(data), format: je.file.Format, locale: s.doc.SourceLocale, target: je.key.Locale,
-		encoding: s.doc.Encoding, fn: func(b *model.Block) error {
-			docKey, ok := removed[change.BlockKey(b)]
-			if _, held := b.Edition(je.key); held && ok && kept == nil {
-				text, _ := je.key.MarshalText()
-				keptKey = docKey
-				kept = &change.Error{Code: change.CodeUnsupported, Capability: string(change.KindRemoveEdition), Field: "at/edition",
-					Message: fmt.Sprintf("the %s writer writes a translation of every block, taking the source where a block holds none, so removing translation %s of block %s from %s would write its source in its place; give the translation new content with set_content instead",
-						je.file.Format.Name, text, change.BlockKey(b), je.file.Ref)}
-			}
-			return nil
-		}}
-	if err := p.run(ctx); err != nil {
-		return err
-	}
-	if kept != nil {
-		return st.refuseEdition(keptKey, je.key, kept)
-	}
-	return nil
+	return st.verify(ctx, pass{src: source{path: je.file.Path, root: s.h.root}.with(data), format: je.file.Format, locale: s.doc.SourceLocale,
+		target: je.key.Locale, encoding: s.doc.Encoding}, je.file.Ref, want)
 }
 
 // blockList names up to three blocks in a message.

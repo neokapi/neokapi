@@ -28,6 +28,9 @@ type BlockNoteResponse struct {
 	Author    string `json:"author"`
 	Text      string `json:"text"`
 	CreatedAt string `json:"createdAt"`
+	// Removable is true for the caller who may remove the note: whoever wrote
+	// it, and a project manager.
+	Removable bool `json:"removable,omitempty"`
 
 	// authorID is the account that wrote the note, and empty for one kept in a
 	// file.
@@ -49,8 +52,17 @@ func (s *Server) HandleListBlockNotes(c *echo.Context) error {
 		return notFoundOr(c, err, "block")
 	}
 	wsID, _ := c.Get("workspace_id").(string)
-	return c.JSON(http.StatusOK, (&actorNames{s: s, workspaceID: wsID}).notes(c.Request().Context(), sb.Block))
+	userID, _ := c.Get("user_id").(string)
+	notes := (&actorNames{s: s, workspaceID: wsID}).notes(c.Request().Context(), sb.Block)
+	for i, n := range notes {
+		notes[i].Removable = wroteNote(n.authorID, userID) || hasPermission(c, platauth.PermManageProject)
+	}
+	return c.JSON(http.StatusOK, notes)
 }
+
+// wroteNote reports whether the account userID wrote the note author names. A
+// note kept in a file names no account.
+func wroteNote(author, userID string) bool { return author != "" && author == userID }
 
 // notes are the notes of b with each writer named.
 func (n *actorNames) notes(ctx context.Context, b *model.Block) []BlockNoteResponse {

@@ -65,14 +65,14 @@ describe("links to a place in a document", () => {
 
   it("opens the document at the block, in the language the link names", () => {
     expect(appPathForLink(`${link}?block=u-1&edition=fr`)).toBe(
-      "/explore/acme/p-1/document?item=docs%2Fa%26b.md&unit=u-1&locale=fr&locales=fr",
+      "/content/acme/p-1/document?item=docs%2Fa%26b.md&unit=u-1&locale=fr&locales=fr",
     );
-    expect(appPathForLink(link)).toBe("/explore/acme/p-1/document?item=docs%2Fa%26b.md");
+    expect(appPathForLink(link)).toBe("/content/acme/p-1/document?item=docs%2Fa%26b.md");
   });
 
   it("keeps the exact words out of the app's path", () => {
     expect(appPathForLink(`${link}?block=u-1#words=over%20%2425&occurrence=2`)).toBe(
-      "/explore/acme/p-1/document?item=docs%2Fa%26b.md&unit=u-1",
+      "/content/acme/p-1/document?item=docs%2Fa%26b.md&unit=u-1",
     );
   });
 

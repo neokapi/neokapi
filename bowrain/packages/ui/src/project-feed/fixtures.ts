@@ -4,6 +4,9 @@ import type { FeedEntry } from "@neokapi/bowrain-client";
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
+const help = { id: "p-help", name: "Help Center" };
+const run = (text: string) => [{ text }];
+
 const ada = { id: "u-ada", kind: "person" as const, name: "Ada Lindqvist" };
 
 /** One entry of every kind, and a context change at each step of a review. */
@@ -14,6 +17,20 @@ export const feedEveryKind: FeedEntry[] = [
     at: minutesAgo(4),
     actor: ada,
     counts: { files: 3, blocks: 40, collections: 2, files_removed: 1, source_proposed: 2 },
+    project: help,
+    texts: [
+      {
+        place: { doc: "plans.json", block: "trial" },
+        locale: "en",
+        source: run("Try every plan free for 30 days."),
+        was: run("Try every plan free for 14 days."),
+      },
+      {
+        place: { doc: "plans.json", block: "invoice" },
+        locale: "en",
+        source: run("Invoices are sent on the first day of the month."),
+      },
+    ],
     stream: "main",
     link: { screen: "stream", id: "push-1", stream: "main" },
   },
@@ -72,6 +89,7 @@ export const feedEveryKind: FeedEntry[] = [
     samples: [
       { kind: "term_rule", operation: "keep", term: "home screen", replacement: "dashboard" },
     ],
+    led_to: { checked: 42, drafted: 9, waiting: 3 },
     link: { screen: "context_deck", mode: "replay", items: ["r-1"] },
   },
   {
@@ -79,10 +97,52 @@ export const feedEveryKind: FeedEntry[] = [
     kind: "review_summary",
     at: minutesAgo(70),
     actor: ada,
-    counts: { approved: 28, rejected: 2, bulk_approved: 120 },
+    counts: { approved: 28, rejected: 2, bulk_approved: 120, edited: 3 },
     locales: ["nb"],
     stream: "main",
+    project: help,
+    texts: [
+      {
+        place: { doc: "billing.md", block: "u-1", edition: "nb" },
+        locale: "nb",
+        source: run("Your subscription renews on the first day of each month."),
+        text: run("Abonnementet ditt fornyes den første dagen i hver måned."),
+        was: run("Abonnementet ditt fornyer seg på den første dag i hver måned."),
+      },
+      {
+        place: { doc: "billing.md", block: "u-2", edition: "nb" },
+        locale: "nb",
+        source: [
+          { text: "Download your " },
+          { ph: { id: "1", type: "var", data: "{count}", equiv: "count" } },
+          { text: " invoices" },
+        ],
+        text: [
+          { text: "Last ned dine " },
+          { ph: { id: "1", type: "var", data: "{count}", equiv: "count" } },
+          { text: " fakturaer" },
+        ],
+      },
+    ],
     link: { screen: "review_deck", locale: "nb", stream: "main" },
+  },
+  {
+    id: "e-source",
+    kind: "review_summary",
+    at: minutesAgo(72),
+    actor: { id: "u-sam", kind: "person", name: "Sam Okafor" },
+    counts: { edited: 1 },
+    locales: ["en"],
+    stream: "main",
+    project: help,
+    texts: [
+      {
+        place: { doc: "billing.md", block: "u-3" },
+        locale: "en",
+        source: run("You can change your plan at any time from the billing page."),
+      },
+    ],
+    link: { screen: "review_deck", locale: "en", stream: "main" },
   },
   {
     id: "e-milestone",
@@ -119,9 +179,35 @@ export const feedEveryKind: FeedEntry[] = [
     kind: "change_set",
     at: minutesAgo(27 * 60),
     actor: { id: "u-sam", kind: "person", name: "Sam Okafor" },
-    counts: { "term.add": 3, "term.status": 1 },
+    counts: { "term.status": 1, "relation.add": 1 },
     name: "Checkout terms",
     state: "merged",
+    change: {
+      ops: [
+        {
+          op: "term.status",
+          payload: {
+            concept_id: "c-login",
+            locale: "en",
+            text: "log in",
+            from: "admitted",
+            to: "forbidden",
+          },
+        },
+        {
+          op: "relation.add",
+          payload: {
+            relation: {
+              id: "r1",
+              source_id: "c-basket",
+              target_id: "c-cart",
+              relation_type: "REPLACED_BY",
+            },
+          },
+        },
+      ],
+      concept_names: { "c-login": "log in", "c-basket": "basket", "c-cart": "cart" },
+    },
     link: { screen: "change_set", id: "cs-1" },
   },
 ];
@@ -214,4 +300,19 @@ export const feedLong: FeedEntry[] = [
     link: { screen: "recipe_diff", id: "e-long-recipe" },
   },
   ...feedEveryKind,
+];
+
+const pushed = (minutes: number, over: Partial<FeedEntry>): FeedEntry => ({
+  ...feedEveryKind[0],
+  id: `e-push-${minutes}`,
+  at: minutesAgo(minutes),
+  actor: { id: "u-ada", kind: "tool", name: "docs-sync" },
+  ...over,
+});
+
+/** The pushes of one tool on one day: texts it changed, texts it added, and a file it removed. */
+export const feedPushes: FeedEntry[] = [
+  pushed(5, { counts: { files: 1, blocks: 1 }, texts: feedEveryKind[0].texts?.slice(0, 1) }),
+  pushed(12, { counts: { files: 0, blocks: 0, files_removed: 1 }, texts: undefined }),
+  pushed(20, { counts: { files: 2, blocks: 24 }, texts: feedEveryKind[0].texts?.slice(1) }),
 ];

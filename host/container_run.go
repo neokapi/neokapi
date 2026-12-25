@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 
 	"github.com/neokapi/neokapi/core/container"
@@ -13,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/tool"
 )
 
@@ -113,7 +115,11 @@ func (a *App) runContainerEntry(ctx context.Context, cfg ToolRunConfig, runner *
 	}
 
 	var out bytes.Buffer
-	if err := runner.RunStream(ctx, cfg.ToolName, chain.tools(t), bytes.NewReader(e.Data), e.Name, registry.FormatID(fmtName), &out, cfg.TargetLang); err != nil {
+	err = runner.RunStream(ctx, cfg.ToolName, chain.tools(t), bytes.NewReader(e.Data), e.Name, registry.FormatID(fmtName), &out, cfg.TargetLang)
+	for _, line := range leftOutLines(chain.main) {
+		fmt.Fprintf(os.Stderr, "warning: %s: %s\n", termtext.Path(e.Name), line)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil

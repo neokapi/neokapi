@@ -36,7 +36,13 @@ type ImportRow struct {
 	// none.
 	Document     string
 	BaseRevision string
+	// assumed says of each term of Concept that its status there is not one the
+	// file gives that term, so it doesn't change a term the store has.
+	assumed []bool
 }
+
+// assumes reports whether the status of term i of the row's concept is assumed.
+func (r ImportRow) assumes(i int) bool { return i < len(r.assumed) && r.assumed[i] }
 
 // ImportID is the id an imported concept takes when its file names none:
 // the id a decision on its source term opens (DecisionConceptID), so an
@@ -101,21 +107,30 @@ func ParseCSV(reader io.Reader, opts CSVImportOptions) ([]ImportRow, error) {
 		var (
 			concept termtypes.Concept
 			ok      bool
+			assumed []bool
 		)
 		if opts.Monolingual {
 			concept, ok = monolingualConcept(row, id, opts)
+			assumed = []bool{!givesStatus(row, 3)}
 		} else {
+			// The status is the translation's. A source term that is new takes it too.
 			concept, ok = bilingualConcept(row, id, opts)
+			assumed = []bool{true, !givesStatus(row, 4)}
 		}
 		if !ok {
 			continue
 		}
 		rows = append(rows, ImportRow{
 			Row: i + 1, Concept: concept, IDGiven: given,
-			SourceTerm: source, SourceLocale: opts.SourceLocale,
+			SourceTerm: source, SourceLocale: opts.SourceLocale, assumed: assumed,
 		})
 	}
 	return rows, nil
+}
+
+// givesStatus reports whether a CSV row has a status in a column.
+func givesStatus(row []string, column int) bool {
+	return len(row) > column && parseTermStatus(strings.TrimSpace(row[column])) != ""
 }
 
 // ParseJSON reads a JSON terms file into concepts, without writing any. A

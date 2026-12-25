@@ -6,13 +6,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
-import type { PassageAddress } from "@neokapi/contract-types";
-import { addNote } from "@neokapi/editor";
+import type { ChangeOp, PassageAddress, PassageOnly } from "@neokapi/contract-types";
+import { addNote, removeNote } from "@neokapi/editor";
 import { t } from "@neokapi/i18n-react/runtime";
 import { parseEditionKey, passageLink } from "@neokapi/kapi-format";
 import { DocumentChecks, useDocumentText } from "@neokapi/project-screens";
 import {
+  AddTerm,
   ConfirmDialog,
+  DownloadTranslation,
   OpenInDesktop,
   serverOrigin,
   TextContext,
@@ -31,15 +33,17 @@ import {
 } from "@neokapi/ui-primitives";
 import {
   DocumentView,
+  type CanGoOn,
   type DocumentPanel,
   type PassageReading,
+  type PlaceText,
 } from "@neokapi/ui-primitives/passage";
 import {
   documentWaitingQueryOptions,
   invalidateProjectQueries,
   projectQueryOptions,
 } from "../../queries";
-import { passagePage, usePassageAddress } from "../../passage-link";
+import { passagePage, usePassageAddress, usePassageOnly } from "../../passage-link";
 import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
 import { useDocumentFixes } from "./document-fixes";
@@ -48,9 +52,15 @@ import { useStreamPassages } from "./passages";
 import { useScreenNavigate } from "./project-screens-nav";
 import { bowrainOpens, useProjectScreensPort } from "./project-screens-port";
 
+/** Goes on from the text with the keyboard, where the button that was pressed leaves the panel. */
+function toTheText() {
+  document.querySelector<HTMLElement>("[data-passage-place]")?.focus({ preventScroll: true });
+}
+
 /** The page of a document, at the place its address names. */
 export function DocumentRoute() {
   const at = usePassageAddress();
+  const only = usePassageOnly();
   const { projectId = "", stream = "main" } = useParams({ strict: false });
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const platform = usePlatform();
@@ -87,14 +97,15 @@ export function DocumentRoute() {
 
   // The page stays where it is while the reader goes on in it, and the way back
   // leads to where the document was opened from.
-  const goTo = useCallback(
-    (to: PassageAddress) => {
+  const show = useCallback(
+    (only: PassageOnly | undefined, to: PassageAddress) => {
       // The words the reader is writing stay on the page until they are saved.
       if (unsaved) hold();
-      else void navigate({ ...passagePage(scope, to), replace: true, resetScroll: false });
+      else void navigate({ ...passagePage(scope, to, only), replace: true, resetScroll: false });
     },
     [navigate, scope, unsaved, hold],
   );
+  const goTo = useCallback((to: PassageAddress) => show(only, to), [show, only]);
   const linkOf = useCallback(
     (to: PassageAddress) =>
       passageLink({
@@ -107,6 +118,7 @@ export function DocumentRoute() {
     [ws, projectId, stream],
   );
   const source = project?.default_source_language;
+  const language = at.edition && parseEditionKey(at.edition).locale;
   const lanes = useMemo(
     () =>
       project
@@ -121,9 +133,34 @@ export function DocumentRoute() {
     [project, waiting],
   );
 
+  const changeNotes = async (ops: ChangeOp[]) => {
+    await apply(ops);
+    invalidateProjectQueries(queries, ws, projectId);
+  };
+
+  // Words of the original can be added to the terms while its translation is written.
+  const renderPlace = (place: PlaceText, canGoOn: CanGoOn) => {
+    const parts = text.renderPlace(place, canGoOn);
+    if (place.unit.fixed) return parts;
+    return {
+      ...parts,
+      withOriginal: (
+        <AddTerm
+          projectId={projectId}
+          stream={stream}
+          at={place}
+          onAdded={() => {
+            void queries.invalidateQueries({ queryKey: ["review-context", ws, projectId] });
+            invalidateProjectQueries(queries, ws, projectId);
+          }}
+        />
+      ),
+    };
+  };
+
   const panel: DocumentPanel = {
     label: t("About the text"),
-    render: (close, place) => {
+    render: (close, place, closeThen) => {
       const document = (
         <DocumentChecks
           port={port}
@@ -155,18 +192,21 @@ export function DocumentRoute() {
               projectId={projectId}
               stream={stream}
               at={place}
-              onNote={async (note) => {
-                await apply([addNote(place.ref.doc, place.ref.block, note)]);
-                invalidateProjectQueries(queries, ws, projectId);
+              onOpen={(edition) => {
+                close();
+                goTo({ doc: at.doc, block: place.ref.block, edition });
               }}
+              onNote={(note) => changeNotes([addNote(place.ref.doc, place.ref.block, note)])}
+              onRemoveNote={(id) => changeNotes([removeNote(place.ref.doc, place.ref.block, id)])}
               onUse={
                 texts.rights(place).edit === "write"
                   ? (runs) => {
-                      close();
+                      closeThen(toTheText);
                       void text.save(place, runs);
                     }
                   : undefined
               }
+              onInsert={text.insert && ((words) => closeThen(() => text.insert?.(words)))}
             />
           </TabsContent>
           <TabsContent value="document">{document}</TabsContent>
@@ -182,10 +222,12 @@ export function DocumentRoute() {
         at={at}
         read={read}
         onPlace={goTo}
+        only={only}
+        onOnly={show}
         linkOf={linkOf}
         nameOf={nameOf}
         fixes={fixes}
-        renderPlace={text.renderPlace}
+        renderPlace={renderPlace}
         reading={reading}
         panel={panel}
         actions={
@@ -211,15 +253,28 @@ export function DocumentRoute() {
                 label={t("Language")}
                 data-slot="document-language"
                 lanes={lanes}
-                value={at.edition ? parseEditionKey(at.edition).locale : source}
-                onChange={(language) =>
+                value={language ?? source}
+                onChange={(to) =>
                   goTo({
                     doc: at.doc,
                     ...(at.block && { block: at.block }),
-                    ...(language !== source && { edition: language }),
+                    ...(to !== source && { edition: to }),
                   })
                 }
               />
+              {project && language && (
+                <DownloadTranslation
+                  project={project}
+                  stream={stream}
+                  item={at.doc}
+                  locale={language}
+                  onOpenInBrowser={
+                    platform.kind === "desktop"
+                      ? () => platform.openExternal(linkOf({ doc: at.doc, edition: language }))
+                      : undefined
+                  }
+                />
+              )}
             </>
           )
         }

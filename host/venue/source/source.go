@@ -10,16 +10,15 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
-	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/format"
@@ -30,6 +29,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -136,7 +136,9 @@ type Connector struct {
 	// governance write (SetGovernanceAgreement).
 	governanceAgreement *host.GovernanceAgreement
 	governanceWritten   bool
-	pushLedger          []apiclient.ContextObjectWire
+	// ingestWait replaces defaultIngestWait when set.
+	ingestWait ingestWait
+	pushLedger []apiclient.ContextObjectWire
 	// preview makes the next push a preview into an overlay stream of the
 	// given origin (SetPreview).
 	preview bool
@@ -170,7 +172,7 @@ func NewSourceConnector(ctx context.Context, app *host.App, project *Project, fo
 func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry, stream string) (*Connector, error) {
 	recipe := project.Recipe
 	if !recipe.HasServer() {
-		return nil, fmt.Errorf("no server configuration in the kapi recipe (add a `%s:` block)", schema.VenueKey)
+		return nil, fmt.Errorf("no server configuration in kapi.yaml (add a `%s:` block)", schema.VenueKey)
 	}
 
 	serverURL := config.NormalizeServerURL(recipe.Server.ServerURL())
@@ -178,10 +180,10 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	workspace := recipe.Server.Workspace()
 
 	if serverURL == "" {
-		return nil, fmt.Errorf("server URL not configured in the recipe's `%s:` block", schema.VenueKey)
+		return nil, fmt.Errorf("server URL not configured in the `%s:` block of kapi.yaml", schema.VenueKey)
 	}
 	if projectID == "" {
-		return nil, fmt.Errorf("server project ID not configured in the recipe's `%s:` block", schema.VenueKey)
+		return nil, fmt.Errorf("server project ID not configured in the `%s:` block of kapi.yaml", schema.VenueKey)
 	}
 
 	cache := LoadSyncCache(project.Layout)
@@ -209,7 +211,7 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	if cache.ServerURL != "" &&
 		(config.NormalizeServerURL(cache.ServerURL) != serverURL || cache.ProjectID != projectID) {
 		if cache.ClaimToken != "" {
-			fmt.Fprintf(os.Stderr, "kapi: the sync state's claim token was issued for %s, not for the server and project this recipe names, so kapi does not send it\n", cache.ServerURL)
+			fmt.Fprintf(os.Stderr, "kapi: the sync state's claim token was issued for %s, not for the server and project kapi.yaml names, so kapi does not send it\n", cache.ServerURL)
 		}
 		cache = bproject.NewEmptySyncCache()
 		cache.ServerURL = serverURL
@@ -296,7 +298,7 @@ func signInFor(serverURL string) (*config.StoredAuth, error) {
 		authServer = config.NormalizeServerURL(stored.ServerURL)
 	}
 	return nil, fmt.Errorf("auth token is for %s but project points to %s: run `kapi auth login --server %s` (in CI, set %s beside %s)",
-		authServer, serverURL, serverURL, config.ServerURLEnvVar, config.TokenEnvVar)
+		authServer, serverURL, termtext.ShellArg(serverURL), config.ServerURLEnvVar, config.TokenEnvVar)
 }
 
 // NewBundleConnectorOnStream creates a Connector that pulls from published
@@ -308,12 +310,12 @@ func signInFor(serverURL string) (*config.StoredAuth, error) {
 func NewBundleConnectorOnStream(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry, stream string) (*Connector, error) {
 	recipe := project.Recipe
 	if !recipe.HasServer() {
-		return nil, fmt.Errorf("no server configuration in the kapi recipe (add a `%s:` block)", schema.VenueKey)
+		return nil, fmt.Errorf("no server configuration in kapi.yaml (add a `%s:` block)", schema.VenueKey)
 	}
 	serverURL := config.NormalizeServerURL(recipe.Server.ServerURL())
 	projectID := recipe.Server.ProjectID()
 	if serverURL == "" || projectID == "" {
-		return nil, fmt.Errorf("the recipe's `%s:` block names no server and project", schema.VenueKey)
+		return nil, fmt.Errorf("the `%s:` block of kapi.yaml names no server and project", schema.VenueKey)
 	}
 	cache := LoadSyncCache(project.Layout)
 	cacheRead := cache.Clone()
@@ -721,6 +723,9 @@ func (c *Connector) Governance(ctx context.Context) (observed ref.Ref, venue *re
 	}
 	current, err := c.client.Ref(ctx)
 	if err != nil {
+		if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
+			return observed, nil, observedAt, moved
+		}
 		var status *apiclient.StatusError
 		if errors.As(err, &status) && (status.StatusCode == http.StatusNotFound || status.StatusCode == http.StatusMethodNotAllowed) {
 			return observed, nil, observedAt, nil
@@ -814,8 +819,12 @@ func (c *Connector) RecordGovernanceAgreement(ctx context.Context, a host.Govern
 	return c.saveSyncState(ctx)
 }
 
-// Push sends source content from local files to Bowrain.
+// Push sends source content from local files to Bowrain. A project that
+// declares a redaction policy sends nothing (RefuseRedactedPush).
 func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venueconn.PushResult, error) {
+	if err := c.project.Recipe.RefuseRedactedPush(); err != nil {
+		return nil, err
+	}
 	// Scan local files and extract blocks and media grouped by item. A file
 	// the scan cannot read stops the push before anything is sent (scanLocal).
 	scan, err := c.scanLocal(ctx, opts.Paths)
@@ -844,19 +853,28 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// of the diff", never "re-key everything": without priors, resolution below
 	// would mint a fresh unit for every block and the declared tree would ask
 	// the venue to drop every translation it holds.
+	translated, err := c.translatedFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var serverTree *apiclient.TreeResponse
 	if c.client != nil {
-		fetch := c.client.Tree
+		fetch := func(ctx context.Context, scope venue.Scope) (*apiclient.TreeResponse, error) {
+			return c.client.TreeLacking(ctx, scope, languagesHeld(translated, blockMap))
+		}
 		if c.preview {
 			fetch = c.client.OverlayTree
 		}
 		fetched, terr := fetch(ctx, scope)
 		var claimed *apiclient.ClaimRefusedError
+		var moved *apiclient.WorkspaceMovedError
 		switch {
 		case terr == nil:
 			serverTree = fetched
 		case errors.As(terr, &claimed):
 			return nil, claimed
+		case errors.As(terr, &moved):
+			return nil, moved
 		default:
 			slog.Warn("could not fetch the venue's tree; falling back to the local cache, so this push sends what this machine last recorded rather than what the venue lacks",
 				"stream", c.stream, "error", terr)
@@ -890,8 +908,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		priors = &host.Priors{
 			Documents: fetched.Units(),
 			Units:     fetched.Priors(),
+			Keyed:     c.namesByKey,
 		}
-		host.ResolveIdentity(blockMap, *priors)
+		warnUnsettled(ctx, host.ResolveIdentity(blockMap, *priors), localKeys)
 	}
 
 	// What this scan read, keyed by the identity just resolved. Together with
@@ -907,9 +926,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	scope = missing.scope
 
 	var changed []itemBlock
-	var held map[string]struct{}
+	var held func(key, record string) bool
 	if serverTree != nil && !opts.Force {
-		held = serverTree.Records()
+		held = serverTree.Tree().Holds()
 	}
 	for itemName, blocks := range blockMap {
 		fileHashes := hashMap[itemName]
@@ -924,10 +943,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 				// another file does not bring this one in.
 				changed = append(changed, itemBlock{itemName: itemName, block: b})
 			case held != nil:
-				// Content-addressed and global: a block that moved between
-				// files is content the venue already holds, and asking per item
-				// would upload it again under the new name.
-				if _, have := held[venue.RecordHash(b, c.sourceLanguage())]; !have {
+				if !held(key, venue.RecordHash(b, c.sourceLanguage())) {
 					changed = append(changed, itemBlock{itemName: itemName, block: b})
 				}
 			default:
@@ -937,6 +953,13 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			}
 		}
 	}
+
+	// The translations the project's files hold and the venue lacks.
+	carried, err := c.fileTranslations(ctx, translated, serverTree, blockMap, localKeys)
+	if err != nil {
+		return nil, err
+	}
+	sentTranslations := carried.sent()
 
 	pushWords := 0
 	for _, ib := range changed {
@@ -982,7 +1005,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	ours := venue.DecisionsComponent(decisions)
 	venueHoldsRecord := ours == "" ||
 		(serverTree != nil && serverTree.Ref != nil && serverTree.Ref.Decisions == ours)
-	sendRecord := recordChangedHere || !venueHoldsRecord
+	sendRecord := recordChangedHere || !venueHoldsRecord || decided(sentTranslations, decisions)
 	if !sendRecord {
 		decisions = nil // the venue holds these decisions, and none changed here
 	}
@@ -992,13 +1015,14 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// was made from and who wrote it. A run that wrote translations and
 	// changed no source block still has these to send. Each goes until the
 	// venue applied a push that carried it, and again when it changes.
-	current, werr := c.projectEditionWrites(ctx, blockMap, localKeys)
+	current, made, werr := c.projectEditionWrites(ctx, blockMap, localKeys)
 	if werr != nil {
 		return nil, werr
 	}
+	carried.stampOrigins(made)
 	writes := current
 	if !opts.Force {
-		writes = c.unsentWrites(current)
+		writes = c.unsentWrites(current, sentTranslations)
 	}
 	sendWrites := len(writes) > 0
 	if c.preview {
@@ -1013,6 +1037,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			Gone:         missing.gone,
 			Retired:      missing.gone,
 			Kept:         missing.kept,
+			Translations: carried.settled(nil),
 		}, nil
 	}
 
@@ -1028,8 +1053,13 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// comparing the two trees is how it is seen. A push whose tree fetch failed
 	// cannot make that comparison and does not pretend to: it stays additive.
 	if len(changed) == 0 && len(missing.gone) == 0 && !missing.moved && !venueHoldsMoreBlocks(serverTree, localTree) &&
-		!c.PushContextChanged() && !sendRecord && !sendWrites && !c.pushPartsPending() {
-		return &venueconn.PushResult{FilesScanned: len(hashMap), Kept: missing.kept}, nil
+		!c.PushContextChanged() && !sendRecord && !sendWrites && len(carried.send) == 0 && !c.pushPartsPending() {
+		if serverTree != nil && !c.preview && len(opts.Paths) == 0 {
+			if err := c.noteAllSent(ctx, hashMap); err != nil {
+				return nil, err
+			}
+		}
+		return &venueconn.PushResult{FilesScanned: len(hashMap), Kept: missing.kept, Translations: carried.settled(nil)}, nil
 	}
 
 	// Generate per-item editor metadata (BlockIndex + PreviewHTML) for changed items.
@@ -1058,6 +1088,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		apiclient.DeclareBlockProperties(venue.BlockPropertyKeys(allScannedBlocks(blockMap))),
 		apiclient.DeclareTree(scope, localTree),
 		apiclient.CarryEditionWrites(writes),
+		apiclient.CarryTranslations(carried.send),
 		apiclient.CarryTerms(c.pushTerms),
 		apiclient.CarryContextObjects(c.pushLedger),
 	}
@@ -1094,6 +1125,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		served = resp.ServerRef
 	}
 
+	// What the push sent, on record before the wait below: a push that is
+	// interrupted, or outlasts the wait, leaves the checkout able to ask what
+	// became of it.
+	c.openPush(ctx, pushID, hashMap)
+
 	// Fetch and cache server metadata (best-effort).
 	c.fetchAndCacheMetadata(ctx)
 
@@ -1107,9 +1143,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// holds this content. The commit answers 202 and hands the work to a
 	// worker; a failed ingest with the cache already written is content the
 	// next push will conclude is present and never send again.
-	ingest, governance, parts, ierr := c.confirmIngest(ctx, pushID)
+	ingest, governance, parts, ierr := c.confirmIngest(ctx, pushID, opts)
 	if ierr != nil {
-		return nil, ierr
+		return nil, c.pushStopped(ctx, pushID, ierr)
 	}
 	// The venue's pre-check answers before the worker does, and says the
 	// same thing about the permission half. Keep whichever answer arrived.
@@ -1123,6 +1159,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	if c.preview {
 		c.refs.Consume(c.stream, lastCursor)
 		c.refs.Touch(time.Now())
+		firstAssets := c.firstAssets(assets)
 		if err := c.saveSyncState(ctx); err != nil {
 			return nil, err
 		}
@@ -1133,6 +1170,8 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			AssetsPushed:   assets.Pushed,
 			AssetsFailed:   assets.Failed,
 			AssetErrors:    assets.Errors,
+			AssetsFirst:    firstAssets,
+			AssetsTooLarge: scan.tooLarge,
 			FilesScanned:   len(hashMap),
 			WordCount:      pushWords,
 			PushID:         pushID,
@@ -1167,36 +1206,14 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	}
 	c.noteWritesSent(blockMap, current, writes, ingest == venueconn.IngestApplied)
 
-	// Update cache with per-file hashes.
-	for itemName, fileHashes := range hashMap {
-		fc, ok := c.cache.Files[itemName]
-		if !ok {
-			fc = &FileCache{Blocks: map[string]string{}}
-			c.cache.Files[itemName] = fc
-		}
-		maps.Copy(fc.Blocks, fileHashes)
-	}
-	// Update cache with per-file asset hashes, except for the assets that
-	// failed to upload. Recording those would tell the next push they are
-	// already on the server, and the retry it would otherwise perform is the
-	// only thing standing between a transient blob-store error and an image
-	// that is permanently absent from the translated page.
-	for itemName, assetHashes := range mediaHashMap {
-		fc, ok := c.cache.Files[itemName]
-		if !ok {
-			fc = &FileCache{Blocks: map[string]string{}, Assets: map[string]string{}}
-			c.cache.Files[itemName] = fc
-		}
-		if fc.Assets == nil {
-			fc.Assets = map[string]string{}
-		}
-		failedForItem := assets.FailedIDs[itemName]
-		for assetID, blobKey := range assetHashes {
-			if failedForItem[assetID] {
-				continue
-			}
-			fc.Assets[assetID] = blobKey
-		}
+	// What the push sent counts as sent once the venue applied it. A push the
+	// venue answered as unchanged had nothing left to apply.
+	sent := sentFiles(hashMap, mediaHashMap, assets.FailedIDs)
+	switch {
+	case ingest == venueconn.IngestApplied, pushID == "", pushID == apiclient.PushUnchanged:
+		c.noteSent(sent)
+	case c.cache.OpenPush != nil && c.cache.OpenPush.ID == pushID:
+		c.cache.OpenPush.Files = sent
 	}
 	// The governance this push agreed with the venue. A governance write is
 	// agreed only once the venue applied the push that carried it.
@@ -1204,14 +1221,13 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		c.cache.GovernanceAgreed, c.cache.GovernanceHead = a.Digest, a.Head
 	}
 	c.cache.LastSync = time.Now().UTC()
-	c.cache.ServerURL = c.project.Recipe.Server.ServerURL()
-	c.cache.ProjectID = c.project.Recipe.Server.ProjectID()
-	c.cache.Workspace = recipeWorkspaceFor(c.project.Recipe.Server, c.cache.ServerURL, c.cache.ProjectID)
+	c.noteDestination()
 
 	c.refs.Consume(c.stream, lastCursor)
 	c.recordGovernanceAfterPush(ctx, pushID, ingest, served)
 	c.refs.Touch(time.Now())
 
+	firstAssets := c.firstAssets(assets)
 	if err := c.saveSyncState(ctx); err != nil {
 		return nil, err
 	}
@@ -1230,6 +1246,8 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		AssetsPushed:          assets.Pushed,
 		AssetsFailed:          assets.Failed,
 		AssetErrors:           assets.Errors,
+		AssetsFirst:           firstAssets,
+		AssetsTooLarge:        scan.tooLarge,
 		FilesScanned:          len(hashMap),
 		WordCount:             pushWords,
 		PushID:                pushID,
@@ -1240,6 +1258,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		Terms:                 parts.Terms,
 		Ledger:                parts.Ledger,
 		VoiceLeft:             parts.VoiceLeft,
+		Translations:          carried.settled(parts.Translations),
 		Gone:                  missing.gone,
 		Retired:               removed,
 		Returned:              parts.Returned,
@@ -1277,84 +1296,6 @@ func (c *Connector) recordGovernanceAfterPush(ctx context.Context, pushID, inges
 	}
 	for _, component := range []ref.Component{ref.ComponentContext, ref.ComponentDecisions} {
 		c.refs.SetIdentity(c.stream, component, "")
-	}
-}
-
-// ingestConfirmWindow bounds how long a push waits for the server to say what
-// it did with the upload. Kept short: the wait is a confirmation, not a
-// dependency. An ingest still queued when it elapses is reported as queued,
-// not treated as a failure.
-const ingestConfirmWindow = 6 * time.Second
-
-// confirmIngest asks the server what became of a committed push.
-//
-// The commit endpoint returns 202 Accepted with a push id and enqueues a worker
-// job; every other content type in this push (blocks, context, decisions) is
-// applied there, not in the request. So the 202 says "received", and only the
-// job says "stored". A client that reported the 202 as success would tell the
-// user their content had landed at the exact moment it might still be rejected.
-// The job can reject it for a bad chunk hash, an unsupported content type, or a
-// conflicting block. That client would then write the sync cache saying the
-// server holds it. The next push diffs against that cache, finds nothing to
-// send, and the content is stranded until someone runs --force.
-func (c *Connector) confirmIngest(ctx context.Context, pushID string) (string, *venue.PushGovernance, venue.PushParts, error) {
-	var none venue.PushParts
-	// The unchanged sentinel is the init fast path's: nothing was committed, so
-	// there is no job and nothing to confirm.
-	if c.client == nil || pushID == "" || pushID == apiclient.PushUnchanged {
-		return "", nil, none, nil
-	}
-
-	deadline := time.Now().Add(ingestConfirmWindow)
-	interval := 150 * time.Millisecond
-	for {
-		st, err := c.client.PushStatus(ctx, pushID)
-		// Being unable to ask is not a failure. A server with no job system, one
-		// too old for the endpoint, or a status call that errors leaves the push
-		// reported as unknown rather than refused. The alternative is refusing
-		// pushes that worked.
-		if err != nil {
-			return venueconn.IngestUnknown, nil, none, nil //nolint:nilerr // an unaskable server is unknown, not failed
-		}
-		// The aggregate status is safe to read this way because the ingest job
-		// is the FIRST job created for a push id. Convergence fans out
-		// translation jobs under the same id only after the push-completed
-		// event, which the ingest job emits on success. So `failed > 0 &&
-		// completed == 0` is the ingest itself failing, and any completed job
-		// means the ingest landed.
-		switch {
-		case st.Failed > 0 && st.Completed == 0:
-			if st.Reason != "" {
-				return "", nil, none, fmt.Errorf(
-					"push %s was not applied: %s (the local sync record was left untouched so the next push sends this content again)",
-					pushID, st.Reason)
-			}
-			return "", nil, none, fmt.Errorf(
-				"push %s was accepted but the server failed to apply it (%d job(s) failed); "+
-					"the local sync record was left untouched so the next push sends this content again",
-				pushID, st.Failed)
-		case st.Completed > 0:
-			return venueconn.IngestApplied, st.Governance, venue.PushParts{Terms: st.Terms, Ledger: st.Ledger, VoiceLeft: st.VoiceLeft,
-				Retired: st.Retired, Returned: st.Returned, Outside: st.Outside}, nil
-		case st.Total == 0:
-			// No job exists for this push id. Either the deployment runs no
-			// worker or the job has not been recorded yet; keep waiting, and
-			// report it as unconfirmed if it never appears.
-		}
-		if time.Now().After(deadline) {
-			if st.Total == 0 {
-				return venueconn.IngestUnknown, st.Governance, none, nil
-			}
-			return venueconn.IngestQueued, st.Governance, none, nil
-		}
-		select {
-		case <-ctx.Done():
-			return venueconn.IngestUnknown, st.Governance, none, nil
-		case <-time.After(interval):
-		}
-		if interval < time.Second {
-			interval *= 2
-		}
 	}
 }
 
@@ -1438,6 +1379,9 @@ func (c *Connector) pushAssets(
 				continue // best-effort, per asset
 			}
 			res.Pushed++
+			if kind := string(model.MediaKindOf(m.MimeType)); !slices.Contains(res.Kinds, kind) {
+				res.Kinds = append(res.Kinds, kind)
+			}
 		}
 	}
 	return res
@@ -1448,9 +1392,30 @@ func (c *Connector) pushAssets(
 // per item so their hashes are kept out of the sync cache.
 type assetPushResult struct {
 	Pushed    int
+	Kinds     []string // the kinds of those that landed (model.MediaKind)
 	Failed    int
 	Errors    []string
 	FailedIDs map[string]map[string]bool // itemName → assetID → failed
+}
+
+// firstAssets is the kinds of media res sent, when no push of this checkout has told
+// that it sends any, and notes that this one does. A push that ends in an error tells
+// nothing, so it does not ask.
+func (c *Connector) firstAssets(res *assetPushResult) []string {
+	if c.cache.AssetsTold || res.Pushed == 0 {
+		return nil
+	}
+	c.cache.AssetsTold = true
+	return res.Kinds
+}
+
+// sizeText is a size as a person reads it.
+func sizeText(size int64) string {
+	const mb = 1_000_000
+	if size < mb {
+		return fmt.Sprintf("%d kB", max(size/1000, 1))
+	}
+	return fmt.Sprintf("%.1f MB", float64(size)/mb)
 }
 
 // maxAssetErrorsReported bounds how many asset failures are named. The count is
@@ -1511,19 +1476,19 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// content arriving at a point the recipe cannot yet account for is the same
 	// divergence the venue refuses on the other side.
 	var recipeChanges []RecipeChangeOutcome
-	if !fixed {
+	if !fixed && !opts.DryRun {
 		recipeChanges = c.applyPendingRecipeChanges(ctx)
 	}
 	for _, r := range recipeChanges {
 		switch {
 		case r.Err != nil:
-			slog.WarnContext(ctx, "a recipe change from the venue could not be applied",
+			slog.WarnContext(ctx, "a change to kapi.yaml from the server could not be applied",
 				"path", r.Path, "error", r.Err)
 		case r.Conflict != "":
-			slog.WarnContext(ctx, "the recipe already says something else here; left as it is",
+			slog.WarnContext(ctx, "kapi.yaml already says something else here; left as it is",
 				"path", r.Path, "recipe", r.Conflict)
 		case r.Applied:
-			slog.InfoContext(ctx, "recipe updated from the venue; review it with git diff", "path", r.Path)
+			slog.InfoContext(ctx, "kapi.yaml updated from the server; review it with git diff", "path", r.Path, "value", r.Value)
 		}
 	}
 
@@ -1574,6 +1539,27 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// rather than resuming from a place nothing here ever reached.
 	c.bindRefsToStore(ctx)
 
+	// lastKnownOf reads the last known translations of the live stream, once,
+	// for the projections this pull writes.
+	lastKnownOf := sync.OnceValue(func() *lastKnownFile {
+		path := c.lastKnownPath(opts.LastKnown, "")
+		lk, err := readLastKnown(path, c.lastKnownOwnerOf(""))
+		if err != nil {
+			slog.WarnContext(ctx, "the last known translations could not be read", "path", path, "error", err)
+		}
+		return lk
+	})
+	// lastKnownItems holds the blocks of lastKnownOf by their item.
+	lastKnownItems := sync.OnceValue(func() map[string][]apiclient.SyncBlock {
+		out := map[string][]apiclient.SyncBlock{}
+		if lk := lastKnownOf(); lk != nil {
+			for _, b := range lk.Blocks {
+				out[b.ItemName] = append(out[b.ItemName], b)
+			}
+		}
+		return out
+	})
+
 	cursor := c.refs.Ref(c.stream).Content
 	if fixed {
 		cursor = 0
@@ -1596,6 +1582,12 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		// live translations are written again only from a read of the whole
 		// feed. The position stands: the feed is read to where it already is.
 		fmt.Fprintf(os.Stderr, "pull: the target files hold the translations of %s; reading every translation again to write the live ones\n", pinnedWhat(at))
+		cursor = 0
+	} else if file := c.pulledProjection(locales); cursor > 0 && file != "" && lastKnownOf() == nil {
+		// A projection is written whole, from the last known translations
+		// and what the pull is sent. Without the first, only a read of the
+		// whole feed holds every translation of the file.
+		fmt.Fprintf(os.Stderr, "pull: %s is written whole, and this checkout does not hold its earlier translations; reading every translation again to write it\n", termtext.Path(file))
 		cursor = 0
 	}
 	from := cursor
@@ -1791,12 +1783,20 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// already written stay on disk and are overwritten next time).
 	var writeErrs []error
 
+	blocksByItem := map[string][]apiclient.SyncBlock{}
 	services := newPullServices()
+	services.made = func(itemName string, locale model.LocaleID) []state.UnitState {
+		blocks := blocksByItem[itemName]
+		if from > 0 && offline == nil {
+			// This pull was sent what changed since an earlier one.
+			blocks = append(slices.Clone(blocks), lastKnownItems()[itemName]...)
+		}
+		return serverMade(blocks, locale, c.sourceLanguage())
+	}
 	// done names each translation this pull wrote, or tried to: the ones
 	// followSources leaves to the writes below.
 	done := map[pulledItem]bool{}
 	if len(allBlocks) > 0 && len(locales) > 0 {
-		blocksByItem := map[string][]apiclient.SyncBlock{}
 		var unaddressed []string
 		seenUnaddressed := map[string]bool{}
 		for _, b := range allBlocks {
@@ -1894,7 +1894,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 					// a failure that holds the cursor, so the pull retries once
 					// the format can be read.
 					writeErrs = append(writeErrs, fmt.Errorf(
-						"%s (%s): no format is registered for this file. The recipe names none and no plugin claims its extension, so its translations cannot be written",
+						"%s (%s): no format is registered for this file. kapi.yaml names none and no plugin claims its extension, so its translations cannot be written",
 						itemName, loc))
 					continue
 				}
@@ -1910,16 +1910,31 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 					}
 				}
 
-				wrote := true
+				var wrote bool
 				var werr error
 				var refused []refusedEdition
 				done[pulledItem{itemName, loc}] = true
-				if c.pullsAnEdition(itemName, outPath) {
-					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, newPullGateFor(blocks, loc), pulledBases(blocks, loc, decisions), mediaRepl)
+				edition := c.pullsAnEdition(itemName, outPath)
+				gated := blocks
+				if !edition && from > 0 && offline == nil {
+					gated = projectedBlocks(lastKnownOf(), itemName, loc, blocks)
+				}
+				gate := newPullGateFor(gated, loc)
+				var approved approvedRule
+				if edition && !fixed {
+					approved = c.approvedHere(ctx, itemName, loc)
+				}
+				gate.record = c.recordedHolds(ctx, gated, loc, decisions, fixed || from == 0 && offline == nil, approved)
+				if edition {
+					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, gate, pulledBases(blocks, loc, decisions), mediaRepl)
 				} else {
-					gate := newPullGateFor(blocks, loc)
-					werr = c.writeTranslatedFile(ctx, absSource, absOut, formatName, loc, targetMap, gate, mediaRepl...)
+					p := projection{source: absSource, out: absOut, format: formatName, locale: loc,
+						targets: pulledTargets(gated, loc), brought: targetMap, anew: fixed, gate: gate, media: mediaRepl}
+					wrote, werr = c.pullProjection(ctx, p)
 					refused = gate.held
+					if left, ok := errors.AsType[leftAsItIs](werr); ok {
+						refused, werr = p.leave(outPath, left), nil
+					}
 				}
 				cleanupMedia()
 				if werr != nil {
@@ -1947,6 +1962,10 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 				}
 				if wrote {
 					filesWritten++
+				}
+				// A projection that did not change stands as this pull would
+				// write it.
+				if wrote || !edition {
 					pulled = append(pulled, bproject.PulledFile{File: outPath, Item: itemName, Language: loc})
 				}
 			}
@@ -2147,10 +2166,32 @@ type localScan struct {
 	// mediaHashes maps item → media id → blob key, and media item → media.
 	mediaHashes map[string]map[string]string
 	media       map[string][]*model.Media
+	// tooLarge names the media that stays out for its size (AssetRules.TooLarge).
+	tooLarge []string
 	// formatless lists the files the scan matched and read nothing from
 	// because no format reads them, slash-separated and relative to the root.
 	// A push leaves them out of the scope it declares (excludePaths).
 	formatless []string
+}
+
+// namesByKey reports whether the file at a path of the project names each of its
+// texts by a key.
+func (c *Connector) namesByKey(path string) bool {
+	return c.formatReg.NamesBlocksByKey(registry.FormatID(c.detectFormat(c.project.ResolvePath(path))))
+}
+
+// warnUnsettled names the texts whose decisions the venue drops with this push,
+// because the document holds more or fewer texts with the same words than before
+// and nothing says which of them was decided (reconcile.Result.Unsettled).
+func warnUnsettled(ctx context.Context, docs []host.ResolvedDocument, local map[*model.Block]string) {
+	for _, d := range docs {
+		for _, b := range d.Blocks {
+			if b.Unsettled {
+				slog.WarnContext(ctx, "the decisions on this text were dropped, because the document has more or fewer texts with the same words than before and nothing says which one was decided; decide it again with `kapi status --review`",
+					"file", filepath.ToSlash(d.Path), "block", local[b.Block])
+			}
+		}
+	}
 }
 
 // contentPaths lists the project-relative source files the recipe's content
@@ -2197,7 +2238,6 @@ func (c *Connector) scanLocal(ctx context.Context, paths []string) (*localScan, 
 	mediaHashMap, mediaMap := scan.mediaHashes, scan.media
 
 	recipe := c.project.Recipe
-	assetsEnabled := recipe.AssetsEnabled()
 
 	// The declared redaction policy applies HERE, where content enters kapi,
 	// before anything hashes, stores or transmits it. Each file is redacted
@@ -2256,46 +2296,41 @@ func (c *Connector) scanLocal(ctx context.Context, paths []string) (*localScan, 
 		}
 		redactSpec := host.RedactionFor(&recipe.KapiProject, filepath.ToSlash(relPath))
 
-		// Extract blocks and optionally media.
-		if assetsEnabled {
-			blocks, media, err := c.readBlocksAndMedia(ctx, absPath, formatName)
-			if err != nil {
-				return nil, fmt.Errorf("read %s as %s: %w", relPath, formatName, err)
+		rules, err := recipe.AssetRulesFor(c.itemFor(absPath))
+		if err != nil {
+			return nil, err
+		}
+		blocks, media, err := c.readBlocksAndMedia(ctx, absPath, formatName, func(m *model.Media) bool {
+			if rules.Exclude(m.Filename, m.Properties["zipPath"], filepath.ToSlash(relPath)) {
+				return false
 			}
-			if err := host.RedactFileAtIngest(ctx, relPath, blocks, redactSpec, c.project.Root, vaultPath, srcLocale); err != nil {
-				return nil, fmt.Errorf("redact %s: %w", relPath, err)
+			if rules.TooLarge(m.Size) {
+				scan.tooLarge = append(scan.tooLarge, fmt.Sprintf("%s: %s (%s)", filepath.ToSlash(relPath), m.Filename, sizeText(m.Size)))
+				return false
 			}
+			return true
+		})
+		if err != nil {
+			return nil, fmt.Errorf("read %s as %s: %w", relPath, formatName, err)
+		}
+		if err := host.RedactFileAtIngest(ctx, relPath, blocks, redactSpec, c.project.Root, vaultPath, srcLocale); err != nil {
+			return nil, fmt.Errorf("redact %s: %w", relPath, err)
+		}
 
-			fileHashes := map[string]string{}
-			for _, b := range blocks {
-				fileHashes[convergence.BlockKey(b)] = venue.RecordHash(b, c.sourceLanguage())
-			}
-			hashMap[relPath] = fileHashes
-			blockMap[relPath] = blocks
+		fileHashes := map[string]string{}
+		for _, b := range blocks {
+			fileHashes[convergence.BlockKey(b)] = venue.RecordHash(b, c.sourceLanguage())
+		}
+		hashMap[relPath] = fileHashes
+		blockMap[relPath] = blocks
 
-			if len(media) > 0 {
-				assetHashes := map[string]string{}
-				for _, m := range media {
-					assetHashes[m.ID] = m.BlobKey
-				}
-				mediaHashMap[relPath] = assetHashes
-				mediaMap[relPath] = media
+		if len(media) > 0 {
+			assetHashes := map[string]string{}
+			for _, m := range media {
+				assetHashes[m.ID] = m.BlobKey
 			}
-		} else {
-			blocks, err := c.readBlocks(ctx, absPath, formatName)
-			if err != nil {
-				return nil, fmt.Errorf("read %s as %s: %w", relPath, formatName, err)
-			}
-			if err := host.RedactFileAtIngest(ctx, relPath, blocks, redactSpec, c.project.Root, vaultPath, srcLocale); err != nil {
-				return nil, fmt.Errorf("redact %s: %w", relPath, err)
-			}
-
-			fileHashes := map[string]string{}
-			for _, b := range blocks {
-				fileHashes[convergence.BlockKey(b)] = venue.RecordHash(b, c.sourceLanguage())
-			}
-			hashMap[relPath] = fileHashes
-			blockMap[relPath] = blocks
+			mediaHashMap[relPath] = assetHashes
+			mediaMap[relPath] = media
 		}
 	}
 
@@ -2519,8 +2554,56 @@ func carryResolvedKeys(blocks, scanned []*model.Block) {
 
 // readBlocks reads a file and extracts blocks using the format reader.
 func (c *Connector) readBlocks(ctx context.Context, filePath, formatName string) ([]*model.Block, error) {
-	blocks, _, err := c.readBlocksAndMedia(ctx, filePath, formatName)
+	blocks, _, err := c.readBlocksAndMedia(ctx, filePath, formatName, func(*model.Media) bool { return false })
 	return blocks, err
+}
+
+// heldLanguage is the project's name for the language of the translations in the
+// file f, at filePath: de for a file that names de-DE. The push sends them under
+// it. A file that names no language, or its source language, holds the one whose
+// target it is. It is empty for a file that holds none of the project's
+// languages, and for one that is the target of several and names none of them.
+// f is at its start again afterwards.
+func (c *Connector) heldLanguage(reader format.DataFormatReader, f *os.File, filePath string) (model.LocaleID, error) {
+	item := c.itemFor(filePath)
+	if item == nil {
+		return "", nil
+	}
+	named, err := format.NamedTranslationLanguages(reader, &model.RawDocument{URI: filePath, Reader: io.NopCloser(f)})
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return "", fmt.Errorf("read %s: %w", filePath, err)
+	}
+	targets := item.ResolvedTargetLanguages(nil, c.project.Recipe.Defaults)
+	another := false
+	for _, target := range targets {
+		spelled, other := format.SpellingOf(target, c.sourceLanguage(), named)
+		if !spelled.IsEmpty() {
+			return target, nil
+		}
+		another = another || len(other) > 0
+	}
+	if _, ok := reader.(format.TranslationLanguages); !ok || another || item.Target == "" {
+		return "", nil
+	}
+	rel, err := c.project.RelativePath(filePath)
+	if err != nil {
+		return "", nil //nolint:nilerr // a file outside the project is nobody's target
+	}
+	rel = filepath.ToSlash(rel)
+	var held model.LocaleID
+	for _, target := range targets {
+		if filepath.ToSlash(filepath.Clean(c.resolveTargetPath(rel, string(target)))) != rel {
+			continue
+		}
+		if !held.IsEmpty() {
+			return "", nil
+		}
+		held = target
+	}
+	return held, nil
 }
 
 // readBlocksAndMedia reads a file and extracts both blocks and media using the format reader.
@@ -2530,7 +2613,9 @@ func (c *Connector) readBlocks(ctx context.Context, filePath, formatName string)
 // than left pointing into a document that is about to close. That is the one
 // consumer that needs the bytes; everything else on the read path
 // keeps them in the container.
-func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName string) ([]*model.Block, []*model.Media, error) {
+//
+// take says whether to read a medium, before anything of it is held.
+func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName string, take func(*model.Media) bool) ([]*model.Block, []*model.Media, error) {
 	reader, err := c.formatReg.NewReader(registry.FormatID(formatName))
 	if err != nil {
 		return nil, nil, fmt.Errorf("create reader for %s: %w", formatName, err)
@@ -2540,7 +2625,7 @@ func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName
 	// What the recipe says this file is, before anything the push asks for: the
 	// extraction rules determine which of its leaves are content at all.
 	if err := c.configureReaderFor(reader, formatName, filePath); err != nil {
-		return nil, nil, fmt.Errorf("apply the recipe's format config for %s: %w", formatName, err)
+		return nil, nil, fmt.Errorf("apply the format config in kapi.yaml for %s: %w", formatName, err)
 	}
 
 	// Enable media extraction if the format supports it.
@@ -2558,11 +2643,23 @@ func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName
 	}
 	defer f.Close()
 
+	held, err := c.heldLanguage(reader, f, filePath)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The language of the texts says what a file that names it for its
+	// translations holds. A read for no translations goes by the file alone.
+	var source model.LocaleID
+	if !held.IsEmpty() {
+		source = c.sourceLanguage()
+	}
 	doc := &model.RawDocument{
-		URI:      filePath,
-		FormatID: formatName,
-		Reader:   f,
-		ReaderAt: f,
+		URI:          filePath,
+		FormatID:     formatName,
+		SourceLocale: source,
+		TargetLocale: held,
+		Reader:       f,
+		ReaderAt:     f,
 	}
 	// A package format reads its entries straight out of the file handle
 	// instead of buffering the container.
@@ -2597,6 +2694,12 @@ func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName
 			}
 		case model.PartMedia:
 			if m, ok := pr.Part.Resource.(*model.Media); ok {
+				if _, placed := m.Picture(); placed {
+					continue // it says where a picture stands, and holds none
+				}
+				if !take(m) {
+					continue
+				}
 				if merr := m.Materialize(); merr != nil {
 					continue // best-effort: skip an asset we cannot read
 				}
@@ -2637,7 +2740,8 @@ func reportUnaddressedBlocks(ids []string) {
 // uses (project.MatchGlob + project.ResolveTargetPath): one template
 // vocabulary, one behavior. A template that resolves back to the SOURCE path
 // would make a pull overwrite the source with a translation. The in-place
-// guard at the bottom makes that impossible regardless of template.
+// guard at the bottom makes that impossible regardless of template. Only a file
+// that holds translations beside its text is a target of its own.
 //
 // An item the recipe claims without a target template resolves to "", and the
 // pull writes nothing for it. Naming no target makes content source-only: a run
@@ -2656,7 +2760,7 @@ func (c *Connector) resolveTargetPath(itemName, locale string) string {
 		if it.Item.Target == "" {
 			return ""
 		}
-		resolved, err := coreproj.ResolveTargetPath(pattern, it.Item.Base, it.Item.Target, itemName, locale)
+		resolved, err := coreproj.ResolveTargetPathIn(pattern, it.Item.Base, it.Item.Target, itemName, locale, recipe.Defaults.LocaleFormat)
 		if err != nil {
 			return "" // a name the template cannot hold safely has no target
 		}
@@ -2668,14 +2772,25 @@ func (c *Connector) resolveTargetPath(itemName, locale string) string {
 		out = swapSourceLocale(itemName, srcLang, locale)
 	}
 
-	// A target-language write must never land on the source file. Whatever
-	// produced the collision (a template without {lang}, a mapping bug), the
-	// locale-suffixed sibling is always a safe destination.
+	// A target-language write must never land on the source file, unless the
+	// file holds translations beside its text. Whatever else produced the
+	// collision (a template without {lang}, a mapping bug), the locale-suffixed
+	// sibling is always a safe destination.
 	if filepath.Clean(out) == filepath.Clean(itemName) {
+		if c.holdsTranslations(itemName) {
+			return itemName
+		}
 		ext := filepath.Ext(itemName)
 		out = strings.TrimSuffix(itemName, ext) + "." + locale + ext
 	}
 	return out
+}
+
+// holdsTranslations reports whether the format of an item holds translations
+// beside its text, as a PO file and a string catalog do.
+func (c *Connector) holdsTranslations(itemName string) bool {
+	info := c.formatReg.FormatInfo(registry.FormatID(c.detectFormat(c.project.ResolvePath(itemName))))
+	return info != nil && info.HoldsTranslations()
 }
 
 // swapSourceLocale maps a path no recipe item claims to its translation's path.
@@ -2719,155 +2834,25 @@ type MediaReplacementSetter interface {
 // targetMatchKey computes a stable key for matching a pulled translation to a
 // locally re-parsed source block. Server-assigned block IDs are not preserved
 // across push/pull, so matching on b.ID fails (translations would never land).
-// Keyed catalogs (JSON, YAML, .strings, …) carry a stable block name; nameless
-// prose blocks fall back to source-text identity.
-func targetMatchKey(name, sourceText string) string {
+// Keyed catalogs (JSON, YAML, .strings, …) carry a stable block name. A block
+// with no name is known by its source, inline codes included: two texts with
+// the same words and other links are two texts.
+func targetMatchKey(name string, source func() []model.Run) string {
 	if name != "" {
-		return "n:" + name
+		return namedMatch + name
 	}
-	return "s:" + sourceText
+	return "s:" + runsKey(source())
 }
 
-// writeTranslatedFile writes a pulled translation that is a projection rather
-// than an edition of its source (pullsAnEdition): it reads the source, gives
-// each block the runs targets holds for it, and writes the output file with
-// the writer the output path's format names.
-func (c *Connector) writeTranslatedFile(ctx context.Context, sourcePath, outputPath, formatName, locale string, targets map[string][]model.Run, gate *pullGateFor, mediaReplacements ...MediaReplacement) error {
-	// Read source.
-	reader, err := c.formatReg.NewReader(registry.FormatID(formatName))
-	if err != nil {
-		return fmt.Errorf("create reader for %s: %w", formatName, err)
-	}
+// namedMatch starts the match key of a block with a name.
+const namedMatch = "n:"
 
-	// The writer is chosen from the OUTPUT path, not the source format. A
-	// recipe target whose extension differs from its source is a cross-format
-	// projection. Writing source-format bytes to that path would corrupt the
-	// target (a JSON document under a .mo name, say).
-	// registry.WriterFormatFor is the same rule the host flow runner applies.
-	writerFormat := c.formatReg.WriterFormatFor(registry.FormatID(formatName), outputPath)
-	writer, err := c.formatReg.NewWriter(writerFormat)
-	if err != nil {
-		return fmt.Errorf("create writer for %s: %w", writerFormat, err)
-	}
+// localMatchKey is the match key of a block this checkout reads.
+func localMatchKey(b *model.Block) string { return targetMatchKey(b.Name, b.SourceRuns) }
 
-	// The recipe's configuration, on both halves. The read here re-derives the
-	// blocks a pulled translation is matched against, so a reader configured any
-	// other way offers the pull leaves the recipe never declared translatable
-	// and the write puts a translation on the document's structure.
-	if err := c.configureReaderFor(reader, formatName, sourcePath); err != nil {
-		return fmt.Errorf("apply the recipe's format config for %s: %w", formatName, err)
-	}
-	if err := c.configureWriterFor(writer, string(writerFormat), sourcePath); err != nil {
-		return fmt.Errorf("apply the recipe's writer config for %s: %w", writerFormat, err)
-	}
-
-	// A skeleton store lets a SAME-format writer reconstruct non-translatable
-	// content (frontmatter, structural markup, etc.) byte-exactly from the
-	// source. NewWiredSkeleton wires it only for an eligible same-format pair.
-	// A cross-format writer reconstructs from the content model instead, and
-	// must never be fed a foreign skeleton.
-	skelStore, err := format.NewWiredSkeleton(reader, writer)
-	if err != nil {
-		return fmt.Errorf("create skeleton store: %w", err)
-	}
-	if skelStore != nil {
-		defer skelStore.Close()
-	}
-
-	f, err := rootpath.OpenRegular(c.project.Root, sourcePath)
-	if err != nil {
-		return fmt.Errorf("open source file %s: %w", sourcePath, err)
-	}
-
-	doc := &model.RawDocument{
-		URI:      sourcePath,
-		FormatID: formatName,
-		Reader:   f,
-		ReaderAt: f,
-	}
-	if err := format.OpenDocument(ctx, reader, doc); err != nil {
-		f.Close()
-		return fmt.Errorf("open document %s: %w", sourcePath, err)
-	}
-
-	// Collect parts, injecting targets.
-	var parts []*model.Part
-	ch := reader.Read(ctx)
-	for pr := range ch {
-		if pr.Error != nil {
-			continue
-		}
-		p := pr.Part
-		if p.Type == model.PartBlock {
-			if b, ok := p.Resource.(*model.Block); ok {
-				match := targetMatchKey(b.Name, b.SourceText())
-				if t, exists := targets[match]; exists {
-					// The gate measures each translation against the block
-					// read here, and the block keeps its source when the
-					// gate holds the translation back.
-					admitted, hold := gate.admit(match, b, t)
-					if hold != nil {
-						gate.hold(match, hold)
-					} else {
-						b.SetTargetRuns(model.LocaleID(locale), admitted)
-					}
-				}
-			}
-		}
-		parts = append(parts, p)
-	}
-
-	// For formats that need the original file content for reconstruction
-	// (openxml, idml, odf, epub: ZIP-based formats that rebuild from original).
-	if sps, ok := writer.(format.SourcePathSetter); ok {
-		sps.SetSourcePath(sourcePath)
-	} else if ocs, ok := writer.(format.OriginalContentSetter); ok {
-		srcBytes, err := readInRoot(c.project.Root, sourcePath)
-		if err != nil {
-			return fmt.Errorf("read source for writer: %w", err)
-		}
-		ocs.SetOriginalContent(srcBytes)
-	}
-
-	// Apply locale-variant media replacements (Bowrain AD-007).
-	if mrs, ok := writer.(MediaReplacementSetter); ok {
-		for _, mr := range mediaReplacements {
-			mrs.SetMediaReplacement(mr.ZipPath, mr.Media)
-		}
-	}
-
-	writer.SetLocale(model.LocaleID(locale))
-
-	// The translated file commits through the file home a flow commits
-	// through: staged beside the destination, renamed under its lock, and only
-	// while the destination still holds what it held when the write began.
-	home := filehome.New(nil, filehome.Options{Root: c.project.Root})
-	if c.app != nil {
-		home = c.app.FlowHome(c.project.Root)
-	}
-	before, err := home.Digest(outputPath)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", outputPath, err)
-	}
-	produced, err := home.Produce(ctx, outputPath, before, func(w io.Writer) error {
-		if err := writer.SetOutputWriter(w); err != nil {
-			return fmt.Errorf("set output: %w", err)
-		}
-		outCh := make(chan *model.Part, len(parts))
-		for _, p := range parts {
-			outCh <- p
-		}
-		close(outCh)
-		if err := writer.Write(ctx, outCh); err != nil {
-			return fmt.Errorf("write translated file: %w", err)
-		}
-		return writer.Close()
-	})
-	if err != nil {
-		return err
-	}
-	defer func() { _ = produced.Release() }()
-	return produced.Commit(ctx)
+// syncMatchKey is the match key of a block the server sent.
+func syncMatchKey(sb apiclient.SyncBlock) string {
+	return targetMatchKey(sb.Name, func() []model.Run { return apiclient.SyncBlockToBlock(sb).SourceRuns() })
 }
 
 // listMediaVariants reads the variants of an item's assets, once.

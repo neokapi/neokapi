@@ -12,6 +12,7 @@ import {
   ErrorNotice,
   Loader2,
   CircleCheck,
+  serverOrigin,
   useApi,
   type SlugCheckResponse,
   type User,
@@ -36,7 +37,7 @@ function reasonToMessage(reason: string | undefined): string {
     case "taken":
       return "That handle is already in use.";
     case "reserved":
-      return "That handle was used recently and is reserved for a few weeks.";
+      return "Another workspace had that handle before. Choose a different one.";
     default:
       return "Handle is unavailable.";
   }
@@ -138,7 +139,9 @@ export function WelcomePage({ onComplete }: WelcomePageProps) {
         workspace,
       ]);
       queryClient.setQueryData<User>(["currentUser"], (prev) =>
-        prev && !prev.onboarded_at ? { ...prev, onboarded_at: new Date().toISOString() } : prev,
+        prev && !prev.onboarded_at
+          ? { ...prev, handle: workspace.slug, onboarded_at: new Date().toISOString() }
+          : prev,
       );
       onComplete(workspace.slug);
     } catch (err: unknown) {
@@ -213,7 +216,10 @@ export function WelcomePage({ onComplete }: WelcomePageProps) {
               <p className="text-xs">{slugHint}</p>
               <p className="text-xs text-muted-foreground">
                 Your personal workspace will live at{" "}
-                <code>app.bowrain.cloud/{slug || "your-handle"}</code>.
+                <code>
+                  {new URL(serverOrigin()).host}/{slug || "your-handle"}
+                </code>
+                .
               </p>
             </div>
 

@@ -3,7 +3,7 @@
 // changes of one kind folds into one card that expands to list them. A
 // coverage milestone is a card of its own. The card leaves room for a footer
 // action row below the preview.
-import type { FeedCard as Card, FeedEntry } from "@neokapi/bowrain-client";
+import { cardEntry, type FeedCard as Card, type FeedEntry } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { memo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -132,7 +132,10 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
       </Pressable>
 
       <Pressable accessible={false} onPress={() => onOpen(lead)} className="mt-3">
-        <Preview entry={lead} onOpenLanguage={onOpenLanguage} />
+        <Preview
+          entry={lead.kind === "push" ? cardEntry(card) : lead}
+          onOpenLanguage={onOpenLanguage}
+        />
       </Pressable>
 
       {folded ? (

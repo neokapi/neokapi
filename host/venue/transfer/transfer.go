@@ -21,6 +21,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/neokapi/neokapi/core/model"
 	coreproject "github.com/neokapi/neokapi/core/project"
@@ -43,6 +44,12 @@ type PushOptions struct {
 	Force bool
 	// DryRun resolves and reports without sending.
 	DryRun bool
+	// Waiting, when set, is called once when the venue is still applying the
+	// push a few seconds after it took it (connector.PushOptions.Waiting).
+	Waiting func(pushID string)
+	// Until, when set, ends the wait for the venue to apply the push
+	// (connector.PushOptions.Until).
+	Until time.Time
 	// Stream overrides the stream the connector would otherwise resolve from
 	// config or auto-detection. Empty leaves that resolution alone.
 	Stream string
@@ -59,6 +66,10 @@ type PushOptions struct {
 	Origin venue.OverlayOrigin
 	// Head is the commit a preview's content was built from, or "".
 	Head string
+	// ReplaceSettings writes the governance and project settings in kapi.yaml
+	// over the ones the venue holds, also when this checkout never took those
+	// (host.ReplaceGovernance).
+	ReplaceSettings bool
 }
 
 // ErrPreviewNeedsStream refuses a preview push that names no overlay stream.
@@ -81,6 +92,9 @@ type PushResult struct {
 	AssetsPushed int
 	AssetsFailed int
 	AssetErrors  []string
+	// AssetsFirst and AssetsTooLarge are those of venueconn.PushResult.
+	AssetsFirst    []string
+	AssetsTooLarge []string
 
 	// Ingest is what the server did with the upload: applied, queued, or
 	// unknown. A failed ingest never reaches here: it is an error from the
@@ -126,6 +140,10 @@ type PushResult struct {
 	Returned []string
 	Kept     []string
 	Outside  *venue.PushOutside
+
+	// Translations says what became of the translations the project's files
+	// hold and the venue lacked (connector.PushResult.Translations).
+	Translations *connector.PushedTranslations
 }
 
 // PullResult holds the structured result of a pull.
@@ -180,6 +198,9 @@ func Push(ctx context.Context, app *host.App, proj *project.Project, opts PushOp
 	if proj == nil {
 		return nil, nil, errors.New("push: no project")
 	}
+	if err := proj.Recipe.RefuseRedactedPush(); err != nil {
+		return nil, nil, err
+	}
 	conn, err := source.NewSourceConnectorOnStream(ctx, app, proj, app.FormatReg, opts.Stream)
 	if err != nil {
 		return nil, nil, err
@@ -196,6 +217,10 @@ func Push(ctx context.Context, app *host.App, proj *project.Project, opts PushOp
 // such as a daemon that keeps one connector per checkout. The caller keeps
 // ownership of conn.
 func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector, opts PushOptions) (*PushResult, error) {
+	// The context below is read from the server before the connector pushes.
+	if err := proj.Recipe.RefuseRedactedPush(); err != nil {
+		return nil, err
+	}
 	if opts.Stream != "" {
 		conn.SetStream(opts.Stream)
 	}
@@ -220,7 +245,7 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	// The recipe's governance travels as a governance write in the same
 	// ledger, when the recipe changed since the checkout last agreed with the
 	// venue. A dry run decides and sends nothing.
-	gov, err := stageRecipeGovernance(ctx, app, proj, conn, pushCtx, opts.DryRun)
+	gov, err := stageRecipeGovernance(ctx, app, proj, conn, pushCtx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -233,12 +258,14 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	conn.SetPushParts(opts.Terms, objects)
 
 	result, err := conn.Push(ctx, connector.PushOptions{
-		Paths:  opts.Paths,
-		Force:  opts.Force,
-		DryRun: opts.DryRun,
+		Paths:   opts.Paths,
+		Force:   opts.Force,
+		DryRun:  opts.DryRun,
+		Waiting: opts.Waiting,
+		Until:   opts.Until,
 	})
 	if err != nil {
-		return nil, explainRefusal(err, ledger)
+		return nil, explainRefusal(app.AskAgain(ctx, proj.Root, err), ledger)
 	}
 
 	// A profile the venue already holds lives there: people edit it on the
@@ -259,6 +286,8 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		AssetsPushed:          result.AssetsPushed,
 		AssetsFailed:          result.AssetsFailed,
 		AssetErrors:           result.AssetErrors,
+		AssetsFirst:           result.AssetsFirst,
+		AssetsTooLarge:        result.AssetsTooLarge,
 		Ingest:                result.Ingest,
 		Governance:            result.Governance,
 		VerdictsRetired:       result.VerdictsRetired,
@@ -267,10 +296,11 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		Returned:              result.Returned,
 		Kept:                  result.Kept,
 		Outside:               result.Outside,
+		Translations:          result.Translations,
 	}
 	if opts.DryRun {
 		pr.DryRun = true
-	} else if result.BlocksPushed == 0 && len(result.Gone) == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
+	} else if result.BlocksPushed == 0 && (result.Translations == nil || venue.CountTranslations(result.Translations.Sent) == 0) && len(result.Gone) == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
 		pr.UpToDate = true
 	}
 	if pushCtx != nil {
@@ -296,9 +326,11 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 	defer conn.ClearPreview()
 	conn.SetPushParts(nil, nil)
 	result, err := conn.Push(ctx, connector.PushOptions{
-		Paths:  opts.Paths,
-		Force:  opts.Force,
-		DryRun: opts.DryRun,
+		Paths:   opts.Paths,
+		Force:   opts.Force,
+		DryRun:  opts.DryRun,
+		Waiting: opts.Waiting,
+		Until:   opts.Until,
 	})
 	if err != nil {
 		return nil, err
@@ -313,6 +345,8 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 		AssetsPushed:   result.AssetsPushed,
 		AssetsFailed:   result.AssetsFailed,
 		AssetErrors:    result.AssetErrors,
+		AssetsFirst:    result.AssetsFirst,
+		AssetsTooLarge: result.AssetsTooLarge,
 		Ingest:         result.Ingest,
 		Kept:           result.Kept,
 		DryRun:         opts.DryRun,
@@ -325,9 +359,10 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 // and settings and the agreement the connector's sync cache records. A
 // decision to write, or a recipe behind or in conflict with the checkout's
 // head, is made again after a pull of the project's context, so it rests on
-// the venue's head. A conflict refuses the push. A dry run decides from what
-// the checkout holds and pulls nothing.
-func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector, pushCtx *apiclient.PushContext, dryRun bool) (host.GovernanceStage, error) {
+// the venue's head. A conflict refuses the push. With opts.ReplaceSettings a
+// recipe behind or in conflict is written over the head instead. A dry run
+// decides from what the checkout holds and pulls nothing.
+func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector, pushCtx *apiclient.PushContext, opts PushOptions) (host.GovernanceStage, error) {
 	if pushCtx == nil || len(pushCtx.Governance) == 0 {
 		return host.GovernanceStage{}, nil
 	}
@@ -336,30 +371,35 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 	at := governanceAt(proj.Root)
 	stage, err := app.StageGovernanceWrite(ctx, proj.Root, g, agreed, at)
 	if err != nil {
-		return stage, fmt.Errorf("stage the recipe's governance: %w", err)
+		return stage, fmt.Errorf("stage the governance in kapi.yaml: %w", err)
 	}
 	switch stage.State {
 	case host.GovernanceWritten, host.GovernanceBehind, host.GovernanceConflict:
-		if dryRun {
+		if opts.DryRun {
 			break
 		}
 		if _, err := app.PullProjectContext(ctx, proj.Root); err != nil {
 			return stage, fmt.Errorf("read the server's governance: %w", err)
 		}
 		if stage, err = app.StageGovernanceWrite(ctx, proj.Root, g, agreed, at); err != nil {
-			return stage, fmt.Errorf("stage the recipe's governance: %w", err)
+			return stage, fmt.Errorf("stage the governance in kapi.yaml: %w", err)
 		}
 	}
-	if stage.State == host.GovernanceConflict {
-		return stage, &host.GovernanceConflictError{Recipe: stage.Digest, Agreed: agreed.Digest, Head: stage.Head}
+	if opts.ReplaceSettings && (stage.State == host.GovernanceBehind || stage.State == host.GovernanceConflict) {
+		if stage, err = app.ReplaceGovernance(ctx, proj.Root, g, at); err != nil {
+			return stage, fmt.Errorf("stage the governance in kapi.yaml: %w", err)
+		}
+	}
+	if stage.Conflict != nil {
+		return stage, stage.Conflict
 	}
 	return stage, nil
 }
 
 // governanceAt reads the governance of a recipe's bytes as a push from root
-// computes it: the governance document, with the context files files holds,
-// and the project settings, with root as the directory a flows_dir is
-// relative to (host.GovernanceAt).
+// computes it: the governance document, with the context files it is given,
+// and the project settings, with root as the directory a flows_dir is relative
+// to (host.GovernanceAt).
 func governanceAt(root string) host.GovernanceAt {
 	return func(_ context.Context, data []byte, files fs.FS) (string, error) {
 		r, err := project.ParseRecipe(data)
@@ -397,12 +437,12 @@ func AgreeGovernanceAfterPull(ctx context.Context, app *host.App, proj *project.
 	}
 	settings, err := proj.Recipe.ProjectSettings(proj.Root)
 	if err != nil {
-		return fmt.Errorf("resolve the recipe's project settings: %w", err)
+		return fmt.Errorf("resolve the project settings in kapi.yaml: %w", err)
 	}
 	g := projector.Governance{Document: doc, Settings: map[string]string(settings)}
 	stage, err := app.StageGovernanceWrite(ctx, proj.Root, g, conn.GovernanceAgreement(), nil)
 	if err != nil {
-		return fmt.Errorf("compare the recipe's governance with the server's: %w", err)
+		return fmt.Errorf("compare the governance in kapi.yaml with the server's: %w", err)
 	}
 	if stage.State != host.GovernanceAgreed || stage.Agreement == nil {
 		return nil

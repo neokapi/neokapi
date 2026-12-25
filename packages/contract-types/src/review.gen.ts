@@ -184,8 +184,8 @@ export interface ReviewPriorVersion {
 }
 
 /**
- * The content memory's best answer for this source, with its wording, on
- * the percent scale. Mirrors core/review.MemoryMatch.
+ * An answer the content memory holds approved for this unit's words.
+ * Mirrors core/review.MemoryMatch.
  */
 export interface ReviewMemoryMatch {
   score: number;

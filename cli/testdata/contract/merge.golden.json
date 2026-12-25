@@ -1,7 +1,7 @@
 {
   "files": [
     {
-      "input": "out/app.en-to-fr.xliff",
+      "input": "out/app.json.en-to-fr.xliff",
       "applied": 8,
       "stale": 1,
       "skipped": 0,

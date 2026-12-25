@@ -17,6 +17,7 @@ package leverage
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/edit"
 	corememory "github.com/neokapi/neokapi/core/memory"
@@ -47,12 +48,20 @@ func NewTool(tm memory.ContentMemory, source, target model.LocaleID, termRules [
 
 // Provider answers a content memory's questions for the framework.
 type Provider struct {
-	tm memory.ContentMemory
+	tm      memory.ContentMemory
+	project string
 }
 
 // NewProvider wraps a content memory as a producer-facing provider.
 func NewProvider(tm memory.ContentMemory) *Provider {
 	return &Provider{tm: tm}
+}
+
+// ForProject has the provider answer for the blocks of one project of a
+// memory that several share. A match is any project's, and an earlier version
+// of a text is its own project's.
+func (p *Provider) ForProject(id string) *Provider {
+	return &Provider{tm: p.tm, project: id}
 }
 
 var _ corememory.Provider = (*Provider)(nil)
@@ -61,16 +70,15 @@ var _ corememory.Provider = (*Provider)(nil)
 // for a cosmetic edit of it.
 //
 // The corpus is asked the automatic question (memory.ReuseOptions): its exact
-// tiers, and the entries whose source has the same words. Of those, the first
-// whose target writes the source's text placeholders is the answer
-// (memory.FirstReusable).
+// tiers, and the entries whose source has the same words.
 //
 // The two request forms reach the corpus differently, and deliberately. A block
-// is matched over its full Run sequence, so inline codes participate and the
-// answer's runs come back intact: the tiered matcher scores a structurally
-// identical entry at 100 and caps a plain-text exact whose codes differ. Text
-// is the flattened form, which is how an entry stored without codes can still
-// be found.
+// is matched over its full Run sequence, and its answer comes back with the
+// block's own inline codes (memory.ReuseFor). When no answer can take them, the
+// first that writes the block's text placeholders is returned as Unfit, for a
+// reviewer to see. Text is the flattened form, which is how an entry stored
+// without codes can still be found, and its answer is text
+// (memory.FirstReusable).
 func (p *Provider) Lookup(ctx context.Context, req corememory.Request) (corememory.Match, bool) {
 	opts := memory.ReuseOptions(req.Point)
 	if req.Verbatim {
@@ -99,9 +107,24 @@ func (p *Provider) Lookup(ctx context.Context, req corememory.Request) (corememo
 	if err != nil {
 		return corememory.Match{}, false
 	}
-	m, ok := memory.FirstReusable(matches, text, req.Target)
-	if !ok {
-		return corememory.Match{}, false
+	var reuse memory.Reuse
+	fits := false
+	if req.Block != nil {
+		reuse, fits = memory.ReuseFor(matches, req.Block.SourceRuns(), req.Source, req.Target)
+	}
+	m := reuse.Match
+	if !fits {
+		if req.Block != nil {
+			// A reviewer is shown no answer that names another customer.
+			matches = slices.DeleteFunc(matches, func(m memory.Match) bool {
+				_, named := m.NamedFor(req.Block.SourceRuns(), req.Source, req.Target)
+				return !named
+			})
+		}
+		var ok bool
+		if m, ok = memory.FirstReusable(matches, text, req.Target); !ok {
+			return corememory.Match{}, false
+		}
 	}
 
 	out := corememory.Match{
@@ -118,9 +141,12 @@ func (p *Provider) Lookup(ctx context.Context, req corememory.Request) (corememo
 		out.Edit = edit.Classify(m.Entry.VariantText(req.Source), source)
 	}
 
-	if req.Block != nil {
-		out.TargetRuns = ApplyEntityAdaptations(m.Entry.Variant(req.Target), m.EntityAdaptations)
-	} else {
+	switch {
+	case fits:
+		out.TargetRuns = reuse.Target
+	case req.Block != nil:
+		out.TargetRuns, out.Unfit = ApplyEntityAdaptations(m.Entry.Variant(req.Target), m.EntityAdaptations), true
+	default:
 		target := m.Entry.VariantText(req.Target)
 		if target == "" {
 			return corememory.Match{}, false
@@ -134,7 +160,9 @@ func (p *Provider) Lookup(ctx context.Context, req corememory.Request) (corememo
 }
 
 // PriorVersion answers what a block said before, when the rules it was approved
-// under still hold.
+// under still hold. It answers by the block's durable key alone
+// (corememory.VersionRequest.Unit): the corpus names no file, so a block without
+// one gets no answer.
 //
 // A store that cannot answer version queries returns nothing rather than
 // erroring: an in-memory corpus seeded for one run has no history worth the
@@ -147,7 +175,7 @@ func (p *Provider) PriorVersion(ctx context.Context, req corememory.VersionReque
 	if !versioned {
 		return corememory.Version{}, false
 	}
-	src, tgt, ok := PriorVersionFor(ctx, vr, req.Unit, req.Point, req.Source, req.Target, req.GovernedBy)
+	src, tgt, ok := PriorVersionFor(ctx, vr, p.project, req.Unit, req.Point, req.Source, req.Target, req.GovernedBy)
 	if !ok {
 		return corememory.Version{}, false
 	}

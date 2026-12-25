@@ -1,9 +1,9 @@
 package event
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/applink"
@@ -19,7 +19,7 @@ type NotificationTarget func(ctx context.Context, projectID string, excludeActor
 
 // DigestEmailer sends email notifications.
 type DigestEmailer interface {
-	SendImmediate(ctx context.Context, userID string, notification *bstore.Notification) error
+	SendImmediate(ctx context.Context, userID, workspaceSlug string, notification *bstore.Notification) error
 }
 
 // TaskAssignmentEmailer sends the dedicated task-assignment email.
@@ -34,23 +34,19 @@ type TaskAssignmentEmailer interface {
 	SendTaskAssigned(ctx context.Context, userID string, task *bstore.Task, workspaceSlug string) error
 }
 
-// WorkspaceSlugResolver maps a workspace id to its slug.
-//
-// The two are not interchangeable: tasks are keyed
-// by workspace id, notification preferences by slug (that is what the
-// preferences API writes). A preference check that passed a task's WorkspaceID
-// straight through would match no stored row and silently read as "default".
+// WorkspaceSlugResolver maps a workspace id to the slug its pages are under.
 type WorkspaceSlugResolver func(ctx context.Context, workspaceID string) (string, error)
 
 // ProjectRef is what a notification says about the project it concerns: the
 // name a person knows it by, and the workspace its pages are under.
 type ProjectRef struct {
 	Name          string
+	WorkspaceID   string
 	WorkspaceSlug string
 }
 
-// ProjectResolver reads the project an event names. Few events carry the
-// workspace slug, and a link and a preference both need it.
+// ProjectResolver reads the project an event names, and where its workspace is
+// now.
 type ProjectResolver func(ctx context.Context, projectID string) (ProjectRef, error)
 
 // NotificationDispatcher bridges events to user-targeted notifications
@@ -120,8 +116,8 @@ func (d *NotificationDispatcher) SetProjectResolver(fn ProjectResolver) {
 // projectOf reads the project a notification concerns. A read that fails is
 // logged and leaves the notification without a name and a link: it is still
 // worth sending.
-func (d *NotificationDispatcher) projectOf(ctx context.Context, projectID, slug string) ProjectRef {
-	ref := ProjectRef{WorkspaceSlug: slug}
+func (d *NotificationDispatcher) projectOf(ctx context.Context, projectID string, event ProjectRef) ProjectRef {
+	ref := event
 	if d.projectFn == nil || projectID == "" {
 		return ref
 	}
@@ -131,22 +127,31 @@ func (d *NotificationDispatcher) projectOf(ctx context.Context, projectID, slug 
 			"project", projectID, "error", err)
 		return ref
 	}
-	if p.WorkspaceSlug == "" {
-		p.WorkspaceSlug = slug
-	}
+	p.WorkspaceID = cmp.Or(p.WorkspaceID, event.WorkspaceID)
+	p.WorkspaceSlug = cmp.Or(p.WorkspaceSlug, event.WorkspaceSlug)
 	return p
 }
 
-// taskLink is where the task's work is done, or "" when its workspace cannot
-// be read.
-func (d *NotificationDispatcher) taskLink(ctx context.Context, task *bstore.Task) string {
+// taskWorkspace is the slug of the task's workspace, or "" when it cannot be
+// read.
+func (d *NotificationDispatcher) taskWorkspace(ctx context.Context, task *bstore.Task) string {
 	if d.slugFn == nil {
 		return ""
 	}
 	slug, err := d.slugFn(ctx, task.WorkspaceID)
 	if err != nil {
-		slog.WarnContext(ctx, "notification dispatcher cannot read the task's workspace; the notification has no link",
+		slog.WarnContext(ctx, "notification dispatcher cannot read the task's workspace",
 			"task", task.ID, "workspace_id", task.WorkspaceID, "error", err)
+		return ""
+	}
+	return slug
+}
+
+// taskLink is where the task's work is done, or "" when its workspace cannot
+// be read.
+func (d *NotificationDispatcher) taskLink(ctx context.Context, task *bstore.Task) string {
+	slug := d.taskWorkspace(ctx, task)
+	if slug == "" {
 		return ""
 	}
 	return TaskLink(slug, task)
@@ -159,13 +164,13 @@ func TaskLink(slug string, task *bstore.Task) string {
 	case task.Data["changeset_id"] != "":
 		return applink.ChangeSet(slug, task.Data["changeset_id"])
 	case task.ProjectID == "":
-		return applink.Tasks(slug)
+		return applink.Review(slug, "", "")
 	case task.Data["proposal_id"] != "":
-		return applink.SourceProposals(slug, task.ProjectID, task.Stream)
+		return applink.SourceProposal(slug, task.ProjectID, task.Stream, task.Data["proposal_id"])
 	case task.Type == bstore.TaskReview, task.Type == bstore.TaskReviewTerms, task.Type == bstore.TaskSourceReview:
 		return applink.Review(slug, task.ProjectID, task.Stream)
 	default:
-		return applink.Languages(slug, task.ProjectID, task.Stream)
+		return applink.ToTranslate(slug, task.ProjectID, task.Stream, task.Data["locale"])
 	}
 }
 
@@ -190,7 +195,9 @@ func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	project := d.projectOf(ctx, ev.ProjectID, ev.Data["workspace_slug"])
+	project := d.projectOf(ctx, ev.ProjectID, ProjectRef{
+		WorkspaceID: cmp.Or(ev.WorkspaceID, ev.Data["workspace_id"]), WorkspaceSlug: ev.Data["workspace_slug"],
+	})
 	n.LinkURL = eventLink(ev, project.WorkspaceSlug)
 	if project.Name != "" {
 		n.Body = project.Name + ": " + n.Body
@@ -215,7 +222,7 @@ func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 
 		// Check preferences if preference store is available.
 		if d.prefStore != nil && notification.Category != "" {
-			pref, err := d.prefStore.Get(ctx, userID, project.WorkspaceSlug, bstore.NotificationCategory(notification.Category))
+			pref, err := d.prefStore.Get(ctx, userID, project.WorkspaceID, bstore.NotificationCategory(notification.Category))
 			if err == nil && !pref.Web {
 				continue // User opted out of web notifications for this category.
 			}
@@ -232,10 +239,8 @@ func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 		}
 
 		// Send immediate email for high-priority notifications.
-		if d.mailer != nil && notification.Priority == "high" {
-			if err := d.mailer.SendImmediate(ctx, userID, &notification); err != nil {
-				slog.Warn("failed to send immediate email for user", "id", userID, "error", err)
-			}
+		if notification.Priority == "high" {
+			d.mailImmediate(ctx, project.WorkspaceID, project.WorkspaceSlug, &notification)
 		}
 	}
 	return failed
@@ -316,7 +321,7 @@ func eventLink(ev platev.Event, slug string) string {
 	stream := ev.Data["stream"]
 	switch ev.Type {
 	case platev.EventQualityGateFail:
-		return applink.Languages(slug, ev.ProjectID, stream)
+		return applink.Language(slug, ev.ProjectID, stream, ev.Data["locale"])
 	case platev.EventVoiceDrift:
 		return applink.Voice(slug)
 	case platev.EventPushAutomationsCompleted:
@@ -394,67 +399,15 @@ func (d *NotificationDispatcher) DispatchMention(ctx context.Context, mentionedU
 	}
 }
 
-// DispatchDeadlineApproaching creates notifications for tasks approaching their deadline.
-func (d *NotificationDispatcher) DispatchDeadlineApproaching(ctx context.Context, task *bstore.Task) {
-	if d.store == nil || task.AssigneeID == "" {
+// mailImmediate emails a notification to the person it is for, unless they
+// turned the emails of its category off in the workspace.
+func (d *NotificationDispatcher) mailImmediate(ctx context.Context, workspaceID, slug string, n *bstore.Notification) {
+	if d.mailer == nil || !d.prefStore.WantsEmail(ctx, n.UserID, workspaceID, bstore.NotificationCategory(n.Category)) {
 		return
 	}
-
-	title, body := deadlineText(task, time.Now())
-	n := &bstore.Notification{
-		UserID:    task.AssigneeID,
-		Type:      bstore.NotificationDeadlineApproaching,
-		Title:     title,
-		Body:      body,
-		ProjectID: task.ProjectID,
-		LinkURL:   d.taskLink(ctx, task),
-		Category:  string(bstore.CategoryTask),
-		TaskID:    task.ID,
-		ActorID:   "system",
-		Priority:  "high",
-		// One deadline is told once. The checker's own memory of what it has
-		// told is lost with the process and is not shared between instances.
-		SourceEventID: deadlineKey(task),
+	if err := d.mailer.SendImmediate(ctx, n.UserID, slug, n); err != nil {
+		slog.WarnContext(ctx, "notification email failed", "category", n.Category, "user_id", n.UserID, "error", err)
 	}
-
-	created, err := d.store.Create(ctx, n)
-	if err != nil {
-		slog.Warn("failed to create deadline notification for user", "id", task.AssigneeID, "error", err)
-		return
-	}
-	if !created {
-		return
-	}
-
-	// Deadline notifications are always high-priority, send immediate email.
-	if d.mailer != nil {
-		if err := d.mailer.SendImmediate(ctx, task.AssigneeID, n); err != nil {
-			slog.Warn("failed to send deadline email for user", "id", task.AssigneeID, "error", err)
-		}
-	}
-}
-
-// deadlineKey names one deadline of one task. A task given a new due date has a
-// new deadline to tell.
-func deadlineKey(task *bstore.Task) string {
-	key := "deadline:" + task.ID
-	if task.DueAt != nil {
-		key += ":" + strconv.FormatInt(task.DueAt.Unix(), 10)
-	}
-	return key
-}
-
-// deadlineText is the title and body of a deadline notification: the task, and
-// when it is or was due.
-func deadlineText(task *bstore.Task, now time.Time) (title, body string) {
-	if task.DueAt == nil {
-		return "Due soon: " + task.Title, "This task is due soon."
-	}
-	at := task.DueAt.UTC().Format("2 January at 15:04 UTC")
-	if task.DueAt.Before(now) {
-		return "Overdue: " + task.Title, "This task was due on " + at + "."
-	}
-	return "Due soon: " + task.Title, "This task is due on " + at + "."
 }
 
 // DispatchTaskNotification creates and sends a notification for a task event.
@@ -498,20 +451,12 @@ func (d *NotificationDispatcher) mailTaskAssignment(ctx context.Context, task *b
 	if !taskWarrantsEmail(task) {
 		return
 	}
-	if d.slugFn == nil {
+	slug := d.taskWorkspace(ctx, task)
+	if slug == "" {
 		return
 	}
-	slug, err := d.slugFn(ctx, task.WorkspaceID)
-	if err != nil || slug == "" {
-		slog.Warn("task assignment email skipped: cannot resolve the workspace slug",
-			"task", task.ID, "workspace_id", task.WorkspaceID, "error", err)
+	if !d.prefStore.WantsEmail(ctx, task.AssigneeID, task.WorkspaceID, bstore.CategoryTask) {
 		return
-	}
-	if d.prefStore != nil {
-		pref, err := d.prefStore.Get(ctx, task.AssigneeID, slug, bstore.CategoryTask)
-		if err == nil && pref != nil && !pref.Email {
-			return
-		}
 	}
 	if err := d.taskMailer.SendTaskAssigned(ctx, task.AssigneeID, task, slug); err != nil {
 		slog.Warn("task assignment email failed", "task", task.ID, "user_id", task.AssigneeID, "error", err)
@@ -558,7 +503,7 @@ func (d *NotificationDispatcher) DispatchToProject(ctx context.Context, projectI
 	}
 
 	if prototype.LinkURL == "" {
-		prototype.LinkURL = applink.Project(d.projectOf(ctx, projectID, "").WorkspaceSlug, projectID, "")
+		prototype.LinkURL = applink.Project(d.projectOf(ctx, projectID, ProjectRef{}).WorkspaceSlug, projectID, "")
 	}
 	d.DispatchToUsers(ctx, userIDs, prototype)
 }
@@ -605,15 +550,15 @@ func qualityGateFailText(data map[string]string) (title, body string) {
 	if gate == "" || data["locale"] == "" {
 		return "Quality gate failed", "A quality gate check failed."
 	}
-	language := LanguageName(data["locale"])
+	language, in := LanguageName(data["locale"]), LanguageInSentence(data["locale"])
 	title = "Quality gate failed: " + gate + " (" + language + ")"
 	actual, required := data["actual"], data["required"]
 	// blocks counts the blocks the gate found, with the verb that agrees.
 	blocks := func(one, many string) string {
 		if actual == "1" {
-			return "1 block in " + language + " " + one
+			return "1 block in " + in + " " + one
 		}
-		return actual + " blocks in " + language + " " + many
+		return actual + " blocks in " + in + " " + many
 	}
 	switch {
 	case data["not_checked"] == "true" && gate == "translated":
@@ -621,13 +566,13 @@ func qualityGateFailText(data map[string]string) (title, body string) {
 	case data["not_checked"] == "true":
 		body = blocks("has", "have") + " no " + gate + " result."
 	case gate == "translated":
-		body = actual + " of " + required + " blocks are translated into " + language + "."
+		body = actual + " of " + required + " blocks are translated into " + in + "."
 	case gate == "checks":
 		body = blocks("fails", "fail") + " the checks."
 	case gate == "stale":
 		body = blocks("holds", "hold") + " a decision on source that has changed."
 	case gate == "rejected":
-		body = blocks("was rejected and waits", "were rejected and wait") + " for a new draft."
+		body = blocks("was rejected and has", "were rejected and have") + " no new translation yet."
 	default:
 		body = language + " does not meet the " + gate + " gate."
 	}
@@ -641,4 +586,13 @@ func LanguageName(id string) string {
 		return "Test language"
 	}
 	return locale.DisplayName(model.LocaleID(id))
+}
+
+// LanguageInSentence is LanguageName for a sentence that names the language
+// after "in" or "into".
+func LanguageInSentence(id string) string {
+	if locale.IsTest(model.LocaleID(id)) {
+		return "a test language"
+	}
+	return LanguageName(id)
 }

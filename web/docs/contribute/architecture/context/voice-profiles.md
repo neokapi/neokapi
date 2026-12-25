@@ -28,7 +28,7 @@ and does not gate anything.
 
 `kapi voice` provides the subsystem as a command surface with text and JSON
 output. It works offline with a starter pack, a standalone file, the project's
-voice store, or the profile a recipe binds. An MCP surface provides the same
+voice store, or the profile a `kapi.yaml` binds. An MCP surface provides the same
 deterministic path for agents.
 
 ## Context {#context}
@@ -38,7 +38,7 @@ It is a reusable description that a draft is scored against and rewritten to
 match. It must be:
 
 - **Portable and reviewable**: a YAML document that a team commits and
-  reviews. Like a recipe, it requires no backing store
+  reviews. Like a `kapi.yaml`, it requires no backing store
   ([the project model](project-model.md)).
 - **Offline by default**: the pattern and word-rule check needs no network.
   The model-backed check for the subjective dimensions is opt-in and needs
@@ -76,9 +76,11 @@ store. A profile contains:
 A stored profile has versions and named tags. Its id is its name slug, both in
 a checkout and on a server. A rename therefore gives the profile a new id. A
 server keys profiles by workspace and slug, and the projects' logs fold into
-those rows. On a server a profile also has a revision. A write or a delete
-states the revision it read, and the server rejects it if the profile has
-changed since. Every write records one context operation
+those rows. A person's save on a server names the fields it changes, so several
+people can edit one profile
+([Terms](terms.md#saved-by-field)). A delete states the revision it read, and
+the server rejects it if the profile has changed since. Every write records one
+context operation
 ([Context operations](context-operations.md)). The profile's fingerprint is a
 digest of every field that affects what the profile governs. A producer stamps
 a context fingerprint on its output. That fingerprint reads the profile
@@ -239,15 +241,15 @@ precedence. It checks the tiers from most specific to least specific:
 5. the root.
 
 The lower tiers are property maps on stored rows. A project created by a
-connector or an editor, with no recipe, is governed through them. A
-recipe-governed project fills the collection tier. The host resolves the voice
+connector or an editor, with no `kapi.yaml`, is governed through them. A
+project manifest-governed project fills the collection tier. The host resolves the voice
 at the collection's point
 ([Coordinates and governance](coordinates-and-governance.md)) and passes it in
 as the already-loaded profile. The two kinds of project fill different tiers.
 The tiers rank the same way for both.
 
 The locale, channel and persona overrides are applied once, at the end of the
-chain. A `--channel` flag overrides the recipe's channel for one call.
+chain. A `--channel` flag overrides the project manifest's channel for one call.
 
 The most specific tier that binds an id decides. When the store holds no
 profile under that id, resolution stops with an `UnresolvedBindingError` that
@@ -258,10 +260,14 @@ names the point and the id. A draft written without the voice says so in its
 output. When a server holds a collection binding that no longer resolves, the
 next push sends the collection's context again, so the binding is restored.
 
-### Recipe or server {#the-recipe-authors-one-venue-applies}
+A store that could not be read is a different case, and the error says which of
+the two it is. The voice may be there, so nothing is drafted or judged as if
+there were none: the caller tries again, or asks the person to.
 
-Governance is written in the recipe. At any moment exactly one source applies
-it, the recipe or the server. When the project runs on its own, the recipe applies. When it runs
+### Project manifest or server {#the-recipe-authors-one-venue-applies}
+
+Governance is written in `kapi.yaml`. At any moment exactly one source applies
+it, `kapi.yaml` or the server. When the project runs on its own, `kapi.yaml` applies. When it runs
 connected, a server's stored rows apply. A push sends every declared
 collection, its point and the voice that governs it. The checkout and the server therefore
 resolve the same voice for the same content. A profile's `termstore:` refers
@@ -270,19 +276,21 @@ one and also binds a server, kapi prints a warning and continues.
 
 ### Binding and sources {#binding-and-sources}
 
-A recipe binds a voice by name and never by file. `voice: <id>` or
+A `kapi.yaml` binds a voice by name and never by file. `voice: <id>` or
 `voice: {profile: <id>}` selects a profile in the project's store.
-`voice: {pack: <name>}` selects a starter pack. A recipe that contains a file
+`voice: {pack: <name>}` selects a starter pack. A `kapi.yaml` that contains a file
 path fails to load, and the error message gives the import command. A binding
 to a missing profile is an error. The message suggests `kapi context sync`
 and `kapi store import`, the two commands that load the context. If a layout
-contains a profile and the recipe binds none, `kapi store import` binds that
-profile. It inserts text into the recipe and leaves every other byte
+contains a profile and `kapi.yaml` binds none, `kapi store import` binds that
+profile. It inserts text into `kapi.yaml` and leaves every other byte
 unchanged.
 
 Inside a project the voice store is a table of the project's store
 ([the context store and graph](context-store-and-graph.md)). Outside a
-project it is a standalone `voice.db`. Starter packs are embedded profile
+project it is a standalone `voice.db`. It holds profiles, corrections and rule
+decisions, and no scores: a score is worked out from the present words, and a
+server that shows an average keeps its own. Starter packs are embedded profile
 YAML. They load through the same path as any other profile and are a way to
 get started. They are not a special case.
 
@@ -300,7 +308,7 @@ part of the context that applies at a point. It is served through
 `context_read` and the `context://` resources
 ([Context retrieval](retrieval.md)). The project's rules files contain the
 voice brief, so an assistant writing in the project can read the voice
-without opening the recipe
+without opening `kapi.yaml`
 ([Context retrieval](retrieval.md#rules-files)).
 
 The command table, the source rules and the editing flow are in the
@@ -333,7 +341,7 @@ reports and fails nothing until a person keeps it
 - The deterministic check gives an offline, reproducible result. The model
   check is a bounded opt-in for the subjective dimensions.
 - There is one word list. A word rule declared in the store, a voice file or a
-  recipe is enforced and fingerprinted the same way.
+  `kapi.yaml` is enforced and fingerprinted the same way.
 - Voice and shape constraints are separate. A voice describes how text
   sounds. A point has the limits of the element that the text fills.
 - Findings are run-anchored annotations scored by one function, so every surface

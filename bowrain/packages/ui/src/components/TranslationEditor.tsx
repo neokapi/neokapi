@@ -1,7 +1,6 @@
 import {
   Alert,
   AlertDescription,
-  Button,
   Select,
   SelectContent,
   SelectItem,
@@ -29,12 +28,15 @@ import type {
   AddConceptRequest,
 } from "../types/api";
 import { useEditorApi } from "../hooks/useEditorApi";
+import { useCallerPermissions } from "../hooks/useCallerPermissions";
 import { useContentChanges } from "../hooks/useContentChanges";
 import { useApi } from "../context/ApiContext";
 import { useAnalytics } from "../context/AnalyticsContext";
 import { AnalyticsEvents } from "../analytics-events";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useLocales } from "../hooks/useLocales";
+import { useStream } from "../context/StreamContext";
+import { DownloadTranslation } from "./document/DownloadTranslation";
 import {
   addNote,
   appendText,
@@ -42,7 +44,6 @@ import {
   decisionOutcome,
   markEntity,
   removeNote,
-  renderedRevision,
   revisionAfter,
   translationRuns,
   captureTargetStatus,
@@ -85,8 +86,8 @@ interface TranslationEditorProps {
   project: ProjectInfo;
   fileName: string;
   onBack: () => void;
-  /** Optional export handler override. If not provided, browser file download is used. */
-  onExport?: (blob: Blob, fileName: string) => void;
+  /** Opens the document in a browser, for an app whose window can't save a file. */
+  onOpenInBrowser?: (locale: string) => void;
   /** Optional presence slot rendered in the editor toolbar. */
   presenceSlot?: React.ReactNode;
   /**
@@ -114,7 +115,7 @@ export function TranslationEditor({
   project,
   fileName,
   onBack: _onBack,
-  onExport,
+  onOpenInBrowser,
   presenceSlot,
   onSelectedBlockChange,
   defaultView = "visual",
@@ -127,7 +128,6 @@ export function TranslationEditor({
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [targetLocale, setTargetLocale] = useState(project.target_languages[0] || "");
   const [wordCount, setWordCount] = useState<WordCountResult | null>(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ title: string; cause?: unknown } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -170,7 +170,9 @@ export function TranslationEditor({
   // Register breadcrumb in the top bar area
 
   const api = useEditorApi();
+  const { activeStream } = useStream();
   const changes = useContentChanges(project.id);
+  const { can } = useCallerPermissions(project.id);
   const { written, onWritten } = useWritten(changes.sender, editingIndex);
   const { capture } = useAnalytics();
   const { getFileBlocks, getBlockCounts, getWordCount: getWordCountApi } = api;
@@ -485,31 +487,6 @@ export function TranslationEditor({
     [blocks, saveTranslation, capture, targetLocale, loadCounts],
   );
 
-  const handleExport = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const blob = await api.exportTranslatedFile(project.id, fileName, targetLocale);
-      if (onExport) {
-        onExport(blob, fileName);
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }
-      setMessage(`Exported to ${fileName}`);
-    } catch (e) {
-      setError({ title: "Couldn't export the file", cause: e });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   // Persist a review decision: optimistic per-locale Edition.Status write
   // (the shape a reload would fetch), server call, rollback + error on failure.
   // The rollback snapshot is captured inside the setBlocks updater — from the
@@ -568,29 +545,20 @@ export function TranslationEditor({
         });
       };
       try {
-        // The decision binds to the wording the reviewer read: a translation
-        // someone changed since is held for the stale prompt before anything
-        // is recorded. Keeping it reads the block back as it stands.
-        await changes.sender.send(
-          [
-            decideTranslation(
-              fileName,
-              block,
-              targetLocale,
-              outcome,
-              renderedRevision(block, targetLocale),
-            ),
-          ],
-          {
-            context: { action: outcome, locale: targetLocale },
-            onApplied: () => {
-              void loadCounts();
-              onDecided?.();
-            },
-            onKept: () => refreshBlock(block.id),
-            onRefused: fail,
+        // The decision binds to the wording the reviewer read and the original
+        // beside it: when either changed since, it is held for the stale
+        // prompt before anything is recorded, and the block is read back as
+        // it stands.
+        await changes.sender.send([decideTranslation(fileName, block, targetLocale, outcome)], {
+          context: { action: outcome, locale: targetLocale },
+          onApplied: () => {
+            void loadCounts();
+            onDecided?.();
           },
-        );
+          onKept: () => refreshBlock(block.id),
+          onReadAgain: () => refreshBlock(block.id),
+          onRefused: fail,
+        });
       } catch (e) {
         fail(e);
       }
@@ -827,9 +795,13 @@ export function TranslationEditor({
             ))}
           </SelectContent>
         </Select>
-        <Button size="sm" onClick={handleExport} disabled={loading} data-testid="export-btn">
-          Export
-        </Button>
+        <DownloadTranslation
+          project={project}
+          stream={activeStream}
+          item={fileName}
+          locale={targetLocale}
+          onOpenInBrowser={onOpenInBrowser && (() => onOpenInBrowser(targetLocale))}
+        />
       </div>
 
       {/* Toolbar: search — one box, one filter state, shared by both views
@@ -905,7 +877,7 @@ export function TranslationEditor({
                 onSave={handleVisualSave}
                 onCancelEditing={() => setEditingIndex(null)}
                 onApprove={handleVisualApprove}
-                onReject={handleVisualReject}
+                onReject={can("review", targetLocale) ? handleVisualReject : undefined}
                 memoryMatches={memoryMatches}
                 termMatches={termMatches}
                 onApplyMemory={handleApplyMemory}

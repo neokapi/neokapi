@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, it, expect } from "vite-plus/test";
 import { parsePassageLink } from "@neokapi/kapi-format";
 import { pagesOnly, pathsOnly } from "@neokapi/ui/analytics/address.ts";
+import { AuthLayout } from "./auth-layout";
 import { createBowrainRouter } from "./index";
 import { pageTargets } from "./places";
 
@@ -63,13 +64,19 @@ describe("the places' pages", () => {
     },
   );
 
-  it("keeps the picked project's collection beside it", () => {
+  it("keeps what the documents are narrowed to beside the picked project", () => {
+    const search = {
+      project: "proj-1",
+      collection: "docs",
+      locale: "nb",
+      show: "waiting",
+    } as const;
     const { href } = newRouter().buildLocation({
-      to: "/$workspace/content/languages",
+      to: "/$workspace/content",
       params: { workspace: "acme" },
-      search: { project: "proj-1", stream: "main", collection: "docs" },
+      search,
     });
-    expect(opens(href).search).toMatchObject({ project: "proj-1", collection: "docs" });
+    expect(opens(href).search).toMatchObject(search);
   });
 
   it("opens Review on an item, and on a part of the queue", () => {
@@ -96,11 +103,22 @@ describe("the places' pages", () => {
   });
 });
 
+// An invitation, a claim and the first steps name people and projects. The shell
+// marks every page of a workspace as content, and this layout marks the others.
+it("marks a page outside a workspace as content, for a session recording", () => {
+  const outside = Object.keys(newRouter().routesById).filter(
+    (id) => id !== "__root__" && !id.startsWith("/$workspace") && !id.startsWith("/auth"),
+  );
+  // The first sends people on, or says that they have no workspace. The second sends them on.
+  expect(outside).toEqual(["/", "/settings"]);
+  expect(AuthLayout().props).toHaveProperty("data-sensitive");
+});
+
 /**
  * Addresses that software outside the web app opens: emails already sent,
  * stored notifications, pull request comments, installed phone apps and
- * kapi-bowrain plugins. Each
- * row names who sends the address and where a person arrives.
+ * kapi-bowrain plugins. Each row names who sends the address and where a person
+ * arrives.
  */
 describe("addresses linked from outside", () => {
   const redirects: [sender: string, from: string, to: string][] = [
@@ -127,8 +145,24 @@ describe("addresses linked from outside", () => {
     [
       "a notification and the job-failed email: a project's runs",
       "/acme/p/proj-1/s/main/runs",
-      "/acme/runs?project=proj-1",
+      "/acme?project=proj-1",
     ],
+    [
+      "a notification and the job-failed email of an earlier server: a project's runs",
+      "/acme/runs?project=proj-1",
+      "/acme?project=proj-1",
+    ],
+    [
+      "task emails, notifications and an earlier kapi push",
+      "/acme/tasks?project=proj-1",
+      "/acme/review?project=proj-1",
+    ],
+    [
+      "a copied link to what changed in a period",
+      "/acme/activity/context?project=proj-1&since=2026-12-01T00%3A00%3A00Z",
+      "/acme?project=proj-1&since=2026-12-01T00%3A00%3A00Z",
+    ],
+    ["a copied link to the activity of a workspace", "/acme/activity", "/acme"],
     [
       "a notification: a project's review",
       "/acme/p/proj-1/s/main/review",
@@ -147,7 +181,17 @@ describe("addresses linked from outside", () => {
     [
       "a notification about a language's progress",
       "/acme/p/proj-1/s/spring/languages",
+      "/acme?project=proj-1&stream=spring",
+    ],
+    [
+      "a notification of an earlier server: a project's languages",
       "/acme/content/languages?project=proj-1&stream=spring",
+      "/acme?project=proj-1&stream=spring",
+    ],
+    [
+      "a notification of an earlier server: a language of a project",
+      "/acme/content/languages?project=proj-1&locale=zh-Hant",
+      "/acme/content?project=proj-1&locale=zh-Hant",
     ],
     [
       "a notification about the voice scores",
@@ -194,7 +238,8 @@ describe("addresses linked from outside", () => {
   it.each(redirects)("%s", (_sender, from, to) => {
     const { to: route, href } = follow(from);
     expect(href).toBe(to);
-    expect(opens(to).fullPath).toBe(route);
+    // The first page of a place is matched with a slash at its end.
+    expect(opens(to).fullPath.replace(/\/$/, "")).toBe(route);
   });
 
   it.each(redirects)("%s, with the rest of its query", (_sender, from, to) => {
@@ -207,8 +252,17 @@ describe("addresses linked from outside", () => {
   });
 
   const kept: [sender: string, address: string, route: string][] = [
+    [
+      "a notification about a translation task",
+      "/acme/content?project=proj-1&locale=nb&show=untranslated",
+      "/$workspace/content",
+    ],
+    [
+      "a notification that drafting stopped",
+      "/acme/runs/run-1?project=proj-1&stream=spring",
+      "/$workspace/runs/$run",
+    ],
     ["the welcome email", "/acme", "/$workspace/"],
-    ["task emails, notifications and kapi push", "/acme/tasks", "/$workspace/tasks"],
     [
       "a graph node shared from the phone",
       "/acme/context/explorer?project=proj-1&view=focus&node=block:b-1",

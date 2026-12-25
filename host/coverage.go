@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/gate"
+	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/reconcile"
@@ -125,13 +126,13 @@ func (a *App) settleSource(ctx context.Context, root, sourceLang string, level m
 			}
 			return settledSource{}, berr
 		}
-		scope := docs.Scope(root, u.SourcePath)
+		approved := approvals.document(docs.Scope(root, u.SourcePath), blocks)
 		feedsTarget := feeds == nil || feeds[u.SourcePath]
 		for _, b := range blocks {
 			if !b.Translatable {
 				continue
 			}
-			if approvals.approves(scope, blockKey(b), b) {
+			if approved.approves(b) {
 				establishSource(b)
 			}
 			check.SettleSourceStatus(ctx, b)
@@ -176,7 +177,9 @@ func (a *App) settleAndCountHeldSource(ctx context.Context, root, sourceLang str
 
 // reviewedIndex maps each unit (document + block identity + locale) to its
 // committed review decision, loaded from the project state store (core/state).
-// A unit reads at its decided rung (established for an approval, draft for a
+// A reader asks through the document it holds (document), which finds the
+// record made about each text whatever name the text has now. A unit reads at
+// its decided rung (established for an approval, draft for a
 // rejection) only while the recorded decision still judges the CURRENT
 // translation. The decision carries the targetHash it applied to. An edit since
 // the decision invalidates it, and the unit drops back to the `translated`
@@ -185,6 +188,9 @@ func (a *App) settleAndCountHeldSource(ctx context.Context, root, sourceLang str
 // holds no status. The content memory is the recycle corpus only.
 type reviewedIndex struct {
 	byUnit map[reviewUnit]reviewedEntry
+	// records holds the same records by document and language, as a reader
+	// matches them with the document it holds (document).
+	records map[reviewDocument][]state.UnitState
 	// aiReviews carries advisory AI pre-review annotations (score + model),
 	// independent of any decision, so the review queue can display them.
 	aiReviews map[reviewUnit]aiReviewEntry
@@ -229,7 +235,9 @@ type reviewedEntry struct {
 	// block history). A record that carries it is graded by it rather than by
 	// targetHash.
 	revision string
-	// producerKind is how a flow's write made the translation, as the
+	// at is when the decision was made (state.UnitState.DecidedAt).
+	at string
+	// producerKind is how a tool made the translation, as the
 	// producer's origin in the block history records it (model.Origin.Kind).
 	// Empty for a decision, which records who judged it, not how it was made.
 	producerKind string
@@ -240,50 +248,66 @@ type reviewedEntry struct {
 // or describes a different translation than the one on disk. A record's
 // fingerprint is a statement about the answer it recorded, so it says nothing
 // about wording somebody has since put in its place.
-func (r reviewedIndex) governingFingerprint(scope string, b *model.Block, locale string) string {
-	e, ok := r.lookup(scope, b, locale)
-	if !ok || !e.blessesTarget(b, model.LocaleID(locale)) {
+func (d *reviewedDocument) governingFingerprint(b *model.Block) string {
+	e, ok := d.lookup(b)
+	if !ok || e.approvesUnknown() || !e.blessesTarget(d.reading(b)) {
 		return ""
 	}
 	return e.governing
 }
 
-// blessesTarget reports whether the decision's target half still holds: the
-// translation on disk is the one it judged. An unset hash on either side is
-// treated as still holding, the same "no content to compare" convention
-// state.UnitState.Stale reads an absent hash by.
+// approvesUnknown reports whether the entry approves a translation without
+// saying which one, and so approves none (state.UnitState.ApprovesUnknown).
+func (e reviewedEntry) approvesUnknown() bool {
+	return e.status == model.TargetStatusEstablished && e.revision == "" && e.targetHash == ""
+}
+
+// blessesTarget reports whether nothing contradicts the decision's target half:
+// the translation on disk is the one it judged, or the record names none. An
+// approval that names none applies to no translation all the same
+// (approvesUnknown), and a rejection that names none holds until somebody
+// writes another (loopWrites.replacedSince).
 //
 // It tells apart the two ways a decision stops applying. A decision whose
 // target half still holds but whose source moved is a blessing beside a
 // sentence it never judged. One whose target has moved too says nothing at all
 // about what is on disk.
-func (e reviewedEntry) blessesTarget(b *model.Block, locale model.LocaleID) bool {
+func (e reviewedEntry) blessesTarget(r state.Reading) bool {
 	if e.revision != "" {
-		return targetRevision(b, locale) == e.revision
+		return r.Revision == e.revision
 	}
-	return e.targetHash == "" || targetHash(b.TargetText(locale)) == e.targetHash
+	return e.targetHash == "" || r.TargetHash == e.targetHash
 }
 
-// lookup returns the record a block's unit is graded by. That is the unit's
-// recorded decision when it has one. Otherwise it is whichever of the unit's
-// undecided record and the flow's last write to the translation (the loop's
-// basis, from the block history) describes the translation on disk, the flow's
-// write when both do. Failing that, it is the undecided record, then the flow's
-// write, then nothing.
+// lookup returns the record a block's text is graded by. That is the text's
+// recorded decision when it has one, unless the translation was changed after
+// it and its source after that. Otherwise it is whichever of the unit's
+// undecided record and the last write to the translation (its basis, from the
+// block history) describes the translation on disk, the write when both do.
+// Failing that, it is the undecided record, then the write, then nothing. An
+// approval that names no translation counts as undecided here.
 //
 // An undecided record in the ledger is a basis an earlier release recorded
 // beside a translation, for a Kapi Desktop edit or a loop pass; a project's
-// ledger keeps the records it was given. Nothing updates it when
-// the loop writes the translation again, so a record that no longer describes
-// the file says nothing about the flow's newer write, which does.
-func (r reviewedIndex) lookup(scope string, b *model.Block, locale string) (reviewedEntry, bool) {
-	e, recorded := r.byUnit[reviewUnitKey(scope, blockKey(b), locale)]
-	if recorded && e.decided {
+// ledger keeps the records it was given. Nothing updates it when the
+// translation is written again, so a record that no longer describes the file
+// says nothing about the newer write, which does.
+func (d *reviewedDocument) lookup(b *model.Block) (reviewedEntry, bool) {
+	e, recorded := d.decision(b)
+	if recorded && e.decided && !e.approvesUnknown() {
+		read := d.reading(b)
+		if !e.blessesTarget(read) {
+			// The wording was changed since the decision, and the source since
+			// the wording.
+			if w, wrote := d.recordedWrite(b); wrote && w.blessesTarget(read) && w.gradeBasis(read) == basisStale {
+				return w, true
+			}
+		}
 		return e, true
 	}
-	w, wrote := r.loopWrite(scope, b, locale)
+	w, wrote := d.recordedWrite(b)
 	switch {
-	case wrote && (!recorded || w.blessesTarget(b, model.LocaleID(locale))):
+	case wrote && (!recorded || w.blessesTarget(d.reading(b))):
 		return w, true
 	case recorded:
 		return e, true
@@ -291,28 +315,47 @@ func (r reviewedIndex) lookup(scope string, b *model.Block, locale string) (revi
 	return reviewedEntry{}, false
 }
 
-// loopWrite is the write a flow made to the block's translation in locale, as
-// the record lookup grades it: the one that left the translation the block
-// holds, else the latest, which then describes another translation.
-func (r reviewedIndex) loopWrite(scope string, b *model.Block, locale string) (reviewedEntry, bool) {
-	loc := model.LocaleID(locale)
-	row, ok := r.loop.at(scope, blockKey(b), editionText(model.EditionKey{Locale: loc}.Canonical()), targetRevision(b, loc))
-	if !ok || !loopWrite(row) || row.After == model.AbsentRevision {
+// decision is the ledger's record of the block. A rejection that names no
+// translation gets the one that was there when it was made, once somebody has
+// written another (loopWrites.replacedSince).
+func (d *reviewedDocument) decision(b *model.Block) (reviewedEntry, bool) {
+	unit, recorded := d.decisions.Recorded(blockKey(b))
+	if !recorded {
 		return reviewedEntry{}, false
 	}
+	e, recorded := d.index.byUnit[reviewUnitKey(d.scope, unit, d.locale)]
+	if recorded && e.decided && e.status == model.TargetStatusDraft && e.revision == "" && e.targetHash == "" {
+		e.revision, _ = d.index.loop.replacedSince(d.scope, blockKey(b), d.locale, d.reading(b), e.at)
+	}
+	return e, recorded
+}
+
+// recordedWrite is the write that names the source of the block's translation,
+// as the record lookup grades it: the one that left the translation the block
+// holds, else the latest, which then describes another translation.
+func (d *reviewedDocument) recordedWrite(b *model.Block) (reviewedEntry, bool) {
+	row, ok := d.write(b)
+	if !ok || !madeFromSource(row) || row.After == model.AbsentRevision {
+		return reviewedEntry{}, false
+	}
+	return writtenEntry(row), true
+}
+
+// writtenEntry is the record a write of a translation stands for.
+func writtenEntry(row history.Row) reviewedEntry {
 	return reviewedEntry{
 		status: model.TargetStatusTranslated, contentHash: row.ContentHash, basis: row.Basis,
 		revision: row.After, governing: row.Producer.ContextFingerprint,
 		producerKind: row.Producer.Kind,
-	}, true
+	}
 }
 
-// producerKind reports how the flow's write that left the block's translation
-// in locale made it (model.Origin.Kind), or "" when no flow write describes the
-// translation on disk.
-func (r reviewedIndex) producerKind(scope string, b *model.Block, locale string) string {
-	w, ok := r.loopWrite(scope, b, locale)
-	if !ok || !w.blessesTarget(b, model.LocaleID(locale)) {
+// producerKind reports how the tool that wrote the block's translation made it
+// (model.Origin.Kind), or "" when no tool's write describes the translation on
+// disk.
+func (d *reviewedDocument) producerKind(b *model.Block) string {
+	w, ok := d.recordedWrite(b)
+	if !ok || !w.blessesTarget(d.reading(b)) {
 		return ""
 	}
 	return w.producerKind
@@ -360,32 +403,36 @@ func reviewUnitKey(scope, unit, locale string) reviewUnit {
 // reviewUnit is the key reviewUnitKey returns.
 type reviewUnit struct{ scope, unit, locale string }
 
+// reviewDocument is a document in one language.
+type reviewDocument struct{ scope, locale string }
+
 // grade looks a block's record up once and reports the entry, how its basis
 // stands against the CURRENT source, and whether a decision on it still
 // applies.
 //
 // A decision applies only while both halves of the pairing it blessed hold: the
 // translation it judged and the source it judged it for. Either moving retires
-// it. The basis is reported separately because a moved translation puts the
-// unit back at its presence baseline, while a moved source says the target no
-// longer translates anything the project has.
+// it. An approval that names no translation applies to none.
+// The basis is reported separately because a moved translation puts the unit
+// back at its presence baseline, while a moved source says the target no longer
+// translates anything the project has.
 //
-// A basis the loop recorded decides nothing, so `applies` is false for it. Its
-// target half is read more strictly than a decision's. A loop-recorded basis
-// whose translation was rewritten describes work a person has taken over, so
-// the pairing grades unknown, and the loop leaves that edit where it is.
-func (r reviewedIndex) grade(scope string, b *model.Block, locale string) (e reviewedEntry, basis basisVerdict, applies bool) {
-	e, ok := r.lookup(scope, b, locale)
+// The basis of a write decides nothing, so `applies` is false for it. Its
+// target half is read more strictly than a decision's. Where the translation
+// was rewritten outside kapi since, nothing says what the new wording was made
+// from, so the pairing grades unknown and the loop leaves that edit where it is.
+func (d *reviewedDocument) grade(b *model.Block) (e reviewedEntry, basis basisVerdict, applies bool) {
+	e, ok := d.lookup(b)
 	if !ok {
 		return reviewedEntry{}, basisNone, false
 	}
-	blesses := e.blessesTarget(b, model.LocaleID(locale))
+	blesses := e.blessesTarget(d.reading(b))
 	if !e.decided && !blesses {
 		return reviewedEntry{}, basisUnknown, false
 	}
-	basis = e.gradeBasis(b, r.source)
-	if !blesses {
-		return e, basis, false // the translation changed since the decision
+	basis = e.gradeBasis(d.reading(b))
+	if !blesses || e.approvesUnknown() {
+		return e, basis, false // the decision is not known to be about this translation
 	}
 	return e, basis, e.decided && basis != basisStale
 }
@@ -394,10 +441,10 @@ func (r reviewedIndex) grade(scope string, b *model.Block, locale string) (e rev
 // source as it stands. Where the record names a revision (the one a
 // translation's derivation names), it compares under any key a read of the
 // document gives the source (state.Reading.HoldsBasis). A record made before
-// revisions is compared by hash. source is the project's source language.
-func (e reviewedEntry) gradeBasis(b *model.Block, source model.LocaleID) basisVerdict {
+// revisions is compared by hash.
+func (e reviewedEntry) gradeBasis(r state.Reading) basisVerdict {
 	if e.basis != "" {
-		if state.ReadSource(b, source).HoldsBasis(e.basis) {
+		if r.HoldsBasis(e.basis) {
 			return basisCurrent
 		}
 		return basisStale
@@ -405,43 +452,43 @@ func (e reviewedEntry) gradeBasis(b *model.Block, source model.LocaleID) basisVe
 	switch {
 	case e.contentHash == "":
 		return basisUnknown
-	case e.contentHash != state.SourceHash(b.SourceText()):
+	case e.contentHash != r.ContentHash:
 		return basisStale
 	default:
 		return basisCurrent
 	}
 }
 
-// entryFor returns a block's applicable review DECISION for the locale, or
-// ok=false when none applies. A basis the loop recorded is not one.
-func (r reviewedIndex) entryFor(scope string, b *model.Block, locale string) (reviewedEntry, bool) {
-	e, _, applies := r.grade(scope, b, locale)
+// entryFor returns a block's applicable review DECISION, or ok=false when none
+// applies. A basis the loop recorded is not one.
+func (d *reviewedDocument) entryFor(b *model.Block) (reviewedEntry, bool) {
+	e, _, applies := d.grade(b)
 	if !applies {
 		return reviewedEntry{}, false
 	}
 	return e, true
 }
 
-// basisFor grades the basis recorded for (block, locale), a decision's or the
-// loop's own, against the block's current source.
-func (r reviewedIndex) basisFor(scope string, b *model.Block, locale string) basisVerdict {
-	_, basis, _ := r.grade(scope, b, locale)
+// basisFor grades the basis recorded for the block's translation, a decision's
+// or the loop's own, against the block's current source.
+func (d *reviewedDocument) basisFor(b *model.Block) basisVerdict {
+	_, basis, _ := d.grade(b)
 	return basis
 }
 
-// statusFor returns a block's recorded review state for the locale, or ok=false
-// when none applies (no decision, or a stale one).
-func (r reviewedIndex) statusFor(scope string, b *model.Block, locale string) (model.TargetStatus, bool) {
-	e, ok := r.entryFor(scope, b, locale)
+// statusFor returns a block's recorded review state, or ok=false when none
+// applies (no decision, or a stale one).
+func (d *reviewedDocument) statusFor(b *model.Block) (model.TargetStatus, bool) {
+	e, ok := d.entryFor(b)
 	return e.status, ok
 }
 
-// decided reports whether a block carries an applicable review decision for the
-// locale: approved or rejected. The review queue drops decided
-// units: an approved unit is done, a rejected one is back in the work queue,
-// and a unit whose pairing has moved is back in the queue too.
-func (r reviewedIndex) decided(scope string, b *model.Block, locale string) bool {
-	_, ok := r.statusFor(scope, b, locale)
+// decided reports whether a block carries an applicable review decision:
+// approved or rejected. The review queue drops decided units: an approved unit
+// is done, a rejected one is back in the work queue, and a unit whose pairing
+// has moved is back in the queue too.
+func (d *reviewedDocument) decided(b *model.Block) bool {
+	_, ok := d.statusFor(b)
 	return ok
 }
 
@@ -471,6 +518,9 @@ type unitReading struct {
 	// true once something has replaced that translation, so it is waiting on a
 	// person to look at what replaced it. Meaningful only alongside basisStale.
 	redrafted bool
+	// decision is the decision recorded on the unit, applicable or not. It is not
+	// set where the record is a write nobody decided on.
+	decision model.TargetStatus
 	// rejectedOwed marks a unit a reviewer turned down whose translation is
 	// still the one they turned down. The loop owes it a draft, and no grading
 	// of the basis can say so: rejecting a translation of the source the
@@ -481,21 +531,24 @@ type unitReading struct {
 
 // apply moves a `translated` unit to its recorded decision rung (up to
 // established for an approval, down to draft for a rejection) when the block
-// has an applicable decision for the locale; otherwise the base state stands.
+// has an applicable decision; otherwise the base state stands.
 //
 // A unit with no target at all grades basisNone whatever the store holds: there
 // is no pairing for a record to have been made against, so there is nothing a
 // source edit could invalidate, and reading one would promote an untranslated
 // unit.
-func (r reviewedIndex) apply(base, scope string, b *model.Block, locale string) unitReading {
+func (d *reviewedDocument) apply(base string, b *model.Block) unitReading {
 	if base == "" {
 		return unitReading{state: base, basis: basisNone}
 	}
-	e, basis, applies := r.grade(scope, b, locale)
+	e, basis, applies := d.grade(b)
 	out := unitReading{
 		state:     base,
 		basis:     basis,
-		redrafted: !e.blessesTarget(b, model.LocaleID(locale)),
+		redrafted: !e.blessesTarget(d.reading(b)),
+	}
+	if e.decided {
+		out.decision = e.status
 	}
 	if !applies {
 		return out
@@ -510,17 +563,18 @@ func (r reviewedIndex) apply(base, scope string, b *model.Block, locale string) 
 	return out
 }
 
-// aiReviewFor returns a block's fresh AI pre-review annotation for the locale,
-// or ok=false when none was recorded or the translation changed since.
-func (r reviewedIndex) aiReviewFor(scope string, b *model.Block, locale string) (aiReviewEntry, bool) {
-	if r.aiReviews == nil {
+// aiReviewFor returns a block's fresh AI pre-review annotation, or ok=false
+// when none was recorded or the translation changed since.
+func (d *reviewedDocument) aiReviewFor(b *model.Block) (aiReviewEntry, bool) {
+	unit, recorded := d.decisions.Recorded(blockKey(b))
+	if !recorded {
 		return aiReviewEntry{}, false
 	}
-	e, ok := r.aiReviews[reviewUnitKey(scope, blockKey(b), locale)]
+	e, ok := d.index.aiReviews[reviewUnitKey(d.scope, unit, d.locale)]
 	if !ok {
 		return aiReviewEntry{}, false
 	}
-	if !e.review.Fresh(state.ReadTarget(b, model.LocaleID(locale), r.source)) {
+	if !e.review.Fresh(d.reading(b)) {
 		return aiReviewEntry{}, false
 	}
 	return e, true
@@ -530,7 +584,10 @@ func (r reviewedIndex) aiReviewFor(scope string, b *model.Block, locale string) 
 // An absent store yields an empty index (nothing decided yet) and no error, so
 // status stays informational.
 func (a *App) loadReviewedCorrections(ctx context.Context, proj *project.KapiProject, root string) (reviewedIndex, error) {
-	idx := reviewedIndex{byUnit: map[reviewUnit]reviewedEntry{}, aiReviews: map[reviewUnit]aiReviewEntry{}, source: model.LocaleID(a.SourceLocale())}
+	idx := reviewedIndex{
+		byUnit: map[reviewUnit]reviewedEntry{}, aiReviews: map[reviewUnit]aiReviewEntry{},
+		records: map[reviewDocument][]state.UnitState{}, source: model.LocaleID(a.SourceLocale()),
+	}
 	if root == "" {
 		return idx, nil
 	}
@@ -549,28 +606,33 @@ func (a *App) loadReviewedCorrections(ctx context.Context, proj *project.KapiPro
 		return idx, err
 	}
 	for _, u := range all {
-		locale := string(u.Variant.Locale)
-		// An approval or a rejection grades its unit. The ledger holds
-		// decisions only; an undecided translation is graded by the flow's
-		// last write to it, from the block history (lookup). A source approval
-		// or an agent's pre-review answers no question this index is asked.
-		switch u.Status {
-		case model.TargetStatusEstablished, model.TargetStatusDraft:
-			idx.putUnit(u.Scope, u.Unit, locale, reviewedEntry{
-				status: u.Status, targetHash: u.TargetHash, revision: u.Revision,
-				contentHash: u.ContentHash, basis: u.Basis, by: u.Decision.By, decided: true,
-				governing: u.GoverningContext(),
-			})
-		}
-		if u.AIReview != nil {
-			e := aiReviewEntry{score: u.AIReview.Score, model: u.AIReview.Model, review: u.AIReview}
-			idx.aiReviews[reviewUnitKey(u.Scope, u.Unit, locale)] = e
-			for _, alias := range scopeAliases(u.Scope) {
-				idx.aiReviews[reviewUnitKey(alias, u.Unit, locale)] = e
-			}
+		idx.put(u, u.Scope)
+	}
+	// A record filed under another spelling of its scope answers by the key a
+	// reader asks with, where that key holds none for the unit.
+	for _, u := range all {
+		for _, alias := range scopeAliases(u.Scope) {
+			idx.put(u, alias)
 		}
 	}
 	return idx, nil
+}
+
+// decisionEntry is the entry u grades its unit by, where u is an approval or a
+// rejection. The ledger holds decisions only; an undecided translation is
+// graded by the flow's last write to it, from the block history (lookup). A
+// source approval or an agent's pre-review answers no question the index is
+// asked.
+func decisionEntry(u state.UnitState) (reviewedEntry, bool) {
+	switch u.Status {
+	case model.TargetStatusEstablished, model.TargetStatusDraft:
+		return reviewedEntry{
+			status: u.Status, targetHash: u.TargetHash, revision: u.Revision,
+			contentHash: u.ContentHash, basis: u.Basis, by: u.Decision.By, decided: true,
+			governing: u.GoverningContext(), at: u.DecidedAt(),
+		}, true
+	}
+	return reviewedEntry{}, false
 }
 
 // undecidedRecord reports whether a ledger record carries no verdict on its
@@ -579,14 +641,30 @@ func undecidedRecord(u state.UnitState) bool {
 	return u.Status != model.TargetStatusEstablished && u.Status != model.TargetStatusDraft && u.Decision.ReviewState == ""
 }
 
-// putUnit files a record under the scope it carries and under every other
-// spelling of that scope a reader may ask by.
-func (r reviewedIndex) putUnit(scope, unit, locale string, e reviewedEntry) {
-	r.byUnit[reviewUnitKey(scope, unit, locale)] = e
-	for _, alias := range scopeAliases(scope) {
-		if _, taken := r.byUnit[reviewUnitKey(alias, unit, locale)]; !taken {
-			r.byUnit[reviewUnitKey(alias, unit, locale)] = e
+// put files a record under scope: its decision unless the unit has one there,
+// and its pre-review unless the unit has one there. The unit's record in
+// records is the decided one where either is.
+func (r reviewedIndex) put(u state.UnitState, scope string) {
+	key := reviewUnitKey(scope, u.Unit, string(u.Variant.Locale))
+	_, hasDecision := r.byUnit[key]
+	_, hasReview := r.aiReviews[key]
+	e, decided := decisionEntry(u)
+	decided = decided && !hasDecision
+	if decided {
+		r.byUnit[key] = e
+	}
+	if u.AIReview != nil && !hasReview {
+		r.aiReviews[key] = aiReviewEntry{score: u.AIReview.Score, model: u.AIReview.Model, review: u.AIReview}
+	}
+	doc := reviewDocument{scope, key.locale}
+	switch {
+	case hasDecision || hasReview:
+		if decided {
+			i := slices.IndexFunc(r.records[doc], func(held state.UnitState) bool { return held.Unit == u.Unit })
+			r.records[doc][i] = u
 		}
+	case decided || u.AIReview != nil:
+		r.records[doc] = append(r.records[doc], u)
 	}
 }
 
@@ -695,7 +773,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			return nil, ferr
 		}
 		feedbackRel := blockstore.SourceNamespace(root, u.SourcePath)
-		blocks, missing, berr := a.bilingualBlocks(ctx, u)
+		blocks, missing, over, berr := a.bilingualFile(ctx, u)
 		if berr != nil {
 			if !errors.Is(berr, errTargetUnreadable) {
 				if unread.skipUnit(nil, berr, root, u) {
@@ -712,7 +790,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 				return nil, serr
 			}
 			for _, b := range srcs {
-				if b.Translatable {
+				if b.AsksForTranslation() {
 					tally.Add(s, string(model.TargetStatusTranslated))
 					// The terminology check reads the target, and this one cannot be
 					// read. Where terms govern the unit it has no terminology result,
@@ -734,17 +812,23 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 				return nil, serr
 			}
 			for _, b := range srcs {
-				if b.Translatable {
+				if b.AsksForTranslation() {
 					tally.Add(s, "")
 				}
 			}
 			continue
 		}
+		if over.Outdated {
+			tally.NoteOutdatedFile(s)
+		}
+		if len(over.Guessed) > 0 {
+			tally.NoteUnpairedFile(s, u.DisplayPath)
+		}
+		recorded := reviewed.document(scope, blocks, u.Locale)
 		for _, b := range blocks {
 			if !b.Translatable {
 				continue
 			}
-			read := reviewed.apply(unitState(b, u.Locale), scope, b, u.Locale)
 			// A unit failing the project's bound checks is recorded as such and
 			// then tallied at the rung it actually holds. The finding withholds
 			// the scope's verdict (convergence.RollupGates) rather than rewriting
@@ -755,6 +839,12 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			if excl.excluded(u.SourcePath, b, u.Locale) {
 				tally.NoteFailingCheck(s)
 			}
+			if !b.AsksForTranslation() {
+				// An empty original is no work for anybody. A translation
+				// written for it is checked all the same, above.
+				continue
+			}
+			read := recorded.apply(unitState(b, u.Locale), b)
 			// The basis: a decision blessed a specific source, and if that
 			// source has been rewritten the translation under it renders a
 			// sentence the project no longer has. Derived on every read; the
@@ -762,6 +852,9 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			switch read.basis {
 			case basisStale:
 				tally.AddStale(s, read.redrafted)
+				if read.decision != "" {
+					tally.NoteStaleDecision(s, displaySource(root, u.SourcePath), read.decision == model.TargetStatusEstablished)
+				}
 				continue
 			case basisUnknown:
 				tally.NoteUnknownBasis(s)

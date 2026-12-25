@@ -9,7 +9,7 @@ keywords: [kapi, project store, store.db, workspace, context store, context grap
 
 A kapi project consists of:
 
-- the **recipe** (`kapi.yaml`), your *config*: content, where each voice and set of terms applies, flows, defaults, languages;
+- the **project manifest** (`kapi.yaml`), your *config*: content, where each voice and set of terms applies, flows, defaults, languages;
 - the **files**, your *deliverable*: the source and target files on disk;
 - the **project store**, your *work*: what kapi derives from your files, plus
   the context the project works under and the decisions people record in it.
@@ -56,7 +56,7 @@ database per project:
 The data directory is `$KAPI_DATA_DIR` when you set it, `$XDG_DATA_HOME/kapi`
 when that is set, and otherwise the platform's own: `~/Library/Application Support/kapi`
 on macOS, `%LocalAppData%\kapi` on Windows, `~/.local/share/kapi` elsewhere.
-kapi creates the workspace on first use; no recipe setting is required.
+kapi creates the workspace on first use; no setting in `kapi.yaml` is required.
 
 `kapi init` assigns a stable project `id:`. Clones and worktrees with that id
 share the local context store while maintaining separate indexes of their
@@ -70,7 +70,7 @@ them in.
 
 ## What to commit, and what to ignore {#what-to-commit-and-what-to-ignore}
 
-Commit the recipe and agent configuration. `.kapi/` holds checkout-local data:
+Commit `kapi.yaml` and agent configuration. `.kapi/` holds checkout-local data:
 the block store, caches, redaction vault and personal reader filters. Shared
 filters are kept in the project's context store. By default, `kapi init` writes
 `.kapi/.gitignore` containing `*` to exclude the directory from version control.
@@ -162,7 +162,7 @@ The store also explains the two stages of a run:
 
 So coverage has two readings: "what's translated in the store" (working,
 pre-merge) and "what's in the files and reviewed" (ship). In Kapi Desktop, the
-project home's **Content** axis is the working reading; `kapi status` reports
+**content** line under **Settings → Files** is the working reading; `kapi status` reports
 the ship reading.
 
 ## A decision is durable the moment it is recorded {#a-decision-is-durable-the-moment-it-is-recorded}
@@ -225,5 +225,5 @@ through a folder on your computer; see
 - [Sharing context](/kapi/context-portability): sharing the context with the team, reading a checkout's context files in, and packing it into one file for a backup or another machine.
 - [The kapi loop](/kapi/convergence): the derived ladder, gates, and review queue.
 - [Projects](/kapi/projects): how a run's source and sink resolve.
-- [Project file reference](/reference/project-file): the recipe fields, and what
+- [Project manifest reference](/reference/project-manifest): the fields of `kapi.yaml`, and what
   each one binds.

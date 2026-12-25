@@ -1,21 +1,21 @@
 ---
 sidebar_position: 3
-title: A project's Overview
-sidebar_label: A project's Overview
-description: Pick a project to see its Overview. A document opens as a page with its findings, Suggestions holds the open questions, and Rules shows who kept each rule.
+title: A project's pages
+sidebar_label: A project's pages
+description: Home shows what needs you, how each language stands and what changed. A document opens as a page, Suggestions holds the open questions, and Rules shows who kept each rule.
 ---
 
 import { SwimlaneDiagram, ThemedImage } from "@neokapi/docs-shared";
 
-# A project's Overview
+# A project's pages
 
-Pick a project at the top of the app, and **Home** shows its **Overview**. Four
-pages show what assistants suggested in the project and what people decided:
+Pick a project at the top of the app. These pages then show how it stands, its
+text, what waits for a decision and what people decided:
 
 | Page | Where it is | What it shows |
 | --- | --- | --- |
-| [Overview](#overview) | **Home** | How the project stands, and what to do next |
-| [A document](#document) | Select a file on the Overview, or open a link to it | The whole text in each of its languages, to read, edit and approve |
+| [Home](#overview) | **Home** | What needs you, how each language stands, and what changed |
+| [A document](#document) | Select a file in **Content**, or open a link to it | The whole text in each of its languages, to read, edit and approve |
 | [Suggestions](#suggestions) | **Review** | The questions waiting for a decision |
 | [Rules](#rules) | **Context** | The rules you have, and who kept each one |
 
@@ -26,7 +26,7 @@ Your whole team reads the same record from the server.
 These pages read the project's context: the suggestions assistants
 recorded and the decisions people made about them. When that context is stored
 on the server, every checkout of the project reads the same decisions. A
-recipe with a `server:` block keeps the context there.
+`kapi.yaml` with a `server:` block keeps the context there.
 
 ```yaml
 server:
@@ -35,7 +35,7 @@ server:
 
 <SwimlaneDiagram
   actors={[
-    { label: "Your checkout", sub: "recipe and local context", role: "io" },
+    { label: "Your checkout", sub: "kapi.yaml and local context", role: "io" },
     { label: "Bowrain", sub: "the project's context", role: "qa" },
     { label: "A teammate", sub: "browser or desktop", role: "annotate" },
   ]}
@@ -57,23 +57,17 @@ To connect a checkout:
 
 [Connect a repository](/connect) has the setup.
 
-## Overview {#overview}
-
-<ThemedImage
-  alt="A project on its Overview, with counts, open suggestions and the file list"
-  sources={{
-    light: "/img/web-app/light/project-overview.png",
-    dark: "/img/web-app/dark/project-overview.png",
-  }}
-/>
+## Home {#overview}
 
 | Part | What it shows |
 | --- | --- |
-| Counts | Files, blocks, rules and findings. **Rules** opens the kept rules; **findings** reads *Not checked yet* until a check has run. |
-| **Decide** | The number of suggestions waiting for a person. Opens Suggestions. |
-| **Run on everything** | Checks every file on the server as one job, and the counts update when it finishes. Needs the `review` permission. |
-| **Suggestions** | One row per suggestion nobody has decided: its kind, the rule, a quote from your files, and how many blocks and files it was seen in. **Decide** on a row opens Suggestions at that question. |
-| **Files** | One row per file with its findings. A row opens [the document](#document). |
+| **Needs you** | What waits for your decision, each kind with its number: changes, suggested rules and terms, conflicts, changes to the source text, and translations by language. **Review** opens the list. When [drafting waits](/server/runs#held-work) for something you can change, that is here too. |
+| **Languages** | A row for each language: [what it can ship as](/server/review#ship-states), how many translations are approved and how many fail a check. Select a language to see its documents. The line under the rows says [how drafting goes](/server/runs). |
+| **Delivery** | When each [connector](/server/connectors) of the project last read its source, and what it last delivered. |
+| **What changed** | What people, their agents and Bowrain did, newest first. A card says who did what, and shows the texts or the rule. Select it to see everything it holds. **Filter** narrows the list to a kind, such as **Push** or **Context**, or to a language. |
+
+With **All projects** picked, **Home** shows the same for the whole workspace, with a
+row for each project in place of the languages.
 
 ## A document {#document}
 
@@ -81,9 +75,57 @@ A document opens as one page, under **Content**, then **Documents**. You read th
 whole text with its headings, lists and tables. Words with a finding are
 underlined.
 
+A Word document, a workbook, a presentation, a web page or an e-book has its own
+alignment, colours and text sizes on the page. A colour that would be hard to read
+is shown lighter or darker. The background of a slide, the coloured cells of a
+sheet that hold no text, and the colours a sheet's conditional formats give are
+not shown. Neither are the colours a web page takes from a separate style sheet. A
+translation has the colours of its paragraphs and table cells, but the ones of
+single words show only in the original.
+
 The menu at the top switches the language. Each language shows how many of its
-translations wait for your approval. In a translation, **With original** puts the
-original beside each text. Select a text to see its original beneath it.
+translations wait for your approval. In a translation, select a text to see its
+original beneath it. **With original** shows the original of every text, beside
+it on a wide page.
+
+To see part of the document, use the row under its name:
+
+- **Find** shows the texts that contain your words, in the translation or in the
+  original.
+- **Not translated**, **Waiting for approval** and **Rejected** show the
+  translations that need you, each with how many there are.
+
+Both work together, and **All** shows every text again.
+
+### Download the translation {#download-the-translation}
+
+A document you uploaded comes back as the same kind of file, in the language you are
+reading:
+
+1. Pick the language at the top, then click **Download translation**. Bowrain shows
+   how many of the texts are translated and how many wait for review.
+2. Click **Choose the original file**, and pick the file the document was uploaded
+   from.
+
+Bowrain writes the translation into that file and saves it to your downloads.
+Everything else in the file stays as it is. The file gets approved translations, or
+every translation in a project that ships without review. A text without one keeps the
+language of the original. In a PO or XLIFF file its translation stays empty.
+
+You choose the file again because Bowrain keeps the texts of a document and not the
+file. It stores neither the file you choose nor the one you get.
+
+When the file differs from the document, Bowrain says how many texts match. **Download
+anyway** translates those and leaves the others as they are.
+
+A document from a connected repository or folder has no such button. Its translations
+[go back where it came from](/server/getting-started#where-the-translations-go).
+
+A script gets the same file from
+`POST /api/v1/{workspace}/{project}/items/main/translated?item={item}&locale={language}`,
+with the original in the `files` part of a multipart form. The caller needs the
+**view content** permission in that language. A file that differs is refused with the
+counts, and `partial=true` accepts it.
 
 ### Edit and approve a text {#edit-and-approve-a-text}
 
@@ -92,13 +134,25 @@ allows:
 
 | Button | Key | Needs | What happens |
 | --- | --- | --- | --- |
-| **Edit**, or **Translate** for a text without a translation | <kbd>E</kbd> or <kbd>Enter</kbd> | `translate`, or `edit_source` for the original | The text becomes a field. **Save** or <kbd>Enter</kbd> writes it, and <kbd>Esc</kbd> closes it. After a change to the original, the page says how many translations need an update. |
+| **Edit**, or **Translate** for a text without a translation | <kbd>E</kbd> or <kbd>Enter</kbd> | `translate`, or `edit_source` for the original | The text becomes a field. **Save** or <kbd>Enter</kbd> writes it. **Save and next**, or <kbd>Enter</kbd> with <kbd>Ctrl</kbd> or <kbd>⌘</kbd>, writes it and opens the next text you may edit. <kbd>Esc</kbd> closes the field. |
 | **Suggest a change** | <kbd>E</kbd> or <kbd>Enter</kbd> | `review`, on the original | Your wording waits for somebody who may edit the original. |
 | **Approve** | <kbd>A</kbd> | `review` | The translation is approved for the original as it is now. |
-| **Reject** | <kbd>R</kbd> | `translate`, or `review` once it is approved | The translation is written again. |
+| **Reject** | <kbd>R</kbd> | `review` | You say what is wrong, if you like, and the translation leaves **Review** until a new draft is written with your answer. |
+| **Draft again** | <kbd>D</kbd> | `translate` | On a rejected translation, and on one whose original has changed: a new draft is written now, and it waits for approval. |
+| **Draft with AI** | <kbd>D</kbd> | `translate` | On a text without a translation: the first draft is written now, and it waits for approval. |
 
-**The original has changed since** marks a translation of an older original.
-**Approve** says that the translation still holds, and the mark goes.
+**Missing**, under the field, shows the formatting, links and variables of the
+original that your translation does not have yet. Select one to put it where the
+cursor is, or around the words you selected.
+
+After a change to the original, the page says how many translations need an
+update. **The original has changed since** marks a translation of an older
+original. **Approve** says that the translation still holds, and the mark goes.
+
+**Restricted** or **Published** beside the buttons means that not everybody may
+change the text. A restricted text takes an edit or a new draft from its owner
+and from the reviewers of its language, and a published one from a project
+manager.
 
 When the files of the project come from a repository or a connector, the
 original has no **Edit**. The page names the place to edit it. You edit and
@@ -112,10 +166,18 @@ it goes to another text.
 Two tabs stand beside the document. On a narrow page, a button at the top opens
 them.
 
-- **This text** is about the text you selected: a translation that was approved
-  before for the same or a similar text, the terms and the voice that apply, how
-  the translation was written, and the notes. **Use this wording** takes the
-  recycled translation over. Anybody who can see the text can add a note.
+- **This text** is about the text you selected: what was approved before for
+  this text and for the same words elsewhere, the terms and the voice that
+  apply, how the translation was written, and the notes. **Use this wording**
+  takes the recycled translation over.
+  - **Earlier versions** lists what the translation said before, with the person
+    and the day. **Restore** writes that wording again, and it waits for
+    approval.
+  - **Other languages** shows the same text in every other language, and marks
+    one that needs an update. Select it to open the document in that language.
+    On an original, the list is called **Translations**.
+  - Anybody who can see the text can add a note. The person who wrote it, or a
+    project manager, can delete it.
 - **Document** lists the [findings and the rules](#findings-and-rules).
 
 ### Fix a finding {#fix-a-finding}
@@ -137,6 +199,10 @@ To answer the suggested changes, open [**Review**](/server/review) and choose
 **Source text**. **Approve** writes the new words and starts a run that drafts
 the translations again.
 
+When somebody writes exactly the words you suggested, the suggestion closes by
+itself. You get a notification when your suggestion is approved, rejected or
+written, with a link to the text.
+
 ### Findings and rules {#findings-and-rules}
 
 **Findings** and **Rules here** are under **Document**, beside the text.
@@ -144,7 +210,8 @@ the translations again.
 - Select a finding to go to its text. One that occurs in several texts is one
   line with its number of places, and each press leads to the next.
 - **Fix all** writes every fix of the document, and **Suggest all** suggests them.
-- **Rules here** lists the rules that apply to the document.
+- **Rules here** lists the rules that apply to the document. The voice is one
+  line. Select it to read what to write, what never to write, and examples.
 
 ### Send a teammate to a file {#send-a-teammate-to-a-file}
 
@@ -190,6 +257,9 @@ see the questions about that project.
 An assistant can suggest the same thing in several sessions. That is one
 question, and one answer settles it.
 
+The list also holds suggested terms and their translations. See
+[Review a term in each language](/server/terminology#review-a-term).
+
 **Accept** takes the change as the question shows it. If the voice changes while
 you read, you are asked to read the question again. A question shows a voice's
 present values to members who may read the voice.
@@ -207,6 +277,6 @@ applies, newest first.
 
 ## Related {#related}
 
-- [Connect a repository](/connect): what the recipe records, and what a push may change
+- [Connect a repository](/connect): what `kapi.yaml` records, and what a push may change
 - [Members and roles](/server/members-and-roles): the permissions named above
 - [Review](/server/review): deciding on translations

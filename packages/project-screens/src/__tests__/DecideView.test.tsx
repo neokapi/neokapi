@@ -116,9 +116,9 @@ describe("a question before its texts are counted", () => {
 });
 
 describe("Decide's question", () => {
-  it("names the project and counts what waits and what is kept", () => {
+  it("counts what waits and what is kept", () => {
     renderDecide();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("KapiMart · Decide");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Suggestions");
     expect(slot("decide-counts")!.textContent).toBe("4 to decide · 14 kept");
   });
 

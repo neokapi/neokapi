@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -172,6 +173,17 @@ func (s *EventEmittingStore) DeleteProject(ctx context.Context, id string) error
 	return nil
 }
 
+// DeleteUnclaimedProject publishes the deletion with no workspace: the project
+// was in none.
+func (s *EventEmittingStore) DeleteUnclaimedProject(ctx context.Context, id string) (bool, error) {
+	deleted, err := s.inner.DeleteUnclaimedProject(ctx, id)
+	if err != nil || !deleted {
+		return deleted, err
+	}
+	s.publish(ctx, platev.Event{Type: platev.EventProjectDeleted, Source: "store", ProjectID: id})
+	return true, nil
+}
+
 func (s *EventEmittingStore) ArchiveProject(ctx context.Context, id string) error {
 	return s.inner.ArchiveProject(ctx, id)
 }
@@ -244,18 +256,23 @@ func (s *EventEmittingStore) MergeStream(ctx context.Context, projectID, streamN
 	if !ok {
 		return nil, fmt.Errorf("content store %T does not branch", s.inner)
 	}
+	// The event and the tag name the parent, so it is read before the merge: a
+	// failed read then merges nothing.
+	parentName := "main"
+	if !opts.DryRun {
+		stream, err := s.inner.GetStream(ctx, projectID, streamName)
+		if err != nil {
+			return nil, fmt.Errorf("get stream: %w", err)
+		}
+		if stream.Parent != "" {
+			parentName = stream.Parent
+		}
+	}
 	result, err := bs.MergeStream(ctx, projectID, streamName, opts)
 	if err != nil {
 		return nil, err
 	}
 	if !opts.DryRun {
-		// Get the stream to find parent name for the tag.
-		stream, _ := s.inner.GetStream(ctx, projectID, streamName)
-		parentName := "main"
-		if stream != nil && stream.Parent != "" {
-			parentName = stream.Parent
-		}
-
 		s.publish(ctx, platev.Event{
 			Type:      platev.EventStreamMerged,
 			Source:    "store",
@@ -263,11 +280,16 @@ func (s *EventEmittingStore) MergeStream(ctx context.Context, projectID, streamN
 			Data:      map[string]string{"stream": streamName, "parent": parentName},
 		})
 
-		// Auto-create a merge tag.
-		cursor, _ := s.inner.LatestCursor(ctx, projectID, streamName)
+		// Auto-create a merge tag. The merge stands without one.
+		cursor, err := s.inner.LatestCursor(ctx, projectID, streamName)
+		if err != nil {
+			slog.WarnContext(ctx, "merge: the stream's position could not be read, so the merge has no tag",
+				"project", projectID, "stream", streamName, "error", err)
+			return result, nil
+		}
 		actor := platev.ActorFromContext(ctx)
 		tagName := fmt.Sprintf("merged-%s-%s", parentName, time.Now().UTC().Format("20060102-150405"))
-		_ = s.inner.CreateStreamTag(ctx, &store.StreamTag{
+		err = s.inner.CreateStreamTag(ctx, &store.StreamTag{
 			ProjectID: projectID,
 			Stream:    streamName,
 			Name:      tagName,
@@ -282,16 +304,20 @@ func (s *EventEmittingStore) MergeStream(ctx context.Context, projectID, streamN
 			},
 			CreatedBy: actor,
 		})
+		if err != nil {
+			slog.WarnContext(ctx, "merge: the merge's tag could not be stored",
+				"project", projectID, "stream", streamName, "tag", tagName, "error", err)
+		}
 	}
 	return result, nil
 }
 
-func (s *EventEmittingStore) DiffStream(ctx context.Context, projectID, streamName string) (*store.StreamDiff, error) {
+func (s *EventEmittingStore) DiffStream(ctx context.Context, projectID, streamName string, offset int) (*store.StreamDiff, error) {
 	bs, ok := s.inner.(store.StreamBranchStore)
 	if !ok {
 		return nil, fmt.Errorf("content store %T does not branch", s.inner)
 	}
-	return bs.DiffStream(ctx, projectID, streamName)
+	return bs.DiffStream(ctx, projectID, streamName, offset)
 }
 
 // --- Stream lock ---
@@ -361,20 +387,6 @@ func (s *EventEmittingStore) DeleteStreamTag(ctx context.Context, projectID, str
 
 func (s *EventEmittingStore) ListProjectTags(ctx context.Context, projectID string, kind store.StreamTagKind) ([]*store.StreamTag, error) {
 	return s.inner.ListProjectTags(ctx, projectID, kind)
-}
-
-// --- Stream membership ---
-
-func (s *EventEmittingStore) AddStreamMember(ctx context.Context, projectID, streamName, userID string) error {
-	return s.inner.AddStreamMember(ctx, projectID, streamName, userID)
-}
-
-func (s *EventEmittingStore) RemoveStreamMember(ctx context.Context, projectID, streamName, userID string) error {
-	return s.inner.RemoveStreamMember(ctx, projectID, streamName, userID)
-}
-
-func (s *EventEmittingStore) ListStreamMembers(ctx context.Context, projectID, streamName string) ([]string, error) {
-	return s.inner.ListStreamMembers(ctx, projectID, streamName)
 }
 
 // --- Collections (project-scoped) ---
@@ -453,6 +465,14 @@ func (s *EventEmittingStore) GetItem(ctx context.Context, projectID, stream, ite
 	return s.inner.GetItem(ctx, projectID, stream, itemName)
 }
 
+func (s *EventEmittingStore) ItemPreview(ctx context.Context, projectID, stream, itemName string) (store.ItemPreview, error) {
+	return s.inner.ItemPreview(ctx, projectID, stream, itemName)
+}
+
+func (s *EventEmittingStore) FormatPreview(ctx context.Context, projectID, stream, itemName string) (string, error) {
+	return s.inner.FormatPreview(ctx, projectID, stream, itemName)
+}
+
 func (s *EventEmittingStore) ListItems(ctx context.Context, projectID, stream string) ([]*store.Item, error) {
 	return s.inner.ListItems(ctx, projectID, stream)
 }
@@ -480,7 +500,7 @@ func (s *EventEmittingStore) GetItemByID(ctx context.Context, projectID, stream,
 // blocks (blockUpdatedEvents), so the events commit with the blocks
 // (auditoutbox).
 func (s *EventEmittingStore) StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error {
-	ctx, in := s.stage(ctx, blockUpdatedEvents(projectID, "", blockIDs(blocks))...)
+	ctx, in := s.stage(ctx, blockUpdatedEvents(projectID, stream, "", blockIDs(blocks))...)
 	err := s.inner.StoreBlocks(ctx, projectID, stream, blocks)
 	s.settle(in, err)
 	return err
@@ -489,12 +509,7 @@ func (s *EventEmittingStore) StoreBlocks(ctx context.Context, projectID, stream 
 // UpdateBlock stages its block.updated, so the event commits with the block.
 // An event update stages on ctx's batch commits with it too.
 func (s *EventEmittingStore) UpdateBlock(ctx context.Context, projectID, stream, blockID string, update func(*venue.StoredBlock) error) (*venue.StoredBlock, error) {
-	ctx, in := s.stage(ctx, platev.Event{
-		Type:      platev.EventBlockUpdated,
-		Source:    "store",
-		ProjectID: projectID,
-		Data:      map[string]string{"block_id": blockID},
-	})
+	ctx, in := s.stage(ctx, blockEvent(platev.EventBlockUpdated, projectID, stream, map[string]string{"block_id": blockID}))
 	sb, err := s.inner.UpdateBlock(ctx, projectID, stream, blockID, update)
 	s.settle(in, err)
 	return sb, err
@@ -516,7 +531,7 @@ func (s *EventEmittingStore) WriteBackBlocks(ctx context.Context, projectID, str
 		}
 		written = append(written, r.Block.ID)
 	}
-	for _, ev := range blockUpdatedEvents(projectID, "", written) {
+	for _, ev := range blockUpdatedEvents(projectID, stream, "", written) {
 		s.publish(ctx, ev)
 	}
 	return res, nil
@@ -525,7 +540,7 @@ func (s *EventEmittingStore) WriteBackBlocks(ctx context.Context, projectID, str
 // StoreBlocksForItem stages the write's block.updated events, one per batch
 // of blocks, as StoreBlocks does.
 func (s *EventEmittingStore) StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error {
-	ctx, in := s.stage(ctx, blockUpdatedEvents(projectID, itemName, blockIDs(blocks))...)
+	ctx, in := s.stage(ctx, blockUpdatedEvents(projectID, stream, itemName, blockIDs(blocks))...)
 	err := s.inner.StoreBlocksForItem(ctx, projectID, stream, itemName, blocks)
 	s.settle(in, err)
 	return err
@@ -537,12 +552,7 @@ func (s *EventEmittingStore) SetBlockOrder(ctx context.Context, projectID, strea
 	if err := s.inner.SetBlockOrder(ctx, projectID, stream, itemName, keys); err != nil {
 		return err
 	}
-	s.publish(ctx, platev.Event{
-		Type:      platev.EventBlockUpdated,
-		Source:    "store",
-		ProjectID: projectID,
-		Data:      map[string]string{"item_name": itemName},
-	})
+	s.publish(ctx, blockEvent(platev.EventBlockUpdated, projectID, stream, map[string]string{"item_name": itemName}))
 	return nil
 }
 
@@ -555,12 +565,7 @@ func (s *EventEmittingStore) PruneItemBlocks(ctx context.Context, projectID, str
 	if err != nil || n == 0 {
 		return n, err
 	}
-	s.publish(ctx, platev.Event{
-		Type:      platev.EventBlockUpdated,
-		Source:    "store",
-		ProjectID: projectID,
-		Data:      map[string]string{"item_name": itemName},
-	})
+	s.publish(ctx, blockEvent(platev.EventBlockUpdated, projectID, stream, map[string]string{"item_name": itemName}))
 	return n, nil
 }
 
@@ -580,8 +585,12 @@ func (s *EventEmittingStore) CountBlocksEach(ctx context.Context, query store.Bl
 	return s.inner.CountBlocksEach(ctx, query, words)
 }
 
-func (s *EventEmittingStore) EachSourceText(ctx context.Context, query store.SourceTextQuery, fn func(store.SourceText) error) error {
+func (s *EventEmittingStore) EachSourceText(ctx context.Context, query store.SourceTextQuery, fn func(store.SourceText) error) (store.SourceMark, error) {
 	return s.inner.EachSourceText(ctx, query, fn)
+}
+
+func (s *EventEmittingStore) SourceTextMark(ctx context.Context, query store.SourceTextQuery) (store.SourceMark, error) {
+	return s.inner.SourceTextMark(ctx, query)
 }
 
 func (s *EventEmittingStore) GetBlockStats(ctx context.Context, projectID, stream string) ([]store.BlockStatRow, error) {
@@ -601,12 +610,7 @@ func (s *EventEmittingStore) ListPendingReview(ctx context.Context, query store.
 }
 
 func (s *EventEmittingStore) DeleteBlock(ctx context.Context, projectID, stream, blockID string) error {
-	ctx, in := s.stage(ctx, platev.Event{
-		Type:      platev.EventBlockDeleted,
-		Source:    "store",
-		ProjectID: projectID,
-		Data:      map[string]string{"block_id": blockID},
-	})
+	ctx, in := s.stage(ctx, blockEvent(platev.EventBlockDeleted, projectID, stream, map[string]string{"block_id": blockID}))
 	err := s.inner.DeleteBlock(ctx, projectID, stream, blockID)
 	s.settle(in, err)
 	return err
@@ -740,6 +744,24 @@ func (s *EventEmittingStore) ListUnitDecisions(ctx context.Context, projectID, s
 	return ds.ListUnitDecisions(ctx, projectID, stream)
 }
 
+var _ store.VerdictReader = (*EventEmittingStore)(nil)
+
+// ListVerdicts forwards the optional VerdictReader capability.
+func (s *EventEmittingStore) ListVerdicts(ctx context.Context, projectID, stream string) ([]store.UnitVerdict, error) {
+	return store.ListVerdicts(ctx, s.inner, projectID, stream)
+}
+
+var _ store.UntranslatedReader = (*EventEmittingStore)(nil)
+
+// ListUntranslated forwards the optional UntranslatedReader capability.
+func (s *EventEmittingStore) ListUntranslated(ctx context.Context, projectID, stream string, languages []string) ([]store.UntranslatedUnit, error) {
+	r, ok := s.inner.(store.UntranslatedReader)
+	if !ok {
+		return nil, nil
+	}
+	return r.ListUntranslated(ctx, projectID, stream, languages)
+}
+
 var _ store.RejectionReader = (*EventEmittingStore)(nil)
 
 // ListRejectedDecisions forwards the optional RejectionReader capability. A
@@ -808,6 +830,58 @@ func (s *EventEmittingStore) ListRejectionTallies(ctx context.Context, projectID
 		return nil, nil
 	}
 	return rl.ListRejectionTallies(ctx, projectID, stream)
+}
+
+// RejectedAwaitingDraft forwards the optional RejectionLedger capability. A
+// store without it holds no rejection that waits for a draft.
+func (s *EventEmittingStore) RejectedAwaitingDraft(ctx context.Context, projectID, stream string, blockIDs []string) (map[store.TargetRef]bool, error) {
+	rl, ok := s.inner.(store.RejectionLedger)
+	if !ok {
+		return nil, nil
+	}
+	return rl.RejectedAwaitingDraft(ctx, projectID, stream, blockIDs)
+}
+
+var _ store.ItemNarrower = (*EventEmittingStore)(nil)
+
+// NarrowItem forwards the optional ItemNarrower capability.
+func (s *EventEmittingStore) NarrowItem(ctx context.Context, q store.ItemNarrowing) (store.NarrowedItem, error) {
+	n, ok := s.inner.(store.ItemNarrower)
+	if !ok {
+		return store.NarrowedItem{}, fmt.Errorf("content store %T narrows no item", s.inner)
+	}
+	return n.NarrowItem(ctx, q)
+}
+
+var _ store.HeadingReader = (*EventEmittingStore)(nil)
+
+// HeadingsAbove forwards the optional HeadingReader capability.
+func (s *EventEmittingStore) HeadingsAbove(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]store.HeadingAbove, error) {
+	h, err := capability[store.HeadingReader](s)
+	if err != nil {
+		return nil, err
+	}
+	return h.HeadingsAbove(ctx, projectID, stream, blockIDs)
+}
+
+var _ store.DocumentLister = (*EventEmittingStore)(nil)
+
+// ListDocuments forwards the optional DocumentLister capability.
+func (s *EventEmittingStore) ListDocuments(ctx context.Context, q store.DocumentQuery) (store.DocumentPage, error) {
+	l, err := capability[store.DocumentLister](s)
+	if err != nil {
+		return store.DocumentPage{}, err
+	}
+	return l.ListDocuments(ctx, q)
+}
+
+// CountStandings forwards the optional DocumentLister capability.
+func (s *EventEmittingStore) CountStandings(ctx context.Context, projectID, stream string, items, locales []string) (map[string]map[string]store.TranslationStandings, error) {
+	l, err := capability[store.DocumentLister](s)
+	if err != nil {
+		return nil, err
+	}
+	return l.CountStandings(ctx, projectID, stream, items, locales)
 }
 
 var _ store.CheckRedraftLedger = (*EventEmittingStore)(nil)
@@ -884,6 +958,15 @@ func (s *EventEmittingStore) ListDraftBases(ctx context.Context, projectID, stre
 	return ds.ListDraftBases(ctx, projectID, stream)
 }
 
+// ListItemLedger forwards the optional DecisionStore capability.
+func (s *EventEmittingStore) ListItemLedger(ctx context.Context, projectID, stream, itemName string, locale model.LocaleID) ([]store.LedgerRow, error) {
+	ds, ok := s.inner.(store.DecisionStore)
+	if !ok {
+		return nil, nil
+	}
+	return ds.ListItemLedger(ctx, projectID, stream, itemName, locale)
+}
+
 // GetBlockAccess forwards the optional BlockAccessStore capability.
 func (s *EventEmittingStore) GetBlockAccess(ctx context.Context, projectID, stream, blockID string) (string, string, error) {
 	as, ok := s.inner.(store.BlockAccessStore)
@@ -891,6 +974,15 @@ func (s *EventEmittingStore) GetBlockAccess(ctx context.Context, projectID, stre
 		return "", "", fmt.Errorf("content store %T keeps no access ladder", s.inner)
 	}
 	return as.GetBlockAccess(ctx, projectID, stream, blockID)
+}
+
+// LimitedBlocks forwards the optional BlockAccessStore capability.
+func (s *EventEmittingStore) LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]store.BlockAccess, error) {
+	as, ok := s.inner.(store.BlockAccessStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no access state", s.inner)
+	}
+	return as.LimitedBlocks(ctx, projectID, stream, blockIDs)
 }
 
 // SetBlockAccess forwards the optional BlockAccessStore capability.

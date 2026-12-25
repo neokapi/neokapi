@@ -1,8 +1,8 @@
 ---
 sidebar_position: 5
 title: Plugin System
-description: neokapi plugins are manifest-driven, signed, out-of-process executables. Each plugin ships a manifest.json declaring the commands, MCP tools, formats, tools, source connectors, and recipe schema it provides; kapi discovers them by location and dispatches over one of three transport modes.
-keywords: [plugin system, manifest.json, gRPC, daemon, Mode A B C, Okapi bridge, kapi plugin install, recipe requires, neokapi plugins]
+description: neokapi plugins are manifest-driven, signed, out-of-process executables. Each plugin ships a manifest.json declaring the commands, MCP tools, formats, tools, source connectors, and kapi.yaml schema it provides; kapi discovers them by location and dispatches over one of three transport modes.
+keywords: [plugin system, manifest.json, gRPC, daemon, Mode A B C, Okapi bridge, kapi plugin install, requires, neokapi plugins]
 ---
 
 # Plugin System
@@ -53,7 +53,9 @@ connectors (the Mode-C transport, below).
 
 A `formats` entry names the format (`name`, `display_name`, `extensions`,
 `mime_types`, `family`) and lists its `capabilities` (`read`, `write`,
-`generative`, `interchange`). A writer that can write a changed attribute of an
+`generative`, `interchange`, `multilingual`). Declare `multilingual` when one file
+of the format holds each text in every language and the writer adds a language
+beside the others. A writer that can write a changed attribute of an
 inline code declares `writable_attrs`, a code type (`link:hyperlink`, or `*`)
 mapped to the attributes it writes; one that can write a new paired code declares
 `synthesizes`, the vocabulary types it writes. The change applier applies
@@ -158,7 +160,7 @@ client, and signature verification) is in
 
 ## Declaring a plugin dependency {#declaring-a-plugin-dependency}
 
-A `kapi.yaml` recipe declares the plugins it needs as a map of name → semver
+A `kapi.yaml` declares the plugins it needs as a map of name → semver
 constraint:
 
 ```yaml
@@ -169,11 +171,11 @@ requires:
   okapi-bridge: ">=1.47.0"
 ```
 
-Loading the recipe fails if a named plugin is not registered. On a TTY, kapi
+Loading `kapi.yaml` fails if a named plugin is not registered. On a TTY, kapi
 offers to install it and retries; in CI it prints an actionable error pointing at
 `kapi plugin install`.
 
-A recipe can also imply a plugin without naming it: declaring a top-level key
+A `kapi.yaml` can also imply a plugin without naming it: declaring a top-level key
 that a plugin's `schema_extensions` own (`server:`, from the platform plugin) is
 the declaration. Typing one of that plugin's verbs without it installed gets the
 same offer rather than an unknown-command error: a prompt on a terminal, an
@@ -182,7 +184,7 @@ with code 2. A mistyped verb is left alone, keeping cobra's suggestions. See
 [The plugin system](/contribute/architecture/engine/plugin-system#missing-plugin-verbs).
 
 A `schema_extensions` entry may also set `"venue": true`, marking its key as the
-recipe's binding to a remote server. kapi reads `url:` and
+project manifest's binding to a remote server. kapi reads `url:` and
 `converge:` out of that block to determine where `kapi up` runs, and finds the
 block by the flag rather than by the key's name. See
 [The plugin system](/contribute/architecture/engine/plugin-system#the-venue-extension).
@@ -254,8 +256,8 @@ the registry may be offline or pinned, so retirement is signalled in two places:
   version gate: an older kapi has no entry. Retirement therefore holds
   with no network and with the binary still installed.
 - **A registry `deprecated` field** on the plugin entry is the faster,
-  reversible, network-side signal. It lets the registry block new installs and
-  flag the plugin in search without waiting for a kapi release. When the two
+  reversible, network-side signal. It blocks new installs and takes the plugin
+  out of `kapi plugins search` without waiting for a kapi release. When the two
   differ, the built-in tombstone wins for load-time enforcement.
 
 A retired plugin stays **listed but inert**: kapi registers none of its dispatch

@@ -1,153 +1,94 @@
-import {
-  CircleHelp,
-  Home,
-  Compass,
-  ClipboardCheck,
-  LayoutDashboard,
-  Settings,
-  SlidersHorizontal,
-} from "lucide-react";
-import { SimpleTooltip, useOptionalGuide } from "@neokapi/ui-primitives";
+import { CircleHelp, Compass, FileText, Home, ListChecks, Settings } from "lucide-react";
+import { t } from "@neokapi/i18n-react/runtime";
+import { cn, useOptionalGuide } from "@neokapi/ui-primitives";
+import { PLACES, placeLabel, type Place } from "../lib/places";
 
 const SW = 1.5;
 
-type SidebarItem =
-  | {
-      type: "item";
-      view: string;
-      icon: React.ReactNode;
-      label: string;
-      alwaysEnabled?: boolean;
-      /** Extra routes that keep this item highlighted, such as the persisted
-       *  view ids of pages an item replaced. */
-      activeViews?: string[];
-    }
-  | { type: "separator" };
+/** The same icons the Bowrain web app gives its places. */
+const ICONS: Record<Place, typeof Home> = {
+  home: Home,
+  review: ListChecks,
+  content: FileText,
+  context: Compass,
+  settings: Settings,
+};
 
 interface IconSidebarProps {
-  active: string;
-  onChange: (view: string) => void;
-  projectDisabled?: boolean;
+  /** The place the page on view belongs to. */
+  place: Place;
+  /** Open a place on its first page. */
+  onOpen: (place: Place) => void;
 }
 
-// One entry per page, and one route to each page. The view ids are persisted
-// in the session (backend/settings.go), so the Overview keeps the "map" id and
-// the ids of the pages it absorbed stay highlighted under it.
-const projectItems: SidebarItem[] = [
-  {
-    type: "item",
-    view: "home",
-    icon: <Home size={20} strokeWidth={SW} />,
-    label: "Home",
-    alwaysEnabled: true,
-    // The workspace's history opens from the home and belongs to it.
-    activeViews: ["history"],
-  },
-  { type: "separator" },
-  {
-    type: "item",
-    view: "map",
-    icon: <LayoutDashboard size={20} strokeWidth={SW} />,
-    label: "Overview",
-    // The findings open from the Overview's count and a file opens in the
-    // Reader from its Files rows, so both stay lit under it. "project-home",
-    // "content" and "languages" are the persisted ids of pages it replaced.
-    activeViews: ["checks", "reader", "setup", "project-home", "content", "languages"],
-  },
-  {
-    type: "item",
-    view: "context",
-    icon: <Compass size={20} strokeWidth={SW} />,
-    label: "Context",
-    // Terms and Content Memory are sections of the hub; their view ids stay
-    // routable so a persisted view still opens where it used to.
-    activeViews: ["termbases", "memories"],
-  },
-  {
-    type: "item",
-    view: "review",
-    icon: <ClipboardCheck size={20} strokeWidth={SW} />,
-    label: "Review",
-  },
-  {
-    type: "item",
-    view: "project-settings",
-    icon: <SlidersHorizontal size={20} strokeWidth={SW} />,
-    label: "Project Settings",
-    // Flows are a tab here; "tools" and "formats" are the persisted ids of
-    // the pages it replaced, which open the same tab.
-    activeViews: ["flows", "tools", "formats"],
-  },
-];
-
-export function IconSidebar({ active, onChange, projectDisabled }: IconSidebarProps) {
+/** The rail: the places, then Help and Settings at its foot. */
+export function IconSidebar({ place, onOpen }: IconSidebarProps) {
   const guide = useOptionalGuide();
+  const entry = (id: Place) => {
+    const Icon = ICONS[id];
+    return (
+      <RailButton
+        key={id}
+        data-slot="sidebar-item"
+        data-view={id}
+        label={placeLabel(id)}
+        icon={<Icon size={20} strokeWidth={SW} />}
+        active={place === id}
+        onClick={() => onOpen(id)}
+      />
+    );
+  };
   return (
-    <aside className="flex h-full w-12 flex-col items-center py-2">
-      <nav className="flex flex-1 flex-col items-center gap-1">
-        {projectItems.map((item, i) => {
-          if (item.type === "separator") {
-            return <div key={`sep-${i}`} className="my-1 h-px w-6 bg-border" />;
-          }
-          const disabled = projectDisabled && !item.alwaysEnabled;
-          const isActive =
-            active === item.view ||
-            active.startsWith(`${item.view}:`) ||
-            (item.activeViews?.some((v) => active === v || active.startsWith(`${v}:`)) ?? false);
-          const title = disabled ? `${item.label} (open a project first)` : item.label;
-          return (
-            <SimpleTooltip key={item.view} content={title} side="right">
-              <span className="inline-flex">
-                <button
-                  data-slot="sidebar-item"
-                  data-view={item.view}
-                  onClick={() => !disabled && onChange(item.view)}
-                  disabled={disabled}
-                  className={`rounded-lg p-2 transition-colors ${
-                    isActive
-                      ? "bg-primary text-primary-foreground"
-                      : disabled
-                        ? "text-muted-foreground/30 cursor-not-allowed"
-                        : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                  }`}
-                  aria-label={item.label}
-                >
-                  {item.icon}
-                </button>
-              </span>
-            </SimpleTooltip>
-          );
-        })}
-      </nav>
-
-      {/* Help and the app's settings, pinned at the bottom. */}
-      <div className="flex flex-col items-center gap-1">
-        {guide && (
-          <SimpleTooltip content="Help" side="right">
-            <button
+    <aside className="flex h-full w-16 flex-col items-center px-1 py-2">
+      <nav aria-label={t("Places")} className="flex w-full flex-1 flex-col gap-1">
+        {PLACES.filter((id) => id !== "settings").map(entry)}
+        <div className="mt-auto flex flex-col gap-1">
+          {guide && (
+            <RailButton
               data-slot="sidebar-help"
+              label={t("Help")}
+              icon={<CircleHelp size={20} strokeWidth={SW} />}
               onClick={() => guide.openHelp()}
-              className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              aria-label="Help"
-            >
-              <CircleHelp size={20} strokeWidth={SW} />
-            </button>
-          </SimpleTooltip>
-        )}
-        <SimpleTooltip content="App Settings" side="right">
-          <button
-            onClick={() => onChange("app-settings")}
-            className={`rounded-lg p-2 transition-colors ${
-              active.split(":")[0] === "app-settings"
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground"
-            }`}
-            aria-label="App Settings"
-          >
-            <Settings size={20} strokeWidth={SW} />
-          </button>
-        </SimpleTooltip>
-      </div>
+            />
+          )}
+          {entry("settings")}
+        </div>
+      </nav>
     </aside>
+  );
+}
+
+/** One entry of the rail: an icon with its name under it. */
+function RailButton({
+  label,
+  icon,
+  active,
+  onClick,
+  ...data
+}: {
+  "data-slot": string;
+  "data-view"?: Place;
+  label: string;
+  icon: React.ReactNode;
+  active?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      translate="no"
+      {...data}
+      aria-current={active ? "page" : undefined}
+      onClick={onClick}
+      className={cn(
+        "flex w-full cursor-pointer flex-col items-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[11px] leading-tight transition-colors",
+        active
+          ? "bg-primary text-primary-foreground"
+          : "text-muted-foreground hover:bg-accent hover:text-foreground",
+      )}
+    >
+      {icon}
+      <span className="w-full truncate text-center">{label}</span>
+    </button>
   );
 }

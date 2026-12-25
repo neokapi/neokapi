@@ -78,7 +78,9 @@ func seedLargeEstimateProject(t *testing.T, cs store.ContentStore, projectID str
 			source := fmt.Sprintf("Sentence number %d about the export settings", i)
 			b := model.NewBlock(fmt.Sprintf("b%05d", i), source)
 			b.SourceLocale = "en"
+			// A run has settled the source, as it now reads.
 			b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusWritten))
+			store.StampSettledRevision(b, srcRevision(source))
 			switch {
 			case i%17 == 0:
 				b.Translatable = false
@@ -152,7 +154,11 @@ func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory
 		}
 		remainder := pending
 		if tm != nil && memoryHoldsPair(ctx, tm, source, target) {
-			res, rerr := recycleBlocks(ctx, tm, pending, source, target, ledger, recycleTermRules(ctx, nil, proj, source, target))
+			rules, rerr := RecycleTermRules(ctx, nil, proj, source, target)
+			if rerr != nil {
+				return ConvergenceEstimate{}, rerr
+			}
+			res, rerr := recycleBlocks(ctx, tm, pending, source, target, ledger, rules)
 			if rerr == nil {
 				work.ViaMemory = res.memoryCount
 				remainder = filterStoredByRemainder(pending, res.remainder)

@@ -19,8 +19,32 @@ Runs are driven by marks. The needs-work set
 language that needs machine work:
 
 - A change marks rows (`MarkWork`). A push marks each item it changed in every
-  language; an added language marks every item of every stream in it; a
-  terms, voice or decision change marks the items it reaches.
+  language, and an upload or a fetch marks each item whose texts it changed
+  (`contentArrived`, on what `ReplaceItem` reports); an added language marks
+  every item of every stream in it; a terms, voice or decision change marks the
+  items it reaches.
+- A terms change reaches the items that hold a text using a changed term. The
+  context graph names those texts by content key, one key for every copy of a
+  text (`graph.ConceptUses`), and the store names the items that hold them
+  (`ItemsWithTexts`). A server waits until the terms have not changed for five
+  seconds, a minute at most, rebuilds the graph and then marks the items
+  (`contextgraph_terms.go`).
+- A mark for a changed source starts an item's draft attempts again and frees it
+  when it waits for a person. An item that arrives unchanged is therefore never
+  marked.
+- A mark made by a decision about the terms or the voice names it
+  (`decisions`). `decision_checks` holds one row per stream such a decision asks
+  to check, with the terms it changed. The view that reads the marks counts for
+  the decision over the derives it makes anyway (`convergence_decisions.go`), and
+  closes the row with how many translations it checked and the first thousand of
+  them. `decision_texts` holds the translations that failed for a decision, one
+  row each, and the worker sets `drafted` on the ones it drafts again.
+- The decision is a change set, or else one act of a person: the terms kept from
+  one scan, or the terms part of one push. The events of such an act carry one
+  `decision_id`, and one of them carries what all of them changed, so the feed
+  has one entry for the act. A view counts for the latest 20 decisions its marks
+  name (`maxDecisions`). The others are checked with them, and their rows are
+  marked `uncounted`.
 - A mark is a **draft** mark (the source changed, a language was added, a
   target was turned down) or a **check** mark (the context changed, a review
   decided). A draft mark wins over a check mark on the same row. A recheck
@@ -74,7 +98,7 @@ recycling, so a job over the limit still delivers what content memory holds.
 | `ai_unavailable` | The platform's AI key is refused at account level | The outage monitor, when the outage ends |
 | `provider_quota` | The workspace's own provider refused for a used-up quota (a job's `error_quota`) | A saved or removed provider config of the workspace |
 | `needs_ai_key` | The workspace's own provider refused at account level for another reason | A saved or removed provider config of the workspace |
-| `source_not_ready` | The item's source is below `translate_after` | A completed source review or accepted source approval |
+| `source_not_ready` | The item's source is below `translate_after` | An accepted source approval or another `translate_after` level |
 | `drafting_off` | An overlay with drafting off | Turning drafting on |
 
 A release returns rows with the matching reason to `needs_work`. Bowrain
@@ -89,8 +113,28 @@ with an open run under either policy. Once that run closes, unread rows
 alone can trigger another run only under `on-push`. A manual project keeps
 the rows for its [next run](/server/runs#held-work).
 
-A push can also mark a held row. That mark returns the row to
-`needs_work`, and the run it starts asks the gate again.
+A push can also mark a held row, and so can an edit or an approval of a
+source text made on the server. That mark returns the row to `needs_work`, and
+the run it starts asks the gate again.
+
+## Tasks close by themselves {#tasks-close-by-themselves}
+
+A task records that somebody was told about work that waits. While it is open,
+the same work on the same stream is not announced again. `settleTasks`
+(`bowrain/server/task_settle.go`) closes a project's open tasks whose work is
+done:
+
+| Task | Closes when |
+| --- | --- |
+| `review` | no translation of its language waits for a review on its stream |
+| `translate` | no text of its language on its stream lacks a translation or waits for another one |
+| `source_review` | no row of its stream is held with `source_not_ready`, and no run has rows left to read |
+| any | its project is archived, or its language or stream is gone |
+
+A task about one change or one proposal closes with that decision. The other
+tasks are looked at after the last review of a language, and after a push, a
+change to `kapi.yaml`, a document or stream that is removed, a merged stream and
+each summary of a stream's activity.
 
 ## The AI outage monitor {#the-ai-outage-monitor}
 

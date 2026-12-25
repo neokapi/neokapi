@@ -9,6 +9,18 @@ doing so compliantly.
 > bundled native dependency, the exact build configuration and notices below
 > should get a compliance review.
 
+## Libraries linked into `kapi` and `kapi-bowrain`
+
+Each download of the two binaries carries `THIRD_PARTY_LICENSES.txt`: the license
+and notice texts of Go, of the C libraries and of every Go library the binary is
+built from. The release writes the file from the build itself
+(`scripts/binary-licenses.sh`) and checks it against the finished binary, so this
+page does not list them. Kapi Desktop and Bowrain Desktop hold the same list
+inside the app, with the license of the app itself and those of the packages in
+its frontend. **Settings** shows it.
+[`packaging/licenses`](packaging/licenses/README.md) holds the few texts that no
+library ships.
+
 ## Policy for bundling native dependencies in plugins
 
 Heavy native helpers (ML runtimes, codecs, models) ship **inside the per-platform

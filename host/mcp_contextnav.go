@@ -107,7 +107,7 @@ func init() {
 type contextExplainInput struct {
 	Block   string `json:"block,omitempty" jsonschema:"the block, as block:<content key> or the bare key"`
 	Path    string `json:"path,omitempty" jsonschema:"a project file, relative to the project root"`
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 func (a *App) handleContextExplain(ctx context.Context, _ *mcp.CallToolRequest, in contextExplainInput) (*mcp.CallToolResult, *contextnav.ExplainAnswer, error) {
@@ -136,7 +136,7 @@ func (a *App) handleContextExplain(ctx context.Context, _ *mcp.CallToolRequest, 
 type contextDecisionInput struct {
 	Decision string `json:"decision" jsonschema:"the decision, as decision:<document|unit|variant> or the bare id"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"changes and operations listed (default 10, at most 100)"`
-	Project  string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project  string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 func (a *App) handleContextDecision(ctx context.Context, _ *mcp.CallToolRequest, in contextDecisionInput) (*mcp.CallToolResult, *contextnav.DecisionContextAnswer, error) {
@@ -160,7 +160,7 @@ type contextNeighboursInput struct {
 	Relation string `json:"relation,omitempty" jsonschema:"one shelf to page, e.g. used_in"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"items per shelf (default 10, at most 100)"`
 	Offset   int    `json:"offset,omitempty" jsonschema:"where the page of the named shelf starts"`
-	Project  string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project  string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 func (a *App) handleContextNeighbours(ctx context.Context, _ *mcp.CallToolRequest, in contextNeighboursInput) (*mcp.CallToolResult, *contextnav.NeighboursAnswer, error) {
@@ -185,7 +185,7 @@ type contextSimilarInput struct {
 	Block   string `json:"block" jsonschema:"the block's content key, as block:<key> or the bare key"`
 	Mode    string `json:"mode" jsonschema:"point, terms or wording"`
 	Limit   int    `json:"limit,omitempty" jsonschema:"max blocks (default 10, at most 100)"`
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 func (a *App) handleContextSimilar(ctx context.Context, _ *mcp.CallToolRequest, in contextSimilarInput) (*mcp.CallToolResult, *contextnav.SimilarAnswer, error) {
@@ -214,7 +214,7 @@ type contextMapInput struct {
 	By      string   `json:"by,omitempty" jsonschema:"how a zoomed point is grouped: document (default) or kind"`
 	GroupBy string   `json:"group_by,omitempty" jsonschema:"slice the project's content by an axis instead: product, channel, a declared axis such as brand, mode or market, or collection; the answer's axes list every grouping the slice can take next, the per-document one included"`
 	Where   []string `json:"where,omitempty" jsonschema:"keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no; axis= with no value keeps the content on no value of the axis"`
-	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 func (a *App) handleContextMap(ctx context.Context, _ *mcp.CallToolRequest, in contextMapInput) (*mcp.CallToolResult, *contextnav.MapSummary, error) {
@@ -244,7 +244,7 @@ type contextLensInput struct {
 	Period  string   `json:"period,omitempty" jsonschema:"time: day (default) or week"`
 	Periods int      `json:"periods,omitempty" jsonschema:"time: how many periods the strip holds (default 14 days or 12 weeks, at most 92)"`
 	Limit   int      `json:"limit,omitempty" jsonschema:"the most tiles listed (default 60, at most 500)"`
-	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 func (a *App) handleContextLens(ctx context.Context, _ *mcp.CallToolRequest, in contextLensInput) (*mcp.CallToolResult, *contextnav.LensSummary, error) {
@@ -275,13 +275,13 @@ type contextImpactInput struct {
 	Kind        string `json:"kind" jsonschema:"move, voice or term_rule"`
 	Collection  string `json:"collection,omitempty" jsonschema:"move: the collection to move"`
 	To          string `json:"to,omitempty" jsonschema:"move: the point it moves to, written product/channel"`
-	Product     string `json:"product,omitempty" jsonschema:"voice: the recipe product whose voice is re-bound, or defaults for defaults.voice"`
+	Product     string `json:"product,omitempty" jsonschema:"voice: the product in kapi.yaml whose voice is re-bound, or defaults for defaults.voice"`
 	Voice       string `json:"voice,omitempty" jsonschema:"voice: the voice to bind, by name, or pack:<name> for a starter pack"`
 	Term        string `json:"term,omitempty" jsonschema:"term_rule: the term the rule is about"`
 	Replacement string `json:"replacement,omitempty" jsonschema:"term_rule: the wording to use instead"`
-	Scope       string `json:"scope,omitempty" jsonschema:"term_rule: the recipe product the rule holds under (default: everywhere)"`
+	Scope       string `json:"scope,omitempty" jsonschema:"term_rule: the product in kapi.yaml the rule holds under (default: everywhere)"`
 	Locale      string `json:"locale,omitempty" jsonschema:"term_rule: the target language of the replacement (default: every target language)"`
-	Project     string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project     string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 func (a *App) handleContextImpact(ctx context.Context, _ *mcp.CallToolRequest, in contextImpactInput) (*mcp.CallToolResult, *contextnav.ImpactAnswer, error) {

@@ -8,7 +8,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
+	"github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
@@ -33,9 +35,9 @@ type voiceScopeInput struct {
 // organizational hierarchy (collection → stream → project → workspace default).
 // locale and channel overrides are applied to the selected profile. The
 // scope's author persona, if any, is then layered on inside the brand's
-// guardrails, and an unknown persona leaves the base profile unchanged. Returns an error
-// when no profile is bound at any level, matching the prior behavior of an
-// empty/unknown profile ID.
+// guardrails, and an unknown persona leaves the base profile unchanged. It is a
+// refusal when no profile is bound at any level, and when the one bound cannot be
+// used (voicescope.LeftOut). A voice that could not be read is any other error.
 //
 // The returned context carries the caller, and the returned id is the project
 // the call is about, empty for none.
@@ -53,11 +55,17 @@ func (s *MCPServer) resolveProfile(ctx context.Context, c call, profileID string
 		Channel:           channel,
 		Persona:           scope.Persona,
 	})
+	if profileID != "" && errors.Is(err, voice.ErrProfileNotFound) {
+		return ctx, "", nil, refusal.Newf("voice profile %q not found", profileID)
+	}
+	if why := voicescope.LeftOut(err, ""); why != "" {
+		return ctx, "", nil, refusal.New(why)
+	}
 	if err != nil {
 		return ctx, "", nil, err
 	}
 	if profile == nil {
-		return ctx, "", nil, errors.New("no voice profile: pass profile_id or bind one to the project, stream, collection, or workspace")
+		return ctx, "", nil, refusal.New("no voice profile: pass profile_id or bind one to the project, stream, collection, or workspace")
 	}
 	return ctx, projectID, profile, nil
 }
@@ -67,19 +75,19 @@ func (s *MCPServer) resolveProfile(ctx context.Context, c call, profileID string
 // registerPhase2Tools registers the advanced scoring and rewriting tools.
 func (s *MCPServer) registerPhase2Tools() {
 	// score_voice_compliance: full vocabulary and AI check with scores.
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "score_voice_compliance",
 		Description: "Run a full voice compliance check on text, returning an overall score (0-100), per-dimension scores (tone, style, vocabulary, clarity, compliance), and detailed findings with severity levels.",
 	}, s.handleScoreVoiceCompliance)
 
 	// suggest_corrections: rewrites for findings.
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "suggest_corrections",
 		Description: "Given voice compliance findings, suggest specific text corrections. Returns the original text with each finding mapped to a concrete replacement suggestion.",
 	}, s.handleSuggestCorrections)
 
 	// rewrite_in_voice: rule-based substitution plus the guide for the rest.
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name: "rewrite_in_voice",
 		Description: "Rewrite text to match a voice profile by substituting the forbidden and competitor terms of the workspace terms store. " +
 			"Returns the rewritten text, a summary of the substitutions, the rules that matched and were left in " +

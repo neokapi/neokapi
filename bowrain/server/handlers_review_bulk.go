@@ -14,7 +14,6 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -104,16 +103,14 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
 
-	pid := projectParam(c)
 	var req ApprovePassingRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
-	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, pid)
+	proj, err := s.requestProject(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found: " + err.Error()})
+		return err
 	}
 	stream := refParamWithProject(c, proj)
 	if req.Stream != "" {
@@ -207,13 +204,15 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		locales = append(locales, loc)
 	}
 
-	scores := latestVoiceScores(ctx, s.projectVoice(ctx, pid), pid, stream)
-	// The same terminology gate the dashboard ship/compliant pass uses, resolved
-	// once (workspace terms snapshot + per-locale voice profile): a pending
-	// draft that uses a forbidden term or misses a mandated one is non-compliant and
+	// The same gate the dashboard ship/compliant pass uses, resolved once: a
+	// pending draft that uses a forbidden term, misses a mandated one, or whose
+	// present words score under the bar of the voice in force where they sit
 	// must not be auto-approved. Nil gate (no terms/voice store) is a no-op.
 	wsID, _ := c.Get("workspace_id").(string)
-	gate := s.resolveTermGate(ctx, proj, stream, wsID)
+	gate, err := s.resolveTermGate(ctx, proj, stream, wsID, locales)
+	if err != nil {
+		return ApprovePassingResponse{}, err
+	}
 
 	approved, skipped, remaining := 0, 0, 0
 	skippedBy := map[approveBlocker]int{}
@@ -296,7 +295,16 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				}
 			}
 
-			set := change.Set{}
+			// A rejected translation waits for a new draft: approving it with
+			// the ones that pass would undo a reviewer's decision.
+			rejected, err := rejectedAwaitingDraft(ctx, s.ContentStore, pid, stream, blockIDs)
+			if err != nil {
+				return err
+			}
+
+			// The checks judged each translation beside its original as this
+			// batch read it, so an approval binds to that original too.
+			set := change.Set{RequireBasis: true}
 			pending := 0
 			for _, sb := range batch {
 				if sb == nil || sb.Block == nil || !sb.Block.Translatable || skipItems[sb.ItemName] {
@@ -306,15 +314,14 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 					(scope.collection == nil || inCollection[sb.ItemName]) &&
 					(scope.contentKeys == nil || scope.contentKeys[sb.ContentHash])
 				for _, loc := range locales {
-					if !targetPendingReview(sb.Block, loc) {
-						continue // untranslated, or already approved: not a candidate
+					if !targetPendingReview(sb.Block, loc, rejected) {
+						continue // untranslated, or already decided: not a candidate
 					}
 					if !inScope || !inCoAuthoredScope(sb.Block, loc, coAuthored, wrote, credits, sodActor) {
 						pending++ // outside what the person reviewed: left for later
 						continue
 					}
-					scored := scores[string(locale.Normalize(loc))]
-					blocker := blockApproveBlocker(ctx, sb.Block, loc, scored, gate)
+					blocker := blockApproveBlocker(ctx, sb.Block, sb.ItemName, loc, gate)
 					var refused error
 					if blocker == approveBlockerNone {
 						refused = sod.vet(sb.Block.ID, string(loc))
@@ -352,6 +359,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 						set.Ops = append(set.Ops, change.Op{Kind: change.KindDecide,
 							At:      change.Ref{Doc: sb.ItemName, Block: sb.Block.ID, Edition: model.EditionKey{Locale: loc}},
 							IfMatch: platstore.TargetRevision(sb, loc),
+							Basis:   sb.SourceRevision,
 							Body:    &change.Decide{Outcome: change.OutcomeEstablish, Reasons: reasons}})
 					}
 				}
@@ -371,8 +379,8 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				return err
 			}
 			// What this batch leaves pending: the excluded targets, and an
-			// approval the change service refused because its translation
-			// moved since the pass read it.
+			// approval the change service refused because its translation or
+			// its original moved since the pass read it.
 			landed := 0
 			if res != nil && res.Status != change.SetRefused {
 				for i, op := range res.Ops {

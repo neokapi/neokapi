@@ -338,7 +338,7 @@ func TestReadCells(t *testing.T) {
 	p, err = r.Read(t.Context(), passage.Request{Ref: passage.At("prices.md", at.Table, model.EditionKey{}), Extent: passage.ExtentDocument, Limit: 5})
 	require.NoError(t, err)
 	got = cells(p)
-	assert.Equal(t, passage.Cell{Table: at.Table, Row: 1, Column: 2, Header: true}, got["Price"])
+	assert.Equal(t, passage.Cell{Table: at.Table, Row: 1, Column: 2, Columns: 2, Header: true}, got["Price"])
 
 	// The next table is another one, and an empty cell holds its column.
 	p, err = r.Read(t.Context(), passage.Request{Ref: passage.At("prices.md", keyOf(t, r, "prices.md", "alone"), model.EditionKey{})})
@@ -373,6 +373,102 @@ func (g given) Stretch(context.Context, passage.Query) (*passage.Stretch, error)
 
 // A file can claim that a cell covers a billion columns, or that it sits in a
 // row no table has. An answer never passes such a number on.
+// The answer carries units and no groups, so its units say what is empty in the
+// tables around them.
+func TestReadCells_TheEmptyOnes(t *testing.T) {
+	r := checkout(t, map[string]string{"form.adoc": "Before.\n\n|===\n| | |\n|===\n\n" +
+		"|===\n| | |\n\n| Name | |\n\n| | |\n| | |\n|===\n\nBetween.\n\n[cols=2]\n|===\n| | \n| | \n|===\n\nAfter.\n"})
+	p, err := r.Read(t.Context(), passage.Request{Ref: passage.At("form.adoc", "", model.EditionKey{}), Extent: passage.ExtentDocument})
+	require.NoError(t, err)
+	units := map[string]passage.Unit{}
+	for _, u := range p.Units {
+		units[text(u.Source.Runs)] = u
+	}
+	require.Len(t, units, 4)
+	assert.Equal(t, []passage.TableSize{{Rows: 1, Columns: 3}}, units["Before."].TablesAfter)
+	name := units["Name"].Cell
+	require.NotNil(t, name)
+	assert.Equal(t, passage.Cell{Table: name.Table, Row: 2, Column: 1, Columns: 3, Rows: 4, First: true, Header: name.Header}, *name)
+	assert.Equal(t, []passage.TableSize{{Rows: 2, Columns: 2}}, units["Between."].TablesAfter)
+	assert.Empty(t, units["After."].TablesBefore)
+	assert.Empty(t, units["After."].TablesAfter)
+	assert.Equal(t, passage.RungLaidOut, p.Rung)
+}
+
+// A unit carries how its text looks in the document, and what is no colour is
+// left out of the answer.
+func TestReadTheLookOfAText(t *testing.T) {
+	navy, yellow := model.Color{Value: "#1f3864", Theme: model.ThemeAccent1}, model.Color{Value: "#ffff00"}
+	crafted := model.Color{Value: "red;background:url(https://example.com/x)", Theme: "none"}
+	read := func(set func(*model.Block)) passage.Unit {
+		b := model.NewBlock("c", "one two three")
+		b.Name = "c"
+		set(b)
+		r := &passage.Reader{Source: given{b}}
+		p, err := r.Read(t.Context(), passage.Request{Ref: passage.At("table.x", "", model.EditionKey{}), Extent: passage.ExtentDocument})
+		require.NoError(t, err)
+		require.Len(t, p.Units, 1)
+		return p.Units[0]
+	}
+
+	u := read(func(b *model.Block) {
+		b.SetStructure(&model.StructureAnnotation{Role: model.RoleTableCell,
+			Cell: &model.CellPosition{Table: "c", Row: 1, Column: 1, Columns: 3, Rows: 2,
+				Blanks: []model.BlankFill{{Row: 1, Column: 2, Background: navy}, {Row: 2, Column: 1, Background: crafted}}},
+			TablesAfter: []model.TableSize{{Rows: 1, Columns: 2, Blanks: []model.BlankFill{{Row: 1, Column: 1, Columns: 2, Background: yellow}}}}})
+		b.MarkAppearance(model.AppearanceAnnotation{Align: model.AlignCenter, CellBackground: navy},
+			[]model.Look{{End: 4}, {End: 7, Background: yellow}, {End: 13}})
+	})
+	assert.Equal(t, &passage.Appearance{Align: model.AlignCenter}, u.Appearance)
+	runs := u.Source.Runs
+	assert.Equal(t, []model.TextLook{{Span: model.RangeAnchor(runs, 4, 7), Background: yellow}}, u.Looks)
+	assert.Equal(t, navy, u.Cell.Background)
+	assert.Equal(t, []model.BlankFill{{Row: 1, Column: 2, Background: navy}}, u.Cell.Blanks)
+	assert.Equal(t, []passage.TableSize{{Rows: 1, Columns: 2, Blanks: []model.BlankFill{{Row: 1, Column: 1, Columns: 2, Background: yellow}}}}, u.TablesAfter)
+
+	u = read(func(b *model.Block) {
+		b.SetAnno(model.AnnoAppearance, &model.AppearanceAnnotation{Align: "left", Color: crafted, Background: crafted, Size: "72pt", CellBackground: crafted})
+	})
+	assert.Nil(t, u.Appearance)
+	assert.Nil(t, u.Looks)
+
+	data, err := json.Marshal(read(func(*model.Block) {}))
+	require.NoError(t, err)
+	for _, name := range []string{"appearance", "looks", "background", "blanks"} {
+		assert.NotContains(t, string(data), name, "a text without a look of its own costs nothing")
+	}
+}
+
+func TestReadCells_ASizeNoTableHas(t *testing.T) {
+	read := func(size model.TableSize, columns, rows int) passage.Unit {
+		b := model.NewBlock("c", "c")
+		b.Name = "c"
+		b.SetStructure(&model.StructureAnnotation{
+			Role: model.RoleTableCell, TablesBefore: []model.TableSize{size, {Rows: 1, Columns: 1}}, TablesAfter: []model.TableSize{size}, ColSpan: 3, RowSpan: 3,
+			Cell: &model.CellPosition{Table: "c", Row: 2, Column: 2, Columns: columns, Rows: rows},
+		})
+		r := &passage.Reader{Source: given{b}}
+		p, err := r.Read(t.Context(), passage.Request{Ref: passage.At("table.x", "", model.EditionKey{}), Extent: passage.ExtentDocument})
+		require.NoError(t, err)
+		require.Len(t, p.Units, 1)
+		return p.Units[0]
+	}
+	one := passage.TableSize{Rows: 1, Columns: 1}
+	u := read(model.TableSize{Rows: model.MaxTableRows, Columns: model.MaxTableColumns}, 3, 9)
+	largest := passage.TableSize{Rows: model.MaxTableRows, Columns: model.MaxTableColumns}
+	assert.Equal(t, []passage.TableSize{largest, one}, u.TablesBefore)
+	assert.Equal(t, []passage.TableSize{largest}, u.TablesAfter)
+	assert.Equal(t, passage.Cell{Table: "c", Row: 2, Column: 2, Columns: 3, Rows: 9, ColumnSpan: 2, RowSpan: 3, First: true}, *u.Cell,
+		"a cell can cover empty rows and columns of its table")
+
+	for _, size := range []model.TableSize{{Rows: 0, Columns: 1}, {Rows: 1, Columns: -1}, {Rows: model.MaxTableRows + 1, Columns: 1}, {Rows: 1, Columns: model.MaxTableColumns + 1}} {
+		u := read(size, size.Columns, size.Rows)
+		assert.Equal(t, []passage.TableSize{one}, u.TablesBefore, "%v", size)
+		assert.Empty(t, u.TablesAfter, "%v", size)
+		assert.Equal(t, passage.Cell{Table: "c", Row: 2, Column: 2, First: true}, *u.Cell, "%v: narrower than its own cell, or larger than a table can be", size)
+	}
+}
+
 func TestReadCells_ABoundOnWhatAFileClaims(t *testing.T) {
 	const absurd = 1_000_000_000
 	cell := func(id string, row, column int, set func(*model.Block, *model.StructureAnnotation)) *model.Block {
@@ -396,6 +492,7 @@ func TestReadCells_ABoundOnWhatAFileClaims(t *testing.T) {
 	at := func(row, column, rowSpan, columnSpan int) *passage.Cell {
 		return &passage.Cell{Table: "t", Row: row, Column: column, RowSpan: rowSpan, ColumnSpan: columnSpan}
 	}
+	named := func(name string, c *passage.Cell) *passage.Cell { c.Name = name; return c }
 	// The table's last cell sits in row 3, column 4.
 	last := cell("last", 3, 4, nil)
 	for _, tt := range []struct {
@@ -405,8 +502,8 @@ func TestReadCells_ABoundOnWhatAFileClaims(t *testing.T) {
 	}{
 		{"a span the table holds", cell("c", 1, 2, spans(2, 3)), at(1, 2, 2, 3)},
 		{"a span of a billion", cell("c", 1, 2, spans(absurd, absurd)), at(1, 2, 3, 3)},
-		{"a merged range of a worksheet", cell("c", 2, 1, merged(1e300, 1e300)), at(2, 1, 2, 4)},
-		{"a merged range that is no number", cell("c", 2, 1, merged(math.NaN(), math.Inf(-1))), at(2, 1, 0, 0)},
+		{"a merged range of a worksheet", cell("c", 2, 1, merged(1e300, 1e300)), named("A2", at(2, 1, 2, 4))},
+		{"a merged range that is no number", cell("c", 2, 1, merged(math.NaN(), math.Inf(-1))), named("A2", at(2, 1, 0, 0))},
 		{"a span below one", cell("c", 1, 1, spans(-absurd, 0)), at(1, 1, 0, 0)},
 		{"a span in the last cell", cell("c", 3, 4, spans(2, 2)), at(3, 4, 0, 0)},
 		{"a row past every table", cell("c", absurd, 1, nil), nil},

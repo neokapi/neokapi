@@ -4,6 +4,7 @@ export { VoiceFindingsList } from "./VoiceFindingsList";
 export { VoiceDimensionBreakdown } from "./VoiceDimensionBreakdown";
 export { VoiceProfileEditor } from "./VoiceProfileEditor";
 export { VoiceProfileList } from "./VoiceProfileList";
+export { VoiceIsSuggested, whoDecidesVoices } from "./VoiceDecision";
 export { VoiceMCPGuide } from "./VoiceMCPGuide";
 export { VoiceProfileWizard } from "./VoiceProfileWizard";
 export { StarterPackPicker } from "./StarterPackPicker";
@@ -46,13 +47,10 @@ export type {
   VoiceFinding,
   DimensionScore,
   VoiceComplianceScore,
-  StoredScore,
+  VoiceLanguageSummary,
+  VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  UpdateVoiceProfileRequest,
-  SuggestedRule,
-  RuleDecisionStatus,
-  CandidateRule,
   DriftResult,
   VoiceTrend,
   VoiceRollupEntry,

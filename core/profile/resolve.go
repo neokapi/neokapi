@@ -2,6 +2,7 @@ package profile
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -44,9 +45,9 @@ func ResolveProfileFromContext(ctx context.Context, rc ResolveContext, store Sto
 // source the store cannot name, such as a profile file or a starter pack.
 //
 // The most specific tier that binds an id decides. When the store holds no
-// profile under that id, the walk stops with an *UnresolvedBindingError
-// naming the tier and the id; it never goes on to a broader tier, whose
-// profile was not the one bound here.
+// profile under that id, or cannot answer, the walk stops with an
+// *UnresolvedBindingError naming the tier and the id; it never goes on to a
+// broader tier, whose profile was not the one bound here.
 func resolveBoundProfile(ctx context.Context, rc ResolveContext, store Store) (*VoiceProfile, error) {
 	if rc.ExplicitProfileID != "" {
 		return fetchProfile(ctx, store, TierExplicit, rc.ExplicitProfileID)
@@ -82,9 +83,10 @@ const (
 	TierRoot       BindingTier = "root"
 )
 
-// UnresolvedBindingError is a tier that binds a profile id the store does not
-// hold. Err is what the store answered; a store that answered no profile and
-// no error leaves it nil. errors.Is sees through it to Err.
+// UnresolvedBindingError is a tier that binds a profile id the store gave no
+// profile for: it holds none (NotHeld), or it could not be read. Err is what the
+// store answered; a store that answered no profile and no error leaves it nil.
+// errors.Is sees through it to Err.
 type UnresolvedBindingError struct {
 	Tier BindingTier
 	ID   string
@@ -92,10 +94,17 @@ type UnresolvedBindingError struct {
 }
 
 func (e *UnresolvedBindingError) Error() string {
-	if e.Err != nil {
-		return fmt.Sprintf("the voice profile %q bound at the %s is not held: %v", e.ID, e.Tier, e.Err)
+	if !e.NotHeld() {
+		return fmt.Sprintf("the voice profile %q bound at the %s could not be read: %v", e.ID, e.Tier, e.Err)
 	}
 	return fmt.Sprintf("the voice profile %q bound at the %s is not held", e.ID, e.Tier)
+}
+
+// NotHeld reports that the store holds no profile under the bound id, which
+// stays so until somebody binds or adds one. Otherwise the store could not be
+// read, and another try may resolve the binding.
+func (e *UnresolvedBindingError) NotHeld() bool {
+	return e.Err == nil || errors.Is(e.Err, ErrProfileNotFound)
 }
 
 func (e *UnresolvedBindingError) Unwrap() error { return e.Err }
@@ -104,7 +113,7 @@ func (e *UnresolvedBindingError) Unwrap() error { return e.Err }
 // tier carries an already-loaded profile passes no store; an id with nowhere to
 // resolve it from is a configuration error rather than a silent miss, which
 // would leave the content ungoverned and read as if nothing were bound. An id
-// the store does not hold is an *UnresolvedBindingError.
+// the store gives no profile for is an *UnresolvedBindingError.
 func fetchProfile(ctx context.Context, store Store, tier BindingTier, id string) (*VoiceProfile, error) {
 	if store == nil {
 		return nil, fmt.Errorf("voice profile %q is bound but no voice store was supplied to resolve it", id)

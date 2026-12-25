@@ -149,6 +149,12 @@ Resource types:
   boundary. A single helper at the consuming boundary loads the bytes. The
   content model, path-based plugin IO and model-provider parts all use this same
   binary pattern ([Model and translation providers](../engine/model-providers.md)).
+  A `Media` can also mark **the place of a picture** in a document
+  (`model.NewPictureMedia`). It then has no bytes and no address of any of the
+  three kinds, so nothing loads it by accident. It says which part of the file
+  holds the picture, where the picture stands, its size and its words, and
+  `Media.Picture` reads that back. It is not content that a flow changes or a
+  push sends.
 
 `PartResult{Part, Error}` sends content and errors on the same channel. A tool's
 author can decide how to handle an error (skip, retry, fail) without a second
@@ -331,7 +337,8 @@ span follows the text it covers:
 
 - an edit inside the span grows or shrinks it;
 - an edit that replaces all of its text leaves it over the replacement;
-- an edit across one of its boundaries leaves it over the text the edit kept;
+- an edit across its start leaves it over the text the edit kept, and an edit
+  across its end leaves it over that text and the new text;
 - it is dropped only when the edits delete everything it covered.
 
 A finding is a statement about the exact text under it, so an edit in that text
@@ -350,7 +357,7 @@ whole-block rewrite drops the edition's overlays.
 
 ```go
 type Overlay struct {
-    Type    OverlayType // segmentation | term | entity | qa | alignment | term-candidate | editor-anchor
+    Type    OverlayType // segmentation | term | entity | qa | alignment | term-candidate | appearance | editor-anchor
     Edition EditionKey  // the edition its spans anchor to; the zero key is the one the block was read in
     Layer   string      // segmentation granularity; LayerPrimary ("") = primary
     Spans   []Span      // each with a run Range, string Props, and a typed Value
@@ -371,6 +378,7 @@ through `OverlayOf`/`AddOverlaySpan`/`OverlaySpan`/`RemoveOverlay`.
 | Findings | overlay `qa` | Verification findings, each failing or reporting |
 | Alignment | overlay `alignment` | Source-span to target-span links |
 | Alt-translations | annotation `alt-translation` | Candidate translations with scores |
+| Appearance | overlay `appearance` | Words that look different from the rest of their text ([below](#appearance)) |
 | Editor anchors | overlay `editor-anchor` | A link into the native editor for the format (a Word content control, a Figma node), set by a connector and not by a tool |
 
 #### Span facts {#span-facts}
@@ -415,10 +423,17 @@ point of its own.
 A preview shows span facts separately from judgements
 ([how](../../implementation/foundations/content-model-in-go.md#span-facts-in-a-preview)).
 
-:::note[Not yet built]
-Readers other than [those listed](../../implementation/foundations/content-model-in-go.md#span-facts-readers-record) do not record span facts yet. A voice profile has
-no form per language. So a span's words are checked only against its language's
-terms, and no voice applies to them.
+:::note[Not built yet]
+Only [some readers](../../implementation/foundations/content-model-in-go.md#span-facts-readers-record)
+record span facts. The others leave words in another language, quotations and
+code unmarked ([#5323](https://github.com/neokapi/neokapi/issues/5323)).
+:::
+
+:::note[Not built yet]
+A voice profile adjusts its tone and examples per language, but not its patterns
+and style limits. So the words of a span in another language are checked against
+that language's terms, and no rule of the voice applies to them
+([#5324](https://github.com/neokapi/neokapi/issues/5324)).
 :::
 
 Overlay span values and annotation values are both typed payloads. They are
@@ -461,11 +476,17 @@ footnote, section roles, and the form-field family. Some block names include the
 text of their ancestors. For those blocks, the `structure` annotation also stores
 `Address`. This is the same structural path, with each such segment replaced by
 that ancestor's own identity, so it is the same in every language
-([Identity](identity.md#identity-across-languages)). For a block read out of a
-table, it stores `Cell`: the table, the row and the column, counted from the
-start of the table with its empty and covered cells. Only the reader sees those
-cells, so only the reader records the position. A tool reads only the facet it
-needs. A Block with no media facet is plain text anchored by runs.
+([Identity](identity.md#identity-across-languages)). A tool reads only the facet
+it needs. A Block with no media facet is plain text anchored by runs.
+
+**The place of a cell and the size of its table are in the `structure`
+annotation too.** Only the reader sees the cells that are empty or covered by a
+merged one, so the reader records which table, row and column a text stands in,
+counted with those cells. **An empty cell has no block.** The texts around it
+state how large the table is, and one layout fills in the empty cells, for the
+writers and for every surface. The
+[implementation note](../../implementation/foundations/content-model-in-go.md#tables)
+lists the fields.
 
 The role also marks **non-modifiable content kept for context**. A block is not
 always modifiable. A reader may write `Block{Translatable: false}` with a role
@@ -515,6 +536,58 @@ fingerprint of the matched entry's approval. A fill treats the entry as valid
 under the current governance, so the fill must become stale when that governance
 changes. Pseudo-translation uses no governing context and sets no fingerprint.
 See [Freshness and the composite ref](../context/freshness.md).
+
+#### What a document looks like {#appearance}
+
+A coloured heading, a shaded table cell or a highlighted word tells a reader
+what matters in a document. A format reader records what the file says of this
+under one set of names, whatever the file format:
+
+| Name | Values | What it says |
+| --- | --- | --- |
+| `align` | `center`, `end`, `justify` | Where the text stands. `end` is the side a line ends at, in the direction of the writing. The start side is `start`, which is the default. |
+| `color` | a colour | The colour of the text |
+| `background` | a colour | The colour behind the text: a highlight or a shaded paragraph |
+| `size` | `x-small`, `small`, `large`, `x-large`, `xx-large` | The size of the text against the body text of the document |
+| `cellBackground` | a colour | The colour of the table cell the text stands in |
+
+What covers the whole text is the `appearance` annotation of the block. What
+covers a part of it is a span of the `appearance` overlay, on the edition the
+document was read in. The colours of empty table cells stand with the size of
+their table. The contract has seven parts:
+
+- **It stands beside the text.** No run, inline code or property holds it. The
+  hashes of the block, its key, its memory match and the prompt for a
+  translation are the same with or without it. It counts for the
+  [record hash](identity.md#the-record-hash-what-a-transfer-compares), so a new
+  colour reaches a server and makes no translation outdated.
+- **A colour is a value**, `#rrggbb`, with the role it has in the file's theme
+  where the file names one (`accent1`, `dark2`). The reader works the value out
+  from the styles and the theme. A role that is none of the names is dropped,
+  and the value stays.
+- **A default is not recorded.** Black text on white, the automatic colour and
+  body size say nothing. The theme's colour for links is left out on a link,
+  because every link has it.
+- **A colour that cannot be read is no colour.** Where the background of a cell
+  or a text cannot be read, the reader leaves out the colour of its text too:
+  white text whose dark cell is missing would be invisible.
+- **Only a value of these names is drawn.** A payload can come from a file, a
+  plugin or another machine. `Block.Appearance` and `Block.TextLooks` drop
+  everything else, and each surface checks the colour again, so no style of a
+  file reaches a page.
+- **A surface keeps the text readable.** It draws the colours for a light and a
+  dark theme, and moves the colour of a text until its contrast with the
+  background it stands on is enough. Findings, terms and the selection are drawn
+  over the document's colours.
+- **The writers read one thing of it.** A format keeps the colours of its own file
+  as it keeps the rest of the file. A conversion to another format carries the
+  side that a table column stands on, where that format can say it, and leaves
+  out the rest.
+
+A size never changes a role: large text is no heading. Hidden text and tracked
+deletions stay hidden, whatever colour they have.
+[Authoring Vocabularies](/contribute/vocabularies#appearance) shows which format
+reads which name.
 
 ### The Run sequence {#the-run-sequence}
 

@@ -15,9 +15,11 @@ import (
 func markSpanLanguages(b *model.Block, langs []langStretch, source model.LocaleID) {
 	sourceLang := primaryLanguage(string(source))
 	var open *langStretch
+	at := model.NewRunCursor(b.SourceRuns())
 	flush := func() {
 		if open != nil && open.end > open.start {
-			b.MarkSpanLanguage(model.RangeAnchor(b.SourceRuns(), open.start, open.end), open.lang)
+			start := at.Position(open.start)
+			b.MarkSpanLanguage(model.SpanAnchor(start, at.Position(open.end)), open.lang)
 		}
 		open = nil
 	}

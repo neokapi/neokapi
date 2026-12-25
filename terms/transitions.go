@@ -2,10 +2,13 @@ package terms
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"time"
 
-	"github.com/neokapi/neokapi/terms/termtypes"
-
+	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // knownTermStatuses is the term lifecycle vocabulary (model.Term* constants).
@@ -72,21 +75,52 @@ func IsGovernedStatus(s model.TermStatus) bool {
 	return s == model.TermForbidden || s == model.TermPreferred
 }
 
-// GovernedCreate reports whether creating a concept with these terms is a
-// governed transition: a term created already forbidden or preferred.
-func GovernedCreate(terms []termtypes.Term) bool {
-	for _, t := range terms {
-		if IsGovernedStatus(t.Status) {
-			return true
-		}
-	}
-	return false
+// IsGovernedTerm reports whether adding or removing t requires review: its
+// status is governed, or it is a rival's name.
+func IsGovernedTerm(t termtypes.Term) bool {
+	return IsGovernedStatus(t.Status) || t.CompetitorTerm
 }
 
-// GovernedUpdate reports whether replacing oldTerms with newTerms entails a
+// GovernedCreate reports whether creating a concept with these terms requires
+// review.
+func GovernedCreate(terms []termtypes.Term) bool {
+	return slices.ContainsFunc(terms, IsGovernedTerm)
+}
+
+// GovernedEdit says what of an edit that turns the concept old into next
+// requires review, or "" when the edit is ordinary. Every path that writes an
+// edit without review asks it of the whole edit: two changes that are each
+// ordinary can add up to one that is not.
+func GovernedEdit(old, next termtypes.Concept) string {
+	switch {
+	case governedTerms(old.Terms, next.Terms):
+		return "a term status transition to or from forbidden or preferred, or the removal of a rival's name"
+	case rescopedTerms(old.Terms, next.Terms):
+		return "a change to where or when a term applies, or to its competitor mark"
+	case old.DoNotTranslate != next.DoNotTranslate:
+		return "setting or clearing a concept's do-not-translate flag"
+	case governs(next) && !sameReach(old, next):
+		return "a change to where a governed term applies, or to whether it fails a check"
+	}
+	return ""
+}
+
+// governs reports whether c holds a term rule that takes a review.
+func governs(c termtypes.Concept) bool {
+	return c.DoNotTranslate || GovernedCreate(c.Terms)
+}
+
+// sameReach reports whether the rules of two concepts hold at the same point and
+// for the same texts, and fail a check alike.
+func sameReach(a, b termtypes.Concept) bool {
+	return a.Profile() == b.Profile() && maps.Equal(a.Coordinates(), b.Coordinates()) &&
+		a.TextScope() == b.TextScope() && a.Advisory == b.Advisory
+}
+
+// governedTerms reports whether replacing oldTerms with newTerms entails a
 // governed addition, removal or change of status. Terms are matched by
 // locale and lowercased text, the identity a change-set op names a term by.
-func GovernedUpdate(oldTerms, newTerms []termtypes.Term) bool {
+func governedTerms(oldTerms, newTerms []termtypes.Term) bool {
 	oldByKey := make(map[termtypes.TermKey]termtypes.Term, len(oldTerms))
 	for _, t := range oldTerms {
 		oldByKey[termtypes.TermIdentity(t)] = t
@@ -103,9 +137,50 @@ func GovernedUpdate(oldTerms, newTerms []termtypes.Term) bool {
 		}
 	}
 	for k, prev := range oldByKey {
-		if _, ok := newByKey[k]; !ok && IsGovernedStatus(prev.Status) {
+		if _, ok := newByKey[k]; !ok && IsGovernedTerm(prev) {
 			return true
 		}
 	}
 	return false
+}
+
+// rescopedTerms reports whether replacing oldTerms with newTerms changes where
+// or when a term applies, or whether it is a rival's name. A term of both lists,
+// matched as governedTerms matches them, keeps its validity and its competitor
+// mark, and a term with a new identity has neither. A new wording of a term that
+// has one is therefore such a change: the validity or the mark would come to
+// stand on another word.
+func rescopedTerms(oldTerms, newTerms []termtypes.Term) bool {
+	return slices.ContainsFunc(newTerms, func(t termtypes.Term) bool {
+		held := false
+		for _, prev := range oldTerms {
+			if termtypes.TermIdentity(prev) != termtypes.TermIdentity(t) {
+				continue
+			}
+			held = true
+			if prev.CompetitorTerm == t.CompetitorTerm && sameValidity(prev.Validity, t.Validity) {
+				return false
+			}
+		}
+		return held || t.CompetitorTerm || !sameValidity(nil, t.Validity)
+	})
+}
+
+// sameValidity reports whether two validities hold at the same points. Dates
+// are compared as instants, and an empty validity is none.
+func sameValidity(a, b *graph.Validity) bool {
+	var none graph.Validity
+	if a == nil {
+		a = &none
+	}
+	if b == nil {
+		b = &none
+	}
+	at := func(x, y *time.Time) bool {
+		if x == nil || y == nil {
+			return x == y
+		}
+		return x.Equal(*y)
+	}
+	return at(a.ValidFrom, b.ValidFrom) && at(a.ValidTo, b.ValidTo) && maps.Equal(a.Tags, b.Tags)
 }

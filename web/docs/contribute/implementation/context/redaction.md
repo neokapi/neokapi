@@ -57,20 +57,26 @@ a package written under a policy contains a different file.
 mode. One step renders each placeholder as its visible token
 (`redaction.ShowTokens`), and the format writer writes the token as text. The
 skeleton, the raw source and the content-memory lookups all read that file. The
-policy's rules are compiled into a detector, which reads each memory match and
-each terms concept as JSON. A match or concept that contains a value is left
-out of the package.
+policy's rules are compiled into a detector. `redactedSource.holds` reads each
+memory match and each terms concept as JSON, and each text of a match with its
+inline codes left out. A match or concept that contains a value is left out of
+the package.
 
 Merge restores values by visible token within the block, in every plural form
 and select case (`redaction.RestoreTree`). The key is the file's name in the
 package and the block ID. Extract reads the original and the redacted file, and
 rejects the file when their block IDs differ, because merge matches by block.
-The same detector then reads the redacted bytes and the text of every redacted
-block. Extract rejects the file when the detector finds a value. A value can
-remain in the markup, in a field the reader does not extract, or across an
-inline code, where `redaction.Redact` skips a match. A policy that detects
-entities is rejected before anything is read, because extract runs no
-`entity-extract` step.
+The same detector then reads the redacted bytes. `redaction.Egress.Holds` reads
+each tag and each line of them again (`markupAndText`), and the texts of every
+block in every language, with its earlier translations and its notes
+(`blockTexts`), also without their formatting and codes. Extract rejects the file
+when any of these finds a value. A value can remain in the markup, in a
+translation beside its text, or in a field the reader does not extract. The path
+of the file is read too, because the package and its name carry it.
+
+Extract runs no `entity-extract` step, so `resolveRedaction` rejects a policy that
+detects entities before anything is read, whatever the format.
+`RedactFileAtIngest` rejects one too, for the deeper look.
 
 The manifest records `redaction.vaultId` (`kpz.Redaction`), and the vault file
 records the same ID. In a project, `kapi extract --format kpz` stores the vault
@@ -107,7 +113,7 @@ rules withheld its values.
 the item that claims the file (`ItemForPath`), else that item's collection,
 else the defaults. `host.RedactionFor` wraps it. `RedactionSpec.validateAt`
 checks every level against one shape. A declaration that sets `rules`,
-`detectors` or `placeholder` without `enabled: true` fails the recipe load.
+`detectors` or `placeholder` without `enabled: true` fails the load of `kapi.yaml`.
 
 ## Readers {#readers}
 
@@ -116,15 +122,47 @@ checks every level against one shape. A declaration that sets `rules`,
 `kapi extract` resolves the policy for each source before it reads any source.
 The `--redact` and `--redact-rules` flags add to each source's policy.
 Redaction runs before memory pre-fill, so the content memory is queried with
-redacted text. On `kapi merge`, the incoming source is always restored, so
-per-block staleness compares original with original. The target is restored
-unless `--no-restore` is set.
+redacted text. The step is configured for the whole block (`WholeBlock`), so the
+translations a source file holds are redacted under tokens of their own. One
+visible token stands for one value in every edition of a block
+(`RedactOptions.Known`), because a PO entry shows the visible token alone.
 
-### Ingest {#ingest}
+`host/extractwithheld.go` then renders the file through the writer of the extract
+and reads the result back: every text, attribute and note of an XLIFF file, every
+string and comment of a PO file. Each goes through `redaction.Egress.Holds` under
+the policy and the values the batch vault holds for the document. The path of the
+source and every name are read whole. The one exception is an id a reader or a
+writer of kapi counts up to, such as `tu12` (`madeID`), when the source file does
+not hold it. On a hit, each unit is rendered and searched alone. A
+unit that holds a value first loses its content-memory translation, then is left
+out. The file without any unit is searched too, because it carries the path of
+the source: a hit there stops the extract of that file. The numbers of the texts
+left out are kept in the batch manifest (`ExtractionFile.LeftOut`), so a reused
+extract names them again.
+An extract is reused only under the policy and the rules it was written under
+([Incremental extraction](../multilingual/bilingual-interop.md#incremental-extraction)).
 
-Ingest to a server (`host/venue/source`) resolves each file's policy with
-`host.RedactionFor` and applies it with `host.RedactAtIngest`. The originals
-go into the project vault.
+On `kapi merge`, the incoming source is always restored, so per-block staleness
+compares original with original. The target is restored unless `--no-restore` is
+set.
+
+### Sending to a server {#ingest}
+
+`KapiProject.RefuseRedactedPush` returns a `RedactedPushError` that names the
+first declaration that enables redaction. Each sender asks it before it opens a
+connection:
+
+- `source.Connector.Push` and the `transfer` package's pushes (`host/venue`);
+- `pluginhost.SourceConnectorDispatch.Prepare` for the `push` operation, and
+  `App.ResolveUpVenue`, so kapi refuses before it starts a plugin;
+- the plugin's own `push`, `server-up` and daemon routes;
+- `App.PushProjectContext`, `App.StageVenueContextPush`,
+  `App.SyncProjectContext` without `NoPush`, and `App.SyncProjectContextWith`
+  when it pushes.
+
+The connector's scan still resolves each file's policy with
+`host.RedactionFor` and applies it with `host.RedactAtIngest`. The originals go
+into the project vault. `kapi status` and `kapi pull` use that scan.
 
 ### Flows {#flows}
 
@@ -198,7 +236,7 @@ that document's policy. It stores each run sequence in the vault under its
 edition and revision. For a project that declares a policy, the recorder leaves
 the change set out of every record. If the recorder has a document only by key,
 it looks the document up in the document index. If the file still cannot be
-found, the document falls under every policy the recipe declares. With one
+found, the document falls under every policy `kapi.yaml` declares. With one
 policy, the document is redacted with it. With several policies, the record
 keeps only revisions and hashes, and the workspace home does not store the
 document. The reason is that successive redact passes number their tokens the
@@ -227,21 +265,35 @@ revisions and hashes, and the workspace home keeps no edition.
 
 ### Request contents {#what-a-request-carries}
 
-| String | Source | Prompts |
-| --- | --- | --- |
-| The block, its translations, its plural forms | the block | every prompt |
-| The neighbouring blocks | the document | translate |
-| The block's key | the block's name | translate |
-| The previous source and approved translation | the content memory (`prompt.Context.Prior`) | translate |
-| Rejected drafts and reviewers' notes | the decision record (`BlockContext.Rejections`) | translate |
-| Each term and its replacement, the do-not-translate terms | the term rules (`profile.TermRuleMap`) | translate, review |
-| Guidance, style, patterns, examples | the voice profile (`profile.RenderVoiceGuide`) | translate, review, voice-check |
-| The instruction | `--instruction`, the recipe, a fix pass's findings | translate, segment |
-| The domain | a tool preset | term-extract, voice-infer |
-| The known terms | the terms store | entity-extract |
-| The neighbouring lines | the document | media-refine |
+A string goes into a request when the policy's detector has read it, or when it is
+a rule the project wrote. Rules read the whole request. Entity detection reads the
+blocks, so the last column says what happens under a policy that names it.
 
-The rejection reasons are phrases that kapi writes, and they are sent unchanged.
+| String | Source | Prompts | With entity detection |
+| --- | --- | --- | --- |
+| The block and its plural forms | the block | every prompt | Read |
+| Its translation | the block | review, quality check, external-command | The flow is refused (`refuseUnreadTranslations`) |
+| The neighbouring blocks | the document | translate | Read. A block no extractor read is one placeholder |
+| The neighbouring lines | the document | media-refine | Read |
+| The block's key | the block's name | translate | Left out |
+| The previous source and approved translation | the content memory (`prompt.Context.Prior`) | translate | Left out |
+| Rejected drafts, reviewers' notes, what a check says of a draft | the decision record (`BlockContext.Rejections`) | translate | Left out, except a wording the model returned in the same run |
+| The reasons of a rejection | phrases kapi writes | translate | Sent |
+| Each term and its replacement, the do-not-translate terms | the term rules (`profile.TermRuleMap`) | translate, review | A rule of the project, sent |
+| Guidance, style, patterns, examples, the terms of a starter pack with their notes | the voice profile (`profile.RenderVoiceGuide`) | translate, review, voice-check | A rule of the project, sent |
+| The instruction in `kapi.yaml` | the step or a tool preset | translate, segment | A rule of the project, sent |
+| The instruction of one run | `--instruction` | translate | The flow is refused (`refuseTypedInstruction`) |
+| The instruction of a review action, with its findings | Kapi Desktop | translate | The action is refused |
+| The domain | a tool preset | term-extract, voice-infer | A rule of the project, sent |
+| The known terms | the terms store | entity-extract | A rule of the project, sent |
+
+No prompt holds the path or the title of the document.
+
+A Markdown block's name is made of the headings above it, in their own words and
+in lower case. Under a policy the block's structural address
+(`model.Block.StructuralAddress`, `h#2/p`) is sent as its key. No draft is stored
+under a policy (see [Token sharing](#token-sharing)), so the other key makes no
+stored draft unusable.
 
 ### The egress wrapper {#the-egress-wrapper}
 
@@ -261,12 +313,101 @@ and section of a chat and every field of a translate request. The prompt
 recorder is inside the wrapper, so `--explain-prompts` shows the request as
 sent.
 
-The Egress matches the policy's rules. It also matches, by literal text, every
-original that the request's blocks already withhold. A value that an entity
-step found is therefore also redacted outside the block. A JSON payload (the
-translate batch) contains each string in escaped form. The Egress reads the
-unescaped text and replaces each match at its escaped span with an escaped
-token.
+The Egress matches the policy's rules. It also matches every original that the
+request's blocks already withhold. A value that an entity step found is
+therefore also redacted outside the block. `Policy.Entities` says that an entity
+step names values. The translate tool then leaves out the prior version
+(`priorFor`), the key (`keyUnder`) and all of a rejection but its reasons
+(`rejectionsFor`), and their digest in the cache key follows. The model is not
+shown a rejected wording, so it can return it. `repeatsRejected` puts the withheld
+values back into the draft and compares its hash with the one the rejection
+recorded. The text is then asked for once more, with that wording shown.
+
+### How a value is found {#how-a-value-is-found}
+
+`core/redaction/readings.go` holds the ways a text can write a value. The Egress
+uses them for each string of a request, and `redaction.DetectRuns` for the runs
+of a block. A reading maps each stretch of its text back to the stretch it was
+made from.
+
+`readingsOf` makes the readings of a text:
+
+- the text itself, and for the runs of a block the same text with a space at each
+  inline code, since a code can be a line break or a no-break space;
+- each of these with its JSON escapes decoded, then its character references, then
+  the percent signs of an address. Each is decoded up to twice, for JSON in a
+  string of a JSON payload and for `&amp;nbsp;`;
+- each of the results without its tags, its Markdown emphasis marks and the
+  hyphen of a word divided at the end of a line; with a space for each mark that
+  joins the words of a key or an address; and with a space for each tag as well. A
+  mark beside white space joins no words, so a sentence that ends inside a term is
+  no match.
+
+In each reading, `folded` gives what a detector compares. `forPatterns` leaves out
+the characters that show nothing (Unicode's default-ignorable code points and
+control characters) and composes letters (NFC). `forWords` applies NFKC as well,
+reads each form of an apostrophe and of a hyphen as the plain one, and puts one
+space for each run of white space. A run takes in the `>` that begins the next
+line of a block quote, and the backslash or plus sign of a line break in Markdown
+or AsciiDoc. A term and a withheld value are folded the same way (`wordingOf`) and
+found by a string search, with letter case folded for `ignorecase`. A pattern is
+matched against the text as it stands, and against `forPatterns` where that
+differs.
+
+A match maps back to the span of the string it was read from, and a span in a
+JSON string gets an escaped token. The vault entry keeps the value as the string
+writes it, and in `Whole` as the rule names it. `NormalizeMatches` joins matches
+that overlap into one over both, with the category of the first. The tag of a token is no
+formatting: the text on its two sides belongs to no one value.
+
+`wholeword`, and a short value an entity step found, need a word end on each side
+(`folded.standsApart`). In a script without capitals two letters can be a whole name
+and a particle can follow directly, so a found value in one needs no word end. An end counts when the folded text has one or when the
+text itself has. Folding can join what a reader sees apart: ™ becomes `TM`, and a
+space without width is left out.
+
+`Egress.Redact` looks up to three times. A value it meets for the first time is
+known from then on, and a known value is looked for in longer words as well.
+
+`redaction.LocateNear` finds the name an extractor reports: at the span the
+extractor gives when that writes the name, else through every reading, where a
+word of its own comes first and another case last. `entity-extract` anchors its
+spans with it. It keeps one mark for each place and type, so a date and a person on
+the same words are two marks. Marks of names the text does not write can share a
+place, and are told apart by the name as well. The redact step looks for each name in the whole block
+(`RedactTool.lookFor`), and once more with a space at each inline code
+(`ValuesAt`), since an extractor reads the text without its codes. A name in no
+reading sets `SecretAnnotation.Hold`. The redact step then withholds all of the
+block's text, and `Egress` returns a `HeldError` for each request that carries it.
+
+`entity-extract` reads `redaction.VisibleForms`, which adds the plural forms and
+select cases the visible text does not show. It pairs the model's answers with the
+texts by id, under a number of its own where two texts share one, and asks once
+more about a text without an answer. A text still without one, and a text the
+recognizer failed on or read in part (`ner.Response.Unread`), gets the block
+annotation `redaction.EntitiesUnread`. The redact step turns it into a hold and
+removes it. `NotRead` gives the run its warning.
+
+`core/redaction/redactiontest` lists the written forms, and the longer words that
+are no such form. The redact step, a request, an XLIFF extract, a PO extract and a
+package are each tested against all of them, with the way back.
+
+### The last check {#the-last-check}
+
+`Egress.Redact` searches its own result and returns a `*redaction.HeldError` when
+a value remains. The wrapper also puts a finish step on the call's context
+(`redaction.WithFinish`). The two functions every provider draws a translate
+prompt through, `StandardTranslate` and `StructuredTranslate`, apply it to the
+drawn messages before the provider's client sees them. A machine-translation tool
+asks `Egress.Check` about the text it is about to hand to an engine.
+
+`HeldError` holds places (`redaction.Place`: a document and the number of the
+text in it), which the redact step records on each block. The translate tools
+collect the errors (`LeftOut`). A batch is split until the text is alone in its
+request, so the others of the batch are translated. `host/leftouttexts.go` prints
+them for `kapi up`, `kapi run`, `kapi exec` and the desktop app. The other AI
+tools return the error. A draft the draft check refuses is reported by its place
+under a policy as well, since a unit key can repeat a heading.
 
 ### Token sharing {#token-sharing}
 
@@ -299,8 +440,10 @@ Some prompts contain only text: review, quality check, term-extract,
 voice-check, voice-infer, entity-extract, axis inference, the media-refine
 neighbours, and the deeper look. These prompts render each placeholder as its
 visible token (`redaction.VisibleText`). entity-extract reports spans in the
-text it sent, and `redaction.VisibleSource` maps each span back to the runs. A
-span on a token refers to a withheld value and is dropped. The LLM segmenter
+text it sent, and `redaction.VisibleSource` maps each span back to the runs. Of a
+span that touches a token it keeps the parts beside the token
+(`redaction.BesideTokens`), except an ending: one to three small letters, or an
+apostrophe and one or two. The LLM segmenter
 masks each inline code, as every segmentation engine does, because its chunks
 must align with the runs.
 
@@ -315,14 +458,17 @@ receives the visible token as text, because it could translate the token.
 | Path | What is sent to the provider |
 | --- | --- |
 | Media payloads (media-refine's image crop, speech clip, video frame) | The media as recognised; the rules match text, and a crop or clip contains none |
-| Machine-translation plugin engines (`translate` with an MT provider) | The redacted block, with each withheld value as a placeholder element. The request goes through the plugin's provider, outside `aiprovider.Redacting`, so anything the plugin adds is outside the policy |
+| Machine-translation plugin engines (`translate` with an MT provider) | The redacted block, with each withheld value as a placeholder element, after the last check. The request goes through the plugin's provider, outside `aiprovider.Redacting`, so anything the plugin adds is outside the policy |
 
 ## CLI surface {#cli-surface}
 
 - `kapi run secure-translate -i <file> --target-lang <l>`: the in-process flow
   `reader → redact → translate → unredact → writer`.
-- `kapi run redact-pii -i <file>`: `entity-extract` then `redact` for the
+- `kapi run redact-pii -i <file> --target-lang <l>`: `entity-extract` then `redact` for the
   common categories.
+- `kapi exec redact`: the one step. With entity detection it refuses a document
+  that brings no entity marks along (`entityMarks`), as the MCP tool `redact` does
+  a text.
 - `kapi extract --redact` (or `--redact-rules <path>`): a redacted bilingual
   file and its batch sidecar.
 - `kapi merge`: restores originals from the batch sidecar after applying the
@@ -336,6 +482,7 @@ are in the code. The package is `core/redaction/`.
 | Concept | Code |
 | --- | --- |
 | A redacted span | a `model.PlaceholderRun` whose `Type` is `redaction:<category>` |
+| Finding a value in a text | `core/redaction/readings.go`, `redaction.DetectRuns` |
 | Applying detected spans | `redaction.Redact` |
 | A file's policy | `KapiProject.RedactionForPath` |
 | The flow placement gate | `FlowDefinition.CheckRedactionCoverage` in `core/flow` |

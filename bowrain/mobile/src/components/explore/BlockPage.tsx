@@ -191,7 +191,6 @@ function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: Re
   const target = targets.find((x) => x.locale === picked) ?? targets[0];
   const sourceLimit = limits.find((l) => !l.locale || l.locale === content?.source.locale);
   const targetLimit = target ? limits.find((l) => l.locale === target.locale) : undefined;
-  const facts = [subject.kind, subject.document].filter(Boolean).join(" · ");
   const label = (locale: string | undefined) => {
     const lang = languageOf(locale);
     const name = languageLabel(lang, activeLocale());
@@ -202,9 +201,9 @@ function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: Re
       testID="explore-block-card"
       className="bg-card border-border mx-4 gap-3 rounded-2xl border p-4"
     >
-      {facts ? (
-        <Text className="text-muted-foreground text-sm" numberOfLines={2}>
-          {facts}
+      {subject.document ? (
+        <Text className="text-muted-foreground text-sm" numberOfLines={2} translate="no">
+          {subject.document}
         </Text>
       ) : null}
       <Labelled label="Source">
@@ -246,9 +245,10 @@ function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: Re
               markup={content?.markup}
               testID="explore-block-target"
             />
-          ) : (
+          ) : content?.source.text ? (
+            // An empty original asks for no translation.
             <Text className="text-muted-foreground text-base">Not translated yet</Text>
-          )}
+          ) : null}
           {targetLimit ? <LimitLine limit={targetLimit} testID="explore-block-limit" /> : null}
         </Labelled>
       ) : null}

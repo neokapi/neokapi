@@ -193,6 +193,13 @@ type StructureAnnotation struct {
 	// the blocks around it, because a reader leaves out the empty cells and the
 	// covered ones.
 	Cell *CellPosition `json:"cell,omitempty"`
+	// TablesBefore and TablesAfter are tables with no text in them, which stand
+	// right before or right after the block. No block tells of such a table, and
+	// a consumer that holds only blocks has no other way to know it. A reader
+	// records one on the block before it, and on the block after it where the
+	// document has none before (format.TableSizes).
+	TablesBefore []TableSize `json:"tablesBefore,omitempty"`
+	TablesAfter  []TableSize `json:"tablesAfter,omitempty"`
 	// Address is the block's TRANSLATION-INVARIANT structural address: the same
 	// path Block.Name describes, with every segment that came from another
 	// block's TEXT replaced by that block's own structural identity. Set only
@@ -226,7 +233,70 @@ type CellPosition struct {
 	// blocks of a table can skip numbers. Two blocks of one cell share both.
 	Row    int `json:"row"`
 	Column int `json:"column"`
+	// Columns is how many columns the table has, the ones with no text included.
+	// It is 0 where the document does not say, as in a worksheet, whose grid has
+	// no edge.
+	Columns int `json:"columns,omitempty"`
+	// Rows is how many rows the table has, and only the last block of a table
+	// with rows after it says so: the rows before a block follow from its Row.
+	Rows int `json:"rows,omitempty"`
+	// Others is how many other cells of the document show the same text. A
+	// spreadsheet holds such a text once. It is one block, at the first of its
+	// cells that is not hidden, and a change to it changes them all.
+	Others int `json:"others,omitempty"`
+	// Repeats is the Name of the block whose text the cell shows, for each of
+	// those other cells, which can come before it where they are hidden. The block
+	// of such a cell is not translatable. Its text is the source text, for a
+	// consumer that does not look the other block up.
+	Repeats string `json:"repeats,omitempty"`
+	// Blanks are the empty cells of the table with a colour of their own: the
+	// ones since the block before, and on the last block of a table also the ones
+	// after it.
+	Blanks []BlankFill `json:"blanks,omitempty"`
 }
+
+// TableSize is how many rows and columns a table has.
+type TableSize struct {
+	Rows    int `json:"rows"`
+	Columns int `json:"columns"`
+	// Blanks are its cells with a colour of their own. All of them are empty.
+	Blanks []BlankFill `json:"blanks,omitempty"`
+}
+
+// BlankFill is the colour of empty cells side by side in a row of a table. An
+// empty cell has no block to carry it.
+type BlankFill struct {
+	// Row and Column are the first cell's, counting from 1.
+	Row    int `json:"row"`
+	Column int `json:"column"`
+	// Columns is how many the cells reach over, and left out for one.
+	Columns int `json:"columns,omitempty"`
+	// Background is the colour.
+	Background Color `json:"background"`
+}
+
+// MaxTableRows and MaxTableColumns are the rows and columns of the largest table
+// a format records, a worksheet. A document can claim any number, so a reader
+// records no position and no size past them.
+const (
+	MaxTableRows    = 1 << 20
+	MaxTableColumns = 1 << 14
+)
+
+// Properties of the group of a table (GroupStart.Type RoleTable).
+const (
+	// PropTableColumns is how many columns the table has. A writer that needs
+	// the number before the first row, and a consumer that draws the columns
+	// with no text, read it here.
+	PropTableColumns = "columns"
+	// PropTableSheet is "true" on the group of a worksheet: a grid with no edge,
+	// of any length, whose cells are placed from the sheet's first column. A
+	// writer renders one row at a time and holds none of it.
+	PropTableSheet = "sheet"
+	// PropNestedColumn is the column, from 1, of the cell a table inside another
+	// table stands in, where the reader knows it.
+	PropNestedColumn = "cell.column"
+)
 
 // Rect is an axis-aligned bounding box in the coordinate space named by the
 // owning GeometryAnnotation's Resolution/Origin.
@@ -337,21 +407,6 @@ func (b *Block) Structure() (*StructureAnnotation, bool) {
 // SetStructure stores the block's StructureAnnotation.
 func (b *Block) SetStructure(s *StructureAnnotation) { b.SetAnno(AnnoStructure, s) }
 
-// Grid places the blocks of one table: a reader keeps one for the table it is
-// reading. The zero Grid is ready to use.
-type Grid struct{ table string }
-
-// Place records that b sits at row and column of the table, counting from 1.
-// b already has its Name.
-func (g *Grid) Place(b *Block, row, column int) {
-	if g.table == "" {
-		g.table = b.Name
-	}
-	s := b.structureOrNew()
-	s.Cell = &CellPosition{Table: g.table, Row: row, Column: column}
-	b.SetStructure(s)
-}
-
 // structureOrNew returns the existing StructureAnnotation or a fresh one.
 func (b *Block) structureOrNew() *StructureAnnotation {
 	if s, ok := b.Structure(); ok && s != nil {
@@ -421,17 +476,11 @@ func (b *Block) UnitKey() string {
 
 // ChainKey is the identity that links a block's successive approved
 // translations into one chain, so a source that was rewritten can still find
-// what it said before.
-//
-// Key first, since reconciliation resolves it and it survives edits and
-// reorders. Then the structural address, which is translation-invariant. Then
-// the name. Never the ID: an ID is assigned per read and would make every run
-// look like a new block, which is the failure this ladder exists to avoid.
-//
-// It lives here rather than beside either caller because the write path stamps
-// it and the read path looks it up. Two implementations that agree today would
-// stop agreeing eventually, and the symptom would be a lookup that quietly
-// finds nothing.
+// what it said before. It is the durable key reconciliation resolved, which
+// survives edits and reorders and names a block of one document. Empty for a
+// block that has none. A name or an address is no substitute: a block of
+// another document has the same one, and a text added above a block takes its.
+// What such a block said before is in the record of its document.
 //
 // One of four block identities, which disagree on purpose. See
 // identity_ladders.go for which question each answers.
@@ -439,13 +488,7 @@ func (b *Block) ChainKey() string {
 	if b == nil {
 		return ""
 	}
-	if b.Key != "" {
-		return b.Key
-	}
-	if addr := b.StructuralAddress(); addr != "" {
-		return addr
-	}
-	return b.Name
+	return b.Key
 }
 
 // SetStructuralAddress records the block's translation-invariant structural

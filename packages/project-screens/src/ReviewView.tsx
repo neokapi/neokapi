@@ -9,12 +9,13 @@
 // j and k (and the arrows) move the selection from anywhere on the page. The
 // keys of a decision belong to the item's own bar.
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { FileDiff, FileText, Languages, Lightbulb, Pencil, X, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   ALL_LANGUAGES,
   Button,
+  CountToggle,
   EmptyState,
   ErrorNotice,
   ListDetail,
@@ -28,11 +29,10 @@ import {
   PageHeader,
   ReviewLanguageSelect,
   SimpleTooltip,
-  Toggle,
   cn,
   useListNavigation,
 } from "@neokapi/ui-primitives";
-import { isPageKey } from "./DecisionBar";
+import { isPageKey, usePageKeys } from "./DecisionBar";
 import {
   entryLine,
   queueKey,
@@ -87,6 +87,10 @@ export interface ReviewViewProps {
   onFilter: (next: QueueFilter) => void;
   /** A filter of the host's own, after the language. */
   moreFilters?: ReactNode;
+  /** Suggestions are assigned to people here. False leaves out that filter. */
+  assigns?: boolean;
+  /** Opens the choice of the languages the reader reviews. */
+  onFollow?: () => void;
   /** What else the queue is narrowed to. */
   scopes?: readonly QueueScope[];
   /** Clears the filter and every scope. */
@@ -103,10 +107,12 @@ export interface ReviewViewProps {
   loadingMore?: boolean;
   /** An act on the whole list, beside the title. */
   actions?: ReactNode;
-  /** What the last act did, in one line. */
+  /** What the last act did, in one line, or what the queue could not read. */
   notice?: ReactNode;
   /** The items the reader put off, which the list leaves out until it is asked. */
   later?: { count: number; onShow: () => void };
+  /** What is said when nothing waits, for a queue that could not read everything. */
+  emptyTitle?: string;
   /** Where the reader goes when nothing waits. */
   emptyAction?: ReactNode;
   /** Take j, k and the arrows, unless the detail holds an open editor (`data-editing`). */
@@ -125,6 +131,8 @@ export function ReviewView({
   filter,
   onFilter,
   moreFilters,
+  assigns = true,
+  onFollow,
   scopes = [],
   onShowAll,
   selected,
@@ -136,6 +144,7 @@ export function ReviewView({
   actions,
   notice,
   later,
+  emptyTitle,
   emptyAction,
   keyboard = true,
   className,
@@ -152,20 +161,14 @@ export function ReviewView({
 
   const root = useRef<HTMLDivElement>(null);
   const nav = useListNavigation({ ids: keys, selectedId: selected, onSelect });
-  // A key works from the moment the list is drawn.
-  useLayoutEffect(() => {
-    if (!keyboard) return;
-    const onKey = (e: KeyboardEvent) => {
-      // The arrows scroll a pane or move inside a control that has the focus.
-      const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
-      if (e.key !== "j" && e.key !== "k" && !(arrow && e.target === document.body)) return;
-      // Another item would take the text that is being written.
-      if (root.current?.querySelector("[data-editing]")) return;
-      if (isPageKey(e) && nav.handleKey(e)) e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [keyboard, nav]);
+  usePageKeys((e) => {
+    // The arrows scroll a pane or move inside a control that has the focus.
+    const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
+    if (e.key !== "j" && e.key !== "k" && !(arrow && e.target === document.body)) return;
+    // Another item would take the text that is being written.
+    if (root.current?.querySelector("[data-editing]")) return;
+    if (isPageKey(e) && nav.handleKey(e)) e.preventDefault();
+  }, keyboard);
 
   // A list that opens on an item shows its row. The list itself follows the
   // selection from there.
@@ -200,7 +203,7 @@ export function ReviewView({
           data-slot="review-filters"
           className="flex shrink-0 items-center gap-1.5 overflow-x-auto px-6 py-1 pb-3 sm:flex-wrap"
         >
-          <KindFilters counts={counts} filter={filter} onFilter={onFilter} />
+          <KindFilters counts={counts} filter={filter} onFilter={onFilter} assigns={assigns} />
           {(counts.languages.length > 1 || filter.locale) && (
             <ReviewLanguageSelect
               size="sm"
@@ -210,6 +213,7 @@ export function ReviewView({
               lanes={counts.languages.map((l) => ({ language: l.locale, pending: l.waiting }))}
               allowAll
               allPending={counts.languages.reduce((n, l) => n + l.waiting, 0)}
+              onFollow={onFollow}
               onChange={(l) => onFilter({ ...filter, locale: l === ALL_LANGUAGES ? undefined : l })}
             />
           )}
@@ -238,7 +242,7 @@ export function ReviewView({
         </div>
       )}
       <div role="status" data-slot="review-notice" className="px-6 text-sm empty:hidden">
-        {notice && <p className="pb-3">{notice}</p>}
+        {notice && <div className="pb-3">{notice}</div>}
       </div>
       <div className="min-h-0 flex-1 border-t border-border">
         {error ? (
@@ -273,7 +277,7 @@ export function ReviewView({
                 action={<ShowAll onClick={onShowAll} />}
               />
             ) : (
-              <EmptyState title={t("Nothing waits for you.")} action={emptyAction} />
+              <EmptyState title={emptyTitle ?? t("Nothing waits for you.")} action={emptyAction} />
             )}
           </PageContainer>
         ) : (
@@ -354,31 +358,33 @@ function KindFilters({
   counts,
   filter,
   onFilter,
+  assigns,
 }: {
   counts: QueueCounts;
   filter: QueueFilter;
   onFilter: (next: QueueFilter) => void;
+  assigns: boolean;
 }) {
   // What is assigned to a reader is always a suggestion.
   const kinds = counts.kinds.filter((k) => k.waiting > 0 || k.kind === filter.kind);
-  const assignable = kinds.some((k) => k.kind === "suggestion") || !!filter.assigned;
+  const assignable = assigns && (kinds.some((k) => k.kind === "suggestion") || !!filter.assigned);
   return (
     <div role="group" aria-label={t("Show")} className="flex items-center gap-1.5 sm:flex-wrap">
-      <KindToggle
-        slot="review-kind-all"
+      <CountToggle
+        data-slot="review-kind-all"
         pressed={!filter.kind && !filter.assigned}
         count={queueTotal(counts)}
         onPress={() => onFilter({ ...filter, kind: undefined, assigned: undefined })}
       >
         {t("All", "review queue: every kind")}
-      </KindToggle>
+      </CountToggle>
       {kinds.map(({ kind, waiting }) => {
         const Icon = KIND_ICON[kind];
         const pressed = filter.kind === kind && !filter.assigned;
         return (
-          <KindToggle
+          <CountToggle
             key={kind}
-            slot={`review-kind-${kind}`}
+            data-slot={`review-kind-${kind}`}
             pressed={pressed}
             count={waiting}
             onPress={() =>
@@ -387,12 +393,12 @@ function KindFilters({
           >
             <Icon aria-hidden />
             {queueKindLabel(kind)}
-          </KindToggle>
+          </CountToggle>
         );
       })}
       {assignable && (
-        <KindToggle
-          slot="review-assigned"
+        <CountToggle
+          data-slot="review-assigned"
           pressed={!!filter.assigned}
           onPress={() =>
             onFilter({
@@ -403,40 +409,9 @@ function KindFilters({
           }
         >
           {t("Assigned to me")}
-        </KindToggle>
+        </CountToggle>
       )}
     </div>
-  );
-}
-
-function KindToggle({
-  slot,
-  pressed,
-  count,
-  onPress,
-  children,
-}: {
-  slot: string;
-  pressed: boolean;
-  count?: number;
-  onPress: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Toggle
-      size="sm"
-      variant="outline"
-      data-slot={slot}
-      pressed={pressed}
-      onPressedChange={onPress}
-    >
-      {children}
-      {count !== undefined && (
-        <span className="tabular-nums text-muted-foreground">
-          {t("{count, number}", "a count beside a filter", { count })}
-        </span>
-      )}
-    </Toggle>
   );
 }
 
@@ -535,7 +510,7 @@ function QueueRow({ entry: e, showLanguage }: { entry: QueueEntry; showLanguage:
         </>
       }
     >
-      <span translate="no" className="line-clamp-2 whitespace-normal">
+      <span translate="no" dir="auto" className="line-clamp-2 whitespace-normal">
         {entryLine(e)}
       </span>
     </ListDetailItem>

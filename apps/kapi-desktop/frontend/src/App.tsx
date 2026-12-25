@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNeokapi } from "@neokapi/i18n-react/runtime";
-import type { KapiProject } from "./types/api";
+import type { KapiProject, WorkspaceProject } from "./types/api";
+import { addressOf, needsProject, type Place } from "./lib/places";
 import { api } from "./hooks/useApi";
 import { useSaveProjectTab } from "./hooks/useSaveProjectTab";
 import { useProjectHistory } from "./hooks/useProjectHistory";
-import { GLOBAL_OVERLAYS, useTabManager } from "./hooks/useTabManager";
+import { useTabManager } from "./hooks/useTabManager";
 import { useAppInit } from "./hooks/useAppInit";
 import { useMenuEvents } from "./hooks/useMenuEvents";
 import { useProjectStoreSync } from "./hooks/useProjectStoreSync";
 import { ErrorProvider, useError } from "./components/ErrorBanner";
 import { JobFeedProvider, useJobFeed } from "./context/JobFeedContext";
 import { ActiveFilterProvider } from "./context/ActiveFilterContext";
+import { TypedTextProvider, useTypedText } from "./context/TypedTextContext";
 import { IconSidebar } from "./components/IconSidebar";
 import { JobFeedButton } from "./components/JobFeedButton";
 import { AIActivityButton } from "./components/AIActivityButton";
@@ -28,7 +30,6 @@ import { NewProjectDialog } from "./components/NewProjectDialog";
 import { OpenScreen, firstScreen } from "./components/OpenScreen";
 import { useShortenHome } from "./hooks/useShortenHome";
 import { isMacDesktop } from "./lib/platform";
-import { whatsNewView } from "./components/WhatsNew";
 import { Undo2, Redo2 } from "lucide-react";
 import { Button, SimpleTooltip, Toaster, TooltipProvider } from "@neokapi/ui-primitives";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -42,7 +43,9 @@ export default function App() {
       <TooltipProvider>
         <ErrorProvider>
           <JobFeedProvider>
-            <AppInner />
+            <TypedTextProvider>
+              <AppInner />
+            </TypedTextProvider>
             <Toaster position="bottom-right" />
           </JobFeedProvider>
         </ErrorProvider>
@@ -60,7 +63,6 @@ function AppInner() {
   const {
     workspace,
     workspaceError,
-    standings,
     startHereDismissed,
     refreshWorkspace,
     forgetProject,
@@ -68,19 +70,33 @@ function AppInner() {
     restoreStartHere,
   } = useAppInit();
   const tm = useTabManager();
+  const { heldBy: typedID, leave } = useTypedText();
 
-  // What's new on the home opens a project on Decide while something waits
-  // there, and on History otherwise (whatsNewView): from a checkout on this
-  // machine when there is one, on its context alone when not.
-  const openWhatsNew = useCallback(
-    (key: string) => {
-      const row = workspace?.projects.find((p) => p.key === key);
-      const live = row?.checkouts.find((c) => !c.missing);
-      const view = whatsNewView(standings?.find((s) => s.project === key));
-      if (live) void tm.openRecent(live.recipe, view);
-      else void tm.openWorkspaceContext(key, view);
+  // A project opens on a page from its tab when it has one, from a checkout on
+  // this machine when there is one, and on its context alone when not.
+  const openProjectOn = useCallback(
+    (project: WorkspaceProject, view: string) => {
+      const open = tm.tabs.find((tab) =>
+        project.checkouts.some((c) => !c.missing && c.recipe === tab.info.path),
+      );
+      const live = project.checkouts.find((c) => !c.missing);
+      if (open) tm.openTabOn(open.info.id, view);
+      else if (live) void tm.openRecent(live.recipe, view);
+      else void tm.openWorkspaceContext(project.key, view);
     },
-    [workspace, standings, tm],
+    [tm],
+  );
+  // The project the pages are about, or null with "All projects" picked.
+  const picked = tm.allProjects ? null : tm.activeTab;
+  // The rail opens a place for what is picked. A place that is about one
+  // project opens on the only one there is, and asks which when there are more.
+  const openPlace = useCallback(
+    (place: Place) => {
+      if (tm.allProjects && needsProject(place) && tm.tabs.length === 1) {
+        tm.openTabOn(tm.tabs[0].info.id, place);
+      } else tm.navigate(place);
+    },
+    [tm],
   );
   const { jobs, activeJob, hasActive: hasRunningFlow } = useJobFeed();
 
@@ -100,26 +116,16 @@ function AppInner() {
     void initAnalytics().then(({ showNotice }) => setShowTelemetryNotice(showNotice));
   }, []);
 
-  // Panel pageviews: static view ids only (e.g. "projects/flows"), never
-  // project names or file paths.
-  useEffect(() => {
-    const view = tm.effectiveView;
-    // The "projects/" prefix keeps the routes the analytics already hold.
-    const base = view.split(":")[0];
-    const route = GLOBAL_OVERLAYS.has(base) ? base : `projects/${base}`;
-    capturePageview(route);
-  }, [tm.effectiveView]);
-
-  // In a browser, warn before a reload or a closed tab drops unsaved changes
-  // or a running flow. The native window does not fire beforeunload; its
-  // close and quit go through useWindowCloseGuard below.
+  // In a browser, warn before a reload or a closed tab drops unsaved changes,
+  // typed words or a running flow. The native window does not fire
+  // beforeunload; its close and quit go through useWindowCloseGuard below.
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (history.hasChanges() || hasRunningFlow) e.preventDefault();
+      if (history.hasChanges() || hasRunningFlow || typedID) e.preventDefault();
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [history.hasChanges, hasRunningFlow]);
+  }, [history.hasChanges, hasRunningFlow, typedID]);
 
   // --- Project save ---
   const saveTab = useSaveProjectTab(history, tm, showError);
@@ -131,7 +137,7 @@ function AppInner() {
   // --- Keyboard shortcuts ---
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (!tm.activeTab) return;
+      if (!picked) return;
       const meta = e.metaKey || e.ctrlKey;
       if (meta && e.key === "z" && !e.shiftKey) {
         e.preventDefault();
@@ -146,7 +152,7 @@ function AppInner() {
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [tm.activeTab, history, handleSaveProject]);
+  }, [picked, history, handleSaveProject]);
 
   // --- Unsaved-changes guard for tab close ---
   const [pendingCloseTabID, setPendingCloseTabID] = useState<string | null>(null);
@@ -166,11 +172,15 @@ function AppInner() {
   );
 
   const handleCloseTab = useCallback(
-    (tabID: string) => {
-      if (activeJob?.tabID === tabID) setPendingFlowCloseTabID(tabID);
-      else confirmClose(tabID);
-    },
-    [confirmClose, activeJob],
+    (tabID: string) =>
+      leave(
+        () => {
+          if (activeJob?.tabID === tabID) setPendingFlowCloseTabID(tabID);
+          else confirmClose(tabID);
+        },
+        (held) => held === tabID,
+      ),
+    [confirmClose, activeJob, leave],
   );
 
   const handleFlowCancelAndClose = useCallback(async () => {
@@ -208,6 +218,7 @@ function AppInner() {
       name: history.snapshot(info.id)?.name || info.name,
     })),
     hasChanges: history.hasChanges,
+    typedID,
     saveTab,
     finishedTabIDs: finishedTabs(jobs),
     cancelRun: api.cancelProjectRun,
@@ -231,17 +242,19 @@ function AppInner() {
   const isMac = isMacDesktop();
   // The Active Filter is per-project-tab and applies with a project loaded.
   const filterTabID = tm.activeTabID;
-  const filterEnabled = !!tm.activeTab && !tm.activeTab.isEmpty && !!tm.activeTab.info.path;
-  // The active project's block cache follows its files; nobody runs an extract.
+  const hasFiles = !!tm.activeTab && !tm.activeTab.isEmpty && !!tm.activeTab.info.path;
+  const filterEnabled = hasFiles && !!picked;
+  // The block cache of the project in front follows its files, also while "All
+  // projects" is picked over it; nobody runs an extract.
   useProjectStoreSync(
-    filterEnabled && !tm.activeTab?.info.context_only ? (tm.activeTabID ?? undefined) : undefined,
+    hasFiles && !tm.activeTab?.info.context_only ? (tm.activeTabID ?? undefined) : undefined,
   );
   // A checkout holding state an earlier kapi left, or a location with state
   // recorded for another folder, is told once, with the import or relink.
   const checkoutState = useCheckoutStateNotices(
     tm.activeTabID,
     tm.activeTab?.info.name ?? "",
-    filterEnabled && !tm.activeTab?.info.context_only,
+    hasFiles && !tm.activeTab?.info.context_only,
   );
   // Until two projects are registered the home is the Open screen. With no
   // folder open it fills the window: no sidebar, no top bar, nothing to act on
@@ -254,6 +267,12 @@ function AppInner() {
     restoring: tm.restoring,
     view: tm.effectiveView,
   });
+  // The Open screen fills the window and stands in for Home; every other page
+  // view is counted where the page is drawn (ViewSwitch).
+  const opening = screen === "open";
+  useEffect(() => {
+    if (opening) capturePageview("home");
+  }, [opening]);
   const dialogs = (
     <>
       {tm.showNewProjectForm && (
@@ -279,9 +298,13 @@ function AppInner() {
       )}
     </>
   );
-  // Tours and Help sit above both screens, so a tour can open any page.
+  // Tours and Help sit above both screens, so a tour can open any page. A tour
+  // is about a project, so it brings the one in front forward.
   const guideNav = {
-    navigate: tm.navigate,
+    navigate: (view: string) => {
+      if (tm.activeTabID) tm.openTabOn(tm.activeTabID, view);
+      else tm.navigate(view);
+    },
     hasProject: !!tm.activeTab && !tm.activeTab.info.context_only,
   };
   if (screen !== "app") {
@@ -299,7 +322,7 @@ function AppInner() {
                 onChooseFolder={() => void tm.openProject()}
                 onOpenPath={(path) => void tm.openRecent(path)}
                 onTrySample={() => tm.createSampleProject("kapimart")}
-                onOpenSettings={() => tm.navigate("app-settings")}
+                onOpenSettings={() => tm.navigate("all:settings")}
               />
             )}
           </main>
@@ -323,11 +346,7 @@ function AppInner() {
                 />
               )}
               <div className="flex-1 border-r border-border">
-                <IconSidebar
-                  active={tm.effectiveView}
-                  onChange={tm.navigate}
-                  projectDisabled={!tm.activeTab}
-                />
+                <IconSidebar place={addressOf(tm.effectiveView).place} onOpen={openPlace} />
               </div>
             </div>
 
@@ -338,68 +357,63 @@ function AppInner() {
                 className="flex h-12 shrink-0 items-end border-b border-border bg-sidebar"
                 style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
               >
-                {/* Undo / Redo */}
-                {tm.activeTab && (
-                  <div
-                    className={`flex shrink-0 items-center gap-0.5 pb-1.5 ${isMac ? "pl-16" : "pl-2"}`}
-                    style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-                  >
-                    <SimpleTooltip content="Undo (⌘Z)">
-                      <span className="inline-flex">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={history.undo}
-                          disabled={!history.canUndo}
-                          aria-label="Undo"
-                          className="h-7 w-7"
-                        >
-                          <Undo2 size={14} />
-                        </Button>
-                      </span>
-                    </SimpleTooltip>
-                    <SimpleTooltip content="Redo (⌘⇧Z)">
-                      <span className="inline-flex">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={history.redo}
-                          disabled={!history.canRedo}
-                          aria-label="Redo"
-                          className="h-7 w-7"
-                        >
-                          <Redo2 size={14} />
-                        </Button>
-                      </span>
-                    </SimpleTooltip>
-                  </div>
-                )}
-                {/* Tabs or spacer. The strip shows once two projects are open;
-                  until then the spacer stays part of the window's drag region. */}
+                {/* Undo / Redo, of the picked project's recipe. They keep their place
+                  while All projects is picked, so the tabs stay where they are. */}
                 <div
-                  className={`flex-1 ${tm.activeTab ? "pl-2" : isMac ? "pl-16" : "pl-2"}`}
-                  style={
-                    tm.tabs.length > 1
-                      ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties)
-                      : undefined
-                  }
+                  className={`flex shrink-0 items-center gap-0.5 pb-1.5 ${isMac ? "pl-16" : "pl-2"}`}
+                  style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
                 >
-                  {tm.tabs.length > 1 && (
-                    <TabBar
-                      tabs={tm.tabs.map(({ info }) => ({
-                        ...info,
-                        name: history.snapshot(info.id)?.name || info.name,
-                      }))}
-                      activeTabID={tm.activeTabID}
-                      onSelect={tm.selectTab}
-                      onClose={handleCloseTab}
-                      onRename={(id, name) => {
-                        const project = history.snapshot(id);
-                        if (project) history.set({ ...project, name }, id);
-                      }}
-                    />
-                  )}
+                  <SimpleTooltip content="Undo (⌘Z)">
+                    <span className="inline-flex">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={history.undo}
+                        disabled={!picked || !history.canUndo}
+                        aria-label="Undo"
+                        className="h-7 w-7"
+                      >
+                        <Undo2 size={14} />
+                      </Button>
+                    </span>
+                  </SimpleTooltip>
+                  <SimpleTooltip content="Redo (⌘⇧Z)">
+                    <span className="inline-flex">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={history.redo}
+                        disabled={!picked || !history.canRedo}
+                        aria-label="Redo"
+                        className="h-7 w-7"
+                      >
+                        <Redo2 size={14} />
+                      </Button>
+                    </span>
+                  </SimpleTooltip>
                 </div>
+                {/* The tabs, and after them the rest of the row, which moves
+                  the window. */}
+                <div
+                  className="min-w-0 shrink pl-2"
+                  style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+                >
+                  <TabBar
+                    tabs={tm.tabs.map(({ info }) => ({
+                      ...info,
+                      name: history.snapshot(info.id)?.name || info.name,
+                    }))}
+                    activeTabID={picked?.info.id ?? null}
+                    onSelect={tm.selectTab}
+                    onSelectAll={tm.selectAllProjects}
+                    onClose={handleCloseTab}
+                    onRename={(id, name) => {
+                      const project = history.snapshot(id);
+                      if (project) history.set({ ...project, name }, id);
+                    }}
+                  />
+                </div>
+                <div className="h-full flex-1" />
                 {/* Filter, job feed and AI activity */}
                 <div
                   className="flex shrink-0 items-center gap-1.5 px-3 pb-1.5"
@@ -409,7 +423,7 @@ function AppInner() {
                   <JobFeedButton
                     canViewJob={(job) => tm.tabs.some((tab) => tab.info.id === job.tabID)}
                     onViewJob={(job) => {
-                      if (job.tabID) tm.openTabOn(job.tabID, `runner:${job.id}`);
+                      if (job.tabID) tm.openTabOn(job.tabID, `content:run:${job.id}`);
                     }}
                   />
                   <AIActivityButton />
@@ -421,6 +435,7 @@ function AppInner() {
                 <ViewSwitch
                   key={tm.activeTabID}
                   effectiveView={tm.effectiveView}
+                  allProjects={tm.allProjects}
                   activeTab={tm.activeTab}
                   history={history}
                   updateProject={updateProject}
@@ -428,12 +443,11 @@ function AppInner() {
                   updateTab={tm.updateTab}
                   workspace={workspace}
                   workspaceError={workspaceError}
-                  standings={standings}
                   startHereDismissed={startHereDismissed}
                   onDismissStartHere={dismissStartHere}
                   onRestoreStartHere={restoreStartHere}
                   hasOpenProject={tm.tabs.length > 0}
-                  onOpenWhatsNew={openWhatsNew}
+                  onOpenProjectOn={openProjectOn}
                   onOpenCheckout={tm.openRecent}
                   onOpenContext={tm.openWorkspaceContext}
                   onForgetProject={forgetProject}
@@ -451,7 +465,7 @@ function AppInner() {
             </div>
           </div>
 
-          {tm.activeTab && (
+          {picked && (
             <SaveBar key={tm.activeTabID} isDirty={history.isDirty} onSave={handleSaveProject} />
           )}
 

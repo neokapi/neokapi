@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
@@ -197,7 +197,7 @@ func TestVoiceProfileWrites_RecordOneLedgerOperation(t *testing.T) {
 		{
 			name: "web edit", existing: true,
 			call: func(t *testing.T, s *Server, wsID string, p *coreprofile.VoiceProfile) string {
-				c, rec := voiceRequest(s, http.MethodPut, `{"name":"Docs","description":"Plain."}`, wsID, "member-b", "id", p.ID)
+				c, rec := voiceRequest(s, http.MethodPatch, `{"name":"Docs","description":"Plain."}`, wsID, "member-b", "id", p.ID)
 				require.NoError(t, s.HandleUpdateVoiceProfile(c))
 				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 				return p.ID
@@ -213,16 +213,6 @@ func TestVoiceProfileWrites_RecordOneLedgerOperation(t *testing.T) {
 				return p.ID
 			},
 			wantNote: "removed in Bowrain", wantWhat: "removed",
-		},
-		{
-			name: "upsert endpoint", existing: true,
-			call: func(t *testing.T, s *Server, wsID string, p *coreprofile.VoiceProfile) string {
-				c, rec := voiceRequest(s, http.MethodPost, `{"name":"Docs","description":"Upserted."}`, wsID, "member-b")
-				require.NoError(t, s.HandleUpsertVoiceProfile(c))
-				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-				return p.ID
-			},
-			wantNote: "written through the voice profile upsert", wantWhat: "edited",
 		},
 		{
 			name: "context-scan approval",
@@ -297,10 +287,7 @@ func TestVoiceProfileWrite_UnchangedUpsertRecordsNothing(t *testing.T) {
 	s, wsID, owner, proj := voiceWriteHarness(t)
 	ownerProfile(t, s, wsID, owner)
 	held := ledgerVoiceEdits(t, s, proj.ID)
-	c, rec := voiceRequest(s, http.MethodPost, `{"name":"Docs"}`, wsID, "member-b")
-	require.NoError(t, s.HandleUpsertVoiceProfile(c))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Equal(t, voiceUpsertUnchanged, decodeJSON[VoiceProfileUpsertResponse](t, rec).Action)
+	assert.Equal(t, voiceUpsertUnchanged, upsertVoiceProfile(t, s, wsID, "member-b", `{"name":"Docs"}`).Action)
 	assert.Equal(t, held, ledgerVoiceEdits(t, s, proj.ID), "only the owner's create is recorded")
 }
 
@@ -343,7 +330,7 @@ func TestContextDeck_VoiceRuleAuthorIsTheLedgers(t *testing.T) {
 	body := `{"name":"Docs","style":{"prohibited_patterns":[
 		{"regex":"\\butilize\\b","description":"Say use."},
 		{"regex":"\\bleverage\\b","description":"Say use."}]}}`
-	c, rec := voiceRequest(s, http.MethodPut, body, wsID, "member-b", "id", profile.ID)
+	c, rec := voiceRequest(s, http.MethodPatch, body, wsID, "member-b", "id", profile.ID)
 	require.NoError(t, s.HandleUpdateVoiceProfile(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
@@ -359,14 +346,9 @@ func TestContextDeck_VoiceRuleAuthorIsTheLedgers(t *testing.T) {
 	objects, _ := s.contextObjects()
 	txs, ok := platstore.ContextTxs(s.ContentStore)
 	require.True(t, ok)
-	bea := principal.Principal{Kind: principal.Person, UserID: "member-b", Project: platauth.PermAll, Workspace: platauth.PermAll}
-	ledger := &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects}, principal: bea,
-		admit: func(ctx context.Context, p principal.Principal, parts []admission.Part) error {
-			return txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-				_, err := admission.AdmitAnswer(ctx, tx, p, parts)
-				return err
-			})
-		}}
+	bea := principal.Principal{Kind: principal.Person, UserID: "member-b", Project: platauth.PermAll, Workspace: platauth.PermAll, ProjectID: proj.ID}
+	ledger := &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects}, principal: bea, everywhere: s.judgedEverywhere,
+		tx: txs.InContextTx}
 	res, err := voicewrite.Apply(ctx, s.voiceIn(wsID), ledger, voicewrite.Write{
 		Before: before, After: &after, Base: voiceRevisionOf(t, s, wsID, profile.ID), Actor: optypes.Actor{Kind: optypes.ActorPerson},
 		PushedBy: platstore.Member("member-b"), Note: "pushed with `kapi push`", Recorded: clientOp,
@@ -438,8 +420,9 @@ func (l *capturedLog) Select(context.Context, workspace.OpQuery) ([]workspace.Op
 	return nil, nil
 }
 
-// voiceRequestBase adds the revision a client that read the profile names: on
-// a PUT of a profile by id, and on an upsert of a profile that exists.
+// voiceRequestBase makes body what a client that read the profile sends: on a
+// save of a profile by id the fields that differ (voiceSave), and on an upsert
+// of a profile that exists the revision it read.
 func voiceRequestBase(s *Server, method, body, wsID string, params ...string) string {
 	if strings.Contains(body, `"base_revision"`) {
 		return body
@@ -449,6 +432,16 @@ func voiceRequestBase(s *Server, method, body, wsID string, params ...string) st
 		if params[i] == "id" {
 			id = params[i+1]
 		}
+	}
+	if method == http.MethodPatch && !strings.Contains(body, `"changes"`) {
+		held, err := s.voiceIn(wsID).GetProfile(context.Background(), id)
+		if err != nil {
+			return body
+		}
+		if save, err := voiceSave(*held, body); err == nil {
+			return save
+		}
+		return body
 	}
 	store, ok := s.voiceIn(wsID).(voiceRevisions)
 	if !ok {
@@ -483,4 +476,43 @@ func voiceRequestBase(s *Server, method, body, wsID string, params ...string) st
 		return body
 	}
 	return string(out)
+}
+
+// The rules of a voice that cannot be read are not left out of the deck, which
+// would say that the project follows no voice: the read fails. A bound voice that
+// no longer exists has no rules to show.
+func TestContextDeck_AVoiceThatCannotBeRead(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err   error
+		fails bool
+	}{
+		"not read":        {errors.New("connection reset"), true},
+		"no longer there": {coreprofile.ErrProfileNotFound, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, wsID, owner, proj := voiceWriteHarness(t)
+			proj.Properties[coreprofile.PropertyProfileID] = "docs"
+			require.NoError(t, s.ContentStore.UpdateProject(t.Context(), proj))
+			s.VoiceStore = failingVoiceStore{err: tc.err}
+			src := deckSource{wsID: wsID, project: proj}
+
+			cards, err := s.voiceRuleCards(t.Context(), src, nil, nil, nil)
+			_, found, ruleErr := s.boundPatternRule(t.Context(), src, "docs", "prohibited:x")
+			assert.Empty(t, cards)
+			assert.False(t, found)
+			c, rec := voiceRequest(s, http.MethodGet, "", wsID, owner, "id", proj.ID)
+			_ = s.HandleContextDeck(c)
+			if tc.fails {
+				require.ErrorIs(t, err, tc.err)
+				require.ErrorIs(t, ruleErr, tc.err)
+				assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+				assert.Contains(t, rec.Body.String(), `The voice profile \"docs\" bound at the project could not be read just now. Try again.`)
+				assert.NotContains(t, rec.Body.String(), "connection reset")
+				return
+			}
+			require.NoError(t, err)
+			require.NoError(t, ruleErr)
+			assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		})
+	}
 }

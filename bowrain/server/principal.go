@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/http"
 
 	"github.com/labstack/echo/v5"
 
@@ -80,6 +79,39 @@ func (s *Server) principalAt(c *echo.Context, projectID string) (principal.Princ
 		return principal.Principal{}, err
 	}
 	return p, nil
+}
+
+// principalsIn is principalAt for a request that asks about many projects, each
+// of them one the caller knows to be in the request's workspace. The first
+// question about another project than the request's own reads what the
+// principal holds in all of them.
+func (s *Server) principalsIn(c *echo.Context) func(projectID string) (principal.Principal, error) {
+	own, ok := principalOf(c)
+	var at func(projectID string) (principal.Principal, error)
+	return func(projectID string) (principal.Principal, error) {
+		switch {
+		case !ok:
+			return own, principal.ErrNoMember
+		case projectID == "" || projectID == own.ProjectID || s.AuthStore == nil:
+			return own, nil
+		}
+		if at == nil {
+			role, _ := c.Get("workspace_role").(platauth.Role)
+			plan, _ := c.Get("workspace_plan").(string)
+			read, err := s.principals().InWorkspace(c.Request().Context(), requestPrincipal(c, principal.Request{
+				UserID: own.UserID, WorkspaceID: own.WorkspaceID, Role: role, Plan: plan,
+			}))
+			if err != nil {
+				return principal.Principal{}, err
+			}
+			at = read
+		}
+		p, err := at(projectID)
+		if err != nil {
+			return principal.Principal{}, err
+		}
+		return p, nil
+	}
 }
 
 // viewableProjects reports, for a project of the request's workspace, whether
@@ -175,7 +207,7 @@ func (s *Server) requireInView(c *echo.Context, projectID, missing string) error
 // that does not exist is answered, and records the denial.
 func (s *Server) notInView(c *echo.Context, perm platauth.Permission, missing string) error {
 	s.emitAuthzDenied(c, perm, "not_in_view")
-	_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: missing})
+	_ = notFound(c, missing)
 	return errAccessDenied
 }
 

@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { addTableHeads, PassageView } from "../components/passage";
 import {
+  absent,
   codeSample,
   component,
   everyKind,
@@ -202,6 +203,23 @@ describe("PassageView: languages", () => {
     expect(within(place()).getByText("The same in every language")).toBeTruthy();
     expect(within(place()).queryByText("Not translated yet")).toBeNull();
   });
+
+  it("asks for no translation of an empty original", () => {
+    const missing = (source: string | Run[]) => {
+      cleanup();
+      const units = [
+        unit("h1", "heading", "Order", { edition: text("Bestellen") }),
+        unit("p1", "paragraph", source, { edition: absent }),
+      ];
+      render(<PassageView passage={passage({ ref: { ...guide.ref, edition: "de" }, units })} />);
+      return screen.queryByText("Not translated yet") !== null;
+    };
+    expect(missing("Order now")).toBe(true);
+    // A variable alone is a text to place in the other language.
+    expect(missing([variable("n", "n")])).toBe(true);
+    expect(missing("")).toBe(false);
+    expect(missing("  ")).toBe(false);
+  });
 });
 
 describe("PassageView: marks", () => {
@@ -270,6 +288,8 @@ describe("PassageView: marks", () => {
     await waitFor(() => expect(details()).toHaveLength(1));
     expect(details()[0].textContent).toContain("Say alert, not alarm");
     expect(details()[0].textContent).toContain("Fails the check");
+    // It is drawn outside the view, and a session recording masks it all the same.
+    expect(details()[0].closest("[data-sensitive]")).not.toBeNull();
     // The message says the word to use, so it is not said again.
     expect(details()[0].textContent).not.toContain("Use instead");
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
@@ -395,6 +415,31 @@ describe("PassageView: what it cannot show", () => {
     expect(within(place()).getAllByText("Approved")).toHaveLength(1);
     expect(place().textContent).toContain("Approvedada · Dec 20, 2026");
   });
+
+  it("shows a rejection as one line, with or without who made it", () => {
+    const rejected = passage({
+      ref: { ...guide.ref, block: "p1", edition: "nb" },
+      units: [
+        unit("p1", "paragraph", "One person is told.", {
+          edition: text("Én får beskjed.", { status: "draft", rejected: true }),
+        }),
+      ],
+    });
+    const { rerender } = render(<PassageView passage={rejected} />);
+    expect(within(place()).getByText("Rejected")).toBeTruthy();
+    expect(place().textContent).not.toContain("Draft");
+    const marks = [
+      mark("decision", "p1", "Rejected: too formal", {
+        edition: "nb",
+        state: "rejected",
+        by: "ada",
+        reasons: ["wrong_term", "tone"],
+      }),
+    ];
+    rerender(<PassageView passage={{ ...rejected, marks }} />);
+    expect(within(place()).getAllByText(/^Rejected/)).toHaveLength(1);
+    expect(place().textContent).toContain("Rejected: too formalWrong term and Toneada");
+  });
 });
 
 describe("PassageView: the rest of the document", () => {
@@ -484,6 +529,7 @@ describe("PassageView: what the host draws at the place", () => {
         text: expect.objectContaining({ status: "translated", waiting: true }),
         locale: "nb",
       }),
+      expect.any(Function),
     );
     expect([...place().querySelectorAll("button")].map((b) => b.textContent)).toEqual(
       expect.arrayContaining(["Edit", copy]),
@@ -507,5 +553,21 @@ describe("PassageView: what the host draws at the place", () => {
     expect(place().textContent).not.toContain("Et varsel når én person.");
     expect(place().textContent).toContain("An alert reaches one person.");
     expect(screen.queryByRole("button", { name: copy })).toBeNull();
+  });
+
+  it("keeps the original in sight while its first translation is written", () => {
+    const view = (editor?: React.ReactNode) => (
+      <PassageView
+        passage={{ ...translated, ref: { ...translated.ref, block: "l2" } }}
+        renderPlace={() => ({ editor })}
+      />
+    );
+    const { rerender } = render(view());
+    const said = () => place().textContent!.split("Name the export that stopped.").length - 1;
+    expect(said()).toBe(1);
+    rerender(view(<textarea aria-label="Text" />));
+    expect(screen.getByRole("textbox", { name: "Text" })).toBeTruthy();
+    expect(said()).toBe(1);
+    expect(side(place(), "source").textContent).toBe("Name the export that stopped.");
   });
 });

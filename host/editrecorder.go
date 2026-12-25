@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/workhome"
 )
 
@@ -130,6 +132,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 
 	var edits []projector.Edit
 	var written []writtenUnit
+	writes := r.app.newLoopWrites(ctx, r.root)
 	for _, doc := range order {
 		transitions := byDoc[doc]
 		if len(transitions) == 0 {
@@ -151,8 +154,11 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 			e.DocAfter = *res.After
 		}
 		keep := keptRuns{before: keepRuns, after: keepRuns}
+		before := &textsBefore{r: r, ctx: ctx, doc: doc, set: transitions}
 		for _, t := range transitions {
-			if statesBases && !stated[basisAt{t.Ref.Block, t.Ref.EditionText()}] {
+			if t.Basis == "" && rec.Origin != history.OriginObserved && editsInside(t) {
+				t.Basis = before.basis(e.Doc.Key, t, writes)
+			} else if statesBases && !stated[basisAt{t.Ref.Block, t.Ref.EditionText()}] {
 				// The writer named the basis of every edition whose source it
 				// knows (WithStatedBases). The service's basis for any other,
 				// the source the checkout holds now, would claim it current.
@@ -181,15 +187,98 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	if err != nil {
 		return "", fmt.Errorf("record edit: %w", err)
 	}
+	// An edit made outside kapi says what a read paired by place, which is a guess
+	// where texts are equal.
+	if rec.Origin != history.OriginObserved {
+		for _, e := range edits {
+			if err := r.noteEqualTexts(ctx, e.Doc.Key, e.Doc.Path, byDoc[cmp.Or(e.Doc.Path, e.Doc.Key)]); err != nil {
+				return "", fmt.Errorf("record edit: %w", err)
+			}
+		}
+	}
 	return ids[0], nil
 }
 
-// translates reports whether the context files leave b, in the document doc,
-// to be translated: a block they keep as written is copied into the target
-// file, which is not a translation either.
+// noteEqualTexts notes the equal texts of a document again
+// (state.WorkStore.NoteEqualTexts) once set wrote a translation of one of them. A
+// verdict on such a text is then not looked for on the translation it had before.
+// The records are filed first, by what each text held before the writes, because the
+// texts can have taken other names since they were noted.
+func (r *editRecorder) noteEqualTexts(ctx context.Context, scope, path string, set []change.Transition) error {
+	before := map[model.LocaleID]map[string]state.Reading{}
+	for _, t := range set {
+		if t.Role != change.RoleDerived || t.Block == nil || t.AfterRev == t.BeforeRev {
+			continue
+		}
+		edition := t.Block.EditionKeyOf(t.Ref.Edition)
+		if edition.Canonical() != model.Variant(edition.Locale).Canonical() {
+			continue
+		}
+		if before[edition.Locale] == nil {
+			before[edition.Locale] = map[string]state.Reading{}
+		}
+		before[edition.Locale][t.Ref.Block] = readingBefore(t, r.app.SourceLocale())
+	}
+	if len(before) == 0 {
+		return nil
+	}
+	st, err := r.app.OpenProjectState(ctx, r.root)
+	if err != nil {
+		return err
+	}
+	for locale, was := range before {
+		variant := model.Variant(locale)
+		noted, err := st.EqualTexts(ctx, scope, variant)
+		if err != nil {
+			return err
+		}
+		if !writesEqualText(noted, was) {
+			continue
+		}
+		blocks, ok := r.app.translatedBlocks(ctx, r.root, path, variant)
+		if !ok {
+			continue
+		}
+		loop, source := r.app.newLoopWrites(ctx, r.root), model.LocaleID(r.app.SourceLocale())
+		records, err := documentRecords(ctx, st, scope, variant, blocks, r.app.readingWith(locale, was), loop.before(scope, string(locale)))
+		if err != nil {
+			return err
+		}
+		if err := records.refile(ctx, st, path, scope, variant); err != nil {
+			return err
+		}
+		if err := st.NoteEqualTexts(ctx, scope, variant, blocksDocument(blocks, func(b *model.Block) state.Reading { return state.ReadTarget(b, locale, source) })); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writesEqualText reports whether one of the texts written, each as it was before, has
+// the words of the equal texts among noted. The others stand beside those.
+func writesEqualText(noted []state.UnitState, written map[string]state.Reading) bool {
+	return slices.ContainsFunc(noted, func(n state.UnitState) bool {
+		if n.Revision == "" {
+			return false
+		}
+		for _, read := range written {
+			if read.HoldsBasis(n.Basis) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// translates reports whether b, in the document doc, is a text to translate. A
+// block with an empty original, or one the context files keep as written, is
+// copied into the target file, which is not a translation either.
 func (r *editRecorder) translates(doc string, b *model.Block) bool {
 	if b == nil {
 		return true
+	}
+	if !b.AsksForTranslation() {
+		return false
 	}
 	k := r.app.keptProject(r.root)
 	return k == nil || k.translates(doc, b)
@@ -206,6 +295,66 @@ func writesTranslation(t change.Transition) bool {
 		return false
 	}
 	return t.Role == change.RoleDerived && t.AfterRev != model.AbsentRevision && t.AfterRev != t.BeforeRev
+}
+
+// editsInside reports whether t changed part of a translation: its words, a
+// format or a code, by operations that name no source. The translation is
+// still made from the source it was made from. set_content is written from the
+// source in front of its writer, and names it.
+func editsInside(t change.Transition) bool {
+	return t.Role == change.RoleDerived && len(t.Ops) > 0 && !slices.Contains(t.Ops, change.KindSetContent) &&
+		t.BeforeRev != model.AbsentRevision && t.AfterRev != model.AbsentRevision
+}
+
+// textsBefore is a document as it was before the transitions of a change set,
+// which its file already holds.
+type textsBefore struct {
+	r       *editRecorder
+	ctx     context.Context
+	doc     string
+	set     []change.Transition
+	edition map[string]*heldTexts
+}
+
+// readingBefore is what the edition t changed held before it.
+func readingBefore(t change.Transition, source string) state.Reading {
+	read := state.ReadSource(t.Block, model.LocaleID(source))
+	read.Revision = t.BeforeRev
+	return read
+}
+
+// in lists the texts with their translations into edition, read once.
+func (b *textsBefore) in(edition model.EditionKey) *heldTexts {
+	key := editionText(edition)
+	if held, read := b.edition[key]; read {
+		return held
+	}
+	changed := map[string]state.Reading{}
+	for _, t := range b.set {
+		if t.Block != nil && editionText(t.Block.EditionKeyOf(t.Ref.Edition)) == key {
+			changed[t.Ref.Block] = readingBefore(t, b.r.app.SourceLocale())
+		}
+	}
+	held := b.r.app.documentTexts(b.ctx, b.r.root, b.doc, edition, changed)
+	if b.edition == nil {
+		b.edition = map[string]*heldTexts{}
+	}
+	b.edition[key] = held
+	return held
+}
+
+// basis is the source the edition t changed was made from, as the write that
+// left it so names it. Empty when none does.
+func (b *textsBefore) basis(doc string, t change.Transition, writes *loopWrites) string {
+	if t.Block == nil {
+		return ""
+	}
+	edition := t.Block.EditionKeyOf(t.Ref.Edition)
+	row, ok := writes.wroteIn(doc, t.Ref.Block, editionText(edition), readingBefore(t, b.r.app.SourceLocale()), func() *heldTexts { return b.in(edition) })
+	if !ok || row.After != t.BeforeRev {
+		return ""
+	}
+	return row.Basis
 }
 
 // writtenUnit is the identity a write tally counts a translation by: the
@@ -345,8 +494,13 @@ func editTransition(t change.Transition, keep keptRuns) projector.EditTransition
 	for _, k := range t.Ops {
 		out.Ops = append(out.Ops, string(k))
 	}
-	if o := producerOf(t); o != (model.Origin{}) {
-		// How a tool produced the edition, as it stamped it.
+	// How a tool produced the edition, as it stamped it, and which agent wrote
+	// it. The commit check says what governed a person's or an agent's wording.
+	o := producerOf(t)
+	if keep.after && o.ContextFingerprint == "" && writesTranslation(t) {
+		o.ContextFingerprint = t.Governing
+	}
+	if o != (model.Origin{}) {
 		out.Producer = &o
 	}
 	if keep.before {
@@ -522,8 +676,8 @@ func (r *recordRedaction) apply(ctx context.Context, edits []projector.Edit) err
 	return nil
 }
 
-// producerOf is the stamp a tool left on the derived edition a transition
-// leaves, or the zero origin.
+// producerOf is the origin a tool or an agent left on the derived edition a
+// transition leaves, or the zero origin.
 func producerOf(t change.Transition) model.Origin {
 	if t.Block == nil || t.Role != change.RoleDerived || t.Ref.Edition.IsZero() {
 		return model.Origin{}

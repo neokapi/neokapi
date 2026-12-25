@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"strconv"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -33,12 +34,13 @@ func readXLSXBytes(t *testing.T, data []byte) []*model.Block {
 	return testutil.FilterBlocks(testutil.CollectParts(t, r.Read(ctx)))
 }
 
-// sheetCells indexes a workbook's first-sheet blocks by cell reference.
+// sheetCells indexes a workbook's first-sheet blocks by cell reference. The
+// sheet is at most 26 columns wide.
 func sheetCells(blocks []*model.Block) map[string]*model.Block {
 	out := map[string]*model.Block{}
 	for _, b := range blocks {
-		if b.Properties["partPath"] == "xl/worksheets/sheet1.xml" && b.Properties["cell"] != "" {
-			out[b.Properties["cell"]] = b
+		if g, ok := b.Geometry(); ok && g.Origin == model.OriginCellGrid && g.Page == 1 {
+			out[string(rune('A'+int(g.BBox.X)))+strconv.Itoa(int(g.BBox.Y)+1)] = b
 		}
 	}
 	return out
@@ -78,9 +80,9 @@ func TestWorksheetValueCellsCarryTheirDisplay(t *testing.T) {
 		assert.False(t, b.Translatable, "%s is a value cell", c.ref)
 	}
 
-	// A text cell shows its text: no display is stamped on a shared-string
-	// anchor or an inline string, so the translatable text stays the one
-	// thing a consumer renders.
+	// A text cell shows its text: no display is stamped on a shared text or on
+	// an inline string, so the translatable text stays the one thing a consumer
+	// renders.
 	for _, ref := range []string{"A1", "F3"} {
 		b := cells[ref]
 		require.NotNil(t, b, "cell %s should be surfaced", ref)

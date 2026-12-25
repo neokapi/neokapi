@@ -44,15 +44,75 @@ func Basis(b *model.Block, source model.LocaleID, basis string) string {
 	return basis
 }
 
+// BasisStale reports whether a record made against basis was made against a
+// source other than the one a block holds at sourceRevision: basis names a
+// revision, and not that one. A record that names no basis was made against no
+// known source, and is not stale.
+func BasisStale(basis, sourceRevision string) bool {
+	return basis != "" && basis != sourceRevision
+}
+
+// TranslationStale reports whether the translation k of b, a block as a venue
+// holds it with its source at sourceRevision, was made from a source that has
+// changed since: by the source the translation records it was made from, else
+// by the one its decision d names. One that neither describes is not stale.
+//
+// d is the latest decision on the translation, or the zero record. It counts
+// only for the wording it names, so one on an earlier wording says nothing
+// about the one somebody wrote since.
+//
+// An approval of the wording for the source as it is now holds, whatever the
+// wording was made from. d says so, and so does the translation's status: a
+// venue lowers an established translation when its source changes.
+//
+// By this rule the server shows a translation as stale and leaves it out of a
+// delivery, and a pull holds one back.
+func TranslationStale(b *model.Block, k model.EditionKey, d UnitDecision, sourceRevision string) bool {
+	if b == nil || k.IsZero() || b.IsSourceEdition(k) {
+		return false
+	}
+	e, ok := b.Edition(k)
+	if !ok {
+		return false
+	}
+	if d.Revision != model.RunsRevision(k, e.Runs) {
+		d = UnitDecision{}
+	}
+	if e.Derived == nil || e.Derived.Rev == "" {
+		return BasisStale(d.Basis, sourceRevision)
+	}
+	if e.Derived.Rev == sourceRevision {
+		// Made from the source as it is now. The record of a push names that
+		// source under no language, and b does not say which one its revision
+		// is taken under.
+		return false
+	}
+	approved := model.TargetStatus(e.Status).Rank() >= model.TargetStatusEstablished.Rank() ||
+		d.ReviewState == ReviewStateApproved && d.Basis != "" && !BasisStale(d.Basis, sourceRevision)
+	return !approved && b.BasisStanding(*e.Derived) == model.StandingStale
+}
+
+// RejectsWording reports whether d, the latest decision on a translation, is a
+// rejection of runs, the wording the translation k has now. A rejection of
+// another wording says nothing about this one. It holds until somebody decides
+// again or writes the translation again, also where the project makes no new
+// draft.
+//
+// The server shows a translation as rejected and leaves it out of a delivery
+// by this rule, and a pull holds one back by it.
+func RejectsWording(d UnitDecision, k model.EditionKey, runs []model.Run) bool {
+	return d.ReviewState == ReviewStateRejected && d.Revision == model.RunsRevision(k, runs)
+}
+
 // RecordHash is the transfer hash of b: its content and context hashes, the
-// revision of its source under the project's source language and whether it is
-// translatable, folded by model.ComputeRecordHash. A push sends a block whose record hash the venue
-// does not hold, so a change to an inline code alone is transferred as a
-// change to the wording is. A venue folds the same three from the columns it
-// stores.
+// revision of its source under the project's source language, its layout hash
+// and whether it is translatable, folded by model.ComputeRecordHash. A push
+// sends a block whose record hash the venue does not hold, so a change to an
+// inline code or to a colour alone is transferred as a change to the wording
+// is. A venue folds the same values from what it stores.
 func RecordHash(b *model.Block, source model.LocaleID) string {
 	id := model.ComputeIdentity(b)
-	return model.ComputeRecordHash(id.ContentHash, id.ContextHash, SourceRevision(b, source), b.Translatable)
+	return model.ComputeRecordHash(id.ContentHash, id.ContextHash, SourceRevision(b, source), model.ComputeLayoutHash(b), b.Translatable)
 }
 
 // SourceLanguageMismatch reports why a push that takes source revisions under
@@ -66,7 +126,7 @@ func SourceLanguageMismatch(pushed, project model.LocaleID) string {
 		model.NormalizeLocale(pushed) == model.NormalizeLocale(project) {
 		return ""
 	}
-	return fmt.Sprintf("the recipe's source language is %s, and the project on the server is written in %s; "+
+	return fmt.Sprintf("the source language in kapi.yaml is %s, and the project on the server is written in %s; "+
 		"set defaults.source_language to %s in kapi.yaml, or push to a project whose source language is %s",
 		pushed, project, project, pushed)
 }

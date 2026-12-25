@@ -87,10 +87,9 @@ func (b *Block) SetDerivation(k EditionKey, d *Derivation) bool {
 // A derivation from the edition the block was read in is matched under every
 // key a reader gives that edition (SourceRevisions), since readers of one
 // document file it under different keys and a revision covers its key. d.From
-// names that edition when it reaches it on this block, or when it is a language
-// with no tone and no channel that the block holds no edition in, as `en`
-// names the source of a block a project read filed under `en-US`. The runs are
-// hashed with the key, so a match is the content d.Rev was taken of.
+// names that edition when it reaches it on this block. It also names it when it
+// is a language with no tone and no channel that the block holds no edition in,
+// as `en` names the source of a block a project read filed under `en-US`.
 func (b *Block) BasisStanding(d Derivation) Standing {
 	if d.Rev == "" {
 		return StandingUnknown
@@ -119,22 +118,32 @@ func (b *Block) namesSourceEdition(k EditionKey) bool {
 }
 
 // SourceRevisions returns the revisions of the edition the block was read in
-// under every key a reader may have taken one under: the key the block files
-// it by first (EditionRevision), then the zero key, the language source names
-// (a project's source language, empty for none), and the language the block's
-// reader declared where a read filed the block under another
-// (PropReadSourceLocale). Readers of one document disagree on that key: a
-// reader that declares no language leaves the block with none, a project read
-// files every block under the project's language, and a reader that declares a
-// language keeps its own. The content is the same under each, so a revision of
-// the content as it stands now, taken by any of them, is among these, and a
-// revision of other content is none of them.
+// under every key a reader may have taken one under:
+//
+//   - the key the block files it by (EditionRevision), which comes first
+//   - the zero key, for a reader that declares no language
+//   - the language source names, a project's source language, under which a
+//     project read files every block (empty for none)
+//   - the language the block's reader declared, where a read filed the block
+//     under another (PropReadSourceLocale)
+//
+// The content is the same under each. A revision of the content as it stands
+// now, taken by any of them, is among these, and a revision of other content is
+// none of them.
 func (b *Block) SourceRevisions(source LocaleID) []string {
-	runs := b.sourceRuns()
-	out := []string{EditionRevision(b, EditionKey{})}
+	runs := string(CanonicalRunsJSON(b.sourceRuns()))
+	keys := make([]EditionKey, 0, 4)
+	out := make([]string, 0, 4)
+	if _, ok := b.Edition(EditionKey{}); !ok {
+		out = append(out, AbsentRevision)
+	} else {
+		keys = append(keys, b.EditionKeyOf(EditionKey{}).Canonical())
+		out = append(out, canonicalRevision(keys[0], runs))
+	}
 	for _, k := range []EditionKey{{}, Variant(source), Variant(LocaleID(b.Properties[PropReadSourceLocale]))} {
-		if rev := RunsRevision(k, runs); !slices.Contains(out, rev) {
-			out = append(out, rev)
+		if k = k.Canonical(); !slices.Contains(keys, k) {
+			keys = append(keys, k)
+			out = append(out, canonicalRevision(k, runs))
 		}
 	}
 	return out

@@ -196,6 +196,47 @@ func TestReGateOnSourceChange(t *testing.T) {
 	_ = res2
 }
 
+// The estimate holds the source texts the run it describes will hold. Before a
+// run has read them, new texts and an approved text that somebody changed since
+// are judged as that run judges them, so an uploaded file shows as work to
+// draft and not as source to settle. Estimating writes nothing.
+func TestEstimateHoldsTheSourceARunWillHold(t *testing.T) {
+	for level, want := range map[model.TranslateAfterLevel]struct{ ready, held int }{
+		model.TranslateAfterWritten:     {ready: 4, held: 1},
+		model.TranslateAfterEstablished: {ready: 1, held: 4},
+	} {
+		t.Run(string(level), func(t *testing.T) {
+			s, cs, _ := sourceFirstHarness(t)
+			mkProject(t, cs, "p", map[string]string{platstore.TranslateAfterProperty: string(level)})
+			storeSourceItem(t, cs, "p", "approved.json",
+				srcBlk{"keep", "Stable, well-formed source.", model.SourceStatusNew},
+				srcBlk{"edit", "Original text.", model.SourceStatusNew})
+			_, err := s.convergence.settleSource(t.Context(), "p", "main")
+			require.NoError(t, err)
+			approveBlocks(t, cs, "p")
+			editStoredBlockSource(t, cs, "p", "edit", "Rewritten, different text.")
+			storeSourceItem(t, cs, "p", "uploaded.json",
+				srcBlk{"one", "A new sentence.", model.SourceStatusNew},
+				srcBlk{"two", "Another new sentence.", model.SourceStatusNew},
+				srcBlk{"empty", "   ", model.SourceStatusNew})
+
+			before := settledStatusByID(t, cs, "p")
+			proj, err := cs.GetProject(t.Context(), "p")
+			require.NoError(t, err)
+			est, err := jobs.EstimateConvergence(t.Context(), cs, nil, nil, proj, "main")
+			require.NoError(t, err)
+			assert.Equal(t, jobs.SourceReadiness{Gate: level, Total: 5, Ready: want.ready, Held: want.held}, est.Source)
+			assert.Equal(t, want.ready, est.Totals.Pending, "every text that is ready owes its one language a draft")
+			assert.Equal(t, before, settledStatusByID(t, cs, "p"), "the estimate writes nothing")
+
+			res, err := s.convergence.settleSource(t.Context(), "p", "main")
+			require.NoError(t, err)
+			assert.Equal(t, res.Total, est.Source.Total)
+			assert.Equal(t, res.BlockedOnSource, est.Source.Held, "the run holds what the estimate said")
+		})
+	}
+}
+
 // settledStatusByID reads back the project's blocks and maps SourceID → the
 // settled SourceStatus. Item stores remap the caller's block ID to an internal
 // id, so tests address a block by the SourceID they seeded it with.
@@ -258,6 +299,9 @@ func TestDrive_HoldsOnSource(t *testing.T) {
 	// the whole locale is held on source.
 	mkProject(t, cs, "p", map[string]string{"translate_after": "established"})
 	storeSourceBlock(t, cs, "p", "a.json", "b1", "A well-formed sentence.", model.SourceStatusNew)
+	translated := model.NewBlock("b2", "Another sentence.")
+	translated.SetTargetText(model.LocaleFrench, "Une autre phrase.")
+	require.NoError(t, cs.StoreBlocksForItem(t.Context(), "p", "main", "b.json", []*model.Block{translated}))
 	// The source review tasks follow work.held, which the stream's activity
 	// summary publishes.
 	bus := event.NewChannelEventBus()
@@ -277,7 +321,10 @@ func TestDrive_HoldsOnSource(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, bstore.ConvergenceRunParked, got.State)
 	assert.Equal(t, convergence.StallSourceNotReady, got.StallReason)
-	assert.Equal(t, 1, got.BlockedOnSource)
+	assert.Equal(t, 2, got.BlockedOnSource)
+	assert.Equal(t, []convergence.LocaleStanding{
+		{Locale: "fr", State: convergence.LocaleParked, Units: 2, Produced: 1, ViaDraft: 1},
+	}, got.Standing, "the run says what French has already")
 
 	// Once the stream is quiet, a source-review task is created for the held
 	// source. Count directly (the TaskStore.List readback scans timestamps in

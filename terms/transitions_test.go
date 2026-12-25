@@ -2,7 +2,9 @@ package terms_test
 
 import (
 	"testing"
+	"time"
 
+	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -92,7 +94,122 @@ func TestGovernedTermRemoval(t *testing.T) {
 	for _, status := range []model.TermStatus{model.TermForbidden, model.TermPreferred, model.TermApproved, ""} {
 		old := []termtypes.Term{{Locale: "de", Text: "Warnung", Status: status}}
 		want := status == model.TermForbidden || status == model.TermPreferred
-		assert.Equal(t, want, terms.GovernedUpdate(old, nil), status)
-		assert.False(t, terms.GovernedUpdate(old, old), status)
+		assert.Equal(t, want, governedEdit(old, nil), status)
+		assert.False(t, governedEdit(old, old), status)
+	}
+}
+
+func governedEdit(old, next []termtypes.Term) bool {
+	return terms.GovernedEdit(termtypes.Concept{Terms: old}, termtypes.Concept{Terms: next}) != ""
+}
+
+func TestGovernedEdit_DoNotTranslate(t *testing.T) {
+	flagged := termtypes.Concept{DoNotTranslate: true}
+	assert.NotEmpty(t, terms.GovernedEdit(termtypes.Concept{}, flagged))
+	assert.NotEmpty(t, terms.GovernedEdit(flagged, termtypes.Concept{}))
+	assert.Empty(t, terms.GovernedEdit(flagged, termtypes.Concept{DoNotTranslate: true, Definition: "A name."}))
+}
+
+// A rule that moves is another rule: where it leaves, and where it comes to
+// apply. A term that governs nothing moves as part of an ordinary edit.
+func TestGovernedEdit_WhereAConceptApplies(t *testing.T) {
+	acme := func(c *termtypes.Concept) { c.ScopeToPoint("", map[string]string{"brand": "acme"}) }
+	reaches := map[string]struct{ one, other func(*termtypes.Concept) }{
+		"one brand":              {acme, func(*termtypes.Concept) {}},
+		"another brand":          {acme, func(c *termtypes.Concept) { c.ScopeToPoint("", map[string]string{"brand": "globex"}) }},
+		"one channel of a brand": {acme, func(c *termtypes.Concept) { c.ScopeToPoint("", map[string]string{"brand": "acme", "channel": "docs"}) }},
+		"one voice":              {func(c *termtypes.Concept) { c.ScopeToProfile("harbour") }, func(*termtypes.Concept) {}},
+		"one kind of text":       {func(c *termtypes.Concept) { c.SetTextScope("prose") }, func(*termtypes.Concept) {}},
+		"only a report":          {func(c *termtypes.Concept) { c.Advisory = true }, func(*termtypes.Concept) {}},
+	}
+	word := func(status model.TermStatus) termtypes.Concept {
+		return termtypes.Concept{Terms: []termtypes.Term{{Locale: "en", Text: "utilise", Status: status}}}
+	}
+	rival := word(model.TermAdmitted)
+	rival.Terms[0].CompetitorTerm = true
+	kept := word(model.TermApproved)
+	kept.DoNotTranslate = true
+	for name, held := range map[string]struct {
+		concept termtypes.Concept
+		governs bool
+	}{
+		"a word to avoid":     {word(model.TermForbidden), true},
+		"a word to write":     {word(model.TermPreferred), true},
+		"a rival's name":      {rival, true},
+		"a name that is kept": {kept, true},
+		"a word in use":       {word(model.TermApproved), false},
+		"no words":            {termtypes.Concept{Definition: "a rope"}, false},
+	} {
+		for reach, at := range reaches {
+			t.Run(name+"/"+reach, func(t *testing.T) {
+				one, other := held.concept, held.concept
+				at.one(&one)
+				at.other(&other)
+				assert.Equal(t, held.governs, terms.GovernedEdit(one, other) != "")
+				assert.Equal(t, held.governs, terms.GovernedEdit(other, one) != "", "and back")
+				assert.Empty(t, terms.GovernedEdit(one, one))
+			})
+		}
+	}
+}
+
+func TestGovernedCreate(t *testing.T) {
+	term := termtypes.Term{Locale: "en", Text: "Backup+", Status: model.TermApproved}
+	assert.False(t, terms.GovernedCreate([]termtypes.Term{term}))
+	term.CompetitorTerm = true
+	assert.True(t, terms.GovernedCreate([]termtypes.Term{{Locale: "en", Text: "Save"}, term}), "a rival's name")
+}
+
+func TestGovernedEdit_WhereATermApplies(t *testing.T) {
+	from := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
+	elsewhere := from.In(time.FixedZone("CEST", 2*60*60))
+	later := from.AddDate(0, 1, 0)
+	plain := termtypes.Term{Locale: "de", Text: "Sichern", Status: model.TermApproved}
+	with := func(edit func(*termtypes.Term)) termtypes.Term {
+		term := plain
+		edit(&term)
+		return term
+	}
+	dated := with(func(t *termtypes.Term) { t.Validity = &graph.Validity{ValidFrom: &from} })
+	tagged := with(func(t *termtypes.Term) { t.Validity = &graph.Validity{Tags: map[string]string{"market": "ch"}} })
+	rival := with(func(t *termtypes.Term) { t.CompetitorTerm = true })
+	reworded := func(t termtypes.Term) termtypes.Term { t.Text = "Speichern"; return t }
+
+	tests := []struct {
+		name     string
+		old, new []termtypes.Term
+		want     bool
+	}{
+		{"nothing changed", []termtypes.Term{dated, reworded(rival)}, []termtypes.Term{dated, reworded(rival)}, false},
+		{"another order", []termtypes.Term{dated, reworded(rival)}, []termtypes.Term{reworded(rival), dated}, false},
+		{"a status, a note and the case of the text", []termtypes.Term{dated}, []termtypes.Term{with(func(t *termtypes.Term) {
+			t.Text, t.Status, t.Note, t.Validity = "sichern", model.TermAdmitted, "in menus", dated.Validity
+		})}, false},
+		{"the same instant in another time zone", []termtypes.Term{dated}, []termtypes.Term{with(func(t *termtypes.Term) {
+			t.Validity = &graph.Validity{ValidFrom: &elsewhere}
+		})}, false},
+		{"an empty validity for none", []termtypes.Term{plain}, []termtypes.Term{with(func(t *termtypes.Term) { t.Validity = &graph.Validity{} })}, false},
+		{"a new term", nil, []termtypes.Term{plain}, false},
+		{"a new wording", []termtypes.Term{plain}, []termtypes.Term{reworded(plain)}, false},
+		{"a term out", []termtypes.Term{dated}, nil, false},
+		{"one of two that share a name", []termtypes.Term{plain, dated}, []termtypes.Term{dated}, false},
+
+		{"another date", []termtypes.Term{dated}, []termtypes.Term{with(func(t *termtypes.Term) { t.Validity = &graph.Validity{ValidFrom: &later} })}, true},
+		{"an end date", []termtypes.Term{dated}, []termtypes.Term{with(func(t *termtypes.Term) { t.Validity = &graph.Validity{ValidFrom: &from, ValidTo: &later} })}, true},
+		{"the validity gone", []termtypes.Term{dated}, []termtypes.Term{plain}, true},
+		{"the market gone", []termtypes.Term{tagged}, []termtypes.Term{plain}, true},
+		{"a validity set", []termtypes.Term{plain}, []termtypes.Term{tagged}, true},
+		{"the mark gone", []termtypes.Term{rival}, []termtypes.Term{plain}, true},
+		{"a rival's name out", []termtypes.Term{plain, reworded(rival)}, []termtypes.Term{plain}, true},
+		{"the mark set", []termtypes.Term{plain}, []termtypes.Term{rival}, true},
+		{"a new wording that takes the validity along", []termtypes.Term{dated}, []termtypes.Term{reworded(dated)}, true},
+		{"a new wording that takes the mark along", []termtypes.Term{rival}, []termtypes.Term{reworded(rival)}, true},
+		{"a new term with a validity", nil, []termtypes.Term{tagged}, true},
+		{"the validity moved to another term", []termtypes.Term{dated, reworded(plain)}, []termtypes.Term{plain, reworded(dated)}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, governedEdit(tt.old, tt.new))
+		})
 	}
 }

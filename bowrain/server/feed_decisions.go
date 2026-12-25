@@ -64,9 +64,9 @@ func (s *Server) HandleFeedDecisions(c *echo.Context) error {
 	if s.ActivityStore == nil || s.AuditLogger == nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "this server keeps no feed"})
 	}
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	entry, err := s.ActivityStore.Get(ctx, c.Param("entry"))
 	if err != nil {
@@ -106,6 +106,7 @@ func (s *Server) HandleFeedDecisions(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	places := s.placesOf(ctx, proj.ID, stream, blocks)
 	latest, err := s.AuditLogger.LatestBlockDecisions(ctx, proj.ID, locale, ids)
 	if err != nil {
 		return serverErr(c, err)
@@ -127,7 +128,7 @@ func (s *Server) HandleFeedDecisions(c *echo.Context) error {
 			Card: deckCard{
 				BlockID:        b.ID,
 				ItemName:       sb.ItemName,
-				Key:            b.Name,
+				Place:          places[b.ID],
 				Locale:         locale,
 				SourceRuns:     nonNilRuns(b.SourceRuns()),
 				TargetRuns:     nonNilRuns(target.Runs),

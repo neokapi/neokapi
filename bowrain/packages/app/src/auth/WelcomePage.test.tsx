@@ -58,7 +58,9 @@ describe("WelcomePage", () => {
     await waitFor(() => expect(onComplete).toHaveBeenCalledWith("ada"));
     expect(api.completeOnboarding).toHaveBeenCalledWith("ada", "Ada Lovelace");
     expect(queryClient.getQueryData<Workspace[]>(["workspaces"])).toEqual([newWorkspace]);
-    expect(queryClient.getQueryData<User>(["currentUser"])?.onboarded_at).toBeTruthy();
+    const me = queryClient.getQueryData<User>(["currentUser"]);
+    expect(me?.onboarded_at).toBeTruthy();
+    expect(me?.handle).toBe("ada");
   });
 
   it("does not duplicate an already-cached workspace", async () => {

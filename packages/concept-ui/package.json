@@ -22,7 +22,7 @@
   "dependencies": {
     "@neokapi/i18n-react": "*",
     "@neokapi/ui-primitives": "*",
-    "lucide-react": "^1.94.0"
+    "lucide-react": "^1.95.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^8.0.0",

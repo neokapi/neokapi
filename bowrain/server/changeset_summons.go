@@ -99,13 +99,12 @@ func (s *Server) workspaceRolePermissions(ctx context.Context, wsID string, role
 // configured must not turn a successful submit into a failed request. Every
 // failure is logged against the change-set so a missing summons is diagnosable.
 func (s *Server) summonChangeSetReviewers(c *echo.Context, cs *knowledge.ChangeSet, opCount int, governed bool) {
-	s.summonChangeSetReviewersIn(context.WithoutCancel(c.Request().Context()), c.Param("ws"), requestBaseURL(c), cs, opCount, governed)
+	s.summonChangeSetReviewersIn(context.WithoutCancel(c.Request().Context()), c.Param("ws"), s.mailOrigin(c), cs, opCount, governed)
 }
 
 // summonChangeSetReviewersIn is summonChangeSetReviewers for a caller outside a
-// request: the workspace slug, and the base URL the review link in the mail is
-// resolved against.
-func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL string, cs *knowledge.ChangeSet, opCount int, governed bool) {
+// request: the workspace slug, and what the review link in the mail starts with.
+func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug string, origin mailOrigin, cs *knowledge.ChangeSet, opCount int, governed bool) {
 	if cs == nil {
 		return
 	}
@@ -122,11 +121,15 @@ func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL
 			audience = known
 		}
 	}
+	reviewers := s.changeSetReviewers(ctx, cs.WorkspaceID, authors)
+	if err == nil {
+		reviewers = s.whoApproves(ctx, cs.WorkspaceID, changeSetOpValues(ops), reviewers)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "change-set summons: cannot read what the change-set names, so only members who may view every project are told",
 			"workspace_id", cs.WorkspaceID, "change_set_id", cs.ID, "error", err)
 	}
-	reviewers := s.reviewersInView(ctx, cs.WorkspaceID, audience, s.changeSetReviewers(ctx, cs.WorkspaceID, authors))
+	reviewers = s.reviewersInView(ctx, cs.WorkspaceID, audience, reviewers)
 
 	task := s.openChangeSetReviewTask(ctx, cs, audience, opCount, governed, reviewers)
 	link := applink.ChangeSet(wsSlug, cs.ID)
@@ -145,7 +148,7 @@ func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL
 			"workspace_id", cs.WorkspaceID, "change_set_id", cs.ID, "author", cs.CreatedBy)
 		return
 	}
-	s.mailChangeSetReviewers(ctx, reviewers, cs, wsSlug, opCount, baseURL+link)
+	s.mailChangeSetReviewers(ctx, reviewers, cs, wsSlug, opCount, origin)
 }
 
 // openChangeSetReviewTask creates the workspace review task for a submitted
@@ -222,10 +225,13 @@ func (s *Server) notifyChangeSetReviewer(ctx context.Context, userID string, cs 
 //
 // Send-on-submit is the default: the task category ships with email enabled
 // (store.DefaultPreferences), and a reviewer who wants no mail turns it off in
-// notification preferences. Preferences key on the workspace slug, matching what
-// the preferences API writes.
-func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string, cs *knowledge.ChangeSet, wsSlug string, opCount int, reviewURL string) {
+// notification preferences.
+func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string, cs *knowledge.ChangeSet, wsSlug string, opCount int, origin mailOrigin) {
 	if s.Mailer == nil || s.AuthStore == nil {
+		return
+	}
+	reviewURL := origin.linkFor(ctx, "review-request email", applink.ChangeSet(wsSlug, cs.ID), "change_set_id", cs.ID)
+	if reviewURL == "" {
 		return
 	}
 	wsName := wsSlug
@@ -235,7 +241,7 @@ func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string,
 	authorName := s.personInProse(ctx, cs.CreatedBy)
 
 	for _, userID := range reviewers {
-		if !s.wantsTaskEmail(ctx, userID, wsSlug) {
+		if !s.PreferenceStore.WantsEmail(ctx, userID, cs.WorkspaceID, bstore.CategoryTask) {
 			continue
 		}
 		u, err := s.AuthStore.GetUser(ctx, userID)
@@ -248,26 +254,13 @@ func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string,
 			AuthorName:    authorName,
 			ChangeCount:   pluralChanges(opCount),
 			ReviewURL:     reviewURL,
+			SettingsURL:   origin.link(applink.EmailSettings(wsSlug)),
 		}
 		if err := s.Mailer.SendReviewRequest(ctx, u.Email, u.Locale, data); err != nil {
 			slog.WarnContext(ctx, "change-set summons: review-request email failed",
 				"change_set_id", cs.ID, "user_id", userID, "error", err)
 		}
 	}
-}
-
-// wantsTaskEmail reports whether a user still has email on for task
-// notifications in this workspace. With no preference store wired, the default
-// (on) applies.
-func (s *Server) wantsTaskEmail(ctx context.Context, userID, wsSlug string) bool {
-	if s.PreferenceStore == nil {
-		return true
-	}
-	pref, err := s.PreferenceStore.Get(ctx, userID, wsSlug, bstore.CategoryTask)
-	if err != nil || pref == nil {
-		return true
-	}
-	return pref.Email
 }
 
 // closeChangeSetReviewTasks completes the open review task(s) for a change-set

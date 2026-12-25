@@ -119,3 +119,71 @@ constructs:
         The writer authors `<w:br/>` canonically when the Ph carries no Data
         (writer.go ~L3149-3152), else replays the captured `<w:br .../>`;
         the round-trip suite proves breaks survive.
+
+  # How a document looks (core/model/appearance.go). The Word reader records it
+  # after the styles, the table styles and the theme, the PowerPoint reader after
+  # the layout, the master, the table styles and the theme, and the Excel reader
+  # after the cell formats, the palette and the theme. The writer keeps the markup
+  # of the file.
+
+  - construct: appearance.align
+    expressible: true
+    read:
+      status: lossless
+      kinds: {Word: lossless, Excel: lossless, PowerPoint: lossless}
+      evidence: [openxml.TestWMLAppearance_Paragraphs, openxml.TestSlideAppearance_Layout, openxml.TestSheetAppearance_SidesFollowTheText]
+      notes: >-
+        An alignment to the start is the default, so it is not recorded.
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack, openxml.TestSlideAppearance_WrittenBack, openxml.TestSheetAppearance_WrittenBack]
+
+  - construct: appearance.color
+    expressible: true
+    read:
+      status: lossless
+      kinds: {Word: lossless, Excel: lossless, PowerPoint: lossless}
+      evidence: [openxml.TestWMLAppearance_Runs, openxml.TestSlideAppearance_Colors, openxml.TestSheetAppearance_Cells]
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack, openxml.TestSlideAppearance_WrittenBack, openxml.TestSheetAppearance_WrittenBack]
+
+  - construct: appearance.background
+    expressible: true
+    read:
+      status: lossy
+      kinds: {Word: lossless, Excel: dropped, PowerPoint: lossless}
+      evidence: [openxml.TestWMLAppearance_Runs, openxml.TestSlideAppearance_Text]
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack, openxml.TestSlideAppearance_WrittenBack, openxml.TestSheetAppearance_WrittenBack]
+
+  - construct: appearance.size
+    expressible: true
+    read:
+      status: lossless
+      kinds: {Word: lossless, Excel: lossless, PowerPoint: lossless}
+      evidence: [openxml.TestWMLAppearance_BodySize, openxml.TestSlideAppearance_Text, openxml.TestSheetAppearance_Cells]
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack, openxml.TestSlideAppearance_WrittenBack, openxml.TestSheetAppearance_WrittenBack]
+
+  - construct: appearance.cell-background
+    expressible: true
+    read:
+      status: lossless
+      kinds: {Word: lossless, Excel: lossless, PowerPoint: lossless}
+      evidence: [openxml.TestWMLAppearance_Cells, openxml.TestSlideAppearance_Tables, openxml.TestSheetAppearance_Cells]
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack, openxml.TestSlideAppearance_WrittenBack, openxml.TestSheetAppearance_WrittenBack]
+
+  - construct: appearance.empty-cell-background
+    expressible: true
+    read:
+      status: lossy
+      kinds: {Word: lossless, Excel: dropped, PowerPoint: lossless}
+      evidence: [openxml.TestWMLAppearance_Cells, openxml.TestSlideAppearance_Tables]
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack, openxml.TestSlideAppearance_WrittenBack, openxml.TestSheetAppearance_WrittenBack]

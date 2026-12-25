@@ -1109,7 +1109,7 @@ func validateTermStoreName(field, name string) error {
 	if name == "" || !namesFile(name) {
 		return nil
 	}
-	return fmt.Errorf("%s: %q names a file, and a recipe binds a terms store by name. "+
+	return fmt.Errorf("%s: %q names a file, and kapi.yaml binds a terms store by name. "+
 		"Name a store `kapi terms` keeps (the name `--termstore` takes), or read the file into "+
 		"the project's own terms with `%s` and leave termstore unset",
 		field, name, importCommandFor(name))

@@ -2,7 +2,7 @@
 id: terms
 sidebar_position: 8
 title: "Terms"
-description: "Architecture decision: terminology is concept-oriented. A Concept groups terms across locales, with status, forms and validity. The project's terms store is the authoritative copy, and bundles are used to exchange it. One pass finds every declared term in a text. One gate merges the rules from the store with the rules from the recipe."
+description: "Architecture decision: terminology is concept-oriented. A Concept groups terms across locales, with status, forms and validity. The project's terms store is the authoritative copy, and bundles are used to exchange it. One pass finds every declared term in a text. One gate merges the rules from the store with the rules from kapi.yaml."
 keywords: [terms, terminology, Concept, TBX, terms store, concept-oriented, validity, term rules, do-not-translate, span facts, architecture decision, neokapi]
 ---
 
@@ -24,7 +24,7 @@ rule is a term. A voice profile contains no such rules
 ([Voice profiles](voice-profiles.md)). One pass, `terms.Locate`, finds every
 declared term in a text and returns run-anchored occurrences. The term can be
 declared in the store, in a tool's `term_rules:` or in a voice file's `terms:`.
-One gate merges the rules from the store with the rules from the recipe, so
+One gate merges the rules from the store with the rules from `kapi.yaml`, so
 every surface that checks terminology applies the same rules to a text.
 
 ## Context {#context}
@@ -89,7 +89,7 @@ A terms bundle (`kind: "kapi-terms"`) serializes the store as JSON.
 `kapi terms export` writes one and `kapi store import` reads one. The default
 path is `.kapi/terms.json`. A project has exactly one set of terms, so one
 conventional path is enough. The content memory, by contrast, has a bundle per
-surface ([Content memory](content-memory.md)). The recipe contains no terms
+surface ([Content memory](content-memory.md)). `kapi.yaml` contains no terms
 file path. A profile may bind a standalone store by name with `termstore:`. With empty project tables,
 profile bindings and declared rules can still govern the text. If a checkout has a bundle
 beside an empty store, kapi prints a notice that suggests `kapi store import`.
@@ -102,17 +102,25 @@ syncs its concepts with the server in both directions. Each sync compares
 against a baseline recorded at the last pull:
 
 - **Pull** writes the server's concepts and relations into the project's terms
-  store. It deletes the ones the server removed since the baseline. When pull
+  store. It deletes the ones the server removed since the baseline. A change
+  this checkout has not pushed yet stays: the pull makes it again in the
+  server's concept (`projector.TermsUnsent`), and a concept or relation the
+  person removed is not written back. Where both changed the same field, a
+  person [chooses](#changed-in-two-places). When pull
   received any changes, it records a context observation whose actor is the
   server's workspace. `kapi context log` can then show these changes apart from
   local work.
 - **Push** reconciles local edits against the baseline. With no baseline,
   nothing shows that the project removed what it lacks, so the push removes
   nothing. Ordinary edits
-  (definitions, notes, proposed terms, ungoverned relations) apply directly.
+  (definitions, notes, proposed terms, the removal of an ordinary term,
+  ungoverned relations) apply directly.
   Governed edits are sent together as one change set on the reviewed path.
-  They include a change to do-not-translate, a `replaced-by` relation or
-  a deleted concept.
+  They include a new or removed name of a rival, a change to do-not-translate, a
+  new or removed `replaced-by` relation or a deleted concept. A change to a term's validity or
+  competitor mark is no direct edit either. The project's context log carries it,
+  and the server applies it or holds it for review there. The server refuses a
+  push whose direct edits hold a governed change.
   The server records the proposal under the authenticated author and the
   project. A later push replaces only that author's open proposal from that
   project, and no client can name the origin the server records.
@@ -124,14 +132,106 @@ preserve its status. A status change names both ends of the transition,
 and a removal names the status the author saw. The application checks
 that starting status again before applying the operation. A mismatch
 requires a fresh proposal.
+
+A change set holds a rule-changing operation until somebody else approves it. A
+new or removed rival's name and a change to where or when a term applies are such
+operations. An operation that updates or removes a term, or removes a relation,
+does not hold what it replaces. It can lift a rule, so it always waits for
+approval. A change set of ordinary operations can be merged by its author.
+
 A proposed concept, term or relation that the store meanwhile holds with other
 content is a conflict too, so a second proposal never replaces what a first one
 put in place. A proposal that changes a stored relation names the content it
-replaces, and is a conflict once the workspace holds anything else. Everyone who wrote an operation of a proposal is its author for
-the review.
+replaces, and is a conflict once the workspace holds anything else. Everyone
+who wrote an operation of a proposal is its author for the review. Once the
+proposal is applied, a concept's author is whoever wrote the operation that
+gave it its words
+([Context operations](context-operations.md#who-wrote-an-item)).
 
 The application records the review. A status alone gives no evidence of
 who approved it. An import can supply the status directly.
+
+### A concept or a voice open in several places {#saved-by-field}
+
+Several people can have one concept or one voice profile open on a server. A
+save (`venue.FieldSave`) names each field it changes, what the field held when
+the person opened the record, and what it shall hold. A term, a pattern, an
+example or a persona is one entry of its field, and a change names that entry
+and no other. The server writes the changes into the record as it stands, in one
+write:
+
+- A field that still holds what the person started from takes the new value.
+  What others changed in the rest of the record stays.
+- A field that already holds the new value has nothing to write.
+- A field that holds anything else was changed by somebody else meanwhile. The
+  server then writes none of the save and answers with each such field, what it
+  holds and the record as it stands (`venue.BothChanged`). The person decides.
+  An entry added under a name the field holds already is such a change too.
+
+The server judges the record the changes add up to: whether the edit is
+governed, and where the person may write. An edit that moves a rule to another
+point is governed, as it is in a
+[shared log](#governed-writes-in-a-shared-log). A save that takes a term out and adds
+it again without its validity or its competitor mark is therefore a governed
+edit, as is a new wording for a term that has one. A client sends as the starting value
+what the person saw when they opened the record. If it reads the record again
+and sends that value, the save writes over a change the person never saw.
+
+### A concept or a voice changed in two places {#changed-in-two-places}
+
+An operation that writes a concept or a voice profile to the log holds the
+record after the write and the changes it made: each field, what it held and
+what it holds now (`venue.FieldChange`). It marks a record that is new. An
+operation with no changes, which a log can hold from before they were recorded,
+replaces the whole record.
+
+A fold reads the operations in the order of their ids and makes each change in
+the record as the earlier operations left it (`projector.FoldTerms`,
+`projector.FoldVoice`). The result depends on the operations alone. A checkout,
+a server and a checkout that reads the log for the first time come to the same
+record, in whatever order the operations reached them.
+
+Two people who change different fields both keep what they wrote. When both
+change one field, and neither had seen what the other wrote, one of them
+chooses. `projector.OpenChoices` returns those fields, with both versions and
+the operation behind each. The person who has not pushed yet is the one who is
+asked:
+
+- Until they choose, the later version applies in their checkout. `kapi status`
+  and `kapi context review` list what is open.
+- A push sends nothing while a choice is open. The other changes stay in the
+  checkout and go with the next push.
+- `kapi context review --choose <entry>` keeps one of the two versions. A new
+  write of the field settles it with a third version. Both are operations like
+  any other, so the next push takes them along, and nobody else is asked.
+- An agent's write is a suggestion, and an agent cannot choose for a person.
+
+A server asks the same question before it takes a push in, with the push as one
+side and its own log as the other. Somebody can have saved after kapi read the
+log. The server then refuses the push
+(`contextop.RefusedBothChanged`), and kapi reads the log once more and shows both
+versions. A pushed record without changes is accepted where it is new or
+changes nothing.
+
+The changes of an operation agree with the record it writes: every value a
+change leaves is in that record. Whoever looks at the record, a check, a review
+policy or a person, then sees what a fold applies. A server refuses a pushed
+operation that breaks this or whose content it cannot read, also where the
+operation would stand as a suggestion (`projector.CheckWrite`). A log can still
+hold a change its reader does not know, for example one that a newer kapi wrote.
+Such an operation replaces the whole record, as one with no changes does. An
+operation whose content cannot be read at all is left out. In both cases the read
+goes on, and the fold names the operation.
+
+A concept that applies in several projects is in the log of each, and so is
+every voice profile. A save on the server records in each log the fields it
+changes there. A push writes to the log of its own project, and admission
+records what it changed in the other logs in the same transaction, as the
+pusher's write. A pushed answer to a suggestion that several logs hold settles it
+in all of them. A pusher who lacks the permission in one of those projects only
+suggests the change, in the log of their own project, so no log has in force what
+another holds as a suggestion. Which projects a concept applies in, and what it is
+related to, stay each log's own.
 
 ### Governed writes in a shared log {#governed-writes-in-a-shared-log}
 
@@ -139,15 +239,21 @@ A project that shares its context through a server also sends its terms
 writes as log operations. The server compares the governed rules in force
 across the workspace before and after each such operation. The rules are
 forbidden, preferred and competitor terms, do-not-translate, `replaced-by`
-relations and their removal. A deprecated term is ordinary. An operation that
-changes any of them is governed, and the server judges it by the pusher:
+relations and their removal. A deprecated term is ordinary.
+
+A rule includes the point it holds at (its coordinates and its voice profile),
+the texts it applies to and whether it fails a check. Moving a forbidden term to
+one brand lifts the ban everywhere else, and moving it back bans the term there,
+so both change a rule. Where an ordinary term applies is an ordinary edit.
+
+An operation that changes a rule is governed, and the server judges it by the
+pusher:
 
 - A pusher without the permission to manage terms records it as a
   suggestion.
 - A pusher with that permission records it as waiting for review. It takes
-  effect when another member who holds the review permission approves the
-  change. The owner of a workspace with no other member approves their own,
-  and the server records that as a self-review.
+  effect when another member who may approve the change does so, or with the
+  push where [no other member may](#an-owner-who-decides-alone).
 - An operation that depends on a waiting one waits with it, and a decision
   that drops one drops both. A store write names the rule it carries out, so
   the terms a keep writes wait with the keep and one approval settles both.
@@ -174,12 +280,53 @@ arrives, so one it admitted under an earlier rule stays in effect.
 
 Approval is bound to what the reviewer saw. A client shows the difference a
 waiting change makes and sends back the waiting operations and a digest of
-that difference. The server puts the change in force only while both still
-match, and answers that the change is stale otherwise. A keep that sends no
-approval is refused with the instruction to update the client. A tool's token
+that difference. The difference holds every term the change writes, with what it
+said before, whatever its standing: an approval can take the place of a word that
+somebody retired since, which is an ordinary edit. The server marks a term that a
+rule of the same change states in full, and a client leaves out only those. The
+digest covers the marks. The server puts the change in force only while both still
+match, and answers that the change is stale otherwise. The difference of a pushed
+change is read after the direct edits of the same push, so a push never makes its
+own change stale. An approval of a whole change-set names the digests of what it
+holds in the same way. A keep or an approval that names none is refused with the
+instruction to update the client. A tool's token
 or a claim token never approves. A tool stays the author of what it wrote,
 and the member who issued its token is recorded as the one it acted for.
 Every self-review is audited.
+
+Two members can send the same edit, each in a change-set of their own. An
+approval of one can leave the other with nothing to decide: every rule and
+term in it is in force already. The server then closes the other change-set,
+and a push proposes no change that would change nothing. A change-set that
+still changes one rule stays open for its reviewer.
+
+A member may approve a change when they hold the review permission and could
+make all of it themselves: each waiting operation would take effect as their
+own, and they decide each concept a change-set edits, as the concept stands and
+as the edit leaves it, in every project it applies in. A concept nobody can find
+counts as the whole workspace. Nobody approves or rejects a change-set with an
+edit that the server cannot read or whose type it does not know, and its author
+withdraws it. The server decides this in the transaction that records the
+approval, on the change-set as it is then. A change-set takes no edit after it
+is sent for review, so an approval covers what its reviewer read; one that is
+sent back and edited needs a new approval.
+
+A merge asks the same of the approver again, the review permission included.
+When they left the workspace, review no longer, or no longer decide one of the
+terms because it now applies elsewhere, nothing is merged and the change-set
+waits for an approval again. The same happens when somebody edited one of the
+terms since the approval. The refusal names those terms, and from then on the
+change-set shows what it does now. An approval of that merges it, and what the
+other member decided in between gives way.
+
+The owner of the workspace approves a change they wrote themselves only while no
+other member may approve any edit of it. When another member may approve some of
+the edits and nobody may approve the whole, the owner sends those edits as a
+change of their own, and the page and the refusal name their terms. The server
+records an approval by the owner alone as such, the page says so before it is
+given, and the activity and the audit log say so after. A member who may not
+approve a change is told who may: a member who manages these terms, in the
+projects the reader may view.
 
 A push that leaves governed changes waiting proposes them in the pusher's
 one open change-set for the project, beside the governed edits of the
@@ -193,33 +340,48 @@ push replaces that change-set or leaves it as it is. Its authors, for
 separation of duties, are whoever opened it or wrote one of its operations,
 the member who sent each change it releases, and the member a tool that
 opened it acted for. None of them approves it, and an approval by one of
-them does not admit a merge, except the self-review of a workspace's sole
-reviewer. The change-set decides the waiting changes as follows:
+them does not admit a merge, except the owner's own where nobody else may
+approve any of it. The change-set decides the waiting changes as follows:
 
 - **Merge** puts them in force while they still change what the change-set
   proposed. A change-set whose changes moved is refused as stale, and an
   unrelated approval elsewhere does not move them. The merge gate (the
   change-set's status, and an approval that separation of duties admits) is
   checked before anything is written, so a merge it refuses leaves every
-  change waiting.
+  change waiting. A merge takes effect whole. When one of its edits would only
+  stand as a suggestion of the member who merges, nothing is merged and the
+  change-set stays as it was, for a member who manages all of its terms.
+  A push sends a governed edit twice: as a write in the context log, and as an
+  edit of the change-set, which the reviewer reads. The log puts it in force, in
+  the projects its write reaches, and the change-set's own edit then writes
+  nothing. The merge compares the two. It is refused when the edit says
+  something else than the term that stands after the release. Before the release
+  it checks the change-set's edits against the terms as they are, so a term that
+  somebody else wrote or changed in the meantime is a conflict and stays theirs.
+  A pushed edit names no project, so it applies in the project it was pushed
+  from. A term it adds applies there, beside the projects that hold the term
+  already. A term it deletes leaves that project and stays in the others,
+  whoever pushed it, and leaves the workspace when no other project holds it. A
+  term of the whole workspace belongs to no single project, so its deletion
+  takes it out of the workspace. The preview of a change-set compares each
+  project's texts under the terms that apply in that project.
 - **Approval elsewhere.** A change approved on its own, exactly as the
   change-set proposed it, counts as settled: a merge skips it and applies the
   rest. A change-set that held only such changes is retired. One that held
   others too is replaced, for its author, by a change-set that proposes what
   still waits.
 - **Abandon or rejection** withdraws them: they stop waiting and remain
-  suggestions nobody decided. One rule says who may withdraw a waiting
-  change: a member with the review permission in the project, or the member
-  who sent it. What several members sent is withdrawn together or not at
-  all, so only a reviewer withdraws it. A rejection always needs the review
-  permission. A change another open change-set also proposes
-  stays waiting there. The checkout records the operations of a
-  declined proposal and leaves them out of its next pushes until the edit
-  they came from changes.
+  suggestions nobody decided. A rejection decides the change as an approval
+  does, so whoever may approve the whole change-set may reject it, and nobody
+  else. They may abandon it too, and so may the member who wrote all of it. A
+  draft that proposes no waiting change is open to everybody who manages terms.
+  A change another open change-set also proposes stays waiting there. The
+  checkout records the operations of a declined proposal and leaves them out of
+  its next pushes until the edit they came from changes.
 - **Answer elsewhere.** A member can answer the rule itself while a change
-  to it waits. When they may withdraw that change, the answer stands, the
-  change is withdrawn, and the change-set that proposed it is retired or
-  replaced as above. When they may not, the answer is recorded as a
+  to it waits. When they may approve that change, or sent it, the answer
+  stands, the change is withdrawn, and the change-set that proposed it is
+  retired or replaced as above. When they may not, the answer is recorded as a
   suggestion, the member is told whose change still waits, and the change
   stays with its reviewer. Admission applies this to every operation that
   ends a suggestion, recorded on the server or pushed: a keep, a drop, a
@@ -237,6 +399,31 @@ in it, so either all of it takes effect or none of it does.
 Archiving, restoring and deleting a project need the permission to manage
 the project. So do the settings a push carries in a governance write; a
 pusher without that permission records them as suggestions.
+
+### An owner who decides alone {#an-owner-who-decides-alone}
+
+The owner of a workspace decides their own work once while no other member may
+approve it. What they push is in force with the push, and a change-set that they
+wrote alone is approved and merged when they send it:
+
+- **What counts as theirs.** A person decided it, by the actor that the
+  operation records. An operation of an agent, of a tool or of somebody else,
+  or one that names nobody, waits for the owner, and it neither holds up the
+  owner's own operations nor takes effect with them. A decision and the write
+  of the terms that carries it out are settled together, and a decision that
+  comes without its terms waits, since an approval writes them.
+- **When it is asked.** In the transaction that applies the change, for each
+  operation. When it cannot be read whether another member may approve one, the
+  operation waits.
+- **What the owner may do still counts.** A token with narrower rights than its
+  owner puts nothing in force that the token may not approve.
+- **Nobody is asked about it again.** The log records what the owner decided
+  alone, and Review leaves it out for every member. While the owner still
+  decides alone, it also leaves out for them what they wrote by hand and is in
+  use. Either lasts while the term or rule stands as the owner left it. A change
+  by an agent or by anybody else puts it in Review again.
+- **When somebody joins who may approve it.** The next change waits for them.
+  What is in force stays in force.
 
 ### Lookup and matching {#tiered-lookup-and-the-one-matcher}
 
@@ -315,9 +502,9 @@ concept requires the source wording even when it has no target terms.
 Two sources of term rules apply to a translation. The first is the terms
 bound at the location of its source: the project's store, or the `termstore:`
 of the profile that governs the point, read as rules for the language. The
-second is the `term_rules:` that the recipe declares on flow steps and in tool
-presets. The gate merges the two. A recipe rule replaces the stored rule for
-the same term. The drafting step receives the recipe's list, so the gate
+second is the `term_rules:` that `kapi.yaml` declares on flow steps and in tool
+presets. The gate merges the two. A `kapi.yaml` rule replaces the stored rule for
+the same term. The drafting step receives the project manifest's list, so the gate
 checks the draft against the same rules that the model received.
 
 Every surface that checks terminology uses the merged set:
@@ -329,7 +516,7 @@ Every surface that checks terminology uses the merged set:
   ([Agent surfaces: MCP and skills](../surfaces/agent-surfaces.md#governance-at-commit)).
   It rejects an edit only for a failing violation that the edit introduces.
 
-A push sends the recipe's rules as a recipe-owned setting
+A push sends the project manifest's rules as a `kapi.yaml`-owned setting
 ([the project model](project-model.md)). The server merges them with its own
 concepts in the same way.
 
@@ -337,7 +524,7 @@ concepts in the same way.
 
 Terminology affects generation in two ways, with different strength:
 
-- A string listed in a recipe or in `--dnt` is **masked**. The translate step
+- A string listed in a `kapi.yaml` or in `--dnt` is **masked**. The translate step
   replaces it with a sentinel before the model sees the text, and restores it
   afterwards. A masked run translates one block per call, because a per-span
   sentinel cannot be tracked across a batched generation.
@@ -456,13 +643,18 @@ binds a store by name with `profiles.<name>.termstore`. For `kapi check`,
 `kapi terms occurrences` reads the occurrence index in the block cache
 ([the context store and graph](context-store-and-graph.md)).
 
+`kapi terms import` adds to a store and removes nothing. It joins what the file says to
+the concepts the store has, and it changes a stored term only where the file names that
+term in that language. The answer counts the terms added, changed and left. A term taken
+out of a file stays in the store until somebody retires it.
+
 ## Consequences {#consequences}
 
 - Terminology runs as ordinary pipeline stages, and its positions are
   run-anchored.
 - One pass locates every declared term. The gates that use it therefore give
   the same result for whether a word is in use.
-- One gate merges the store and the recipe, so every surface applies the same
+- One gate merges the store and `kapi.yaml`, so every surface applies the same
   rules to a text.
 - There is one word list. A forbidden, competitor or retired term is set once,
   in the store, and every check reads it there.

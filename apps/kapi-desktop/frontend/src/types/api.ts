@@ -4,7 +4,7 @@
 // the shared @neokapi/contract-types package (issue #817).
 import type { Anchor, IOPort, ReviewContext, Run } from "@neokapi/contract-types";
 
-// The shapes the Overview, the Reader and Decide render are defined in
+// The shapes the Overview, a document and Decide render are defined in
 // @neokapi/project-screens, which Bowrain shares; this module re-exports them.
 import type {
   ContextActor,
@@ -41,6 +41,9 @@ export type {
   RuleOption,
   RulesDecideView,
 } from "@neokapi/project-screens";
+
+/** The rules in a file for text in one language (backend/reader.go). */
+export type ReaderRules = Pick<ReaderFile, "rules" | "rules_total" | "attention">;
 
 export interface KapiProject {
   version: string;
@@ -384,6 +387,8 @@ export interface CheckFinding {
 /** Findings grouped by content file. */
 export interface CheckFileResult {
   path: string;
+  /** The document the file is, by its path in the project: the name an address gives it. */
+  doc: string;
   findings: DesktopFinding[];
 }
 
@@ -748,7 +753,7 @@ export interface WorkspaceProject {
   /** Set while a checkout carries context files this project's store has never
    *  held: the files, and the command that reads them. */
   context_files?: ContextFilesNotice;
-  /** The project's context in numbers and its latest session. */
+  /** What waits for a person in the project's context. */
   context?: ContextProjectStanding;
   /** Where the project's context is kept and how far it reaches. */
   sharing?: ProjectSharing;
@@ -830,41 +835,20 @@ export interface WorkspaceRemoval {
   checkouts: string[];
 }
 
-// --- The home and the Context hub: standings, sharing, assistants ---
+// --- Standings, sharing, assistants ---
 
-/** One session's part in a project's context: an agent run, or a person's or a tool's work on one day. */
-export interface ContextActivity {
-  actor: { kind: string; name?: string; session?: string };
-  /** The session's latest operation in the project, RFC3339. */
-  at: string;
-  /** An agent session with an operation in the last two minutes. */
-  working: boolean;
-  /** The session's observations. */
-  recorded: number;
-  /** The session's corrections. */
-  corrected: number;
-  /** Digest theme ("names", "words", "writing", "memory") to what the session recorded that the person has not seen. */
-  new_by_theme?: Record<string, number>;
-}
-
-/** One project's context in numbers, for the list of every project. */
+/** What waits for a person in one project's context, for the list of every project. */
 export interface ContextProjectStanding {
   project: string;
   project_name?: string;
-  /** Rules in force. */
-  rules: number;
   /** Suggestions waiting for a decision. */
   suggested: number;
   /** Disagreements that need a person. */
   conflicts: number;
-  /** Concepts in the project's terms store. */
-  terms: number;
-  /** Items recorded since the person last looked. */
-  new: number;
-  /** The person's marker, absent when they never looked. */
-  since?: string;
-  /** The most recent session that recorded or corrected something. */
-  latest?: ContextActivity;
+  /** Why this build cannot open the project's data. */
+  unreadable?: string;
+  /** A newer version of kapi wrote it. */
+  newer?: boolean;
 }
 
 /** A remote a project's context syncs with. The Go struct carries no JSON tags. */
@@ -1019,6 +1003,16 @@ export interface CheckoutStateNotice {
   same_project_leaves_sign_in?: boolean;
 }
 
+/** A change to a rule or a voice of this project that waits for approval. */
+export interface WaitingChange {
+  /** "term" or "voice". */
+  kind: string;
+  /** The word the change is about, or the voice's name. */
+  name: string;
+  /** "added", "changed" or "removed". */
+  change: string;
+}
+
 /** What a pull merged. */
 export interface ContextPull extends SyncStatus {
   segments: number;
@@ -1030,6 +1024,8 @@ export interface ContextPull extends SyncStatus {
   passed_over?: string[];
   /** How many entries the pull left out in all. */
   passed_over_total?: number;
+  /** The changes that applied in this checkout until the pull read that they wait. */
+  waiting?: WaitingChange[];
   seconds: number;
 }
 
@@ -1046,6 +1042,16 @@ export interface ContextPush extends SyncStatus {
    * else's change to them waits for a reviewer.
    */
   left_to_review?: string[];
+  /**
+   * The terms outside the region the sender manages. The server saved each
+   * change that holds one as a suggestion.
+   */
+  outside_region?: string[];
+  /**
+   * The terms and rules in effect without a review, because the sender owns the
+   * workspace and nobody else can approve them.
+   */
+  in_effect?: string[];
 }
 
 /** One file a rules-file write wrote or considered. */
@@ -1242,6 +1248,8 @@ export interface ContextSubject {
   replacement?: string;
   /** The rule reports without failing a check. */
   advisory?: boolean;
+  /** A term rule whose standing or language is not the usual one, in full. */
+  sentence?: string;
   /** The other forms a term rule avoids, beside `term`. */
   forms?: string[];
   source?: string;
@@ -1275,14 +1283,18 @@ export interface ContextFeedEntry {
   short: string;
   project_key: string;
   project_name?: string;
-  /** observe, correct, import, edit, keep, drop, withdraw, reset, widen, signal, establish. */
+  /** observe, correct, import, edit, keep, drop, withdraw, reset, widen, signal, establish, attest. */
   kind: string;
+  /** Where a signal's evidence came from: merge, usage, applied. */
+  signal?: string;
   /** suggested, established, contested, withdrawn, dropped, reset. */
   status: string;
   /** The operations on the other side of a disagreement, for a contested entry. */
   contested_by?: string[];
   actor: ContextActor;
   subject: ContextSubject;
+  /** What the operation this one acts on states, or the first one a reset set aside. */
+  about?: ContextSubject;
   correction?: ContextCorrection;
   evidence: ContextEvidence[];
   scope: ContextScope;
@@ -1304,6 +1316,16 @@ export interface ContextFeedEntry {
   recipe?: string;
   /** What a whole voice-profile write changed, for the edit that records one. */
   voice?: ContextVoiceEdit;
+  /** The context file an import read. */
+  import?: ContextImport;
+}
+
+/** The context file an import read, and how much of what it held. */
+export interface ContextImport {
+  /** terms, memory, voice or decisions. */
+  source: string;
+  path?: string;
+  count?: number;
 }
 
 /** What a whole voice-profile write changed: each field as it stood and as it was written. */
@@ -1385,17 +1407,6 @@ export interface ContextCheckFinding {
   message?: string;
   /** The session's next run no longer found it on the same file. */
   caught: boolean;
-}
-
-/** What one project's digest holds that the person has not seen. */
-export interface ContextNews {
-  project: string;
-  project_name?: string;
-  /** Items recorded since the person last looked. */
-  new: number;
-  conflicts: number;
-  /** The person's marker, absent when they never looked. */
-  since?: string;
 }
 
 /** What a person and the agents beside them have recorded. */
@@ -1684,17 +1695,27 @@ export interface LocaleCoverage {
    *  withholds). Only this field tells a met gate from no gate. */
   ship_state?: ShipState;
   pending?: GateShortfall[];
-  /** Translations whose source changed since they were approved, not yet
+  /** Translations whose source changed since they were made, not yet
    *  redrafted (a run redrafts them). */
   stale_awaiting_draft?: number;
   /** Translations redrafted after a source change, waiting for review. */
   stale_awaiting_review?: number;
+  /** Decisions that no longer count, by source file: the source reads differently
+   *  now than when they were made. */
+  stale_decisions?: { file: string; approved?: number; rejected?: number }[];
   /** Translations a reviewer turned down, not yet redrafted. */
   rejected_awaiting_draft?: number;
   /** Translations failing one of the project's bound checks. */
   failing_checks?: number;
   /** Translations the terms govern that no terminology check has read. */
   terms_not_checked?: number;
+  /** Translated files that still hold a text the source no longer has, or hold
+   *  its texts in another order (a run writes them again). */
+  outdated_files?: number;
+  /** Translated files with more or fewer texts than their source, where nothing
+   *  recorded says which text each translation belongs to. A run without a
+   *  provider leaves them as they are. */
+  unpaired_files?: string[];
 }
 
 /** Project-wide source readiness (written|established). */
@@ -1731,8 +1752,13 @@ export interface ReviewItem {
   relative?: string;
   /** The project's source language, for the source preview's direction. */
   source_locale?: string;
+  /** The beginnings of the original and of the translation. */
   source: string;
   target?: string;
+  /** The revisions of the whole translation and of the whole original beside
+   *  it. Absent on a source row. */
+  rev?: string;
+  basis?: string;
   /** Whether the unit currently trips a check, set by ReviewQueue's
    * enrichment. Absent when not computed, as it always is for a source row. */
   has_findings?: boolean;
@@ -1820,6 +1846,9 @@ export interface ReviewUnitDetail {
   /** Display text, placeholders included, for a surface that needs one string. */
   source: string;
   target: string;
+  /** The revisions of the translation and of the original read here. A decision about them names both. */
+  rev: string;
+  basis: string;
   /** The unit's content as runs; the page draws these, chips and all. */
   source_runs?: Run[];
   target_runs?: Run[];
@@ -1831,8 +1860,6 @@ export interface ReviewUnitDetail {
   review_state?: string;
   note?: string;
   origin?: TargetOrigin;
-  /** Best content-memory match percent (absent/0 = none found or no project content memory open). */
-  memory_score?: number;
   findings: DesktopFinding[];
   /** Fresh AI pre-review annotation (state-store read; no provider call). */
   ai_review_score?: number;
@@ -1965,7 +1992,8 @@ export interface ConvergenceReport {
   source?: SourceCoverage;
   locales: LocaleCoverage[];
   review: ReviewItem[];
-  /** Declared files the report could not measure (`format.no_reader`). */
+  /** Declared files the report could not measure (`format.no_reader`), and
+   *  targets a run leaves as they are (`target.other_language`). */
   warnings?: CheckWarning[] | null;
 }
 
@@ -1986,14 +2014,18 @@ export interface UpPlanScope {
   /** Units left for AI translation after content-memory leverage and stored
    *  drafts. */
   ai_remaining: number;
-  /** Produced units whose decision blessed source wording that has since
-   *  changed: the pass re-drafts them and they return to review. */
+  /** Units that no step of the flow can translate. A run leaves them as they
+   *  are. */
+  out_of_reach?: number;
+  /** Produced units translated from source wording that has since changed: the
+   *  pass re-drafts them and they return to review. */
   stale?: number;
   /** Produced units the content memory does not answer — `recycle` cannot fill
    *  them, so the pass drafts over what is on disk. */
   unanswered?: number;
-  /** Produced units the plan declines to judge because the project store has
-   *  not read their committed translations yet. */
+  /** Units the plan cannot price: the content memory does not answer them, and
+   *  this checkout has no project store yet, so whether the run passes over
+   *  their language is not known. */
   unread_targets?: number;
   /** Rough input-token estimate for the remaining AI work (chars/4). */
   token_estimate: number;
@@ -2175,39 +2207,6 @@ export interface ProjectHandles {
   memoryHandle: string;
   termsHandle: string;
 }
-
-// Sidebar items for Ad-Hoc mode
-//
-// The `"termbases"` and `"memories"` ids keep their historical spellings on
-// purpose. A view id is not display vocabulary — it is persisted: it round-trips
-// through SessionState (see backend/settings.go) into the user's settings.json,
-// and the next launch restores the view by id. Renaming one to match the "terms"
-// / "content memory" vocabulary would silently fail to restore the tab for
-// everyone who already has the old id saved. The sidebar *labels* are the thing
-// users read, and those do say "Terms" and "Content Memory"; leave these alone.
-export type AdhocView =
-  | "home"
-  | "flows"
-  | "tools"
-  | "termbases"
-  | "memories"
-  | "formats"
-  | "settings";
-
-// Sidebar items for Projects mode. Same persisted-id rule as AdhocView above.
-export type ProjectView =
-  | "home"
-  | "content"
-  | "flows"
-  | "tools"
-  | "checks"
-  | "review"
-  | "termbases"
-  | "memories"
-  | "settings";
-
-// Union for convenience
-export type View = AdhocView | ProjectView;
 
 // --- Helper functions for collections ---
 

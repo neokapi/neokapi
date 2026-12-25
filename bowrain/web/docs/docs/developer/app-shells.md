@@ -14,7 +14,7 @@ API transport and host adapter, and adds the screens its host needs.
 
 | Package | Path | Contains |
 | --- | --- | --- |
-| `@neokapi/ui` | `bowrain/packages/ui` | The surfaces: the app shell (the places, their tabs, the project picker and the top bar), the project dashboard and project view, the editor, the review surfaces, the context hub and explorer, the content memory and terms explorers, automations, connectors, streams, members and settings panels, and the `RestApiAdapter`. |
+| `@neokapi/ui` | `bowrain/packages/ui` | The surfaces: the app shell (the places, their tabs, the project picker and the top bar), the project languages and the feed of Home, the document page and the editor, the review surfaces, the context hub and explorer, the content memory and terms explorers, automations, connectors, streams, members and settings panels, and the `RestApiAdapter`. |
 | `@neokapi/bowrain-app` | `bowrain/packages/app` | `BowrainApp` and the router: the routes of the four places and Settings, the flows editor under a project's automations, the account pages (login, join, claim, welcome, device verification, email confirmation) and the pricing page. |
 
 A shell gives `BowrainApp` two things: an `ApiAdapter`, which sends every
@@ -47,8 +47,7 @@ The desktop shell is `bowrain/apps/bowrain`. A Wails app hosts the same route
 tree in a webview over hash history, with a Go backend that holds the server
 connection. The backend keeps no local store: every request goes to the chosen
 server through the same REST API the web app uses, by way of a proxy that adds
-the Bearer token from the OS keychain. Uploads and exports behave as in the
-browser.
+the Bearer token from the OS keychain. Uploads behave as in the browser.
 
 - A connection gate before the app mounts: the **ServerConnect** screen signs
   in with PKCE against the server you enter, through the browser and a
@@ -95,6 +94,12 @@ and desktop application.
 The phone app reads the link to a place in a document
 (`bowrain/mobile/src/lib/exploreLink.ts`). It opens the document at the block and
 in the language the link names, on the `main` stream only.
+
+It reads a document as
+[passages](https://neokapi.github.io/next/contribute/architecture/surfaces/passages),
+from the route the web application reads. The two draw a document with components of
+their own, and share the modules that say where each text, mark and table cell stands.
+A review card names where its text stands with the `place` the server gives it.
 
 ## Implementation pages {#implementation-pages}
 

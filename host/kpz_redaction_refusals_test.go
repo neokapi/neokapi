@@ -91,16 +91,22 @@ func TestExtractRedactedWorkspaceKeepsAnEarlierVault(t *testing.T) {
 // over the names, returning the error.
 func adHocExtract(t *testing.T, base, content string, names ...string) (string, error) {
 	t.Helper()
+	var rules []redaction.Rule
+	for _, n := range names {
+		rules = append(rules, redaction.Rule{Term: n, Category: redaction.CategoryPerson})
+	}
+	return adHocExtractUnder(t, base, content, rules...)
+}
+
+// adHocExtractUnder is adHocExtract over rules.
+func adHocExtractUnder(t *testing.T, base, content string, rules ...redaction.Rule) (string, error) {
+	t.Helper()
 	t.Setenv("KAPI_KPZ_CACHE", t.TempDir())
 	dir := t.TempDir()
 	src := filepath.Join(dir, base)
 	require.NoError(t, os.WriteFile(src, []byte(content), 0o644))
-	rules := &redaction.RulesFile{}
-	for _, n := range names {
-		rules.Rules = append(rules.Rules, redaction.Rule{Term: n, Category: redaction.CategoryPerson})
-	}
 	rulesPath := filepath.Join(dir, "redact.yaml")
-	require.NoError(t, rules.Save(rulesPath))
+	require.NoError(t, (&redaction.RulesFile{Rules: rules}).Save(rulesPath))
 	a := &App{SourceLang: "en", Quiet: true}
 	a.InitRegistries()
 	work := filepath.Join(dir, "work.kpz")
@@ -115,16 +121,63 @@ func TestExtractRedactedWorkspaceRefusesAValueOutsideTheBlocks(t *testing.T) {
 	for name, tc := range map[string]struct{ base, content string }{
 		"beside a block that withholds it": {"app.json", `{"Alice Archer":"Hello Alice Archer"}`},
 		"only in the markup":               {"app.json", `{"Alice Archer":"Hello there","b":"Hi Bruno Black"}`},
-		"split by an inline code":          {"page.html", "<html><body><p>Hello <b>Alice</b> Archer, welcome.</p><p>Hi Bruno Black</p></body></html>\n"},
+		"in a translation beside its text": {"app.xlf", xliffWithAlice},
+		"in a translation, across a code":  {"app.xlf", xliffWith("Hello there", `Bonjour <g id="1">Alice</g> Archer`, "")},
+		"in an earlier translation, across a code": {"app.xlf", xliffWith("Hello there", "Bonjour",
+			`<alt-trans><source>Hello</source><target>Bonjour <g id="1">Alice</g> Archer</target></alt-trans>`)},
+		"in a note, with emphasis marks": {"app.xlf", xliffWith("Hello there", "Bonjour", "<note>Say Alice *Archer*</note>")},
+		"in a key, joined":               {"app.json", `{"Alice_Archer":"Hello there"}`},
+		"in the address of a link":       {"page.html", `<p>See <a href="/people/Alice-Archer">this page</a></p>`},
+		"as character references":        {"page.html", `<p>Hello</p><!-- &#65;lice Archer -->`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			work, err := adHocExtract(t, tc.base, tc.content, "Alice Archer", "Bruno Black")
 			require.Error(t, err)
-			assert.Equal(t, "extract: "+tc.base+" holds a withheld value outside any block (in markup, in a field kapi does not read, or across an inline code). kapi wrote no package. Extract XLIFF 2 or PO instead (--format xliff2 or --format po)", err.Error())
+			assert.Equal(t, "extract: "+tc.base+" holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, or in a field kapi does not read). kapi wrote no package", err.Error())
 			assert.NoFileExists(t, work)
 			assert.NoFileExists(t, work+".vault")
 		})
 	}
+}
+
+const xliffWithAlice = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="app" source-language="en" target-language="fr" datatype="plaintext">
+    <body>
+      <trans-unit id="1">
+        <source>Hello Alice Archer</source>
+        <target>Bonjour Alice Archer</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>
+`
+
+// A value an inline code splits is withheld piece by piece, and the merge puts
+// it back.
+func TestExtractRedactedWorkspaceWithholdsAValueAnInlineCodeSplits(t *testing.T) {
+	work, err := adHocExtract(t, "page.html",
+		"<html><body><p>Hello <b>Alice</b> Archer, welcome.</p><p>Hi Bruno Black</p></body></html>\n", "Alice Archer", "Bruno Black")
+	require.NoError(t, err)
+	assertPackageWithholds(t, work, map[string]string{"a": "Alice", "b": "Archer", "c": "Bruno"})
+
+	returnTranslation(t, work)
+	merged := filepath.Join(filepath.Dir(work), "translated")
+	a := &App{SourceLang: "en", Quiet: true}
+	a.InitRegistries()
+	require.NoError(t, a.MergeFromKpz(t.Context(), work, merged))
+	var got string
+	require.NoError(t, filepath.WalkDir(merged, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			raw, rerr := os.ReadFile(p)
+			got += string(raw)
+			return rerr
+		}
+		return err
+	}))
+	assert.Contains(t, got, "<b>Alice</b> Archer")
+	assert.Contains(t, got, "Bruno Black")
+	assert.NotContains(t, got, "REDACTED")
 }
 
 // A content-memory match or a terms concept that names a value the policy
@@ -180,8 +233,68 @@ func TestExtractKpzLeavesOutAMemoryMatchThatNamesAWithheldValue(t *testing.T) {
 	}
 }
 
-// A policy that detects entities needs an entity-extract step a .kpz
-// extraction does not run, and one with no rules file finds nothing, so
+// A match can hold the value with a code inside, where the text it answers holds
+// none.
+func TestExtractKpzLeavesOutAMemoryMatchThatWritesAValueAcrossACode(t *testing.T) {
+	a, recipe, dir := extractProject(t, "a.html", "html", "<p>Meet <b>the team</b> today</p><p>This one stays</p>")
+	withhold(t, dir, redaction.Rule{Term: "Eva Ernst", Category: redaction.CategoryPerson})
+	blocks, _, err := project.ReadSourceBlocks(t.Context(), a.FormatReg, dir, "html", filepath.Join(dir, "src", "a.html"), "en", "fr", nil)
+	require.NoError(t, err)
+	layout, err := project.LayoutFor(recipe)
+	require.NoError(t, err)
+	db, err := a.ProjectDB(t.Context(), layout.Root)
+	require.NoError(t, err)
+	french := map[string]string{"Meet ": "Voici ", "the team": "Eva", " today": " Ernst", "This one stays": "Celui-ci reste"}
+	for _, b := range blocks {
+		target := model.CloneRuns(b.SourceRuns())
+		for i, r := range target {
+			if r.Text != nil {
+				target[i] = model.TextR(french[r.Text.Text])
+			}
+		}
+		require.NoError(t, db.Memory().Add(t.Context(), memory.Entry{
+			ID: b.ID, HintSrcLang: "en",
+			Variants: map[model.LocaleID][]model.Run{"en": b.SourceRuns(), "fr": target},
+		}))
+	}
+	out := t.TempDir()
+	cmd := kpzExtractCommand(t, recipe, out)
+	require.NoError(t, cmd.Flags().Set("no-memory", "false"))
+	require.NoError(t, a.RunExtractKpz(cmd))
+	packages := kpzPackages(t, out)
+	require.Len(t, packages, 1)
+	assertPackageWithholds(t, packages[0], map[string]string{"e": "Ernst"})
+	pkg, err := LoadWorkspace(packages[0])
+	require.NoError(t, err)
+	assert.Len(t, pkg.Overlays, 1, "the other match travels")
+}
+
+// The path of a file stands in its package.
+func TestExtractKpzRefusesAFileWhosePathHoldsAValue(t *testing.T) {
+	const refused = "the path of a file holds a value a redaction rule withholds, and a package carries the path. kapi wrote no package"
+	work, err := adHocExtract(t, "alice-archer.json", `{"a":"Hello there"}`, "alice archer")
+	require.EqualError(t, err, "extract: "+refused)
+	assert.NoFileExists(t, work)
+	assert.NoFileExists(t, work+".vault")
+
+	a, recipe, _ := extractProject(t, "project-nightfall.json", "json", `{"b": "This one stays"}`)
+	out := t.TempDir()
+	require.EqualError(t, a.RunExtractKpz(kpzExtractCommand(t, recipe, out)), "extract: "+refused)
+	assert.Empty(t, kpzPackages(t, out))
+}
+
+// Two cells of a table are two texts, so what stands in them is not read as one
+// value.
+func TestExtractKpzReadsNoValueAcrossTwoTexts(t *testing.T) {
+	a, recipe, dir := extractProject(t, "a.html", "html", "<table><tr><td>123</td><td>456</td></tr></table>")
+	withhold(t, dir, redaction.Rule{Pattern: `\d{6}`, Category: "Customer"})
+	out := t.TempDir()
+	require.NoError(t, a.RunExtractKpz(kpzExtractCommand(t, recipe, out)))
+	assert.Len(t, kpzPackages(t, out), 1)
+}
+
+// A policy that detects entities needs an entity-extract step an extraction
+// does not run, and one with no rules file finds nothing, so
 // neither writes a package that records it is redacted.
 func TestExtractKpzRefusesAPolicyItCannotApply(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -190,7 +303,7 @@ func TestExtractKpzRefusesAPolicyItCannotApply(t *testing.T) {
 	}{
 		"entities": {
 			spec: &project.RedactionSpec{Enabled: true, Detectors: []string{"rules", "entities"}, Rules: "redact.yaml"},
-			want: "extract: the redaction policy at defaults.redaction detects entities, which needs an entity-extract step that a .kpz extraction does not run",
+			want: "extract: the redaction policy at defaults.redaction detects entities, which needs an entity-extract step that an extraction does not run",
 		},
 		"no rules": {
 			spec: &project.RedactionSpec{Enabled: true},

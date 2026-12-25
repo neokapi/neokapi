@@ -121,9 +121,9 @@ describe("the rungs a project has reached", () => {
 });
 
 describe("the Share page", () => {
-  it("is titled Share and lists two rungs", () => {
+  it("is titled Sharing and lists two rungs", () => {
     render(<SharePanel tabID="t1" projectName="Fernwell" view={LOCAL_VIEW} />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Share");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sharing");
     const ladder = screen.getByRole("list", { name: "How far your rules reach" });
     expect(ladder.dataset.slot).toBe("share-ladder");
     expect(within(ladder).getAllByRole("listitem")).toHaveLength(2);
@@ -297,6 +297,70 @@ describe("Sync now", () => {
         'Saved as a suggestion. A reviewer decides the change already proposed to: "use", not "boat"; ship',
       ),
     );
+  });
+
+  it("names the terms outside the region the person manages", async () => {
+    vi.spyOn(api, "syncProjectContext").mockResolvedValue({
+      ...SYNC_RESULT,
+      push: { ...SYNC_RESULT.push!, outside_region: ["boat", "ship"] },
+    });
+    render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
+    await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    await waitFor(() =>
+      expect(slot("share-sync-outside-region")?.textContent).toBe(
+        "Saved as a suggestion, because these terms are outside the region you manage: boat; ship",
+      ),
+    );
+    expect(slot("share-sync-left-to-review")).toBeNull();
+  });
+
+  it("names what took effect because nobody else can approve it", async () => {
+    vi.spyOn(api, "syncProjectContext").mockResolvedValue({
+      ...SYNC_RESULT,
+      push: { ...SYNC_RESULT.push!, in_effect: ["boat", "ship"] },
+    });
+    render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
+    await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    await waitFor(() =>
+      expect(slot("share-sync-in-effect")?.textContent).toBe(
+        "In effect without a review, because you own the workspace and nobody else can approve this: boat; ship",
+      ),
+    );
+  });
+
+  it("says what applies until a waiting change is approved", async () => {
+    const complaints = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(api, "syncProjectContext").mockResolvedValue({
+      ...SYNC_RESULT,
+      pull: {
+        ...SYNC_RESULT.pull!,
+        waiting: [
+          { kind: "term", name: "utilize", change: "added" },
+          { kind: "term", name: "boat", change: "changed" },
+          { kind: "term", name: "ship", change: "removed" },
+          { kind: "term", name: "ship", change: "added" },
+          { kind: "voice", name: "House", change: "added" },
+          { kind: "voice", name: "Harbour", change: "changed" },
+        ],
+      },
+    });
+    render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
+    await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    await waitFor(() => expect(slot("share-sync-waiting")).not.toBeNull());
+    expect(slot("share-sync-waiting")!.querySelector("p")?.textContent).toBe(
+      "These changes wait for approval. Until then:",
+    );
+    expect(
+      Array.from(slot("share-sync-waiting")!.querySelectorAll("li")).map((li) => li.textContent),
+    ).toEqual([
+      "utilize is a suggestion, and a check doesn't fail on it",
+      "boat applies in its old wording",
+      "ship still applies",
+      "ship is a suggestion, and a check doesn't fail on it",
+      "House doesn't apply",
+      "Harbour applies in its old version",
+    ]);
+    expect(complaints, "two changes may have the same name").not.toHaveBeenCalled();
   });
 
   it("names what the pull passed over", async () => {

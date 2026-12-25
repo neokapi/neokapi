@@ -164,4 +164,11 @@ const (
 			PRIMARY KEY (workspace_id, entry_id, pair_hash, locale, unit, action, decided_by, decided_at, imported)
 		);
 `
+
+	memoryPostgresOriginScope = `		ALTER TABLE tm_entry_origins ADD COLUMN IF NOT EXISTS locale TEXT NOT NULL DEFAULT '';
+		ALTER TABLE tm_entry_origins ADD COLUMN IF NOT EXISTS project_id TEXT NOT NULL DEFAULT '';
+		ALTER TABLE tm_entry_origins ADD COLUMN IF NOT EXISTS point TEXT NOT NULL DEFAULT '';
+		ALTER TABLE tm_entry_origins ADD COLUMN IF NOT EXISTS unit TEXT NOT NULL DEFAULT '';
+		CREATE INDEX IF NOT EXISTS idx_tm_ws_decisions_unit ON memory_entry_decisions(workspace_id, project_id, unit);
+`
 )

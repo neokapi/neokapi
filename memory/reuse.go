@@ -9,14 +9,16 @@ import (
 
 // ReuseOptions is the lookup an automatic fill makes: the exact tiers and
 // cosmetic edits of an approved source (LookupOptions.ExactOrCosmetic), wide
-// enough that FirstReusable can pass over an answer the placeholder guard
-// refuses and take the next.
+// enough that ReuseFor finds the answer approved with the links of the text
+// among the many a short sentence can have.
 func ReuseOptions(point string) LookupOptions {
 	return LookupOptions{ExactOrCosmetic: true, MaxResults: reuseCandidates, Point: point}
 }
 
-// reuseCandidates bounds the answers one automatic lookup reads.
-const reuseCandidates = 20
+// reuseCandidates bounds the answers one automatic lookup returns. A store
+// reads as many for one exact key (exactVariantIDs), so the bound costs no
+// query.
+const reuseCandidates = 200
 
 // FirstReusable returns the best of matches that an automatic fill may write
 // for a source whose text is sourceText: the first whose target in

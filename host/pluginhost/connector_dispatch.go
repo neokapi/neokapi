@@ -19,8 +19,11 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
+	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/spf13/pflag"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // connectorRPCTimeout is the deadline for the source-connector calls that
@@ -46,6 +49,9 @@ type SourceConnectorCall struct {
 	Force   bool
 	DryRun  bool
 	Locales []string
+	// All makes pull list each translation it held back because its source
+	// changed or a reviewer rejected it (--all), rather than count them.
+	All bool
 	// FailOnUnwritten makes a pull that could not write a translation an
 	// error, after it has listed each one.
 	FailOnUnwritten bool
@@ -63,6 +69,9 @@ type SourceConnectorCall struct {
 	// commit its content is built from.
 	Origin venue.OverlayOrigin
 	Head   string
+	// ReplaceSettings makes a push write the governance and project settings
+	// in kapi.yaml over the server's (--replace-settings).
+	ReplaceSettings bool
 	// JSON makes push and pull print their result as one JSON object (--json)
 	// rather than as lines of text.
 	JSON bool
@@ -137,7 +146,7 @@ func (g *genericSourceConnectorDispatcher) Prepare(op string, args []string) (So
 	}
 	var explicit string
 	var help bool
-	flags.StringVarP(&explicit, "project", "p", "", "path to a kapi.yaml project recipe or its directory (found from the working directory if omitted)")
+	flags.StringVarP(&explicit, "project", "p", "", "path to kapi.yaml or its directory (found from the working directory if omitted)")
 	flags.BoolVarP(&help, "help", "h", false, "help for "+op)
 	routeFlags := pflag.NewFlagSet(op, pflag.ContinueOnError)
 	routeFlags.AddFlagSet(flags)
@@ -174,7 +183,26 @@ func (g *genericSourceConnectorDispatcher) Prepare(op string, args []string) (So
 		return call, err
 	}
 	call.ProjectRoot = root
+	if op == "push" {
+		return call, refuseRedactedPush(root)
+	}
 	return call, nil
+}
+
+// refuseRedactedPush refuses a push of the project at root, a directory or a
+// recipe, while it declares a redaction policy. The plugin asks the same
+// question. kapi asks it first, since the plugin is installed on its own and
+// can be older.
+func refuseRedactedPush(root string) error {
+	layout, err := project.LayoutFor(root)
+	if err != nil {
+		return err
+	}
+	p, err := project.LoadWithOptions(layout.RecipePath, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		return err
+	}
+	return p.RefuseRedactedPush()
 }
 
 // sourceConnectorFlags returns the flags call.Op takes, bound to call, and
@@ -193,16 +221,18 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.StringVar(&call.Stream, "stream", "", "stream to push to (default: the checkout's branch or CI branch)")
 		flags.BoolVar(&call.Preview, "preview", false, "push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: name it with --stream or --pr (default: the pull or merge request of the CI job)")
 		flags.StringVar(&call.PullRequest, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
+		flags.BoolVar(&call.ReplaceSettings, "replace-settings", false, "send the languages, rules and other project settings in kapi.yaml in place of the server's, also when this checkout never took those; --dry-run names what they replace")
 	case "pull":
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
 		flags.StringSliceVar(&call.Locales, "locale", nil, "languages to download (e.g. fr,de)")
+		flags.BoolVar(&call.All, output.AllFlag, false, "list each translation held back because its source changed, a reviewer rejected it or the file has an approved one; by default text output counts them, and --json is always complete")
 		flags.BoolVar(&call.FailOnUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, or when the server could not be reached and no last known translations were recorded")
 		flags.StringVar(&call.Stream, "stream", "", "stream to pull from (default: the checkout's branch or CI branch)")
 		flags.StringVar(&call.LastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
 		flags.StringVar(&call.At, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
 		flags.StringVar(&call.Bundle, "bundle", "", "published bundle to pull the translations of, read without the server: latest (under $"+BundleBaseEnvVar+"), the project's delivery root URL, or the URL or path of a bundle pointer or manifest")
-		flags.StringArrayVar(&call.Collections, "collection", nil, "write only the files of this recipe collection (repeatable); the checkout's position in the stream stays where it was")
+		flags.StringArrayVar(&call.Collections, "collection", nil, "write only the files of this collection of kapi.yaml (repeatable); the checkout's position in the stream stays where it was")
 	default:
 		return nil, false, fmt.Errorf("unknown source-connector op %q", call.Op)
 	}
@@ -231,6 +261,19 @@ func sourceConnectorProjectRoot(op, explicit string) (string, error) {
 	return recipe, nil
 }
 
+// daemonError is the failure of a call to the daemon. A daemon answers with
+// FailedPrecondition when its message is an instruction to the person, and
+// that message stands alone.
+func daemonError(op string, err error) error {
+	if st, ok := status.FromError(err); ok && st.Code() == codes.FailedPrecondition {
+		if both := bothChangedIn(st); both != nil {
+			return both
+		}
+		return errors.New(st.Message())
+	}
+	return fmt.Errorf("daemon %s: %w", op, err)
+}
+
 // Dispatch runs a prepared call against the daemon.
 func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client *DaemonClient, call SourceConnectorCall) error {
 	if client == nil || client.Conn == nil {
@@ -252,7 +295,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		defer cancel()
 		resp, err := sc.Status(callCtx, &pb.StatusRequest{Project: ref}) //nolint:contextcheck // callCtx derives from the caller ctx via the rpcCtx closure
 		if err != nil {
-			return fmt.Errorf("daemon Status: %w", err)
+			return daemonError("Status", err)
 		}
 		fmt.Printf("connector: %s\n", resp.GetConnectorId())
 		fmt.Printf("files: %d  blocks: %d  words: %d\n", resp.GetFileCount(), resp.GetItemCount(), resp.GetWordCount())
@@ -270,7 +313,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		defer cancel()
 		resp, err := sc.ListFiles(callCtx, &pb.ListFilesRequest{Project: ref, Paths: call.Paths}) //nolint:contextcheck // callCtx derives from the caller ctx via the rpcCtx closure
 		if err != nil {
-			return fmt.Errorf("daemon ListFiles: %w", err)
+			return daemonError("ListFiles", err)
 		}
 		for _, f := range resp.GetFiles() {
 			fmt.Printf("%s\t%s\t%d blocks\t%d words\t%d dirty\n",
@@ -281,6 +324,14 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 	case "push":
 		if call.PullRequest != "" && !call.Preview {
 			return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
+		}
+		if call.ReplaceSettings {
+			if call.Preview {
+				return ErrPreviewCarriesNoSettings
+			}
+			if err := replaceSettingsTaken(ctx, pb.NewDaemonControlServiceClient(client.Conn)); err != nil {
+				return err
+			}
 		}
 		if call.Preview {
 			if err := previewTaken(ctx, pb.NewDaemonControlServiceClient(client.Conn)); err != nil {
@@ -300,9 +351,15 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			OverlayOriginKind: call.Origin.Kind,
 			OverlayOriginRef:  call.Origin.Ref,
 			OverlayHead:       call.Head,
+			ReplaceSettings:   call.ReplaceSettings,
 		})
 		if err != nil {
-			return fmt.Errorf("daemon Push: %w", err)
+			if refused := refusedPushReport(err); refused != nil && call.JSON {
+				if perr := printPushJSON(os.Stdout, os.Stderr, refused); perr != nil {
+					return errors.Join(daemonError("Push", err), perr)
+				}
+			}
+			return daemonError("Push", err)
 		}
 		if err := streamHonoured("push", call.Stream, resp.GetStream()); err != nil {
 			return err
@@ -347,7 +404,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			Collections:    call.Collections,
 		})
 		if err != nil {
-			return fmt.Errorf("daemon Pull: %w", err)
+			return daemonError("Pull", err)
 		}
 		if err := bundleHonoured(call.Bundle, resp.GetLevel()); err != nil {
 			return err
@@ -392,7 +449,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		connector.WriteUnwritten(os.Stdout, unwritten)
 		// A translation the pull gate held back does not fail the pull, with
 		// or without --fail-on-unwritten: its language lags for that string.
-		connector.WriteHeld(os.Stdout, held)
+		connector.WriteHeld(os.Stdout, held, call.All)
 		connector.WriteContext(os.Stdout, contextExchange(resp.GetContext()))
 		if te := resp.GetTerminologyError(); te != "" {
 			return fmt.Errorf("the content above was pulled; the workspace terminology was not: %s", te)
@@ -434,6 +491,31 @@ func previewTaken(ctx context.Context, dc pb.DaemonControlServiceClient) error {
 		return nil
 	}
 	return errors.New("kapi push --preview did not run: the plugin serving it predates overlay origins. Update the plugin with kapi plugin update")
+}
+
+// ErrPreviewCarriesNoSettings refuses --replace-settings on a preview push,
+// which sends the content alone.
+var ErrPreviewCarriesNoSettings = errors.New("--replace-settings sends the project settings in kapi.yaml, and a --preview push sends only the content")
+
+// FeaturePushReplaceSettings is the HealthResponse feature of a daemon that
+// acts on PushRequest.replace_settings.
+const FeaturePushReplaceSettings = "push.replace_settings"
+
+// replaceSettingsTaken refuses a push that replaces the server's settings
+// before anything is sent when the daemon does not say it acts on
+// PushRequest.replace_settings. A daemon older than the field would send the
+// content and leave the settings.
+func replaceSettingsTaken(ctx context.Context, dc pb.DaemonControlServiceClient) error {
+	callCtx, cancel := context.WithTimeout(ctx, connectorRPCTimeout)
+	defer cancel()
+	h, err := dc.Health(callCtx, &pb.HealthRequest{})
+	if err != nil {
+		return fmt.Errorf("daemon Health: %w", err)
+	}
+	if slices.Contains(h.GetFeatures(), FeaturePushReplaceSettings) {
+		return nil
+	}
+	return errors.New("kapi push --replace-settings did not run: the plugin serving it predates --replace-settings. Update the plugin with kapi plugin update")
 }
 
 // FeaturePullCollections is the HealthResponse feature of a daemon that acts
@@ -582,9 +664,10 @@ func contextExchange(c *pb.ContextExchange) *connector.ContextExchange {
 	out := &connector.ContextExchange{
 		Read: int(c.GetRead()), Sent: int(c.GetSent()), Skipped: c.GetSkipped(), NotRead: c.GetNotRead(),
 		SendError: c.GetSendError(), RulesFilesError: c.GetRulesFilesError(), LeftToReview: c.GetLeftToReview(),
+		OutsideRegion: c.GetOutsideRegion(), InEffect: c.GetInEffect(), Conflicts: conflictsIn(c.GetConflicts()),
 	}
-	for _, x := range c.GetConflicts() {
-		out.Conflicts = append(out.Conflicts, connector.ContextConflict{Concept: x.GetConcept(), Kept: x.GetKept()})
+	for _, w := range c.GetWaiting() {
+		out.Waiting = append(out.Waiting, connector.WaitingChange{Kind: w.GetKind(), Name: w.GetName(), Change: w.GetChange()})
 	}
 	for _, f := range c.GetRulesFiles() {
 		out.RulesFiles = append(out.RulesFiles, connector.RulesFileChange{Path: f.GetPath(), Action: f.GetAction()})
@@ -598,6 +681,21 @@ func nonNil(list []connector.UnwrittenEdition) []connector.UnwrittenEdition {
 		return []connector.UnwrittenEdition{}
 	}
 	return list
+}
+
+// refusedPushReport is the report of a push the server took and did not
+// apply, which the daemon sends with the failure. Nil for another failure.
+func refusedPushReport(err error) *pb.PushResponse {
+	st, ok := status.FromError(err)
+	if !ok {
+		return nil
+	}
+	for _, d := range st.Details() {
+		if resp, ok := d.(*pb.PushResponse); ok {
+			return resp
+		}
+	}
+	return nil
 }
 
 // printPushJSON writes a push's result to w as one JSON object. What the
@@ -617,6 +715,7 @@ func printPushJSON(w, errw io.Writer, resp *pb.PushResponse) error {
 			"word_count":      resp.GetWordCount(),
 			"files_scanned":   resp.GetFilesScanned(),
 			"ingest":          resp.GetIngest(),
+			"push_id":         resp.GetPushId(),
 			"stream":          resp.GetStream(),
 		}); err != nil {
 			return fmt.Errorf("render the push report: %w", err)
@@ -646,11 +745,8 @@ func printPushExtras(resp *pb.PushResponse) {
 			fmt.Fprintf(os.Stderr, "  %s\n", e)
 		}
 	}
-	switch resp.GetIngest() {
-	case "queued":
-		fmt.Println("the server accepted this push and is still applying it. `kapi status` shows when it lands")
-	case "unknown":
-		fmt.Println("the server accepted this push; it could not be asked whether it has been applied yet")
+	if in := resp.GetIngest(); in == connector.IngestQueued || in == connector.IngestUnknown {
+		fmt.Println("the server has not said yet that it applied this push. `kapi status` shows what became of it")
 	}
 	if a, r := resp.GetConceptsApplied(), resp.GetConceptRelationsApplied(); a > 0 || r > 0 {
 		fmt.Printf("applied %d concept edit(s) and %d relation edit(s) directly\n", a, r)
@@ -682,7 +778,7 @@ func printPullExtras(resp *pb.PullResponse) {
 		fmt.Println(p)
 	}
 	if d := resp.GetGovernanceDiverged(); len(d) > 0 {
-		fmt.Printf("the server governs these collections differently from this recipe: %s\n", strings.Join(d, ", "))
-		fmt.Println("the recipe still decides locally. Reconcile them in kapi.yaml rather than by pulling")
+		fmt.Printf("the server governs these collections differently from this project's kapi.yaml: %s\n", strings.Join(d, ", "))
+		fmt.Println("kapi.yaml still decides locally. Reconcile them there rather than by pulling")
 	}
 }

@@ -104,7 +104,7 @@ A document's **charset** is determined once, when the document is opened. Every
 caller that reads a document opens it through `format.OpenDocument`.
 `format.OpenDocument` decodes the bytes to UTF-8 before the reader receives
 them. A byte-order mark takes priority. Next comes the declared encoding
-(`--encoding`, the recipe's `defaults.encoding`). With neither, the bytes pass
+(`--encoding`, the project manifest's `defaults.encoding`). With neither, the bytes pass
 through as UTF-8. The reader records the resulting encoding on the root `Layer`.
 Some readers have their own charset heuristic (the XML prolog, the PO header).
 Such a reader applies it only when `format.OpenDocument` did not determine the
@@ -123,7 +123,7 @@ explicit value overrides the run's encoding). Readers already normalize BOM and
 newlines at parse time, so these options control only *output* style. They are
 writer configuration and not a pipeline stage. You set them under the reserved
 `output` key of the ordinary per-format config
-(`defaults.formats[<id>].config` in a `kapi.yaml` recipe). Every writer that
+(`defaults.formats[<id>].config` in a `kapi.yaml`). Every writer that
 embeds the base gets the behaviour with no per-format code
 ([the output chain](../../implementation/engine/format-registry.md#the-output-chain)).
 
@@ -167,8 +167,8 @@ formats apart:
    `formats` capability in each plugin's `manifest.json`. It reads the manifest
    from disk during discovery and does not launch a subprocess. The manifest
    provides the format's metadata: name, extensions, MIME types, the
-   `generative` and `interchange` capabilities, and the attributes and code
-   types its writer writes. The reader and writer factories connect to the
+   `generative`, `interchange` and `multilingual` capabilities, and the
+   attributes and code types its writer writes. The reader and writer factories connect to the
    plugin's Mode-C daemon on demand ([the plugin system](plugin-system.md)). A
    plugin format with the same name as a built-in overrides it, because
    installing a plugin for a format is an explicit signal to prefer it. If two
@@ -194,7 +194,7 @@ and the desktop. A file therefore resolves to the same format on each surface.
 Resolution ranks engines before formats. An engine is a format provider: the
 built-in formats (`native`) or one plugin. When several engines register the same
 extension, the engine order selects the provider, from first to last: a per-format pin
-(`DetectOptions.FormatEngines`, from a recipe's
+(`DetectOptions.FormatEngines`, from a project manifest's
 `defaults.formats.<name>.engine`), the host's override (`SetEngineOverride`,
 from `--engine`), the detection's preference (`DetectOptions.Engine`, from
 `defaults.engine`), the host's default (`SetDefaultEngine`, from the config's
@@ -293,6 +293,12 @@ path work together:
    byte-identical to the buffered skeleton path**: the same entries in the same
    order, consumed interleaved instead of after a flush.
 
+`core/safeio` also bounds how deep a document is nested. A reader refuses a
+document, or an XML part of a package, whose elements, values, quotes or lists
+are nested more than 512 levels deep. The error names the document or the part,
+and the limit. A reader or a writer may therefore recurse, or repeat work for
+each open ancestor, and its time still grows with the size of the document.
+
 A format streams when both its reader and its writer declare the markers. The
 record- and entry-oriented formats do, and keep only the unit in progress in
 memory. The generated [Format Reference](/formats) lists which formats stream.
@@ -359,6 +365,25 @@ authoritative source **without loading any plugin**. Neither value is derived
 from `SkeletonStoreConsumer`, because nearly every writer consumes a skeleton if
 it gets one, so that bit does not identify a target. Neither is probed by trial.
 
+A third declared capability says where translations go. In a **multilingual**
+format, one file holds each text in every language. TMX and an Xcode string
+catalog are multilingual. The writer declares it through
+`MultilingualWriter.IsMultilingual()`, or a plugin in its manifest, and the
+registry records it on `FormatInfo.Multilingual`. It is separate from
+`interchange`: TMX has both, and a string catalog is a source file of an app, so
+it has only this one. Three rules hold for every surface that writes a
+translation to the file its project names, whether that file is the document
+itself or a file of its own:
+
+- Several languages can go to one file, and each write adds its language to those
+  the file has.
+- A write into one language leaves the wording of every other language as it is,
+  including languages the project does not name.
+- Writing the same translations again gives the same bytes.
+
+`FormatInfo.HoldsTranslations()` is true for a format that is `interchange` or
+`multilingual`: its file holds translations beside the text.
+
 There are also two derived flags. `FormatInfo.RoundTrip` is probed from
 `SkeletonStoreConsumer`. It means the writer rebuilds from a skeleton, so an edit
 changes only the edited text. `FormatInfo.Editable` (a reader and a writer, and
@@ -382,7 +407,7 @@ registration. A plugin format declares none. `kapi formats` and the writer
 selection therefore read one authoritative source without loading any plugin. A
 writer that implements no annotation types writes no marks.
 
-The declaration is an **upper limit**. `defaults.annotations.write` in the recipe
+The declaration is an **upper limit**. `defaults.annotations.write` in `kapi.yaml`
 can narrow it:
 
 ```yaml
@@ -391,17 +416,17 @@ defaults:
     write: [term]      # voice findings stay stand-off
 ```
 
-The recipe can only narrow the list, never widen it. This has two effects. When
+`kapi.yaml` can only narrow the list, never widen it. This has two effects. When
 a format gains the capability, it starts writing the marks without any change to
-a recipe. A project therefore does not have to keep a list in its recipe in step
+a `kapi.yaml`. A project therefore does not have to keep a list in its `kapi.yaml` in step
 with the format catalog. Listing a type that a format cannot write has no effect
-and does not fail. One recipe describes many outputs. A project that needs terms
+and does not fail. One project manifest describes many outputs. A project that needs terms
 marked wherever possible does not have to list which of its formats support it.
 
 By default a document is written as a plain document. An annotation is stored
 beside the content in an [overlay
 sidecar](/reference/serialization/overlays), unless the writer can write it and
-the recipe does not exclude it.
+`kapi.yaml` does not exclude it.
 
 XLIFF 2 is the first writer to declare the capability. It writes a term as an
 `<sm>`/`<em>` pair instead of an `<mrk>`. Both forms are in the spec, and `<mrk>`
@@ -480,6 +505,12 @@ of a document over itself calls it: a change set in the file home, in a preview
 as in a commit, and a tool or flow run with no target language. The document
 then keeps its bytes. A run that writes a translation or a different file does
 not call it.
+
+An edit changes the text it names and nothing beside it. When a writer cannot
+write the edit of one block that way, it returns a `*format.BlockRefusedError`
+with a reason for the person, and the file home refuses the operation on that
+block. The writer never writes the edit with less formatting than the document
+has.
 
 **Skeletons are typed per format.** A `SkeletonStore` has an `OriginFormat`
 stamp. `format.WireSkeleton(store, reader, writer)` connects a reader's skeleton
@@ -578,7 +609,7 @@ providers are built in: the Go provider, and the providers for the formats whose
 readers parse a file (YAML, the XML family, HTML, Markdown, MDX, PO and
 properties). A plugin supplies providers for the languages it reads. The
 sourcecode plugin does this for its grammars. A provider is not a format and is
-not registered in the format registry. A recipe declares a file's comments on a
+not registered in the format registry. A `kapi.yaml` declares a file's comments on a
 content item. `comments: true` adds the comment blocks to the reader's blocks for
 checking. `comments: {only: true}` makes them the file's whole content. One
 predicate, `ResolvedFile.CommentsOnly`, is true for such a file and for a file
@@ -586,9 +617,9 @@ that no reader covers. Every path that reads values uses it to skip the file. A
 provider places a comment exactly or rejects the document. Every provider passes
 one conformance suite, `core/comment/commenttest`.
 
-A provider excludes the directives that its language's toolchain reads. A recipe
+A provider excludes the directives that its language's toolchain reads. A `kapi.yaml`
 declares the markers that a project's own tools read under
-`defaults.comments.directives`. A recipe can also place a file's comments at a
+`defaults.comments.directives`. A `kapi.yaml` can also place a file's comments at a
 separate governance point with `comments: {channel: ...}`
 ([Coordinates and governance](/contribute/architecture/context/coordinates-and-governance)).
 
@@ -703,6 +734,26 @@ PO, Qt TS, TMX, xcstrings, CSV, KBF) also stores each translation it reads under
 that translation's key, and marks it with `Block.MarkNative`. `NativeEditions()`
 then lists the editions stored in the file, with the document's own edition
 first.
+
+A file in XLIFF, PO or Qt TS holds translations into one language and names it.
+A project names its languages too, and the two can spell one language
+differently, such as `de` and `de-DE`. A reader that is told the project's
+language uses that spelling for the translations, and the file keeps its own.
+Two names are one language when they imply the same script and region. A file
+that names another language than the caller asks for is never overwritten: the
+write is refused with both languages in the message. A file that can't be read
+for its language, such as one over the size limit of a read, can hold any, and
+is refused too.
+
+A file can also name its source language, as a copied template does when nobody
+corrected the name. A reader files its translations under the language it is
+asked for (`format.TranslationLocale`), with two exceptions. A target that
+repeats its source is no translation yet. A source document whose translations
+have a file of their own holds none (`RawDocument.TargetElsewhere`): the text
+beside each source is in the source language.
+
+Each of these readers implements `format.TranslationLanguages`, and each writer
+`format.LanguageNamer`.
 
 A writer writes the document's own edition, and the translation stored under the
 locale set by its `SetLocale`. It reads the translation through `TargetRuns` or

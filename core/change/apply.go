@@ -60,6 +60,9 @@ type BlockEnv struct {
 	// RequireBasis refuses a write to a derived edition whose basis is not the
 	// authoritative edition's revision when the operations began.
 	RequireBasis bool
+	// SourceLocale is the language the document is written in
+	// (DocInfo.SourceLocale), one of the keys a reader takes the basis under.
+	SourceLocale model.LocaleID
 	// Preview computes every result and changes nothing.
 	Preview bool
 	// Guards is what an inline-code guard violation does, and with it a code
@@ -268,12 +271,21 @@ func (w *workset) precondition(op Op) (*Error, *Current) {
 	if op.Basis == "" {
 		return &Error{Code: CodeInvalid, Field: "basis", Message: "require_basis needs the basis of every derived-edition write"}, nil
 	}
-	auth := w.state(w.auth)
-	if rev := auth.startRevision(); rev != op.Basis {
+	if auth := w.state(w.auth); !holdsBasis(w.b, w.auth, w.env.SourceLocale, op.Basis) {
 		return &Error{Code: CodeStale, Field: "basis",
-			Message: fmt.Sprintf("the authoritative edition %s is at %s, not %s", w.label(auth), rev, op.Basis)}, auth.startCurrent()
+			Message: fmt.Sprintf("the authoritative edition %s is at %s, not %s", w.label(auth), auth.startRevision(), op.Basis)}, auth.startCurrent()
 	}
 	return nil, nil
+}
+
+// holdsBasis reports whether basis is a revision of b's authoritative edition,
+// auth, as it stands. The readers of one document file its own edition under
+// different keys, and a revision covers its key, so a revision of the same
+// content under any of them holds (model.Block.SourceRevisions). source is the
+// language the document is written in.
+func holdsBasis(b *model.Block, auth model.EditionKey, source model.LocaleID, basis string) bool {
+	return model.EditionRevision(b, auth) == basis ||
+		b.IsSourceEdition(auth) && slices.Contains(b.SourceRevisions(source), basis)
 }
 
 // staleMessage is the refusal of an if_match that no longer holds: the
@@ -806,21 +818,21 @@ func (w *workset) replaceText(op Op, body *ReplaceText, res *OpResult) *Error {
 			}
 		}
 		for _, e := range edits {
-			changed[key] = append(changed[key], seqEdit{start: e.start, end: e.end, newLen: e.newLen})
+			if e.done.start < e.done.end || e.done.newLen > 0 {
+				changed[key] = append(changed[key], e.done)
+			}
 		}
 		if len(path) == 0 {
 			ix := index[key]
+			var textEdits []model.TextEdit
 			for _, e := range edits {
-				if e.start == e.end && e.span == nil {
-					// Text inserted where a plural or select sits goes before it.
-					at := ix.flatAt(e.start, false)
-					flatEdits = append(flatEdits, model.RunEdit{Start: at, End: at, NewLen: e.newLen})
+				if e.span == nil {
+					textEdits = append(textEdits, model.TextEdit{Start: e.start, End: e.end, Replacement: e.text})
 					continue
 				}
-				// A replacement keeps a structure at its start before it and one
-				// at its end after it, as model.ApplyTextEdits places them.
-				flatEdits = append(flatEdits, model.RunEdit{Start: ix.flatAt(e.start, true), End: ix.flatAt(e.end, false), NewLen: e.newLen})
+				flatEdits = append(flatEdits, model.RunEdit{Start: ix.flatAt(e.start, true), End: ix.flatAt(e.end, false), NewLen: e.done.newLen})
 			}
+			flatEdits = append(flatEdits, model.TextRunEdits(cur, textEdits)...)
 			next = edited
 			continue
 		}
@@ -851,7 +863,7 @@ func (w *workset) replaceText(op Op, body *ReplaceText, res *OpResult) *Error {
 		res.Before, res.After, res.Status = st.startRevision(), st.revision(), OpUnchanged
 		return nil
 	}
-	slices.SortFunc(flatEdits, func(a, b model.RunEdit) int {
+	slices.SortStableFunc(flatEdits, func(a, b model.RunEdit) int {
 		if a.Start != b.Start {
 			return a.Start - b.Start
 		}
@@ -877,8 +889,8 @@ type pathEdit struct {
 	start, end int
 	text       string
 	span       *findSpan
-	// newLen is the length of the replacement's own text, in code points.
-	newLen int
+	// done is what applying the edit changed in the text.
+	done seqEdit
 }
 
 // editsOverlap refuses two edits of one sequence, sorted by start, that
@@ -900,18 +912,21 @@ func editsOverlap(edits []pathEdit) *Error {
 }
 
 // applyPathEdits applies the edits of one sequence, sorted by start, and sets
-// each edit's newLen. An edit of text alone replaces text and keeps every code
-// as model.ApplyTextEdits places it. An edit whose find named codes replaces
-// the runs it matched with its replacement read as placeholder text. Those
-// edits are made first, right to left, so the runs left of each are as the
-// find saw them. The edits of text alone then apply at their moved offsets.
+// what each changed. An edit of text alone replaces the words it changes and
+// keeps every code as model.ApplyTextEdits places it. An edit whose find named
+// codes replaces the runs it matched with its replacement read as placeholder
+// text. Those edits are made first, right to left, so the runs left of each are
+// as the find saw them. The edits of text alone then apply at their moved
+// offsets.
 func applyPathEdits(seq []model.Run, edits []pathEdit, edition []model.Run, report bool) ([]model.Run, []Finding, *Error) {
 	var findings []Finding
+	text := []rune(model.SequenceText(seq))
 	shift := make([]int, len(edits))
 	for j := len(edits) - 1; j >= 0; j-- {
 		e := &edits[j]
 		if e.span == nil {
-			e.newLen = utf8.RuneCountInString(e.text)
+			n := model.NarrowTextEdit(text, model.TextEdit{Start: e.start, End: e.end, Replacement: e.text})
+			e.done = seqEdit{start: n.Start, end: n.End, newLen: utf8.RuneCountInString(n.Replacement)}
 			continue
 		}
 		ix := indexSequence(seq)
@@ -924,10 +939,10 @@ func applyPathEdits(seq []model.Run, edits []pathEdit, edition []model.Run, repo
 			return nil, nil, err
 		}
 		findings = append(findings, found...)
-		e.newLen = utf8.RuneCountInString(model.SequenceText(repl))
+		e.done = seqEdit{start: e.start, end: e.end, newLen: utf8.RuneCountInString(model.SequenceText(repl))}
 		seq = spliceSpan(ix, e.span.from, e.span.to, repl)
 		for k := j + 1; k < len(edits); k++ {
-			shift[k] += e.newLen - (e.end - e.start)
+			shift[k] += e.done.newLen - (e.end - e.start)
 		}
 	}
 	var textEdits []model.TextEdit
@@ -1224,19 +1239,19 @@ func sameRuns(a, b []model.Run) bool {
 // do not count, since a writer takes them from the file or does not write
 // them. How the text between two codes is split into runs does not count
 // either: no file records it. Where a do-not-translate span starts and ends
-// does count; sameFileContent leaves that out too.
+// does count; SameFileContent leaves that out too.
 func sameContent(a, b []model.Run) bool {
 	return bytes.Equal(model.CanonicalRunsJSON(contentOnly(a)), model.CanonicalRunsJSON(contentOnly(b)))
 }
 
-// sameFileContent reports whether two run sequences hold the same content
+// SameFileContent reports whether two run sequences hold the same content
 // once written to a file, for the check that a change reached the file.
 // Beside what sameContent leaves out, it ignores where a do-not-translate
-// span starts and ends: a reader marks a span such as an inline code in
-// prose as its own do-not-translate run, a writer writes the same characters
-// whether the span is marked or not, and so a translation pulled as one run
-// reads back from the file it was written to as several.
-func sameFileContent(a, b []model.Run) bool {
+// span starts and ends. A reader marks a span such as an inline code in prose
+// as its own run, and a writer writes the same characters whether it is marked
+// or not. So a translation pulled as one run reads back from its file as
+// several.
+func SameFileContent(a, b []model.Run) bool {
 	return sameContent(withoutNoTranslate(a), withoutNoTranslate(b))
 }
 

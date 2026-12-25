@@ -14,6 +14,7 @@ import { ScopeProvider } from "../ScopeProvider";
 import type { ContextDataSource } from "../source";
 import type { Dimension } from "../scope";
 import {
+  linkTo,
   STALENESS_NOTE,
   freeScope,
   makeFreeSource,
@@ -296,7 +297,7 @@ describe("GovernsPane", () => {
 
 describe("LivesPane", () => {
   it("renders per-locale coverage with its ship state", async () => {
-    mountPinned(<LivesPane />);
+    mountPinned(<LivesPane link={linkTo} />);
     await waitFor(() => expect(screen.getAllByTestId("lives-coverage").length).toBe(2));
     const nb = screen
       .getAllByTestId("lives-coverage")
@@ -307,7 +308,7 @@ describe("LivesPane", () => {
   });
 
   it("flags an item whose decision cites a superseded source", async () => {
-    mountPinned(<LivesPane />);
+    mountPinned(<LivesPane link={linkTo} />);
     await waitFor(() => expect(screen.getAllByTestId("lives-item").length).toBe(2));
     const stale = screen
       .getAllByTestId("lives-item")
@@ -315,8 +316,15 @@ describe("LivesPane", () => {
     expect(stale).toHaveLength(1);
   });
 
+  it("links each text to its place in the document", async () => {
+    mountPinned(<LivesPane link={linkTo} />);
+    expect(
+      await screen.findByRole("link", { name: "Logg inn for å se fakturaene dine." }),
+    ).toHaveAttribute("href", "#doc=help%2Fbilling.md&block=b-2&edition=nb");
+  });
+
   it("states its reach rather than rendering an empty section", () => {
-    mountPinned(<LivesPane />, makePinnedSource({ withoutContent: true }));
+    mountPinned(<LivesPane link={linkTo} />, makePinnedSource({ withoutContent: true }));
     expect(screen.getByTestId("lives-pane")).toHaveTextContent("does not read content");
   });
 });
@@ -325,12 +333,12 @@ describe("RelatesPane", () => {
   const subject = { kind: "concept" as const, id: "c-signin", label: "sign in" };
 
   it("is idle until something is selected", () => {
-    mountPinned(<RelatesPane />);
+    mountPinned(<RelatesPane link={linkTo} />);
     expect(screen.getByTestId("relates-pane")).toHaveTextContent("Nothing selected");
   });
 
   it("says a project-reach answer covers one project", async () => {
-    mountPinned(<RelatesPane subject={subject} />);
+    mountPinned(<RelatesPane link={linkTo} subject={subject} />);
     await waitFor(() => expect(screen.getByTestId("relates-occurrences")).toBeInTheDocument());
     expect(screen.getByTestId("relates-pane")).toHaveAttribute("data-reach", "project");
     expect(screen.getByTestId("relates-pane")).toHaveTextContent("this project only");
@@ -338,7 +346,7 @@ describe("RelatesPane", () => {
   });
 
   it("answers which projects use a concept at workspace reach", async () => {
-    mountFree(<RelatesPane subject={subject} />);
+    mountFree(<RelatesPane link={linkTo} subject={subject} />);
     await waitFor(() => expect(screen.getByTestId("relates-projects")).toBeInTheDocument());
     expect(screen.getByTestId("relates-pane")).toHaveAttribute("data-reach", "workspace");
     expect(screen.getAllByTestId("relates-project")).toHaveLength(2);
@@ -348,7 +356,7 @@ describe("RelatesPane", () => {
   // and "which projects use this" without "and how it stands there" leaves them
   // to guess — which is the guess a workspace-global flag was making for them.
   it("says how the concept stands in each project it names", async () => {
-    mountFree(<RelatesPane subject={subject} />);
+    mountFree(<RelatesPane link={linkTo} subject={subject} />);
     await waitFor(() => expect(screen.getByTestId("relates-projects")).toBeInTheDocument());
 
     const rows = screen.getAllByTestId("relates-project");
@@ -361,26 +369,39 @@ describe("RelatesPane", () => {
     expect(rows[1]).toHaveTextContent("preferred");
   });
 
-  it("marks a decision whose basis no longer matches", async () => {
-    mountPinned(<RelatesPane subject={subject} />);
-    await waitFor(() => expect(screen.getByTestId("relates-blessings")).toBeInTheDocument());
-    expect(screen.getByTestId("relates-blessing")).toHaveAttribute("data-stale", "true");
+  it("links a use to its text, in the project it sits in", async () => {
+    mountFree(<RelatesPane link={linkTo} subject={subject} />);
+    const [here, there] = await screen.findAllByTestId("relates-occurrence");
+    expect(here).toHaveAttribute("href", "#doc=help%2Fbilling.md&block=b-1&edition=en");
+    expect(there).toHaveAttribute("href", "#doc=en.json&project=p-app&edition=en");
+  });
+
+  it("moves the panes to the file of a use", async () => {
+    const onScopeTo = vi.fn();
+    mountFree(<RelatesPane link={linkTo} subject={subject} onScopeTo={onScopeTo} />);
+    await userEvent.click((await screen.findAllByTestId("relates-scope-to"))[1]);
+    expect(onScopeTo).toHaveBeenCalledWith(
+      expect.objectContaining({ project_id: "p-app", collection: "strings", document: "en.json" }),
+    );
   });
 
   it("hides itself when the surface holds no relations", () => {
-    mountPinned(<RelatesPane subject={subject} />, makePinnedSource({ withoutRelations: true }));
+    mountPinned(
+      <RelatesPane link={linkTo} subject={subject} />,
+      makePinnedSource({ withoutRelations: true }),
+    );
     expect(screen.getByTestId("relates-pane")).toHaveTextContent("no relations");
   });
 });
 
 describe("ContextSearchPanel", () => {
   it("asks nothing until a query is submitted", () => {
-    mountPinned(<ContextSearchPanel />);
+    mountPinned(<ContextSearchPanel link={linkTo} />);
     expect(screen.queryByTestId("search-results")).not.toBeInTheDocument();
   });
 
   it("groups results by kind and never merges them into one list", async () => {
-    mountPinned(<ContextSearchPanel />);
+    mountPinned(<ContextSearchPanel link={linkTo} />);
     await userEvent.type(screen.getByTestId("search-input"), "sign in");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() => expect(screen.getByTestId("search-results")).toBeInTheDocument());
@@ -389,7 +410,7 @@ describe("ContextSearchPanel", () => {
   });
 
   it("says what the usage count means", async () => {
-    mountPinned(<ContextSearchPanel />);
+    mountPinned(<ContextSearchPanel link={linkTo} />);
     await userEvent.type(screen.getByTestId("search-input"), "sign in");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() => expect(screen.getAllByTestId("search-hit-uses").length).toBeGreaterThan(0));
@@ -401,9 +422,33 @@ describe("ContextSearchPanel", () => {
     });
   });
 
+  it("links a text it finds to its place", async () => {
+    const source = makePinnedSource();
+    mountPinned(<ContextSearchPanel link={linkTo} />, {
+      ...source,
+      search: async (query) => ({
+        query,
+        scope: "project",
+        groups: [
+          {
+            kind: "content",
+            hits: [{ id: "h1:", block_id: "b-1", document: "help/billing.md", text: "Sign in" }],
+          },
+        ],
+        notes: [],
+      }),
+    });
+    await userEvent.type(screen.getByTestId("search-input"), "sign in");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "#doc=help%2Fbilling.md&block=b-1",
+    );
+  });
+
   it("makes a chosen result the subject of the relations question", async () => {
     const onSelect = vi.fn();
-    mountPinned(<ContextSearchPanel onSelect={onSelect} />);
+    mountPinned(<ContextSearchPanel link={linkTo} onSelect={onSelect} />);
     await userEvent.type(screen.getByTestId("search-input"), "sign in");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() => expect(screen.getAllByTestId("search-hit").length).toBeGreaterThan(0));
@@ -418,7 +463,7 @@ describe("ContextSearchPanel", () => {
 
 describe("ContextExplorer", () => {
   it("puts three panes over one selection", async () => {
-    mountPinned(<ContextExplorer />);
+    mountPinned(<ContextExplorer link={linkTo} />);
     expect(screen.getByTestId("governs-pane")).toBeInTheDocument();
     expect(screen.getByTestId("lives-pane")).toBeInTheDocument();
     expect(screen.getByTestId("relates-pane")).toBeInTheDocument();
@@ -426,7 +471,7 @@ describe("ContextExplorer", () => {
   });
 
   it("carries a search selection into the relations pane", async () => {
-    mountPinned(<ContextExplorer />);
+    mountPinned(<ContextExplorer link={linkTo} />);
     await userEvent.type(screen.getByTestId("search-input"), "sign in");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() => expect(screen.getAllByTestId("search-hit").length).toBeGreaterThan(0));

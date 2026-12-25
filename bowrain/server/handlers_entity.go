@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -108,7 +109,7 @@ func (s *Server) HandlePromoteEntityToConcept(c *echo.Context) error {
 	ctx := c.Request().Context()
 	block, err := getBlock(ctx, s.ContentStore, projectID, streamParam(c), itemName, blockID)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "block not found"})
+		return notFoundOr(c, err, "block")
 	}
 	span := block.OverlaySpan(model.OverlayEntity, entitySpanID(block, c.Param("idx")))
 	if span == nil {
@@ -183,21 +184,10 @@ func (s *Server) promoteEntityToConcept(ctx context.Context, wsSlug, wsID, actor
 		return concept, err
 	}
 
-	// concept.created drives the RV-E/RV-F fan-out re-check automatically. Published
-	// directly (context-free) to match publishKnowledgeEvents' concept-event shape.
-	if s.EventBus != nil {
-		s.EventBus.Publish(platev.Event{
-			ID:           id.New(),
-			Type:         knowledge.EventConceptCreated,
-			Source:       "knowledge",
-			WorkspaceID:  wsID,
-			Actor:        actor,
-			Data:         map[string]string{"concept_id": concept.ID},
-			ResourceType: "concept",
-			ResourceID:   concept.ID,
-			Timestamp:    time.Now().UTC(),
-		})
-	}
+	// concept.created drives the RV-E/RV-F fan-out re-check automatically.
+	s.publishKnowledgeEventsIn(ctx, wsSlug, actor, []knowledge.MergeEvent{
+		conceptEdited(knowledge.EventConceptCreated, wsID, actor, platev.ContextOpAdd, concept, ""),
+	})
 	return concept, nil
 }
 
@@ -263,7 +253,7 @@ func getBlock(ctx context.Context, cs store.ContentStore, projectID, stream, ite
 			return sb.Block, nil
 		}
 	}
-	return nil, fmt.Errorf("block %s not found", blockID)
+	return nil, fmt.Errorf("block %s not found: %w", blockID, sql.ErrNoRows)
 }
 
 // nextOverlaySpanIndex finds the next available index for span IDs with the given

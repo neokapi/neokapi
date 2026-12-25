@@ -16,10 +16,9 @@ import {
   type DecidePick,
 } from "./DecideView";
 import { decisionKey, type DecideCounts } from "./counts";
-import { OverviewView, type OverviewViewProps } from "./OverviewView";
+import { OverviewView } from "./OverviewView";
 import { KeptRulesView } from "./KeptRulesView";
-import { ReaderView } from "./ReaderView";
-import type { ProjectScreensPort, ScreenNavigation } from "./port";
+import type { OverviewPort, ProjectScreensPort, ScreenNavigation } from "./port";
 import type {
   RuleAnswer,
   RuleConsequence,
@@ -51,23 +50,24 @@ export function usePortRead<T>(
   read: () => Promise<T>,
   of = "",
 ) {
-  const [data, setData] = useState<T | null>(null);
+  const [answer, setAnswer] = useState<{ data: T; of: string } | null>(null);
   const sequence = useRef(0);
   const mounted = useRef(false);
-  const [error, setError] = useState<unknown>(null);
-  const readRef = useRef(read);
-  readRef.current = read;
+  const [failed, setFailed] = useState<{ error: unknown; of: string } | null>(null);
+  const readRef = useRef({ read, of });
+  readRef.current = { read, of };
   const reload = useCallback(() => {
     if (!mounted.current) return;
     const request = ++sequence.current;
-    readRef.current().then(
-      (next) => {
+    const { read, of } = readRef.current;
+    read().then(
+      (data) => {
         if (request !== sequence.current) return;
-        setData(next);
-        setError(null);
+        setAnswer({ data, of });
+        setFailed(null);
       },
-      (err: unknown) => {
-        if (request === sequence.current) setError(err);
+      (error: unknown) => {
+        if (request === sequence.current) setFailed({ error, of });
       },
     );
   }, []);
@@ -83,7 +83,13 @@ export function usePortRead<T>(
       unsubscribe?.();
     };
   }, [port, what, reload, of]);
-  return { data, error, reload };
+  return {
+    data: answer?.data ?? null,
+    /** Whether `data` is an earlier answer, to another `of`. */
+    earlier: !!answer && answer.of !== of,
+    error: failed?.of === of ? failed.error : null,
+    reload,
+  };
 }
 
 /** What a screen draws while its first read is in flight, or when it fails. */
@@ -95,14 +101,8 @@ function Pending({ error, title }: { error: unknown; title: string }) {
   );
 }
 
-export interface OverviewScreenProps
-  extends
-    ScreenNavigation,
-    Pick<
-      OverviewViewProps,
-      "deeperLook" | "connectAI" | "suggestionsAction" | "setupPending" | "addFiles"
-    > {
-  port: ProjectScreensPort;
+export interface OverviewScreenProps extends ScreenNavigation {
+  port: OverviewPort;
   projectName: string;
 }
 
@@ -116,57 +116,9 @@ export function OverviewScreen(props: OverviewScreenProps) {
 }
 
 function OverviewContent({ port, projectName, ...rest }: OverviewScreenProps) {
-  const { data, error, reload } = usePortRead(port, "overview", () => port.overviewSummary());
-  const [running, setRunning] = useState(false);
-  const [runError, setRunError] = useState<unknown>(null);
+  const { data, error } = usePortRead(port, "overview", () => port.overviewSummary());
   if (!data) return <Pending error={error} title={t("The project could not be read")} />;
-  const runChecks = port.runChecks?.bind(port);
-  return (
-    <OverviewView
-      {...rest}
-      projectName={projectName}
-      summary={data}
-      running={running}
-      runError={runError}
-      onRun={
-        runChecks &&
-        (() => {
-          setRunning(true);
-          setRunError(null);
-          runChecks()
-            .catch((err: unknown) => setRunError(err))
-            .finally(() => {
-              setRunning(false);
-              reload();
-            });
-        })
-      }
-    />
-  );
-}
-
-export interface ReaderScreenProps extends ScreenNavigation {
-  port: ProjectScreensPort;
-  /** The file, project-relative. */
-  path: string;
-  focusBlockID?: string;
-  onBack?: () => void;
-  backLabel?: string;
-}
-
-/** The Reader on one file, read through the port. It draws no Fix. */
-export function ReaderScreen(props: ReaderScreenProps) {
-  return (
-    <PortScope port={props.port}>
-      <ReaderContent key={props.path} {...props} />
-    </PortScope>
-  );
-}
-
-function ReaderContent({ port, path, ...rest }: ReaderScreenProps) {
-  const { data, error } = usePortRead(port, "reader", () => port.readerFile(path), path);
-  if (!data) return <Pending error={error} title={t("The file could not be read")} />;
-  return <ReaderView {...rest} reader={data} />;
+  return <OverviewView {...rest} projectName={projectName} summary={data} />;
 }
 
 export interface DecideScreenProps extends ScreenNavigation {

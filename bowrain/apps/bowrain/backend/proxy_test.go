@@ -37,13 +37,13 @@ func TestProxyRequestForwardsWithBearer(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	resp, err := connectedApp(srv.URL).ProxyRequest("POST", "/api/v1/acme/tasks", `{"title":"x"}`)
+	resp, err := connectedApp(srv.URL).ProxyRequest("POST", "/api/v1/acme/concepts", `{"title":"x"}`)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusCreated, resp.Status)
 	assert.JSONEq(t, `{"ok":true}`, resp.Body)
 	assert.Equal(t, "Bearer tok-123", gotAuth)
 	assert.Equal(t, "POST", gotMethod)
-	assert.Equal(t, "/api/v1/acme/tasks", gotPath)
+	assert.Equal(t, "/api/v1/acme/concepts", gotPath)
 	assert.Equal(t, `{"title":"x"}`, gotBody)
 	assert.Equal(t, "application/json", gotCT)
 }

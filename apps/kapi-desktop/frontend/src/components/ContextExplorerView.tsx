@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Badge, PageContainer, PageHeader } from "@neokapi/ui-primitives";
+import { Badge, Button, PageContainer, PageHeader, cn } from "@neokapi/ui-primitives";
 import { ContextExplorer, ExploreMap, ScopeProvider } from "@neokapi/context-explorer";
 import type {
   ContextDataSource,
@@ -10,10 +10,10 @@ import type {
 } from "@neokapi/context-explorer";
 import { t } from "@neokapi/i18n-react/runtime";
 import { createLocalContextSource } from "../lib/localContextSource";
-import type { ContextPin } from "./ContextHub";
 import { call } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
 import type { ProjectServer } from "../types/api";
+import type { PassageAddress } from "@neokapi/contract-types";
 
 /** Workspace, project and stream are the tab's; the reader moves the rest. */
 const PINNED: Dimension[] = ["workspace", "project", "stream"];
@@ -26,6 +26,15 @@ const PINNED: Dimension[] = ["workspace", "project", "stream"];
  */
 const DEFAULT_STREAM = "main";
 
+/** A place to open the explorer standing at, and what sent it there. */
+export interface ContextPin {
+  coordinate?: string;
+  collection?: string;
+  path?: string;
+  /** The rule that fired, when a check finding opened this. */
+  rule?: string;
+}
+
 export interface ContextExplorerViewProps {
   tabID: string;
   /** The open project's name — the ladder's project rung. */
@@ -36,6 +45,10 @@ export interface ContextExplorerViewProps {
   stream?: string;
   /** Pin the explorer at a point, and name the rule that sent it there. */
   pin?: ContextPin;
+  /** Open a text in its document. */
+  onOpenText: (at: PassageAddress) => void;
+  /** Open the atlas: the same context on its axes and over time. */
+  onOpenAtlas?: () => void;
 }
 
 /**
@@ -54,6 +67,8 @@ export function ContextExplorerView({
   source,
   stream,
   pin,
+  onOpenText,
+  onOpenAtlas,
 }: ContextExplorerViewProps) {
   const client = useMemo(() => source ?? createLocalContextSource(tabID), [source, tabID]);
   // The map's slice, kept while the reader moves between files.
@@ -87,7 +102,14 @@ export function ContextExplorerView({
       <PageHeader
         help="search-and-explore"
         className="mb-0 shrink-0 px-6 pt-5 pb-3"
-        title="Search"
+        title={t("Explore")}
+        actions={
+          onOpenAtlas && (
+            <Button size="sm" variant="outline" data-slot="open-atlas" onClick={onOpenAtlas}>
+              Open the atlas
+            </Button>
+          )
+        }
       />
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-border px-6 pb-6">
         {pin?.rule && (
@@ -119,7 +141,17 @@ export function ContextExplorerView({
         )}
         {/* The provider takes its tuple once, so a file opened from the map starts it again. */}
         <ScopeProvider key={opened ?? ""} source={client} pinned={PINNED} scope={scope}>
-          <ContextExplorer className="mt-6" />
+          <ContextExplorer
+            className="mt-6"
+            link={({ doc, block, edition }, { className, ...props }) => (
+              <button
+                type="button"
+                className={cn("text-left", className)}
+                onClick={() => onOpenText({ doc, block, edition })}
+                {...props}
+              />
+            )}
+          />
         </ScopeProvider>
       </div>
     </PageContainer>

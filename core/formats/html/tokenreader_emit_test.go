@@ -44,9 +44,11 @@ func TestTokenReaderSendsABlockOnlyOnceItIsSettled(t *testing.T) {
 			state := newTokenReaderState(r, store)
 
 			ch := make(chan model.PartResult)
+			r.tables = format.NewTableSizes(t.Context(), ch)
 			go func() {
 				defer close(ch)
 				state.run([]byte(tc.input), t.Context(), ch)
+				r.tables.Flush()
 			}()
 
 			type sent struct {

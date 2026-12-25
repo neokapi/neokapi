@@ -29,22 +29,27 @@ word. An article can pass its checks and still use a term nobody has decided on.
   caption="Keeping the French term gives the checks a wording to look for wherever the English term applies."
 />
 
-1. **Read the example.** On your phone, open the project and choose
-   **Review context**. When Bowrain suggests a term in the source language,
-   choose **Keep as a term** if the meaning fits this project. Choose
-   **Not a term** to leave it out of later scans. A term you keep applies to
-   this project until someone [applies it everywhere](#where-a-concept-applies).
+1. **Read the example.** Open [**Review**](/server/review), then
+   **Suggestions**. A suggested term shows its definition, who proposed it and
+   where the project writes it. Choose **Keep** if the meaning fits this project,
+   or **Not a term** to leave it out of later scans. A term you keep applies
+   to this project until someone [applies it everywhere](#where-a-concept-applies).
 2. **Decide the translation.** The suggested word in each language you review
-   has a card of its own. Choose **Keep** to make it preferred.
-   To use *tableau de bord* in place of the suggestion, choose **Edit**,
-   enter the phrase and choose **Keep your wording**. **Not this term**
-   rejects that wording for this concept and language. The source term
-   stays in place.
+   has a row of its own. **Keep** makes it preferred. To use *tableau de bord* in
+   place of the suggestion, write it in the field first. **Add form** adds
+   another form of the word, such as the plural. **Reject** turns that wording
+   down for this concept and language, and the source term stays in place. If the
+   concept also applies in projects whose terms you do not manage, the button says
+   **Suggest**. Somebody who manages the terms in all of them sees your word and
+   decides.
 3. **Check a use.** In the [editor](/server/translation-editor), open the
    French article and inspect the term beside the sentence. If *tableau de
    bord* is the only accepted wording, “Ouvrez le panneau” misses the term.
    Correct the sentence and check again. Approving one sentence and choosing
    the term for future articles are separate decisions.
+
+On your phone, each suggestion is a card. Swipe right to keep it and left to
+turn it down. To use your own word, choose **Edit**, then **Keep your wording**.
 
 If a name must stay unchanged in every language, request a reviewed
 **do-not-translate** change for the concept. Once it takes effect, checks
@@ -58,10 +63,10 @@ suggestion ready. The plan says
 may have to decide, because they review that language or because you made the
 suggestion yourself.
 
-Decide on suggested translations on your phone. On the web, **Review context**
-opens the project's [suggestions](/server/project-overview#suggestions). To change
-the terms you already have, open **Context**, then **Terms**. To bring in words your
-team decided on elsewhere, [import them](#adding-concepts).
+**Review context** in the plan opens the project's suggestions in
+[**Review**](/server/review). To change the terms you already have, open
+**Context**, then **Terms**. To bring in words your team decided on elsewhere,
+[import them](#adding-concepts).
 
 <ThemedVideo
   sources={{
@@ -71,6 +76,22 @@ team decided on elsewhere, [import them](#adding-concepts).
   outdated="interface"
   outdatedNote="Terms and Content memory show a list beside a detail pane."
 />
+
+### Who can keep a term {#who-can-keep-a-term}
+
+Someone other than its author keeps a term. The card names who wrote it: the
+person or the tool that last changed its wording. A note or a relation that
+someone adds later does not change that, and neither does approving the term.
+
+| Who wrote it | Who can keep it |
+| --- | --- |
+| A member, in Bowrain or with their own API token | Another member |
+| A member, in a repository | Another member than the one who pushed it |
+| A member, in a [change](/server/context#changes) | Another member, such as the one who applied the change |
+| A tool, with its own token | The member who issued the token, or another member. Where the workspace [warns or blocks](/server/members-and-roles#governance-controls), the issuer reviews it first and another member decides |
+
+You need permission to manage terms. When you are the workspace's only member,
+you keep your own.
 
 ## Opening the terms {#opening-the-concepts-page}
 
@@ -140,7 +161,8 @@ The actions for the selected concept are in the pane's toolbar:
 
 - **Approve** approves the proposed term at the top of the pane. Every
   translation keeps its own status.
-- **Edit** sets the status of each of the concept's terms.
+- **Edit** changes the definition and the domain, says whether the concept is
+  translated, and sets the status of each of its terms.
 - **Relate** adds a [relation](/server/context#relations) to another concept. The
   cross on a relation removes it.
 
@@ -153,10 +175,21 @@ lists them.
 A new concept marked do-not-translate needs review too, wherever it comes from: the
 editor, a context scan or an agent. It appears in the list once the change is merged.
 
+### When two people edit the same concept {#when-two-people-edit}
+
+Saving writes only what you changed, so a colleague's definition and your new domain
+are both kept. If a colleague changed the same thing after you opened it, nothing of
+yours is saved. The page names what changed, and your text stays until you close the
+form. Open it again to see their version, then decide which one to keep.
+
 ## Adding concepts {#adding-concepts}
 
-Most terms come from the questions in a project's review. You can also bring them in:
+Most terms come from the questions in a project's review. You can also add them:
 
+- In a document or in **Review**, select words of the original and choose **Add a
+  term**. Give the translation, or choose **Do not translate** for a name. A
+  term you add applies to that project. If the words are a term with no word in
+  your language yet, the term takes your translation.
 - `kapi push` sends a repository's terms to the workspace. The ones that
   [need review](/server/context#tiered-governance) wait for it.
 - A [context scan](/server/context-scan) adds the terms you select as
@@ -202,7 +235,8 @@ looked at what it does to the others. Their checks and translations ignore it, a
 
 To use it everywhere, open it and select **Apply in every project** under **Where it
 came from**. You need permission to manage terms. The other projects follow it from
-then on, and their approved translations are checked against it again.
+then on, and their approved translations are checked against it again. In the review
+of those projects, the term counts as yours, because you brought it there.
 
 ## Deleting concepts {#deleting-concepts}
 

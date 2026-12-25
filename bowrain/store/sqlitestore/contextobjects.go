@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -364,6 +365,27 @@ func (t contextTx) ContextObjectVersions(ctx context.Context, projectID, dir str
 	return contextObjectVersions(ctx, t.q, projectID, dir)
 }
 
+// VersionsIn implements platstore.ContextTx.
+func (t contextTx) VersionsIn(ctx context.Context, projectIDs, dirs []string) (map[string]map[string]platstore.ObjectVersion, error) {
+	out := map[string]map[string]platstore.ObjectVersion{}
+	for _, project := range projectIDs {
+		for _, dir := range dirs {
+			versions, err := contextObjectVersions(ctx, t.q, project, dir)
+			if err != nil {
+				return nil, err
+			}
+			if len(versions) == 0 {
+				continue
+			}
+			if out[project] == nil {
+				out[project] = map[string]platstore.ObjectVersion{}
+			}
+			maps.Copy(out[project], versions)
+		}
+	}
+	return out, nil
+}
+
 func (t contextTx) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
 	return getContextObject(ctx, t.q, projectID, name)
 }
@@ -390,7 +412,7 @@ func (t contextTx) PutContextObjects(ctx context.Context, projectID string, push
 // WorkspaceProjects implements platstore.ContextTx.
 func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]platstore.ContextProject, error) {
 	rows, err := t.q.QueryContext(ctx, `
-		SELECT p.id, p.context_key FROM projects p, projects self
+		SELECT p.id, p.context_key, p.default_source_language FROM projects p, projects self
 		WHERE self.id = ? AND p.archived = 0
 		  AND (p.id = self.id OR (self.workspace_id <> '' AND p.workspace_id = self.workspace_id))
 		ORDER BY p.id`, projectID)
@@ -401,7 +423,7 @@ func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]p
 	var out []platstore.ContextProject
 	for rows.Next() {
 		var p platstore.ContextProject
-		if err := rows.Scan(&p.ID, &p.Key); err != nil {
+		if err := rows.Scan(&p.ID, &p.Key, &p.Language); err != nil {
 			return nil, fmt.Errorf("list the projects beside project %s: %w", projectID, err)
 		}
 		out = append(out, p)

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 )
@@ -118,17 +119,18 @@ func presenceApp() *App {
 // re-translated a unit that was already done — a bill for AI work on content that
 // needed none, on every run, forever.
 func TestUpPlan_PlaceholderOnlyTargetIsAlreadyProduced(t *testing.T) {
+	devenvtest.DataRoot(t)
 	root, proj := presenceFixture(t)
 	a := presenceApp()
 
-	units, err := a.UnitsFromProject(proj, root, "")
-	require.NoError(t, err)
-	require.Len(t, units, 1)
+	recipe := filepath.Join(root, project.RecipeFileName)
+	require.NoError(t, project.Save(recipe, proj))
 
-	plan, err := a.computeUpPlan(context.Background(), upPlanBasis{}, proj, units)
+	plan, err := a.computeProjectPlan(context.Background(), proj, recipe, planRun{})
 	require.NoError(t, err)
 	assert.Zero(t, plan.Totals.MissingTarget,
 		"both units are produced; the placeholder-only one is not work to re-do")
+	assert.Zero(t, plan.Totals.UnreadTargets, "a provider step has nothing to draft in it")
 	assert.Empty(t, plan.Scopes)
 }
 

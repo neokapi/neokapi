@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/neokapi/neokapi/core/safeio"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -48,8 +47,8 @@ type walkVisitor interface {
 	// so cross-format writers and core/projection can rebuild the shape from
 	// the canonical grouping rather than from a flat run of blocks. The group
 	// types are table, table-row, ordered-list, list and blockquote.
-	// props carries container attributes the shape depends on (today an
-	// ordered list's "start"), and is nil when there are none.
+	// props carries what the shape depends on: an ordered list's "start", and
+	// how many columns a table has. It is nil when there is nothing to say.
 	onContainerStart(groupID, groupType string, props map[string]string)
 	onContainerEnd(groupID string)
 }
@@ -84,8 +83,8 @@ func containerGroup(a atom.Atom) (string, bool) {
 // to reproduce the shape. An <ol start="N"> numbers from N, and losing that
 // renumbers the list from 1, a different document when the list continues one
 // interrupted by other content.
-func containerProps(n *html.Node, groupType string) map[string]string {
-	if groupType != "ordered-list" {
+func containerProps(n *html.Node) map[string]string {
+	if n.DataAtom != atom.Ol {
 		return nil
 	}
 	if start := getAttr(n, "start"); start != "" {
@@ -103,16 +102,14 @@ type domWalker struct {
 	dataCounter  int
 	groupCounter int
 	visitor      walkVisitor
-	// depth bounds the recursive DOM/inline descent so a pathologically nested
-	// document degrades to a clean truncation instead of a Go stack-overflow
-	// panic. It uses the shared safeio default depth (see core/safeio); valid
-	// localization documents nest far below the cap, so the guard never trips
-	// for real input and behavior is unchanged.
-	depth *safeio.DepthGuard
+	// tables is shared with a visitor that places its blocks in them.
+	tables *tablePlaces
+	// looks is how the texts of the page look, for the colours of its cells.
+	looks *pageLooks
 }
 
 func newDOMWalker(cfg *Config, v walkVisitor) *domWalker {
-	return &domWalker{cfg: cfg, rules: cfg.rules(), visitor: v, depth: safeio.DefaultBudget().DepthGuard()}
+	return &domWalker{cfg: cfg, rules: cfg.rules(), visitor: v, tables: &tablePlaces{}}
 }
 
 func (w *domWalker) nextBlockID() string {
@@ -130,19 +127,13 @@ func (w *domWalker) nextGroupID() string {
 	return fmt.Sprintf("g%d", w.groupCounter)
 }
 
-// walk traverses the entire document tree.
+// walk traverses the entire document tree. The descent recurses, and the tree is
+// bounded: html.Parse refuses a page nested deeper than safeio.DefaultMaxDepth.
 func (w *domWalker) walk(doc *html.Node) {
 	w.walkNode(doc, false)
 }
 
 func (w *domWalker) walkNode(n *html.Node, translateNo bool) {
-	// Bound recursion depth: a pathologically nested tree is truncated with a
-	// clean return rather than overflowing the goroutine stack (see core/safeio).
-	if w.depth.Enter() != nil {
-		return
-	}
-	defer w.depth.Leave()
-
 	switch n.Type {
 	case html.DocumentNode:
 		for child := n.FirstChild; child != nil; child = child.NextSibling {
@@ -190,9 +181,19 @@ func (w *domWalker) walkElement(n *html.Node, translateNo bool) {
 	// DOM path (convert + inspect/preview); the byte-exact html→html tokenizer
 	// path is separate and unaffected. The cells themselves still emit as
 	// blocks below with their RoleTableCell/RoleTableHeader role.
+	props := containerProps(n)
+	if n.DataAtom == atom.Table {
+		props = w.tables.startNode(n)
+	} else {
+		w.tables.start(n.DataAtom, attr)
+		if n.DataAtom == atom.Td || n.DataAtom == atom.Th {
+			w.tables.colorCell(w.looks.cellColor(w.looks.node(n)))
+		}
+	}
+	defer w.tables.end(n.DataAtom)
 	if grp, ok := containerGroup(n.DataAtom); ok {
 		gid := w.nextGroupID()
-		w.visitor.onContainerStart(gid, grp, containerProps(n, grp))
+		w.visitor.onContainerStart(gid, grp, props)
 		defer w.visitor.onContainerEnd(gid)
 	}
 
@@ -400,13 +401,6 @@ func (w *domWalker) inlineHasTranslatableContent(n *html.Node) bool {
 // walkInlineChildren traverses inline content, counting spans and advancing
 // attribute block counters. This mirrors collectFromNode's traversal order.
 func (w *domWalker) walkInlineChildren(n *html.Node, idCounter *int, translateNo bool) {
-	// Bound the inline-element recursion (e.g. deeply nested <b><b>…) on the
-	// same shared depth guard as walkNode (see core/safeio).
-	if w.depth.Enter() != nil {
-		return
-	}
-	defer w.depth.Leave()
-
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
 		switch child.Type {
 		case html.CommentNode:

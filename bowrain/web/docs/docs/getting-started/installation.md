@@ -103,7 +103,7 @@ kapi plugin install bowrain
 Plugin builds are attached to the same GitHub release and indexed in the plugin
 registry; kapi verifies their signatures on install. To pin a specific plugin
 version, in CI or to keep a project on a known build, install by version or
-pin it in the recipe's `plugins:` map (see
+pin it under `plugins:` in `kapi.yaml` (see
 [`kapi plugin`](https://neokapi.github.io/reference/commands/plugin)):
 
 ```bash

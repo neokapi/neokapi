@@ -2,6 +2,7 @@ package connector
 
 import (
 	"context"
+	"time"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -12,6 +13,14 @@ type PushOptions struct {
 	Paths  []string // Specific file paths to push (empty = all)
 	Force  bool     // Push all blocks, ignoring sync cache
 	DryRun bool     // Report what would be pushed without sending
+	// Waiting, when set, is called once with the push's id when the venue
+	// has taken the push and is still applying it a few seconds later. The
+	// push then keeps waiting for it.
+	Waiting func(pushID string)
+	// Until, when set, ends the wait for the venue at that time: the push
+	// then answers with what it knows, IngestQueued for one the venue is
+	// still applying. Without it the push waits as long as it has reason to.
+	Until time.Time
 }
 
 // PullOptions configures a pull operation from Bowrain to a source system.
@@ -60,6 +69,30 @@ const (
 	LevelSource = "source"
 )
 
+// PushedTranslations says what a push did with the translations the project's
+// files hold for texts the venue had no translation of. A file that holds the
+// source beside its translations sends them with the texts, and is not counted.
+type PushedTranslations struct {
+	// Sent counts the translations the venue took, by language. On a dry run
+	// it counts what a push would send, and while the venue has not said what
+	// it took, what the push carried.
+	Sent map[string]int `json:"sent,omitempty"`
+	// Refused counts, by language, the ones the member who pushes may not
+	// write.
+	Refused map[string]int `json:"refused,omitempty"`
+	// UnpairedFiles names the translated files with a translation that only its
+	// place pairs with a text. The push left those translations out.
+	UnpairedFiles []string `json:"unpaired_files,omitempty"`
+	// UnreadableFiles names the translated files that could not be read.
+	UnreadableFiles []string `json:"unreadable_files,omitempty"`
+}
+
+// Empty reports whether there is nothing to say.
+func (p *PushedTranslations) Empty() bool {
+	return p == nil || venue.CountTranslations(p.Sent) == 0 && venue.CountTranslations(p.Refused) == 0 &&
+		len(p.UnpairedFiles) == 0 && len(p.UnreadableFiles) == 0
+}
+
 // PushResult summarizes the result of a push operation.
 type PushResult struct {
 	BlocksPushed int
@@ -92,20 +125,30 @@ type PushResult struct {
 	// at something actionable rather than only asserting that something broke.
 	AssetErrors []string
 
+	// AssetsFirst names the kinds of media this push sent (model.MediaKind, "" for any
+	// other), when it is the first of the checkout that sent any. Whoever reports the
+	// push says so (WriteFirstAssets).
+	AssetsFirst []string
+
+	// AssetsTooLarge names the media over the size limit of the project, which stay
+	// out, each with its file and its size.
+	AssetsTooLarge []string
+
 	// Ingest reports what the SERVER did with this push. The commit is
 	// answered with 202 Accepted and a push id, and a worker applies the
 	// content later. A client that stops at the 202 has reported success for
-	// work that may still fail. It has also recorded the pushed hashes, so the
-	// next push sees nothing to send and the content is stranded. One of:
+	// work that may still fail, so a push waits for the worker. One of:
 	//
 	//	IngestApplied   the server's ingest job completed.
-	//	IngestQueued    accepted, not yet confirmed within the wait window.
+	//	IngestQueued    accepted, and still being applied when the push
+	//	                stopped waiting for it.
 	//	IngestUnknown   the server could not be asked (no job system, older
 	//	                server, status call failed).
 	//	""              nothing was sent (dry run, up-to-date).
 	//
-	// An ingest that FAILED is never a field: it is an error from Push, and the
-	// sync cache is left unwritten so the next push sends the content again.
+	// An ingest that FAILED is never a field: it is an error from Push. A
+	// checkout counts content as sent only once the venue applied it
+	// (OpenPush), so the next push sends the content again.
 	Ingest string
 
 	// Governance is what the venue's review gate did not accept: approvals
@@ -127,6 +170,10 @@ type PushResult struct {
 	// they were (venue.PushParts.VoiceLeft).
 	VoiceLeft []string
 
+	// Translations says what became of the translations the project's files
+	// hold and the venue lacked. Nil when there were none.
+	Translations *PushedTranslations
+
 	// Gone names the files this push declared removed from the source, as the
 	// checkout saw it. Retired is what the venue did: the items it retired,
 	// or Gone while the venue has not confirmed the push and on a dry run.
@@ -145,12 +192,27 @@ type PushResult struct {
 	Outside *venue.PushOutside
 }
 
-// Ingest states reported by PushResult.Ingest.
+// Ingest states reported by PushResult.Ingest and OpenPush.State.
 const (
 	IngestApplied = "applied"
 	IngestQueued  = "queued"
 	IngestUnknown = "unknown"
+	// IngestFailed names a push the venue did not apply. Push returns that as
+	// an error, so no PushResult holds it.
+	IngestFailed = "failed"
 )
+
+// OpenPush is a push the venue accepted that a checkout has not seen applied:
+// the venue is still applying it, did not apply it, or could not be asked.
+// The checkout counts what the push sent as still to be pushed.
+type OpenPush struct {
+	ID string `json:"id"`
+	// State is IngestQueued, IngestFailed or IngestUnknown.
+	State  string `json:"state"`
+	SentAt string `json:"sent_at,omitempty"` // RFC 3339
+	// Reason is why the venue did not apply it, for IngestFailed.
+	Reason string `json:"reason,omitempty"`
+}
 
 // PullResult summarizes the result of a pull operation.
 type PullResult struct {
@@ -256,7 +318,8 @@ type UnwrittenEdition struct {
 	// Reason is why the translation was refused.
 	Reason string `json:"reason"`
 	// Rule names the pull gate's rule for a translation the gate held back
-	// (PullResult.Held): source, codes, placeholders, markup or message.
+	// (PullResult.Held): source, stale, rejected, approved, codes,
+	// placeholders, markup or message.
 	Rule string `json:"rule,omitempty"`
 }
 

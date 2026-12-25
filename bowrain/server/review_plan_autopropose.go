@@ -8,15 +8,11 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
-	"github.com/labstack/echo/v5"
-
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
-	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
-	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms/expand"
 )
 
 // The review plan's context step proposes target terms on its own. When a
@@ -24,17 +20,14 @@ import (
 // push lands on its default stream, the server waits for the triggers to go
 // quiet and then starts the whole-project proposal job
 // (enqueueTermProposals) when a concept of the project with a source term has
-// no proposal and no usable term in a target language. A job never starts
+// no proposal and no usable term in a target language, and the AI has not been
+// asked about it as it stands (termproposal.Held.Asked). A job never starts
 // while another started this way is queued or processing, nor while the
 // workspace cannot pay for one; the plan's context step reports the reason
 // instead, and the next trigger decides again.
 //
 // The job is the platform's, on behalf of the project: it records no person,
-// and the proposals it files carry termcandidate.ProposerIdentity.
-//
-// Keeping a proposed term starts a second job that writes the term's forms
-// (the plural, the definite form, a case ending) the way `kapi terms expand`
-// does, under the same guard.
+// and the cards of its proposals name termcandidate.ProposerIdentity.
 
 // termProposalsGroup is the durable consumer group that proposes a project's
 // target terms. Stable by design (see convergeOnPushGroup): the group's cursor
@@ -124,21 +117,26 @@ func (s *Server) subscribeTermProposals() {
 }
 
 // termProposalsWaiting counts the concept and language pairs of the project
-// waiting for a proposed term (termcandidate.NeedsTranslation), over the
-// concepts that apply in the project (termscope.AppliesIn).
-func termProposalsWaiting(concepts []termtypes.Concept, proj *platstore.Project) int {
-	n := 0
+// with no usable term and no proposal (termproposal.Held.Question), over the
+// concepts that apply in the project (termscope.AppliesIn), and those among
+// them the AI has not been asked about.
+func termProposalsWaiting(concepts []termtypes.Concept, held termproposal.Held, proj *platstore.Project) (waiting, unasked int) {
 	for i := range concepts {
 		if !termscope.AppliesIn(concepts[i], proj.ID) {
 			continue
 		}
 		for _, loc := range proj.TargetLanguages {
-			if termcandidate.NeedsTranslation(concepts[i], proj.DefaultSourceLanguage, loc) {
-				n++
+			q, ok := held.Question(concepts[i], proj.DefaultSourceLanguage, loc)
+			if !ok {
+				continue
+			}
+			waiting++
+			if !held.Asked(q, "") {
+				unasked++
 			}
 		}
 	}
-	return n
+	return waiting, unasked
 }
 
 // lastTermProposals reads the project's last proposal job the server started.
@@ -158,11 +156,11 @@ func (s *Server) lastTermProposals(ctx context.Context, proj *platstore.Project,
 	}
 }
 
-// maybeProposeTerms starts the project's proposal job when a pair waits and
-// nothing holds the job back, records it on the project, and answers the job
+// maybeProposeTerms starts the project's proposal job when a pair waits that
+// the AI has not been asked about, and nothing holds the job back, records it on the project, and answers the job
 // id, or "".
 func (s *Server) maybeProposeTerms(ctx context.Context, projectID, wsSlug string) string {
-	if s.ContextScanStore == nil || s.ContextScanQueue == nil {
+	if s.ContextScanStore == nil || s.ContextScanQueue == nil || s.TermProposals == nil {
 		return ""
 	}
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
@@ -185,16 +183,21 @@ func (s *Server) maybeProposeTerms(ctx context.Context, projectID, wsSlug string
 		slog.WarnContext(ctx, "term proposals: could not read the concepts", "project", proj.ID, "error", err)
 		return ""
 	}
-	waiting := termProposalsWaiting(concepts, proj)
-	if waiting == 0 {
+	held, err := s.TermProposals.In(ctx, proj.WorkspaceID)
+	if err != nil {
+		slog.WarnContext(ctx, "term proposals: could not read what is proposed", "project", proj.ID, "error", err)
+		return ""
+	}
+	_, unasked := termProposalsWaiting(concepts, held, proj)
+	if unasked == 0 {
 		return ""
 	}
 	wsSlug = s.workspaceSlug(ctx, wsSlug, proj.WorkspaceID)
 	if reason, _ := s.termScanBlocked(ctx, proj.WorkspaceID, wsSlug); reason != "" {
-		slog.InfoContext(ctx, "term proposals: due but waiting", "project", proj.ID, "pairs", waiting, "reason", reason)
+		slog.InfoContext(ctx, "term proposals: due but waiting", "project", proj.ID, "pairs", unasked, "reason", reason)
 		return ""
 	}
-	jobID, started, err := s.enqueueTermProposals(ctx, proj.WorkspaceID, wsSlug, proj, nil)
+	jobID, started, err := s.enqueueTermProposals(ctx, proj.WorkspaceID, wsSlug, proj, jobs.TermProposalRequest{})
 	if err != nil || !started {
 		slog.WarnContext(ctx, "term proposals: could not start", "project", proj.ID, "error", err)
 		return ""
@@ -202,7 +205,7 @@ func (s *Server) maybeProposeTerms(ctx context.Context, projectID, wsSlug string
 	if err := s.updatePlanProperties(ctx, proj.ID, map[string]string{propTermProposalJob: jobID}); err != nil {
 		slog.WarnContext(ctx, "term proposals: could not record the job", "project", proj.ID, "job", jobID, "error", err)
 	}
-	slog.InfoContext(ctx, "term proposals: started", "project", proj.ID, "pairs", waiting, "job", jobID)
+	slog.InfoContext(ctx, "term proposals: started", "project", proj.ID, "pairs", unasked, "job", jobID)
 	return jobID
 }
 
@@ -222,37 +225,4 @@ func (s *Server) planProposals(ctx context.Context, wsID, wsSlug string, proj *p
 	if reason == scanWaitingQuota {
 		k.QuotaResetsAt = resets.UTC().Format(time.RFC3339)
 	}
-}
-
-// expandFormsAfterKeep starts a job that writes the forms of the term a
-// reviewer just kept for a concept in locale, the way `kapi terms expand`
-// does. It starts none when the term declares forms already, or when the
-// workspace cannot pay for the call. A failure is logged and costs only the
-// forms: the keep stands.
-func (s *Server) expandFormsAfterKeep(c *echo.Context, src deckSource, concept termtypes.Concept, locale model.LocaleID) string {
-	ctx := c.Request().Context()
-	if s.ContextScanStore == nil || s.ContextScanQueue == nil {
-		return ""
-	}
-	opts := expand.Options{
-		SourceLocale: src.project.DefaultSourceLanguage,
-		Locales:      []model.LocaleID{locale},
-		Concepts:     []string{concept.ID},
-	}
-	if expand.Count([]termtypes.Concept{concept}, opts) == 0 {
-		return ""
-	}
-	if reason, _ := s.termScanBlocked(ctx, src.wsID, src.wsSlug); reason != "" {
-		slog.InfoContext(ctx, "term forms after keep: waiting", "project", src.project.ID, "concept", concept.ID, "reason", reason)
-		return ""
-	}
-	job, _, err := s.enqueueContextScan(ctx, src.wsID, src.wsSlug, jobs.ContextScanRequest{
-		Project:   src.project.ID,
-		TermForms: &jobs.TermFormsRequest{Concepts: []string{concept.ID}, Locales: []model.LocaleID{locale}},
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "term forms after keep were not started", "project", src.project.ID, "concept", concept.ID, "error", err)
-		return ""
-	}
-	return job.ID
 }

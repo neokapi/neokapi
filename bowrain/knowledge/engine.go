@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -84,12 +86,23 @@ type Engine struct {
 	blocks   BlockSource
 	concepts ConceptStore
 	store    Store
+	applied  func() error
+	released *released
 }
 
 // NewEngine constructs an Engine over the given store slices. store (the
 // governance Store) may be nil for read-only use.
 func NewEngine(blocks BlockSource, concepts ConceptStore, store Store) *Engine {
 	return &Engine{blocks: blocks, concepts: concepts, store: store}
+}
+
+// WithApplied returns the engine with a check that a merge makes when it has
+// applied its operations and before it records the change-set as merged. The
+// check's error ends the merge.
+func (e *Engine) WithApplied(check func() error) *Engine {
+	out := *e
+	out.applied = check
+	return &out
 }
 
 // ---------------------------------------------------------------------------
@@ -140,20 +153,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
-			if p.Domain != nil {
-				c.Domain = *p.Domain
-			}
-			if p.Definition != nil {
-				c.Definition = *p.Definition
-			}
-			if p.Properties != nil {
-				props := make(map[string]string, len(p.Properties))
-				maps.Copy(props, p.Properties)
-				c.Properties = props
-			}
-			if p.DoNotTranslate != nil {
-				c.DoNotTranslate = *p.DoNotTranslate
-			}
+			*c = p.appliedTo(*c)
 			return nil
 		})
 
@@ -163,15 +163,18 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		w, ok := tb.(sqlterms.ConceptWriter)
+		if ok && p.Revision == "" {
+			return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteNamesNoRevision}}
+		}
+		if done, err := takeFromProject(ctx, tb, op, p); done || err != nil {
+			return err
+		}
 		if !ok {
 			// A private in-memory copy: the preview's "after" graph.
 			if err := tb.DeleteConcept(ctx, p.ConceptID); err != nil && !isNotFound(err) {
 				return fmt.Errorf("%s: %w", op.Op, err)
 			}
 			return nil
-		}
-		if p.Revision == "" {
-			return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteNamesNoRevision}}
 		}
 		err := w.DeleteConceptAt(ctx, p.ConceptID, p.Revision)
 		var stale *sqlterms.StaleConceptError
@@ -280,6 +283,15 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
+		if _, ok := tb.(sqlterms.ConceptWriter); ok && p.Relation != nil {
+			held, err := storedRelation(ctx, tb, p.RelationID)
+			if err != nil {
+				return fmt.Errorf("%s: %w", op.Op, err)
+			}
+			if conflict := removalConflict(op, p, held); conflict != nil {
+				return &staleOpError{*conflict}
+			}
+		}
 		if err := tb.DeleteRelation(ctx, p.RelationID); err != nil && !isNotFound(err) {
 			return fmt.Errorf("%s: %w", op.Op, err)
 		}
@@ -290,25 +302,89 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 	}
 }
 
+// appliedTo is c with the edit made.
+func (p ConceptUpdatePayload) appliedTo(c termtypes.Concept) termtypes.Concept {
+	if p.Domain != nil {
+		c.Domain = *p.Domain
+	}
+	if p.Definition != nil {
+		c.Definition = *p.Definition
+	}
+	if p.Properties != nil {
+		props := make(map[string]string, len(p.Properties))
+		maps.Copy(props, p.Properties)
+		c.Properties = props
+	}
+	if p.DoNotTranslate != nil {
+		c.DoNotTranslate = *p.DoNotTranslate
+	}
+	return c
+}
+
 // createConcept stores a proposed concept. On the workspace's store a concept
 // already held under the id is left as it is when it says the same, and is a
-// conflict otherwise: whoever wrote it did so after this one was proposed.
+// conflict otherwise: whoever wrote it did so after this one was proposed. A
+// concept that a push proposes applies in the project it was pushed from.
 func createConcept(ctx context.Context, tb terms.Terminology, op ChangeSetOp, concept termtypes.Concept) error {
 	w, ok := tb.(sqlterms.ConceptWriter)
 	if !ok {
-		return tb.AddConcept(ctx, concept)
+		held, exists, err := tb.GetConcept(ctx, concept.ID)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return tb.AddConcept(ctx, addedFrom(concept, nil, op.from))
+		}
+		return tb.AddConcept(ctx, addedFrom(concept, &held, op.from))
 	}
 	_, _, err := sqlterms.Rederive(ctx, w, concept.ID, "", func(held termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
 		switch {
 		case !exists:
-			return concept, true, nil
-		case terms.SameConcept(held, concept):
+			return addedFrom(concept, nil, op.from), true, nil
+		case sameConcept(held, concept):
 			return held, false, nil
+		case op.from != "" && sameWhereverItApplies(held, concept):
+			// Another project holds it as proposed. It applies here too.
+			at := addedFrom(concept, &held, op.from)
+			held.ProjectID, held.Properties = at.ProjectID, at.Properties
+			return held, true, nil
 		default:
 			return held, false, &staleOpError{OpConflict{Seq: op.Seq, ConceptID: concept.ID, Reason: createHeld, Current: &held}}
 		}
 	})
 	return err
+}
+
+// takeFromProject carries out a deletion that a push proposed for its own
+// project, where that takes less than deleting the concept: a concept that
+// other projects hold leaves only this one, and one that does not apply in it
+// stays as it is. It reports false for a deletion that is left to do. Like the
+// deletion, it changes the concept only at the revision it was proposed
+// against.
+func takeFromProject(ctx context.Context, tb terms.Terminology, op ChangeSetOp, p ConceptDeletePayload) (bool, error) {
+	held, exists, err := tb.GetConcept(ctx, p.ConceptID)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", op.Op, err)
+	}
+	if !exists || !termscope.AppliesIn(held, op.from) {
+		return true, nil
+	}
+	if _, stays := removedFrom(held, op.from); !stays {
+		return false, nil
+	}
+	return true, editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
+		if w, ok := tb.(sqlterms.ConceptWriter); ok {
+			current, revision, _, err := w.GetConceptAt(ctx, p.ConceptID)
+			if err != nil {
+				return fmt.Errorf("%s: %w", op.Op, err)
+			}
+			if revision != p.Revision {
+				return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteChanged, Current: &current}}
+			}
+		}
+		*c, _ = removedFrom(*c, op.from)
+		return nil
+	})
 }
 
 // storedRelation is the relation a workspace store holds under id, nil when it
@@ -352,9 +428,37 @@ func relationConflict(op ChangeSetOp, p RelationAddPayload, held *termtypes.Conc
 	return &OpConflict{Seq: op.Seq, ConceptID: p.Relation.SourceID, Reason: reason}
 }
 
+// removalConflict is the conflict of removing a relation the workspace holds
+// with other content than the op names, or nil when there is none.
+func removalConflict(op ChangeSetOp, p RelationRemovePayload, held *termtypes.ConceptRelation) *OpConflict {
+	if p.Relation == nil || held == nil || sqlterms.SameRelation(*held, *p.Relation) {
+		return nil
+	}
+	return &OpConflict{Seq: op.Seq, ConceptID: held.SourceID, Reason: relationChanged}
+}
+
 // sameTerm reports whether two terms say the same thing.
 func sameTerm(a, b termtypes.Term) bool {
-	return terms.SameConcept(termtypes.Concept{Terms: []termtypes.Term{a}}, termtypes.Concept{Terms: []termtypes.Term{b}})
+	return sameConcept(termtypes.Concept{Terms: []termtypes.Term{a}}, termtypes.Concept{Terms: []termtypes.Term{b}})
+}
+
+// sameConcept reports whether two concepts say the same thing. The workspace
+// keeps no order of a concept's terms, and the window of a term as
+// sqlterms.StoredValidity gives it.
+func sameConcept(a, b termtypes.Concept) bool {
+	return terms.SameConcept(asStored(a), asStored(b))
+}
+
+func asStored(c termtypes.Concept) termtypes.Concept {
+	c = terms.NormalizedConcept(c)
+	c.Terms = copyTerms(c.Terms)
+	for i := range c.Terms {
+		c.Terms[i].Validity = sqlterms.StoredValidity(c.Terms[i].Validity)
+	}
+	slices.SortStableFunc(c.Terms, func(a, b termtypes.Term) int {
+		return cmp.Or(strings.Compare(string(a.Locale), string(b.Locale)), strings.Compare(a.Text, b.Text), strings.Compare(string(a.Status), string(b.Status)))
+	})
+	return c
 }
 
 // editConcept applies edit to the concept stored under conceptID. Each op is
@@ -557,7 +661,8 @@ func touchedConceptIDs(ops []ChangeSetOp) []string {
 	}
 	for _, op := range ops {
 		add(conceptIDOf(op))
-		if op.Op == OpRelationAdd {
+		// Both operations spell the relation the same way.
+		if op.Op == OpRelationAdd || op.Op == OpRelationRemove {
 			var p RelationAddPayload
 			if decodePayload(op, &p) == nil {
 				add(p.Relation.SourceID)

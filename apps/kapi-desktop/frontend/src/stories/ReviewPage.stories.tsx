@@ -1,24 +1,78 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { PassageRequest } from "@neokapi/contract-types";
+import { DECIDE_VIEW, EMPTY_DECIDE_VIEW, readKapiMart } from "@neokapi/project-screens/fixtures";
+import { spyOn, userEvent, waitFor, within } from "storybook/test";
 import { ReviewPage } from "../components/ReviewPage";
 import { ErrorProvider } from "../components/ErrorBanner";
+import { TypedTextProvider } from "../context/TypedTextContext";
+import { api } from "../hooks/useApi";
 import type { ReviewContext, ReviewItem, ReviewUnitDetail } from "../types/api";
-import { waitFor } from "storybook/test";
-import { queueChanges } from "./memoryChanges";
+import { listedRow, queueChanges, textRev } from "./memoryChanges";
+import { memoryPassages, memoryUnit, type MemoryDocument } from "./memoryPassages";
 
 /** A date placeholder, the kind a concatenating run walk deletes silently. */
 const DATE_PH = { id: "1", type: "var", data: "{date}", equiv: "date" };
+
+/** What the page reads through the bindings: the questions, and the documents. */
+function answer(decide = EMPTY_DECIDE_VIEW) {
+  spyOn(api, "rulesDecideView").mockResolvedValue(decide);
+  spyOn(api, "getProjectServer").mockResolvedValue(null);
+  spyOn(api, "markProjectContextDigestSeen").mockResolvedValue(null);
+  spyOn(api, "passage").mockImplementation(async (_tab, body) => {
+    const request = JSON.parse(body) as PassageRequest;
+    const read = request.ref.doc.startsWith("site/")
+      ? readKapiMart
+      : memoryPassages(documentsIn(request.ref.edition));
+    return JSON.stringify({ passage: await read(request) });
+  });
+}
+
+/** The documents the texts of the list are in, with their translations into a language. */
+function documentsIn(edition?: string): MemoryDocument[] {
+  const originals = new Map<string, ReviewItem>();
+  for (const it of QUEUE) originals.set(`${it.relative} ${it.key}`, it);
+  return [...new Set(QUEUE.map((it) => it.relative!))].map((doc) => ({
+    doc,
+    title: doc,
+    format: doc.endsWith(".md") ? "markdown" : "json",
+    units: [...originals.values()]
+      .filter((it) => it.relative === doc)
+      .map((it) => {
+        const target = QUEUE.find((q) => q.key === it.key && q.locale === edition)?.target;
+        return memoryUnit(doc, it.key, "paragraph", it.source, {
+          source: { rev: textRev(it.source), runs: [{ text: it.source }] },
+          edition: target
+            ? { rev: textRev(target), runs: [{ text: target }], status: "translated" }
+            : undefined,
+        });
+      }),
+  }));
+}
+
+/** Opens the editor of the text, as a person does. */
+async function edit({ canvasElement }: { canvasElement: HTMLElement }) {
+  await userEvent.click(await within(canvasElement).findByRole("button", { name: /^Edit/ }));
+}
 
 const meta: Meta<typeof ReviewPage> = {
   title: "Project/ReviewPage",
   component: ReviewPage,
   parameters: { layout: "fullscreen" },
+  beforeEach: () => answer(),
   decorators: [
     (Story) => (
-      <ErrorProvider>
-        <div className="h-screen">
-          <Story />
-        </div>
-      </ErrorProvider>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <ErrorProvider>
+          <TypedTextProvider>
+            <div className="h-screen">
+              <Story />
+            </div>
+          </TypedTextProvider>
+        </ErrorProvider>
+      </QueryClientProvider>
     ),
   ],
 };
@@ -30,6 +84,8 @@ const QUEUE: ReviewItem[] = [
   {
     locale: "nb",
     file: "locales/nb.json",
+    relative: "locales/en-US.json",
+    source_locale: "en-US",
     key: "hero.title",
     collection: "Marketing",
     source: "Ship every language without the toil",
@@ -39,6 +95,8 @@ const QUEUE: ReviewItem[] = [
   {
     locale: "nb",
     file: "locales/nb.json",
+    relative: "locales/en-US.json",
+    source_locale: "en-US",
     key: "cta.primary",
     collection: "Marketing",
     source: "Get started with {product}",
@@ -48,6 +106,8 @@ const QUEUE: ReviewItem[] = [
   {
     locale: "nb",
     file: "docs/guide/nb/intro.md",
+    relative: "docs/guide/intro.md",
+    source_locale: "en-US",
     key: "intro.p1",
     collection: "Docs",
     source: "KapiMart is a sample storefront used across the documentation.",
@@ -57,6 +117,8 @@ const QUEUE: ReviewItem[] = [
   {
     locale: "de-DE",
     file: "locales/de-DE.json",
+    relative: "locales/en-US.json",
+    source_locale: "en-US",
     key: "hero.title",
     collection: "Marketing",
     source: "Ship every language without the toil",
@@ -66,6 +128,8 @@ const QUEUE: ReviewItem[] = [
   {
     locale: "de-DE",
     file: "locales/de-DE.json",
+    relative: "locales/en-US.json",
+    source_locale: "en-US",
     key: "cta.primary",
     collection: "Marketing",
     source: "Get started with {product}",
@@ -74,11 +138,40 @@ const QUEUE: ReviewItem[] = [
   },
 ];
 
+/** The original of two texts, which their translations wait for. */
+const SOURCE_ROWS: ReviewItem[] = [
+  {
+    locale: "en-US",
+    language: "en-US",
+    is_source: true,
+    file: "locales/en-US.json",
+    relative: "locales/en-US.json",
+    key: "hero.title",
+    collection: "Marketing",
+    source_locale: "en-US",
+    source: "Ship every language without the toil",
+    status: "written",
+    held: true,
+  },
+  {
+    locale: "en-US",
+    language: "en-US",
+    is_source: true,
+    file: "locales/en-US.json",
+    relative: "locales/en-US.json",
+    key: "cta.primary",
+    collection: "Marketing",
+    source_locale: "en-US",
+    source: "Get started with {product}",
+    status: "written",
+    held: true,
+  },
+];
+
 const DETAILS: Record<string, Partial<ReviewUnitDetail>> = {
   "nb:cta.primary": {
     status: "translated",
     origin: { kind: "mt", engine: "deepl" },
-    memory_score: 78,
     findings: [
       {
         category: "placeholder",
@@ -91,7 +184,6 @@ const DETAILS: Record<string, Partial<ReviewUnitDetail>> = {
   "nb:hero.title": {
     status: "translated",
     origin: { kind: "ai", engine: "claude" },
-    memory_score: 92,
   },
   "de-DE:hero.title": {
     status: "established",
@@ -114,25 +206,65 @@ async function loadUnit(item: ReviewItem): Promise<ReviewUnitDetail> {
     collection: item.collection,
     source: item.source,
     target: item.target ?? "",
+    rev: textRev(item.target ?? ""),
+    basis: textRev(item.source),
     status: "translated",
     findings: [],
     ...extra,
   };
 }
 
-export const Queue: Story = {
+/** The suggestions first, then the original, then the translations. */
+export const Everything: Story = {
+  beforeEach: () => answer(DECIDE_VIEW),
   args: {
     tabID: "storybook",
-    items: QUEUE,
+    items: [...SOURCE_ROWS, ...QUEUE].map(listedRow),
+    loadUnit,
+    changes: queueChanges([...SOURCE_ROWS, ...QUEUE]),
+  },
+};
+
+/** The list narrowed to translations, where the ones that pass are approved together. */
+export const Translations: Story = {
+  args: {
+    tabID: "storybook",
+    kind: "translation",
+    items: QUEUE.map(listedRow),
     loadUnit,
     changes: queueChanges(QUEUE),
+  },
+};
+
+const ABOUT: ReviewItem[] = [
+  {
+    locale: "fr",
+    file: "site/fr/about.html",
+    relative: "site/about.html",
+    key: "p3",
+    source_locale: "en",
+    source: "Join us",
+    target: "Rejoignez-nous",
+    has_findings: false,
+  },
+];
+
+/** A translation where it stands in its document. */
+export const InItsDocument: Story = {
+  args: {
+    tabID: "storybook",
+    items: ABOUT.map(listedRow),
+    loadUnit,
+    changes: queueChanges(ABOUT),
+    onOpenDocument: () => {},
   },
 };
 
 export const ScopedToCollection: Story = {
   args: {
     tabID: "storybook",
-    items: QUEUE,
+    kind: "translation",
+    items: QUEUE.map(listedRow),
     scope: { collection: "Marketing", locale: "nb" },
     loadUnit,
     changes: queueChanges(QUEUE),
@@ -147,10 +279,7 @@ export const Empty: Story = {
   },
 };
 
-// A realistically large queue: hundreds of units across many files and locales.
-// The left pane virtualizes (only the rows near the viewport mount) inside a
-// bounded, scroll-contained container with a per-file header, so the page never
-// becomes a thousands-row scroll. Used for the mid-scroll sticky-header shot.
+// Hundreds of texts in many files and languages: the list draws some at a time.
 const LARGE_QUEUE: ReviewItem[] = (() => {
   const locales = ["nb", "de-DE", "fr-FR", "ja-JP", "es-ES", "pt-BR"];
   const out: ReviewItem[] = [];
@@ -163,7 +292,8 @@ const LARGE_QUEUE: ReviewItem[] = (() => {
         file,
         key: `section${f}.item.${k}`,
         collection: f % 2 === 0 ? "Marketing" : "Docs",
-        source: `Source string ${f}.${k} — ship every language without the toil`,
+        source_locale: "en-US",
+        source: `Source string ${f}.${k}: ship every language without the toil`,
         target: `Target ${f}.${k}`,
         has_findings: (f + k) % 5 === 0,
       });
@@ -173,17 +303,17 @@ const LARGE_QUEUE: ReviewItem[] = (() => {
 })();
 
 export const LargeQueue: Story = {
-  name: "Large queue (virtualized, contained)",
+  name: "Large queue",
   args: {
     tabID: "storybook",
-    items: LARGE_QUEUE,
+    kind: "translation",
+    items: LARGE_QUEUE.map(listedRow),
     loadUnit,
     changes: queueChanges(LARGE_QUEUE),
   },
 };
 
-// One unit's review model, so the five layer cards draw what the reviewer is
-// shown at a glance: the point, the neighbourhood, what was approved before,
+// What is known about one text: where it applies, what was approved before,
 // what the checks said, and where the wording came from.
 const CONTEXT: ReviewContext = {
   point: {
@@ -250,49 +380,13 @@ async function loadUnitWithContext(item: ReviewItem): Promise<ReviewUnitDetail> 
   return { ...(await loadUnit(item)), context: CONTEXT };
 }
 
-/** The source rows: the author's own wording translate_after is holding. */
-const SOURCE_ROWS: ReviewItem[] = [
-  {
-    locale: "en-US",
-    language: "en-US",
-    is_source: true,
-    file: "locales/en-US.json",
-    relative: "locales/en-US.json",
-    key: "hero.title",
-    collection: "Marketing",
-    source_locale: "en-US",
-    source: "Ship every language without the toil",
-    status: "written",
-    held: true,
-  },
-  {
-    locale: "en-US",
-    language: "en-US",
-    is_source: true,
-    file: "locales/en-US.json",
-    relative: "locales/en-US.json",
-    key: "cta.primary",
-    collection: "Marketing",
-    source_locale: "en-US",
-    source: "Get started with {product}",
-    status: "written",
-    held: true,
-  },
-];
-
 /** Every language the project has work in, the source language among them. */
 const UNIFIED_QUEUE: ReviewItem[] = [
   ...SOURCE_ROWS,
-  ...QUEUE.map((it) => ({ ...it, language: it.locale, source_locale: "en-US" })),
+  ...QUEUE.map((it) => ({ ...it, language: it.locale })),
 ];
 
-/**
- * The review model for a source unit, as GetSourceUnitContext assembles it.
- *
- * Source review and target review render one model, so the point card reads the
- * same either way. Without this the source pane draws "No point resolved",
- * which is the loader missing rather than the project having no point.
- */
+/** What is known about an original, which has the same parts as a translation. */
 async function loadSourceContext(item: ReviewItem): Promise<ReviewContext> {
   return {
     ...CONTEXT,
@@ -310,49 +404,25 @@ async function loadSourceContext(item: ReviewItem): Promise<ReviewContext> {
 
 const unifiedArgs = {
   tabID: "storybook",
-  items: UNIFIED_QUEUE,
+  items: UNIFIED_QUEUE.map(listedRow),
   loadUnit: loadUnitWithContext,
   loadSourceContext,
   changes: queueChanges(UNIFIED_QUEUE),
 };
 
-export const AllLanguages: Story = {
-  name: "All languages",
-  args: unifiedArgs,
-};
-
-export const OneTargetLanguage: Story = {
-  name: "One target language",
-  args: { ...unifiedArgs, scope: { locale: "nb" } },
-};
-
+/** An original, which its translations wait for. */
 export const SourceLanguage: Story = {
   name: "The source language",
-  args: { ...unifiedArgs, scope: { locale: "en-US" } },
+  args: { ...unifiedArgs, kind: "source" },
 };
 
-/**
- * The five layer cards open, each headed by the line a reviewer scans.
- *
- * The Point card is the one to read for tone: every bound term rule is neutral
- * context, and the severities belong to the Checks card below it.
- */
-export const LayersExpanded: Story = {
-  name: "Layer cards expanded",
-  args: { ...unifiedArgs, scope: { locale: "nb", collection: "Marketing" } },
+/** What is known about a text: its voice and terms, the checks, what was approved, who wrote it. */
+export const WhatIsKnown: Story = {
+  args: { ...unifiedArgs, kind: "translation", scope: { locale: "nb", collection: "Marketing" } },
 };
 
-/** The same page with every layer folded to its summary line. */
-export const LayersCollapsed: Story = {
-  name: "Layer cards collapsed",
-  args: LayersExpanded.args,
-  play: async ({ canvasElement }) => {
-    const toggles = canvasElement.querySelectorAll<HTMLButtonElement>(
-      "[data-slot$='-toggle'][aria-expanded='true']",
-    );
-    for (const toggle of toggles) toggle.click();
-  },
-};
+/** The German of one text, for the stories about editing it. */
+const ONE = QUEUE.filter((it) => it.locale === "de-DE" && it.key === "hero.title");
 
 /**
  * A translation with inline codes in the editor: each code is a chip the
@@ -362,16 +432,16 @@ export const FormattedEdit: Story = {
   name: "Edit: formatted translation",
   args: {
     tabID: "storybook",
-    items: QUEUE,
-    scope: { locale: "de-DE" },
+    items: ONE.map(listedRow),
     loadUnit,
-    changes: queueChanges(QUEUE, {
+    changes: queueChanges(ONE, {
       "de-DE:hero.title": {
         text: 'Lokalisierte Inhalte <x id="1"/>ohne Mühsal<x id="/1"/> ausliefern',
         codes: { "1": { kind: "paired", type: "fmt:bold" } },
       },
     }),
   },
+  play: edit,
 };
 
 /** A plural translation, edited a form at a time; each changed form is saved by its path. */
@@ -379,10 +449,9 @@ export const PluralEdit: Story = {
   name: "Edit: plural translation",
   args: {
     tabID: "storybook",
-    items: QUEUE,
-    scope: { locale: "de-DE" },
+    items: ONE.map(listedRow),
     loadUnit,
-    changes: queueChanges(QUEUE, {
+    changes: queueChanges(ONE, {
       "de-DE:hero.title": {
         text: '<x id="n/"/> Artikel im Warenkorb',
         codes: { "n/": { kind: "placeholder", type: "jsx:var", equiv: "count" } },
@@ -400,6 +469,7 @@ export const PluralEdit: Story = {
       },
     }),
   },
+  play: edit,
 };
 
 /**
@@ -411,11 +481,10 @@ export const StaleOnSave: Story = {
   name: "Edit: changed since it was opened",
   args: {
     tabID: "storybook",
-    items: QUEUE,
-    scope: { locale: "de-DE" },
+    items: ONE.map(listedRow),
     loadUnit,
     changes: (() => {
-      const changes = queueChanges(QUEUE);
+      const changes = queueChanges(ONE);
       const read = changes.read.bind(changes);
       let reads = 0;
       changes.read = async (request) => {
@@ -428,6 +497,7 @@ export const StaleOnSave: Story = {
       return changes;
     })(),
   },
+  play: edit,
 };
 
 /** The unit's recorded changes, open under its provenance. */
@@ -435,11 +505,10 @@ export const RecordedChanges: Story = {
   name: "Recorded changes",
   args: {
     tabID: "storybook",
-    items: QUEUE,
-    scope: { locale: "de-DE" },
+    items: ONE.map(listedRow),
     loadUnit,
     changes: queueChanges(
-      QUEUE,
+      ONE,
       {},
       {
         [JSON.stringify({ doc: "locales/en-US.json", block: "hero.title", edition: "de-DE" })]: [

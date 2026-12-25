@@ -121,10 +121,8 @@ func interactiveTag(a atom.Atom) bool { return a == atom.A || a == atom.Button }
 // interactiveAncestor returns the nearest open element a link may not go
 // inside, or "" when none is open.
 func (s *tokenReaderState) interactiveAncestor() string {
-	for _, f := range slices.Backward(s.pathStack) {
-		if interactiveTag(f.a) {
-			return f.a.String()
-		}
+	if n := len(s.pathStack); n > 0 {
+		return s.pathStack[n-1].interactive
 	}
 	return ""
 }

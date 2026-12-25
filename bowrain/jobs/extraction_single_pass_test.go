@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,8 +15,10 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/core/store"
 	pgstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/core/ai/ner"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -276,6 +279,34 @@ func TestExtractionWorker_StoresOneSpanPerFinding(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, "widget", term.Text)
 		assert.Equal(t, model.Translatability("consistent"), term.Translatability)
+	}
+}
+
+// failedRecognizer is a recognizer that is out of service.
+type failedRecognizer struct{ ner.Provider }
+
+func (failedRecognizer) DetectEntitiesBatch(context.Context, []ner.Request) ([]ner.Response, error) {
+	return nil, errors.New("out of service")
+}
+
+// What the model found is stored when the recognizer fails, without the mark the
+// extraction leaves for a redact step of its own run.
+func TestExtractionWorker_StoresNoMarkOfAFailedRecognizer(t *testing.T) {
+	cs, projectID := newExtractionFixture(t, 2)
+	srv, _ := newExtractionModel(t)
+	job := &ExtractionJob{ID: id.New(), WorkspaceSlug: "ws", ProjectID: projectID, ItemName: "en.json", Status: ExtractionStatusQueued}
+	require.NoError(t, processExtractionJob(t.Context(), &ExtractionWorkerDeps{
+		ExtractionJobStore: &countingExtractionStore{job: job}, ContentStore: cs, NERProvider: failedRecognizer{},
+		Platform: &PlatformProviderConfig{Provider: "openai", APIKey: "k", Model: "test-model", BaseURL: srv.URL},
+	}, job.ID))
+
+	stored, err := cs.GetBlocks(t.Context(), bstore.BlockQuery{ProjectID: projectID, Stream: "main", ItemName: "en.json"})
+	require.NoError(t, err)
+	require.Len(t, stored, 2)
+	for _, sb := range stored {
+		require.NotNil(t, sb.Block.OverlayOf(model.OverlayEntity))
+		_, marked := sb.Block.Anno(redaction.EntitiesUnreadKey)
+		assert.False(t, marked)
 	}
 }
 

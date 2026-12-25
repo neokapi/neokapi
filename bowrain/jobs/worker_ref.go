@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -22,25 +23,14 @@ import (
 // push carrying blocks alone is never refused by either check.
 
 // assertContextRef refuses a context reconcile whose asserted context component
-// no longer matches the collections the server holds.
+// no longer matches the collections the stream declares.
 func assertContextRef(ctx context.Context, deps *WorkerDeps, projectID, stream string, expected ref.Ref) error {
 	if expected.Context == "" || deps.ContentStore == nil {
 		return nil
 	}
-	collections, err := deps.ContentStore.ListCollections(ctx, projectID, stream)
+	current, err := bowsync.ContextComponentOf(ctx, deps.ContentStore, projectID, stream)
 	if err != nil {
 		return fmt.Errorf("read collections for the context assertion: %w", err)
-	}
-	hashes := make(map[string]string, len(collections))
-	for _, col := range collections {
-		if col == nil || !venue.IsRecipeOwned(col.Owner) {
-			continue
-		}
-		hashes[col.Name] = col.ContextHash
-	}
-	current := ""
-	if len(hashes) > 0 {
-		current = venue.ComputeContextHash(hashes)
 	}
 	return ref.Assert(ref.ComponentContext, expected.Context, current)
 }

@@ -7,11 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/analytics"
-	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -89,7 +87,7 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 	ctx := c.Request().Context()
 	if s.Services != nil && s.Services.Auth != nil && userID != "" {
 		if err := s.Services.Auth.CreateWorkspaceWithOwner(ctx, w, userID); err != nil {
-			return serverErr(c, err)
+			return addressRefused(c, err)
 		}
 		w.Role = platauth.RoleOwner
 	} else {
@@ -159,9 +157,9 @@ func (s *Server) HandleGetWorkspace(c *echo.Context) error {
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 	// Enrich with the current user's role if available.
 	if userID, ok := c.Get("user_id").(string); ok && userID != "" {
@@ -191,30 +189,13 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	}
 
 	// Look up workspace by slug.
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 
 	if req.Name != "" {
 		w.Name = req.Name
-	}
-	oldSlug := w.Slug
-	slugChanged := req.Slug != "" && req.Slug != oldSlug
-	if slugChanged {
-		ctx := c.Request().Context()
-		if err := platauth.ValidateWorkspaceSlug(req.Slug); err != nil {
-			return apiErr(c, http.StatusBadRequest, err.Error())
-		}
-		if existing, err := s.AuthStore.GetWorkspaceBySlug(ctx, req.Slug); err == nil && existing.ID != w.ID {
-			return apiErr(c, http.StatusConflict, "slug is already in use")
-		}
-		if _, _, reserved, err := s.AuthStore.IsSlugReserved(ctx, req.Slug); err != nil {
-			return serverErr(c, fmt.Errorf("check reserved slug: %w", err))
-		} else if reserved {
-			return apiErr(c, http.StatusConflict, "slug is reserved from a recent rename")
-		}
-		w.Slug = req.Slug
 	}
 	if req.Description != nil {
 		w.Description = *req.Description
@@ -241,6 +222,17 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 		defaultVoiceChanged = w.VoiceProfileID != *req.VoiceProfileID
 		w.VoiceProfileID = *req.VoiceProfileID
 	}
+	// The address goes first: when it is refused, nothing of the request is
+	// saved.
+	if req.Slug != "" && req.Slug != w.Slug {
+		if s.Services == nil || s.Services.Auth == nil {
+			return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
+		}
+		if err := s.Services.Auth.ChangeAddress(c.Request().Context(), w.ID, req.Slug); err != nil {
+			return addressRefused(c, err)
+		}
+		w.Slug = req.Slug
+	}
 	if err := s.AuthStore.UpdateWorkspace(c.Request().Context(), w); err != nil {
 		return serverErr(c, fmt.Errorf("update workspace: %w", err))
 	}
@@ -248,15 +240,6 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	// its own, so every stream of its on-push projects is rechecked.
 	if defaultVoiceChanged && s.convergence != nil && s.ContentStore != nil && s.ConvergenceRunStore != nil {
 		s.convergence.markWorkspaceStreams(context.WithoutCancel(c.Request().Context()), w.ID, "workspace default voice")
-	}
-	// Reserve the old slug for the configured grace period so it cannot be
-	// reused for impersonation. A reservation failure leaves the rename in
-	// place and is logged; PurgeExpiredSlugReservations removes stale entries.
-	if slugChanged {
-		until := time.Now().UTC().Add(auth.SlugReservationWindow)
-		if err := s.AuthStore.ReserveSlug(c.Request().Context(), w.ID, oldSlug, until); err != nil {
-			slog.WarnContext(c.Request().Context(), "reserve old workspace slug", "workspace_id", w.ID, "old_slug", oldSlug, "error", err)
-		}
 	}
 	// Enrich with the calling user's role so the frontend stays consistent.
 	if userID, ok := c.Get("user_id").(string); ok && userID != "" {
@@ -280,9 +263,9 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 		return err
 	}
 
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 	if w.Type == platauth.WorkspaceTypePersonal {
 		return apiErr(c, http.StatusForbidden, "cannot delete personal workspace")
@@ -321,9 +304,9 @@ func (s *Server) HandleListMembers(c *echo.Context) error {
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 	members, err := s.AuthStore.ListMembers(c.Request().Context(), w.ID)
 	if err != nil {
@@ -353,9 +336,9 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	w, err := s.AuthStore.GetWorkspaceBySlug(ctx, c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 
 	// No seat cap. Members are free and uncapped on every plan: the people most
@@ -365,7 +348,11 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	// is checked where a membership becomes custodial (HandleAddProjectMember).
 
 	role := platauth.Role(req.Role)
-	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+	may, err := s.rolesWithinCaller(c)
+	if err != nil {
+		return err
+	}
+	if err := s.requireRoleToGive(c, may, role); err != nil {
 		return err
 	}
 	ctx, audit := s.stageAudit(ctx, c, auditEvent{
@@ -378,7 +365,7 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	err = s.AuthStore.AddMember(ctx, w.ID, req.UserID, role)
 	audit.done(err)
 	if err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 	return c.JSON(http.StatusCreated, map[string]string{"status": "added"})
 }
@@ -399,16 +386,20 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 
 	role := platauth.Role(req.Role)
-	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+	may, err := s.rolesWithinCaller(c)
+	if err != nil {
 		return err
 	}
-	if err := s.requireOwnerToChangeMember(c, w.ID, c.Param("uid")); err != nil {
+	if err := s.requireRoleToGive(c, may, role); err != nil {
+		return err
+	}
+	if err := s.requireMemberToChange(c, may, w.ID, c.Param("uid")); err != nil {
 		return err
 	}
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
@@ -418,13 +409,16 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 		ResourceID:   c.Param("uid"),
 		After:        map[string]string{"role": string(role), "scope": "workspace"},
 	})
-	err = s.AuthStore.UpdateRole(ctx, w.ID, c.Param("uid"), role, callerIsOwner(c))
+	err = s.AuthStore.UpdateRole(ctx, w.ID, c.Param("uid"), role, may)
 	audit.done(err)
 	if memberChangeRefused(c, err) {
 		return nil
 	}
+	if noSuch(err) {
+		return notFoundOr(c, err, "membership")
+	}
 	if err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "updated"})
 }
@@ -439,11 +433,15 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
-	if err := s.requireOwnerToChangeMember(c, w.ID, c.Param("uid")); err != nil {
+	may, err := s.rolesWithinCaller(c)
+	if err != nil {
+		return err
+	}
+	if err := s.requireMemberToChange(c, may, w.ID, c.Param("uid")); err != nil {
 		return err
 	}
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
@@ -453,13 +451,13 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 		ResourceID:   c.Param("uid"),
 		Data:         map[string]string{"scope": "workspace"},
 	})
-	err = s.AuthStore.RemoveMember(ctx, w.ID, c.Param("uid"), callerIsOwner(c))
+	err = s.AuthStore.RemoveMember(ctx, w.ID, c.Param("uid"), may)
 	audit.done(err)
 	if memberChangeRefused(c, err) {
 		return nil
 	}
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return notFoundOr(c, err, "membership")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -597,7 +595,11 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 	// second clone of a recipe this workspace knows. It is answered with the
 	// existing project, before the abuse cap, which counts projects made.
 	if req.ID != "" {
-		if existing, err := s.Services.Project.GetProject(ctx, req.ID); err == nil {
+		existing, err := s.Services.Project.GetProject(ctx, req.ID)
+		if err != nil && !noSuch(err) {
+			return serverErr(c, err)
+		}
+		if err == nil {
 			if existing.WorkspaceID != workspaceID {
 				return apiErr(c, http.StatusConflict, "a project with this id already exists outside this workspace")
 			}
@@ -606,12 +608,15 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 	}
 
 	plan, _ := c.Get("workspace_plan").(string)
-	if err := s.projectLimit(ctx, workspaceID, plan); err != nil {
-		limit, _ := errors.AsType[*projectLimitError](err)
+	limitErr := s.projectLimit(ctx, workspaceID, plan)
+	if limit, ok := errors.AsType[*projectLimitError](limitErr); ok {
 		return apiErr(c, http.StatusForbidden, "project_limit_reached", map[string]any{
 			"current": limit.Current,
 			"limit":   limit.Limit,
 		})
+	}
+	if limitErr != nil {
+		return serverErr(c, limitErr)
 	}
 
 	p := &store.Project{
@@ -627,6 +632,19 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusCreated, p)
+}
+
+// equipProject gives p what every project gets beside its content: the default
+// collection and, in a workspace, the person who created or claimed it as a
+// review-capable member, so governed review has someone to assign to. A part
+// that is there already is left as it is, so a caller may run it again. The
+// error names the parts that failed.
+func (s *Server) equipProject(ctx context.Context, userID string, p *store.Project) error {
+	var collection error
+	if s.ContentStore != nil {
+		collection = EnsureDefaultCollection(ctx, s.ContentStore, p.ID)
+	}
+	return errors.Join(collection, s.addProjectCreatorMembership(ctx, p.WorkspaceID, p.ID, userID))
 }
 
 // projectLimitError refuses another project in a workspace at its cap.
@@ -671,6 +689,9 @@ var projectCreators = []platauth.Role{platauth.RoleOwner, platauth.RoleAdmin, pl
 func (s *Server) createProjectAs(ctx context.Context, userID string, p *store.Project) error {
 	if s.AuthStore != nil {
 		m, err := s.AuthStore.GetMembership(ctx, p.WorkspaceID, userID)
+		if err != nil && !noSuch(err) {
+			return fmt.Errorf("read the membership: %w", err)
+		}
 		if err != nil || m == nil {
 			return principal.ErrNoMember
 		}
@@ -688,20 +709,14 @@ func (s *Server) createProjectAs(ctx context.Context, userID string, p *store.Pr
 	return s.createProject(ctx, userID, p)
 }
 
-// createProject creates p in its workspace with what every new project gets:
-// the creator as a review-capable member, so governed review has someone to
-// assign to, the default collection and the main stream. Those three are
-// best-effort and never block creation.
+// createProject creates p in its workspace with what every new project gets
+// (equipProject). A part that fails is logged and never blocks the creation.
 func (s *Server) createProject(ctx context.Context, userID string, p *store.Project) error {
 	if err := s.Services.Project.CreateProject(ctx, p); err != nil {
 		return err
 	}
-	if userID != "" {
-		s.addProjectCreatorMembership(ctx, p.WorkspaceID, p.ID, userID)
-	}
-	if s.ContentStore != nil {
-		_ = EnsureDefaultCollection(ctx, s.ContentStore, p.ID)
-		_ = EnsureMainStream(ctx, s.ContentStore, p.ID)
+	if err := s.equipProject(ctx, userID, p); err != nil {
+		slog.WarnContext(ctx, "a new project lacks a part", "project", p.ID, "error", err)
 	}
 	props := analytics.Props(p.WorkspaceID, p.ID)
 	props["source_language"] = string(p.DefaultSourceLanguage)

@@ -360,24 +360,24 @@ func partsHoldingContent(t *testing.T, store *format.SkeletonStore) map[string]b
 // a document.xml the reader extracted nothing from.
 //
 // A WordprocessingML part holding a <w:t> with edge whitespace and no
-// xml:space="preserve" takes the writer's repair (wmlTextIsSpaceSafe), so its
-// paragraph is rendered with the attribute rather than replayed.
+// xml:space="preserve" takes the writer's repair (declareWMLTextSpace), so its
+// paragraph is replayed with the attribute added.
 //
-// A DOCX part carrying a DrawingML paragraph loses the six run-property
-// attributes Okapi's StrippableAttributes.DrawingRunProperties drops (lang,
-// altLang, dirty, smtClean, err, noProof), and an <a:endParaRPr> left empty by
-// that strip goes with them. The writer does this after skeleton
-// reconstruction, on DOCX only; chartAmpersand.docx is the corpus case.
+// A WordprocessingML part carrying a DrawingML paragraph loses the six
+// run-property attributes Okapi's StrippableAttributes.DrawingRunProperties
+// drops (lang, altLang, dirty, smtClean, err, noProof), and an <a:endParaRPr>
+// left empty by that strip goes with them. The writer does this after skeleton
+// reconstruction, to a drawing outside every replayed paragraph.
 func rebuiltWithoutContent(name string, source []byte, isDocx bool) bool {
 	if isDocx && wmlProcessedPart(name) {
 		if wmlRevisionMarkupRE.Match(source) || !bytes.Equal(stripWMLRevisionElements(source), source) {
 			return true
 		}
-		if !wmlTextIsSpaceSafe(source) {
+		if !bytes.Equal(declareWMLTextSpace(source), source) {
 			return true
 		}
 	}
-	return isDocx && stripDMLRunPropertyAttrs(string(source)) != string(source)
+	return isDocx && wmlProcessedPart(name) && stripDMLRunPropertyAttrs(string(source)) != string(source)
 }
 
 // TestByteFidelity_CorpusUntouchedParts is the corpus-wide statement of the

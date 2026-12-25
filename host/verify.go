@@ -459,6 +459,10 @@ func (a *App) computeVerify(cmd Command, args []string) (verifyOutput, error) {
 	// And the encoding they read it in (host/encoding.go).
 	a.ResolveEncoding(proj.Defaults.Encoding)
 
+	left, err := a.leftOutOf(proj, root, args, localeFilter)
+	if err != nil {
+		return verifyOutput{}, err
+	}
 	var gates []verifyGateResult
 	var covered []string
 	// The warnings of every voice profile a gate loads, collected once for the
@@ -565,6 +569,8 @@ func (a *App) computeVerify(cmd Command, args []string) (verifyOutput, error) {
 			if err != nil {
 				return verifyOutput{}, err
 			}
+			holdForLeftOut(&shipGate, left)
+			left = nil // the gate names them
 			gates = append(gates, shipGate)
 		}
 		if proj.HasSourceGate() {
@@ -591,12 +597,29 @@ func (a *App) computeVerify(cmd Command, args []string) (verifyOutput, error) {
 
 	out := buildVerifyOutput(gates)
 	out.covered = covered
-	out.Warnings = check.MergeWarnings(warnings.merged(), unread.warnings())
+	out.Warnings = check.MergeWarnings(warnings.merged(), unread.warnings(), leftOutWarnings(left))
 	// After the verdict: the record reports what the run read, and nothing
 	// above reads it.
 	out.Evaluation = a.verifyEvaluation(CmdContext(cmd), cmd, out.Gates)
 	unread.warn(a, cmd)
 	return out, nil
+}
+
+// holdForLeftOut fails the ship gate for each translated file the project
+// leaves out because it is in another language (leftOutTargets). The gate
+// counts nothing in such a file, so its coverage says nothing about the
+// language the project asks for there.
+func holdForLeftOut(g *verifyGateResult, left []leftOutTarget) {
+	for _, l := range left {
+		g.Pass = false
+		g.Findings = append(g.Findings, verifyFinding{
+			Gate:    gateShip,
+			File:    l.err.target,
+			Locale:  string(l.err.asked),
+			Fails:   true,
+			Message: l.err.Error(),
+		})
+	}
 }
 
 // verifySourceGate evaluates the project's source-readiness gate over the
@@ -673,9 +696,22 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 				Gate:   gateShip,
 				Locale: lc.Locale,
 				Fails:  true,
-				Message: fmt.Sprintf("%s: %d block(s) stale, so the source changed since the translation was decided",
+				Message: fmt.Sprintf("%s: %d block(s) stale, so the source reads differently now than when the translation was made",
 					scope, lc.Stale),
 				Suggestion: "re-review the stale blocks (kapi status --review) or retranslate them",
+			})
+		}
+		// A file with a text its source no longer holds fails the gate too: every
+		// unit in it can be approved, and it is not a translation of the document.
+		if lc.OutdatedFiles > 0 {
+			g.Pass = false
+			g.Findings = append(g.Findings, verifyFinding{
+				Gate:   gateShip,
+				Locale: lc.Locale,
+				Fails:  true,
+				Message: fmt.Sprintf("%s: %d translated file(s) hold a text the source no longer has, or hold its texts in another order",
+					scope, lc.OutdatedFiles),
+				Suggestion: "run kapi up, which writes them from the source again",
 			})
 		}
 		// A unit the terms govern with no terminology result fails the gate on
@@ -862,7 +898,7 @@ func (a *App) ungovernedTermsGate(cmd Command, proj *project.KapiProject, root s
 	}
 	if len(bound) == 0 {
 		return unboundGate(gateTerms, "terms",
-			"read a terms file into the project with `kapi store import <dir>`, add terms with `kapi terms import`, or declare term_rules in the recipe"), nil
+			"read a terms file into the project with `kapi store import <dir>`, add terms with `kapi terms import`, or declare term_rules in kapi.yaml"), nil
 	}
 	flag := "--" + gateFlagName + " " + gateTerms
 	where := strings.Join(bound, ", ")
@@ -1282,7 +1318,7 @@ func (a *App) readSource(ctx context.Context, u VerifyUnit) ([]*model.Block, err
 // readTarget reads the unit's target file under its declared reader binding.
 func (a *App) readTarget(ctx context.Context, u VerifyUnit) ([]*model.Block, error) {
 	name, cfg := a.unitFormat(u.TargetFormat, u.TargetConfig)
-	return a.readBlocksAs(ctx, u.ProjectRoot, u.TargetPath, name, cfg, a.SourceLocale())
+	return a.readTargetAs(ctx, u.ProjectRoot, u.TargetPath, name, cfg, a.SourceLocale(), model.LocaleID(u.Locale))
 }
 
 // unitFormat resolves the reader binding to read one of a unit's files under.
@@ -1350,6 +1386,11 @@ func (a *App) resolveVerifyUnits(cmd Command, proj *project.KapiProject, root st
 // UnitsFromProject expands every content item against the project's target
 // languages, pairing each source file with its derived target file per locale.
 func (a *App) UnitsFromProject(proj *project.KapiProject, root string, localeFilter string) ([]VerifyUnit, error) {
+	// Context navigation and the review pane open an App with no registry.
+	a.InitRegistries()
+	if a.FormatReg == nil {
+		return nil, errors.New("read the project's files: no format is registered")
+	}
 	ctx := project.NewProjectContext(proj, filepath.Join(root, "x.kapi"))
 	resolved, err := ctx.ResolveContent(a.FormatReg)
 	if err != nil {
@@ -1384,6 +1425,7 @@ func (a *App) unitsOfFileIn(proj *project.KapiProject, root string, rf project.R
 		return nil
 	}
 	var units []VerifyUnit
+	languages := a.targetLanguagesOf(proj, root, rf)
 	for _, loc := range locales {
 		if localeFilter != "" && string(loc) != localeFilter {
 			continue
@@ -1391,6 +1433,9 @@ func (a *App) unitsOfFileIn(proj *project.KapiProject, root string, rf project.R
 		targetPath := expandTargetTemplate(rf.Item.Path, rf.Item.Base, rf.Item.Target, rf.Relative, string(loc), root, proj.Defaults.LocaleFormat)
 		if targetPath == "" {
 			continue // a name the template cannot hold safely has no target
+		}
+		if languages.refuse(targetPath, loc) != nil {
+			continue // named by unsafeTargetWarnings
 		}
 		rel, relErr := filepath.Rel(root, targetPath)
 		if relErr != nil {
@@ -1502,7 +1547,15 @@ func (a *App) unitsFromArgs(proj *project.KapiProject, root string, args []strin
 			unit.Locale = a.SourceLocale()
 			unit.ProjectRoot = root
 		}
-		if rf, loc, ok := matchTargetToSource(proj, root, abs); ok && rf.Path != abs {
+		rf, loc, ok := matchTargetToSource(proj, root, abs)
+		if ok && rf.Path == abs && a.holdsTranslations(registry.FormatID(a.readFormatIn(root, abs, rf.Format))) {
+			// The file holds the translations of its own texts.
+			units = append(units, a.unitsOfFile(proj, root, rf, localeFilter)...)
+		}
+		if ok && rf.Path != abs {
+			if loc, ok = a.targetLanguagesOf(proj, root, rf).at(abs, loc); !ok {
+				continue // named by leftOutOf
+			}
 			if localeFilter != "" && loc != localeFilter {
 				continue
 			}
@@ -1832,6 +1885,9 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 
 	resolvers := &sourceCheckResolvers{}
 	defer resolvers.close()
+	layout := a.changeLayout(proj, root)
+	ship, _ := cmd.Flags().GetBool("ship")
+	links := newLinkCheck(root)
 	var skipped []string
 	for _, u := range units {
 		if u.TargetPath == "" {
@@ -1840,6 +1896,19 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 					continue
 				}
 				return gate, err
+			}
+			unnamed, err := a.holdsUnnamedTranslations(ctx, layout, u)
+			if err != nil {
+				return gate, err
+			}
+			if unnamed {
+				message, fix := languageUnnamed(u.DisplayPath, a.readFormatIn(u.ProjectRoot, u.SourcePath, u.SourceFormat))
+				if ship {
+					gate.Pass = false
+					gate.Findings = append(gate.Findings, verifyFinding{Gate: gateChecks, File: u.DisplayPath, Fails: true, Message: message, Suggestion: fix})
+				} else {
+					warnings.add(check.Warning{Code: check.WarningNoLanguage, Source: u.DisplayPath, Message: message + ": " + fix})
+				}
 			}
 			continue
 		}
@@ -1887,12 +1956,13 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 		cfg.CheckPlaceholders = true
 		checker := coretools.NewRuleCheckTool(cfg)
 		start, before := time.Now(), len(gate.Findings)
+		settled := identical.document(u.SourcePath, blocks, u.Locale)
 		for _, b := range blocks {
 			if cerr := RunCheckTool(ctx, checker, b); cerr != nil {
 				return gate, fmt.Errorf("checks gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 			}
 			for _, f := range check.Findings(tool.NewBlockViewWithContext(ctx, b)) {
-				if identical.suppresses(f, u.SourcePath, b, u.Locale) {
+				if settled.suppresses(f, b) {
 					continue
 				}
 				failing := checkFindingFails(f)
@@ -1918,58 +1988,31 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 			return gate, fmt.Errorf("checks gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 		}
 		execution.completed("checks.target", u.DisplayPath, len(gate.Findings)-before, start, canary, true)
+		links.source(u.SourcePath, linkedBlocks(blocks))
+		links.translation(u.SourcePath, u.DisplayPath, model.LocaleID(u.Locale), blocks, func(b *model.Block, f check.Finding) {
+			gate.Findings = append(gate.Findings, verifyFinding{
+				Gate:       gateChecks,
+				File:       u.DisplayPath,
+				Block:      blockKey(b),
+				Rule:       check.RuleID(familyLinks, f.Category),
+				Quote:      f.OriginalText,
+				Locale:     u.Locale,
+				Message:    f.Message,
+				Suggestion: f.Suggestion,
+			})
+		})
+	}
+	if err := links.settle(ctx, a, execution); err != nil {
+		return gate, err
 	}
 	gate.addExecution(execution)
 	unread.settle(&gate, skipped, gate.Coverage.Blocks == 0)
 	return gate, nil
 }
 
-// doNotTranslateTerms returns the set of source texts the given term rules say to
-// keep unchanged: entries whose target equals the source (a brand name, a
-// product term). It is one half of identicalTargetRule: an identical target is
-// correct for such a string rather than untranslated.
-func doNotTranslateTerms(rules []coreprofile.TermRule) map[string]bool {
-	if len(rules) == 0 {
-		return nil
-	}
-	dnt := make(map[string]bool, len(rules))
-	for _, r := range rules {
-		// A term whose required rendering is itself must survive verbatim.
-		if r.Term == r.Replacement {
-			dnt[r.Term] = true
-		}
-	}
-	return dnt
-}
-
-// checkFailingCategories are the finding categories verify treats as gate
-// failures: integrity problems that break the translation (dropped/extra
-// placeholders or tags, missing required codes, untranslated/empty targets).
-// Cosmetic issues (whitespace, doubled words, length ratios) are reported and
-// do not fail the gate.
-var checkFailingCategories = map[string]bool{
-	"empty-target":                  true,
-	"pattern-mismatch":              true,
-	"placeholder":                   true,
-	"missing-code":                  true,
-	"extra-code":                    true,
-	"code-order":                    true,
-	"non-deletable-span-missing":    true,
-	"non-cloneable-span-duplicated": true,
-	// Both gate surfaces put a target-same-as-source finding to
-	// identicalTargetRule before they consult this map: a project that settles
-	// the identity, its terms keep the string, or its record approves the unit,
-	// has answered the question the heuristic asks.
-	"target-same-as-source": true,
-}
-
 // checkFindingFails reports whether a finding should fail the verify checks gate.
 func checkFindingFails(f check.Finding) bool {
-	if checkFailingCategories[f.Category] {
-		return true
-	}
-	// A failing finding fails regardless of category.
-	return f.Fails && !f.Suggested
+	return coretools.RuleCheckFails(f.Category) || f.Fails && !f.Suggested
 }
 
 // checkFindingSuggestion returns a short remediation hint for the assistant for the
@@ -1987,7 +2030,7 @@ func checkFindingSuggestion(f check.Finding) string {
 		return "keep every placeholder/tag from the source in the target"
 	case "extra-code", "non-cloneable-span-duplicated":
 		return "remove placeholders/tags that are not present in the source"
-	case "target-same-as-source":
+	case coretools.TargetSameAsSourceCategory:
 		return "translate the target; it is identical to the source"
 	}
 	return ""
@@ -2003,23 +2046,29 @@ var errTargetUnreadable = errors.New("target format is not readable")
 
 // bilingualBlocks reads the source file and the target file, and overlays each
 // target block's text onto the matching source block as the unit's target
-// locale. Blocks pair by Name (the format's stable key, such as the JSON key
-// path), then by ID. A source block with no matching target keeps an empty
-// target, so the checks flag it as untranslated. It returns missing=true when
-// the target file does not exist or its path is blocked.
+// locale (OverlayRecordedTargets). A source block with no matching target keeps
+// an empty target, so the checks flag it as untranslated. It returns
+// missing=true when the target file does not exist or its path is blocked.
 //
 // A blocked target path (host/targetpath.go) reads as missing, never as
 // errTargetUnreadable. The file-presence fallback is for a written target that
 // cannot be parsed back, such as a compiled catalog; an obstruction is not a
 // translation (#1449).
 func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block, bool, error) {
+	blocks, missing, _, err := a.bilingualFile(ctx, u)
+	return blocks, missing, err
+}
+
+// bilingualFile is bilingualBlocks, and says how the file stands beside its
+// source.
+func (a *App) bilingualFile(ctx context.Context, u VerifyUnit) (blocks []*model.Block, missing bool, over Overlaid, err error) {
 	// A blocked path holds no translation, whatever it holds. Report it as
 	// missing so every measurement path (coverage, plan, checks, review) treats
 	// the locale as untranslated. The reason is reported where a person can act
 	// on it: the checks gate's finding (checksGate) and the run that refuses to
 	// write the path (core/flow.OutputPathError).
 	if blockedTargetPath(u.TargetPath) != nil {
-		return nil, true, nil
+		return nil, true, over, nil
 	}
 	if _, err := statIn(u.ProjectRoot, u.TargetPath); err != nil {
 		if os.IsNotExist(err) {
@@ -2027,27 +2076,31 @@ func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block
 			// looks like: the pass drafted it and delivery was withheld, so its
 			// home is the workspace home. Read it there, so the work is
 			// measurable and reviewable where it stands (#2356).
-			blocks, ok, serr := a.keptTargetBlocks(ctx, u)
+			kept, ok, serr := a.keptTargetBlocks(ctx, u)
 			if serr != nil {
-				return nil, false, serr
+				return nil, false, over, serr
 			}
 			if ok {
-				return blocks, false, nil
+				return kept, false, over, nil
 			}
-			return nil, true, nil
+			return nil, true, over, nil
 		}
-		return nil, false, fmt.Errorf("stat %s: %w", termtext.Path(u.TargetPath), err)
+		return nil, false, over, fmt.Errorf("stat %s: %w", termtext.Path(u.TargetPath), err)
 	}
 
-	sourceBlocks, err := a.readSource(ctx, u)
+	// A file that is its own target is read once, as the target, and its blocks
+	// serve as both. That read is told the language, for a file that names none.
+	inPlace := u.TargetPath == u.SourcePath
+	read := a.readSource
+	if inPlace {
+		read = a.readTarget
+	}
+	sourceBlocks, err := read(ctx, u)
 	if err != nil {
-		return nil, false, fmt.Errorf("read source %s: %w", termtext.Path(u.SourcePath), err)
+		return nil, false, over, fmt.Errorf("read source %s: %w", termtext.Path(u.SourcePath), err)
 	}
-
-	// When source == target (monolingual arg fallback), the file's own blocks
-	// serve as both source and target.
 	var targetBlocks []*model.Block
-	if u.TargetPath == u.SourcePath {
+	if inPlace {
 		targetBlocks = sourceBlocks
 	} else {
 		targetBlocks, err = a.readTarget(ctx, u)
@@ -2058,13 +2111,16 @@ func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block
 			// the caller with a typed error: coverage falls back to file-presence
 			// and the quality/review paths skip the unit, rather than the whole
 			// command failing on one unmeasurable collection.
-			return nil, false, fmt.Errorf("%w: %s: %w", errTargetUnreadable, termtext.Path(u.TargetPath), err)
+			return nil, false, over, fmt.Errorf("%w: %s: %w", errTargetUnreadable, termtext.Path(u.TargetPath), err)
 		}
 	}
 
 	fileUnderSource(sourceBlocks, model.LocaleID(a.SourceLocale()))
-	OverlayTargets(sourceBlocks, targetBlocks, model.LocaleID(u.Locale))
-	return sourceBlocks, false, nil
+	format, _ := a.unitFormat(u.TargetFormat, u.TargetConfig)
+	over = a.OverlayRecordedTargets(ctx, TranslatedFile{
+		Root: u.ProjectRoot, Source: u.SourcePath, Path: u.TargetPath, Format: format, Locale: model.LocaleID(u.Locale),
+	}, sourceBlocks, targetBlocks)
+	return sourceBlocks, false, over, nil
 }
 
 // fileUnderSource files each block under the project's source language, as a
@@ -2101,16 +2157,24 @@ func (a *App) readBlocks(ctx context.Context, path, sourceLang string) ([]*model
 // readBlocksValidated, so every caller that does not opt into Reader
 // Validation-Mode keeps the byte-identical lenient behavior.
 func (a *App) readBlocksAs(ctx context.Context, root, path, fmtName string, cfg map[string]any, sourceLang string) ([]*model.Block, error) {
-	blocks, err := a.readBlocksAsRead(ctx, root, path, fmtName, cfg, sourceLang)
+	return a.readTargetAs(ctx, root, path, fmtName, cfg, sourceLang, "")
+}
+
+// readTargetAs is readBlocksAs for a file of translations into target. A
+// format that keeps a translation beside its source files it under target when
+// the file names no language, or names target in another spelling
+// (format.TranslationLocale).
+func (a *App) readTargetAs(ctx context.Context, root, path, fmtName string, cfg map[string]any, sourceLang string, target model.LocaleID) ([]*model.Block, error) {
+	blocks, err := a.readBlocksAsRead(ctx, root, path, fmtName, cfg, sourceLang, target)
 	if err == nil {
 		a.keepAsWritten(root, path, blocks)
 	}
 	return blocks, err
 }
 
-// readBlocksAsRead is readBlocksAs before the context files' `translate:
+// readBlocksAsRead is readTargetAs before the context files' `translate:
 // false` is applied.
-func (a *App) readBlocksAsRead(ctx context.Context, root, path, fmtName string, cfg map[string]any, sourceLang string) ([]*model.Block, error) {
+func (a *App) readBlocksAsRead(ctx context.Context, root, path, fmtName string, cfg map[string]any, sourceLang string, target model.LocaleID) ([]*model.Block, error) {
 	// The plugin the format comes from, for the evaluation record of the check
 	// or gate run reading under ctx. A cached read reached it too.
 	a.recordFormatPlugin(ctx, path, fmtName)
@@ -2129,11 +2193,11 @@ func (a *App) readBlocksAsRead(ctx context.Context, root, path, fmtName string, 
 	read := a.readFormatIn(root, path, fmtName)
 	producer, cacheable := a.parseProducer(read)
 	if a.docCache != nil && cacheable && !a.inConvergeDraftTree(path) {
-		configKey := readBlocksConfigKey(read, cfg, sourceLang) + "|" + producer
+		configKey := readBlocksConfigKey(read, cfg, sourceLang, target) + "|" + producer
 		// A file no format claims holds no entry, and the read below fails
 		// without opening it.
 		if read == "" {
-			return a.recordAndCollectBlocks(ctx, root, path, fmtName, cfg, configKey, sourceLang)
+			return a.recordAndCollectBlocks(ctx, root, path, fmtName, cfg, configKey, sourceLang, target)
 		}
 		if doc := a.docCache.OpenDocument(path, configKey); doc != nil {
 			blocks, err := streamTranslatableBlocks(ctx, doc)
@@ -2143,9 +2207,9 @@ func (a *App) readBlocksAsRead(ctx context.Context, root, path, fmtName string, 
 			}
 			// A corrupt log → fall through and re-parse (re-records the entry).
 		}
-		return a.recordAndCollectBlocks(ctx, root, path, fmtName, cfg, configKey, sourceLang)
+		return a.recordAndCollectBlocks(ctx, root, path, fmtName, cfg, configKey, sourceLang, target)
 	}
-	blocks, _, err := a.readBlocksValidated(ctx, root, path, fmtName, cfg, sourceLang, format.ValidationOff)
+	blocks, _, err := a.readBlocksValidated(ctx, root, path, fmtName, cfg, sourceLang, target, format.ValidationOff)
 	return blocks, err
 }
 
@@ -2159,9 +2223,10 @@ func (a *App) readBlocksAsRead(ctx context.Context, root, path, fmtName string, 
 // The format config is part of the key because it decides which text a reader
 // even emits: the same YAML read with and without the project's
 // key_path_patterns yields different blocks, and a key blind to the config would
-// replay one run's blocks for the other's question.
-func readBlocksConfigKey(formatFlag string, cfg map[string]any, sourceLang string) string {
-	return "rbw|" + formatFlag + "|" + formatConfigDigest(cfg) + "|" + sourceLang
+// replay one run's blocks for the other's question. So is the language the
+// translations are filed under.
+func readBlocksConfigKey(formatFlag string, cfg map[string]any, sourceLang string, target model.LocaleID) string {
+	return "rbw|" + formatFlag + "|" + formatConfigDigest(cfg) + "|" + sourceLang + "|" + string(target)
 }
 
 // formatConfigDigest is a stable digest of a format config map, key order in a
@@ -2237,7 +2302,7 @@ func (a *App) detectReadFormat(root, path string) (registry.FormatID, error) {
 // emitter writes into a store that keeps nothing): the read path never
 // reconstructs output, and its "rbw|" key is disjoint from the runner's, so no
 // writer ever reads a skeleton-less entry.
-func (a *App) recordAndCollectBlocks(ctx context.Context, root, path, fmtName string, cfg map[string]any, configKey, sourceLang string) ([]*model.Block, error) {
+func (a *App) recordAndCollectBlocks(ctx context.Context, root, path, fmtName string, cfg map[string]any, configKey, sourceLang string, target model.LocaleID) ([]*model.Block, error) {
 	if fmtName == "" {
 		detected, err := a.detectReadFormat(root, path)
 		if err != nil {
@@ -2274,6 +2339,7 @@ func (a *App) recordAndCollectBlocks(ctx context.Context, root, path, fmtName st
 	doc := &model.RawDocument{
 		URI:          path,
 		SourceLocale: model.LocaleID(sourceLang),
+		TargetLocale: target,
 		Encoding:     a.InputEncoding(),
 		Reader:       io.NopCloser(bytes.NewReader(content)),
 	}
@@ -2338,7 +2404,7 @@ func streamIntoRecorder(ctx context.Context, reader format.DataFormatReader, rec
 // operational failure). With mode ValidationOff this is byte-identical to the
 // pre-RVM readBlocks: no diagnostics, errors propagate unchanged. fmtName
 // overrides format detection (empty = detectReadFormat).
-func (a *App) readBlocksValidated(ctx context.Context, root, path, fmtName string, cfg map[string]any, sourceLang string, mode format.ValidationMode) ([]*model.Block, []format.Diagnostic, error) {
+func (a *App) readBlocksValidated(ctx context.Context, root, path, fmtName string, cfg map[string]any, sourceLang string, target model.LocaleID, mode format.ValidationMode) ([]*model.Block, []format.Diagnostic, error) {
 	a.recordFormatPlugin(ctx, path, fmtName)
 	if fmtName == "" {
 		detected, err := a.detectReadFormat(root, path)
@@ -2384,6 +2450,7 @@ func (a *App) readBlocksValidated(ctx context.Context, root, path, fmtName strin
 	doc := &model.RawDocument{
 		URI:          path,
 		SourceLocale: model.LocaleID(sourceLang),
+		TargetLocale: target,
 		Encoding:     declaredEnc,
 		Reader:       io.NopCloser(bytes.NewReader(content)),
 	}

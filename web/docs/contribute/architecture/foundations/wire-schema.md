@@ -124,7 +124,9 @@ hashes, the durable `unit` key and metadata. Its `SyncBlock` and
 `SyncSegmentList` wrap canonical segments. `core/venue` builds one segment
 per populated edition and uses `protoconvert` for runs and overlays. The
 segmentation overlay therefore travels explicitly. A target's derivation
-travels alongside its segments in `SyncSegmentList.derived`.
+travels alongside its segments in `SyncSegmentList.derived`. A `SyncTranslation`
+wraps one `SyncSegmentList` for a translation that a push sends without its
+block, and names the item, the block key and the language.
 
 ### Compatibility policy {#compatibility-policy}
 

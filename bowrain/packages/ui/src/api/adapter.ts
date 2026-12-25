@@ -9,7 +9,6 @@ import type {
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
-  OverviewSummary,
   QueuePage,
   ReaderFile,
   RuleConsequence,
@@ -17,13 +16,20 @@ import type {
   RulesDecideView,
   ScreenMember,
 } from "@neokapi/project-screens";
-import type { Passage, PassageRequest } from "@neokapi/contract-types";
+import type {
+  FieldSave,
+  Passage,
+  PassageRequest,
+  ReadPage,
+  ReadRequest,
+} from "@neokapi/contract-types";
 import type {
   User,
   Workspace,
   Membership,
   ProjectInfo,
   CallerPermissions,
+  WorkspacePermissions,
   ProjectReadOptions,
   ConfigResponse,
   PublicPlatformConfig,
@@ -31,6 +37,9 @@ import type {
   AITranslateFileRequest,
   TranslationStats,
   WordCountResult,
+  FileTranslation,
+  TranslatedFile,
+  TranslatedFileRequest,
   ProviderConfig,
   ProviderConfigWithKey,
   MemoryEntryInfo,
@@ -40,7 +49,6 @@ import type {
   ConceptInfo,
   TermSearchResult,
   AddConceptRequest,
-  UpdateConceptRequest,
   BlockTermMatch,
   ReviewContext,
   BlockNote,
@@ -71,6 +79,9 @@ import type {
   StreamTagKind,
   CreateStreamTagRequest,
   CollectionInfo,
+  DocumentsPage,
+  DocumentsRequest,
+  ReviewLanguagesInfo,
   CreateCollectionRequest,
   ConnectorInfo,
   PullRequestCommentMode,
@@ -89,22 +100,21 @@ import type {
   ArchivedProject,
   TranslationDashboardStats,
   TranslationDashboardItemOpts,
-  ActivityPage,
+  FeedLedShow,
+  FeedLedToPage,
   FeedPage,
   FeedQuery,
+  ConvergePolicy,
   ConvergenceRun,
   ConvergenceStream,
+  StoppedDrafting,
   TryAgainResult,
   RecheckResult,
   OlderPrompt,
   OlderPromptDecision,
   ConvergenceEstimate,
-  LoopRollup,
-  ConvergenceRunScope,
-  TaskInfo,
-  TaskPage,
-  CreateTaskRequest,
   NotificationPreference,
+  NotificationPreferenceChange,
   BillingOverview,
   BillingPlan,
   BillingPlansResponse,
@@ -152,8 +162,6 @@ import type {
   BulkDeleteResult,
   ConnectorStatusBatch,
   AutomationHistoryPage,
-  TaskQuery,
-  TaskCounts,
   CreditLedgerQuery,
   CreditLedgerPage,
   ContextScanApproveRequest,
@@ -168,11 +176,9 @@ import type {
 } from "../types/api";
 import type {
   VoiceProfile,
-  StoredScore,
+  VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  UpdateVoiceProfileRequest,
-  CandidateRule,
   DriftResult,
   VoiceRollup,
   VoiceRollupOptions,
@@ -201,7 +207,6 @@ import type {
   UpdateChangeSetRequest,
   ReviewRequest,
   ChangeSetImpact,
-  ChangeSetCounts,
   ConceptStatusCounts,
   LocaleCoverageReport,
   MergeResult,
@@ -395,13 +400,15 @@ export interface ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     streamName: string,
-    data: { description?: string; visibility?: string; properties?: Record<string, string> },
+    data: { description?: string; properties?: Record<string, string> },
   ): Promise<StreamInfo>;
   deleteStream(workspaceSlug: string, projectId: string, streamName: string): Promise<void>;
+  /** Compares a stream with its parent, from the change `offset` on. */
   diffStream(
     workspaceSlug: string,
     projectId: string,
     streamName: string,
+    offset?: number,
   ): Promise<StreamDiffResult>;
   mergeStream(
     workspaceSlug: string,
@@ -462,6 +469,8 @@ export interface ApiAdapter {
    * sees no Approve button rather than a 403 after clicking it.
    */
   getCallerPermissions(workspaceSlug: string, projectId: string): Promise<CallerPermissions>;
+  /** What the caller may do in the workspace, beside the projects it holds. */
+  getWorkspacePermissions(workspaceSlug: string): Promise<WorkspacePermissions>;
   updateProject(
     workspaceSlug: string,
     projectId: string,
@@ -469,6 +478,7 @@ export interface ApiAdapter {
       name?: string;
       target_languages?: string[];
       dashboard_visibility?: string;
+      converge_policy?: ConvergePolicy;
       properties?: Record<string, string>;
     },
   ): Promise<ProjectInfo>;
@@ -612,13 +622,6 @@ export interface ApiAdapter {
     projectId: string,
     paths?: string[],
   ): Promise<{ items_fetched: number }>;
-  /** Publish the given project's content out through the connector (synchronous). */
-  publishConnector(
-    workspaceSlug: string,
-    connectorId: string,
-    projectId: string,
-    message?: string,
-  ): Promise<{ status: string }>;
   /**
    * List the content a connector can see, for the read-only content browser.
    * `projectId` scopes the listing when a connector can serve multiple projects.
@@ -685,12 +688,15 @@ export interface ApiAdapter {
    * Resolves with the result (kapi.change-result/v1) whether the change set
    * landed or was refused; a stale refusal carries the edition as it now
    * stands. Rejects only when the request got no result.
+   *
+   * `requestId` is the id the server relays the change's events with.
    */
   applyChanges(
     workspaceSlug: string,
     projectId: string,
     set: ContentChangeSet,
     stream?: string,
+    requestId?: string,
   ): Promise<ChangeResult>;
   /**
    * Propose a change set of the source to somebody who may edit it (POST
@@ -702,7 +708,18 @@ export interface ApiAdapter {
     projectId: string,
     set: ContentChangeSet,
     stream?: string,
+    requestId?: string,
   ): Promise<ProposedChanges>;
+  /**
+   * Ask for a draft of one block in one language (POST
+   * /:ws/:id/context/redraft). A job writes it, and it waits for review.
+   */
+  redraft(
+    workspaceSlug: string,
+    projectId: string,
+    text: { block: string; document: string; locale: string },
+    stream?: string,
+  ): Promise<{ job_id: string }>;
   pseudoTranslateFile(
     workspaceSlug: string,
     projectId: string,
@@ -724,13 +741,24 @@ export interface ApiAdapter {
     fileName: string,
     stream?: string,
   ): Promise<WordCountResult>;
-  exportTranslatedFile(
+  /** What an item's file would get in a language, before anybody looks for the file. */
+  getFileTranslation(
     workspaceSlug: string,
     projectId: string,
-    fileName: string,
-    targetLocale: string,
-    stream?: string,
-  ): Promise<Blob>;
+    request: TranslatedFileRequest,
+  ): Promise<FileTranslation>;
+  /**
+   * The file an item was uploaded from, given again, with the item's translation
+   * written into it. A file with other texts is refused with `file_differs` and
+   * the counts; `partial` writes the texts that are the same.
+   */
+  translateFile(
+    workspaceSlug: string,
+    projectId: string,
+    request: TranslatedFileRequest,
+    original: File,
+    partial?: boolean,
+  ): Promise<TranslatedFile>;
   getTranslationDashboard(
     workspaceSlug: string,
     projectId: string,
@@ -1043,7 +1071,16 @@ export interface ApiAdapter {
   ): Promise<TermSearchResult>;
   getTermCount(workspaceSlug: string): Promise<number>;
   addConcept(workspaceSlug: string, req: AddConceptRequest): Promise<ConceptInfo>;
-  updateConcept(workspaceSlug: string, req: UpdateConceptRequest): Promise<void>;
+  /**
+   * Saves the fields that changed. It is refused with `both_changed` when one of
+   * them no longer holds what the change started from. The answer is the concept
+   * as it stands after the save, or null when the save waits for approval.
+   */
+  updateConcept(
+    workspaceSlug: string,
+    conceptId: string,
+    save: FieldSave,
+  ): Promise<ConceptInfo | null>;
   /** Make a concept limited to some projects apply in every project of the workspace. */
   widenConcept?(workspaceSlug: string, conceptId: string): Promise<void>;
   deleteConcept(workspaceSlug: string, conceptId: string): Promise<void>;
@@ -1174,16 +1211,32 @@ export interface ApiAdapter {
   // Voice
   listVoiceProfiles(workspaceSlug: string): Promise<VoiceProfile[]>;
   getVoiceProfile(workspaceSlug: string, profileId: string): Promise<VoiceProfile>;
-  createVoiceProfile(workspaceSlug: string, data: CreateVoiceProfileRequest): Promise<VoiceProfile>;
-  updateVoiceProfile(workspaceSlug: string, data: UpdateVoiceProfileRequest): Promise<VoiceProfile>;
-  /** Deletes a profile at the revision the caller read; the server refuses a stale one. */
-  deleteVoiceProfile(workspaceSlug: string, profileId: string, baseRevision: string): Promise<void>;
-  getVoiceScores(workspaceSlug: string, projectId: string): Promise<StoredScore[]>;
-  getVoiceTrends(workspaceSlug: string, projectId: string): Promise<ScoreTrend[]>;
+  /** Answers null for a profile that stands as a suggestion. */
+  createVoiceProfile(
+    workspaceSlug: string,
+    data: CreateVoiceProfileRequest,
+  ): Promise<VoiceProfile | null>;
+  /** updateConcept for a voice profile. A renamed one answers with its new id. */
+  updateVoiceProfile(
+    workspaceSlug: string,
+    profileId: string,
+    save: FieldSave,
+  ): Promise<VoiceProfile | null>;
+  /**
+   * Deletes a profile at the revision the caller read; the server refuses a stale
+   * one. Answers false where the deletion stands as a suggestion.
+   */
+  deleteVoiceProfile(
+    workspaceSlug: string,
+    profileId: string,
+    baseRevision: string,
+  ): Promise<boolean>;
+  getVoiceSummary(workspaceSlug: string, projectId: string, stream?: string): Promise<VoiceSummary>;
+  getVoiceTrends(workspaceSlug: string, projectId: string, stream?: string): Promise<ScoreTrend[]>;
   /**
    * Workspace-wide voice compliance rollup: one row per project (effective
    * profile, latest score, per-dimension breakdown, trend, drift, last
-   * activity), aggregated from stored scores. Paginated for large workspaces.
+   * activity), as last recorded. Paginated for large workspaces.
    */
   getVoiceRollup(workspaceSlug: string, opts?: VoiceRollupOptions): Promise<VoiceRollup>;
   // Correction-learning loop (AD-019)
@@ -1199,11 +1252,6 @@ export interface ApiAdapter {
     req: VoiceCorrectionRequest,
     stream?: string,
   ): Promise<VoiceCorrectionResult>;
-  listVoiceCandidates(
-    workspaceSlug: string,
-    profileId: string,
-    opts?: { minCount?: number; all?: boolean },
-  ): Promise<CandidateRule[]>;
   promoteVoiceRule(
     workspaceSlug: string,
     profileId: string,
@@ -1217,7 +1265,7 @@ export interface ApiAdapter {
   getVoiceDrift(
     workspaceSlug: string,
     projectId: string,
-    opts?: { recentDays?: number; minScore?: number; dropPoints?: number },
+    opts?: { stream?: string; recentDays?: number; minScore?: number; dropPoints?: number },
   ): Promise<DriftResult>;
   /**
    * The workspace's governance profiles: every point its content occupies in
@@ -1246,11 +1294,12 @@ export interface ApiAdapter {
     judgement: ChannelAliasJudgement,
   ): Promise<ChannelAliasProposal>;
 
+  /** createVoiceProfile from a starter pack. */
   createProfileFromStarter(
     workspaceSlug: string,
     pack: string,
     name?: string,
-  ): Promise<VoiceProfile>;
+  ): Promise<VoiceProfile | null>;
 
   // Context scan (AI brand onboarding, epic 016). A scan drafts a voice
   // profile + candidate terms from pasted text, fetched pages, uploaded files,
@@ -1296,28 +1345,28 @@ export interface ApiAdapter {
 
   // Activities (Bowrain AD-014)
   /**
-   * One page of the workspace activity feed. `type` and `types` are prefix
-   * matches. `types` ORs one per element, which is how a feed spans families
-   * ("review." plus "task.") that no single prefix expresses, and `types`
-   * wins when both are given.
+   * One page of what changed in the projects the caller may view, or in the one
+   * `query.project` names, newest first (GET /:ws/feed).
    */
-  listActivities(
+  listFeed(workspaceSlug: string, query?: FeedQuery): Promise<FeedPage>;
+  /**
+   * A page of the translations behind a number of a feed entry about a decision,
+   * in the projects the caller may view or in the named one
+   * (GET /:ws/feed/:entry/led-to).
+   */
+  getFeedLedTo(
     workspaceSlug: string,
-    query?: {
-      project_id?: string;
-      stream?: string;
-      actor_id?: string;
-      type?: string;
-      types?: string[];
-      cursor?: string;
-      limit?: number;
-    },
-  ): Promise<ActivityPage>;
-
-  markActivitiesSeen(workspaceSlug: string): Promise<void>;
-
-  /** One page of a project's feed, newest first (GET /:ws/:id/feed). */
-  listProjectFeed(workspaceSlug: string, projectId: string, query?: FeedQuery): Promise<FeedPage>;
+    entryId: string,
+    query: { show: FeedLedShow; project?: string; limit?: number; offset?: number },
+  ): Promise<FeedLedToPage>;
+  /**
+   * Where AI drafting stands still and why, in the projects the caller may view
+   * or in the named one (GET /:ws/drafting).
+   */
+  listStoppedDrafting(
+    workspaceSlug: string,
+    scope?: { project?: string; stream?: string },
+  ): Promise<StoppedDrafting[]>;
 
   // Convergence runs (server-side `kapi up`): Bowrain AD-022
   /**
@@ -1329,11 +1378,6 @@ export interface ApiAdapter {
     projectId: string,
     stream: string,
   ): Promise<ConvergenceStream | null>;
-  listConvergenceRuns(
-    workspaceSlug: string,
-    projectId: string,
-    limit?: number,
-  ): Promise<ConvergenceRun[]>;
   getConvergenceRun(
     workspaceSlug: string,
     projectId: string,
@@ -1347,10 +1391,9 @@ export interface ApiAdapter {
       locales?: string[];
       /** The stream to converge; the server converges main when it is omitted. */
       stream?: string;
-      scope?: ConvergenceRunScope;
       confirmed?: boolean;
     },
-  ): Promise<ConvergenceRun | null>;
+  ): Promise<ConvergenceRun>;
   cancelConvergenceRun(workspaceSlug: string, projectId: string, runId: string): Promise<void>;
   /**
    * Send the stream's work that needs a person back to drafting: every item
@@ -1406,48 +1449,14 @@ export interface ApiAdapter {
     stream?: string,
   ): Promise<ConvergenceEstimate>;
 
-  /**
-   * The workspace home's loop rollup: the most recent convergence run across
-   * the workspace's projects plus a cached-basis ship-state rollup: one
-   * request in place of a per-project fan-out. Absent fields mean "no data";
-   * the corresponding card hides.
-   */
-  getLoopRollup(workspaceSlug: string): Promise<LoopRollup>;
-
-  // Tasks (Bowrain AD-014)
-  /**
-   * One page of the workspace's tasks. `statuses` and `types` are sets matched
-   * exactly and win over their singular counterparts: a surface spanning
-   * review, review_terms and source_review has no single `type`.
-   */
-  listTasks(workspaceSlug: string, query?: TaskQuery): Promise<TaskPage>;
-  /**
-   * The same filter's totals, counted over the whole set rather than the page.
-   * A kanban header that counts the rows it loaded understates a column with
-   * more work than one page.
-   */
-  getTaskCounts(workspaceSlug: string, query?: TaskQuery): Promise<TaskCounts>;
-  createTask(workspaceSlug: string, task: CreateTaskRequest): Promise<TaskInfo>;
-  getTask(workspaceSlug: string, taskId: string): Promise<TaskInfo>;
-  updateTask(
-    workspaceSlug: string,
-    taskId: string,
-    updates: Partial<CreateTaskRequest>,
-  ): Promise<TaskInfo>;
-  deleteTask(workspaceSlug: string, taskId: string): Promise<void>;
-  assignTask(workspaceSlug: string, taskId: string, assigneeId: string): Promise<void>;
-  completeTask(workspaceSlug: string, taskId: string): Promise<void>;
-  cancelTask(workspaceSlug: string, taskId: string): Promise<void>;
-  listMyTasks(workspaceSlug: string, query?: Omit<TaskQuery, "assignee_id">): Promise<TaskPage>;
-
   // Notification preferences (Bowrain AD-014)
   getNotificationPreferences(
     workspaceSlug: string,
   ): Promise<{ preferences: NotificationPreference[] }>;
   updateNotificationPreferences(
     workspaceSlug: string,
-    preferences: NotificationPreference[],
-  ): Promise<void>;
+    preferences: NotificationPreferenceChange[],
+  ): Promise<{ preferences: NotificationPreference[] }>;
 
   // Billing
   billingGetOverview(workspaceSlug: string): Promise<BillingOverview>;
@@ -1686,8 +1695,6 @@ export interface ApiAdapter {
   // Brand knowledge graph: Change-sets (AD-021)
   /** Change-set headers, each carrying `ops_count`. */
   listChangesets(workspaceSlug: string, status?: ChangeSetStatus): Promise<ChangeSet[]>;
-  /** The workspace's change-sets bucketed by lifecycle status. */
-  getChangesetCounts(workspaceSlug: string): Promise<ChangeSetCounts>;
   getChangeset(workspaceSlug: string, changesetId: string): Promise<ChangeSetDetail>;
   createChangeset(workspaceSlug: string, req: CreateChangeSetRequest): Promise<ChangeSet>;
   patchChangeset(
@@ -1721,13 +1728,7 @@ export interface ApiAdapter {
    */
   refreshChangesetBlastRadius(workspaceSlug: string, changesetId: string): Promise<ChangeSetImpact>;
 
-  // The project screens: the Overview, the Reader and Decide over one stream.
-  /** The Overview of a project's stream (GET /:ws/:id/map/:ref). */
-  getOverviewSummary(
-    workspaceSlug: string,
-    projectId: string,
-    stream?: string,
-  ): Promise<OverviewSummary>;
+  // The project screens: the Reader and Decide over one stream.
   /**
    * One item as the Reader draws it (GET /:ws/:id/reader/:ref?item=), with the
    * rules for text in `language`, the source language when absent.
@@ -1774,6 +1775,34 @@ export interface ApiAdapter {
     request: PassageRequest,
     stream?: string,
   ): Promise<Passage>;
+  /**
+   * Read texts of a document in every language they are written in
+   * (POST /:ws/projects/:id/streams/:stream/changes/read).
+   */
+  readTexts(
+    workspaceSlug: string,
+    projectId: string,
+    request: ReadRequest,
+    stream?: string,
+  ): Promise<ReadPage>;
+  /**
+   * A page of a project's documents, with where each one's translations stand
+   * (POST /:ws/projects/:id/streams/:stream/documents/read).
+   */
+  readDocuments(
+    workspaceSlug: string,
+    projectId: string,
+    request: DocumentsRequest,
+    stream?: string,
+  ): Promise<DocumentsPage>;
+  /** The languages the signed-in person reviews (GET /:ws/:id/review/languages). */
+  getReviewLanguages(workspaceSlug: string, projectId: string): Promise<ReviewLanguagesInfo>;
+  /** Chooses them (PUT /:ws/:id/review/languages). An empty list is none. */
+  setReviewLanguages(
+    workspaceSlug: string,
+    projectId: string,
+    followed: string[],
+  ): Promise<ReviewLanguagesInfo>;
   /** Record one answer as the signed-in member (POST /:ws/:id/rules/:ref/decide). */
   decideRule(
     workspaceSlug: string,

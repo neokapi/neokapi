@@ -148,6 +148,7 @@ export {
   TabsTrigger,
   TabsContent,
   Textarea,
+  LicensesDialog,
   TooltipProvider,
   Tooltip,
   TooltipTrigger,
@@ -174,6 +175,7 @@ export * from "./components/icons";
 
 // Shared error display: parseAppError + ErrorNotice + JSON highlighting.
 export * from "./errors";
+export { conceptChanges, voiceChanges } from "./api/fieldChanges";
 
 // Shared PostHog surface init — registers the {surface, environment} taxonomy.
 export { initPostHogSurface, type PostHogSurfaceOptions } from "./analytics/posthog-surface";
@@ -184,6 +186,7 @@ export { ListCapRow, type ListCapRowProps } from "./components/ListCapRow";
 // Components
 export { WorkspaceIcon } from "./components/WorkspaceIcon";
 export { AccountMenu } from "./components/AccountMenu";
+export { EmailSwitches } from "./components/EmailSwitches";
 export { NotificationSettings } from "./components/NotificationSettings";
 export type { DigestSettings } from "./components/NotificationSettings";
 export { TopBar } from "./components/TopBar";
@@ -203,8 +206,14 @@ export { CreateWorkspaceDialog } from "./components/CreateWorkspaceDialog";
 export type { CreateWorkspaceDialogProps } from "./components/CreateWorkspaceDialog";
 export { WorkspaceSwitcher } from "./components/WorkspaceSwitcher";
 export { LocaleSelect, MultiLocaleSelect } from "./components/LocaleSelect";
-export { ProjectDashboard } from "./components/ProjectDashboard";
-export type { ProjectDashboardProps } from "./components/ProjectDashboard";
+export { FirstRun } from "./home/FirstRun";
+export type { FirstRunProps } from "./home/FirstRun";
+export { LanguageStanding, ProjectStanding, ProjectStandings } from "./home/Standing";
+export type {
+  LanguageStandingProps,
+  ProjectStandingProps,
+  StandingLinkProps,
+} from "./home/Standing";
 // The assistant lane, shared by every surface that offers it.
 export {
   StarterPromptCard,
@@ -213,17 +222,6 @@ export {
   STARTER_PACK_DOCS_URL,
 } from "./components/StarterPromptCard";
 export type { StarterPromptCardProps, StarterPromptProps } from "./components/StarterPromptCard";
-export { LoopStatusRow } from "./components/LoopStatusRow";
-export type {
-  LoopActivitySummary,
-  LoopVoiceHealth,
-  LoopRunStatus,
-  LoopShipStatus,
-  LoopStatusData,
-  LoopStatusRowProps,
-} from "./components/LoopStatusRow";
-export { ProjectView } from "./components/ProjectView";
-export { FormattedFileName, formatIcon } from "./components/FormattedFileName";
 export { OpenInDesktop } from "./components/OpenInDesktop";
 export { serverOrigin, setServerOrigin } from "./serverOrigin";
 export { TranslationEditor } from "./components/TranslationEditor";
@@ -244,9 +242,13 @@ export {
   type TranslationDetailProps,
 } from "./components/review/TranslationDetail";
 export { TextContext, type TextContextProps } from "./components/document/TextContext";
+export { AddTerm } from "./components/document/AddTerm";
+export { DownloadTranslation } from "./components/document/DownloadTranslation";
 export { ApprovePassing, type ApprovePassingProps } from "./components/review/ApprovePassing";
-export { MarkSourceTermDialog } from "./components/review/MarkSourceTermDialog";
-export type { MarkSourceTermDialogProps } from "./components/review/MarkSourceTermDialog";
+export {
+  ReviewLanguagesDialog,
+  type ReviewLanguagesDialogProps,
+} from "./components/review/ReviewLanguagesDialog";
 export { SuggestVoiceRuleDialog } from "./components/review/SuggestVoiceRuleDialog";
 export type { SuggestVoiceRuleDialogProps } from "./components/review/SuggestVoiceRuleDialog";
 export { ProposeSourceChangeDialog } from "./components/review/ProposeSourceChangeDialog";
@@ -268,15 +270,8 @@ export type {
   ContentTreeOptions,
 } from "./preview/toContentTree";
 export { PreProcessSurface } from "./components/PreProcessSurface";
-export { TranslationDashboard } from "./components/TranslationDashboard";
 export { ShipStateBadge, type ShipStateBadgeProps } from "./components/ShipStateBadge";
-export { ProjectTypeBadge, type ProjectTypeBadgeProps } from "./components/ProjectTypeBadge";
-export { ComplianceRateChip, type ComplianceRateChipProps } from "./components/ComplianceRateChip";
-export {
-  DeliveryPanel,
-  type DeliveryPanelProps,
-  type DeliveryConnectorStatus,
-} from "./components/DeliveryPanel";
+export { ConnectorDelivery, type DeliveryConnectorStatus } from "./components/ConnectorDelivery";
 export { TargetEditor } from "./components/TargetEditor";
 export type {
   TargetEditorProps,
@@ -321,42 +316,9 @@ export type {
   FormattedLocale,
   LocaleNameVariant,
 } from "@neokapi/ui-primitives";
-export { LocaleCompletionChart } from "./components/LocaleCompletionChart";
-export { WordCountChart } from "./components/WordCountChart";
-export { FileProgressTable, type FileProgressPaging } from "./components/FileProgressTable";
 // The item-level read: a side sheet showing one file's document, from which the
 // editors are reached explicitly.
-export {
-  FilePreview,
-  type FilePreviewProps,
-  type ItemPreviewBinding,
-} from "./components/FilePreview";
-// Collection-first project overview: the grouped card grid (level one) and the
-// per-collection item list it drills into (level two).
-export {
-  CollectionOverview,
-  type CollectionOverviewProps,
-  type CollectionScope,
-} from "./components/collections/CollectionOverview";
-export {
-  CollectionItemsView,
-  type CollectionItemsViewProps,
-} from "./components/collections/CollectionItemsView";
-export {
-  LocaleCoverageRail,
-  LocaleCoverageRails,
-  type LocaleCoverageRailProps,
-} from "./components/collections/LocaleCoverageRail";
-export {
-  coordinateAxes,
-  defaultGroupingAxis,
-  groupCollectionsByAxis,
-  isUngroupedBucket,
-  partitionRollups,
-  remainingCoordinates,
-  type CollectionGroup,
-} from "./components/collections/collectionGrouping";
-// Chart components re-exported from @neokapi/ui-primitives above
+export { FilePreview, type FilePreviewProps } from "./components/FilePreview";
 export { InviteManager } from "./components/InviteManager";
 export { WorkspaceMembers } from "./components/WorkspaceMembers";
 export { SettingsSection, type SettingsSectionProps } from "./components/SettingsSection";
@@ -369,20 +331,11 @@ export { AutomationsPage } from "./components/AutomationsPage";
 export { AutomationRuleEditor } from "./components/AutomationRuleEditor";
 export { AutomationRunsPage } from "./components/AutomationRunsPage";
 // The convergence run view AND the fold that feeds it are the shared Apache
-// pieces (@neokapi/status-views), consumed by both bowrain's Runs surface and
+// pieces (@neokapi/status-views), consumed by both the page of a run and
 // kapi-desktop's Runner: one event protocol, one state machine, two surfaces.
 // Re-exported here so bowrain's apps keep importing their UI from one place.
 export { ConvergenceRunView } from "@neokapi/status-views";
 export type { ConvergenceRunViewProps } from "@neokapi/status-views";
-export { ConvergenceRunsList } from "./components/ConvergenceRunsList";
-export type { ConvergenceRunsListProps } from "./components/ConvergenceRunsList";
-export { ConvergenceRunContext, OlderPromptBanner } from "./components/ConvergenceRunContext";
-export type {
-  ConvergenceRunContextProps,
-  OlderPromptBannerProps,
-} from "./components/ConvergenceRunContext";
-export { ConvergenceRunNowDialog } from "./components/ConvergenceRunNowDialog";
-export type { ConvergenceRunNowDialogProps } from "./components/ConvergenceRunNowDialog";
 export { reduceRun, applyEvent, emptyRunModel } from "@neokapi/status-views";
 export type {
   ConvergenceRunModel,
@@ -392,15 +345,14 @@ export type {
 } from "@neokapi/status-views";
 export { AutomationHistory } from "./components/AutomationHistory";
 export { NotificationCenter } from "./components/NotificationCenter";
-export { ActivityIndicator, TaskIndicator } from "./components/ActivityTaskIndicators";
-export type {
-  ActivityIndicatorProps,
-  TaskIndicatorProps,
-} from "./components/ActivityTaskIndicators";
 export { StreamSelector } from "./components/StreamSelector";
 export type { StreamSelectorProps } from "./components/StreamSelector";
-export { CollectionRail } from "./components/CollectionRail";
-export type { CollectionRailProps } from "./components/CollectionRail";
+export {
+  CollectionSelect,
+  isEditableCollection,
+  isUploadedDocument,
+} from "./components/CollectionSelect";
+export type { CollectionSelectProps } from "./components/CollectionSelect";
 export { CreateCollectionDialog } from "./components/CreateCollectionDialog";
 export type { CreateCollectionDialogProps } from "./components/CreateCollectionDialog";
 export { FilterBar } from "./components/FilterBar";
@@ -417,18 +369,14 @@ export type { ConnectorsPanelProps } from "./components/ConnectorsPanel";
 export { ProjectFormDialog } from "./components/ProjectFormDialog";
 export type { ProjectFormDialogProps, ProjectFormData } from "./components/ProjectFormDialog";
 export { AuditLogView } from "./components/AuditLogView";
-export type { AuditLogViewProps } from "./components/AuditLogView";
+export type { AuditLinkProps, AuditLogViewProps } from "./components/AuditLogView";
 export { GovernanceSettings } from "./components/GovernanceSettings";
-export { ActivityFeed } from "./components/ActivityFeed";
-export type { ActivityFeedProps } from "./components/ActivityFeed";
-export { TaskBoard } from "./components/TaskBoard";
-export type { TaskBoardProps } from "./components/TaskBoard";
 export { ArchivedProjectsView } from "./components/ArchivedProjectsView";
 export type { ArchivedProjectsViewProps } from "./components/ArchivedProjectsView";
 export { StreamCreateDialog } from "./components/StreamCreateDialog";
 export type { StreamCreateDialogProps } from "./components/StreamCreateDialog";
 export { StreamDiffView } from "./components/StreamDiffView";
-export type { StreamDiffViewProps } from "./components/StreamDiffView";
+export type { StreamDiffLinkProps, StreamDiffViewProps } from "./components/StreamDiffView";
 export { StreamEditDialog } from "./components/StreamEditDialog";
 export type { StreamEditDialogProps } from "./components/StreamEditDialog";
 export { StreamMergeDialog } from "./components/StreamMergeDialog";
@@ -437,15 +385,12 @@ export type { StreamMergeDialogProps } from "./components/StreamMergeDialog";
 // Skeletons
 export {
   DashboardSkeleton,
-  ProjectDetailSkeleton,
+  HomeSkeleton,
   EditorSkeleton,
   TablePageSkeleton,
   VoiceProfilesSkeleton,
   SettingsSkeleton,
   ExplorerSkeleton,
-  TranslationDashboardSkeleton,
-  ActivityFeedSkeleton,
-  TaskBoardSkeleton,
 } from "./components/skeletons";
 
 // Editor components: the read-only block views are in @neokapi/editor.
@@ -536,6 +481,7 @@ export { countBucket, creditBucket, percentBucket, sharePercentBucket } from "./
 export type { ApiAdapter } from "./api/adapter";
 export { fetchConnectorStatuses, CONNECTOR_STATUS_BATCH_SIZE } from "./api/connector-status";
 export { RestApiAdapter, type ApiTransport } from "./api/rest-adapter";
+export { newEntityId } from "./api/entityId";
 export { flowDefinitionFromWire, flowDefinitionsFromWire } from "./api/flowDefinition";
 // Content changes: the change sets the editor surfaces send.
 export {
@@ -580,6 +526,7 @@ export type {
 // Hooks
 export { useProjectApi, useProjects } from "./hooks/useProjectApi";
 export { useCallerPermissions } from "./hooks/useCallerPermissions";
+export { useWorkspacePermissions } from "./hooks/useWorkspacePermissions";
 export { useEditorApi } from "./hooks/useEditorApi";
 export { useProviderConfigs, useProviderApi } from "./hooks/useProviderApi";
 export { useLocales } from "./hooks/useLocales";
@@ -592,6 +539,7 @@ export type {
   User,
   Workspace,
   Membership,
+  ConvergePolicy,
   ProjectInfo,
   ProjectReadOptions,
   ProjectItem,
@@ -626,7 +574,6 @@ export type {
   ConceptInfo,
   TermSearchResult,
   AddConceptRequest,
-  UpdateConceptRequest,
   BlockTermMatch,
   TermEnforceResult,
   ReviewContext,
@@ -662,8 +609,7 @@ export type {
   NotificationInfo,
   StreamInfo,
   DashboardVisibility,
-  StreamVisibility,
-  BlockChangeInfo,
+  StreamChange,
   StreamDiffResult,
   StreamMergeResult,
   CreateStreamRequest,
@@ -671,9 +617,13 @@ export type {
   StreamTagKind,
   CreateStreamTagRequest,
   CollectionInfo,
+  DocumentsPage,
+  DocumentsRequest,
+  ReviewLanguagesInfo,
   CollectionKind,
   CreateCollectionRequest,
   AuditEntry,
+  AuditPlace,
   AuditQuery,
   AuditChainVerification,
   BlockWorkflowStatus,
@@ -692,11 +642,13 @@ export type {
   LocaleTranslationStats,
   ItemTranslationStats,
   CollectionTranslationStats,
-  ActivityInfo,
-  ActivityPage,
   FeedActor,
   FeedActorKind,
   FeedEntry,
+  FeedLedShow,
+  FeedLedText,
+  FeedLedTo,
+  FeedLedToPage,
   FeedKind,
   FeedLink,
   FeedMember,
@@ -706,6 +658,7 @@ export type {
   FeedScreen,
   ConvergenceRun,
   ConvergenceStream,
+  StoppedDrafting,
   ConvergenceStreamState,
   ConvergenceRunState,
   ConvergenceLocaleStanding,
@@ -714,24 +667,14 @@ export type {
   ConvergenceEstimateLocale,
   ConvergenceEstimateTotals,
   ConvergenceEstimateCredits,
-  ConvergenceRunScope,
   ConvergenceEvent,
   ConvergenceEventType,
-  LoopRollup,
-  LoopRollupRun,
-  LoopRollupShip,
-  LoopRollupShipProject,
-  TaskInfo,
-  TaskPage,
   PendingReviewEntry,
   PreReviewInfo,
-  TaskType,
-  TaskStatus,
-  TaskPriority,
-  CreateTaskRequest,
   RoleTemplate,
   ProjectMembership,
   NotificationPreference,
+  NotificationPreferenceChange,
   DigestSettingsDTO,
   BillingPlan,
   BillingStatus,
@@ -757,6 +700,8 @@ export type {
   PasskeyRegisterFinishRequest,
   SlugReservation,
   ConnectorInfo,
+  ConnectorDeliveryOutcome,
+  ConnectorLastDelivery,
   ConnectorSyncStatus,
   ConnectorContentItem,
   InstallationRepo,
@@ -774,13 +719,14 @@ export type {
   BlockStatusCounts,
   BlockCounts,
   ItemInfo,
+  FileTranslation,
+  TranslatedFile,
+  TranslatedFileRequest,
   BulkDeleteEntryResult,
   BulkDeleteResult,
   GovernedRefusal,
   ConnectorStatusBatch,
   AutomationHistoryPage,
-  TaskQuery,
-  TaskCounts,
   CreditLedgerQuery,
   CreditLedgerPage,
 } from "./types/api";
@@ -793,6 +739,8 @@ export {
   VoiceDimensionBreakdown,
   VoiceProfileEditor,
   VoiceProfileList,
+  VoiceIsSuggested,
+  whoDecidesVoices,
   VoiceMCPGuide,
   VoiceProfileWizard,
   StarterPackPicker,
@@ -834,13 +782,10 @@ export type {
   VoiceFinding,
   DimensionScore,
   VoiceComplianceScore,
-  StoredScore,
+  VoiceLanguageSummary,
+  VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  UpdateVoiceProfileRequest,
-  SuggestedRule,
-  RuleDecisionStatus,
-  CandidateRule,
   DriftResult,
   VoiceTrend,
   VoiceRollupEntry,
@@ -856,9 +801,8 @@ export {
   useCreateVoiceProfile,
   useUpdateVoiceProfile,
   useDeleteVoiceProfile,
-  useVoiceScores,
+  useVoiceSummary,
   useVoiceTrends,
-  useVoiceCandidates,
   usePromoteVoiceRule,
   useRejectVoiceRule,
   useRecordVoiceCorrection,
@@ -917,11 +861,10 @@ export type {
 // What the signed-in user may do on a project, and the catalog of permission
 // names a role editor renders.
 export { ALL_PERMISSIONS, PERMISSION_LABELS } from "./types/api";
-export type { CallerPermissions, PermissionName } from "./types/api";
+export type { CallerPermissions, PermissionName, WorkspacePermissions } from "./types/api";
 
 // Brand knowledge graph (AD-021) — concepts, graph, markets, change-sets
 export {
-  useConcepts,
   useConcept,
   useCreateConcept,
   useUpdateConcept,
@@ -948,7 +891,6 @@ export {
 } from "./hooks/useMarketsApi";
 export {
   useChangesets,
-  useChangesetCounts,
   useChangeset,
   useProposeChange,
   useRemoveChangesetOp,
@@ -982,7 +924,6 @@ export {
   useJudgeChannelProposal,
   channelProposalKey,
   TermStatusBadge,
-  ChangeSetStatusBadge,
   changeSetStatusLabel,
   RelationBadge,
   relationLabel,
@@ -1000,10 +941,8 @@ export {
   GovernedEditError,
   isGovernedEditError,
   asGovernedEditError,
-  ActivityView,
   MemorySection,
-  VoiceDashboardView,
-  RollupMatrix,
+  ComplianceView,
 } from "./context-hub";
 export type {
   ContextHubProps,
@@ -1017,9 +956,8 @@ export type {
   GovernedEditDialogProps,
   ConceptEditDialogProps,
   RestConceptSourceOptions,
-  ActivityViewProps,
   MemorySectionProps,
-  VoiceDashboardViewProps,
+  ComplianceViewProps,
 } from "./context-hub";
 
 // Context explorer — the framework component set (@neokapi/context-explorer)
@@ -1107,7 +1045,6 @@ export type {
   ConceptStatusCounts,
   LocaleCoverage,
   LocaleCoverageReport,
-  ChangeSetCounts,
   ImpactSummary,
   RelationScope,
 } from "./types/brand-graph";
@@ -1189,9 +1126,11 @@ export {
 } from "@neokapi/ui-primitives";
 
 // The project feed (GET /:ws/:id/feed): a column of cards of how a project changes.
-export { ProjectFeedView, projectFeedKey } from "./project-feed/ProjectFeedView";
-export { FeedCard, FeedAvatar, FeedPreview } from "./project-feed/FeedCard";
-export type { ProjectFeedViewProps } from "./project-feed/ProjectFeedView";
-export { activitySentence } from "./project-feed/activitySentence";
+export { FeedView, feedKey } from "./project-feed/FeedView";
+export { FeedCard, FeedAvatar } from "./project-feed/FeedCard";
+export type { FeedLinkProps, FeedLinkTo, FeedTarget } from "./project-feed/FeedCard";
+export type { FeedViewProps } from "./project-feed/FeedView";
+export { FeedLedToView } from "./project-feed/FeedLedToView";
+export type { FeedLedToViewProps } from "./project-feed/FeedLedToView";
 export { FeedTouchedView, TOUCHING_KINDS } from "./project-feed/FeedTouchedView";
 export type { FeedTouchedViewProps } from "./project-feed/FeedTouchedView";

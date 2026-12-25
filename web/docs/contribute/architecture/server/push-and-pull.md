@@ -33,7 +33,7 @@ queue. The rest of the push lands.
 ## Context {#context}
 
 A checkout and a server store the same project in different forms. The
-checkout has files, a recipe and a decision record in git. The server has
+checkout has files, a `kapi.yaml` and a decision record in git. The server has
 blocks for each stream and the identities it assigned to them. It also has
 translations and decisions from its own loop and its reviewers. Several
 checkouts push to one stream, for example laptops, CI runners pinned to older
@@ -55,11 +55,13 @@ translation. A **block** is identified by its durable key. Decisions
 and translations are stored under this key ([Identity](../foundations/identity.md)).
 
 Each block has a **record hash**. It combines the block's content hash, its
-context hash, the revision of its source and whether the block is translatable
+context hash, the revision of its source, whether the block is translatable, its
+place in a table and [how the document shows it](../foundations/content-model.md#appearance)
 (`venue.RecordHash`). The checkout
 computes the source revision under the project's source language, the same way
 the server does. As a result, a block whose only change is in its inline codes
-counts as changed. The push sends the language it used for revisions. If the
+or its colour counts as changed. A change of only the place or the look makes no
+translation stale. The push sends the language it used for revisions. If the
 server's project uses another source language, the server rejects the push,
 because every decision in the push would appear stale there.
 
@@ -67,15 +69,24 @@ because every decision in the push would appear stale there.
 
 The server returns a stream's **tree**, optionally limited to a scope. Each
 item in the tree has the server's item id and, in document order, its block
-keys, content hashes, context hashes and record hashes. The tree also contains
+keys, content hashes, context hashes and record hashes. It also says whether the
+server knows the document order of every block, and which blocks have the same
+verdicts. Both tell [equal texts](../context/block-state-and-decisions.md#a-decision-stays-with-its-text)
+apart. The tree also contains
 a root hash over the whole tree and the freshness ref it was computed at
 ([Freshness and the composite ref](../context/freshness.md)).
 
-A push uses the tree for two purposes:
+A push names the languages the project has translated files in. For each of
+them, the tree then also says which blocks have no translation on the server,
+and whether the member may translate into that language
+([Translations in files of their own](#translations-in-files)).
 
-- The record hashes show which blocks the server already has. The push sends
-  only blocks whose record hash appears nowhere in the tree, so a block that
-  moved between files is not sent again.
+Besides that, a push uses the tree for two purposes:
+
+- The keys and record hashes show which blocks the server already has. The push
+  sends only the blocks that the tree does not list under their key with their
+  record hash. A block that moved between files keeps its key, so it is not sent
+  again.
 - The keys and hashes are the **priors** that block identity resolves against.
   A cold checkout and a warm one therefore assign the same keys to the same
   blocks.
@@ -103,16 +114,16 @@ has no cache, and a push from another machine makes the cache wrong.
     { from: 0, to: 1, label: "status (push id)" },
     { from: 1, to: 0, label: "applied · governance · parts" },
   ]}
-  caption="One push: negotiate, upload the missing chunks, commit one manifest, confirm the ingest."
+  caption="One push: negotiate, upload the missing chunks, commit one manifest, wait until it is applied."
 />
 
 **Init** negotiates the push. The checkout sends its item hashes, its context
-hash, the collections the recipe declares, the content-model epoch it reads
+hash, the collections `kapi.yaml` declares, the content-model epoch it reads
 into, and the source language. The server returns:
 
 - an upload id;
 - whether anything differs;
-- the collections it stores that the recipe no longer declares;
+- the collections it stores that `kapi.yaml` no longer declares;
 - the **parts** it accepts in addition to content;
 - the **transport** for uploads;
 - the stream's ref.
@@ -130,16 +141,23 @@ commit.
 **Commit** sends one manifest. It lists the chunks, the metadata for each
 item, and every part in the next section. The server returns 202 with a push
 id and applies the manifest in one transaction. The checkout then polls the
-push's **status** until the ingest is applied or a short time limit passes:
+push's **status** until the push has been applied or refused:
 
 - **applied**: the server stored the push. The checkout records what it sent
   only at this point, so the next push compares against the server's actual
   state.
-- **queued** or **unknown**: the server accepted the push but did not confirm
-  it within the time limit, or the status request failed. This is not a
-  failure. The checkout records nothing, and the next push checks again.
-- **failed**: the push is an error. The checkout records nothing, so the next
-  push sends the same content again.
+- **failed**: the command ends as an error, with the server's reason. The
+  checkout records nothing as sent, so the next push sends the same content
+  again.
+- **queued** or **unknown**: the wait has a limit, for a server that is still
+  applying the push at the end of it, and a shorter one for a server that
+  cannot be asked. The command succeeds and says that the push is not
+  confirmed.
+
+A checkout keeps the push it sent on record until it has seen it applied, with
+the content it carried. An interrupted command leaves that record too.
+`kapi status` asks the server about it: a push that landed since counts its
+content as sent, and any other is named with its state and its reason.
 
 ### Push contents {#what-a-push-carries}
 
@@ -148,11 +166,12 @@ push's **status** until the ingest is applied or a short time limit passes:
 | Content | The changed blocks, with runs, overlays and skeleton | This AD, [Concurrent edits](#concurrent-edits) |
 | Scope and tree | The paths the push covers, and every item read within them with its block keys | [The scope](#the-scope) |
 | Block property keys | The property keys this checkout's readers emit | [The scope](#the-scope) |
-| Declared context | The recipe's collections, their coordinates and resolved governance, when the context hash differs | [Coordinates and governance](../context/coordinates-and-governance.md) |
+| Translations | What the project's translated files hold, for blocks the server has no translation of | [Translations in files of their own](#translations-in-files) |
+| Declared context | The project manifest's collections, their coordinates and resolved governance, when the context hash differs | [Coordinates and governance](../context/coordinates-and-governance.md) |
 | Decisions | The project's decision record | [Verdicts](#verdicts), [Block state and the decision record](../context/block-state-and-decisions.md) |
 | Edition writes | The origin of each translation: its source basis and its writer | [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them) |
 | Terms | Ordinary concept edits, applied directly, and governed ones as one proposal for review | [Terms](../context/terms.md) |
-| Context operations | The log segments the server lacks, including any governance write, which carries the recipe's project settings (converge policy, `translate_after`, target and frozen languages, term rules) and the commit the recipe was read from | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
+| Context operations | The log segments the server lacks, including any governance write, which carries the project settings of `kapi.yaml` (converge policy, `translate_after`, target and frozen languages, term rules) and the commit `kapi.yaml` was read from | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
 | Expected ref | The governance components the checkout last observed | [Guards](#guards) |
 
 The server applies all parts in the push's transaction, or none of them. A
@@ -188,11 +207,48 @@ leaves out until the edit changes. When governed terms wait for review, the
 report names them and the change-set they wait in
 ([governed writes in a shared log](../context/terms.md#governed-writes-in-a-shared-log)).
 
+### Translations in files of their own {#translations-in-files}
+
+Most formats keep each language in a file of its own: `nb/app.json` beside
+`en/app.json`. A push reads the originals, and it also sends the translations
+such files hold.
+
+- **Only what the server lacks.** The checkout sends a translation of a block
+  the tree names as untranslated. The server stores it only where it still has
+  none in that language when the push is applied. An empty translation counts as
+  one, because somebody emptied it. A push therefore never replaces wording the
+  server has, whatever the file says.
+- **Before anything is drafted.** Translations land in the push's transaction,
+  with the blocks they belong to. A run that starts at that moment drafts none of
+  them, and a draft from a run already under way is refused, because its block
+  got a translation since the run read it.
+- **Not approved.** A translation lands as translated, made from the original in
+  the checkout. An approval on record in the checkout is sent with it and
+  settled as every other ([Verdicts](#verdicts)). When the server keeps a
+  corrected original, the translation is marked as made for the earlier one.
+- **With the right to translate.** The pusher needs the permission an edit in the
+  web app needs, for the language and for the block. The server leaves out what
+  they may not write and reports the number for each language. The blocks land
+  all the same.
+- **Paired by key or by place.** The checkout pairs a translation with its
+  original as `kapi status` does. It leaves out a file whose blocks can be
+  paired only by a guess, such as a page with a paragraph more than its original,
+  and names the file. It also leaves out a translation equal to its original,
+  because a catalog often holds the original as a placeholder.
+
+The push reports the number of translations for each language, and
+`kapi push --dry-run` reports what it would send. Reports, logs and events hold
+counts and file names, never the words.
+
+A format that holds both languages in one file, such as PO or XLIFF, sends its
+translations with the blocks. A preview sends no translations, because it shows
+the stream's own.
+
 ### Scope {#the-scope}
 
 A payload of changed blocks cannot show which content was removed. The
 **scope** and the declared **tree** provide that information. The scope is the
-set of paths the push is authoritative for. It is either the recipe's globs
+set of paths the push is authoritative for. It is either the project manifest's globs
 with their exclusions, or the paths given to `kapi push <path>`. The tree lists
 every item the checkout read inside the scope, with the block keys each item
 currently has.
@@ -200,10 +256,10 @@ currently has.
 Inside the scope, a push to main [retires](#retired-items) any item missing
 from the tree, and removes blocks that an item no longer lists. The server
 changes nothing outside the scope. A push without a scope removes nothing, so an
-older producer only adds content. If the recipe stops declaring a collection,
+older producer only adds content. If `kapi.yaml` stops declaring a collection,
 the server reports it back and does not delete it, because its content still
-exists. A push of the whole recipe also reports how many items no pattern of
-the recipe mentions, such as items made on the server or by a connector.
+exists. A push of the whole project manifest also reports how many items no pattern of
+`kapi.yaml` mentions, such as items made on the server or by a connector.
 
 A pattern in the scope counts only when the push read at least one file under
 it. A pattern with no files can mean that the files were deleted, or that this
@@ -260,7 +316,10 @@ decisions.
   revision it names. The server reads each decision's edition in its canonical
   spelling, so `FR` and `fr` name one edition, and fails a push whose decision
   names no edition. A decision that names no revision is judged, and recorded,
-  as the translation the push lands, a unit's first translation included.
+  as the translation the push lands, a unit's first translation included. A
+  decision the server holds already, sent again without a revision, keeps the
+  translation it was recorded for, or none where the server knows of none. It
+  says nothing about a newer one.
 - **Retiring and restoring are part of the push's transaction.** If any part of
   the push fails, no item changes.
 - **The push reports both.** Its status names the retired and the returned
@@ -283,9 +342,10 @@ happens before any upload. A rejection at init carries a stable code in its
 than on the sentence.
 
 - **The content model is older** (`content_model_newer`, 409). A stream
-  records the highest content-model epoch it has received and rejects a
-  producer with a lower epoch. An older kapi therefore cannot flatten content
-  a newer one wrote. `kapi push --force` sends an explicit downgrade.
+  records the highest content-model epoch of the content it stores and rejects
+  a producer with a lower epoch. An older kapi therefore cannot flatten content
+  a newer one wrote. The first push to a new stream is compared with main,
+  which the stream starts from. `kapi push --force` sends an explicit downgrade.
 - **The source language differs** from the project's
   (`source_language_mismatch`, 409).
 - **The stream does not take this kind of push** (`preview_target`,
@@ -438,6 +498,13 @@ another member's approval decides the translation. It rejects
 approvals from an API token. If a verdict fails the gate, the server discards
 the verdict and still stores the content, at translated.
 
+A new rejection takes the review permission too, because it ends the wait for a
+reviewer. Without it, the push is accepted, the text is stored at draft, and the
+translation waits for a reviewer. The server reports the rejection with
+`RefusedRejection`, or with `RefusedTokenApproval` when a token carried it.
+Taking back a rejection takes the same permission: without it, the server keeps
+its rejection of the wording and sends it back (`RefusedRejectionWithdrawal`).
+
 Parking a unit and assigning it are a reviewer's to change. Every record a
 push carries keeps the parking and the assignee the server holds for its unit,
 or none where it holds no record, unless the pusher may review the record's
@@ -473,8 +540,22 @@ Otherwise it keeps its own verdict, refuses the pushed one with
 `RefusedNewerVerdict`, and returns its record on the refusal. A record that
 names no time is refused only where it takes a rejection the server holds off
 the same wording. A block that states a rung without a record is refused only
-where it approves the wording the server holds a rejection of. Where two
-records of one unit meet, on a carry onto main or where a moved file lands on a
+where it approves the wording the server holds a rejection of.
+
+A decision is made once. A checkout that does not know the document a decision
+was made in, such as a fresh clone, can file it under another text with the same
+words and translation, where equal texts were added or removed. The server knows
+which units have the decision, by the time it was made. It takes an approval on
+no more texts than had it, and no such copy in place of another verdict. It
+refuses the rest with `RefusedRepeatedVerdict` and names each unit, with the
+verdict it holds there. The text itself lands. The checkout then leaves its copy
+out or takes the server's verdict. A rejection that arrives on one more text
+without a verdict is taken, because it only holds that text back. A pull settles
+a copy in the same way: a decision that the server has on another text of the
+document, or on one that is gone, is left out of the checkout. Neither revokes
+the decision for a checkout that has it on its own text.
+
+Where two records of one unit meet, on a carry onto main or where a moved file lands on a
 path that kept decisions, the later verdict stands; of two given at the same
 time, the one that does not approve.
 
@@ -483,6 +564,8 @@ The push response includes:
 - rejections counted by language, kind and reason;
 - the rejected units, up to a limit, with a flag when the list is truncated;
 - approvals the server recorded as proposals for a reviewer;
+- rejections that also hold back another text with the same words, counted by
+  document and variant;
 - the verdict time the server gave each record it wrote, up to a limit, with a
   flag when the list is truncated.
 
@@ -511,7 +594,7 @@ decisions even when no block has changed.
 
 - The **content cursor** pages through changed blocks. A page carries their
   current translations as full runs for the requested languages: those the
-  pull names, or else the recipe's target and frozen languages. If an
+  pull names, or else the project manifest's target and frozen languages. If an
   item no longer exists in the checkout, the pull skips that translation
   and moves on. A rename or deletion cannot block the stream.
 - The **ledger position** asks for decisions written since the previous
@@ -531,16 +614,16 @@ without one lists every object name on each read.
 shows how the checkout saves progress and recovers a missed page.
 
 Every live page includes the available collections and their owners.
-A collection declared in the recipe belongs to the recipe. The pull
-reports a difference in governance and leaves the recipe's choice intact
+A collection declared in `kapi.yaml` belongs to that file. The pull
+reports a difference in governance and leaves the project manifest's choice intact
 ([the project model](../context/project-model.md)). The last live page
 also carries the stream's ref when available. The ref identifies the
 governance the server published, independently of how much the checkout
 consumed. See [the wire format](../../implementation/server/server-wire.md#pull).
 
-A pull also applies recipe changes a reviewer approved on the server. Each
-change sets one recipe field through the same setter as a local fix. If the
-recipe already has a different value, the pull reports a conflict. The pull
+A pull also applies changes to `kapi.yaml` a reviewer approved on the server. Each
+change sets one `kapi.yaml` field through the same setter as a local fix. If
+`kapi.yaml` already has a different value, the pull reports a conflict. The pull
 then marks the change as applied on the server. Marking a change twice is
 harmless.
 
@@ -570,7 +653,10 @@ this checkout reads:
 
 | Rule | Skips a translation when |
 | --- | --- |
-| `source` | the server made it from a source other than the checkout's source |
+| `source` | the server's source is not the checkout's source |
+| `stale` | the server has the checkout's source, and its record says the translation was made from an earlier one |
+| `rejected` | the latest decision on this wording is a rejection, or a rejection that does not say which wording it was made on |
+| `approved` | the file holds another wording, approved for the source as it is now, and a machine made the server's |
 | `codes` | it drops or changes an inline code, or the plural or select used by its source |
 | `placeholders` | it drops an interpolation placeholder |
 | `markup` | its text adds or drops a tag, link or template action that is not in the source |
@@ -581,6 +667,49 @@ the server. Every code it writes comes from the source. The pull reports a
 skipped translation with its rule and does not fail. That language lags for
 that string. The block keeps the file's existing text. In a file no earlier
 pull wrote, that text is the source.
+
+The `stale` and `rejected` rules read the server's record of the translation:
+the source it was made from, and the latest decision on it. A decision counts
+only for the wording it names, so one on an earlier wording says nothing about a
+translation written since. The server shows a translation as stale or rejected
+by the same functions (`venue.TranslationStale`, `venue.RejectsWording`), so a
+pull never skips by them a translation the server shows as current. A rejection
+that names no wording is the exception: the pull skips the translation until the
+server names the rejected one, which it does when a new translation replaces it.
+An approval for the source as it is now ends both. A translation with no record
+is written. A pull of a release tag or a bundle reads only what the release says
+itself, so every build of it gets the same translations. The pull tries a
+skipped translation again each time, and writes the new one when the server has
+it.
+
+The `approved` rule reads the checkout's record, after the server's decisions
+are merged into it. A push sends the approved wording only to a server that has
+no translation of the text, so the server may hold a draft of its own beside the
+approval. The latest decision counts: when somebody approves the draft later, the pull writes it. An
+approval for an earlier source ends the rule. What a person wrote on the server,
+or an agent working for one, is newer work on the text, and the pull writes it.
+So does a translation whose record does not say who made it. A pull of a release
+or a bundle does not ask, and neither does a target in another format than its
+source, because nobody can approve a translation there.
+
+### Targets in another format {#targets-in-another-format}
+
+A target in another format than its source, such as `nb.yaml` for `en.json`, is
+written whole by its writer, while the server sends only what changed. The pull
+takes every other translation from the [last known](#pull-levels) file, through
+the same gate. Without that file, it reads the stream from the start.
+
+A text the pull has no translation to write for keeps what the target holds. The
+pull finds it by its name, in a format that keeps the names of the source. A
+format that cannot be read back, such as a compiled catalog, is written from the
+last known translations alone.
+
+The pull leaves a target as it is in two cases: the target does not read in its
+format, or its texts cannot be read back and the pull skips one of them, so the
+target may hold that text's earlier translation. It reports the translations
+that wait for the target and tries them again on the next pull.
+
+A pull of a release tag or a bundle writes the target from the release alone.
 
 ### Pull levels {#pull-levels}
 
@@ -603,7 +732,7 @@ error.
 
 ### Shared context {#shared-context}
 
-A recipe may keep its context on the server it connects to
+A `kapi.yaml` may keep its context on the server it connects to
 ([the context store and graph](../context/context-store-and-graph.md#sharing-through-a-backend-and-a-remote)).
 The server then stores the context layout's objects for the project. It lists
 a directory, reads objects (one at a time, or many in one framed response), and
@@ -644,8 +773,14 @@ The contracts are:
   read, a change another member made would be sent as this member's edit.
 - **A term another member changed is never sent back.** The comparison treats
   operations read from the server as part of the server's state
-  (`projector.TermsArrived`). When both members changed one concept, the later
-  operation stands, and the report lists the concept under `conflicts`.
+  (`projector.TermsArrived`).
+- **Nothing is sent while a choice is open.** When two members changed one field
+  of a term or a voice, a push ends with the code `both_changed`, both versions
+  and the command that keeps each. A pull reports the same under `conflicts` and
+  succeeds ([Terms](../context/terms.md#changed-in-two-places)).
+- **A term edit names what it changes.** The server makes those changes in the
+  concept as it stands. It refuses an edit without them if the edit differs from
+  the concept, because nobody can tell what its author changed.
 - **The closing send of `kapi up` does not change its exit code.** A failure
   is reported as `send_error`, apart from `sent`, because zero sent also means
   that there was nothing to send. The operations stay in the local log, and
@@ -654,6 +789,22 @@ The contracts are:
   a rule as a suggestion while
   [somebody else's change to the rule waits](../context/terms.md#governed-writes-in-a-shared-log).
   The report lists the rule under `left_to_review`, and the push succeeds.
+- **What the owner decided alone is named.** Where nobody else may approve a
+  change, the
+  [owner's push puts it in force](../context/terms.md#an-owner-who-decides-alone).
+  The report lists the terms and rules under `in_effect`.
+- **A term outside the pusher's region is named.** The server records a change
+  as a suggestion when it
+  [reaches a point the pusher does not manage](../context/context-operations.md#effect-reach).
+  The report lists the terms at those points under `outside_region`, only from
+  what the push sent, so the person can send the others in a change of their
+  own. An edit that stands as a suggestion is never counted as applied.
+- **A pull says what waits for approval.** A rule applies in the checkout that
+  wrote it until a pull reads that the server keeps it for approval. From then
+  on a new rule is a suggestion there, a changed rule applies as it was before,
+  and a removed rule applies again. The pull that reads this lists each change
+  under `waiting`, and says what applies until somebody approves it. A machine
+  that never had the change in force lists nothing.
 - **A refused context part is named.** The server answers with a code. The
   message then states the number of operations and that nothing was stored,
   content included (`transfer.ContextRefusedError`).
@@ -674,7 +825,9 @@ surface. A plugin that exchanges context declares the manifest feature
 - A file deleted by mistake, or on a branch merged too early, costs no
   translation. Restoring the file and pushing brings the translations back.
 - A retried push sends at most the chunks that never arrived. If the server did
-  not confirm an ingest, the next push sends the content again.
+  not confirm a push, the next push sends the content again.
+- A push takes as long as the server needs to apply it. A build that pushes
+  fails when the server refuses its push, and not at a later run.
 - During a server outage, a build uses the last known translations and does
   not fail.
 - An edit made on the server and one made in a checkout to the same block both

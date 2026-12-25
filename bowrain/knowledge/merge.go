@@ -1,12 +1,15 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -59,6 +62,16 @@ type MergeEvent struct {
 	// at the moment it was exercised, not only in the review row. Empty on
 	// events that are not reviews.
 	ReviewBasis ReviewBasis `json:"review_basis,omitempty"`
+	// Change is what somebody's own edit of a concept or their decision on one
+	// changed, which the feed shows (event.ContextChange). A merge names none:
+	// the feed tells of its change-set.
+	Change *platev.ContextChange `json:"-"`
+	// DecisionID names the act the event is part of, when no change-set does
+	// (OneDecision).
+	DecisionID string `json:"decision_id,omitempty"`
+	// NothingLeft says that nobody withdrew the change-set: it closed because a
+	// merge of it would change nothing anymore. The feed leaves it out.
+	NothingLeft bool `json:"nothing_left,omitempty"`
 }
 
 // MergeResult reports the outcome of merging a change-set: the conflicts that
@@ -142,6 +155,44 @@ func MergeGate(ctx context.Context, store Store, workspaceID string, cs ChangeSe
 	return nil
 }
 
+// StandingApproval is the review a change-set's approval rests on, the last one
+// that approves it, and nil when none does.
+func StandingApproval(reviews []*ChangeSetReview) *ChangeSetReview {
+	for _, r := range slices.Backward(reviews) {
+		if r.Verdict == VerdictApprove {
+			return r
+		}
+	}
+	return nil
+}
+
+// ReviewChangeSet records review and moves the change-set it names out of
+// review, to approved or, for a rejection, back to a draft, once check admits
+// the operations it holds. Nobody edits the change-set in between. An error of
+// check ends the review.
+func (e *Engine) ReviewChangeSet(ctx context.Context, store Store, review *ChangeSetReview, check func(ctx context.Context, ops []*ChangeSetOp) error) error {
+	to := ChangeSetApproved
+	if review.Verdict == VerdictReject {
+		to = ChangeSetDraft
+	}
+	return e.withLockedChangeSet(ctx, store, review.WorkspaceID, review.ChangesetID, func(_ *Engine, st Store, status ChangeSetStatus) error {
+		if err := ValidateStatusTransition(status, to); err != nil {
+			return err
+		}
+		ops, err := st.ListOps(ctx, review.WorkspaceID, review.ChangesetID)
+		if err != nil {
+			return err
+		}
+		if err := check(ctx, ops); err != nil {
+			return err
+		}
+		if err := st.AddReview(ctx, review); err != nil {
+			return err
+		}
+		return st.SetChangeSetStatus(ctx, review.WorkspaceID, review.ChangesetID, to)
+	})
+}
+
 // ErrNotMergeable is the merge gate's refusal (MergeGate).
 var ErrNotMergeable = errors.New("knowledge: change-set is not mergeable")
 
@@ -167,7 +218,7 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 	}
 
 	// 1. Load ops + reviews; classify; enforce the merge gate.
-	ops, err := e.loadOps(ctx, store, workspaceID, cs.ID)
+	ops, err := e.loadOps(ctx, store, workspaceID, cs)
 	if err != nil {
 		return nil, err
 	}
@@ -185,26 +236,24 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 
 	res := &MergeResult{ChangeSetID: cs.ID}
 
-	// 2. Check for conflicts before applying any operation.
+	// 2. Check for conflicts before applying any operation. What the
+	// change-set's own releases wrote is left as it stands.
 	conflicts, err := detectConflicts(ctx, store, workspaceID, ops)
 	if err != nil {
 		return nil, err
 	}
-	if w, ok := e.concepts.(sqlterms.ConceptWriter); ok {
-		deletes, err := detectDeleteConflicts(ctx, w, ops)
-		if err != nil {
-			return nil, err
-		}
-		creates, err := detectCreateConflicts(ctx, w, ops)
-		if err != nil {
-			return nil, err
-		}
-		conflicts = append(conflicts, deletes...)
-		conflicts = append(conflicts, creates...)
+	written, unlike, err := e.written(ctx, ops)
+	if err != nil {
+		return nil, err
 	}
-	if len(conflicts) > 0 {
+	left := slices.DeleteFunc(slices.Clone(ops), func(op ChangeSetOp) bool { return written[op.Seq] })
+	found, err := e.detectTermConflicts(ctx, left, sameConcept)
+	if err != nil && !errors.Is(err, ErrMergeConflict) {
+		return res, err
+	}
+	if conflicts = slices.Concat(conflicts, unlike, found); len(conflicts) > 0 {
 		res.Conflicts = conflicts
-		return res, fmt.Errorf("merge aborted with %d conflict(s): %w", len(conflicts), ErrMergeConflict)
+		return res, cmp.Or(err, mergeConflicts(conflicts))
 	}
 
 	live, liveOK := e.concepts.(terms.Terminology)
@@ -212,25 +261,23 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		return res, errors.New("knowledge: workspace concept store is not writable (need terms.Terminology)")
 	}
 
-	if err := e.checkTermStatuses(ctx, ops); err != nil {
-		if stale, ok := errors.AsType[*staleOpError](err); ok {
-			res.Conflicts = []OpConflict{stale.conflict}
-		}
-		return res, err
-	}
-
 	// The scope of each concept the change-set deletes, read before the
 	// deletion, goes into the deletion's revision.
-	deletedScope, err := deletedConceptScopes(ctx, live, ops)
+	deletedScope, err := deletedConceptScopes(ctx, live, left)
 	if err != nil {
 		return res, err
 	}
+	e.released.addDeleted(deletedScope, ops, written)
 
 	// 3. Apply the checked operations in order.
 	actor := mergeActor(cs)
 	var events []MergeEvent
 	for _, op := range ops {
-		if err := applyTermsOp(ctx, live, op); err != nil {
+		var err error
+		if !written[op.Seq] {
+			err = applyTermsOp(ctx, live, op)
+		}
+		if err != nil {
 			// A concurrent write can change the starting state after the
 			// conflict pass. Keep a partial merge visible to the caller.
 			if stale, ok := errors.AsType[*staleOpError](err); ok {
@@ -243,7 +290,22 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		}
 		res.AppliedOps = append(res.AppliedOps, op.Seq)
 		if ev := opConceptEvent(workspaceID, cs.ID, actor, op); ev != nil {
+			if op.Op == OpConceptDelete {
+				// Another project can hold the concept that a push removes from
+				// its own.
+				if _, stands, err := live.GetConcept(ctx, ev.ConceptID); err != nil {
+					return res, fmt.Errorf("read concept %q: %w", ev.ConceptID, err)
+				} else if stands {
+					ev.Type = EventConceptUpdated
+				}
+			}
 			events = append(events, *ev)
+		}
+	}
+
+	if e.applied != nil {
+		if err := e.applied(); err != nil {
+			return res, err
 		}
 	}
 
@@ -296,6 +358,38 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 	})
 	res.Events = events
 	return res, nil
+}
+
+// detectTermConflicts checks what ops change against the terms as they are,
+// before any of them applies: the deletions, the concepts and relations
+// proposed anew, and the status each term edit starts from. same compares a
+// proposed concept with one the workspace holds under its id. Conflicts are
+// returned with an error that wraps ErrMergeConflict.
+func (e *Engine) detectTermConflicts(ctx context.Context, ops []ChangeSetOp, same func(held, proposed termtypes.Concept) bool) ([]OpConflict, error) {
+	if w, ok := e.concepts.(sqlterms.ConceptWriter); ok {
+		conflicts, err := detectDeleteConflicts(ctx, w, ops)
+		if err != nil {
+			return nil, err
+		}
+		creates, err := detectCreateConflicts(ctx, w, ops, same)
+		if err != nil {
+			return nil, err
+		}
+		if conflicts = append(conflicts, creates...); len(conflicts) > 0 {
+			return conflicts, mergeConflicts(conflicts)
+		}
+	}
+	if err := e.checkTermStatuses(ctx, ops); err != nil {
+		if stale, ok := errors.AsType[*staleOpError](err); ok {
+			return []OpConflict{stale.conflict}, err
+		}
+		return nil, err
+	}
+	return nil, nil
+}
+
+func mergeConflicts(conflicts []OpConflict) error {
+	return fmt.Errorf("merge aborted with %d conflict(s): %w", len(conflicts), ErrMergeConflict)
 }
 
 // checkTermStatuses replays edits on a private copy of each concept with a
@@ -396,7 +490,7 @@ func detectDeleteConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []
 // proposal created first, and each edit of a relation that changed since.
 // A concept the change-set itself created or deleted earlier is left to the
 // ops that follow. Each relation is judged as the earlier ops leave it.
-func detectCreateConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []ChangeSetOp) ([]OpConflict, error) {
+func detectCreateConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []ChangeSetOp, same func(held, proposed termtypes.Concept) bool) ([]OpConflict, error) {
 	var conflicts []OpConflict
 	seen := map[string]bool{}
 	relations := relationsAhead{held: map[string]*termtypes.ConceptRelation{}, deleted: map[string]bool{}}
@@ -406,6 +500,13 @@ func detectCreateConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []
 			var p RelationRemovePayload
 			if err := decodePayload(op, &p); err != nil {
 				return nil, err
+			}
+			held, err := relations.get(ctx, w, p.RelationID)
+			if err != nil {
+				return nil, err
+			}
+			if conflict := removalConflict(op, p, held); conflict != nil {
+				conflicts = append(conflicts, *conflict)
 			}
 			relations.held[p.RelationID] = nil
 			continue
@@ -440,7 +541,13 @@ func detectCreateConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []
 		if err != nil {
 			return nil, fmt.Errorf("read concept %q: %w", p.Concept.ID, err)
 		}
-		if ok && !terms.SameConcept(held, p.Concept) {
+		unlike := ok && !same(held, p.Concept)
+		if op.from != "" {
+			// A pushed concept says no project, and what another one holds in
+			// the same words is no conflict.
+			unlike = ok && !sameWhereverItApplies(held, p.Concept)
+		}
+		if unlike {
 			conflicts = append(conflicts, OpConflict{Seq: op.Seq, ConceptID: p.Concept.ID, Reason: createHeld, Current: &held})
 		}
 	}
@@ -569,11 +676,11 @@ func opConceptEvent(workspaceID, changesetID, actor string, op ChangeSetOp) *Mer
 }
 
 // loadOps reads a change-set's ops as values (the pure functions operate on
-// value slices).
-func (e *Engine) loadOps(ctx context.Context, store Store, workspaceID, changesetID string) ([]ChangeSetOp, error) {
-	ptrs, err := store.ListOps(ctx, workspaceID, changesetID)
+// value slices), with the project that pushed them.
+func (e *Engine) loadOps(ctx context.Context, store Store, workspaceID string, cs ChangeSet) ([]ChangeSetOp, error) {
+	ptrs, err := store.ListOps(ctx, workspaceID, cs.ID)
 	if err != nil {
-		return nil, fmt.Errorf("list ops of change-set %q: %w", changesetID, err)
+		return nil, fmt.Errorf("list ops of change-set %q: %w", cs.ID, err)
 	}
 	ops := make([]ChangeSetOp, 0, len(ptrs))
 	for _, p := range ptrs {
@@ -581,7 +688,7 @@ func (e *Engine) loadOps(ctx context.Context, store Store, workspaceID, changese
 			ops = append(ops, *p)
 		}
 	}
-	return ops, nil
+	return pushedFrom(cs, ops), nil
 }
 
 // loadReviews reads a change-set's reviews as values.

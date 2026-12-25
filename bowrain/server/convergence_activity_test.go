@@ -111,6 +111,7 @@ func TestActivity_OneSummaryPerQuietPeriod(t *testing.T) {
 	assert.Empty(t, sum.Data["languages_behind"])
 	assert.Equal(t, "true", sum.Data["deliver"], "an item of main converged and main is quiet")
 	assert.Equal(t, "9", sum.Data["produced_count"])
+	assert.JSONEq(t, `[{"locale":"fr","state":"shippable","produced":9}]`, sum.Data["standing"])
 
 	drafted := got.of(platev.EventWorkDrafted)
 	require.Len(t, drafted, 1, "one work.drafted per quiet period")
@@ -123,6 +124,27 @@ func TestActivity_OneSummaryPerQuietPeriod(t *testing.T) {
 	assert.Empty(t, got.of(platev.EventLanguageFellBehind))
 	assert.Empty(t, got.of(platev.EventWorkHeld))
 	assert.Zero(t, h.activityRows(p), "the summarized records are gone")
+}
+
+// The languages of a summary are the ones something was drafted in, each with its
+// number, and not every language whose documents were read.
+func TestActivity_NamesTheLanguagesSomethingWasProducedIn(t *testing.T) {
+	sum := bstore.MergeActivity([]bstore.StreamActivity{
+		{Views: 1, Drafted: map[string][]string{"de": {"a.json"}, "fr": {"a.json"}, "ja": {"a.json"}}, DraftedCount: 3, Produced: map[string]int{"fr": 2}},
+		{Views: 1, Produced: map[string]int{"de": 1, "fr": 1}, State: bstore.ConvergenceRunParked},
+	})
+	assert.Equal(t, map[string]int{"de": 1, "fr": 3}, sum.Produced)
+	assert.JSONEq(t, `[{"locale":"ja","state":"shippable"},{"locale":"de","state":"parked","produced":1},{"locale":"fr","state":"parked","produced":3}]`,
+		languageStandingJSON([]string{"ja"}, []string{"de", "fr"}, sum))
+	assert.JSONEq(t, `[{"locale":"de","state":"pending","produced":1},{"locale":"fr","state":"pending","produced":3}]`,
+		languageStandingJSON(nil, nil, sum), "a busy stream has no state yet")
+
+	h := newOutageHarness(t)
+	got := collectActivity(t, h.s.EventBus)
+	h.s.convergence.publishActivity(t.Context(), nil, h.project("two of three"), "main", endedCap, sum, time.Now())
+	data := got.awaitSummary(t, 1).Data
+	assert.Equal(t, "de,fr", data["locales"])
+	assert.Equal(t, "2", data["locales_count"])
 }
 
 // A stream that stays busy is summarized when its oldest record reaches the

@@ -12,24 +12,12 @@ import (
 	"github.com/neokapi/neokapi/core/xmlesc"
 )
 
-// wrapHyperlinkRuns wraps runs in hyperlink opening/closing markers.
-//
-// The emitted <w:hyperlink> start tag mirrors upstream Okapi's preserved
-// startMarkup (RunContainer.java:97-99, getEvents() lines 168-176): every
-// non-`r:id` attribute on the source <w:hyperlink> survives the round-
-// trip, including w:tooltip, w:history, w:anchor, w:docLocation, and
-// w:tgtFrame (ECMA-376-1 \u00A717.16.22 CT_Hyperlink). The native pipeline
-// previously reconstructed the tag from `relID` alone and synthesised a
-// non-OOXML `href=...` attribute, which dropped tooltip/history and
-// added a spurious href that the reference output never carries
-// (830-7.docx, 952-1.docx, 952-2.docx, hyperlink.docx,
-// external_hyperlink.docx, 1341-textbox-with-a-hyperlink.docx).
 // hyperlinkAttrs resolves a parsed `<w:hyperlink>` start element to the
 // canonical run attributes core/projection consumes: model.AttrHref for the
 // destination, model.AttrTitle for w:tooltip.
 //
 // The destination is not in the element. `r:id` names a relationship in the
-// part's .rels, and only that lookup turns it into a URL. wrapHyperlinkRuns
+// part's .rels, and only that lookup turns it into a URL. hyperlinkCodes
 // preserves the start tag verbatim and deliberately does not synthesise an
 // `href` attribute onto it — upstream Okapi's reference output never carries
 // one, and the skeleton write path replays those bytes. That left the
@@ -64,10 +52,13 @@ func (p *wmlParser) hyperlinkAttrs(relID string, extraAttrs []xml.Attr) map[stri
 	return attrs
 }
 
-func (p *wmlParser) wrapHyperlinkRuns(runs []textRun, relID string, extraAttrs []xml.Attr) []textRun {
-	// Build <w:hyperlink> opening tag preserving every captured
-	// attribute. The relID feeds the r:id attribute; the remaining
-	// attributes come from extraAttrs in source order.
+// hyperlinkCodes returns the sentinel runs that open and close a link around its runs.
+//
+// The start tag keeps every attribute of the source element, as upstream Okapi's
+// startMarkup does (RunContainer.java:97-99, getEvents() lines 168-176): w:tooltip,
+// w:history, w:anchor, w:docLocation and w:tgtFrame (ECMA-376-1 §17.16.22
+// CT_Hyperlink) beside r:id.
+func (p *wmlParser) hyperlinkCodes(relID string, extraAttrs []xml.Attr) (opens, closes textRun) {
 	var b strings.Builder
 	b.WriteString("<w:hyperlink")
 	if relID != "" {
@@ -85,14 +76,5 @@ func (p *wmlParser) wrapHyperlinkRuns(runs []textRun, relID string, extraAttrs [
 	b.WriteString(">")
 	data := b.String()
 
-	// Create wrapper with sentinel markers
-	var result []textRun
-	result = append(result, textRun{
-		text:  "\u0013:" + data,
-		props: runProps{},
-		attrs: p.hyperlinkAttrs(relID, extraAttrs),
-	}) // hyperlink open sentinel
-	result = append(result, runs...)
-	result = append(result, textRun{text: "\u0014:" + data, props: runProps{}}) // hyperlink close sentinel
-	return result
+	return textRun{text: "\u0013:" + data, attrs: p.hyperlinkAttrs(relID, extraAttrs)}, textRun{text: "\u0014:" + data}
 }

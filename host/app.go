@@ -482,7 +482,7 @@ func (a *App) Init() error {
 			if _, seen := warned.LoadOrStore([3]string{projectDir, "unreadable", u.Relative}, true); seen {
 				continue
 			}
-			fmt.Fprintf(os.Stderr, "warning: %s matches the recipe's content but cannot be read, so it is left out: %s\n", termtext.Path(u.Relative), termtext.Error(u.Err))
+			fmt.Fprintf(os.Stderr, "warning: %s matches the content in kapi.yaml but cannot be read, so it is left out: %s\n", termtext.Path(u.Relative), termtext.Error(u.Err))
 		}
 	}
 

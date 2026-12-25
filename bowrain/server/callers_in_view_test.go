@@ -127,7 +127,7 @@ func TestCallers_FindConnectorsInView(t *testing.T) {
 	env := newThingsEnv(t)
 	env.shutOut(t)
 	session := mcpSession(t, env.srv, env.jwts["member"])
-	for _, tool := range []string{"connector_status", "connector_pull", "connector_push"} {
+	for _, tool := range []string{"connector_status", "connector_pull"} {
 		ask := func(id string) (string, bool) {
 			return said(t, session, tool, map[string]any{"workspace_id": env.wsID, "project_id": env.pid, "connector_id": id})
 		}
@@ -278,7 +278,7 @@ func TestMCP_WorkspaceReadsTakeViewContent(t *testing.T) {
 	}
 	require.NoError(t, env.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: env.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: env.userID(t, "member"), DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	session := mcpSession(t, env.srv, env.jwts["member"])
 	for call, no := range refused(session) {
 		assert.True(t, no, call)

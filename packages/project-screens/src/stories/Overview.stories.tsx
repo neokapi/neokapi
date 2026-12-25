@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { Button } from "@neokapi/ui-primitives";
 import { OverviewView } from "../OverviewView";
 import { OverviewScreen } from "../screens";
-import type { ProjectScreensPort } from "../port";
+import type { OverviewPort } from "../port";
 import {
   MAP_ALL_KEPT,
   MAP_EMPTY,
@@ -17,9 +16,8 @@ import {
 } from "./fixtures";
 
 /**
- * The Overview, the page a project opens on: the files, what applies to them, and
- * four counts. A suggestion's Decide opens Decide on that row; a file's Open
- * opens the file in the Reader.
+ * The Overview of a project as a preview shows it: four counts, the suggestions
+ * and the files. A suggestion opens its question; a file opens as a document.
  */
 const meta: Meta<typeof OverviewView> = {
   title: "Project screens/Overview",
@@ -28,14 +26,7 @@ const meta: Meta<typeof OverviewView> = {
   args: {
     projectName: "Fernwell",
     summary: MAP_PENDING,
-    onRun: fn(),
     navigate: fn(),
-    onPreviewFile: fn(),
-    addFiles: (
-      <Button size="sm" variant="outline">
-        Add files
-      </Button>
-    ),
   },
   parameters: { layout: "fullscreen" },
 };
@@ -61,9 +52,6 @@ export const AllKept: Story = { args: { summary: MAP_ALL_KEPT } };
 /** A source-only project not checked yet. */
 export const NotCheckedYet: Story = { args: { summary: MAP_SOURCE_ONLY_UNCHECKED } };
 
-/** A checks run over the whole project in progress. */
-export const Checking: Story = { args: { running: true } };
-
 /** A first project: its steps, with what each has left, above the suggestions. */
 export const FirstSteps: Story = {
   args: {
@@ -77,20 +65,18 @@ export const FirstSteps: Story = {
         { id: "share", done: false },
       ],
     },
-    onStepsGuide: fn(),
-    onDismissSteps: fn(),
   },
 };
 
 /** A port with the reads alone: no check action, and nothing the host does not open. */
-const READ_ONLY: ProjectScreensPort = {
+const READ_ONLY: OverviewPort = {
   overviewSummary: async () => MAP_PENDING,
   readerFile: async () => READER_WITH_FIXES,
   decideView: async () => DECIDE_VIEW,
   passage: readKapiMart,
 };
 
-/** A read-only preview: drawn through a port with no actions, opening only the Reader. */
+/** A read-only preview: drawn through a port with no actions, opening only a document. */
 export const ReadOnly: StoryObj<typeof OverviewScreen> = {
   render: () => (
     <OverviewScreen

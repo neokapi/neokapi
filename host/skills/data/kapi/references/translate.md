@@ -27,14 +27,14 @@ yourself under voice + terminology guardrails**: bind a project first
 edition of its source with `kapi apply` (below); `kapi extract → fill the
 targets → kapi merge` is the route for a bilingual file a translator or a CAT
 tool fills. Inside a project, `kapi extract` and `kapi merge` operate on the
-project's content; run them inside one (or with `-p <recipe>`).
+project's content; run them inside one (or with `-p <path to kapi.yaml>`).
 
 ## Commands at a glance (use these exact forms)
 
 Run these as written; don't guess flags. When in doubt, `kapi <cmd> --help`.
 
 ```bash
-kapi extract --target-lang fr                  # → out/<name>.en-to-fr.xliff (comma-separate for several locales)
+kapi extract --target-lang fr                  # → out/<file>.en-to-fr.xliff (comma-separate for several locales)
 kapi merge -i out/*.xliff                       # XLIFF/PO come via -i (repeatable); only a .kpz may be positional
 kapi check --ship --json                              # the gate: voice + terminology + rule-based checks in one shot (prefer this)
 kapi exec term-check ./locales/en.json --target ./locales/fr.json --target-lang fr   # source POSITIONAL, its translation via --target; reports, exits 0
@@ -60,7 +60,7 @@ change through kapi, or edit the source.)
 
 ### Write each block as an edition of its source
 
-Inside a project, the file of a translation the recipe keeps is an edition of
+Inside a project, the file of a translation `kapi.yaml` keeps is an edition of
 its source document. Read the source's blocks, write the translation of each one,
 and send them to `kapi apply` (MCP: `apply_edits`) at the source document with
 the language as the edition: one `set_content` per block, with `if_match:
@@ -107,9 +107,10 @@ or a translation that changed in the project meanwhile and
 `defaults.merge.conflict_policy` kept), or `refused` (the target dropped a placeholder
 or tag the source protects, or broke a term rule; stderr names the rule. Fix the target
 and merge again). A non-zero `stale` or `refused` is work left. For a Markdown or HTML
-source that gained or lost a paragraph since its translation was written, translate
-every entry of the file before merging: an entry you leave out keeps the translation
-paired with it by position.
+source that gained or lost a paragraph since its translation was written, an entry you
+leave out keeps the translation of its own text when kapi wrote the translated file.
+kapi has no record of a file somebody translated without it, and merge refuses that file
+unless you translate every entry.
 
 `kapi check --ship` is the gate inside a project: read its findings, fix them, and re-run
 until it passes. For a one-off file with no project, `kapi check <source> --target
@@ -160,7 +161,7 @@ kapi up --json               # NDJSON event stream (one event per line, final
                              #   record = the result); use this to drive the loop
 ```
 
-`kapi up` is the one verb that runs the loop. With no `defaults.flow` in the recipe it
+`kapi up` is the one verb that runs the loop. With no `defaults.flow` in `kapi.yaml` it
 runs the built-in default flow (content memory recycle → AI translate) and materializes the
 translated files. Drift is never an error: a behind locale is *pending*, and work
 a machine can't finish *waits for review* (reported, exit 0), so neither blocks you.
@@ -203,7 +204,7 @@ changes nothing. Every file left out of the change set is named on stderr. A run
 target file whole from its source, and `kapi apply` edits the file as it
 stands, so a target file the two would write differently (an entry only the
 target holds, or a key the source gained that `kapi apply` cannot add there,
-or adds in another place) is left out, and `kapi up` writes it. So are a file the recipe does not keep there (an `-o` path), a
+or adds in another place) is left out, and `kapi up` writes it. So are a file `kapi.yaml` does not keep there (an `-o` path), a
 conversion, an archive, and every file of a locale `kapi up` would hold back at
 its ship gate. In a project, `kapi translate`, `pseudo-translate` and `run` without
 `-o` write no file, so they print nothing: use `kapi up --print-ops`. A printing
@@ -215,7 +216,7 @@ state, and prints a one-line `note:` saying so. Use
 expose the same loop and dry run to an assistant. `kapi run <flow>` is only for a
 *custom* one-off pipeline (one named flow, one pass); the daily loop is `kapi up`.
 
-In a server-connected project (recipe has a `server:` block), `kapi up` runs on
+In a server-connected project (`kapi.yaml` has a `server:` block), `kapi up` runs on
 the Bowrain server by default and streams progress back; `kapi up --local`
 runs the loop on this machine and pushes the results. The server run outlives
 the stream that watches it, so with `--json` the first record is `run_started`
@@ -228,7 +229,7 @@ before the run did and the run may still be going: read `run.state`, and ask
 `kapi sync`.
 
 Review approves a translation, moving it past `translated` to the approved rung.
-Output a person reads says "approved"; JSON, the recipe and `kapi apply` keep the
+Output a person reads says "approved"; JSON, `kapi.yaml` and `kapi apply` keep the
 status value `established`. The queue and the approval are two commands:
 
 ```bash
@@ -241,12 +242,14 @@ kapi apply <<<'{"ops":[{"op":"decide","at":{"doc":"src/en.json","block":"save.la
 
 One queue holds every language. A row carries `language` and, when the language
 is the project's source, `is_source: true` with a `status` on the authoring
-ladder (`written`/`established`); `languages` in the JSON counts the
-pending blocks per language. A row's `relative` is the source document and its
-`key` the block a decision names. `kapi apply` records a person's decision on a
-translation (`establish` or `reject`) and on source wording (`establish` with
-no edition); a decision binds to the revision it names, and one whose
-translation changed since it was read is refused as `stale`.
+ladder (`written`/`established`); `languages` in the JSON counts the pending
+blocks per language. A row's `ref` is the block a decision names: copy it into
+`at`. Its `file` is the translated file, where the same key can be another
+block, and an operation that puts the two together is refused as `ambiguous`.
+`kapi apply` records a person's decision on a translation (`establish` or
+`reject`) and on source wording (`establish` with no edition); a decision binds
+to the revision it names, and one whose translation changed since it was read is
+refused as `stale`.
 
 Over MCP, each `review_queue` row carries the `ref` a decision names, and
 `review_block` reads it with the `rev` of the edition under review, and the

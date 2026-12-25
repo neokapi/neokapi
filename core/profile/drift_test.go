@@ -74,16 +74,28 @@ func TestAnalyzeDrift(t *testing.T) {
 func TestAnalyzeDrift_DefaultsAndUnorderedInput(t *testing.T) {
 	// Unsorted dates, zero-value cfg (defaults: 7-day window, 10-point drop).
 	trends := []*ScoreTrend{
-		trend("2026-05-10", 70, 5), // recent (only one day, but window is 7)
-		trend("2026-05-01", 95, 5), // baseline
+		trend("2026-05-10", 70, 5),
+		trend("2026-05-04", 90, 5),
 	}
 	got := AnalyzeDrift(trends, DriftConfig{})
 	if got.RecentDays != 7 {
 		t.Errorf("RecentDays default = %d, want 7", got.RecentDays)
 	}
-	// With a 7-day recent window and only two points one day apart, both fall in
-	// the recent window → no baseline → not drifted.
-	if got.Drifted {
+	// Both days fall in the recent window → no baseline → not drifted.
+	if got.Drifted || got.RecentCount != 10 {
 		t.Errorf("expected no drift when all points are within the recent window: %+v", got)
+	}
+}
+
+// The window is a number of days. A trend with an entry for a few days only
+// still has a baseline: the entries from before the window.
+func TestAnalyzeDrift_CountsDaysAndNotEntries(t *testing.T) {
+	trends := []*ScoreTrend{
+		trend("2026-05-10", 70, 5),
+		trend("2026-05-03", 95, 5),
+	}
+	got := AnalyzeDrift(trends, DriftConfig{})
+	if !got.Drifted || got.RecentAvg != 70 || got.BaselineAvg != 95 || got.RecentCount != 5 {
+		t.Errorf("expected a drop from the entry of a week before: %+v", got)
 	}
 }

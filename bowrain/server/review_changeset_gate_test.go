@@ -68,7 +68,7 @@ func TestReviewChangeSet_TheAuthorDoesNotMergeTheirOwn(t *testing.T) {
 	op, out := pushWaiting(t, env, f, pAdmin, banned("c-cs-own", "ownword"))
 	base := "/api/v1/test/changesets/" + out.ChangesetID
 
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusForbidden, status, string(body))
 	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
 	assert.Equal(t, http.StatusConflict, status, string(body))
@@ -125,7 +125,7 @@ func TestReviewChangeSet_AMergeThatFailsReleasesNothing(t *testing.T) {
 	}))
 
 	base := "/api/v1/test/changesets/" + out.ChangesetID
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
 	assert.Equal(t, http.StatusConflict, status, string(body))
@@ -145,7 +145,7 @@ func TestReviewChangeSet_AnAbandonedChangeSetDoesNotMerge(t *testing.T) {
 	env, f, ks := changeSetEnv(t)
 	op, out := pushWaiting(t, env, f, pManager, banned("c-cs-left", "leftword"))
 	base := "/api/v1/test/changesets/" + out.ChangesetID
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/abandon", nil)
 	require.Equal(t, http.StatusOK, status, string(body))
@@ -222,7 +222,7 @@ func TestReviewChangeSet_TheSenderOfAReleasedChangeIsItsAuthor(t *testing.T) {
 		o.CreatedBy = "someone-else"
 	}
 
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	assert.Equal(t, http.StatusForbidden, status, string(body))
 
 	approvedBy(t, ks, out.ChangesetID, matrixAdmin)

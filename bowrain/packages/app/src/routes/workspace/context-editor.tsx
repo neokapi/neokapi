@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
 import {
   VoiceProfileWizard,
@@ -11,8 +12,13 @@ import {
   useAnalytics,
   AnalyticsEvents,
   PageContainer,
+  voiceChanges,
+  useWorkspacePermissions,
+  VoiceIsSuggested,
+  whoDecidesVoices,
+  Button,
 } from "@neokapi/ui";
-import type { StarterPackMeta } from "@neokapi/ui";
+import type { CreateVoiceProfileRequest, StarterPackMeta, VoiceProfile } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
 
 export function ContextEditorRoute() {
@@ -25,6 +31,10 @@ export function ContextEditorRoute() {
   const isNew = profileId === "new";
   const [showPicker, setShowPicker] = useState(false);
   const [starterError, setStarterError] = useState<unknown>(null);
+  const [saveError, setSaveError] = useState<unknown>(null);
+  // What was saved stands as a suggestion.
+  const [waits, setWaits] = useState(false);
+  const { data: may } = useWorkspacePermissions();
 
   // Show picker on first render for new profiles (triggered via "From Starter" button)
   const [pickerShownOnce, setPickerShownOnce] = useState(false);
@@ -56,17 +66,25 @@ export function ContextEditorRoute() {
   }, [navigate, workspace]);
 
   const handleSave = useCallback(
-    async (data: Parameters<typeof createMutation.mutateAsync>[0]) => {
-      if (isNew) {
-        await createMutation.mutateAsync(data);
-      } else {
-        // The edit names the version of the profile the person opened, so a
-        // save over someone else's later one is refused rather than lost.
-        await updateMutation.mutateAsync({
-          ...data,
-          id: profileId ?? "",
-          base_revision: profile?.revision,
-        });
+    async (data: CreateVoiceProfileRequest, opened?: VoiceProfile) => {
+      setSaveError(null);
+      let suggested = false;
+      try {
+        if (opened) {
+          const changes = voiceChanges(opened, { ...opened, ...data });
+          if (changes.length > 0) {
+            suggested = !(await updateMutation.mutateAsync({ profileId: opened.id, changes }));
+          }
+        } else {
+          suggested = !(await createMutation.mutateAsync(data));
+        }
+      } catch (err) {
+        setSaveError(err);
+        return;
+      }
+      if (suggested) {
+        setWaits(true);
+        return;
       }
       capture(AnalyticsEvents.brandVoiceSaved, { mode: isNew ? "created" : "updated" });
       void navigate({
@@ -74,16 +92,7 @@ export function ContextEditorRoute() {
         params: { workspace: workspace ?? "" },
       });
     },
-    [
-      isNew,
-      profileId,
-      profile?.revision,
-      createMutation,
-      updateMutation,
-      capture,
-      navigate,
-      workspace,
-    ],
+    [isNew, createMutation, updateMutation, capture, navigate, workspace],
   );
 
   // Selecting a starter pack creates the profile from the server's authoritative
@@ -97,8 +106,12 @@ export function ContextEditorRoute() {
           pack: pack.name,
           name: pack.label,
         });
-        capture(AnalyticsEvents.brandVoiceSaved, { mode: "created", source: "starter" });
         setShowPicker(false);
+        if (!created) {
+          setWaits(true);
+          return;
+        }
+        capture(AnalyticsEvents.brandVoiceSaved, { mode: "created", source: "starter" });
         void navigate({
           to: "/$workspace/context/voice/$profileId",
           params: { workspace: workspace ?? "", profileId: created.id },
@@ -124,8 +137,28 @@ export function ContextEditorRoute() {
 
   const wizardProfile = isNew ? undefined : (profile ?? undefined);
 
+  if (waits) {
+    return (
+      <PageContainer width="wide">
+        <div role="status" className="max-w-prose space-y-4 text-sm text-muted-foreground">
+          <p>
+            {t("Suggested.", "a change that waits for somebody's decision")} {whoDecidesVoices()}
+          </p>
+          <Button variant="outline" size="sm" onClick={handleCancel}>
+            {t("Voice profiles")}
+          </Button>
+        </div>
+      </PageContainer>
+    );
+  }
+
   return (
     <PageContainer width="wide">
+      {may?.suggests_voices && (
+        <div className="mb-4 max-w-prose">
+          <VoiceIsSuggested />
+        </div>
+      )}
       <StarterPackPicker
         open={showPicker}
         onOpenChange={setShowPicker}
@@ -138,7 +171,17 @@ export function ContextEditorRoute() {
           <ErrorNotice error={starterError} title="Could not create the profile from that pack" />
         </div>
       )}
-      <VoiceProfileWizard profile={wizardProfile} onSave={handleSave} onCancel={handleCancel} />
+      {saveError != null && (
+        <div className="mb-4 max-w-prose">
+          <ErrorNotice error={saveError} title={t("The voice was not saved")} />
+        </div>
+      )}
+      <VoiceProfileWizard
+        key={profileId}
+        profile={wizardProfile}
+        onSave={handleSave}
+        onCancel={handleCancel}
+      />
     </PageContainer>
   );
 }

@@ -1,7 +1,13 @@
 package sync
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"maps"
+	"slices"
 	"sort"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -82,10 +88,13 @@ func (d *DiffEngine) blockHashesByItem(ctx context.Context, projectID, stream st
 // treeItem reduces one item's hash rows to its tree entry: each block as it is
 // stored and, where that differs, as its file last pushed it (LoadTree).
 func treeItem(itemName string, rows []platstore.BlockHashRow) venue.TreeItem {
-	ti := venue.TreeItem{Path: itemName}
+	ti := venue.TreeItem{Path: itemName, Ordered: true}
 	for _, r := range rows {
 		if r.Gone {
 			continue
+		}
+		if r.Position == 0 {
+			ti.Ordered = false
 		}
 		versions := []platstore.BlockVersion{r.Stored()}
 		if r.Pushed != nil && r.Pushed.SourceRevision != r.SourceRevision {
@@ -101,6 +110,133 @@ func treeItem(itemName string, rows []platstore.BlockHashRow) venue.TreeItem {
 		}
 	}
 	return ti
+}
+
+// MarkDecided names the verdicts on the equal texts of each document in a tree
+// (venue.TreeItem.Decided) from the ledgers of streams, where a later stream answers
+// before an earlier one: an overlay's own verdict before main's beneath it.
+func (d *DiffEngine) MarkDecided(ctx context.Context, projectID string, tree venue.Tree, streams ...string) error {
+	type unit struct{ item, unit, variant string }
+	verdicts := map[unit]platstore.UnitVerdict{}
+	for _, stream := range streams {
+		list, err := platstore.ListVerdicts(ctx, d.contentStore, projectID, stream)
+		if err != nil {
+			return err
+		}
+		for _, v := range list {
+			verdicts[unit{v.ItemName, v.Unit, v.Variant}] = v
+		}
+	}
+	byItem := map[string][]platstore.UnitVerdict{}
+	for _, v := range verdicts {
+		byItem[v.ItemName] = append(byItem[v.ItemName], v)
+	}
+	for name, list := range byItem {
+		ti, ok := tree[name]
+		if !ok {
+			continue
+		}
+		slices.SortFunc(list, func(a, b platstore.UnitVerdict) int {
+			return cmp.Or(cmp.Compare(a.Unit, b.Unit), cmp.Compare(a.Variant, b.Variant))
+		})
+		ti.Decided = decidedRepeats(ti, platstore.DecidedByUnit(list))
+		tree[name] = ti
+	}
+	return nil
+}
+
+// decidedRepeats lists what decided says of each block whose text the document has
+// under another key too. It is nil where it says nothing of any of them.
+func decidedRepeats(ti venue.TreeItem, decided map[string]string) []string {
+	key, repeats := make(map[string]string, len(ti.Keys)), map[string]bool{}
+	for i, content := range ti.Content {
+		if first, seen := key[content]; seen && first != ti.Keys[i] {
+			repeats[content] = true
+			continue
+		}
+		key[content] = ti.Keys[i]
+	}
+	var out []string
+	for i, content := range ti.Content {
+		said := decided[ti.Keys[i]]
+		if said == "" || !repeats[content] {
+			continue
+		}
+		if out == nil {
+			out = make([]string, len(ti.Keys))
+		}
+		out[i] = said
+	}
+	return out
+}
+
+// maxLackingStretches bounds what a tree says about missing translations. A
+// text that differs from both its neighbors takes a stretch of its own.
+const maxLackingStretches = 20_000
+
+// MarkLacking names in tree, for each of languages, the texts of stream that
+// have no translation (venue.TreeItem.Lacks). It reports false where the store
+// cannot say.
+//
+// Past maxLackingStretches, each further document answers with one stretch
+// from its first such text to its last. That can name a text that has a
+// translation, so whoever takes a translation in asks again.
+func (d *DiffEngine) MarkLacking(ctx context.Context, projectID, stream string, tree venue.Tree, languages []string) (bool, error) {
+	reader, ok := platstore.Capability[platstore.UntranslatedReader](d.contentStore)
+	if !ok {
+		return false, nil
+	}
+	list, err := reader.ListUntranslated(ctx, projectID, stream, languages)
+	if err != nil {
+		return false, err
+	}
+	lacks := map[string]map[string][]string{} // item → unit → languages
+	for _, u := range list {
+		if lacks[u.ItemName] == nil {
+			lacks[u.ItemName] = map[string][]string{}
+		}
+		lacks[u.ItemName][u.Unit] = u.Languages
+	}
+	said := 0
+	for _, path := range SortedPaths(tree) {
+		units := lacks[path]
+		if len(units) == 0 {
+			continue
+		}
+		ti := tree[path]
+		at := map[string][]int{}
+		for i, key := range ti.Keys {
+			for _, language := range units[key] {
+				at[language] = append(at[language], i)
+			}
+		}
+		for _, language := range slices.Sorted(maps.Keys(at)) {
+			positions := at[language]
+			stretches := venue.Stretches(positions)
+			if said += len(stretches) / 2; said > maxLackingStretches {
+				stretches = []int{positions[0], positions[len(positions)-1]}
+			}
+			if ti.Lacks == nil {
+				ti.Lacks = map[string][]int{}
+			}
+			ti.Lacks[language] = stretches
+		}
+		tree[path] = ti
+	}
+	return true, nil
+}
+
+// TreeTag names everything a tree says: its content (TreeRootHash), the order of
+// each document, what was decided on its texts and which translations it lacks.
+func TreeTag(tree venue.Tree) string {
+	hash := sha256.New()
+	enc := json.NewEncoder(hash)
+	_ = enc.Encode(TreeRootHash(tree))
+	for _, path := range SortedPaths(tree) {
+		ti := tree[path]
+		_ = enc.Encode([]any{path, ti.Ordered, ti.Keys, ti.Decided, ti.Lacks})
+	}
+	return hex.EncodeToString(hash.Sum(nil))
 }
 
 // TreeRootHash folds a tree to one value, so a producer holding a warm mirror

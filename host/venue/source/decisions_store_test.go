@@ -1,6 +1,7 @@
 package source
 
 import (
+	"context"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/devenvtest"
@@ -15,6 +16,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// recordPulled records decisions the venue sent under the checkout's own keys.
+func (c *Connector) recordPulled(ctx context.Context, decisions []venue.UnitDecision) (recorded, skipped int, err error) {
+	return c.recordPulledDecisions(ctx, keyedPull{decisions: decisions})
+}
 
 // newDecisionsConnector scaffolds a bare project and a local connector bound to
 // the given App, which is what reaches its store.
@@ -44,7 +50,7 @@ func TestStagePulledDecisions_WritesThroughTheAppsHandle(t *testing.T) {
 	defer a.Shutdown()
 	c := newDecisionsConnector(t, a)
 
-	staged, _, err := c.recordPulledDecisions(t.Context(), []venue.UnitDecision{{
+	staged, _, err := c.recordPulled(t.Context(), []venue.UnitDecision{{
 		ItemName:    "locales/en.json",
 		Unit:        "greeting",
 		Variant:     "fr",
@@ -81,7 +87,7 @@ func TestStagePulledDecisions_LeavesANewerLocalRecord(t *testing.T) {
 		Updated:  "2026-08-05T12:00:00Z",
 	}))
 
-	staged, _, err := c.recordPulledDecisions(t.Context(), []venue.UnitDecision{{
+	staged, _, err := c.recordPulled(t.Context(), []venue.UnitDecision{{
 		Unit:        "greeting",
 		Variant:     "fr",
 		ReviewState: "approved",
@@ -95,6 +101,55 @@ func TestStagePulledDecisions_LeavesANewerLocalRecord(t *testing.T) {
 	assert.Equal(t, "rejected", us.Decision.ReviewState)
 }
 
+// The venue may find out which translation a stored decision judged. The record
+// has the time it had, and completes the one this checkout holds. A decision
+// made here at that time, or one that says which translation it is about, stays.
+func TestStagePulledDecisions_CompletesARecordThatNamesNoTranslation(t *testing.T) {
+	const at, revision = "2026-08-05T10:00:00Z", "r:1111111111111111"
+	held := venue.UnitDecision{
+		Unit: "greeting", Variant: "fr", Status: string(model.TargetStatusEstablished), ReviewState: "approved", Updated: at,
+	}
+	for name, c := range map[string]struct {
+		pulled func(*venue.UnitDecision)
+		want   string
+	}{
+		"named by the venue":        {func(d *venue.UnitDecision) { d.Revision = revision }, revision},
+		"in fractions of a second":  {func(d *venue.UnitDecision) { d.Revision, d.Updated = revision, "2026-08-05T10:00:00.000Z" }, revision},
+		"still unnamed":             {func(*venue.UnitDecision) {}, ""},
+		"a rejection":               {func(d *venue.UnitDecision) { d.Revision, d.ReviewState = revision, "rejected" }, ""},
+		"an approval taken back":    {func(d *venue.UnitDecision) { d.Revision, d.Status = revision, string(model.TargetStatusTranslated) }, ""},
+		"an earlier one of the two": {func(d *venue.UnitDecision) { d.Revision, d.Updated = revision, "2026-08-05T09:00:00Z" }, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := &host.App{}
+			defer a.Shutdown()
+			conn := newDecisionsConnector(t, a)
+			pull := func(d venue.UnitDecision) int {
+				t.Helper()
+				staged, _, err := conn.recordPulled(t.Context(), []venue.UnitDecision{d})
+				require.NoError(t, err)
+				return staged
+			}
+			require.Equal(t, 1, pull(held))
+			d := held
+			c.pulled(&d)
+			staged := pull(d)
+			st, err := a.OpenProjectState(t.Context(), conn.project.Root)
+			require.NoError(t, err)
+			got, found := st.Get(t.Context(), state.Key{Unit: "greeting", Variant: model.Variant("fr")})
+			require.True(t, found)
+			assert.Equal(t, c.want, got.Revision)
+			assert.Equal(t, "approved", got.Decision.ReviewState)
+			assert.Equal(t, c.want != "", staged == 1)
+
+			d.Revision = "r:2222222222222222"
+			if c.want != "" {
+				assert.Zero(t, pull(d), "it names one now")
+			}
+		})
+	}
+}
+
 // A decision whose variant cannot be read is counted, not dropped in silence.
 // The pull that carries it goes on to advance the stream cursor, and the
 // server's ledger is forward-only — so a record skipped here is never offered
@@ -105,7 +160,7 @@ func TestStagePulledDecisions_CountsUnreadableVariants(t *testing.T) {
 	defer a.Shutdown()
 	c := newDecisionsConnector(t, a)
 
-	staged, skipped, err := c.recordPulledDecisions(t.Context(), []venue.UnitDecision{
+	staged, skipped, err := c.recordPulled(t.Context(), []venue.UnitDecision{
 		{Unit: "greeting", Variant: "fr", ReviewState: "approved", Updated: "2026-08-05T10:00:00Z"},
 		{Unit: "farewell", Variant: "", ReviewState: "approved", Updated: "2026-08-05T10:00:00Z"},
 		{Unit: "welcome", Variant: ";;;not a variant", ReviewState: "approved", Updated: "2026-08-05T10:00:00Z"},
@@ -120,7 +175,7 @@ func TestStagePulledDecisions_CountsUnreadableVariants(t *testing.T) {
 // would have hidden.
 func TestStagePulledDecisions_WithoutAnAppIsAnError(t *testing.T) {
 	c := newDecisionsConnector(t, nil)
-	_, _, err := c.recordPulledDecisions(t.Context(), []venue.UnitDecision{{
+	_, _, err := c.recordPulled(t.Context(), []venue.UnitDecision{{
 		Unit: "greeting", Variant: "fr", ReviewState: "approved",
 	}})
 	require.Error(t, err)
@@ -137,7 +192,7 @@ func TestDecisions_CarryTheGoverningContextBothWays(t *testing.T) {
 	c := newDecisionsConnector(t, a)
 
 	// Down: a pulled decision lands on the row with its fingerprint.
-	staged, _, err := c.recordPulledDecisions(t.Context(), []venue.UnitDecision{{
+	staged, _, err := c.recordPulled(t.Context(), []venue.UnitDecision{{
 		ItemName:             "locales/en.json",
 		Unit:                 "greeting",
 		Variant:              "fr",
@@ -200,7 +255,7 @@ func TestDecisions_ARejectionCarriesTheApprovedBasis(t *testing.T) {
 
 	// And back down onto a checkout that recorded none of it.
 	out[0].Updated = "2026-08-05T13:00:00Z"
-	staged, _, err := c.recordPulledDecisions(t.Context(), out)
+	staged, _, err := c.recordPulled(t.Context(), out)
 	require.NoError(t, err)
 	require.Equal(t, 1, staged)
 	st, err := a.OpenProjectState(t.Context(), c.project.Root)
@@ -221,7 +276,7 @@ func TestPulledDecisions_LeaveOutRecordsOfWhatWasProduced(t *testing.T) {
 	defer a.Shutdown()
 	c := newDecisionsConnector(t, a)
 
-	recorded, skipped, err := c.recordPulledDecisions(t.Context(), []venue.UnitDecision{
+	recorded, skipped, err := c.recordPulled(t.Context(), []venue.UnitDecision{
 		{Unit: "greeting", Variant: "fr", Status: "established", ReviewState: "approved",
 			Revision: "r:t-1", Basis: "r:s-1", Updated: "2026-08-05T10:00:00Z"},
 		{Unit: "farewell", Variant: "fr", Status: "translated",

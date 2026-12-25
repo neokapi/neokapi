@@ -28,13 +28,14 @@ import (
 //     quota_exceeded work at once (releaseBudgetHolds), and every server
 //     rechecks the held workspaces on a slow tick, which also catches a
 //     monthly reset or a raised quota.
-//   - A completed source review or an accepted source approval releases
+//   - An accepted source approval and another translate_after level release
 //     the project's source_not_ready work (releaseSourceHolds).
 //   - A change to a workspace's AI provider configuration releases its
 //     provider_quota and needs_ai_key work (releaseProviderHolds).
 
-// Marks. A mark on a held row (a push, a new language) returns it to needs_work
-// too: the run it starts asks the gate again.
+// Marks. A mark on a held row (a push, a new language, a source text edited or
+// approved here) returns it to needs_work too: the run it starts asks the gate
+// again.
 
 // triggerHoldReleased is the trigger of a run started by a release.
 const triggerHoldReleased = "hold_released"
@@ -204,7 +205,7 @@ func (o *convergenceOrchestrator) budgetGateOpen(ctx context.Context, projectID,
 		providerConfigID, _ := s.translationJobProvider(ctx, proj)
 		return !s.insufficientPlatformCredits(ctx, proj.WorkspaceID, providerConfigID)
 	case StallQuotaExceeded:
-		return !s.projectAIMetered(ctx, proj) || !s.overAIQuota(ctx, o.workspaceSlug(ctx, proj))
+		return !s.projectAIMetered(ctx, proj) || !s.overAIQuota(ctx, proj.WorkspaceID)
 	}
 	return false
 }
@@ -212,14 +213,14 @@ func (o *convergenceOrchestrator) budgetGateOpen(ctx context.Context, projectID,
 // overAIQuota reports whether the workspace has used its monthly AI quota. A
 // check that fails reports false, as the pre-check in createTranslationJobs
 // does: the worker checks again.
-func (s *Server) overAIQuota(ctx context.Context, wsSlug string) bool {
+func (s *Server) overAIQuota(ctx context.Context, workspaceID string) bool {
 	if s.QuotaStore == nil {
 		return false
 	}
-	remaining, err := s.QuotaStore.CheckQuota(ctx, wsSlug)
+	remaining, err := s.QuotaStore.CheckQuota(ctx, workspaceID)
 	if err != nil {
 		slog.WarnContext(ctx, "reading the workspace's AI quota failed; treating it as available",
-			"workspace", wsSlug, "error", err)
+			"workspace", workspaceID, "error", err)
 		return false
 	}
 	return remaining <= 0
@@ -252,10 +253,10 @@ func (o *convergenceOrchestrator) releaseStream(ctx context.Context, projectID, 
 	return true
 }
 
-// releaseSourceHolds releases the project's work held on source after a
-// source review completes or a source approval is accepted, and starts the
-// run of each stream it released. The run settles the source again, so work
-// whose source is still below the translate_after level is held again.
+// releaseSourceHolds releases the project's work held on source after a source
+// approval is accepted or the project's translate_after level changes, and
+// starts the run of each stream it released. The run settles the source again,
+// so work whose source is still below the translate_after level is held again.
 func (s *Server) releaseSourceHolds(ev platev.Event) error {
 	if s.convergence == nil || s.ContentStore == nil || s.ConvergenceRunStore == nil || ev.ProjectID == "" {
 		return nil

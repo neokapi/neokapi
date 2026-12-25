@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/project"
@@ -51,8 +52,12 @@ type ContextImport struct {
 	// VoiceTerms counts the word rules the voice files carried, which the
 	// import moved into the terms store: word rules are terms.
 	VoiceTerms int `json:"voice_terms,omitempty"`
-	// Decisions counts the rows read from a layout's decision record.
+	// Decisions counts the rows read from a layout's decision record that the
+	// project has now.
 	Decisions int `json:"decisions,omitempty"`
+	// DecisionsLeftOut counts the rows of that record the import left out: the
+	// project decided on those texts again, or withdrew the decision.
+	DecisionsLeftOut int `json:"decisions_left_out,omitempty"`
 	// Unchanged counts the sources already in the store at their current
 	// bytes, which is what a second run of the same import reports.
 	Unchanged int `json:"unchanged,omitempty"`
@@ -118,7 +123,7 @@ func (r VoiceProfileRef) label() string {
 
 // Read reports whether the import put anything into the store.
 func (r ContextImport) Read() bool {
-	return r.Concepts > 0 || r.Entries > 0 || r.VoiceProfiles > 0 || r.Decisions > 0
+	return r.Concepts > 0 || r.Entries > 0 || r.VoiceProfiles > 0 || r.Decisions > 0 || r.DecisionsLeftOut > 0
 }
 
 // FormatText renders the import for a reader.
@@ -163,8 +168,14 @@ func (r ContextImport) FormatText(w io.Writer) error {
 			return err
 		}
 	}
+	if r.DecisionsLeftOut > 0 {
+		if _, err := fmt.Fprintf(w, "  %s left out, because this project has decided again since or withdrawn the decision\n",
+			pluralUnit(r.DecisionsLeftOut, "older decision", "older decisions")); err != nil {
+			return err
+		}
+	}
 	if r.Unrecorded {
-		if _, err := fmt.Fprintf(w, "Give the recipe a `name:` for this to appear in `kapi context log`.\n"); err != nil {
+		if _, err := fmt.Fprintf(w, "Give kapi.yaml a `name:` for this to appear in `kapi context log`.\n"); err != nil {
 			return err
 		}
 	}
@@ -195,7 +206,7 @@ func (v *ImportedVoiceBinding) formatText(w io.Writer) error {
 			v.Bound.label(), v.Recipe, v.Bound.ID)
 		return err
 	case v.FileBinding != "":
-		_, err := fmt.Fprintf(w, "%s binds defaults.voice to the file %s, and a recipe binds a voice by name. "+
+		_, err := fmt.Fprintf(w, "%s binds defaults.voice to the file %s, and kapi.yaml binds a voice by name. "+
 			"Replace that binding with the profile's id from `kapi voice profiles`:\n  voice:\n    profile: <id>\n",
 			v.Recipe, v.FileBinding)
 		return err
@@ -396,11 +407,11 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 			if err := req.Shown.expectShown(recordRel, digest); err != nil {
 				return res, err
 			}
-			n, rerr := importDecisionRecord(ctx, db.Work(), recordDir)
+			n, left, rerr := importDecisionRecord(ctx, db.Work(), recordDir)
 			if rerr != nil {
 				return res, rerr
 			}
-			res.Decisions = n
+			res.Decisions, res.DecisionsLeftOut = n, left
 			// Reading the record writes the project's own record out again,
 			// so the stamp is taken after the read: the bytes on disk now are
 			// the bytes the next run finds.
@@ -614,82 +625,40 @@ func reportedPath(root, path string) string {
 
 // importDecisionRecord reads a directory of committed decision shards into a
 // project's ledger and writes the project's own record out again. It returns
-// how many decisions it recorded: a line that decides nothing is left out and
-// not counted.
+// how many of the decisions the project has now, and how many it left out because
+// a later one or a withdrawal has taken their place. A line that decides nothing
+// is in neither count.
 //
-// Each row is recorded with the origin of a record read in, and recording is
-// addressed by content, so a row the ledger already holds costs nothing and a
-// second import reads the same layout to the same store. The project's own
-// shards are read first, so a record that moved under the handle cannot take
-// the rows out again on the way through.
+// Recording is addressed by content, so a row the ledger already holds costs
+// nothing and a second import reads the same layout to the same store. A row
+// takes the place of an earlier decision and never of a later one
+// (state.WorkStore.ReadIn). The project's own shards are read first, so a record
+// that moved under the handle cannot take the rows out again on the way through.
 //
 // A handle that has no checkout (core/state.OpenLedger, which a whole-workspace
 // restore opens) reads and writes no committed record, so for it the pass is
 // the ledger writes alone.
-func importDecisionRecord(ctx context.Context, st *state.WorkStore, dir string) (int, error) {
+func importDecisionRecord(ctx context.Context, st *state.WorkStore, dir string) (recorded, left int, err error) {
 	units, err := state.ReadCommitted(dir)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if len(units) == 0 {
-		return 0, nil
+		return 0, 0, nil
 	}
 	if st == nil {
-		return 0, projectdb.ErrNoStore
+		return 0, 0, projectdb.ErrNoStore
 	}
 	if err := st.Import(ctx); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	first, last, err := recordOrderKeepingTheView(ctx, st, units)
-	if err != nil {
-		return 0, err
-	}
-	recorded := 0
-	for _, u := range append(first, last...) {
-		if !u.Decides() {
-			// A line an earlier release wrote for what a pass produced; the
-			// ledger holds decisions only.
-			continue
-		}
-		if err := st.RecordEntry(ctx, u, u.Decision.By, state.OriginImport); err != nil {
-			return 0, err
-		}
-		recorded++
+	// A line an earlier release wrote for what a pass produced decides nothing.
+	units = slices.DeleteFunc(units, func(u state.UnitState) bool { return !u.Decides() })
+	if left, err = st.ReadIn(ctx, units); err != nil {
+		return 0, 0, err
 	}
 	if err := st.PersistRecords(ctx); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return recorded, nil
-}
-
-// recordOrderKeepingTheView splits a record into the rows to write first and
-// the rows to write last.
-//
-// Recording an entry points this checkout's view at its pairing, and a context
-// bundle carries the project's whole ledger: a unit two branches answer
-// differently arrives as a line per pairing, and the last line written would
-// decide what this checkout holds. The rows whose pairing the checkout already
-// holds go last, so the view comes back to where it was and `kapi commit` here
-// still writes this branch's answers. A checkout holding none of them, which is
-// what a recovery into a fresh clone is, takes the record's own order.
-func recordOrderKeepingTheView(ctx context.Context, st *state.WorkStore, units []state.UnitState) (first, last []state.UnitState, err error) {
-	held, err := st.All(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(held) == 0 {
-		return units, nil, nil
-	}
-	inView := make(map[state.Pairing]bool, len(held))
-	for _, u := range held {
-		inView[u.Pairing()] = true
-	}
-	for _, u := range units {
-		if inView[u.Pairing()] {
-			last = append(last, u)
-			continue
-		}
-		first = append(first, u)
-	}
-	return first, last, nil
+	return len(units) - left, left, nil
 }

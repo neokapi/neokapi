@@ -1,6 +1,7 @@
 package connector
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -384,16 +385,17 @@ func (c *ForgeConnector) deliveryPush(ctx context.Context, token string) (*exec.
 	return cmd, nil
 }
 
-// Publish delivers content as a pull/merge request. It writes the items into
+// Publish delivers translations as a pull/merge request. It writes them into
 // the delivery branch, recreated from the tracked branch every time so a
 // delivery never depends on the previous one, pushes it, and creates or
-// updates the one open PR/MR for that branch. opts.Metadata may carry pr_title and
-// pr_body; opts.Message is the commit message. With nothing to deliver, the
-// produced files match the tracked branch, no branch is pushed and no PR is
-// touched.
-func (c *ForgeConnector) Publish(ctx context.Context, items []*platconn.ContentItem, opts platconn.PublishOptions) error {
+// updates the one open PR/MR for that branch, whose text ends with what was
+// left out. opts.Metadata may carry pr_title and pr_body; opts.Message is the
+// commit message. When the produced files match the tracked branch, or none was
+// produced, no branch is pushed and no PR is touched.
+func (c *ForgeConnector) Publish(ctx context.Context, docs []platconn.DocumentTranslation, opts platconn.PublishOptions) (platconn.PublishReport, error) {
+	var report platconn.PublishReport
 	if err := c.git.validate(); err != nil {
-		return err
+		return report, err
 	}
 	// Authenticate the clone/pull the same way Fetch/List/Status do: in app
 	// mode there is no static token, so the delivery clone in ensureRepo must
@@ -401,19 +403,19 @@ func (c *ForgeConnector) Publish(ctx context.Context, items []*platconn.ContentI
 	// read Username". (The push below uses deliveryPush's explicit
 	// token; ensureRepo relies on the connector's auth env.)
 	if err := c.authGit(ctx); err != nil {
-		return err
+		return report, err
 	}
 	// Refresh the tracked branch first: the delivery branches from its tip.
 	if err := c.git.ensureRepo(ctx); err != nil {
-		return err
+		return report, err
 	}
 	if err := c.git.ensureFileConnector(); err != nil {
-		return err
+		return report, err
 	}
 
 	token, err := c.tokenFor(ctx)
 	if err != nil {
-		return err
+		return report, err
 	}
 
 	// Recreate the delivery branch from the tracked branch tip. -B resets it
@@ -422,33 +424,35 @@ func (c *ForgeConnector) Publish(ctx context.Context, items []*platconn.ContentI
 	// remote leaves the checkout on the tracked branch.
 	pushCmd, err := c.deliveryPush(ctx, token)
 	if err != nil {
-		return err
+		return report, err
 	}
-	checkout := gitCommand(ctx, "-C", c.git.localPath, "checkout", "-B", c.deliveryBranch, c.git.branch)
-	if out, err := checkout.CombinedOutput(); err != nil {
-		return fmt.Errorf("git checkout %s: %s: %w", c.deliveryBranch, string(out), err)
+	if err := c.checkOut(ctx, "-B", c.deliveryBranch, c.git.branch); err != nil {
+		return report, err
 	}
-	// Whatever happens next, leave the clone back on the tracked branch so a
-	// later Fetch reads source, not a delivery.
-	defer func() {
-		back := gitCommand(context.WithoutCancel(ctx), "-C", c.git.localPath, "checkout", c.git.branch)
-		_, _ = back.CombinedOutput()
-	}()
+	// Whatever happens next, leave the clone on the tracked branch, so a later
+	// Fetch reads source, not a delivery.
+	defer func() { _ = c.checkOut(context.WithoutCancel(ctx), c.git.branch) }()
 
-	if err := c.git.fileConnector.Publish(ctx, items, opts); err != nil {
-		return err
+	report, err = c.git.fileConnector.Publish(ctx, docs, opts)
+	if err != nil {
+		return report, err
 	}
 
 	addCmd := gitCommand(ctx, "-C", c.git.localPath, "add", "-A")
 	if out, err := addCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git add: %s: %w", string(out), err)
+		return report, fmt.Errorf("git add: %s: %w", string(out), err)
 	}
 
-	// Nothing produced beyond what the tracked branch already has: no
-	// delivery. (diff --cached exits 1 when there ARE staged changes.)
-	diffCmd := gitCommand(ctx, "-C", c.git.localPath, "diff", "--cached", "--quiet")
-	if err := diffCmd.Run(); err == nil {
-		return nil
+	// The repository says what the delivery changes: it takes no file at a path
+	// it ignores. Nothing beyond what the tracked branch has is no delivery.
+	changed, err := gitCommand(ctx, "-C", c.git.localPath, "diff", "--cached", "--name-only", "-z").Output()
+	if err != nil {
+		return report, fmt.Errorf("git diff: %w", err)
+	}
+	report.Files = bytes.Count(changed, []byte{0})
+	if report.Files == 0 {
+		report.Outcome = platconn.PublishUnchanged
+		return report, nil
 	}
 
 	message := opts.Message
@@ -461,13 +465,13 @@ func (c *ForgeConnector) Publish(ctx context.Context, items []*platconn.ContentI
 		"-c", "user.name="+c.gitUserName, "-c", "user.email="+c.gitUserEmail,
 		"commit", "-m", message)
 	if out, err := commitCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git commit: %s: %w", string(out), err)
+		return report, fmt.Errorf("git commit: %s: %w", string(out), err)
 	}
 
 	// Force-push: the branch was recreated from the tracked tip, so its
 	// history is deliberately rewritten on every delivery.
 	if out, err := pushCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git push %s: %s: %w", c.deliveryBranch, gitOutput(out, c.git.repoURL), err)
+		return report, fmt.Errorf("git push %s: %s: %w", c.deliveryBranch, gitOutput(out, c.git.repoURL), err)
 	}
 
 	title := c.prTitle
@@ -484,13 +488,31 @@ func (c *ForgeConnector) Publish(ctx context.Context, items []*platconn.ContentI
 		HeadBranch: c.deliveryBranch,
 		BaseBranch: c.git.branch,
 		Title:      title,
-		Body:       body,
+		Body:       body + leftOutNote(report.LeftOut),
 		Labels:     c.prLabels,
 	})
 	if err != nil {
-		return fmt.Errorf("delivery branch pushed, but ensuring the pull request failed: %w", err)
+		return report, fmt.Errorf("delivery branch pushed, but ensuring the pull request failed: %w", err)
 	}
 	slog.Info("forge delivery: pull request up to date",
 		"connector", c.ID(), "project", c.projectID, "pr", pr.URL)
+	report.Outcome = platconn.PublishUpdated
+	if pr.Opened {
+		report.Outcome = platconn.PublishOpened
+	}
+	return report, nil
+}
+
+// checkOut switches the clone to a branch and leaves in it the files of that
+// branch alone. A file an earlier delivery wrote and did not commit, because it
+// failed or because the repository ignores the path, would otherwise be read
+// as one of the branch or go along with the next delivery.
+func (c *ForgeConnector) checkOut(ctx context.Context, branch ...string) error {
+	for _, args := range [][]string{{"reset", "--hard"}, {"clean", "-ffdx"}, append([]string{"checkout"}, branch...)} {
+		out, err := gitCommand(ctx, append([]string{"-C", c.git.localPath}, args...)...).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("git %s: %s: %w", strings.Join(args, " "), string(out), err)
+		}
+	}
 	return nil
 }

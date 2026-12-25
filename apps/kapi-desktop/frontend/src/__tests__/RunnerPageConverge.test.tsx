@@ -45,7 +45,7 @@ describe("RunnerPage converge mode (Catch up)", () => {
     getRunEventsMock.mockResolvedValue([]);
   });
 
-  it("launches through BringUpToDate — not RunFlow — and renders the passes view", async () => {
+  it("launches through BringUpToDate — not RunFlow — and renders the view of the languages", async () => {
     const onLaunched = vi.fn();
     renderWithProviders(
       <RunnerPage
@@ -62,7 +62,7 @@ describe("RunnerPage converge mode (Catch up)", () => {
 
     // The convergence header + passes card render instead of the flow runner.
     expect(screen.getByText("Catch up · translate")).toBeInTheDocument();
-    expect(screen.getByText("Passes")).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="converge-run-view"]')).not.toBeNull();
     // No manual configuration and no pipeline card in converge mode.
     expect(screen.queryByText("Select files…")).not.toBeInTheDocument();
     expect(screen.queryByText("Pipeline")).not.toBeInTheDocument();
@@ -121,7 +121,9 @@ describe("RunnerPage converge mode (Catch up)", () => {
 
     await waitFor(() => expect(bringUpToDateMock).toHaveBeenCalledWith("t1"));
     // The converge view shows the terminal cancelled row…
-    expect(await screen.findByText(/Cancelled\. The run stopped/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Cancelled\. What was drafted so far is kept/),
+    ).toBeInTheDocument();
     // …and the Cancel control has returned to idle (gone).
     await waitFor(() =>
       expect(
@@ -142,7 +144,7 @@ describe("RunnerPage converge mode (Catch up)", () => {
       />,
     );
     expect(screen.getByText("Run: translate")).toBeInTheDocument();
-    expect(screen.queryByText("Passes")).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="converge-run-view"]')).toBeNull();
     expect(bringUpToDateMock).not.toHaveBeenCalled();
   });
 });

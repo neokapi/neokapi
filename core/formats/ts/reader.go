@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -108,6 +109,20 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		return
 	}
 	r.readBuffered(ctx, ch, locale, br)
+}
+
+var _ format.TranslationLanguages = (*Reader)(nil)
+
+// TranslationLanguages names the language of the <TS> element.
+func (r *Reader) TranslationLanguages(in io.Reader) ([]model.LocaleID, error) {
+	return format.XMLTranslationLanguages(in, func(e xml.StartElement) (string, bool) {
+		for _, a := range e.Attr {
+			if a.Name.Local == "language" {
+				return a.Value, false
+			}
+		}
+		return "", false
+	})
 }
 
 // readBuffered is the whole-document fallback: it reads the entire input, then
@@ -331,6 +346,9 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 		}
 	}
 
+	// The decoder closes a tag such as <br> by itself, so the nesting is counted
+	// in its tokens and not in the bytes.
+	depth := safeio.DefaultBudget().DepthGuard(r.Doc.URI)
 	for {
 		token, err := decoder.Token()
 		if errors.Is(err, io.EOF) {
@@ -343,6 +361,10 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 
 		switch t := token.(type) {
 		case xml.StartElement:
+			if err := depth.Enter(); err != nil {
+				ch <- model.PartResult{Error: fmt.Errorf("ts: parsing: %w", err)}
+				return
+			}
 			switch t.Name.Local {
 			case "TS":
 				for _, attr := range t.Attr {
@@ -595,6 +617,7 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 			}
 
 		case xml.EndElement:
+			depth.Leave()
 			// Track the end offset of the last validBefore element seen
 			// inside the current message so we can synthesize a
 			// `<translation>` section after it when the message has a
@@ -853,7 +876,12 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 					}
 
 					// Set target locale
-					targetLocale := model.LocaleID(tsLanguage)
+					targetLocale := format.TranslationLocale(r.Doc, model.LocaleID(tsSrcLanguage), model.LocaleID(tsLanguage), func() bool {
+						if !messageNumerus || len(numerusForms) == 0 {
+							return format.SameText(sourceRuns, transRuns)
+						}
+						return !slices.ContainsFunc(numerusFormRuns, func(form []model.Run) bool { return !format.SameText(sourceRuns, form) })
+					})
 					if targetLocale == "" {
 						targetLocale = r.Doc.SourceLocale
 					}

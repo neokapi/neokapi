@@ -52,7 +52,28 @@ Open the workspace menu and choose **Create workspace**.
 
 ### Inviting members {#inviting-members}
 
-Open **People** in **Settings** and click **Invite**. Enter the email address and choose a role. The invitation is sent by email; the recipient creates an account if they do not already have one.
+Open **People** in **Settings** and click **Invite**. Enter the email address and choose a role. Bowrain emails the invitation. On a server that sends no emails, copy the link from the list and send it yourself. The recipient creates an account if they do not already have one.
+
+### Choosing which emails you get {#emails}
+
+Click your picture and choose **Settings**. **Notifications from** the workspace
+has a switch for each kind of email that Bowrain sends at once:
+
+| Switch | When the email is sent |
+| --- | --- |
+| **Changes to approve, and tasks** | A change waits for your approval, you get a task marked high or urgent, or your task is almost due |
+| **Quality gates** | Content in one of your projects does not pass a quality gate |
+| **Work that stopped** | Work you are responsible for did not finish |
+
+All of them are on until you turn them off. The app shows you the same things
+either way, and a change you can approve waits in **Review**. Each workspace has
+its own switches, and the last line of each email links to them.
+
+**Email digest** is off until you choose **Daily** or **Weekly**. The digest holds
+what you haven't read since the last one, and nothing is sent when there is nothing
+new. Each workspace sends its own digest and names itself in it. Each line opens what
+it is about, and the digest leaves out what you can no longer open. You can set hours
+in which no digest is sent.
 
 ### Workspace settings {#workspace-settings}
 
@@ -67,6 +88,17 @@ Open **People** in **Settings** and click **Invite**. Enter the email address an
 | **Billing** | The plan and its credits | The same page |
 
 **General** shows the workspace's name, slug and description, and your role. An owner or admin can change the name and the description.
+
+Your personal workspace has your handle as its slug. To change it, open your user settings and click **Change handle**. The workspace keeps everything it has, and links to the old address stop working. The old handle stays reserved for you for 30 days.
+
+A repository connected with kapi names the workspace in its `kapi.yaml`. Change the address there after you change the handle:
+
+```yaml title="kapi.yaml"
+server:
+  url: https://app.bowrain.cloud/new-handle/abc123
+```
+
+Until then `kapi push` and `kapi pull` stop, in a pipeline too. For 30 days the message holds the new address to put there. Connections to GitHub, GitLab and websites, and API tokens, go on as they are.
 
 <ThemedImage
   alt="Workspace settings with name, slug, description and your role"
@@ -83,6 +115,6 @@ Pick the project, open **General** in **Settings** and select **Archive project*
 ## Next Steps {#next-steps}
 
 - [Installation](/server/installation)
-- [Self-Hosting](/server/self-hosting)
+- [Self-hosting](/server/self-hosting)
 - [Connectors](/server/connectors)
 - [Automation](/server/automation)

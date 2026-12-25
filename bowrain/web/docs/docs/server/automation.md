@@ -1,7 +1,7 @@
 ---
 title: Automation
 sidebar_position: 11
-description: Bowrain's two layers of automation, server-side rules that respond to events across a workspace, and local rules declared on a project recipe for kapi-driven CLI and CI workflows.
+description: Bowrain's two layers of automation, server-side rules that respond to events across a workspace, and local rules declared in kapi.yaml for kapi-driven CLI and CI workflows.
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
@@ -13,7 +13,7 @@ starting them by hand. Bowrain has two layers:
 
 - **Server-side rules**, set in the web app, respond to events across the
   workspace.
-- **Local rules**, declared in a project recipe, run around kapi commands in
+- **Local rules**, declared in `kapi.yaml`, run around kapi commands in
   CLI and CI workflows.
 
 ## Server-side automation {#server-side-automation}
@@ -46,11 +46,10 @@ A rule fires on one of these events:
 | `project.updated` | Project settings change |
 | `quality.gate.fail` | A language stops meeting a ship gate |
 | `push.automations.completed` | Every automation for a push has completed |
-| `source.review.completed` | A source review task is completed |
 
-A connector fetch emits no event, so a rule cannot react to content fetched
-from a content platform. Start a run to catch that content up. No event fires
-when a flow finishes, so a rule cannot chain on a flow's completion.
+No trigger covers an upload or a fetch, so a rule cannot react to them. They
+[start a run](/server/staying-up-to-date#who-starts-a-run) without a rule. No
+event fires when a flow finishes, so a rule cannot chain on a flow's completion.
 
 ### Creating rules {#creating-rules}
 
@@ -76,7 +75,7 @@ the project can see. A rule that saves will fire.
 | ---------------------- | ---------------------------------------------------------------------------- |
 | `run_flow`             | Runs a flow over the project's stored content and writes the results back    |
 | `auto_translate`       | Starts translation jobs for the pushed items in every target language        |
-| `create_review_tasks`  | Opens a review task per target language for the project's reviewers          |
+| `create_review_tasks`  | Opens a review task for each target language in which something waits        |
 | `create_source_review` | Opens a source review task                                                    |
 | `notify`               | Tells the project's members in the app that the rule ran                     |
 
@@ -104,12 +103,12 @@ did not do what you expected.
 ## Local automation (CLI) {#local-automation-cli}
 
 Local automations run in kapi with the bowrain plugin. You declare them at the
-top level of your project's `kapi.yaml` recipe. They run actions before or
+top level of your project's `kapi.yaml`. They run actions before or
 after a push or a pull, for developer and CI workflows.
 
 ### Configuration {#configuration}
 
-Add an `automations:` section to your `kapi.yaml` recipe:
+Add an `automations:` section to `kapi.yaml`:
 
 ```yaml
 automations:
@@ -153,14 +152,14 @@ A local `run_flow` action takes these parameters:
 
 | Parameter       | Meaning                                                                                              |
 | --------------- | ---------------------------------------------------------------------------------------------------- |
-| `flow`          | The flow to run: one declared under `flows:` on the recipe, or a built-in flow such as `qa`. Required. |
+| `flow`          | The flow to run: one declared under `flows:` in `kapi.yaml`, or a built-in flow such as `qa`. Required. |
 | `fail_on_error` | `true` aborts the command when the flow's check steps report findings, or when its checks did not run: the flow has no check step, or its check steps read no content. Default `false`: report and continue. |
 
 The flow runs as `kapi run <flow>` runs it inside the project:
 
-- over every file the recipe's collections match;
+- over every file the project's collections match;
 - one pass per target language the flow applies to;
-- with the recipe's voice profile and terms bound;
+- with the project's voice profile and terms bound;
 - with the results committed to the project store, and target files left as
   they are.
 
@@ -223,13 +222,13 @@ The policy is sent with every push to the project's default stream. Setting
 who may push the project, a CI token included. Returning to `on-push` starts
 server runs again automatically, so it takes a push from a workspace owner or
 admin. See
-[Settings a push carries](/connect#settings-a-push-carries).
+[Settings a push carries](/connect#settings-a-push-carries). You can also change
+the policy [in the web app](/server/staying-up-to-date#draft-at-once-or-wait),
+and the next `kapi pull` writes it into `kapi.yaml`.
 
-Every run, started by a push, by `kapi up`, or manually, appears on the
-project's **Runs** page, with its state (*Running*,
-*Up to date*, *Waiting for review*), its trigger, the pass count, and a per-locale summary
-such as "3 shippable · 1 waiting for review". A **Run now** button starts a run from the
-app, and an in-flight run can be canceled. Translations waiting for review land in the
+The project's **Home** says when Bowrain drafts, and links to the page of the run.
+**Run now** there starts a run by hand, and **Stop** on its page ends it. See
+[How drafting goes](/server/runs). Translations that wait for a person are in the
 project's [review](/server/review).
 
 ## Quality gate events {#quality-gate-events}
@@ -248,16 +247,19 @@ When a language stops meeting a gate, Bowrain
 publishes `quality.gate.fail` for that gate and language. When it meets the gate
 again, Bowrain publishes `quality.gate.pass`. An unchanged result publishes
 nothing, and a language whose first result meets every gate publishes no pass.
+When a new version of Bowrain checks more than the one before, the app shows what
+it finds in your translations, and nothing is published until another one fails.
 A fail event for a gate that is unmet because a check has no result states
 that reason.
 
-Bowrain derives ship states when a run finishes and when someone
-opens the project's languages or reads the ship feed, so an event follows the change it
-reports by at most one of these.
+Bowrain looks for changes after each push, edit and review decision, and when a
+run finishes. If many translations have to be checked again, the `checks` and
+`terms` events follow once that is done.
 
 The events report state and block nothing. A rule on `quality.gate.fail` can run
 a flow, and a failed gate notifies the project's members in the app and by
-email, with a link to the project's languages. To stop content that does not
+email, with a link to the project's languages. Each person can
+[turn the email off](/server/workspaces#emails). To stop content that does not
 meet a bar, gate where it is produced: `kapi check --ship` exits non-zero when a
 ship gate is unmet, and a local `run_flow` action with `fail_on_error: true`
 aborts the command on the flow's findings.
@@ -282,14 +284,14 @@ file and language it was processing.
 
 Each person receives at most three job-failure emails per workspace in any
 hour, whatever the causes. Failures beyond that still appear in the app. To
-keep the notifications and stop the email, turn off email for the
-**Automation** category in notification preferences.
+keep the notifications and stop the emails, turn off **Work that stopped** in
+[your settings](/server/workspaces#emails).
 
 When the workspace reaches its monthly AI usage limit or runs out of credits,
 Bowrain keeps completed translations and holds the remaining work. When the
 hold clears, Bowrain opens a run or adds the work to the active run. See
-[Held work](/server/runs#held-work) for what to do if a manual run finishes
-before it picks up that work.
+[Why drafting waits](/server/runs#held-work) for what to do if a run you started
+yourself finishes before it picks up that work.
 
 ## Loop prevention {#loop-prevention}
 

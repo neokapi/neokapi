@@ -1,25 +1,28 @@
-// Occurrence, approval and membership relationships (Apache-2.0).
+// Where a term is used, and in which projects (Apache-2.0).
 // The header identifies whether results cover one project or the workspace.
 // Project-scoped results must not imply that no other project uses the concept.
 
-import { Badge, Separator, SimpleTooltip, cn } from "@neokapi/ui-primitives";
+import { Badge, SimpleTooltip } from "@neokapi/ui-primitives";
 import { EmptyHint, LocalePill, useResource } from "@neokapi/concept-ui";
 import { t } from "@neokapi/i18n-react/runtime";
-import { GitBranch, Quote, Stamp } from "lucide-react";
+import { GitBranch, Quote } from "lucide-react";
 import { useScope } from "./ScopeProvider";
 import { NoteStrip, Pane, PaneError, PaneSkeleton, ReachNote } from "./atoms";
-import type { RelationSubject, RelationsAnswer } from "./types";
+import { RowText, type TextLink } from "./textLink";
+import type { OccurrenceRow, RelationSubject, RelationsAnswer } from "./types";
 
 export interface RelatesPaneProps {
   /** What the question is about. The pane is idle until a subject is selected. */
   subject?: RelationSubject;
   limit?: number;
-  /** Called when an occurrence row names a place the ladder can move to. */
-  onOpenOccurrence?: (place: { project?: string; collection?: string; document?: string }) => void;
+  /** Draws the link to a text in its document. */
+  link: TextLink;
+  /** Moves the panes to the file a use is in, to show what applies there. */
+  onScopeTo?: (use: OccurrenceRow) => void;
   className?: string;
 }
 
-export function RelatesPane({ subject, limit, onOpenOccurrence, className }: RelatesPaneProps) {
+export function RelatesPane({ subject, link, limit, onScopeTo, className }: RelatesPaneProps) {
   const { scope, source, capabilities } = useScope();
 
   const { data, loading, error } = useResource<RelationsAnswer | null>(
@@ -65,7 +68,7 @@ export function RelatesPane({ subject, limit, onOpenOccurrence, className }: Rel
       {!subject && (
         <EmptyHint
           title={t("Nothing selected")}
-          description={t("Choose a term or a content item to see where else it appears.")}
+          description={t("Choose a term to see where it is used.")}
         />
       )}
       {subject && error && <PaneError error={error} />}
@@ -179,26 +182,27 @@ export function RelatesPane({ subject, limit, onOpenOccurrence, className }: Rel
               <ul className="divide-y">
                 {data.occurrences.map((o, i) => (
                   <li key={`${o.block_id ?? o.document ?? ""}:${i}`}>
-                    <button
-                      type="button"
-                      className="flex w-full flex-col items-start gap-0.5 py-1.5 text-left hover:text-primary"
-                      data-testid="relates-occurrence"
-                      onClick={() =>
-                        onOpenOccurrence?.({
-                          project: o.project,
-                          collection: o.collection,
-                          document: o.document,
-                        })
-                      }
-                    >
-                      <span className="flex w-full items-center gap-2">
-                        <LocalePill locale={o.locale} />
-                        <span className="min-w-0 flex-1 truncate">{o.snippet}</span>
-                      </span>
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                    <div className="flex items-center gap-2 pt-1.5">
+                      {o.locale && <LocalePill locale={o.locale} />}
+                      <RowText
+                        row={o}
+                        link={link}
+                        className="min-w-0 flex-1 truncate hover:text-primary hover:underline"
+                        data-testid="relates-occurrence"
+                      >
+                        {o.snippet || o.matched}
+                      </RowText>
+                    </div>
+                    <SimpleTooltip content={t("Show what applies to this file")}>
+                      <button
+                        type="button"
+                        className="max-w-full truncate pb-1.5 text-left font-mono text-[11px] text-muted-foreground hover:text-primary"
+                        data-testid="relates-scope-to"
+                        onClick={() => onScopeTo?.(o)}
+                      >
                         {[o.project, o.collection, o.document].filter(Boolean).join(" / ")}
-                      </span>
-                    </button>
+                      </button>
+                    </SimpleTooltip>
                   </li>
                 ))}
               </ul>
@@ -206,41 +210,6 @@ export function RelatesPane({ subject, limit, onOpenOccurrence, className }: Rel
               <EmptyHint title={t("No occurrence recorded here")} />
             )}
           </section>
-
-          {data.blessings.length > 0 && (
-            <>
-              <Separator />
-              <section data-testid="relates-blessings">
-                <h4 className="mb-1 flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  <Stamp className="size-3.5" />
-                  {t("Decisions")}
-                </h4>
-                <ul className="divide-y">
-                  {data.blessings.map((b) => (
-                    <li
-                      key={`${b.unit}:${b.variant ?? ""}`}
-                      className="flex items-center gap-2 py-1.5"
-                      data-testid="relates-blessing"
-                      data-stale={b.stale}
-                    >
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
-                        {b.unit}
-                      </span>
-                      {b.variant && <LocalePill locale={b.variant} />}
-                      {b.status && (
-                        <Badge
-                          variant="outline"
-                          className={cn("font-normal", b.stale && "border-amber-500/40")}
-                        >
-                          {b.stale ? t("{status} · stale", { status: b.status }) : b.status}
-                        </Badge>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            </>
-          )}
         </div>
       )}
     </Pane>

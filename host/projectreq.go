@@ -11,6 +11,7 @@ import (
 
 	"github.com/mattn/go-isatty"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/pluginhost"
 	pluginreg "github.com/neokapi/neokapi/host/pluginhost/registry"
 )
@@ -116,8 +117,8 @@ func (a *App) LoadProjectInteractive(ctx context.Context, recipePath string, opt
 		// error. Mirrors the message produced by Validate so existing
 		// tooling and docs continue to point users to the same fix.
 		if !opts.AssumeYes && !isTTY() {
-			return nil, fmt.Errorf("recipe requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)",
-				req.Plugin, req.Constraint, req.Plugin)
+			return nil, fmt.Errorf("kapi.yaml requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)",
+				req.Plugin, req.Constraint, termtext.ShellArg(req.Plugin))
 		}
 
 		// Resolve the install directory before asking, so an install discovery
@@ -137,8 +138,8 @@ func (a *App) LoadProjectInteractive(ctx context.Context, recipePath string, opt
 				return nil, err
 			}
 			if !ok {
-				return nil, fmt.Errorf("recipe requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)",
-					req.Plugin, req.Constraint, req.Plugin)
+				return nil, fmt.Errorf("kapi.yaml requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)",
+					req.Plugin, req.Constraint, termtext.ShellArg(req.Plugin))
 			}
 		}
 
@@ -315,7 +316,7 @@ func lookupPluginInfo(ctx context.Context, indexURL, name, constraint, channel, 
 }
 
 func printPluginPromptHeader(w io.Writer, req project.MissingRequirement, info pluginPromptInfo) {
-	fmt.Fprintf(w, "\nRecipe requires plugin %q (%s).\n", req.Plugin, req.Constraint)
+	fmt.Fprintf(w, "\nkapi.yaml requires plugin %q (%s).\n", req.Plugin, req.Constraint)
 	if info.Version != "" {
 		fmt.Fprintf(w, "  Version:   %s\n", info.Version)
 	}

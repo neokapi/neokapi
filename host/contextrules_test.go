@@ -148,4 +148,9 @@ func TestContextAnswerTextLeadsWithWhatNeedsAction(t *testing.T) {
 	assert.Contains(t, text, "Ask the person to run it.\n")
 	assert.Contains(t, text, "\nThe voice bound here could not be loaded: ")
 	assert.Contains(t, text, "Nothing is recorded for this file yet.")
+
+	// A page that shows the file gets what could not be read, and none of what
+	// tells a writer what to do.
+	require.Len(t, res.Unanswered, 1)
+	assert.Contains(t, res.Unanswered[0], "The voice bound here could not be loaded: ")
 }

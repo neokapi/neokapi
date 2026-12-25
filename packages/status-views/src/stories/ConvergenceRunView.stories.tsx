@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ConvergenceRunView } from "../ConvergenceRunView";
-import type { ConvergenceRunModel } from "../convergence-model";
+import type { ConvergenceLocaleRow, ConvergenceRunModel } from "../convergence-model";
 
 const meta: Meta<typeof ConvergenceRunView> = {
   title: "Status/ConvergenceRunView",
@@ -18,44 +18,47 @@ export default meta;
 
 type Story = StoryObj<typeof ConvergenceRunView>;
 
-// A live pass mid-flight: one locale done, one running, one still queued.
+/** A row, by what it holds: texts, drafted, then with AI, recycled and from before. */
+const row = (
+  locale: string,
+  state: ConvergenceLocaleRow["state"],
+  [units, done, viaAI, viaMemory, viaDraft]: number[],
+): ConvergenceLocaleRow => ({ locale, state, units, done, viaAI, viaMemory, viaDraft });
+
+/** One language is done, one is worked on and one waits. */
 const runningModel: ConvergenceRunModel = {
-  live: true,
   passes: [
     {
       pass: 1,
       maxPasses: 6,
-      settled: false,
       rows: [
-        { locale: "de-DE", units: 42, done: 42, viaMemory: 30, viaAI: 12, state: "done" },
-        { locale: "ja-JP", units: 42, done: 18, viaMemory: 6, viaAI: 12, state: "running" },
-        { locale: "nb-NO", units: 0, done: 0, viaMemory: 0, viaAI: 0, state: "queued" },
+        row("de-DE", "done", [42, 42, 12, 30, 0]),
+        row("ja-JP", "running", [42, 18, 12, 6, 0]),
+        row("nb-NO", "queued", [0, 0, 0, 0, 0]),
       ],
     },
   ],
 };
 
-// A settled first pass with a post-derivation summary.
+/** Two passes: the second drafted what the first left, and two texts still fail a check. */
 const settledModel: ConvergenceRunModel = {
-  live: true,
   passes: [
     {
       pass: 1,
       maxPasses: 6,
-      settled: true,
-      produced: 178,
-      producedDelta: 178,
-      failingChecks: 2,
-      pending: ["ja-JP"],
-      rows: [
-        { locale: "de-DE", units: 42, done: 42, viaMemory: 30, viaAI: 12, state: "done" },
-        { locale: "ja-JP", units: 42, done: 40, viaMemory: 8, viaAI: 32, state: "done" },
-      ],
+      failing: { "ja-JP": 5 },
+      rows: [row("de-DE", "done", [42, 42, 7, 30, 5]), row("ja-JP", "done", [42, 38, 30, 8, 0])],
+    },
+    {
+      pass: 2,
+      maxPasses: 6,
+      failing: { "ja-JP": 2 },
+      rows: [row("ja-JP", "done", [42, 42, 4, 0, 38])],
     },
   ],
 };
 
-/** kapi-desktop's Runner surface: live passes, no header. */
+/** A run that is still working. */
 export const Running: Story = {
   args: { model: runningModel, running: true },
 };
@@ -125,23 +128,15 @@ export const WatchEndedEarly: Story = {
   },
 };
 
-/** bowrain's Runs surface: a run header, ship badges, logs, and done footer. */
-export const WithHeaderAndLogs: Story = {
+/** A run on the server, with a link to the texts that fail a check, and a log. */
+export const WithLogs: Story = {
   args: {
-    run: { id: "run-8f2a1c0e", trigger: "manual", created_at: new Date().toISOString() },
     model: {
       ...settledModel,
       done: true,
-      finalState: "parked",
       materializedFiles: 3,
       logs: ["Extracted 128 blocks from 4 files", "Transport: streamed 2 passes"],
-      passes: settledModel.passes.map((p) => ({
-        ...p,
-        rows: p.rows.map((r) => ({
-          ...r,
-          localeState: r.locale === "ja-JP" ? "parked" : "shippable",
-        })),
-      })),
     },
+    link: ({ locale }, props) => <a href={`#failing-${locale}`} {...props} />,
   },
 };

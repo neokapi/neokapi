@@ -67,7 +67,7 @@ type ReviewAIActionResult struct {
 //
 // The provider is the SAME one the desktop flow runner resolves (shared
 // ai.provider/ai.model defaults + credential store); with none configured a
-// friendly error tells the user to configure one in Settings.
+// friendly error tells the user to choose one in App settings.
 func (a *App) ReviewAIAction(tabID, locale, file, key, action, instruction string) (*ReviewAIActionResult, error) {
 	canon, lerr := requireLocale(locale)
 	if lerr != nil {
@@ -79,7 +79,7 @@ func (a *App) ReviewAIAction(tabID, locale, file, key, action, instruction strin
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("project has no recipe loaded")
+		return nil, errors.New("project has no kapi.yaml loaded")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -89,7 +89,7 @@ func (a *App) ReviewAIAction(tabID, locale, file, key, action, instruction strin
 	if err != nil {
 		return nil, err
 	}
-	_, byKey, err := a.reviewUnitBlocks(ctx, op, rf, tgtPath, locale)
+	blocks, byKey, err := a.reviewUnitBlocks(ctx, op, rf, tgtPath, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -100,8 +100,6 @@ func (a *App) ReviewAIAction(tabID, locale, file, key, action, instruction strin
 
 	loc := model.LocaleID(locale)
 	sourceLang := string(project.NewProjectContext(op.Project, op.Path).SourceLocale)
-	root := filepath.Dir(op.Path)
-	scope := a.hostEngine().DocumentScope(ctx, root, rf.Path)
 
 	// Everything below runs under a scope, so the session's activity log can
 	// attribute each call to the unit it was about. The mark is taken before the
@@ -120,7 +118,7 @@ func (a *App) ReviewAIAction(tabID, locale, file, key, action, instruction strin
 	case ReviewAIExplain:
 		res, err = a.reviewAIExplain(ctx, op, unit, b, sourceLang)
 	case ReviewAIFixFindings:
-		findings := a.currentUnitFindings(ctx, op, scope, b, loc, sourceLang, key, rf.Collection, rf.Relative)
+		findings := a.currentUnitFindings(ctx, op, rf, blocks, b, loc, sourceLang, key)
 		instruction = reviewdeck.FixInstruction(b.TargetText(loc), "", findings, instruction)
 		res, err = a.reviewAIPropose(ctx, op, unit, b, sourceLang, instruction)
 	case ReviewAIRetranslate:
@@ -211,11 +209,12 @@ func renderReviewExplanation(res *aitools.ReviewResult) string {
 // currentUnitFindings gathers the unit's current findings for the fix-findings
 // instruction: the deterministic check findings (the ChecksPanel checkset) plus
 // any fresh AI-review findings recorded in the state store.
-func (a *App) currentUnitFindings(ctx context.Context, op *openProject, scope string, b *model.Block, loc model.LocaleID, sourceLang, key, collection, relPath string) []string {
+func (a *App) currentUnitFindings(ctx context.Context, op *openProject, rf project.ResolvedFile, blocks []*model.Block, b *model.Block, loc model.LocaleID, sourceLang, key string) []string {
 	var lines []string
+	collection, relPath := rf.Collection, rf.Relative
 	// The findings a fix is asked to address are the ones this unit's own
 	// point produces, so the voice is resolved there.
-	for _, f := range a.blockCheckFindings(ctx, a.reviewPoints(ctx, op), b, collection, relPath, filepath.ToSlash(relPath), sourceLang, loc) {
+	for _, f := range a.blockCheckFindings(ctx, a.reviewPoints(ctx, op), blocks, b, collection, rf.Path, filepath.ToSlash(relPath), sourceLang, loc) {
 		outcome := "reports"
 		if f.Fails {
 			outcome = "fails"
@@ -226,7 +225,7 @@ func (a *App) currentUnitFindings(ctx context.Context, op *openProject, scope st
 		}
 		lines = append(lines, line)
 	}
-	if rev := a.freshAIReview(ctx, op, scope, key, loc, b); rev != nil {
+	if rev := a.freshAIReview(ctx, op, rf, blocks, key, loc, b); rev != nil {
 		for _, f := range rev.Findings {
 			line := fmt.Sprintf("[%s] %s", f.Severity, f.Message)
 			if f.Suggestion != "" {
@@ -240,17 +239,17 @@ func (a *App) currentUnitFindings(ctx context.Context, op *openProject, scope st
 
 // freshAIReview returns the unit's AI pre-review annotation from the state
 // store when it still judges the translation of b in loc, else nil.
-func (a *App) freshAIReview(ctx context.Context, op *openProject, scope, key string, loc model.LocaleID, b *model.Block) *state.AIReview {
-	// One handle per project, memoized on the engine: this is called per unit
-	// while rendering a review. There is nothing to close, because the working
-	// store is a schema of the project's store and the engine owns it.
-	root := filepath.Dir(op.Path)
-	st, err := a.hostEngine().OpenProjectState(ctx, root)
+//
+// blocks are the document of b with its translation overlaid.
+func (a *App) freshAIReview(ctx context.Context, op *openProject, rf project.ResolvedFile, blocks []*model.Block, key string, loc model.LocaleID, b *model.Block) *state.AIReview {
+	// The engine shares the project's one store with the window's own, which
+	// owns it, so there is nothing to close.
+	root, engine := filepath.Dir(op.Path), a.newProjectEngine(op)
+	records, err := engine.DocumentRecords(ctx, root, engine.DocumentScope(ctx, root, rf.Path), blocks, loc)
 	if err != nil {
 		return nil
 	}
-
-	us, found := st.Get(ctx, state.Key{Scope: scope, Unit: key, Variant: model.Variant(loc)})
+	us, found := records.Of(key)
 	if !found {
 		return nil
 	}
@@ -344,7 +343,7 @@ func (a *App) reviewToolConfig(ctx context.Context, op *openProject, name string
 // message the review UI surfaces; other errors pass through.
 func friendlyAIProviderError(err error) error {
 	if amb, ok := errors.AsType[*credentials.AmbiguousCredentialError](err); ok {
-		return fmt.Errorf("multiple AI credentials are configured (%s). Set a default in Settings → AI Models",
+		return fmt.Errorf("multiple AI credentials are configured (%s). Set a default in App settings › AI Models",
 			strings.Join(amb.Candidates, ", "))
 	}
 	if m, ok := errors.AsType[*credentials.MissingCredentialError](err); ok {
@@ -398,7 +397,7 @@ func (a *App) RunAIPreReview(tabID, locale string, scope PreReviewScope) (*PreRe
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("project has no recipe loaded")
+		return nil, errors.New("project has no kapi.yaml loaded")
 	}
 	modelID, err := a.reviewerModelID()
 	if err != nil {

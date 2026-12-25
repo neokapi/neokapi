@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
@@ -53,7 +54,8 @@ func TestWorkerRecycle_DoNotTranslateDecidesWhatIsRecycled(t *testing.T) {
 		model.NewBlock("b3", "Hello"),
 	}))
 
-	tm, err := sqlmemory.NewPostgresStoreFromDB(db, wsSlug)
+	storekeytest.Workspace(t, db, "ws-1", wsSlug)
+	tm, err := sqlmemory.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsSlug))
 	require.NoError(t, err)
 	pairs := map[string]string{
 		// Translates the product name: this is the match the concept forbids.
@@ -72,7 +74,7 @@ func TestWorkerRecycle_DoNotTranslateDecidesWhatIsRecycled(t *testing.T) {
 		}))
 	}
 
-	pgTerms, err := sqlterms.NewPostgresStoreFromDB(db, wsSlug)
+	pgTerms, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsSlug))
 	require.NoError(t, err)
 	require.NoError(t, pgTerms.AddConcept(ctx, termtypes.Concept{
 		ID:             "c-kapi",
@@ -85,11 +87,11 @@ func TestWorkerRecycle_DoNotTranslateDecidesWhatIsRecycled(t *testing.T) {
 		ContentStore:  cs,
 		Platform:      &PlatformProviderConfig{Provider: "demo"},
 		ProviderStore: &fakeProviderResolver{cfg: bstore.ProviderConfig{Type: "demo"}},
-		MemoryResolver: MemoryResolverFunc(func(slug string) (fwmemory.Store, error) {
-			return sqlmemory.NewPostgresStoreFromDB(db, slug)
+		MemoryResolver: MemoryResolverFunc(func(workspaceID string) (fwmemory.Store, error) {
+			return sqlmemory.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, workspaceID))
 		}),
-		TermsResolver: TermsResolverFunc(func(slug string) (fwterms.Terminology, error) {
-			return sqlterms.NewPostgresStoreFromDB(db, slug)
+		TermsResolver: TermsResolverFunc(func(workspaceID string) (fwterms.Terminology, error) {
+			return sqlterms.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, workspaceID))
 		}),
 	}
 
@@ -102,6 +104,7 @@ func TestWorkerRecycle_DoNotTranslateDecidesWhatIsRecycled(t *testing.T) {
 	job := &TranslationJob{
 		ID:               "job-" + projectID,
 		WorkspaceSlug:    wsSlug,
+		WorkspaceID:      "ws-1",
 		ProjectID:        projectID,
 		ItemName:         "en.json",
 		TargetLocale:     "fr",

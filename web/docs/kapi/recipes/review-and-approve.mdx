@@ -50,7 +50,7 @@ The local source-settle loop, end to end:
 3. **Settle.** Fix the flagged terms, voice findings, or source text, through the round-trip (`kapi apply`) or your editor, so the next check clears them. Approving a source block is a `decide` operation on the source, for the strict `established` level.
 4. **Re-run.** `kapi up` re-settles only the blocks whose source changed and translates the newly-cleared ones. Repeat until nothing is held.
 
-The level is `defaults.translate_after` in the recipe:
+The level is `defaults.translate_after` in `kapi.yaml`:
 
 ```yaml
 defaults:
@@ -73,9 +73,9 @@ Desktop, through your assistant, or on the command line.
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-The **Review** surface is a queue you work through, keyboard-first:
+**Review** is a list you work through from the keyboard:
 
-1. **Enter from a gate cell.** Click a ship-gate cell on the project view (or open **Review** from the sidebar); the queue narrows to that collection and locale, ordered findings-first so the risky blocks come up first.
+1. **Open the list.** Open **Review** in the rail and pick **Translations**, or click **waiting for review** under **Content → Languages**. A ship-gate cell under **Settings → Files** opens the same list for one collection and language. Next to the kinds, choose one language, or only the translations with findings.
 
 <ThemedImage
   alt="The Review queue with every language in one list, one block's source and translation side by side, and its findings"
@@ -85,17 +85,18 @@ The **Review** surface is a queue you work through, keyboard-first:
   }}
 />
 
-2. **Inspect.** Each block shows source and target side by side, with its check findings, provenance, and memory match below.
-3. **Decide.** `a` approves, `r` rejects (with a note; the block drops back to draft for the next `up` pass to redo; see [what a rejected block's next draft is told](#what-a-rejected-blocks-next-draft-is-told)), `space` skips, `j`/`k` move, and `e` puts the cursor in the translation. Edit the target text first when it needs a touch-up: links, bold and placeholders stay in place as chips you type around, and a plural shows one field per form. Save, then approve; the record binds to the edited text. When someone changed the file after you opened the block, the save or the approval stops and shows the text as it is now, and you choose whether to apply yours over it. The **Changes** card lists who changed the block, where and when.
-4. **Batch the clean ones.** **Approve clean** approves every block in the current filter that has no findings, so you read only the exceptions. Each block is checked again as it is approved. A block whose translation changed since the queue was listed, or that has a new finding, stops the batch so you read it first.
-5. **Let the AI read first.** **AI pre-review…** scores the pending blocks with your model before you look; each block then has an AI review score, so you can focus on the blocks with low scores. **Fix with AI** drafts a correction through the same save path as a manual edit.
+2. **Inspect.** You see the translation in its document. **Both** shows it beside the original, and **Open the document** opens the whole page. Below it are the check findings, what was approved before for this block and for the same words, and how the translation was written.
+3. **Decide.** `a` approves and `r` rejects. A rejection asks what is wrong, and the block drops back to draft for the next `up` pass to redo; see [what a rejected block's next draft is told](#what-a-rejected-blocks-next-draft-is-told). `l` leaves it for later and `j`/`k` move.
+4. **Edit first when it needs a touch-up.** `e` opens the text in an editor above the document. Links, bold and placeholders stay in place as chips you type around, and a plural shows one field per form. Save, then approve; the record binds to the edited text. When someone changed the file after you opened the block, the save or the approval stops and shows the text as it is now, and you choose whether to apply yours over it. When the original changed, nothing is approved and you see the new one: read the translation against it, then decide. The **Changes** card lists who changed the block, where and when.
+5. **Batch the clean ones.** With **Translations** picked, **Approve all that pass** approves every block in the list that has no findings, so you read only the exceptions. It first says how many it approves and how many stay. Each block is checked again as it is approved. A block whose translation or original changed since the list was read, or that has a new finding, stops the batch so you read it first.
+6. **Let the AI read first.** **AI pre-review…**, in the `⋯` menu, scores the pending blocks with your model before you look; each block then shows an AI review score. **Fix with AI** drafts a correction through the same save path as a manual edit.
 
-Approvals raise approved coverage immediately; the gate cell you entered from goes green when its threshold clears.
+Approvals raise approved coverage immediately, and a language leaves **languages held back** when its gate clears.
 
 <PendingMedia kind="video" scene="harness/demos/kapi-desktop-review/demo.yaml">
-  The queue with every language in one list, one block held on each of its five
-  context layers in turn, an approval taken with the keyboard, and the batch
-  that clears the blocks no check flagged.
+  The list narrowed to the French translations, one of them in its document with
+  the checks and the changes below it, an approval taken with the keyboard, and
+  the button that approves the ones no check flagged.
 </PendingMedia>
 
 </TabItem>
@@ -120,7 +121,7 @@ kapi apply <<<'{"ops":[{"op":"decide","at":{"doc":"src/locales/en/app.json","blo
 
 One queue lists every language. A translated block not yet approved is one row;
 a source block held back by your `translate_after` level is another, marked `source` in
-the locale column and `"isSource": true` in the JSON. `--lang` narrows the
+the locale column and `"is_source": true` in the JSON. Each row's `ref` in the JSON is the address a decision uses. `--lang` narrows the
 listing, and the source language is one of the choices:
 
 ```bash
@@ -172,8 +173,8 @@ the drafting step receives what was rejected and why:
 - The latest three rejections of the block, oldest dropped.
 
 The note goes to the AI provider the flow drafts with. It is redacted under the
-project's redaction policy like the rest of the request, and `--explain`
-records the prompt as it was sent. Redaction replaces a value the block
+project's redaction policy like the rest of the request, and
+`--explain-prompts` shows the prompt as it was sent. Redaction replaces a value the block
 withholds and text a rule matches, so anything else you type in a note is sent
 to the provider as you wrote it. The prompt quotes each note, truncates a long
 one, and places it after the project's terms and rules, which a note does not
@@ -193,7 +194,7 @@ the note as it reads then. After three rejections of drafts of the
 same source, the loop drafts the block no more. `kapi status` and `kapi up` report
 it as waiting for a person to write the translation.
 
-The reasons and notes come from your review decisions only. A recipe that sets
+The reasons and notes come from your review decisions only. A `kapi.yaml` that sets
 `review_feedback` on a step does not load.
 
 ## Draft one block again {#draft-one-block-again}
@@ -216,7 +217,7 @@ is drafted too, because you asked for it.
 
 The new draft waits for review like any other, and the edit is recorded with
 the origin `flow:redraft`. The command prints the draft; `--json` returns it as
-data. A project whose recipe declares a server is refused unless you pass
+data. A project whose `kapi.yaml` declares a server is refused unless you pass
 `--local`, which drafts on this machine; the draft reaches the server with the
 next push. An assistant does the same through the `context_redraft`
 MCP tool, in the `review` tool set.

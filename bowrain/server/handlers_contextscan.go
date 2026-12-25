@@ -17,10 +17,12 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/contextscan"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/resilience"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -204,7 +206,10 @@ func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 			return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
 		}
 		p, err := s.ContentStore.GetProject(ctx, req.Project)
-		if err != nil || p == nil || wsID == "" || p.WorkspaceID != wsID {
+		if err != nil {
+			return notFoundOr(c, err, "project")
+		}
+		if wsID == "" || p.WorkspaceID != wsID {
 			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 		}
 	}
@@ -213,9 +218,6 @@ func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 	if err != nil {
 		if status == http.StatusPaymentRequired {
 			return c.JSON(status, errInsufficientCredits)
-		}
-		if status == http.StatusBadRequest {
-			return c.JSON(status, ErrorResponse{Error: err.Error()})
 		}
 		return serverErr(c, err)
 	}
@@ -232,8 +234,8 @@ func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 // draft profile, token spend) via /api/v1/<their-ws>/context-scans/<victim-id>.
 // 404 (anti-enumeration) on mismatch, mirroring jobInRequestWorkspace.
 func contextScanInRequestWorkspace(c *echo.Context, job *jobs.ContextScanJob) bool {
-	ws := c.Param("ws")
-	return ws != "" && job != nil && job.WorkspaceSlug == ws
+	wsID, _ := c.Get("workspace_id").(string)
+	return wsID != "" && job != nil && job.WorkspaceID == wsID
 }
 
 // HandleGetContextScan returns the status, progress, and (when completed) the
@@ -249,7 +251,7 @@ func (s *Server) HandleGetContextScan(c *echo.Context) error {
 
 	job, err := s.ContextScanStore.GetContextScanJob(c.Request().Context(), c.Param("id"))
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "context scan not found"})
+		return notFoundOr(c, err, "context scan")
 	}
 	if !contextScanInRequestWorkspace(c, job) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "context scan not found"})
@@ -309,8 +311,12 @@ type ContextScanApproveResponse struct {
 	ConceptIDs       []string              `json:"concept_ids"`
 	// ConceptsProposed counts the terms marked do-not-translate, each proposed in
 	// a change-set of its own, and ChangeSetIDs names those change-sets.
-	ConceptsProposed int      `json:"concepts_proposed,omitempty"`
-	ChangeSetIDs     []string `json:"change_set_ids,omitempty"`
+	ConceptsProposed int `json:"concepts_proposed,omitempty"`
+	// ConceptsSuggested counts the terms that stand as suggestions until a
+	// member who manages terms in the whole workspace decides them, as the
+	// profile does when ProfileAction is "suggested".
+	ConceptsSuggested int      `json:"concepts_suggested,omitempty"`
+	ChangeSetIDs      []string `json:"change_set_ids,omitempty"`
 	// ProjectCreated is the project the approval created to record the
 	// profile and the terms in, set only when the workspace held none.
 	ProjectCreated *store.Project `json:"project_created,omitempty"`
@@ -346,7 +352,10 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	job, err := s.ContextScanStore.GetContextScanJob(ctx, c.Param("id"))
-	if err != nil || !contextScanInRequestWorkspace(c, job) {
+	if err != nil {
+		return notFoundOr(c, err, "context scan")
+	}
+	if !contextScanInRequestWorkspace(c, job) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "context scan not found"})
 	}
 	if job.Status != jobs.ContextScanStatusCompleted {
@@ -365,7 +374,7 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 	if unknown := s.undeclaredAxes(ctx, c, req.At); len(unknown) > 0 {
 		return c.JSON(http.StatusConflict, ErrorResponse{
 			Error: fmt.Sprintf(
-				"cannot bind at %s: this workspace declares no content on %s. Declare the axis in a recipe and push before binding anything at it.",
+				"cannot bind at %s: this workspace declares no content on %s. Declare the axis in the kapi.yaml of a project and push before binding anything at it.",
 				formatPoint(req.At), strings.Join(unknown, ", ")),
 		})
 	}
@@ -399,7 +408,18 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	upsert, err := s.upsertVoiceProfile(ctx, wsID, requestActorOf(c), req.Profile, "superseded by a brand-scan approval", "approved from a context scan")
+	// What is approved lands in every project of the workspace, the one just
+	// created included, so the approval is judged once that project is there.
+	if err := s.requireVoiceWrite(c); err != nil {
+		return err
+	}
+	if len(approved) > 0 {
+		if _, err := s.requireTermsWrite(c, ""); err != nil {
+			return err
+		}
+	}
+	ctx = c.Request().Context()
+	upsert, err := s.upsertVoiceProfile(ctx, wsID, requestActorOf(c), req.Profile)
 	if err != nil {
 		return s.refuseVoiceWrite(c, err)
 	}
@@ -410,6 +430,10 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 		ConceptIDs:     []string{},
 		ProjectCreated: created,
 	}
+	kept := termsKept{decision: id.New(), publish: func(ev knowledge.MergeEvent) {
+		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{ev})
+	}}
+	defer kept.done()
 	for i, term := range approved {
 		existingID, err := findConceptByTerm(ctx, tb, term)
 		if err != nil {
@@ -443,14 +467,17 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 			resp.ChangeSetIDs = append(resp.ChangeSetIDs, cs.ID)
 			continue
 		}
-		if err := tb.AddConcept(ctx, concept); err != nil {
+		written, out := termslog.WithOutcome(ctx)
+		if err := tb.AddConcept(written, concept); err != nil {
 			return s.partialApproval(c, resp, err)
+		}
+		if out.Suggested() {
+			resp.ConceptsSuggested++
+			continue
 		}
 		resp.ConceptsCreated++
 		resp.ConceptIDs = append(resp.ConceptIDs, concept.ID)
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptCreated, wsID, concept.ID, actor),
-		})
+		kept.add(conceptEdited(knowledge.EventConceptCreated, wsID, actor, platev.ContextOpAdd, concept, ""))
 	}
 	return c.JSON(http.StatusOK, resp)
 }
@@ -668,7 +695,7 @@ func (s *Server) enqueueContextScan(ctx context.Context, wsID, wsSlug string, re
 	}
 	requestJSON, err := json.Marshal(req)
 	if err != nil {
-		return nil, http.StatusBadRequest, err
+		return nil, http.StatusInternalServerError, err
 	}
 	job := &jobs.ContextScanJob{
 		ID:            id.New(),

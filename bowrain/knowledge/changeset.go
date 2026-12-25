@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/graph"
@@ -54,7 +55,15 @@ type LogReleasePayload struct {
 	Ops       []string           `json:"ops"`
 	Changes   []LogReleaseChange `json:"changes"`
 	Digest    string             `json:"digest"`
+	// Terms reports that Changes and Digest hold the terms that the approval of
+	// a rule writes. A change from before an approval wrote them does not say so.
+	Terms bool `json:"terms,omitempty"`
 }
+
+// changeReplacedBy is the kind of a change to a relation that names a
+// concept's successor, whose id is the relation's. The other kinds are of a
+// concept, or of a rule a project's ledger holds.
+const changeReplacedBy = "replaced_by"
 
 // LogReleaseChange is one governed rule a release changes; Before or After
 // is empty when the rule is added or removed.
@@ -65,6 +74,9 @@ type LogReleaseChange struct {
 	Text   string `json:"text,omitempty"`
 	Before string `json:"before,omitempty"`
 	After  string `json:"after,omitempty"`
+	// Stated reports a term that a ledger rule among the same changes states in
+	// full. A page may leave it out, and lists every other change.
+	Stated bool `json:"stated,omitempty"`
 }
 
 // LogReleases returns the log releases among ops, decoded.
@@ -118,7 +130,7 @@ func PinDeleteRevision(ctx context.Context, concepts any, op *ChangeSetOp) error
 		return fmt.Errorf("read concept %q: %w", p.ConceptID, err)
 	}
 	if !held {
-		return fmt.Errorf("%s: concept %q is not in the workspace", op.Op, p.ConceptID)
+		return refusal.Newf("%s: concept %q is not in the workspace", op.Op, p.ConceptID)
 	}
 	p.Revision = rev
 	body, err := json.Marshal(p)
@@ -180,6 +192,11 @@ type RelationAddPayload struct {
 // RelationRemovePayload is the payload for OpRelationRemove.
 type RelationRemovePayload struct {
 	RelationID string `json:"relation_id"`
+	// Relation is the relation as the author read it, so whoever reviews the
+	// op sees what it removes. The merge removes the relation only while the
+	// workspace still holds that content. An op without it removes whatever is
+	// stored under the id.
+	Relation *termtypes.ConceptRelation `json:"relation,omitempty"`
 }
 
 // decodePayload unmarshals an op's payload into v, wrapping the op type into
@@ -378,6 +395,9 @@ func validateShape(op ChangeSetOp) error {
 		if p.RelationID == "" {
 			return requireField(op.Op, "relation_id")
 		}
+		if p.Relation != nil && p.Relation.ID != p.RelationID {
+			return fmt.Errorf("%s: relation names %q, and the op removes %q", op.Op, p.Relation.ID, p.RelationID)
+		}
 		return nil
 
 	default:
@@ -407,9 +427,11 @@ func unknownOpError(o OpType) error {
 // ---------------------------------------------------------------------------
 
 // IsGovernedOp reports whether an op needs review before merge (AD-021).
-// A new preferred or forbidden term needs review whether it arrives with a
-// concept or on its own. It returns an error for unknown operations
-// or a payload it cannot decode for classification.
+// A new preferred or forbidden term, or a rival's name, needs review whether it
+// arrives with a concept or on its own, and so does a change to where or when a
+// term applies. An op whose payload cannot say whether it changes such a rule
+// needs review too. It returns an error for unknown operations or a payload it
+// cannot decode for classification.
 func IsGovernedOp(op ChangeSetOp) (bool, error) {
 	switch op.Op {
 	case OpTermAdd:
@@ -417,21 +439,14 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 		if err := decodePayload(op, &p); err != nil {
 			return false, err
 		}
-		return terms.IsGovernedStatus(p.Term.Status), nil
-
-	case OpTermRemove:
-		var p TermRemovePayload
-		if err := decodePayload(op, &p); err != nil {
-			return false, err
-		}
-		return terms.IsGovernedStatus(p.From), nil
+		return terms.GovernedEdit(termtypes.Concept{}, termtypes.Concept{Terms: []termtypes.Term{p.Term}}) != "", nil
 
 	case OpTermStatus:
 		var p TermStatusPayload
 		if err := decodePayload(op, &p); err != nil {
 			return false, err
 		}
-		return terms.IsGovernedTransition(p.From, p.To), nil
+		return terms.IsGovernedTransition(p.From, p.To) || p.Validity != nil, nil
 
 	case OpRelationAdd:
 		var p RelationAddPayload
@@ -443,13 +458,14 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 
 	// Setting or clearing do-not-translate changes what the checks hold every
 	// target language to, so it is governed on an update and on a concept
-	// created with the flag.
+	// created with the flag. The properties say where the concept's terms apply,
+	// and an update replaces them all.
 	case OpConceptUpdate:
 		var p ConceptUpdatePayload
 		if err := decodePayload(op, &p); err != nil {
 			return false, err
 		}
-		return p.DoNotTranslate != nil, nil
+		return p.DoNotTranslate != nil || p.Properties != nil, nil
 
 	case OpConceptCreate:
 		var p ConceptCreatePayload
@@ -461,8 +477,11 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 	case OpConceptDelete, OpLogRelease:
 		return true, nil
 
-	case OpTermUpdate, OpRelationRemove:
-		return false, nil
+	// The payload does not hold the term or the relation as it was. An update
+	// can clear a validity or a competitor mark, and a removal can take out a
+	// rival's name or a REPLACED_BY relation.
+	case OpTermUpdate, OpTermRemove, OpRelationRemove:
+		return true, nil
 
 	default:
 		return false, unknownOpError(op.Op)
@@ -516,18 +535,18 @@ var allowedChangeSetTransitions = map[ChangeSetStatus]map[ChangeSetStatus]struct
 // recording a merge, callers must also check approval with CanMerge.
 func ValidateStatusTransition(from, to ChangeSetStatus) error {
 	if !from.IsValid() {
-		return fmt.Errorf("invalid change-set status %q", from)
+		return refusal.Newf("invalid change-set status %q", from)
 	}
 	if !to.IsValid() {
-		return fmt.Errorf("invalid change-set status %q", to)
+		return refusal.Newf("invalid change-set status %q", to)
 	}
 	if from == to {
-		return fmt.Errorf("change-set is already in status %q", from)
+		return refusal.Newf("change-set is already in status %q", from)
 	}
 	if _, ok := allowedChangeSetTransitions[from][to]; ok {
 		return nil
 	}
-	return fmt.Errorf("invalid change-set transition: %s → %s", from, to)
+	return refusal.Newf("invalid change-set transition: %s → %s", from, to)
 }
 
 // CanMerge permits an ordinary change-set to merge from draft or approved.

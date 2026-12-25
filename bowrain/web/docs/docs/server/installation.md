@@ -1,6 +1,7 @@
 ---
 sidebar_position: 2
 title: Installation
+sidebar_label: Install the server
 description: Install Bowrain Server as several cooperating services, the server, worker, database and job queue, for local evaluation or from source.
 ---
 
@@ -15,7 +16,7 @@ A Bowrain deployment runs as several cooperating services:
 - **bowrain-web**: the static web UI, served as its own container.
 - An **OIDC identity provider** (for example Keycloak) and an **SMTP** sender.
 
-The steps below set up a stack for local evaluation. For a production stack with TLS, backups and a reverse proxy, see [Self-Hosting](/server/self-hosting), which also covers the full architecture and the complete environment-variable set.
+The steps below set up a stack for local evaluation. For a production stack with TLS, backups and a reverse proxy, see [Self-hosting](/server/self-hosting), which also covers the full architecture and the complete environment-variable set.
 
 ## One-command local stack {#one-command-local-stack}
 
@@ -40,7 +41,7 @@ To serve the web UI from the server, add the `web` profile:
 docker compose -f bowrain/compose.full.yaml --profile web up -d --build
 ```
 
-For real drafts, set `BOWRAIN_PLATFORM_PROVIDER` (for example `gemini`) and the matching API key in a `.env` file; see [Self-Hosting](/server/self-hosting#environment-variables).
+For real drafts, set `BOWRAIN_PLATFORM_PROVIDER` (for example `gemini`) and the matching API key in a `.env` file; see [Self-hosting](/server/self-hosting#environment-variables).
 
 Tear down with `docker compose -f bowrain/compose.full.yaml down -v`.
 
@@ -63,7 +64,7 @@ BOWRAIN_PLATFORM_PROVIDER=gemini               # or bedrock / openai / anthropic
 BOWRAIN_PLATFORM_API_KEY=...                   # provider API key
 ```
 
-See [Self-Hosting](/server/self-hosting) for the full production walkthrough, including TLS, backups, and the complete service topology.
+See [Self-hosting](/server/self-hosting) for the full production walkthrough, including TLS, backups, and the complete service topology.
 
 ## Building the binaries {#building-the-binaries}
 
@@ -140,7 +141,7 @@ sudo systemctl status bowrain-server
 Bowrain Server requires an OIDC provider for authentication. Any OIDC-compliant
 provider works (Keycloak, Auth0, Okta, Azure AD, Dex). The local stack above
 imports a pre-configured Keycloak realm automatically; for your own provider see
-the [OIDC provider setup in Self-Hosting](/server/self-hosting#oidc-provider-setup).
+the [OIDC provider setup in Self-hosting](/server/self-hosting#oidc-provider-setup).
 
 ## Health check {#health-check}
 
@@ -154,4 +155,4 @@ curl http://localhost:8080/api/v1/health
 
 - [Configuration](/server/configuration): the complete environment-variable and CLI-flag reference.
 - [Getting Started](/server/getting-started): first login, workspaces, invitations.
-- [Self-Hosting](/server/self-hosting): production deployment with TLS and backups.
+- [Self-hosting](/server/self-hosting): production deployment with TLS and backups.

@@ -36,7 +36,7 @@ var ErrNotWorkspaceClaimed = errors.New("project is not claimed into a workspace
 func NewKnowledgeClient(project *Project) (*apiclient.Client, error) {
 	recipe := project.Recipe
 	if !recipe.HasServer() {
-		return nil, fmt.Errorf("%w: no server configuration in the kapi recipe (add a `%s:` block)", ErrNotWorkspaceClaimed, schema.VenueKey)
+		return nil, fmt.Errorf("%w: no server configuration in kapi.yaml (add a `%s:` block)", ErrNotWorkspaceClaimed, schema.VenueKey)
 	}
 
 	serverURL := config.NormalizeServerURL(recipe.Server.ServerURL())
@@ -44,10 +44,10 @@ func NewKnowledgeClient(project *Project) (*apiclient.Client, error) {
 	workspace := recipe.Server.Workspace()
 
 	if serverURL == "" {
-		return nil, fmt.Errorf("%w: server URL not configured in the recipe's `%s:` block", ErrNotWorkspaceClaimed, schema.VenueKey)
+		return nil, fmt.Errorf("%w: server URL not configured in the `%s:` block of kapi.yaml", ErrNotWorkspaceClaimed, schema.VenueKey)
 	}
 	if workspace == "" {
-		return nil, fmt.Errorf("%w: the brand knowledge graph is workspace-scoped. Claim this project into a workspace (kapi auth claim) so its recipe URL is <server>/<workspace>/<project>", ErrNotWorkspaceClaimed)
+		return nil, fmt.Errorf("%w: the brand knowledge graph is workspace-scoped. Claim this project into a workspace (kapi auth claim) so the url in kapi.yaml is <server>/<workspace>/<project>", ErrNotWorkspaceClaimed)
 	}
 
 	// An absent or unreadable credential is NOT a skip. The project says it

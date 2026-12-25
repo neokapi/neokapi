@@ -97,7 +97,7 @@ func (a *App) RequireMCPCallProject(ctx context.Context, explicit string) (strin
 		return "", err
 	}
 	if path == "" {
-		return "", &MCPProjectError{Reason: "pass `project` (the recipe, the project root, or a path inside it), or start the MCP server inside a kapi project"}
+		return "", &MCPProjectError{Reason: "pass `project` (its kapi.yaml, the project root, or a path inside it), or start the MCP server inside a kapi project"}
 	}
 	return path, nil
 }

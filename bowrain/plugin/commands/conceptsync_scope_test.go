@@ -52,7 +52,7 @@ func TestPullConceptsAsksForTheProjectsTerms(t *testing.T) {
 	// A concept of the checkout's own, which no pull brought.
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-local", Terms: []termtypes.Term{{Text: "workbench", Locale: "en", Status: model.TermApproved}}}))
 
-	_, before, err := PullConcepts(ctx, client, tb, false)
+	_, before, err := PullConcepts(ctx, client, tb, nil, false)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"proj1"}, asked, "the pull names the project")
 
@@ -61,9 +61,9 @@ func TestPullConceptsAsksForTheProjectsTerms(t *testing.T) {
 	mu.Lock()
 	concepts = concepts[:1]
 	mu.Unlock()
-	_, after, err := PullConcepts(ctx, client, tb, false)
+	_, after, err := PullConcepts(ctx, client, tb, nil, false)
 	require.NoError(t, err)
-	require.NoError(t, dropWithdrawnTerms(ctx, tb, before, after))
+	require.NoError(t, dropWithdrawnTerms(ctx, tb, before, after, nil))
 
 	for cid, want := range map[string]bool{"c-all": true, "c-mine": false, "c-local": true} {
 		_, held, err := tb.GetConcept(ctx, cid)
@@ -71,7 +71,7 @@ func TestPullConceptsAsksForTheProjectsTerms(t *testing.T) {
 		assert.Equal(t, want, held, cid)
 	}
 	// A second drop finds nothing left to delete.
-	require.NoError(t, dropWithdrawnTerms(ctx, tb, before, after))
+	require.NoError(t, dropWithdrawnTerms(ctx, tb, before, after, nil))
 }
 
 func TestPullRemovesWithdrawnRelationsBetweenRetainedConcepts(t *testing.T) {
@@ -90,7 +90,7 @@ func TestPullRemovesWithdrawnRelationsBetweenRetainedConcepts(t *testing.T) {
 	before := &bproject.ConceptBaseline{Relations: map[string]bproject.BaselineRelation{"withdrawn": {}, "retained": {}}}
 	after := &bproject.ConceptBaseline{Relations: map[string]bproject.BaselineRelation{"retained": {}}}
 	for range 2 {
-		require.NoError(t, dropWithdrawnTerms(ctx, tb, before, after))
+		require.NoError(t, dropWithdrawnTerms(ctx, tb, before, after, nil))
 		relations, err := tb.ListRelations(ctx, nil)
 		require.NoError(t, err)
 		var ids []string

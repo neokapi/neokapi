@@ -86,27 +86,6 @@ func TestOpsOf(t *testing.T) {
 	assert.Empty(t, ops)
 }
 
-func TestCountChangeSetsByStatus(t *testing.T) {
-	store := newTestStore(t)
-	ctx := t.Context()
-
-	submitted := &ChangeSet{WorkspaceID: testWS, Name: "submitted", CreatedBy: "alice"}
-	require.NoError(t, store.CreateChangeSet(ctx, submitted))
-	require.NoError(t, store.AppendOp(ctx, &ChangeSetOp{
-		WorkspaceID: testWS, ChangesetID: submitted.ID, Op: OpConceptDelete,
-		Payload: mustJSON(t, ConceptDeletePayload{ConceptID: "c1"}), CreatedBy: "alice",
-	}))
-	require.NoError(t, store.SetChangeSetStatus(ctx, testWS, submitted.ID, ChangeSetInReview))
-	require.NoError(t, store.CreateChangeSet(ctx,
-		&ChangeSet{WorkspaceID: testWS, Name: "draft", CreatedBy: "alice"}))
-
-	counts, err := store.CountChangeSetsByStatus(ctx, testWS)
-	require.NoError(t, err)
-	assert.Equal(t, 1, counts[ChangeSetDraft])
-	assert.Equal(t, 1, counts[ChangeSetInReview])
-	assert.Zero(t, counts[ChangeSetMerged])
-}
-
 // TestSetChangeSetImpactRoundtrips proves the summary survives the JSONB column
 // and reaches every read of the change-set, and that storing it is not an edit.
 func TestSetChangeSetImpactRoundtrips(t *testing.T) {

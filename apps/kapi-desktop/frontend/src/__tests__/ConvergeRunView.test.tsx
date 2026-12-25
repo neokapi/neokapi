@@ -32,6 +32,7 @@ const liveEvents: RunEvent[] = [
     produced: 29,
     produced_delta: 29,
     failing_checks: 2,
+    failing_by_locale: { "fr-FR": 2 },
     pending: ["de-DE"],
   }),
 ];
@@ -51,46 +52,37 @@ const completeEvent: RunEvent = {
   },
 };
 
-describe("ConvergeRunView — live locale rows", () => {
-  it("renders one row per locale with state, progress, and content memory/AI split", () => {
-    const { container } = render(<ConvergeRunView events={liveEvents} running />);
+describe("ConvergeRunView: one row per language", () => {
+  const row = (locale: string) =>
+    within(document.querySelector<HTMLElement>(`[data-locale="${locale}"]`)!);
 
-    expect(screen.getByText("Pass 1")).toBeInTheDocument();
-    expect(screen.getByText("of 6")).toBeInTheDocument();
-
-    const rows = container.querySelectorAll('[data-slot="converge-locale-row"]');
-    expect(rows).toHaveLength(2);
-
-    const fr = container.querySelector('[data-locale="fr-FR"]')!;
-    expect(fr.getAttribute("data-state")).toBe("done");
-    expect(within(fr as HTMLElement).getByText("20/20")).toBeInTheDocument();
-    expect(within(fr as HTMLElement).getByText("Recycled 12 · AI 8")).toBeInTheDocument();
-
-    const de = container.querySelector('[data-locale="de-DE"]')!;
-    expect(de.getAttribute("data-state")).toBe("running");
-    expect(within(de as HTMLElement).getByText("9/20")).toBeInTheDocument();
-  });
-
-  it("renders the settled pass summary (produced, failing checks, pending)", () => {
+  it("says how far each language is and where its translations came from", () => {
     render(<ConvergeRunView events={liveEvents} running />);
-    expect(screen.getByText(/produced 29/)).toBeInTheDocument();
-    expect(screen.getByText("checks failing 2")).toBeInTheDocument();
-    expect(screen.getByText("still pending")).toBeInTheDocument();
-    // Raw flow logs are not rendered — the view speaks passes and locales.
+    expect(row("fr-FR").getByText("20 of 20 drafted")).toBeInTheDocument();
+    expect(row("fr-FR").getByText("8 with AI, 12 recycled")).toBeInTheDocument();
+    expect(row("de-DE").getByText("9 of 20 drafted")).toBeInTheDocument();
+    // Raw flow logs are not rendered: the view speaks of languages.
     expect(screen.queryByText("running")).not.toBeInTheDocument();
   });
 
-  it("shows the deriving affordance before the first pass arrives", () => {
+  it("opens Checks from the texts that fail one", async () => {
+    const onOpenChecks = vi.fn();
+    render(<ConvergeRunView events={liveEvents} onOpenChecks={onOpenChecks} />);
+    await userEvent.click(row("fr-FR").getByRole("button", { name: "2 fail a check" }));
+    expect(onOpenChecks).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that it looks for work before the first pass arrives", () => {
     render(
       <ConvergeRunView events={[{ type: "state", flow_id: "up", message: "running" }]} running />,
     );
-    expect(screen.getByText("Deriving state and running the first pass…")).toBeInTheDocument();
+    expect(screen.getByText("Looking for what there is to draft…")).toBeInTheDocument();
   });
 
   it("deep-links a scope waiting for review to the Review page filtered to it", async () => {
     const onOpenReview = vi.fn();
     render(<ConvergeRunView events={[...liveEvents, completeEvent]} onOpenReview={onOpenReview} />);
-    expect(screen.getByText(/1 scope waiting for review/)).toBeInTheDocument();
+    expect(screen.getByText("Waiting for review by a person")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Review de-DE · docs" }));
     expect(onOpenReview).toHaveBeenCalledWith({ collection: "docs", locale: "de-DE" });
@@ -109,16 +101,12 @@ describe("ConvergeRunView — live locale rows", () => {
       },
     };
     render(<ConvergeRunView events={[...liveEvents, converged]} />);
-    expect(
-      screen.getByText("Up to date in 1 pass(es). Every gated locale is shippable."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Wrote 4 translated files from the project store."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Up to date. Every language can ship.")).toBeInTheDocument();
+    expect(screen.getByText("4 translated files written")).toBeInTheDocument();
   });
 
   it("renders the cancelled affordance", () => {
     render(<ConvergeRunView events={liveEvents} canceled />);
-    expect(screen.getByText(/Cancelled\. The run stopped/)).toBeInTheDocument();
+    expect(screen.getByText(/Cancelled\. What was drafted so far is kept/)).toBeInTheDocument();
   });
 });

@@ -37,7 +37,7 @@ func TestReader_RepeatedCellReferencesGetDistinctBlockIDs(t *testing.T) {
 	p := &smlParser{cfg: cfg, blockCounter: &blockCounter, ids: &ids}
 
 	var anchors []*model.Block
-	require.NoError(t, p.parseWorksheet([]byte(sheet), "xl/worksheets/sheet1.xml", func(b *model.Block) {
+	require.NoError(t, p.parseWorksheet(t.Context(), []byte(sheet), "xl/worksheets/sheet1.xml", func(b *model.Block) {
 		if b.Type == "cell" {
 			anchors = append(anchors, b)
 		}

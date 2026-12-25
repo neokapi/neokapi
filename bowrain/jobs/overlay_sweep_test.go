@@ -27,7 +27,6 @@ func TestOverlayIdleSweeper_DeletesIdleOverlaysOnly(t *testing.T) {
 		ID: projectID, Name: "Overlay sweep", DefaultSourceLanguage: "en",
 		TargetLanguages: []model.LocaleID{"fr"},
 	}))
-	require.NoError(t, cs.CreateStream(ctx, &store.Stream{ProjectID: projectID, Name: "main"}))
 	require.NoError(t, cs.CreateStream(ctx, &store.Stream{ProjectID: projectID, Name: "feature/old", Parent: "main"}))
 
 	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)

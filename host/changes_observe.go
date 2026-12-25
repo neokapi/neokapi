@@ -3,11 +3,13 @@ package host
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/state"
 )
 
 // editObserver records what a read of a project's document finds changed
@@ -66,6 +68,9 @@ type observedRead struct {
 	latest map[[2]string]history.Row
 	found  []observedChange
 	seen   map[[2]string]bool
+	// made holds, by edition and by the revision each left, the changes that
+	// made the document's translations, once a change needed them.
+	made map[string]map[string][]history.Row
 }
 
 // observedChange is an edition whose revision the latest recorded change to
@@ -118,6 +123,34 @@ func (r *observedRead) Saw(b *model.Block, editions []model.EditionKey) {
 	}
 }
 
+// moved reports whether a translation changed because its block has another name
+// now, which nobody edited: a text added above it renames every block below. The
+// translation the block shows was written in this document under another name,
+// or the one it no longer shows was made from another text.
+func (r *observedRead) moved(ctx context.Context, f observedChange) bool {
+	if f.t.Role != change.RoleDerived {
+		return false
+	}
+	made, ok := r.made[f.at.Edition]
+	if !ok {
+		made = map[string][]history.Row{}
+		rows, _ := r.hist.Made(ctx, r.key, f.at.Edition)
+		for _, row := range rows {
+			made[row.After] = append(made[row.After], row)
+		}
+		if r.made == nil {
+			r.made = map[string]map[string][]history.Row{}
+		}
+		r.made[f.at.Edition] = made
+	}
+	if f.at.Rev != model.AbsentRevision {
+		return len(made[f.at.Rev]) > 0
+	}
+	source := state.ReadSource(f.t.Block, model.LocaleID(r.o.hist.app.SourceLocale()))
+	before := made[f.t.BeforeRev]
+	return len(before) > 0 && !slices.ContainsFunc(before, func(row history.Row) bool { return source.HoldsBasis(row.Basis) })
+}
+
 // Done records, as one observed edit of the document, the editions whose
 // revision no recorded change left. It asks the history when the read ends
 // rather than when it started, so a writer that recorded its own change while
@@ -140,7 +173,7 @@ func (r *observedRead) Done(ctx context.Context) {
 	}
 	var transitions []change.Transition
 	for _, f := range r.found {
-		if _, explained := reached[f.at]; !explained {
+		if _, explained := reached[f.at]; !explained && !r.moved(ctx, f) {
 			transitions = append(transitions, f.t)
 		}
 	}

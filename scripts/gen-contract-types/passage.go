@@ -7,9 +7,10 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -20,13 +21,19 @@ import (
 // declared.
 var passageTypes = []emitType{
 	{"PassageRequest", reflect.TypeFor[passage.Request](), ""},
+	{"PassageOnly", reflect.TypeFor[passage.Only](), ""},
+	{"PassageCounts", reflect.TypeFor[passage.Counts](), ""},
 	{"Passage", reflect.TypeFor[passage.Passage](), ""},
 	{"PassageDocument", reflect.TypeFor[passage.Document](), ""},
 	{"PassageOwner", reflect.TypeFor[passage.Owner](), ""},
 	{"PassageContainer", reflect.TypeFor[passage.Container](), ""},
 	{"PassageCell", reflect.TypeFor[passage.Cell](), ""},
+	{"PassageTableSize", reflect.TypeFor[passage.TableSize](), ""},
+	{"PassageAppearance", reflect.TypeFor[passage.Appearance](), ""},
+	{"PassagePicture", reflect.TypeFor[passage.Picture](), ""},
 	{"PassageUnit", reflect.TypeFor[passage.Unit](), ""},
 	{"PassageText", reflect.TypeFor[passage.Text](), ""},
+	{"PassageAccess", reflect.TypeFor[passage.Access](), ""},
 	{"PassageLive", reflect.TypeFor[passage.Live](), ""},
 	{"PassageStep", reflect.TypeFor[passage.Step](), ""},
 	{"PassageWords", reflect.TypeFor[passage.Words](), ""},
@@ -37,9 +44,11 @@ var passageTypes = []emitType{
 // passageUnions are the string types a passage names.
 var passageUnions = []changeUnion{
 	{"PassageExtent", reflect.TypeFor[passage.Extent](), "PASSAGE_EXTENTS"},
+	{"PassageStanding", reflect.TypeFor[passage.Standing](), "PASSAGE_STANDINGS"},
 	{"PassageOwnerKind", reflect.TypeFor[passage.OwnerKind](), "PASSAGE_OWNER_KINDS"},
 	{"PassageContainerKind", reflect.TypeFor[passage.ContainerKind](), "PASSAGE_CONTAINER_KINDS"},
 	{"PassageRole", reflect.TypeFor[passage.Role](), "PASSAGE_ROLES"},
+	{"PassageAccessState", reflect.TypeFor[passage.AccessState](), "PASSAGE_ACCESS_STATES"},
 	{"PassageRung", reflect.TypeFor[passage.Rung](), "PASSAGE_RUNGS"},
 	{"PassageWhy", reflect.TypeFor[passage.Why](), "PASSAGE_WHYS"},
 	{"PassageMarkKind", reflect.TypeFor[passage.MarkKind](), "PASSAGE_MARK_KINDS"},
@@ -47,14 +56,29 @@ var passageUnions = []changeUnion{
 	{"PassageUnreadWhy", reflect.TypeFor[passage.UnreadWhy](), "PASSAGE_UNREAD_WHYS"},
 }
 
+// passageContentTypes are the types of the content model a passage names, which
+// content.gen.ts declares.
+var passageContentTypes = map[reflect.Type]string{
+	reflect.TypeFor[model.Run]():          "Run",
+	reflect.TypeFor[model.Anchor]():       "Anchor",
+	reflect.TypeFor[model.Align]():        "Align",
+	reflect.TypeFor[model.TextSize]():     "TextSize",
+	reflect.TypeFor[model.Color]():        "Color",
+	reflect.TypeFor[model.TextLook]():     "TextLook",
+	reflect.TypeFor[model.BlankFill]():    "BlankFill",
+	reflect.TypeFor[model.PicturePlace](): "PicturePlace",
+	reflect.TypeFor[model.Crop]():         "Crop",
+}
+
 // passageFieldTypes overrides the reflected type of a field where the Go type
 // says less than the contract does.
 var passageFieldTypes = map[fieldKey]string{
 	// Passage.Schema is always passage.Schema.
 	{reflect.TypeFor[passage.Passage](), "Schema"}: "typeof PASSAGE_SCHEMA_ID",
-	// A unit's reference always names its block, so it is what an operation's
+	// A unit's references always name a block, so they are what an operation's
 	// at takes.
-	{reflect.TypeFor[passage.Unit](), "Ref"}: "ChangeRef",
+	{reflect.TypeFor[passage.Unit](), "Ref"}:     "ChangeRef",
+	{reflect.TypeFor[passage.Unit](), "Repeats"}: "ChangeRef",
 	// A fix is the one kind of operation check.Fix writes.
 	{reflect.TypeFor[passage.Mark](), "Fix"}: "ReplaceTextOp",
 }
@@ -66,14 +90,13 @@ func emitPassage() (string, error) {
 		return "", err
 	}
 	g := &goTS{
-		docs: docs,
-		names: map[reflect.Type]string{
-			reflect.TypeFor[passage.Address](): "PassageAddress",
-			reflect.TypeFor[model.Run]():       "Run",
-			reflect.TypeFor[model.Anchor]():    "Anchor",
-		},
+		docs:   docs,
+		names:  map[reflect.Type]string{reflect.TypeFor[passage.Address](): "PassageAddress"},
 		fields: passageFieldTypes, used: map[fieldKey]bool{},
-		external: map[string]bool{"Run": true, "Anchor": true}, imported: map[string]bool{},
+		external: map[string]bool{}, imported: map[string]bool{},
+	}
+	for t, name := range passageContentTypes {
+		g.names[t], g.external[name] = name, true
 	}
 	for _, u := range passageUnions {
 		g.names[u.typ] = u.name
@@ -105,8 +128,11 @@ func emitPassage() (string, error) {
 	if err := g.unusedFields(); err != nil {
 		return "", err
 	}
-	if !g.imported["Run"] || !g.imported["Anchor"] {
-		return "", errors.New("a passage no longer names Run or Anchor; drop the import")
+	content := slices.Sorted(maps.Values(passageContentTypes))
+	for _, name := range content {
+		if !g.imported[name] {
+			return "", fmt.Errorf("a passage no longer names %s; drop the import", name)
+		}
 	}
 
 	var b strings.Builder
@@ -118,7 +144,7 @@ func emitPassage() (string, error) {
 	b.WriteString("// it. Reflected from the core/passage structs a checkout and a server\n")
 	b.WriteString("// marshal, with the doc comments of their Go declarations.\n\n")
 	b.WriteString("import type { ChangeRef, ReplaceTextOp } from \"./change.gen.ts\";\n")
-	b.WriteString("import type { Anchor, Run } from \"./content.gen.ts\";\n\n")
+	b.WriteString("import type {\n  " + strings.Join(content, ",\n  ") + ",\n} from \"./content.gen.ts\";\n\n")
 	b.WriteString("/** The tag every passage carries. Mirrors core/passage.Schema. */\n")
 	fmt.Fprintf(&b, "export const PASSAGE_SCHEMA_ID = %s;\n\n", jsonString(passage.Schema))
 	b.WriteString("/** The most units one page of a document holds, and how many when none is asked for. */\n")

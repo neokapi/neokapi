@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
   ClipboardList,
@@ -47,17 +46,13 @@ import type {
   UpPlanScope,
 } from "../types/api";
 import { api } from "../hooks/useApi";
-import { qk } from "../lib/queryKeys";
-import { useInvalidateOnEvent } from "../hooks/useInvalidateOnEvent";
+import { useConvergence } from "../hooks/useConvergence";
 import { useStoreSyncState } from "../hooks/useProjectStoreSync";
 import { useJobFeed } from "../context/JobFeedContext";
 import { ActiveModelBadge } from "./ActiveModelBadge";
 import { AIModelPromptDialog } from "./AIModelPromptDialog";
 import { AICredentialMissingDialog } from "./AICredentialMissingDialog";
 import { useExecTrustGate } from "./ExecTrustDialog";
-
-/** The backend's typed marker for a tab whose recipe vanished from disk. */
-const MISSING_FILES_MARKER = "missing or moved";
 
 export interface ConvergenceHeroProps {
   tabID: string;
@@ -84,7 +79,7 @@ export interface ConvergenceHeroProps {
 }
 
 /**
- * The convergence hero strip at the top of the project home (issue #1078 C4):
+ * Where the project's languages stand, on Content → Languages (issue #1078 C4):
  * the project's standing as three labelled counts, split by who acts on them,
  * one action that runs the shared `kapi up` engine, and a "Plan…" pre-flight
  * dialog. The action is named for the work it does ("Translate 12 blocks",
@@ -119,60 +114,20 @@ export function ConvergenceHero({
   // The project's commands are asked about before each run (ExecTrustDialog).
   const execTrust = useExecTrustGate(tabID);
 
-  // Both derivations are cheap read-only calls; react-query owns caching and the
-  // "project:extracted" event invalidates them. A single query fn keeps the
-  // three reads (and the files-missing derivation) atomic.
-  const dataQuery = useQuery({
-    queryKey: qk.convergence(tabID),
-    enabled: !(propConvergence && propPlan && propServer),
-    queryFn: async () => {
-      const [c, p, s, e] = await Promise.allSettled([
-        propConvergence ? Promise.resolve(null) : api.getConvergence(tabID),
-        propPlan ? Promise.resolve(null) : api.getConvergePlan(tabID),
-        propServer ? Promise.resolve(null) : api.getProjectServer(tabID),
-        api.getProjectLastRunError(tabID),
-      ]);
-      // The backend answers both derivations with a single typed error when the
-      // recipe is gone from disk — render the quiet reopen state.
-      const filesMissing = [c, p].some(
-        (r) => r.status === "rejected" && String(r.reason).includes(MISSING_FILES_MARKER),
-      );
-      // A derivation that FAILED is not a converged project — it is an unknown
-      // one. Keeping the rejection (rather than folding it to null) is what
-      // stops "compute coverage: …" from rendering as "all gates green": null
-      // and "we could not tell" are different states and must stay different.
-      const derivationError =
-        !filesMissing && (c.status === "rejected" || p.status === "rejected")
-          ? ((c.status === "rejected" ? c.reason : (p as PromiseRejectedResult).reason) as unknown)
-          : null;
-      return {
-        convergence: c.status === "fulfilled" ? (c.value as ConvergenceReport | null) : null,
-        plan: p.status === "fulfilled" ? (p.value as ConvergePlan | null) : null,
-        server: s.status === "fulfilled" ? (s.value as ProjectServer | null) : null,
-        lastRunError: e.status === "fulfilled" ? (e.value as RunError | null) : null,
-        filesMissing,
-        derivationError,
-      };
-    },
+  const read = useConvergence(tabID, {
+    convergence: propConvergence,
+    plan: propPlan,
+    server: propServer,
   });
-
-  const convergence: ConvergenceReport | null =
-    propConvergence ?? dataQuery.data?.convergence ?? null;
-  const plan: ConvergePlan | null = propPlan ?? dataQuery.data?.plan ?? null;
-  const server: ProjectServer | null = propServer ?? dataQuery.data?.server ?? null;
-  const filesMissing = dataQuery.data?.filesMissing ?? false;
-  const derivationError = dataQuery.data?.derivationError ?? null;
-  const lastRunError: RunError | null = propLastRunError ?? dataQuery.data?.lastRunError ?? null;
+  const { convergence, plan, server, filesMissing, derivationError } = read;
+  const lastRunError: RunError | null = propLastRunError ?? read.lastRunError;
   // "loaded" means we actually know the project's state. A settled query whose
   // derivations rejected has not told us anything, so it must not count.
   const loaded =
-    (!!(propConvergence && propPlan) || dataQuery.isSuccess) &&
+    (!!(propConvergence && propPlan) || read.isSuccess) &&
     derivationError == null &&
     convergence !== null &&
     plan !== null;
-
-  // A convergence run or extraction elsewhere changed the derived state.
-  useInvalidateOnEvent("project:extracted", [qk.convergence(tabID)]);
 
   // Remediation actions: a command copies itself inside RunErrorNotice, an
   // external page opens in the OS browser, and a settings target hands off to
@@ -214,10 +169,7 @@ export function ConvergenceHero({
   // driven by the content memory, so a produced unit the corpus cannot fill is
   // work the run will do — and a hero that read only the missing ones claimed a
   // project was up to date while the plan beside it quoted provider calls.
-  const planned =
-    (totalsPlanned?.missing_target ?? 0) +
-    (totalsPlanned?.stale ?? 0) +
-    (totalsPlanned?.unanswered ?? 0);
+  const planned = totalsPlanned ? plannedBlocks(totalsPlanned) : 0;
   const parked = convergence?.review?.length ?? 0;
   const locales = convergence?.locales ?? [];
   const gated = locales.filter((l) => l.gated);
@@ -263,6 +215,7 @@ export function ConvergenceHero({
         (l.stale_awaiting_draft ?? 0) > 0 ||
         (l.rejected_awaiting_draft ?? 0) > 0 ||
         (l.terms_not_checked ?? 0) > 0 ||
+        (l.outdated_files ?? 0) > 0 ||
         (l.pending ?? []).length > 0,
     );
 
@@ -312,7 +265,7 @@ export function ConvergenceHero({
   else if (runFailed) headline = t("The last run failed");
   else if (noTargets) headline = t("No target folder set");
   else if (planned > 0) headline = t("Translations are missing");
-  else if (parked > 0 || heldBack.length > 0) headline = t("Waiting for a person");
+  else if (parked > 0 || (heldBack.length > 0 && !runHasWork)) headline = t("Waiting for a person");
   else headline = t("Not up to date");
 
   // The run's action says what it will do. Blocks to draft come first; a
@@ -377,19 +330,21 @@ export function ConvergenceHero({
     );
   }
 
+  const mark = upToDate ? (
+    <CheckCircle2 size={18} className="shrink-0 text-green-500" />
+  ) : reading || (!loaded && derivationError == null) ? (
+    <Loader2 size={18} className="shrink-0 animate-spin text-muted-foreground" />
+  ) : runHasWork ? (
+    <PlayCircle size={18} className="shrink-0 text-primary" />
+  ) : (
+    <UserRound size={18} className="shrink-0 text-warning-ink" />
+  );
+
   return (
     <Card className="mb-6 p-4" data-slot="convergence-hero">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {upToDate ? (
-            <CheckCircle2 size={18} className="shrink-0 text-green-500" />
-          ) : reading || !loaded ? (
-            <Loader2 size={18} className="shrink-0 animate-spin text-muted-foreground" />
-          ) : runHasWork ? (
-            <PlayCircle size={18} className="shrink-0 text-primary" />
-          ) : (
-            <UserRound size={18} className="shrink-0 text-warning-ink" />
-          )}
+          {mark}
           <div className="min-w-0">
             {upToDate ? (
               <p className="text-sm font-medium" data-slot="hero-up-to-date">
@@ -410,21 +365,21 @@ export function ConvergenceHero({
                   {[
                     fromMemory > 0 &&
                       t("{count} recycled", "how many blocks content-memory reuse fills", {
-                        count: fromMemory,
+                        count: fromMemory.toLocaleString(),
                       }),
                     fromDrafts > 0 &&
                       t("{count} from stored drafts", "how many blocks a stored draft fills", {
-                        count: fromDrafts,
+                        count: fromDrafts.toLocaleString(),
                       }),
                     byAI > 0 &&
                       (plan?.plan?.subscription
                         ? t("{count} by the AI model", "how many blocks the AI model drafts", {
-                            count: byAI,
+                            count: byAI.toLocaleString(),
                           })
                         : t(
                             "{count} by the AI model, about {tokens} tokens",
                             "how many blocks the AI model drafts, and the token estimate",
-                            { count: byAI, tokens: tokens.toLocaleString() },
+                            { count: byAI.toLocaleString(), tokens: tokens.toLocaleString() },
                           )),
                   ]
                     .filter(Boolean)
@@ -452,7 +407,7 @@ export function ConvergenceHero({
                 {upToDate &&
                   (hasGates
                     ? t("Every block is translated and every gated language ships.")
-                    : t("Every block is translated. This recipe declares no ship gates."))}
+                    : t("Every block is translated. This project declares no ship gates."))}
                 {upToDate && hasGates && notGatedLanguages.length > 0 && (
                   <span data-slot="hero-not-gated">
                     {" "}
@@ -479,7 +434,7 @@ export function ConvergenceHero({
           {noTargets && onOpenSettings && (
             <Button
               size="sm"
-              onClick={() => onOpenSettings("project-settings:content")}
+              onClick={() => onOpenSettings("settings:files")}
               data-slot="hero-set-targets"
             >
               {t("Set target folder")}
@@ -491,7 +446,6 @@ export function ConvergenceHero({
             onClick={() => setPlanOpen(true)}
             disabled={!loaded}
             data-slot="hero-plan"
-            aria-label={t("Preview the catch-up plan")}
           >
             <ClipboardList size={13} />
             {t("Plan…")}
@@ -534,17 +488,18 @@ export function ConvergenceHero({
       )}
 
       {/* Declared files the report could not measure, such as a collection in a
-          format no installed plugin supplies. A run converges the rest, so the
+          format no installed plugin supplies, and translated files in another
+          language than the project asks for. A run converges the rest, so the
           files it left out are named here rather than absent from the numbers. */}
       {(convergence?.warnings ?? []).length > 0 && (
         <div
           data-slot="hero-unread"
           className="mt-3 rounded-md border border-amber-500/40 px-3 py-2 text-xs"
         >
-          <p className="mb-1 font-medium">{t("Some declared content was not read")}</p>
+          <p className="mb-1 font-medium">{t("Some files are left out of these numbers")}</p>
           <ul className="space-y-0.5 text-muted-foreground">
             {(convergence?.warnings ?? []).map((warning) => (
-              <li key={`${warning.source}#${warning.code}`}>{warning.message}</li>
+              <li key={warning.message}>{warning.message}</li>
             ))}
           </ul>
         </div>
@@ -618,7 +573,7 @@ export function ConvergenceHero({
           onOpenSettings
             ? () => {
                 setMissingKey(null);
-                onOpenSettings("app-settings:credentials");
+                onOpenSettings("all:settings:credentials");
               }
             : undefined
         }
@@ -686,11 +641,17 @@ function scopeName(s: UpPlanScope) {
   );
 }
 
+/** The blocks a run works on: without a translation, translated from an earlier
+ *  text, or not in the content memory. */
+function plannedBlocks(n: Pick<UpPlanScope, "missing_target" | "stale" | "unanswered">): number {
+  return n.missing_target + (n.stale ?? 0) + (n.unanswered ?? 0);
+}
+
 /**
- * The pre-flight plan dialog: the dry-run work `kapi up --plan` derives — per
- * (collection, locale): units missing a target, exact content-memory leverage, remaining
- * AI work — with the total token estimate and its disclosed heuristic. Nothing
- * runs until the user confirms.
+ * What a run translates, from the plan `kapi up --plan` computes: one row for
+ * each language of a collection, with the blocks to translate, where each
+ * translation comes from, and the estimated tokens. A run starts when the
+ * person confirms.
  */
 export function ConvergePlanDialog({
   open,
@@ -707,20 +668,17 @@ export function ConvergePlanDialog({
   const subscription = !!plan?.plan?.subscription;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg" data-slot="converge-plan-dialog">
+      <DialogContent
+        className="flex max-h-[85vh] flex-col sm:max-w-2xl"
+        data-slot="converge-plan-dialog"
+      >
         <DialogHeader>
-          <DialogTitle>{t("Catch-up plan")}</DialogTitle>
-          <DialogDescription>
-            {t("A dry run of the pending work. Nothing is written and no provider is called.")}
-          </DialogDescription>
+          <DialogTitle>{t("What will be translated")}</DialogTitle>
+          <DialogDescription>{t("Nothing is written yet.")}</DialogDescription>
         </DialogHeader>
 
         {tabID !== undefined && (
-          <div
-            className="flex items-center gap-2 text-xs text-muted-foreground"
-            data-slot="plan-model"
-          >
-            {t("Model")}
+          <div data-slot="plan-model">
             <ActiveModelBadge tabID={tabID} />
           </div>
         )}
@@ -732,13 +690,10 @@ export function ConvergePlanDialog({
           >
             <Cloud size={12} className="shrink-0" />
             {server.host
-              ? t(
-                  "Connected to Bowrain ({host}): kapi up runs on the server; catching up here runs the same engine locally.",
-                  { host: server.host },
-                )
-              : t(
-                  "Connected to Bowrain: kapi up runs on the server; catching up here runs the same engine locally.",
-                )}
+              ? t("Connected to Bowrain ({host}). Translating here runs on this computer.", {
+                  host: server.host,
+                })
+              : t("Connected to Bowrain. Translating here runs on this computer.")}
           </p>
         )}
 
@@ -751,75 +706,77 @@ export function ConvergePlanDialog({
             {t("Every block is translated.")}
           </p>
         ) : (
-          <Table className="text-xs" data-slot="plan-table">
-            <TableHeader>
-              <TableRow className="text-muted-foreground hover:bg-transparent">
-                <TableHead className="h-auto py-1.5 pr-2 text-muted-foreground">
-                  {t("Scope")}
-                </TableHead>
-                <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
-                  {t("Missing")}
-                </TableHead>
-                <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
-                  {t("Recycled")}
-                </TableHead>
-                <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
-                  {t("Stored drafts")}
-                </TableHead>
-                <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
-                  {t("AI work")}
-                </TableHead>
-                <TableHead className="h-auto py-1.5 pl-2 text-right text-muted-foreground">
-                  {t("~tokens")}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {scopes.map((s, i) => (
-                <TableRow
-                  key={`${s.locale}-${s.collection}-${i}`}
-                  className="border-border/50 hover:bg-transparent"
-                >
-                  <TableCell className="py-1.5 pr-2">{scopeName(s)}</TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {s.missing_target}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {s.memory_exact}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {s.drafts ?? 0}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {s.ai_remaining}
-                  </TableCell>
-                  <TableCell className="py-1.5 pl-2 text-right tabular-nums">
-                    {s.token_estimate}
-                  </TableCell>
+          <div className="min-h-0 overflow-y-auto" data-slot="plan-rows">
+            <Table className="text-xs" data-slot="plan-table">
+              <TableHeader>
+                <TableRow className="text-muted-foreground hover:bg-transparent">
+                  <TableHead className="h-auto py-1.5 pr-2 text-muted-foreground">
+                    {t("Language")}
+                  </TableHead>
+                  <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
+                    {t("Blocks", "the number of blocks to translate")}
+                  </TableHead>
+                  <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
+                    {t("Recycled")}
+                  </TableHead>
+                  <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
+                    {t("Stored drafts")}
+                  </TableHead>
+                  <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
+                    {t("AI model", "the blocks the AI model translates")}
+                  </TableHead>
+                  <TableHead className="h-auto py-1.5 pl-2 text-right text-muted-foreground">
+                    {t("Tokens", "the estimated number of AI tokens")}
+                  </TableHead>
                 </TableRow>
-              ))}
-              {totals && (
-                <TableRow className="font-medium hover:bg-transparent" data-slot="plan-totals">
-                  <TableCell className="py-1.5 pr-2">{t("Total")}</TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {totals.missing_target}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {totals.memory_exact}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {totals.drafts ?? 0}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {totals.ai_remaining}
-                  </TableCell>
-                  <TableCell className="py-1.5 pl-2 text-right tabular-nums">
-                    {totals.token_estimate}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {scopes.map((s, i) => (
+                  <TableRow
+                    key={`${s.locale}-${s.collection}-${i}`}
+                    className="border-border/50 hover:bg-transparent"
+                  >
+                    <TableCell className="py-1.5 pr-2">{scopeName(s)}</TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {plannedBlocks(s).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {s.memory_exact.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {(s.drafts ?? 0).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {s.ai_remaining.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="py-1.5 pl-2 text-right tabular-nums">
+                      {s.token_estimate.toLocaleString()}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {totals && (
+                  <TableRow className="font-medium hover:bg-transparent" data-slot="plan-totals">
+                    <TableCell className="py-1.5 pr-2">{t("Total")}</TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {plannedBlocks(totals).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {totals.memory_exact.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {(totals.drafts ?? 0).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {totals.ai_remaining.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="py-1.5 pl-2 text-right tabular-nums">
+                      {totals.token_estimate.toLocaleString()}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
         )}
 
         {subscription && (
@@ -828,9 +785,18 @@ export function ConvergePlanDialog({
           </p>
         )}
 
-        {plan?.plan?.note && (
-          <p className="text-[11px] text-muted-foreground" data-slot="plan-note">
-            {plan.plan.note}
+        {(totals?.out_of_reach ?? 0) > 0 && (
+          <p className="text-xs" data-slot="plan-out-of-reach">
+            {t(
+              "{count, plural, one {# block stays} other {# blocks stay}} as they are, because no step of the flow translates new text.",
+              { count: totals?.out_of_reach ?? 0 },
+            )}
+          </p>
+        )}
+
+        {scopes.length > 0 && (
+          <p className="text-xs text-muted-foreground" data-slot="plan-note">
+            {t("The number of tokens is an estimate from the length of the texts.")}
           </p>
         )}
 
@@ -877,9 +843,7 @@ function heldBackReasons(l: LocaleCoverage): string[] {
     );
   }
   if (n(l.stale_awaiting_draft) > 0) {
-    out.push(
-      t("{count} with a source that changed after approval", { count: n(l.stale_awaiting_draft) }),
-    );
+    out.push(t("{count} translated from an earlier source", { count: n(l.stale_awaiting_draft) }));
   }
   if (n(l.rejected_awaiting_draft) > 0) {
     out.push(t("{count} turned down by a reviewer", { count: n(l.rejected_awaiting_draft) }));
@@ -889,6 +853,24 @@ function heldBackReasons(l: LocaleCoverage): string[] {
   }
   if (n(l.terms_not_checked) > 0) {
     out.push(t("{count} not checked against the terms", { count: n(l.terms_not_checked) }));
+  }
+  if (n(l.outdated_files) > 0) {
+    out.push(
+      t(
+        "{count, plural, one {# file to write again: its source lost or moved a text} other {# files to write again: their sources lost or moved a text}}",
+        "why a language is held back: translated files in the shape of an earlier source",
+        { count: n(l.outdated_files) },
+      ),
+    );
+  }
+  for (const file of l.unpaired_files ?? []) {
+    out.push(
+      t(
+        "{file}: which text each translation belongs to is not known",
+        "why a language is held back: a translated file made without kapi that has more or fewer texts than its source",
+        { file },
+      ),
+    );
   }
   return out;
 }
@@ -926,58 +908,63 @@ export function HeldBackDialog({
   const checks = toGo(onOpenChecks);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg" data-slot="held-back-dialog">
+      <DialogContent
+        className="flex max-h-[85vh] flex-col sm:max-w-lg"
+        data-slot="held-back-dialog"
+      >
         <DialogHeader>
           <DialogTitle>{t("Held back from shipping")}</DialogTitle>
           <DialogDescription>
-            {t("Catch up redrafts and checks what it can. The rest waits for a person.")}
+            {t("The next run translates and checks what it can. The rest waits for a person.")}
           </DialogDescription>
         </DialogHeader>
-        <Table className="text-xs">
-          <TableHeader>
-            <TableRow className="text-muted-foreground hover:bg-transparent">
-              <TableHead className="h-auto py-1.5 pr-2 text-muted-foreground">
-                {t("Language")}
-              </TableHead>
-              <TableHead className="h-auto py-1.5 pl-2 text-muted-foreground">
-                {t("Held back by")}
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {scopes.map((l, i) => {
-              const reasons = heldBackReasons(l);
-              return (
-                <TableRow
-                  key={`${l.collection ?? ""}-${l.locale}-${i}`}
-                  className="border-border/50 align-top hover:bg-transparent"
-                >
-                  <TableCell className="py-1.5 pr-2">
-                    {scopeName({
-                      locale: l.locale,
-                      collection: l.collection,
-                      missing_target: 0,
-                      memory_exact: 0,
-                      ai_remaining: 0,
-                      token_estimate: 0,
-                    })}
-                  </TableCell>
-                  <TableCell className="py-1.5 pl-2 whitespace-normal">
-                    {reasons.length > 0 ? (
-                      <ul className="space-y-0.5">
-                        {reasons.map((r) => (
-                          <li key={r}>{r}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <span className="text-muted-foreground">{t("Not yet translated")}</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <div className="min-h-0 overflow-y-auto">
+          <Table className="text-xs">
+            <TableHeader>
+              <TableRow className="text-muted-foreground hover:bg-transparent">
+                <TableHead className="h-auto py-1.5 pr-2 text-muted-foreground">
+                  {t("Language")}
+                </TableHead>
+                <TableHead className="h-auto py-1.5 pl-2 text-muted-foreground">
+                  {t("Held back by")}
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {scopes.map((l, i) => {
+                const reasons = heldBackReasons(l);
+                return (
+                  <TableRow
+                    key={`${l.collection ?? ""}-${l.locale}-${i}`}
+                    className="border-border/50 align-top hover:bg-transparent"
+                  >
+                    <TableCell className="py-1.5 pr-2">
+                      {scopeName({
+                        locale: l.locale,
+                        collection: l.collection,
+                        missing_target: 0,
+                        memory_exact: 0,
+                        ai_remaining: 0,
+                        token_estimate: 0,
+                      })}
+                    </TableCell>
+                    <TableCell className="py-1.5 pl-2 whitespace-normal">
+                      {reasons.length > 0 ? (
+                        <ul className="space-y-0.5">
+                          {reasons.map((r) => (
+                            <li key={r}>{r}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-muted-foreground">{t("Not yet translated")}</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
         <DialogFooter>
           {failing && checks && (
             <Button variant="outline" size="sm" onClick={checks}>

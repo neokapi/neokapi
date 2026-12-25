@@ -80,7 +80,7 @@ func TestReviewQueue_ShowsNoConflictOfAProjectOutOfView(t *testing.T) {
 	require.NoError(t, p.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: p.wsID, ProjectID: p.pid, SubjectType: platauth.DenySubjectUser, SubjectID: p.ownerID,
 		DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	ids, counted, body := queue()
 	assert.Equal(t, []string{shown}, ids)
 	assert.Equal(t, 1, counted)

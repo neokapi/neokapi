@@ -85,9 +85,8 @@ func NewSearchReplaceTool(cfg *SearchReplaceConfig) *tool.BaseTool {
 		ToolDescription: "Performs search and replace on block text",
 		Cfg:             cfg,
 	}
-	// Precompile the regex pairs once at construction (per-block recompilation
-	// was a hot-path cost) — mirrors patterncheck/segmentation. A compile error
-	// is surfaced on first use, preserving the prior apply-time error behavior.
+	// The patterns are compiled once, not for each block. An error in one is
+	// returned on first use.
 	compiled, compileErr := compilePairs(buildEffectivePairs(cfg))
 
 	// Transform producer: returns the replacements as an edit plan; the
@@ -144,8 +143,8 @@ type compiledPair struct {
 	replace string
 }
 
-// compilePairs precompiles the regex pairs, returning an error for the first
-// invalid pattern (the same error the apply path used to return per block).
+// compilePairs compiles the regex pairs and returns an error for the first
+// invalid pattern.
 func compilePairs(pairs []ReplacePair) ([]compiledPair, error) {
 	out := make([]compiledPair, len(pairs))
 	for i, p := range pairs {
@@ -205,12 +204,13 @@ func (p compiledPair) pass(all bool) textPass {
 // nil, in a sequence's own text into the edits that replace it.
 //
 // A match that runs across a plural or select would delete it, so it is
-// skipped and reported. A standalone code inside a match (a placeholder, a line
-// break) is kept, before the replacement text, where model.ApplyTextEdits
-// keeps a code that may not be deleted: the match is cut where the code sits,
-// the replacement goes in the last piece and the other pieces are deleted. A paired code follows the text it wraps (model.ApplyTextEdits): it
-// stays while any of its text is left, and goes with a match that replaces
-// all of it.
+// skipped and reported. The words a match and its replacement both start or
+// end with stay as they are (model.NarrowTextEdit), and a paired code follows
+// the text it wraps (model.ApplyTextEdits). A standalone code among the words
+// that change (a placeholder, a line break) is kept behind the replacement: the
+// match is cut where the code sits, the replacement goes in the first piece and
+// the other pieces are deleted. A match whose replacement only adds words is one
+// edit, because the whole match says which codes they go into.
 func replaceMatches(ts textSeq, re *regexp.Regexp, search, replace string) []textMatch {
 	text := string(ts.text)
 	var matches [][]int
@@ -243,22 +243,25 @@ func replaceMatches(ts textSeq, re *regexp.Regexp, search, replace string) []tex
 				skip: "the match runs across a plural or select; edit its branches"})
 			continue
 		}
-		for ci < len(ts.codes) && ts.codes[ci].at <= start {
+		whole := model.TextEdit{Start: start, End: end, Replacement: replacement}
+		narrow := model.NarrowTextEdit(ts.text, whole)
+		if narrow.Start == narrow.End {
+			out = append(out, textMatch{start: start, end: end, edits: []model.TextEdit{whole}})
+			continue
+		}
+		for ci < len(ts.codes) && ts.codes[ci].at <= narrow.Start {
 			ci++
 		}
-		// The pieces before the last are deleted and the last takes the
-		// replacement, so each code at a cut sits before it.
-		edits := []model.TextEdit{{Start: start, End: end}}
-		for ; ci < len(ts.codes) && ts.codes[ci].at < end; ci++ {
+		edits := []model.TextEdit{narrow}
+		for ; ci < len(ts.codes) && ts.codes[ci].at < narrow.End; ci++ {
 			at := ts.codes[ci].at
 			last := &edits[len(edits)-1]
 			if ts.codes[ci].kind != standaloneCode || at == last.Start {
 				continue
 			}
-			edits = append(edits, model.TextEdit{Start: at, End: last.End})
-			edits[len(edits)-2].End = at
+			last.End = at
+			edits = append(edits, model.TextEdit{Start: at, End: narrow.End})
 		}
-		edits[len(edits)-1].Replacement = replacement
 		out = append(out, textMatch{start: start, end: end, edits: edits})
 	}
 	return out

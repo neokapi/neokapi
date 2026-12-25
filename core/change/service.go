@@ -150,6 +150,7 @@ type applyRun struct {
 	findings     map[*docPlan][]Finding
 	overridden   map[*docPlan][]Finding
 	fingerprints map[*docPlan]string
+	governing    map[*docPlan][]string
 	// checked marks the documents the commit check ran on.
 	checked map[*docPlan]bool
 	// read holds, for a document whose stage was refused, the files the
@@ -192,7 +193,7 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 	work := set
 	work.Ops = slices.Clone(set.Ops)
 	r := &applyRun{s: s, sent: &set, set: &work, actor: actor, byDoc: map[string]*docPlan{}, staged: map[*docPlan]Staged{}, refused: -1, viaFile: map[int]bool{},
-		findings: map[*docPlan][]Finding{}, overridden: map[*docPlan][]Finding{}, fingerprints: map[*docPlan]string{},
+		findings: map[*docPlan][]Finding{}, overridden: map[*docPlan][]Finding{}, fingerprints: map[*docPlan]string{}, governing: map[*docPlan][]string{},
 		checked: map[*docPlan]bool{}, read: map[*docPlan][]StagedFile{},
 		res: &Result{Schema: ResultSchemaID, Ops: make([]OpResult, len(set.Ops)), Docs: []DocResult{}}}
 	for i, op := range set.Ops {
@@ -206,27 +207,27 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 
 	r.permit()
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	if err := r.route(ctx); err != nil {
 		return nil, err
 	}
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	if err := r.stage(ctx); err != nil {
 		return nil, err
 	}
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	r.sharedFiles()
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	r.prepareAssets(ctx)
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	for _, p := range r.plans {
 		if err := r.checkPlan(ctx, p); err != nil {
@@ -234,7 +235,7 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 		}
 	}
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 
 	if set.Mode == ModePreview {
@@ -246,7 +247,7 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 		return nil, err
 	}
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	// From here to the release, the change set holds the locks it settled
 	// under; a write its asset operations make to one of those files runs
@@ -257,7 +258,7 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 		return nil, err
 	}
 	if r.refused >= 0 {
-		return r.finish(), nil
+		return r.finish(ctx), nil
 	}
 	if !all {
 		// An I/O error stopped the renames after some files landed. The
@@ -382,7 +383,6 @@ func (r *applyRun) route(ctx context.Context) error {
 // or the home cannot carry.
 func (r *applyRun) plan(ctx context.Context, p *docPlan) {
 	slices.Sort(p.ops)
-	resolver, _ := p.sess.(EditionKeyResolver)
 	for _, i := range p.ops {
 		op := r.set.Ops[i]
 		if r.res.Ops[i].Status == OpRefused {
@@ -405,11 +405,11 @@ func (r *applyRun) plan(ctx context.Context, p *docPlan) {
 		case PlaceNone:
 			why := place.Why
 			if why == "" {
-				why = "the document holds one edition, and outside a project there is no file for another"
+				why = fmt.Sprintf("the document holds one edition, and outside a project there is no file for another. To write it, copy %s to the file the translation goes in and edit the copy, "+
+					"or work in a project whose kapi.yaml names a target file for it", p.info.Doc)
 			}
 			r.refuse(i, &Error{Code: CodeUnsupported, Capability: "edition",
-				Message: fmt.Sprintf("edition %s of %s has nowhere to live: %s. To write it, copy %s to the file the translation goes in and edit the copy, "+
-					"or work in a project whose recipe names a target file for it", keyText(op.At.Edition), p.info.Doc, why, p.info.Doc)})
+				Message: fmt.Sprintf("edition %s of %s has nowhere to live: %s", keyText(op.At.Edition), p.info.Doc, why)})
 			continue
 		case PlaceOwnFile:
 			if !slices.ContainsFunc(p.want.Editions, func(k model.EditionKey) bool { return k.Canonical() == op.At.Edition.Canonical() }) {
@@ -421,12 +421,13 @@ func (r *applyRun) plan(ctx context.Context, p *docPlan) {
 			}
 		}
 		key := op.At.Block
-		if resolver != nil && r.viaFile[i] && place.Kind == PlaceOwnFile {
-			// A block named by its key in the edition's own file, as a person
-			// who opened that file reads it.
-			if k, ok, err := resolver.DocumentBlockKey(ctx, op.At.Edition, key); err == nil && ok {
-				key = k
+		if r.viaFile[i] {
+			k, err := documentKey(ctx, p.sess, op.At.Edition, key, false, "at/block")
+			if err != nil {
+				r.refuse(i, err)
+				continue
 			}
+			key = k
 		}
 		if !slices.Contains(p.want.Blocks, key) {
 			p.want.Blocks = append(p.want.Blocks, key)
@@ -440,7 +441,41 @@ func (r *applyRun) plan(ctx context.Context, p *docPlan) {
 // of a block in an edition's own file into the key of the document's block it
 // holds the edition of.
 type EditionKeyResolver interface {
-	DocumentBlockKey(ctx context.Context, edition model.EditionKey, key string) (string, bool, error)
+	// DocumentBlockKey is false where the file has no block with that key, or
+	// one that belongs to no block of the document. A key that names one block
+	// in the document and another one in the file is an Error with
+	// CodeAmbiguous, unless fileKey says that it is the file's.
+	DocumentBlockKey(ctx context.Context, edition model.EditionKey, key string, fileKey bool) (string, bool, error)
+}
+
+// documentKey is the key the document has for a block that a reference to the
+// file of edition names: by its key in that file, as a person who opened the
+// file reads it, or by its key in the document, as every read reports it.
+// fileKey says that it is the key in the file. field is where the reference
+// has the key.
+func documentKey(ctx context.Context, sess Session, edition model.EditionKey, key string, fileKey bool, field string) (string, *Error) {
+	resolver, ok := sess.(EditionKeyResolver)
+	if !ok || sess.Place(edition).Kind != PlaceOwnFile {
+		return key, nil
+	}
+	k, found, err := resolver.DocumentBlockKey(ctx, edition, key, fileKey)
+	switch e := asError(err); {
+	case e != nil && e.Code == CodeAmbiguous:
+		e.Field = field
+		return "", e
+	case err == nil && found:
+		return k, nil
+	case !fileKey:
+		return key, nil
+	case e != nil:
+		return "", e
+	case err != nil:
+		return "", &Error{Code: CodeUnreachable, Field: field, Message: err.Error()}
+	default:
+		// The document can have another block with this key.
+		return "", &Error{Code: CodeNotFound, Field: field,
+			Message: fmt.Sprintf("the file has no block %q that translates a block of its source", key)}
+	}
 }
 
 // stage prepares every document.
@@ -580,7 +615,7 @@ func (r *applyRun) reachesFile(p *docPlan, st Staged) {
 		if f != nil && f.After != f.Before {
 			continue
 		}
-		if ch.Before != nil && ch.After != nil && sameFileContent(ch.Before, ch.After) {
+		if ch.Before != nil && ch.After != nil && SameFileContent(ch.Before, ch.After) {
 			// The edition says what it said, codes and all: the runs differ
 			// only in what the writer takes from the file, such as a code's
 			// native form or where a do-not-translate span starts, so the
@@ -652,6 +687,7 @@ func (r *applyRun) checkCommit(ctx context.Context, p *docPlan) error {
 	delete(r.findings, p)
 	delete(r.overridden, p)
 	delete(r.fingerprints, p)
+	delete(r.governing, p)
 	delete(r.checked, p)
 	if r.s.check == nil || len(p.changes) == 0 {
 		return nil
@@ -661,11 +697,13 @@ func (r *applyRun) checkCommit(ctx context.Context, p *docPlan) error {
 		return fmt.Errorf("check %s: %w", p.info.Doc, err)
 	}
 	r.fingerprints[p] = fp
+	r.governing[p] = make([]string, len(p.changes))
 	r.checked[p] = true
 	for ci, o := range outcomes {
 		if ci >= len(p.changes) {
 			break
 		}
+		r.governing[p][ci] = o.Governing
 		at := p.changes[ci].Ref
 		for _, f := range o.Standing {
 			if !slices.ContainsFunc(r.findings[p], func(g Finding) bool { return g.Rule == f.Rule && g.Message == f.Message }) {
@@ -1145,8 +1183,13 @@ func (r *applyRun) kindsOf(ops []int) []Kind {
 func (r *applyRun) transitionOf(p *docPlan, ci int) Transition {
 	c := p.changes[ci]
 	b := c.Block
+	governing := ""
+	if g := r.governing[p]; ci < len(g) {
+		governing = g[ci]
+	}
 	return Transition{
 		EditionChange: c,
+		Governing:     governing,
 		ContentHash:   model.ComputeContentHash(b.SourceText()),
 		ContextHash:   model.ComputeContextHash(b.Name, b.Type, b.Properties),
 		Ops:           r.kindsOf(p.changeOps[ci]),
@@ -1171,8 +1214,9 @@ func (r *applyRun) recordOf(p *docPlan, st Staged) Record {
 
 // finish completes a refused result: every operation not refused is
 // not_applied, blocked by the first refusal.
-func (r *applyRun) finish() *Result {
+func (r *applyRun) finish(ctx context.Context) *Result {
 	r.res.Status = SetRefused
+	r.followMoved(ctx)
 	first := r.refused
 	for i := range r.res.Ops {
 		if r.res.Ops[i].Status == OpRefused {

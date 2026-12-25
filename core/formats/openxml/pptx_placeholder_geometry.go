@@ -14,11 +14,52 @@ type emuBox struct {
 	x, y, cx, cy int64
 }
 
-// placeholderSet holds the positioned placeholders of one slide layout or
-// slide master, indexed both ways a slide placeholder can name its parent.
-type placeholderSet struct {
-	byIdx  map[string]emuBox
-	byType map[string]emuBox
+// placeholderSet holds what each placeholder of one slide layout or slide master
+// states, indexed both ways a slide placeholder can name its parent. A nil one
+// has none.
+type placeholderSet[T any] struct {
+	byIdx  map[string]T
+	byType map[string]T
+}
+
+func newPlaceholderSet[T any]() *placeholderSet[T] {
+	return &placeholderSet[T]{byIdx: make(map[string]T), byType: make(map[string]T)}
+}
+
+// add takes a placeholder with the attributes the part wrote. The first of two
+// that answer to the same name counts.
+func (s *placeholderSet[T]) add(phType, phIdx string, v T) {
+	if _, dup := s.byIdx[phIdx]; phIdx != "" && !dup {
+		s.byIdx[phIdx] = v
+	}
+	key := placeholderTypeKey(phType)
+	if _, dup := s.byType[key]; !dup {
+		s.byType[key] = v
+	}
+}
+
+// onLayout finds the placeholder of a layout that one of a slide takes from: the
+// one with the same idx, or failing that the same type.
+func (s *placeholderSet[T]) onLayout(phType, phIdx string) (v T, ok bool) {
+	if s == nil {
+		return v, false
+	}
+	if phIdx != "" {
+		if v, ok = s.byIdx[phIdx]; ok {
+			return v, true
+		}
+	}
+	v, ok = s.byType[placeholderTypeKey(phType)]
+	return v, ok
+}
+
+// onMaster finds the placeholder of a master that one of a layout takes from.
+func (s *placeholderSet[T]) onMaster(phType string) (v T, ok bool) {
+	if s == nil {
+		return v, false
+	}
+	v, ok = s.byType[masterPlaceholderType(phType)]
+	return v, ok
 }
 
 // placeholderGeometry resolves the position of a placeholder shape that
@@ -29,7 +70,7 @@ type placeholderSet struct {
 // or body placeholder on a slide usually states no position at all.
 type placeholderGeometry struct {
 	// sets holds the positioned placeholders of each layout and master part.
-	sets map[string]*placeholderSet
+	sets map[string]*placeholderSet[emuBox]
 	// parent maps a slide part to its layout and a layout part to its master.
 	parent map[string]string
 }
@@ -39,7 +80,7 @@ type placeholderGeometry struct {
 // a part that cannot be read contributes no positions, and the shapes that
 // would inherit from it stay unplaced. Nil when the package has no layouts.
 func parsePlaceholderGeometry(zr *zip.Reader, info *containerInfo) *placeholderGeometry {
-	g := &placeholderGeometry{sets: make(map[string]*placeholderSet), parent: make(map[string]string)}
+	g := &placeholderGeometry{sets: make(map[string]*placeholderSet[emuBox]), parent: make(map[string]string)}
 	for relsPath, rels := range info.relationships {
 		source := relsSourcePart(relsPath)
 		for _, rel := range rels {
@@ -86,22 +127,10 @@ func (g *placeholderGeometry) resolve(slidePart, phType, phIdx string) (emuBox, 
 		return emuBox{}, false
 	}
 	layout := g.parent[slidePart]
-	if set := g.sets[layout]; set != nil {
-		if phIdx != "" {
-			if b, ok := set.byIdx[phIdx]; ok {
-				return b, true
-			}
-		}
-		if b, ok := set.byType[placeholderTypeKey(phType)]; ok {
-			return b, true
-		}
+	if b, ok := g.sets[layout].onLayout(phType, phIdx); ok {
+		return b, true
 	}
-	if set := g.sets[g.parent[layout]]; set != nil {
-		if b, ok := set.byType[masterPlaceholderType(phType)]; ok {
-			return b, true
-		}
-	}
-	return emuBox{}, false
+	return g.sets[g.parent[layout]].onMaster(phType)
 }
 
 // placeholderTypeKey normalises an absent type to "body", the reading the
@@ -131,18 +160,18 @@ func masterPlaceholderType(t string) string {
 // readPlaceholderSet collects the placeholders of a layout or master part that
 // state a full transform. Shapes inside a group are skipped: their transforms
 // are in the group's child space.
-func readPlaceholderSet(zr *zip.Reader, part string) *placeholderSet {
+func readPlaceholderSet(zr *zip.Reader, part string) *placeholderSet[emuBox] {
 	f := zipFileByName(zr, part)
 	if f == nil {
 		return nil
 	}
-	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
+	rc, err := safeio.DefaultZipLimits.OpenXML(f)
 	if err != nil {
 		return nil
 	}
 	defer rc.Close()
 
-	set := &placeholderSet{byIdx: make(map[string]emuBox), byType: make(map[string]emuBox)}
+	set := newPlaceholderSet[emuBox]()
 	dec := xml.NewDecoder(rc)
 	var (
 		inShape, isPH, inSpPr bool
@@ -194,15 +223,7 @@ func readPlaceholderSet(zr *zip.Reader, part string) *placeholderSet {
 				inSpPr = false
 			case "sp":
 				if inShape && isPH && hasOff && hasExt {
-					if phIdx != "" {
-						if _, dup := set.byIdx[phIdx]; !dup {
-							set.byIdx[phIdx] = box
-						}
-					}
-					key := placeholderTypeKey(phType)
-					if _, dup := set.byType[key]; !dup {
-						set.byType[key] = box
-					}
+					set.add(phType, phIdx, box)
 				}
 				inShape = false
 			}

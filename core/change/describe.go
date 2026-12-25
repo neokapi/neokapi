@@ -21,6 +21,10 @@ type FormatFacts struct {
 	// RoundTrip says the writer rebuilds the document from a skeleton, so an
 	// edit changes only the edited text.
 	RoundTrip bool
+	// NamesBlocksByKey says each block's name is its key in the file, as in a
+	// catalog of strings, and stays with its text. Any other format counts its
+	// texts, and so does a list in such a file.
+	NamesBlocksByKey bool
 	// InlineAnnotations are the annotation types the writer draws into the
 	// document.
 	InlineAnnotations []string

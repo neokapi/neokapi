@@ -1,12 +1,19 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearch } from "@tanstack/react-router";
 import {
+  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+  EmailSwitches,
+  ErrorNotice,
+  LicensesDialog,
   NotificationSettings,
   PageHeader,
+  SectionHeading,
   Select,
   SelectContent,
   SelectItem,
@@ -16,6 +23,9 @@ import {
   useWorkspace,
   useApi,
   type DigestSettingsDTO,
+  type NotificationPreference,
+  type NotificationPreferenceChange,
+  type Workspace,
   PageContainer,
 } from "@neokapi/ui";
 import { getStoredUILocale, setUILocale, UI_LOCALES, type UILocale } from "../../i18n";
@@ -53,6 +63,27 @@ function TelemetryCard({ optOut }: { optOut: TelemetryOptOut }) {
             setEnabled(checked);
           }}
         />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The licenses a desktop app holds. The web app has none of its own to show. */
+function LicensesCard() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Licenses</CardTitle>
+        <CardDescription>
+          The license of this app, and of the open source software in it.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          Show licenses
+        </Button>
+        <LicensesDialog open={open} onOpenChange={setOpen} />
       </CardContent>
     </Card>
   );
@@ -111,44 +142,113 @@ function LanguageCard() {
   );
 }
 
-export function UserSettingsRoute() {
-  const { activeWorkspace } = useWorkspace();
+/** What one workspace tells the person by email, and when. */
+function WorkspaceNotifications({ workspace, many }: { workspace: Workspace; many: boolean }) {
   const api = useApi();
-  const platform = usePlatform();
-  const telemetryOptOut = platform.analytics?.optOut;
-  const [settings, setSettings] = useState<DigestSettingsDTO | null>(null);
-  const [saving, setSaving] = useState(false);
+  const queryClient = useQueryClient();
+  const { slug } = workspace;
 
-  useEffect(() => {
-    document.title = "User Settings · Bowrain";
-  }, []);
+  const queryKey = ["notificationPreferences", slug];
+  const { data, error } = useQuery({
+    queryKey,
+    queryFn: () => api.getNotificationPreferences(slug),
+  });
+  // A switch moves at once. The changes go to the server one after another, and
+  // the page reads what it holds when the last of them is through.
+  const change = useMutation({
+    mutationKey: queryKey,
+    scope: { id: queryKey.join("/") },
+    mutationFn: (to: NotificationPreferenceChange) => api.updateNotificationPreferences(slug, [to]),
+    onMutate: async (to) => {
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<{ preferences: NotificationPreference[] }>(queryKey, (was) => ({
+        preferences: (was?.preferences ?? []).map((p) =>
+          p.category === to.category ? { ...p, channels: { ...p.channels, ...to.channels } } : p,
+        ),
+      }));
+    },
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey: queryKey }) === 1)
+        return queryClient.invalidateQueries({ queryKey });
+    },
+  });
+  const preferences = data?.preferences ?? [];
+  const sendsNone = preferences.length > 0 && preferences.every((p) => p.sends_email === false);
 
-  // Fetch digest settings on mount.
+  const [digest, setDigest] = useState<DigestSettingsDTO | null>(null);
+  const [savingDigest, setSavingDigest] = useState(false);
   useEffect(() => {
-    if (!activeWorkspace) return;
     let cancelled = false;
-    void api.getDigestSettings(activeWorkspace.slug).then((ds) => {
-      if (!cancelled) setSettings(ds);
+    void api.getDigestSettings(slug).then((ds) => {
+      if (!cancelled) setDigest(ds);
     });
     return () => {
       cancelled = true;
     };
-  }, [api, activeWorkspace]);
-
-  const handleChange = useCallback(
+  }, [api, slug]);
+  const changeDigest = useCallback(
     async (updated: DigestSettingsDTO) => {
-      if (!activeWorkspace) return;
-      setSettings(updated);
-      setSaving(true);
+      setDigest(updated);
+      setSavingDigest(true);
       try {
-        const saved = await api.updateDigestSettings(activeWorkspace.slug, updated);
-        setSettings(saved);
+        setDigest(await api.updateDigestSettings(slug, updated));
       } finally {
-        setSaving(false);
+        setSavingDigest(false);
       }
     },
-    [api, activeWorkspace],
+    [api, slug],
   );
+
+  // An email's own link to this page asks for its switches. The heading above
+  // them names the workspace the email came from.
+  const { show } = useSearch({ strict: false }) as { show?: string };
+  const section = useRef<HTMLElement>(null);
+  const ready = data !== undefined;
+  useEffect(() => {
+    if (ready && show === "emails") section.current?.scrollIntoView();
+  }, [ready, show]);
+
+  return (
+    <section ref={section} className="scroll-mt-6 space-y-4">
+      <div>
+        <SectionHeading>Notifications from {workspace.name}</SectionHeading>
+        {many && !sendsNone && (
+          <p className="mt-1 text-sm text-muted-foreground">Each workspace has its own settings.</p>
+        )}
+      </div>
+      {error && (
+        <ErrorNotice title="Couldn't read your email settings" error={error} variant="panel" />
+      )}
+      {change.error && (
+        <ErrorNotice title="Couldn't save the change" error={change.error} variant="panel" />
+      )}
+      {sendsNone ? (
+        <p className="text-sm">This server sends no emails.</p>
+      ) : (
+        <>
+          <EmailSwitches
+            preferences={preferences}
+            onChange={(category, email) => change.mutate({ category, channels: { email } })}
+          />
+          {digest ? (
+            <NotificationSettings settings={digest} onChange={changeDigest} saving={savingDigest} />
+          ) : (
+            <div className="text-sm text-muted-foreground">Loading notification settings…</div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function UserSettingsRoute() {
+  const { activeWorkspace, workspaces } = useWorkspace();
+  const platform = usePlatform();
+  const telemetryOptOut = platform.analytics?.optOut;
+
+  useEffect(() => {
+    document.title = "User Settings · Bowrain";
+  }, []);
 
   return (
     <PageContainer width="standard" className="space-y-6">
@@ -164,11 +264,14 @@ export function UserSettingsRoute() {
       <LanguageCard />
       {telemetryOptOut && <TelemetryCard optOut={telemetryOptOut} />}
 
-      {settings ? (
-        <NotificationSettings settings={settings} onChange={handleChange} saving={saving} />
-      ) : (
-        <div className="text-sm text-muted-foreground">Loading notification settings…</div>
+      {activeWorkspace && (
+        <WorkspaceNotifications
+          key={activeWorkspace.slug}
+          workspace={activeWorkspace}
+          many={workspaces.length > 1}
+        />
       )}
+      {platform.kind === "desktop" && <LicensesCard />}
     </PageContainer>
   );
 }

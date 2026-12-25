@@ -15,18 +15,14 @@ import (
 
 // The edition writes a push carries beside the decisions.
 //
-// The decision ledger holds decisions only. What a run on this checkout made,
-// and from which source, is in the project's block history, which a venue does
-// not read. So a push reads the history for the documents it scans and sends,
-// for each translation the checkout holds of them, the recorded write that
-// left it as it is (venue.EditionWrite): the source it was made from, and who
-// wrote it. A venue grades the translation stale against that source, as it
-// grades the drafts its own runs make, and holds a reviewer to separation of
-// duties over a translation they wrote by hand.
+// What a run on this checkout made, and from which source, is in the project's
+// block history, which a venue does not read. So a push sends, for each
+// translation the checkout holds of the documents it scans, the recorded write
+// that left it as it is (venue.EditionWrite). By its source a venue grades the
+// translation stale, and by its writer it asks for a second reviewer.
 //
-// The history is shared by every branch of the checkout, so the latest write
-// of a translation can be another branch's. The push reads the revision each
-// translation holds now and sends the write that left it.
+// Every branch of the checkout writes to one history, so the push looks up the
+// write by the revision a translation holds now, not the latest one.
 
 // localBlockKeys keeps the key each scanned block had before the push
 // resolved it against the venue's identities: the key the block history
@@ -47,22 +43,25 @@ func localBlockKeys(blockMap map[string][]*model.Block) map[*model.Block]string 
 // finds, a translation the checkout no longer holds, and the document's own
 // edition are left out. A document whose translations cannot be read sends
 // none.
-func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[string][]*model.Block, local map[*model.Block]string) ([]venue.EditionWrite, error) {
+//
+// made says, for the translations a run, a person or an agent made here, how
+// each was made: the model or the content memory behind it, or the agent.
+func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[string][]*model.Block, local map[*model.Block]string) (writes []venue.EditionWrite, made map[[3]string]model.Origin, err error) {
 	if c.app == nil || len(blockMap) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	db, err := c.app.ProjectDB(ctx, c.project.Root)
 	if err != nil {
-		return nil, fmt.Errorf("open the project store: %w", err)
+		return nil, nil, fmt.Errorf("open the project store: %w", err)
 	}
 	hist := db.History()
 	empty, err := hist.Empty(ctx)
 	if err != nil || empty {
-		return nil, err
+		return nil, nil, err
 	}
 	docs, err := c.app.DocumentIndex(ctx, c.project.Root)
 	if err != nil {
-		return nil, fmt.Errorf("read the project's documents: %w", err)
+		return nil, nil, fmt.Errorf("read the project's documents: %w", err)
 	}
 	items := make([]string, 0, len(blockMap))
 	for item := range blockMap {
@@ -70,12 +69,12 @@ func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[strin
 	}
 	sort.Strings(items)
 
-	var out []venue.EditionWrite
+	made = map[[3]string]model.Origin{}
 	for _, item := range items {
 		key := docs.Key(item)
 		rows, err := hist.Latest(ctx, key)
 		if err != nil {
-			return nil, fmt.Errorf("read the block history of %s: %w", item, err)
+			return nil, nil, fmt.Errorf("read the block history of %s: %w", item, err)
 		}
 		if len(rows) == 0 {
 			continue
@@ -115,7 +114,7 @@ func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[strin
 			if r.After != rev {
 				wrote, found, err := hist.Wrote(ctx, key, r.Block, r.Edition, rev)
 				if err != nil {
-					return nil, fmt.Errorf("read the block history of %s: %w", item, err)
+					return nil, nil, fmt.Errorf("read the block history of %s: %w", item, err)
 				}
 				if !found {
 					continue
@@ -125,7 +124,9 @@ func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[strin
 			w := venue.EditionWrite{
 				ItemName: item, Unit: convergence.BlockKey(b), Variant: variantText(k),
 				Revision: r.After, Writer: r.Actor, Origin: r.Origin,
-				GoverningFingerprint: r.Producer.ContextFingerprint,
+			}
+			if r.Actor == string(change.ActorTool) {
+				w.GoverningFingerprint = r.Producer.ContextFingerprint
 			}
 			if r.Origin != history.OriginPull {
 				// The revision of the source the write was made from. The
@@ -134,18 +135,22 @@ func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[strin
 				// of the source it holds (venue.Basis).
 				w.Basis = venue.Basis(b, c.sourceLanguage(), r.Basis)
 			}
-			out = append(out, w)
+			writes = append(writes, w)
+			if o := r.Producer; (o.Kind != "" || o.Tool != "") && (w.ByARun() || w.ByHand()) {
+				made[[3]string{w.ItemName, w.Unit, w.Variant}] = o
+			}
 		}
 	}
-	return out, nil
+	return writes, made, nil
 }
 
 // unsentWrites returns the writes whose identity differs from what this
-// client last saw a venue apply for the same translation.
-func (c *Connector) unsentWrites(writes []venue.EditionWrite) []venue.EditionWrite {
+// client last saw a venue apply for the same translation, and the writes of
+// translations the push carries to a venue that has none.
+func (c *Connector) unsentWrites(writes []venue.EditionWrite, translations map[[3]string]bool) []venue.EditionWrite {
 	var out []venue.EditionWrite
 	for _, w := range writes {
-		if c.cache.WritesSent[w.ItemName][w.Edition()] != w.Identity() {
+		if c.cache.WritesSent[w.ItemName][w.Edition()] != w.Identity() || translations[[3]string{w.ItemName, w.Unit, w.Variant}] {
 			out = append(out, w)
 		}
 	}

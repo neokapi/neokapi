@@ -12,6 +12,7 @@ package server
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/axis"
+	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/venue"
@@ -83,6 +85,8 @@ type decideState struct {
 	items        []*platstore.Item
 	collectionOf map[string]string
 	coordinates  map[string]map[string]string
+	// also are further projects whose logs get the answer (contextLog.also).
+	also []admission.Project
 }
 
 // errNoProject reports a project id the content store does not hold.
@@ -101,8 +105,8 @@ func (s *Server) decideState(c *echo.Context) (*decideState, error) {
 	ctx := c.Request().Context()
 	pid := projectParam(c)
 	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil || proj == nil {
-		return nil, errNoProject
+	if err != nil {
+		return nil, noSuchProject(err)
 	}
 	member := s.ledgerMemberOf(c)
 	st := &decideState{
@@ -140,14 +144,20 @@ func (s *Server) decideState(c *echo.Context) (*decideState, error) {
 	return st, nil
 }
 
-// readPlaces reads the stream's collections and items: the coordinates each
-// collection the recipe declares sits at, as the push stored them, and the
-// collection each item belongs to. A collection the workspace owns, such as
-// the default one an upload lands in, declares no point and is left out. The
-// project's own point is the coordinates every declared collection shares,
-// the project's defaults as each collection carries them.
+// readPlaces reads the stream's collections and items, and the coordinates each
+// sits at. The project settings the last push brought say where a file sits,
+// which can be a place of its own inside its collection, and where the project
+// itself does. Without them a file sits where the push stored its collection,
+// and the project at the coordinates every collection shares. A collection the
+// workspace owns declares no point, and its files sit at the project's own. The
+// default one holds what is in no named collection, so its files go by their
+// folders.
 func (st *decideState) readPlaces(ctx context.Context, cs platstore.ContentStore) error {
 	collections, err := cs.ListCollections(ctx, st.project.ID, st.stream)
+	if err != nil {
+		return err
+	}
+	settings, err := platstore.GovernanceProject(ctx, cs, st.project.ID, st.stream)
 	if err != nil {
 		return err
 	}
@@ -155,16 +165,22 @@ func (st *decideState) readPlaces(ctx context.Context, cs platstore.ContentStore
 	var root map[string]string
 	first := true
 	for _, col := range collections {
-		if col == nil || col.Name == "" || !venue.IsRecipeOwned(col.Owner) {
+		if col == nil || col.Name == "" {
 			continue
 		}
 		byID[col.ID] = col
+		if !venue.IsRecipeOwned(col.Owner) {
+			continue
+		}
 		st.places.Collections = append(st.places.Collections, rulesview.Place{Name: col.Name, Coordinates: maps.Clone(col.Context)})
 		if first {
 			root, first = maps.Clone(col.Context), false
 			continue
 		}
 		maps.DeleteFunc(root, func(axis, value string) bool { return col.Context[axis] != value })
+	}
+	if settings != nil {
+		st.places.Space, root = settings.AxisSpace(), contextnav.ProjectFileCoordinates(settings, "", "")
 	}
 	st.places.Root = root
 	if st.items, err = cs.ListItems(ctx, st.project.ID, st.stream); err != nil {
@@ -174,16 +190,20 @@ func (st *decideState) readPlaces(ctx context.Context, cs platstore.ContentStore
 	st.coordinates = map[string]map[string]string{}
 	for _, it := range st.items {
 		path := itemSourcePath(it)
-		col, ok := byID[it.CollectionID]
-		if !ok {
-			st.coordinates[path] = root
-			if len(st.places.Collections) == 0 {
-				st.places.Files = append(st.places.Files, rulesview.Place{Name: path, Coordinates: root})
+		place := rulesview.Place{Name: path, Coordinates: root}
+		if col, ok := byID[it.CollectionID]; ok {
+			if !col.IsDefault {
+				place.Collection = col.Name
 			}
-			continue
+			if venue.IsRecipeOwned(col.Owner) {
+				st.collectionOf[path], place.Coordinates = col.Name, col.Context
+			}
 		}
-		st.collectionOf[path] = col.Name
-		st.coordinates[path] = col.Context
+		if settings != nil {
+			place.Coordinates = contextnav.ProjectFileCoordinates(settings, st.collectionOf[path], path)
+		}
+		st.places.Files = append(st.places.Files, place)
+		st.coordinates[path] = place.Coordinates
 	}
 	return nil
 }
@@ -245,9 +265,12 @@ func (st *decideState) placed(ctx context.Context, cs platstore.ContentStore) ([
 			}
 		}
 	}
-	source, err := st.read(ctx, cs, wanted)
-	if err != nil {
-		return nil, err
+	source := rulesview.NewSource(wanted)
+	if !wanted.Empty() {
+		var err error
+		if source, _, err = st.read(ctx, cs, wanted); err != nil {
+			return nil, err
+		}
 	}
 	for i := range questions {
 		counter := st.counter(source)
@@ -259,22 +282,74 @@ func (st *decideState) placed(ctx context.Context, cs platstore.ContentStore) ([
 	return questions, nil
 }
 
-// source reads the source text the questions are counted over: every block of
-// the files they were seen in, and in every other file the blocks that may
-// write one of their wordings. It reads every text of the stream, so members
-// who ask the same at the same moment share one read (sharedReads).
+// source is the source text the questions are counted over: every block of the
+// files they were seen in, and in every other file the blocks that may write
+// one of their wordings. To find them every text of the stream is read, so
+// members who ask the same at the same moment share one read (sharedReads), and
+// what it found stays for the next count (keptSources).
 func (st *decideState) source(ctx context.Context, s *Server, questions ...rulesview.Decision) (*rulesview.Source, error) {
 	wanted := rulesview.WantedBy(questions)
-	// A Source holds text and no answer: what the member's questions are and
-	// where a rule applies are read for each request, before and after it. The
-	// key holds all that Source depends on, the text of the stream aside.
-	key, err := json.Marshal([]any{st.project.ID, st.stream, wanted, st.itemPaths(), st.coordinates})
+	if wanted.Empty() {
+		return rulesview.NewSource(wanted), nil
+	}
+	places, err := json.Marshal([]any{st.itemPaths(), st.coordinates})
 	if err != nil {
 		return nil, err
 	}
-	return s.sourceReads.do(ctx, string(key), func(ctx context.Context) (*rulesview.Source, error) {
-		return st.read(ctx, s.ContentStore, wanted)
-	})
+	points := sha256.Sum256(places)
+	key, err := json.Marshal([]any{st.project.ID, st.stream, wanted, points})
+	if err != nil {
+		return nil, err
+	}
+	read := func(ctx context.Context) (*keptSource, error) { return st.keptOrRead(ctx, s, wanted, points) }
+	got, joined, err := s.sourceReads.do(ctx, string(key), read)
+	if err != nil {
+		return nil, err
+	}
+	if joined {
+		mark, err := s.ContentStore.SourceTextMark(ctx, st.texts(got.wanted))
+		if err != nil {
+			return nil, err
+		}
+		if mark != got.mark {
+			// A read under way now began after this one ended, and so after the
+			// caller asked.
+			if got, _, err = s.sourceReads.do(ctx, string(key), read); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return got.source, nil
+}
+
+// keptOrRead answers with what is kept of the stream when the stream's texts
+// are still those and it holds what is wanted, and reads them otherwise.
+func (st *decideState) keptOrRead(ctx context.Context, s *Server, wanted rulesview.Wanted, points [32]byte) (*keptSource, error) {
+	stream := sourceStream{project: st.project.ID, stream: st.stream}
+	// Without a wording only some documents are read, which is soon done and
+	// takes nobody's place.
+	whole := len(wanted.Words) > 0
+	if was := s.keptSources.of(stream); was != nil && was.points == points && (whole || was.wanted.Covers(wanted)) {
+		mark, err := s.ContentStore.SourceTextMark(ctx, st.texts(was.wanted))
+		if err != nil {
+			return nil, err
+		}
+		if mark == was.mark {
+			if was.wanted.Covers(wanted) {
+				return was, nil
+			}
+			wanted = was.wanted.With(wanted)
+		}
+	}
+	source, mark, err := st.read(ctx, s.ContentStore, wanted)
+	if err != nil {
+		return nil, err
+	}
+	got := &keptSource{source: source, mark: mark, wanted: wanted, points: points}
+	if whole {
+		s.keptSources.keep(stream, got)
+	}
+	return got, nil
 }
 
 // itemPaths is the path each of the stream's items is known by, by its name.
@@ -286,26 +361,28 @@ func (st *decideState) itemPaths() map[string]string {
 	return paths
 }
 
-// read reads what is wanted of the stream's source, each block with its address
-// and the path and coordinates of its item's point. The texts are read one at a
-// time, and those nobody wants are not kept.
-func (st *decideState) read(ctx context.Context, cs platstore.ContentStore, wanted rulesview.Wanted) (*rulesview.Source, error) {
-	out := rulesview.NewSource(wanted)
-	if wanted.Empty() {
-		return out, nil
-	}
+// texts names the texts of the stream that are read to find what is wanted.
+func (st *decideState) texts(wanted rulesview.Wanted) platstore.SourceTextQuery {
 	query := platstore.SourceTextQuery{ProjectID: st.project.ID, Stream: st.stream}
-	paths := st.itemPaths()
 	if len(wanted.Words) == 0 {
 		// A wording may stand in any file, and a file's own text in it alone.
 		query.Items = []string{}
 		for _, it := range st.items {
-			if slices.Contains(wanted.Files, paths[it.Name]) {
+			if slices.Contains(wanted.Files, itemSourcePath(it)) {
 				query.Items = append(query.Items, it.Name)
 			}
 		}
 	}
-	return out, cs.EachSourceText(ctx, query, func(t platstore.SourceText) error {
+	return query
+}
+
+// read reads what is wanted of the stream's source, each block with its address
+// and the path and coordinates of its item's point, and the mark of the texts
+// it went through. They are read one at a time, and those nobody wants are not
+// kept.
+func (st *decideState) read(ctx context.Context, cs platstore.ContentStore, wanted rulesview.Wanted) (*rulesview.Source, platstore.SourceMark, error) {
+	out, paths := rulesview.NewSource(wanted), st.itemPaths()
+	mark, err := cs.EachSourceText(ctx, st.texts(wanted), func(t platstore.SourceText) error {
 		if path, listed := paths[t.ItemName]; listed {
 			out.Add(rulesview.Block{
 				Path: path, Coordinates: st.coordinates[path], Text: t.Text,
@@ -314,6 +391,7 @@ func (st *decideState) read(ctx context.Context, cs platstore.ContentStore, want
 		}
 		return nil
 	})
+	return out, mark, err
 }
 
 // counter counts over source where the project's places say a rule applies.
@@ -523,10 +601,9 @@ func (s *Server) HandleRuleAssignees(c *echo.Context) error {
 		s.emitAuthzDenied(c, governingPermissions, "insufficient_permissions")
 		return deny(c, "insufficient project permissions")
 	}
-	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	out, _, err := s.projectDeciders(c, proj)
 	if err != nil {
@@ -783,6 +860,11 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 	proposed, err := s.waitingOn(ctx, st, questionIDs(d)...)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	if len(proposed) > 0 || d.Voice != nil || st.decidesTerm(plan) {
+		if st.member, err = s.memberEverywhere(c, st.member); err != nil {
+			return err
+		}
 	}
 	var recorded recordedPlan
 	if d.Voice != nil {
@@ -1172,6 +1254,11 @@ func (s *Server) recordPlan(ctx context.Context, st *decideState, plan []context
 	if err != nil {
 		return recordedPlan{}, err
 	}
+	if st.decidesTerm(plan) {
+		if log.inTx, err = s.withTerms(ctx, st.project.ID); err != nil {
+			return recordedPlan{}, err
+		}
+	}
 	var out recordedPlan
 	log.onJudged = func(j contextop.Judged) { out.judged = j }
 	ops, err := stage(ctx, log, st.key, plan)
@@ -1203,6 +1290,18 @@ func (s *Server) stagePlan(ctx context.Context, st *decideState, plan []contexto
 	return ops, nil
 }
 
+// decidesTerm reports a plan that puts a term rule in force or takes one out.
+// Its answer changes the terms too, which can apply in several projects.
+func (st *decideState) decidesTerm(plan []contextop.Record) bool {
+	return slices.ContainsFunc(plan, func(r contextop.Record) bool {
+		rule, err := contextop.RuleOf(contextop.OpKindPrefix + string(r.Kind))
+		if err != nil || !rule.Governs() {
+			return false
+		}
+		return r.Subject.Kind == optypes.SubjectTerm || st.byID[r.Target].Subject.Kind == optypes.SubjectTerm
+	})
+}
+
 // answerLog is the project's log as the member who answers writes it.
 func (s *Server) answerLog(st *decideState) (*contextLog, error) {
 	objects, ok := s.contextObjects()
@@ -1215,6 +1314,7 @@ func (s *Server) answerLog(st *decideState) (*contextLog, error) {
 		project: st.project.ID,
 		actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name},
 		member:  st.member,
+		also:    st.also,
 	}, nil
 }
 

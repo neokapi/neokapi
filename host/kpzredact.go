@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -57,22 +58,58 @@ type redactedSource struct {
 	locale   model.LocaleID
 }
 
-// finds reports whether the policy's rules find a value to withhold in s,
-// once each visible token in tokens is taken out of it.
-func (rs *redactedSource) finds(ctx context.Context, s string, tokens []string) (bool, error) {
-	for _, tok := range tokens {
-		s = strings.ReplaceAll(s, tok, "")
+// apart stands between two texts in one search, so no value is read across them.
+const apart = "\n\uFFFC\n"
+
+// A search takes memory many times the size of its text, so the texts of one
+// search are bounded, in bytes. A longer text is read in stretches, each of which
+// begins with the end of the one before it.
+const (
+	maxSearched = 1 << 16
+	stretchTail = 1 << 10
+)
+
+// finds reports whether the policy's rules find a value to withhold in any of
+// texts, once each visible token in tokens is taken out. Each text is also read
+// with its formatting left out (redaction.Egress).
+func (rs *redactedSource) finds(ctx context.Context, texts, tokens []string) (bool, error) {
+	egress := redaction.NewEgress(&redaction.Policy{Detector: rs.detector, Locale: rs.locale})
+	var joined strings.Builder
+	search := func() (bool, error) {
+		s := joined.String()
+		joined.Reset()
+		for _, tok := range tokens {
+			s = strings.ReplaceAll(s, tok, apart)
+		}
+		held, err := egress.Holds(ctx, s)
+		if err != nil {
+			return false, fmt.Errorf("redaction: %w", err)
+		}
+		return held, nil
 	}
-	matches, err := rs.detector.Detect(ctx, s, rs.locale)
-	if err != nil {
-		return false, fmt.Errorf("redaction: %w", err)
+	for _, t := range texts {
+		for {
+			stretch := t[:min(len(t), maxSearched)]
+			if joined.Len() > 0 && joined.Len()+len(stretch) > maxSearched {
+				if held, err := search(); err != nil || held {
+					return held, err
+				}
+			}
+			joined.WriteString(stretch)
+			joined.WriteString(apart)
+			if len(stretch) == len(t) {
+				break
+			}
+			t = t[len(stretch)-stretchTail:]
+		}
 	}
-	return len(matches) > 0, nil
+	return search()
 }
 
-// holds reports whether v, as JSON, holds a value the policy's rules
-// withhold, or one the vault keeps for the file. A nil rs holds nothing.
-func (rs *redactedSource) holds(ctx context.Context, v any) (bool, error) {
+// holds reports whether v, as JSON, holds a value the policy's rules withhold,
+// or one the vault keeps for the file. runs are the texts of v, each read whole
+// as well, since JSON writes them in pieces. A nil rs holds nothing.
+func (rs *redactedSource) holds(ctx context.Context, v any, runs ...[]model.Run) (bool, error) {
 	if rs == nil {
 		return false, nil
 	}
@@ -85,7 +122,62 @@ func (rs *redactedSource) holds(ctx context.Context, v any) (bool, error) {
 	if heldIn(buf.Bytes(), rs.withheld) {
 		return true, nil
 	}
-	return rs.finds(ctx, buf.String(), nil)
+	texts := []string{buf.String()}
+	for _, r := range runs {
+		texts = append(texts, joinedTexts(r)...)
+	}
+	return rs.finds(ctx, texts, nil)
+}
+
+// markup is a tag, a comment or a declaration of a markup language.
+var markup = regexp.MustCompile(`<[^<>]*>`)
+
+// markupAndText returns the pieces of a file: each tag, without its brackets,
+// and each line of what stands between two tags. A value formatting splits is
+// read in a piece of its own, and what stands in two cells of a table is not
+// read as one value.
+func markupAndText(data []byte) []string {
+	var out []string
+	add := func(piece []byte) {
+		for line := range bytes.Lines(piece) {
+			if len(bytes.TrimSpace(line)) > 0 {
+				out = append(out, string(line))
+			}
+		}
+	}
+	at := 0
+	for _, tag := range markup.FindAllIndex(data, -1) {
+		add(data[at:tag[0]])
+		out = append(out, string(data[tag[0]+1:tag[1]-1]))
+		at = tag[1]
+	}
+	add(data[at:])
+	return out
+}
+
+// blockTexts returns the texts of b in every language, those of its earlier
+// translations and its notes: each whole, with its inline codes left out, so a
+// value a code splits ("Alice</b> Archer") is read, and each text run as it is.
+func blockTexts(b *model.Block) []string {
+	var out []string
+	add := func(runs []model.Run) { out = append(append(out, joinedTexts(runs)...), runTexts(runs)...) }
+	for _, k := range b.EditionKeys() {
+		if e, ok := b.Edition(k); ok {
+			add(e.Runs)
+		}
+	}
+	for _, p := range b.Annos() {
+		if alts, ok := p.(*model.AltTranslations); ok {
+			for _, alt := range alts.Items {
+				add(alt.Source)
+				add(alt.Target)
+			}
+		}
+	}
+	for _, n := range b.Notes() {
+		out = append(out, n.Text)
+	}
+	return out
 }
 
 // policyDetector compiles the rules file a policy names into a detector.
@@ -243,50 +335,51 @@ func (a *App) redactSourceForKpz(ctx context.Context, in redactedSourceInput) (*
 		return nil, err
 	}
 	rs := &redactedSource{data: data, blocks: redacted, detector: det, locale: in.locale}
+	// The package names the file, and so does the name of the package.
+	if held, err := rs.finds(ctx, []string{in.doc}, nil); err != nil {
+		return nil, err
+	} else if held {
+		return nil, errors.New("the path of a file holds a value a redaction rule withholds, and a package carries the path. kapi wrote no package")
+	}
 	var tokens []string
 	for _, rv := range v.All() {
 		if rv.Doc != in.doc {
 			continue
 		}
-		if rv.Original != "" && !slices.Contains(rs.withheld, rv.Original) {
-			rs.withheld = append(rs.withheld, rv.Original)
+		if value := rv.Value(); value != "" && !slices.Contains(rs.withheld, value) {
+			rs.withheld = append(rs.withheld, value)
 		}
 		if rv.Disp != "" {
 			tokens = append(tokens, rv.Disp)
 		}
 	}
 	// The redacted file must hold nothing the rules withhold: not in its
-	// markup, and not in a block, where a value split by an inline code
-	// escapes the redact step. A value that reads as part of a token
-	// ("Person" in "[REDACTED:Person]") is not held by the token.
+	// markup, and not in a text of any language, which can write a value with
+	// formatting inside. A value that reads as part of a token ("Person" in
+	// "[REDACTED:Person]") is not held by the token.
 	bare := data
 	for _, tok := range tokens {
-		bare = bytes.ReplaceAll(bare, []byte(tok), nil)
+		bare = bytes.ReplaceAll(bare, []byte(tok), []byte(apart))
 	}
 	held := heldIn(bare, rs.withheld)
 	if !held {
-		if held, err = rs.finds(ctx, string(data), tokens); err != nil {
+		matches, err := rs.detector.Detect(ctx, string(bare), rs.locale)
+		if err != nil {
+			return nil, fmt.Errorf("redaction: %w", err)
+		}
+		held = len(matches) > 0
+	}
+	if !held {
+		texts := markupAndText(data)
+		for _, b := range redacted {
+			texts = append(texts, blockTexts(b)...)
+		}
+		if held, err = rs.finds(ctx, texts, tokens); err != nil {
 			return nil, err
 		}
 	}
-	for _, b := range redacted {
-		if held {
-			break
-		}
-		// The text with its inline codes left out, so a value a code splits
-		// ("Alice</b> Archer") reads whole, and each text run as it is.
-		texts := append(joinedTexts(b.SourceRuns()), runTexts(b.SourceRuns())...)
-		for _, text := range texts {
-			if held, err = rs.finds(ctx, text, tokens); err != nil {
-				return nil, err
-			}
-			if held {
-				break
-			}
-		}
-	}
 	if held {
-		return nil, fmt.Errorf("%s holds a withheld value outside any block (in markup, in a field kapi does not read, or across an inline code). kapi wrote no package. Extract XLIFF 2 or PO instead (--format xliff2 or --format po)", in.doc)
+		return nil, fmt.Errorf("%s holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, or in a field kapi does not read). kapi wrote no package", in.doc)
 	}
 	return rs, nil
 }

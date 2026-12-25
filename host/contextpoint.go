@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -156,6 +157,9 @@ type ContextAnswer struct {
 	// leads with: its description and the tone and style fields it sets. The
 	// full guide is Voice.Guide.
 	VoiceBrief string `json:"voice_brief,omitempty"`
+	// VoiceParts is that brief in its parts, for a surface that draws them. The
+	// answer as JSON carries the text alone.
+	VoiceParts *coreprofile.VoiceBrief `json:"-"`
 	// Limits are what the recipe binds at this point: the surface with its
 	// guidance per slot kind, the modality, the allowance, and a content
 	// item's slot kind and hard limits. nil when it binds none. A block in a
@@ -167,6 +171,10 @@ type ContextAnswer struct {
 	// that failed to load, a location governed by a profile of its own. The
 	// text answer shows these and nothing else of Notes.
 	Attention []string `json:"attention,omitempty"`
+	// Unanswered are the lines of Attention that say what could not be read
+	// here, each as a sentence. The rest of Attention tells whoever writes the
+	// file what to do, which a page that shows the file has no use for.
+	Unanswered []string `json:"-"`
 	// Notes carries every caveat, including freshness and scope, so a thin
 	// answer is never ambiguous between "nothing applies here" and "nothing
 	// could be consulted". The text answer shows them under --explain.
@@ -336,11 +344,16 @@ type ContextSuggestion struct {
 	// ContestedBy names the operations on the other side of a disagreement.
 	ContestedBy []string `json:"contested_by,omitempty"`
 	// Term is the form a term suggestion avoids, Forms the other forms it
-	// avoids, and Replacement the form to write instead. All are empty for a
-	// note.
+	// avoids, and Replacement the form to write. A suggestion of a word to
+	// write names no Term, and one of a word to avoid may name no
+	// Replacement. All are empty for a note.
 	Term        string   `json:"term,omitempty"`
 	Forms       []string `json:"forms,omitempty"`
 	Replacement string   `json:"replacement,omitempty"`
+	// Sentence states a term suggestion whose standing or language is not the
+	// usual one: a word the project accepts, a deprecated one, or a word in
+	// another language than the project is written in.
+	Sentence string `json:"sentence,omitempty"`
 	// Advisory says the rule would report without failing a check once a
 	// person keeps it. It decides nothing while the operation is a
 	// suggestion.
@@ -526,7 +539,7 @@ func (a *App) ContextSourcesAt(cmd Command, req ContextPointRequest) (ContextPoi
 	proj, lerr := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true})
 	if lerr != nil {
 		src.Path = req.Path
-		src.RecipeErr = fmt.Errorf("this project's recipe could not be read, so no point could be resolved: %w", lerr)
+		src.RecipeErr = fmt.Errorf("this project's kapi.yaml could not be read, so no point could be resolved: %w", lerr)
 		return src, noop
 	}
 	a.AttachContextAssets(ctx, root, proj)
@@ -712,15 +725,15 @@ func (a *App) adHocVoice(ctx context.Context, cmd Command, src *ContextPointSour
 		if p, lerr := lookupProfileIn(ctx, store, req.Profile); lerr == nil {
 			src.Voice = coreprofile.ResolveProfile(p, req.Locale, "", "")
 			src.VoiceSource = "store:" + req.Profile
-			return "no recipe declares this profile: answered from the local voice store, so no terms or governance window applies"
+			return "no kapi.yaml declares this profile: answered from the local voice store, so no terms or governance window applies"
 		}
 	}
 	if p, perr := packs.Load(req.Profile); perr == nil {
 		src.Voice = coreprofile.ResolveProfile(p, req.Locale, "", "")
 		src.VoiceSource = "pack:" + req.Profile
-		return "no recipe declares this profile: answered from the built-in pack, so no terms or governance window applies"
+		return "no kapi.yaml declares this profile: answered from the built-in pack, so no terms or governance window applies"
 	}
-	src.ProfileErr = fmt.Errorf("no profile named %q is declared by a recipe, held in the local voice store, or shipped as a pack", req.Profile)
+	src.ProfileErr = fmt.Errorf("no profile named %q is declared by the project's kapi.yaml, held in the local voice store, or shipped as a pack", req.Profile)
 	return ""
 }
 
@@ -964,8 +977,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 	// before relying on the rest.
 	for _, n := range src.Notes {
 		if n != "" {
-			res.Notes = append(res.Notes, n)
-			res.Attention = append(res.Attention, n)
+			res.unanswered(n)
 		}
 	}
 	// A location a profile claims is governed apart from the rest of the
@@ -984,9 +996,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 
 	switch {
 	case src.VoiceErr != nil:
-		note := "the voice bound here could not be loaded: " + src.VoiceErr.Error()
-		res.Notes = append(res.Notes, note)
-		res.Attention = append(res.Attention, note)
+		res.unanswered("the voice bound here could not be loaded: " + src.VoiceErr.Error())
 	case src.Voice != nil:
 		res.Constraints = coreprofile.ConstraintResolutions(src.Voice)
 		res.Voice = &ContextVoice{
@@ -995,6 +1005,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 			Guide:  coreprofile.RenderVoiceGuide(src.Voice),
 		}
 		res.VoiceBrief = coreprofile.RenderVoiceBrief(src.Voice)
+		res.VoiceParts = coreprofile.BriefOf(src.Voice)
 		if src.Governance != nil {
 			res.Voice.Field = src.Governance.VoiceField
 		}
@@ -1004,9 +1015,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 
 	switch {
 	case src.ConceptsErr != nil:
-		note := "the terms bound here could not be read: " + src.ConceptsErr.Error()
-		res.Notes = append(res.Notes, note)
-		res.Attention = append(res.Attention, note)
+		res.unanswered("the terms bound here could not be read: " + src.ConceptsErr.Error())
 	case len(src.Concepts) > 0:
 		// A capped list is stated by Terms against TermsTotal, so a caller
 		// that draws the list draws the count beside it; the text rendering
@@ -1076,6 +1085,7 @@ func contextSuggestions(advisory []coreprofile.TermRule, records []contextop.Rec
 			entry.Kind = string(r.Subject.Kind)
 			entry.Status = string(r.Status)
 			entry.ContestedBy = r.ContestedBy
+			entry.Sentence = entrySentence(r.Subject)
 			if entry.Note == "" {
 				entry.Note = r.Subject.Text
 			}
@@ -1093,9 +1103,56 @@ func contextSuggestions(advisory []coreprofile.TermRule, records []contextop.Rec
 		out = append(out, entry)
 	}
 
+	out = append(out, uncheckedAt(records, coordinates, space, at)...)
 	out = append(out, notesAt(records, coordinates, space, at)...)
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+// entrySentence states a term rule whose standing or language is not the usual
+// one, and is empty for any other subject.
+func entrySentence(s optypes.Subject) string {
+	if s.Entry == nil {
+		return ""
+	}
+	return rulesview.Sentence(s)
+}
+
+// uncheckedAt renders the suggested term rules among records that hold at a
+// point and that no check reports (optypes.Subject.CheckedRule), so no
+// resolution carries them.
+func uncheckedAt(records []contextop.Record, coordinates map[string]string, space axis.Space, at time.Time) []ContextSuggestion {
+	var out []ContextSuggestion
+	seen := map[string]bool{}
+	for _, r := range records {
+		rule, ok := r.Rule()
+		if _, checked := r.CheckedRule(); !ok || checked || !r.Status.Advisory() {
+			continue
+		}
+		key := suggestionKey(r.Subject.Phrase())
+		if seen[key] || !r.Scope.CoversIn(space, coordinates) || !r.Scope.InForce(at) {
+			continue
+		}
+		seen[key] = true
+		out = append(out, ContextSuggestion{
+			Operation:   r.ID,
+			Kind:        string(optypes.SubjectTerm),
+			Status:      string(r.Status),
+			Term:        rule.Term,
+			Forms:       rule.Forms,
+			Replacement: rule.Replacement,
+			Sentence:    entrySentence(r.Subject),
+			Advisory:    rule.Advisory,
+			Note:        r.Subject.Text,
+			ContestedBy: r.ContestedBy,
+			SuggestedBy: cmp.Or(r.Actor.Name, string(r.Actor.Kind)),
+			Session:     r.Actor.Session,
+			Evidence:    r.Evidence,
+			Standing:    r.Standing,
+			At:          r.At.UTC().Format(time.RFC3339),
+		})
 	}
 	return out
 }
@@ -1178,6 +1235,13 @@ const recordingAdvice = "As you read the files around it, record with context_no
 	"(or `kapi context note`) any wording they keep consistent, including names your text does not contain: " +
 	"each product, feature and plan name as written, the spelling variety, and a word chosen over " +
 	"a common alternative. Leave alone a word spelled more than one way, with no note about it."
+
+// unanswered records that a part of the answer could not be read.
+func (r *ContextAnswer) unanswered(note string) {
+	r.Notes = append(r.Notes, note)
+	r.Attention = append(r.Attention, note)
+	r.Unanswered = append(r.Unanswered, capitalSentence(note))
+}
 
 // FormatText renders the answer as the brief a writer reads before changing a
 // file: the voice, what to say and what not, what has been suggested and not
@@ -1352,7 +1416,7 @@ func (r *ContextAnswer) suggestedLines() []string {
 func (r *ContextAnswer) where() string {
 	if r.Scope == ScopeProfile {
 		if r.Point.Profile != "" {
-			return fmt.Sprintf("Profile `%s`, addressed by name: no recipe point stands behind it.", r.Point.Profile)
+			return fmt.Sprintf("Profile `%s`, addressed by name: no point in a project stands behind it.", r.Point.Profile)
 		}
 		return "No point resolved."
 	}
@@ -1422,14 +1486,20 @@ func suggestionLine(c ContextSuggestion) string {
 	switch {
 	case c.Kind == string(optypes.SubjectNote):
 		fmt.Fprintf(&b, "- %s", c.Text)
-	case c.Replacement != "" && c.Replacement != c.Term:
+	case c.Sentence != "":
+		fmt.Fprintf(&b, "- %s", strings.TrimSuffix(c.Sentence, "."))
+	case c.Term == "":
+		fmt.Fprintf(&b, "- %s", c.Replacement)
+	default:
 		avoid := make([]string, 0, 1+len(c.Forms))
 		for _, form := range append([]string{c.Term}, c.Forms...) {
 			avoid = append(avoid, strconv.Quote(form))
 		}
-		fmt.Fprintf(&b, "- %s, not %s", c.Replacement, strings.Join(avoid, ", "))
-	default:
-		fmt.Fprintf(&b, "- %s", c.Term)
+		if c.Replacement == "" {
+			fmt.Fprintf(&b, "- avoid %s", strings.Join(avoid, ", "))
+		} else {
+			fmt.Fprintf(&b, "- %s, not %s", c.Replacement, strings.Join(avoid, ", "))
+		}
 	}
 	if c.Note != "" && c.Note != c.Text {
 		fmt.Fprintf(&b, ": %s", c.Note)

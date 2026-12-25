@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -58,18 +60,21 @@ const MaxDraftAttempts = 3
 // accepted source proposal): it resets the draft attempts
 // of every row it covers, and returns a needs_person row to needs_work. Read
 // writes the mark as read: it opens no view of its own, and the stream's next
-// view derives it.
+// view derives it. Decisions are the ids of the decisions that ask for a check
+// mark, comma-separated (Decision.ID).
 type WorkMark struct {
-	Item   string
-	Locale string
-	Kind   string
-	Source bool
-	Read   bool
+	Item      string
+	Locale    string
+	Kind      string
+	Source    bool
+	Read      bool
+	Decisions string
 }
 
 // MarkWork marks each row as needing work on the project's stream, in one
 // transaction. Marking a row again bumps its generation, so a run that read
-// the row before the mark does not clear it.
+// the row before the mark does not clear it. A decision that the row lists
+// already is not listed again.
 func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream string, marks []WorkMark) error {
 	if len(marks) == 0 {
 		return nil
@@ -96,9 +101,12 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 				return fmt.Errorf("mark work: reset draft attempts: %w", err)
 			}
 		}
+		decisions, ids := withDecisions(m.Decisions, 11)
+		args := append([]any{projectID, stream, m.Item, m.Locale, kind, now, WorkHeld, WorkNeedsWork, m.Read, strings.Join(ids, ",")}, asArgs(ids)...)
+		//nolint:gosec // decisions is fixed literals and $N tokens; every value binds through args
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation, marked_at, updated_at)
-			 VALUES ($1, $2, $3, $4, $5, 1, CASE WHEN $9 THEN 1 ELSE 0 END, $6, $6)
+			`INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation, marked_at, updated_at, decisions)
+			 VALUES ($1, $2, $3, $4, $5, 1, CASE WHEN $9 THEN 1 ELSE 0 END, $6, $6, $10)
 			 ON CONFLICT (project_id, stream, item, locale) DO UPDATE SET
 				generation = convergence_work.generation + 1,
 				read_generation = CASE WHEN $9 AND convergence_work.read_generation = convergence_work.generation
@@ -107,8 +115,8 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 				state = CASE WHEN convergence_work.state = $7 THEN $8 ELSE convergence_work.state END,
 				hold_reason = '',
 				marked_at = excluded.marked_at,
-				updated_at = excluded.updated_at`,
-			projectID, stream, m.Item, m.Locale, kind, now, WorkHeld, WorkNeedsWork, m.Read); err != nil {
+				updated_at = excluded.updated_at,
+				decisions = `+decisions, args...); err != nil {
 			return fmt.Errorf("mark work: %w", err)
 		}
 	}
@@ -116,6 +124,33 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 		return fmt.Errorf("mark work: %w", err)
 	}
 	return nil
+}
+
+// withDecisions is the SQL for the decisions of a row after a mark that names
+// asked: what the row lists, then each of asked that it does not list. The ids
+// are the arguments from number first on, each once.
+func withDecisions(asked string, first int) (expr string, ids []string) {
+	var b strings.Builder
+	b.WriteString("LTRIM(convergence_work.decisions")
+	for id := range strings.SplitSeq(asked, ",") {
+		if id == "" || slices.Contains(ids, id) {
+			continue
+		}
+		// Between commas, so that an id is not found in a longer one.
+		fmt.Fprintf(&b, ` || CASE WHEN REPLACE(',' || convergence_work.decisions || ',', ',' || CAST($%[1]d AS TEXT) || ',', '')
+			= ',' || convergence_work.decisions || ',' THEN ',' || CAST($%[1]d AS TEXT) ELSE '' END`, first+len(ids))
+		ids = append(ids, id)
+	}
+	b.WriteString(", ',')")
+	return b.String(), ids
+}
+
+func asArgs(ids []string) []any {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return args
 }
 
 // WorkRow is one row of the needs-work set as a view reads it. An empty Item
@@ -129,6 +164,9 @@ type WorkRow struct {
 	// CheckFailed says a recheck found the item's targets in the language
 	// failing the checks at their point (MarkCheckFailed).
 	CheckFailed bool
+	// Decisions are the decisions that asked for the check since the row was
+	// written, comma-separated, each once.
+	Decisions string
 }
 
 // ReadWork records that a view is about to derive the project's stream, so
@@ -145,7 +183,7 @@ func (s *ConvergenceRunStore) ReadWork(ctx context.Context, projectID, stream st
 		return nil, false, fmt.Errorf("read work: %w", err)
 	}
 	q, err := s.db.QueryContext(ctx,
-		`SELECT item, locale, kind, state, generation, check_failed FROM convergence_work
+		`SELECT item, locale, kind, state, generation, check_failed, decisions FROM convergence_work
 		 WHERE project_id = $1 AND stream = $2 AND state IN ($3, $4)
 		 ORDER BY item, locale LIMIT $5`,
 		projectID, stream, WorkNeedsWork, WorkNeedsPerson, limit+1)
@@ -155,7 +193,7 @@ func (s *ConvergenceRunStore) ReadWork(ctx context.Context, projectID, stream st
 	defer q.Close()
 	for q.Next() {
 		var r WorkRow
-		if err := q.Scan(&r.Item, &r.Locale, &r.Kind, &r.State, &r.Generation, &r.CheckFailed); err != nil {
+		if err := q.Scan(&r.Item, &r.Locale, &r.Kind, &r.State, &r.Generation, &r.CheckFailed, &r.Decisions); err != nil {
 			return nil, false, fmt.Errorf("read work: %w", err)
 		}
 		rows = append(rows, r)

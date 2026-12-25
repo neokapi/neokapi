@@ -76,8 +76,28 @@ a JSON array in the `forms` column of `tb_terms` (SQLite migration 4). The
 `<termNote type="x-surfaceForm">` per form.
 
 `terms.ImportCSV` defaults to approved. In a bilingual row the status
-column applies to both terms. To preserve distinct statuses per language,
-use a terms bundle.
+column is the translation's, and a new source term takes it too. To preserve
+distinct statuses per language, use a terms bundle.
+
+### Importing into a store with terms {#importing-into-a-store}
+
+Every import of `kapi terms import` goes through `terms.writeRows`, which reads
+the store once and adds the file to it. `ImportResult` counts the terms added,
+changed and left. Nothing is removed.
+
+- A row with no concept id belongs to the concept with the derived id
+  (`terms.ImportID`) if that has the source term, or else to the only concept
+  that has it. Where several have it, the row gets a concept of its own.
+- A row with an id belongs to the concept with that id if the two share a term.
+  If they don't, it is stored under the derived id of its first term, and
+  `ImportResult.StoredAs` has the pair, so the relations of a bundle follow.
+- The two also have to hold for the same profile and coordinates. A concept has
+  one advisory marking and one text scope for all its rules, so a row that adds a
+  rule with other ones gets a concept of its own as well.
+- A status that the file doesn't give changes no stored term.
+
+`host.ImportKTBFile`, which `kapi store import` and the labs use, writes each
+concept of a bundle as the bundle has it.
 
 ### Choosing a translation {#choosing-a-translation}
 
@@ -238,12 +258,12 @@ each form.
 
 `host.App.gateTermRules` merges two sets of rules. The first is the terms bound
 at the point (`ResolveTermRulesFor`: the project's store, or the governing
-profile's `termstore:`). The second is the recipe's declared rules
+profile's `termstore:`). The second is the project manifest's declared rules
 (`core/project.KapiProject.DeclaredTermRules`): rules on any flow step, inline
 under `flows:` or in a file in `flows_dir:`, and in the presets under
 `defaults.tools`. These specify no language and apply to every target language.
 A preset under `defaults.locales.<lang>.tools` applies to that language only. A
-recipe rule for a term replaces the stored rule (`profile.WithDeclaredTermRules`).
+`kapi.yaml` rule for a term replaces the stored rule (`profile.WithDeclaredTermRules`).
 The gate is used by:
 
 - the terminology gate of `kapi check --ship` and `--gate terms`;
@@ -294,17 +314,17 @@ language that inflects and about a form spelled the same as another term.
 
 ## Pipeline Tools {#pipeline-tools}
 
-The terminology tools run as ordinary pipeline stages ([the tool system](/contribute/architecture/engine/tool-system)). Every governed step takes its rules under one key, `term_rules:`, as `[]profile.TermRule`. `term-check` and `dnt-check` are registered in `core/tools/register.go`, so a recipe or `kapi exec` can use them. `term-lookup` and `term-enforce` are library stages in `terms/tool.go`. The runner appends them after any registered tool whose schema requires a terms store (`host/flow.go`), and `kapi tools` does not list them:
+The terminology tools run as ordinary pipeline stages ([the tool system](/contribute/architecture/engine/tool-system)). Every governed step takes its rules under one key, `term_rules:`, as `[]profile.TermRule`. `term-check` and `dnt-check` are registered in `core/tools/register.go`, so a `kapi.yaml` or `kapi exec` can use them. `term-lookup` and `term-enforce` are library stages in `terms/tool.go`. The runner appends them after any registered tool whose schema requires a terms store (`host/flow.go`), and `kapi tools` does not list them:
 
 **`term-lookup`** (Enrich). Runs `terms.Locate` over the source with the store and the step's `term_rules:`, and attaches a `TermAnnotation` per occurrence as an overlay span whose `Range` is the occurrence's `model.Anchor`. Downstream tools (AI translate, checks) use these annotations for context.
 
-**`translate`** (Produce, AI). Renders `term_rules:` into its prompt through two projections, because one line shape cannot express both instructions. `profile.TermRuleMap` is for the rules that have a replacement. `profile.DoNotTranslateTerms` is for the rules marked `DoNotTranslate`, which the map drops because they have no replacement. Each is scoped to the text of the call: the renderings by `profile.ScopeTermRules`, and the do-not-translate terms by `profile.ScopedDoNotTranslateTerms`. The latter matches containment on the raw text, so a term written inside a command is still included in the prompt, because term-check requires it there. `profile.GovernanceContext` includes the unscoped projections in the context fingerprint stamped on the target, so setting or clearing the flag marks the content stale. An empty do-not-translate list adds nothing to the hash, so a project that marks no concept keeps its existing fingerprints. The strings given by `--dnt` or the recipe are instead masked before the model (`dntMask`). This is a stronger guarantee, but it disables the batched path: a run configured with them translates one block per call.
+**`translate`** (Produce, AI). Renders `term_rules:` into its prompt through two projections, because one line shape cannot express both instructions. `profile.TermRuleMap` is for the rules that have a replacement. `profile.DoNotTranslateTerms` is for the rules marked `DoNotTranslate`, which the map drops because they have no replacement. Each is scoped to the text of the call: the renderings by `profile.ScopeTermRules`, and the do-not-translate terms by `profile.ScopedDoNotTranslateTerms`. The latter matches containment on the raw text, so a term written inside a command is still included in the prompt, because term-check requires it there. `profile.GovernanceContext` includes the unscoped projections in the context fingerprint stamped on the target, so setting or clearing the flag marks the content stale. An empty do-not-translate list adds nothing to the hash, so a project that marks no concept keeps its existing fingerprints. The strings given by `--dnt` or `kapi.yaml` are instead masked before the model (`dntMask`). This is a stronger guarantee, but it disables the batched path: a run configured with them translates one block per call.
 
 **`term-check`** (Validate). Checks the target against the renderings that its `term_rules:` require, and evaluates each block through `TermCheckViolations`. `terms.RulesFromConcepts` derives the rules that every surface uses: a concept's head term with its forms as `Term` and `Forms`, its preferred target term with its forms as `Replacement` and `ReplacementForms`, and every other admitted, approved or unmarked target term as an entry in `Accepted`. The source side reads `check.TermText` of the block's text. That function overwrites placeholders, inline code and fenced blocks, quoted kapi commands, indented example command lines up to a shell comment, and flag names byte for byte. Code keeps its words in a translation, so a term written in code requires no rendering, whatever the rule's scope. A do-not-translate rule reads `check.PlaceholderText` instead, so a term inside a command is still required. It finds each rule's term with `check.FindEnglishInflectionsIn` when `SourceLocale` is English and the rule declares no forms, and with `check.FindTermFormsIn` over the term and its forms otherwise; `check.KeepLongestDeclared` then drops a term covered by a longer declared one. A required rule is satisfied when the target contains any of `TermRule.Renderings()` or a declared form of one. A rule marked `DoNotTranslate` has no rendering and is satisfied when `check.PlaceholderText` of the target contains, in its own casing, the term, a declared form, or the text of one of the source's occurrences (`keptVerbatim`). A violation of a rule goes into `term-check-errors`, and a violation of a rule marked `advisory` goes into `term-check-warnings`. Any other rule without a replacement requires nothing. The bilingual comparison matches in the rule's own casing only when the tool config or the rule sets `case_sensitive`, since the replacement is in another language. `TermCheckMatching` summarizes the mode for `check.Execution.TermMatching`, counting do-not-translate rules among the rules applied, and `TermCheckCanaries` builds a deleted-rendering canary and a clipped-word canary (`check.ClipWord`) for the first rule with a replacement, and a not-kept canary for the first do-not-translate rule.
 
 **`term-enforce`** (Validate). For each source term in the store, checks that an acceptable target-locale rendering is present, and reports the block where it is missing. A forbidden or deprecated source concept is redirected through its `use-instead` or `replaced-by` relation (`resolveReplacement`), so the expected rendering is the replacement concept's preferred term.
 
-**`dnt-check`** (Validate). Checks that do-not-translate terms survive verbatim into the target. `DNTCheckConfig.EffectiveTerms` combines the strings listed directly with every rule in `term_rules:` marked `DoNotTranslate`. A store is not required. The gates, the loop checks (`host.computeLoopCheckExclusions`) and `kapi check --target` check the store's do-not-translate concepts through `term-check`, so one result applies to every rule the terms bind. `dnt-check` handles the strings that a recipe or `--dnt` lists.
+**`dnt-check`** (Validate). Checks that do-not-translate terms survive verbatim into the target. `DNTCheckConfig.EffectiveTerms` combines the strings listed directly with every rule in `term_rules:` marked `DoNotTranslate`. A store is not required. The gates, the loop checks (`host.computeLoopCheckExclusions`) and `kapi check --target` check the store's do-not-translate concepts through `term-check`, so one result applies to every rule the terms bind. `dnt-check` handles the strings that a `kapi.yaml` or `--dnt` lists.
 
 Related AI and redaction tools (registered in `core/ai/tools/` and
 `core/tools/`):
@@ -393,14 +413,16 @@ can leave a status unset when it imports existing state.
 | Question | Helper | Governed when |
 | --- | --- | --- |
 | What status does a new term carry? | `IsGovernedStatus` | The term starts as `preferred` or `forbidden`. |
-| Does a new concept include a governed choice? | `GovernedCreate` | At least one term starts with either status. |
+| Is a new or a removed term a governed choice? | `IsGovernedTerm` | The term is `preferred` or `forbidden`, or a rival's name. |
+| Does a new concept include a governed choice? | `GovernedCreate` | At least one term is a governed choice. |
 | Does an existing term change status? | `IsGovernedTransition` | The statuses differ and the term moves to `preferred` or `forbidden`, or leaves `forbidden`. |
-| What changes across a replacement? | `GovernedUpdate` | At least one addition, transition or removal needs review under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server). |
+| What of an edit needs review? | `GovernedEdit` | At least one addition, transition or removal needs review, or a concept that holds a governed term or is marked do-not-translate changes where it applies or whether it fails a check, under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server), a term's validity or competitor mark changes, or do-not-translate does. |
 
-`GovernedUpdate` matches terms by `termtypes.TermIdentity`, the locale and
-lowercased text. Renaming a forbidden term to a different spelling
-removes the old identity and therefore requires review. Forms belong to
-the same term and have no separate status.
+A save on the server and the direct edits of a push both ask `GovernedEdit`, of the
+concept before and after the whole edit. It matches terms by
+`termtypes.TermIdentity`, the locale and lowercased text. Renaming a forbidden
+term to a different spelling removes the old identity and therefore requires
+review. Forms belong to the same term and have no separate status.
 
 A caller classifying a replacement needs the previous terms as well as
 the proposed terms. If a reviewer bans a term while a proposal is pending,

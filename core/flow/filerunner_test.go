@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/formats"
+	"github.com/neokapi/neokapi/core/internal/testutil"
 	"github.com/neokapi/neokapi/core/kbf"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
@@ -473,6 +474,37 @@ func TestFileRunner_XLSXGridToTable(t *testing.T) {
 	assert.Contains(t, gotHTML, "Nordlys", "a data cell value should be present in the HTML table")
 }
 
+// A text of a workbook is translated once and stands in every cell that shows it,
+// in another format too.
+func TestFileRunner_XLSXRepeatedCellsShowTheTranslation(t *testing.T) {
+	reg := registry.NewFormatRegistry()
+	formats.RegisterAll(reg)
+	dir := t.TempDir()
+	inputPath := filepath.Join(dir, "input.xlsx")
+	book := testutil.BuildXLSX(t, testutil.XLSX{
+		SharedStrings: []string{"Job", "State", "Paint", "Done", "Mend", "Planned"},
+		Sheets: []testutil.XLSXSheet{{Name: "Works", SheetData: `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>` +
+			`<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>` +
+			`<row r="3" hidden="1"><c r="A3" t="s"><v>3</v></c><c r="B3" t="s"><v>5</v></c></row>` +
+			`<row r="4"><c r="A4" t="s"><v>4</v></c><c r="B4" t="s"><v>5</v></c></row>`}},
+	})
+	require.NoError(t, os.WriteFile(inputPath, book, 0o644))
+
+	runner := flow.NewFileRunner(flow.FileRunnerConfig{FormatReg: reg, SourceLocale: "en"})
+	shout := &tool.BaseTool{ToolName: "shout", Produce: func(v tool.VariantView) error {
+		if v.Translatable() {
+			v.SetTargetText("nb", strings.ToUpper(v.SourceText()))
+		}
+		return nil
+	}}
+	out := filepath.Join(dir, "out.md")
+	require.NoError(t, runner.RunFileWithReaderWriter(t.Context(), "convert",
+		[]tool.Tool{shout}, inputPath, out, "nb", mustReader(t, reg, "openxml"), mustWriter(t, reg, "markdown")))
+	md, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Contains(t, string(md), "| JOB | STATE |\n| --- | --- |\n| PAINT | DONE |\n| DONE | PLANNED |\n| MEND | PLANNED |\n")
+}
+
 func mustWriter(t *testing.T, reg *registry.FormatRegistry, name string) format.DataFormatWriter {
 	t.Helper()
 	w, err := reg.NewWriter(registry.FormatID(name))
@@ -498,7 +530,8 @@ func TestFileRunner_XLSXMergedCellToHTML(t *testing.T) {
 
 	src, err := os.ReadFile("../formats/openxml/testdata/EksempelFiltrering.xlsx")
 	require.NoError(t, err)
-	merged := injectMerge(t, src, "A1:B1")
+	// The sheet ends in column G, so the heading there covers an empty column.
+	merged := injectMerge(t, src, "G1:H1")
 	dir := t.TempDir()
 	inputPath := filepath.Join(dir, "merged.xlsx")
 	require.NoError(t, os.WriteFile(inputPath, merged, 0o644))
@@ -510,7 +543,7 @@ func TestFileRunner_XLSXMergedCellToHTML(t *testing.T) {
 		mustReader(t, reg, "openxml"), mustWriter(t, reg, "html")))
 	got, err := os.ReadFile(htmlOut)
 	require.NoError(t, err)
-	assert.Contains(t, string(got), `colspan="2"`, "the merged A1:B1 header should render with colspan=2")
+	assert.Contains(t, string(got), `colspan="2"`, "the merged G1:H1 header should render with colspan=2")
 }
 
 func injectMerge(t *testing.T, src []byte, ref string) []byte {

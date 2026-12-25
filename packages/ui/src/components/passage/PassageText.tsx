@@ -1,13 +1,16 @@
+import type { PassagePicture } from "@neokapi/contract-types";
 import { codeKind, type CodeKind } from "@neokapi/kapi-format";
 import * as React from "react";
 import { DirectionalText } from "../../lib/text-direction";
 import { cn } from "../../lib/utils";
 import { semanticCategory } from "../editor/tagSemantics";
+import { DocumentPicture } from "../preview/DocumentPicture";
 import { InlineCodeChip, weaveInline, type WrapPair } from "../preview/inlineContent";
+import { lookProps } from "../preview/look";
 import type { InlineCode } from "../preview/renderDoc";
 import { MarkIcon, MarkTrigger } from "./MarkPopover";
 import { textPieces, type PlacedMark, type PlacedText, type TextPiece } from "./place";
-import { asksForSomething, markTone } from "./words";
+import { asksForSomething, markTone } from "./marks";
 import styles from "./PassageView.module.css";
 
 /**
@@ -68,6 +71,8 @@ export interface PassageTextProps {
    * icon of its kind there, which the quieter text around it leaves out.
    */
   focus?: boolean;
+  /** The pictures of the unit. Each one in the text is drawn where its code is. */
+  pictures?: readonly PassagePicture[];
   className?: string;
 }
 
@@ -79,6 +84,7 @@ export interface PassageTextProps {
 export function PassageText({
   placed,
   focus = false,
+  pictures,
   className,
 }: PassageTextProps): React.ReactElement {
   const pieces = React.useMemo(() => textPieces(placed), [placed]);
@@ -94,7 +100,18 @@ export function PassageText({
       return fresh;
     };
 
-    const text = (piece: TextPiece, part: string, key: string) => {
+    // What the document shows goes around what is recorded, so that a line under
+    // the words is drawn in an ink that can be read on their background.
+    const text = (piece: TextPiece, part: string, key: string) =>
+      piece.look ? (
+        <span key={key} {...lookProps(piece.look)}>
+          {words(piece, part, key)}
+        </span>
+      ) : (
+        words(piece, part, key)
+      );
+
+    const words = (piece: TextPiece, part: string, key: string) => {
       const upTo = (drawn.get(piece) ?? 0) + part.length;
       drawn.set(piece, upTo);
       const read = piece.words ? (
@@ -127,7 +144,13 @@ export function PassageText({
       const on = placed.marks.filter(
         (m) => m.end === m.start && m.code === c.span.id && m.start === c.offset,
       );
-      const chip = <InlineCodeChip code={c} plain />;
+      const drawn = pictures?.filter((p) => p.code === c.span.id) ?? [];
+      const chip =
+        drawn.length > 0 ? (
+          drawn.map((p, i) => <DocumentPicture key={i} picture={p} />)
+        ) : (
+          <InlineCodeChip code={c} plain />
+        );
       if (on.length === 0) return <React.Fragment key={key}>{chip}</React.Fragment>;
       return (
         <MarkTrigger
@@ -146,7 +169,7 @@ export function PassageText({
     };
 
     return weaveInline(pieces, placed.codes, placed.text.length, text, code, drawPair);
-  }, [pieces, placed, focus]);
+  }, [pieces, placed, focus, pictures]);
 
   return (
     <DirectionalText

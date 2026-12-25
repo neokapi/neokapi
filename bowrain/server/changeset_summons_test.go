@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,12 +14,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/mailer"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -27,9 +29,9 @@ import (
 // who can approve it. Without one, a `kapi push` that proposes governed
 // concepts flips a status and leaves the reviewer with nothing to find.
 
-// summonsHarness wires a server with a SQLite task store, a fake knowledge
-// store, a scripted auth store, and a recording mail sender — everything the
-// submit path touches, with no Postgres and no network.
+// summonsHarness wires a server with a SQLite task store, the email choices on
+// PostgreSQL, a fake knowledge store, a scripted auth store and a recording mail
+// sender: everything the submit path touches, with no network.
 type summonsHarness struct {
 	srv   *Server
 	fake  *fakeKnowledgeStore
@@ -49,12 +51,16 @@ func newSummonsHarness(t *testing.T) *summonsHarness {
 	t.Cleanup(func() { _ = cs.Close() })
 
 	srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
+	srv.Config.AppPublicURL = "https://app.example.test"
 	srv.wsStores.termsFactory = func() terms.Store {
 		return &testTermStore{terms.NewInMemoryStore()}
 	}
 	fake := newFakeKnowledgeStore()
 	srv.KnowledgeStore = fake
 	srv.TaskStore = bstore.NewTaskStore(cs.DB())
+	db := pgtest.NewTestDB(t)
+	storekeytest.Workspace(t, db, summonsWSID, summonsWSSlug)
+	srv.PreferenceStore = bstore.NewPreferenceStore(db.DB)
 
 	as := &summonsAuthStore{
 		workspace: &platauth.Workspace{ID: summonsWSID, Slug: summonsWSSlug, Name: "Acme"},
@@ -194,11 +200,13 @@ func TestSubmitChangeSetSkipsAuthorAndNonReviewers(t *testing.T) {
 }
 
 // TestSubmitChangeSetWithNoEligibleReviewer keeps the work visible even when
-// nobody else can approve it: the task still lands, unassigned.
+// nobody else can approve it: the task still lands, unassigned. The author is an
+// admin, because an owner in that place decides alone
+// (TestAlone_AChangeIsInForceWhenItIsSent).
 func TestSubmitChangeSetWithNoEligibleReviewer(t *testing.T) {
 	h := newSummonsHarness(t)
 	h.auth.members = []*platauth.Membership{
-		{UserID: "author", WorkspaceID: summonsWSID, Role: platauth.RoleOwner},
+		{UserID: "author", WorkspaceID: summonsWSID, Role: platauth.RoleAdmin},
 	}
 	id := h.draftWithGovernedOps(t, "solo", 2)
 
@@ -242,13 +250,27 @@ func TestChangeSetDecisionClosesReviewTask(t *testing.T) {
 	}
 }
 
-// TestReviewRequestMailRespectsPreference pins the one knob: a reviewer who has
-// turned task email off is still notified in-app, but not mailed. With no
-// preference store wired the default (on) applies, which the other tests cover.
+// TestReviewRequestMailRespectsPreference: a reviewer who has turned the emails
+// of tasks off is mailed no request, and has the task in the app all the same.
 func TestReviewRequestMailRespectsPreference(t *testing.T) {
 	h := newSummonsHarness(t)
-	// No preference store: send-on-submit is the default.
-	assert.True(t, h.srv.wantsTaskEmail(context.Background(), "owner", summonsWSSlug))
+	submit := func(name string) {
+		id := h.draftWithGovernedOps(t, name, 1)
+		c, rec := h.ctx(http.MethodPost, "/", "", "author", "id", id)
+		require.NoError(t, h.srv.HandleSubmitChangeSet(c))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+
+	submit("first")
+	require.Len(t, h.sends.messages(), 1, "on until the reviewer turns it off")
+	assert.Contains(t, h.sends.messages()[0].body, `href="https://app.example.test/acme/user-settings?show=emails"`)
+
+	require.NoError(t, h.srv.PreferenceStore.Upsert(t.Context(), &bstore.NotificationPreference{
+		UserID: "owner", WorkspaceID: summonsWSID, Category: bstore.CategoryTask, Web: true,
+	}))
+	submit("second")
+	assert.Len(t, h.sends.messages(), 1)
+	assert.Len(t, h.openTasks(t), 2)
 }
 
 // ---------------------------------------------------------------------------
@@ -280,7 +302,7 @@ func (r *recordingSender) messages() []sentMessage {
 // membership, per-role overrides, and user records. Everything else is nil and
 // would panic if reached, which is the point — it pins the reach.
 type summonsAuthStore struct {
-	auth.AuthStore
+	plainAuthStore
 	workspace *platauth.Workspace
 	members   []*platauth.Membership
 	users     map[string]*platauth.User
@@ -289,6 +311,15 @@ type summonsAuthStore struct {
 
 func (m *summonsAuthStore) ListMembers(context.Context, string) ([]*platauth.Membership, error) {
 	return m.members, nil
+}
+
+func (m *summonsAuthStore) GetMembership(_ context.Context, _, userID string) (*platauth.Membership, error) {
+	for _, member := range m.members {
+		if member.UserID == userID {
+			return member, nil
+		}
+	}
+	return nil, sql.ErrNoRows
 }
 
 func (m *summonsAuthStore) GetWorkspaceRoleOverride(_ context.Context, _ string, role platauth.Role) (platauth.Permission, bool, error) {

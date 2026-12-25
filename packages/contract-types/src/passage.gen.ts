@@ -7,7 +7,17 @@
 // marshal, with the doc comments of their Go declarations.
 
 import type { ChangeRef, ReplaceTextOp } from "./change.gen.ts";
-import type { Anchor, Run } from "./content.gen.ts";
+import type {
+  Align,
+  Anchor,
+  BlankFill,
+  Color,
+  Crop,
+  PicturePlace,
+  Run,
+  TextLook,
+  TextSize,
+} from "./content.gen.ts";
 
 /** The tag every passage carries. Mirrors core/passage.Schema. */
 export const PASSAGE_SCHEMA_ID = "kapi.passage/v1";
@@ -44,15 +54,32 @@ export type PassageExtent = "container" | "document";
 export const PASSAGE_EXTENTS: readonly PassageExtent[] = ["container", "document"];
 
 /**
+ * Standing is where a translation stands for the people who work on it.
+ *
+ * Mirrors core/passage.Standing.
+ *
+ * - `untranslated`: nobody has written the edition, or it is a copy of the
+ *   document's own with no status recorded.
+ * - `waiting`: the edition waits for a reviewer (Text.Waiting).
+ * - `rejected`: a reviewer rejected the wording (Text.Rejected).
+ * - `failing`: the edition fails a check, by the verdict its host keeps of it.
+ *   A host that keeps no verdicts says it of no edition.
+ */
+export type PassageStanding = "untranslated" | "waiting" | "rejected" | "failing";
+export const PASSAGE_STANDINGS: readonly PassageStanding[] = ["untranslated", "waiting", "rejected", "failing"];
+
+/**
  * OwnerKind says what kind of place an owner is.
  *
  * Mirrors core/passage.OwnerKind.
  *
  * - `repository`: the text is a file, and a push or a sync brings it.
  * - `connector`: the text is in another system that a connector reads.
+ * - `unread`: the holder could not read who owns the text. It takes no edit of
+ *   it until it can.
  */
-export type PassageOwnerKind = "repository" | "connector";
-export const PASSAGE_OWNER_KINDS: readonly PassageOwnerKind[] = ["repository", "connector"];
+export type PassageOwnerKind = "repository" | "connector" | "unread";
+export const PASSAGE_OWNER_KINDS: readonly PassageOwnerKind[] = ["repository", "connector", "unread"];
 
 /**
  * ContainerKind says what a passage's units are a stretch of.
@@ -89,6 +116,17 @@ export type PassageRole =
   | "link"
   | "text";
 export const PASSAGE_ROLES: readonly PassageRole[] = ["heading", "paragraph", "list_item", "cell", "caption", "code", "button", "label", "link", "text"];
+
+/**
+ * AccessState is how far a text is held back from change.
+ *
+ * Mirrors core/passage.AccessState.
+ *
+ * - `restricted`: is a text its owner and the reviewers of its language change.
+ * - `published`: is a text only somebody who manages the project changes.
+ */
+export type PassageAccessState = "restricted" | "published";
+export const PASSAGE_ACCESS_STATES: readonly PassageAccessState[] = ["restricted", "published"];
 
 /**
  * Rung is one way to draw a passage. The ladder runs from the richest to the
@@ -206,6 +244,40 @@ export interface PassageRequest {
    * zero, and never more than MaxLimit.
    */
   limit?: number;
+  /**
+   * Only narrows the document to some of its units. The answer says which
+   * (Passage.Only), and a holder that narrows nothing refuses the request.
+   */
+  only?: PassageOnly;
+}
+
+/**
+ * Only narrows a document to some of its units.
+ *
+ * Mirrors core/passage.Only.
+ */
+export interface PassageOnly {
+  /**
+   * Text keeps the units that say these words, in the document's own edition or
+   * in the one asked for (Says).
+   */
+  text?: string;
+  /** Standing keeps the units whose edition asked for stands so. */
+  standing?: PassageStanding;
+}
+
+/**
+ * Counts are how many units of a document stand how. A unit can count for more
+ * than one, and an approved one counts for All alone.
+ *
+ * Mirrors core/passage.Counts.
+ */
+export interface PassageCounts {
+  all: number;
+  untranslated: number;
+  waiting: number;
+  rejected: number;
+  failing: number;
 }
 
 /**
@@ -228,6 +300,17 @@ export interface Passage {
   document: PassageDocument;
   /** Container is what the units are a stretch of. */
   container: PassageContainer;
+  /**
+   * Only is what the units were narrowed to, and nil for the document as it is.
+   * The block the address names is among the units all the same.
+   */
+  only?: PassageOnly;
+  /**
+   * Counts are how many units of the whole document stand how, of the ones that
+   * say Only.Text. A document read from a place carries them, and a page that
+   * continues it does not. Without them the holder narrows no document.
+   */
+  counts?: PassageCounts;
   /** Units are the blocks in reading order. */
   units: PassageUnit[];
   /**
@@ -329,20 +412,125 @@ export interface PassageCell {
    */
   table: string;
   /**
+   * Name is what a worksheet calls the cell, such as B4. A cell of any other
+   * table has no name.
+   */
+  name?: string;
+  /**
    * Row and Column count from 1. An empty cell is no unit, so the units of a
    * table can skip numbers. The units of one cell share both.
    */
   row: number;
   column: number;
   /**
-   * RowSpan and ColumnSpan are how many rows and columns a merged cell covers,
-   * and never reach past the last row and column the answer's units of the
-   * table begin in. Left out, it covers one.
+   * Columns is how many columns the table has, the empty ones included. It is
+   * left out where the document does not say, as in a worksheet.
+   */
+  columns?: number;
+  /**
+   * Rows is how many rows the table has. It is on the last unit of a table that
+   * goes on after it, with rows that hold no text.
+   */
+  rows?: number;
+  /** First marks the first unit of the table. The rows above it are empty. */
+  first?: boolean;
+  /**
+   * RowSpan and ColumnSpan are how many rows and columns a merged cell covers.
+   * They never reach past the size the table states, or past the last row and
+   * column the answer's units of it begin in where it states none. Left out, it
+   * covers one.
    */
   row_span?: number;
   column_span?: number;
   /** Header marks a cell that heads its column or row. */
   header?: boolean;
+  /**
+   * Others is how many other cells of the document show the same text
+   * (Repeats).
+   */
+  others?: number;
+  /**
+   * Background is the colour of the cell, and Blanks are the colours of empty
+   * cells of the table, which have no unit.
+   */
+  background?: Color;
+  blanks?: BlankFill[];
+}
+
+/**
+ * TableSize is how many rows and columns a table with no text has.
+ *
+ * Mirrors core/passage.TableSize.
+ */
+export interface PassageTableSize {
+  rows: number;
+  columns: number;
+  /** Blanks are the colours of its cells. */
+  blanks?: BlankFill[];
+}
+
+/**
+ * Appearance is how text looks in its document. What the document leaves at its
+ * default is left out. A surface draws it so that the text can be read on what
+ * is behind it, and never as markup of the document's.
+ *
+ * Mirrors core/passage.Appearance.
+ */
+export interface PassageAppearance {
+  align?: Align;
+  color?: Color;
+  background?: Color;
+  size?: TextSize;
+}
+
+/**
+ * Picture is a picture the document shows at a unit. An answer never holds the
+ * picture itself: a surface asks the holder for it by the document and the id.
+ *
+ * Mirrors core/passage.Picture.
+ */
+export interface PassagePicture {
+  /**
+   * ID names what the document holds of the picture, for whoever loads it. No
+   * surface shows it. Two places can show the same picture. It is empty for a
+   * picture the document only links to: nobody loads one of those on the
+   * document's word.
+   */
+  id?: string;
+  /** At is where it stands to the unit. */
+  at: PicturePlace;
+  /**
+   * Code is the id of the inline code it stands for, for one in the text. The
+   * code is in the unit's source text, and in a translation that kept it.
+   */
+  code?: string;
+  /**
+   * Row and Column are the cell it begins in, in the table the unit is in, and
+   * 0 for one in no table.
+   */
+  row?: number;
+  column?: number;
+  /**
+   * Slide is the number of the slide it is on, where that slide has no text and
+   * so no unit. Any other picture leaves it out.
+   */
+  slide?: number;
+  /**
+   * Text is its alternative text in the document's language, and Captioned says
+   * that a unit of the document holds that text as well.
+   */
+  text?: string;
+  captioned?: boolean;
+  /**
+   * Width and Height are the size the document shows it at, in pixels of 1/96
+   * inch. Both are left out where the document does not say.
+   */
+  width?: number;
+  height?: number;
+  /** Crop is how much of the picture the document leaves out on each side. */
+  crop?: Crop;
+  /** Linked marks a picture that is outside the document. */
+  linked?: boolean;
 }
 
 /**
@@ -361,7 +549,10 @@ export interface PassageUnit {
    * one of its own.
    */
   id?: string;
-  /** Name is the name the format gives the block: a catalog's key path. */
+  /**
+   * Name is the key path of the text, in a format that names its texts by key.
+   * Any other name its reader gave it is a program's address, and left out.
+   */
   name?: string;
   role: PassageRole;
   /** Level is a heading's level, 1 to 6. */
@@ -373,15 +564,52 @@ export interface PassageUnit {
    */
   cell?: PassageCell;
   /**
+   * TablesBefore and TablesAfter are the sizes of the tables with no text that
+   * stand right before and right after the unit. Such a table has no unit of
+   * its own.
+   */
+  tables_before?: PassageTableSize[];
+  tables_after?: PassageTableSize[];
+  /**
+   * Pictures are the pictures the document shows at the unit, in its order. A
+   * picture has no unit of its own.
+   */
+  pictures?: PassagePicture[];
+  /**
    * Markup is the markup language the text is written in, such as markdown, and
    * empty for plain text.
    */
   markup?: string;
   /**
-   * Fixed marks a block that stays as it is in every language, such as a code
-   * sample.
+   * Fixed marks a block nobody translates here: one that stays as it is in
+   * every language, such as a code sample, and one that repeats a text of the
+   * document.
    */
   fixed?: boolean;
+  /**
+   * Repeats is the text the unit shows again. A workbook holds a text once
+   * however many cells show it, and it stands at the first of them that is not
+   * hidden. The unit has the text's words in both editions, and marks and
+   * changes are the text's.
+   */
+  repeats?: ChangeRef;
+  /**
+   * Hidden marks a unit the document holds and does not show: a cell of a
+   * hidden sheet, row or column.
+   */
+  hidden?: boolean;
+  /**
+   * Outside marks a text that is on no page of the document: a property of the
+   * file, a comment, a text of a workbook that no cell shows.
+   */
+  outside?: boolean;
+  /**
+   * Appearance is how the text looks in the document, in every edition. Looks
+   * are the parts of the source text that look different; nothing says which
+   * words of a translation they are.
+   */
+  appearance?: PassageAppearance;
+  looks?: TextLook[];
   /** Source is the document's own edition. */
   source: PassageText;
   /**
@@ -410,10 +638,35 @@ export interface PassageText {
    * recorded.
    */
   status?: string;
-  /** Waiting marks a translation nobody has approved. */
+  /**
+   * Waiting marks a translation that waits for a reviewer: nobody has approved
+   * it, and it is not one that waits for a new draft.
+   */
   waiting?: boolean;
+  /**
+   * Rejected marks a translation whose wording a reviewer rejected. It waits
+   * for a new draft. Where it is Waiting too, the draft that came back says the
+   * same again, or the source is drafted no more, and a person writes it.
+   */
+  rejected?: boolean;
   /** Stale marks an edition made from a source that has changed since. */
   stale?: boolean;
+  /**
+   * Access is who may change the edition, where that is not everybody who may
+   * write in its language.
+   */
+  access?: PassageAccess;
+}
+
+/**
+ * Access limits who may change a text.
+ *
+ * Mirrors core/passage.Access.
+ */
+export interface PassageAccess {
+  state: PassageAccessState;
+  /** Yours reports that the reader may change it all the same. */
+  yours?: boolean;
 }
 
 /**
@@ -516,6 +769,11 @@ export interface PassageMark {
   state?: string;
   /** Title is the mark in one line. */
   title: string;
+  /**
+   * Reasons are the reason codes recorded with a decision, such as wrong_term
+   * or tone.
+   */
+  reasons?: string[];
   /** Suggestion is the wording it proposes, for a mark that proposes one. */
   suggestion?: string;
   /**

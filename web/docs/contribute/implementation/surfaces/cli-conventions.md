@@ -1,6 +1,6 @@
 ---
 sidebar_position: 1
-title: 'Note: CLI conventions'
+title: 'CLI conventions'
 sidebar_label: CLI conventions
 description: "The four conventions every kapi command follows (input, output, exit code, project mode), the command surface and its intentional exceptions, the single config verb, and the kapi module layout."
 architecture: ../../architecture/surfaces/kapi-cli.md
@@ -38,7 +38,7 @@ regexps). They emulate those tools on purpose, and users of those tools expect
 the flag.
 
 **Missing input never blocks on the terminal.** With no input, a content verb
-uses the project's tracked content set when a recipe is in scope. Otherwise it
+uses the project's tracked content set when a `kapi.yaml` is in scope. Otherwise it
 reads standard input, but only when stdin is redirected. On an interactive
 terminal it prints how to give it input and exits `2`. Standard input is always
 available explicitly as `-`.
@@ -99,7 +99,7 @@ tools do.
 `kapi.yaml`. A command is one of:
 
 - **project-required** (`up`, `status`, `ls`, `add`, `rm`, `check --ship`):
-  errors without a recipe;
+  errors without a `kapi.yaml`;
 - **project-or-workspace** (`extract`, `merge`): a project provides the
   content, or a `.kpz` workspace takes its place (`extract <sources> -o
   work.kpz`, `merge work.kpz -o out/`);
@@ -182,8 +182,8 @@ kapi's own keys and the namespace of every installed plugin.
 
 `KAPI_CONFIG_DIR` contains plugin config files too
 (`$KAPI_CONFIG_DIR/<plugin>/<plugin>.yaml`), so the in-repo isolation contract
-covers namespaced writes. It does not contain the server sign-in
-(`auth.json`): `KAPI_SERVER_CONFIG_DIR` moves that file.
+covers namespaced writes. The server sign-in (`auth.json`) lies in the same
+place as the server plugin's settings.
 
 ## Binary layout {#binary-layout}
 

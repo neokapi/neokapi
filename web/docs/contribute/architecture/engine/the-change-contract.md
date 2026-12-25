@@ -72,7 +72,7 @@ The content operations are `set_content`, `replace_text`, `set_attribute`,
 `mark`, `remove_edition`, `annotate`, `unannotate`, `insert_block`,
 `delete_block` and `native`. `decide` records a review decision. `term`,
 `memory` and `recipe` change the project's terms store, content memory and
-recipe.
+`kapi.yaml`.
 
 The envelope has no actor field. The transport that delivers a change set
 identifies the sender. A `set_content` or `replace_text` can state how a tool
@@ -130,6 +130,12 @@ An operation addresses `{doc, block, edition}`:
 - `edition` is an edition key such as `fr` or `en;channel=short`. An empty
   value means the document's own edition.
 
+Many formats name a block by its place, so a text added above it gives it
+another key, and an operation made from an earlier read then names another text.
+The service rejects it as `stale`. If another block now has the revision in
+`if_match`, the error names that block. The result then includes no current
+content, because a resend over it would replace another text.
+
 In text, a reference is `doc#block@edition`, with `%`, `#` and `@`
 percent-encoded inside a document name or a block key. `change.Ref.String`
 writes this form and `change.ParseRef` reads it. A surface that needs the exact
@@ -160,8 +166,12 @@ basis it was written with.
 A `decide` can also give a `basis`: the revision of the authoritative edition
 its sender read beside the edition being decided. Under `require_basis`, the
 service rejects a decision as `stale` on `basis` when the authoritative
-edition has moved from that basis. A reviewer who approves a translation
-therefore also binds the source it was read against. When a correction
+edition has moved from that basis. The result then includes that edition as
+it now stands. An app sends the basis and `require_basis` with every decision
+made beside an original, so a person decides only what the app showed them.
+A screen that shows no original sends no basis. Readers name a document's own
+edition by different keys, and the service accepts the revision of the same
+content under any of them. When a correction
 and its approval are in one change set, both send the same two revisions, read before the change set began. The
 decision binds to the content that the change set writes.
 
@@ -182,10 +192,15 @@ annotation's anchor marks that text.
 
 A `find` is placeholder text, so a sender can send back the text a read shows
 without changes. An inline code has zero width unless a `<x id="…"/>` token
-refers to it, and a token matches only the code it refers to. A
-`replace_text` takes a `path` to the plural form or select case that contains
-its edits. The `path` can be on the operation, for every edit, or on a single
-edit, where it overrides the operation's `path`.
+refers to it, and a token matches only the code it refers to. An edit of text
+alone changes only the words in which the two texts differ. The words that both
+start or end with stay as they are, and so do the codes beside them. The new
+text stands where the first replaced character stood, and a code among the
+replaced words that is kept stands behind it. Words that the edit only adds go
+into a code or a mark when everything the edit names lies in it, and beside it
+otherwise. A `replace_text` takes a `path` to the plural form or select case
+that contains its edits. The `path` can be on the operation, for every edit, or
+on a single edit, where it overrides the operation's `path`.
 
 Some in-process callers build each operation on the result of the one before,
 as a transform's passes do. They apply the operations with
@@ -357,6 +372,12 @@ that the change still applies with those locks held), commit and release. A
 home that reads a document whole streams every block through the editor. A
 home that stores rows looks up only the blocks the change addresses.
 
+A home that keeps whole files can also tell a read which pictures the document
+shows, and at which block (`Want.Pictures`), and open one of them
+(`change.PictureSession`). A picture is no part of a block, so it changes no
+revision and no operation addresses it. `Service.Picture` checks its kind and its
+size before it returns it ([Passages](../surfaces/passages.md#pictures)).
+
 The service takes the locks of every document in a change set in one order,
 sorted by key. Two change sets therefore take their shared locks in the same
 order and wait for each other without deadlock. The service rejects as
@@ -410,8 +431,19 @@ that second pass, the result is `doc_changed`. Two processes that edit
 different blocks of one file both land.
 
 An edition kept in a file of its own is written through that file's
-skeleton, so the home never rewrites the file from the document. If the
-format's writer cannot make a removal or a creation, or cannot read it back,
+skeleton, so everything else in the file stays. The layout can state which
+block of the document each block of the file translates, and which of these
+pairs are guesses. Three rules follow:
+
+- A change reaches the translation of its own text, wherever that text is in
+  the document now.
+- If the file has no place for a text, because the document gained it since,
+  the home writes the file from the document again. Every other translation
+  keeps its text. It does so only when it knows every pair.
+- The home rejects a change to a guessed pair as `unsupported`. The error names
+  the file and says what a person can do.
+
+If the format's writer cannot make a removal or a creation, or cannot read it back,
 the home rejects it as `unsupported`, and the other operations of the change
 set are `not_applied`. A home never deletes a file. The home reports what the
 document's writer declares. A home configured with a backup suffix copies
@@ -450,7 +482,7 @@ of a PO catalog and of a JSON file. A removal drops the kept block, for the
 formats whose description lists `remove_edition`, in the same way it would
 leave the file the translation will be delivered to.
 
-The recipe sets the home of a translation whose file does not exist. Under
+`kapi.yaml` sets the home of a translation whose file does not exist. Under
 `materialize: on-converge`, the home is the workspace home, whether or not the
 workspace contains anything of that translation yet. Under `manual`, the home
 is the file, unless the workspace still keeps a draft of it. A project that
@@ -591,12 +623,15 @@ someone edits the source while the run works, that edit counts as drift
 against the basis and does not become the basis.
 
 The host also records a translation that the run reproduced unchanged. It
-does this once, when the block history does not already show that a flow
-wrote it from the source the block contains. It does not record it over a
-person's or an agent's write of the same wording, which stays theirs. So the
-history keeps the basis of every translation the loop made. Coverage grades
-an undecided translation by that basis. A decision on the translation starts
-from it, and the staleness gate uses it to find what governed the
+does this once, when the block history does not already show that it was made
+from the source the block contains. A person's or an agent's write of the same
+wording for the same source stays theirs. So the history keeps the basis of
+every translation made through kapi. An operation that changes part of a
+translation (`replace_text`, `mark`) names no source, so its record keeps the
+source the translation was made from. Coverage grades an undecided translation
+by that basis, whoever wrote it. It grades a decided one by it too, once the
+wording has changed after the decision and the source after that. A decision on
+the translation starts from it, and the staleness gate uses it to find what governed the
 translation. The decision ledger stores decisions only, so the block history
 is the only place that keeps that basis.
 
@@ -629,7 +664,7 @@ entry or an order of its own, or when the source gained a block that the
 file's writer adds nowhere, or adds beside a different neighbour than the run
 does. The run lists such a file on standard error and leaves it out. It also
 leaves out a file where the service does not keep the edition (an output path
-given on the command line instead of the recipe's target), a conversion, an
+given on the command line instead of the project manifest's target), a conversion, an
 export and an archive.
 
 `kapi apply` of the change set writes the bytes the run would have written.
@@ -697,12 +732,19 @@ detects entities. It keeps no copy of the change set as sent
 
 The kapi host builds the service for a surface with `App.Changes` and
 `App.ChangeService`. Inside a project, the file home's layout resolves a
-reference in the same way as the recipe:
+reference in the same way as `kapi.yaml`:
 
 - A source file is read with the format and configuration that its content
   item binds.
 - The file of a translation is that edition of its source. Blocks are joined
   by key, then by translation-invariant address, then by position.
+- A reference to the file of a translation can name a block by its key in that
+  file or in the source. While the source has gained or lost a block that the
+  translation has not, one key can name two different blocks. Such a reference
+  is rejected as `ambiguous`, with both blocks as candidates. A reference to the
+  source document is never ambiguous in this way. A surface that shows the file
+  of a translation has that file's keys, and its reads say so with `file_keys`.
+  The reads return the references that operations use.
 - A translation with no file yet is written from the source's skeleton.
 
 Outside a project, a reference is a path under the working directory. It is
@@ -710,7 +752,7 @@ read with the format that detection finds, first by name and then by content.
 
 A file in a translation interchange format, or in a multilingual string
 catalog (an Xcode `.xcstrings` file), stores its editions in the file. The
-exception is a recipe that writes the source's translations to files of their
+exception is a `kapi.yaml` that writes the source's translations to files of their
 own. With a target `po/{lang}.po`, the French of `po/en.po` or of
 `po/messages.pot` is read from and written to `po/fr.po`, in French. The
 source catalog then contains no edition, on every surface.
@@ -772,7 +814,7 @@ layer reads, goes through the comment write path. That path has its own
 guarantees: it reads the file again before writing, the result must parse,
 and the language's formatter must accept it. A file is read for its comments
 when no format reads it. That means no format given by `--format`, bound by
-the recipe, or found by detection from the extension or content. For example,
+`kapi.yaml`, or found by detection from the extension or content. For example,
 detection finds a Qt Linguist catalog in a `.ts` file. The comment path checks
 what it wrote, scoped to the change. Under the enforcing gate, a failing
 finding, or a check that read nothing, exits 3. The comment path runs neither
@@ -827,18 +869,18 @@ fix, and Approve and Reject as `decide`
 
 When a rule specifies a replacement, `kapi check` attaches to the finding the
 operation that applies it (`check.Fix`). The operation is a `replace_text` of
-the flagged words, at the run range the checker reported, under the revision
-of the block's own edition that the check read. Sent unchanged, it lands while
-the block still contains what the check read. Once the block changes, the
-service rejects it as stale. The fixes for one block point to places in the
-same text, so they combine as the edits of one operation. As separate
-operations of one change set, each would see the text the previous one left.
-A replacement is plain text, and `ApplyTextEdits` keeps a code only at either
-end of the text it replaces. So a finding whose words contain an inline code
+the flagged words, at the run range the checker reported, under the revision of
+the block's own edition that the check read. Sent unchanged, it lands while the
+block still contains what the check read. Once the block changes, the service
+rejects it as stale. The fixes for one block point to places in the same text,
+so they combine as the edits of one operation. As separate operations of one
+change set, each would see the text the previous one left. A replacement is
+plain text, and `ApplyTextEdits` moves a code inside the replaced words behind
+the new text, or removes it. So a finding whose words contain an inline code
 gets no fix. The fix identifies its document as the project's change service
-resolves one, by its path from the project root. The file of a translation
-gets no fix. The service reads that file as the translation's edition, but
-the check read it as source and applied the source language's rules.
+resolves one, by its path from the project root. The file of a translation gets
+no fix. The service reads that file as the translation's edition, but the check
+read it as source and applied the source language's rules.
 
 ### Results and errors {#results-and-errors}
 
@@ -900,7 +942,8 @@ In a `partial` result, the operations on the files that were not written are
 `not_applied`. The decisions and asset operations are also `not_applied`,
 because they wait until all content has landed. The record contains what did
 land. A `stale` rejection includes the edition as it currently is, so the
-sender can rebase without another read. A resource bound that `core/safeio`
+sender can rebase without another read, unless
+[its text has another key now](#addressing-and-revisions). A resource bound that `core/safeio`
 reports is `budget_exceeded`.
 
 Some change sets are rejected before the service considers any operation,
@@ -922,7 +965,12 @@ the same result.
   orders the page's calls. If an editor saves between the second hash and the
   rename, the result is a conflict that the next read detects.
 - An operation reported as `applied` was written to the file. The service
-  rejects an operation for which the format has no place in that file.
+  rejects an operation for which the format has no place in that file. A file
+  that holds translations beside their source answers for each translation: the
+  home reads the staged file back and rejects the change of every translation
+  the file does not hold.
+- An edit of such a file keeps the translations it does not name, also when the
+  file names its language otherwise than the project does.
 - Some bytes in a file in another encoding cannot be read as UTF-8. A read
   shows U+FFFD for them, and kapi never overwrites them with it. The service
   rejects an edit that would write it there as `unsupported`. Edits elsewhere

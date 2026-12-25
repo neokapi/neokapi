@@ -62,7 +62,7 @@ func reserveChunkQuota(ctx context.Context, deps *WorkerDeps, job *TranslationJo
 	exceeded := fmt.Errorf("workspace %s AI quota exceeded", job.WorkspaceSlug)
 	deadline := time.Now().Add(quotaHeldWait)
 	for {
-		id, outcome, err := r.ReserveQuota(ctx, job.WorkspaceSlug, job.ID, quotaReserveTokens(chunk))
+		id, outcome, err := r.ReserveQuota(ctx, job.WorkspaceID, job.ID, quotaReserveTokens(chunk))
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   auditActorName,
   AuditLogView,
@@ -10,6 +11,7 @@ import {
 } from "@neokapi/ui";
 import type { AuditEntry, AuditQuery, AuditChainVerification, FilterToken } from "@neokapi/ui";
 import { t } from "@neokapi/i18n-react/runtime";
+import { passagePage } from "../../passage-link";
 import { projectsQueryOptions } from "../../queries";
 import { useSettingsTitle, useSettingsTrail } from "./settings-page";
 
@@ -102,6 +104,9 @@ export function AuditLogRoute() {
         entries={allEntries}
         nameOf={nameOf}
         projects={projects}
+        link={({ stream, ...at }, projectId, props) => (
+          <Link {...passagePage({ ws, projectId, stream }, at)} {...props} />
+        )}
         loading={isFetching}
         hasMore={hasMore}
         onLoadMore={handleLoadMore}

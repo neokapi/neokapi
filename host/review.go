@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
@@ -21,9 +22,9 @@ import (
 // "parked" outcome. One queue holds every language, the source language among
 // them, and Languages says how many units each language has waiting.
 type reviewQueueOutput struct {
-	Project   string            `json:"project,omitempty"`
-	Pending   []ReviewQueueItem `json:"pending"`
-	Languages []ReviewLanguage  `json:"languages,omitempty"`
+	Project   string           `json:"project,omitempty"`
+	Pending   []reviewQueueRow `json:"pending"`
+	Languages []ReviewLanguage `json:"languages,omitempty"`
 	// Warnings name the declared files the queue could not read
 	// (check.WarningFormatNoReader).
 	Warnings []check.Warning `json:"warnings,omitempty"`
@@ -36,6 +37,22 @@ type reviewQueueOutput struct {
 	// limit is how many blocks the text form lists; zero lists every block
 	// (output.TextLimit).
 	limit int
+}
+
+// reviewQueueRow is one unit of the listing with the reference a decision on
+// it names. File is the translation's, and Key the source block's.
+type reviewQueueRow struct {
+	ReviewQueueItem
+	Ref change.Ref `json:"ref"`
+}
+
+// reviewQueueRows gives each item its reference.
+func reviewQueueRows(items []ReviewQueueItem) []reviewQueueRow {
+	rows := make([]reviewQueueRow, len(items))
+	for i, it := range items {
+		rows[i] = reviewQueueRow{ReviewQueueItem: it, Ref: ReviewQueueRef(it)}
+	}
+	return rows
 }
 
 // filterLabel names the languages a filtered listing asked for.
@@ -187,7 +204,7 @@ func relativeToRoot(root, path string) string {
 // never tracked.
 //
 // With marks set, each row in a language marks asks for carries HasFindings:
-// whether the checkset a reviewer is shown for the unit (UnitFindings) finds
+// whether the checkset a reviewer is shown for the unit (DocumentChecks) finds
 // anything in it.
 func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject, root string, units []VerifyUnit, unread *UnreadSet, marks *findingMarks) ([]ReviewQueueItem, error) {
 	reviewed, err := a.loadReviewedCorrections(ctx, proj, root)
@@ -217,7 +234,11 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 			return nil // nothing translated for this locale yet
 		}
 		loc := model.LocaleID(u.Locale)
-		scope := docs.Scope(root, u.SourcePath)
+		recorded := reviewed.document(docs.Scope(root, u.SourcePath), blocks, u.Locale)
+		var checks *DocumentChecks
+		if marks.wants(u.Locale) {
+			checks = marks.points.DocumentChecks(ctx, u.Collection, u.SourcePath, a.SourceLocale(), u.Locale, blocks)
+		}
 		for i, b := range blocks {
 			if !b.Translatable {
 				continue
@@ -229,7 +250,7 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 			if unitState(b, u.Locale) != string(model.TargetStatusTranslated) {
 				continue
 			}
-			if reviewed.decided(scope, b, u.Locale) {
+			if recorded.decided(b) {
 				continue
 			}
 			item := ReviewQueueItem{
@@ -248,14 +269,18 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 			// Surface a fresh AI pre-review annotation (score + model) so the
 			// queue can show it. It is read from the state store, never from a
 			// provider call.
-			if rev, ok := reviewed.aiReviewFor(scope, b, u.Locale); ok {
+			if rev, ok := recorded.aiReviewFor(b); ok {
 				score := rev.score
 				item.AIScore = &score
 				item.AIModel = rev.model
 			}
-			if marks.wants(u.Locale) {
-				has := len(marks.points.UnitFindings(ctx, u.Collection, u.SourcePath, a.SourceLocale(), u.Locale, b)) > 0
+			if checks != nil {
+				has := len(checks.Findings(ctx, b)) > 0
 				item.HasFindings = &has
+				if marks.opts.Revisions {
+					read := recorded.reading(b)
+					item.Rev, item.Basis = read.Revision, read.Basis
+				}
 			}
 			items = append(items, item)
 		}
@@ -296,6 +321,10 @@ type ReviewQueueOptions struct {
 	// checkset a reviewer is shown for the unit finds anything in it. A source
 	// row has no translation to check and is left unmarked.
 	MarkFindings bool
+	// Revisions sets Rev and Basis beside HasFindings: the texts that were
+	// checked. It is for a surface where a person approves many rows at once.
+	// An agent reads a text before it decides, so its listings leave them out.
+	Revisions bool
 }
 
 // findingMarks is what marks review queue rows with their findings: the

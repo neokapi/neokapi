@@ -35,8 +35,8 @@ import (
 // of the surface that are decidable at the handler layer: route registration,
 // permission gating, DTO bind/validate, governed-edit 409s on the direct path,
 // the separation-of-duties self-review refusal, and graceful 503s when the graph
-// is unconfigured. Live-Postgres handler flows (op append → merge → concept read)
-// live behind //go:build integration in handlers_knowledge_integration_test.go.
+// is unconfigured. The flows over a real PostgreSQL (op append → merge → concept
+// read) are in handlers_knowledge_postgres_test.go.
 
 const kgTestWS = "ws-kg"
 
@@ -137,7 +137,7 @@ func TestKnowledgeRoutesRegistered(t *testing.T) {
 		"GET /:ws/concepts/locale-coverage",
 		"POST /:ws/concepts",
 		"GET /:ws/concepts/:cid",
-		"PUT /:ws/concepts/:cid",
+		"PATCH /:ws/concepts/:cid",
 		"DELETE /:ws/concepts/:cid",
 		"GET /:ws/concepts/:cid/story",
 		"GET /:ws/concepts/:cid/relations",
@@ -156,7 +156,6 @@ func TestKnowledgeRoutesRegistered(t *testing.T) {
 		"PUT /:ws/markets/:mid",
 		"DELETE /:ws/markets/:mid",
 		"GET /:ws/changesets",
-		"GET /:ws/changesets/counts",
 		"POST /:ws/changesets",
 		"GET /:ws/changesets/:id",
 		"PATCH /:ws/changesets/:id",
@@ -236,7 +235,7 @@ func TestConceptPermissionGating(t *testing.T) {
 // TestConceptGovernedConflicts proves the direct (non-change-set) path refuses
 // governed transitions with 409 and a change-set hint: deleting a concept,
 // creating a forbidden/preferred term, transitioning a term to forbidden, and
-// adding a REPLACED_BY relation.
+// adding or removing a REPLACED_BY relation.
 func TestConceptGovernedConflicts(t *testing.T) {
 	h := newKGHarness(t)
 	ctx := context.Background()
@@ -282,8 +281,8 @@ func TestConceptGovernedConflicts(t *testing.T) {
 		}
 		require.NoError(t, h.tb(t).AddConcept(ctx, seed))
 
-		body := withBase(`{"domain":"d","terms":[{"text":"utilize","locale":"en","status":"forbidden"}]}`, conceptRevision(t, h.tb(t), "c-gov"))
-		c, rec := h.req(http.MethodPut, "/", body, platauth.PermManageTerms, "cid", "c-gov")
+		body := conceptSave(t, seed, func(c *termtypes.Concept) { c.Terms[0].Status = model.TermForbidden })
+		c, rec := h.req(http.MethodPatch, "/", body, platauth.PermManageTerms, "cid", "c-gov")
 		require.NoError(t, h.srv.HandleUpdateConcept(c))
 		assertGoverned(t, rec)
 	})
@@ -296,8 +295,8 @@ func TestConceptGovernedConflicts(t *testing.T) {
 				{Text: "Warnung", Locale: "de", Status: status},
 			}}
 			require.NoError(t, h.tb(t).AddConcept(ctx, seed))
-			body := withBase(`{"terms":[{"text":"warning","locale":"en","status":"approved"}]}`, conceptRevision(t, h.tb(t), id))
-			c, rec := h.req(http.MethodPut, "/", body, platauth.PermManageTerms, "cid", id)
+			body := conceptSave(t, seed, func(c *termtypes.Concept) { c.Terms = c.Terms[:1] })
+			c, rec := h.req(http.MethodPatch, "/", body, platauth.PermManageTerms, "cid", id)
 			require.NoError(t, h.srv.HandleUpdateConcept(c))
 			assertGoverned(t, rec)
 		})
@@ -314,10 +313,10 @@ func TestConceptGovernedConflicts(t *testing.T) {
 		}
 		require.NoError(t, h.tb(t).AddConcept(ctx, seed))
 
-		body := withBase(`{"domain":"ui","definition":"the home view","terms":[{"text":"dashboard","locale":"en","status":"admitted"}]}`, conceptRevision(t, h.tb(t), "c-ord"))
-		c, rec := h.req(http.MethodPut, "/", body, platauth.PermManageTerms, "cid", "c-ord")
+		body := conceptSave(t, seed, func(c *termtypes.Concept) { c.Domain, c.Definition = "ui", "the home view" })
+		c, rec := h.req(http.MethodPatch, "/", body, platauth.PermManageTerms, "cid", "c-ord")
 		require.NoError(t, h.srv.HandleUpdateConcept(c))
-		assert.Equal(t, http.StatusNoContent, rec.Code)
+		assert.Equal(t, http.StatusOK, rec.Code)
 
 		got, ok, err := h.tb(t).GetConcept(ctx, "c-ord")
 		require.NoError(t, err)
@@ -346,6 +345,22 @@ func TestConceptGovernedConflicts(t *testing.T) {
 		c, rec := h.req(http.MethodPost, "/", body, platauth.PermManageTerms, "cid", "c1")
 		require.NoError(t, h.srv.HandleAddConceptRelation(c))
 		assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	})
+
+	t.Run("removing a REPLACED_BY relation is governed", func(t *testing.T) {
+		require.NoError(t, h.tb(t).AddRelation(ctx, termtypes.ConceptRelation{ID: "r-old", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelReplacedBy, CreatedAt: time.Now()}))
+		for _, end := range []string{"c1", "c2"} {
+			c, rec := h.req(http.MethodDelete, "/", "", platauth.PermManageTerms, "cid", end, "rid", "r-old")
+			require.NoError(t, h.srv.HandleDeleteConceptRelation(c))
+			assertGoverned(t, rec)
+		}
+		rels, err := h.tb(t).RelationsOf(ctx, "c1", nil)
+		require.NoError(t, err)
+		assert.Len(t, rels, 2)
+
+		c, rec := h.req(http.MethodDelete, "/", "", platauth.PermManageTerms, "cid", "c3", "rid", "r-old")
+		require.NoError(t, h.srv.HandleDeleteConceptRelation(c))
+		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
 }
 
@@ -799,6 +814,16 @@ func (f *fakeKnowledgeStore) ListRevisions(context.Context, string, string) ([]*
 
 func (f *fakeKnowledgeStore) LatestRev(context.Context, string, string) (int64, error) { return 0, nil }
 
+func (f *fakeKnowledgeStore) RevisionsOf(_ context.Context, _ string, conceptIDs []string) (map[string][]*knowledge.ConceptRevision, error) {
+	out := map[string][]*knowledge.ConceptRevision{}
+	for _, id := range conceptIDs {
+		if r := f.latest[id]; r != nil {
+			out[id] = []*knowledge.ConceptRevision{r}
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeKnowledgeStore) LatestRevisions(context.Context, string) (map[string]*knowledge.ConceptRevision, error) {
 	out := map[string]*knowledge.ConceptRevision{}
 	maps.Copy(out, f.latest)
@@ -884,16 +909,6 @@ func (f *fakeKnowledgeStore) ListOpenChanges(ctx context.Context, ws string) ([]
 				open.Releases = open.Releases || op.Op == knowledge.OpLogRelease
 			}
 			out = append(out, open)
-		}
-	}
-	return out, nil
-}
-
-func (f *fakeKnowledgeStore) CountChangeSetsByStatus(_ context.Context, ws string) (map[knowledge.ChangeSetStatus]int, error) {
-	out := map[knowledge.ChangeSetStatus]int{}
-	for _, cs := range f.changesets {
-		if cs.WorkspaceID == ws {
-			out[cs.Status]++
 		}
 	}
 	return out, nil

@@ -23,6 +23,7 @@ Implements [Passages: a place in its document](../../architecture/surfaces/passa
 | `reader.go` | `Reader`, which answers a request over a source |
 | `container.go` | the choice of a container, and `RoleOf` |
 | `words.go` | `FindWords` and `WordsAt`: words to a run anchor, and back |
+| `only.go` | `Only`, `Standing` and `Counts`: which units a document is narrowed to, and how many stand how |
 | `markup.go` | `MarkupOf`, the markup a unit's text is written in |
 | `local.go` | `Documents`, the source of a checkout |
 | `marks.go` | `TermMarks`, from the overlays term-check draws |
@@ -53,20 +54,44 @@ with the blocks around it.
 and last from the element and the JSX path of a component's string.
 
 A unit's position in a table is the one the format's reader recorded with
-`model.Grid.Place` (`StructureAnnotation.Cell`). Markdown, MDX, delimited files,
-worksheets and slides record it. A reader leaves out empty and covered cells, so
-the position cannot be worked out from the blocks afterwards.
+`model.Grid` (`StructureAnnotation.Cell`), and the size of the table is what
+`format.TableSizes` wrote on the blocks while they were read. A format that gives
+its tables as groups records both, except that worksheets and delimited files
+state no size. A
+reader leaves out empty and covered cells, so neither can be worked out from the
+blocks afterwards.
 
 A file can claim any extent for a merged cell. `boundSpans` cuts each span at the
-last row and column a cell of the table begins in, among the units of the
-answer. A position past the last row or column of a worksheet (1,048,576 and
-16,384) is left out.
+size the table states, or at the last row and column a cell of the table begins
+in, among the units of the answer. A position or a size past the last row or
+column of a worksheet (1,048,576 and 16,384) is left out.
 
-A push sends a block again when its content, name, type or properties change.
-The position is none of these (`model.ComputeContextHash`). A table that a server
-received before its reader recorded positions therefore has none there until its
-blocks are sent again, and its units have no `cell`. A surface draws those units
-as a plain list.
+A cell that repeats a text (`CellPosition.Repeats`) has no translation of its own.
+`passage.Block.Shows` holds the text, and `Reader` gives the unit the text's runs,
+revisions and languages. A checkout finds the text among the blocks it parses
+(`model.CellTexts`). Where a hidden cell of the answer comes before its text, the
+checkout reads on until it has the text. A server looks among the blocks of
+the answer first, and reads the rest by name from the same item of the same stream
+(`repeatedTexts`). It reads no more texts than the answer has units. The list of a
+document's blocks gives such a cell the words of the text in the same way.
+`RoleIn` is `RoleOf` for a format that names its blocks by a key.
+
+`passage.PlaceOf` gives a text its place from its properties and the heading above
+it. A server has no reading of the document when it lists review cards, so
+`HeadingsAbove` finds the heading of each card's text in one query. It looks as far
+up as a container reaches (`passage.Reach`). For a cell further down than that, it
+looks above the first cell of the table.
+
+The surfaces lay a table out with `tableGrid` in `packages/ui`, and the writers and
+the drawn document with `layOut` in `core/projection`. Both are tested on
+`core/projection/testdata/table-layout.json`. A table with far more empty cells
+than units is drawn with the columns a unit begins or ends in, and the empty
+cells between them are one wide cell.
+
+A push sends a block again when its position, the size of its table or its look
+changes (`model.ComputeLayoutHash`). A table that a server received before its
+reader recorded positions therefore has none there until the next push of its
+file, and its units have no `cell`. A surface draws those units as a plain list.
 
 A cursor is `p1b:` or `p1a:` followed by the base64url key of the block it
 continues from. It names a block and no offset, so an edit elsewhere in the
@@ -81,11 +106,16 @@ the file home. When the name sent is that of an edition's own file, the first
 block says so. The key is then translated to the document's, and the document is
 read with that edition beside it.
 
+A document read from a place is also counted, so the file is read to its end
+(`Query.Count`). `Documents.Stand` completes each block with what the ledger
+holds before `Only.Keeps` decides on it. A page that continues a document stops
+at its last block.
+
 ### The marks of a checkout {#the-marks-of-a-checkout}
 
-`host.App.Passage` reads a passage of a project and gathers its marks with the
-check that `kapi check` runs (`ComputeProjectCheck`), on the one file and, for an
-edition, its translation. Three kinds come from there:
+`host.App.Passage` reads a passage of a project and gathers its marks. Three
+kinds come from the check that `kapi check` runs (`ComputeProjectCheck`), on the
+one file and, for an edition, its translation:
 
 | Kind | Read from |
 | --- | --- |
@@ -97,8 +127,46 @@ on a translation. `check.TranslationMarks` therefore puts a finding with an anch
 on the words of the original, and one with none on the whole translation.
 
 A file the project does not check, or a check that did not run, leaves the three
-kinds `unread`. The other kinds have no source here yet and are `unread` too.
-A finding on a comment in code sits on no unit, so it is no mark.
+kinds `unread`. A finding on a comment in code sits on no unit, so it is no mark.
+
+A `decision` is read from the project's decision ledger (`decisions`), by
+the rule the review queue grades a unit by: it holds for as long as the
+translation and its source are the ones it was made on. The same read says
+whether the edition is approved or `rejected`. A rejected one is not `waiting`,
+because the queue does not list it until it has a new draft. The other kinds have
+no source here yet and are `unread`.
+
+### The pictures of a checkout {#the-pictures-of-a-checkout}
+
+The Office reader (`core/formats/openxml/pictures.go`) sends each picture as a
+`Media` of its own, right after the block it stands at. It scans the drawing
+markup of a paragraph, a slide or a sheet's drawing part, and looks up the
+relationship. A picture in the hidden half of an alternative, and one marked
+hidden, is left out. A slide's pictures wait for its first text, so none of them
+stands with the slide before. With `extract_non_translatable_content` off, the
+reader sends none.
+
+| Bound | Value |
+| --- | --- |
+| pictures on one unit of an answer | 100 |
+| a picture, unpacked (`picture.MaxBytes`) | 10 MiB |
+| its pixels (`picture.MaxPixels`) | 40,000,000 |
+| a side of a picture, as the document states it (`model.MostPicturePixels`) | 20,000 |
+
+An `id` is the name of the entry in the package, such as
+`word/media/image1.png`. The file home opens the document again for each picture,
+through the project's root, and `format.PictureOpener` opens the entry. An id is
+only a name, so `picture.Read` decides by the first bytes whether the entry is a
+picture at all.
+
+Kapi Desktop's `DocumentPicture` binding answers with the picture as a `data:`
+address. `ProjectPictures` gives every document in a tab a `LoadPicture`, and
+`DocumentPicture` in `packages/ui` asks for a picture once its frame comes near the
+screen. The binding's answer is kept for a minute, and read again when a file of the
+project changes.
+
+A name an application gave a picture or a shape, such as "Picture 1", is a text of
+the file. Its role is `caption`, because the document shows it on no page.
 
 ## A stream of a server {#a-stream}
 
@@ -122,11 +190,42 @@ source reads the item, its collection, the block and the rows on either side of
 it, one row more than the answer can hold. It also reads the decisions on those
 rows, and the project's source connector for the `owner`.
 
+A document that is counted or narrowed takes one more statement
+(`PostgresStore.NarrowItem`). It returns the numbers and the ids of the nearest
+rows on either side of the place, so an answer reads no more rows than one of
+the whole document. The statement searches the text of the runs in the database.
+
+The framework's own functions judge two kinds of row first, one row at a time.
+`passage.Says` reads a text with a plural or a select, which has several forms,
+and one with a character reference, whose characters the database does not know.
+A rejection counts only for the wording it was made on, so the revision of each
+rejected translation is worked out again. A store without `ItemNarrower` gives no
+`counts`.
+
+A translation fails a check when a kept verdict says so and still holds: it was
+judged for the present wording, under the present checks. The server names those
+checks by a fingerprint that covers every language with a translation, so it
+first reads which languages have one (`RatedLanguages`). The list of documents
+asks the same question (`ListDocuments`), and the number that a language shows
+as failing counts the same verdicts.
+
+A write judges the translations it changes. A changed rule leaves every verdict
+out of date, so a read that finds a new fingerprint has the stream judged before
+it answers (`judgeUnderRules`). It judges at most 1,000 translations itself and
+leaves a longer list to the pass in the background, during which the number of
+failing translations grows.
+
 A translation is `stale` when the revision it was derived from is not the one its
 source has now. An approval of the same wording at the source's present revision
 overrides that, and a translation with no derivation is judged by its decision
 alone. In a checkout the change service reads the same from the block history and
-the decision ledger (`change.DocumentStates`). `sourceSyncedFrom` finds the `owner`. The policies that refuse an edit or a
+the decision ledger (`change.DocumentStates`).
+
+One more query reads which of the rows are restricted or published
+(`LimitedBlocks`). `accessPermits` then says for each edition whether the caller
+may change it. An edit and a re-draft are judged by the same function.
+
+`sourceSyncedFrom` finds the `owner`. The policies that refuse an edit or a
 suggestion of a source ask it too.
 
 Each marker then sends one query for all the units:
@@ -224,6 +323,29 @@ words as history state, so no address the app goes to holds them.
 A link pasted over the address of an open page loads nothing. The page then
 calls the browser's own `replaceState` first. A reporting library wraps the
 function on `window.history`, and reads the address before it calls through.
+
+## The phone {#the-phone}
+
+The phone app reads the same route as the web and draws the units with its own
+components (`components/passage` in the app). What the units mean is worked
+out by the modules the web uses, which import neither React nor the browser:
+
+| Module of `packages/ui/src/components` | What the phone takes from it |
+| --- | --- |
+| `passage/place.ts` | the marks and looks in their place, and the units as lines by role |
+| `passage/marks.ts` | how a mark stands, and what was not checked |
+| `passage/grow.ts`, `passage/tables.ts` | the pages of a document as one passage, and the headings of a table that begins further up |
+| `preview/tableGrid.ts` | the rows and columns of a table |
+
+React Native has no table. A table is therefore rows of cells with a fixed width
+(`TablePiece.tsx`), estimated from the length of the texts and kept while the
+document is open. A long table is several rows of the list, so that it is drawn as
+it is read. The pieces scroll sideways together. A piece begins where a page
+begins and at the text the document was opened at, so the pieces on the screen
+stay as they are when the page above them arrives.
+
+The words for codes are the phone's own (`passageWords.ts`), because its strings
+are extracted from its own files.
 
 ## The TypeScript contract {#the-typescript-contract}
 

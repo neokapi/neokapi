@@ -14,20 +14,13 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// Fetching the venue's tree, rather than asking it questions.
+// Fetching the venue's tree.
 //
-// The producer already keeps a mirror of what the venue holds — the sync cache
-// is block key → hash per file, and the changed set is computed against it.
-// What it could not do was trust that mirror on its own: the cache is not
-// committed, so a fresh clone has none, and another machine may have pushed
-// since. So it asked instead, once per item, sequentially, before any content
-// moved.
-//
-// That was never a negotiation problem. It is a fetch problem, and the answer
-// is the one git gives: fetch the tree, diff locally, send one pack. The ref
-// the fetch returns is what makes the mirror trustworthy — the commit asserts
-// it, so a tree that went stale between fetch and push is refused rather than
-// acted on.
+// The sync cache mirrors what the venue holds, a hash for each block. It can't
+// be relied on alone: it isn't committed, so a fresh clone has none, and another
+// machine may have pushed since. A push therefore fetches the tree in one
+// request, compares it with the scan here and sends one pack. The commit names
+// the ref the tree was fetched at, and is refused when the venue moved on.
 
 // errNotConnected is the same guard the push carries: callers build the client
 // from the recipe's server: block, which is absent until the project is
@@ -45,20 +38,33 @@ type TreeResponse struct {
 	// whether anything moved without reading it back.
 	RootHash string           `json:"root_hash"`
 	Items    []venue.TreeItem `json:"items"`
+	// Languages are the languages the venue says of which texts have no
+	// translation in them (venue.TreeItem.Lacks). It is empty where none was
+	// asked for, and where the venue cannot say.
+	Languages []string `json:"languages,omitempty"`
+	// RefusedLanguages are those of Languages the signed-in member may not
+	// translate into, so the venue takes no translation from them.
+	RefusedLanguages []string `json:"refused_languages,omitempty"`
 }
 
 // Tree returns the venue's tree for the stream, optionally narrowed to a scope.
 //
-// An empty scope asks for everything the stream holds — which is what a push
-// declaring no scope needs, since it computes its diff against the venue's
-// whole content and claims authority over none of it.
+// An empty scope asks for everything the stream holds. A push that declares no
+// scope needs that: it compares with the venue's whole content, and removes
+// none of it.
 //
 // A scope travels in the body of a POST. A push's scope excludes every file its
 // patterns match that no format reads, and as a query string that passes the
 // 8 KB URL limit of the CDN in front of a hosted server. A server that predates
 // the POST route answers 404 or 405, and the scope is then sent as a query.
 func (c *Client) Tree(ctx context.Context, scope venue.Scope) (*TreeResponse, error) {
-	return c.tree(ctx, scope, "")
+	return c.tree(ctx, scope, nil, "")
+}
+
+// TreeLacking is Tree, asking also which texts have no translation in each of
+// languages (TreeResponse.Languages).
+func (c *Client) TreeLacking(ctx context.Context, scope venue.Scope, languages []string) (*TreeResponse, error) {
+	return c.tree(ctx, scope, languages, "")
 }
 
 // OverlayTree fetches the tree a preview into an overlay is diffed against:
@@ -66,10 +72,10 @@ func (c *Client) Tree(ctx context.Context, scope venue.Scope) (*TreeResponse, er
 // has created yet reads as main, so a first preview sends only what main
 // lacks.
 func (c *Client) OverlayTree(ctx context.Context, scope venue.Scope) (*TreeResponse, error) {
-	return c.tree(ctx, scope, "overlay=1")
+	return c.tree(ctx, scope, nil, "overlay=1")
 }
 
-func (c *Client) tree(ctx context.Context, scope venue.Scope, query string) (*TreeResponse, error) {
+func (c *Client) tree(ctx context.Context, scope venue.Scope, languages []string, query string) (*TreeResponse, error) {
 	if c == nil {
 		return nil, errNotConnected()
 	}
@@ -83,10 +89,14 @@ func (c *Client) tree(ctx context.Context, scope venue.Scope, query string) (*Tr
 	if query != "" {
 		endpoint += "?" + query
 	}
-	if len(patterns) == 0 {
+	if len(patterns) == 0 && len(languages) == 0 {
 		return c.fetchTree(ctx, http.MethodGet, endpoint, nil)
 	}
-	body, err := json.Marshal(map[string][]string{"scope": patterns})
+	request := map[string][]string{"scope": patterns}
+	if len(languages) > 0 {
+		request["languages"] = languages
+	}
+	body, err := json.Marshal(request)
 	if err != nil {
 		return nil, err
 	}
@@ -129,26 +139,6 @@ func (c *Client) fetchTree(ctx context.Context, method, endpoint string, body []
 		return nil, fmt.Errorf("decode tree: %w", err)
 	}
 	return &out, nil
-}
-
-// Records is every transfer hash the venue's tree holds.
-//
-// Global rather than per item, which is what makes a rename free: a block that
-// moved between files is content the venue already has, and asking about it
-// per item would upload it again under the new name.
-func (t *TreeResponse) Records() map[string]struct{} {
-	out := map[string]struct{}{}
-	if t == nil {
-		return out
-	}
-	for _, item := range t.Items {
-		for _, r := range item.Record {
-			if r != "" {
-				out[r] = struct{}{}
-			}
-		}
-	}
-	return out
 }
 
 // Tree renders the response as the shared tree shape.

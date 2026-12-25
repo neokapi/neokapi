@@ -76,7 +76,7 @@ func TestEditorAddFilesSkipsUnsafeNames(t *testing.T) {
 		"locales//doubled.json": []byte(`{"greeting":"Doubled"}`),
 	}
 
-	info, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", files)
+	info, _, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", files)
 	if err != nil {
 		t.Fatalf("upload must not fail the batch: %v", err)
 	}

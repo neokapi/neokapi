@@ -33,7 +33,7 @@ export const compassAxis: Lab = {
   title: "One more axis",
   tagline: "The same content, the same point, and three languages added.",
   summary:
-    "Compass ships in English at four North Sea terminals, and its operators read Norwegian, German and Dutch. The recipe adds one line to what the first series governed. This lab reads it, reads the context in, and looks at where every language stands before the loop has run.",
+    "Compass ships in English at four North Sea terminals, and its operators read Norwegian, German and Dutch. Its kapi.yaml adds one line to what the first series governed. This lab reads it, reads the context in, and looks at where every language stands before the loop has run.",
   sample: "compass",
   concepts: ["target languages", "lifecycle ladder", "ship gate", "ship states", "review record"],
   docs: [DOCS.addLanguages, DOCS.loop, DOCS.gates],
@@ -43,7 +43,7 @@ export const compassAxis: Lab = {
       id: "recipe",
       title: "One line makes it multilingual",
       narration:
-        "Compass is the product whose interface strings the monolingual sample governs. The recipe adds target_languages and two gates. The point, the voice and the vocabulary are the ones already in force; the catalogs sit where the site loads them from, so the loop writes straight into the deployed tree.",
+        "Compass is the product whose interface strings the monolingual sample governs. Its kapi.yaml adds target_languages and two gates. The point, the voice and the vocabulary are the ones already in force; the catalogs sit where the site loads them from, so the loop writes straight into the deployed tree.",
       command: "cat kapi.yaml",
       expect: ["target_languages: [nb, de, nl]", "ship_gate:"],
       notice: ["target_languages", "ship_gate", "established_gate"],
@@ -331,16 +331,16 @@ export const compassHandoff: Lab = {
       title: "Where it went",
       narration: "One file per source and language, under out/.",
       command: "ls out",
-      expect: ["site-locales-en-GB.en-GB-to-de.xliff"],
+      expect: ["site-locales-en-GB.json.en-GB-to-de.xliff"],
     },
     {
       id: "xliff",
       title: "Inside the file",
       narration:
         "Each unit carries its source and target, and the revision of each, which kapi merge checks the returned file against.",
-      command: "head -24 out/site-locales-en-GB.en-GB-to-de.xliff",
+      command: "head -24 out/site-locales-en-GB.json.en-GB-to-de.xliff",
       expect: ["<xliff", "srcLang"],
-      look: { file: "out/site-locales-en-GB.en-GB-to-de.xliff", view: "raw" },
+      look: { file: "out/site-locales-en-GB.json.en-GB-to-de.xliff", view: "raw" },
     },
     {
       id: "merge",
@@ -354,7 +354,7 @@ export const compassHandoff: Lab = {
       id: "pack",
       title: "One file carries the project",
       narration:
-        "A .kpz is the whole working state: the recipe, the blocks, every locale's overlays, the memory and the terms. It moves between machines or people without a server.",
+        "A .kpz is the whole working state: kapi.yaml, the blocks, every locale's overlays, the memory and the terms. It moves between machines or people without a server.",
       command: "kapi pack -o compass.kpz",
       expect: ["Packed"],
     },

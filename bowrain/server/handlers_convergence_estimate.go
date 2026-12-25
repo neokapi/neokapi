@@ -75,11 +75,10 @@ func (o *convergenceOrchestrator) buildConvergenceEstimate(ctx context.Context, 
 	var tm memory.Store
 	var tb terms.Terminology
 	if s.wsStores != nil {
-		slug := o.workspaceSlug(ctx, proj)
-		if resolved, err := s.wsStores.getMemory(ctx, slug); err == nil {
+		if resolved, err := s.wsStores.memoryOf(ctx, proj.WorkspaceID); err == nil {
 			tm = resolved
 		}
-		if resolved, err := s.wsStores.getProjectTerms(ctx, slug, proj.ID); err == nil {
+		if resolved, err := s.projectTermsByID(ctx, proj.WorkspaceID, proj.ID); err == nil {
 			tb = resolved
 		}
 	}
@@ -191,9 +190,9 @@ func (s *Server) HandleConvergenceEstimate(c *echo.Context) error {
 	if s.convergence == nil || s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "convergence not configured"})
 	}
-	proj, err := s.ContentStore.GetProject(c.Request().Context(), c.Param("id"))
+	proj, err := s.requestProject(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return err
 	}
 	view, err := s.convergence.buildConvergenceEstimate(c.Request().Context(), proj, c.QueryParam("stream"))
 	if err != nil {

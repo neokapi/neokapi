@@ -36,7 +36,7 @@ greater-oslo  Greater Oslo  metro        world › europe › northern-europe �
 
 Each line shows the id, the name, the type and the path from the world down.
 `no` is Norway and `no-03` is the county of Oslo. The other two places are
-declared in the sample's recipe. `--within <id>` lists the places directly
+declared in the sample's `kapi.yaml`. `--within <id>` lists the places directly
 below one place. `--json` prints the result as JSON.
 
 ## Declare your own places {#declare-your-own-places}
@@ -102,13 +102,13 @@ a `centroid` or a `shape` file only to draw a place.
 `type` names the kind of place (`locality`, `district`, `neighbourhood`,
 `metro`, `territory` and others). A place declared with `of` and no `type` is
 a `territory`. `refs` records the place's ids in Wikidata, GeoNames and
-similar gazetteers. The [project file reference](/reference/project-file#places)
+similar gazetteers. The [project manifest reference](/reference/project-manifest#places)
 lists every key.
 
 ## Make the market a geo axis {#make-the-market-a-geo-axis}
 
 Name the axis under `axes:` and give it `kind: geo`. Its values are then
-place ids, and kapi checks each value when it loads the recipe:
+place ids, and kapi checks each value when it loads `kapi.yaml`:
 
 ```yaml title="kapi.yaml"
 axes:
@@ -144,14 +144,14 @@ collections:
         target: "{lang}"
 ```
 
-If a value is not a place id, the recipe fails to load and the error
+If a value is not a place id, `kapi.yaml` fails to load and the error
 suggests the correct id:
 
 ```
-Error: invalid project file /srv/site/kapi.yaml: collections[4]: collection "Oslo youth campaign": coordinates.market: axis market: "Oslo" is not a place. Write it in lower case: oslo
+Error: invalid project manifest /srv/site/kapi.yaml: collections[4]: collection "Oslo youth campaign": coordinates.market: axis market: "Oslo" is not a place. Write it in lower case: oslo
 ```
 
-With no arguments, `kapi context places` lists the places your recipe
+With no arguments, `kapi context places` lists the places your `kapi.yaml`
 declares:
 
 ```bash
@@ -229,9 +229,9 @@ Keep as it is in this file:
 
 ## See it on the map {#see-it-on-the-map}
 
-Open the sample in Kapi Desktop, choose **Explore** in the Context hub, and
-open **Map**. The map opens on the narrowest region, country or place made of
-countries that contains every place the recipe declares and every place its
+Open the sample in Kapi Desktop, go to **Context**, click **Open the atlas** on
+**Explore**, and open **Map**. The map opens on the narrowest region, country or place made of
+countries that contains every place `kapi.yaml` declares and every place its
 content sits at. For the sample, that is the Nordics. A note kept for a market
 outside it, such as Japan, appears when you select **World** in the path above
 the map. When the market is filtered, the map opens on the selected records
@@ -240,7 +240,7 @@ instead. Click a place to drill down:
 1. Click **Norway** to show its counties. The county of Oslo is filled because
    records sit there. The other counties are hatched where a rule kept for
    Norway or the Nordics applies.
-2. Click **Oslo** to show the places the recipe declares inside it. Oslo is
+2. Click **Oslo** to show the places `kapi.yaml` declares inside it. Oslo is
    drawn as a circle at its centroid. A declared place with a `shape:` file is
    drawn as its outline. A place with neither is listed beside the map.
 3. Hover **Greater Oslo** beside the map to outline the two counties it is
@@ -253,8 +253,8 @@ view.
 
 ## Next steps {#next-steps}
 
-- [Project file reference](/reference/project-file#places): every key of
-  `places:`, and the errors a recipe load reports.
+- [Project manifest reference](/reference/project-manifest#places): every key of
+  `places:`, and the errors kapi reports when it loads `kapi.yaml`.
 - [`kapi context places`](/reference/commands/context-places): the command and
   its flags.
 - [Growing context](/kapi/context-decisions): notes, review, and widening a

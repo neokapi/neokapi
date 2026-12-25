@@ -14,22 +14,6 @@ import (
 
 // parseParagraph parses a <w:p> element and emits a Block if it contains text.
 func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock func(*model.Block)) error {
-	// Reset per-paragraph style-chain context. parseRunPropsFromRaw
-	// consults p.currentStyleChainNames during minifyRPrChildren —
-	// see the field declaration on wmlParser for the upstream-Okapi
-	// citation. The reset is mandatory: an earlier paragraph in the
-	// same part may have set this for its own pStyle, and leaking
-	// that chain into a sibling paragraph would falsely preserve
-	// explicit-off WPML toggles whose parent style chain does NOT
-	// actually carry them. We restore the prior value on return so
-	// nested paragraph parsers (e.g. textbox / table-cell recursion
-	// reusing this method) see their parent's context again — though
-	// the current wmlParser doesn't recurse paragraphs through
-	// parseParagraph, the save/restore keeps the contract clean.
-	savedStyleChainNames := p.currentStyleChainNames
-	p.currentStyleChainNames = nil
-	defer func() { p.currentStyleChainNames = savedStyleChainNames }()
-
 	// The paragraph's source bytes, for replay: the window stays pinned
 	// across the subtree and the span is taken at the end element. The start
 	// tag is kept so a rendered paragraph reopens with the source's own
@@ -39,18 +23,6 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 	d.Pin(pStart)
 	defer d.Unpin()
 
-	var runs []textRun
-	var hyperlinkRuns []textRun
-	var inHyperlink bool
-	var hyperlinkID string
-	// hyperlinkAttrs captures every attribute on the <w:hyperlink>
-	// start element other than `r:id` so the writer can re-emit them
-	// verbatim. ECMA-376-1 §17.16.22 (CT_Hyperlink) defines tooltip,
-	// history, anchor, docLocation, tgtFrame; upstream Okapi preserves
-	// the start element verbatim via RunContainer.startMarkup
-	// (RunContainer.java:97-99, getEvents() lines 168-176) and does NOT
-	// synthesise the `href` attribute the native writer was emitting.
-	var hyperlinkAttrs []xml.Attr
 	var paraProps string
 	var paraStyleID string
 	// Use the parser-wide complex-field state so begin/end pairs that
@@ -84,7 +56,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 	cfsActiveAtEntry := cfs.active
 	cfsExtractableAtEntry := cfs.extractable
 	cfsAtResultAtEntry := cfs.atResult
-	var bms bookmarkSkipState
+	content := paragraphContent{p: p, cfs: cfs}
 
 	for {
 		tok, err := d.Token()
@@ -103,518 +75,25 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				}
 				paraProps = raw
 				paraStyleID = styleID
-				// Resolve the style chain's rPr-child-name set so
-				// parseRunPropsFromRaw → minifyRPrChildren can honour
-				// upstream Okapi's
-				// `preCombined.contains(p.getName())` clearing-toggle
-				// guard (RunProperties.java:497-540). When the
-				// paragraph has no pStyle, docDefaults alone still
-				// contribute names.
-				if p.styles != nil {
-					p.currentStyleChainNames = p.styles.effectiveRPrChildNames(paraStyleID)
-				}
-
-			case "r":
-				// Text run — may contain fldChar/instrText for complex
-				// fields. parseRunWithFieldState collapses such runs to
-				// a single SubTypeFieldChar sentinel carrying the raw
-				// <w:r>...</w:r>; surface them through the field-aware
-				// keep/drop logic below.
-				rawStart := p.names().startElementToRaw(t)
-				run, err := p.parseRunWithFieldState(d, cfs, rawStart)
-				if err != nil {
-					return err
-				}
-				run = filterFieldRuns(run, cfs)
-				// If we're inside a non-extractable complex field, drop
-				// any plain text runs (the field-markup sentinel runs
-				// have already been retained by filterFieldRuns); only
-				// the cached display text from non-extractable fields is
-				// suppressed per upstream Okapi
-				// (RunParser.parseComplexField, lines 501-506).
-				if cfs.active && !cfs.extractable {
-					run = dropTextRuns(run)
-				}
-				// If we're inside an extractable field but before the
-				// separator, drop translatable text but keep field
-				// markup (begin / instrText / separate sentinels).
-				if cfs.active && cfs.extractable && !cfs.atResult {
-					run = dropTextRuns(run)
-				}
-				if len(run) == 0 {
-					continue
-				}
-				if inHyperlink {
-					hyperlinkRuns = append(hyperlinkRuns, run...)
-				} else {
-					runs = append(runs, run...)
-				}
-
-			case "hyperlink":
-				// Inside a NON-extractable complex field's display area
-				// (e.g. TOC \h \z \u — code "TOC" is not in
-				// tsComplexFieldDefinitionsToExtract by default), every
-				// event flows through runBuilder.addToMarkup verbatim per
-				// upstream Okapi RunParser.parseComplexField (lines 501-
-				// 506 of okapi/filters/openxml/src/main/java/net/sf/okapi/
-				// filters/openxml/RunParser.java). The `<w:hyperlink>`
-				// subtree — including the inner `<w:r><w:t>...</w:t></w:r>`
-				// chain and any nested PAGEREF field markup — is preserved
-				// as opaque markup; nothing inside it is extracted as
-				// translatable text. ECMA-376-1 §17.16.22 (CT_Hyperlink)
-				// places `<w:hyperlink>` as a direct `<w:p>` child, so we
-				// reuse the U+0018 field-markup sentinel which the writer
-				// emits verbatim with NO `<w:r>` wrapper.
-				//
-				// Without this branch, the standard hyperlink path opens
-				// inHyperlink=true and routes inner runs through
-				// dropTextRuns (since the surrounding field is non-
-				// extractable) — the inner `<w:t>Text of Heading 1</w:t>`
-				// is dropped, and the U+0013/U+0014 paired-code sentinels
-				// emitted by wrapHyperlinkRuns hit the all-sentinel
-				// `isEmptyRuns` branch where `runToXML` lacks an open/
-				// close hyperlink case and falls through to the default
-				// `<w:t>` text emit — exactly the apissue.docx /
-				// docxsegtest.docx / docxtest.docx / table of contents -
-				// automatic.docx divergence in the parity report
-				// (offset-833 native `<pStyle>TOC1` vs ref `<hyperlink>`).
-				if cfs.active && !cfs.extractable {
-					raw, err := captureRawElement(d, t)
-					if err != nil {
-						return err
-					}
-					runs = append(runs, textRun{text: "\u0018:hyperlinkOpaque", data: raw})
-					continue
-				}
-				inHyperlink = true
-				hyperlinkID = attrVal(t, "id")
-				hyperlinkAttrs = hyperlinkAttrs[:0]
-				for _, a := range t.Attr {
-					// Skip r:id — wrapHyperlinkRuns re-emits it from
-					// the hyperlinkID we just captured.
-					if a.Name.Local == "id" {
-						continue
-					}
-					hyperlinkAttrs = append(hyperlinkAttrs, a)
-				}
-				hyperlinkRuns = nil
-
-			case "bookmarkStart", "bookmarkEnd":
-				// Bookmarks are direct children of <w:p> per ECMA-376
-				// Part 1 §17.13.6 (Bookmarks). They are cross-structure
-				// markers that delimit a named range; the markers can
-				// span runs, paragraphs, tables, and even sections, so
-				// they must be preserved verbatim at the position they
-				// appear in the source.
-				//
-				// Mirrors upstream Okapi
-				// SkippableElements.BookmarkCrossStructure
-				// (SkippableElements.java lines 300-331) and
-				// BlockSkippableElements.skip (BlockSkippableElements.java
-				// lines 116-121): the `_GoBack` bookmark — Word's auto-
-				// generated "return-to-last-edit" bookmark — is
-				// silently skipped (start AND its matching end by id),
-				// every other bookmark falls through to be added as
-				// inline markup on the block.
-				bookmark, captured, err := p.captureBookmark(d, t, &bms)
-				if err != nil {
-					return err
-				}
-				if !captured {
-					continue
-				}
-				if inHyperlink {
-					hyperlinkRuns = append(hyperlinkRuns, bookmark)
-				} else {
-					runs = append(runs, bookmark)
-				}
-
-			case "commentRangeStart", "commentRangeEnd":
-				// Comment range markers are direct children of <w:p>
-				// per ECMA-376 Part 1 §17.13.4.4 (CT_MarkupRange) and
-				// §17.13.4.3 (CT_MarkupRangeStart). They delimit the
-				// run-range that a comment annotates and must round-
-				// trip verbatim so the commentReference run still has
-				// a valid range to associate with. Upstream Okapi's
-				// wordConfiguration.ymlbal classifies them as INLINE
-				// rules (lines 59-63) — preserved as inline markup
-				// chunks on the block, not as translatable text.
-				//
-				// We reuse the bookmark sentinel machinery: capture
-				// the element verbatim, tag with a comment-range
-				// sentinel char (\u001B / \u001C), and let the writer
-				// re-emit the raw XML at the original position so the
-				// commentRangeStart/end pair survives a round-trip
-				// without being absorbed into a neighbouring <w:r>.
-				marker, err := p.captureCommentRangeMarker(d, t)
-				if err != nil {
-					return err
-				}
-				if inHyperlink {
-					hyperlinkRuns = append(hyperlinkRuns, marker)
-				} else {
-					runs = append(runs, marker)
-				}
-
-			case "proofErr", "permStart", "permEnd":
-				if err := skipElement(d); err != nil {
-					return err
-				}
-
-			case "sdt":
-				// Inline structured document tag — capture wrapper as
-				// paired-code sentinels around inner runs so the
-				// `<w:sdt>...</w:sdt>` envelope plus `<w:sdtPr>`,
-				// `<w:sdtEndPr/>`, `<w:sdtContent>` round-trip on the
-				// wire. ECMA-376-1 §17.5.2 (Structured Document Tags);
-				// upstream Okapi RunContainer.java:97-176 preserves the
-				// outer markup as paired startMarkup / endMarkup events
-				// around the extracted inner content.
-				rawStart := p.names().startElementToRaw(t)
-				target := &runs
-				if inHyperlink {
-					target = &hyperlinkRuns
-				}
-				if err := p.parseInlineSDT(d, target, rawStart); err != nil {
-					return err
-				}
-
-			case "smartTag":
-				// <w:smartTag> is a transparent run-container per
-				// ECMA-376 Part 1 §17.5.1.9 and upstream Okapi
-				// RunContainer (RunContainer.java lines 29-43,
-				// 187-191). Drain the wrapper, processing inner
-				// runs as if they were direct children of <w:p>;
-				// the start/end tags are preserved verbatim as
-				// paired-code sentinels around the inner runs.
-				rawStart := p.names().startElementToRaw(t)
-				target := &runs
-				if inHyperlink {
-					target = &hyperlinkRuns
-				}
-				if err := p.parseSmartTag(d, target, cfs, rawStart); err != nil {
-					return err
-				}
-
-			case "ins", "moveTo":
-				// Revision-tracking content wrapper: insertion / move-to.
-				// Mirrors okapi's SkippableElements.RevisionInline.skip
-				// (lines 209-212 of okapi/filters/openxml/src/main/java/
-				// net/sf/okapi/filters/openxml/SkippableElements.java)
-				// which returns early without skipping for INSERTED_CONTENT
-				// and MOVED_CONTENT_TO — i.e. the wrapper is unwrapped and
-				// its child runs are kept (the auto-accept-revisions
-				// default semantics: insertions are accepted into the
-				// final document).
-				//
-				// Process child <w:r> runs as if they were direct
-				// children of <w:p> by handing them off to the run
-				// parser inline.
-				if err := p.parseRevisionInsertion(d, t.Name.Local, &runs, cfs, t); err != nil {
-					return err
-				}
-
-			case "del", "moveFrom":
-				// Revision-tracking content wrapper: deletion / move-from.
-				// Auto-accept-revisions drops the entire subtree (deleted
-				// content is removed from the final document). Per
-				// SkippableElements.RevisionInline at lines 213-214 of
-				// SkippableElements.java this falls through to the default
-				// skip path. The skipElement walker discards the subtree
-				// entirely, including any nested <w:r><w:delText>...
-				// </w:delText></w:r> runs.
-				if err := skipElement(d); err != nil {
-					return err
-				}
-
-			case "oMathPara", "oMath":
-				// Math content (Office Math Markup Language, OMML —
-				// ECMA-376 Part 1 §22.1). Word may emit <m:oMathPara>
-				// or <m:oMath> as a direct child of <w:p>, not wrapped
-				// in <w:r>. Okapi's MathSymbol / MathBlock parsers
-				// preserve the entire OMML subtree opaquely — text
-				// inside m:t is mathematical typography, not natural
-				// language — so we capture the raw XML as a sentinel
-				// run (TypeImage) so the writer round-trips the
-				// equation byte-for-byte. equation.docx is the
-				// canonical fixture.
-				raw, err := captureRawElement(d, t)
-				if err != nil {
-					return err
-				}
-				runs = append(runs, textRun{text: "\u0015", data: raw})
-
-			case "AlternateContent":
-				// Paragraph-level mc:AlternateContent (rare but legal:
-				// some authoring tools emit it as a <w:p> child rather
-				// than a <w:r> child). Same MCE semantics as the
-				// run-level handler — keep the wrapper + selected
-				// Choice, drop Fallback. ECMA-376 Part 3 §10. See
-				// captureAlternateContent for citations. Tagged with the
-				// paragraph-level sentinel \u0015 so runToXML emits it
-				// without wrapping in <w:r>.
-				raw, err := captureAlternateContent(d, t)
-				if err != nil {
-					return err
-				}
-				runs = append(runs, textRun{text: "\u0015", data: raw})
-
-			case "fldSimple":
-				// Simple field — `<w:fldSimple w:instr="...">...</
-				// w:fldSimple>` per ECMA-376 Part 1 §17.16.6. Per
-				// upstream Okapi the entire fldSimple element is
-				// gathered and flushed as a single opaque markup chunk
-				// (BlockParser.parse lines 242-250 of okapi/filters/
-				// openxml/src/main/java/net/sf/okapi/filters/openxml/
-				// BlockParser.java); nothing inside is treated as
-				// translatable. Mirror that here: capture the whole
-				// element raw and hand it to the block as a
-				// SubTypeFieldSimple sentinel so the writer emits it
-				// verbatim with no modifications.
-				raw, err := captureRawElement(d, t)
-				if err != nil {
-					return err
-				}
-				// Protect every nested <w:rPr> inside the captured
-				// payload from the writer's stripWMLSkippableElements
-				// pass: Okapi's BlockParser routes fldSimple through
-				// the gather-events-into-markup path (lines 242-250 of
-				// okapi/filters/openxml/src/main/java/net/sf/okapi/
-				// filters/openxml/BlockParser.java) which preserves the
-				// inner runs verbatim — no skippable-element stripping
-				// applied. So inner rPrs that carry only `<w:noProof/>`
-				// (e.g. AUTHOR cached-result run in Document-with-
-				// formula-and-tabs.docx) need to round-trip with the
-				// noProof intact, not stripped + empty-rPr-collapsed.
-				raw = protectFieldPayloadFromStripping(raw)
-				if inHyperlink {
-					hyperlinkRuns = append(hyperlinkRuns, textRun{text: "\u0018:fldSimple", data: raw})
-				} else {
-					runs = append(runs, textRun{text: "\u0018:fldSimple", data: raw})
-				}
 
 			default:
-				if err := skipElement(d); err != nil {
+				if err := content.child(d, t); err != nil {
 					return err
 				}
 			}
 
 		case xml.EndElement:
-			if t.Name.Local == "hyperlink" {
-				if inHyperlink && len(hyperlinkRuns) > 0 {
-					runs = append(runs, p.wrapHyperlinkRuns(hyperlinkRuns, hyperlinkID, hyperlinkAttrs)...)
-				}
-				inHyperlink = false
-				hyperlinkID = ""
-				hyperlinkAttrs = hyperlinkAttrs[:0]
-				continue
-			}
-
 			if t.Name.Local == "p" {
+				runs := content.runs
 				pEnd := d.EndOffset()
 				span := d.Range(pStart, pEnd)
+				if p.skeletonStore != nil {
+					span = declareWMLTextSpace(span)
+				}
 				eligible := p.paragraphReplayable(span)
 				// A complex field still open at the paragraph's end keeps
 				// the replay region open for the paragraphs it crosses.
 				fieldOpen := cfs.active
-
-				// Apply style optimization: subtract inherited properties.
-				// The inherited chain combines:
-				//   1. The paragraph's pStyle chain (resolveProps walks
-				//      basedOn from paraStyleID up).
-				//   2. Each run's rStyle chain (a character style applied
-				//      directly to the run; mergeProps overlays the
-				//      character style's resolved rPr on top of the
-				//      paragraph's resolved rPr per ECMA-376-1 §17.7.1
-				//      (Style Inheritance) — character style wins over
-				//      paragraph style for run-level properties).
-				//
-				// Without the rStyle merge, a directly-authored property
-				// on a run that matches what the rStyle chain provides
-				// (e.g. 948-1.docx's `Character1`-styled run carries
-				// `rFonts ascii=Calibri ...` AND the Character1 style
-				// chain already supplies the same rFonts) is NOT seen
-				// as redundant by subtractProps — the run keeps the
-				// duplicate rPr child and the writer emits it on the
-				// wire even though upstream Okapi (which DOES walk the
-				// rStyle chain at minified() time) drops it. Mirrors
-				// upstream Okapi's CombinedRunProperties.combine
-				// (RunProperties.java:497-540) which builds preCombined
-				// from BOTH the pStyle chain and the rStyle chain
-				// before computing minified().
-				if p.styles != nil {
-					var paraStyleProps runProps
-					if paraStyleID != "" {
-						paraStyleProps = p.styles.resolveProps(paraStyleID)
-					}
-					paraChainNames := p.currentStyleChainNames
-					// When the paragraph has NO `<w:pPr>` element,
-					// `currentStyleChainNames` is still nil from the
-					// per-paragraph reset above. Resolve it now so the
-					// chain-aware run-prop strips below see the
-					// docDefaults baseline. ECMA-376-1 §17.3.1.10
-					// (CT_P): a paragraph without pPr inherits all
-					// properties from the default paragraph style;
-					// styleMap.effectiveRPrChildNames("") already
-					// handles the empty-paraStyleID fallback. Without
-					// this, fixtures whose paragraphs omit pPr (e.g.
-					// docxsegtest.docx P11) would see chainNames=nil
-					// and the chain-absent szCs strip below would
-					// incorrectly fire on a chain that DOES carry szCs
-					// via docDefaults.
-					if paraChainNames == nil {
-						paraChainNames = p.styles.effectiveRPrChildNames(paraStyleID)
-					}
-					for i := range runs {
-						if isSentinel(runs[i].text) {
-							continue
-						}
-						rStyleID := extractRStyleID(runs[i].props.rPrChildren)
-						styleProps := paraStyleProps
-						chainNames := paraChainNames
-						if rStyleID != "" {
-							rStyleProps := p.styles.resolveProps(rStyleID)
-							mergeProps(&styleProps, rStyleProps)
-							// Compute the merged chain-name set so
-							// minifyRPrChildren's preCombined-by-name
-							// guard can see properties contributed by
-							// the rStyle chain (e.g. lang.docx's
-							// `editform` character style supplies
-							// <w:vanish/>; without folding it into
-							// chainNames, an explicit-off
-							// `<w:vanish w:val="0"/>` on a Character1-
-							// styled run looks like a no-op default
-							// and gets stripped, breaking lang.docx).
-							chainNames = mergeChainNames(paraChainNames, p.styles.effectiveRPrChildNames(rStyleID))
-						}
-						subtractProps(&runs[i].props, styleProps)
-						// Re-run minifyRPrChildren with the merged
-						// per-run chain (paraStyle ∪ rStyle). The
-						// initial pass in parseRunProps used only the
-						// paragraph's chain; if the rStyle adds new
-						// names (e.g. <w:vanish/> on `editform`), an
-						// explicit-off entry that the parse-time
-						// minify dropped should now be preserved, and
-						// vice-versa. Mirrors upstream Okapi's late
-						// minified() invocation that operates on the
-						// FULL preCombined view (RunParser.java:280-294
-						// + RunProperties.java:497-540).
-						runs[i].props.rPrChildren = minifyRPrChildren(runs[i].props.rPrChildren, chainNames)
-						// Strip an explicit-off `<w:vanish w:val="0"/>`
-						// from the run's rPrChildren when the merged
-						// style chain does not author <w:vanish/> by
-						// name. ECMA-376-1 §17.3.2.42 (<w:vanish>):
-						// the toggle defaults OFF, so an explicit-off
-						// authoring is redundant unless the inherited
-						// chain turns it ON. Mirrors upstream Okapi
-						// RunProperties.minified() default-strip
-						// (RunProperties.java:497-540) on the
-						// PreCombined view that includes both pStyle
-						// AND rStyle chains. Vanish is excluded from
-						// `wpmlToggleNames` so the parse-time minify
-						// (which only sees the paragraph chain) never
-						// strips the clearing form prematurely; this
-						// late strip runs only when both chains have
-						// been merged. Fixtures: 948-1.docx ($
-						// `Character1`-styled run carries vanish=0 but
-						// Character1 chain has no vanish — drop it),
-						// lang.docx (editform-styled run carries
-						// vanish=0 AND editform supplies <w:vanish/> —
-						// keep it).
-						if !chainNames["vanish"] {
-							runs[i].props.rPrChildren = stripExplicitOffVanish(runs[i].props.rPrChildren)
-						}
-						// Strip `<w:szCs/>` from a non-CS run when the
-						// merged chain has no szCs by name. Mirrors the
-						// `else { v = true }` branch of upstream Okapi's
-						// RunParser.canBeSkipped (RunParser.java:236-250)
-						// feeding the no-CS-text strip at
-						// RunParser.java:226-228 (skips
-						// RUN_PROPERTY_COMPLEX_SCRIPT_FONT_SIZE when
-						// !runFonts.containsDetectedComplexScriptContentCategories
-						// AND the chain doesn't carry a szCs to compare
-						// against). Per ECMA-376-1 §17.3.2.39 (szCs)
-						// the property is the complex-script side of
-						// `<w:sz>` (§17.3.2.38) and is a no-op duplicate
-						// when neither the chain nor the run text is CS-
-						// bearing. The other half (chain HAS szCs +
-						// values match) is handled by the chain-XML-
-						// match strip below. MissingPara.docx is the
-						// canonical case — every translatable paragraph
-						// has runs with `<w:szCs val="…"/>` on ASCII
-						// text, the chain carries no szCs, and upstream
-						// strips them at parse time so WSO sees empty-
-						// rPr runs and synthesises no spurious `Normal2`
-						// style.
-						if !chainNames["szCs"] && !containsComplexScriptText(runs[i].text) {
-							runs[i].props.rPrChildren = stripChainAbsentSzCs(runs[i].props.rPrChildren)
-						}
-						// Strip per-run rPrChildren whose canonical XML
-						// matches the resolved style chain. Mirrors
-						// upstream Okapi RunProperties.minified()'s
-						// `if (preCombined.contains(p))` branch
-						// (RunProperties.java:497-540): a directly-
-						// authored property is dropped from the run
-						// when the resolved chain already supplies it
-						// with the SAME value (Property.equals via
-						// RunProperty.equalsProperty implementations).
-						// Native captures the chain side via
-						// styleEntry.rPrChildXMLs (parseStyles writes
-						// the canonical w:-prefixed XML for every rPr
-						// child the style authors) and the run side
-						// via rPrChild.xml (parseRunProps writes the
-						// matching wmlPrefixed form via
-						// serializeRPrChildElement /
-						// serializeWithCapture). When both sides match
-						// byte-for-byte, the run-level entry is a
-						// no-op duplicate of the inherited chain and
-						// gets dropped — fixture HiddenTablesApachePoi
-						// is the canonical case (per-run
-						// `<w:outline w:val="0"/>` matches the `Body`
-						// pStyle's chain `<w:outline w:val="0"/>` from
-						// docDefaults; without this strip native lifts
-						// outline=0 into the synth NF974E24F-Body1
-						// style's rPr). Per ECMA-376-1 §17.3.2 every
-						// rPr child element is identified by its name
-						// + attribute set (no character data content),
-						// so byte-equal canonicalised XML is a safe
-						// equality check.
-						//
-						// Excluded names: rStyle (the run's character-
-						// style reference is not a Property.equals-
-						// minifiable entry — upstream's
-						// RunProperties.minified() filter at line 497
-						// of RunProperties.java explicitly excludes
-						// StyleRunProperty via the
-						// `combineDistinct(.. !(p instanceof
-						// StyleRunProperty))` branch in
-						// combinedRunProperties, and the chain
-						// matching here would falsely match an rStyle
-						// reference against itself).
-						if rStyleID != "" || paraStyleID != "" {
-							children := runs[i].props.rPrChildren
-							out := children[:0]
-							for _, c := range children {
-								if c.name == "rStyle" {
-									out = append(out, c)
-									continue
-								}
-								chainXML := ""
-								if rStyleID != "" {
-									chainXML = p.styles.effectiveRPrChildXML(rStyleID, c.name)
-								}
-								if chainXML == "" && paraStyleID != "" {
-									chainXML = p.styles.effectiveRPrChildXML(paraStyleID, c.name)
-								}
-								if chainXML != "" && chainXML == c.xml {
-									continue
-								}
-								out = append(out, c)
-							}
-							runs[i].props.rPrChildren = out
-						}
-					}
-				}
 
 				// Apply font mapping: normalize font names to script groups for merging
 				if len(p.cfg.FontMappings) > 0 {
@@ -801,22 +280,6 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 					return nil
 				}
 
-				// Capture per-text-run rPr fragments AFTER mergeRuns
-				// so the sidecar aligns 1:1 with the model.TextRun
-				// stream the writer emits. mergeRuns updates the
-				// kept run's rPrChildren to the merged consensus, so
-				// the post-merge fragment is the correct rPr to emit
-				// for that <w:r>. Phase 1 only stashes the sidecar
-				// on the block; Phase 2 wires it into the writer.
-				// See PARITY_NOTES.md "1083-*" per-run rPr.
-				perRunRPrXML := perRunRPrFragments(merged)
-				// Capture per-text-run "starts new source <w:r>"
-				// flags AFTER mergeRuns so the slice aligns 1:1
-				// with the model.TextRun stream the writer sees
-				// (mergeRuns preserves the srcRunStart of the
-				// first run it keeps in a merge group).
-				perRunSrcRunStart := perRunSrcRunStartFlags(merged)
-
 				// Pre-extract translatable bits from any drawing
 				// sentinel runs in this paragraph so they reach
 				// the translation pipeline regardless of which
@@ -898,6 +361,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 							}
 							attrs := p.drawingAttrs(r.data)
 							if attrs[model.AttrSrc] == "" {
+								p.sendPicturesAlone(r.data)
 								continue
 							}
 							*p.blockCounter++
@@ -1225,16 +689,8 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 					return nil
 				}
 
-				// Skip hidden text unless configured. inheritedVanish lets
-				// a paragraph whose <w:vanish/> travels via pStyle (e.g.
-				// after WSO promoted vanish from per-run rPr into a
-				// synthesised paragraph style — PageBreak.docx,
-				// Hidden_Textbox.docx) still get filtered out.
-				inheritedVanish := false
-				if p.styles != nil && paraStyleID != "" {
-					inheritedVanish = p.styles.effectiveProps(paraStyleID).vanish
-				}
-				if !p.cfg.TranslateHiddenText && allHidden(merged, inheritedVanish) {
+				// Skip hidden text unless configured.
+				if !p.cfg.TranslateHiddenText && allHidden(merged) {
 					// Suppress deletedMark-bearing pPr — see
 					// stripPPrIfDeletedMark for the BlockParser.java:
 					// 207-213 citation.
@@ -1360,8 +816,8 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 					p.replayRegionEnd(d)
 				}
 
-				block := p.buildBlock(blockID, merged, partPath, commonRPrXML, perRunRPrXML, perRunSrcRunStart)
-				p.applyParagraphRole(block, paraStyleID, paraProps, allHidden(merged, inheritedVanish))
+				block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
+				p.applyParagraphRole(block, paraStyleID, paraProps, allHidden(merged))
 				emitBlock(block)
 				return nil
 			}
@@ -1369,21 +825,12 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 	}
 }
 
-// parseRevisionInsertion drains the children of a <w:ins> or <w:moveTo>
-// content wrapper that appears at paragraph level, appending any <w:r>
-// runs found inside to the caller's run list. The wrapper element is
-// effectively unwrapped — children are kept, the wrapper itself is
-// dropped — to mirror okapi's auto-accept-revisions semantics for
-// inserted/moved-in content.
-//
-// The local name passed in (`ins` or `moveTo`) lets the function know
-// when to stop draining (matching close tag).
-//
-// Nested <w:ins>/<w:moveTo> inside the wrapper are handled recursively.
-// Nested <w:del>/<w:moveFrom> inside the wrapper are skipped (their
-// content is "deletion-of-an-insertion", which auto-accept treats as
-// removal — same end state as if the deletion was direct).
-func (p *wmlParser) parseRevisionInsertion(d *rawDecoder, wrapperName string, runs *[]textRun, cfs *complexFieldState, wrapperStart xml.StartElement) error {
+// revisionInsertion reads a <w:ins> or <w:moveTo> up to its end. Its children
+// are kept and the wrapper itself is dropped, as upstream does when it accepts
+// revisions. A <w:del> or <w:moveFrom> inside it deletes what was inserted, and
+// is dropped with its content.
+func (c *paragraphContent) revisionInsertion(d *rawDecoder, wrapperStart xml.StartElement) error {
+	p, wrapperName := c.p, wrapperStart.Name.Local
 	// Strict OOXML preservation: when the wrapper sits in the strict
 	// WordprocessingML namespace, upstream Okapi's
 	// SkippableElement.RevisionInline (RUN_INSERTED_CONTENT /
@@ -1399,7 +846,7 @@ func (p *wmlParser) parseRevisionInsertion(d *rawDecoder, wrapperName string, ru
 	strictWrapper := p.strict && wrapperStart.Name.Space == wmlStrictNamespace
 	if strictWrapper {
 		rawStart := p.names().startElementToRaw(wrapperStart)
-		*runs = append(*runs, textRun{text: "\u001E:" + wrapperName + ":" + rawStart, props: runProps{}})
+		c.add(textRun{text: "\u001E:" + wrapperName + ":" + rawStart, props: runProps{}})
 	}
 	for {
 		tok, err := d.Token()
@@ -1408,46 +855,14 @@ func (p *wmlParser) parseRevisionInsertion(d *rawDecoder, wrapperName string, ru
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			switch t.Name.Local {
-			case "r":
-				rawStart := p.names().startElementToRaw(t)
-				run, err := p.parseRunWithFieldState(d, cfs, rawStart)
-				if err != nil {
-					return err
-				}
-				run = filterFieldRuns(run, cfs)
-				if cfs.active && !cfs.extractable {
-					run = dropTextRuns(run)
-				}
-				if cfs.active && cfs.extractable && !cfs.atResult {
-					run = dropTextRuns(run)
-				}
-				if len(run) == 0 {
-					continue
-				}
-				*runs = append(*runs, run...)
-			case "ins", "moveTo":
-				if err := p.parseRevisionInsertion(d, t.Name.Local, runs, cfs, t); err != nil {
-					return err
-				}
-			case "del", "moveFrom":
-				if err := skipElement(d); err != nil {
-					return err
-				}
-			default:
-				// Unknown content (bookmarks, sdt, hyperlinks, etc. —
-				// rare inside revision wrappers in practice). Skip the
-				// subtree to mirror parseParagraph's default fallback;
-				// future fixtures can extend this case if needed.
-				if err := skipElement(d); err != nil {
-					return err
-				}
+			if err := c.nested(d, t); err != nil {
+				return err
 			}
 		case xml.EndElement:
 			if t.Name.Local == wrapperName {
 				if strictWrapper {
 					closeData := "</w:" + wrapperName + ">"
-					*runs = append(*runs, textRun{text: "\u001F:" + wrapperName + ":" + closeData, props: runProps{}})
+					c.add(textRun{text: "\u001F:" + wrapperName + ":" + closeData, props: runProps{}})
 				}
 				return nil
 			}
@@ -1455,35 +870,18 @@ func (p *wmlParser) parseRevisionInsertion(d *rawDecoder, wrapperName string, ru
 	}
 }
 
-// parseSmartTag drains a <w:smartTag> wrapper, processing its <w:r>
-// children as if they were direct paragraph children and emitting
-// paired-code sentinels (\u0019 open, \u001A close) around them so
-// the writer can round-trip the smartTag start/end tags verbatim.
+// smartTag reads a <w:smartTag> up to its end, and puts its runs between two
+// sentinels (\u0019 and \u001A) from which the writer repeats the start and the
+// end tag. rawStart is the start tag as the file has it.
 //
-// Mirrors upstream Okapi's RunContainer model (RunContainer.java
-// lines 29-43, 187-191) where <w:smartTag> — alongside <w:hyperlink>
-// and <w:sdt> — is a transparent wrapper around runs: inner runs
-// can be simplified and consolidated, but the wrapper boundary is
-// preserved as a single set of paired codes on the block. ECMA-376
-// Part 1 §17.5.1.9 (smartTag) defines smartTag as a markup container
-// that nests around a CT_R (run) sequence; smartTag may itself
-// contain nested <w:smartTag> elements (commonly seen for a
-// place/country-region pair around the same text). The nesting is
-// handled by recursing through this helper.
-//
-// <w:smartTagPr> is dropped per upstream Okapi
-// RunContainer.isPropertiesStart (line 77-83): smartTagPr properties
-// are skippable and are NOT part of the preserved paired-code
-// payload — only the <w:smartTag ...> start element itself (with its
-// w:uri and w:element attributes) and its matching end tag are
-// round-tripped.
-//
-// rawStart is the raw XML form of the <w:smartTag ...> open tag
-// (including any namespace declarations and attributes) produced by
-// the caller via startElementToRaw. It is paired with the literal
-// "</w:smartTag>" close tag in the close sentinel.
-func (p *wmlParser) parseSmartTag(d *rawDecoder, runs *[]textRun, cfs *complexFieldState, rawStart string) error {
-	*runs = append(*runs, textRun{text: "\u0019:" + rawStart, props: runProps{}})
+// Upstream Okapi's RunContainer (RunContainer.java lines 29-43, 187-191) reads
+// <w:smartTag>, <w:hyperlink> and <w:sdt> alike: the runs inside are read like
+// any others, and the wrapper is one pair of codes. A smartTag can hold another
+// (ECMA-376 Part 1 §17.5.1.9; a place around a country-region in 952-3.docx),
+// which gets codes of its own. <w:smartTagPr> is dropped, as upstream does
+// (RunContainer.isPropertiesStart, lines 77-83).
+func (c *paragraphContent) smartTag(d *rawDecoder, rawStart string) error {
+	c.add(textRun{text: "\u0019:" + rawStart, props: runProps{}})
 	for {
 		tok, err := d.Token()
 		if err != nil {
@@ -1491,62 +889,12 @@ func (p *wmlParser) parseSmartTag(d *rawDecoder, runs *[]textRun, cfs *complexFi
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			switch t.Name.Local {
-			case "smartTagPr":
-				// Drop smartTag properties — preserved only as a
-				// skippable per upstream RunContainer.isPropertiesStart
-				// (RunContainer.java lines 77-83).
-				if err := skipElement(d); err != nil {
-					return err
-				}
-			case "r":
-				rawRStart := p.names().startElementToRaw(t)
-				run, err := p.parseRunWithFieldState(d, cfs, rawRStart)
-				if err != nil {
-					return err
-				}
-				run = filterFieldRuns(run, cfs)
-				if cfs.active && !cfs.extractable {
-					run = dropTextRuns(run)
-				}
-				if cfs.active && cfs.extractable && !cfs.atResult {
-					run = dropTextRuns(run)
-				}
-				if len(run) == 0 {
-					continue
-				}
-				*runs = append(*runs, run...)
-			case "smartTag":
-				// Nested smartTag (e.g. <smartTag element="place">
-				// wrapping <smartTag element="country-region"> in
-				// 952-3.docx). Recurse so the nested wrapper emits
-				// its own paired-code sentinels.
-				nestedRaw := p.names().startElementToRaw(t)
-				if err := p.parseSmartTag(d, runs, cfs, nestedRaw); err != nil {
-					return err
-				}
-			case "ins", "moveTo":
-				// Revision insertion inside a smartTag — unwrap
-				// children. Mirrors parseParagraph's handling.
-				if err := p.parseRevisionInsertion(d, t.Name.Local, runs, cfs, t); err != nil {
-					return err
-				}
-			case "del", "moveFrom":
-				if err := skipElement(d); err != nil {
-					return err
-				}
-			default:
-				// Unknown content — skip the subtree. Per upstream
-				// Okapi smartTag is restricted to runs and nested
-				// containers (RunContainer.RUN_CONTAINER_TYPES), so
-				// other children are out of spec.
-				if err := skipElement(d); err != nil {
-					return err
-				}
+			if err := c.nested(d, t); err != nil {
+				return err
 			}
 		case xml.EndElement:
 			if t.Name.Local == "smartTag" {
-				*runs = append(*runs, textRun{text: "\u001A:</w:smartTag>", props: runProps{}})
+				c.add(textRun{text: "\u001A:</w:smartTag>", props: runProps{}})
 				return nil
 			}
 		}

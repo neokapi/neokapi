@@ -175,13 +175,13 @@ func TestReadAcceptsJSON5(t *testing.T) {
 }
 
 // TestReadDeeplyNestedDoesNotPanic feeds a deeply nested object to exercise the
-// recursive walkTokenValue path. Go grows goroutine stacks on demand, so this
-// must complete without a stack-overflow panic.
+// recursive walkTokenValue path, near the limit on how deep a document is
+// nested (safeio.DefaultMaxDepth).
 //
 // Run with -race to surface any data race in the reader goroutine.
 func TestReadDeeplyNestedDoesNotPanic(t *testing.T) {
 	t.Parallel()
-	const depth = 5000
+	const depth = 500
 	input := strings.Repeat(`{"k":`, depth) + `"deep value"` + strings.Repeat(`}`, depth)
 
 	var foundError bool

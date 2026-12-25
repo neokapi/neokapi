@@ -48,13 +48,14 @@ func TestEditorAndWorkerGrantOneReviewFeedback(t *testing.T) {
 	}})
 	require.NoError(t, err)
 
-	fromEditor := editorTranslateConfig(ctx, cs, voiceCtx, proj,
+	fromEditor, err := editorTranslateConfig(ctx, cs, voiceCtx, proj,
 		"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr"}, stored)
-	fromWorker := jobs.BuildTranslateConfig(ctx, jobs.TranslateBinding{
+	require.NoError(t, err)
+	fromWorker := boundConfig(t, jobs.TranslateBinding{
 		Store:            cs,
 		Voice:            voiceCtx.Voice,
 		WorkspaceDefault: voiceCtx.WorkspaceDefault,
-		Terms:            editorTerms(ctx, voiceCtx, "acme", "p1"),
+		Terms:            termsFor(t, voiceCtx, "acme", "p1"),
 		Memory:           tm,
 		Project:          proj,
 		WorkspaceID:      "ws-1",
@@ -120,8 +121,10 @@ func TestServerStartedDraftSeesAndCountsARejection(t *testing.T) {
 
 	draft := func() tool.ReviewFeedbackGrant {
 		t.Helper()
-		return editorTranslateConfig(ctx, cs, voiceCtx, proj,
-			"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr"}, stored).ReviewFeedback
+		cfg, err := editorTranslateConfig(ctx, cs, voiceCtx, proj,
+			"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr"}, stored)
+		require.NoError(t, err)
+		return cfg.ReviewFeedback
 	}
 	key := tool.FeedbackUnitKey("", saved.Block.UnitKey())
 

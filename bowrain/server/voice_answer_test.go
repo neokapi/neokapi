@@ -351,12 +351,11 @@ func TestVoiceAnswer_TakesTheRevisionShown(t *testing.T) {
 	}
 	refused("")
 
-	var now struct {
-		Revision string `json:"revision"`
-	}
+	var now coreprofile.VoiceProfile
 	w.get(t, "voice-profiles/docs", w.owner, &now)
-	require.Equal(t, http.StatusOK, do(t, w.srv, http.MethodPut, "/api/v1/test/voice-profiles/docs", w.owner,
-		`{"name":"Docs","tone":{"formality":"casual"},"base_revision":"`+now.Revision+`"}`))
+	casual, err := voiceSave(now, `{"name":"Docs","tone":{"formality":"casual"}}`)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, do(t, w.srv, http.MethodPatch, "/api/v1/test/voice-profiles/docs", w.owner, casual))
 	moved := w.about(t, "p-asked", "voice").Voice
 	require.Equal(t, []screentypes.VoiceChangeDTO{{Field: "tone.formality", From: "casual", To: "formal"}}, moved.Changes)
 	refused(shown)
@@ -527,6 +526,29 @@ func TestVoiceAnswer_AnEditWithoutItsWrite(t *testing.T) {
 	assert.Equal(t, "neutral", w.formality(t))
 	code, body = w.answer(t, w.owner, q.ID, ruleAnswerDrop)
 	assert.Equal(t, http.StatusOK, code, body)
+}
+
+// A suggested voice that nobody can read is left out of the questions, and the
+// others are still asked.
+func TestVoiceSuggestions_OneThatCannotBeRead(t *testing.T) {
+	w := newAskedWorkspace(t)
+	cs, _ := postgresContentStore(w.srv.ContentStore)
+	now := time.Now()
+	op := workspace.Op{
+		ID: workspace.NewOpID(now, ""), Project: askedKey, Kind: projector.KindVoice, At: now,
+		Payload: fmt.Appendf(nil, `{"origin":{"by":"apply"},"blob":%q}`, workspace.BlobAddress([]byte("nobody holds this"))),
+	}
+	data, err := workspace.EncodeSegment([]workspace.Op{op})
+	require.NoError(t, err)
+	held, err := admission.VerdictSegment(askedKey, op.ID, []string{op.ID}, nil, "")
+	require.NoError(t, err)
+	require.NoError(t, cs.PutContextObjects(t.Context(), "p-asked", platstore.Member(askedWriter), []platstore.ContextObject{{Name: workspace.SegmentName("kapiwr", op.ID), Data: data}}))
+	require.NoError(t, cs.PutContextObjects(t.Context(), "p-asked", platstore.ServerPusher(), []platstore.ContextObject{held}))
+
+	writes, err := w.srv.suggestedVoiceWrites(t.Context(), "p-asked", askedKey)
+	require.NoError(t, err)
+	assert.Len(t, writes, 2)
+	require.NotNil(t, w.about(t, "p-asked", "voice").Voice)
 }
 
 // Deciding the write itself answers the question about it.

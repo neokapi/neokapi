@@ -14,8 +14,8 @@ follow from a few decisions: what each part of the project is, which terms it
 uses, and how it sounds. Decide those first.
 
 Each project has a **Review plan** that puts the decisions in that order. On the
-web, pick the project and open **Home**: the plan is at the top of its Overview. On
-your phone, it is on the project's screen.
+web, pick the project, open **Review** and click **Review plan**. On your phone, it
+is on the project's page.
 
 ## The five steps {#the-five-steps}
 
@@ -33,7 +33,7 @@ plan marks the next one for you.
 ### 1. The parts of the project {#1-coordinates}
 
 The plan lists each part with its product and channel, its voice, and the languages
-you translate into. They come from the project's recipe, or from the scan Bowrain
+you translate into. They come from the project's `kapi.yaml`, or from the scan Bowrain
 runs when you connect a repository. Read them once, and choose **Confirm
 coordinates**. A product with the wrong voice, or a language you never ship, makes
 every later step harder.
@@ -41,7 +41,7 @@ every later step harder.
 On your phone, **Open the map** shows the products as rows and the channels as
 columns, with how much is approved in each language.
 
-One confirmation counts for the whole team. If the recipe changes later, the plan
+One confirmation counts for the whole team. If the project settings change later, the plan
 lists what changed since then, with the name of the person who confirmed. Anyone who
 can edit the project's settings can confirm again.
 
@@ -55,10 +55,11 @@ content first arrives, and suggests the terms the project uses most. It reads ag
 when a push adds a collection, or when the source has grown a lot. Keep a term, or
 mark it as not a term, and it is not suggested again.
 
-For each term you keep, Bowrain suggests a word in every target language. You can
-keep it, change it, or turn it down for good. When you keep it, Bowrain also adds
-its other forms, such as the plural, so that a check recognizes "varsler" as a use of
-"varsel". A name marked do-not-translate needs no words in other languages.
+For each term you keep, Bowrain suggests a word in every target language, with its
+other forms, such as the plural. The forms let a check recognize "varsler" as a use of
+"varsel". You can change or remove each of them before you keep the word, or turn the
+word down for good. If you write a word of your own, add its forms too. A name marked
+do-not-translate needs no words in other languages.
 
 | While the step says | What it means |
 | --- | --- |
@@ -73,7 +74,8 @@ again** reads the project again when you ask.
 #### Ten at a time, on your phone {#sessions-on-the-phone}
 
 On your phone, the questions come ten at a time, the ones that affect the most text
-first. While you answer, those ten are yours, so a colleague gets others. The first
+first. Swipe right to keep one, left to turn it down, and up to put it at the end. While
+you answer, those ten are yours, so a colleague gets others. The first
 card tells you what changed since the team's last session. The summary counts what you
 kept, changed and turned down, and how much text uses the terms you kept. Then choose
 **Ten more** or **Done for now**.
@@ -82,6 +84,11 @@ A second person reviews a decision only when your workspace turns on
 [separation of duties](/server/members-and-roles#governance-controls).
 
 ### 3. What fails a check {#3-exceptions}
+
+Bowrain checks the source after each push, and again when a term or a voice rule
+changes. While it does, the plan says **Checking the source text…**. **Check again**
+checks every document once more. In a project that waits until somebody starts a
+run, a changed rule is checked when the content changes next.
 
 Many findings are often one rule broken many times. So the plan lists the rules with
 the most findings, for the source and for each language you review.
@@ -133,8 +140,8 @@ Everyone who reviews a language shares the same work. When one person decides, t
 text is gone for the others.
 
 On your phone, choose **Set up review** on **Home**, or **Languages you review** in
-your account. If you manage the project, the same screen changes its target languages.
-The next sync writes that to the project's recipe.
+**Settings**. If you manage the project, the same screen changes its target languages.
+The next sync writes that to the project's `kapi.yaml`.
 
 ## Choosing your involvement {#choosing-your-involvement}
 

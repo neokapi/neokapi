@@ -13,7 +13,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -250,8 +249,8 @@ func verdictAtText(t sql.NullTime) string {
 
 // upsertDecisionsGivenAt is upsertUnitDecisionsTx with the time each verdict
 // was given, for a verdict given before it reaches this stream
-// (CarryDecisions). givenAt is nil, or holds one time per record. stamped, when
-// not nil, receives each record written, keyed as it was given, with the
+// (CarryDecisions). givenAt is nil, or holds one time per record. A stamped
+// that is not nil receives each record written, keyed as it was given, with the
 // verdict time it holds after the write.
 func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream string, decisions []venue.UnitDecision, givenAt []time.Time, stamped *[]venue.VerdictTime) (int, error) {
 	if len(decisions) == 0 {
@@ -326,6 +325,11 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 		}
 		tally = platstore.CountRejection(stored, tally, counted)
 
+		// Whoever gives a verdict now holds the review permission: the routes
+		// and the push ask for it. A record that repeats a verdict somebody
+		// else gave says nothing about that person.
+		byReviewer := reviewer != "" || !haveOld || platstore.VerdictChanged(old, d)
+
 		// The verdict time moves only with the verdict. A record that names
 		// one is not trusted for it: on a push it is the producer's base.
 		verdictAt := oldVerdictAt
@@ -341,8 +345,8 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 			`INSERT INTO unit_decisions
 				(project_id, stream, item_id, item_name, unit, variant, status, revision, basis,
 				 review_state, decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, updated_at,
-				 rejection_basis, rejection_count, reviewed_by, reviewed_at, verdict_at)
-			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+				 rejection_basis, rejection_count, reviewed_by, reviewed_at, verdict_at, by_reviewer)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
 			 ON CONFLICT (project_id, stream, item_id, unit, variant) DO UPDATE SET
 				item_name=EXCLUDED.item_name,
 				status=EXCLUDED.status, revision=EXCLUDED.revision, basis=EXCLUDED.basis,
@@ -351,10 +355,11 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 				assignee=EXCLUDED.assignee, governing_fingerprint=EXCLUDED.governing_fingerprint,
 				updated=EXCLUDED.updated, updated_at=EXCLUDED.updated_at,
 				rejection_basis=EXCLUDED.rejection_basis, rejection_count=EXCLUDED.rejection_count,
-				reviewed_by=EXCLUDED.reviewed_by, reviewed_at=EXCLUDED.reviewed_at, verdict_at=EXCLUDED.verdict_at`,
+				reviewed_by=EXCLUDED.reviewed_by, reviewed_at=EXCLUDED.reviewed_at, verdict_at=EXCLUDED.verdict_at,
+				by_reviewer=unit_decisions.by_reviewer OR EXCLUDED.by_reviewer`,
 			projectID, stream, itemID, d.ItemName, d.Unit, d.Variant, d.Status, d.Revision, d.Basis,
 			d.ReviewState, d.DecidedBy, d.DecidedAt, d.Note, encodeReasons(d.Reasons), d.AgentHost, d.Parked, d.Assignee, d.GoverningFingerprint, d.Updated, now,
-			tally.Basis, tally.Count, reviewer, reviewedAt, verdictAt); err != nil {
+			tally.Basis, tally.Count, reviewer, reviewedAt, verdictAt, byReviewer); err != nil {
 			return changed, fmt.Errorf("upsert decision %s/%s: %w", d.Unit, d.Variant, err)
 		}
 		changed++
@@ -541,6 +546,40 @@ func listUnitDecisionsTx(ctx context.Context, tx Querier, projectID, stream stri
 		projectID, stream)
 }
 
+// ListItemLedger implements platstore.DecisionStore. The ledger's key finds
+// the item's rows by its id. A row the ledger held before items had ids can
+// have none, and is found by the name on it.
+func (s *PostgresStore) ListItemLedger(ctx context.Context, projectID, stream, itemName string, locale model.LocaleID) ([]platstore.LedgerRow, error) {
+	stream = storeutil.DefaultStream(stream)
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+unitDecisionColumns+`, draft_basis, rejection_basis, rejection_count
+		 FROM unit_decisions
+		 WHERE project_id=$1 AND stream=$2 AND item_name=$3
+		   AND item_id IN (COALESCE((SELECT id FROM items WHERE project_id=$1 AND stream=$2 AND name=$3), ''), '')
+		   AND (variant = $4 OR starts_with(variant, $4 || ';'))
+		 ORDER BY unit, variant`,
+		projectID, stream, itemName, string(locale))
+	if err != nil {
+		return nil, fmt.Errorf("list the decisions of %q in %s: %w", itemName, locale, err)
+	}
+	defer rows.Close()
+
+	var out []platstore.LedgerRow
+	for rows.Next() {
+		var r platstore.LedgerRow
+		var tally platstore.RejectionTally
+		if r.UnitDecision, err = scanUnitDecision(rows, projectID, stream, &r.DraftBasis, &tally.Basis, &tally.Count); err != nil {
+			return nil, err
+		}
+		if tally.Count > 0 {
+			tally.ItemName, tally.Unit, tally.Variant = r.ItemName, r.Unit, r.Variant
+			r.Rejections = tally
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 var _ platstore.DecisionChangesReader = (*PostgresStore)(nil)
 
 // ListUnitDecisionsSince implements platstore.DecisionChangesReader.
@@ -603,7 +642,35 @@ func (s *PostgresStore) ListRejectedDecisions(ctx context.Context, projectID, st
 	return scanUnitDecisions(rows, projectID, stream)
 }
 
-// unitDecisionColumns are the columns scanUnitDecisions reads, in its order.
+// ListVerdicts implements platstore.VerdictReader.
+func (s *PostgresStore) ListVerdicts(ctx context.Context, projectID, stream string) ([]platstore.UnitVerdict, error) {
+	return listVerdicts(ctx, s.db.DB, projectID, storeutil.DefaultStream(stream), "")
+}
+
+// listVerdicts reads the verdicts on the live items of a stream on q, or on one
+// of them when itemName is set.
+func listVerdicts(ctx context.Context, q Runner, projectID, stream, itemName string) ([]platstore.UnitVerdict, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT item_name, unit, variant, review_state FROM unit_decisions
+		 WHERE project_id=$1 AND stream=$2 AND review_state <> '' AND ($3::text = '' OR item_name=$3) AND `+decisionOnLiveItem+`
+		 ORDER BY item_name, unit, variant`,
+		projectID, stream, itemName)
+	if err != nil {
+		return nil, fmt.Errorf("list verdicts: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.UnitVerdict
+	for rows.Next() {
+		var v platstore.UnitVerdict
+		if err := rows.Scan(&v.ItemName, &v.Unit, &v.Variant, &v.ReviewState); err != nil {
+			return nil, fmt.Errorf("scan verdict: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// unitDecisionColumns are the columns scanUnitDecision reads, in its order.
 const unitDecisionColumns = `item_name, unit, variant, status, revision, basis, review_state,
 			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at`
 
@@ -613,16 +680,28 @@ func scanUnitDecisions(rows *sql.Rows, projectID, stream string) ([]venue.UnitDe
 
 	var out []venue.UnitDecision
 	for rows.Next() {
-		d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
-		var verdictAt sql.NullTime
-		if err := rows.Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
-			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &d.Parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt); err != nil {
-			return nil, fmt.Errorf("scan decision: %w", err)
+		d, err := scanUnitDecision(rows, projectID, stream)
+		if err != nil {
+			return nil, err
 		}
-		d.VerdictAt = verdictAtText(verdictAt)
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+// scanUnitDecision reads one row selected as unitDecisionColumns. A query that
+// selects more columns after those passes where they go in more.
+func scanUnitDecision(r rowScanner, projectID, stream string, more ...any) (venue.UnitDecision, error) {
+	d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
+	var verdictAt sql.NullTime
+	dest := append([]any{&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
+		&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &d.Parked,
+		&d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt}, more...)
+	if err := r.Scan(dest...); err != nil {
+		return d, fmt.Errorf("scan decision: %w", err)
+	}
+	d.VerdictAt = verdictAtText(verdictAt)
+	return d, nil
 }
 
 // GetUnitDecision implements platstore.UnitDecisionReader.
@@ -656,7 +735,7 @@ func unitDecision(ctx context.Context, q Runner, projectID, stream, itemName, un
 // TallyDecisionBasis implements platstore.DecisionStore. The basis a decision
 // blessed and the block's source revision are both venue.SourceRevision, so
 // grading is an equality join on (project, item, unit → source_id), over the
-// translatable blocks the store holds.
+// blocks the store holds that have something to translate.
 //
 // A decision is stale when its basis names another revision than the block's
 // (platstore.BasisStale), and unknown when it names none.
@@ -664,14 +743,15 @@ func unitDecision(ctx context.Context, q Runner, projectID, stream, itemName, un
 // Owed is a stale decision whose row records no draft against the current
 // source, on a unit that carries a target for the variant.
 //
-// RejectedOwed counts rejections of a translation of the source the block
-// still carries that no draft has answered yet. Stale rejections are left out,
-// so the two counts stay disjoint, and a unit held at the stop
-// (platstore.RejectionTally.Holds) owes the loop nothing.
+// RejectedOwed counts rejections of a translation of the present source that no
+// draft has answered yet. It leaves out stale rejections, so the two counts are
+// disjoint, and a unit held at the stop (platstore.RejectionTally.Holds).
 //
-// Both reads join the project's whole decision ledger to its whole block set,
-// so they run as a whole-set read (storage.WholeSetRead): a stale plan after a
-// large push made the context map take seconds (#4095).
+// Rejected counts every translation that still has the wording its decision
+// rejects (TallyRejected).
+//
+// The first two reads join the project's whole ledger to its whole block set,
+// so all run as a whole-set read (storage.WholeSetRead).
 func (s *PostgresStore) TallyDecisionBasis(ctx context.Context, projectID, stream string) ([]platstore.DecisionBasisTally, error) {
 	stream = storeutil.DefaultStream(stream)
 	var out []platstore.DecisionBasisTally
@@ -694,10 +774,8 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 					WHERE t.project_id = b.project_id AND t.stream = b.stream
 					AND t.block_id = b.id AND t.locale = d.variant)
 				THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN d.review_state = $3
+			COALESCE(SUM(CASE WHEN `+pgOwesDraft+`
 				AND NOT `+pgBasisStale+`
-				AND NOT `+pgDraftCurrent+`
-				AND NOT `+pgRejectionHeld+`
 				AND EXISTS (SELECT 1 FROM translations t
 					WHERE t.project_id = b.project_id AND t.stream = b.stream
 					AND t.block_id = b.id AND t.locale = d.variant)
@@ -707,10 +785,10 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 			AND b.stream = d.stream
 			AND b.item_id = d.item_id
 			AND b.source_id = d.unit
-		 WHERE d.project_id=$1 AND d.stream=$2 AND b.translatable
+		 WHERE d.project_id=$1 AND d.stream=$2 AND `+storeutil.PgAsksForTranslation+`
 		 GROUP BY d.item_name, d.variant
 		 ORDER BY d.item_name, d.variant`,
-		projectID, stream, venue.ReviewStateRejected, tool.MaxRejections)
+		projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("tally decision basis: %w", err)
 	}
@@ -732,7 +810,7 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 		 FROM translations t
 		 JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
 		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.id = b.item_id
-		 WHERE t.project_id=$1 AND t.stream=$2 AND b.translatable
+		 WHERE t.project_id=$1 AND t.stream=$2 AND `+storeutil.PgAsksForTranslation+`
 		   AND `+pgDerivedStale+`
 		   AND NOT EXISTS (SELECT 1 FROM unit_decisions d
 			WHERE d.project_id = b.project_id AND d.stream = b.stream
@@ -750,7 +828,32 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 		}
 		out = platstore.AddDerivedStale(out, item, variant, n)
 	}
-	return out, derived.Err()
+	if err := derived.Err(); err != nil {
+		return nil, err
+	}
+	derived.Close()
+	return tallyRejected(ctx, tx, projectID, stream, out)
+}
+
+// tallyRejected adds the stream's rejected translations to tallies. The
+// translation is a subquery and not a join: a whole-set read joins by hashing
+// alone, which would read every translation of the project for the few that are
+// rejected.
+func tallyRejected(ctx context.Context, tx *sql.Tx, projectID, stream string, tallies []platstore.DecisionBasisTally) ([]platstore.DecisionBasisTally, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT d.item_name, d.variant, d.revision, `+pgDraftCurrent+`,
+			NOT `+pgBasisStale+` AND (`+pgDraftCurrent+` OR `+pgRejectionHeld+`),
+			(SELECT t.target_json::text FROM translations t
+				WHERE t.project_id = $1 AND t.stream = $2 AND t.block_id = b.id AND t.locale = d.variant)
+		 FROM unit_decisions d
+		 JOIN blocks b ON b.project_id = d.project_id AND b.stream = d.stream
+			AND b.item_id = d.item_id AND b.source_id = d.unit
+		 WHERE d.project_id = $1 AND d.stream = $2 AND d.review_state = 'rejected' AND b.translatable`,
+		projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("tally the rejected translations: %w", err)
+	}
+	return TallyRejected(tallies, rows)
 }
 
 // TallyGoverningBases implements platstore.GoverningTallier: one grouped read
@@ -919,11 +1022,6 @@ const pgDerivedStale = `(COALESCE(t.target_json->'derived'->>'rev', '') <> ''
 // pgDraftCurrent says the row's draft mark names the source the block holds
 // now: the platform has drafted the unit against it.
 const pgDraftCurrent = `(d.draft_basis <> '' AND d.draft_basis = b.source_revision)`
-
-// pgRejectionHeld is the SQL twin of platstore.RejectionTally.Holds over the
-// decision row d and its block b, with the stop (tool.MaxRejections) bound as
-// $4.
-const pgRejectionHeld = `(d.rejection_basis <> '' AND d.rejection_basis = b.source_revision AND d.rejection_count >= $4)`
 
 // The block_history change types a re-derived projection files. Both are
 // written by "system": nobody reviewed anything, the source moved under a

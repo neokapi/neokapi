@@ -87,7 +87,7 @@ export function ProfileDetailView({
               <CoordinateReadout coordinates={profile.coordinates} />
               {profile.coordinates.product && (
                 <p className="text-xs text-muted-foreground">
-                  In a recipe, the voice and terms at this point are bound by name under{" "}
+                  In kapi.yaml, the voice and terms at this point are bound by name under{" "}
                   <code className="font-mono">profiles.{profile.coordinates.product}</code>.
                 </p>
               )}
@@ -101,8 +101,8 @@ export function ProfileDetailView({
           ) : (
             <p className="text-sm text-muted-foreground">
               {profile.is_default
-                ? "No coordinates. This is where content that declares none sits, governed by the recipe's defaults."
-                : "This voice sits at no point. Bind it under profiles.<name>.voice in a recipe to give it one."}
+                ? "No coordinates. This is where content that declares none sits, governed by the project's defaults."
+                : "This voice sits at no point. Bind it under profiles.<name>.voice in a project's kapi.yaml to give it one."}
             </p>
           )}
         </Section>
@@ -122,8 +122,8 @@ export function ProfileDetailView({
             <VoiceSummary voice={profile.voice} />
           ) : (
             <p className="text-sm text-muted-foreground">
-              No voice bound. Name one under profiles.&lt;name&gt;.voice in the recipe that declares
-              this point, or give the project a default voice.
+              No voice bound. Name one under profiles.&lt;name&gt;.voice in the kapi.yaml that
+              declares this point, or give the project a default voice.
             </p>
           )}
         </Section>
@@ -168,7 +168,7 @@ export function ProfileDetailView({
                 label="Voice score"
                 value={`${profile.checks.score}`}
                 hint={t(
-                  "{count, plural, one {Across # checked block, last {when}.} other {Across # checked blocks, last {when}.}}",
+                  "{count, plural, one {Across # checked translation, last {when}.} other {Across # checked translations, last {when}.}}",
                   {
                     count: profile.checks.scored_blocks,
                     when: formatRelative(profile.checks.last_checked_at),
@@ -178,17 +178,15 @@ export function ProfileDetailView({
               <Stat
                 label="Open findings"
                 value={`${profile.checks.findings}`}
-                hint="What the checks raised on the content this voice governs."
+                hint="What the checks raised on the translations this voice governs."
               />
               <p className="text-xs text-muted-foreground">
-                Scoped by the voice, not the point: a stored check records the voice it resolved
-                through, so two points sharing one voice share this standing.
+                Counted by voice: two points that share a voice share this standing.
               </p>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Nothing here has been checked. A voice check runs over a collection&rsquo;s blocks and
-              stores what it scored, and that is what this reports.
+              Nothing here has a voice score yet. A translation gets one once a voice applies to it.
             </p>
           )}
         </Section>

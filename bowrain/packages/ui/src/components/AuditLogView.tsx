@@ -1,7 +1,14 @@
 import { Badge, Button, Card, PageHeader, Skeleton, When } from "@neokapi/ui-primitives";
-import { useState, useMemo, useCallback } from "react";
+import {
+  useState,
+  useMemo,
+  useCallback,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
-import type { AuditEntry, AuditChainVerification, ProjectInfo } from "../types/api";
+import type { AuditChainVerification, AuditEntry, AuditPlace, ProjectInfo } from "../types/api";
 import type { FilterToken, FilterField, FilterPreset } from "./FilterBar";
 import { FilterBar } from "./FilterBar";
 import {
@@ -30,7 +37,7 @@ import {
 
 const EVENT_CATEGORIES: Record<string, { label: string; icon: typeof Package }> = {
   project: { label: "Project", icon: Package },
-  block: { label: "Block", icon: FileCode },
+  block: { label: "Text", icon: FileCode },
   stream: { label: "Stream", icon: GitBranch },
   collection: { label: "Collection", icon: Layers },
   item: { label: "Item", icon: Globe },
@@ -56,19 +63,39 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "project.created": "Created project",
   "project.updated": "Updated project",
   "project.deleted": "Deleted project",
-  "block.created": "Created block",
-  "block.updated": "Updated block",
-  "block.deleted": "Deleted block",
+  "project.setting_changed": "Changed a project setting by push",
+  "recipe.changed": "Changed what the project declares",
+  "block.created": "Added text",
+  "block.updated": "Changed text",
+  "block.deleted": "Removed text",
+  "block.redraft_requested": "Asked for a new draft of a text",
   "stream.created": "Created stream",
   "stream.merged": "Merged stream",
   "stream.deleted": "Deleted stream",
+  "stream.locked": "Locked stream",
+  "stream.unlocked": "Unlocked stream",
+  "stream.tagged": "Tagged stream",
   "collection.created": "Created collection",
   "collection.updated": "Updated collection",
   "collection.deleted": "Deleted collection",
-  "item.created": "Added item",
-  "item.deleted": "Removed item",
-  "item.retired": "Retired items whose files are gone",
+  "item.created": "Added document",
+  "item.deleted": "Removed document",
+  "item.retired": "Retired documents whose files are gone",
+  "item.converged": "Documents are up to date",
+  "language.passed_check": "Languages are up to date",
+  "language.fell_behind": "Languages have new work",
+  "work.drafted": "Drafted translations",
+  "work.check_failed": "Translations failed a check",
+  "work.held": "Held translations back",
+  "work.needs_person": "Translations need a person",
+  "work.tried_again": "Asked to try translations again",
+  "work.rechecked": "Asked to check translations again",
+  "work.older_prompt_decided": "Decided about translations from an older prompt",
+  "convergence.stream.changed": "A run started or ended",
+  "convergence.activity.summarized": "Summed up recent runs",
   "connector.push.completed": "Push completed",
+  "push.automations.completed": "Automations after a push completed",
+  "source.preview.pushed": "Pushed a preview of a pull request",
   "connector.push.sent_for_review": "Push sent source approvals for review",
   "connector.pull.completed": "Pull completed",
   "connector.sync.completed": "Sync completed",
@@ -81,6 +108,16 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "quality.gate.fail": "Quality gate failed",
   "voice.check.completed": "Voice check completed",
   "voice.profile.updated": "Updated voice profile",
+  "voice.check.started": "Voice check started",
+  "voice.drift": "Text moved away from the voice",
+  "voice.corrected": "Corrected a text for the voice",
+  "voice.rule_promoted": "Kept a rule from corrections",
+  "voice.rule_auto_promoted": "Kept a rule from corrections automatically",
+  "voice.rule_rejected": "Rejected a rule from corrections",
+  "brand.rule.demoted": "Took back a rule from corrections",
+  "terms.changed": "Terms changed",
+  "context.recorded": "Recorded context changes",
+  "context.scan.completed": "Term scan completed",
   // The audit log is hash-chained over the event type, so rows recorded before
   // the rename keep their spelling: rewriting them would read as tampering,
   // which is what the chain exists to detect. Both spellings are labelled so a
@@ -105,6 +142,8 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "review.decided": "Decided a review",
   "review.bulk_approved": "Approved everything passing",
   "review.push_decided": "Moved review states by push",
+  "review.completed": "Reviewed everything that waited",
+  "source.review.completed": "Reviewed every original text",
   "source.approval.proposed": "Sent a source approval for review",
   "source.approval.accepted": "Accepted a source approval",
   "source.approval.declined": "Declined a source approval",
@@ -112,12 +151,36 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "source.proposal.settled": "Wrote a wording that had been suggested",
   "sod.violation": "Acted on own work",
   "context.self_review": "Kept work they co-authored with an agent",
+  "changeset.created": "Opened a change",
+  "changeset.submitted": "Sent a change for review",
+  "changeset.approved": "Approved a change",
+  "changeset.rejected": "Rejected a change",
+  "changeset.returned": "Sent a change back for another approval",
+  "changeset.merged": "Applied a change",
+  "changeset.abandoned": "Withdrew a change",
+  "changeset.superseded": "Replaced a change",
   "rollback.performed": "Rolled back changes",
   "content.changed": "Changed content",
-  "content.access_changed": "Changed who may edit a block",
+  "content.publish_requested": "Asked to publish translations",
+  "content.revoke_requested": "Asked to take published translations down",
+  "forge.installation.connected": "Connected a code host",
+  "forge.account.linked": "Linked an account on a code host",
+  "forge.account.unlinked": "Unlinked an account on a code host",
+  "forge.draft_label.refused": "Refused a request for drafts on a pull request",
+  "platform_config.changed": "Changed the platform settings",
+  "content.access_changed": "Changed who may edit a text",
 };
 
-function describeEvent(eventType: string): string {
+/** Whether the owner approved work of their own, which nobody else could approve. */
+function ownerAlone(data: Record<string, string>): boolean {
+  return data.review_basis === "solo_owner" || data.basis === "solo_owner";
+}
+
+function describeEvent(eventType: string, data: Record<string, string>): string {
+  if (eventType === "context.self_review" && ownerAlone(data)) return "Kept their own work";
+  if (eventType === "changeset.abandoned" && data.nothing_left) {
+    return "Closed a change that had nothing left to do";
+  }
   return EVENT_DESCRIPTIONS[eventType] ?? eventType.replace(/\./g, " ");
 }
 
@@ -138,21 +201,25 @@ function parseData(dataStr: string): Record<string, string> {
   }
 }
 
-function buildDetails(_eventType: string, data: Record<string, string>): string {
+function buildDetails(entry: AuditEntry, data: Record<string, string>): string {
   const parts: string[] = [];
   if (data.name) parts.push(data.name);
-  if (data.item_name) parts.push(data.item_name);
+  // The link says where the text stands.
+  if (data.item_name && !entry.at) parts.push(data.item_name);
   if (data.stream && data.stream !== "main") {
     parts.push(t("on stream {stream}", { stream: data.stream }));
   }
   if (data.parent) parts.push(t("from {parent}", { parent: data.parent }));
   if (data.format) parts.push("(" + data.format + ")");
   if (data.kind) parts.push("[" + data.kind + "]");
-  if (data.items) {
+  if (data.items && data.items !== entry.at?.doc) {
     const count = data.items.split(",").length;
-    parts.push(t("{count, plural, one {# item} other {# items}}", { count }));
+    parts.push(t("{count, plural, one {# document} other {# documents}}", { count }));
   }
-  if (data.block_id) parts.push(t("block {id}", { id: data.block_id.slice(0, 8) }));
+  const texts = Number(data.block_count);
+  if (Number.isFinite(texts) && texts > 1) {
+    parts.push(t("{count, plural, one {# text} other {# texts}}", { count: texts }));
+  }
   // A push that proposes or lapses many source approvals records them in one
   // entry per batch, listed in proposals.
   const proposals = Number(data.proposal_count);
@@ -163,6 +230,7 @@ function buildDetails(_eventType: string, data: Record<string, string>): string 
       }),
     );
   }
+  if (ownerAlone(data)) parts.push(t("approved alone, as the only reviewer"));
   if (data.collection_id) {
     parts.push(t("collection {id}", { id: data.collection_id.slice(0, 8) }));
   }
@@ -173,6 +241,14 @@ function buildDetails(_eventType: string, data: Record<string, string>): string 
 // Component
 // ---------------------------------------------------------------------------
 
+export interface AuditLinkProps {
+  className?: string;
+  children: ReactNode;
+}
+
+/** Keeps a click on a link from opening the details of its row. */
+const stayClosed = (e: MouseEvent) => e.stopPropagation();
+
 export interface AuditLogViewProps {
   /** The page's title. It names the workspace. */
   title: string;
@@ -180,6 +256,8 @@ export interface AuditLogViewProps {
   /** The name to show for an entry's actor, which the log holds as a user id. */
   nameOf?: (actor: string) => string;
   projects?: ProjectInfo[];
+  /** Draws a link to the text or document an entry is about, around `props.children`. */
+  link: (at: AuditPlace, projectId: string, props: AuditLinkProps) => ReactElement;
   loading?: boolean;
   hasMore?: boolean;
   onLoadMore?: () => void;
@@ -200,6 +278,7 @@ export function AuditLogView({
   entries,
   nameOf = (actor) => actor,
   projects,
+  link,
   loading,
   hasMore,
   onLoadMore,
@@ -400,7 +479,7 @@ export function AuditLogView({
 
             {group.entries.map((entry) => {
               const data = parseData(entry.data);
-              const details = buildDetails(entry.event_type, data);
+              const details = buildDetails(entry, data);
               const isExpanded = expandedIds.has(entry.id);
               const isDenied = entry.effect === "deny";
               const Icon = isDenied ? AlertTriangle : getEventIcon(entry.event_type);
@@ -456,9 +535,22 @@ export function AuditLogView({
                       </div>
 
                       <p className="text-sm text-foreground/80 mt-0.5">
-                        {describeEvent(entry.event_type)}
-                        {about && <span className="text-muted-foreground"> · {about}</span>}
-                        {details && <span className="text-muted-foreground"> · {details}</span>}
+                        {describeEvent(entry.event_type, data)}
+                        {entry.at && (
+                          <span className="text-muted-foreground" onClick={stayClosed}>
+                            {" · "}
+                            {link(entry.at, entry.project_id, {
+                              className: "hover:text-primary hover:underline",
+                              children: entry.at.doc,
+                            })}
+                          </span>
+                        )}
+                        {[about, details].filter(Boolean).map((said) => (
+                          <span key={said} className="text-muted-foreground">
+                            {" · "}
+                            {said}
+                          </span>
+                        ))}
                       </p>
 
                       <div className="flex flex-wrap items-center gap-x-3 mt-1 text-[12px] text-muted-foreground/60">

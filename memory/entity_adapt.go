@@ -247,6 +247,101 @@ func splitTrailingNumber(s string) (string, int) {
 	return s[:i], n
 }
 
+// SameNames reports whether two texts name the same entities: the entity
+// placeholders of both hold the same values in the same order. A generalized
+// match leaves the values out of the comparison, so two texts it pairs can
+// name two customers.
+func SameNames(a, b []model.Run) bool {
+	return slices.EqualFunc(entityRuns(a), entityRuns(b), func(x, y *model.PlaceholderRun) bool { return x.Data == y.Data })
+}
+
+// entityRuns returns the entity placeholders of runs in the order of the text.
+func entityRuns(runs []model.Run) []*model.PlaceholderRun {
+	var out []*model.PlaceholderRun
+	walkRuns(runs, func(r model.Run) {
+		if r.Ph != nil && model.IsEntityTypeString(r.Ph.Type) {
+			out = append(out, r.Ph)
+		}
+	})
+	return out
+}
+
+// NamedFor returns the translation of m with the names of source in place of
+// those of the text it was approved for (AdaptEntities). It returns false
+// where the translation would still hold the other text's name: where nothing
+// says which word is the name, or the name stands in an inflected form.
+func (m Match) NamedFor(source []model.Run, sourceLocale, targetLocale model.LocaleID) ([]model.Run, bool) {
+	answer := AdaptEntities(m.Entry.Variant(targetLocale), m.EntityAdaptations)
+	original := m.Entry.Variant(sourceLocale)
+	if SameNames(source, original) {
+		return answer, true
+	}
+	own, was := entityRuns(source), entityRuns(original)
+	if len(own) != len(was) {
+		return nil, false
+	}
+	var names, others []string
+	for i, name := range own {
+		if !holdsName(answer, was[i].ID, name.Data) {
+			return nil, false
+		}
+		names, others = append(names, name.Data), append(others, was[i].Data)
+	}
+	for _, a := range m.EntityAdaptations {
+		others = append(others, a.StoredValue)
+	}
+	// A name the source itself holds in its text, as Acmeville holds Acme, says
+	// nothing about the translation.
+	others = slices.DeleteFunc(others, func(name string) bool {
+		return mentionsBeside(source, names, []string{name})
+	})
+	return answer, !mentionsBeside(answer, names, others)
+}
+
+// mentionsBeside reports whether the text of runs mentions one of others, in
+// any form and as part of any word, once names are taken out of it.
+func mentionsBeside(runs []model.Run, names, others []string) bool {
+	const gap = "\x00"
+	var b strings.Builder
+	walkRuns(runs, func(r model.Run) {
+		if r.Text != nil {
+			b.WriteString(r.Text.Text + gap)
+		}
+	})
+	text := strings.ToLower(b.String())
+	// The longest first, so that Acme leaves no part of Acme Corp behind.
+	for _, name := range slices.SortedFunc(slices.Values(names), func(a, b string) int { return cmp.Compare(len(b), len(a)) }) {
+		if name != "" {
+			text = strings.ReplaceAll(text, strings.ToLower(name), gap)
+		}
+	}
+	return slices.ContainsFunc(others, func(name string) bool {
+		return name != "" && !slices.Contains(names, name) && strings.Contains(text, strings.ToLower(name))
+	})
+}
+
+// holdsName reports whether a translation says name where the entity id
+// stands: in every placeholder with the id, or as a word of its text where it
+// has none.
+func holdsName(answer []model.Run, id, name string) bool {
+	at, same, words := 0, 0, 0
+	walkRuns(answer, func(r model.Run) {
+		switch {
+		case r.Ph != nil && r.Ph.ID == id && model.IsEntityTypeString(r.Ph.Type):
+			at++
+			if r.Ph.Data == name {
+				same++
+			}
+		case r.Text != nil:
+			words += len(wholeWordOffsets(r.Text.Text, name))
+		}
+	})
+	if at > 0 {
+		return same == at
+	}
+	return words > 0
+}
+
 // EntityLocation is where a target holds an adaptation's stored entity.
 type EntityLocation int
 
@@ -311,7 +406,7 @@ func AdaptEntities(target []model.Run, adaptations []EntityAdaptation) []model.R
 	if len(byID) == 0 && len(words) == 0 {
 		return target
 	}
-	return mapRuns(target, func(r model.Run) model.Run {
+	return model.MapRuns(target, func(r model.Run) model.Run {
 		switch {
 		case r.Ph != nil:
 			a, ok := byID[r.Ph.ID]
@@ -420,31 +515,4 @@ func walkRuns(runs []model.Run, f func(model.Run)) {
 			}
 		}
 	}
-}
-
-// mapRuns returns runs with f applied to every run, branches included,
-// copying each sequence and structured run it rebuilds.
-func mapRuns(runs []model.Run, f func(model.Run) model.Run) []model.Run {
-	out := make([]model.Run, len(runs))
-	for i, r := range runs {
-		switch {
-		case r.Plural != nil:
-			p := *r.Plural
-			p.Forms = make(map[model.PluralForm][]model.Run, len(r.Plural.Forms))
-			for k, form := range r.Plural.Forms {
-				p.Forms[k] = mapRuns(form, f)
-			}
-			out[i] = model.Run{Plural: &p}
-		case r.Select != nil:
-			s := *r.Select
-			s.Cases = make(map[string][]model.Run, len(r.Select.Cases))
-			for k, c := range r.Select.Cases {
-				s.Cases[k] = mapRuns(c, f)
-			}
-			out[i] = model.Run{Select: &s}
-		default:
-			out[i] = f(r)
-		}
-	}
-	return out
 }

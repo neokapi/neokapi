@@ -77,9 +77,16 @@ that already exist, and serves it unchanged to every client.
 | --- | --- | --- |
 | Point | profile, channel, collection, coordinates, the voice that applies with its rendered guidance, the terms that apply, profile validity | `host.ContextAnswer`, resolved per file |
 | Neighbourhood | the block's key, and the blocks before and after it in document order, each with its source and the text in the locale under review | the file's blocks as the reader returns them |
-| History | the prior approved version (source and target, and whether the context it was approved under still applies); the content-memory match with its wording and score, and the runs of its result when that result has a code or a plural, which a surface that uses the match saves | the version chain, `memory.Lookup` |
+| History | the prior approved version (source and target, and whether the context it was approved under still applies); what is approved for the same words elsewhere, by the rule that [automatic reuse](../context/content-memory.md#automatic-reuse-exact-or-cosmetic-then-the-prior-version) follows, and the runs of its result when that result has a code or a plural, which a surface that uses the match saves | the project's record of the file, or on a server the version chain; `memory.ReuseOptions` |
 | Judgement | check findings anchored to their run positions; the AI pre-review score, model and remarks when one has run | the checkers bound at the point, `core/state` |
 | Provenance | origin of the current target; the current decision, with identity, time and note; whether that decision was recorded against source wording that has changed since | `core/state` |
+
+The findings include a text that nobody translated: a translation that is the
+same as its source, by the rule that `kapi check` applies. An approval of the
+pair resolves the finding, and so does a term that the project keeps
+unchanged. The review queue marks each translation by the same findings, so a
+client that approves every translation without findings approves none that is
+only the source text.
 
 The Provenance layer is labelled Provenance. A card labelled Context that shows
 only this row has the wrong label.
@@ -98,7 +105,7 @@ beside it ([Kapi Desktop](kapi-desktop.md)).
 
 The queue is a single list of the blocks that are waiting for a person. Each row
 states its language (`language`), and a row in the project's source language
-has `isSource` set. A list of every language includes the source language's
+has `is_source` set. A list of every language includes the source language's
 blocks among the translations. A language filter narrows the list. The result
 includes the pending count per language, so a surface offers the languages that
 have work instead of a lane switch.
@@ -125,8 +132,14 @@ defines, and the ship gates read them. There is one human rung and no second
 rung above it. An agent reviews before the person and gives a score with its
 reasons. The queue shows them, and they never count as a decision.
 
-Every verdict applies to a language. A reviewer decides the languages they have
-review permission for. Promotion must also pass the workspace
+Every verdict applies to a language. A verdict ends the wait for a reviewer, so
+an approval and a rejection both take the review permission for that language,
+on every route in: the clients, the bulk decisions and a push. A translation
+that waits for a new draft after a rejection is no review work. It goes back to
+the queue with its new wording. A withdrawal puts a translation back in the
+queue. It takes the translate permission, and the review permission when it
+takes back a reviewer's decision on the wording the translation has now,
+whether that is an approval or a rejection and whoever gave it. Promotion must also pass the workspace
 separation-of-duties policy, which checks the writer of the wording under
 review. The person who last wrote a translation by hand is its author and
 cannot approve it, unless the policy is off or set to warn. The member who
@@ -198,8 +211,8 @@ the block's voice score against its profile's bar. Where the checkout and the se
 same fact, they use one spelling and one scale for it. The memory match is an
 integer percent on both, a neighbour includes its rung on both, and the current
 decision includes its rung on both. The conversions that both sides use are
-functions in `core/review`: the match percent, the prior version judged against
-the fingerprint of the context under which the current target was produced, and
+functions in `core/review`: what is approved for the same words, the prior
+version judged against the fingerprint of the context under which the current target was produced, and
 the term rules with the ones relevant to the wording first. A test in the server
 compares its assembler with the host's over one block.
 
@@ -391,10 +404,11 @@ Review page all send it. An approval of source wording is recorded as an
 
 A decision records the source it was made against. Coverage marks a decided
 block stale once the source moves away from that basis. An undecided
-translation gets the same anchor from the loop itself. Every document that a
-run writes is recorded as the flow's `content.edit`. For each translation that
-the run produced, the block history stores the revision and the hash of the
-source it translated, and the revision of the target it left
+translation gets the same anchor from the write that left it. Every document
+that a run writes is recorded as the flow's `content.edit`, and a person's or an
+agent's change set as theirs. For each translation written, the block history
+stores the revision and the hash of the source it translates, and the revision
+of the target it left
 ([the change contract](../engine/the-change-contract.md#flows)). The record is
 in the project's context log, so any checkout that reads the project's context
 reads it. It is not a decision, so loop output never counts as a person's
@@ -408,9 +422,9 @@ source. So a changed link counts as a source change, just as a changed word
 does. When the source changes under an undecided target, the block is graded
 stale, the plan counts it, and the next pass drafts it again while the old
 wording is still on disk. Only a decision moves an edition on its ladder. If a
-target has a different revision from the one the flow left, a person has taken
-it over. The next read records that change as observed, with no author and no
-basis. The block is graded as basis unknown, left alone, and reported. No host
+target has a different revision from the one the last recorded write left,
+somebody edited the file outside kapi. The next read records that change as
+observed, with no author and no basis. The block is graded as basis unknown, left alone, and reported. No host
 clears targets to force the loop to act. A server's own worker records the basis
 of the drafts it writes. A push includes the basis that a run on a checkout
 recorded (see below), so the server grades both the same way. The server
@@ -461,11 +475,11 @@ translations and ledger rows once:
   the basis and the draft mark unchanged.
 - A write by hand records its author.
 
-The server is authoritative for what has been approved in it. So every rung
+The server is authoritative for what has been decided in it. So every rung
 above translated, and every approval in a push, must pass the same gate as the
 server's own review surfaces: the pusher's review permission for that language
 in that project, and the workspace separation-of-duties policy with the pusher
-as the decider. One function serves every caller, so the review endpoint, the
+as the decider. A rejection in a push must pass the first of the two. One function serves every caller, so the review endpoint, the
 bulk routes and the ingest worker cannot drift apart.
 
 A verdict made on the server records what governed it, as a verdict made in a
@@ -486,6 +500,11 @@ decider, whatever decider the payload stated. The project's own record then
 moves the rejected verdicts to the same basis. This stops the next push from
 sending them again.
 
+A rejection that fails the gate leaves the text at draft, where the push put it.
+The translation then waits for a reviewer, because nobody who may review it has
+rejected it. If the server has a decision on that translation, the decision
+stands and is sent back for the project to take.
+
 Before the gate runs, a rejection is checked against the translation it refers
 to. If the server has replaced that translation since, the rejection is dropped:
 the block keeps its rung, its ledger record and its draft mark. The rejection
@@ -496,10 +515,11 @@ block, so the next run drafts it again.
 
 In the other direction, one rule applies. A push that lowers a target the server
 stores at `established`, while keeping the translation and the source that the
-decision approved, withdraws the decision. The review surfaces allow an
-un-review or a rejection to do this only for a caller with review permission for
-the language. The ingest worker applies the same check. If the pusher lacks
-that permission, the server keeps its rung and ledger record, counts a demotion
+decision approved, withdraws the decision. So does a record without a decision
+that would replace the server's rejection of the same wording. The review
+surfaces allow a withdrawal of an approval or a rejection only for a caller with
+review permission for the language. The ingest worker applies the same check. If
+the pusher lacks that permission, the server keeps its rung and ledger record, counts a demotion
 that it did not apply, and sends back the record it kept. The project's own
 record is restored to that record. The separation-of-duties policy is not
 checked, because a withdrawal approves nothing. A pushed target that changes the
@@ -551,7 +571,7 @@ new or not, and keeps the items already seen, so a surface shows them under
 "Earlier".
 
 The digest is designed for the surfaces that read it later. The request
-specifies a project by recipe path or workspace key, and an optional instant to
+specifies a project by the path of its `kapi.yaml` or workspace key, and an optional instant to
 read from. The response contains no rendering beyond the sentences and the text
 form.
 

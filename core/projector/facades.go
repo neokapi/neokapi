@@ -296,9 +296,9 @@ type OriginAdd struct {
 }
 
 // AddOrigins records each origin on its entry in one write. The store adds
-// it to the entry as it holds it when the write is applied, replacing an
-// origin with the same source and key and leaving everything else on the
-// entry as it is. An origin the entry already carries, with the properties
+// it to the entry as it holds it when the write is applied, replacing the
+// origin that is the same record (memory.Origin.Records) and leaving everything
+// else on the entry as it is. An origin the entry already carries, with the properties
 // already set, writes nothing.
 func (m *Memory) AddOrigins(ctx context.Context, adds []OriginAdd) error {
 	var s step
@@ -328,7 +328,7 @@ func carriesOrigin(e memory.Entry, add OriginAdd) bool {
 		}
 	}
 	for _, o := range e.Origins {
-		if o.Source != add.Origin.Source || o.Key != add.Origin.Key {
+		if !o.Records(add.Origin) {
 			continue
 		}
 		o.AddedAt = add.Origin.AddedAt

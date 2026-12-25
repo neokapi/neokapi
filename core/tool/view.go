@@ -58,10 +58,7 @@ type BlockReader interface {
 	Identity() *model.BlockIdentity
 	// ChainKey is the block's durable identity across edits: what links its
 	// successive approved translations into one chain. See model.Block.ChainKey.
-	//
-	// A tool that needs to ask what this block said before needs this and not
-	// the ID, which is assigned per read. Exposed here rather than by handing
-	// out the block, so a view stays a view.
+	// Empty for a block that has none.
 	ChainKey() string
 	// UnitKey is the key the unit's decisions and review feedback are filed
 	// under (model.Block.UnitKey).

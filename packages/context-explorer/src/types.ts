@@ -126,6 +126,10 @@ export interface CollectionAtPoint {
 /** One content item at the point. */
 export interface ContentItem {
   id: string;
+  /** The text in the document, by the key the document marks it with. A row for a document has none. */
+  block_id?: string;
+  /** The project the item sits in, by its id, on a surface that shows several. */
+  project_id?: string;
   /** The document or unit this item belongs to. */
   document?: string;
   collection?: string;
@@ -200,8 +204,10 @@ export interface OccurrenceRow {
   locale: string;
   matched: string;
   snippet: string;
-  /** The project the occurrence sits in; absent at a project-reach answer. */
+  /** The name of the project the occurrence sits in; absent at a project-reach answer. */
   project?: string;
+  /** That project's id. */
+  project_id?: string;
   stream?: string;
   /** The status of the spelling this use reached for, where the venue reads it. */
   status?: string;
@@ -239,18 +245,6 @@ export interface ProjectUse {
   terms?: ProjectTermUse[];
 }
 
-/** A unit decision and its source basis. */
-export interface BlessingRow {
-  unit: string;
-  variant?: string;
-  status?: string;
-  review_state?: string;
-  /** The source hash recorded as the decision basis. */
-  target_hash?: string;
-  project?: string;
-  stale?: boolean;
-}
-
 /** How a selection relates to the rest of the graph. */
 export interface RelationsAnswer {
   subject: RelationSubject;
@@ -259,7 +253,6 @@ export interface RelationsAnswer {
   occurrences: OccurrenceRow[];
   occurrences_total?: number;
   projects: ProjectUse[];
-  blessings: BlessingRow[];
   notes: string[];
 }
 
@@ -405,6 +398,18 @@ export interface ContentText {
 export interface FeedTouchedItem extends NavItem {
   /** A block's translation by language. */
   targets?: Record<string, string>;
+  /** What a push changed in the block. A block the push added has none. */
+  change?: PushedChange;
+}
+
+/** A text as a push left it, with what it said before. */
+export interface PushedChange {
+  /** The language of the text: the source language for the source text. */
+  locale: string;
+  source: Run[];
+  /** The translation. Absent for a change of the source text. */
+  text?: Run[];
+  was: Run[];
 }
 
 /**
@@ -541,6 +546,8 @@ export interface MapSummary {
   blocks: number;
   /** Each health measure the answer could not give, and why. */
   unavailable: string[];
+  /** How a number is counted, written for a reader of the fields; a page explains it in its legend. */
+  measures?: string[];
   notes: string[];
   /** In a slice: the axis grouped by, and how the project holds it. */
   group_by?: string;
@@ -637,6 +644,8 @@ export interface LensSummary {
   files: number;
   filtered?: boolean;
   unavailable: string[];
+  /** How a number is counted, written for a reader of the fields; a page explains it in its legend. */
+  measures?: string[];
   notes: string[];
 }
 

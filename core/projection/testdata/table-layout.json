@@ -1,0 +1,294 @@
+{
+  "cases": [
+    {
+      "name": "labels on the left and empty fields on the right",
+      "columns": 2,
+      "rows": 7,
+      "cells": [
+        {"row": 1, "column": 1, "text": "Name"},
+        {"row": 2, "column": 1, "text": "Address"},
+        {"row": 3, "column": 1, "text": "Phone"},
+        {"row": 4, "column": 1, "text": "Email"},
+        {"row": 5, "column": 1, "text": "Date"},
+        {"row": 6, "column": 1, "text": "Place"},
+        {"row": 7, "column": 1, "text": "Signature"}
+      ],
+      "drawn": [
+        ["Name", ""],
+        ["Address", ""],
+        ["Phone", ""],
+        ["Email", ""],
+        ["Date", ""],
+        ["Place", ""],
+        ["Signature", ""]
+      ]
+    },
+    {
+      "name": "one empty cell",
+      "columns": 1,
+      "rows": 1,
+      "cells": [],
+      "drawn": [
+        [""]
+      ]
+    },
+    {
+      "name": "rows that hold only their first cell",
+      "columns": 5,
+      "rows": 3,
+      "cells": [
+        {"row": 1, "column": 1, "text": "Item"},
+        {"row": 1, "column": 2, "text": "Size"},
+        {"row": 1, "column": 3, "text": "Price"},
+        {"row": 1, "column": 4, "text": "Count"},
+        {"row": 1, "column": 5, "text": "Sum"},
+        {"row": 2, "column": 1, "text": "Pump"},
+        {"row": 3, "column": 1, "text": "Hose"}
+      ],
+      "drawn": [
+        ["Item", "Size", "Price", "Count", "Sum"],
+        ["Pump", "", "", "", ""],
+        ["Hose", "", "", "", ""]
+      ]
+    },
+    {
+      "name": "a heading row that starts with an empty cell",
+      "columns": 4,
+      "rows": 3,
+      "cells": [
+        {"row": 1, "column": 2, "text": "Name"},
+        {"row": 1, "column": 3, "text": "Phone"},
+        {"row": 1, "column": 4, "text": "Email"},
+        {"row": 2, "column": 1, "text": "Buyer"},
+        {"row": 2, "column": 2, "text": "Ada"},
+        {"row": 2, "column": 3, "text": "555"},
+        {"row": 2, "column": 4, "text": "ada@example.com"},
+        {"row": 3, "column": 1, "text": "Seller"},
+        {"row": 3, "column": 3, "text": "556"}
+      ],
+      "drawn": [
+        ["", "Name", "Phone", "Email"],
+        ["Buyer", "Ada", "555", "ada@example.com"],
+        ["Seller", "", "556", ""]
+      ]
+    },
+    {
+      "name": "a first row whose second cell covers two columns",
+      "columns": 3,
+      "rows": 8,
+      "cells": [
+        {"row": 1, "column": 1, "text": "Contact"},
+        {"row": 1, "column": 2, "text": "Details", "colSpan": 2},
+        {"row": 2, "column": 1, "text": "Line 2"},
+        {"row": 3, "column": 1, "text": "Line 3"},
+        {"row": 4, "column": 1, "text": "Line 4"},
+        {"row": 5, "column": 1, "text": "Line 5"},
+        {"row": 6, "column": 1, "text": "Line 6"},
+        {"row": 7, "column": 1, "text": "Line 7"},
+        {"row": 8, "column": 1, "text": "Line 8"}
+      ],
+      "drawn": [
+        ["Contact", {"text": "Details", "colSpan": 2}],
+        ["Line 2", "", ""],
+        ["Line 3", "", ""],
+        ["Line 4", "", ""],
+        ["Line 5", "", ""],
+        ["Line 6", "", ""],
+        ["Line 7", "", ""],
+        ["Line 8", "", ""]
+      ]
+    },
+    {
+      "name": "an empty row in the middle",
+      "columns": 2,
+      "rows": 3,
+      "cells": [
+        {"row": 1, "column": 1, "text": "First"},
+        {"row": 1, "column": 2, "text": "Second"},
+        {"row": 3, "column": 2, "text": "Last"}
+      ],
+      "drawn": [
+        ["First", "Second"],
+        ["", ""],
+        ["", "Last"]
+      ]
+    },
+    {
+      "name": "empty rows above and below",
+      "columns": 2,
+      "rows": 4,
+      "cells": [
+        {"row": 3, "column": 1, "text": "Only"},
+        {"row": 3, "column": 2, "text": "Row"}
+      ],
+      "drawn": [
+        ["", ""],
+        ["", ""],
+        ["Only", "Row"],
+        ["", ""]
+      ]
+    },
+    {
+      "name": "a cell merged downwards beside empty cells",
+      "columns": 3,
+      "rows": 3,
+      "cells": [
+        {"row": 1, "column": 1, "text": "Group", "rowSpan": 3},
+        {"row": 1, "column": 2, "text": "One"},
+        {"row": 3, "column": 3, "text": "Two"}
+      ],
+      "drawn": [
+        [{"text": "Group", "rowSpan": 3}, "One", ""],
+        ["", ""],
+        ["", "Two"]
+      ]
+    },
+    {
+      "name": "a cell merged downwards that begins under an empty cell",
+      "columns": 3,
+      "rows": 3,
+      "cells": [
+        {"row": 1, "column": 1, "text": "Head"},
+        {"row": 2, "column": 2, "text": "Merged", "rowSpan": 2, "colSpan": 2}
+      ],
+      "drawn": [
+        ["Head", "", ""],
+        ["", {"text": "Merged", "rowSpan": 2, "colSpan": 2}],
+        [""]
+      ]
+    },
+    {
+      "name": "a column with no text in any row",
+      "columns": 3,
+      "rows": 2,
+      "cells": [
+        {"row": 1, "column": 1, "text": "A"},
+        {"row": 1, "column": 3, "text": "C"},
+        {"row": 2, "column": 1, "text": "D"},
+        {"row": 2, "column": 3, "text": "F"}
+      ],
+      "drawn": [
+        ["A", "", "C"],
+        ["D", "", "F"]
+      ]
+    },
+    {
+      "name": "a cell that claims to cover everything",
+      "columns": 3,
+      "rows": 2,
+      "cells": [
+        {"row": 1, "column": 1, "text": "A", "colSpan": 1000000000, "rowSpan": 1000000000},
+        {"row": 1, "column": 2, "text": "B"},
+        {"row": 2, "column": 1, "text": "C"}
+      ],
+      "drawn": [
+        ["A", {"text": "B"}, ""],
+        ["C", "", ""]
+      ]
+    },
+    {
+      "name": "a cell that reaches past the last column",
+      "columns": 3,
+      "rows": 1,
+      "cells": [
+        {"row": 1, "column": 2, "text": "A", "colSpan": 9}
+      ],
+      "drawn": [
+        ["", {"text": "A", "colSpan": 2}]
+      ]
+    },
+    {
+      "name": "a table with more columns than it states",
+      "columns": 2,
+      "rows": 1,
+      "cells": [
+        {"row": 1, "column": 1, "text": "A"},
+        {"row": 1, "column": 4, "text": "D"}
+      ],
+      "drawn": [
+        ["A", "", "", "D"]
+      ]
+    },
+    {
+      "name": "few cells on a wide grid",
+      "columns": 900,
+      "rows": 3,
+      "cells": [
+        {"row": 1, "column": 1, "text": "A"},
+        {"row": 2, "column": 450, "text": "B"},
+        {"row": 3, "column": 900, "text": "C"}
+      ],
+      "drawn": [
+        ["A", {"text": "", "colSpan": 4}],
+        [{"text": "", "colSpan": 2}, "B", {"text": "", "colSpan": 2}],
+        [{"text": "", "colSpan": 4}, "C"]
+      ]
+    },
+    {
+      "name": "a table that states no columns",
+      "columns": 0,
+      "rows": 2,
+      "cells": [
+        {"row": 1, "column": 1, "text": "A"},
+        {"row": 1, "column": 2, "text": "B"},
+        {"row": 2, "column": 1, "text": "C"}
+      ],
+      "drawn": [
+        ["A", "B"],
+        ["C", ""]
+      ]
+    },
+    {
+      "name": "empty cells with a colour",
+      "columns": 4,
+      "rows": 3,
+      "cells": [
+        {"row": 1, "column": 2, "text": "Name"},
+        {"row": 2, "column": 1, "text": "Lea"}
+      ],
+      "blanks": [
+        {"row": 3, "column": 2, "columns": 2, "background": "#00ff00"},
+        {"row": 1, "column": 1, "background": "#4472c4"},
+        {"row": 1, "column": 3, "columns": 9, "background": "#4472c4"}
+      ],
+      "drawn": [
+        [{"text": "", "background": "#4472c4"}, "Name", {"text": "", "background": "#4472c4"}, {"text": "", "background": "#4472c4"}],
+        ["Lea", "", "", ""],
+        ["", {"text": "", "background": "#00ff00"}, {"text": "", "background": "#00ff00"}, ""]
+      ]
+    },
+    {
+      "name": "colours that no cell can have",
+      "columns": 2,
+      "rows": 2,
+      "cells": [
+        {"row": 1, "column": 1, "text": "A"}
+      ],
+      "blanks": [
+        {"row": 1, "column": 1, "background": "#ff0000"},
+        {"row": 0, "column": 2, "background": "#ff0000"},
+        {"row": 2, "column": -1, "background": "#ff0000"},
+        {"row": 9, "column": 1, "background": "#ff0000"},
+        {"row": 2, "column": 2, "background": "red;x:url(y)"},
+        {"row": 2, "column": 999999999, "background": "#ff0000"}
+      ],
+      "drawn": [
+        ["A", ""],
+        ["", ""]
+      ]
+    },
+    {
+      "name": "colours over one another",
+      "columns": 3,
+      "rows": 1,
+      "cells": [],
+      "blanks": [
+        {"row": 1, "column": 1, "columns": 2, "background": "#111111"},
+        {"row": 1, "column": 2, "columns": 2, "background": "#222222"}
+      ],
+      "drawn": [
+        [{"text": "", "background": "#111111"}, {"text": "", "background": "#111111"}, {"text": "", "background": "#222222"}]
+      ]
+    }
+  ]
+}

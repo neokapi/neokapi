@@ -457,11 +457,15 @@ func TestRenderWelcomeCarriesTheOrientation(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, html, "Bowrain", "should contain brand name")
-	assert.Contains(t, html, "context graph", "should say what Bowrain is")
+	assert.Contains(t, html, "on the page it belongs to", "should say what Bowrain is")
 	assert.Contains(t, html, "Three things to do first")
-	assert.Contains(t, html, "Point an AI assistant at your material")
-	assert.Contains(t, html, "Create a project")
-	assert.Contains(t, html, "Run the loop")
+	assert.Contains(t, html, "Bring in your content")
+	assert.Contains(t, html, "Answer a question in Review")
+	assert.Contains(t, html, "Read it in its document")
+	// The steps send the reader to places of the app by their names there.
+	for _, place := range []string{"Home", "Review", "Content", "Context", "Settings"} {
+		assert.Contains(t, html, place, "should name the place %s", place)
+	}
 	assert.Contains(t, html, "TestWS", "should contain workspace name")
 	assert.Contains(t, html, "https://example.com/testws", "should contain workspace URL")
 
@@ -612,20 +616,20 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 			return m.SendJobFailed(t.Context(), "to@example.com", l, mailer.JobFailedData{
 				WorkspaceName: "Acme", JobKind: "translation", Subject: "en.json → nb",
 				Reason: "openai: API error 401: invalid api key",
-				JobURL: "https://example.com/acme/p/p1/s/main/runs",
+				JobURL: "https://example.com/acme?project=p1",
 			})
 		},
 		"job-failures": func(l string) error {
 			return m.SendJobFailures(t.Context(), "to@example.com", l, mailer.JobFailuresData{
 				WorkspaceName: "Acme", JobKind: "translation", Count: "37",
 				Reason: "workspace AI quota exceeded",
-				JobURL: "https://example.com/acme/p/p1/s/main/runs",
+				JobURL: "https://example.com/acme?project=p1",
 			})
 		},
 		"task-assigned": func(l string) error {
 			return m.SendTaskAssigned(t.Context(), "to@example.com", l, mailer.TaskAssignedData{
 				WorkspaceName: "Acme", TaskTitle: "Fix terminology", TaskDescription: "Three terms",
-				Priority: "urgent", AssignerName: "Dana", TaskURL: "https://example.com/acme/tasks",
+				Priority: "urgent", AssignerName: "Dana", TaskURL: "https://example.com/acme/review",
 			})
 		},
 		"welcome": func(l string) error {
@@ -657,4 +661,78 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 			})
 		}
 	}
+}
+
+// The address of a link stays inside its href, and only a web address is one.
+func TestLinkAddress(t *testing.T) {
+	m, err := mailer.New(&recordingSender{})
+	require.NoError(t, err)
+	for address, want := range map[string]string{
+		"https://bowrain.test/join/c0de":     "https://bowrain.test/join/c0de",
+		"http://localhost:8080/a?b=1&c=2":    "http://localhost:8080/a?b=1&amp;c=2",
+		`https://bowrain.test/a?b="c"&d=<e>`: "https://bowrain.test/a?b=&#34;c&#34;&amp;d=&lt;e&gt;",
+		"mailto:ada@fernwell.test":           "",
+		"ftp://bowrain.test/a":               "",
+		"/join/c0de":                         "",
+	} {
+		html, err := m.RenderInvite("", mailer.InviteData{WorkspaceName: "Fernwell", JoinURL: address})
+		require.NoError(t, err)
+		assert.Contains(t, html, `href="`+want+`"`, address)
+	}
+}
+
+// A notification whose address is no web address is sent without its button.
+func TestNotificationWithoutAWebAddressHasNoButton(t *testing.T) {
+	m, err := mailer.New(&recordingSender{})
+	require.NoError(t, err)
+	html, err := m.RenderNotification("", mailer.NotificationData{
+		Title: "Quality gate failed", ActionURL: "ftp://bowrain.test/a", ActionLabel: "Review Issues",
+	})
+	require.NoError(t, err)
+	assert.Contains(t, html, "Quality gate failed")
+	assert.NotContains(t, html, "Review Issues")
+}
+
+// Every email a person can turn off holds the link to the page that does it.
+func TestSwitchLink(t *testing.T) {
+	m, err := mailer.New(&recordingSender{})
+	require.NoError(t, err)
+	const page = "https://bowrain.test/acme/user-settings?show=emails"
+	for name, render := range map[string]func(locale string) (string, error){
+		"review request": func(l string) (string, error) {
+			return m.RenderReviewRequest(l, mailer.ReviewRequestData{SettingsURL: page})
+		},
+		"task": func(l string) (string, error) {
+			return m.RenderTaskAssigned(l, mailer.TaskAssignedData{SettingsURL: page})
+		},
+		"one failed job": func(l string) (string, error) {
+			return m.RenderJobFailed(l, mailer.JobFailedData{SettingsURL: page})
+		},
+		"failed jobs": func(l string) (string, error) {
+			return m.RenderJobFailures(l, mailer.JobFailuresData{SettingsURL: page})
+		},
+		"notification": func(l string) (string, error) {
+			return m.RenderNotification(l, mailer.NotificationData{SettingsURL: page, ActionURL: "https://bowrain.test/acme"})
+		},
+		"notification with no button": func(l string) (string, error) {
+			return m.RenderNotification(l, mailer.NotificationData{SettingsURL: page})
+		},
+	} {
+		html, err := render("en")
+		require.NoError(t, err, name)
+		assert.Contains(t, html, `href="`+page+`"`, name)
+	}
+}
+
+func TestSendProjectClaim(t *testing.T) {
+	sender := &recordingSender{}
+	m, err := mailer.New(sender)
+	require.NoError(t, err)
+
+	require.NoError(t, m.SendProjectClaim(t.Context(), "ada@fernwell.test", "", mailer.ProjectClaimData{ClaimURL: "https://bowrain.test/claim/clm_1"}))
+
+	msg := sender.last()
+	assert.Equal(t, "Your project on Bowrain is ready", msg.Subject)
+	assert.Contains(t, msg.Body, `href="https://bowrain.test/claim/clm_1"`)
+	assert.Contains(t, msg.Body, "Open the project")
 }

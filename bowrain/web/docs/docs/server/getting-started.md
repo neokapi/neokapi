@@ -81,7 +81,7 @@ people make to real output, through the
    add a language later, when you ship in it.
 5. Click **Create**
 
-The project opens on its [Overview](/server/project-overview).
+The project opens on its [Home](/server/project-overview#overview).
 
 ## Bringing content in {#bringing-content-in}
 
@@ -89,22 +89,31 @@ Content is imported into a project through a [connector](/server/connectors),
 or by upload:
 
 1. Open **Content** and **drag and drop** files onto **Documents**, or click
-   **Add Files** to browse. The server detects the format; the
+   **Upload** to choose them. The server detects the format; the
    [format reference](https://neokapi.github.io/formats) lists what it reads.
 2. Or open **Connections** in **Settings**, with the project picked, and connect
-   the system that already stores the content, to import source and publish results
-   back.
+   the system that already stores the content.
 
-Files appear in the file list with a format icon, block count, word count and
-the collection they sit in.
+Bowrain drafts new content at once, in every language the project translates into.
+You click nothing more, and the drafts use
+[AI credits](/server/billing-and-credits#what-consumes-credits). To bring content in
+now and draft it later, pick the project, open **General** in **Settings**, and set
+**When new content arrives** to **Wait until somebody starts a run**.
+
+**Documents** lists each file with its number of words and, for each language,
+how much of it is translated. An amber number counts the translations that wait
+for approval. Select a file to open [its page](/server/project-overview#document),
+or a language in its row to open it there.
 
 ## Drafting and checking {#drafting-and-checking}
 
-A [run](/server/staying-up-to-date) brings new content up to date. Start one from the project's
-**Runs** page with **Run now**, or let the project's push policy start one. A
-run checks the source against the context and drafts any target languages with
-AI, using the voice profile and terms that apply at each point. It checks what
-it produced and sets aside for review the items a person has to decide.
+A [run](/server/staying-up-to-date) brings new content up to date. Uploading or
+fetching new content starts one, unless you
+[set the project to wait](/server/staying-up-to-date#draft-at-once-or-wait). You
+can also start one with [**Run now**](/server/runs#run-now) on the project's **Home**. A run
+checks the source against the context and drafts any target languages with AI,
+using the voice profile and terms that apply at each point. It checks what it
+produced and sets aside for review the items a person has to decide.
 
 To work on one file, open it from **Documents**. The
 [editor](/server/translation-editor) shows the source, the target if there is
@@ -118,14 +127,18 @@ targets on demand; **Pseudo** generates pseudo-translations for layout testing.
 Items that a run sets aside appear in the project's [review](/server/review).
 Approve, reject or edit each block, or approve everything that passes the
 checks and the voice bar in one action. Approving the last pending block starts
-the run that delivers the results. In **Content**, **Languages** shows the
-[ship state](/server/review#ship-states) of each language: what can go out today.
+the run that delivers the results. **Languages** on the project's **Home** shows
+the [ship state](/server/review#ship-states) of each language: what can go out today.
 
-## Publishing and exporting {#publishing-and-exporting}
+## Where the translations go {#where-the-translations-go}
 
-Click **Export** in the editor toolbar to download a file in its original
-format with its translations applied, or **Publish** on the project's
-connector to write approved results back to the system they came from.
+- A [connected repository](/server/connectors/github) gets them as a pull request.
+- A file you uploaded comes back from its page, with
+  [**Download translation**](/server/project-overview#download-the-translation).
+- In a [connected folder](/connect) that holds the original files, `kapi pull`
+  writes the translated ones.
+- A script or a build of your own reads them
+  [over the API or from a published bundle](/server/connectors#taking-translations-out).
 
 ## Inviting team members {#inviting-team-members}
 
@@ -138,10 +151,11 @@ Invite colleagues to your workspace:
    - **Admin**: manage projects and members
    - **Member**: contribute and review content
    - **Viewer**: read-only access
-5. Click **Invite**
+5. Click **Send invitation**
 
-This creates an invite link. Copy it and share it directly. If email is
-configured, Bowrain also sends the invite. The invited person signs in or
+Bowrain emails the invitation, and you can copy its link from the list. On a
+server that sends no emails the button says **Create link**, and you send the
+link yourself. The invited person signs in or
 registers and joins the workspace with the assigned role. Members are not
 metered, so you can invite everyone who reads the content.
 
@@ -171,7 +185,7 @@ has no claim token. [Connect it to a workspace or an existing project](/connect#
 
 ## What's next {#whats-next}
 
-- [Overview, documents and Rules](/server/project-overview): what a project opens on, and the open questions
+- [A project's pages](/server/project-overview): Home, a document, the open questions and the rules
 - [Context](/server/context): the voice, the terms and where each applies
 - [Review](/server/review): deciding on translations, and what can ship
 - [The editor](/server/translation-editor): Visual and Table views, toolbar, keyboard shortcuts, context panel

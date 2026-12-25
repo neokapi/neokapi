@@ -4,7 +4,7 @@
 // folds its own event/SSE stream into the shared render model and passes it in.
 
 export { ConvergenceRunView } from "./ConvergenceRunView";
-export type { ConvergenceRunViewProps } from "./ConvergenceRunView";
+export type { ConvergenceRunLinkProps, ConvergenceRunViewProps } from "./ConvergenceRunView";
 
 export type {
   ConvergenceRunModel,
@@ -13,7 +13,6 @@ export type {
   LocaleRowState,
   ConvergenceLocaleOutcome,
   ConvergenceOutcome,
-  ConvergenceRunHeader,
   ParkedScope,
   ServerRunRef,
   RunWatch,

@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -34,9 +35,10 @@ func TestContextScanWorker_FilesCandidatesOnTheServersAccount(t *testing.T) {
 		wsID      = "ws-demo"
 		key       = workspace.ProjectKey("prj_scansys")
 	)
+	storekeytest.Workspace(t, f.db, wsID, "acme")
 	f.deps.ContentStore = cs
-	f.deps.TermsResolver = TermsResolverFunc(func(slug string) (fwterms.Terminology, error) {
-		opened, err := sqlterms.NewPostgresStoreFromDB(f.db, slug)
+	f.deps.TermsResolver = TermsResolverFunc(func(workspaceID string) (fwterms.Terminology, error) {
+		opened, err := sqlterms.NewPostgresStoreFromDB(f.db, storekeytest.Of(t, f.db, workspaceID))
 		if err != nil {
 			return nil, err
 		}
@@ -73,7 +75,7 @@ func TestContextScanWorker_FilesCandidatesOnTheServersAccount(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ContextScanStatusCompleted, got.Status, "error: %s", got.Error)
 
-	tb, err := sqlterms.NewPostgresStoreFromDB(f.db, "acme")
+	tb, err := sqlterms.NewPostgresStoreFromDB(f.db, storekeytest.Key(t, "acme"))
 	require.NoError(t, err)
 	concepts, err := tb.Concepts(ctx)
 	require.NoError(t, err)

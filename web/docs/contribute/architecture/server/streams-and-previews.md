@@ -15,7 +15,7 @@ import { StreamDiagram } from "@neokapi/docs-shared";
 A server stores a project's content per **stream**. `main` is the stream for
 a team's finished work. Every other stream has a **parent** and a **branch
 point** on that parent. A checkout selects its stream from a flag, the
-environment, the recipe or its git branch.
+environment, `kapi.yaml` or its git branch.
 
 A **preview push** writes a **preview stream**. A preview stream sits on top of
 main and stores only the items a proposed change alters. A read of a preview
@@ -44,7 +44,7 @@ A checkout resolves its stream once per command, in this order:
 
 1. the `--stream` flag;
 2. the `KAPI_STREAM` environment variable;
-3. the `stream:` field of the recipe's server block, unless it is `$auto` or empty;
+3. the `stream:` field of the project manifest's server block, unless it is `$auto` or empty;
 4. the CI environment or the git branch of the checkout;
 5. `main`.
 
@@ -58,15 +58,39 @@ so one client can send requests for several streams.
 
 ### Parent and branch point {#parent-and-branch-point}
 
-Every stream except main records its **parent** and its **base cursor**. The
+A project has its main stream from the moment it is created. Every stream except
+main records its **parent** and its **base cursor**. The
 base cursor is the parent's content position when the stream was created. The
 server keeps both for as long as the stream exists.
 
 A stream created with `kapi stream create` starts as a copy of its parent's
 content, translations and approvals. It can be compared with its parent,
-merged into it and archived. An archived stream keeps its history. Each stream
+merged into it and archived. A comparison reads what the two hold now: each text
+and each translation that differs, or that only one of them has, with its place in
+the document. An archived stream keeps its history. The stream
+also takes its parent's [content-model epoch](../foundations/identity.md#two-producers-two-vintages), and a
+merge raises the parent's to that of the stream. Each stream
 has its own freshness ref and pull cursor
 ([Freshness and the composite ref](../context/freshness.md#streams)).
+
+The copy is complete: the texts keep their order, each decision keeps every part
+of its record, and the server knows who wrote each translation that the stream
+took over. A merge is possible only while the parent has not changed
+since the stream was created. It replaces the parent's content, translations
+and decisions with those of the stream. The parent keeps its history of edits,
+its proposals and its open conflicts. The stream's own join them. A proposal to
+approve a source text lapses if the merge replaced that text. A text has one
+open conflict at a time: where the parent has one, it stays, and the next push
+of the other wording to the parent asks again.
+
+The limits and the rules by place in `kapi.yaml` come from main and hold on
+every stream, preview streams included. A stream sees the collections that main
+declares. If a push to a stream declares a collection differently, the change
+holds on that stream only. A merge brings the collections that the parent does
+not have. The others stay as main declares them until a push to main carries the
+new `kapi.yaml`.
+
+A deleted stream leaves nothing for a later stream of the same name.
 
 A **release tag** marks a stream's state at one moment. The server stores a
 copy of the stream's translations with the tag, and `kapi pull --at <tag>` reads
@@ -141,7 +165,8 @@ drafting.
 
 ### End of a preview stream {#when-a-preview-stream-ends}
 
-The server never merges a preview stream. When its pull request merges, the
+The server never merges a preview stream, and it refuses a request to do so. The
+stream holds only the items its change alters. When its pull request merges, the
 push of the merged source to main marks the work on main. The server copies the
 decisions reviewers made in the preview stream to main. When the pull request
 closes, merged or not, the server removes the preview stream. The server also
@@ -160,16 +185,18 @@ send or read any of this.
 ### Unified stream kind {#one-kind-of-stream}
 
 Streams created by `kapi stream create` and preview streams are two separate
-kinds. A recorded decision merges them into one kind. A push to a new stream
-other than main will create a stream that stores a delta over a live parent,
-with drafting off unless turned on. Full-copy streams and `kapi stream merge`
-will be retired (#4487, stage 8).
+kinds. Differences between streams are meant to be properties set when a stream
+is created, and not separate kinds. Every stream keeps its base cursor, and all
+reads of a parent go through one resolver. So the contract also leaves room for
+a long-lived maintenance line, in which reads of the parent return its state at
+the branch point while main changes.
 
-A long-lived maintenance line is not built. In such a line, reads of the parent
-would return the parent's state at the branch point while main changes. The
-contract keeps this option open. Every stream keeps its base cursor, and all
-reads of a parent go through one resolver. Differences between streams are
-properties set when a stream is created, and are not separate kinds.
+:::note[Not built yet]
+The two kinds become one. A push to a new stream other than main then creates a
+stream that stores a delta over a live parent, with drafting off unless turned
+on. Full-copy streams and `kapi stream merge` are retired
+([#4487](https://github.com/neokapi/neokapi/issues/4487), stage 8).
+:::
 
 ## Consequences {#consequences}
 

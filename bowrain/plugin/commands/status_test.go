@@ -6,9 +6,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	coreproj "github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -83,4 +86,54 @@ func TestServerStatus_SaysWhenTheServerWasNotReached(t *testing.T) {
 		assert.Equal(t, 1, got.PendingPush)
 		assert.Empty(t, got.Unreached)
 	})
+}
+
+// kapi status asks the server about a push that is not known to have landed.
+// Without a connection it says that it could not ask, and counts what the push
+// sent as still to be pushed.
+func TestServerStatus_AsksWhatBecameOfAPush(t *testing.T) {
+	isolateKapi(t)
+	t.Setenv("KAPI_NO_PROJECT", "")
+	automationApp(t)
+	t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_PROJECT_URL", "")
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+
+	answer := map[string]any{"push_id": "p1", "status": "failed", "total": 1, "failed": 1, "reason": "another push changed kapi.yaml"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/sync/main/status") {
+			http.NotFound(w, r)
+			return
+		}
+		assert.Equal(t, "p1", r.URL.Query().Get("push_id"))
+		_ = json.NewEncoder(w).Encode(answer)
+	}))
+	t.Cleanup(srv.Close)
+	open := func(t *testing.T, url string) string {
+		t.Helper()
+		t.Setenv("KAPI_SERVER_URL", url)
+		root := statusProject(t, url)
+		layout, err := coreproj.LayoutFor(root)
+		require.NoError(t, err)
+		require.NoError(t, project.UpdateSyncCache(t.Context(), layout, func(c *project.SyncCache) {
+			c.OpenPush = &project.OpenPush{ID: "p1", SentAt: time.Date(2026, 12, 25, 4, 26, 12, 0, time.UTC)}
+		}))
+		return root
+	}
+
+	root := open(t, srv.URL)
+	for range 2 {
+		got := serverStatus(t, root)
+		assert.Equal(t, 1, got.PendingPush)
+		assert.Equal(t, &connector.OpenPush{ID: "p1", State: "failed", SentAt: "2026-12-25T04:26:12Z", Reason: "another push changed kapi.yaml"},
+			got.Push, "the reason stays until the next push")
+	}
+
+	gone := httptest.NewServer(http.NotFoundHandler())
+	url := gone.URL
+	gone.Close()
+	got := serverStatus(t, open(t, url))
+	assert.Equal(t, 1, got.PendingPush)
+	assert.Equal(t, &connector.OpenPush{ID: "p1", State: "unknown", SentAt: "2026-12-25T04:26:12Z"}, got.Push)
+	assert.NotEmpty(t, got.Unreached)
 }

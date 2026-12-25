@@ -54,10 +54,8 @@ func (s *Server) personHandle(ctx context.Context, userID string) string {
 	if err != nil {
 		return ""
 	}
-	for _, w := range workspaces {
-		if w.Type == platauth.WorkspaceTypePersonal {
-			return w.Slug
-		}
+	if w := platauth.PersonalWorkspace(workspaces); w != nil {
+		return w.Slug
 	}
 	return ""
 }
@@ -100,8 +98,8 @@ func (s *Server) HandleUpdateMe(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	u, err := s.AuthStore.GetUser(ctx, userID)
-	if err != nil || u == nil {
-		return apiErr(c, http.StatusNotFound, "user not found")
+	if err != nil {
+		return notFoundOr(c, err, "user")
 	}
 	if req.Name != nil {
 		name, err := platauth.CleanPersonName(*req.Name)

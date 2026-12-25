@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 )
 
@@ -341,7 +342,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		var err error
 		seats, err = s.checkoutSeats(ctx, wsID, req.Seats)
 		if err != nil {
-			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+			return refusedOr(c, http.StatusBadRequest, err)
 		}
 	}
 
@@ -400,18 +401,20 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 func (s *Server) checkoutSeats(ctx context.Context, wsID string, requested int) (int, error) {
 	members := 1
 	if s.AuthStore != nil {
-		if m, err := s.AuthStore.ListMembers(ctx, wsID); err == nil {
-			members = max(len(m), 1)
+		m, err := s.AuthStore.ListMembers(ctx, wsID)
+		if err != nil {
+			return 0, fmt.Errorf("count the workspace's members: %w", err)
 		}
+		members = max(len(m), 1)
 	}
 	if requested == 0 {
 		return members, nil
 	}
 	if requested < members {
-		return 0, fmt.Errorf("seats (%d) is fewer than the workspace's current members (%d)", requested, members)
+		return 0, refusal.Newf("seats (%d) is fewer than the workspace's current members (%d)", requested, members)
 	}
 	if requested > maxCheckoutSeats {
-		return 0, fmt.Errorf("seats (%d) exceeds the self-serve maximum (%d). Contact sales", requested, maxCheckoutSeats)
+		return 0, refusal.Newf("seats (%d) exceeds the self-serve maximum (%d). Contact sales", requested, maxCheckoutSeats)
 	}
 	return requested, nil
 }
@@ -436,6 +439,9 @@ func (s *Server) HandleCreatePortal(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
+	if err != nil && !noSuch(err) {
+		return serverErr(c, err)
+	}
 	if err != nil || sub == nil || sub.StripeCustomerID == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "no active subscription"})
 	}
@@ -564,7 +570,7 @@ func (s *Server) HandleStripeWebhook(c *echo.Context) error {
 	}
 
 	if err := s.WebhookHandler.HandleWebhook(body, sig); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})

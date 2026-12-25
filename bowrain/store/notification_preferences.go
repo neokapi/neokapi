@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
+	"log/slog"
+
+	"github.com/neokapi/neokapi/bowrain/storekey"
 )
 
 // NotificationCategory groups notification types for preference management.
@@ -19,15 +21,27 @@ const (
 	CategorySystem     NotificationCategory = "system"
 )
 
+// SendsEmail reports whether Bowrain sends emails of the category. A person can
+// turn those off. WantsEmail refuses an email of any other category, so a
+// category that gains one belongs here.
+func (c NotificationCategory) SendsEmail() bool {
+	switch c {
+	case CategoryTask, CategoryQuality, CategoryAutomation:
+		return true
+	default:
+		return false
+	}
+}
+
 // NotificationPreference defines channel settings for a notification category.
 type NotificationPreference struct {
-	UserID      string               `json:"user_id"`
-	WorkspaceID string               `json:"workspace_id"`
-	Category    NotificationCategory `json:"category"`
-	Web         bool                 `json:"channel_web"`
-	Email       bool                 `json:"channel_email"`
-	Push        bool                 `json:"channel_push"`
-	Desktop     bool                 `json:"channel_desktop"`
+	UserID      string
+	WorkspaceID string
+	Category    NotificationCategory
+	Web         bool
+	Email       bool
+	Push        bool
+	Desktop     bool
 }
 
 // DefaultPreferences returns the default notification preferences for all categories.
@@ -35,15 +49,16 @@ func DefaultPreferences(userID, workspaceID string) []NotificationPreference {
 	return []NotificationPreference{
 		{userID, workspaceID, CategoryTask, true, true, true, true},
 		{userID, workspaceID, CategoryReview, true, false, false, true},
-		{userID, workspaceID, CategoryQuality, true, false, false, true},
-		{userID, workspaceID, CategoryAutomation, true, false, false, false},
+		{userID, workspaceID, CategoryQuality, true, true, false, true},
+		{userID, workspaceID, CategoryAutomation, true, true, false, false},
 		{userID, workspaceID, CategoryMention, true, true, true, true},
 		{userID, workspaceID, CategoryProject, true, false, false, false},
 		{userID, workspaceID, CategorySystem, true, true, false, false},
 	}
 }
 
-// PreferenceStore persists notification preferences.
+// PreferenceStore persists notification preferences. Its callers name a
+// workspace by id, and the rows are stored under its key (storekey).
 type PreferenceStore struct {
 	db *sql.DB
 }
@@ -56,11 +71,15 @@ func NewPreferenceStore(db *sql.DB) *PreferenceStore {
 // List returns all notification preferences for a user in a workspace.
 // Returns defaults for categories not explicitly configured.
 func (s *PreferenceStore) List(ctx context.Context, userID, workspaceID string) ([]NotificationPreference, error) {
+	key, err := storekey.Of(ctx, storekey.In(s.db), workspaceID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT user_id, workspace_id, category, channel_web, channel_email, channel_push, channel_desktop
+		`SELECT category, channel_web, channel_email, channel_push, channel_desktop
 		 FROM notification_preferences
 		 WHERE user_id = $1 AND workspace_id = $2`,
-		userID, workspaceID)
+		userID, key.String())
 	if err != nil {
 		return nil, err
 	}
@@ -68,9 +87,9 @@ func (s *PreferenceStore) List(ctx context.Context, userID, workspaceID string) 
 
 	stored := make(map[NotificationCategory]NotificationPreference)
 	for rows.Next() {
-		var p NotificationPreference
+		p := NotificationPreference{UserID: userID, WorkspaceID: workspaceID}
 		var cat string
-		if err := rows.Scan(&p.UserID, &p.WorkspaceID, &cat, &p.Web, &p.Email, &p.Push, &p.Desktop); err != nil {
+		if err := rows.Scan(&cat, &p.Web, &p.Email, &p.Push, &p.Desktop); err != nil {
 			return nil, err
 		}
 		p.Category = NotificationCategory(cat)
@@ -114,44 +133,35 @@ func (s *PreferenceStore) Get(ctx context.Context, userID, workspaceID string, c
 	return &NotificationPreference{UserID: userID, WorkspaceID: workspaceID, Category: category, Web: true, Desktop: true}, nil
 }
 
-// Lookup returns the preference the user actually stored for a category, and
-// whether they stored one at all.
-//
-// Get and List cannot answer that: both fold DefaultPreferences in, so a user
-// who has never opened notification preferences is indistinguishable from one
-// who deliberately turned a channel off. That distinction is the whole of
-// "on by default, off if you say so" — a caller whose default differs from the
-// category's (a job failure mails, while the rest of the automation category
-// does not) needs to honour a stored "no" without inheriting a default "no".
-func (s *PreferenceStore) Lookup(ctx context.Context, userID, workspaceID string, category NotificationCategory) (*NotificationPreference, bool, error) {
-	var p NotificationPreference
-	var cat string
-	err := s.db.QueryRowContext(ctx,
-		`SELECT user_id, workspace_id, category, channel_web, channel_email, channel_push, channel_desktop
-		 FROM notification_preferences
-		 WHERE user_id = $1 AND workspace_id = $2 AND category = $3`,
-		userID, workspaceID, string(category)).Scan(
-		&p.UserID, &p.WorkspaceID, &cat, &p.Web, &p.Email, &p.Push, &p.Desktop)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, false, nil
+// WantsEmail reports whether a user takes the emails of a category in the
+// workspace with the id. A deployment that keeps no preferences has a nil
+// store, and there everyone does. A preference that cannot be read counts as a
+// no, because it may be one and the notification is in the app all the same.
+func (s *PreferenceStore) WantsEmail(ctx context.Context, userID, workspaceID string, category NotificationCategory) bool {
+	if !category.SendsEmail() {
+		slog.ErrorContext(ctx, "no email sent: its category has no switch", "category", category)
+		return false
 	}
+	if s == nil {
+		return true
+	}
+	if workspaceID == "" {
+		slog.WarnContext(ctx, "no email sent: the workspace whose preference holds is not known",
+			"category", category, "user_id", userID)
+		return false
+	}
+	pref, err := s.Get(ctx, userID, workspaceID, category)
 	if err != nil {
-		return nil, false, err
+		slog.WarnContext(ctx, "no email sent: the preference could not be read",
+			"category", category, "user_id", userID, "workspace_id", workspaceID, "error", err)
+		return false
 	}
-	p.Category = NotificationCategory(cat)
-	return &p, true, nil
+	return pref.Email
 }
 
 // Upsert saves a notification preference, creating or updating as needed.
 func (s *PreferenceStore) Upsert(ctx context.Context, p *NotificationPreference) error {
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO notification_preferences (user_id, workspace_id, category, channel_web, channel_email, channel_push, channel_desktop)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
-		 ON CONFLICT (user_id, workspace_id, category)
-		 DO UPDATE SET channel_web = $4, channel_email = $5, channel_push = $6, channel_desktop = $7`,
-		p.UserID, p.WorkspaceID, string(p.Category),
-		p.Web, p.Email, p.Push, p.Desktop)
-	return err
+	return s.BulkUpsert(ctx, []NotificationPreference{*p})
 }
 
 // BulkUpsert saves multiple preferences in a transaction.
@@ -162,13 +172,21 @@ func (s *PreferenceStore) BulkUpsert(ctx context.Context, prefs []NotificationPr
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	keys := map[string]storekey.Key{}
 	for _, p := range prefs {
+		key, ok := keys[p.WorkspaceID]
+		if !ok {
+			if key, err = storekey.Of(ctx, storekey.In(tx), p.WorkspaceID); err != nil {
+				return err
+			}
+			keys[p.WorkspaceID] = key
+		}
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO notification_preferences (user_id, workspace_id, category, channel_web, channel_email, channel_push, channel_desktop)
 			 VALUES ($1, $2, $3, $4, $5, $6, $7)
 			 ON CONFLICT (user_id, workspace_id, category)
 			 DO UPDATE SET channel_web = $4, channel_email = $5, channel_push = $6, channel_desktop = $7`,
-			p.UserID, p.WorkspaceID, string(p.Category),
+			p.UserID, key.String(), string(p.Category),
 			p.Web, p.Email, p.Push, p.Desktop)
 		if err != nil {
 			return err

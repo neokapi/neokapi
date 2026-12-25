@@ -70,7 +70,7 @@ type contextReadInput struct {
 	Path     string `json:"path" jsonschema:"the project-relative file you are about to write, or profile/<name>"`
 	Format   string `json:"format,omitempty" jsonschema:"markdown (default) or json"`
 	Comments bool   `json:"comments,omitempty" jsonschema:"answer for the comments in the file rather than its content"`
-	Project  string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project  string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 // handleContextRead answers with the text the context:// resource at the same
@@ -278,7 +278,7 @@ func contextParamsFromQuery(query string) (bool, string, error) {
 // instead, for an agent pointed at a vocabulary or corpus outside the project.
 type contextSearchInput struct {
 	Query   string `json:"query" jsonschema:"the word or phrase to ask about"`
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	Locale  string `json:"locale,omitempty" jsonschema:"narrow results to one language (e.g. en, fr)"`
 	Limit   int    `json:"limit,omitempty" jsonschema:"max results per group (default 10)"`
 	Terms   string `json:"terms,omitempty" jsonschema:"path to a standalone terms store (default: the project's own store)"`

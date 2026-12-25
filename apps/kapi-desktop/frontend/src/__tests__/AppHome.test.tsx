@@ -1,12 +1,13 @@
-import { render, screen } from "./testUtils";
+import { render, screen, within } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vite-plus/test";
 import { AppHome } from "../components/AppHome";
+import { HOME_FEED } from "../stories/fixtures/home";
 import {
+  NEWER_ROW,
   ONE_PROJECT_ROWS,
   SEVERAL_ROWS,
   WORKSPACE_RULES,
-  standing,
   workspaceOf,
 } from "../stories/fixtures/standings";
 import type { WorkspaceHome, WorkspaceProject } from "../types/api";
@@ -20,16 +21,17 @@ const emptyWorkspace: WorkspaceHome = {
 const defaultProps = {
   workspace: emptyWorkspace,
   workspaceRules: [],
+  feed: HOME_FEED,
   startHereDismissed: false,
   hasOpenProject: false,
   onDismissStartHere: vi.fn(),
-  onOpenWhatsNew: vi.fn(),
+  onOpenReview: vi.fn(),
+  onOpenActivity: vi.fn(),
   onOpenCheckout: vi.fn(),
   onOpenContext: vi.fn(),
   onForgetProject: vi.fn(),
   onNewProject: vi.fn(),
   onOpenProject: vi.fn(),
-  onNavigate: vi.fn(),
   onCreateSampleProject: vi.fn(),
 };
 
@@ -60,7 +62,7 @@ const slots = (name: string) => Array.from(document.querySelectorAll(`[data-slot
 describe("AppHome", () => {
   it("opens on your context, with where the workspace is", () => {
     render(<AppHome {...defaultProps} />);
-    expect(screen.getByRole("heading", { level: 1, name: "Your context" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "All projects" })).toBeInTheDocument();
     // The location is a value: its last segment, the whole path in the tooltip.
     expect(slot("workspace-location")?.textContent).toBe("default");
     expect(screen.queryByText(/workspaces\/default/)).not.toBeInTheDocument();
@@ -75,8 +77,8 @@ describe("AppHome", () => {
       />,
     );
     const order = [
-      "workspace-numbers",
-      "whats-new",
+      "needs-you",
+      "what-changed",
       "home-projects",
       "workspace-rules",
       "start-here",
@@ -89,7 +91,7 @@ describe("AppHome", () => {
     }
   });
 
-  it("carries no quick tools: flows are in Project Settings", () => {
+  it("carries no quick tools: flows are in a project's settings", () => {
     render(<AppHome {...defaultProps} workspace={workspaceOf(SEVERAL_ROWS)} />);
     expect(screen.queryByText("Quick tools")).not.toBeInTheDocument();
     expect(screen.queryByText("Design a Flow")).not.toBeInTheDocument();
@@ -113,68 +115,91 @@ describe("AppHome", () => {
     expect(screen.getByText("Holds in every project")).toBeInTheDocument();
   });
 
-  it("reads the counts off the workspace's rows", () => {
-    render(<AppHome {...defaultProps} workspace={workspaceOf(ONE_PROJECT_ROWS)} />);
-    const phrases = Array.from(
-      slot("workspace-numbers")!.querySelectorAll("[data-slot='stat'] .sr-only"),
-    ).map((s) => s.textContent);
-    expect(phrases).toEqual(["1 project", "23 rules", "142 terms", "4 suggestions", "0 need you"]);
+  it("lists the projects something waits in, with the numbers Review shows for them", () => {
+    render(<AppHome {...defaultProps} workspace={workspaceOf(SEVERAL_ROWS)} />);
+    const needs = slot("needs-you")!;
+    expect(within(needs as HTMLElement).getByRole("heading")).toHaveTextContent("Needs you11");
+    // KapiMart's two suggestions and its disagreement are three questions.
+    expect(slots("needs-you-row").map((row) => row.textContent)).toEqual([
+      "4Acme Help CenterSuggested rules and termsReview",
+      "4HandbookSuggested rules and termsReview",
+      "3KapiMartSuggested rules and termsReview",
+    ]);
   });
 
-  it("shows the assistant working now on its project's row, as a chip", () => {
+  it("has no total beside the heading when one project waits", () => {
     render(<AppHome {...defaultProps} workspace={workspaceOf(ONE_PROJECT_ROWS)} />);
-    const working = slots("workspace-working");
-    expect(working.map((w) => w.textContent)).toEqual(["claude-code is working"]);
-    expect(working[0].closest("[data-slot='whats-new-row']")).not.toBeNull();
-    expect(screen.queryByText(/is working in/)).not.toBeInTheDocument();
+    expect(slot("needs-you")!.querySelector("h2, h3")).toHaveTextContent(/^Needs you$/);
   });
 
-  it("opens a project on its What's new from the row", async () => {
-    const onOpenWhatsNew = vi.fn();
+  it("opens Review of a project from its row", async () => {
+    const onOpenReview = vi.fn();
     render(
       <AppHome
         {...defaultProps}
         workspace={workspaceOf(ONE_PROJECT_ROWS)}
-        onOpenWhatsNew={onOpenWhatsNew}
+        onOpenReview={onOpenReview}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Review" }));
-    expect(onOpenWhatsNew).toHaveBeenCalledWith("prj_acmehelp");
+    await userEvent.click(
+      within(slot("needs-you") as HTMLElement).getByRole("button", { name: "Acme Help Center" }),
+    );
+    expect(onOpenReview).toHaveBeenCalledWith(expect.objectContaining({ key: "prj_acmehelp" }));
   });
 
-  it("leaves Get started to carry a first run, without counts or What's new", () => {
+  it("says that nothing waits", () => {
+    render(<AppHome {...defaultProps} workspace={withProjects(project())} />);
+    expect(slot("needs-you")).toHaveTextContent("Nothing waits for you");
+  });
+
+  it("names a project it can't open, with the reason, and lists the others", () => {
+    const damaged = project({
+      key: "prj_damaged",
+      name: "Old Handbook",
+      context: {
+        project: "prj_damaged",
+        suggested: 0,
+        conflicts: 0,
+        unreadable: "the database file is damaged",
+      },
+    });
+    render(
+      <AppHome
+        {...defaultProps}
+        workspace={workspaceOf([...ONE_PROJECT_ROWS, NEWER_ROW, damaged])}
+      />,
+    );
+    expect(slots("needs-you-row")).toHaveLength(1);
+    expect(slots("needs-you-paused").map((row) => row.textContent)).toEqual([
+      "FernwellA newer version of kapi wrote its data. Update Kapi Desktop to open it.",
+      "Old Handbookthe database file is damaged",
+    ]);
+  });
+
+  it("opens Activity on a session, and on all of them", async () => {
+    const onOpenActivity = vi.fn();
+    render(
+      <AppHome
+        {...defaultProps}
+        workspace={workspaceOf(ONE_PROJECT_ROWS)}
+        onOpenActivity={onOpenActivity}
+      />,
+    );
+    const changed = within(slot("what-changed") as HTMLElement);
+    await userEvent.click(changed.getByRole("button", { name: /Ada/ }));
+    expect(onOpenActivity).toHaveBeenLastCalledWith("day");
+    await userEvent.click(changed.getByRole("button", { name: "All activity" }));
+    expect(onOpenActivity).toHaveBeenLastCalledWith();
+  });
+
+  it("leaves Get started to carry a first run", () => {
     render(<AppHome {...defaultProps} />);
-    expect(slot("workspace-numbers")).toBeNull();
-    expect(slot("whats-new")).toBeNull();
+    expect(slot("needs-you")).toBeNull();
+    expect(slot("what-changed")).toBeNull();
     const start = slot("start-here")!;
     expect(
       start.compareDocumentPosition(slot("home-projects")!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-  });
-
-  it("says in one line that nothing is recorded in a project that holds nothing", () => {
-    render(
-      <AppHome
-        {...defaultProps}
-        workspace={withProjects(
-          project({ context: standing({ project: "prj_kapimart", project_name: "KapiMart" }) }),
-        )}
-      />,
-    );
-    expect(slot("whats-new-empty")?.textContent).toMatch(/^Nothing is recorded yet\./);
-  });
-
-  it("no longer carries the raw feed", () => {
-    render(<AppHome {...defaultProps} />);
-    expect(screen.queryByText("Recorded")).not.toBeInTheDocument();
-    expect(slot("context-feed-panel")).toBeNull();
-  });
-
-  it("opens the workspace's history from beside the title", async () => {
-    const onNavigate = vi.fn();
-    render(<AppHome {...defaultProps} onNavigate={onNavigate} />);
-    await userEvent.click(screen.getByRole("button", { name: "History" }));
-    expect(onNavigate).toHaveBeenCalledWith("history");
   });
 
   it("marks a workspace open for reading only in the header", () => {
@@ -282,7 +307,8 @@ describe("AppHome", () => {
       render(
         <AppHome {...defaultProps} workspace={withProjects(gone)} onOpenContext={onOpenContext} />,
       );
-      expect(screen.getByText("KapiMart")).toBeInTheDocument();
+      expect(screen.getByTestId("workspace-project")).toHaveTextContent("KapiMart");
+      expect(screen.getByTestId("workspace-project")).toHaveTextContent("Folder missing");
       expect(screen.queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: /Open context/ }));
       expect(onOpenContext).toHaveBeenCalledWith("prj_kapimart");

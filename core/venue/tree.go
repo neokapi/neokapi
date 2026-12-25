@@ -3,6 +3,7 @@ package venue
 import (
 	"path"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/convergence"
@@ -27,22 +28,20 @@ import (
 // map of hashes has no order to compare.
 type TreeItem struct {
 	Path string `json:"path"`
-	// ID is the venue's identity for this item — its name is only the address
-	// the item currently sits at. Served by a venue; a producer leaves it empty,
-	// because which document an entry IS is the venue's to say.
+	// ID is the venue's identity for this item, which keeps it when its name
+	// changes. A venue serves it. A producer leaves it empty, because the venue
+	// decides which document an entry stands for.
 	//
-	// It is the scope block identity resolves under, and that is why it has to
-	// travel. Scoping by PATH would undo document resolution: a renamed file
-	// would find no priors under its new path and every block inside it would
-	// mint a fresh unit — the exact orphaning that resolving documents first
-	// exists to prevent.
+	// Block identity resolves within it. Within the path instead, a renamed
+	// file would find no priors, and each of its blocks would get a new key and
+	// lose its translations.
 	ID string `json:"id,omitempty"`
 	// Keys are the durable block keys (what the venue stores as source_id),
 	// which is what a prune is expressed in.
 	Keys []string `json:"keys"`
-	// Content is model.ComputeContentHash of each block's source text — the
-	// same value the venue stores as a block's content hash, which is what lets
-	// a renamed file be recognised by what is inside it.
+	// Content is model.ComputeContentHash of each block's source text, the value
+	// the venue stores as a block's content hash. A renamed file is recognized
+	// by it.
 	Content []string `json:"content"`
 	// Record is each block's transfer hash (RecordHash), which folds the
 	// content hash, the context hash and the source revision together, and
@@ -50,15 +49,41 @@ type TreeItem struct {
 	// producer's declaration, which the venue reads for identity rather than
 	// for transfer.
 	Record []string `json:"record,omitempty"`
-	// Context is each block's context hash — its name, type and properties.
+	// Context is each block's context hash, of its name, type and properties.
 	// Served by a venue, omitted by a producer.
 	//
-	// It is here so a producer can resolve block identity against what the
-	// venue holds rather than against its own uncommitted local state. Content
-	// and context are the two signals reconciliation grades independently, so
-	// both have to travel; Record cannot stand in for Context because it is a
-	// fold, and a fold cannot be taken apart.
+	// With it a producer resolves block identity against what the venue holds,
+	// and not against its own local state. Reconciliation grades content and
+	// context separately, and Record joins both in one hash, so it can't stand
+	// in for this one.
 	Context []string `json:"context,omitempty"`
+	// Ordered says that a venue lists the blocks in the order the document has
+	// them, which tells its equal texts apart (reconcile.Prior.Place). A venue
+	// that does not know the order of every block leaves it false.
+	Ordered bool `json:"ordered,omitempty"`
+	// Decided names the verdicts a venue holds on each block whose text the document
+	// has more than once, equal for blocks with the same verdicts and empty for one
+	// without (reconcile.Prior.Decided). Nothing asks for those on the other blocks,
+	// whose entries are empty. It is omitted where all entries are.
+	Decided []string `json:"decided,omitempty"`
+	// Lacks names, by language, the blocks a venue holds no translation of:
+	// pairs of the first and the last position in Keys of each stretch. A
+	// venue fills it for the languages a producer asked about.
+	Lacks map[string][]int `json:"lacks,omitempty"`
+}
+
+// Stretches writes ascending positions as pairs of the first and the last
+// position of each unbroken stretch.
+func Stretches(positions []int) []int {
+	var out []int
+	for _, p := range positions {
+		if n := len(out); n > 0 && out[n-1] == p-1 {
+			out[n-1] = p
+			continue
+		}
+		out = append(out, p, p)
+	}
+	return out
 }
 
 // Tree is a stream's items, keyed by path.
@@ -122,31 +147,58 @@ func (t Tree) paths() []string {
 	return out
 }
 
-// Records is every transfer hash the tree holds, across all items.
+// Holds reports whether the tree has a block under key as record, its transfer
+// hash (RecordHash), describes it.
 //
-// A push asks this of the venue's tree and then sends only the blocks whose
-// record hash is not in it. Global rather than per-item on purpose: a block
-// that moved between files is content the venue already has, and asking per
-// item would upload it again to a new name.
-func (t Tree) Records() map[string]struct{} {
-	out := map[string]struct{}{}
+// A push asks this of the venue's tree and sends the blocks it does not hold. The
+// record alone is not enough: two equal texts under one name, one after the
+// other, have the same record, and the venue would keep the first one's name for
+// both. A file that moved keeps the keys of its blocks, so nothing in it is sent
+// again.
+func (t Tree) Holds() func(key, record string) bool {
+	type version struct{ key, record string }
+	held := map[version]bool{}
 	for _, ti := range t {
-		for _, r := range ti.Record {
-			if r != "" {
-				out[r] = struct{}{}
+		for i, r := range ti.Record {
+			if r != "" && i < len(ti.Keys) {
+				held[version{ti.Keys[i], r}] = true
 			}
 		}
 	}
-	return out
+	return func(key, record string) bool { return held[version{key, record}] }
+}
+
+// Lacking answers whether a venue may hold no translation in language of the
+// block a producer files under key in item: the venue marked it so
+// (TreeItem.Lacks), or lists no such block there. A file that moved is listed
+// under its old path, so everything in it is answered as lacking, and the venue
+// leaves out what it holds.
+func (t Tree) Lacking() func(item, key, language string) bool {
+	type place struct{ item, key string }
+	at := map[place]int{}
+	for path, ti := range t {
+		for i, k := range ti.Keys {
+			at[place{path, k}] = i
+		}
+	}
+	return func(item, key, language string) bool {
+		p, held := at[place{item, key}]
+		return !held || inStretches(t[item].Lacks[language], p)
+	}
+}
+
+// inStretches reports whether p lies in one of stretches (Stretches).
+func inStretches(stretches []int, p int) bool {
+	n := sort.Search(len(stretches)/2, func(i int) bool { return stretches[2*i+1] >= p })
+	return 2*n < len(stretches)-1 && stretches[2*n] <= p
 }
 
 // Priors renders the tree as the prior set block reconciliation matches against.
 //
-// This is the point of serving context hashes. A producer resolving identity
-// needs to know what the venue already holds, and the honest source for that is
-// the venue — not the producer's own cache, which a fresh clone does not have
-// and another machine's push invalidates. Fetched priors make a cold checkout
-// and a warm one resolve to the same units.
+// A producer that resolves identity needs to know what the venue holds. The
+// producer's own cache can't say: a fresh clone has none, and a push from another
+// machine outdates it. With priors from the venue, a fresh clone and an old
+// checkout resolve to the same units.
 //
 // The scope is the item's path, which is what qualifies a context match: a
 // block's name is only unique inside its own document.
@@ -154,7 +206,7 @@ func (t Tree) Priors() []reconcile.Prior {
 	var out []reconcile.Prior
 	for _, p := range t.paths() {
 		ti := t[p]
-		// The document's identity, not its address — see TreeItem.ID.
+		// The document's identity, not its address (TreeItem.ID).
 		scope := ti.ID
 		if scope == "" {
 			scope = p
@@ -166,12 +218,19 @@ func (t Tree) Priors() []reconcile.Prior {
 				// producer reached before it could ask at all.
 				break
 			}
-			out = append(out, reconcile.Prior{
+			prior := reconcile.Prior{
 				Key:         key,
 				Scope:       scope,
 				ContentHash: ti.Content[i],
 				ContextHash: ti.Context[i],
-			})
+			}
+			if ti.Ordered {
+				prior.Place = i + 1
+			}
+			if i < len(ti.Decided) {
+				prior.Decided = ti.Decided[i]
+			}
+			out = append(out, prior)
 		}
 	}
 	return out
@@ -194,26 +253,21 @@ func (t Tree) BlockKeys() map[string][]string {
 // Scope is the set of paths a push is authoritative over: the recipe's globs,
 // or the resolved paths of a scoped push.
 //
-// It is what turns absence into an answer. Without it, an item the venue holds
-// and the producer did not mention could mean either "deleted" or "this push
-// was not looking there", and the venue has to assume the second or risk
-// deleting a project. With it, the two are distinguishable by construction —
-// which is what makes a scoped push safe because of what it declares rather
-// than because of what nobody looked at.
+// It says what a missing item means. Without it, an item the venue holds and the
+// producer did not mention is either deleted or outside what the push looked at,
+// and the venue has to assume the second. With it, an item in scope that is not
+// mentioned was deleted.
 type Scope []string
 
 // Covers reports whether a path falls inside the scope.
 //
-// An empty scope covers nothing. That is the safe reading and the deliberate
-// one: a producer too old to declare a scope makes no claim about what is
-// missing, so its push stays purely additive, exactly as it was before scopes
-// existed.
+// An empty scope covers nothing. A producer too old to declare a scope says
+// nothing about what is missing, so its push only adds.
 //
-// A pattern prefixed with `!` excludes, and an exclusion beats every include —
-// the gitignore convention, because the thing being carried is the same thing:
-// a recipe's globs and the exclusions that qualify them. Without them a build
-// directory swept into a glob and then excluded would read as content the
-// source had deleted.
+// A pattern prefixed with `!` excludes, and an exclusion beats every include, as
+// in .gitignore. A scope holds the patterns of a recipe and the exclusions beside
+// them. Without those, a build directory that a pattern matches and the recipe
+// excludes would read as deleted content.
 func (s Scope) Covers(itemPath string) bool {
 	included := false
 	for _, pat := range s {

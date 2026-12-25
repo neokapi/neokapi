@@ -3,13 +3,16 @@ package commands
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
+	"github.com/neokapi/neokapi/host/pluginhost"
 	"github.com/neokapi/neokapi/host/venue/transfer"
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/venue/connector"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/source"
@@ -22,6 +25,8 @@ var (
 	pushStream  string
 	pushPreview bool
 	pushPR      string
+
+	pushReplaceSettings bool
 )
 
 var pushCmd = &cobra.Command{
@@ -29,11 +34,13 @@ var pushCmd = &cobra.Command{
 	Short: "Upload local changes and terminology edits to the server",
 	Long: `Upload local changes to the server.
 
-Only changed blocks are sent. Runs the recipe's pre-push automations if any.
+Only changed blocks are sent. Runs the pre-push automations in kapi.yaml, if any.
 
 One push is one transaction on the server. Beside the content it carries:
 
-  - the declared structure: the collections the recipe names, the point each
+  - the translations the project's files already have, for the texts the server
+    has no translation of. It never replaces one the server has;
+  - the declared structure: the collections kapi.yaml names, the point each
     occupies in the project's context space, and the voice governing it;
   - terminology edits, when the project is claimed into a workspace. Ordinary
     edits (definitions, notes, proposed terms, non-governed relations) apply
@@ -46,15 +53,21 @@ One push is one transaction on the server. Beside the content it carries:
 
 The server applies all of it or none of it. A refused terminology edit or
 ledger operation leaves the content where it was, and the push report lists
-each part.
+each part. The command ends once the server has applied the push, and fails
+with the reason when the server refuses it. After 15 minutes it stops waiting
+and says so: 'kapi status' then shows what became of the push.
 
 Collections are created on first push, unchanged content is a no-op, and a
 changed voice lands as a new version with server-side edits archived rather
-than overwritten. A collection the recipe no longer names is reported, never
+than overwritten. A collection kapi.yaml no longer names is reported, never
 deleted.
 
+The project settings in kapi.yaml go along when this checkout has taken what
+the server holds. Otherwise the push leaves the server's and says so.
+--replace-settings sends yours in their place.
+
 --preview pushes the content alone into an overlay stream over main: no
-structure, terminology, context or decisions travel with it. The server
+translations, structure, terminology, context or decisions travel with it. The server
 recycles translations from content memory and checks them. Drafting with
 AI is off unless the pull request opts in with the bowrain:draft label, or
 a member turns it on through the stream API. Name the overlay with --stream,
@@ -64,6 +77,13 @@ merge request's CI job the overlay is named after the request.`,
 }
 
 func runPush(cmd *cobra.Command, args []string) error {
+	path, err := cli.RequireProjectPath(cmd)
+	if err != nil {
+		return err
+	}
+	if err := RefuseRedactedPush(path); err != nil {
+		return err
+	}
 	proj, err := requireServerProject(cmd, !pushDryRun && !pushPreview)
 	if err != nil {
 		return err
@@ -79,6 +99,11 @@ func runPush(cmd *cobra.Command, args []string) error {
 		DryRun:  pushDryRun,
 		Stream:  pushStream,
 		Preview: pushPreview,
+
+		ReplaceSettings: pushReplaceSettings,
+	}
+	if pushReplaceSettings && pushPreview {
+		return pluginhost.ErrPreviewCarriesNoSettings
 	}
 	if pushPR != "" && !pushPreview {
 		return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
@@ -93,6 +118,16 @@ func runPush(cmd *cobra.Command, args []string) error {
 	}
 	_, err = PushProject(cmd, proj, conn, opts)
 	return err
+}
+
+// failedPush reports a push the server took and did not apply, nil when err is
+// another failure.
+func failedPush(stream string, err error) *PushReport {
+	refused, ok := errors.AsType[*source.PushNotAppliedError](err)
+	if !ok {
+		return nil
+	}
+	return &PushReport{Stream: stream, Ingest: connector.IngestFailed, PushID: refused.ID, Reason: refused.Reason}
 }
 
 // PushAutomationError reports a recipe automation that failed around a push.
@@ -115,9 +150,14 @@ func (e *PushAutomationError) Unwrap() error { return e.Err }
 // cmd, then runs the post-push automations. Automations and the flows they run
 // print to cmd as well.
 //
-// The returned report is nil only when nothing was pushed. A failed
-// automation returns a *PushAutomationError. The caller owns conn.
+// A push the server took and did not apply returns a *PushNotAppliedError
+// beside a report that names it, which is printed in the structured formats
+// alone. The report is nil when nothing was sent. A failed automation returns
+// a *PushAutomationError. The caller owns conn.
 func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connector, opts transfer.PushOptions) (*PushReport, error) {
+	if err := proj.Recipe.RefuseRedactedPush(); err != nil {
+		return nil, err
+	}
 	if err := runLocalAutomations(cmd, proj, project.HookPrePush); err != nil {
 		return nil, &PushAutomationError{Trigger: project.HookPrePush, Err: err}
 	}
@@ -147,9 +187,16 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		}
 	}
 
+	if opts.Waiting == nil {
+		opts.Waiting = sayWaiting(cmd.ErrOrStderr())
+	}
 	pr, err := transfer.PushProject(cmd.Context(), app, proj, conn, opts)
 	if err != nil {
-		return nil, withConflicts(err, exchange)
+		report := failedPush(conn.Stream(), err)
+		if report != nil && output.ResolveFormat(cmd) != output.FormatText {
+			return report, errors.Join(err, output.Print(cmd, report.PushOutput))
+		}
+		return report, err
 	}
 	advanceConceptBaseline(proj, conn, opts.Terms, pr)
 	recordProposal(conn, proposal, opts.Terms, pr)
@@ -166,14 +213,19 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		AssetsPushed:          pr.AssetsPushed,
 		AssetsFailed:          pr.AssetsFailed,
 		AssetErrors:           pr.AssetErrors,
+		AssetsFirst:           pr.AssetsFirst,
+		AssetsTooLarge:        pr.AssetsTooLarge,
 		Ingest:                pr.Ingest,
+		PushID:                sentPushID(pr),
 		VerdictsRetired:       pr.VerdictsRetired,
 		RecipeGovernance:      recipeGovernanceOutput(pr),
+		Translations:          pr.Translations,
 		PushItems:             pushItems(pr),
 	}
 	if pr.Governance != nil {
 		out.VerdictsRefused = pr.Governance.Refusals
 		out.SourceApprovalsProposed = pr.Governance.Proposed
+		out.RejectionsRepeated = pr.Governance.Repeated
 	}
 	if pr.Brand != nil {
 		out.VoiceProfile = pr.Brand.Name
@@ -189,6 +241,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		out.ChangesetID = cres.ChangesetID
 		out.ChangesetURL = cres.ChangesetURL
 		out.ChangesetUnchanged = cres.ChangesetUnchanged
+		out.TermsSuggested = cres.Suggested
 		out.TermsWaiting = cres.Waiting
 	}
 	if pr.Ledger != nil {
@@ -202,7 +255,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 	out.CollectionsDeclared = pr.CollectionsDeclared
 	applyLoopStatus(&out, proj, conn.Stream(), opts.Preview)
 
-	report := &PushReport{PushOutput: out, PushID: pr.PushID, ChunkCount: pr.ChunkCount}
+	report := &PushReport{PushOutput: out, ChunkCount: pr.ChunkCount}
 	if err := output.Print(cmd, out); err != nil {
 		return report, err
 	}
@@ -228,15 +281,30 @@ func pushItems(pr *transfer.PushResult) output.PushItems {
 // transport details a daemon response carries beside it.
 type PushReport struct {
 	output.PushOutput
-	PushID     string
 	ChunkCount int
+}
+
+// sentPushID names the push on the server, "" when nothing was sent.
+func sentPushID(pr *transfer.PushResult) string {
+	if pr.PushID == apiclient.PushUnchanged {
+		return ""
+	}
+	return pr.PushID
+}
+
+// sayWaiting says on w, once, that a push waits for the server to apply it.
+func sayWaiting(w io.Writer) func(string) {
+	if app.Quiet {
+		return func(string) {}
+	}
+	return func(pushID string) { fmt.Fprintln(w, output.WaitingLine(pushID)) }
 }
 
 // applyLoopStatus fills the push output's loop footer from the recipe's server
 // block: the effective convergence policy (server.converge; on-push when unset)
 // and the project's web destinations. URLs derive from the compound project URL
 // the way changesetURL does; they need a workspace slug, since the web surfaces
-// live under /<workspace>/. Review work lands on the workspace tasks queue.
+// live under /<workspace>/. What needs a person is in the workspace's Review.
 func applyLoopStatus(out *output.PushOutput, proj *project.Project, stream string, preview bool) {
 	if proj.Recipe == nil || proj.Recipe.Server == nil || proj.Recipe.Server.URL == "" {
 		return
@@ -257,7 +325,7 @@ func applyLoopStatus(out *output.PushOutput, proj *project.Project, stream strin
 		stream = "main"
 	}
 	out.ProjectURL = fmt.Sprintf("%s/%s/p/%s/s/%s", base, ws, pid, stream)
-	out.ReviewURL = fmt.Sprintf("%s/%s/tasks", base, ws)
+	out.ReviewURL = fmt.Sprintf("%s/%s/review", base, ws)
 }
 
 func init() {
@@ -267,5 +335,6 @@ func init() {
 	pushCmd.Flags().StringVar(&pushStream, "stream", "", "Target stream (default: auto-detect from git/CI)")
 	pushCmd.Flags().BoolVar(&pushPreview, "preview", false, "Push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: name it with --stream or --pr (default: the pull or merge request of the CI job)")
 	pushCmd.Flags().StringVar(&pushPR, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
+	pushCmd.Flags().BoolVar(&pushReplaceSettings, "replace-settings", false, "Send the languages, rules and other project settings in kapi.yaml in place of the server's, also when this checkout never took those; --dry-run names what they replace")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pushCmd) })
 }

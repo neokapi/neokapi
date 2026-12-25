@@ -3,6 +3,7 @@ package profile
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -224,12 +225,16 @@ func validateConstraints(p *VoiceProfile) []ProfileProblem {
 	return problems
 }
 
+// ErrInvalidConstraint marks a voice whose own constraints are invalid, which
+// nothing can be checked against until somebody edits the voice.
+var ErrInvalidConstraint = errors.New("invalid voice constraint")
+
 func constraintError(p *VoiceProfile) error {
 	problems := validateConstraints(p)
 	if len(problems) == 0 {
 		return nil
 	}
-	return fmt.Errorf("invalid voice constraint: %s: %s", problems[0].Field, problems[0].Message)
+	return fmt.Errorf("%w: %s: %s", ErrInvalidConstraint, problems[0].Field, problems[0].Message)
 }
 
 func constraintFindings(p *VoiceProfile, text string, runs []model.Run) []VoiceFinding {

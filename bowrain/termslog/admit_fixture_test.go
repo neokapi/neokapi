@@ -41,11 +41,12 @@ func gatePrincipal(ctx context.Context, t *testing.T, cs *bstore.PostgresStore, 
 	}
 	projects, err := bstore.LedgerReadsAt(cs.DB()).WorkspaceProjects(ctx, "ws-harbour")
 	require.NoError(t, err)
-	p.Elsewhere = map[string]platauth.Permission{}
+	p.Elsewhere = map[string]principal.Standing{}
 	for _, pr := range projects {
 		if pr.ID != projectID {
-			p.Elsewhere[pr.ID], err = g.Project(ctx, pr.ID, pushedBy)
+			held, err := g.Project(ctx, pr.ID, pushedBy)
 			require.NoError(t, err)
+			p.Elsewhere[pr.ID] = principal.Standing{Permissions: held}
 		}
 	}
 	return p
@@ -88,7 +89,9 @@ func approve(t *testing.T, cs *bstore.PostgresStore, projectID string, ids ...st
 		if err != nil {
 			return err
 		}
-		_, err = admission.Release(ctx, tx, project, "reviewer", ids, admission.ChangeDigest(shown))
+		_, err = admission.Release(ctx, tx, project, principal.Principal{
+			Kind: principal.Person, UserID: "reviewer", ProjectID: projectID, Project: platauth.PermAll, Workspace: platauth.PermAll,
+		}, ids, admission.ChangeDigest(shown))
 		return err
 	}))
 }

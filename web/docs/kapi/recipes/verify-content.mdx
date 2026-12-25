@@ -17,14 +17,14 @@ import { PendingMedia, ThemedImage } from "@neokapi/docs-shared";
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-Open your project. It opens on its **Overview**, whose **findings** count reports what the checks found.
+Open your project. It opens on its **Home**, whose **findings** count reports what the checks found.
 
-1. **Run the checkset.** **Run on everything** on the Overview runs the project's bound rules (hygiene, length, patterns, the word rules held as terms, and the voice's patterns when a profile is bound) over the tracked content.
+1. **Run the checkset.** **Run on everything** runs the project's bound rules (hygiene, length, patterns, the word rules held as terms, and the voice's patterns when a profile is bound) over the tracked content.
 2. **Read the findings.** Click the **findings** count. Each finding names its rule, whether it fails or only reports, and the exact block; click through to see the flagged text in context.
-3. **Fix and re-run.** Edit the source and re-run; the fixed findings clear. The panel shows the same gate result as the CLI.
+3. **Fix and re-run.** Click **Open the document** and edit the text there, or edit the file in your own editor and re-run; the fixed findings clear. The panel shows the same gate result as the CLI.
 
 <ThemedImage
-  alt="A file in the Reader with a finding marked on its words, the rule's wording under the block and Fix beside it"
+  alt="A document with a finding marked on its words, the rule's wording under the text and Fix beside it"
   sources={{
     light: "/img/desktop/light/reader.png",
     dark: "/img/desktop/dark/reader.png",
@@ -32,7 +32,7 @@ Open your project. It opens on its **Overview**, whose **findings** count report
 />
 
 <PendingMedia kind="screenshot">
-  The findings the Overview's count opens: a list grouped by rule, failing findings first,
+  The findings the count opens: a list grouped by file, failing findings first,
   with a block-level detail pane and the pass/fail summary.
 </PendingMedia>
 
@@ -186,9 +186,9 @@ exit "$status"
 ```
 
 Make it executable with `chmod +x .git/hooks/pre-commit`. Inside a project, the
-hook applies the rules the recipe binds. An unstaged edit and an untracked file
+hook applies the rules `kapi.yaml` binds. An unstaged edit and an untracked file
 leave the result unchanged. A commit that touches only files kapi does not
-check, such as a binary or content the recipe does not declare, exits `4` with
+check, such as a binary or content `kapi.yaml` does not declare, exits `4` with
 `nothing_to_check`, and the hook lets that commit through. Any other outcome
 stops the commit and prints the findings. A finding that only reports lets the
 commit through.
@@ -258,7 +258,7 @@ done
 ```
 
 `KAPI_NO_PROJECT=1` and `--profile-file` hold every commit to the rules in the
-profile you name, whatever the project's recipe said when the commit was made.
+profile you name, whatever the project's `kapi.yaml` said when the commit was made.
 `.summary.findings` counts every finding, failing or reported. The script
 names the changed Go files, so a commit that changes only other files is left
 out, and a change to Markdown with no comment to check cannot stop the check
@@ -310,17 +310,20 @@ does not exist yet counts as good.
 
 ## In a project: the ship gate {#in-a-project-the-ship-gate}
 
-Inside a [kapi project](/kapi/get-started/first-project), `kapi check` with no file arguments checks the project's declared content with the recipe's bound rules. **`kapi check --ship`** is the project gate mode: it runs the bound quality gates (voice, terminology, rule-based checks, staleness) plus the ship/source coverage gates over the project's content, and exits non-zero when any gate is unmet. Run it before a release. Ordinary builds never fail on target drift; `--ship` is where you opt in to enforcement. See [Ship gates & CI](/kapi/recipes/ship-gates-and-ci).
+Inside a [kapi project](/kapi/get-started/first-project), `kapi check` with no file arguments checks the project's declared content with the rules `kapi.yaml` binds. **`kapi check --ship`** is the project gate mode: it runs the bound quality gates (voice, terminology, rule-based checks, staleness) plus the ship/source coverage gates over the project's content, and exits non-zero when any gate is unmet. Run it before a release. Ordinary builds never fail on target drift; `--ship` is where you opt in to enforcement. See [Ship gates & CI](/kapi/recipes/ship-gates-and-ci).
 
 A target identical to its source fails the gate unless the project records that
 the unchanged wording is intentional. This evidence can be an approval bound to
-that exact source–target pair or a terms entry with identical source and target
-text. `kapi check --ship` and `kapi up` apply the same rule. Other checks still
-apply; an approved block with a missing placeholder fails.
+that exact source–target pair, a term marked do-not-translate, or a terms entry
+with identical source and target text. `kapi check --ship`, `kapi up` and Review
+apply the same rule. Other checks still apply; an approved block with a missing placeholder fails.
+A text with nothing to translate needs no evidence: a number, a web or e-mail
+address, a placeholder, or code such as `server.url` in a table cell. As soon as a
+word stands beside it, the rule applies.
 
 The **staleness** gate reads provenance: the record of the context each target was written under. Every producer stamps the governing context it was given onto what it writes, so kapi can compare a target with the context that applies at its file's point. Change the voice profile or the terminology, and the targets written under the old one fail the gate, with a report of what changed; `kapi up` reproduces them under the current context. Content that has no stamp, such as a target written by hand, is reported and never failed.
 
-The two are different bars: a bare `kapi check <files>` gates the *files you name* (a checkset over content: the test runner), while `--ship` gates the *project* against its [`ship_gates:`](/reference/project-file#ship-gates) coverage thresholds across every target language (the release bar).
+The two are different bars: a bare `kapi check <files>` gates the *files you name* (a checkset over content: the test runner), while `--ship` gates the *project* against its [`ship_gates:`](/reference/project-manifest#ship-gates) coverage thresholds across every target language (the release bar).
 
 ## Check-only content in other assets {#check-only-content-in-other-assets}
 
@@ -362,7 +365,7 @@ Check it the way you check anything else:
 kapi check 'deploy/homebrew/*.rb'
 ```
 
-kapi rejects a recipe that sets `source_only: true` on a collection that also
+kapi rejects a `kapi.yaml` that sets `source_only: true` on a collection that also
 has a target. Without that check, a deliberate omission and a forgotten
 target look the same in the file.
 
@@ -434,7 +437,7 @@ stays prose. A marker in the middle of a comment splits it into two comments,
 each checked on its own. The markers under `defaults.comments` apply wherever
 kapi reads comments in the project, and an item's own `directives` add to them
 for its files. A marker that is empty, starts with whitespace, or is declared
-twice makes the recipe fail to load, with an error naming the key.
+twice makes `kapi.yaml` fail to load, with an error naming the key.
 
 Comments can also sit at a governance point of their own, so a style written
 for code comments applies to the comments in a file and the values a YAML
@@ -488,7 +491,7 @@ and the `--ship` gates leave the values alone. `only` works for every format
 that supplies comments: YAML, the XML-based formats, HTML, Markdown, MDX, PO and
 properties. An item declared this way has no values to deliver or shape, so a
 `target`, `target_languages`, `redaction`, `format.config` or `format.preset`
-beside it makes the recipe fail to load, with an error that shows the item. A
+beside it makes `kapi.yaml` fail to load, with an error that shows the item. A
 `format:` that sets only the format stays allowed, and selects which format's
 comments the files contain.
 

@@ -36,7 +36,8 @@ a file itself.
 
 | Screen | Question | What a client receives |
 | --- | --- | --- |
-| Overview | What needs attention in this project? | Counts, files, suggestions and next steps |
+| Overview | What is in this project? | Counts, files, suggestions and next steps, for a preview |
+| Home | What needs me? | The count of each kind of entry in Review, and where AI drafting is paused, with the reason |
 | Reader | Why did this file get this verdict? | Ordered blocks, findings with their fixes, applicable rules and refused fixes |
 | Decide | What should become a rule, and which change to a voice should take effect? | Questions, the places each answer would affect, evidence and the available answers |
 | Kept rules | Which decisions are in force? | Rules and the actors who kept them |
@@ -62,20 +63,24 @@ question open and says so.
 ### Separate rendering from access {#access}
 
 A host that loads its own data passes it to a view together with the
-actions it can carry out. For example, the desktop's local Reader passes
-the current file and a callback for a fix.
+actions it can carry out. For example, the desktop passes the files of a
+project and a callback that opens one of them.
+
+Home counts the entries that Review lists, from the same answer, so its numbers
+add up to the number beside Review.
 
 A host can also implement `ProjectScreensPort`. The screen then reads the
-data and passes it to the view. A port supplies the Overview, Reader
-and Decide reads. It also reads a [passage](passages.md), so that a screen
-can show an item in its document. The kept rules read and the actions are
-optional. A host can offer a read-only preview by supplying only reads.
+data and passes it to the view. A port supplies the reads of Decide and of a
+document's findings and rules. `OverviewPort` adds the read of the Overview,
+for a host that shows it. A port also reads a
+[passage](passages.md), so that a screen can show an item in its document. The
+kept rules read and the actions are optional. A host can offer a read-only
+preview by supplying only reads.
 
-A host that has a page for a whole document leads there instead of to the
-Reader. The web application does. It draws the document as a passage, with each
-fix at the text it changes, and puts what the Reader's read answers beside it:
-the findings of the whole document, and the rules at its place for text in the
-language on the page.
+Every host opens a document in the same view. The view draws the document as a
+passage, with each fix at the text it changes where the host offers fixes. What
+the read of its findings and rules answers stands beside it: the findings of the
+whole document, and the rules at its place for text in the language on the page.
 
 A Decide answer carries addresses and no text around them: the first blocks
 a check would report for each option, beside the number of all of them, and
@@ -115,7 +120,7 @@ says which suggestions become questions.
     { from: 2, to: 1, label: "Written, proposed or refused" },
     { from: 1, to: 0, label: "Show the outcome at the text" },
   ]}
-  caption="A web host writes a fix for a member who may edit the text, and proposes it for one who may review. A proposed fix leaves the text as it is until somebody approves it."
+  caption="A web host writes a fix for a member who may edit the text, and proposes it for one who may review. A proposed fix leaves the text as it is until somebody approves it. On the desktop the person at the keyboard writes it."
 />
 
 ### Keep the host responsible for actions {#actions}
@@ -127,7 +132,7 @@ says which suggestions become questions.
   refused with a reason. Several fixes sent together can be written or
   proposed in part. A failed request is a refusal. The view must not report a
   written fix in any of the other cases.
-- `ScreenTarget` names a destination such as the Reader at a particular
+- `ScreenTarget` names a destination such as a document at a particular
   block. A block is named by its id or by the key an address gives it. `ScreenNavigation` maps that destination to a route or tab.
   A host with limited navigation declares which targets it can open.
 - When the host changes the project behind a screen, a late answer for

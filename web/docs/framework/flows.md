@@ -1,7 +1,7 @@
 ---
 sidebar_position: 8
 title: Flows
-description: A flow is a named, ordered composition of tools. Flows are defined in YAML in a kapi.yaml project file, or ship built in, and run with a single kapi command.
+description: A flow is a named, ordered composition of tools. Flows are defined in YAML in a project's kapi.yaml, or ship built in, and run with a single kapi command.
 keywords: [flows, pipeline, YAML, tool composition, kapi run, translation workflow]
 ---
 
@@ -99,8 +99,8 @@ its steps. *Where content comes from and goes to* is a binding you choose when
 you run it (see [Source and sink](#source-and-sink-the-flows-ends)).
 
 A project declares its flows in `kapi.yaml`, inline under `flows:`, or as one
-steps file per flow in the directory the recipe names with `flows_dir:` (see
-[Flow files](/reference/project-file#flow-files)). `kapi flows` lists both
+steps file per flow in the directory `kapi.yaml` names with `flows_dir:` (see
+[Flow files](/reference/project-manifest#flow-files)). `kapi flows` lists both
 kinds beside the built-in flows, and `kapi run <name>` runs either over the
 project's collections.
 
@@ -180,7 +180,7 @@ in the editor, and an editor-built flow runs from the CLI.
 :::tip Build a flow, then run it
 Assemble a flow in the same node editor the desktop app uses (add, remove, and
 reorder tool nodes), then press **Run flow** to execute it on a file and step
-through the result. The graph is serialized to a `kapi.yaml` recipe and run with the
+through the result. The graph is serialized to a `kapi.yaml` and run with the
 real `kapi` engine in your browser via WebAssembly.
 :::
 

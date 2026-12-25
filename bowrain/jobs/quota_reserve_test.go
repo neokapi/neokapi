@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,13 +22,15 @@ func TestReserveQuota_ConcurrentJobsCannotOverspend(t *testing.T) {
 	ctx := t.Context()
 	_, err = db.ExecContext(ctx, `INSERT INTO ai_quotas (workspace_slug, monthly_limit) VALUES ('capped', 10000)`)
 	require.NoError(t, err)
-	require.NoError(t, qs.RecordUsage(ctx, AIUsageRecord{WorkspaceSlug: "capped", ProjectID: "p", Model: "m", TotalTokens: 2500}))
+	storekeytest.Workspace(t, db, "ws-capped", "capped")
+	storekeytest.Workspace(t, db, "ws-other", "other")
+	require.NoError(t, qs.RecordUsage(ctx, AIUsageRecord{WorkspaceID: "ws-capped", ProjectID: "p", Model: "m", TotalTokens: 2500}))
 
 	var granted atomic.Int32
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
-			_, outcome, err := qs.ReserveQuota(ctx, "capped", "job", 1000)
+			_, outcome, err := qs.ReserveQuota(ctx, "ws-capped", "job", 1000)
 			if err != nil {
 				t.Errorf("reserve: %v", err) // require cannot stop the test from this goroutine
 				return
@@ -41,7 +44,7 @@ func TestReserveQuota_ConcurrentJobsCannotOverspend(t *testing.T) {
 	assert.EqualValues(t, 7, granted.Load(), "7,500 tokens remain, so seven reservations of 1,000 fit")
 
 	// Another workspace is untouched by this one's reservations.
-	_, outcome, err := qs.ReserveQuota(ctx, "other", "job", 1000)
+	_, outcome, err := qs.ReserveQuota(ctx, "ws-other", "job", 1000)
 	require.NoError(t, err)
 	assert.Equal(t, QuotaReserved, outcome)
 }
@@ -54,23 +57,24 @@ func TestReserveQuota_ReleaseGivesTheRemainderBack(t *testing.T) {
 	ctx := t.Context()
 	_, err = db.ExecContext(ctx, `INSERT INTO ai_quotas (workspace_slug, monthly_limit) VALUES ('ws', 3000)`)
 	require.NoError(t, err)
+	storekeytest.Workspace(t, db, "ws-id", "ws")
 
-	id, outcome, err := qs.ReserveQuota(ctx, "ws", "job-1", 2000)
+	id, outcome, err := qs.ReserveQuota(ctx, "ws-id", "job-1", 2000)
 	require.NoError(t, err)
 	require.Equal(t, QuotaReserved, outcome)
-	_, outcome, err = qs.ReserveQuota(ctx, "ws", "job-2", 2000)
+	_, outcome, err = qs.ReserveQuota(ctx, "ws-id", "job-2", 2000)
 	require.NoError(t, err)
 	assert.Equal(t, QuotaHeld, outcome, "the first job holds 2,000 of 3,000; nothing is spent yet")
-	_, outcome, err = qs.ReserveQuota(ctx, "ws", "job-3", 4000)
+	_, outcome, err = qs.ReserveQuota(ctx, "ws-id", "job-3", 4000)
 	require.NoError(t, err)
 	assert.Equal(t, QuotaExhausted, outcome, "more than the ceiling is never covered")
 
-	require.NoError(t, qs.RecordUsage(ctx, AIUsageRecord{WorkspaceSlug: "ws", ProjectID: "p", Model: "m", TotalTokens: 500}))
+	require.NoError(t, qs.RecordUsage(ctx, AIUsageRecord{WorkspaceID: "ws-id", ProjectID: "p", Model: "m", TotalTokens: 500}))
 	require.NoError(t, qs.ReleaseQuota(ctx, id))
-	_, outcome, err = qs.ReserveQuota(ctx, "ws", "job-2", 2000)
+	_, outcome, err = qs.ReserveQuota(ctx, "ws-id", "job-2", 2000)
 	require.NoError(t, err)
 	assert.Equal(t, QuotaReserved, outcome, "500 spent, 2,500 left")
-	_, outcome, err = qs.ReserveQuota(ctx, "ws", "job-4", 2600)
+	_, outcome, err = qs.ReserveQuota(ctx, "ws-id", "job-4", 2600)
 	require.NoError(t, err)
 	assert.Equal(t, QuotaExhausted, outcome, "500 spent leaves 2,500")
 }
@@ -83,11 +87,12 @@ func TestReserveQuota_ExpiredReservationsDoNotCount(t *testing.T) {
 	ctx := t.Context()
 	_, err = db.ExecContext(ctx, `INSERT INTO ai_quotas (workspace_slug, monthly_limit) VALUES ('ws', 1000)`)
 	require.NoError(t, err)
+	storekeytest.Workspace(t, db, "ws-id", "ws")
 	_, err = db.ExecContext(ctx, `INSERT INTO ai_quota_reservations (workspace_slug, job_id, tokens, expires_at)
 		VALUES ('ws', 'dead', 1000, NOW() - interval '1 minute')`)
 	require.NoError(t, err)
 
-	_, outcome, err := qs.ReserveQuota(ctx, "ws", "job", 1000)
+	_, outcome, err := qs.ReserveQuota(ctx, "ws-id", "job", 1000)
 	require.NoError(t, err)
 	assert.Equal(t, QuotaReserved, outcome)
 }

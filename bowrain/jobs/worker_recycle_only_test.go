@@ -12,6 +12,7 @@ import (
 
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -29,6 +30,10 @@ func (c *countingDraftWork) ReadDraftScope(context.Context, string, string, stri
 func (c *countingDraftWork) RecordDraftAttempt(context.Context, string, string, string, string, int64, bool) (string, error) {
 	c.recorded.Add(1)
 	return "", nil
+}
+
+func (c *countingDraftWork) RecordDraftedAgain(context.Context, string, string, string, []string) error {
+	return nil
 }
 
 // A recycle-only job recycles what content memory holds and goes no further:
@@ -50,7 +55,8 @@ func TestWorkerRecycleOnly_CallsNoProviderAndCountsNoAttempt(t *testing.T) {
 	}}
 	drafts := &countingDraftWork{}
 	f.deps.DraftWork = drafts
-	tm, err := sqlmemory.NewPostgresStoreFromDB(f.db, wsSlug)
+	storekeytest.Workspace(t, f.db, "ws-1", wsSlug)
+	tm, err := sqlmemory.NewPostgresStoreFromDB(f.db, storekeytest.Key(t, wsSlug))
 	require.NoError(t, err)
 	require.NoError(t, tm.Add(ctx, fwmemory.Entry{
 		ID: "e-hello",
@@ -60,13 +66,14 @@ func TestWorkerRecycleOnly_CallsNoProviderAndCountsNoAttempt(t *testing.T) {
 		},
 		HintSrcLang: "en",
 	}))
-	f.deps.MemoryResolver = MemoryResolverFunc(func(slug string) (fwmemory.Store, error) {
-		return sqlmemory.NewPostgresStoreFromDB(f.db, slug)
+	f.deps.MemoryResolver = MemoryResolverFunc(func(workspaceID string) (fwmemory.Store, error) {
+		return sqlmemory.NewPostgresStoreFromDB(f.db, storekeytest.Of(t, f.db, workspaceID))
 	})
 
 	job := &TranslationJob{
 		ID:               "job-recycle-only",
 		WorkspaceSlug:    wsSlug,
+		WorkspaceID:      "ws-1",
 		ProjectID:        f.projectID,
 		ItemName:         "en.json",
 		TargetLocale:     "fr",
@@ -91,6 +98,7 @@ func TestWorkerRecycleOnly_CallsNoProviderAndCountsNoAttempt(t *testing.T) {
 	drafting := &TranslationJob{
 		ID:               "job-drafting",
 		WorkspaceSlug:    wsSlug,
+		WorkspaceID:      "ws-1",
 		ProjectID:        f.projectID,
 		ItemName:         "en.json",
 		TargetLocale:     "fr",

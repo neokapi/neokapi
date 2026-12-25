@@ -486,9 +486,11 @@ func TestCommitCheck_ReturnsTheGovernanceFingerprint(t *testing.T) {
 
 	both := []string{wantEN.fingerprint, wantFR.fingerprint}
 	slices.Sort(both)
-	_, got, err = cc.Check(t.Context(), []change.EditionChange{fr, source})
+	outcomes, got, err := cc.Check(t.Context(), []change.EditionChange{fr, source})
 	require.NoError(t, err)
 	assert.Equal(t, tool.OverlayConfigFingerprint(both...), got)
+	assert.Equal(t, wantFR.fingerprint, outcomes[0].Governing, "each edition names its own")
+	assert.Equal(t, wantEN.fingerprint, outcomes[1].Governing)
 }
 
 // Outside a project nothing governs the content: the edition meets hygiene

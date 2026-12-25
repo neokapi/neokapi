@@ -70,14 +70,14 @@ func CompileCollections(root string, collections []string, log io.Writer) ([]Cat
 	recipePath := filepath.Join(root, "kapi.yaml")
 	proj, err := project.LoadWithOptions(recipePath, project.LoadOptions{SkipRequiresCheck: true})
 	if err != nil {
-		return nil, fmt.Errorf("load recipe %s: %w", recipePath, err)
+		return nil, fmt.Errorf("load %s: %w", recipePath, err)
 	}
 
 	var summaries []CatalogSummary
 	for _, name := range collections {
 		coll := findCollection(proj, name)
 		if coll == nil {
-			return nil, fmt.Errorf("recipe %s declares no collection %q", recipePath, name)
+			return nil, fmt.Errorf("%s declares no collection %q", recipePath, name)
 		}
 		s, err := compileCollection(root, proj, coll, log)
 		if err != nil {

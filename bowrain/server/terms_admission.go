@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"maps"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -51,7 +50,7 @@ func (s *Server) requireTermsWrite(c *echo.Context, landing string) (*termslog.O
 	return out, nil
 }
 
-// withLogProjects adds to p what it may do on each other project of the
+// withLogProjects adds to p what it holds on each other project of the
 // workspace whose log records terms writes, so admission judges each part of
 // a write on the project it lands in. A permission that could not be read is
 // a 503 and no write.
@@ -70,37 +69,22 @@ func (s *Server) withLogProjects(c *echo.Context, p principal.Principal) (princi
 			ids = append(ids, pr.ID)
 		}
 	}
-	return s.withProjects(c, p, ids)
+	return s.withProjects(c, p, ids, s.principalsIn(c))
 }
 
-// withProjects adds to p, the request's principal, what it may do on each of
-// projects (principal.Principal.Elsewhere): nothing on one it cannot reach. A
-// server that resolves nobody leaves p as it is. A permission that could not
-// be read is a 503.
-func (s *Server) withProjects(c *echo.Context, p principal.Principal, projects []string) (principal.Principal, error) {
+// withProjects adds to p, the request's principal, what it holds on each of
+// projects (principal.Principal.InProjects), as at reads it. A server that
+// resolves nobody leaves p as it is. A permission that could not be read is a
+// 503.
+func (s *Server) withProjects(c *echo.Context, p principal.Principal, projects []string, at func(projectID string) (principal.Principal, error)) (principal.Principal, error) {
 	if s.AuthStore == nil {
 		return p, nil
 	}
-	elsewhere := maps.Clone(p.Elsewhere)
-	if elsewhere == nil {
-		elsewhere = map[string]platauth.Permission{}
+	in, err := p.InProjects(projects, at)
+	if err != nil {
+		return p, permissionsUnavailable(c, err)
 	}
-	for _, id := range projects {
-		if id == p.ProjectID {
-			continue
-		}
-		at, err := s.principalAt(c, id)
-		switch {
-		case principal.Unresolved(err):
-			return p, permissionsUnavailable(c, err)
-		case err != nil:
-			elsewhere[id] = 0
-		default:
-			elsewhere[id] = at.Project
-		}
-	}
-	p.Elsewhere = elsewhere
-	return p, nil
+	return in, nil
 }
 
 // errNoCommonProject refuses a write over concepts that apply in no common
@@ -195,8 +179,13 @@ func (s *Server) requireVoiceWrite(c *echo.Context) error {
 	} else if _, err := s.requireContextWrite(c, "", platauth.PermManageVoice); err != nil {
 		return err
 	}
-	// The write is judged as the request's principal (voicePrincipal).
+	// The write is judged as the request's principal (voicePrincipal), with what
+	// they hold in each project of the workspace: it lands in all of them.
 	if p, ok := principalOf(c); ok {
+		p, err := s.withLogProjects(c, p)
+		if err != nil {
+			return err
+		}
 		c.SetRequest(c.Request().WithContext(principal.WithContext(c.Request().Context(), p)))
 	}
 	return nil

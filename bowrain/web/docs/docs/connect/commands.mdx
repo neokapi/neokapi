@@ -58,15 +58,27 @@ The other options set up a local project. See
 The sign-in is kept in your system's keychain. `KAPI_SERVER_TOKEN` takes its
 place, for a [pipeline](/connect/ci#sign-in-a-runner).
 
+If you set `KAPI_CONFIG_DIR`, kapi keeps a separate sign-in and separate
+provider keys for that directory. Sign in once for each directory you use.
+
 ## push {#push}
 
 `kapi push [paths...]` sends your changes.
 [What a push sends](/connect/push-and-pull#what-a-push-sends) describes them.
+The command ends when the server has stored them, and exits `1` when it
+[refuses them](/connect/push-and-pull#when-a-push-is-finished).
+
+With `--json`, `ingest` holds what the server did: `applied`, `failed` with a
+`reason`, `queued` while it is still storing the push, or `unknown` when it
+could not be asked. `push_id` names the push. `translations` counts, for each
+language, [the translations your files already had](/connect/push-and-pull#translations-you-already-have)
+that it sent (`sent`) and those you may not write (`refused`).
 
 | Option | Effect |
 | --- | --- |
 | `--dry-run` | Show what would be sent |
 | `--force` | Send everything again |
+| `--replace-settings` | Send the settings in your `kapi.yaml` [in place of the server's](/connect/push-and-pull#replace-the-servers-settings) |
 | `--stream <name>` | Send to this stream |
 | `--preview` | Send only the content, as a [pull request preview](/server/pull-request-previews) |
 | `--pr <number>` | With `--preview`, the pull request it is for, as a number or `owner/repo#<n>` |
@@ -82,6 +94,7 @@ place, for a [pipeline](/connect/ci#sign-in-a-runner).
 | `--collection <name>` | Only the files of this collection. Repeat for more |
 | `--concepts` | Only the workspace's terms |
 | `--dry-run` | Show what would change |
+| `--all` | List each translation held back because its source changed, a reviewer rejected it or your file has an approved one, instead of counting them |
 | `--force` | Read everything again |
 | `--stream <name>` | Read from this stream |
 | `--at <tag>` | The translations of a [release](/connect/push-and-pull#the-translations-of-a-release) |
@@ -118,6 +131,7 @@ With `--json`, the command prints one record on each line:
 | `type` | Holds |
 | --- | --- |
 | `run_started` | The run's `id`. `kapi status` finds the run by it if the connection ends |
+| `push` | The `push_id`, and `ingest`: what the [server did with it](#push) |
 | `items` | Files the push retired, brought back or kept |
 | `governance` | Decisions the server did not accept, with the reasons |
 | `context` | How much of the project's context was read and sent, and `send_error` if sending failed |
@@ -130,9 +144,10 @@ In a connected project, <KapiLink to="/reference/commands/status">`kapi status`<
 also shows:
 
 - what waits to be pushed and pulled, and when you last did either
+- your last push, until the server has stored it
 - a run in progress, and how far it has come
 - when the workspace's terms were last read
-- where a collection applies, if the recipe and the workspace disagree
+- where a collection applies, if `kapi.yaml` and the workspace disagree
 - whether `kapi up` works on the server or on this machine
 
 `kapi status --ship --emit ship.json` writes which languages are ready to show,
@@ -147,8 +162,8 @@ A [stream](/connect/push-and-pull#streams) is a line of work on the server.
 | --- | --- |
 | `kapi stream list` | List the project's streams. `--all` includes archived ones |
 | `kapi stream status [stream]` | Show one stream, or the one you are working in |
-| `kapi stream create <name>` | Start a stream from `--parent`, which is `main` by default. `--visibility` is `public`, `private` or `shared` |
-| `kapi stream diff <stream>` | Compare a stream with its parent |
+| `kapi stream create <name>` | Start a stream from `--parent`, which is `main` by default. Everyone who can open the project can see the stream |
+| `kapi stream diff <stream>` | Compare a stream with its parent: the texts and translations that differ, by document. `--all` lists every one |
 | `kapi stream merge <stream>` | Merge a stream into its parent. `--dry-run` shows what would change |
 | `kapi stream archive <stream>` | Put a stream away |
 | `kapi stream tag <name>` | Keep a copy of the translations as they are, for a release |

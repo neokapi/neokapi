@@ -38,3 +38,35 @@ func TestPluralCategoriesCacheStaysBounded(t *testing.T) {
 	assert.True(t, known)
 	assert.Equal(t, []PluralForm{PluralOne, PluralOther}, got)
 }
+
+func TestOneNumberForm(t *testing.T) {
+	tests := []struct {
+		locale string
+		one    []PluralForm
+		more   []PluralForm
+	}{
+		{"de", []PluralForm{PluralOne, "=0", "=1", "=2"}, []PluralForm{PluralOther}},
+		{"fr", []PluralForm{"=1"}, []PluralForm{PluralOne, PluralOther}},
+		{"pt-PT", []PluralForm{PluralOne}, []PluralForm{PluralOther}},
+		{"pt-BR", nil, []PluralForm{PluralOne, PluralOther}},
+		{"ar", []PluralForm{PluralZero, PluralOne, PluralTwo}, []PluralForm{PluralFew, PluralMany, PluralOther}},
+		{"he_IL", []PluralForm{PluralOne, PluralTwo}, []PluralForm{PluralOther}},
+		{"cy", []PluralForm{PluralZero, PluralOne, PluralTwo, PluralFew, PluralMany}, []PluralForm{PluralOther}},
+		{"ru", nil, []PluralForm{PluralOne, PluralFew, PluralMany, PluralOther}},
+		{"lv", nil, []PluralForm{PluralZero, PluralOne, PluralOther}},
+		{"sl", nil, []PluralForm{PluralOne, PluralTwo, PluralFew, PluralOther}},
+		{"ja", []PluralForm{"=1"}, []PluralForm{PluralOne, PluralOther}},
+		{"qps", []PluralForm{"=1"}, []PluralForm{PluralOne, PluralOther}},
+		{"", []PluralForm{"=1"}, []PluralForm{PluralOne, PluralOther}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.locale, func(t *testing.T) {
+			for _, f := range tc.one {
+				assert.True(t, OneNumberForm(tc.locale, f), f)
+			}
+			for _, f := range tc.more {
+				assert.False(t, OneNumberForm(tc.locale, f), f)
+			}
+		})
+	}
+}

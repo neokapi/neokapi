@@ -55,13 +55,26 @@ export const PendingOnStaleness: Story = {
   },
 };
 
-/** Pending on a rejection: a person refused the wording, so a pass owes a draft. */
+/**
+ * Pending on rejections: a pass owes a draft for three, and one was refused as
+ * often as drafts are made of a text, so a person writes it.
+ */
 export const PendingOnRejection: Story = {
   args: {
     state: "pending",
     approvedBlocks: 44,
     totalBlocks: 50,
     rejectedAwaitingDraft: 3,
+    rejectedAwaitingPerson: 1,
+  },
+};
+
+export const PendingChecks: Story = {
+  args: {
+    state: "pending",
+    approvedBlocks: 12,
+    totalBlocks: 50,
+    checkPendingBlocks: 38,
   },
 };
 

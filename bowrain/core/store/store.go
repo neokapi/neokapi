@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -31,6 +32,11 @@ type ProjectStore interface {
 	UpdateProject(ctx context.Context, p *Project) error
 	EditProject(ctx context.Context, id string, edit ProjectEdit) (project *Project, changed bool, err error)
 	DeleteProject(ctx context.Context, id string) error
+	// DeleteUnclaimedProject deletes a project that is in no workspace. The
+	// workspace is judged by the deletion itself, so a claim that lands beside
+	// it either keeps the project or finds it gone. deleted is false when there
+	// is no such project, or a workspace holds it.
+	DeleteUnclaimedProject(ctx context.Context, id string) (deleted bool, err error)
 	ArchiveProject(ctx context.Context, id string) error
 	RestoreProject(ctx context.Context, id string) error
 	ListArchivedProjects(ctx context.Context, workspaceID string) ([]*Project, error)
@@ -55,10 +61,6 @@ type StreamStore interface {
 	GetStreamTag(ctx context.Context, projectID, stream, tagName string) (*StreamTag, error)
 	DeleteStreamTag(ctx context.Context, projectID, stream, tagName string) error
 	ListProjectTags(ctx context.Context, projectID string, kind StreamTagKind) ([]*StreamTag, error)
-
-	AddStreamMember(ctx context.Context, projectID, streamName, userID string) error
-	RemoveStreamMember(ctx context.Context, projectID, streamName, userID string) error
-	ListStreamMembers(ctx context.Context, projectID, streamName string) ([]string, error)
 }
 
 // StreamBranchStore is the optional capability behind branching: taking a
@@ -80,8 +82,10 @@ type StreamBranchStore interface {
 	// MergeStream fast-forwards a stream's parent onto it, or refuses because
 	// the parent has moved since the branch was taken.
 	MergeStream(ctx context.Context, projectID, streamName string, opts MergeOptions) (*MergeResult, error)
-	// DiffStream compares a stream against its parent by content.
-	DiffStream(ctx context.Context, projectID, streamName string) (*StreamDiff, error)
+	// DiffStream compares the texts and translations of a stream with its
+	// parent's. The answer lists the changes from offset on, as many as one
+	// answer holds, and none past the last.
+	DiffStream(ctx context.Context, projectID, streamName string, offset int) (*StreamDiff, error)
 }
 
 // TagSnapshotStore is the optional capability behind a pull at a release tag:
@@ -109,6 +113,9 @@ type TagSnapshotPage struct {
 // ErrTagNotFound reports a tag the stream does not have.
 var ErrTagNotFound = errors.New("tag not found")
 
+// ErrTagExists refuses a tag whose name the stream already has.
+var ErrTagExists = refusal.New("the stream has a tag of that name already")
+
 // ErrNoTagSnapshot reports a tag that holds no copy of its stream's
 // translations: a tag of a kind other than release, or one made before release
 // tags held a copy.
@@ -127,8 +134,19 @@ type CollectionStore interface {
 
 // ItemStore manages items (stream-scoped).
 type ItemStore interface {
+	// StoreItem writes an item whole, its preview and block index included, so
+	// an item read back needs its ItemPreview before it is stored again.
 	StoreItem(ctx context.Context, projectID, stream string, item *Item) error
+	// GetItem, GetItemByID and ListItems read what an item is. They leave out
+	// its preview and block index, which grow with the document to many times
+	// the size of its texts.
 	GetItem(ctx context.Context, projectID, stream, itemName string) (*Item, error)
+	// ItemPreview reads the preview and block index an item was stored with.
+	ItemPreview(ctx context.Context, projectID, stream, itemName string) (ItemPreview, error)
+	// FormatPreview reads the preview of an item that its format drew. It is
+	// empty for an item with no preview and for one whose preview lists its
+	// blocks (editor.GenericPreviewMark).
+	FormatPreview(ctx context.Context, projectID, stream, itemName string) (string, error)
 	ListItems(ctx context.Context, projectID, stream string) ([]*Item, error)
 	DeleteItem(ctx context.Context, projectID, stream, itemName string) error
 	GetItemByID(ctx context.Context, projectID, stream, itemID string) (*Item, error)
@@ -203,8 +221,13 @@ type BlockStore interface {
 	// query selects, by item name and then in document order. It reads only the
 	// source and keeps none of it, so a caller that looks for wordings in a
 	// whole project holds the texts it picks and no others. fn makes no call on
-	// the store: the query is open while it runs.
-	EachSourceText(ctx context.Context, query SourceTextQuery, fn func(SourceText) error) error
+	// the store: the query is open while it runs. It answers the mark of the
+	// texts it handed over, whatever is written while it reads.
+	EachSourceText(ctx context.Context, query SourceTextQuery, fn func(SourceText) error) (SourceMark, error)
+	// SourceTextMark answers the mark EachSourceText would answer now. A caller
+	// that kept texts asks it whether they are still the stream's. A write that
+	// leaves the source as it is, a translation above all, leaves the mark.
+	SourceTextMark(ctx context.Context, query SourceTextQuery) (SourceMark, error)
 	GetBlockStats(ctx context.Context, projectID, stream string) ([]BlockStatRow, error)
 	// CountItemBlocks answers each item's block count and the source words
 	// of its translatable blocks, keyed by item name, in one aggregate. It
@@ -323,6 +346,12 @@ type PushApplier interface {
 	// itemName) would write it, read on the push's transaction. A push writes
 	// only the blocks it reports false for.
 	UnchangedBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) ([]bool, error)
+	// WriteBackBlocks is BlockStore.WriteBackBlocks on the push's transaction.
+	// A push writes a translation this way onto a block it did not send.
+	WriteBackBlocks(ctx context.Context, projectID, stream string, reads []*venue.StoredBlock) (WriteBackResult, error)
+	// LimitedBlocks is BlockAccessStore.LimitedBlocks on the push's
+	// transaction.
+	LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]BlockAccess, error)
 	SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error
 	PruneItemBlocks(ctx context.Context, projectID, stream, itemName string, keep []string) (int, error)
 	UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error)
@@ -426,6 +455,10 @@ type PushApplier interface {
 	// lock included, so two pushes to one stream never wait on each other in
 	// opposite orders.
 	HoldStream(ctx context.Context, projectID, stream string) error
+	// RaiseContentModel records that the stream holds content of the content
+	// model epoch (core/venue.ContentModelEpoch). A stream that holds content
+	// of a higher one keeps its mark: the push left what it did not name.
+	RaiseContentModel(ctx context.Context, projectID, stream string, epoch int) error
 	RecordPushApply(ctx context.Context, jobID string, record []byte) error
 
 	// The identity verbs. A push declares a tree, and the document each entry

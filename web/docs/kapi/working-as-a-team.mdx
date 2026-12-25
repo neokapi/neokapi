@@ -30,7 +30,7 @@ still stay on the machine they came from:
 | | What it is | How it moves |
 | --- | --- | --- |
 | **Context** | Rules, terms, voice, approved wording, and who decided what | `kapi context sync`, and with every pull and push |
-| **Content** | The source files the recipe lists, and their translations | `kapi push` and `kapi pull` |
+| **Content** | The source files `kapi.yaml` lists, and their translations | `kapi push` and `kapi pull` |
 | **Reviews** | Suggestions, findings and translations that wait for a person | In Bowrain, on the web, the desktop or a phone |
 | **Runs** | Translation and checks for every language | `kapi up` runs them on the server, so your machine needs no model key |
 
@@ -69,7 +69,7 @@ Commit `kapi.yaml` and your content files to git as before.
 Everyone else pulls the commit, installs the plugin and signs in. `kapi pull`
 then brings them the team's terms, decisions and translations.
 
-In Kapi Desktop, the **Share** tab of the project's settings shows the same
+In Kapi Desktop, **Sharing**, a tab of **Settings**, shows the same
 connection and has **Sync now**. See
 [Share context with your team](/kapi/desktop/recipes/share-context-with-your-team).
 

@@ -221,7 +221,7 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Type:        "boolean",
 				Title:       "Extract non-translatable content",
 				Default:     true,
-				Description: "If true (default), non-translatable contextual content is surfaced: image/shape alt-text (descr/title on docPr/cNvPr) as content blocks (visible to ingestion/LLM consumers, skipped by machine translation), and PowerPoint/Excel comment text as data parts, instead of being hidden in opaque skeleton. Disable to keep it opaque.",
+				Description: "If true (default), non-translatable contextual content is surfaced: image/shape alt-text (descr/title on docPr/cNvPr) as content blocks (visible to ingestion/LLM consumers, skipped by machine translation), PowerPoint/Excel comment text as data parts, and the place of each picture, instead of being hidden in opaque skeleton. Disable to keep it opaque.",
 			}),
 			// Style/color filtering
 			"exclude_colors": schema.Prop(coreschema.PropertySchema{

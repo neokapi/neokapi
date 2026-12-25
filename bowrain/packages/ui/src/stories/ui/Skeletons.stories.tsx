@@ -1,15 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
   DashboardSkeleton,
-  ProjectDetailSkeleton,
+  HomeSkeleton,
   EditorSkeleton,
   TablePageSkeleton,
   VoiceProfilesSkeleton,
   SettingsSkeleton,
   ExplorerSkeleton,
-  TranslationDashboardSkeleton,
-  ActivityFeedSkeleton,
-  TaskBoardSkeleton,
 } from "../../components/skeletons";
 
 const meta: Meta = {
@@ -27,8 +24,8 @@ export const Dashboard: Story = {
   render: () => <DashboardSkeleton />,
 };
 
-export const ProjectDetail: Story = {
-  render: () => <ProjectDetailSkeleton />,
+export const Home: Story = {
+  render: () => <HomeSkeleton />,
 };
 
 export const Editor: Story = {
@@ -53,24 +50,4 @@ export const Settings: Story = {
 
 export const Explorer: Story = {
   render: () => <ExplorerSkeleton />,
-};
-
-export const TranslationDashboard: Story = {
-  render: () => <TranslationDashboardSkeleton />,
-};
-
-export const ActivityFeed: Story = {
-  render: () => (
-    <div style={{ maxWidth: 480 }}>
-      <ActivityFeedSkeleton />
-    </div>
-  ),
-};
-
-export const TaskBoard: Story = {
-  render: () => (
-    <div style={{ maxWidth: 960 }}>
-      <TaskBoardSkeleton />
-    </div>
-  ),
 };

@@ -101,13 +101,13 @@ func LoadRecipe(path string) (*Recipe, error) {
 	var r Recipe
 	data, err := coreproj.LoadDocument(path, &r)
 	if err != nil {
-		return nil, fmt.Errorf("load recipe: %w", err)
+		return nil, fmt.Errorf("load kapi.yaml: %w", err)
 	}
 	if err := coreproj.CheckRetiredKeys(path, data); err != nil {
 		return nil, err
 	}
 	if err := checkRecipe(data, &r); err != nil {
-		return nil, fmt.Errorf("invalid recipe: %w", err)
+		return nil, fmt.Errorf("invalid kapi.yaml: %w", err)
 	}
 	if err := r.LoadContextFilesAt(filepath.Dir(path)); err != nil {
 		return nil, fmt.Errorf("invalid context file: %w", err)
@@ -123,10 +123,10 @@ func LoadRecipe(path string) (*Recipe, error) {
 func ParseRecipe(data []byte) (*Recipe, error) {
 	var r Recipe
 	if err := yaml.Unmarshal(data, &r); err != nil {
-		return nil, fmt.Errorf("parse recipe: %w", coreproj.RecipeYAMLError(err))
+		return nil, fmt.Errorf("parse kapi.yaml: %w", coreproj.RecipeYAMLError(err))
 	}
 	if err := checkRecipe(data, &r); err != nil {
-		return nil, fmt.Errorf("invalid recipe: %w", err)
+		return nil, fmt.Errorf("invalid kapi.yaml: %w", err)
 	}
 	return &r, nil
 }
@@ -150,12 +150,12 @@ func EditRecipe(ctx context.Context, path string, edit func(*Recipe) error) (*Re
 			r.Version = coreproj.CurrentVersion
 		}
 		if err := checkRecipe(data, &r); err != nil {
-			return fmt.Errorf("invalid recipe: %w", err)
+			return fmt.Errorf("invalid kapi.yaml: %w", err)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("edit recipe: %w", err)
+		return nil, fmt.Errorf("edit kapi.yaml: %w", err)
 	}
 	return &r, nil
 }
@@ -189,7 +189,7 @@ func SaveRecipeContext(ctx context.Context, path string, r *Recipe) error {
 		r.Version = coreproj.CurrentVersion
 	}
 	if err := coreproj.SaveDocument(ctx, path, r); err != nil {
-		return fmt.Errorf("write recipe: %w", err)
+		return fmt.Errorf("write kapi.yaml: %w", err)
 	}
 	return nil
 }
@@ -237,6 +237,50 @@ func (r *Recipe) Validate() error {
 func (r *Recipe) HasServer() bool {
 	return r.Server != nil && r.Server.URL != ""
 }
+
+// AssetRules are what the recipe says about the media of one content item.
+type AssetRules struct {
+	off  bool
+	spec *AssetsSpec
+	max  int64
+}
+
+// AssetRulesFor reads the rules for a content item: `assets: false` and
+// `asset_max_size` of the item, over the `assets:` block of the project. The item can
+// only keep out more. A nil item has the rules of the project.
+func (r *Recipe) AssetRulesFor(item *coreproj.ContentItem) (AssetRules, error) {
+	rules := AssetRules{off: !r.AssetsEnabled(), spec: r.Assets}
+	limits := []string{}
+	if r.Assets != nil {
+		limits = append(limits, r.Assets.MaxSize)
+	}
+	if item != nil {
+		var view ContentItemView
+		decodeBoolPtrExtra(item.Extras, "assets", &view.Assets)
+		decodeStringExtra(item.Extras, "asset_max_size", &view.AssetMaxSize)
+		rules.off = rules.off || view.Assets != nil && !*view.Assets
+		limits = append(limits, view.AssetMaxSize)
+	}
+	for _, limit := range limits {
+		if limit == "" {
+			continue
+		}
+		size, err := schema.ParseAssetSize(limit)
+		if err != nil {
+			return AssetRules{}, fmt.Errorf("the size limit for assets in kapi.yaml: %w", err)
+		}
+		if rules.max == 0 || size < rules.max {
+			rules.max = size
+		}
+	}
+	return rules, nil
+}
+
+// Exclude reports whether a medium stays out, by any of its names (AssetsSpec.Excludes).
+func (a AssetRules) Exclude(names ...string) bool { return a.off || a.spec.Excludes(names...) }
+
+// TooLarge reports whether a medium of size bytes is over the limit.
+func (a AssetRules) TooLarge(size int64) bool { return a.max > 0 && size > a.max }
 
 // AssetsEnabled reports whether asset sync is enabled. Defaults to true
 // when no Assets block is declared.

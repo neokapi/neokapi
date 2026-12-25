@@ -2,10 +2,10 @@ package voice
 
 // Real Postgres-backed coverage for PostgresVoiceStore. These exercise the
 // store against a throwaway postgres:16-alpine testcontainer (pgtest), applying
-// the brand migrations via NewPostgresVoiceStore, and pin four behaviours the
+// the voice migrations via NewPostgresVoiceStore, and pin three behaviours the
 // thin marshaling tests never touched: profile version archiving, the
-// rule-decision promotion round-trip, profile tags, and GetScores' empty-locale
-// contract. Skipped in -short unless BOWRAIN_TEST_POSTGRES_URL is set.
+// rule-decision promotion round-trip, and profile tags. Skipped in -short unless
+// BOWRAIN_TEST_POSTGRES_URL is set.
 
 import (
 	"testing"
@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
-	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
 
@@ -410,124 +409,6 @@ func TestPostgresVoiceStore_Tags(t *testing.T) {
 
 	err = store.DeleteProfileTag(ctx, p.ID, "launch")
 	require.Error(t, err, "deleting an already-removed tag reports not found")
-}
-
-// storeScore is a small helper that persists one StoredScore with explicit id,
-// locale, and checked_at so ordering and locale filtering are deterministic.
-func storeScore(t *testing.T, store *PostgresVoiceStore, project, id, locale string, checkedAt time.Time) {
-	t.Helper()
-	require.NoError(t, store.StoreScore(t.Context(), &coreprofile.StoredScore{
-		ID:        id,
-		ProjectID: project,
-		BlockID:   "block-" + id,
-		ProfileID: "profile-1",
-		Locale:    model.LocaleID(locale),
-		Score:     90,
-		Dimensions: []coreprofile.DimensionScore{
-			{Dimension: coreprofile.DimensionVocabulary, Score: 90},
-		},
-		Findings:  []coreprofile.VoiceFinding{},
-		CheckedAt: checkedAt,
-	}))
-}
-
-// TestPostgresVoiceStore_GetScoresEmptyLocale pins the recently-fixed empty-locale
-// contract: GetScores with an empty locale means ALL locales (the project-wide
-// read), newest-first: including a row that happens to be stored with an empty
-// locale: and is NOT "only rows stored with an empty locale". A non-empty locale
-// filters (case-insensitively, at the normalized boundary), and results are
-// scoped to the project.
-func TestPostgresVoiceStore_GetScoresEmptyLocale(t *testing.T) {
-	store := newVoiceStore(t)
-	ctx := t.Context()
-
-	base := time.Now().UTC().Truncate(time.Second)
-	const proj = "proj-A"
-
-	// Five scores in one project across distinct locales (including an
-	// empty-locale row) and one score in a second project.
-	storeScore(t, store, proj, "s1", "fr-FR", base.Add(-3*time.Minute))
-	storeScore(t, store, proj, "s2", "fr-FR", base.Add(-2*time.Minute))
-	storeScore(t, store, proj, "s3", "de-DE", base.Add(-1*time.Minute))
-	storeScore(t, store, proj, "s4", "", base) // stored with an empty locale
-	storeScore(t, store, proj, "s5", "en-US", base.Add(time.Minute))
-	storeScore(t, store, "proj-B", "b1", "fr-FR", base.Add(time.Hour))
-
-	// Empty locale => ALL locales in the project, newest checked_at first.
-	all, err := store.GetScores(ctx, proj, "")
-	require.NoError(t, err)
-	require.Len(t, all, 5, "empty locale returns every locale in the project, including the empty-locale row")
-	gotOrder := []string{all[0].ID, all[1].ID, all[2].ID, all[3].ID, all[4].ID}
-	assert.Equal(t, []string{"s5", "s4", "s3", "s2", "s1"}, gotOrder, "newest checked_at first")
-
-	// A concrete locale filters to just that locale's rows.
-	fr, err := store.GetScores(ctx, proj, "fr-FR")
-	require.NoError(t, err)
-	require.Len(t, fr, 2)
-	assert.Equal(t, []string{"s2", "s1"}, []string{fr[0].ID, fr[1].ID})
-
-	de, err := store.GetScores(ctx, proj, "de-DE")
-	require.NoError(t, err)
-	require.Len(t, de, 1)
-	assert.Equal(t, "s3", de[0].ID)
-
-	// Locale lookup normalizes: querying "en-us" matches the stored "en-US".
-	en, err := store.GetScores(ctx, proj, "en-us")
-	require.NoError(t, err)
-	require.Len(t, en, 1)
-	assert.Equal(t, "s5", en[0].ID)
-
-	// A locale with no rows returns empty (not the project-wide set).
-	none, err := store.GetScores(ctx, proj, "nb-NO")
-	require.NoError(t, err)
-	assert.Empty(t, none)
-
-	// The empty-locale, project-wide read does not leak across projects.
-	other, err := store.GetScores(ctx, "proj-B", "")
-	require.NoError(t, err)
-	require.Len(t, other, 1)
-	assert.Equal(t, "b1", other[0].ID)
-}
-
-// TestPostgresVoiceStore_ScoresByStreamAndTrends exercises the stream default and
-// the trend aggregation on real rows: StoreScore defaults an empty stream to
-// "main", GetScoresByStream filters by stream, and GetScoreTrends buckets by day.
-func TestPostgresVoiceStore_ScoresByStreamAndTrends(t *testing.T) {
-	store := newVoiceStore(t)
-	ctx := t.Context()
-
-	now := time.Now().UTC()
-	const proj = "proj-stream"
-
-	// Two "main" scores (empty stream defaults to "main") and one "draft" score.
-	storeScore(t, store, proj, "m1", "fr-FR", now.Add(-2*time.Minute))
-	storeScore(t, store, proj, "m2", "fr-FR", now.Add(-time.Minute))
-	require.NoError(t, store.StoreScore(ctx, &coreprofile.StoredScore{
-		ID: "d1", ProjectID: proj, Stream: "draft", BlockID: "b", ProfileID: "profile-1",
-		Locale: "fr-FR", Score: 70,
-		Dimensions: []coreprofile.DimensionScore{}, Findings: []coreprofile.VoiceFinding{},
-		CheckedAt: now,
-	}))
-
-	main, err := store.GetScoresByStream(ctx, proj, "main")
-	require.NoError(t, err)
-	require.Len(t, main, 2, "empty stream is stored as 'main'")
-	assert.Equal(t, "main", main[0].Stream)
-
-	draft, err := store.GetScoresByStream(ctx, proj, "draft")
-	require.NoError(t, err)
-	require.Len(t, draft, 1)
-	assert.Equal(t, "d1", draft[0].ID)
-
-	// Trends aggregate all three of today's scores into day buckets.
-	trends, err := store.GetScoreTrends(ctx, proj, 7)
-	require.NoError(t, err)
-	require.NotEmpty(t, trends)
-	total := 0
-	for _, tr := range trends {
-		total += tr.Count
-	}
-	assert.Equal(t, 3, total, "every score within the window is counted in a day bucket")
 }
 
 func TestPostgresVoiceStore_ConstraintsPersist(t *testing.T) {

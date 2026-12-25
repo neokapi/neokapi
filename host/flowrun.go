@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -291,6 +292,8 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 	totalFiles := len(opts.InputPaths) * len(passes)
 	var filesDone atomic.Int64
 	var outputs []string
+	// leftOut are the files whose target holds another language (isLeftOut).
+	var leftOut []error
 	// canceled records that cancellation stopped the run before its last file.
 	var canceled bool
 
@@ -356,7 +359,7 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 	// each block as it leaves the reader. Without this the in-flow translate-after stage
 	// re-derives readiness from the checks alone, so a run would hold a unit
 	// `kapi status` reports as approved.
-	seedSourceState, seedErr := a.SourceStateSeeder(ctx, pctx.ProjectDir, string(pctx.SourceLocale))
+	seedSourceState, seedErr := a.SourceStateSeeder(ctx, pctx.Project, pctx.ProjectDir, string(pctx.SourceLocale))
 	if seedErr != nil && !errors.Is(seedErr, context.Canceled) {
 		// A real read failure is fatal rather than silent: without the approvals
 		// translate_after would hold units the project has already established,
@@ -402,6 +405,14 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 			return err
 		}
 		defer cleanup()
+		defer func(built []tool.Tool) {
+			for _, line := range leftOutLines(built...) {
+				emit(FlowRunEvent{
+					Type: FlowEventProgress, Locale: lang, Message: line,
+					FileIndex: int(filesDone.Load()), FileCount: totalFiles,
+				})
+			}
+		}(tools)
 		tools = flow.WrapWithMetrics(tools, metrics)
 		// Outside the metrics wrapper, so the span covers the whole run.
 		tools = flow.WrapWithSpans(tools)
@@ -420,6 +431,10 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 			// Canonical output resolution: the matched project content
 			// item's target template, else the <base>_<lang><ext> sibling.
 			outputPath, oerr := a.resolveOutputPath(inputPath, "")
+			if isLeftOut(oerr) {
+				leftOut = append(leftOut, oerr)
+				continue
+			}
 			if oerr != nil {
 				return oerr
 			}
@@ -459,9 +474,11 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 					return pctx.ConfigureWriterFor(writer, string(fmtName), item)
 				},
 				SeedBlockState: thenBlockHook(seedSourceState, keepAsWrittenHook(pctx.Project, pctx.ProjectDir)),
-				Recorder:       recorder,
-				Home:           home,
-				Documents:      docs,
+
+				TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(lang)),
+				Recorder:        recorder,
+				Home:            home,
+				Documents:       docs,
 			})
 			if err := runner.RunFile(ctx, opts.FlowName, fileTools, inputPath, outputPath, lang); err != nil {
 				// Final metrics snapshot so a UI preserves counts at failure.
@@ -515,6 +532,9 @@ passLoop:
 			done, len(passes), duration.Round(time.Millisecond)),
 	})
 
+	if err := leftOutFiles(leftOut); err != nil {
+		return nil, err
+	}
 	return &FlowRunResult{
 		Flow:           opts.FlowName,
 		LocalePasses:   passes,
@@ -550,13 +570,12 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 	}
 	// Transformer placement gate (AD-006) over the compiled steps graph:
 	// unconditional at load, like the built-in flow path. The gate sees each
-	// node's preset-merged config (defaults.tools), so a preset that enables
-	// entity detection drives the same contract resolution the runtime uses.
+	// node's config with the presets of the project and the language merged in, so a
+	// preset that enables entity detection, or an engine, resolves the same
+	// contract the run does.
 	if nodes, edges, err := flow.StepsToGraph(spec); err == nil {
-		if b := a.ProjectBindings; b != nil && len(b.ToolPresets) > 0 {
-			for i := range nodes {
-				nodes[i].Config = MergeToolPreset(b.ToolPresets[nodes[i].Name], nodes[i].Config)
-			}
+		for i := range nodes {
+			nodes[i].Config = a.withToolPresets(nodes[i].Name, nodes[i].Config)
 		}
 		def := &flow.FlowDefinition{ID: flowName, Name: flowName, Nodes: nodes, Edges: edges}
 		// The tools are built once for every file of the pass, so a policy
@@ -575,6 +594,7 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 
 	var tools []tool.Tool
 	entitiesProduced := false // an earlier step produces the entity port
+	entitiesRedacted := false // an earlier step redacts the entities found
 	for _, step := range spec.Steps {
 		if onProgress != nil {
 			// Live progress for AI tools; non-marshalable config values are
@@ -590,10 +610,17 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 			cleanup()
 			return nil, nil, fmt.Errorf("flow %q: %w", flowName, &FlowToolBuildError{Tool: step.Tool, Locale: a.TargetLang, Err: err})
 		}
-		if err := a.checkRedactEntities(flowName, t, entitiesProduced); err != nil {
+		if err := cmp.Or(a.checkRedactEntities(flowName, t, entitiesProduced), refuseTypedInstruction(flowName, t, cmd)); err != nil {
 			cleanup()
 			return nil, nil, err
 		}
+		if entitiesRedacted {
+			if err := a.refuseUnreadTranslations(flowName, step.Tool, a.withToolPresets(step.Tool, step.Config), t); err != nil {
+				cleanup()
+				return nil, nil, err
+			}
+		}
+		entitiesRedacted = entitiesRedacted || redactsEntities(t)
 		if info := a.ToolReg.ResolveToolInfo(registry.ToolID(step.Tool), step.Config); info != nil {
 			for _, p := range info.Produces {
 				if p.Type == string(model.OverlayEntity) {

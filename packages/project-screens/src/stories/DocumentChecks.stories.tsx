@@ -14,7 +14,6 @@ import {
 } from "./fixtures";
 
 const over = (file: ReaderFile): ProjectScreensPort => ({
-  overviewSummary: async () => MAP_PENDING,
   readerFile: async () => file,
   decideView: async () => DECIDE_VIEW,
   passage: readKapiMart,

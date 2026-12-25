@@ -1,28 +1,29 @@
-// The Bowrain preview: the project's Overview and Rules as a Bowrain project page
-// draws them, read-only (page-patterns "Reader"). The Overview names the project,
-// and a label beside the title names where the screens read it: the Bowrain
-// server, or this Mac. The Overview and Rules are tabs. A file on the Overview
-// opens the Reader in the sheet, and Back returns to the Map. The Rules tab
-// holds the questions waiting for a person and Kept by, the rules in force
-// with who kept each.
+// The Bowrain preview: the project's Home and its rules as a Bowrain project page
+// draws them, read-only (page-patterns "Reader"). Home names the project, and a
+// label beside the title names where the screens read it: the Bowrain server, or
+// this Mac. Home and Rules are tabs. A document opens in the sheet, in the view
+// every app shows a document in, and Back returns to Home. The Rules tab holds
+// the questions waiting for a person and Kept by, the rules in force with who
+// kept each.
 //
 // The sheet draws the screens through the port it is given. A port with the
-// reads alone draws no Keep, no Fix and no check action. A Overview, Decide or
-// Kept by read the server refuses replaces the body with the server's words
-// and the one action that answers them; a Reader read it refuses shows the
-// same in place of the file, with Back to the Map. A connected project that
-// this Mac holds no sign-in for is previewed from this Mac, with a second
-// label naming the server and the command that signs in.
+// reads alone draws no Keep, no Fix and no check action. A read of Home, the
+// questions or Kept by that the server refuses replaces the body with the
+// server's words and the one action that answers them; a read of a document that
+// a sign-in or Bowrain answers does the same, with the way back to Home. A
+// connected project that this Mac holds no sign-in for is previewed from this
+// Mac, with a second label naming the server and the command that signs in.
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ArrowLeft, ExternalLink, ShieldAlert } from "lucide-react";
+import type { PassageAddress } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   DecideScreen,
+  DocumentChecks,
   KeptRulesScreen,
   OverviewScreen,
-  ReaderScreen,
-  type ProjectScreensPort,
+  type OverviewPort,
   type ScreenTarget,
 } from "@neokapi/project-screens";
 import {
@@ -38,6 +39,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@neokapi/ui-primitives";
+import { DocumentView, type PassageRead } from "@neokapi/ui-primitives/passage";
 import { PreviewRefusalError, previewOpens, type PreviewSource } from "../lib/previewPort";
 import type { PreviewRefusal } from "../types/api";
 
@@ -48,7 +50,7 @@ export interface VenuePreviewSheetProps {
   onOpenChange: (open: boolean) => void;
   projectName: string;
   /** What the screens read through; keep it stable across renders. */
-  port: ProjectScreensPort;
+  port: OverviewPort;
   /** Where the port reads the project. */
   source?: PreviewSource;
   /** The Bowrain server the recipe connects to, which Sign in names. */
@@ -77,7 +79,7 @@ export function VenuePreviewSheet({
       <SheetContent
         side="right"
         data-slot="venue-preview"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-3xl lg:max-w-5xl"
+        className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-3xl data-[side=right]:lg:max-w-5xl"
       >
         <SheetHeader className="flex-row flex-wrap items-center gap-2 border-b border-border">
           <SheetTitle data-slot="venue-preview-title">
@@ -113,37 +115,44 @@ export function VenuePreviewSheet({
   );
 }
 
-/**
- * The port with every read watched for a refusal, which onRefusal receives
- * before the read rejects as it would have, and onReaderRefusal for a Reader
- * read.
- */
-function watchRefusals(
-  port: ProjectScreensPort,
-  onRefusal: (r: PreviewRefusal) => void,
-  onReaderRefusal: (r: PreviewRefusal) => void,
-): ProjectScreensPort {
-  const watchWith =
-    (on: (r: PreviewRefusal) => void) =>
-    <T,>(read: Promise<T>): Promise<T> =>
-      read.catch((e: unknown) => {
-        if (e instanceof PreviewRefusalError) on(e.refusal);
-        throw e;
-      });
-  const watch = watchWith(onRefusal);
-  const watchReader = watchWith(onReaderRefusal);
+/** A read that tells `on` of a refusal, before it rejects as it would have. */
+function watch<T>(read: Promise<T>, on: (r: PreviewRefusal) => void): Promise<T> {
+  return read.catch((e: unknown) => {
+    if (e instanceof PreviewRefusalError) on(e.refusal);
+    throw e;
+  });
+}
+
+/** The port of the two tabs, with every read watched for a refusal. */
+function tabsPort(port: OverviewPort, on: (r: PreviewRefusal) => void): OverviewPort {
   return {
-    overviewSummary: () => watch(port.overviewSummary()),
-    readerFile: (path) => watchReader(port.readerFile(path)),
-    decideView: () => watch(port.decideView()),
-    keptRules: port.keptRules ? () => watch(port.keptRules!()) : undefined,
+    overviewSummary: () => watch(port.overviewSummary(), on),
+    readerFile: port.readerFile.bind(port),
+    decideView: () => watch(port.decideView(), on),
+    keptRules: port.keptRules ? () => watch(port.keptRules!(), on) : undefined,
     // A place that cannot be read says so itself, in its question.
     passage: port.passage.bind(port),
     actorName: port.actorName?.bind(port),
   };
 }
 
-/** The tabs and what each draws; mounted while the sheet is open, so it opens on the Map. */
+/**
+ * The port of a document, with its text and its findings watched for a refusal
+ * the person can answer. The document says any other where it stands, and
+ * offers to try again.
+ */
+function documentPort(port: OverviewPort, on: (r: PreviewRefusal) => void): OverviewPort {
+  const answerable = (r: PreviewRefusal) => {
+    if (r.action) on(r);
+  };
+  return {
+    ...tabsPort(port, on),
+    readerFile: (path) => watch(port.readerFile(path), answerable),
+    passage: (request) => watch(port.passage(request), answerable),
+  };
+}
+
+/** The tabs and what each draws; mounted while the sheet is open, so it opens on Home. */
 function PreviewBody({
   projectName,
   port,
@@ -152,17 +161,21 @@ function PreviewBody({
   projectURL,
 }: {
   projectName: string;
-  port: ProjectScreensPort;
+  port: OverviewPort;
   defaultTab: PreviewTab;
   serverURL?: string;
   projectURL?: string | null;
 }) {
   const [tab, setTab] = useState<PreviewTab>(defaultTab);
-  const [reading, setReading] = useState<{ path: string; block?: string } | null>(null);
+  const [reading, setReading] = useState<PassageAddress | null>(null);
   const [row, setRow] = useState<string | undefined>(undefined);
   const [refusal, setRefusal] = useState<PreviewRefusal | null>(null);
-  const [readerRefusal, setReaderRefusal] = useState<PreviewRefusal | null>(null);
-  const watched = useMemo(() => watchRefusals(port, setRefusal, setReaderRefusal), [port]);
+  const [unread, setUnread] = useState<PreviewRefusal | null>(null);
+  const [tabs, reader] = useMemo(
+    () => [tabsPort(port, setRefusal), documentPort(port, setUnread)],
+    [port],
+  );
+  const read = useCallback<PassageRead>((request) => reader.passage(request), [reader]);
 
   if (refusal) {
     return <RefusalBody refusal={refusal} serverURL={serverURL} projectURL={projectURL} />;
@@ -175,8 +188,8 @@ function PreviewBody({
         setTab("overview");
         return;
       case "reader":
-        setReaderRefusal(null);
-        setReading({ path: target.path, block: target.block });
+        setUnread(null);
+        setReading({ doc: target.path, ...(target.block && { block: target.block }) });
         setTab("overview");
         return;
       case "rules":
@@ -189,6 +202,7 @@ function PreviewBody({
     }
   };
   const nav = { navigate, canNavigate: previewOpens };
+  const home = () => navigate({ kind: "overview" });
 
   return (
     <Tabs
@@ -198,50 +212,79 @@ function PreviewBody({
     >
       <TabsList variant="line" className="shrink-0 px-4">
         <TabsTrigger value="overview" data-slot="venue-preview-tab-overview">
-          Overview
+          Home
         </TabsTrigger>
         <TabsTrigger value="rules" data-slot="venue-preview-tab-rules">
           Rules
         </TabsTrigger>
       </TabsList>
       <TabsContent value="overview" className="min-h-0 flex-1 overflow-y-auto">
-        {reading && readerRefusal ? (
+        {reading && unread ? (
           <RefusalBody
-            refusal={readerRefusal}
+            refusal={unread}
             serverURL={serverURL}
             projectURL={projectURL}
-            onBack={() => {
-              setReaderRefusal(null);
-              setReading(null);
-            }}
+            onBack={home}
           />
         ) : reading ? (
-          <ReaderScreen
-            {...nav}
-            port={watched}
-            path={reading.path}
-            focusBlockID={reading.block}
-            onBack={() => setReading(null)}
-          />
+          <div className="px-6 pb-6">
+            <DocumentView
+              at={reading}
+              read={read}
+              textFirst
+              onPlace={setReading}
+              backButton={<BackButton onClick={home} />}
+              panel={{
+                label: t("Findings and rules"),
+                render: (close) => (
+                  <DocumentChecks
+                    {...nav}
+                    port={reader}
+                    path={reading.doc}
+                    place={reading.block}
+                    onPlace={(block) => {
+                      close();
+                      setReading({ doc: reading.doc, block });
+                    }}
+                  />
+                ),
+              }}
+            />
+          </div>
         ) : (
-          <OverviewScreen {...nav} port={watched} projectName={projectName} />
+          <OverviewScreen {...nav} port={tabs} projectName={projectName} />
         )}
       </TabsContent>
       <TabsContent value="rules" className="min-h-0 flex-1 overflow-y-auto">
         <div className="h-[28rem] border-b border-border">
-          <DecideScreen {...nav} key={row} port={watched} defaultSelected={row} keyboard={false} />
+          <DecideScreen {...nav} key={row} port={tabs} defaultSelected={row} keyboard={false} />
         </div>
         <div className="p-6">
-          <KeptRulesScreen port={watched} />
+          <KeptRulesScreen port={tabs} />
         </div>
       </TabsContent>
     </Tabs>
   );
 }
 
-/** The command that signs this Mac in to a server. */
+/** The way back to Home. */
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button size="sm" variant="ghost" onClick={onClick}>
+      <ArrowLeft size={14} aria-hidden />
+      {t("Back")}
+    </Button>
+  );
+}
+
+/**
+ * The command that signs this Mac in to a server. The address comes from
+ * kapi.yaml, so it is quoted when a shell would read more in it than an address.
+ */
 export function signInCommand(serverURL?: string): string {
-  return serverURL ? `kapi auth login --server ${serverURL}` : "kapi auth login";
+  if (!serverURL) return "kapi auth login";
+  const plain = /^[\w./:@-]+$/.test(serverURL);
+  return `kapi auth login --server ${plain ? serverURL : `'${serverURL.replace(/'/g, `'\\''`)}'`}`;
 }
 
 /** A server URL without its scheme. */
@@ -270,7 +313,7 @@ function SignInCommand({ serverURL }: { serverURL?: string }) {
  * What the server said, word for word, with the one action that answers it:
  * Sign in for a sign-in the server does not take or this Mac does not hold,
  * Open Bowrain for a permission or a project the person settles there. In
- * the Reader, Back returns to the Map.
+ * place of a document, Back returns to Home.
  */
 function RefusalBody({
   refusal,
@@ -310,10 +353,9 @@ function RefusalBody({
   return (
     <div data-slot="venue-preview-refusal" role="alert" className="p-6">
       {onBack && (
-        <Button size="sm" variant="ghost" className="mb-3" onClick={onBack}>
-          <ArrowLeft size={13} aria-hidden />
-          Back
-        </Button>
+        <div className="mb-3">
+          <BackButton onClick={onBack} />
+        </div>
       )}
       <EmptyState
         icon={<ShieldAlert size={20} className="mx-auto" aria-hidden />}

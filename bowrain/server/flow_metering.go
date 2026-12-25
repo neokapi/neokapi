@@ -2,10 +2,10 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/service"
@@ -21,7 +21,7 @@ const billingOpFlowRun = "ai_flow_run"
 // errAIQuotaExceeded ends a run whose workspace has passed the monthly token
 // ceiling. That ceiling is the internal abuse cap (jobs.QuotaStore), separate
 // from the credit balance a customer sees and spends.
-var errAIQuotaExceeded = errors.New("workspace monthly AI quota exceeded")
+var errAIQuotaExceeded = refusal.New("the workspace has reached its AI limit for this month")
 
 // flowAIAccountant meters what a platform run spends on the hosted AI key,
 // through the two ledgers every other AI path on the server writes to: the
@@ -48,20 +48,16 @@ func (a flowAIAccountant) Admit(ctx context.Context, workspaceID string, source 
 	if source == service.SpendPlatformKey && a.srv.insufficientPlatformCredits(ctx, workspaceID, "platform") {
 		return service.ErrOutOfCredits
 	}
-	if a.srv.QuotaStore == nil {
+	if a.srv.QuotaStore == nil || workspaceID == "" {
 		return nil
 	}
-	slug := a.srv.workspaceSlug(ctx, "", workspaceID)
-	if slug == "" {
-		return nil
-	}
-	remaining, err := a.srv.QuotaStore.CheckQuota(ctx, slug)
+	remaining, err := a.srv.QuotaStore.CheckQuota(ctx, workspaceID)
 	if err != nil {
-		slog.WarnContext(ctx, "flow run: quota check failed", "workspace", slug, "error", err)
+		slog.WarnContext(ctx, "flow run: quota check failed", "workspace", workspaceID, "error", err)
 		return nil
 	}
 	if remaining <= 0 {
-		return fmt.Errorf("workspace %s: %w", slug, errAIQuotaExceeded)
+		return fmt.Errorf("workspace %s: %w", a.srv.workspaceSlug(ctx, "", workspaceID), errAIQuotaExceeded)
 	}
 	return nil
 }
@@ -77,23 +73,21 @@ func (a flowAIAccountant) Record(ctx context.Context, spend service.AISpend) {
 	if spend.WorkspaceID == "" || spend.Total.TotalTokens() <= 0 {
 		return
 	}
-	slug := a.srv.workspaceSlug(ctx, "", spend.WorkspaceID)
 	if a.srv.QuotaStore != nil {
 		for _, op := range spend.ByOperation {
 			if err := a.srv.QuotaStore.RecordUsage(ctx, jobs.AIUsageRecord{
-				WorkspaceSlug: slug,
-				WorkspaceID:   spend.WorkspaceID,
-				ProjectID:     spend.ProjectID,
-				JobID:         spend.RunID,
-				Model:         op.Model,
-				Operation:     op.Operation,
-				PromptTokens:  op.Usage.InputTokens,
-				OutputTokens:  op.Usage.OutputTokens,
-				TotalTokens:   op.Usage.TotalTokens(),
+				WorkspaceID:  spend.WorkspaceID,
+				ProjectID:    spend.ProjectID,
+				JobID:        spend.RunID,
+				Model:        op.Model,
+				Operation:    op.Operation,
+				PromptTokens: op.Usage.InputTokens,
+				OutputTokens: op.Usage.OutputTokens,
+				TotalTokens:  op.Usage.TotalTokens(),
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(op.Usage.TotalTokens()), err,
 					"operation", op.Operation, "run_id", spend.RunID,
-					"workspace", slug, "model", op.Model)
+					"workspace", spend.WorkspaceID, "model", op.Model)
 			}
 		}
 	}

@@ -7,6 +7,7 @@
 // session, the channels it appears in and the target terms proposed for it.
 // The server decides every field; the card only lays them out.
 import type { ContextCard as Card, ContextTranslation } from "@neokapi/bowrain-client";
+import { shown } from "@neokapi/kapi-format";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -20,8 +21,9 @@ import {
   contextFlagLabel,
   contextKindLabel,
   contextStatusLabel,
-  contextWhereLabel,
+  contextWhereLabels,
   keepRefusedText,
+  keptBeforeText,
   patternListLabel,
   termStatusLabel,
 } from "../lib/labels";
@@ -35,11 +37,22 @@ import { RuleExamples } from "./RuleExamples";
 // What keeping the card approves: who proposed the waiting change, and each
 // governed rule it adds, changes or removes. The server refuses the keep when
 // the change differs from this list.
-function Approval({ approval }: { approval: NonNullable<Card["approval"]> }) {
+function Approval({
+  approval,
+  alone,
+}: {
+  approval: NonNullable<Card["approval"]>;
+  alone: boolean;
+}) {
   const proposed = proposedByNames(approval.proposed_by, activeLocale());
   return (
     <View testID="context-approval" className="gap-1">
       <Label>{t("Keeping this approves")}</Label>
+      {alone ? (
+        <Text testID="context-approves-alone" className="text-muted-foreground text-sm">
+          {t("You wrote this and nobody else here can approve it, so you approve it yourself.")}
+        </Text>
+      ) : null}
       {proposed ? (
         <Text testID="context-proposed" className="text-muted-foreground text-sm">
           {proposed}
@@ -160,7 +173,7 @@ function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
 /** The item itself, in the shape its kind takes. */
 export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) {
   if (card.term) {
-    const avoid = [card.term.term, ...(card.term.forms ?? [])];
+    const avoid = [card.term.term, ...(card.term.forms ?? [])].filter(Boolean);
     return (
       <View className="gap-3">
         {card.term.replacement ? (
@@ -171,12 +184,14 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
             </Text>
           </View>
         ) : null}
-        <View className="gap-1">
-          <Label>{t("Instead of")}</Label>
-          <Text testID="context-avoid" className="text-foreground text-lg">
-            {avoid.join(", ")}
-          </Text>
-        </View>
+        {avoid.length > 0 ? (
+          <View className="gap-1">
+            <Label>{card.term.replacement ? t("Instead of") : t("Avoid")}</Label>
+            <Text testID="context-avoid" className="text-foreground text-lg">
+              {avoid.join(", ")}
+            </Text>
+          </View>
+        ) : null}
         {card.text ? <Text className="text-muted-foreground text-sm">{card.text}</Text> : null}
       </View>
     );
@@ -187,7 +202,7 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
         <View className="gap-1">
           <Label>{t("Source term")}</Label>
           <Text testID="context-translation-source" className="text-foreground text-lg">
-            {card.translation.term}
+            {shown(card.translation.term)}
           </Text>
         </View>
         <View className="gap-1">
@@ -196,10 +211,41 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
             testID="context-translation-proposed"
             className="text-foreground text-2xl font-semibold"
           >
-            {card.translation.proposed}
+            {shown(card.translation.proposed)}
           </Text>
         </View>
-        {card.text ? <Text className="text-muted-foreground text-sm">{card.text}</Text> : null}
+        {card.translation.forms?.length ? (
+          <View className="gap-1">
+            <Label>{t("Forms", "of a term")}</Label>
+            <Text
+              testID="context-translation-forms"
+              translate="no"
+              className="text-foreground text-lg"
+            >
+              {card.translation.forms.map(shown).join(", ")}
+            </Text>
+          </View>
+        ) : null}
+        {card.translation.suggested?.length ? (
+          <View className="gap-1" testID="context-suggested">
+            <Label>{t("Suggested")}</Label>
+            {card.translation.suggested.map((s, i) => (
+              <View key={i} className="flex-row flex-wrap items-baseline gap-x-3">
+                <Text translate="no" className="text-foreground text-lg">
+                  {[s.text, ...(s.forms ?? [])].map(shown).join(", ")}
+                </Text>
+                <Text className="text-muted-foreground text-sm">
+                  {s.mine
+                    ? t("You", "the reader, who suggested a term")
+                    : s.by || t("Unnamed member", "a person whose account has no name")}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {card.text ? (
+          <Text className="text-muted-foreground text-sm">{shown(card.text)}</Text>
+        ) : null}
       </View>
     );
   }
@@ -379,14 +425,8 @@ export function ContextCard({
     isNew: boolean;
   };
 }) {
-  const where = [
-    contextWhereLabel(card.where.level),
-    ...Object.entries(card.where.coordinates ?? {}).map(([axis, value]) => `${axis}: ${value}`),
-  ];
-  const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(activeLocale()) : "");
-  if (card.where.valid_from) where.push(t("from {date}", { date: date(card.where.valid_from) }));
-  if (card.where.valid_to) where.push(t("until {date}", { date: date(card.where.valid_to) }));
-
+  const where = contextWhereLabels(card.where);
+  const date = (iso: string) => new Date(iso).toLocaleDateString(activeLocale());
   const author = card.author;
   // As in git, the member an agent worked for is the author and the agent a
   // co-author. A tool is not a co-author: it ran for the member.
@@ -395,6 +435,7 @@ export function ContextCard({
   const name = (coAuthored || ranFor ? author.on_behalf_of : author.name) || t("Unknown author");
   const agentName = author.name || t("Agent");
   const refused = keepRefusedShown(card) ? keepRefusedReason(card) : undefined;
+  const before = keptBeforeText(card.lapsed);
   const byline = [
     ranFor
       ? t("Run by {tool} for {member}", {
@@ -455,7 +496,9 @@ export function ContextCard({
 
         <OriginLine card={card} onOpen={onOpenOrigin} />
 
-        {card.approval?.changes?.length ? <Approval approval={card.approval} /> : null}
+        {card.approval?.changes?.length ? (
+          <Approval approval={card.approval} alone={card.basis === "solo_owner"} />
+        ) : null}
 
         {card.self_review ? (
           <View testID="context-self-review" className="bg-muted rounded-xl px-3 py-2">
@@ -469,6 +512,11 @@ export function ContextCard({
             <Text className="text-foreground text-sm">
               {t("Changed since {name} reviewed it", { name: card.review.by.name || name })}
             </Text>
+          </View>
+        ) : null}
+        {before ? (
+          <View testID="context-kept-before" className="bg-muted rounded-xl px-3 py-2">
+            <Text className="text-foreground text-sm">{before}</Text>
           </View>
         ) : null}
         {refused ? (

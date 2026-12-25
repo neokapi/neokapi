@@ -97,7 +97,7 @@ func TestAPersonsDayListsNoRuns(t *testing.T) {
 		Kind:    contextop.KindObserve,
 		At:      at,
 	}
-	groups := groupContextFeed([]contextop.Record{person}, nil, &contextProjectIndex{}, at, time.Time{})
+	groups := groupContextFeed([]contextop.Record{person}, nil, feedSubjects{}, &contextProjectIndex{}, at, time.Time{})
 	require.Len(t, groups, 1)
 	assert.NotNil(t, groups[0].Runs)
 	assert.Empty(t, groups[0].Runs)
@@ -128,7 +128,7 @@ func TestAGroupListsItsLatestRuns(t *testing.T) {
 	assert.Equal(t, fmt.Sprintf("op-%03d", contextFeedMaxRuns+4), runs[0].ID, "the newest run first")
 	assert.Equal(t, "op-005", runs[len(runs)-1].ID, "the oldest runs are left out")
 
-	groups := groupContextFeed(nil, records, &contextProjectIndex{}, start, time.Time{})
+	groups := groupContextFeed(nil, records, feedSubjects{}, &contextProjectIndex{}, start, time.Time{})
 	require.Len(t, groups, 1)
 	assert.Equal(t, contextFeedMaxRuns+5, groups[0].Checked)
 	assert.Len(t, groups[0].Runs, contextFeedMaxRuns)

@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workhome"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -303,11 +303,12 @@ func (p *keptPolicy) keeps(ctx context.Context, ref string, ed model.EditionKey,
 // checkout's state directory writes the overlay again from it, so the producer
 // serves the draft rather than paying a provider for it again.
 type draftStamp struct {
-	Key      string      `json:"key"`
-	Provider string      `json:"provider,omitempty"`
-	Config   string      `json:"config,omitempty"`
-	Source   string      `json:"source,omitempty"`
-	Runs     []model.Run `json:"runs,omitempty"`
+	Key         string      `json:"key"`
+	Provider    string      `json:"provider,omitempty"`
+	Config      string      `json:"config,omitempty"`
+	Source      string      `json:"source,omitempty"`
+	SourceCodes []model.Run `json:"source_codes,omitempty"`
+	Runs        []model.Run `json:"runs,omitempty"`
 }
 
 // keptTargetBlocks reads a unit's source blocks with the edition the
@@ -493,7 +494,7 @@ func draftStampOf(sess blockstore.Session, doc *flowDoc, lb *leftBlock, ed leftE
 	if json.Unmarshal(o.Payload, &stored) != nil {
 		return nil
 	}
-	st := draftStamp{Key: key, Provider: stored.Provider, Config: stored.Config, Source: stored.Source}
+	st := draftStamp{Key: key, Provider: stored.Provider, Config: stored.Config, Source: stored.Source, SourceCodes: stored.SourceCodes}
 	if stored.TargetText() != model.RunsText(ed.runs) {
 		st.Runs = stored.Runs
 		if len(st.Runs) == 0 && stored.TargetText() != "" {
@@ -584,7 +585,7 @@ func (a *App) restoreKeptOverlays(ctx context.Context, root string) (int, error)
 			}
 			payload, err := json.Marshal(blockstore.TargetOverlay{
 				Runs: runs, Text: model.RunsText(runs), Status: string(r.Status),
-				Provider: st.Provider, Config: st.Config, Source: st.Source,
+				Provider: st.Provider, Config: st.Config, Source: st.Source, SourceCodes: st.SourceCodes,
 				Origin: blockstore.OverlayOrigin(r.Origin),
 			})
 			if err != nil {
@@ -881,7 +882,7 @@ func (a *App) statusConflicts(ctx context.Context, recipe string) []StatusConfli
 // as kapi status lists it, with the command line that settles it.
 func documentStatusConflict(doc string, dv workhome.DocDivergence) StatusConflict {
 	c := StatusConflict{Kind: ConflictDocument, Doc: doc, Edit: dv.Op, Blocks: []string{}, Rebased: dv.Rebased()}
-	quoted := shellQuote(doc)
+	quoted := termtext.ShellArg(doc)
 	if !dv.Rebased() {
 		c.Next = fmt.Sprintf("kapi resolve %s --rebase %s (or --discard %s to keep the document as it stands)", quoted, dv.Op, dv.Op)
 		return c
@@ -895,16 +896,4 @@ func documentStatusConflict(doc string, dv workhome.DocDivergence) StatusConflic
 	}
 	c.Next = fmt.Sprintf("kapi apply a set_content to each block, or kapi resolve %s --discard %s to keep the document's wording", quoted, dv.Op)
 	return c
-}
-
-// shellQuote quotes s for a POSIX shell when it holds anything but letters,
-// digits and . / _ - : a KPZ's document reference holds "!", which an
-// interactive shell expands.
-func shellQuote(s string) string {
-	if strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("./_-", r))
-	}) < 0 {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

@@ -314,6 +314,19 @@ jobs:
           mkdir -p out
           ( cd kapi && go build -tags fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o ../out/kapi.exe ./cmd/kapi )
 
+      # The license texts of the libraries this binary is built from, which every
+      # download carries. The script reads the binary back and fails when one of
+      # its libraries is not listed.
+      - name: Write the third-party license texts
+        shell: bash
+        env:
+          GOOS: ${{ matrix.target.goos }}
+          GOARCH: ${{ matrix.target.goarch }}
+        run: |
+          bin=out/kapi
+          [ "$GOOS" != windows ] || bin=out/kapi.exe
+          bash scripts/binary-licenses.sh kapi "$GOOS" "$GOARCH" out/THIRD_PARTY_LICENSES.txt "$bin"
+
       # ---- Sign the macOS kapi binary (quill: Developer ID + notarize) ----
       - name: Sign + notarize kapi (macOS)
         if: ${{ (matrix.target.goos == 'darwin') && needs.setup.outputs.build_only != 'true' }}
@@ -341,10 +354,14 @@ jobs:
       # with Certum, scripts/publish-windows-signed.sh); keep its zip artifact.
       # git-bash on the Windows runner has no `zip`; use PowerShell's
       # Compress-Archive (as the desktop Windows zip steps do).
+      - name: Lay out the Windows kapi CLI zip
+        if: matrix.target.goos == 'windows'
+        shell: bash
+        run: bash scripts/package-cli.sh --stage-kapi out/kapi.exe out/THIRD_PARTY_LICENSES.txt packaging/.stage/windows
       - name: Package Windows kapi CLI zip (out-of-band signing)
         if: matrix.target.goos == 'windows'
         shell: pwsh
-        run: Compress-Archive -Path out/kapi.exe -DestinationPath "out/kapi-cli_${{ steps.meta.outputs.VERSION }}_windows_${{ matrix.target.goarch }}.zip" -Force
+        run: Compress-Archive -Path packaging/.stage/windows/* -DestinationPath "out/kapi-cli_${{ steps.meta.outputs.VERSION }}_windows_${{ matrix.target.goarch }}.zip" -Force
       # 90 days, not the 14 the in-run artifacts use: this one has to survive
       # until someone sits down at the Mac holding the Certum certificate. At 14
       # days every tag older than a fortnight became unsignable, and the
@@ -434,6 +451,7 @@ jobs:
             fi
             # nfpm doesn't expand env in contents[].src, so stage at a fixed path.
             cp "$bin" packaging/.stage/kapi
+            cp "$(dirname "$bin")/THIRD_PARTY_LICENSES.txt" packaging/.stage/
             export ARCH="$arch"   # nfpm reads ${ARCH} from the environment
             nfpm package -f packaging/nfpm.yaml -p deb -t "dist/kapi-cli_${VERSION}_${arch}.deb"
             nfpm package -f packaging/nfpm.yaml -p rpm -t "dist/kapi-cli_${VERSION}_${arch}.rpm"
@@ -740,8 +758,7 @@ jobs:
           for arch in amd64 arm64; do
             src="cli-artifacts/cli-bins-linux-${arch}"
             test -f "${src}/kapi" || { echo "::error::missing ${src}/kapi"; exit 1; }
-            mkdir -p "docker/kapi/bins/${arch}"
-            install -m 0755 "${src}/kapi" "docker/kapi/bins/${arch}/kapi"
+            bash scripts/package-cli.sh --stage-kapi "${src}/kapi" "${src}/THIRD_PARTY_LICENSES.txt" "docker/kapi/bins/${arch}"
           done
 
           # The kapi-bowrain plugin is baked into the default image (there is no
@@ -829,7 +846,7 @@ jobs:
             org.opencontainers.image.description=neokapi on your machine: the kapi command line with the Bowrain plugin installed, for CI
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.setup.outputs.version }}
-            org.opencontainers.image.licenses=Apache-2.0 AND AGPL-3.0
+            org.opencontainers.image.licenses=Apache-2.0
 
       - name: Install cosign
         if: steps.stage.outputs.has_plugin == 'true'
@@ -1042,6 +1059,15 @@ jobs:
         shell: bash
         run: make check-kapi-desktop-bundle
 
+      # Into the directory the app embeds, before the build embeds it. Settings
+      # shows the file.
+      - name: Write the license texts into the app
+        shell: bash
+        env:
+          TARGET_OS: ${{ runner.os == 'macOS' && 'darwin' || runner.os == 'Windows' && 'windows' || 'linux' }}
+          TARGET_ARCH: ${{ matrix.build.arch }}
+        run: bash scripts/binary-licenses.sh kapi-desktop "$TARGET_OS" "$TARGET_ARCH" apps/kapi-desktop/frontend/dist/licenses/libraries.txt
+
       - name: Generate icons
         working-directory: apps/kapi-desktop/build
         run: wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico
@@ -1120,6 +1146,18 @@ jobs:
           GOOS=darwin GOARCH=arm64 go build -tags production,fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o bin/Kapi 2>&1 | tee build.log
           # Every object records the macOS minimum the app declares.
           ../../scripts/check-macho-minimum.sh --log build.log bin/Kapi "$HOME"/icu-static/lib/libicu*.a
+
+      # The app is embedded and built: a library in it that the file leaves out
+      # fails the release.
+      - name: Check the license texts against the app
+        shell: bash
+        env:
+          TARGET_OS: ${{ runner.os == 'macOS' && 'darwin' || runner.os == 'Windows' && 'windows' || 'linux' }}
+          TARGET_ARCH: ${{ matrix.build.arch }}
+        run: |
+          app=apps/kapi-desktop/bin/Kapi
+          [ "$TARGET_OS" != windows ] || app="$app.exe"
+          bash scripts/binary-licenses.sh kapi-desktop "$TARGET_OS" "$TARGET_ARCH" "$RUNNER_TEMP/libraries.txt" "$app"
 
       - name: Create macOS .app bundle
         if: runner.os == 'macOS'

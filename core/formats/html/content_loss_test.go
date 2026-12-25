@@ -98,7 +98,7 @@ func TestTokenizerKeepsBlockElementsInsideALeaf(t *testing.T) {
 		{
 			name:   "h1 in h1",
 			input:  "<html><body><h1>A<h1>B</h1>C</h1><p>Next</p></body></html>",
-			blocks: []string{"A<h1>B</h1>C", "Next"},
+			blocks: []string{"A", "B", "C", "Next"}, // A heading ends the one before it.
 			output: "<h1>A<h1>B</h1>C</h1><p>NEXT</p>",
 		},
 		{

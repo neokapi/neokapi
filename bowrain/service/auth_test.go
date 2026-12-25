@@ -2,11 +2,14 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -294,4 +297,151 @@ func TestValidateAPITokenSurvivesPanickingLastUsedWrite(t *testing.T) {
 	// Let the deferred recover run. Without it the process is already gone and
 	// this test never reports a result at all.
 	time.Sleep(100 * time.Millisecond)
+}
+
+// TestPersonalWorkspaceOfACoOwner covers a person whom the owner of another
+// personal workspace made an owner beside them. That workspace is theirs to
+// govern, and their own stays the one they made, whatever the names are.
+func TestPersonalWorkspaceOfACoOwner(t *testing.T) {
+	ctx := t.Context()
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "secret")
+	kari, err := svc.GetOrCreateUser(ctx, "kari@example.com", "Kari", "", "sub-kari", "en")
+	require.NoError(t, err)
+	ola, err := svc.GetOrCreateUser(ctx, "ola@example.com", "Ola", "", "sub-ola", "en")
+	require.NoError(t, err)
+	first, _, err := svc.CompleteOnboarding(ctx, kari.ID, "kari", "A first name")
+	require.NoError(t, err)
+	own, _, err := svc.CompleteOnboarding(ctx, ola.ID, "ola", "Ola")
+	require.NoError(t, err)
+	require.NoError(t, store.AddMember(ctx, first.ID, ola.ID, platauth.RoleOwner))
+
+	again, _, err := svc.CompleteOnboarding(ctx, ola.ID, "ola", "Ola")
+	require.NoError(t, err)
+	assert.Equal(t, own.Slug, again.Slug)
+}
+
+// TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn covers a person whose only
+// personal workspace is one that somebody else made. They are offered their own,
+// and a project they claim waits for it. When the person who made the workspace
+// has left it, it is the remaining owner's.
+func TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn(t *testing.T) {
+	ctx := t.Context()
+	db := pgtest.NewTestDB(t)
+	store, err := auth.NewAuthStoreFromDB(db)
+	require.NoError(t, err)
+	svc := NewAuthService(store, "secret")
+	person := func(id string) string {
+		u, err := svc.GetOrCreateUser(ctx, id+"@example.com", id, "", "sub-"+id, "en")
+		require.NoError(t, err)
+		return u.ID
+	}
+	kari, ola, per := person("kari"), person("ola"), person("per")
+	karis, _, err := svc.CompleteOnboarding(ctx, kari, "kari", "Kari")
+	require.NoError(t, err)
+	// People invite others some time after they made a workspace. Ola's own
+	// workspace is told from Kari's by that time.
+	_, err = db.ExecContext(ctx, `UPDATE workspaces SET created_at = created_at - interval '1 hour' WHERE id = $1`, karis.ID)
+	require.NoError(t, err)
+	require.NoError(t, store.AddMember(ctx, karis.ID, ola, platauth.RoleOwner))
+	require.NoError(t, store.AddMember(ctx, karis.ID, per, platauth.RoleOwner))
+	hash := sha256.Sum256([]byte("claim"))
+	require.NoError(t, store.CreateUnclaimedProject(ctx, "p", hex.EncodeToString(hash[:]), "P", "en", "nb", time.Now().Add(time.Hour)))
+
+	needs, err := svc.NeedsOnboarding(ctx, ola)
+	require.NoError(t, err)
+	assert.True(t, needs)
+	_, err = svc.ReadClaim(ctx, ola, "claim")
+	require.ErrorIs(t, err, ErrNoPersonalWorkspace)
+
+	olas, first, err := svc.CompleteOnboarding(ctx, ola, "ola", "Ola")
+	require.NoError(t, err)
+	assert.True(t, first)
+	assert.Equal(t, "ola", olas.Slug)
+	claim, err := svc.ReadClaim(ctx, ola, "claim")
+	require.NoError(t, err)
+	assert.Equal(t, olas.ID, claim.Workspace.ID)
+
+	require.NoError(t, store.RemoveMember(ctx, karis.ID, kari, platauth.WorkspaceRoles))
+	claim, err = svc.ReadClaim(ctx, ola, "claim")
+	require.NoError(t, err)
+	assert.Equal(t, olas.ID, claim.Workspace.ID, "their own stays the one they made")
+	_, err = svc.ReadClaim(ctx, per, "claim")
+	require.ErrorIs(t, err, ErrNoPersonalWorkspace, "Ola owned it before Per")
+
+	require.NoError(t, store.RemoveMember(ctx, karis.ID, ola, platauth.WorkspaceRoles))
+	needs, err = svc.NeedsOnboarding(ctx, per)
+	require.NoError(t, err)
+	assert.False(t, needs)
+	again, first, err := svc.CompleteOnboarding(ctx, per, "per", "Per")
+	require.NoError(t, err)
+	assert.False(t, first)
+	assert.Equal(t, karis.ID, again.ID)
+	claim, err = svc.ReadClaim(ctx, per, "claim")
+	require.NoError(t, err)
+	assert.Equal(t, karis.ID, claim.Workspace.ID)
+}
+
+// A new workspace cannot have a word that an address of Bowrain has in its
+// place, a slug in use, or one a renamed workspace had. Nothing is created, and
+// the person learns why.
+func TestCreateWorkspaceWithOwnerRefusesASlugItCannotServe(t *testing.T) {
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "test-secret")
+	ctx := t.Context()
+	u, err := svc.GetOrCreateUser(ctx, "dana@example.com", "Dana", "", "sub-dana", "en")
+	require.NoError(t, err)
+	acme := &platauth.Workspace{Name: "Acme", Slug: "acme"}
+	require.NoError(t, svc.CreateWorkspaceWithOwner(ctx, acme, u.ID))
+	require.NoError(t, store.ReserveSlug(ctx, acme.ID, "acme-old", time.Now().Add(time.Hour)))
+	require.NoError(t, store.CreateWorkspace(ctx, &platauth.Workspace{ID: "k3v9x2mq", Name: "Globex", Slug: "globex"}))
+
+	for slug, want := range map[string]string{
+		"settings":  "reserved",
+		"auth":      "reserved",
+		"k3v9x2mq":  "not available",
+		"Two Words": "lowercase",
+		"acme":      "not available",
+		"acme-old":  "not available",
+	} {
+		t.Run(slug, func(t *testing.T) {
+			err := svc.CreateWorkspaceWithOwner(ctx, &platauth.Workspace{Name: "New", Slug: slug}, u.ID)
+			r, ok := refusal.Of(err)
+			require.True(t, ok, "a refusal, not %v", err)
+			assert.Contains(t, r.Error(), want)
+		})
+	}
+	own, err := store.ListWorkspaces(ctx, u.ID)
+	require.NoError(t, err)
+	assert.Len(t, own, 1, "a refused workspace is not created")
+}
+
+// A suggested address is one the person can have.
+func TestSlugSuggestionIsNeverReserved(t *testing.T) {
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "test-secret")
+	require.NoError(t, store.CreateWorkspace(t.Context(), &platauth.Workspace{ID: "k3v9x2mq", Name: "Globex", Slug: "globex"}))
+	for base, want := range map[string]string{"settings": "settings-2", "info": "info-2", "dana": "dana", "k3v9x2mq": "k3v9x2mq-2"} {
+		got, err := svc.FindAvailableSlug(t.Context(), base)
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	}
+}
+
+func TestIsSlugAvailableSaysWhyNot(t *testing.T) {
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "test-secret")
+	ctx := t.Context()
+	acme := &platauth.Workspace{ID: "k3v9x2mq", Name: "Acme", Slug: "acme"}
+	require.NoError(t, store.CreateWorkspace(ctx, acme))
+	require.NoError(t, store.ReserveSlug(ctx, acme.ID, "acme-old", time.Now().Add(time.Hour)))
+
+	for slug, want := range map[string]string{
+		"free": "", "k3v9x2mq": "taken", "Two Words": "invalid", "welcome": "not_allowed", "acme": "taken", "acme-old": "reserved",
+	} {
+		ok, reason, err := svc.IsSlugAvailable(ctx, slug)
+		require.NoError(t, err)
+		assert.Equal(t, want == "", ok, slug)
+		assert.Equal(t, want, reason, slug)
+	}
 }

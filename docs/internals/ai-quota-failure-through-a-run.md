@@ -112,16 +112,9 @@ The CI log of `converge-content.yml` is that text, so it names
 
 ### Web
 
-Three components name the workspace's usage limit, each differently:
-
-| Component | Wording |
-| --- | --- |
-| `ConvergenceRunsList.tsx:95` (stream state) | monthly AI quota used |
-| `LoopStatusRow.tsx:121` (run row) | usage limit reached |
-| `ConvergenceRunContext.tsx:294` (run detail) | AI usage limit reached |
-
-`LoopStatusRow.tsx:122` and the mobile feed (`bowrain/mobile/src/lib/feed.ts:527`)
-also label `provider_quota_exhausted`, a stall reason no server code writes.
+Home and the page of a run name the workspace's usage limit with one text,
+`pauseReason` in `bowrain/packages/app/src/routes/workspace/drafting.tsx`: "The
+monthly AI limit is reached".
 
 ## Which of the three symptoms still hold
 

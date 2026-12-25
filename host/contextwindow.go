@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // What a submitted rule carries beyond its subject (the context operations AD): the point it holds
@@ -30,6 +31,20 @@ func ruleWindow(from, to string) (*time.Time, *time.Time, error) {
 	end, err := project.ParseValidityBound(to)
 	if err != nil {
 		return nil, nil, fmt.Errorf("valid_to: %w", err)
+	}
+	for _, bound := range []struct {
+		name, given string
+		at          *time.Time
+	}{{"valid_from", from, start}, {"valid_to", to, end}} {
+		if bound.at == nil {
+			continue
+		}
+		// A year beyond these cannot be written down in every time zone, so
+		// Bowrain takes no term that carries one.
+		if y := bound.at.UTC().Year(); y < 1 || y > 9998 {
+			return nil, nil, fmt.Errorf("%s %s: name a date in the years 1 to 9998, or leave it out for a rule that has no such limit",
+				bound.name, strings.TrimSpace(bound.given))
+		}
 	}
 	if start != nil && end != nil && !end.After(*start) {
 		return nil, nil, fmt.Errorf("valid_to %s is not after valid_from %s: the window holds from valid_from up to, and not including, valid_to",
@@ -100,10 +115,10 @@ func (s *contextOpsSession) narrowScope(scope contextop.Scope, point map[string]
 		if _, held := out[name]; s.proj != nil && !declared[name] && !held {
 			known := s.proj.DeclaredAxisNames()
 			if len(known) == 0 {
-				return scope, fmt.Errorf("%s=%s: the recipe declares no axis called %s, so no content sits on it and the rule would answer nowhere. "+
+				return scope, fmt.Errorf("%s=%s: kapi.yaml declares no axis called %s, so no content sits on it and the rule would answer nowhere. "+
 					"Declare it under defaults.coordinates or a collection's coordinates first", name, value, name)
 			}
-			return scope, fmt.Errorf("%s=%s: the recipe declares no axis called %s, so no content sits on it and the rule would answer nowhere. "+
+			return scope, fmt.Errorf("%s=%s: kapi.yaml declares no axis called %s, so no content sits on it and the rule would answer nowhere. "+
 				"The axes it declares are %s", name, value, name, strings.Join(known, ", "))
 		}
 		if err := space.Validate(name, value); err != nil {
@@ -112,7 +127,7 @@ func (s *contextOpsSession) narrowScope(scope contextop.Scope, point map[string]
 		if held, ok := out[name]; ok && !space.Contains(name, held, value) {
 			return scope, fmt.Errorf("%s=%s: the evidence sits at %s=%s, and a note may narrow where it holds, never widen it. "+
 				"Name a value within %s, or record it there and ask a person to widen it with `kapi context review --keep <id> --widen-to %s`",
-				name, value, name, held, held, name)
+				name, value, name, held, held, termtext.ShellArg(name))
 		}
 		out[name] = value
 	}

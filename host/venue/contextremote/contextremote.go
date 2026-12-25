@@ -77,9 +77,33 @@ type Remote struct {
 	mu      sync.Mutex
 	waiting *venue.PushTermsOutcome
 	// left collects the rules the batches answered and left with a reviewer,
-	// until LeftToReview reads them: the server names each only in the answer
-	// to the batch that carried it.
-	left []string
+	// until LeftToReview reads them, outside the terms they put outside the
+	// sender's region, until OutsideRegion does, and inEffect what they changed
+	// without a reviewer, until InEffect does: the server names each only in
+	// the answer to the batch that carried it.
+	left, outside, inEffect []string
+}
+
+// InEffect names the terms and rules changed through the remote since the last
+// call that took effect without a reviewer, because their sender owns the
+// workspace and nobody else could approve them.
+func (r *Remote) InEffect() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	inEffect := r.inEffect
+	r.inEffect = nil
+	return inEffect
+}
+
+// OutsideRegion names the terms sent through the remote since the last call
+// for a point outside the region their sender manages terms in, whose changes
+// the server recorded as suggestions.
+func (r *Remote) OutsideRegion() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	outside := r.outside
+	r.outside = nil
+	return outside
 }
 
 // LeftToReview names the rules answered through the remote since the last
@@ -244,6 +268,16 @@ func (r *Remote) list(dir string, request func(*apiclient.Client) (apiclient.Con
 	return workspace.Listing{Names: out, Position: answer.Position, Changes: answer.Changes}, nil
 }
 
+// Authors names, by entry id, the members who sent the entries of the
+// project's log. An entry the server names nobody for is left out.
+func (r *Remote) Authors(ctx context.Context, entries []string) (map[string]string, error) {
+	c, err := r.api()
+	if err != nil {
+		return nil, err
+	}
+	return c.ContextAuthors(ctx, entries)
+}
+
 // Get reads one object, refusing one larger than a blob may be.
 func (r *Remote) Get(ctx context.Context, name string) ([]byte, error) {
 	if !workspace.ValidObjectName(name) && !workspace.ValidJudgementName(name) {
@@ -363,6 +397,8 @@ func (r *Remote) Put(ctx context.Context, objs ...workspace.Object) error {
 		if pushed != nil {
 			r.waiting = pushed.Terms
 			r.left = append(r.left, pushed.LeftToReview...)
+			r.outside = append(r.outside, pushed.OutsideRegion...)
+			r.inEffect = append(r.inEffect, pushed.InEffect...)
 		}
 		r.mu.Unlock()
 		batch, size = nil, 0
@@ -387,6 +423,9 @@ func (r *Remote) Close() error { return nil }
 // meaning: a missing object, an object held with other bytes, or a server
 // that could not be reached or would not take the sign-in.
 func (r *Remote) refusal(verb, name string, err error) error {
+	if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
+		return moved
+	}
 	var e *apiclient.ContextObjectError
 	if !errors.As(err, &e) {
 		return fmt.Errorf("%w: bowrain %s %s: %w", workspace.ErrRemoteUnreachable, verb, name, err)
@@ -398,7 +437,7 @@ func (r *Remote) refusal(verb, name string, err error) error {
 		// The details carry the bare name of the refused object.
 		return fmt.Errorf("%w: %s", workspace.ErrObjectExists, e.Details)
 	case e.StatusCode == http.StatusNotFound && e.Code == apiclient.ContextObjectNoProjectCode:
-		return fmt.Errorf("bowrain %s %s: %s holds no project %s/%s; check the url in the recipe's server: block",
+		return fmt.Errorf("bowrain %s %s: %s holds no project %s/%s; check the url in the server: block of kapi.yaml",
 			verb, name, r.server, r.workspace, r.project)
 	case e.StatusCode == http.StatusUnauthorized:
 		return fmt.Errorf("%w: bowrain %s %s: the server did not accept the sign-in: run `kapi auth login`", workspace.ErrRemoteUnreachable, verb, name)

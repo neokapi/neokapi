@@ -2,6 +2,7 @@ package html
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -9,6 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // TestRemainingContentCursorIsExactAndConstant walks the tokenizer over a
@@ -80,4 +84,35 @@ func TestRemainingContentFallbackWithoutContent(t *testing.T) {
 	tokenizer.Next() // consume one token so Buffered() is non-trivial
 	got := s.remainingContent(tokenizer)
 	assert.Equal(t, tokenizer.Buffered(), got)
+}
+
+// Each end tag of a page goes through the innermost open elements only. An item can
+// stand in an item without end, so a page with many of them would take each end tag
+// through all of them.
+func TestEndTagOfAForm_LooksInTheInnermostElements(t *testing.T) {
+	items := func(n int) openElements { return slices.Repeat(openElements{elDd, elLi}, n) }
+
+	assert.Equal(t, 0, append(openElements{elForm}, items(reach/4)...).endedByEnd(atom.Form), "ends the form and the items in it")
+	assert.Equal(t, 2, append(openElements{elForm, elDiv}, items(3)...).endedByEnd(atom.Form), "the div keeps its place")
+	assert.Equal(t, -1, openElements{elForm, elDiv}.endedByEnd(atom.Form), "nothing ends by itself")
+	assert.Equal(t, -1, items(3).endedByEnd(atom.Form), "no form is open")
+	assert.Equal(t, -1, append(openElements{elForm}, items(reach)...).endedByEnd(atom.Form), "out of reach")
+}
+
+func TestRunBuilder_OpenID(t *testing.T) {
+	b := newRunBuilder()
+	open := func(id, semType string) { b.AddPcOpen(id, semType, "", "", "", "", model.RunConstraints{}) }
+	assert.Equal(t, "1", b.openID("fmt:bold"))
+	open("4", "fmt:bold")
+	open("5", "fmt:italic")
+	open("6", "fmt:bold")
+	assert.Equal(t, "6", b.openID("fmt:bold"))
+	b.AddPcClose("6", "fmt:bold", "", "", "")
+	assert.Equal(t, "4", b.openID("fmt:bold"))
+	assert.Equal(t, "5", b.openID("fmt:italic"))
+	b.AddPcClose("4", "fmt:bold", "", "", "")
+	assert.Equal(t, "1", b.openID("fmt:bold"))
+	b.AddPcClose("1", "fmt:bold", "", "", "")
+	open("7", "fmt:bold")
+	assert.Equal(t, "7", b.openID("fmt:bold"))
 }

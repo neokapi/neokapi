@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -43,13 +44,15 @@ type BaselineConcept struct {
 // (locale + lowered text) it lets a push tell a governed status transition
 // from an ordinary edit.
 type BaselineTerm struct {
-	Text         string   `json:"text"`
-	Locale       string   `json:"locale"`
-	Status       string   `json:"status"`
-	PartOfSpeech string   `json:"part_of_speech,omitempty"`
-	Gender       string   `json:"gender,omitempty"`
-	Note         string   `json:"note,omitempty"`
-	Forms        []string `json:"forms,omitempty"`
+	Text           string          `json:"text"`
+	Locale         string          `json:"locale"`
+	Status         string          `json:"status"`
+	PartOfSpeech   string          `json:"part_of_speech,omitempty"`
+	Gender         string          `json:"gender,omitempty"`
+	Note           string          `json:"note,omitempty"`
+	Forms          []string        `json:"forms,omitempty"`
+	CompetitorTerm bool            `json:"competitor_term,omitempty"`
+	Validity       *graph.Validity `json:"validity,omitempty"`
 }
 
 // BaselineRelation is the diff-relevant state of one typed relation.

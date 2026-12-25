@@ -30,7 +30,7 @@ import (
 // policy that grew a new dependency fails loudly here rather than reading a
 // plausible zero value.
 type fakeGovAuthStore struct {
-	auth.AuthStore
+	plainAuthStore
 
 	members   map[string][]*platauth.Membership
 	overrides map[platauth.Role]platauth.Permission
@@ -38,11 +38,37 @@ type fakeGovAuthStore struct {
 	listErr error
 }
 
+// plainAuthStore is a stand-in's store where every member holds what their role
+// in the workspace gives, and nothing in a project. Every read it does not
+// answer is nil.
+type plainAuthStore struct{ auth.AuthStore }
+
+func (plainAuthStore) GetWorkspace(_ context.Context, id string) (*platauth.Workspace, error) {
+	return &platauth.Workspace{ID: id, Slug: id}, nil
+}
+
+func (plainAuthStore) GetWorkspaceRoleOverride(context.Context, string, platauth.Role) (platauth.Permission, bool, error) {
+	return 0, false, nil
+}
+
+func (plainAuthStore) ListProjectGrants(context.Context, string) (map[string]platauth.ProjectGrant, error) {
+	return nil, nil
+}
+
+func (plainAuthStore) ListProjectDenies(context.Context, string, string, platauth.Role) (map[string]platauth.Permission, error) {
+	return nil, nil
+}
+
 func newFakeGovAuthStore() *fakeGovAuthStore {
 	return &fakeGovAuthStore{
 		members:   map[string][]*platauth.Membership{},
 		overrides: map[platauth.Role]platauth.Permission{},
 	}
+}
+
+// GetWorkspaceBySlug finds a workspace whose address is its id.
+func (*fakeGovAuthStore) GetWorkspaceBySlug(_ context.Context, slug string) (*platauth.Workspace, error) {
+	return &platauth.Workspace{ID: slug, Slug: slug}, nil
 }
 
 func (f *fakeGovAuthStore) add(wsID, userID string, role platauth.Role) *fakeGovAuthStore {
@@ -181,14 +207,16 @@ func TestSoloReviewOverride(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
 			srv.AuthStore = tc.store()
-			assert.Equal(t, tc.want, srv.soloReviewOverride(t.Context(), ws, tc.actor, tc.cs, nil))
+			alone, _ := srv.soloReviewOverride(t.Context(), ws, tc.actor, tc.cs, nil)
+			assert.Equal(t, tc.want, alone)
 		})
 	}
 
 	t.Run("no auth store fails closed", func(t *testing.T) {
 		srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
 		srv.AuthStore = nil
-		assert.False(t, srv.soloReviewOverride(t.Context(), ws, author, cs, nil))
+		alone, _ := srv.soloReviewOverride(t.Context(), ws, author, cs, nil)
+		assert.False(t, alone)
 	})
 }
 

@@ -17,6 +17,7 @@ import {
   NetworkError,
   READ_TIMEOUT_MS,
   readOutcome,
+  refusalOf,
   RequestTimeoutError,
   sameContent,
   rejectSet,
@@ -195,6 +196,26 @@ describe("diffRuns", () => {
     expect(spans.filter((s) => s.op !== "same").map((s) => s.op)).toEqual(["del", "add"]);
     expect(spans.at(-1)).toMatchObject({ op: "same", token: { kind: "code", id: "1" } });
   });
+
+  it("reads neighbouring changed words as one change", () => {
+    const said = (before: string, after: string) => {
+      let line = "";
+      let op = "same";
+      for (const s of diffRuns([{ text: before }], [{ text: after }])) {
+        if (s.op !== op) line += { same: "|", del: "-", add: "+" }[s.op];
+        op = s.op;
+        line += s.token.kind === "text" ? s.token.text : "";
+      }
+      return line;
+    };
+    expect(said("Leave on the first day of May", "Leave in the last week of May")).toBe(
+      "Leave -on+in| the -first day+last week| of May",
+    );
+    expect(said("one two three", "one 2 3")).toBe("one -two three+2 3");
+    expect(said("a b c", "a x c")).toBe("a -b+x| c");
+    expect(said("a b", "a b c")).toBe("a b+ c");
+    expect(said("a b c", "c")).toBe("-a b |c");
+  });
 });
 
 describe("client", () => {
@@ -244,7 +265,7 @@ describe("client", () => {
         {
           block_id: "b1",
           item_name: "web/i18n/en.json",
-          key: "settings.save",
+          place: { title: "Rota", cell: "B4" },
           collection_id: "c1",
           locale: "nb",
           source_runs: [{ text: "Save " }, ph],
@@ -286,7 +307,7 @@ describe("client", () => {
     expect(deck).toMatchObject({ ordered: true, nextCursor: "abc", total: 1 });
     expect(deck.cards[0]).toMatchObject({
       key: "b1:nb",
-      name: "settings.save",
+      place: { title: "Rota", cell: "B4" },
       sourceRevision: "r:0a1b2c3d4e5f6a7b",
       targetRevision: "r:74dbfac2ed1c9d6e",
       ownWork: true,
@@ -1213,76 +1234,139 @@ describe("a read that waits for a model", () => {
   });
 });
 
-describe("documentBlocks", () => {
-  it("reads a page of a document's blocks in order, with role, markup and the asked translation", async () => {
-    const urls: string[] = [];
-    const body = [
+describe("documents", () => {
+  const body = {
+    item_stats: [
       {
-        id: "r1",
-        source_id: "h1",
-        source: "Install",
-        role: "heading",
-        level: 2,
-        markup: "markdown",
-        targets: {},
-        translatable: true,
+        item_id: "i1",
+        item_name: "docs/guide/billing.md",
+        collection_id: "c1",
+        block_count: 12,
+        locales: [
+          { locale: "nb", translated_blocks: 12 },
+          { locale: "de", translated_blocks: 0 },
+        ],
       },
       {
-        id: "r2",
-        name: "errors.timeout",
-        source: "Timed out",
-        source_runs: [{ text: "Timed out" }],
-        targets: { nb: { text: "Tidsavbrudd" } },
-        role: "paragraph",
-        translatable: true,
+        item_id: "i2",
+        item_name: "docs/App.kbf.json",
+        source_path: "docs/App.tsx",
+        block_count: 3,
+        locales: null,
       },
-    ];
-    const client = createBowrainClient({
+    ],
+    item_total: 5,
+    item_base: "docs/",
+    collection_stats: [
+      { collection_id: "c1", collection_name: "Help Center", item_count: 4 },
+      { collection_id: "c2", collection_name: "Empty", item_count: 0 },
+      { collection_id: "", item_count: 1 },
+    ],
+  };
+  const reading = (answer: unknown, urls: string[]) =>
+    createBowrainClient({
       baseUrl: "http://server",
       getAccessToken: () => "t",
       fetch: (async (url: string) => {
         urls.push(url);
-        return new Response(JSON.stringify(body), { status: 200 });
+        return new Response(JSON.stringify(answer), { status: 200 });
       }) as typeof fetch,
     });
-    const page = await client.documentBlocks({ workspace: "acme", project: "p1" }, "docs/a b.md", {
-      locale: "nb",
-      offset: 200,
-      limit: 2,
-    });
-    expect(urls[0]).toBe(
-      "http://server/api/v1/acme/p1/blocks/main?item=docs%2Fa%20b.md&locale=nb&limit=2&offset=200",
-    );
-    expect(page.blocks).toEqual([
-      {
-        id: "r1",
-        unit: "h1",
-        key: undefined,
-        role: "heading",
-        level: 2,
-        markup: "markdown",
-        source: [{ text: "Install" }],
-        target: undefined,
-        translatable: true,
-      },
-      {
-        id: "r2",
-        unit: "r2",
-        key: "errors.timeout",
-        role: "paragraph",
-        level: undefined,
-        markup: undefined,
-        source: [{ text: "Timed out" }],
-        target: [{ text: "Tidsavbrudd" }],
-        translatable: true,
-      },
-    ]);
-    expect(page.nextOffset, "a full page has another after it").toBe(202);
+  const scope = { workspace: "acme", project: "p1" };
 
-    const last = await client.documentBlocks({ workspace: "acme", project: "p1" }, "docs/a.md", {
-      limit: 5,
+  it("reads a page of the project's files, with where the next one starts", async () => {
+    const urls: string[] = [];
+    const page = await reading(body, urls).documents(scope, { limit: 2 });
+    expect(urls).toEqual([
+      "http://server/api/v1/acme/p1/dashboard/main?sort=name&limit=2&offset=0",
+    ]);
+    expect(page).toEqual({
+      documents: [
+        {
+          id: "i1",
+          item: "docs/guide/billing.md",
+          path: "docs/guide/billing.md",
+          collection: "c1",
+          locales: ["nb"],
+        },
+        {
+          id: "i2",
+          item: "docs/App.kbf.json",
+          path: "docs/App.tsx",
+          collection: undefined,
+          locales: [],
+        },
+      ],
+      total: 5,
+      base: "docs/",
+      collections: [
+        { id: "c1", name: "Help Center", documents: 4 },
+        { id: "", name: "", documents: 1 },
+      ],
+      nextOffset: 2,
     });
+  });
+
+  it("ends at the last file, and at a page that came back empty", async () => {
+    const last = await reading(body, []).documents(scope, { limit: 2, offset: 3 });
     expect(last.nextOffset).toBeUndefined();
+    const none = await reading({ item_stats: null, item_total: 5 }, []).documents(scope, {
+      offset: 2,
+    });
+    expect(none.documents).toEqual([]);
+    expect(none.nextOffset, "an empty page never asks for itself again").toBeUndefined();
+  });
+
+  it("narrows to one collection, and to the files in none", async () => {
+    const urls: string[] = [];
+    const client = reading(body, urls);
+    await client.documents(scope, { collection: "c1", limit: 2 });
+    await client.documents(scope, { collection: "", limit: 2 });
+    expect(urls.map((u) => new URL(u).search)).toEqual([
+      "?collection=c1&sort=name&limit=2&offset=0",
+      "?ungrouped=1&sort=name&limit=2&offset=0",
+    ]);
+  });
+});
+
+describe("readPassage", () => {
+  const request = {
+    ref: { doc: "docs/a b.md", block: "h/p", edition: "nb" },
+    extent: "document" as const,
+    marks: [],
+  };
+  const answering = (status: number, body: unknown, calls: { url: string; init?: RequestInit }[]) =>
+    createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(JSON.stringify(body), { status });
+      }) as typeof fetch,
+    });
+  const scope = { workspace: "acme", project: "p1", stream: "a b" };
+
+  it("asks for a place in the stream it is in, and gives the answer as it is", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const passage = { schema: "kapi.passage/v1", units: [], marks: [] };
+    expect(await answering(200, passage, calls).readPassage(scope, request)).toEqual(passage);
+    expect(calls[0].url).toBe("http://server/api/v1/acme/projects/p1/streams/a%20b/passages/read");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual(request);
+  });
+
+  it("says why the server refused a place, and nothing about another error", async () => {
+    const refusal = { code: "not_found", field: "block", message: "no such text" };
+    const refused = await answering(404, { error: "no such text", code: "not_found", refusal }, [])
+      .readPassage(scope, request)
+      .catch((e: unknown) => e);
+    expect(refusalOf(refused)).toEqual(refusal);
+    const failed = await answering(500, { error: "internal error" }, [])
+      .readPassage(scope, request)
+      .catch((e: unknown) => e);
+    expect(failed).toBeInstanceOf(ApiError);
+    expect(refusalOf(failed)).toBeUndefined();
+    expect(refusalOf(new Error("offline"))).toBeUndefined();
   });
 });
 

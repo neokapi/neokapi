@@ -15,7 +15,8 @@ import (
 // would find it.
 //
 // A file is parsed from its start. Documents parses one, keeps the blocks the
-// query asks for, and stops at the last of them.
+// query asks for, and stops at the last of them. It reads the file to its end
+// where the query asks for counts.
 type Documents struct {
 	Service *change.Service
 	// Describe says what the project knows of a document by its canonical
@@ -23,6 +24,11 @@ type Documents struct {
 	// writes of it. No editions is a document whose project says nothing of
 	// them, which is asked for any. Nil is a source with no project.
 	Describe func(ctx context.Context, doc string) (Document, []model.EditionKey, error)
+	// Stand completes a block of a document, by its canonical name, with what
+	// the project records about the edition shown beside the file: that a
+	// reviewer approved or rejected it. It is asked before the document is
+	// narrowed, and never about a document's own edition. Nil records nothing.
+	Stand func(ctx context.Context, doc string, b *Block, edition model.EditionKey)
 }
 
 // Stretch reads the blocks q asks for.
@@ -61,25 +67,44 @@ func (d *Documents) Stretch(ctx context.Context, q Query) (*Stretch, error) {
 // pass reads the document once. It stops at the first block and returns an
 // edition when q names the file that edition lives in.
 func (d *Documents) pass(ctx context.Context, q Query) (st *Stretch, own model.EditionKey, err error) {
-	st = &Stretch{At: -1}
+	st = &Stretch{At: -1, Only: q.Only}
+	if q.Count {
+		st.Counts = &Counts{}
+	}
 	req := change.ReadRequest{Doc: q.Doc}
 	if !q.Edition.IsZero() {
 		req.Editions = []model.EditionKey{q.Edition}
 	}
 	after := 0
+	var language model.LocaleID
+	var texts model.CellTexts
+	pictures := map[*model.Block][]model.Picture{}
+	req.Pictures = func(at *model.Block, p model.Picture) { pictures[at] = append(pictures[at], p) }
 	page, err := d.Service.ReadEach(ctx, req, func(b *model.Block, r change.BlockRead) error {
 		if !r.Ref.Edition.IsZero() && !b.IsSourceEdition(r.Ref.Edition) {
 			own = r.Ref.Edition
 			return change.ErrStop
 		}
+		if language == "" {
+			language = b.SourceLocale
+		}
+		texts.Add(b)
 		blk := Block{Block: b}
 		if e, ok := r.Editions[change.Ref{Edition: q.Edition}.EditionText()]; ok && !q.Edition.IsZero() {
 			blk.Status, blk.Stale = e.Status, e.Stale
+		}
+		if d.Stand != nil && !q.Edition.IsZero() {
+			d.Stand(ctx, r.Ref.Doc, &blk, q.Edition)
+		}
+		if q.Count {
+			st.Counts.add(blk, q.Edition, q.Only)
 		}
 		found := st.At >= 0
 		switch {
 		case !found && answersTo(blk, q.Block):
 			st.At = len(st.Blocks)
+		case !q.Only.Keeps(blk, q.Edition):
+			return nil
 		case !found && q.Block != "":
 			// The block is still ahead: keep the ones a reader sees before it.
 			st.Blocks = append(st.Blocks, blk)
@@ -88,7 +113,15 @@ func (d *Documents) pass(ctx context.Context, q Query) (st *Stretch, own model.E
 			}
 			return nil
 		case after == q.After:
-			st.MoreAfter = true
+			if !st.MoreAfter {
+				st.MoreAfter = true
+				for _, kept := range st.Blocks {
+					texts.Await(kept.Block)
+				}
+			}
+			if q.Count || texts.Awaiting() {
+				return nil
+			}
 			return change.ErrStop
 		default:
 			after++
@@ -103,6 +136,18 @@ func (d *Documents) pass(ctx context.Context, q Query) (st *Stretch, own model.E
 	if !own.IsZero() {
 		return st, own, nil
 	}
+	for i := range st.Blocks {
+		st.Blocks[i].Pictures = pictures[st.Blocks[i].Block]
+		if t := texts.Of(st.Blocks[i].Block); t != st.Blocks[i].Block {
+			st.Blocks[i].Shows = t
+		}
+	}
+	if first := pictures[nil]; len(first) > 0 && len(st.Blocks) > 0 && !st.MoreBefore && q.Only == nil {
+		for i := range first {
+			first[i].At = model.PictureAbove
+		}
+		st.Blocks[0].Pictures = slices.Concat(first, st.Blocks[0].Pictures)
+	}
 	if q.Block != "" && st.At < 0 {
 		return nil, own, NoBlock(page.Doc, q.Block)
 	}
@@ -114,8 +159,8 @@ func (d *Documents) pass(ctx context.Context, q Query) (st *Stretch, own model.E
 		st.Document.Doc = page.Doc
 	}
 	st.Document.Format = cmp.Or(st.Document.Format, page.Format)
-	if st.Document.Language == "" && len(st.Blocks) > 0 {
-		st.Document.Language = string(st.Blocks[0].SourceLocale)
+	if st.Document.Language == "" {
+		st.Document.Language = string(language)
 	}
 	if !writesLanguage(q.Edition, model.LocaleID(st.Document.Language), writes) {
 		return nil, own, NoEdition(page.Doc, q.Edition, writes)

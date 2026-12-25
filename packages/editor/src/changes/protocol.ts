@@ -15,6 +15,7 @@
 import type {
   BlockRead,
   ChangeFinding,
+  ChangeGate,
   ChangeOp,
   ChangeRef,
   ChangeRun,
@@ -26,6 +27,8 @@ import type {
   FormatDescription,
   HistoryRequest,
   OpResult,
+  Passage,
+  PersonReason,
   ReadPage,
   ReadRequest,
   RunPath,
@@ -54,19 +57,16 @@ export function docPath(path: string): string {
 /**
  * Read one block of a document. `doc` may be the file of one edition, whose
  * read names that edition (a translation's file reads its translation).
- * `editions` names editions in files of their own to show beside it.
+ * `editions` names editions in files of their own to show beside it, and
+ * `file_keys` says that `block` is the key a surface showing `doc` has for it.
  */
 export async function readBlock(
   client: ChangePort,
   doc: string,
   block: string,
-  editions?: string[],
+  options?: Pick<ReadRequest, "editions" | "file_keys">,
 ): Promise<BlockRead | null> {
-  const page = await client.read({
-    doc: docPath(doc),
-    blocks: [block],
-    ...(editions && editions.length > 0 ? { editions } : {}),
-  });
+  const page = await client.read({ doc: docPath(doc), blocks: [block], ...options });
   return page?.blocks[0] ?? null;
 }
 
@@ -149,14 +149,72 @@ export function setContentOps(
   }));
 }
 
+/** The revisions of a text as a screen shows it, which a decision on it names. */
+export interface ShownText {
+  /** The revision of the text decided on. */
+  rev: string;
+  /**
+   * The revision of the original shown beside a translation. A screen that
+   * shows no original leaves it out.
+   */
+  basis?: string;
+}
+
+/** The text a passage was read for, as the passage shows it. */
+export function shownText({ ref, units }: Passage): ShownText | undefined {
+  const unit = units.find((u) => u.ref.block === ref.block);
+  if (!ref.edition) return unit && { rev: unit.source.rev };
+  return unit?.edition && { rev: unit.edition.rev, basis: unit.source.rev };
+}
+
 /**
- * A decide operation on the edition read at `rev`. An edition read with no
- * content in its home (a held-back draft the project store holds) is named
- * `absent`: the decision binds to the draft while the home still holds
- * nothing for it, and is refused as stale, with the text, once it does.
+ * A decide operation on the edition read at `rev`. It binds to the original
+ * read beside it too, so it is refused as stale once either has moved. An
+ * edition read with no content in its home (a held-back draft the project
+ * store holds) is named `absent`: the decision binds to the draft while the
+ * home still holds nothing for it, and is refused as stale, with the text,
+ * once it does.
  */
-export function decideOp(ref: ChangeRef, rev: string, outcome: "establish" | "reject"): ChangeOp {
-  return { op: "decide", at: ref, if_match: rev, outcome };
+export function decideOp(
+  ref: ChangeRef,
+  { rev, basis }: ShownText,
+  outcome: "establish" | "reject",
+  /** What a person says is wrong with a text they reject. */
+  reasons?: readonly PersonReason[],
+): ChangeOp {
+  return {
+    op: "decide",
+    at: ref,
+    if_match: rev,
+    ...(basis && { basis }),
+    outcome,
+    ...(reasons?.length && { reasons: [...reasons] }),
+  };
+}
+
+/** How a change set is sent beyond its operations. */
+export interface ChangeSetOptions {
+  /** One line a person reads in history. */
+  note?: string;
+  /**
+   * `report` lands the change with the check findings it introduces: a
+   * person's deliberate override of a failing check. The default refuses it.
+   */
+  gate?: ChangeGate;
+}
+
+/**
+ * A change set of ops. A decision that names the original its person read is
+ * held to it (require_basis).
+ */
+export function changeSet(ops: ChangeOp[], { note, gate }: ChangeSetOptions = {}): ChangeSet {
+  const bound = ops.some((op) => op.op === "decide" && op.basis);
+  return {
+    ops,
+    ...(note && { note }),
+    ...(gate && { gate }),
+    ...(bound && { require_basis: true }),
+  };
 }
 
 /** The operation results of a change set that did not land. */
@@ -172,6 +230,15 @@ export function staleRefusal(res: ChangeResult): { op: OpResult; current: Curren
     }
   }
   return null;
+}
+
+/**
+ * Whether a stale refusal is about the original a decision was made beside,
+ * and not about the text decided on. Its `current` is the original as it now
+ * stands.
+ */
+export function originalMoved(op: OpResult): boolean {
+  return op.error?.code === "stale" && op.error.field === "basis";
 }
 
 /**

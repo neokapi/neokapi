@@ -262,9 +262,3 @@ func chainDepth(causationID string) int {
 func IsVoiceEvent(t platev.EventType) bool {
 	return strings.HasPrefix(string(t), "voice.")
 }
-
-// NextCausationID increments the causation chain.
-func NextCausationID(event platev.Event) string {
-	depth := chainDepth(event.CausationID)
-	return fmt.Sprintf("%s:%d", event.ID, depth+1)
-}

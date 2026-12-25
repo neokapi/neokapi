@@ -251,6 +251,9 @@ type planExceptionsDTO struct {
 	// the source; nil before any check.
 	SourceFindings *int   `json:"source_findings,omitempty"`
 	CheckedAt      string `json:"checked_at,omitempty"`
+	// Checking says a check of the source is queued or running, so the findings
+	// are about to change.
+	Checking bool `json:"checking,omitempty"`
 	// ByRule names the rules behind the most findings: in the source, as the
 	// last project-wide check counted them, and in each language the caller
 	// may review, over the translations the deck holds back.
@@ -321,9 +324,9 @@ func (s *Server) HandleGetReviewPlan(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	stream := strings.TrimSpace(c.QueryParam("stream"))
 	if stream == "" {
@@ -332,8 +335,8 @@ func (s *Server) HandleGetReviewPlan(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
 	ws, err := s.AuthStore.GetWorkspace(ctx, wsID)
-	if err != nil || ws == nil {
-		return apiErr(c, http.StatusNotFound, "workspace not found")
+	if err != nil {
+		return notFoundOr(c, err, "workspace")
 	}
 	perms := callerPermissions(c)
 	reach := callerReach(c)
@@ -343,7 +346,7 @@ func (s *Server) HandleGetReviewPlan(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	out, err := s.computeReviewPlan(ctx, ws, proj, stream, planCaller{
-		userID: userID, perms: perms, reach: reach, locales: locales,
+		userID: userID, perms: perms, reach: reach, locales: locales, terms: s.termDeciderOf(c, wsID),
 	})
 	if err != nil {
 		return serverErr(c, err)
@@ -366,6 +369,8 @@ type planCaller struct {
 	perms   platauth.Permission
 	reach   platauth.CoordinateReach
 	locales []string
+	// terms is the caller's decider in the project's workspace.
+	terms *termDecider
 	// context is the caller's context cards when already counted, as the
 	// review inbox counts them before it builds a plan; nil counts them.
 	context *callerContext
@@ -378,13 +383,30 @@ type callerContext struct {
 	ok    bool
 }
 
-// computeReviewPlan builds a project's plan for one caller. The review plan
-// route and the review inbox both answer with it.
+// computeReviewPlan builds a project's plan for one caller, as the review plan
+// route answers it.
 func (s *Server) computeReviewPlan(ctx context.Context, ws *platauth.Workspace, proj *platstore.Project, stream string, caller planCaller) (reviewPlanResponse, error) {
 	b, err := s.planBasisOf(ctx, ws, proj, stream)
 	if err != nil {
 		return reviewPlanResponse{}, err
 	}
+	// Whoever followed a check of the source to its end reads what it counted,
+	// which the snapshot holds some seconds later. The check is looked for first,
+	// so one that ends in between is read as running.
+	checking, err := s.sourceCheckRunning(ctx, proj.ID, stream)
+	if err != nil {
+		return reviewPlanResponse{}, err
+	}
+	if b.snap.Exceptions, err = s.planExceptions(ctx, proj, stream); err != nil {
+		return reviewPlanResponse{}, err
+	}
+	if b.snap.Exceptions.SourceFindings == nil && !checking && stream == reviewInboxStream {
+		s.checkSourceWhenDue(ctx, proj, ws.Slug)
+		if checking, err = s.sourceCheckRunning(ctx, proj.ID, stream); err != nil {
+			return reviewPlanResponse{}, err
+		}
+	}
+	b.snap.Exceptions.Checking = checking
 	return s.reviewPlanFrom(ctx, ws, proj, stream, caller, b)
 }
 
@@ -414,7 +436,7 @@ func (s *Server) reviewPlanFrom(ctx context.Context, ws *platauth.Workspace, pro
 	}
 	known := caller.context
 	if known == nil {
-		entry, ok, err := s.contextInbox(ctx, ws, proj, caller.userID, caller.perms, caller.reach)
+		entry, ok, err := s.contextInbox(ctx, ws, proj, caller.userID, caller.perms, caller.reach, caller.terms)
 		if err != nil {
 			return out, err
 		}
@@ -426,6 +448,7 @@ func (s *Server) reviewPlanFrom(ctx context.Context, ws *platauth.Workspace, pro
 	out.Exceptions = planExceptionsDTO{
 		SourceFindings: b.snap.Exceptions.SourceFindings,
 		CheckedAt:      b.snap.Exceptions.CheckedAt,
+		Checking:       b.snap.Exceptions.Checking,
 		ByRule:         planRulesDTO{Source: b.snap.Exceptions.ByRule.Source, Targets: map[string][]planRuleDTO{}},
 	}
 	if out.Exceptions.ByRule.Source == nil {
@@ -711,7 +734,11 @@ func (s *Server) planConceptCounts(ctx context.Context, ws *platauth.Workspace, 
 			}
 		}
 	}
-	out.Proposable = termProposalsWaiting(concepts, proj)
+	held, err := s.TermProposals.In(ctx, proj.WorkspaceID)
+	if err != nil {
+		return out, err
+	}
+	out.Proposable, _ = termProposalsWaiting(concepts, held, proj)
 	return out, nil
 }
 
@@ -854,9 +881,9 @@ func (s *Server) HandleSettleReviewPlan(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	stream := strings.TrimSpace(req.Stream)
 	if stream == "" {
@@ -864,8 +891,8 @@ func (s *Server) HandleSettleReviewPlan(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	ws, err := s.AuthStore.GetWorkspace(ctx, wsID)
-	if err != nil || ws == nil {
-		return apiErr(c, http.StatusNotFound, "workspace not found")
+	if err != nil {
+		return notFoundOr(c, err, "workspace")
 	}
 	out, err := s.settleReviewPlan(c, ws, proj.ID, stream, req.Locales, false)
 	switch {
@@ -896,9 +923,9 @@ func (s *Server) HandleStartReviewPlanScan(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	if prev := s.planScan(ctx, proj, wsID); prev != nil && scanRunning(prev.Status) {
@@ -908,11 +935,11 @@ func (s *Server) HandleStartReviewPlanScan(c *echo.Context) error {
 		return apiErr(c, http.StatusNotFound, errNoProject.Error())
 	}
 	job, status, err := s.startProjectTermScan(ctx, proj, c.Param("ws"), nil)
-	if err != nil && job == nil {
-		return apiErr(c, status, err.Error())
+	if err != nil && status == http.StatusPaymentRequired {
+		return c.JSON(status, errInsufficientCredits)
 	}
 	if err != nil {
-		return serverErr(c, err)
+		return serverErrStatus(c, max(status, http.StatusInternalServerError), err)
 	}
 	return c.JSON(http.StatusAccepted, reviewPlanScanResponse{Scan: planScanDTO{
 		ID: job.ID, Status: string(job.Status), Progress: job.Progress,
@@ -969,9 +996,9 @@ func (s *Server) HandleConfirmReviewCoordinates(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	coords, err := s.planCoordinates(ctx, proj, reviewInboxStream)
 	if err != nil {

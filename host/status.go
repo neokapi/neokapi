@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/gate"
@@ -18,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/output"
 )
@@ -62,6 +64,9 @@ type StatusOutput struct {
 	// other is wording a person or an agent wrote into a draft whose file has
 	// appeared since without it, which kapi merge writes into the file.
 	Conflicts []StatusConflict `json:"conflicts,omitempty"`
+	// BothChanged lists the terms and the voices that this checkout and
+	// another member both changed. A push waits until somebody chooses.
+	BothChanged []connector.ContextConflict `json:"both_changed,omitempty"`
 	// Warnings name the source files the coverage left out because their name
 	// cannot fill their collection's target template safely
 	// (check.WarningUnsafeTargetName): each has no target to count.
@@ -116,12 +121,15 @@ type StatusVenue struct {
 // `kapi status`: ahead/behind transport counts plus any in-flight convergence
 // runs. It mirrors the JSON the kapi-bowrain `server-status` command emits.
 type StatusServerSection struct {
-	ServerURL   string            `json:"server_url,omitempty"`
-	Project     string            `json:"project,omitempty"`
-	PendingPush int               `json:"pending_push"`
-	PendingPull int               `json:"pending_pull"`
-	LastSync    string            `json:"last_sync,omitempty"`
-	ActiveRuns  []StatusActiveRun `json:"active_runs,omitempty"`
+	ServerURL   string `json:"server_url,omitempty"`
+	Project     string `json:"project,omitempty"`
+	PendingPush int    `json:"pending_push"`
+	PendingPull int    `json:"pending_pull"`
+	LastSync    string `json:"last_sync,omitempty"`
+	// Push is this checkout's last push when it is not known to have landed.
+	// What it sent counts under PendingPush.
+	Push       *connector.OpenPush `json:"push,omitempty"`
+	ActiveRuns []StatusActiveRun   `json:"active_runs,omitempty"`
 	// Stream is the state of this checkout's stream on the server. Absent
 	// from a server that predates stream state.
 	Stream      *ServerStream      `json:"stream,omitempty"`
@@ -132,6 +140,10 @@ type StatusServerSection struct {
 	// Unreached is why the server could not be asked. The push count is
 	// still measured on this machine; the pull count is not known.
 	Unreached string `json:"unreached,omitempty"`
+	// MovedTo is the project at the present address of its workspace, when the
+	// server answered that the workspace has given up the one in the recipe.
+	// Unreached says so in words.
+	MovedTo string `json:"moved_to,omitempty"`
 }
 
 // StatusGovernance is the governance axis of the status report: the freshness
@@ -153,6 +165,10 @@ type StatusGovernance struct {
 	// never was. It dates the observation; it decides nothing, because a clock
 	// cannot say whether what it timed has moved since.
 	ObservedAt string `json:"observed_at,omitempty"`
+
+	// answered marks a comparison that was not made although the server
+	// answered: its workspace has moved. The content line gives the reason.
+	answered bool
 }
 
 // Divergence compares what this project observed against what the venue holds
@@ -239,6 +255,9 @@ func (o StatusOutput) FormatText(w io.Writer) error {
 	}
 	if o.HistoryNotPulled {
 		fmt.Fprintln(w, HistoryNotPulledNote+".")
+	}
+	if len(o.BothChanged) > 0 {
+		fmt.Fprintln(w, connector.ConflictsLine(o.BothChanged))
 	}
 	conflicts := o.Conflicts
 	if output.Summarized(o.limit, len(conflicts)) {
@@ -364,7 +383,9 @@ func (o StatusOutput) writeCoverageGrid(w io.Writer) {
 // assumption invisible. It is counted, named, and it clears itself: the next
 // decision on the unit records a basis.
 func (o StatusOutput) writeBasisLines(w io.Writer) {
-	stale, unknown, failing, termsNotChecked := 0, 0, 0, 0
+	stale, unknown, failing, termsNotChecked, outdated := 0, 0, 0, 0, 0
+	var unpaired []string
+	var decisions staleByFile
 	// A locale is named as ungoverned only when terms govern none of its scopes.
 	var locales []string
 	scopes, ungovernedScopes := map[string]int{}, map[string]int{}
@@ -378,6 +399,9 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		rejected += lc.RejectedAwaitingDraft
 		leftForPerson += lc.RejectedLeftForPerson
 		termsNotChecked += lc.TermsNotChecked
+		outdated += lc.OutdatedFiles
+		unpaired = append(unpaired, lc.UnpairedFiles...)
+		decisions.add(lc)
 		if scopes[lc.Locale] == 0 {
 			locales = append(locales, lc.Locale)
 		}
@@ -393,17 +417,18 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		}
 	}
 	if stale > 0 {
-		fmt.Fprintf(w, "\n%d block(s) stale: the source changed since the translation was decided. "+
+		fmt.Fprintf(w, "\n%d block(s) stale: the source reads differently now than when the translation was made. "+
 			"They do not ship.\n", stale)
-		// Which of the two things a stale unit waits on, so the reader is sent
-		// to the command that moves it. Silent for a producer that reports only
-		// the total, where the headline above is all there is to say.
-		if awaitingDraft > 0 {
-			fmt.Fprintf(w, "  %d await a draft against the source the project holds now: `kapi up`.\n", awaitingDraft)
-		}
-		if awaitingReview > 0 {
-			fmt.Fprintf(w, "  %d have been re-drafted and await re-review: `kapi status --review`.\n", awaitingReview)
-		}
+		writeStaleSplit(w, awaitingDraft, awaitingReview)
+		decisions.write(w, o.limit)
+	}
+	if outdated > 0 {
+		fmt.Fprintf(w, "\n%d translated file(s) hold a text the source no longer has, or hold its texts in another order. "+
+			"They do not ship. `kapi up` writes them from the source again.\n", outdated)
+	}
+	if len(unpaired) > 0 {
+		fmt.Fprintln(w)
+		writeUnpairedFiles(w, unpaired)
 	}
 	// A rejection on a source nobody has rewritten gets its own line rather than
 	// a third half of the stale split. Its basis names the source the project
@@ -429,13 +454,91 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 			"but their targets could not be read to check. They do not ship.\n", termsNotChecked)
 	}
 	if len(ungoverned) > 0 {
-		fmt.Fprintf(w, "\nNo terms govern %s: neither the terms bound where its content sits nor the recipe's "+
-			"term_rules have a rule for it, so terminology is not a bar to shipping there.\n", strings.Join(ungoverned, ", "))
+		fmt.Fprintf(w, "\nNo terms govern %s: neither the terms bound where its content sits nor the "+
+			"term_rules in kapi.yaml have a rule for it, so terminology is not a bar to shipping there.\n", strings.Join(ungoverned, ", "))
 	}
 	if unknown > 0 {
 		fmt.Fprintf(w, "\n%d block(s) hold a decision recorded before its source basis; they count as current "+
 			"until the block is decided again.\n", unknown)
 	}
+}
+
+// staleDecisions is LocaleCoverage.StaleDecisions of one document over the languages
+// that have some.
+type staleDecisions struct {
+	convergence.StaleDecisions
+	locales []string
+}
+
+// staleByFile lists the documents that have some, in the order they came.
+type staleByFile struct {
+	files []staleDecisions
+	at    map[string]int // the index of each document in files
+}
+
+// add adds what lc has to the documents of the languages before it.
+func (b *staleByFile) add(lc LocaleCoverage) {
+	for _, d := range lc.StaleDecisions {
+		i, ok := b.at[d.File]
+		if !ok {
+			if b.at == nil {
+				b.at = map[string]int{}
+			}
+			i = len(b.files)
+			b.at[d.File] = i
+			b.files = append(b.files, staleDecisions{File: d.File})
+		}
+		f := &b.files[i]
+		f.Approved += d.Approved
+		f.Rejected += d.Rejected
+		if !slices.Contains(f.locales, lc.Locale) {
+			f.locales = append(f.locales, lc.Locale)
+		}
+	}
+}
+
+// write names the documents with decisions that no longer count, so a person knows
+// where to decide again. The document can be the same file as before: a newer kapi can
+// read text in it that an earlier one left out.
+func (b *staleByFile) write(w io.Writer, limit int) {
+	decisions := b.files
+	if len(decisions) == 0 {
+		return
+	}
+	fmt.Fprint(w, "  Decisions that no longer count, by source file:\n")
+	rest := 0
+	if output.Summarized(limit, len(decisions)) {
+		rest, decisions = len(decisions)-limit, decisions[:limit]
+	}
+	for _, d := range decisions {
+		var counts []string
+		if d.Approved > 0 {
+			counts = append(counts, fmt.Sprintf("%d approved", d.Approved))
+		}
+		if d.Rejected > 0 {
+			counts = append(counts, fmt.Sprintf("%d rejected", d.Rejected))
+		}
+		fmt.Fprintf(w, "    %s: %s (%s)\n", termtext.Path(d.File), strings.Join(counts, ", "), strings.Join(d.locales, ", "))
+	}
+	if rest > 0 {
+		fmt.Fprintf(w, "    and %d more file(s): `kapi status --all`\n", rest)
+	}
+	fmt.Fprint(w, "  If nobody edited a file, this version of kapi reads it differently than the one before.\n")
+}
+
+// writeUnpairedFiles names the translated files kapi cannot pair with their
+// sources, and what a person can do about them. kapi status and a run say the
+// same.
+func writeUnpairedFiles(w io.Writer, files []string) {
+	if len(files) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "%d translated file(s) hold more or fewer texts than their source, and nothing recorded says which text each translation belongs to. "+
+		"A run without a provider leaves them as they are:\n", len(files))
+	for _, f := range files {
+		fmt.Fprintf(w, "  %s\n", termtext.Path(f))
+	}
+	fmt.Fprintln(w, filehome.SettlePairs+".")
 }
 
 // writeShipSummary closes the grid with the one number a release decision needs:
@@ -524,14 +627,19 @@ const statusLabelWidth = 12
 // on this machine.
 const ContextLocalLine = "Context: on this machine only. Connect the project to a server with `kapi init --server` to share it."
 
-// writeVenueLine renders the one-line convergence-venue standing for a
-// server-connected recipe: where `kapi up` would run and under which
-// server.converge policy.
+// writeVenueLine says where `kapi up` works for a project connected to a
+// server, and what a push starts there when kapi.yaml sets it.
 func writeVenueLine(w io.Writer, v StatusVenue) {
-	statusLabel(w, "venue")
-	fmt.Fprint(w, v.Venue)
-	if v.ConvergePolicy != "" {
-		fmt.Fprintf(w, " · converge: %s", v.ConvergePolicy)
+	statusLabel(w, "kapi up")
+	fmt.Fprintf(w, "runs on the %s", v.Venue)
+	switch v.ConvergePolicy {
+	case "":
+	case "on-push":
+		fmt.Fprint(w, " · every push starts a run")
+	case "manual":
+		fmt.Fprint(w, " · a push starts no run")
+	default:
+		fmt.Fprintf(w, " · server.converge: %s", termtext.Plain(v.ConvergePolicy, unreachedTextLimit))
 	}
 	if v.Note != "" {
 		fmt.Fprintf(w, " (%s)", v.Note)
@@ -558,7 +666,9 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 	}
 	fmt.Fprintln(w)
 	statusLabel(w, "content")
-	if s.Unreached != "" {
+	if s.MovedTo != "" {
+		fmt.Fprintf(w, "%s · %d to push · %s", url, s.PendingPush, termtext.Plain(s.Unreached, unreachedTextLimit))
+	} else if s.Unreached != "" {
 		fmt.Fprintf(w, "%s · %d to push · server not reached: %s", url, s.PendingPush, termtext.Plain(s.Unreached, unreachedTextLimit))
 	} else {
 		fmt.Fprintf(w, "%s · %d to push · %d to pull", url, s.PendingPush, s.PendingPull)
@@ -570,8 +680,33 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 		fmt.Fprint(w, " · ", line)
 	}
 	fmt.Fprintln(w)
-	writeGovernanceLine(w, s.Governance)
+	writeOpenPushLine(w, s.Push)
+	governance := s.Governance
+	if governance != nil && s.MovedTo != "" {
+		g := *governance
+		g.answered = true
+		governance = &g
+	}
+	writeGovernanceLine(w, governance)
 	writeTermsLine(w, s.Terminology)
+}
+
+// writeOpenPushLine says what became of the last push, when it is not known to
+// have landed.
+func writeOpenPushLine(w io.Writer, p *connector.OpenPush) {
+	if p == nil {
+		return
+	}
+	statusLabel(w, "")
+	id := termtext.Plain(p.ID, runTextLimit)
+	switch p.State {
+	case connector.IngestQueued:
+		fmt.Fprintf(w, "the server is still applying push %s, sent %s\n", id, p.SentAt)
+	case connector.IngestFailed:
+		fmt.Fprintf(w, "push %s was not applied: %s\n", id, termtext.Plain(p.Reason, unreachedTextLimit))
+	default:
+		fmt.Fprintf(w, "the server could not be asked whether it applied push %s, sent %s\n", id, p.SentAt)
+	}
 }
 
 // unreachedTextLimit is the longest the reason a server was not reached is
@@ -618,6 +753,10 @@ func writeGovernanceLine(w io.Writer, g *StatusGovernance) {
 	if !compared {
 		if g.ObservedAt == "" {
 			fmt.Fprintln(w, "never observed; a push or pull records what the venue holds")
+			return
+		}
+		if g.answered {
+			fmt.Fprintf(w, "not checked (last observed %s)\n", g.ObservedAt)
 			return
 		}
 		fmt.Fprintf(w, "not checked; the venue could not be reached (last observed %s)\n", g.ObservedAt)
@@ -775,6 +914,11 @@ func shipCell(lc LocaleCoverage, s *output.Styles) string {
 	if lc.FailingChecks > 0 {
 		return s.Warn.Render("blocked: checks")
 	}
+	// So is a file whose source lost or moved a text: every unit in it can be
+	// approved.
+	if lc.OutdatedFiles > 0 {
+		return s.Warn.Render("blocked: outdated file")
+	}
 	// A unit the project's terms govern with no terminology result is read the
 	// same way: a check that did not run is not one that passed.
 	if lc.TermsNotChecked > 0 {
@@ -868,7 +1012,7 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 			unread.warn(a, cmd)
 			_, readNothing := unread.unitsSkipped(root, append(append([]VerifyUnit{}, units...), srcUnits...))
 			return output.Print(cmd, reviewQueueOutput{
-				Project: proj.Name, Pending: queue.Pending, Languages: queue.Languages,
+				Project: proj.Name, Pending: reviewQueueRows(queue.Pending), Languages: queue.Languages,
 				Warnings: queue.Warnings, readNothing: readNothing, filter: langs,
 				limit: output.TextLimit(cmd),
 			})
@@ -964,6 +1108,9 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		}
 		out.HistoryNotPulled = a.historyNotPulled(CmdContext(cmd), root, units)
 		out.Conflicts = a.statusConflicts(CmdContext(cmd), projectPath)
+		if out.BothChanged, err = a.ContextConflicts(CmdContext(cmd), root); err != nil {
+			return err
+		}
 		out.Warnings = a.unsafeTargetWarnings(proj, root, localeFilter)
 		a.WarnInertRecipeFields(cmd, proj)
 		a.WarnStoreLocaleDrift(cmd, projectPath)
@@ -1043,7 +1190,7 @@ func (a *App) statusVenue(proj *project.KapiProject) *StatusVenue {
 	}
 	v := &StatusVenue{Venue: string(UpVenueServer), ConvergePolicy: binding.Converge}
 	if problem := a.serverPluginProblem(serverUpCommand, binding.Key); problem != "" {
-		v.Note = "kapi up cannot run there: " + problem
+		v.Note = "this machine cannot start it: " + problem
 	}
 	return v
 }

@@ -46,17 +46,20 @@ Pick **All projects**, open **People** in **Settings** and choose **Invite**.
 Enter the email address and pick the role to grant: Admin, Member, or Viewer. An
 invitation cannot make somebody an owner.
 
-An invitation is delivered by email and also includes a shareable join link. The
-recipient creates an account if they do not already have one, then joins the
-workspace with the role you chose. Each invitation has an expiry date, and a
-pending invitation can be revoked from the same page at any time before it is
-used.
+Bowrain emails the invitation, and you can also copy its link from the list. On
+a server that sends no emails, the link is the only way. The recipient creates
+an account if they do not already have one, then joins the workspace with the
+role you chose. Each invitation has an expiry date, and a pending invitation can
+be revoked from the same page at any time before it is used.
 
 ## Changing a role, or removing someone {#changing-a-role}
 
 **People** lists the members with a role beside each name. An owner or admin
 picks another role there, or selects **Remove**. Only an owner can change an owner
-or make one, and a workspace always keeps at least one.
+or make one, and a workspace always keeps at least one. You give a role, change it
+or take it away only when it holds no more in the workspace than you do, with the
+[role overrides](#governance-controls) of the workspace. An API token limited to a
+language or to a part of the content gives no workspace role and no invitation.
 
 ## Project role templates {#project-role-templates}
 
@@ -75,13 +78,18 @@ Each new workspace is seeded with built-in templates:
 
 Select **Edit roles** under **People** in **Settings**. You can adjust the
 permissions of a built-in template, and create custom templates of your own;
-built-in templates cannot be deleted, but custom ones can.
+built-in templates cannot be deleted. A custom one can be deleted once no project
+member and no team has it.
+
+You change what a template gives when you hold it yourself, as it is and as you
+make it, in the workspace and in every project that uses the template. Its name
+and description you can always change.
 
 A template is assembled from individual permissions grouped by area:
 
 - **Content**: view content, edit source, translate, review. `translate` writes
-  and rejects a translation. Approving one needs `review`, so a template without
-  it can contribute and send work back, and only a reviewer signs it off.
+  a translation and asks for a new draft of one. Approving and rejecting one need
+  `review`, so a template without it can contribute, and only a reviewer decides.
   Reading a project needs `view_content`, whatever else the template holds: its
   text and translations, notes, history, previews, streams, assets, jobs and
   scores. So does reading what the projects share, such as the voice profiles,
@@ -94,7 +102,8 @@ A template is assembled from individual permissions grouped by area:
   a change to your access within 30 seconds, and end within 30 seconds of a
   sign-out. The content memory belongs to the workspace as a whole: a run that
   drafts a project can reuse a translation from any project of the workspace,
-  including one you may not view.
+  including one you may not view. A project whose wording has to stay with its own
+  members needs a [workspace of its own](/server/translation-memory#one-memory).
 - **Knowledge**: manage terms (`manage_terms`), content memory
   (`manage_memory`), voice profiles (`manage_voice`), and assets.
 - **Operations**: run flows, manage files, manage streams, manage connectors,
@@ -115,16 +124,36 @@ workspace member a **role template** and can limit it:
   permissions can be limited to
   [a brand, a product or a channel](/getting-started/the-context-graph), written as
   `brand=acme` or `brand=acme,channel=support`. The person then reviews, or changes
-  the voice and terms, only there. The limit is stored on their membership.
+  the terms, only there. The limit is stored on their membership.
+  Somebody who changes a term outside their part suggests the change, and a
+  member who manages that term decides it. The same holds for approving a change
+  that waits for review. A term that names no brand, product or channel applies
+  to the whole project, so only somebody without a limit decides it. A voice
+  profile belongs to the whole workspace. To change it, somebody needs
+  `manage_voice` without a limit in every project. Everybody else suggests the
+  change, and the voice page says so before they save.
 
 One project can then have translators for different languages, a reviewer per
 market, a custodian per brand and a project admin, each with the access their
 job needs.
 
+You can give only what you hold in the project yourself: the permissions of the
+template, the languages and the part of the content. Someone whose access is
+limited to `nb` gives access to `nb`, and never to all languages. The same limit
+applies when you change or remove a member, and when you change a team that has
+a role in the project. An API token gives no more than its scopes. A workspace
+owner or admin can give every role, unless a deny rule takes a permission from
+them.
+
+Somebody you remove from a project, or from a team, has their workspace role there
+afterwards. When that role allows more in the project than you hold, you cannot
+remove them. Give them a narrower template in the project instead, or ask a
+workspace admin.
+
 ## Custodians {#custodians-and-points}
 
 A **custodian** is a member who may change the voice or the terms, for the whole
-workspace or for a part of the content. Giving someone `manage_voice` or
+workspace, or the terms of a part of the content. Giving someone `manage_voice` or
 `manage_terms` makes them one. Everyone else is a contributor, reviewers included,
 and contributors are not metered.
 
@@ -197,13 +226,31 @@ Select **Edit governance** under **People** in **Settings**:
   one a connector brought in, can be approved by anyone with review
   permission. In context review, a term or rule an agent or a tool wrote
   follows the same rule. A term or rule you wrote yourself needs another
-  person.
+  person, and a term from a repository counts as written by whoever pushed it.
+  If you own the workspace and nobody else can approve it, your own term or rule
+  takes effect when you save or push it. An agent's suggestion still waits for
+  you.
+  See [who can keep a term](/server/terminology#who-can-keep-a-term).
 - **Teams**: group members so they can be granted project roles in bulk.
-- **Deny rules**: negative permissions that always override grants. A rule
-  targets a user, a workspace role, or a team, and removes specific permissions
-  from them.
+- **Deny rules**: a rule takes permissions away from a user, a workspace role or a
+  team, in one project or in the whole workspace, and always overrides what they
+  were given. It binds the people it names and nobody else. An admin who may not
+  translate in one project can still invite somebody to the workspace who may. When
+  the rule holds in the whole workspace, that admin gives no role that may translate.
+  To stop an admin from adding people at all, take `manage_members` from them in the
+  whole workspace. An owner or admin makes a rule for people whose role they could
+  change, and removes one when the people it binds then hold no more than they do.
+  Only an owner makes a rule that binds an owner, or adds an owner to a team that has
+  a rule.
 - **Workspace role overrides**: tune the default permissions of a workspace
-  role when the built-in defaults do not fit.
+  role when the built-in defaults do not fit. You change a role that holds no more
+  than you do, before and after the change. Only an owner changes the owner's
+  role, and it always keeps `manage_members`. An empty list restores the built-in
+  permissions.
+
+An owner can always see and remove the deny rules and change the role overrides,
+also when a rule binds them. It takes their own sign-in, or an API token with full
+access.
 
 ## Next steps {#next-steps}
 

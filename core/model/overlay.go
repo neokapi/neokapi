@@ -96,19 +96,6 @@ func clampInt(v, lo, hi int) int {
 	return min(max(v, lo), hi)
 }
 
-func offsetInBounds(runs []Run, idx, off int) bool {
-	if off < 0 {
-		return false
-	}
-	if idx == len(runs) {
-		return off == 0 // end boundary just past the last run
-	}
-	if r := runs[idx]; r.Text != nil {
-		return off <= len([]rune(r.Text.Text))
-	}
-	return off == 0 // inline-code / non-text run carries offset 0
-}
-
 // SpansTile reports whether spans divide runs into consecutive pieces, the
 // way a segmentation that still describes its runs divides them: each span is
 // a range over the top-level runs that is in bounds, the first starts at the

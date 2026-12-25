@@ -45,6 +45,9 @@ type Request struct {
 	// Limit is the most units a page of the document holds: DefaultLimit when
 	// zero, and never more than MaxLimit.
 	Limit int `json:"limit,omitempty"`
+	// Only narrows the document to some of its units. The answer says which
+	// (Passage.Only), and a holder that narrows nothing refuses the request.
+	Only *Only `json:"only,omitempty"`
 }
 
 // UnmarshalJSON reads a request strictly. A field nobody knows, in the request
@@ -79,6 +82,14 @@ type Passage struct {
 	Document Document `json:"document"`
 	// Container is what the units are a stretch of.
 	Container Container `json:"container"`
+	// Only is what the units were narrowed to, and nil for the document as it
+	// is. The block the address names is among the units all the same.
+	Only *Only `json:"only,omitempty"`
+	// Counts are how many units of the whole document stand how, of the ones
+	// that say Only.Text. A document read from a place carries them, and a
+	// page that continues it does not. Without them the holder narrows no
+	// document.
+	Counts *Counts `json:"counts,omitempty"`
 	// Units are the blocks in reading order.
 	Units []Unit `json:"units"`
 	// Before and After are cursors to the units on either side of these, and
@@ -134,6 +145,9 @@ const (
 	OwnerRepository OwnerKind = "repository"
 	// OwnerConnector: the text is in another system that a connector reads.
 	OwnerConnector OwnerKind = "connector"
+	// OwnerUnread: the holder could not read who owns the text. It takes no edit
+	// of it until it can.
+	OwnerUnread OwnerKind = "unread"
 )
 
 // ContainerKind says what a passage's units are a stretch of.
@@ -192,7 +206,8 @@ type Unit struct {
 	// ID is the handle the holder's other routes take for the block, where it
 	// has one of its own.
 	ID string `json:"id,omitempty"`
-	// Name is the name the format gives the block: a catalog's key path.
+	// Name is the key path of the text, in a format that names its texts by key.
+	// Any other name its reader gave it is a program's address, and left out.
 	Name string `json:"name,omitempty"`
 	Role Role   `json:"role"`
 	// Level is a heading's level, 1 to 6.
@@ -201,12 +216,37 @@ type Unit struct {
 	// recorded it. A unit of any role can sit in a cell: a list item in one is
 	// still a list item.
 	Cell *Cell `json:"cell,omitempty"`
+	// TablesBefore and TablesAfter are the sizes of the tables with no text that
+	// stand right before and right after the unit. Such a table has no unit of
+	// its own.
+	TablesBefore []TableSize `json:"tables_before,omitempty"`
+	TablesAfter  []TableSize `json:"tables_after,omitempty"`
+	// Pictures are the pictures the document shows at the unit, in its order. A
+	// picture has no unit of its own.
+	Pictures []Picture `json:"pictures,omitempty"`
 	// Markup is the markup language the text is written in, such as markdown,
 	// and empty for plain text.
 	Markup string `json:"markup,omitempty"`
-	// Fixed marks a block that stays as it is in every language, such as a
-	// code sample.
+	// Fixed marks a block nobody translates here: one that stays as it is in
+	// every language, such as a code sample, and one that repeats a text of the
+	// document.
 	Fixed bool `json:"fixed,omitempty"`
+	// Repeats is the text the unit shows again. A workbook holds a text once
+	// however many cells show it, and it stands at the first of them that is not
+	// hidden. The unit has the text's words in both editions, and marks and changes
+	// are the text's.
+	Repeats *change.Ref `json:"repeats,omitempty"`
+	// Hidden marks a unit the document holds and does not show: a cell of a
+	// hidden sheet, row or column.
+	Hidden bool `json:"hidden,omitempty"`
+	// Outside marks a text that is on no page of the document: a property of the
+	// file, a comment, a text of a workbook that no cell shows.
+	Outside bool `json:"outside,omitempty"`
+	// Appearance is how the text looks in the document, in every edition. Looks
+	// are the parts of the source text that look different; nothing says which
+	// words of a translation they are.
+	Appearance *Appearance      `json:"appearance,omitempty"`
+	Looks      []model.TextLook `json:"looks,omitempty"`
 	// Source is the document's own edition.
 	Source Text `json:"source"`
 	// Edition is the edition asked for, and nil when that is the document's
@@ -217,23 +257,93 @@ type Unit struct {
 	Live *Live `json:"live,omitempty"`
 }
 
+// Appearance is how text looks in its document. What the document leaves at its
+// default is left out. A surface draws it so that the text can be read on what
+// is behind it, and never as markup of the document's.
+type Appearance struct {
+	Align      model.Align    `json:"align,omitempty"`
+	Color      model.Color    `json:"color,omitzero"`
+	Background model.Color    `json:"background,omitzero"`
+	Size       model.TextSize `json:"size,omitempty"`
+}
+
 // Cell is where a unit sits in its table.
 type Cell struct {
 	// Table names the table: units with the same one are in the same table. It
 	// is a key of the first block read in the table, so a request for the
 	// document at that block reaches the table's first row.
 	Table string `json:"table"`
+	// Name is what a worksheet calls the cell, such as B4. A cell of any other
+	// table has no name.
+	Name string `json:"name,omitempty"`
 	// Row and Column count from 1. An empty cell is no unit, so the units of a
 	// table can skip numbers. The units of one cell share both.
 	Row    int `json:"row"`
 	Column int `json:"column"`
+	// Columns is how many columns the table has, the empty ones included. It is
+	// left out where the document does not say, as in a worksheet.
+	Columns int `json:"columns,omitempty"`
+	// Rows is how many rows the table has. It is on the last unit of a table
+	// that goes on after it, with rows that hold no text.
+	Rows int `json:"rows,omitempty"`
+	// First marks the first unit of the table. The rows above it are empty.
+	First bool `json:"first,omitempty"`
 	// RowSpan and ColumnSpan are how many rows and columns a merged cell
-	// covers, and never reach past the last row and column the answer's units of
-	// the table begin in. Left out, it covers one.
+	// covers. They never reach past the size the table states, or past the last
+	// row and column the answer's units of it begin in where it states none.
+	// Left out, it covers one.
 	RowSpan    int `json:"row_span,omitempty"`
 	ColumnSpan int `json:"column_span,omitempty"`
 	// Header marks a cell that heads its column or row.
 	Header bool `json:"header,omitempty"`
+	// Others is how many other cells of the document show the same text (Repeats).
+	Others int `json:"others,omitempty"`
+	// Background is the colour of the cell, and Blanks are the colours of empty
+	// cells of the table, which have no unit.
+	Background model.Color       `json:"background,omitzero"`
+	Blanks     []model.BlankFill `json:"blanks,omitempty"`
+}
+
+// TableSize is how many rows and columns a table with no text has.
+type TableSize struct {
+	Rows    int `json:"rows"`
+	Columns int `json:"columns"`
+	// Blanks are the colours of its cells.
+	Blanks []model.BlankFill `json:"blanks,omitempty"`
+}
+
+// Picture is a picture the document shows at a unit. An answer never holds the
+// picture itself: a surface asks the holder for it by the document and the id.
+type Picture struct {
+	// ID names what the document holds of the picture, for whoever loads it. No
+	// surface shows it. Two places can show the same picture. It is empty for a
+	// picture the document only links to: nobody loads one of those on the
+	// document's word.
+	ID string `json:"id,omitempty"`
+	// At is where it stands to the unit.
+	At model.PicturePlace `json:"at"`
+	// Code is the id of the inline code it stands for, for one in the text. The code
+	// is in the unit's source text, and in a translation that kept it.
+	Code string `json:"code,omitempty"`
+	// Row and Column are the cell it begins in, in the table the unit is in, and 0
+	// for one in no table.
+	Row    int `json:"row,omitempty"`
+	Column int `json:"column,omitempty"`
+	// Slide is the number of the slide it is on, where that slide has no text and so
+	// no unit. Any other picture leaves it out.
+	Slide int `json:"slide,omitempty"`
+	// Text is its alternative text in the document's language, and Captioned says
+	// that a unit of the document holds that text as well.
+	Text      string `json:"text,omitempty"`
+	Captioned bool   `json:"captioned,omitempty"`
+	// Width and Height are the size the document shows it at, in pixels of 1/96
+	// inch. Both are left out where the document does not say.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
+	// Crop is how much of the picture the document leaves out on each side.
+	Crop model.Crop `json:"crop,omitzero"`
+	// Linked marks a picture that is outside the document.
+	Linked bool `json:"linked,omitempty"`
 }
 
 // Text is one edition of a unit.
@@ -245,11 +355,39 @@ type Text struct {
 	// Status is where the edition stands on its ladder, and empty where none
 	// is recorded.
 	Status string `json:"status,omitempty"`
-	// Waiting marks a translation nobody has approved.
+	// Waiting marks a translation that waits for a reviewer: nobody has
+	// approved it, and it is not one that waits for a new draft.
 	Waiting bool `json:"waiting,omitempty"`
+	// Rejected marks a translation whose wording a reviewer rejected. It
+	// waits for a new draft. Where it is Waiting too, the draft that came back
+	// says the same again, or the source is drafted no more, and a person
+	// writes it.
+	Rejected bool `json:"rejected,omitempty"`
 	// Stale marks an edition made from a source that has changed since.
 	Stale bool `json:"stale,omitempty"`
+	// Access is who may change the edition, where that is not everybody who
+	// may write in its language.
+	Access *Access `json:"access,omitempty"`
 }
+
+// Access limits who may change a text.
+type Access struct {
+	State AccessState `json:"state"`
+	// Yours reports that the reader may change it all the same.
+	Yours bool `json:"yours,omitempty"`
+}
+
+// AccessState is how far a text is held back from change.
+type AccessState string
+
+const (
+	// AccessRestricted is a text its owner and the reviewers of its language
+	// change.
+	AccessRestricted AccessState = "restricted"
+	// AccessPublished is a text only somebody who manages the project
+	// changes.
+	AccessPublished AccessState = "published"
+)
 
 // Live is how a running component finds a string, and what to put there.
 type Live struct {
@@ -410,6 +548,9 @@ type Mark struct {
 	State string `json:"state,omitempty"`
 	// Title is the mark in one line.
 	Title string `json:"title"`
+	// Reasons are the reason codes recorded with a decision, such as
+	// wrong_term or tone.
+	Reasons []string `json:"reasons,omitempty"`
 	// Suggestion is the wording it proposes, for a mark that proposes one.
 	Suggestion string `json:"suggestion,omitempty"`
 	// Fix is the replace_text that puts right what a term, finding or voice

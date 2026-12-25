@@ -365,8 +365,10 @@ func (d *Documents) workingCopy(ctx context.Context, key, format string, data []
 	ref := d.Prefix + key
 	located := filehome.Doc{Ref: ref, Path: copyPath, Format: filehome.RegistryBinding(d.Formats, format, ""),
 		SourceLocale: d.SourceLocale, Editions: change.EditionsPerFile,
-		NoEditionFile: "a document kept whole in the workspace holds its own edition and the translations its format holds in the document"}
-	if info := d.Formats.FormatInfo(registry.FormatID(format)); info != nil && info.Interchange {
+		NoEditionFile: func(model.EditionKey) string {
+			return "a document kept whole in the workspace holds its own edition and the translations its format holds in the document"
+		}}
+	if info := d.Formats.FormatInfo(registry.FormatID(format)); info != nil && info.HoldsTranslations() {
 		located.Editions, located.TargetLocale = change.EditionsInFile, d.TargetLocale
 	}
 	inner := filehome.New(oneDoc{located}, filehome.Options{})

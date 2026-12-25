@@ -292,7 +292,7 @@ type Term struct {
 	Locale         string `json:"locale,omitempty" jsonschema:"the term's language; omitted is the project's source language"`
 	Status         string `json:"status,omitempty" jsonschema:"preferred, admitted, deprecated or forbidden"`
 	Replacement    string `json:"replacement,omitempty" jsonschema:"the wording to use instead of a discouraged term"`
-	Replaces       string `json:"replaces,omitempty" jsonschema:"a term this one replaces"`
+	Replaces       string `json:"replaces,omitempty" jsonschema:"a term the project already holds, or the id of its concept; the new term joins that concept"`
 	DoNotTranslate *bool  `json:"do_not_translate,omitempty" jsonschema:"true keeps the term verbatim in every language, false clears that"`
 	Advisory       bool   `json:"advisory,omitempty" jsonschema:"a use of a discouraged term reports without failing a check"`
 	Competitor     bool   `json:"competitor,omitempty" jsonschema:"the term is a competitor's name"`
@@ -313,7 +313,7 @@ type Memory struct {
 
 // Recipe sets one field of the recipe through its allowlist.
 type Recipe struct {
-	Path  string          `json:"path" jsonschema:"the recipe field, as a dotted path"`
+	Path  string          `json:"path" jsonschema:"the field of kapi.yaml, as a dotted path"`
 	Value json.RawMessage `json:"value" jsonschema:"the new value"`
 }
 
@@ -397,7 +397,7 @@ var specs = []opSpec{
 	{KindMemory, func() Body { return &Memory{} }, atNone, ifMatchNone, false, true,
 		"Add or delete a content-memory pair."},
 	{KindRecipe, func() Body { return &Recipe{} }, atNone, ifMatchNone, false, true,
-		"Set one recipe field through its allowlist."},
+		"Set one field of kapi.yaml through its allowlist."},
 	{KindProvenance, func() Body { return &Provenance{} }, atEdition, ifMatchNone, false, false,
 		"Record how a tool produced an edition."},
 }

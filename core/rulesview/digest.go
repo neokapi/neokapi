@@ -21,6 +21,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -31,7 +32,7 @@ const (
 	// ("Quickcast", not "Quick cast").
 	ThemeNames = "names"
 	// ThemeWords holds term rules that replace one word with another, or say
-	// a word to avoid.
+	// a word to write or a word to avoid.
 	ThemeWords = "words"
 	// ThemeWriting holds what was suggested about how the project writes, in
 	// prose: address, tone.
@@ -43,7 +44,7 @@ const (
 // themes is every theme with the title a text digest prints for it.
 var themes = []struct{ id, title string }{
 	{ThemeNames, "Names and spellings"},
-	{ThemeWords, "Words to avoid"},
+	{ThemeWords, "Words"},
 	{ThemeWriting, "How the project writes"},
 	{ThemeMemory, "Wording in other languages"},
 }
@@ -71,6 +72,10 @@ type Digest struct {
 	// Conflicts need a person: two rules disagree, or the evidence turned
 	// against a rule.
 	Conflicts []Conflict `json:"conflicts"`
+	// BothChanged are the terms and the voices that a checkout and another
+	// member both changed. A push waits until somebody chooses. The digest of a
+	// venue holds none.
+	BothChanged []connector.ContextConflict `json:"both_changed,omitempty"`
 	// Established are the rules that came into force, newest first: every one
 	// since the marker, then a few from before it.
 	Established []Item `json:"established"`

@@ -138,13 +138,13 @@ export function ErrorNotice({
 
   if (variant === "inline") {
     return (
-      <div role="alert" data-testid={testId} className={cn("text-sm", className)}>
+      <div role="alert" data-sensitive="" data-testid={testId} className={cn("text-sm", className)}>
         <div className="flex items-start gap-1.5 text-destructive">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
           <span className="min-w-0 break-words">
             <span className="font-medium">{headline}</span>
             {detail && <span className="text-destructive/80"> · {detail}</span>}
-            {recovery && <span className="text-muted-foreground"> {recovery}</span>}
+            {recovery && <span className="text-muted-foreground"> · {recovery}</span>}
           </span>
           <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
             {retry}
@@ -160,6 +160,7 @@ export function ErrorNotice({
   return (
     <div
       role="alert"
+      data-sensitive=""
       data-testid={testId}
       className={cn(
         "rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm",

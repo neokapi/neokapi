@@ -17,9 +17,11 @@ import type {
   ChangeResult,
   ChangeSet,
   Passage,
+  PassageAccess,
   PassageMark,
   PassageOwner,
   PassageRequest,
+  PassageText,
   PassageUnit,
 } from "@neokapi/contract-types";
 import { passageLink } from "@neokapi/kapi-format";
@@ -28,12 +30,13 @@ import {
   ApiProvider,
   RestApiAdapter,
   WorkspaceProvider,
+  type JobState,
   type PermissionName,
   type ProposedChanges,
   type Workspace,
 } from "@neokapi/ui";
 import userEvent from "@testing-library/user-event";
-import { passageHistory, passageSearch } from "../../passage-link";
+import { passageHistory, passageRouteOptions } from "../../passage-link";
 import { DocumentRoute } from "./document";
 
 const DOC = "docs/kunde/prices list.md";
@@ -140,23 +143,55 @@ const queue = {
   counts: { kinds: [], languages: [{ locale: "nb", waiting: 2 }] },
 };
 const context = {
-  terms: [],
+  point: { default: true, terms_total: 0 },
+  terms: [
+    {
+      source_term: "order",
+      target_terms: ["bestiller"],
+      domain: "",
+      status: "approved",
+      start: 15,
+      end: 20,
+    },
+  ],
   notes: [],
   judgement: { findings: [] },
   history: { match: { score: 100, source: "Ask first.", target: "Spør først.", kind: "exact" } },
   provenance: {},
 };
 
-const answer = ({ ref }: PassageRequest): Passage => ({
+/** What the translation said before the reader's visit, most recent first. */
+const history = ["Spør før du bestiller mer.", "Spør oss."].map((text, i) => ({
+  seq: 2 - i,
+  changeType: "target_modified",
+  text,
+  codedText: JSON.stringify([{ text }]),
+  origin: "ai",
+  author: "",
+  timestamp: "2026-12-20T09:00:00Z",
+}));
+const notes = [
+  { id: "n1", blockId: "p2", author: "Me", text: "Is this so?", createdAt: "", removable: true },
+];
+const languages = {
+  blocks: [{ ref: at, editions: { de: { rev: "r:3", text: "Fragen Sie.", status: "draft" } } }],
+};
+
+const answer = ({ ref, only }: PassageRequest): Passage => ({
   schema: "kapi.passage/v1",
   ref,
+  ...(only && { only }),
+  counts: { all: 3, untranslated: 0, waiting: 3, rejected: 0, failing: 0 },
   ...(ref.words ? { words: { found: false } } : {}),
   document: { doc: DOC, title: "Prices", language: "en" },
   container: { kind: "document", title: "Prices", more_before: false, more_after: false },
   units,
   rung: "laid_out",
   ladder: [{ rung: "laid_out", reached: true }],
-  marks: ref.edition ? marks : marks.slice(0, 1),
+  marks: [
+    ...(ref.edition ? marks : marks.slice(0, 1)),
+    { kind: "note", id: "n1", ref: at, title: "Is this so?" },
+  ],
 });
 
 afterEach(cleanup);
@@ -192,23 +227,46 @@ describe("the page of a document", () => {
       may = ["view_content"],
       result = written,
       owner,
-    }: { may?: PermissionName[]; result?: ChangeResult; owner?: PassageOwner } = {},
+      text,
+      job,
+    }: {
+      job?: () => Partial<JobState>;
+      may?: PermissionName[];
+      result?: ChangeResult;
+      owner?: PassageOwner;
+      text?: Partial<PassageText>;
+    } = {},
   ) {
     const urls: string[] = [];
     const asked: PassageRequest[] = [];
     const sent: { to: string; set: ChangeSet }[] = [];
+    const concepts: unknown[] = [];
     const api = new RestApiAdapter("", null, async (url, init) => {
       urls.push(decodeURIComponent(url.replace(/\+/g, " ")));
       if (url.endsWith("/passages/read")) {
         asked.push(JSON.parse(String(init?.body)));
         const passage = answer(asked[asked.length - 1]);
-        return Response.json({ ...passage, document: { ...passage.document, owner } });
+        const units = passage.units.map((u) => ({
+          ...u,
+          source: { ...u.source, ...text },
+          edition: u.edition && { ...u.edition, ...text },
+        }));
+        return Response.json({ ...passage, units, document: { ...passage.document, owner } });
       }
       if (url.endsWith("/permissions")) return Response.json({ permissions: may, languages: [] });
       if (url.includes("/reader/main?item=")) return Response.json(checked);
       if (url.endsWith("/p1?view=summary")) return Response.json(project);
       if (url.includes("/review/queue?")) return Response.json(queue);
       if (url.includes("/review-context?")) return Response.json(context);
+      if (url.endsWith("/context/redraft?stream=main")) return Response.json({ job_id: "j1" });
+      if (url.includes("/history?")) return Response.json(history);
+      if (url.endsWith("/notes")) return Response.json(notes);
+      if (url.endsWith("/changes/read")) return Response.json(languages);
+      if (url.endsWith("/concepts") && init?.method === "POST") {
+        concepts.push(JSON.parse(String(init.body)));
+        return Response.json(concepts[0], { status: 202 });
+      }
+      if (url.endsWith("/jobs/j1")) return Response.json({ id: "j1", ...job?.() });
       const change = /\/streams\/main\/(changes(?:\/propose)?)$/.exec(url);
       if (!change) return Response.json([]);
       sent.push({ to: change[1], set: JSON.parse(String(init?.body)) });
@@ -224,13 +282,13 @@ describe("the page of a document", () => {
       getParentRoute: () => workspace,
       path: "p/$projectId/s/$stream/at/$",
       component: DocumentRoute,
-      validateSearch: passageSearch,
+      ...passageRouteOptions,
     });
-    const history = passageHistory(createMemoryHistory({ initialEntries: ["/"] }));
-    history.push(link);
+    const addresses = passageHistory(createMemoryHistory({ initialEntries: ["/"] }));
+    addresses.push(link);
     const router = createRouter({
       routeTree: root.addChildren([workspace.addChildren([page])]),
-      history,
+      history: addresses,
     });
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -241,7 +299,7 @@ describe("the page of a document", () => {
         </ApiProvider>
       </QueryClientProvider>,
     );
-    return { asked, urls, history, sent };
+    return { asked, urls, history: addresses, sent, concepts };
   }
 
   const link = (at: { block?: string; edition?: string; words?: string }) =>
@@ -267,6 +325,32 @@ describe("the page of a document", () => {
     expect(asked).toHaveLength(1);
     act(() => history.back());
     expect(history.location.href).toBe("/");
+  });
+
+  it("narrows the document, and puts the words searched for in no address", async () => {
+    const { asked, history, urls } = open(path({ block: "p2", edition: "nb" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Waiting for approval ?3$/ }));
+    await waitFor(() => expect(asked[1]?.only).toEqual({ standing: "waiting" }));
+    const narrowed = `${path({ block: "p2", edition: "nb" })}&show=waiting`;
+    expect(history.location.href).toBe(narrowed);
+
+    const find = screen.getByRole("searchbox", { name: "Find in the document" });
+    await userEvent.type(find, "bestiller{Enter}");
+    await waitFor(() => expect(asked).toHaveLength(3));
+    expect(asked[2]).toEqual({
+      ref: { doc: DOC, edition: "nb" },
+      extent: "document",
+      only: { text: "bestiller", standing: "waiting" },
+    });
+    await waitFor(() => expect(place()).toContain("Priser"));
+    fireEvent.click(await screen.findByText(/før du bestiller mer/));
+    await waitFor(() => expect(place()).toContain("Spør"));
+    expect(history.location.href).toBe(narrowed);
+    expect(history.location.state.find).toBe("bestiller");
+    expect(asked).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    await waitFor(() => expect(copied).toEqual([link({ block: "p2", edition: "nb" })]));
+    for (const url of urls) expect(url).not.toContain("bestiller");
   });
 
   it("gives out the link that opens the place", async () => {
@@ -408,7 +492,8 @@ describe("the page of a document", () => {
         return shown;
       };
       expect(await offered(translation, [])).toEqual([]);
-      expect(await offered(translation, ["translate"])).toEqual(["Edit", "Reject"]);
+      // A rejection ends the wait for a reviewer, so it is a reviewer's.
+      expect(await offered(translation, ["translate"])).toEqual(["Edit"]);
       expect(await offered(translation, ["translate", "review"])).toEqual([
         "Edit",
         "Reject",
@@ -420,6 +505,29 @@ describe("the page of a document", () => {
       expect(await offered(path({ block: "p2" }), ["edit_source"])).toEqual(["Edit"]);
       expect(await offered(path({ block: "p2" }), ["review"])).toEqual(["Suggest a change"]);
       expect(await offered(path({ block: "p2" }), ["translate"])).toEqual([]);
+    });
+
+    it("offers neither an edit nor a draft of a text the member may not change", async () => {
+      const offered = async (to: string, may: PermissionName[], access?: PassageAccess) => {
+        open(to, { may: ["view_content", ...may], text: { access, rejected: true } });
+        await screen.findByRole("button", { name: "Copy link" });
+        const shown = acts();
+        cleanup();
+        return shown;
+      };
+      const original = path({ block: "p2" });
+      expect(await offered(translation, ["translate"])).toEqual(["Edit", "Draft again"]);
+      expect(await offered(translation, ["translate"], { state: "restricted" })).toEqual([]);
+      const mine = { state: "restricted", yours: true } as const;
+      expect(await offered(translation, ["translate"], mine)).toEqual(["Edit", "Draft again"]);
+      // A decision changes no wording.
+      const out = { state: "published" } as const;
+      expect(await offered(translation, ["translate", "review"], out)).toEqual([
+        "Reject",
+        "Approve",
+      ]);
+      expect(await offered(original, ["edit_source"], out)).toEqual([]);
+      expect(await offered(original, ["edit_source", "review"], out)).toEqual(["Suggest a change"]);
     });
 
     it("offers no edit of an original that a repository owns, and names it", async () => {
@@ -443,11 +551,13 @@ describe("the page of a document", () => {
               op: "decide",
               at: { doc: DOC, block: "p2", edition: "nb" },
               if_match: "r:2",
+              basis: "r:1",
               outcome: "establish",
             },
           ],
         ],
       ]);
+      expect(sent[0].set.require_basis).toBe(true);
       await waitFor(() => expect(urls.filter((u) => u.includes("/review/queue?"))).toHaveLength(2));
     });
 
@@ -473,6 +583,47 @@ describe("the page of a document", () => {
     });
   });
 
+  describe("a new draft", () => {
+    const rejected = { waiting: false, rejected: true };
+    const ask = async (job: () => Partial<JobState>, text: Partial<PassageText>) => {
+      const page = open(path({ block: "p2", edition: "nb" }), {
+        may: ["view_content", "translate"],
+        text,
+        job,
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Draft again" }));
+      return page;
+    };
+
+    it("is shown once its job has written it", async () => {
+      let status: JobState["status"] = "processing";
+      const text: Partial<PassageText> = { ...rejected };
+      const { asked, urls } = await ask(() => ({ status }), text);
+      expect(await screen.findByText("Draft requested")).toBeTruthy();
+      expect(asked).toHaveLength(1);
+      expect(urls.filter((u) => u.endsWith("/jobs/j1"))).toHaveLength(1);
+
+      status = "completed";
+      Object.assign(text, said("Spør oss først.", "r:7"), { waiting: true, rejected: false });
+      await waitFor(() => expect(place()).toContain("Spør oss først."), { timeout: 3000 });
+      expect(screen.queryByText("Draft requested")).toBeNull();
+      expect(asked[1]).toEqual({ ref: { doc: DOC, block: "p2", edition: "nb" }, marks: [] });
+    });
+
+    it("says that it came back with the same wording", async () => {
+      await ask(() => ({ status: "completed" }), rejected);
+      expect(await screen.findByText("The new draft says the same")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Draft again" })).toBeTruthy();
+    });
+
+    it("says why its job wrote none", async () => {
+      const error = "Who may change this text has changed since the draft was asked for.";
+      await ask(() => ({ status: "failed", error }), rejected);
+      expect(await screen.findByText("No draft was written")).toBeTruthy();
+      expect(screen.getByText(error)).toBeTruthy();
+    });
+  });
+
   describe("what is known about a text", () => {
     async function about(link: string, may: PermissionName[]) {
       const page = open(link, { may: ["view_content", ...may] });
@@ -491,6 +642,47 @@ describe("the page of a document", () => {
           if_match: "r:2",
           runs: [{ text: "Spør først." }],
         },
+      ]);
+    });
+
+    it("writes an earlier version back as an edit of the text", async () => {
+      const { sheet, sent } = await about(path({ block: "p2", edition: "nb" }), ["translate"]);
+      fireEvent.click(await sheet.findByRole("button", { name: "Earlier versions" }));
+      fireEvent.click(sheet.getByRole("button", { name: "Restore" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      // With the revision it was read at, and under the checks of any other edit.
+      expect(sent[0].set).toEqual({
+        schema: "kapi.change/v1",
+        ops: [
+          {
+            op: "set_content",
+            at: { doc: DOC, block: "p2", edition: "nb" },
+            if_match: "r:2",
+            runs: [{ text: "Spør oss." }],
+          },
+        ],
+      });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("leads to the text in another language", async () => {
+      const { sheet, history, urls } = await about(path({ block: "p2", edition: "nb" }), []);
+      const head = await sheet.findByRole("button", { name: "Other languages" });
+      expect(urls.some((url) => url.endsWith("/changes/read"))).toBe(false);
+      fireEvent.click(head);
+      fireEvent.click(await sheet.findByRole("button", { name: /Fragen Sie\./ }));
+      await waitFor(() => expect(history.location.href).toBe(path({ block: "p2", edition: "de" })));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("deletes a note of the reader's own", async () => {
+      const { sheet, sent } = await about(path({ block: "p2", edition: "nb" }), []);
+      fireEvent.click(await sheet.findByRole("button", { name: "Delete note" }));
+      const asks = within(await screen.findByRole("dialog", { name: "Delete this note?" }));
+      fireEvent.click(asks.getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].set.ops).toEqual([
+        expect.objectContaining({ op: "unannotate", at: { doc: DOC, block: "p2" }, id: "n1" }),
       ]);
     });
 
@@ -514,6 +706,80 @@ describe("the page of a document", () => {
           value: { text: "Is this so?" },
         }),
       ]);
+    });
+  });
+
+  describe("words of the original", () => {
+    const translator: PermissionName[] = ["view_content", "translate"];
+    /** Selects words the original says at the place, as a reader does. */
+    function select(words: string) {
+      const drawn = document.querySelector('[data-passage-place] [data-passage-side="source"]')!;
+      const nodes = document.createTreeWalker(drawn, NodeFilter.SHOW_TEXT);
+      for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+        const at = node.textContent!.indexOf(words);
+        if (at >= 0) document.getSelection()!.setBaseAndExtent(node, at, node, at + words.length);
+      }
+      expect(String(document.getSelection())).toBe(words);
+      act(() => void document.dispatchEvent(new Event("selectionchange")));
+    }
+    const add = () => screen.queryByRole("button", { name: "Add a term" });
+
+    it("are added to the terms from the page, which reads its rules again", async () => {
+      const { concepts, asked, urls } = open(path({ block: "p2", edition: "nb" }), {
+        may: translator,
+      });
+      await waitFor(() => expect(place()).toContain("Ask before you order more."));
+      await screen.findByRole("button", { name: "Edit" });
+      expect(add()).toBeNull();
+      select("order more");
+      const reads = asked.length;
+      fireEvent.click(add()!);
+      const dialog = within(await screen.findByRole("dialog", { name: "Add a term" }));
+      expect(dialog.getByRole<HTMLInputElement>("textbox", { name: /^Term/ }).value).toBe(
+        "order more",
+      );
+      await userEvent.type(dialog.getByRole("textbox", { name: /^Translation/ }), "bestille mer");
+      await userEvent.click(dialog.getByRole("button", { name: "Suggest" }));
+      expect(await screen.findByText("Suggested. It waits for approval.")).toBeTruthy();
+      expect(concepts).toMatchObject([
+        { project_id: "p1", terms: [{ text: "order more" }, { text: "bestille mer" }] },
+      ]);
+      await waitFor(() => expect(asked.length).toBeGreaterThan(reads));
+      await waitFor(() =>
+        expect(document.activeElement?.hasAttribute("data-passage-place")).toBe(true),
+      );
+      for (const url of urls) expect(url).not.toMatch(/order more|bestille/);
+    });
+
+    it("are added while their translation is written, which stays as it is", async () => {
+      open(path({ block: "p2", edition: "nb" }), { may: translator });
+      fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+      await waitFor(() => expect(editor()).not.toBeNull());
+      rewrite("mer", "flere");
+      select("order more");
+      fireEvent.click(add()!);
+      const dialog = within(await screen.findByRole("dialog", { name: "Add a term" }));
+      await userEvent.click(dialog.getByRole("button", { name: "Suggest" }));
+      await screen.findByText("Suggested. It waits for approval.");
+      expect(editor().textContent).toBe("Spør før du bestiller flere.");
+      await waitFor(() => expect(document.activeElement).toBe(editor()));
+    });
+
+    it("are offered to nobody who only reads", async () => {
+      open(path({ block: "p2", edition: "nb" }));
+      await waitFor(() => expect(place()).toContain("Ask before you order more."));
+      await screen.findByRole("button", { name: "Copy link" });
+      select("order more");
+      expect(add()).toBeNull();
+    });
+
+    it("have a translation to insert while the reader writes", async () => {
+      open(path({ block: "p2", edition: "nb" }), { may: translator });
+      fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+      fireEvent.click(screen.getByRole("button", { name: "About the text" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Insert “bestiller”" }));
+      await waitFor(() => expect(editor().textContent).toContain("bestiller mer.bestiller"));
+      expect(screen.queryByRole("dialog")).toBeNull();
     });
   });
 

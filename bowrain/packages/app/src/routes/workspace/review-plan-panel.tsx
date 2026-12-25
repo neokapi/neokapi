@@ -1,16 +1,26 @@
-// The review plan on a project's Overview: what the project asks of its
+// The review plan of a project, beside its queue: what the project asks of its
 // reviewers, ordered by the reach of each decision. The coordinates and the
 // context generate the text, so they come first; then the exceptions, the
 // interfaces read in context, and what the involvement leaves to the checks.
 // The server counts every level (GET /:ws/:id/review/plan); each step links to
 // the page that decides it.
 
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { inProject } from "../project-scope";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Button, ErrorNotice, useApi, useCallerPermissions, useLocales } from "@neokapi/ui";
-import { invalidateProjectQueries } from "../../queries";
+import {
+  LoadingSpinner,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@neokapi/ui-primitives";
+import { invalidateProjectQueries, invalidateReviewLanguages } from "../../queries";
+import { followJob, JobFailed, useFollowing } from "./follow-job";
 import {
   coordinatesOpen,
   planFromServer,
@@ -280,6 +290,8 @@ export function ReviewPlanSteps({
   onInvolvement,
   onSettle,
   onScan,
+  onCheckSource,
+  checking,
   busy,
 }: {
   plan: ReviewPlan;
@@ -290,12 +302,18 @@ export function ReviewPlanSteps({
   onInvolvement?: (v: ReviewInvolvement) => void;
   onSettle?: () => void;
   onScan?: () => void;
+  /** Runs the checks on the source text of every document. */
+  onCheckSource?: () => void;
+  /** The person asked for that check, and it has not ended. */
+  checking?: boolean;
   busy?: boolean;
 }) {
   const { getDisplayName } = useLocales();
   const products = planProducts(plan.coordinates.points);
   const untranslated = Object.entries(plan.context.untranslated).filter(([, n]) => n > 0);
   const failing = plan.languages.reduce((n, l) => n + l.failing, 0);
+  const { sourceFindings } = plan.exceptions;
+  const checkingSource = checking || plan.exceptions.checking;
   const pages = plan.languages.reduce((n, l) => n + l.pages, 0);
   const pagesTotal = plan.languages.reduce((n, l) => n + l.pagesTotal, 0);
   const scanning =
@@ -312,9 +330,8 @@ export function ReviewPlanSteps({
   const held = plan.held ? plan.languages.filter((l) => l.held > 0) : [];
 
   return (
-    <section data-testid="review-plan" className="space-y-3 rounded-xl border p-4">
+    <section data-testid="review-plan" className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">Review plan</h2>
         <label className="text-muted-foreground flex items-center gap-2 text-sm">
           Involvement
           <select
@@ -458,22 +475,36 @@ export function ReviewPlanSteps({
           level="exceptions"
           next={plan.next}
           state={stateOf("exceptions")}
-          done={(plan.exceptions.sourceFindings ?? 0) === 0 && failing === 0}
+          done={sourceFindings === 0 && failing === 0 && !checkingSource}
           title="Exceptions"
         >
           <p>
-            {plan.exceptions.sourceFindings === null
-              ? t("The source has not been checked yet")
-              : t(
-                  "{count, plural, one {# finding in the source} other {# findings in the source}}",
-                  { count: plan.exceptions.sourceFindings },
-                )}
-            {" · "}
-            {t(
-              "{count, plural, one {# translation fails a check} other {# translations fail a check}}",
-              { count: failing },
-            )}
+            {[
+              sourceFindings !== null
+                ? t(
+                    "{count, plural, one {# finding in the source} other {# findings in the source}}",
+                    { count: sourceFindings },
+                  )
+                : !checkingSource && t("The source has not been checked yet"),
+              t(
+                "{count, plural, one {# translation fails a check} other {# translations fail a check}}",
+                { count: failing },
+              ),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
+          {onCheckSource ? (
+            <Button size="sm" variant="outline" disabled={checkingSource} onClick={onCheckSource}>
+              {checkingSource
+                ? t("Checking the source text…")
+                : sourceFindings === null
+                  ? t("Check the source text")
+                  : t("Check again")}
+            </Button>
+          ) : (
+            checkingSource && <p>{t("Checking the source text…")}</p>
+          )}
           {(plan.exceptions.byRule.source.length > 0 ||
             Object.values(plan.exceptions.byRule.targets).some((rs) => rs.length > 0)) && (
             <p>
@@ -603,15 +634,34 @@ export function ReviewPlanPanel({ ws, projectId, stream }: ReviewPlanPanelProps)
   const api = useApi();
   const qc = useQueryClient();
   const { can, data: permissions } = useCallerPermissions(projectId);
+  const planKey = ["project", ws, projectId, stream, "review-plan"];
   const plan = useQuery({
-    queryKey: ["project", ws, projectId, stream, "review-plan"],
+    queryKey: planKey,
     queryFn: async () => planFromServer(await api.getReviewPlan!(ws, projectId, stream)),
     enabled: !!api.getReviewPlan,
+    // Deciding in the queue behind the sheet changes what the plan counts.
+    refetchOnMount: "always",
+    // A push or a changed rule starts a check of the source.
+    refetchInterval: (q) => (q.state.data?.exceptions.checking ? 3000 : false),
+  });
+  const following = useFollowing();
+  const check = useMutation({
+    mutationFn: async () => {
+      const { job_id } = await api.runProjectChecks(ws, projectId, stream);
+      const signal = following();
+      const ended = await followJob(api, ws, job_id, signal);
+      if (!ended && !signal.aborted) throw new JobFailed(t("The check is not finished yet."));
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: planKey }),
   });
   const update = useMutation({
     mutationKey: ["review-plan", ws, projectId, stream],
     mutationFn: (apply: () => Promise<unknown>) => apply(),
-    onSuccess: () => invalidateProjectQueries(qc, ws, projectId),
+    onSuccess: () => {
+      invalidateProjectQueries(qc, ws, projectId);
+      // Approving by the plan takes translations off the queue beside it.
+      invalidateReviewLanguages(qc, ws, projectId);
+    },
   });
   function action<Args extends unknown[]>(
     allowed: boolean,
@@ -625,6 +675,7 @@ export function ReviewPlanPanel({ ws, projectId, stream }: ReviewPlanPanelProps)
   if (!api.getReviewPlan) return null;
   return (
     <>
+      {plan.isPending && <LoadingSpinner />}
       {plan.error && (
         <ErrorNotice
           error={plan.error}
@@ -636,6 +687,13 @@ export function ReviewPlanPanel({ ws, projectId, stream }: ReviewPlanPanelProps)
         <ErrorNotice
           error={update.error}
           title="Couldn't update the review plan"
+          variant="inline"
+        />
+      )}
+      {check.error && (
+        <ErrorNotice
+          error={check.error}
+          title={t("The source text was not checked")}
           variant="inline"
         />
       )}
@@ -655,9 +713,42 @@ export function ReviewPlanPanel({ ws, projectId, stream }: ReviewPlanPanelProps)
             api.setReviewInvolvement?.bind(api, ws, projectId),
           )}
           onSettle={action(can("review"), api.settleReviewPlan?.bind(api, ws, projectId, stream))}
+          onCheckSource={permissions && can("review") ? () => check.mutate() : undefined}
+          checking={check.isPending}
           onScan={action(can("manage_voice"), api.startReviewPlanScan?.bind(api, ws, projectId))}
         />
       )}
     </>
+  );
+}
+
+/** Opens the review plan beside the queue. */
+export function ReviewPlanButton(scope: ReviewPlanPanelProps) {
+  const api = useApi();
+  const [open, setOpen] = useState(false);
+  if (!api.getReviewPlan) return null;
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <Button size="sm" variant="outline">
+          {t("Review plan")}
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        className="flex w-full flex-col gap-0 sm:max-w-xl"
+        aria-describedby={undefined}
+        // A step's link opens the queue the sheet covers.
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest("a")) setOpen(false);
+        }}
+      >
+        <SheetHeader>
+          <SheetTitle>{t("Review plan")}</SheetTitle>
+        </SheetHeader>
+        <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-4">
+          <ReviewPlanPanel {...scope} />
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }

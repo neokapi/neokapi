@@ -1,6 +1,6 @@
 package backend
 
-// The digest on a project's Context hub: the rules and suggestions about how the
+// The digest of a project's context: the rules and suggestions about how the
 // project writes since the person last looked. host.ContextDigest assembles
 // it from the operation log, the same call `kapi context review` makes, so
 // the two surfaces show one thing.
@@ -111,15 +111,6 @@ func (a *App) ChooseContextSide(req ContextDecisionRequest) (*ContextFeedEntry, 
 		return nil, err
 	}
 	return a.decidedEntry(ctx, res.Kept, project)
-}
-
-// ContextNews reports, for each project whose digest holds something the
-// person has not seen, how much: what the home screen shows beside a project
-// in place of a count of work waiting. A project with nothing new is absent.
-func (a *App) ContextNews() ([]host.ContextNews, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), contextFeedTimeout)
-	defer cancel()
-	return a.hostEngine().ContextNews(ctx)
 }
 
 // tabWorkspaceKey is the workspace key of the project a tab holds.

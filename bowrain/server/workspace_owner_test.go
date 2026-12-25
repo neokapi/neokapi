@@ -179,15 +179,15 @@ func TestWorkspaceOwnership_ConcurrentChangesKeepAnOwner(t *testing.T) {
 	ctx := t.Context()
 	store := pw.srv.AuthStore
 	for round := range 10 {
-		require.NoError(t, store.UpdateRole(ctx, pw.wsID, "user-admin", platauth.RoleOwner, true))
+		require.NoError(t, store.UpdateRole(ctx, pw.wsID, "user-admin", platauth.RoleOwner, platauth.WorkspaceRoles))
 		var wg sync.WaitGroup
 		errs := make([]error, 2)
 		for i, uid := range []string{pw.ownerID, "user-admin"} {
 			wg.Go(func() {
 				if round%2 == 0 {
-					errs[i] = store.UpdateRole(ctx, pw.wsID, uid, platauth.RoleMember, true)
+					errs[i] = store.UpdateRole(ctx, pw.wsID, uid, platauth.RoleMember, platauth.WorkspaceRoles)
 				} else {
-					errs[i] = store.RemoveMember(ctx, pw.wsID, uid, true)
+					errs[i] = store.RemoveMember(ctx, pw.wsID, uid, platauth.WorkspaceRoles)
 				}
 			})
 		}
@@ -215,13 +215,13 @@ func TestWorkspaceOwnership_ConcurrentChangesKeepAnOwner(t *testing.T) {
 			if pw.roleOf(t, pw.ownerID) == "" {
 				require.NoError(t, store.AddMember(ctx, pw.wsID, pw.ownerID, platauth.RoleOwner))
 			} else {
-				require.NoError(t, store.UpdateRole(ctx, pw.wsID, pw.ownerID, platauth.RoleOwner, true))
+				require.NoError(t, store.UpdateRole(ctx, pw.wsID, pw.ownerID, platauth.RoleOwner, platauth.WorkspaceRoles))
 			}
 		}
 		if pw.roleOf(t, "user-admin") == "" {
 			require.NoError(t, store.AddMember(ctx, pw.wsID, "user-admin", platauth.RoleAdmin))
 		} else {
-			require.NoError(t, store.UpdateRole(ctx, pw.wsID, "user-admin", platauth.RoleAdmin, true))
+			require.NoError(t, store.UpdateRole(ctx, pw.wsID, "user-admin", platauth.RoleAdmin, platauth.WorkspaceRoles))
 		}
 	}
 }
@@ -254,7 +254,7 @@ func TestGroupBinding_StaysWithinTheCallersPermissions(t *testing.T) {
 	require.NoError(t, pw.srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: pw.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: "user-admin",
 		DeniedPerms: platauth.PermManageMemory,
-	}))
+	}, nil))
 	bindings := func() int {
 		list, err := pw.srv.AuthStore.ListGroupRoleBindings(ctx, group)
 		require.NoError(t, err)
@@ -287,7 +287,7 @@ type promotedAfterRead struct {
 func (p promotedAfterRead) GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error) {
 	m, err := p.AuthStore.GetMembership(ctx, workspaceID, userID)
 	if err == nil && workspaceID == p.workspaceID && userID == p.userID {
-		if perr := p.AuthStore.UpdateRole(ctx, workspaceID, userID, platauth.RoleOwner, true); perr != nil {
+		if perr := p.AuthStore.UpdateRole(ctx, workspaceID, userID, platauth.RoleOwner, platauth.WorkspaceRoles); perr != nil {
 			return nil, perr
 		}
 	}

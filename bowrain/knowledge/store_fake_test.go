@@ -193,6 +193,16 @@ func (s *memStore) LatestRev(_ context.Context, ws, conceptID string) (int64, er
 	return max, nil
 }
 
+func (s *memStore) RevisionsOf(ctx context.Context, ws string, conceptIDs []string) (map[string][]*ConceptRevision, error) {
+	out := map[string][]*ConceptRevision{}
+	for _, id := range conceptIDs {
+		if list, _ := s.ListRevisions(ctx, ws, id); len(list) > 0 {
+			out[id] = list
+		}
+	}
+	return out, nil
+}
+
 func (s *memStore) LatestRevisions(_ context.Context, ws string) (map[string]*ConceptRevision, error) {
 	out := map[string]*ConceptRevision{}
 	for _, list := range s.revisions {
@@ -278,16 +288,6 @@ func (s *memStore) ListOpenChanges(ctx context.Context, ws string) ([]OpenChange
 				open.Releases = open.Releases || op.Op == OpLogRelease
 			}
 			out = append(out, open)
-		}
-	}
-	return out, nil
-}
-
-func (s *memStore) CountChangeSetsByStatus(_ context.Context, ws string) (map[ChangeSetStatus]int, error) {
-	out := map[ChangeSetStatus]int{}
-	for _, cs := range s.changesets {
-		if cs.WorkspaceID == ws {
-			out[cs.Status]++
 		}
 	}
 	return out, nil

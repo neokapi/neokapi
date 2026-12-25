@@ -35,9 +35,8 @@ type streamCommitCheck struct {
 	wsID   string
 	wsSlug string
 
-	points   map[pointKey]pointChecks
-	gate     *termGate
-	gateRead bool
+	points map[pointKey]pointChecks
+	gate   *termGate
 }
 
 type pointKey struct {
@@ -63,36 +62,41 @@ func (k *streamCommitCheck) point(ctx context.Context, item string, locale model
 	return pc, nil
 }
 
-func (k *streamCommitCheck) termGate(ctx context.Context) *termGate {
-	if !k.gateRead {
-		k.gate = k.s.resolveTermGate(ctx, k.proj, k.stream, k.wsID)
-		k.gateRead = true
-	}
-	return k.gate
-}
-
 // Check returns the findings on each changed edition before and after the
 // change, and the fingerprint of the governance the term gate applied.
 func (k *streamCommitCheck) Check(ctx context.Context, changes []change.EditionChange) ([]change.CheckOutcome, string, error) {
 	source := k.proj.DefaultSourceLanguage
 	type blockRef struct{ doc, block string }
 	sources := map[blockRef]int{}
+	languageOf := func(ch change.EditionChange) model.LocaleID {
+		if ch.Role == change.RoleDerived {
+			return ch.Ref.Edition.Locale
+		}
+		return source
+	}
+	var (
+		languages []model.LocaleID
+		docs      []string
+	)
 	for i, ch := range changes {
 		if ch.Role == change.RoleAuthoritative {
 			sources[blockRef{ch.Ref.Doc, ch.Ref.Block}] = i
 		}
+		if l := languageOf(ch); !slices.Contains(languages, l) {
+			languages = append(languages, l)
+		}
+		if !slices.Contains(docs, ch.Ref.Doc) {
+			docs = append(docs, ch.Ref.Doc)
+		}
+	}
+	slices.Sort(languages)
+	var err error
+	if k.gate, err = k.s.resolveTermGate(ctx, k.proj, k.stream, k.wsID, languages); err != nil {
+		return nil, "", fmt.Errorf("resolve the checks: %w", err)
 	}
 	outcomes := make([]change.CheckOutcome, len(changes))
-	locales := []string{}
 	for i, ch := range changes {
-		locale := source
-		if ch.Role == change.RoleDerived {
-			locale = ch.Ref.Edition.Locale
-		}
-		if !slices.Contains(locales, string(locale)) {
-			locales = append(locales, string(locale))
-		}
-		pc, err := k.point(ctx, ch.Ref.Doc, locale)
+		pc, err := k.point(ctx, ch.Ref.Doc, languageOf(ch))
 		if err != nil {
 			return nil, "", fmt.Errorf("resolve the checks for %s: %w", ch.Ref.Doc, err)
 		}
@@ -134,8 +138,11 @@ func (k *streamCommitCheck) Check(ctx context.Context, changes []change.EditionC
 			}
 		}
 	}
-	slices.Sort(locales)
-	return outcomes, k.termGate(ctx).fingerprint(ctx, locales), nil
+	locales := make([]string, 0, len(languages))
+	for _, l := range languages {
+		locales = append(locales, string(l))
+	}
+	return outcomes, k.gate.itemsFingerprint(docs, locales), nil
 }
 
 // sourceRuns is the source of b, as the change left it.
@@ -172,23 +179,28 @@ func analysisBlock(b *model.Block, source model.LocaleID) *model.Block {
 func (k *streamCommitCheck) sourceFindings(ctx context.Context, ch change.EditionChange, runs []model.Run, pc pointChecks) ([]change.Finding, error) {
 	b := analysisBlock(ch.Block, k.proj.DefaultSourceLanguage)
 	b.SetSourceRuns(runs)
-	found, err := voiceFindings(ctx, b, pc)
+	found, err := jobs.SourceFindings(ctx, b, pc)
 	if err != nil {
 		return nil, err
 	}
 	return commitFindings(found, ch.Ref), nil
 }
 
+// targetFindings holds a translation as the change leaves it to the checks at
+// its point. That it is its source's text is no finding here, as in kapi's
+// commit check: whoever writes it may keep the text, and the review reports it
+// until a person approves the pair or a term keeps it.
 func (k *streamCommitCheck) targetFindings(ctx context.Context, ch change.EditionChange, src, runs []model.Run, pc pointChecks) ([]change.Finding, error) {
 	b := analysisBlock(ch.Block, k.proj.DefaultSourceLanguage)
 	b.SetSourceRuns(src)
 	b.SetTargetRuns(ch.Ref.Edition.Locale, runs)
+	pc.AllowIdentical = true
 	found, err := standardFindings(ctx, b, pc)
 	if err != nil {
 		return nil, err
 	}
 	out := commitFindings(found, ch.Ref)
-	if k.termGate(ctx).compliance(ctx, b, ch.Ref.Edition.Locale) == store.TermComplianceViolation {
+	if k.gate.compliance(ctx, b, ch.Ref.Doc, ch.Ref.Edition.Locale) == store.TermComplianceViolation {
 		at := ch.Ref
 		out = append(out, change.Finding{Rule: "terms.vocabulary", Fails: true, At: &at,
 			Message: fmt.Sprintf("the %s translation uses a term the terms in force forbid, or leaves out the rendering a source term requires", ch.Ref.Edition.Locale)})

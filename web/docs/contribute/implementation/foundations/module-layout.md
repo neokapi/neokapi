@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 id: module-layout
-title: "Note: The framework package layout and locale functions"
+title: "The framework package layout and locale functions"
 description: The primary package groups of the framework module and the functions core/locale provides for validating and normalizing locale tags.
 keywords: [package layout, core, memory, terms, providers, core/locale, Canonical, implementation note]
 architecture: ../../architecture/foundations/framework-and-modules.md
@@ -32,7 +32,7 @@ core/
     proto/            Canonical content-model, engine, and sync protobuf schemas
     blockstore/       Block-addressed, append-only overlay store
     projectdb/        Checkout store for extracted content and derived indexes
-    project/          Recipe file format and layout resolution
+    project/          Project manifest file format and layout resolution
     state/            Workflow-state model
     convergence/      Update-loop model over project state
     gate/             Ship gates
@@ -62,7 +62,7 @@ core/
 memory/               Content memory (interface, in-memory, SQLite, matching)
 terms/                Terms store (interface, in-memory, SQLite, import/export)
 voice/                Voice profile storage
-kpz/                  The .kpz project package: recipe sanitisation, packing
+kpz/                  The .kpz project package: project manifest sanitisation, packing
 providers/
     ai/               package aiprovider: model providers
     mt/               package mtprovider: translation providers

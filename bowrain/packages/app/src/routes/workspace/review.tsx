@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-query";
 import {
   ApprovePassing,
+  ReviewLanguagesDialog,
   pendingTranslationQueryOptions,
   useApi,
   type Answered,
@@ -39,10 +40,15 @@ import {
   type QueueScope,
 } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
-import { projectQueryOptions, reviewCountsQueryOptions } from "../../queries";
+import {
+  invalidateReviewLanguages,
+  projectQueryOptions,
+  reviewCountsQueryOptions,
+} from "../../queries";
 import type { WorkspaceRouteContext } from "..";
 import { inProject, useProjectScope } from "../project-scope";
 import { ReviewEntry } from "./review-entry";
+import { ReviewPlanButton } from "./review-plan-panel";
 import { changeAddress, entryAt, itemAddress, type ReviewSearch } from "./review-address";
 
 /** How many items one read of the queue answers. */
@@ -109,6 +115,7 @@ export function ReviewRoute() {
   // nothing.
   const [later, setLater] = useState<ReadonlySet<string>>(() => new Set());
   const [notice, setNotice] = useState<ReactNode>();
+  const [following, setFollowing] = useState(false);
   const entries = useMemo(() => {
     if (!pages) return null;
     // A page read after the queue moved can hold an item of the page before.
@@ -279,122 +286,142 @@ export function ReviewRoute() {
   const translations = kind === "translation" && !!projectId;
   const filter: QueueFilter = { kind, locale, assigned };
   return (
-    <ReviewView
-      entries={entries}
-      counts={counts}
-      error={queue.isError && !pages ? queue.error : undefined}
-      onRetry={() => void queue.refetch()}
-      filter={filter}
-      onFilter={(f) =>
-        narrow({
-          ...f,
-          // Who wrote it is asked of translations.
-          written: f.kind === "translation" ? written : undefined,
-        })
-      }
-      moreFilters={
-        translations && <WrittenBy value={written} onChange={(next) => narrow({ written: next })} />
-      }
-      scopes={scopes}
-      onShowAll={() =>
-        narrow({
-          kind: undefined,
-          locale: undefined,
-          assigned: undefined,
-          document: undefined,
-          collection: undefined,
-          pinned: undefined,
-          written: undefined,
-        })
-      }
-      selected={open ? queueKey(open) : null}
-      onSelect={(key) => {
-        setNotice(undefined);
-        select(entries?.find((e) => queueKey(e) === key));
-      }}
-      showProjects={!projectId}
-      onMore={queue.hasNextPage ? more : undefined}
-      loadingMore={isFetchingNextPage}
-      notice={notice}
-      later={putOff > 0 ? { count: putOff, onShow: () => setLater(new Set()) } : undefined}
-      actions={
-        translations && (
-          <ApprovePassing
-            projectId={projectId}
-            scope={{
-              stream,
-              locales: locale ? [locale] : undefined,
-              item: doc,
-              collection,
-              pinned,
-              coauthored: written,
-            }}
-            onApproved={(res) => {
-              setNotice(
-                <Approved
-                  count={res.approved}
-                  onOpenRuns={
-                    res.review_completed
-                      ? () =>
-                          void navigate({
-                            to: "/$workspace/runs",
-                            params: { workspace: ws },
-                            search: inProject(projectId, stream),
-                          })
-                      : undefined
-                  }
-                />,
-              );
-              select(undefined);
-              void qc.invalidateQueries({ queryKey: ["review-queue", ws] });
-              void qc.invalidateQueries({ queryKey: ["review-counts", ws] });
-            }}
-          />
-        )
-      }
-      emptyAction={
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() =>
-            void navigate({
-              to: "/$workspace",
-              params: { workspace: ws },
-              search: inProject(projectId, stream),
-            })
-          }
-        >
-          Go to Home
-        </Button>
-      }
-      detail={
-        open && (
-          <ReviewEntry
-            // The questions of one project are read once, so their pane stays.
-            key={
-              open.kind === "suggestion" && !open.term && !open.correction
-                ? "question"
-                : queueKey(open)
+    <>
+      <ReviewView
+        entries={entries}
+        counts={counts}
+        error={queue.isError && !pages ? queue.error : undefined}
+        onRetry={() => void queue.refetch()}
+        filter={filter}
+        onFilter={(f) =>
+          narrow({
+            ...f,
+            // Who wrote it is asked of translations.
+            written: f.kind === "translation" ? written : undefined,
+          })
+        }
+        moreFilters={
+          translations && (
+            <WrittenBy value={written} onChange={(next) => narrow({ written: next })} />
+          )
+        }
+        // Each project has its own languages to choose from.
+        onFollow={projectId ? () => setFollowing(true) : undefined}
+        scopes={scopes}
+        onShowAll={() =>
+          narrow({
+            kind: undefined,
+            locale: undefined,
+            assigned: undefined,
+            document: undefined,
+            collection: undefined,
+            pinned: undefined,
+            written: undefined,
+          })
+        }
+        selected={open ? queueKey(open) : null}
+        onSelect={(key) => {
+          setNotice(undefined);
+          select(entries?.find((e) => queueKey(e) === key));
+        }}
+        showProjects={!projectId}
+        onMore={queue.hasNextPage ? more : undefined}
+        loadingMore={isFetchingNextPage}
+        notice={notice}
+        later={putOff > 0 ? { count: putOff, onShow: () => setLater(new Set()) } : undefined}
+        actions={
+          projectId && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <ReviewPlanButton ws={ws} projectId={projectId} stream={stream ?? "main"} />
+              {translations && (
+                <ApprovePassing
+                  projectId={projectId}
+                  scope={{
+                    stream,
+                    locales: locale ? [locale] : undefined,
+                    item: doc,
+                    collection,
+                    pinned,
+                    coauthored: written,
+                  }}
+                  onApproved={(res) => {
+                    setNotice(
+                      <Approved
+                        count={res.approved}
+                        onFollow={
+                          res.review_completed
+                            ? () =>
+                                void navigate({
+                                  to: "/$workspace",
+                                  params: { workspace: ws },
+                                  search: inProject(projectId, stream),
+                                })
+                            : undefined
+                        }
+                      />,
+                    );
+                    select(undefined);
+                    void qc.invalidateQueries({ queryKey: ["review-queue", ws] });
+                    void qc.invalidateQueries({ queryKey: ["review-counts", ws] });
+                  }}
+                />
+              )}
+            </div>
+          )
+        }
+        emptyAction={
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              void navigate({
+                to: "/$workspace",
+                params: { workspace: ws },
+                search: inProject(projectId, stream),
+              })
             }
-            ws={ws}
-            entry={open}
-            picked={projectId ? { projectId, stream } : undefined}
-            waits={!!listed || open !== addressed}
-            onAnswered={(answer) => answered(open, answer)}
-            onOpenChange={openChange}
-            gone={
-              mayBeAhead ? (
-                <ListDetailPane>
-                  <LoadingSpinner />
-                </ListDetailPane>
-              ) : (
-                gone
-              )
-            }
-          />
-        )
-      }
-    />
+          >
+            Go to Home
+          </Button>
+        }
+        detail={
+          open && (
+            <ReviewEntry
+              // The questions of one project are read once, so their pane stays.
+              key={
+                open.kind === "suggestion" && !open.term && !open.correction
+                  ? "question"
+                  : queueKey(open)
+              }
+              ws={ws}
+              entry={open}
+              picked={projectId ? { projectId, stream } : undefined}
+              waits={!!listed || open !== addressed}
+              onAnswered={(answer) => answered(open, answer)}
+              onOpenChange={openChange}
+              gone={
+                mayBeAhead ? (
+                  <ListDetailPane>
+                    <LoadingSpinner />
+                  </ListDetailPane>
+                ) : (
+                  gone
+                )
+              }
+            />
+          )
+        }
+      />
+      {projectId && (
+        <ReviewLanguagesDialog
+          workspaceSlug={ws}
+          projectId={projectId}
+          open={following}
+          onClose={() => setFollowing(false)}
+          onSaved={() => invalidateReviewLanguages(qc, ws, projectId)}
+        />
+      )}
+    </>
   );
 }
 
@@ -424,17 +451,17 @@ function WrittenBy({
 }
 
 /** What approving everything that passes did. */
-function Approved({ count, onOpenRuns }: { count: number; onOpenRuns?: () => void }) {
+function Approved({ count, onFollow }: { count: number; onFollow?: () => void }) {
   return (
     <>
       {t("{count, plural, one {# translation approved.} other {# translations approved.}}", {
         count,
       })}
-      {onOpenRuns && (
+      {onFollow && (
         <>
           {" "}
-          <Button size="sm" variant="link" className="h-auto p-0" onClick={onOpenRuns}>
-            Follow the run that delivers them
+          <Button size="sm" variant="link" className="h-auto p-0" onClick={onFollow}>
+            {t("See the delivery")}
           </Button>
         </>
       )}

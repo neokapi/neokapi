@@ -417,12 +417,51 @@ func ContextTxOn(q Runner) platstore.ContextTx { return contextTx{q: q} }
 // contextTx is platstore.ContextTx on one PostgreSQL transaction.
 type contextTx struct{ q Runner }
 
+// Runner is the transaction, for a store of the same database that reads on it.
+func (t contextTx) Runner() Runner { return t.q }
+
 func (t contextTx) ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error) {
 	return listContextObjects(ctx, t.q, projectID, dir)
 }
 
 func (t contextTx) ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
 	return contextObjectVersions(ctx, t.q, projectID, dir)
+}
+
+// VersionsIn implements platstore.ContextTx, in one query.
+func (t contextTx) VersionsIn(ctx context.Context, projectIDs, dirs []string) (map[string]map[string]platstore.ObjectVersion, error) {
+	for _, dir := range dirs {
+		if err := storeutil.CheckContextDir(dir); err != nil {
+			return nil, err
+		}
+	}
+	out := map[string]map[string]platstore.ObjectVersion{}
+	if len(projectIDs) == 0 || len(dirs) == 0 {
+		return out, nil
+	}
+	rows, err := t.q.QueryContext(ctx,
+		`SELECT project_id, name, sha256, pushed_at FROM context_objects
+		  WHERE project_id = ANY($1) AND EXISTS (SELECT 1 FROM unnest($2::text[]) dir WHERE starts_with(name, dir))`,
+		projectIDs, dirs)
+	if err != nil {
+		return nil, fmt.Errorf("list the versions of the context objects of %d projects: %w", len(projectIDs), err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var project string
+		var obj platstore.ContextObject
+		if err := rows.Scan(&project, &obj.Name, &obj.SHA256, &obj.PushedAt); err != nil {
+			return nil, fmt.Errorf("list the versions of the context objects of %d projects: %w", len(projectIDs), err)
+		}
+		if out[project] == nil {
+			out[project] = map[string]platstore.ObjectVersion{}
+		}
+		out[project][obj.Name] = obj.Version()
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the versions of the context objects of %d projects: %w", len(projectIDs), err)
+	}
+	return out, nil
 }
 
 func (t contextTx) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
@@ -481,7 +520,7 @@ func LockContextWorkspace(ctx context.Context, q Runner, workspaceID string) err
 // WorkspaceProjects implements platstore.ContextTx.
 func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]platstore.ContextProject, error) {
 	rows, err := t.q.QueryContext(ctx, `
-		SELECT p.id, p.context_key FROM projects p, projects self
+		SELECT p.id, p.context_key, p.default_source_language FROM projects p, projects self
 		WHERE self.id = $1 AND p.archived = FALSE
 		  AND (p.id = self.id OR (self.workspace_id <> '' AND p.workspace_id = self.workspace_id))
 		ORDER BY p.id`, projectID)
@@ -492,7 +531,7 @@ func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]p
 	var out []platstore.ContextProject
 	for rows.Next() {
 		var p platstore.ContextProject
-		if err := rows.Scan(&p.ID, &p.Key); err != nil {
+		if err := rows.Scan(&p.ID, &p.Key, &p.Language); err != nil {
 			return nil, fmt.Errorf("list the projects beside project %s: %w", projectID, err)
 		}
 		out = append(out, p)

@@ -115,10 +115,12 @@ type reviewFault struct {
 func (e reviewFault) Error() string { return e.msg }
 
 // blockReviewInput is one block's review, as a decide operation poses it
-// (streamDecisions). Elevate is called before demoting an established target,
-// and Vet, the separation-of-duties gate, before an approval that promotes
-// one; each answers with an error that refuses the decision. The change
-// service asks both when it prepares the decision, before anything is written.
+// (streamDecisions). MayUndo is called before a decision takes back one of a
+// reviewer that stands (standingDecision), and Vet, the separation-of-duties
+// gate, before an approval that promotes a target; each answers with an error
+// that refuses the decision. Both questions are asked before anything is
+// written too, and MayUndo again on the decision the write finds, which can be
+// a later one.
 type blockReviewInput struct {
 	ProjectID string
 	Stream    string
@@ -132,7 +134,7 @@ type blockReviewInput struct {
 	// PromoteTo is the rung an approving call lands on. Empty means
 	// established, the only rung a person's approval reaches.
 	PromoteTo model.TargetStatus
-	Elevate   func() error
+	MayUndo   func(standing string) error
 	Vet       func(blockID, locale string) error
 	// Ledger is the decision ledger the review files its record in, shared by
 	// a pass of many decisions. Nil files none.
@@ -258,12 +260,8 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 				clearedLegacy = true
 				return nil
 			}
-			if from == model.TargetStatusEstablished {
-				// Undoing an established unit is a review-level action, not ordinary
-				// translation work: without this gate a PermTranslate caller could
-				// drop an established target two rungs to translated with no audit
-				// trail distinct from an ordinary un-review.
-				if err := in.Elevate(); err != nil {
+			if standing := standingDecision(sb, prev, loc); standing != "" {
+				if err := in.MayUndo(standing); err != nil {
 					return err
 				}
 			}
@@ -303,7 +301,7 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 	case nothingToWrite(err):
 		return out, nil
 	case errors.Is(err, sql.ErrNoRows):
-		return blockReviewOutcome{}, reviewFault{http.StatusNotFound, "block not found: " + err.Error()}
+		return blockReviewOutcome{}, reviewFault{http.StatusNotFound, "block not found"}
 	case err != nil:
 		return blockReviewOutcome{}, err
 	}
@@ -381,24 +379,30 @@ func (s *Server) HandleUpdatePresence(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// emitEditorBlockChange publishes an editor.block.<changeType> event so watchers
-// refresh the affected block.
+// emitEditorBlockChange publishes an editor.block.<changeType> event of the
+// caller's change so watchers refresh the affected block.
 func (s *Server) emitEditorBlockChange(c *echo.Context, projectID, blockID, itemName, stream, changeType string) {
 	userName, _ := c.Get("name").(string)
 	userID, _ := c.Get("user_id").(string)
-	s.publishEditorBlockChange(projectID, blockID, itemName, stream, changeType, userID, userName)
+	ev := editorBlockChange(projectID, blockID, itemName, stream, changeType, userID, userName)
+	meta := requestMeta(c)
+	ev.RequestID, ev.IP, ev.UserAgent = meta.RequestID, meta.IP, meta.UserAgent
+	s.publishEditorBlockChange(ev)
 }
 
-// publishEditorBlockChange publishes the "editor.block.<changeType>" SSE-fanout
-// event without an echo.Context, so background callers (e.g. the RV-E review
-// re-check, which runs off the event bus with no request) can refresh watchers'
-// views after mutating a block. actorName is the human display name (empty for a
-// system actor).
-func (s *Server) publishEditorBlockChange(projectID, blockID, itemName, stream, changeType, actor, actorName string) {
-	if s.EventBus == nil {
-		return
+// publishEditorBlockChange publishes an editorBlockChange, also for a caller
+// without a request (the review re-check runs off the event bus).
+func (s *Server) publishEditorBlockChange(ev platev.Event) {
+	if s.EventBus != nil {
+		s.EventBus.Publish(ev)
 	}
-	s.EventBus.Publish(platev.Event{
+}
+
+// editorBlockChange is the "editor.block.<changeType>" event that has watchers
+// refresh a block. actorName is the human display name, and empty for a system
+// actor.
+func editorBlockChange(projectID, blockID, itemName, stream, changeType, actor, actorName string) platev.Event {
+	return platev.Event{
 		ID:        id.New(),
 		Type:      platev.EventType("editor.block." + changeType),
 		Source:    "editor-rest",
@@ -412,5 +416,5 @@ func (s *Server) publishEditorBlockChange(projectID, blockID, itemName, stream, 
 			"changed_by":  actorName,
 		},
 		Timestamp: time.Now(),
-	})
+	}
 }

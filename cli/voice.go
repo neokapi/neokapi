@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/termtext"
 	coretools "github.com/neokapi/neokapi/core/tools"
 
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -360,7 +361,7 @@ then ` + "`kapi voice import`" + ` it.`,
 				if err := os.WriteFile(out, data, 0o644); err != nil {
 					return fmt.Errorf("write %s: %w", out, err)
 				}
-				fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s. Fill it in, then: kapi voice import %s\n", out, out)
+				fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s. Fill it in, then: kapi voice import %s\n", out, termtext.ShellArg(out))
 				return nil
 			}
 			_, err := cmd.OutOrStdout().Write(data)
@@ -435,7 +436,7 @@ The document states the profile entire, so a section you delete is gone from the
 profile, including 'constraints:'. An editor that exits with an error, and a
 document you save unchanged, both leave the store as it was.
 
-With no --profile it edits the profile the recipe binds. Your editor is $VISUAL,
+With no --profile it edits the profile kapi.yaml binds. Your editor is $VISUAL,
 or $EDITOR when $VISUAL is unset.`,
 		Example: "  kapi voice edit\n" +
 			"  kapi voice edit --profile acme-docs\n" +
@@ -450,7 +451,7 @@ or $EDITOR when $VISUAL is unset.`,
 			return output.Print(cmd, res)
 		},
 	}
-	cmd.Flags().String("profile", "", "profile in the project's voice store (default: the one the recipe binds)")
+	cmd.Flags().String("profile", "", "profile in the project's voice store (default: the one kapi.yaml binds)")
 	AddProjectFlag(cmd)
 	output.AddFlags(cmd.Flags())
 	return cmd

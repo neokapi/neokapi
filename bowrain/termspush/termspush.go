@@ -7,9 +7,8 @@
 // worker applies them (Apply) on the transaction that stores the content, so
 // a push lands whole or not at all.
 //
-// Direct edits follow the concept routes' review policy. Setting a term to
-// forbidden or preferred, removing either term, changing do-not-translate
-// and adding a REPLACED_BY relation all need review. A change-set supersedes
+// Direct edits follow the concept routes' review policy (terms.GovernedEdit).
+// Adding a REPLACED_BY relation needs review too. A change-set supersedes
 // the one its author has open from the same project, unless both hold the same
 // operations. Other people's proposals stay open.
 //
@@ -47,7 +46,8 @@ var ErrGoverned = errors.New("governed change requires a change-set")
 
 // Validate checks what can be checked of edits without reading a store: no
 // direct edit makes a governed transition the request itself shows, every
-// relation names its target, and every proposed operation is well formed.
+// relation names its target, and every proposed operation is well formed. What
+// a concept edit makes of the concept is checked where it is written (edit).
 func Validate(edits *apiclient.TermsEdits) error {
 	if edits.Empty() {
 		return nil
@@ -62,15 +62,15 @@ func Validate(edits *apiclient.TermsEdits) error {
 		if c.DoNotTranslate {
 			return fmt.Errorf("%w: concept %d is created with its do-not-translate flag set", ErrGoverned, i+1)
 		}
-		if terms.GovernedCreate(venue.EditedTerms(nil, venue.TermEdits(c.Terms))) {
-			return fmt.Errorf("%w: concept %d is created with a forbidden or preferred term", ErrGoverned, i+1)
+		if slices.ContainsFunc(c.Terms, func(t apiclient.TermInfo) bool { return terms.IsGovernedTerm(t.Term()) }) {
+			return fmt.Errorf("%w: concept %d is created with a forbidden or preferred term, or a rival's name", ErrGoverned, i+1)
 		}
 	}
 	for _, u := range edits.Updates {
 		if u.ConceptID == "" {
 			return errors.New("a concept edit names no concept")
 		}
-		if err := errors.Join(termsinput.IDs(u.ConceptID), termDates(u.Concept.Terms)); err != nil {
+		if err := termsinput.IDs(u.ConceptID); err != nil {
 			return fmt.Errorf("a concept edit: %w", err)
 		}
 	}
@@ -157,10 +157,16 @@ type Params struct {
 	OnBehalfOf string
 	// Carried is what the push's context ledger carries of the same edits.
 	Carried Carried
-	// Release is what of the project's context log waits for review from
-	// this push's author. It travels in the change-set the push proposes,
-	// so the change-set's merge puts it in force.
-	Release *knowledge.LogReleasePayload
+	// Release reads what of the project's context log waits for review from
+	// this push's author, nil when nothing does. It travels in the change-set
+	// the push proposes, so the change-set's merge puts it in force. Apply
+	// calls it after the direct edits: the reviewer approves what the change
+	// does to the terms as this push leaves them.
+	Release func(ctx context.Context) (*knowledge.LogReleasePayload, error)
+	// Settle, when set, brings the terms store to what the logs hold with the
+	// push's own ledger. The edits land on that, and a proposal is checked
+	// against the terminology from before it (AssertRef).
+	Settle func(ctx context.Context) error
 }
 
 // Result is what Apply did: the outcome the push reports, the events to
@@ -181,11 +187,17 @@ type Result struct {
 // so an error leaves nothing for the caller to undo: it rolls back.
 func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits) (*Result, error) {
 	res := &Result{Outcome: &venue.PushTermsOutcome{}}
-	if edits.Empty() {
-		if p.Release != nil {
-			return res, propose(ctx, st, p, nil, res)
+	settle := func() error {
+		if p.Settle == nil {
+			return nil
 		}
-		return res, nil
+		return p.Settle(ctx)
+	}
+	if edits.Empty() {
+		if err := settle(); err != nil {
+			return nil, err
+		}
+		return res, propose(ctx, st, p, nil, res)
 	}
 	if st.Terms == nil {
 		return nil, errors.New("terms: the workspace's terms store is unavailable")
@@ -194,6 +206,9 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		return nil, err
 	}
 	if err := AssertRef(ctx, st.Terms, edits); err != nil {
+		return nil, err
+	}
+	if err := settle(); err != nil {
 		return nil, err
 	}
 	event := func(t knowledge.EventType, conceptID string) {
@@ -221,7 +236,7 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		if !ok {
 			return nil, fmt.Errorf("edit concept %s: the workspace holds no such concept", u.ConceptID)
 		}
-		if err := ap.edit(ctx, existing, base, u.Concept); err != nil {
+		if err := ap.update(ctx, existing, base, u); err != nil {
 			return nil, err
 		}
 	}
@@ -229,20 +244,12 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		return nil, err
 	}
 
-	for _, r := range edits.RelationRemoves {
-		if err := ap.write(ctx, r.RelationID, func(ctx context.Context) error {
-			return st.Terms.DeleteRelation(ctx, r.RelationID)
-		}); err != nil {
-			return nil, fmt.Errorf("remove relation %s: %w", r.RelationID, err)
-		}
-		res.Outcome.RelationsApplied++
-		event(knowledge.EventConceptRelationRemoved, r.SourceID)
+	if err := ap.removes(ctx, edits.RelationRemoves); err != nil {
+		return nil, err
 	}
 
-	if edits.Proposal != nil && len(edits.Proposal.Ops) > 0 || p.Release != nil {
-		if err := propose(ctx, st, p, edits.Proposal, res); err != nil {
-			return nil, err
-		}
+	if err := propose(ctx, st, p, edits.Proposal, res); err != nil {
+		return nil, err
 	}
 	return res, nil
 }
@@ -251,11 +258,33 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 // its context log sent for review.
 const waitingName = "Terms that wait for review"
 
-// propose records the governed operations, and the release of what the
-// project's context log holds for review, as one change-set and submits it.
+// propose records the governed operations that the terms do not hold yet
+// (knowledge.Outstanding), and the release of what the project's context log
+// holds for review, as one change-set and submits it. It does nothing where
+// there is neither.
 func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsProposal, res *Result) error {
+	var release *knowledge.LogReleasePayload
+	if p.Release != nil {
+		var err error
+		if release, err = p.Release(ctx); err != nil {
+			return fmt.Errorf("read what waits for review: %w", err)
+		}
+	}
 	if in == nil {
 		in = &apiclient.TermsProposal{Name: waitingName}
+	}
+	ops := make([]*knowledge.ChangeSetOp, 0, len(in.Ops))
+	for _, o := range in.Ops {
+		ops = append(ops, &knowledge.ChangeSetOp{
+			WorkspaceID: p.WorkspaceID, Op: knowledge.OpType(o.Op), Payload: o.Payload, BaseRev: o.BaseRev, CreatedBy: p.Actor,
+		})
+	}
+	ops, err := knowledge.Outstanding(ctx, stores.Terms, p.ProjectID, ops)
+	if err != nil {
+		return fmt.Errorf("read what the terms hold: %w", err)
+	}
+	if release == nil && len(ops) == 0 {
+		return nil
 	}
 	ks := stores.Knowledge
 	if ks == nil {
@@ -278,27 +307,19 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 	if err := ks.CreateChangeSet(ctx, cs); err != nil {
 		return fmt.Errorf("create change-set: %w", err)
 	}
-	ops := make([]*knowledge.ChangeSetOp, 0, len(in.Ops))
-	for _, o := range in.Ops {
-		op := &knowledge.ChangeSetOp{
-			WorkspaceID: p.WorkspaceID,
-			ChangesetID: cs.ID,
-			Op:          knowledge.OpType(o.Op),
-			Payload:     o.Payload,
-			BaseRev:     o.BaseRev,
-			CreatedBy:   p.Actor,
-		}
+	proposed := len(ops)
+	for _, op := range ops {
+		op.ChangesetID = cs.ID
 		// A deletion is of the concept as the push found it.
 		if err := knowledge.PinDeleteRevision(ctx, stores.Terms, op); err != nil {
 			return err
 		}
 		if err := ks.AppendOp(ctx, op); err != nil {
-			return fmt.Errorf("append change-set operation %q: %w", o.Op, err)
+			return fmt.Errorf("append change-set operation %q: %w", op.Op, err)
 		}
-		ops = append(ops, op)
 	}
-	if p.Release != nil {
-		payload, err := json.Marshal(p.Release)
+	if release != nil {
+		payload, err := json.Marshal(release)
 		if err != nil {
 			return err
 		}
@@ -309,7 +330,7 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 			return fmt.Errorf("append the release of waiting operations: %w", err)
 		}
 		ops = append(ops, op)
-		res.Outcome.Waiting = waitingNames(p.Release.Changes)
+		res.Outcome.Waiting = waitingNames(release.Changes)
 	}
 	engine := knowledge.NewEngine(nil, stores.Terms, ks)
 	submitted, err := engine.SubmitChangeSet(ctx, cs, ops)
@@ -321,7 +342,7 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 			Type: t, WorkspaceID: p.WorkspaceID, ChangesetID: csID, Actor: p.Actor, OnBehalfOf: p.OnBehalfOf,
 		})
 	}
-	res.Outcome.ConceptsProposed = len(in.Ops)
+	res.Outcome.ConceptsProposed = proposed
 	res.Outcome.ChangesetID = submitted.ID
 	res.Outcome.ChangesetUnchanged = submitted.Unchanged
 	audience, err := engine.AudienceOf(ctx, *cs, ops)

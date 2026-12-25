@@ -89,12 +89,6 @@ export function useEditorApi() {
     [api, ws, activeStream],
   );
 
-  const exportTranslatedFile = useCallback(
-    async (projectId: string, fileName: string, targetLocale: string): Promise<Blob> =>
-      api.exportTranslatedFile(ws, projectId, fileName, targetLocale, activeStream),
-    [api, ws, activeStream],
-  );
-
   const lookupMemoryForBlock = useCallback(
     async (
       projectId: string,
@@ -225,7 +219,6 @@ export function useEditorApi() {
       aiTranslateFile,
       memoryTranslateFile,
       getWordCount,
-      exportTranslatedFile,
       lookupMemoryForBlock,
       lookupTermsForBlock,
       getReviewContext,
@@ -250,7 +243,6 @@ export function useEditorApi() {
       aiTranslateFile,
       memoryTranslateFile,
       getWordCount,
-      exportTranslatedFile,
       lookupMemoryForBlock,
       lookupTermsForBlock,
       getReviewContext,

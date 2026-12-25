@@ -3,7 +3,8 @@
 // has its own t() call with the whole phrase, so the extractor reads every
 // phrase and a translator sees each one on its own. A value the app does not
 // know yet is shown as the server sent it.
-import { t } from "@neokapi/i18n-react/runtime";
+import type { ContextCard, RuleWhereGroup } from "@neokapi/bowrain-client";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 type Phrases = Record<string, () => string>;
 
@@ -68,9 +69,42 @@ const WHERE: Phrases = {
   workspace: () => t("Every project"),
 };
 
-/** Where a context change applies once it is kept. */
-export function contextWhereLabel(level: string): string {
-  return phrase(WHERE, level);
+/** One collection a rule applies to, or the files of it that it does. */
+function whereGroupLabel({ name, files = [], more_files: more = 0 }: RuleWhereGroup): string {
+  const root = name === ".";
+  if (files.length === 0) return root ? t("The project’s root folder") : name;
+  const group = root ? t("the project’s root folder", "after the files in it") : name;
+  const names = files.join(", ");
+  return more > 0
+    ? t("{files} and {count, plural, one {# more file} other {# more files}} in {name}", {
+        files: names,
+        count: more,
+        name: group,
+      })
+    : t("{files} in {name}", "files in a collection", { files: names, name: group });
+}
+
+/**
+ * Where a context change applies once it is kept, and for how long: the parts
+ * of the project, each a phrase of its own.
+ */
+export function contextWhereLabels(where: ContextCard["where"]): string[] {
+  const { level, coordinates = {}, in: part } = where;
+  let out: string[];
+  if (part?.kind === "part" && part.groups) out = part.groups.map(whereGroupLabel);
+  else if (part?.kind === "nowhere") out = [t("No file of this project")];
+  else {
+    // A voice rule has the kind of text it reads, and no part of the project.
+    const kinds = part ? {} : coordinates;
+    out = [
+      phrase(WHERE, level),
+      ...Object.entries(kinds).map(([axis, value]) => `${axis}: ${value}`),
+    ];
+  }
+  const date = (iso: string) => new Date(iso).toLocaleDateString(activeLocale());
+  if (where.valid_from) out.push(t("from {date}", { date: date(where.valid_from) }));
+  if (where.valid_to) out.push(t("until {date}", { date: date(where.valid_to) }));
+  return out;
 }
 
 const CONTEXT_KINDS: Phrases = {
@@ -460,7 +494,7 @@ const FEED_KINDS: Phrases = {
   push: () => t("Push"),
   convergence_activity: () => t("Run"),
   review_summary: () => t("Review"),
-  recipe_change: () => t("Recipe"),
+  recipe_change: () => t("Project settings"),
   context_change: () => t("Context"),
   change_set: () => t("Change set"),
   coverage_milestone: () => t("Coverage"),
@@ -485,6 +519,7 @@ const FEED_STATES: Phrases = {
   created: () => t("opened"),
   abandoned: () => t("abandoned"),
   superseded: () => t("superseded"),
+  returned: () => t("sent back"),
 };
 
 /** A run's outcome or a change set's step; an unknown one as sent. */
@@ -523,8 +558,8 @@ const UNITS: Counted = {
     t("{count, plural, one {{count, number} sent back} other {{count, number} sent back}}", {
       count,
     }),
-  fixed: (count) =>
-    t("{count, plural, one {{count, number} fixed} other {{count, number} fixed}}", { count }),
+  edited: (count) =>
+    t("{count, plural, one {{count, number} changed} other {{count, number} changed}}", { count }),
   bulk_approved: (count) =>
     t(
       "{count, plural, one {{count, number} approved in bulk} other {{count, number} approved in bulk}}",
@@ -743,8 +778,17 @@ export interface ContextCopy {
   retireTitle: string;
 }
 
-/** The actions' words for an item, a proposed term, or a proposed translation. */
-export function contextCopy(kind: ContextCopyKind): ContextCopy {
+/**
+ * The actions' words for an item, a proposed term, or a proposed translation.
+ * suggests is a card whose keep stands as the reader's suggestion.
+ */
+export function contextCopy(kind: ContextCopyKind, suggests?: boolean): ContextCopy {
+  if (suggests)
+    return {
+      ...contextCopy(kind),
+      keep: t("Suggest"),
+      keepHint: t("Saves it as your suggestion. Another member decides it."),
+    };
   switch (kind) {
     case "candidate":
       return {
@@ -780,8 +824,32 @@ const KEEP_REFUSED: Phrases = {
       "Nobody is recorded as writing this, so no one can keep it. You can still retire it. In a workspace with one member, that member can keep it.",
     ),
   no_permission: () => t("You can't decide this in this project."),
+  suggested: () => t("You suggested this. Another member decides it."),
   contested: () => t("People disagree about this. It can be kept once that is settled."),
+  dates: () => t("The dates of this rule are too far away, so nobody can keep it. Reject it."),
 };
+
+/** Says that a rule was kept before and why it waits again. */
+export function keptBeforeText(lapsed?: { by?: string; why: string }): string | undefined {
+  switch (lapsed?.why) {
+    case "rights":
+      return lapsed.by
+        ? t("Kept by {name}, who can no longer decide about this term.", { name: lapsed.by })
+        : t("Kept by a member who can no longer decide about this term.");
+    case "token":
+      return lapsed.by
+        ? t("Kept by {name} with an API token that can't decide about this term.", {
+            name: lapsed.by,
+          })
+        : t("Kept with an API token that can't decide about this term.");
+    case "terms":
+      return lapsed.by
+        ? t("Kept by {name}, but the terms say to write this word.", { name: lapsed.by })
+        : t("Kept before, but the terms say to write this word.");
+    default:
+      return undefined;
+  }
+}
 
 /** Why a card offers no keep, from the reason the server sends. */
 export function keepRefusedText(reason: string): string {

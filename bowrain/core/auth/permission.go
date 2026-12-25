@@ -1,7 +1,7 @@
 package auth
 
 import (
-	"maps"
+	"strconv"
 	"strings"
 )
 
@@ -100,22 +100,12 @@ var permNames = [permCount]string{
 	"rollback_changes",
 }
 
-// permAliases are retired spellings still accepted on input. The bitmask is what
-// role templates and deny rules persist, so a rename here is free in the
-// database and costly on the wire: an API client or a stored request body naming
-// the old spelling must keep resolving to the same bit. Nothing emits these —
-// Strings() answers with permNames — so the alias fades as callers update.
-var permAliases = map[string]Permission{
-	"manage_tm": PermManageMemory, // pre-#1522 spelling of manage_memory
-}
-
 // permLookup maps permission string names to their bitmask values.
 var permLookup = func() map[string]Permission {
-	m := make(map[string]Permission, permCount+len(permAliases))
+	m := make(map[string]Permission, permCount)
 	for i := range permCount {
 		m[permNames[i]] = 1 << i
 	}
-	maps.Copy(m, permAliases)
 	return m
 }()
 
@@ -135,17 +125,37 @@ func (p Permission) String() string {
 	return strings.Join(p.Strings(), ",")
 }
 
-// ParsePermission converts a permission name string to a Permission value.
-// Returns 0 if the name is not recognized.
-func ParsePermission(name string) Permission {
-	return permLookup[name]
+// UnknownPermissionError names what ParsePermissions was given and is no
+// permission.
+type UnknownPermissionError struct{ Names []string }
+
+func (e *UnknownPermissionError) Error() string {
+	quoted := make([]string, len(e.Names))
+	for i, n := range e.Names {
+		quoted[i] = strconv.Quote(n)
+	}
+	noun := "permission"
+	if len(e.Names) > 1 {
+		noun = "permissions"
+	}
+	return "unknown " + noun + " " + strings.Join(quoted, ", ") + "; the permissions are " + strings.Join(permNames[:], ", ")
 }
 
-// ParsePermissions converts a slice of permission name strings to a combined Permission bitmask.
-func ParsePermissions(names []string) Permission {
+// ParsePermissions converts permission names to a combined Permission bitmask. A
+// name that is no permission is an *UnknownPermissionError: a rule or a role
+// without it would be stored as if nobody had asked for it.
+func ParsePermissions(names []string) (Permission, error) {
 	var p Permission
+	var unknown []string
 	for _, name := range names {
-		p |= permLookup[name]
+		bit, ok := permLookup[name]
+		if !ok {
+			unknown = append(unknown, name)
+		}
+		p |= bit
 	}
-	return p
+	if len(unknown) > 0 {
+		return 0, &UnknownPermissionError{Names: unknown}
+	}
+	return p, nil
 }

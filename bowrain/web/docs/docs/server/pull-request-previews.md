@@ -13,10 +13,10 @@ sees it before the change merges rather than after.
 
 Two reports appear on a pull request:
 
-- **The impact report**, the `Bowrain` check. It lists the blocks the pull
+- **The impact report**, the `Bowrain` check. It counts the blocks the pull
   request adds, changes and removes, and per target language how many need
-  translating and how many content memory already covers. It needs nothing but
-  the GitHub App.
+  translating and how many content memory already covers. It lists the new and
+  changed texts, each with its link. It needs nothing but the GitHub App.
 - **The preview**, the `Bowrain preview` check. Your CI pushes the pull
   request's content into a stream of its own, and Bowrain translates what
   content memory holds and checks the result there, without touching main.
@@ -35,11 +35,34 @@ branch the connection tracks.
 When a pull request into the tracked branch opens or receives a push, Bowrain
 reads the files it changes at the head commit and compares their blocks with
 what the project's stream holds. Nothing is drafted and no run starts, so the
-report costs no credits. A pull request from a fork gets the same report.
+report costs no credits.
 
 The check's title states the result, such as *No content changes* or
-*12 blocks to translate*. Its summary lists the changes per collection and per
-language.
+*12 blocks to translate*. Its summary counts the changes per collection and per
+language. A table then lists the first 20 new and changed texts, in the order of
+the pull request:
+
+| Column | What it holds |
+| --- | --- |
+| **Text** | The text in the pull request. The link of a changed text opens the text the project holds now, in its document |
+| **Change** | *New* or *Changed* |
+| **File** | The file it is in. The link opens the document in the project |
+| **To translate into** | The languages in which content memory does not cover the text |
+| **Words to avoid** | The words in the text that a term rule of the project says not to use. The column appears in a private repository, when there is such a word |
+
+Whoever can open the project in Bowrain can open the links. What the report says
+beyond the repository's own texts depends on the repository and on where the pull
+request comes from:
+
+| Pull request | Covered by content memory, **To translate into** | **Words to avoid** |
+| --- | --- | --- |
+| In a private repository | Yes | Yes |
+| In a public repository, from one of its branches | Yes | No |
+| In a public repository, from a fork | No | No |
+
+Each push writes the report again from the latest commit, a force push included.
+A text that is no longer in the pull request leaves the table. The report says how
+many texts there are after the first 20.
 
 The report can also be posted as a comment. Choose when for each project in
 **Settings**, on the **Connections** tab, under **Pull request comment**:
@@ -66,7 +89,7 @@ Inside a GitHub Actions or GitLab CI job for a pull or merge request, kapi
 names the preview after the request, such as `pr/142`. Elsewhere, name it with
 `--pr 142` (or `--pr owner/repo#142`), or give any name with `--stream`. A
 preview push carries the content only. Terms edits, recorded decisions and
-recipe settings travel with an ordinary push, never with a preview.
+`kapi.yaml` settings travel with an ordinary push, never with a preview.
 
 Bowrain keeps the preview as a **stream** over main. The stream holds only the
 files the pull request changes. Reading it shows main as it is now, with the
@@ -149,5 +172,5 @@ Decisions that find no match within 14 days are dropped.
 
 - [The GitHub App](/connect/github-app): installing the app and connecting a repository
 - [`kapi push`](/connect/commands#push): the preview options
-- [Run states](/server/runs): what *held* and *left for main* mean for a stream
+- [How drafting goes](/server/runs): why a stream drafts nothing, and what to do about it
 - [Review](/server/review): reviewing translations, in a preview or on main

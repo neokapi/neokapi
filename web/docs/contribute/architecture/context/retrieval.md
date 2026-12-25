@@ -93,7 +93,7 @@ context://profile/{name}{?format}   what a named profile holds
 The CLI equivalents are `kapi context <path>` and
 `kapi context --profile <name>`. `--comments` returns the result for the
 point where a file's comments are. The MCP server publishes the resource
-templates `context-at-location` and `context-for-profile`. If no recipe
+templates `context-at-location` and `context-for-profile`. If no `kapi.yaml`
 declares the name, kapi falls back to a voice profile with that name, so the
 by-name address works outside a project.
 
@@ -143,7 +143,7 @@ established or widened, the notes a person kept, and the voice, in the
 project's source languages. An agent's unconfirmed suggestion is left out.
 Stored text is written as plain lines with a length cap, so a stored value
 cannot act as an instruction. The output is a pure function of the context
-and the recipe. A refresh with no change therefore writes identical bytes.
+and `kapi.yaml`. A refresh with no change therefore writes identical bytes.
 
 **Setup** (`kapi init`, `kapi connect`, `kapi context sync --files-only`, the
 desktop's Connect) writes kapi's files and adds the import line. A person runs
@@ -279,7 +279,7 @@ Explain traces each aspect of the file's governance. A block key identifies
 the file. The trace stops there and says so. A check can also apply
 [block selectors](coordinates-and-governance.md#resolution-layers-down-to-the-block),
 so a mobile tab label may have a tighter limit than the trace for its file.
-The constraints aspect lists every recipe
+The constraints aspect lists every `kapi.yaml`
 key that sets a length or modality constraint at the point, coarsest first,
 and the combined constraint. No single layer wins, because each finer key
 overrides only the fields it sets. Span rules are the `keep_span` constraints
@@ -298,7 +298,7 @@ was at the decision's instant:
 It folds these into a fingerprint with the same function that every producer
 uses for stamping. It reports whether the result matches the fingerprint that
 the decision recorded. If some input could only be read in its current state,
-the result lists it. An example is the recipe, whose history is in version
+the result lists it. An example is `kapi.yaml`, whose history is in version
 control.
 
 #### Lenses {#lenses}
@@ -329,6 +329,11 @@ A filter limits each count to the files in the slice. An operation is within
 the filters when its evidence refers to one of those files. If either side cannot
 compute a measure, the result lists it in `unavailable`. An example is the
 check findings of a checkout that does not store checks per file.
+
+The map and a lens also say in `measures` how a number is counted, for a
+reader that has only the field names. `notes` holds what the reader has to
+know about this one answer, such as a filter that no file matches. A page that
+draws the answer shows the notes and explains the numbers in its legend.
 
 A voice's page lists the points it governs, its rules (tone and style
 measures, pattern rules and constraints), the files with findings, the

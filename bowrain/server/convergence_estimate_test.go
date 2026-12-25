@@ -29,11 +29,12 @@ func (b balanceBillingStore) CheckCredits(context.Context, string) (int64, error
 func TestConvergenceEstimate_SourceHeldVsReady(t *testing.T) {
 	s, cs, _ := sourceFirstHarness(t)
 	mkProject(t, cs, "p", nil) // default gate = written
-	// Two ready (written) blocks and one held (never settled) block, all untranslated.
+	// Two ready blocks, one settled and one no run has read, and one blank block
+	// that settling holds, all untranslated.
 	storeSourceItem(t, cs, "p", "a.json",
 		srcBlk{"ready1", "A well-formed sentence.", model.SourceStatusWritten},
-		srcBlk{"ready2", "Another ready sentence.", model.SourceStatusWritten},
-		srcBlk{"held1", "Not yet settled.", model.SourceStatusNew})
+		srcBlk{"ready2", "Another ready sentence.", model.SourceStatusNew},
+		srcBlk{"held1", "   ", model.SourceStatusNew})
 
 	proj, err := cs.GetProject(t.Context(), "p")
 	require.NoError(t, err)
@@ -92,10 +93,11 @@ func TestConvergenceEstimate_GateNone_NoHold(t *testing.T) {
 // "settle your source first" case.
 func TestConvergenceEstimate_AllHeld_NoTranslationWork(t *testing.T) {
 	s, cs, _ := sourceFirstHarness(t)
-	mkProject(t, cs, "p", nil) // default written
+	// Source is translated once a person approves it, and nobody has.
+	mkProject(t, cs, "p", map[string]string{"translate_after": "established"})
 	storeSourceItem(t, cs, "p", "a.json",
 		srcBlk{"h1", "Held.", model.SourceStatusNew},
-		srcBlk{"h2", "Also held.", model.SourceStatusNew})
+		srcBlk{"h2", "Also held.", model.SourceStatusWritten})
 
 	proj, err := cs.GetProject(t.Context(), "p")
 	require.NoError(t, err)

@@ -73,9 +73,9 @@ func (a *App) serverPluginProblem(command, key string) string {
 	}
 	hint, ok := pluginHintForKey(key)
 	if !ok {
-		return fmt.Sprintf("no installed plugin reads the recipe's `%s:` block", key)
+		return fmt.Sprintf("no installed plugin reads the `%s:` block of kapi.yaml", key)
 	}
-	return fmt.Sprintf("the %s plugin, which reads the recipe's `%s:` block, is not installed. %s",
+	return fmt.Sprintf("the %s plugin, which reads the `%s:` block of kapi.yaml, is not installed. %s",
 		hint.Plugin, key, pluginInstallAdvice(hint))
 }
 
@@ -91,7 +91,7 @@ func unreadBlockProblem(key string, p *pluginhost.Plugin) string {
 	if other != "" {
 		instead = fmt.Sprintf(" (it reads `%s:`)", other)
 	}
-	return fmt.Sprintf("the installed %s plugin %s does not read the recipe's `%s:` block%s. %s",
+	return fmt.Sprintf("the installed %s plugin %s does not read the `%s:` block of kapi.yaml%s. %s",
 		p.Name(), p.Version(), key, instead, pluginUpdateAdvice(p))
 }
 

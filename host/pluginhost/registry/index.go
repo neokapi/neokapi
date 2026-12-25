@@ -40,11 +40,10 @@ type PluginEntry struct {
 	Group       string                  `json:"group,omitempty"`
 	Channels    []string                `json:"channels,omitempty"`
 	Versions    map[string]VersionEntry `json:"versions"`
-	// When set, marks the plugin as retired/deprecated in the registry. It lets
-	// the registry refuse new installs and flag the plugin in search without
-	// waiting for a kapi release. kapi's compiled-in tombstone list
-	// (cli/pluginhost) remains authoritative for load-time enforcement and works
-	// offline; this is the faster, reversible, network-side signal.
+	// Deprecated marks the plugin as retired in the registry: kapi refuses to
+	// install it and leaves it out of a search, without waiting for a kapi
+	// release. The compiled-in tombstone list (host/pluginhost) decides what is
+	// loaded, and works offline.
 	Deprecated *Deprecation `json:"deprecated,omitempty"`
 }
 

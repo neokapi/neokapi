@@ -1,155 +1,98 @@
-import { CheckCircle2, Circle, Loader2, PauseCircle, XCircle } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
+import { CheckCircle2, Circle, Loader2, PauseCircle, TriangleAlert, XCircle } from "lucide-react";
 import {
-  Badge,
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
+  LocaleLabel,
   LocalePill,
   Progress,
   SimpleTooltip,
-  cn,
+  formatLocale,
   statusWord,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
-import type {
-  ConvergenceLocaleRow,
-  ConvergenceOutcome,
-  ConvergencePassView,
-  ConvergenceRunHeader,
-  ConvergenceRunModel,
+import {
+  runLocales,
+  type ConvergenceLocaleRow,
+  type ConvergenceOutcome,
+  type ConvergencePassView,
+  type ConvergenceRunLocale,
+  type ConvergenceRunModel,
 } from "./convergence-model";
 
+export interface ConvergenceRunLinkProps {
+  className?: string;
+  children: ReactNode;
+}
+
 export interface ConvergenceRunViewProps {
-  /**
-   * The reduced run model (folded from the caller's event/SSE stream). The
-   * reduction is app-side; this view is purely presentational.
-   */
+  /** The run, folded from the host's events or read from its record. */
   model: ConvergenceRunModel;
-  /** Whether the run is still in flight (renders the working affordances). */
+  /** Whether the run is still in flight. */
   running?: boolean;
-  /** Whether the run was cancelled (renders the terminal cancelled row). */
+  /** Whether the run was cancelled. */
   canceled?: boolean;
   /** True while a live connection (SSE) is opening/reconnecting. */
   connecting?: boolean;
   /**
-   * Optional run metadata — when present, renders a header with the run's
-   * trigger, id, timestamp, and live/terminal badge (bowrain's Runs surface).
-   */
-  run?: ConvergenceRunHeader;
-  /**
-   * Optional structured terminal outcome, when the caller holds it out-of-band
-   * from the model (kapi-desktop). Renders the converged / parked-scopes block.
-   * When omitted, the view falls back to a compact done-footer from the model.
+   * How the run ended, for a host that holds it beside the model
+   * (kapi-desktop). Without it the host says that itself.
    */
   result?: ConvergenceOutcome;
   /** Open a review surface filtered to a (collection, locale) scope waiting for review. */
   onOpenReview?: (scope: { collection?: string; locale?: string }) => void;
-}
-
-/** "shippable | parked | pending" → badge tint. */
-const localeStateColor: Record<string, string> = {
-  shippable: "bg-green-500/10 text-green-600 dark:text-green-500",
-  parked: "bg-warning/10 text-warning-ink",
-  pending: "bg-muted text-muted-foreground",
-};
-
-/**
- * Display label for a locale's ship verdict. The wire values are
- * `shippable | parked | pending`; `parked` reads as "waiting for review".
- * An unknown value passes through.
- */
-function localeStateLabel(state: string): string {
-  if (state === "shippable") return t("Shippable");
-  if (state === "parked") return t("Waiting for review");
-  if (state === "pending") return t("Pending");
-  return state;
+  /**
+   * Draws a link to the texts of a language that fail a check. Without one,
+   * or where it draws none, their number is text.
+   */
+  link?: (to: { locale: string }, props: ConvergenceRunLinkProps) => ReactElement | null;
 }
 
 /**
- * The live convergence view of a "Catch up" run. It renders the reduced
- * event stream into passes, each showing one row per locale with a unit-progress
- * bar, the content memory-vs-AI split, and the locale's state (queued → running → done),
- * then the pass's post-derivation summary (produced delta, failing checks, still
- * pending locales). Once the run settles it shows the structured outcome, with
- * each parked (collection, locale) scope rendered as a deep link. Parity with
- * the CLI's live renderer. Shared across kapi-desktop and bowrain.
+ * A run of the drafting: one row per language with how far it is now, how many
+ * of its translations fail a check and where they came from. The row moves
+ * while the run works. The passes of a run that needed several, and its log,
+ * stand behind Details.
  */
 export function ConvergenceRunView({
   model,
   running,
   canceled,
   connecting,
-  run,
   result,
   onOpenReview,
+  link,
 }: ConvergenceRunViewProps) {
-  const activePassIndex = model.passes.length - 1;
+  const locales = runLocales(model.passes);
+  // A run recorded without its counts by language still says how many fail.
+  const failing =
+    model.passes.reduce((last, p) => p.failingChecks ?? last, 0) -
+    locales.reduce((sum, l) => sum + l.failing, 0);
+  // One pass says no more than the rows do.
+  const passes = model.passes.length > 1 ? model.passes : [];
   const logs = model.logs ?? [];
+  const files = model.materializedFiles ?? 0;
 
   return (
     <Card data-slot="converge-run-view">
-      {run && (
-        <CardHeader className="flex-row items-center justify-between gap-2 px-4">
-          <div className="min-w-0">
-            <CardTitle className="text-sm font-semibold">{triggerLabel(run.trigger)}</CardTitle>
-            <p className="text-[11px] text-muted-foreground">
-              {t("Run {id}", { id: run.id.slice(0, 8) })}
-              {run.created_at && (
-                <> · {t("started {when}", { when: new Date(run.created_at).toLocaleString() })}</>
-              )}
-            </p>
-          </div>
-          <RunStatusBadge model={model} running={running} connecting={connecting} />
-        </CardHeader>
-      )}
-
-      {!run && (
-        <CardHeader className="px-4">
-          <CardTitle className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {t("Passes")}
-          </CardTitle>
-        </CardHeader>
-      )}
-
       <CardContent className="space-y-3 px-4">
-        {model.passes.length === 0 && (
-          <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            {(running || connecting) && <Loader2 size={12} className="animate-spin" />}
+        {locales.length === 0 ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            {(running || connecting) && <Loader2 size={14} className="animate-spin" aria-hidden />}
             {connecting
-              ? t("Connecting to the run…")
+              ? t("Connecting…")
               : running
-                ? t("Deriving state and running the first pass…")
-                : t("Waiting for the first pass…")}
+                ? t("Looking for what there is to draft…")
+                : t("Nothing was drafted.")}
           </p>
+        ) : (
+          <ul className="space-y-4">
+            {locales.map((row) => (
+              <LocaleRow key={row.locale} row={row} running={running} link={link} />
+            ))}
+          </ul>
         )}
-
-        <ol className="space-y-3">
-          {model.passes.map((pass, i) => (
-            <ConvergePassBlock
-              key={pass.pass || i}
-              pass={pass}
-              live={model.live !== false}
-              running={!!running && i === activePassIndex}
-              stopped={!!model.done}
-            />
-          ))}
-        </ol>
-
-        {logs.length > 0 && (
-          <details className="text-[11px]" data-slot="converge-logs">
-            <summary className="cursor-pointer text-muted-foreground">
-              {t("Log ({count})", { count: logs.length })}
-            </summary>
-            <div className="mt-1 max-h-40 space-y-0.5 overflow-y-auto rounded-md bg-muted/50 p-2 font-mono">
-              {logs.map((line, i) => (
-                <div key={i} className="break-all">
-                  {line}
-                </div>
-              ))}
-            </div>
-          </details>
-        )}
+        {failing > 0 && <p className="text-sm text-warning-ink">{failingLabel(failing)}</p>}
 
         {canceled && (
           <p
@@ -157,86 +100,151 @@ export function ConvergenceRunView({
             data-slot="converge-canceled"
           >
             <XCircle size={13} />
-            {t(
-              "Cancelled. The run stopped before reaching the gates. Nothing is lost: run Catch up again to continue.",
-            )}
+            {t("Cancelled. What was drafted so far is kept. Run Catch up again for the rest.")}
           </p>
         )}
 
         {result ? (
           <ConvergeOutcomeBlock result={result} onOpenReview={onOpenReview} />
         ) : (
-          model.done && <ConvergeDoneFooter model={model} />
+          model.done &&
+          files > 0 && <p className="text-xs text-muted-foreground">{filesWritten(files)}</p>
+        )}
+
+        {passes.length + logs.length > 0 && (
+          <details className="text-xs" data-slot="converge-details">
+            <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {t("Details")}
+            </summary>
+            {passes.length > 0 && (
+              <ol className="mt-2 space-y-2">
+                {passes.map((pass, i) => (
+                  <PassDetails key={pass.pass || i} pass={pass} />
+                ))}
+              </ol>
+            )}
+            {logs.length > 0 && (
+              <div
+                className="mt-2 max-h-40 space-y-0.5 overflow-y-auto rounded-md bg-muted/50 p-2 font-mono text-[11px]"
+                data-slot="converge-logs"
+              >
+                {logs.map((line, i) => (
+                  <div key={i} className="wrap-anywhere">
+                    {line}
+                  </div>
+                ))}
+              </div>
+            )}
+          </details>
         )}
       </CardContent>
     </Card>
   );
 }
 
-/**
- * Display label for a run's terminal state. The machine value `converged`
- * (from the server/CLI) reads as the product's "up to date"; other states pass
- * through with their own casing.
- */
-function finalStateLabel(state?: string): string {
-  if (state === "converged") return t("Up to date");
-  if (state === "parked") return t("Waiting for review");
-  return state ?? t("done");
+const filesWritten = (count: number) =>
+  t("{count, plural, one {# translated file written} other {# translated files written}}", {
+    count,
+  });
+
+const failingLabel = (count: number) =>
+  t("{count, plural, one {# fails a check} other {# fail a check}}", { count });
+
+/** Where the translations of a row came from: "7 with AI, 2 recycled". */
+function origins({ viaAI, viaMemory, viaDraft }: ConvergenceLocaleRow): string {
+  const parts: string[] = [];
+  if (viaAI > 0) parts.push(t("{count, number} with AI", { count: viaAI }));
+  if (viaMemory > 0) parts.push(t("{count, number} recycled", { count: viaMemory }));
+  if (viaDraft > 0) parts.push(t("{count, number} from before", { count: viaDraft }));
+  return parts.join(", ");
 }
 
-/** The header's live/terminal status badge (bowrain's Runs surface). */
-function RunStatusBadge({
-  model,
+const drafted = ({ done, units }: ConvergenceLocaleRow) =>
+  t("{done, number} of {units, number} drafted", { done, units });
+
+/** One language: its state, its bar, and what there is to say about it. */
+function LocaleRow({
+  row,
   running,
-  connecting,
-}: {
-  model: ConvergenceRunModel;
-  running?: boolean;
-  connecting?: boolean;
-}) {
-  if (model.done) {
-    const converged = model.finalState === "converged";
-    return (
-      <Badge
-        className={cn(
-          "shrink-0 text-[11px]",
-          converged
-            ? "bg-green-500/10 text-green-600 dark:text-green-500"
-            : "bg-warning/10 text-warning-ink",
-        )}
-      >
-        {finalStateLabel(model.finalState)}
-      </Badge>
-    );
-  }
+  link,
+}: { row: ConvergenceRunLocale } & Pick<ConvergenceRunViewProps, "running" | "link">) {
+  const from = origins(row);
   return (
-    <Badge className="shrink-0 animate-pulse text-[11px] bg-blue-500/10 text-blue-600 dark:text-blue-500">
-      {connecting ? t("connecting…") : running ? t("running") : t("waiting")}
-    </Badge>
+    <li
+      className="space-y-1.5 text-sm"
+      data-slot="converge-locale-row"
+      data-locale={row.locale}
+      data-state={row.state}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="flex items-center gap-2 font-medium">
+          <LocaleStateIcon row={row} running={running} />
+          <LocaleLabel locale={row.locale} hideCode />
+        </span>
+        <span className="ml-auto flex flex-wrap gap-x-3 tabular-nums">
+          {drafted(row)}
+          {row.failing > 0 &&
+            (link?.(
+              { locale: row.locale },
+              {
+                className:
+                  "rounded-sm text-warning-ink underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring",
+                children: failingLabel(row.failing),
+              },
+            ) ?? <span className="text-warning-ink">{failingLabel(row.failing)}</span>)}
+        </span>
+      </div>
+      <Progress
+        value={row.units > 0 ? Math.round((row.done / row.units) * 100) : 0}
+        className="h-1.5"
+        aria-label={formatLocale(row.locale).name}
+        aria-valuetext={drafted(row)}
+      />
+      {from && <p className="text-xs text-muted-foreground tabular-nums">{from}</p>}
+    </li>
   );
 }
 
-/** The compact done-footer used when no structured outcome is supplied. */
-function ConvergeDoneFooter({ model }: { model: ConvergenceRunModel }) {
-  const lastPass = model.passes[model.passes.length - 1];
-  const finalFailing =
-    lastPass?.failingChecks ?? model.passes.reduce((n, p) => n + (p.failingChecks ?? 0), 0);
+/** What one pass did, a line for each language. */
+function PassDetails({ pass }: { pass: ConvergencePassView }) {
   return (
-    <div
-      className="flex items-center gap-3 border-t border-border pt-2 text-xs text-muted-foreground"
-      data-slot="converge-done-footer"
-    >
-      <span className="font-medium text-foreground">{finalStateLabel(model.finalState)}</span>
-      {model.materializedFiles != null && (
-        <span>{t("{count} files written", { count: model.materializedFiles })}</span>
-      )}
-      {finalFailing > 0 && (
-        <span className="text-destructive">
-          {t("{count} failing checks", { count: finalFailing })}
-        </span>
-      )}
-    </div>
+    <li data-slot="converge-pass-row" data-pass={pass.pass}>
+      <p className="font-medium">
+        {pass.maxPasses > 0
+          ? t("Pass {n, number} of at most {max, number}", { n: pass.pass, max: pass.maxPasses })
+          : t("Pass {n, number}", { n: pass.pass })}
+      </p>
+      <ul className="text-muted-foreground tabular-nums">
+        {pass.rows.map((row) => {
+          const failing = pass.failing?.[row.locale] ?? 0;
+          return (
+            <li key={row.locale} className="flex flex-wrap gap-x-3">
+              <LocaleLabel locale={row.locale} hideCode />
+              <span>{drafted(row)}</span>
+              {origins(row) && <span>{origins(row)}</span>}
+              {failing > 0 && <span>{failingLabel(failing)}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </li>
   );
+}
+
+function LocaleStateIcon({ row, running }: { row: ConvergenceRunLocale; running?: boolean }) {
+  if (running && row.state === "running") {
+    return <Loader2 size={14} className="shrink-0 animate-spin text-primary" aria-hidden />;
+  }
+  if (running && row.state === "queued") {
+    return <Circle size={14} className="shrink-0 text-muted-foreground/50" aria-hidden />;
+  }
+  if (row.failing > 0) {
+    return <TriangleAlert size={14} className="shrink-0 text-warning-ink" aria-hidden />;
+  }
+  if (row.units > 0 && row.done >= row.units) {
+    return <CheckCircle2 size={14} className="shrink-0 text-success" aria-hidden />;
+  }
+  return <PauseCircle size={14} className="shrink-0 text-muted-foreground" aria-hidden />;
 }
 
 /**
@@ -248,23 +256,16 @@ function upToDateLine(result: ConvergenceOutcome): string {
   const locales = result.locales ?? [];
   const notGated = locales.filter((l) => l.ship_state === "not_gated").map((l) => l.locale);
   const gated = locales.some((l) => l.gated || l.ship_state !== "not_gated");
-  if (locales.length > 0 && !gated) {
-    return t("Up to date in {count} pass(es). No ship gates are declared.", {
-      count: result.passes,
+  if (locales.length > 0 && !gated) return t("Up to date. No ship gates are declared.");
+  if (notGated.length > 0) {
+    return t("Up to date. Every language with a ship gate can ship. Without one: {languages}.", {
+      languages: notGated.map((l) => formatLocale(l).name).join(", "),
     });
   }
-  if (notGated.length > 0) {
-    return t(
-      "Up to date in {count} pass(es). Every gated locale is shippable. Not gated: {languages}.",
-      { count: result.passes, languages: notGated.join(", ") },
-    );
-  }
-  return t("Up to date in {count} pass(es). Every gated locale is shippable.", {
-    count: result.passes,
-  });
+  return t("Up to date. Every language can ship.");
 }
 
-/** The structured converged / parked-scopes outcome block (kapi-desktop). */
+/** How the run ended, and what it left for a person (kapi-desktop). */
 function ConvergeOutcomeBlock({
   result,
   onOpenReview,
@@ -303,7 +304,7 @@ function ConvergeOutcomeBlock({
         </div>
       )}
       {stillRunning ? null : result.converged ? (
-        <p className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-500">
+        <p className="flex items-center gap-1.5 text-xs text-success">
           <CheckCircle2 size={13} />
           {upToDateLine(result)}
         </p>
@@ -311,9 +312,7 @@ function ConvergeOutcomeBlock({
         <div className="space-y-1.5">
           <p className="flex items-center gap-1.5 text-xs text-warning-ink">
             <PauseCircle size={13} />
-            {t("{count, plural, one {# scope} other {# scopes}} waiting for review by a person.", {
-              count: parked.length,
-            })}
+            {t("Waiting for review by a person")}
           </p>
           <ul className="flex flex-wrap gap-1.5">
             {parked.map((s, i) => (
@@ -352,19 +351,18 @@ function ConvergeOutcomeBlock({
           data-slot="convergence-source-hold"
         >
           <p className="text-[11px] text-warning-ink">
-            {t("{count} segments need source review before translating.", {
-              count: result.blocked_on_source ?? 0,
-            })}
+            {t(
+              "{count, plural, one {# source text waits} other {# source texts wait}} for review before translation.",
+              { count: result.blocked_on_source ?? 0 },
+            )}
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             {result.stall_reason === "source_not_ready"
               ? t(
-                  "Nothing was produced for any language: the source has not reached {level}, the level translation waits for. Settle it in the Review page's source lane.",
+                  "Nothing was drafted for any language: a source text has to be {level} first. Approve the source texts on the Review page.",
                   { level: statusWord(result.translate_after || "written") },
                 )
-              : t(
-                  "Their translations were held in every language. Settle them in the Review page's source lane.",
-                )}
+              : t("They were drafted in no language. Approve the source texts on the Review page.")}
           </p>
         </div>
       )}
@@ -401,160 +399,10 @@ function ConvergeOutcomeBlock({
         </div>
       )}
       {(result.materialized_files ?? 0) > 0 && (
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          {t(
-            "Wrote {count, plural, one {# translated file} other {# translated files}} from the project store.",
-            {
-              count: result.materialized_files ?? 0,
-            },
-          )}
+        <p className="mt-1 text-xs text-muted-foreground">
+          {filesWritten(result.materialized_files ?? 0)}
         </p>
       )}
     </div>
   );
-}
-
-interface ConvergePassBlockProps {
-  pass: ConvergencePassView;
-  /** Whether the model has live per-locale rows (vs the compat summary path). */
-  live: boolean;
-  /** This is the currently-running pass. */
-  running: boolean;
-  /** The run has ended: no row is still working. */
-  stopped?: boolean;
-}
-
-/** One pass: its header, live locale rows, then the post-derivation summary. */
-function ConvergePassBlock({ pass, live, running, stopped }: ConvergePassBlockProps) {
-  const pending = pass.pending ?? [];
-  return (
-    <li className="space-y-1.5" data-slot="converge-pass-row" data-pass={pass.pass}>
-      <div className="flex items-center gap-2 text-xs">
-        <span className="font-medium">{t("Pass {n}", { n: pass.pass })}</span>
-        {pass.maxPasses > 0 && (
-          <span className="text-muted-foreground">{t("of {n}", { n: pass.maxPasses })}</span>
-        )}
-        {running && !pass.settled && <Loader2 size={11} className="animate-spin text-primary" />}
-      </div>
-
-      {pass.rows.length > 0 && (
-        <div className="space-y-1" data-slot="converge-locale-rows">
-          {pass.rows.map((row) => (
-            <ConvergeLocaleRowView key={row.locale} row={row} stopped={stopped} />
-          ))}
-        </div>
-      )}
-
-      {pass.settled && (
-        <div
-          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs"
-          data-slot="converge-pass-summary"
-        >
-          {/* The compat path has no rows — echo the extracted/produced summary. */}
-          <span className="text-muted-foreground">
-            {t("produced {count}", { count: pass.produced ?? 0 })}
-            {(pass.producedDelta ?? 0) > 0 ? ` (+${pass.producedDelta})` : ""}
-          </span>
-          <span className="text-muted-foreground">·</span>
-          <span
-            className={(pass.failingChecks ?? 0) > 0 ? "text-warning-ink" : "text-muted-foreground"}
-          >
-            {t("checks failing {count}", { count: pass.failingChecks ?? 0 })}
-          </span>
-          {pending.length > 0 && (
-            <>
-              <span className="text-muted-foreground">·</span>
-              <span className="text-muted-foreground">{t("still pending")}</span>
-              {pending.map((loc) => (
-                <LocalePill key={loc} locale={loc} />
-              ))}
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Compat path (no typed events): keep a bare "running" affordance. */}
-      {!live && running && !pass.settled && (
-        <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Loader2 size={12} className="animate-spin" />
-          {t("Running…")}
-        </p>
-      )}
-    </li>
-  );
-}
-
-/** One locale's live cell: state icon, progress bar, counts, Memory/AI split. */
-function ConvergeLocaleRowView({ row, stopped }: { row: ConvergenceLocaleRow; stopped?: boolean }) {
-  const pct = row.units > 0 ? Math.round((row.done / row.units) * 100) : 0;
-  return (
-    <div
-      className="flex items-center gap-2 text-xs"
-      data-slot="converge-locale-row"
-      data-locale={row.locale}
-      data-state={row.state}
-    >
-      <LocaleStateIcon state={row.state} stopped={stopped} />
-      <div className="w-16 shrink-0">
-        <LocalePill locale={row.locale} />
-      </div>
-      <Progress
-        value={pct}
-        className="h-1.5 flex-1"
-        aria-label={t("{locale}: {done} of {units} blocks", {
-          locale: row.locale,
-          done: row.done,
-          units: row.units,
-        })}
-      />
-      <span className="shrink-0 tabular-nums text-muted-foreground">
-        {row.done}/{row.units}
-      </span>
-      {(row.viaMemory > 0 || row.viaAI > 0) && (
-        <span className="shrink-0 text-[11px] text-muted-foreground">
-          {t("Recycled {mem} · AI {ai}", { mem: row.viaMemory, ai: row.viaAI })}
-        </span>
-      )}
-      {row.localeState && (
-        <Badge
-          className={cn(
-            "shrink-0 text-[10px]",
-            localeStateColor[row.localeState] ?? "bg-muted text-muted-foreground",
-          )}
-        >
-          {localeStateLabel(row.localeState)}
-        </Badge>
-      )}
-    </div>
-  );
-}
-
-function LocaleStateIcon({
-  state,
-  stopped,
-}: {
-  state: ConvergenceLocaleRow["state"];
-  stopped?: boolean;
-}) {
-  if (state === "done") {
-    return <CheckCircle2 size={13} className="shrink-0 text-green-600 dark:text-green-500" />;
-  }
-  // A row the run left mid-way, because it ended, is not working.
-  if (state === "running" && stopped) {
-    return <PauseCircle size={13} className="shrink-0 text-muted-foreground" />;
-  }
-  if (state === "running") {
-    return <Loader2 size={13} className="shrink-0 animate-spin text-primary" />;
-  }
-  return <Circle size={13} className="shrink-0 text-muted-foreground/50" />;
-}
-
-function triggerLabel(trigger: string): string {
-  const labels: Record<string, string> = {
-    manual: t("Manual run"),
-    cli: t("kapi up (CLI)"),
-    push: t("On push"),
-    hold_released: t("Hold released"),
-  };
-  return labels[trigger] || trigger;
 }

@@ -2,13 +2,11 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"os"
 	"strconv"
 	"time"
 
-	"github.com/neokapi/neokapi/core/termtext"
+	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/credentials"
 	"github.com/neokapi/neokapi/host/output"
 	"github.com/spf13/cobra"
@@ -92,9 +90,9 @@ func Run(cmd *cobra.Command, cleanup ...func()) {
 
 	if err != nil {
 
-		// Print the error ourselves since SilenceErrors is set. ErrSilentExit
-		// carries the exit code but suppresses the message (grep-style status).
-		if code != ExitSignal && !errors.Is(err, ErrSilentExit) {
+		// Print the error ourselves since SilenceErrors is set, unless the
+		// person has read it already (a grep-style status, a plugin's error).
+		if code != ExitSignal && !host.ErrorShown(err) {
 			if executed == nil {
 				executed = cmd
 			}
@@ -116,7 +114,7 @@ func PrintCommandError(cmd *cobra.Command, err error, code int) {
 		output.PrintError(cmd, err, ErrorCodeString(code))
 		return
 	}
-	fmt.Fprintf(os.Stderr, "Error: %s\n", termtext.Error(err))
+	output.PrintErrorText(os.Stderr, err)
 }
 
 // ErrorCodeString maps a process exit code to the stable machine-readable

@@ -17,7 +17,7 @@ shell (`cli/`) over the cobra-free host runtime (`host/`), assembled in
 `kapi/cmd/kapi`. Verbs are grouped by what you want to do, and the groups do
 not follow subsystems (*Work*, *Languages*, *Assets*, *Advanced*). Every verb
 runs either ad hoc on files you list or inside a project. The CLI finds the
-project by walking up the directory tree to a `kapi.yaml` recipe, as git does.
+project by walking up the directory tree to a `kapi.yaml`, as git does.
 Three contracts make the commands scriptable: one output-format resolution
 shared by every command, one exit-code table, and one JSON error envelope.
 Configuration is stored in the user config directory. Provider API keys are
@@ -32,7 +32,7 @@ they invoke them in very different ways.
 
 An engineer processing a file needs one command, no state, and a useful exit
 code. A team running a repeatable workflow needs the same capability tied to a
-recipe under version control, so that running it again gives the same result
+`kapi.yaml` under version control, so that running it again gives the same result
 on another machine. An AI assistant needs typed input and output, and a signal
 it can act on without reading prose.
 
@@ -144,7 +144,7 @@ actor from the environment. A change set does not specify one.
 
 `kapi inspect` is the matching read command. It reads through the same
 service. Inside a project (the one `-p` points to, or the one discovery finds)
-it uses the format and configuration the recipe sets. It prints each block's
+it uses the format and configuration `kapi.yaml` sets. It prints each block's
 reference and revision, so an operation copies what the read printed instead of
 building an address. A file in the project is identified by its
 project-relative path. A file outside it is identified by its absolute path.
@@ -182,7 +182,7 @@ re-exported as `cli.ResolveProjectPath`.
 />
 
 The upward walk makes a project work like a repository. Run a verb anywhere
-inside the tree and it binds to the recipe above it. `KAPI_NO_PROJECT` turns
+inside the tree and it binds to the `kapi.yaml` above it. `KAPI_NO_PROJECT` turns
 discovery off. Anything that runs *inside* a project tree but must not act on
 it (a test harness, a nested build) depends on it. Setting `KAPI_PROJECT` to
 the empty string does not disable discovery. Only a non-empty
@@ -190,20 +190,20 @@ the empty string does not disable discovery. Only a non-empty
 
 Once a project resolves, it supplies defaults that a flag would otherwise have
 to set: source and target locales, concurrency and encoding, the bound stores,
-and the plugin scoping that limits format detection to the formats the recipe
+and the plugin scoping that limits format detection to the formats `kapi.yaml`
 declares ([the project model](../context/project-model.md)).
 
 kapi canonicalizes every locale that comes in through a flag, an environment
-variable, a recipe or a file. `core/locale.Canonical` accepts the forms people
+variable, a `kapi.yaml` or a file. `core/locale.Canonical` accepts the forms people
 and file formats write (`nb_NO`, `en_US.UTF-8`, `NB-no`). It returns the
 BCP-47 form the rest of the system stores. It rejects a value that is not a
-locale, so a typo cannot become an unchecked identity. The recipe's
+locale, so a typo cannot become an unchecked identity. The project manifest's
 `locale_format` (`bcp-47`, the default, or `posix`) controls only how a locale
 is spelled in the paths kapi writes. Internally there is one spelling.
 
 `kapi exec <tool>` takes `-p` / `--project` like every other project-aware
 command. Its progress bar is `--progress`, with no shorthand. Specifying a
-project changes the configuration for the run (the recipe's tool presets, term
+project changes the configuration for the run (the project manifest's tool presets, term
 rules and stores). The files on the command line stay the same files. kapi
 reads each one with the format its extension indicates.
 
@@ -260,7 +260,8 @@ message. The toolbox uses it to report "no match" as a status without an
 error line ([Toolbox utilities](toolbox.md)).
 
 Under `--json`, a failure is a structured envelope instead of a line of text.
-The code symbol matches the exit code:
+The code symbol matches the exit code, unless the error names a code of its own
+(`output.ErrorWithFields`):
 
 ```json
 {
@@ -268,6 +269,15 @@ The code symbol matches the exit code:
   "code": "unreachable"
 }
 ```
+
+An error that a person has to act on can print a report above its line
+(`output.ErrorWithReport`). A push that two members' changes stop does both: it
+shows the two versions as text, and under `--json` it returns them as `records`
+with the code `both_changed`.
+
+A failure is reported once. A plugin command prints its own envelope on the
+person's terminal, so kapi passes its exit code on and adds no second one
+(`host.ErrorShown`).
 
 Long-running verbs can also stream progress to stderr as NDJSON with
 `--progress=jsonl`. Stdout stays reserved for the result. The full machine
@@ -287,7 +297,18 @@ a plugin by accident.
 
 Application configuration is in the same directory: `~/.config/kapi` on Linux,
 `~/Library/Application Support/kapi` on macOS. You can override it with
-`KAPI_CONFIG_DIR`, and `kapi config path` prints it:
+`KAPI_CONFIG_DIR`, and `kapi config path` prints it. When that variable is set,
+the directory it names is the whole configuration:
+
+- kapi reads no settings from another place, such as `~/.config/kapi` or
+  `/etc/kapi`.
+- The server sign-in lies beneath it, unless `KAPI_SERVER_CONFIG_DIR` names
+  another place.
+- Provider keys and server tokens are stored in the keychain under a name that
+  belongs to the directory, so two configurations on one machine never read,
+  replace or delete each other's secrets.
+
+The directory holds:
 
 ```
 kapi.yaml                # global settings
@@ -297,7 +318,7 @@ plugins/                 # installed plugins
 
 `kapi.yaml` here contains global defaults: output format, log level, plugin
 directory, UI language, update channel, telemetry opt-in, default provider.
-This is the *global* config file. It is separate from the project recipe,
+This is the *global* config file. It is separate from `kapi.yaml`,
 which is a `kapi.yaml` at a project root ([the project model](../context/project-model.md)). CLI
 flags override configuration values. `KAPI_`-prefixed environment variables
 override the file. `KAPI_PLUGINS_DIR` sets an alternative plugin root.
@@ -305,11 +326,11 @@ override the file. `KAPI_PLUGINS_DIR` sets an alternative plugin root.
 ### Project initialization {#kapi-init-proposes-and-wires-the-agents}
 
 `kapi init` creates a project without interactive prompts. It proposes content
-collections from existing files and records the matches in recipe comments
+collections from existing files and records the matches in comments in `kapi.yaml`
 ([the project model](../context/project-model.md)). It also writes agent configuration:
 
 - an MCP server entry that starts `kapi mcp --project kapi.yaml`, with
-  `--tools writing,translation` when the recipe declares target languages, in
+  `--tools writing,translation` when `kapi.yaml` declares target languages, in
   each host's own configuration file (`.mcp.json`, `.cursor/mcp.json`,
   `.vscode/mcp.json`, `.codex/config.toml`);
 - a short `SKILL.md` that describes context retrieval, notes about what the
@@ -317,9 +338,9 @@ collections from existing files and records the matches in recipe comments
 
 Running initialization again keeps existing collections and reports content
 that no collection covers. It is also how an existing project is connected to
-a server, through the `--server` contribution above; the recipe's `server:`
-block then decides where the project's context is kept, and no other recipe
-key does. It updates generated MCP entries to match the recipe
+a server, through the `--server` contribution above; the project manifest's `server:`
+block then decides where the project's context is kept, and no other `kapi.yaml`
+key does. It updates generated MCP entries to match `kapi.yaml`
 and keeps custom entries. It identifies obsolete generated skill files by
 their content and removes them. Files a user wrote stay as they are.
 
@@ -377,7 +398,7 @@ subcommands, so `kapi kgrep` and `kgrep` behave the same way ([Toolbox utilities
 - [The tool system](../engine/tool-system.md): the registry behind `kapi exec`
 - [The plugin system](../engine/plugin-system.md): runtime plugin discovery and `kapi plugin`
 - [Model providers](../engine/model-providers.md): the credentials in the store
-- [The project model](../context/project-model.md): the `kapi.yaml` recipe that project mode loads
+- [The project model](../context/project-model.md): the `kapi.yaml` that project mode loads
 - [Kapi Desktop](kapi-desktop.md): the desktop app, which shares this credential store
 - [Agent surfaces](agent-surfaces.md): MCP, skills, and the hooks
 - [Toolbox utilities](toolbox.md): the multi-call names on this binary

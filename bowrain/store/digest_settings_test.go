@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,6 +15,8 @@ func newTestDigestStore(t *testing.T) *DigestStore {
 	db := pgtest.NewTestDB(t)
 	_, err := NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
+	storekeytest.Workspace(t, db, "ws-1", "acme")
+	storekeytest.Workspace(t, db, "ws-2", "globex")
 	return NewDigestStore(db.DB)
 }
 
@@ -25,7 +28,7 @@ func TestDigestStore_GetSettings_DefaultsWhenEmpty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "user-1", ds.UserID)
 	assert.Equal(t, "ws-1", ds.WorkspaceID)
-	assert.Equal(t, DigestDaily, ds.Frequency)
+	assert.Equal(t, DigestOff, ds.Frequency)
 	assert.Equal(t, "UTC", ds.Timezone)
 	assert.Empty(t, ds.QuietStart)
 	assert.Empty(t, ds.QuietEnd)
@@ -125,15 +128,12 @@ func TestDigestStore_GetState_DefaultWhenEmpty(t *testing.T) {
 	store := newTestDigestStore(t)
 	ctx := t.Context()
 
-	before := time.Now().UTC().Add(-24 * time.Hour)
 	state, err := store.GetState(ctx, "user-1", "ws-1", "daily")
 	require.NoError(t, err)
 	assert.Equal(t, "user-1", state.UserID)
 	assert.Equal(t, "ws-1", state.WorkspaceID)
 	assert.Equal(t, "daily", state.Frequency)
-	// Default last_sent_at should be approximately 24h ago.
-	assert.True(t, state.LastSentAt.After(before) || state.LastSentAt.Equal(before))
-	assert.True(t, state.LastSentAt.Before(time.Now().UTC()))
+	assert.True(t, state.LastSentAt.IsZero(), "none was sent")
 }
 
 func TestDigestStore_UpdateState(t *testing.T) {

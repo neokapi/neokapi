@@ -5,6 +5,8 @@
 
 import type {
   Anchor,
+  BlankFill,
+  Color,
   Passage,
   PassageMark,
   PassageMarkKind,
@@ -12,6 +14,7 @@ import type {
   PassageStep,
   PassageText,
   PassageUnit,
+  TextLook,
 } from "@neokapi/contract-types";
 import { rangeAnchorForChars, runsPlainText } from "@neokapi/kapi-format";
 import type { Run } from "../../components/preview/types";
@@ -550,6 +553,100 @@ export const looseCells: Passage = {
   units: tableWindow.units.slice(8, 23).map(({ cell: _cell, ...u }) => u),
 };
 
+// ── A workbook ───────────────────────────────────────────────────────────────
+
+const BOOK = "docs/harbour.xlsx";
+
+/** A cell of a workbook, with what the document says about it. */
+const booked = (
+  at: string,
+  value: string,
+  nb: string | undefined,
+  { cell: place, ...over }: Partial<PassageUnit> = {},
+) => {
+  const [table, row, column] = at.split(":");
+  return unit(
+    `${table}:${row}:${column}`,
+    "cell",
+    value,
+    {
+      ...(nb === undefined
+        ? { fixed: true, edition: text(value) }
+        : { edition: nb ? text(nb, { status: "translated", waiting: true }) : absent }),
+      cell: { table, row: Number(row), column: Number(column), ...place },
+      ...over,
+    },
+    BOOK,
+  );
+};
+
+/** A cell that shows the text of another one. */
+const again = (at: string, of: string, value: string, nb: string, over?: Partial<PassageUnit>) =>
+  booked(at, value, undefined, {
+    edition: text(nb),
+    repeats: { doc: BOOK, block: of },
+    ...over,
+  });
+
+/** A text of the file that is on none of its sheets. */
+const beside = (block: string, value: string, nb: string) =>
+  unit(block, "paragraph", value, { outside: true, edition: nb ? text(nb) : absent }, BOOK);
+
+const tab = (block: string, name: string, over: Partial<PassageUnit> = {}) =>
+  unit(block, "heading", name, { level: 2, fixed: true, edition: text(name), ...over }, BOOK);
+
+/**
+ * A workbook in its second language. "Marit" stands in three cells and is one
+ * text, a row and a sheet are hidden, and the file holds texts that no cell
+ * shows.
+ */
+export const workbook = passage({
+  ref: { doc: BOOK, block: "plan:2:2", edition: "nb" },
+  document: { doc: BOOK, title: "Harbour works", format: "openxml", language: "en" },
+  container: { kind: "document", title: "Harbour works", more_before: false, more_after: false },
+  units: [
+    tab("tab:plan", "Plan"),
+    booked("plan:1:1", "Job", "Jobb"),
+    booked("plan:1:2", "Who", "Hvem"),
+    booked("plan:1:3", "Cost", "Kostnad"),
+    booked("plan:2:1", "Paint the pier", "Mal brygga"),
+    booked("plan:2:2", "Marit on duty", "Marit på vakt", {
+      cell: { table: "plan", row: 2, column: 2, others: 2 },
+    }),
+    booked("plan:2:3", "18,400.00", undefined),
+    booked("plan:3:1", "Change the lamps", "Bytt lampene", { hidden: true }),
+    again("plan:3:2", "plan:2:2", "Marit on duty", "Marit på vakt", { hidden: true }),
+    booked("plan:3:3", "6,200.50", undefined, { hidden: true }),
+    booked("plan:4:1", "Mend the crane", ""),
+    booked("plan:4:2", "Olaf", "Olaf"),
+    booked("plan:4:3", "91,250.00", undefined),
+    tab("tab:old", "Last year", { hidden: true }),
+    booked("old:1:1", "Dredge the basin", "Mudre bassenget", { hidden: true }),
+    again("old:1:2", "plan:2:2", "Marit on duty", "Marit på vakt", { hidden: true }),
+    beside("left", "Sweep the slipway", "Fei slippen"),
+    beside("title", "Harbour works, spring", "Havnearbeid, vår"),
+  ],
+  marks: [
+    mark(
+      "term",
+      "plan:2:2",
+      "on duty",
+      {
+        edition: "nb",
+        span: wordsAt("Marit på vakt", "på vakt"),
+        state: "used",
+      },
+      BOOK,
+    ),
+  ],
+});
+
+/** The same place, by a link to a cell that shows the text again. */
+export const repeatedCell: Passage = {
+  ...workbook,
+  ref: { doc: BOOK, block: "plan:3:2", edition: "nb" },
+};
+
 // ── A code sample ────────────────────────────────────────────────────────────
 
 export const codeSample = passage({
@@ -593,3 +690,198 @@ export function documentPage(from: number, to: number): Passage {
     ...(to < 31 ? { after: String(to) } : {}),
   });
 }
+
+// ── A form with colours ──────────────────────────────────────────────────────
+
+const VISIT = "forms/visit-report.docx";
+
+const color = (value: string, theme?: Color["theme"]): Color => ({
+  value,
+  ...(theme ? { theme } : {}),
+});
+const looks = (content: string | Run[], words: string, look: Omit<TextLook, "span">): TextLook => ({
+  span: wordsAt(content, words),
+  ...look,
+});
+
+const NAVY = color("#1f3864", "accent1");
+const PALE = color("#d9e2f3", "accent1");
+const YELLOW = color("#ffff00");
+const WHITE = color("#ffffff", "light1");
+
+const QUIET = "Every message was read before noon, except the one about the fire door.";
+const ASKS = "Who opened the gate? Write the name in full.";
+
+/** The empty cells of the form's table, the corner over the row names among them. */
+const FORM_BLANKS: BlankFill[] = [
+  { row: 1, column: 1, background: NAVY },
+  { row: 3, column: 3, background: PALE },
+];
+
+const formCell = (
+  row: number,
+  column: number,
+  value: string | Run[],
+  over: Partial<PassageUnit> = {},
+  background?: Color,
+) =>
+  unit(
+    `f:${row}:${column}`,
+    "cell",
+    value,
+    {
+      cell: {
+        table: "f",
+        row,
+        column,
+        columns: 3,
+        ...(row === 1 ? { header: true } : {}),
+        ...(row === 1 && column === 2 ? { first: true, blanks: FORM_BLANKS } : {}),
+        ...(background ? { background } : {}),
+      },
+      ...over,
+    },
+    VISIT,
+  );
+
+const FORM_NB: Record<string, string> = {
+  h1: "Besøksrapport",
+  p1: "Tidevannsmuseet, vestre inngang",
+  p2: "Alle meldinger ble lest før klokken tolv, bortsett fra den om branndøren.",
+  p3: "Ring vakthavende først når en dør står åpen i en time.",
+  p4: "Papirkopier blir ikke tatt vare på.",
+  p5: "Denne linjen er hvit i filen, på en form som ikke vises her.",
+  p6: "Lever skjemaet i skranken.",
+  "f:1:2": "Det vi så",
+  "f:1:3": "Hvem vet mer",
+  "f:2:1": "Vestporten",
+  "f:2:2": "Porten sto åpen ved stengetid.",
+  "f:2:3": "Hvem åpnet porten? Skriv hele navnet.",
+  "f:3:1": "Branndør",
+  "f:3:2": "Lukket, og forseglingen er ny.",
+};
+
+/** A visit form as a Word file has it, with every look a document can record. */
+export const form = passage({
+  ref: { doc: VISIT, block: "f:2:3" },
+  document: { doc: VISIT, title: "Visit report", format: "openxml", language: "en" },
+  container: { kind: "document", title: "Visit report", more_before: false, more_after: false },
+  units: [
+    unit(
+      "h1",
+      "heading",
+      "Visit report",
+      { level: 1, appearance: { align: "center", color: color("#2f5496", "accent1") } },
+      VISIT,
+    ),
+    unit(
+      "p1",
+      "paragraph",
+      "Tide Museum, west entrance",
+      { appearance: { align: "center" } },
+      VISIT,
+    ),
+    unit(
+      "p2",
+      "paragraph",
+      QUIET,
+      {
+        looks: [
+          looks(QUIET, "before noon", { background: YELLOW }),
+          looks(QUIET, "fire door", { color: color("#c00000"), size: "large" }),
+        ],
+      },
+      VISIT,
+    ),
+    unit(
+      "p3",
+      "paragraph",
+      "Call the duty officer first when a door stays open for an hour.",
+      { appearance: { background: color("#fff2cc", "accent4") } },
+      VISIT,
+    ),
+    formCell(1, 2, "What we saw", { appearance: { color: WHITE } }, NAVY),
+    formCell(1, 3, "Who knows more", { appearance: { color: WHITE, align: "end" } }, NAVY),
+    formCell(2, 1, "West gate", {}, PALE),
+    formCell(2, 2, "The gate was open at closing time."),
+    formCell(
+      2,
+      3,
+      ASKS,
+      { looks: [looks(ASKS, "in full", { background: YELLOW, color: color("#c00000") })] },
+      PALE,
+    ),
+    formCell(3, 1, "Fire door", {}, PALE),
+    formCell(3, 2, "Closed, and the seal is new."),
+    unit(
+      "p4",
+      "paragraph",
+      "Printed copies are not kept.",
+      { appearance: { color: color("#bfbfbf"), size: "small", align: "end" } },
+      VISIT,
+    ),
+    unit(
+      "p5",
+      "paragraph",
+      "This line is white in the file, on a shape the view does not draw.",
+      { appearance: { color: WHITE } },
+      VISIT,
+    ),
+    unit(
+      "p6",
+      "paragraph",
+      "Hand the form in at the desk.",
+      { appearance: { background: color("#1f3864"), color: color("#ffff00"), size: "x-large" } },
+      VISIT,
+    ),
+  ],
+  marks: [
+    mark("term", "f:2:3", "gate", { span: wordsAt(ASKS, "gate"), state: "used" }, VISIT),
+    mark(
+      "finding",
+      "f:2:3",
+      "Say what the name is for",
+      { span: wordsAt(ASKS, "the name in full"), state: "fails" },
+      VISIT,
+    ),
+    mark(
+      "finding",
+      "f:1:2",
+      "Two words for one thing",
+      {
+        span: wordsAt("What we saw", "saw"),
+        state: "fails",
+      },
+      VISIT,
+    ),
+    mark("term", "p2", "fire door", { span: wordsAt(QUIET, "fire door"), state: "avoid" }, VISIT),
+    mark(
+      "voice",
+      "p6",
+      "Start with the verb",
+      {
+        span: wordsAt("Hand the form in at the desk.", "Hand"),
+      },
+      VISIT,
+    ),
+    mark("finding", "f:2:1", "Unknown gate", { span: wordsAt("West gate", "West") }, VISIT),
+  ],
+});
+
+/** The same form, where the words asked for stand on a colour. */
+export const formWords: Passage = {
+  ...form,
+  ref: { doc: VISIT, block: "p2" },
+  words: { found: true, span: wordsAt(QUIET, "before noon"), count: 1 },
+};
+
+/** The same form in a language, beside its original. */
+export const formTranslated: Passage = {
+  ...form,
+  ref: { doc: VISIT, block: "p3", edition: "nb" },
+  units: form.units.map((u) => ({
+    ...u,
+    edition: text(FORM_NB[u.ref.block ?? ""] ?? "Teksten på norsk"),
+  })),
+  marks: [],
+};

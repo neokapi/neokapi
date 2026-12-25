@@ -6,7 +6,6 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
-	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 )
 
@@ -75,31 +74,23 @@ const reviewPermission = admission.ReviewPermission
 //     permission list does not get to self-approve; the override is the owner's
 //     to exercise, because the owner is who the workspace ultimately answers
 //     for.
-//   - no other member of the workspace holds the review permission. The moment
-//     a second eligible reviewer exists the override is gone — not softened,
-//     not warned about — and it is checked live on every attempt rather than
-//     cached.
+//   - no other member of the workspace may approve any edit of this change-set:
+//     none holds the review permission, or none of those who do decides the
+//     terms of an edit (mayMake). One who could approve a single edit ends the
+//     override, and it is checked on every attempt. split then lists the edits
+//     that others may approve, when no member may approve all of them.
 //
-// It fails closed. No auth store, an unreadable membership list, an unknown
-// workspace: no override, and the ordinary separation-of-duties refusal stands.
-// Deny rules are likewise not consulted, which can only overcount eligible
-// reviewers — and overcounting withholds the override, which is the safe
-// direction to be wrong in.
-func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs *knowledge.ChangeSet, ops []knowledge.ChangeSetOp, also ...string) bool {
+// It fails closed. No auth store, an unreadable membership list or right, an
+// unknown workspace: no override, and the ordinary separation-of-duties refusal
+// stands.
+func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs *knowledge.ChangeSet, ops []knowledge.ChangeSetOp, also ...string) (alone bool, split []knowledge.Edit) {
 	if s.AuthStore == nil || wsID == "" || actor == "" || cs == nil {
-		return false
+		return false, nil
 	}
 	// Only ever relevant to a self-review. A machine-authored change-set never
 	// reaches here: its author is "tool/<name>", which no user ID equals.
 	if !knowledge.AuthoredBy(*cs, ops, actor, also...) {
-		return false
+		return false, nil
 	}
-	return s.soleReviewer(ctx, wsID, actor)
-}
-
-// soleReviewer reports whether actor owns the workspace and no other member
-// holds the review permission, which is when the owner may review their own
-// work. It fails closed, as soloReviewOverride describes.
-func (s *Server) soleReviewer(ctx context.Context, wsID, actor string) bool {
-	return auth.SoleReviewer(ctx, s.AuthStore, wsID, actor, reviewPermission)
+	return s.soloReview(ctx, wsID, actor, ops)
 }

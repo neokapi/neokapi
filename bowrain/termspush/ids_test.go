@@ -1,6 +1,7 @@
 package termspush
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -9,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -61,15 +64,30 @@ func TestApply_ACreateTheWorkspaceHoldsIsSkipped(t *testing.T) {
 	assert.Equal(t, rev, again)
 }
 
+// What waits for a review is read once the direct edits of the push are made, so
+// the reviewer is shown what it changes in the terms the push leaves.
+func TestApply_ReadsWhatWaitsAfterTheDirectEdits(t *testing.T) {
+	ctx := t.Context()
+	st := termstest.Memory()
+	var held bool
+	_, err := Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws", Release: func(ctx context.Context) (*knowledge.LogReleasePayload, error) {
+		var err error
+		_, held, err = st.GetConcept(ctx, "c-quay")
+		return nil, err
+	}}, creates(createOf("c-quay", "", "quay", "approved")))
+	require.NoError(t, err)
+	assert.True(t, held)
+}
+
 // An id comes from a client, so it reaches only the workspace the push is
 // for. Another workspace's concept under the same id is neither matched, nor
 // changed, nor mentioned.
 func TestApply_AnIDReachesOnlyItsOwnWorkspace(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	ctx := t.Context()
-	ours, err := sqlterms.NewPostgresStoreFromDB(db, "ours")
+	ours, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ours"))
 	require.NoError(t, err)
-	theirs, err := sqlterms.NewPostgresStoreFromDB(db, "theirs")
+	theirs, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "theirs"))
 	require.NoError(t, err)
 	for _, c := range []termtypes.Concept{
 		conceptOf("c-shared", "Their definition.", "Secret name", model.TermForbidden),
@@ -112,44 +130,24 @@ func TestApply_AnIDReachesOnlyItsOwnWorkspace(t *testing.T) {
 	assert.Equal(t, dangling("c-nowhere"), dangling("c-other"))
 }
 
-// A create under an id the workspace holds is an edit, and an edit that makes
-// a governed change is refused.
-func TestApply_ACreateUnderAKnownIDIsAnEdit(t *testing.T) {
+// A create under an id the workspace holds adds what the concept lacks. It
+// takes nothing out and replaces nothing: the push knows of no concept there,
+// so its author has to see it first.
+func TestApply_ACreateUnderAKnownIDAddsToTheConcept(t *testing.T) {
+	approved, forbidden := model.TermApproved, model.TermForbidden
 	for _, tc := range []struct {
-		name     string
-		held     termtypes.Concept
-		create   apiclient.CreateConceptParams
-		governed bool
+		name    string
+		held    termtypes.Concept
+		create  apiclient.CreateConceptParams
+		terms   []string
+		refused string
 	}{
-		{
-			name:   "an ordinary difference is edited",
-			held:   conceptOf("c", "Before.", "Save", model.TermApproved),
-			create: createOf("c", "After.", "Save", "approved"),
-		},
-		{
-			name:     "a ban is not lifted",
-			held:     conceptOf("c", "", "Click here", model.TermForbidden),
-			create:   createOf("c", "", "Click here", "approved"),
-			governed: true,
-		},
-		{
-			name:     "a forbidden term is not removed",
-			held:     conceptOf("c", "", "Click here", model.TermForbidden),
-			create:   createOf("c", "", "Select", "approved"),
-			governed: true,
-		},
-		{
-			name:     "a preferred term is not removed",
-			held:     conceptOf("c", "", "Select", model.TermPreferred),
-			create:   createOf("c", "", "Click", "approved"),
-			governed: true,
-		},
-		{
-			name:     "a term is not banned",
-			held:     conceptOf("c", "", "Click here", model.TermApproved),
-			create:   createOf("c", "", "Click here", "forbidden"),
-			governed: true,
-		},
+		{"a definition it lacks", conceptOf("c", "", "Save", approved), createOf("c", "After.", "Save", "approved"), []string{"Save"}, ""},
+		{"another definition", conceptOf("c", "Before.", "Save", approved), createOf("c", "After.", "Save", "approved"), nil, "pull, then choose a version"},
+		{"a ban is not lifted", conceptOf("c", "", "Click here", forbidden), createOf("c", "", "Click here", "approved"), nil, "pull, then choose a version"},
+		{"a term beside a forbidden one", conceptOf("c", "", "Click here", forbidden), createOf("c", "", "Select", "approved"), []string{"Click here", "Select"}, ""},
+		{"a term beside a preferred one", conceptOf("c", "", "Select", model.TermPreferred), createOf("c", "", "Click", "approved"), []string{"Select", "Click"}, ""},
+		{"a term is not banned", conceptOf("c", "", "Click here", approved), createOf("c", "", "Click here", "forbidden"), nil, ErrGoverned.Error()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := termstest.Memory()
@@ -161,14 +159,19 @@ func TestApply_ACreateUnderAKnownIDIsAnEdit(t *testing.T) {
 			res, err := Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws"}, creates(tc.create))
 			got, _, _, gerr := st.GetConceptAt(ctx, "c")
 			require.NoError(t, gerr)
-			if tc.governed {
-				require.ErrorIs(t, err, ErrGoverned)
+			if tc.refused != "" {
+				require.ErrorContains(t, err, tc.refused)
 				assert.Equal(t, before, got)
 				return
 			}
 			require.NoError(t, err)
 			assert.Equal(t, 1, res.Outcome.ConceptsApplied)
 			assert.Equal(t, tc.create.Definition, got.Definition)
+			var texts []string
+			for _, term := range got.Terms {
+				texts = append(texts, term.Text)
+			}
+			assert.Equal(t, tc.terms, texts)
 		})
 	}
 }
@@ -178,7 +181,7 @@ func TestApply_ACreateUnderAKnownIDIsAnEdit(t *testing.T) {
 func TestApply_ACreateUnderAKnownIDKeepsDoNotTranslate(t *testing.T) {
 	st := termstest.Memory()
 	ctx := t.Context()
-	held := conceptOf("c", "Before.", "kapi", model.TermApproved)
+	held := conceptOf("c", "", "kapi", model.TermApproved)
 	held.DoNotTranslate = true
 	require.NoError(t, st.AddConcept(ctx, held))
 	_, err := Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws"}, creates(createOf("c", "After.", "kapi", "approved")))
@@ -206,7 +209,7 @@ func TestApply_AProjectsCreateEditsOnlyItsOwnConcept(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			st := termstest.Memory()
 			ctx := t.Context()
-			held := conceptOf("c", "Before.", "Save", model.TermApproved)
+			held := conceptOf("c", "", "Save", model.TermApproved)
 			termscope.Limit(&held, tc.limit...)
 			require.NoError(t, st.AddConcept(ctx, held))
 			c := createOf("c", "After.", "Save", "approved")
@@ -216,7 +219,7 @@ func TestApply_AProjectsCreateEditsOnlyItsOwnConcept(t *testing.T) {
 			require.NoError(t, gerr)
 			if tc.refused {
 				require.Error(t, err)
-				assert.Equal(t, "Before.", got.Definition)
+				assert.Empty(t, got.Definition)
 				return
 			}
 			require.NoError(t, err)
@@ -312,6 +315,25 @@ func TestApply_RelationsKeepTheirIDs(t *testing.T) {
 
 	_, err = Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws"}, add("r-governed", ""))
 	require.ErrorIs(t, err, ErrGoverned, "an ordinary add does not replace a REPLACED_BY relation")
+
+	remove := func(id string) error {
+		_, err := Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws"}, &apiclient.TermsEdits{RelationRemoves: []apiclient.RelationRemoval{{SourceID: "a", RelationID: id}}})
+		return err
+	}
+	require.ErrorIs(t, remove("r-governed"), ErrGoverned, "removing a REPLACED_BY relation takes a rule out of force")
+	require.NoError(t, remove("r-1"))
+	require.NoError(t, remove("r-gone"), "somebody else removed it")
+	assert.Equal(t, 2, count())
+
+	// What the push's log removes and the workspace still holds waits there.
+	carried = Carried{Removed: map[string]bool{"r-governed": true, "r-2": true}}
+	res, err = Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws", Carried: carried}, &apiclient.TermsEdits{RelationRemoves: []apiclient.RelationRemoval{
+		{SourceID: "a", RelationID: "r-governed"}, {SourceID: "a", RelationID: "r-2"},
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"r-2"}, res.Outcome.Suggested)
+	assert.Zero(t, res.Outcome.RelationsApplied)
+	assert.Equal(t, 2, count())
 }
 
 func TestValidate_IDs(t *testing.T) {
@@ -383,7 +405,7 @@ func TestValidate_ReservedIDs(t *testing.T) {
 // it although no list does.
 func TestApply_APilotsRelationIsNotReplaced(t *testing.T) {
 	ctx := t.Context()
-	pg, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws")
+	pg, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws"))
 	require.NoError(t, err)
 	for name, st := range map[string]sqlterms.Store{"memory": termstest.Memory(), "postgres": pg} {
 		t.Run(name, func(t *testing.T) {
@@ -478,7 +500,7 @@ func TestApply_AStoredDateOutOfRangeFailsOnlyThePush(t *testing.T) {
 // relation is still the one the push named.
 func TestApply_ARelationsDatesCompareAsInstants(t *testing.T) {
 	ctx := t.Context()
-	st, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws")
+	st, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws"))
 	require.NoError(t, err)
 	for _, id := range []string{"a", "b"} {
 		require.NoError(t, st.AddConcept(ctx, conceptOf(id, "", id, model.TermApproved)))
@@ -492,4 +514,18 @@ func TestApply_ARelationsDatesCompareAsInstants(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, res.Outcome.RelationsApplied)
 	}
+}
+
+// A create can leave out that a term is a rival's name. The ledger's copy of the
+// concept says so, and waits for review.
+func TestApply_ACarriedGovernedConceptIsNotCreated(t *testing.T) {
+	st := termstest.Memory()
+	carried := conceptOf("c-new", "", "Backup+", model.TermApproved)
+	carried.Terms[0].CompetitorTerm = true
+	_, err := Apply(t.Context(), Stores{Terms: st}, Params{WorkspaceID: "ws", Carried: Carried{Concepts: map[string]termtypes.Concept{"c-new": carried}}},
+		creates(createOf("c-new", "", "Backup+", "approved")))
+	require.ErrorIs(t, err, ErrGoverned)
+	_, held, err := st.GetConcept(t.Context(), "c-new")
+	require.NoError(t, err)
+	assert.False(t, held)
 }

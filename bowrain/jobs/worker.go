@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,12 +47,12 @@ type PushStores struct {
 	Content store.PushApplier
 	// Voice holds the workspace's voice profiles the context reconcile writes.
 	Voice coreprofile.Store
-	// Terms opens a workspace's terms store on the transaction, by slug, with
-	// its writes recorded in the logs of the projects of the workspace whose
-	// id is workspaceID, which the caller read from the project's own row. Nil
-	// when the deployment cannot put terms in the transaction, in which case
-	// a push carrying terminology edits is refused.
-	Terms func(ctx context.Context, workspaceSlug, workspaceID string) (terms.Store, error)
+	// Terms opens the terms store of the workspace with the id, which the
+	// caller read from the project's own row, on the transaction. Its writes
+	// are recorded in the logs of the workspace's projects. Nil when the
+	// deployment cannot put terms in the transaction, in which case a push
+	// carrying terminology edits is refused.
+	Terms func(ctx context.Context, workspaceID string) (terms.Store, error)
 	// Knowledge records the change-set a push proposes. Nil like Terms.
 	Knowledge knowledge.Store
 	// VoiceLog is the voice read model of a workspace, over the logs on the
@@ -88,7 +89,11 @@ type WorkerDeps struct {
 	// People answers whether a name a pushed context operation records is
 	// an account, so admission refuses one recorded as another account's
 	// work. Nil accepts no recorded name but the pusher's.
-	People    admission.People
+	People admission.People
+	// Others lists the members besides the owner of a workspace who review, so
+	// that the owner's push takes effect where nobody else could approve it.
+	// Nil has every change to a governed rule wait for approval.
+	Others    admission.Others
 	CredStore *credentials.Store
 	// ProviderStore resolves per-workspace BYO AI provider configs from Postgres
 	// (Epic 004). It replaces the machine-global keychain/file CredStore for
@@ -156,6 +161,9 @@ type WorkerDeps struct {
 	// that one workspace may hold while another workspace has AI jobs waiting
 	// (fair_share.go). Zero uses defaultWorkspaceShare; 1 turns it off.
 	WorkspaceShare float64
+	// HeartbeatInterval is how often a running push renews its hold on its job.
+	// Zero uses jobHeartbeatInterval.
+	HeartbeatInterval time.Duration
 	// ShareHoldDelay is how long a job its workspace's share held waits before
 	// its next delivery. Zero uses fairShareHoldDelay.
 	ShareHoldDelay time.Duration
@@ -465,7 +473,7 @@ func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 				// rows. So publish a FRESH message and ACK this one; ClaimJob
 				// dedups a stray redelivery. nack() is the fallback when the
 				// enqueue fails.
-				if eqErr := deps.Queue.Enqueue(postCtx, jobID); eqErr != nil {
+				if eqErr := enqueueAfter(postCtx, deps.Queue, jobID, retryDelay(processErr)); eqErr != nil {
 					slog.WarnContext(postCtx, "job transient failure; re-enqueue failed, nacking instead",
 						"job_id", jobID, "error", processErr, "enqueue_error", eqErr)
 					nack()
@@ -838,6 +846,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		Stream:    jobStream,
 		ItemName:  job.ItemName,
 	}
+	if err := checkRedraftAccess(ctx, deps.ContentStore, job, jobStream); err != nil {
+		return err
+	}
 	// A re-draft reads its one block.
 	if job.RedraftBlock != "" {
 		query.IDs = []string{job.RedraftBlock}
@@ -859,15 +870,15 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	srcLocale := proj.DefaultSourceLanguage
 	tgtLocale := model.LocaleID(job.TargetLocale)
 
-	// The stream's decisions and draft marks, read once for the job. With the
-	// derivation each translation records, they decide which blocks this locale
-	// still owes a draft (decisionLedger.needsDraft) and which units this job
-	// stamps a draft mark on once it has written one.
+	// The item's decisions and draft marks in this language, read once for the
+	// job. With the derivation each translation records, they decide which
+	// blocks this locale still owes a draft (decisionLedger.needsDraft) and
+	// which units this job stamps a draft mark on once it has written one.
 	//
 	// The filter sits here rather than inside the recycle pass because it holds
 	// whether or not the project has a content memory: a job with no corpus to
 	// recycle from still pays only for the units that are genuinely owed work.
-	ledger := loadDecisionLedger(ctx, deps.ContentStore, job.ProjectID, jobStream)
+	ledger := loadItemLedger(ctx, deps.ContentStore, job.ProjectID, jobStream, storedBlocks, tgtLocale)
 	// A model's draft that fails the checks at its point is owed one
 	// redraft per source revision, beside what the ledger owes.
 	scope, scoped := readDraftScope(ctx, deps, job, jobStream)
@@ -886,7 +897,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// A block with no text to translate never holds a target, so the
 		// ledger would read it as owed on every job, and the translator
 		// skips it.
-		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
+		if sb == nil || sb.Block == nil || !sb.Block.AsksForTranslation() {
 			continue
 		}
 		// A re-draft is a person's request for a new draft of a block whose
@@ -941,11 +952,24 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "blocked": strconv.Itoa(checkRedraft.blocked)})
 	}
 
+	// What governs the translation, read once before the job recycles or drafts
+	// anything (GoverningContext). A context that cannot be read ends the
+	// attempt here: what earlier attempts wrote stays, no model is called, and
+	// the queue delivers the job again.
+	var binding TranslateBinding
+	var governs GoverningContext
+	if len(storedBlocks) > 0 {
+		if binding, governs, err = jobGoverningContext(ctx, deps, job, proj); err != nil {
+			return fmt.Errorf("%w, so the job stopped before it drafted anything; try again", err)
+		}
+	}
+
 	// The drafts this job writes go through the stream's change service, as
 	// the tool that produced them: the state each block was read in is
 	// recorded before the recycle pass and the translate tool change it.
 	producer := changes.NewProducer(deps.ContentStore, proj, jobStream, nil, deps.publishChange)
 	producer.Read(storedBlocks)
+	holdRedraftAccess(producer, job)
 	// A re-draft cleared for review permission may replace the approved
 	// wording of the one edition it names, at translated at most. Any other
 	// re-draft keeps an approved translation, as every tool draft does.
@@ -960,19 +984,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		return fmt.Errorf("set total blocks: %w", err)
 	}
 
-	// Lazily resolve the standing voice profile once for draft scoring
-	// (persistDraftVoiceScores), resolved only when a draft actually persists,
-	// so a job with nothing to score costs no extra store reads.
-	var voiceProfile *coreprofile.VoiceProfile
-	voiceProfileResolved := false
-	draftProfile := func() *coreprofile.VoiceProfile {
-		if !voiceProfileResolved {
-			voiceProfile = resolveJobVoiceProfile(ctx, deps, job)
-			voiceProfileResolved = true
-		}
-		return voiceProfile
-	}
-
 	// Reuse eligible exact and near-exact content-memory matches before AI
 	// translation, matching the built-in translate flow. Persist reused targets
 	// immediately and pass the remaining blocks to AI. memoryFilled records the
@@ -982,8 +993,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// A re-draft asks for a new answer: recycling would hand back the one the
 	// block holds.
 	if tm != nil && job.RedraftBlock == "" {
-		rules := recycleTermRules(ctx, resolveJobTerms(deps, job), proj, srcLocale, tgtLocale)
-		res, rerr := recycleBlocks(ctx, tm, storedBlocks, srcLocale, tgtLocale, ledger, rules)
+		res, rerr := recycleBlocks(ctx, tm, storedBlocks, srcLocale, tgtLocale, ledger, governs.TermRules)
 		if rerr != nil {
 			// A content memory failure must never block the paid translation path: fall
 			// back to translating everything, exactly as before.
@@ -999,10 +1009,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 				emitLog(deps, job.StepID, "info",
 					fmt.Sprintf("Recycled %d block(s) from content memory (skipping AI)", memoryFilled),
 					map[string]string{"via_memory": strconv.Itoa(memoryFilled)})
-				// Score the recycled drafts against the standing voice profile
-				// (deterministic vocabulary check, zero AI) so the compliant
-				// rate covers content memory output too.
-				persistDraftVoiceScores(ctx, deps, job, draftProfile(), filled, tgtLocale)
 			}
 			// Rebuild the stored-block slice for the AI loop as the remainder,
 			// only genuinely-new segments cost credits. StoredBlock carries more
@@ -1076,12 +1082,13 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		return nil
 	}
 
-	// A voice binding that does not resolve leaves the drafts without the
-	// voice; the job's output says so.
-	if why := jobTranslateBinding(deps, job, proj).VoiceUnresolved(ctx); why != "" {
-		emitLog(deps, job.StepID, "warn",
-			fmt.Sprintf("These drafts are written without the voice: %s.", why),
-			map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "check": VoiceUnresolvedCheck})
+	// A voice or rules bound here that cannot be used leave the drafts without
+	// them. The job's row says so, and the run that waits for the job says it
+	// once for all of its jobs (LeftOutLine).
+	if !slices.Equal(governs.LeftOut, job.LeftOut) {
+		if err := deps.JobStore.UpdateJobLeftOut(ctx, job.ID, epoch, governs.LeftOut); err != nil {
+			slog.WarnContext(ctx, "record what a job's drafts leave out failed", "job_id", job.ID, "error", err)
+		}
 	}
 
 	// Where this attempt starts. Chunks persist as they complete, so an attempt
@@ -1115,7 +1122,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	}
 	prov := resolved.LLM
 
-	cfg := jobTranslateConfig(ctx, deps, job, proj, storedBlocks)
+	cfg := jobTranslateConfig(ctx, job, binding, governs, storedBlocks)
 	repeats := watchRepeats(&cfg.ReviewFeedback)
 	checkRedraft.feedback(&cfg.ReviewFeedback, unitByBlockID)
 	if n := len(cfg.ReviewFeedback.Units); n > 0 {
@@ -1232,15 +1239,14 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// quota on work that cost nobody anything.
 		if deps.QuotaStore != nil && resolved.Metered() {
 			if err := deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
-				WorkspaceSlug: job.WorkspaceSlug,
-				WorkspaceID:   job.WorkspaceID,
-				ProjectID:     job.ProjectID,
-				JobID:         job.ID,
-				Model:         job.Model,
-				Operation:     "translate",
-				PromptTokens:  chunkInput,
-				OutputTokens:  chunkOutput,
-				TotalTokens:   chunkTokens,
+				WorkspaceID:  job.WorkspaceID,
+				ProjectID:    job.ProjectID,
+				JobID:        job.ID,
+				Model:        job.Model,
+				Operation:    "translate",
+				PromptTokens: chunkInput,
+				OutputTokens: chunkOutput,
+				TotalTokens:  chunkTokens,
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(chunkTokens), err,
 					"operation", "translate", "job_id", job.ID,
@@ -1274,6 +1280,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			if err != nil {
 				return fmt.Errorf("store blocks: %w", err)
 			}
+			if producer.AccessMoved() {
+				return errRedraftAccess
+			}
 			// The stream home stamped each draft's basis on its edition; a
 			// decided unit's row also gets the mark of the source it was
 			// drafted against, so it waits on a reviewer rather than being
@@ -1282,10 +1291,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			recordDraftMarks(ctx, deps.ContentStore, job.ProjectID, jobStream, ledger, unitByBlockID,
 				withoutFailedDrafts(repeats.without(blocks, unitByBlockID, tgtLocale), translateTool.FailedDrafts()), tgtLocale)
 			checkRedraft.stillFailing(ctx, blocks)
-			// Score the AI drafts against the standing voice profile (deterministic
-			// vocabulary check, zero AI) so the dashboard's compliance rate is
-			// voice-informed for every drafted block.
-			persistDraftVoiceScores(ctx, deps, job, draftProfile(), blocks, tgtLocale)
+			checkRedraft.draftedAgain(ctx, deps.DraftWork, blocks)
 			// AI drafts do NOT enter the content memory. The corpus has one door
 			// in, wording a decision approved (PromoteDecisionsToMemory), so a
 			// guess can never be offered back as approved wording. Draft reuse
@@ -1390,11 +1396,16 @@ type leaseRenewer interface {
 // logs), the per-chunk RenewLease gate is the authoritative place that halts
 // billing/persistence, so cancellation semantics stay simple.
 func startLeaseHeartbeat(ctx context.Context, store leaseRenewer, jobID string, epoch int64) func() {
+	return startLeaseHeartbeatEvery(ctx, store, jobID, epoch, jobHeartbeatInterval)
+}
+
+// startLeaseHeartbeatEvery is startLeaseHeartbeat at an interval of its own.
+func startLeaseHeartbeatEvery(ctx context.Context, store leaseRenewer, jobID string, epoch int64, every time.Duration) func() {
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(jobHeartbeatInterval)
+		ticker := time.NewTicker(every)
 		defer ticker.Stop()
 		for {
 			select {
@@ -1540,10 +1551,10 @@ func estimateTokens(blocks []*venue.StoredBlock) int {
 
 // jobTranslateConfig builds the AI translate tool config for a translation job:
 // the locale/batching plumbing this queue decides, and the governing context
-// the shared assembly binds (BuildTranslateConfig), so a queued translation and
-// an interactive one carry the same voice, terminology, protected terms,
-// content memory, neighbourhood and point.
-func jobTranslateConfig(ctx context.Context, deps *WorkerDeps, job *TranslationJob, proj *store.Project, blocks []*venue.StoredBlock) tools.AITranslateConfig {
+// the job resolved, through the shared assembly (BuildTranslateConfig), so a
+// queued translation and an interactive one carry the same voice, terminology,
+// protected terms, content memory, neighbourhood and point.
+func jobTranslateConfig(ctx context.Context, job *TranslationJob, b TranslateBinding, g GoverningContext, blocks []*venue.StoredBlock) tools.AITranslateConfig {
 	// Default batch/concurrency for automation jobs if not explicitly set.
 	batchSz := 20
 	if job.BatchSize > 0 {
@@ -1554,17 +1565,27 @@ func jobTranslateConfig(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		concurrency = job.Concurrency
 	}
 
-	b := jobTranslateBinding(deps, job, proj)
 	b.BatchSize = batchSz
 	b.BatchConcurrency = concurrency
 	b.Blocks = blocks
-	return BuildTranslateConfig(ctx, b)
+	return BuildTranslateConfig(ctx, b, g)
+}
+
+// jobGoverningContext is what a job's translation is bound to, and what governs
+// it, resolved once.
+func jobGoverningContext(ctx context.Context, deps *WorkerDeps, job *TranslationJob, proj *store.Project) (TranslateBinding, GoverningContext, error) {
+	b, err := jobTranslateBinding(ctx, deps, job, proj)
+	if err != nil {
+		return b, GoverningContext{}, err
+	}
+	g, err := b.Resolve(ctx)
+	return b, g, err
 }
 
 // jobTranslateBinding gathers what a job's translation is governed by: the
 // stores the worker was wired with, the project it runs over, and the item
 // whose collection places the content.
-func jobTranslateBinding(deps *WorkerDeps, job *TranslationJob, proj *store.Project) TranslateBinding {
+func jobTranslateBinding(ctx context.Context, deps *WorkerDeps, job *TranslationJob, proj *store.Project) (TranslateBinding, error) {
 	b := TranslateBinding{
 		Project:      proj,
 		WorkspaceID:  job.WorkspaceID,
@@ -1574,14 +1595,18 @@ func jobTranslateBinding(deps *WorkerDeps, job *TranslationJob, proj *store.Proj
 		TargetLocale: model.LocaleID(job.TargetLocale),
 	}
 	if deps == nil {
-		return b
+		return b, nil
 	}
 	b.Store = deps.ContentStore
 	b.Voice = deps.VoiceStore
 	b.WorkspaceDefault = deps.WorkspaceDefault
-	b.Terms = resolveJobTerms(deps, job)
 	b.Memory = resolveJobMemory(deps, job)
-	return b
+	tb, err := resolveJobTerms(deps, job)
+	if err != nil {
+		return b, b.TermsUnread(ctx, err)
+	}
+	b.Terms = tb
+	return b, nil
 }
 
 // jobStreamName is the stream a job reads and writes. Empty means "main", so an
@@ -1647,6 +1672,12 @@ func gateBlocksBySource(blocks []*venue.StoredBlock, gate model.TranslateAfterLe
 		}
 	}
 	return kept
+}
+
+// SourceHeld reports whether a translation job leaves the block out because its
+// source is not ready to be translated in the project.
+func SourceHeld(proj *store.Project, sb *venue.StoredBlock) bool {
+	return len(gateBlocksBySource([]*venue.StoredBlock{sb}, store.TranslateAfterFor(proj))) == 0
 }
 
 // storedBlocksToParts converts stored blocks to Part slice (same as editor.go).
@@ -1818,7 +1849,7 @@ func overUsageLimit(ctx context.Context, deps *WorkerDeps, job *TranslationJob) 
 	if deps.QuotaStore == nil || !jobProviderMetered(ctx, deps, job) {
 		return false
 	}
-	remaining, err := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceSlug)
+	remaining, err := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceID)
 	if err != nil {
 		slog.WarnContext(ctx, "quota check failed", "workspace", job.WorkspaceSlug, "error", err)
 		return false

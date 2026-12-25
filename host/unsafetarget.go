@@ -11,10 +11,10 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 )
 
-// unsafeTargetWarning turns the refusal of a target, for a source whose name
-// is not one safe path segment or whose target is a link out of the project,
-// into the warning that names the file. It reports false for any other error,
-// which the caller handles as it did.
+// unsafeTargetWarning turns the refusal of a target into the warning that names
+// the file: a source whose name is not one safe path segment, a target that is
+// a link out of the project, or one in another language (targetLanguageError).
+// It reports false for any other error, which the caller handles as it did.
 func unsafeTargetWarning(file string, locale model.LocaleID, err error) (check.Warning, bool) {
 	if use := (*project.UnsafeSegmentError)(nil); errors.As(err, &use) {
 		return check.Warning{
@@ -30,13 +30,16 @@ func unsafeTargetWarning(file string, locale model.LocaleID, err error) (check.W
 			Source:  file,
 		}, true
 	}
+	if other := (*targetLanguageError)(nil); errors.As(err, &other) {
+		return check.Warning{Code: check.WarningTargetLanguage, Message: other.Error(), Source: file}, true
+	}
 	return check.Warning{}, false
 }
 
 // unsafeTargetWarnings names every source file the project's coverage leaves
-// out because its name cannot fill its collection's target template, or
-// because its target is a link out of the project, so a report that counts
-// what it covers also says what it could not.
+// out because its name cannot fill its collection's target template, because
+// its target is a link out of the project, or because its target holds another
+// language, so a report that counts what it covers also says what it could not.
 func (a *App) unsafeTargetWarnings(proj *project.KapiProject, root, localeFilter string) []check.Warning {
 	pctx := project.NewProjectContext(proj, filepath.Join(root, project.RecipeFileName))
 	resolved, err := pctx.ResolveContent(a.FormatReg)
@@ -48,6 +51,7 @@ func (a *App) unsafeTargetWarnings(proj *project.KapiProject, root, localeFilter
 		if rf.Item == nil || rf.Item.Target == "" || rf.CommentsOnly() {
 			continue
 		}
+		languages := a.targetLanguagesOf(proj, root, rf)
 		for _, loc := range rf.Item.ResolvedTargetLanguages(nil, proj.Defaults) {
 			if localeFilter != "" && string(loc) != localeFilter {
 				continue
@@ -58,6 +62,9 @@ func (a *App) unsafeTargetWarnings(proj *project.KapiProject, root, localeFilter
 					target = filepath.Join(root, target)
 				}
 				terr = project.CheckTargetInside(root, target)
+			}
+			if terr == nil {
+				terr = languages.refuse(target, loc)
 			}
 			if w, ok := unsafeTargetWarning(filepath.ToSlash(rf.Relative), loc, terr); ok {
 				out = append(out, w)
@@ -82,5 +89,5 @@ func unsafeTargetsError(warnings []check.Warning) error {
 			files = append(files, w.Source)
 		}
 	}
-	return fmt.Errorf("merge: no target was written for %s, named above; every other file was written", strings.Join(files, ", "))
+	return fmt.Errorf("merge: a target of %s was not written, as named above; every other file was written", strings.Join(files, ", "))
 }

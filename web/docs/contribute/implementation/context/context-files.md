@@ -36,21 +36,21 @@ type ContextBlockEntry struct {
 }
 ```
 
-Decoding rejects an unknown key. A recipe key that binds governance
+Decoding rejects an unknown key. A `kapi.yaml` key that binds governance
 (`voice`, `termstore`, `profiles`, `surface`, `allowance`, `redaction`) gets
 an error that says to bind it at a point in `kapi.yaml`. `channels:` and
 `constraints:` get errors that show the context file's own form. A folder's file
 (`.kapictx.yaml`) holding `blocks:` fails, because a key glob names blocks of
 one file.
 
-`validateContextFiles` then checks each file against the recipe: a
+`validateContextFiles` then checks each file against `kapi.yaml`: a
 `channel:` must resolve to a declared `profile/channel`, a coordinate axis
-must be one the recipe declares (`DeclaredAxisNames`) other than `product`
+must be one `kapi.yaml` declares (`DeclaredAxisNames`) other than `product`
 and `channel`, the slot facts must validate (`Slot.Validate`), and a block
 entry needs keys or signals and at least one fact or placement.
 
 The parsed files are held on the project as `KapiProject.ContextFiles`,
-keyed by project-relative path. The field carries `yaml:"-"`, so a recipe
+keyed by project-relative path. The field carries `yaml:"-"`, so a `kapi.yaml`
 cannot set it, and `json:"context_files"`, so the governance document
 carries it.
 
@@ -84,12 +84,12 @@ changed. A folder a walk lists needs no separate read of its folder file
 (`walkedBy`). `HoldContextDiscovery` goes further for one command: while a
 hold is out, a load reuses the walks the first one made and reads only the
 files. `RunCheck` and `RunStatus` hold it for their run, and a load after the
-last release walks again. Loads that need only the recipe's own declarations
+last release walks again. Loads that need only the project manifest's own declarations
 (`recipeAxes`, the source language) pass `LoadOptions.SkipContextFiles`. The
 terms-store lookup loads them, because a `.kapictx.yaml` with `channel:` can
 place a file under a profile that binds a store of its own.
 
-On this repository's own recipe a cold discovery takes about 80 ms, once per
+On this repository's own project manifest a cold discovery takes about 80 ms, once per
 process. `kapi check` of three files takes about 0.1 s more than a build
 without discovery, `kapi status` about 0.08 s more, and a whole-project
 check the same time.
@@ -139,7 +139,7 @@ A `note` and `translate: false` enter `constraint.Limit` (`Limit.Note`,
 `Limit.Untranslated`) and its `Fingerprint`, so a change to either moves the
 governing context of the blocks it reaches. `ContextFilesDigest` hashes every
 loaded file. The check cache's run key and the project snapshot fingerprint
-(`recipeInputsSum` in `host/checkcache.go`) combine it with the recipe bytes,
+(`recipeInputsSum` in `host/checkcache.go`) combine it with the bytes of `kapi.yaml`,
 so editing a context file invalidates a cached check. Flow input grouping
 (`groupKey` in `host/collectionbindings.go`) includes the resolved limit's
 fingerprint, so files with different facts run in different groups.
@@ -161,7 +161,7 @@ files.
 `host.GovernanceAt` computes the document at a commit, with the commit's
 `.kapictx.yaml` files. `recipeAgreesAt` uses it to decide whether the governance a
 push carries is the governance recorded at a commit, so a context file
-edited but not committed makes the two disagree, as an uncommitted recipe
+edited but not committed makes the two disagree, as an uncommitted project manifest
 edit does.
 
 ## Checks {#checks}
@@ -179,7 +179,7 @@ edit does.
 
 A context file the walk finds outside discovery is parsed and validated
 (`strayContextFile`: `ParseContextFile`, then `ValidateContextFile` against
-the recipe) before it is reported unused. One that fails is reported as
+`kapi.yaml`) before it is reported unused. One that fails is reported as
 `context.file-invalid`, with the file and the parser's or validator's
 message, and that rule fails the check. A malformed file inside discovery
 fails the project load instead.
@@ -196,8 +196,8 @@ skips a non-translatable block skips it too:
 - The flow runner calls the `FileRunnerConfig.SeedBlockState` hook for each
   block as it leaves the reader, the cached-parse path included
   (`seededFeed`), and `host` sets the hook to `keepAsWrittenHook`.
-- `App.readBlocksAs`, the read behind status, coverage, check and
-  convergence, applies it after the read.
+- `App.readBlocksAs`, the read behind status, coverage, checks and
+  `kapi up`, applies it after the read.
 - A target file is resolved to its source (`keptProject.sourceRel`, from the
   resolved content and `expandTargetTemplate`), because each `.kapictx.yaml`
   is named for the source.

@@ -19,8 +19,6 @@ import type {
   Relation,
   RelationInput,
   Term,
-  TermPatch,
-  TermRef,
   TermStatus,
   TimelineEvent,
   TimelineKind,
@@ -28,9 +26,10 @@ import type {
   WhereUsed,
 } from "@neokapi/concept-ui";
 import type { ApiAdapter } from "../../api/adapter";
+import { conceptChanges, type ConceptFields } from "../../api/fieldChanges";
 import { GOVERNED_REFUSAL_ERROR, governedRefusal } from "../../errors/ApiError";
 import type { ChangeProposal } from "../../hooks/useChangesetsApi";
-import type { ConceptInfo, TermInfo, UpdateConceptRequest } from "../../types/api";
+import type { ConceptInfo, TermInfo } from "../../types/api";
 import type {
   AddConceptRelationRequest,
   Comment as GraphComment,
@@ -298,9 +297,20 @@ export interface ConceptDetailsPatch {
   do_not_translate?: boolean;
 }
 
-/** The workspace's concepts, with the edits the platform adds to the shared source. */
+/**
+ * The workspace's concepts, with the edits the platform adds to the shared
+ * source. An edit names the version of the concept the person opened, so that
+ * one somebody else made meanwhile is never written over. It answers with the
+ * concept as it stands after the save, or null when the save waits for approval.
+ */
 export interface WorkspaceConceptSource extends ConceptDataSource {
-  updateDetails(conceptId: string, patch: ConceptDetailsPatch): Promise<void>;
+  saveDetails(opened: ConceptInfo, patch: ConceptDetailsPatch): Promise<ConceptInfo | null>;
+  /** `term` is one of `opened.terms`. */
+  saveTermStatus(
+    opened: ConceptInfo,
+    term: TermInfo,
+    status: TermStatus,
+  ): Promise<ConceptInfo | null>;
 }
 
 /** The op that moves one term to another status, named for the list of changes. */
@@ -322,9 +332,8 @@ function termStatusProposal(conceptId: string, term: TermInfo, to: TermStatus): 
 
 /**
  * Build a {@link WorkspaceConceptSource} over a bowrain {@link ApiAdapter} for one
- * workspace. Every capability is on: the core reads, the rich reads (markets,
- * observations, comments, timeline, where-used), and the governance-aware edit
- * mutations. The same factory serves the web (RestApiAdapter) and desktop
+ * workspace: the core reads, the rich reads (markets, observations, comments,
+ * timeline, where-used), and the governance-aware edits. The same factory serves the web (RestApiAdapter) and desktop
  * (WailsApiAdapter) surfaces.
  */
 export function createRestConceptSource(
@@ -346,32 +355,25 @@ export function createRestConceptSource(
     return error instanceof Error ? error : new Error(String(error));
   };
 
-  const persistConcept = async (
-    base: ConceptInfo,
-    change: Partial<UpdateConceptRequest>,
-    proposal?: ChangeProposal,
-  ): Promise<void> => {
-    const request: UpdateConceptRequest = {
-      project_id: base.project_id ?? "",
-      concept_id: base.id,
-      domain: base.domain,
-      definition: base.definition,
-      terms: base.terms,
-      base_revision: base.revision,
-      ...change,
-    };
+  const save = async (
+    opened: ConceptInfo,
+    patch: Partial<ConceptFields>,
+    proposal: ChangeProposal,
+  ): Promise<ConceptInfo | null> => {
+    const changes = conceptChanges(opened, { ...opened, ...patch });
+    if (changes.length === 0) return opened;
     try {
-      await adapter.updateConcept(workspaceSlug, request);
+      return await adapter.updateConcept(workspaceSlug, opened.id, { changes });
     } catch (error) {
-      throw governedOrError(error, base.id, proposal);
+      throw governedOrError(error, opened.id, proposal);
     }
   };
 
   return {
-    // Every method is implemented, so deriveCapabilities already yields all-true;
-    // the explicit flags make the full feature set unambiguous.
+    // Terms are edited through saveTermStatus, which knows the version a person
+    // opened, so the shared source's own term edits stay off.
     capabilities: {
-      editTerms: true,
+      editTerms: false,
       editRelations: true,
       markets: true,
       observations: true,
@@ -469,45 +471,26 @@ export function createRestConceptSource(
           `removeRelation: relation ${relationId} has no known owning concept; load its relations first`,
         );
       }
-      await adapter.deleteConceptRelation(workspaceSlug, conceptId, relationId);
+      try {
+        await adapter.deleteConceptRelation(workspaceSlug, conceptId, relationId);
+      } catch (error) {
+        throw governedOrError(error, conceptId);
+      }
       relationOwner.delete(relationId);
     },
 
-    async setTermStatus(conceptId: string, ref: TermRef, status: TermStatus): Promise<void> {
-      const concept = await adapter.getConcept(workspaceSlug, conceptId);
-      const names = (term: TermInfo) => term.locale === ref.locale && term.text === ref.text;
-      const current = concept.terms.find(names);
-      const terms = concept.terms.map((term) => (names(term) ? { ...term, status } : term));
-      await persistConcept(
-        concept,
-        { terms },
-        current && termStatusProposal(conceptId, current, status),
-      );
+    async saveTermStatus(opened, term, status) {
+      const terms = opened.terms.map((held) => (held === term ? { ...term, status } : held));
+      return save(opened, { terms }, termStatusProposal(opened.id, term, status));
     },
 
-    async updateTerm(conceptId: string, ref: TermRef, patch: TermPatch): Promise<void> {
-      const concept = await adapter.getConcept(workspaceSlug, conceptId);
-      const terms = concept.terms.map((term) => {
-        if (term.locale !== ref.locale || term.text !== ref.text) return term;
-        const next: TermInfo = { ...term };
-        if (patch.text !== undefined) next.text = patch.text;
-        if (patch.status !== undefined) next.status = patch.status;
-        if (patch.note !== undefined) next.note = patch.note;
-        // TermInfo carries no validity on the REST surface, so patch.validity is
-        // intentionally not round-tripped — it is not part of the REST model.
-        return next;
-      });
-      await persistConcept(concept, { terms });
-    },
-
-    async updateDetails(conceptId: string, patch: ConceptDetailsPatch): Promise<void> {
-      const concept = await adapter.getConcept(workspaceSlug, conceptId);
-      const name = concept.terms[0]?.text ?? conceptId;
-      await persistConcept(concept, patch, {
+    async saveDetails(opened, patch) {
+      const name = opened.terms[0]?.text ?? opened.id;
+      return save(opened, patch, {
         name: patch.do_not_translate
           ? `Mark "${name}" do-not-translate`
           : `Allow translating "${name}"`,
-        op: { op: "concept.update", payload: { concept_id: conceptId, ...patch } },
+        op: { op: "concept.update", payload: { concept_id: opened.id, ...patch } },
       });
     },
   };

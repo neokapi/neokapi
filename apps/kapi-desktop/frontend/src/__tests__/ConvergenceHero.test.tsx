@@ -296,7 +296,7 @@ describe("ConvergenceHero", () => {
     expect(screen.queryByText(/Every block is translated/)).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot="hero-bring-up-to-date"]')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Set target folder" }));
-    expect(onOpenSettings).toHaveBeenCalledWith("project-settings:content");
+    expect(onOpenSettings).toHaveBeenCalledWith("settings:files");
   });
 
   it("opens the pre-flight plan dialog from Plan… and confirms into a run", async () => {
@@ -309,19 +309,21 @@ describe("ConvergenceHero", () => {
         plan={driftedPlan}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Preview the catch-up plan" }));
+    await userEvent.click(screen.getByRole("button", { name: "Plan…" }));
 
-    // Per-(collection, locale) rows: missing / content memory-exact / stored
-    // drafts / AI-remainder.
+    // One row for each language of a collection: the blocks, and where their
+    // translations come from.
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("docs");
-    expect(dialog).toHaveTextContent("12");
+    expect(within(dialog).getAllByRole("row")[1]).toHaveTextContent(/docs12408640$/);
     expect(dialog).toHaveTextContent("Recycled");
     expect(dialog).toHaveTextContent("Stored drafts");
-    expect(dialog).toHaveTextContent("AI work");
-    // Total token estimate + the disclosed heuristic note.
+    expect(dialog).toHaveTextContent("AI model");
+    // The estimated tokens, and the sentence that says so.
     expect(dialog).toHaveTextContent("960");
-    expect(dialog).toHaveTextContent(/chars \/ 4/);
+    expect(dialog).toHaveTextContent("The number of tokens is an estimate");
+    expect(dialog).toHaveAccessibleName("What will be translated");
+    expect(dialog).toHaveAccessibleDescription("Nothing is written yet.");
 
     // Confirm launches the run and closes the dialog.
     // The dialog's confirm carries the same words as the action on the home.
@@ -332,6 +334,31 @@ describe("ConvergenceHero", () => {
 });
 
 describe("ConvergePlanDialog", () => {
+  it("counts texts that are translated again, and names what no step translates", () => {
+    const totals = {
+      missing_target: 2,
+      stale: 3,
+      unanswered: 5,
+      memory_exact: 1,
+      ai_remaining: 0,
+      out_of_reach: 9,
+      token_estimate: 0,
+    };
+    render(
+      <ConvergePlanDialog
+        open
+        onOpenChange={vi.fn()}
+        plan={{ ...driftedPlan, plan: { ...driftedPlan.plan!, scopes: [totals], totals } }}
+      />,
+    );
+    expect(screen.getAllByRole("row")[1]).toHaveTextContent(/^101000$/);
+    expect(
+      screen.getByText(
+        "9 blocks stay as they are, because no step of the flow translates new text.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("renders the empty state when nothing is pending", () => {
     render(
       <ConvergePlanDialog open onOpenChange={vi.fn()} plan={convergedPlan} onConfirm={vi.fn()} />,

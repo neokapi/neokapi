@@ -258,8 +258,8 @@ type pushCommitHead struct {
 	// on `kapi push` is told at once, and again in the worker, which is
 	// where the write actually lands.
 	ExpectedRef ref.Ref `json:"expected_ref"`
-	// ContentModelEpoch is the generation this push wrote, recorded on the
-	// stream now that it has been accepted.
+	// ContentModelEpoch is the generation this push wrote. The worker records
+	// it on the stream with the content.
 	ContentModelEpoch int `json:"content_model_epoch"`
 	// WholeRecipe says the scope is the recipe's own rather than the paths
 	// of a scoped push.
@@ -326,8 +326,13 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	manifest.ActorID, manifest.ActorTool, manifest.ActorTokenID, manifest.ActorClaim = actor.UserID, actor.Tool, actor.TokenID, actor.Claim
 	manifest.ActorName, _ = c.Get("name").(string)
 	// The worker judges what the push carries by this principal, as the
-	// request resolved it, and never works it out again from the role.
+	// request resolved it, and never works it out again from the role. What
+	// the push writes to the terms lands in every project they apply in.
 	if p, ok := principalOf(c); ok {
+		p, err := s.withLogProjects(c, p)
+		if err != nil {
+			return err
+		}
 		manifest.Principal = &p
 	}
 	manifest.ActorReview = requestReviewReach(c)
@@ -337,9 +342,11 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// The project's source language, for the pre-check: a verdict filed under
 	// it approves a source.
 	var sourceLanguage string
+	workspaceID := ""
 	if s.ContentStore != nil {
 		if proj, err := s.ContentStore.GetProject(c.Request().Context(), manifest.ProjectID); err == nil && proj != nil {
 			sourceLanguage = string(proj.DefaultSourceLanguage)
+			workspaceID = proj.WorkspaceID
 			if proj.WorkspaceID != "" && s.AuthStore != nil {
 				if ws, err := s.AuthStore.GetWorkspace(c.Request().Context(), proj.WorkspaceID); err == nil && ws != nil {
 					manifest.WorkspaceSlug = ws.Slug
@@ -404,7 +411,10 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d: hash is not a sha256 digest", chunk.Index))
 		}
 		exists, err := s.BlobStore.Exists(c.Request().Context(), chunkKey(chunk.Hash))
-		if err != nil || !exists {
+		if err != nil {
+			return serverErr(c, fmt.Errorf("look chunk %d up: %w", chunk.Index, err))
+		}
+		if !exists {
 			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d (hash %s) not found in storage", chunk.Index, chunk.Hash))
 		}
 	}
@@ -438,6 +448,7 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		job := &jobs.TranslationJob{
 			ID:            pushID,
 			WorkspaceSlug: manifest.WorkspaceSlug,
+			WorkspaceID:   workspaceID,
 			ProjectID:     manifest.ProjectID,
 			ItemName:      "__sync_push__",
 			Stream:        manifest.Stream,
@@ -456,18 +467,6 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		if err := s.JobQueue.Enqueue(c.Request().Context(), pushID); err != nil {
 			_ = s.JobStore.DeleteJob(c.Request().Context(), pushID)
 			return apiErr(c, http.StatusInternalServerError, "failed to enqueue push job")
-		}
-	}
-
-	// Raise the stream's model generation to the one this push carried, now
-	// that it is accepted. On commit rather than at init: a push that
-	// negotiated and then failed must not close a stream to producers whose
-	// content it never delivered. Best-effort: the next push records it.
-	if manifest.ContentModelEpoch > 0 {
-		if err := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache).RecordContentModelEpoch(
-			c.Request().Context(), manifest.ProjectID, manifest.Stream, manifest.ContentModelEpoch); err != nil {
-			slog.WarnContext(c.Request().Context(), "the content model of a push was not recorded",
-				"project_id", manifest.ProjectID, "stream", manifest.Stream, "error", err)
 		}
 	}
 
@@ -1105,6 +1104,9 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 		}
 		if len(parts.VoiceLeft) > 0 {
 			resp["voice_left"] = parts.VoiceLeft
+		}
+		if !parts.Translations.Empty() {
+			resp["translations"] = parts.Translations
 		}
 		// The files the push found gone, those that came back, and the
 		// items the recipe does not mention.

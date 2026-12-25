@@ -502,7 +502,7 @@ func cardLabel(card contextDeckCard) string {
 	case len(card.Terms) > 0:
 		return card.Terms[0].Text
 	case card.Term != nil:
-		return card.Term.Term
+		return cmp.Or(card.Term.Term, card.Term.Replacement)
 	case card.Pattern != nil:
 		if card.Pattern.Description != "" {
 			return card.Pattern.Description

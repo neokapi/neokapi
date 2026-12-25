@@ -13,7 +13,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProjectScreensPort } from "@neokapi/project-screens";
+import type { OverviewPort } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
 import { ExternalLink, Eye, Laptop, Server, TriangleAlert } from "lucide-react";
 import {
@@ -34,6 +34,8 @@ import { usePreviewPort } from "../lib/previewPort";
 import { api } from "../hooks/useApi";
 import type {
   ContextSyncResult,
+  WaitingChange,
+  ProjectServer,
   ProjectSharing,
   ShareRungID,
   ShareView,
@@ -96,7 +98,7 @@ export interface SharePanelProps {
    */
   contextOnly?: boolean;
   /** What Preview reads through, for Storybook and tests; the tab's own project otherwise. */
-  previewPort?: ProjectScreensPort;
+  previewPort?: OverviewPort;
 }
 
 export function SharePanel({
@@ -155,7 +157,7 @@ export function SharePanel({
 
   return (
     <div data-slot="share-panel">
-      <PageHeader help="share" className="mb-5" title={t("Share")} />
+      <PageHeader help="share" className="mb-5" title={t("Sharing")} />
       <ol
         data-slot="share-ladder"
         aria-label={t("How far your rules reach")}
@@ -451,7 +453,7 @@ function SyncDetail({
         <p
           data-slot="share-sync-error"
           role="alert"
-          className="mt-2 ml-7 font-mono text-xs text-destructive"
+          className="mt-2 ml-7 font-mono text-xs whitespace-pre-wrap text-destructive"
           translate="no"
         >
           {syncError}
@@ -494,6 +496,19 @@ function ContactTime({ iso }: { iso: string }) {
   return <When iso={iso} dateStyle={sameDay ? "none" : "medium"} timeStyle="short" />;
 }
 
+/** What applies in this checkout until somebody approves the change. */
+function untilApproved({ kind, change }: WaitingChange): string {
+  const voice = kind === "voice";
+  switch (change) {
+    case "removed":
+      return t("still applies");
+    case "changed":
+      return voice ? t("applies in its old version") : t("applies in its old wording");
+    default:
+      return voice ? t("doesn't apply") : t("is a suggestion, and a check doesn't fail on it");
+  }
+}
+
 /** What one sync did: "Pulled 3, pushed 2, rules files written". */
 function SyncResultLine({ result }: { result: ContextSyncResult }) {
   const pulled = result.pull?.merged ?? 0;
@@ -517,10 +532,40 @@ function SyncResultLine({ result }: { result: ContextSyncResult }) {
             })}
         </p>
       )}
+      {(result.pull?.waiting?.length ?? 0) > 0 && (
+        <div data-slot="share-sync-waiting" className="mt-1 text-xs text-muted-foreground">
+          <p>{t("These changes wait for approval. Until then:")}</p>
+          <ul className="list-disc pl-4">
+            {/* Two rules can name the same word, so the position is part of the key. */}
+            {result.pull?.waiting?.map((change, i) => (
+              <li key={`${i} ${change.kind} ${change.name}`}>
+                <span translate="no" className="font-medium text-foreground">
+                  {change.name}
+                </span>{" "}
+                {untilApproved(change)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(result.push?.in_effect?.length ?? 0) > 0 && (
+        <p data-slot="share-sync-in-effect" className="mt-1 text-xs text-muted-foreground">
+          {t(
+            "In effect without a review, because you own the workspace and nobody else can approve this:",
+          )}{" "}
+          <span translate="no">{result.push?.in_effect?.join("; ")}</span>
+        </p>
+      )}
       {(result.push?.left_to_review?.length ?? 0) > 0 && (
         <p data-slot="share-sync-left-to-review" className="mt-1 text-xs text-muted-foreground">
           {t("Saved as a suggestion. A reviewer decides the change already proposed to:")}{" "}
           <span translate="no">{result.push?.left_to_review?.join("; ")}</span>
+        </p>
+      )}
+      {(result.push?.outside_region?.length ?? 0) > 0 && (
+        <p data-slot="share-sync-outside-region" className="mt-1 text-xs text-muted-foreground">
+          {t("Saved as a suggestion, because these terms are outside the region you manage:")}{" "}
+          <span translate="no">{result.push?.outside_region?.join("; ")}</span>
         </p>
       )}
       {result.rules_files_error && (
@@ -640,6 +685,20 @@ export function venueLink(
   // The host may carry a port, as the backend reports it from the URL's host.
   const host = sharing.venue_host;
   if (host && url.hostname !== host && url.host !== host) return null;
+  return url.href;
+}
+
+/**
+ * The project's Review on its Bowrain server, where the team decides, when the
+ * URL is safe to open and names the workspace and the project.
+ */
+export function venueReviewLink(server: ProjectServer | null | undefined): string | null {
+  const link = venueLink({ venue_url: server?.url, venue_host: server?.host });
+  const { workspace, project } = venueParts(link ?? undefined);
+  if (!link || !workspace || !project) return null;
+  const url = new URL(`/${workspace}/review`, link);
+  url.searchParams.set("project", project);
+  if (server?.stream && server.stream !== "main") url.searchParams.set("stream", server.stream);
   return url.href;
 }
 

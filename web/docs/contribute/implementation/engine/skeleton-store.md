@@ -306,7 +306,7 @@ substrates are:
 | --- | --- | --- |
 | Line and record readers | `properties`, `srt`, `messageformat` | one record at a time from a `bufio` window; `messageformat` parses one message per line and surfaces a syntax error on the Read channel rather than from `Open`, which the file runner and the subfilter driver both propagate |
 | JSON token stream | `json`, and `i18next` over it | `core/formats/json/streamscanner.go` tokenizes from an `io.Reader` behind the `tokenStream` seam (`tokenstream.go`), so the forward, ancestor-only walk (`walkTokenValue`) is unchanged and never materializes the token slice. `readContentStreaming` is taken for a same-format skeleton round trip with validation off; validation mode needs the buffer for its snippet windows and the cross-format path stores `json.original` |
-| JSON-substrate catalogs | `arb`, `designtokens`, `xcstrings` | a bounded `streamScanner` / `json.Decoder` twin emits the identical token sequence. `arb` and `designtokens` run a two-pass over a re-openable file (pass 1 a bounded metadata pre-scan, pass 2 the stream); `xcstrings` buffers one entry subtree at a time. A non-file input falls back to the buffered walk |
+| JSON-substrate catalogs | `arb`, `designtokens`, `xcstrings` | a bounded `streamScanner` / `json.Decoder` twin emits the identical token sequence. Each runs a two-pass over a re-openable file (pass 1 a bounded metadata pre-scan, pass 2 the stream). `xcstrings` scans the bytes itself and holds one entry at a time, with every language of it, and the skeleton has a ref for the value of each language. A non-file input falls back to the buffered walk |
 | `encoding/xml` | `xml`, `tmx`, `ts` | a `CaptureReader` (`core/format/capturereader.go`) resolves `InputOffset()` ranges to raw bytes over a sliding window, and skeleton is flushed at record boundaries. `xml` runs a two-pass read: global `<its:rules>` are extracted from a re-opened copy first (`its.ExtractRulesReader`), then the extraction streams, since the ITS resolver is ancestor-only. `tmx` additionally requires UTF-8 input, because its UTF-16 transcode is whole-document |
 | Custom tokenizers | `resx`, `androidxml` | a streaming variant of the format's own tokenizer buffers one entry subtree at a time and retains the `.original` layer property only when no skeleton store is wired |
 
@@ -356,13 +356,40 @@ buffered content:
 - If any direct child is a block-level start tag, the element is a
   **container**. This is mixed content mode: the element's start and end tags
   go to the skeleton, and the children are processed recursively.
-- If the scan reaches the end tag without finding block children, the element
-  is a **leaf block**. Its content is extracted as a translatable block with
-  inline spans.
+- If the scan reaches the end of the element without finding block children, the
+  element is a **leaf block**. Its content is extracted as a translatable block
+  with inline spans.
 
-The forward scan skips inline element subtrees (tracking depth) and checks
-only direct children. After classification, the scanner's buffered tokens are
-replayed for processing.
+The forward scan skips inline element subtrees and checks only direct children.
+After classification, the scanner's buffered tokens are replayed for processing.
+
+### End tags that are left out {#end-tags-that-are-left-out}
+
+HTML lets a page leave out many end tags. `<li>` ends the item before it, and
+`</ul>` ends the item that is open in it. The tokenizer reports only the tags in
+the page, so the reader keeps a list of the elements that are open
+(`openElements`, `core/formats/html/implied.go`) and applies the rules of the HTML
+standard to it:
+
+- `endedByStart` answers which open element a start tag ends, such as a cell,
+  its row or a paragraph.
+- `endedByEnd` answers which open element an end tag ends, together with
+  everything that is open in it.
+
+The forward scan, the reader of a leaf block, the structural names and the
+colours of a page (`appearance.go`) all ask the same two functions. A page
+without its optional end tags therefore has the same blocks under the same names
+as the page with them.
+
+A tag that ends a leaf block from outside is read inside of the leaf. The leaf
+hands it back (`deferredStart`, `deferredEnd`), and the main loop takes it where
+the leaf stood. No end tag is added to the skeleton, so an edited page has only the
+end tags that its author wrote. A tag is looked up in the innermost 512 open
+elements at most.
+
+One case differs from the DOM. In `<li><a><h3>One</h3></a>`, where a block stands
+in an inline element, the heading is a block of its own named `ul/h3`, as if the
+item had ended before it.
 
 ### Token processing {#token-processing}
 
@@ -461,6 +488,8 @@ The writer tries three modes in order:
 | `core/diffscope/diffscope.go` | Unified diff parsing, and the blocks a diff's lines touch |
 | `core/format/capturereader.go` | `CaptureReader`, the sliding window for `encoding/xml` readers |
 | `core/formats/html/tokenreader.go` | Single-pass tokenizer reader |
+| `core/formats/html/implied.go` | Which open elements a tag ends |
+| `core/formats/html/implied_test.go` | Pages with and without their optional end tags |
 | `core/formats/html/reader.go` | Dispatch: skeleton store → tokenizer, else → DOM |
 | `core/formats/html/writer.go` | Skeleton mode, re-parse fallback, block-only fallback |
 | `core/formats/html/roundtrip_test.go` | Byte-exact, translation, and attribute round-trip tests |

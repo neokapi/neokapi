@@ -29,7 +29,7 @@ The decision protocol every kapi hook follows:
     guard that passed.
 
 Note: these are the assistant-integration hooks. They are unrelated to the
-recipe's hooks: block, which is a different (and unimplemented) mechanism.`,
+hooks: block in kapi.yaml, which is a different (and unimplemented) mechanism.`,
 	}
 	cmd.AddCommand(newHookStopCmd(a))
 	cmd.AddCommand(newHookPreEditCmd(a))

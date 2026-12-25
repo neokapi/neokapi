@@ -58,12 +58,6 @@ func TestChangeSets_HoldWhatIsInView(t *testing.T) {
 			reviews := slices.DeleteFunc(slices.Clone(want), func(n string) bool { return n == "Of both" || n == "Of the feed's log" })
 			assert.Equal(t, reviews, names("/changesets?status=in_review"))
 
-			counts := readAs[ChangeSetCountsResponse](t, env, who, "/changesets/counts")
-			assert.Equal(t, len(want), counts.Total)
-			assert.Equal(t, len(reviews), counts.ByStatus["in_review"])
-			assert.Equal(t, len(want)-len(reviews), counts.ByStatus["draft"])
-			assert.Contains(t, counts.ByStatus, "merged", "every status is there, with none too")
-
 			var queued []string
 			queue := readAs[struct {
 				Entries []queueEntry `json:"entries"`
@@ -96,7 +90,7 @@ func TestChangeSets_HoldWhatIsInView(t *testing.T) {
 	// A guest of the guide may not view the workspace's change-sets.
 	env.ofTheGuide(t)
 	for _, who := range []string{"guest", "token"} {
-		for _, path := range []string{"/changesets", "/changesets/counts", "/changesets/" + open} {
+		for _, path := range []string{"/changesets", "/changesets/" + open} {
 			assert.Equal(t, http.StatusForbidden, env.ask(t, who, http.MethodGet, path, "").Code, "%s %s", who, path)
 		}
 	}
@@ -156,7 +150,8 @@ func TestChangeSet_TakesWhatItsAuthorMayView(t *testing.T) {
 
 // The members asked to review a change-set are those who may read it, and its
 // task and its events are filed under the one project it is about. What several
-// projects limit is not named in either.
+// projects limit is not named in either. A digest goes out later, so it holds the
+// request for the members who may still read the change-set then.
 func TestChangeSetReview_ReachesWhoMayReadIt(t *testing.T) {
 	env := newThingsEnv(t)
 	env.shutOut(t)
@@ -182,7 +177,7 @@ func TestChangeSetReview_ReachesWhoMayReadIt(t *testing.T) {
 			cs, err := srv.KnowledgeStore.GetChangeSet(ctx, env.wsID, id)
 			require.NoError(t, err)
 			cs.Description = "About " + tc.name
-			srv.summonChangeSetReviewersIn(ctx, env.ws, "", cs, len(tc.ops), true)
+			srv.summonChangeSetReviewersIn(ctx, env.ws, srv.ownOrigin(), cs, len(tc.ops), true)
 
 			list, err := srv.TaskStore.List(ctx, bstore.TaskQuery{WorkspaceID: env.wsID, Type: string(bstore.TaskReviewTerms), Limit: 100})
 			require.NoError(t, err)
@@ -214,15 +209,37 @@ func TestChangeSetReview_ReachesWhoMayReadIt(t *testing.T) {
 			assert.NotEmpty(t, ev.Data["changeset_ops"])
 		})
 	}
+	ws, err := srv.AuthStore.GetWorkspace(ctx, env.wsID)
+	require.NoError(t, err)
+	inDigest := func(userID string) (titles []string) {
+		notes, err := srv.NotificationStore.List(ctx, userID, 100, false)
+		require.NoError(t, err)
+		reads := srv.digestReader(userID, ws)
+		for _, n := range notes {
+			may, err := reads(ctx, &n)
+			require.NoError(t, err)
+			if may {
+				titles = append(titles, n.Title)
+			}
+		}
+		return titles
+	}
+	assert.Len(t, inDigest(admin), 3)
+	assert.Len(t, inDigest(member), 1)
+	assert.False(t, srv.changeSetInViewOf(ctx, ws, "gone", owner))
+
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: env.wsID, ProjectID: env.feeds, SubjectType: platauth.DenySubjectUser, SubjectID: admin, DeniedPerms: platauth.PermAll,
-	}))
+	}, nil))
+	assert.Equal(t, []string{"Review “Manual” (1 change)"}, inDigest(admin))
 	assert.Equal(t, []string{owner}, srv.reviewersInView(ctx, env.wsID, knowledge.Audience{Unknown: true}, []string{admin, member, owner}),
 		"what cannot be placed goes to members who may view every project")
 
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: env.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: member, DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	assert.Equal(t, []string{admin, owner}, srv.reviewersInView(ctx, env.wsID, knowledge.Audience{}, []string{admin, member, owner}),
 		"a change set without a limit goes to members who may view the workspace")
+	assert.Empty(t, inDigest(member))
+	assert.Len(t, inDigest(owner), 3)
 }

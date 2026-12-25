@@ -78,7 +78,7 @@ function view(sharing: ProjectSharing, over: Partial<ShareView> = {}): ShareView
 export const LOCAL_VIEW = view(LOCAL_SHARING);
 /** A `context:` block the recipe check refuses, as the backend words it. */
 export const BROKEN_PLACE_ERROR =
-  "context: is no longer a recipe key. Remove the context: block; the server: block decides where the project's context is shared";
+  "context: is no longer a key of kapi.yaml. Remove the context: block; the server: block decides where the project's context is shared";
 /** On this Mac, because the recipe holds a `context:` block. */
 export const BROKEN_PLACE_VIEW = view(LOCAL_SHARING, { error: BROKEN_PLACE_ERROR });
 /** On this Mac, with the kapi-bowrain plugin installed. */

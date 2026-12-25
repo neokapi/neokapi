@@ -46,12 +46,12 @@ opens a bundle. [`kapi store import`](/reference/commands/store-import) reads
 one, and with no path it looks at `<project-root>/.kapi/terms.json`, the
 conventional place beside the rest of a project's context files. Name a
 directory, `kapi store import context`, to read the `terms.json` in it. A
-recipe has no key for a terms file.
+`kapi.yaml` has no key for a terms file.
 
 ## Content memory has no single conventional file {#content-memory-has-no-single-conventional-file}
 
 A project has one terms bundle, so one conventional filename works. A project
-can hold several content-memory bundles; this repository's own dogfood recipe
+can hold several content-memory bundles; this repository's own `kapi.yaml`
 keeps one per surface. An import therefore reads every bundle in
 `.kapi/memory/`.
 

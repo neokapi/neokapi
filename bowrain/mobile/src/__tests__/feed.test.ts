@@ -39,6 +39,10 @@ describe("who proposed what an entry approved", () => {
       "Proposed by Bo and Cy",
     );
   });
+  it("says that the owner approved their own work alone", () => {
+    const alone = entry({ kind: "change_set", state: "approved", approved_alone: true });
+    expect(proposedByline(alone, "en")).toBe("Approved alone, as the only reviewer");
+  });
 });
 
 describe("feed card sentences", () => {
@@ -154,7 +158,7 @@ describe("feed card sentences", () => {
       stream: "main",
     });
     expect(actorName(own)).toBe("You");
-    expect(entrySentence(own, "en")).toBe("You pushed 12 blocks to main");
+    expect(entrySentence(own, "en")).toBe("You pushed 12 texts to main");
     expect(entryMeta(own, "en")).toMatch(/^You/);
     const waiting = entry({
       kind: "convergence_activity",
@@ -235,15 +239,29 @@ describe("feed card sentences", () => {
   it("says how many times a folded card's actor acted", () => {
     const run = entry({ kind: "convergence_activity", counts: { produced: 3 } });
     expect(foldedSentence({ key: "k", entries: [run, run, run] }, "en")).toBe("Ada ran 3 times");
+    const push = entry({ counts: { blocks: 600 } });
+    expect(foldedSentence({ key: "k", entries: [push, push] }, "en")).toBe(
+      "Ada pushed 2 times, 1,200 texts",
+    );
+  });
+
+  it("says the last step of a change whose steps are one card", () => {
+    const step = (state: string) => entry({ kind: "change_set", state });
+    const steps = [step("merged"), step("approved"), step("submitted")];
+    expect(foldedSentence({ key: "k", entries: steps }, "en")).toBe(entrySentence(steps[0], "en"));
   });
 
   it("words a review of one kind with its verb, and in one sentence with its language", () => {
-    const review = (counts: FeedEntry["counts"]) =>
-      entrySentence(entry({ kind: "review_summary", locales: ["nb"], counts }), "en");
+    const review = (counts: FeedEntry["counts"], text_count?: number) =>
+      entrySentence(entry({ kind: "review_summary", locales: ["nb"], counts, text_count }), "en");
     expect(review({ approved: 3, bulk_approved: 2 })).toBe(
       "Ada approved 5 translations in Norwegian Bokmål",
     );
     expect(review({ rejected: 1 })).toBe("Ada rejected 1 translation in Norwegian Bokmål");
+    expect(review({ edited: 2 })).toBe("Ada changed 2 texts in Norwegian Bokmål");
+    expect(review({ edited: 1, approved: 1 }, 1)).toBe(
+      "Ada reviewed 1 translation in Norwegian Bokmål",
+    );
     expect(review({ approved: 2, source_accepted: 1 })).toBe(
       "Ada reviewed 2 translations and decided on 1 source approval in Norwegian Bokmål",
     );
@@ -267,7 +285,7 @@ describe("feed card sentences", () => {
       entrySentence(entry({ kind: "change_set", state: "merged", name: "{actor}" }), "en"),
     ).toBe("Ada merged {actor}");
     expect(entrySentence(entry({ counts: { blocks: 2 }, stream: "{count}" }), "en")).toBe(
-      "Ada pushed 2 blocks to {count}",
+      "Ada pushed 2 texts to {count}",
     );
   });
 

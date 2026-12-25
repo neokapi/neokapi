@@ -10,13 +10,18 @@
 package admission
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/graph"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -26,20 +31,6 @@ import (
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
-
-// reach answers where an effect wider than one project lands, as the
-// workspace's logs stand when the append is judged (txReach).
-type reach interface {
-	// Bound returns the projects of the workspace whose logs are bound.
-	Bound(ctx context.Context) ([]string, error)
-	// ConceptProjects returns the projects a concept applies in, every bound
-	// project once it is widened. held is false for a concept no project
-	// holds.
-	ConceptProjects(ctx context.Context, conceptID string) (projects []string, held bool, err error)
-	// RelationConcepts returns the two concepts a relation joins. held is
-	// false for a relation no project holds.
-	RelationConcepts(ctx context.Context, relationID string) (concepts []string, held bool, err error)
-}
 
 // Project is the project an append lands in.
 type Project struct {
@@ -67,10 +58,26 @@ type Batch struct {
 	// write the server records. A push carries many answers and leaves it
 	// false.
 	Answer bool
+	// brings reports that the operations make what a push or an answer put in
+	// force hold in another log (bring). That was judged with the first. byPush
+	// says that it was a push: what an answer or an approval changes of the rules
+	// in force asks for the review permission in the other project too.
+	brings, byPush bool
+	// carried are the operations, by id, that carry out what an answer or an
+	// approval decides about term rules (carryOut).
+	carried map[string]bool
 	// People answers whether a name a pushed operation records is an
 	// account on the server (boundActor). A pushed batch with no People
 	// accepts no recorded name but its pusher's.
 	People People
+	// Alone names the operations of an Answer that the owner of the workspace
+	// decided while nobody else could approve them, as its approval records. The
+	// server records it of each that takes effect.
+	Alone []string
+	// Others lists the members besides an owner who review, so that a push by
+	// the owner takes effect where nobody else could approve it (decidesAlone).
+	// Without it every change to a governed rule in a push waits.
+	Others Others
 }
 
 // People reports whether id names an account on the server: an id the
@@ -126,6 +133,9 @@ type Part struct {
 // every part does (contextop.AsSuggestions). It returns what was decided for
 // each part, in order. A refused part refuses the whole append, and nothing
 // is written.
+//
+// An answer about a term rule carries the write of the terms that puts the rule
+// in force, or takes it out (carryOut), and stands or falls with it.
 func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Principal, parts []Part) ([]contextop.Judged, error) {
 	if len(parts) == 0 {
 		return nil, nil
@@ -147,9 +157,16 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		lt  *logTx
 		j   contextop.Judged
 		adm contextop.Admission
+		// carried is what the server writes with the answer (carriesOut).
+		carried contextop.Admission
 	}
 	out := make([]judgedPart, len(parts))
+	logs := &sharedReading{tx: tx}
 	answer, suggested := false, false
+	within := make([]string, len(parts))
+	for i, part := range parts {
+		within[i] = part.Project.ID
+	}
 	for i, part := range parts {
 		project, batch := part.Project, part.Batch
 		if batch.Bind && project.Key != "" {
@@ -163,7 +180,7 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		}
 		lt := &logTx{
 			tx: tx, project: project, pusher: p.Pusher(), batch: batch,
-			reach:   &txReach{tx: tx, project: project.ID},
+			logs: logs, limited: p.Limited(),
 			canRead: p.At(project.ID).Has(platauth.PermViewContent),
 		}
 		judgedAs := Principal(p, project.ID)
@@ -173,7 +190,10 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			}
 			judgedAs.Authority = authority{p: p, project: project.ID, system: true}
 		}
-		j, adm, err := contextop.Judge(ctx, lt, judgedAs, contextop.AdmitProject{
+		if err := lt.settleRepeat(ctx); err != nil {
+			return nil, err
+		}
+		in := contextop.AdmitProject{
 			Key:          project.Key,
 			Pushed:       batch.Pushed,
 			Landing:      lt.landing,
@@ -181,32 +201,85 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			Base:         lt.base,
 			Answer:       batch.Answer,
 			Recorded:     lt.recorded,
-		}, batch.Ops)
+		}
+		j, adm, err := contextop.Judge(ctx, lt, judgedAs, in, lt.batch.Ops)
 		if err != nil {
 			return nil, err
 		}
-		if j, adm, err = lt.waitForReview(ctx, j, adm); err != nil {
+		if err := errors.Join(lt.checkWrites(ctx), checkScopes(adm.Ops)); err != nil {
+			return nil, err
+		}
+		j.Held = append(j.Held, lt.repeated...)
+		if err := lt.checkAnswers(adm.Ops); err != nil {
+			return nil, err
+		}
+		if j, adm, err = lt.waitForReview(ctx, p, j, adm); err != nil {
 			return nil, err
 		}
 		if j, adm, err = lt.leaveToReview(ctx, p, j, adm); err != nil {
 			return nil, err
 		}
+		if err := lt.bothChanged(ctx, adm); err != nil {
+			return nil, err
+		}
+		if batch.Answer && p.Kind != principal.System {
+			reviews, err := lt.reviewsWhereItLands(ctx, p, adm, within)
+			if err != nil {
+				return nil, err
+			}
+			suggested = suggested || !reviews
+		}
+		carried, holds, err := lt.carriesOut(ctx, p, judgedAs, in, adm)
+		if err != nil {
+			return nil, err
+		}
 		answer = answer || batch.Answer
-		suggested = suggested || len(j.IDs(contextop.Suggested)) > 0
-		out[i] = judgedPart{lt: lt, j: j, adm: adm}
+		suggested = suggested || !holds || len(j.IDs(contextop.Suggested)) > 0
+		out[i] = judgedPart{lt: lt, j: j, adm: adm, carried: carried}
 	}
 	judged := make([]contextop.Judged, len(parts))
-	for i, jp := range out {
+	var before *Shared
+	for i := range out {
+		jp := &out[i]
 		if answer && suggested {
+			// The writes that carry the answer out would wait as suggestions
+			// that nobody made, so they are left out.
 			jp.j, jp.adm = contextop.AsSuggestions(jp.j, jp.adm)
+		} else if err := jp.lt.carry(&jp.adm, jp.carried); err != nil {
+			return nil, err
 		}
 		if err := jp.lt.reviewedAnswer(ctx, p, jp.adm); err != nil {
 			return nil, err
 		}
+		for _, id := range jp.lt.batch.Alone {
+			if slices.Contains(jp.adm.Admitted, id) {
+				jp.lt.alone = append(jp.lt.alone, id)
+			}
+		}
+		if before == nil {
+			var err error
+			if before, err = jp.lt.beforeWrites(ctx, jp.lt.storeWrites(jp.adm)); err != nil {
+				return nil, err
+			}
+		}
+		judged[i] = jp.j
+	}
+	for _, jp := range out {
 		if err := jp.lt.Put(ctx, jp.adm); err != nil {
 			return nil, err
 		}
-		judged[i] = jp.j
+	}
+	// Every log has its own share by now, so none of it is brought to another
+	// a second time.
+	for _, jp := range out {
+		writes := jp.lt.storeWrites(jp.adm)
+		if err := bring(ctx, tx, p, jp.lt.project, writes, before, brought{
+			whole:  len(jp.lt.batch.carried) > 0,
+			byPush: jp.lt.batch.Pushed || jp.lt.batch.byPush,
+			alone:  !slices.ContainsFunc(writes, func(op workspace.Op) bool { return !slices.Contains(jp.lt.alone, op.ID) }),
+		}); err != nil {
+			return nil, err
+		}
 	}
 	return judged, nil
 }
@@ -290,6 +363,60 @@ func checkSystemBatch(ctx context.Context, p principal.Principal, lt *logTx, bat
 	return nil
 }
 
+// checkWrites refuses a push with a write of terms or voices that a later read
+// of the log could not make (projector.CheckWrite), also where the write would
+// stand as a suggestion: reads take suggestions in too. What the write says it
+// changed is then in the record it puts, which is what the checks of the
+// content (termsinput), a reviewer and the review policy look at.
+func (l *logTx) checkWrites(ctx context.Context) error {
+	if !l.batch.Pushed {
+		return nil
+	}
+	for _, op := range l.batch.Ops {
+		if op.Kind != projector.KindTerms && op.Kind != projector.KindVoice {
+			continue
+		}
+		if err := projector.CheckWrite(ctx, l.reader(), op); err != nil {
+			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind, Err: err}
+		}
+	}
+	return nil
+}
+
+// checkScopes refuses a context operation whose rule holds in a time that the
+// terms cannot keep (termsinput.Validity), also where it would only suggest the
+// rule: nobody could put it in force.
+func checkScopes(ops []workspace.Op) error {
+	for _, op := range ops {
+		if !strings.HasPrefix(op.Kind, contextop.OpKindPrefix) {
+			continue
+		}
+		var body struct {
+			Scope contextop.Scope `json:"scope"`
+		}
+		if json.Unmarshal(op.Payload, &body) != nil {
+			continue
+		}
+		if err := ScopeWritable(body.Scope); err != nil {
+			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind, Err: err}
+		}
+	}
+	return nil
+}
+
+// ScopeWritable refuses a scope whose dates the terms cannot keep.
+func ScopeWritable(s contextop.Scope) error {
+	return termsinput.Validity(&graph.Validity{ValidFrom: s.ValidFrom, ValidTo: s.ValidTo})
+}
+
+// WarnUnread names the operations of a project's log that a read of it could
+// not read, or could read in part (projector.TermsFold.Unread).
+func WarnUnread(ctx context.Context, projectID string, ops []string) {
+	for _, op := range ops {
+		slog.WarnContext(ctx, "admission: an operation of the log cannot be read in full; the read goes on", "project", projectID, "op", op)
+	}
+}
+
 // recorded refuses a pushed operation whose recorded actor names another
 // account than its pusher's: a person actor's name, or the member an agent
 // or a tool ran for (contextop.AdmitProject.Recorded). The server's readers
@@ -332,19 +459,34 @@ type logTx struct {
 	project Project
 	pusher  platstore.Pusher
 	batch   Batch
-	reach   reach
+	// logs reads the logs of the workspace, for where a write lands.
+	logs *sharedReading
 	// wrote is what the operations judged so far in this append put, by
 	// where each lands (landing).
 	wrote batchWrites
+	// limited reports that the principal's grants reach less than everything
+	// (principal.Principal.Limited), so landing works out the points of a
+	// write.
+	limited bool
 
 	// A repeated removal needs evidence from this project's readable log
 	// as it stood before the push. The batch cannot supply its own proof.
 	canRead bool
 	history []Entry
 	prior   *projector.TermsFold
+	// kinds are the kinds of the operations the log holds, by id (Select).
+	kinds map[string]string
 	// review are the operations of the append that wait for review
 	// (waitForReview).
 	review []string
+	// alone are the operations of the append that change a governed rule and
+	// take effect without another member's approval (decidesAlone).
+	alone []string
+	// over names the head a pushed governance write that repeats it counts
+	// as written over, by the write's id, and repeated lists those left out
+	// of the append (settleRepeat).
+	over     map[string]string
+	repeated []string
 }
 
 // Select implements contextop.LogTx.
@@ -357,7 +499,12 @@ func (l *logTx) Select(ctx context.Context) ([]workspace.Op, error) {
 		l.history = entries
 	}
 	out := make([]workspace.Op, 0, len(entries))
+	l.kinds = make(map[string]string, len(entries)+len(l.batch.Ops))
+	for _, op := range l.batch.Ops {
+		l.kinds[op.ID] = op.Kind
+	}
 	for _, e := range entries {
+		l.kinds[e.Op.ID] = e.Op.Kind
 		// A verdict counts only as a system write.
 		if e.Op.Kind == workspace.OpGateVerdict && !SystemWrite(e) {
 			continue
@@ -383,9 +530,9 @@ func (l *logTx) Put(ctx context.Context, a contextop.Admission) error {
 		}
 	}
 	var record []platstore.ContextObject
-	if len(a.Demoted) > 0 || len(a.Reinstated) > 0 {
-		// A reinstatement names the member who decided it.
-		seg, err := ReviewVerdictSegment(l.project.Key, a.Latest, a.Demoted, l.review, a.Reinstated, l.pusher.UserID)
+	// The verdict names the member who sent what it is about.
+	if v := (workspace.Verdict{Demoted: a.Demoted, Review: l.review, Reinstated: a.Reinstated, Alone: l.alone, By: l.pusher.UserID}); !v.Empty() {
+		seg, err := VerdictOf(l.project.Key, a.Latest, v)
 		if err != nil {
 			return err
 		}
@@ -438,7 +585,8 @@ func (l *logTx) settingNames(ctx context.Context, op workspace.Op) ([]string, er
 }
 
 // base reads the governance write a governance write was written over, and
-// refuses one the venue could not project (store.CheckGovernanceWrite).
+// refuses one the venue could not project (store.CheckGovernanceWrite). One
+// that repeats the head counts as written over it (settleRepeat).
 func (l *logTx) base(ctx context.Context, op workspace.Op) (string, error) {
 	g, err := projector.GovernanceOf(ctx, l.reader(), op)
 	if err != nil {
@@ -447,20 +595,33 @@ func (l *logTx) base(ctx context.Context, op workspace.Op) (string, error) {
 	if err := platstore.CheckGovernanceWrite(g.Document, g.Settings); err != nil {
 		return "", err
 	}
-	return g.Base, nil
+	return cmp.Or(l.over[op.ID], g.Base), nil
 }
 
 // landing works out where an operation's effect lands. A workspace write
 // lands in the workspace and every bound project. A terms write lands in
-// this project and in every project each concept it puts applies in.
-func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.KindRule, _ map[string]workspace.Op) (contextop.Landing, error) {
+// this project and in every project each concept it puts applies in. A keep or
+// a drop lands in every project whose log holds the suggestion too. For a
+// principal with a limit the landing holds the points the write governs.
+func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.KindRule, byID map[string]workspace.Op) (contextop.Landing, error) {
+	logs, err := l.logs.read(ctx, l.project)
+	if err != nil {
+		return contextop.Landing{}, err
+	}
 	switch rule.Reach {
 	case contextop.ReachWorkspace:
-		bound, err := l.reach.Bound(ctx)
+		if err := l.readable(ctx, op); err != nil {
+			return contextop.Landing{}, err
+		}
+		bound, err := logs.reach.Bound(ctx)
 		if err != nil {
 			return contextop.Landing{}, err
 		}
-		return contextop.Landing{Workspace: true, Projects: bound}, nil
+		points, err := l.points(ctx, op, byID)
+		if err != nil {
+			return contextop.Landing{}, err
+		}
+		return contextop.Landing{Workspace: true, Projects: bound, Points: points}, nil
 	case contextop.ReachShared:
 		out := contextop.Landing{Projects: []string{l.project.ID}}
 		if op.Kind != projector.KindTerms {
@@ -490,7 +651,7 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 			}
 			concepts := []string{t.concept}
 			if t.relation != "" {
-				joined, held, err := l.reach.RelationConcepts(ctx, t.relation)
+				joined, held, err := logs.reach.RelationConcepts(ctx, t.relation)
 				if err != nil {
 					return contextop.Landing{}, err
 				}
@@ -507,7 +668,7 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 				concepts = joined
 			}
 			for _, id := range concepts {
-				projects, held, err := l.reach.ConceptProjects(ctx, id)
+				projects, held, err := logs.reach.ConceptProjects(ctx, id)
 				if err != nil {
 					return contextop.Landing{}, err
 				}
@@ -523,10 +684,98 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 				add(projects)
 			}
 		}
+		if cause, ok := resolves(op); ok {
+			if suggestion, ok := byID[cause]; ok {
+				holding, err := logs.reach.Holding(ctx, suggestion)
+				if err != nil {
+					return contextop.Landing{}, err
+				}
+				add(holding)
+			}
+		}
+		if out.Points, err = l.points(ctx, op, byID); err != nil {
+			return contextop.Landing{}, err
+		}
 		l.wrote.record(change, out.Projects)
 		return out, nil
 	}
 	return contextop.Landing{}, nil
+}
+
+// readable refuses a write of a voice, or of where rules apply, whose content
+// neither the push nor the log holds, or that does not decode. In force it would
+// stop every reader of the log, and as a suggestion nobody could say what it
+// asks. A terms write is read for where it lands.
+func (l *logTx) readable(ctx context.Context, op workspace.Op) error {
+	var err error
+	switch op.Kind {
+	case projector.KindVoice:
+		_, err = projector.VoiceChangeOf(ctx, l.reader(), op)
+	case projector.KindRules:
+		_, _, err = projector.RulesChangeOf(ctx, l.reader(), op)
+	}
+	return err
+}
+
+// points are the points a write of terms, of where terms apply, or of a voice
+// governs, for a principal with a limit. A write of terms says itself what it
+// changes, and an answer to a suggestion governs the points of the suggestion
+// too. A write whose points cannot be told governs the whole project. So does a
+// voice: it belongs to the workspace, and holds wherever a project binds it, now
+// or later.
+func (l *logTx) points(ctx context.Context, op workspace.Op, byID map[string]workspace.Op) ([]contextop.Point, error) {
+	if !l.limited {
+		return nil, nil
+	}
+	switch op.Kind {
+	case projector.KindTerms, projector.KindRules:
+	case projector.KindVoice:
+		return []contextop.Point{{}}, nil
+	default:
+		return nil, nil
+	}
+	ops := []workspace.Op{op}
+	if cause, ok := resolves(op); ok {
+		if suggestion, ok := byID[cause]; ok {
+			ops = append(ops, suggestion)
+		}
+	}
+	logs, err := l.logs.read(ctx, l.project)
+	if err != nil {
+		return nil, err
+	}
+	var points []contextop.Point
+	for _, op := range ops {
+		change, whole, err := l.termsOf(ctx, op)
+		if err != nil {
+			return nil, err
+		}
+		if whole {
+			points = append(points, contextop.Point{})
+		}
+		at, err := logs.pointsOf(ctx, change, l.wrote, l.project.ID)
+		if err != nil {
+			return nil, err
+		}
+		points = append(points, at...)
+	}
+	if len(points) == 0 {
+		points = append(points, contextop.Point{})
+	}
+	return points, nil
+}
+
+// termsOf is the change of terms a write makes. A rules write changes the
+// concepts it puts in force across the workspace, or takes back from it. whole
+// reports one that also changes a rule of another kind, which holds in every
+// place.
+func (l *logTx) termsOf(ctx context.Context, op workspace.Op) (change projector.TermsChange, whole bool, err error) {
+	if op.Kind == projector.KindTerms {
+		change, err = projector.TermsChangeOf(ctx, l.reader(), op)
+		return change, false, err
+	}
+	concepts, others, err := projector.WidenedConceptsOf(ctx, l.reader(), op)
+	return projector.TermsChange{DeleteConcepts: concepts}, others, err
 }
 
 // WritePermission is what a principal needs to write to a project's log at
@@ -609,16 +858,30 @@ func (a authority) Holds(need contextop.Need, at contextop.Landing) bool {
 }
 
 // Reaches implements contextop.Authority.
-func (a authority) Reaches(points []map[string]string) bool {
-	if a.p.Coordinates.Unconstrained() {
-		return true
-	}
-	for _, point := range points {
-		if !a.p.Coordinates.Reaches(point) {
-			return false
+func (a authority) Reaches(points []map[string]string, at contextop.Landing) bool {
+	for _, id := range append([]string{a.project}, at.Projects...) {
+		reach := a.p.ReachIn(id)
+		for _, point := range points {
+			if !reach.Reaches(point) {
+				return false
+			}
 		}
 	}
 	return true
+}
+
+// SuggestsVoices reports whether a change that p makes to a voice profile stands
+// as a suggestion. The change lands in the workspace and in every project p was
+// resolved for (principal.Principal.Elsewhere), so it takes effect for a person
+// who manages voices in each of them with no limit to a region. The write of
+// somebody who may not write at all is refused, and is no suggestion.
+func SuggestsVoices(p principal.Principal) bool {
+	if p.Project&WritePermission == 0 {
+		return false
+	}
+	at := contextop.Landing{Workspace: true, Projects: slices.Collect(maps.Keys(p.Elsewhere))}
+	a := authority{p: p, project: p.ProjectID}
+	return p.Kind != principal.Person || !a.Holds(contextop.NeedVoice, at) || !a.Reaches([]map[string]string{nil}, at)
 }
 
 // NeedPermission is the server's permission for a need of the kind registry

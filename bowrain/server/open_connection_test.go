@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/service"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
 // openEnv is a workspace whose connections are judged every few milliseconds,
@@ -36,19 +37,25 @@ type openEnv struct {
 	token   string
 }
 
+// openCheckEvery is how often an openEnv judges its connections.
+const openCheckEvery = 25 * time.Millisecond
+
 func newOpenEnv(t *testing.T) *openEnv {
+	t.Helper()
+	return newOpenEnvJudging(t, openCheckEvery)
+}
+
+func newOpenEnvJudging(t *testing.T, every time.Duration) *openEnv {
 	t.Helper()
 	env := &openEnv{thingsEnv: newThingsEnv(t), refresh: map[string]string{}}
 	env.srv.changeRelay = event.NewChangeRelay(env.srv.EventBus, &contentStoreWorkspaceResolver{store: env.srv.ContentStore})
 	env.srv.convergence = newConvergenceOrchestrator(env.srv)
-	restore := connectionCheckEvery
-	connectionCheckEvery = 25 * time.Millisecond
+	env.srv.connectionCheckEvery = every
 	httpSrv := httptest.NewServer(env.srv.GetEcho())
 	env.url = httpSrv.URL
 	t.Cleanup(func() {
 		httpSrv.CloseClientConnections()
 		httpSrv.Close()
-		connectionCheckEvery = restore
 	})
 	return env
 }
@@ -101,7 +108,7 @@ func end(t *testing.T, how string, conns ...opened) {
 // stay requires every connection to be open after many more checks.
 func stay(t *testing.T, conns ...opened) {
 	t.Helper()
-	time.Sleep(10 * connectionCheckEvery)
+	time.Sleep(10 * openCheckEvery)
 	for _, conn := range conns {
 		select {
 		case got := <-conn.over:
@@ -190,7 +197,7 @@ func TestOpenConnections_EndWithTheAccess(t *testing.T) {
 	}{
 		{name: "a project is withheld", who: "member", take: func(t *testing.T, e *openEnv) { e.shutOut(t) }, kept: true},
 		{name: "a member leaves", who: "member", take: func(t *testing.T, e *openEnv) {
-			require.NoError(t, e.srv.AuthStore.RemoveMember(t.Context(), e.wsID, e.userID(t, "member"), false))
+			require.NoError(t, e.srv.AuthStore.RemoveMember(t.Context(), e.wsID, e.userID(t, "member"), platauth.WorkspaceRoles))
 		}},
 		{name: "a member signs out", who: "member", take: func(t *testing.T, e *openEnv) {
 			rec := e.askServer(t, "member", http.MethodPost, "/api/v1/auth/logout")
@@ -308,8 +315,7 @@ func TestOpenConnections_EndWithAnExpiredJWT(t *testing.T) {
 
 // A connection is judged as it opens, not only after the first interval.
 func TestOpenConnections_JudgeTheSignInAtOnce(t *testing.T) {
-	env := newOpenEnv(t)
-	connectionCheckEvery = time.Hour // newOpenEnv restores it
+	env := newOpenEnvJudging(t, time.Hour)
 	env.signIn(t, "member")
 	require.Equal(t, http.StatusOK, env.askServer(t, "member", http.MethodPost, "/api/v1/auth/logout").Code)
 	end(t, told, append(env.ofProject(t, "member", env.feeds), env.ofWorkspace(t, "member"))...)
@@ -319,12 +325,26 @@ func TestOpenConnections_JudgeTheSignInAtOnce(t *testing.T) {
 // claimed.
 func TestOpenConnections_EndWithTheClaimToken(t *testing.T) {
 	env := newOpenEnv(t)
-	sum := sha256.Sum256([]byte("claim"))
-	require.NoError(t, env.srv.AuthStore.CreateUnclaimedProject(t.Context(), env.feeds, hex.EncodeToString(sum[:]), "Feeds", "en", "fr", time.Now().Add(time.Hour)))
-	conn := env.open(t, "ClaimToken claim", "/api/v1/projects/"+env.feeds+"/convergence/runs/"+env.convergence+"/events")
 	member := env.open(t, "Bearer "+env.jwts["member"], "/api/v1/projects/"+env.feeds+"/convergence/runs/"+env.convergence+"/events")
-	stay(t, conn)
-	require.NoError(t, env.srv.AuthStore.DeleteUnclaimed(t.Context(), env.feeds))
-	end(t, told, conn)
+	for name, over := range map[string]func(projectID string){
+		"the token is spent": func(projectID string) {
+			require.NoError(t, env.srv.AuthStore.DeleteUnclaimed(t.Context(), projectID))
+		},
+		// The project is claimed from the moment it is in a workspace, before
+		// the claim spends the token.
+		"the project is in a workspace": func(projectID string) {
+			setProjectWorkspace(t, env.srv.ContentStore, projectID, env.wsID)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pid, claim := anonymousProject(t, env.srv, "")
+			run := &bstore.ConvergenceRun{ID: "run-" + pid, ProjectID: pid, Stream: "main", Trigger: "cli", State: "running"}
+			require.NoError(t, env.srv.ConvergenceRunStore.CreateRun(t.Context(), run))
+			conn := env.open(t, "ClaimToken "+claim, "/api/v1/projects/"+pid+"/convergence/runs/"+run.ID+"/events")
+			stay(t, conn)
+			over(pid)
+			end(t, told, conn)
+		})
+	}
 	stay(t, member)
 }

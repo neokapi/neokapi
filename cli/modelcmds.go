@@ -56,7 +56,7 @@ func newModelsDefaultCmd(a *App) *cobra.Command {
 		Short: "Show or set the default AI model (and its provider)",
 		Long: "With no argument, prints the configured default AI provider and model.\n\n" +
 			"With a model argument, sets it as the default used by AI tools and flows\n" +
-			"when no --provider/--model flag or recipe default is given. The provider is\n" +
+			"when no --provider/--model flag or default in kapi.yaml is given. The provider is\n" +
 			"inferred from the model name by convention (claude-* → anthropic, gpt-* →\n" +
 			"openai, gemini-* → gemini, an Ollama tag like gemma3:4b → ollama); pass\n" +
 			"--provider to choose it explicitly (e.g. Azure OpenAI). Writes ai.provider\n" +

@@ -260,8 +260,12 @@ export interface LogReleasePayload {
     text?: string;
     before?: string;
     after?: string;
+    /** A term that a rule among these changes states in full. */
+    stated?: boolean;
   }[];
   digest: string;
+  /** Whether `changes` holds the terms that the approval of a rule writes. */
+  terms?: boolean;
 }
 
 export interface ConceptCreatePayload {
@@ -318,6 +322,8 @@ export interface RelationAddPayload {
 
 export interface RelationRemovePayload {
   relation_id: string;
+  /** The relation as its author read it. The merge removes no other content. */
+  relation?: ConceptRelation;
 }
 
 /** The decoded payload of a stored op, narrowable by the op's `op` discriminant. */
@@ -382,16 +388,6 @@ export const CHANGE_SET_STATUSES: ChangeSetStatus[] = [
   "abandoned",
   "superseded",
 ];
-
-/**
- * Terminal change-set statuses from the knowledge lifecycle. Use this set
- * instead of listing terminal states in individual UI components.
- */
-export const TERMINAL_CHANGESET_STATUSES: ReadonlySet<ChangeSetStatus> = new Set([
-  "merged",
-  "abandoned",
-  "superseded",
-]);
 
 /** The outcome a reviewer records (knowledge.ReviewVerdict). */
 export type ReviewVerdict = "approve" | "reject";
@@ -466,9 +462,18 @@ export interface ChangeSetDetail extends ChangeSet {
   ops: ChangeSetOp[];
   reviews: ChangeSetReview[];
   pilots: Pilot[];
+  /** Who approves the change-set, while it waits for that. */
+  approval?: ChangeSetApproval;
+  /** The viewer may abandon the change-set: they decide all of it, or wrote it. */
+  may_withdraw: boolean;
+  /**
+   * The terms of the viewer's own change-set that another member may approve
+   * the edits of, while no member may approve all of it.
+   */
+  split?: ChangeSetSplit;
   /**
    * The capability signal, not a record: the viewer authored this change-set
-   * and the workspace has nobody else who could review it, so a verdict from
+   * and the workspace has nobody else who could approve it, so a verdict from
    * them would be admitted on the `solo_owner` basis. False the moment a
    * second eligible reviewer exists. What was actually admitted, and under
    * which rule, is each review's `basis`.
@@ -484,6 +489,21 @@ export interface ChangeSetDetail extends ChangeSet {
    * projects the reader may view. Looked up when it is submitted.
    */
   affected?: AffectedPlace[];
+}
+
+/** Who approves or rejects a change-set (server changeSetApproval). */
+export interface ChangeSetApproval {
+  /** The reader may, unless they wrote it: they manage each of its terms, wherever it applies. */
+  may: boolean;
+  /** The projects whose terms the approver manages, of those the reader may view. */
+  projects?: string[];
+  more_projects?: number;
+}
+
+/** The terms whose edits are sent separately (server changeSplit). */
+export interface ChangeSetSplit {
+  terms: string[];
+  more_terms?: number;
 }
 
 /** One text about which a change-set changes what the checks say (knowledge.AffectedPlace). */
@@ -784,6 +804,11 @@ export interface UpdateChangeSetRequest {
 /** Body of POST /changesets/:id/approve|reject (server ReviewRequest). */
 export interface ReviewRequest {
   comment?: string;
+  /**
+   * The digests of the `log.release` operations the reviewer was shown. An
+   * approval of a change that holds one names them.
+   */
+  shown?: string[];
 }
 
 /** Query params for GET /concepts. */
@@ -841,17 +866,6 @@ export interface LocaleCoverage {
 export interface LocaleCoverageReport {
   total: number;
   locales: LocaleCoverage[];
-}
-
-/**
- * The workspace's change-sets bucketed by lifecycle status
- * (GET /changesets/counts). Every known status is present, zero included;
- * `total` counts every change-set, including any status this build does not
- * know, so it can exceed the sum of the buckets.
- */
-export interface ChangeSetCounts {
-  total: number;
-  by_status: Record<string, number>;
 }
 
 /** Validity scope for relation reads (as_of RFC3339 + market). */

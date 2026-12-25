@@ -7,12 +7,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@neokapi/ui-primitives";
-import type { User, NotificationInfo, ActivityInfo, TaskInfo } from "../types/api";
+import type { User, NotificationInfo } from "../types/api";
 import { useTheme, type Theme } from "../context/ThemeContext";
 import { Sun, Moon, Monitor, LogOut, Settings } from "./icons";
 import { ConnectionIndicator, type ConnectionState } from "./ConnectionIndicator";
 import { NotificationCenter } from "./NotificationCenter";
-import { ActivityIndicator, TaskIndicator } from "./ActivityTaskIndicators";
 
 export interface TopBarProps {
   user: User | null;
@@ -27,19 +26,6 @@ export interface TopBarProps {
   onMarkAllNotificationsRead?: () => void;
   onDeleteNotification?: (id: string) => void;
   onNotificationClick?: (notification: NotificationInfo) => void;
-  activities?: ActivityInfo[];
-  newActivityCount?: number;
-  onActivityClick?: (activity: ActivityInfo) => void;
-  onViewAllActivities?: () => void;
-  onMarkActivitiesSeen?: () => void;
-  /** The name of a project by its id, for the activity menu. */
-  projectName?: (projectId: string) => string | undefined;
-  myTasks?: TaskInfo[];
-  /** Actionable task total for the badge, counted server-side. */
-  myTaskCount?: number;
-  onTaskClick?: (task: TaskInfo) => void;
-  onCompleteTask?: (taskId: string) => void;
-  onViewAllTasks?: () => void;
   leftSlot?: React.ReactNode;
 }
 
@@ -90,17 +76,6 @@ export function TopBar({
   onMarkAllNotificationsRead,
   onDeleteNotification,
   onNotificationClick,
-  activities,
-  newActivityCount,
-  onActivityClick,
-  onViewAllActivities,
-  onMarkActivitiesSeen,
-  projectName,
-  myTasks,
-  myTaskCount,
-  onTaskClick,
-  onCompleteTask,
-  onViewAllTasks,
   leftSlot,
   onRetryConnection,
 }: TopBarProps) {
@@ -115,32 +90,6 @@ export function TopBar({
         connectionState={connectionState}
         onRetryConnection={onRetryConnection}
       />
-
-      {/* Activity indicator. A phone has no room for it beside the project
-          picker, and Activity is a tab of Home. */}
-      {activities && (
-        <div className="hidden sm:contents">
-          <ActivityIndicator
-            activities={activities}
-            newCount={newActivityCount}
-            onActivityClick={onActivityClick}
-            onViewAll={onViewAllActivities}
-            onMarkSeen={onMarkActivitiesSeen}
-            projectName={projectName}
-          />
-        </div>
-      )}
-
-      {/* Task indicator */}
-      {myTasks && (
-        <TaskIndicator
-          tasks={myTasks}
-          count={myTaskCount}
-          onTaskClick={onTaskClick}
-          onCompleteTask={onCompleteTask}
-          onViewAll={onViewAllTasks}
-        />
-      )}
 
       {/* Notification center */}
       {notifications &&

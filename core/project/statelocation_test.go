@@ -190,6 +190,38 @@ func TestACheckoutClonedWhereAnotherWasSeesNoneOfItsState(t *testing.T) {
 	assert.FileExists(t, filepath.Join(earlier, VaultDirName, "redaction.json"), "the earlier state is kept")
 }
 
+// A checkout whose state was only what kapi rebuilds leaves nothing to bring
+// across, so a folder made where it was says nothing about it. An empty vault
+// directory is nothing too.
+func TestAFolderMadeWhereACheckoutWithNothingKeptWasSaysNothing(t *testing.T) {
+	notices := captureStateNotices(t)
+	root := filepath.Join(t.TempDir(), "app")
+	a := newCheckout(t, root)
+	for _, dir := range []string{WorkDirName, VaultDirName} {
+		_, err := EnsureLocalDir(a, dir)
+		require.NoError(t, err)
+	}
+	earlier := a.LocalStateDir()
+	require.NoError(t, os.WriteFile(filepath.Join(earlier, WorkDirName, "store.db"), []byte("rebuilt"), 0o600))
+
+	require.NoError(t, os.RemoveAll(root))
+	b := newCheckout(t, root)
+	require.NoError(t, EnsureLayout(b))
+	require.NotEqual(t, earlier, b.LocalStateDir())
+	assert.Empty(t, *notices)
+	assert.Empty(t, PendingStateNotices(b))
+
+	// The first file worth keeping is worth the line. A relink takes that one,
+	// whatever else was made at the location since.
+	require.NoError(t, os.WriteFile(filepath.Join(earlier, VaultDirName, "redaction.json"), []byte(`{"mine":true}`), 0o600))
+	require.NoError(t, os.RemoveAll(root))
+	c := newCheckout(t, root)
+	assert.Len(t, PendingStateNotices(c), 1)
+	plan, err := PlanRelink(c, root, RelinkOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, earlier, plan.From)
+}
+
 // A checkout renamed on its volume keeps its state; a copy starts without it.
 func TestARenamedCheckoutKeepsItsStateAndACopyDoesNot(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "app")

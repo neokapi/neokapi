@@ -189,7 +189,7 @@ func fileProjectCandidates(ctx context.Context, deps *ContextScanWorkerDeps, job
 	if deps.TermsResolver == nil {
 		return out, errors.New("the worker has no terms store; the candidates were not filed")
 	}
-	tb, err := deps.TermsResolver.GetTB(job.WorkspaceSlug)
+	tb, err := deps.TermsResolver.GetTB(job.WorkspaceID)
 	if err != nil || tb == nil {
 		return out, fmt.Errorf("open the terms store: %w", err)
 	}

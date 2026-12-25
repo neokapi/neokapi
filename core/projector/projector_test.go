@@ -25,6 +25,7 @@ import (
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/memory"
+	"github.com/neokapi/neokapi/memory/memorytest"
 )
 
 const key = workspace.ProjectKey("prj_docs")
@@ -87,6 +88,32 @@ func entry(id, source, target string) memory.Entry {
 			"nb": {{Text: &model.TextRun{Text: target}}},
 		},
 		Origins: []memory.Origin{{Source: "user", AddedBy: "test"}},
+	}
+}
+
+// The log carries what an origin records, for an entry written whole and for an
+// origin added to one, so a store built again from the log holds all of it.
+func TestRebuildKeepsEverythingAnOriginRecords(t *testing.T) {
+	p, _, db := open(t)
+	ctx := t.Context()
+	full := memorytest.FullOrigin(t)
+	another, third := full, full
+	another.Locale, third.ProjectID = "fr", "prj_other"
+	e := entry("m-1", "Save", "Lagre")
+	e.Origins = []memory.Origin{full}
+	require.NoError(t, p.Memory().Add(ctx, e))
+	add := []projector.OriginAdd{{EntryID: "m-1", Origin: another}, {EntryID: "m-1", Origin: third}}
+	require.NoError(t, p.Memory().AddOrigins(ctx, add))
+	require.NoError(t, p.Memory().AddOrigins(ctx, add), "the same record again adds nothing")
+	for _, when := range []string{"written", "built again"} {
+		if when == "built again" {
+			_, err := p.Rebuild(ctx)
+			require.NoError(t, err)
+		}
+		held, ok, err := db.Memory().GetEntry(ctx, "m-1")
+		require.NoError(t, err)
+		require.True(t, ok)
+		assert.Equal(t, []memory.Origin{full, another, third}, held.Origins, when)
 	}
 }
 

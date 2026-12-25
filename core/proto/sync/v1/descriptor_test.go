@@ -64,6 +64,21 @@ func TestMemoryVocabularyOnTheWire(t *testing.T) {
 	})
 }
 
+// TestTranslationsOnTheWire pins the numbers and names a server of another
+// version reads the translations of a push by.
+func TestTranslationsOnTheWire(t *testing.T) {
+	chunk := (&SyncChunk{}).ProtoReflect().Descriptor().Fields().ByNumber(14)
+	require.NotNil(t, chunk)
+	assert.Equal(t, protoreflect.Name("translations"), chunk.Name())
+	require.Equal(t, protoreflect.FullName("neokapi.sync.v1.SyncTranslation"), chunk.Message().FullName())
+	fields := chunk.Message().Fields()
+	for number, name := range map[protoreflect.FieldNumber]protoreflect.Name{1: "item_name", 2: "unit", 3: "variant", 4: "content"} {
+		require.NotNil(t, fields.ByNumber(number), name)
+		assert.Equal(t, name, fields.ByNumber(number).Name())
+	}
+	assert.Equal(t, protoreflect.FullName("neokapi.sync.v1.SyncSegmentList"), fields.ByNumber(4).Message().FullName())
+}
+
 // TestMemoryEntryRoundTrips exercises the descriptor through both codecs, which
 // is what actually dereferences the parsed field metadata.
 func TestMemoryEntryRoundTrips(t *testing.T) {

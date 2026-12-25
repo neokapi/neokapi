@@ -75,7 +75,7 @@ func TestEditorUpload_PreviewMarksEachBlockByItsStoredKey(t *testing.T) {
 				created++
 			}
 		})
-		_, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
+		_, _, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
 		require.NoError(t, err)
 		// Unsubscribe returns once the handler has seen every event delivered.
 		bus.Unsubscribe(sub)
@@ -85,9 +85,9 @@ func TestEditorUpload_PreviewMarksEachBlockByItsStoredKey(t *testing.T) {
 	assert.Equal(t, 1, upload(), "one upload publishes one item.created")
 	first := storedSourceIDs(t, srv, pid, name)
 	require.Len(t, first, 3, "one row per block")
-	item, err := srv.ContentStore.GetItem(ctx, pid, "main", name)
+	stored, err := srv.ContentStore.ItemPreview(ctx, pid, "main", name)
 	require.NoError(t, err)
-	assert.Equal(t, first, previewMarkers(t, item.PreviewHTML), "the stored preview marks each row's source id")
+	assert.Equal(t, first, previewMarkers(t, stored.HTML), "the stored preview marks each row's source id")
 	assert.Equal(t, first, servedPreviewMarkers(t, srv, token, pid, name), "and so does the served one")
 
 	rows := itemRows(t, srv, pid, name)
@@ -123,18 +123,19 @@ func TestFetchedItem_PreviewMarksEachBlockByItsStoredKey(t *testing.T) {
 	pid := createProject(t, srv, token)
 	const name = "locales/en/app.json"
 
-	require.NoError(t, connector.StoreFetched(t.Context(), srv.ContentStore, pid, "main", []*connector.ContentItem{{
+	_, err := connector.StoreFetched(t.Context(), srv.ContentStore, pid, "main", []*connector.ContentItem{{
 		ID: name, Path: name, Format: "json",
 		Blocks: []*model.Block{
 			model.NewBlock("greeting", "Hello from the app"),
 			model.NewBlock("farewell", "Goodbye from the app"),
 		},
-	}}))
+	}})
+	require.NoError(t, err)
 
 	keys := storedSourceIDs(t, srv, pid, name)
 	require.Len(t, keys, 2)
-	item, err := srv.ContentStore.GetItem(t.Context(), pid, "main", name)
+	stored, err := srv.ContentStore.ItemPreview(t.Context(), pid, "main", name)
 	require.NoError(t, err)
-	require.Empty(t, item.PreviewHTML, "a fetch stores no preview")
+	require.Empty(t, stored.HTML, "a fetch stores no preview")
 	assert.Equal(t, keys, servedPreviewMarkers(t, srv, token, pid, name))
 }

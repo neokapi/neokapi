@@ -81,7 +81,7 @@ kapi terms list
 
 ### 3. A project's authoritative store {#3-a-projects-authoritative-store}
 
-When a command runs inside a [kapi project](/reference/project-file), and no
+When a command runs inside a [kapi project](/reference/project-manifest), and no
 `--name`, `--local`, or `--file` flag is given, `kapi memory` and `kapi terms`
 use the project's authoritative stores. Both are tables in the project's context
 store, which sits in a workspace under your data directory, outside the
@@ -153,6 +153,30 @@ term-derived do-not-translate detection on. It never names a store.
 All three models are local to a machine or a repository. A fourth arrangement is hosted: a Bowrain server stores one workspace-level content memory and terms store shared across projects, people, and agents, and `kapi push` / `kapi pull` connect a kapi project to it. See the [Bowrain documentation](https://bowrain.cloud/docs/).
 :::
 
+## Import a term list into a store with terms {#import-into-a-store-with-terms}
+
+`kapi terms import` adds the terms of a file to the store and removes nothing. You can
+import one list for each language in turn:
+
+```bash
+kapi terms import nb.csv -s en -t nb --header
+kapi terms import fr.csv -s en -t fr --header
+```
+
+Each row of the second list adds its French translation to the concept that already has
+the English term. A term can have several translations in one language, in one file or in
+several. kapi prints how many terms it added, how many it changed and how many were
+there already.
+
+- **A term changes** when the file names the same term in the same language and says
+  something else about it, such as another status. A row with no status leaves the
+  stored one as it is. In a list with translations, the status is that of the
+  translation, and a source term that is new takes it too.
+- **A term you take out of the file stays in the store.** To retire it, give it the
+  status `deprecated` or `forbidden`.
+- **Two files can use the same concept id for different things**, as term lists in TBX
+  often do. The second concept then gets an id of its own.
+
 ## Content memory and review decisions {#content-memory-and-review-decisions}
 
 The project content memory is a **recycle** corpus: source→target pairs reused
@@ -193,4 +217,4 @@ matches.
   [`kapi terms`](/reference/commands/terms), command references.
 - [Pre-translate from memory](/kapi/recipes/pre-translate-from-memory): a
   pipeline that uses these stores.
-- [Project file](/reference/project-file): the `kapi.yaml` recipe and discovery.
+- [Project manifest](/reference/project-manifest): the format of `kapi.yaml`, and how kapi finds it.

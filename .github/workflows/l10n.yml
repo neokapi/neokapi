@@ -25,7 +25,6 @@ on:
       - "packages/concept-ui/src/**"
       - "packages/project-screens/src/**"
       - "packages/editor/src/**"
-      - "packages/review/src/**"
       - "bowrain/packages/app/src/**"
       - "bowrain/packages/ui/src/**"
       - "bowrain/apps/web/src/**"
@@ -75,7 +74,6 @@ on:
       - "packages/concept-ui/src/**"
       - "packages/project-screens/src/**"
       - "packages/editor/src/**"
-      - "packages/review/src/**"
       - "bowrain/packages/app/src/**"
       - "bowrain/packages/ui/src/**"
       - "bowrain/apps/web/src/**"
@@ -141,7 +139,7 @@ jobs:
       - name: Mint the bot App token
         id: bot
         if: env.HAS_BOT_APP == 'true'
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}

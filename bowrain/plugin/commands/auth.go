@@ -12,6 +12,7 @@ import (
 
 	clivenue "github.com/neokapi/neokapi/cli/venue"
 
+	"github.com/neokapi/neokapi/core/termtext"
 	venueauth "github.com/neokapi/neokapi/host/venue/auth"
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
@@ -186,9 +187,15 @@ Requires authentication (run 'kapi auth login' first).`,
 		}
 
 		result, err := claimProject(cmd.Context(), stored, claimToken)
-		var refused *apiclient.StatusError
-		if errors.As(err, &refused) && refused.Code == claimTokenUnknown && issuedFor != "" {
-			result, err = findClaimed(cmd.Context(), stored, issuedFor)
+		if refused, ok := errors.AsType[*apiclient.StatusError](err); ok {
+			switch refused.Code {
+			case claimTokenUnknown, claimTokenExpired:
+				if issuedFor != "" {
+					result, err = findClaimed(cmd.Context(), stored, issuedFor)
+				}
+			case claimedByAnother:
+				err = errors.New("someone else has claimed this project. Ask them to add you to it, then run `kapi auth claim` again")
+			}
 		}
 		if err != nil {
 			return err
@@ -238,9 +245,19 @@ func claimProject(ctx context.Context, signIn *config.StoredAuth, claimToken str
 	return out, nil
 }
 
-// claimTokenUnknown is the server's error for a claim token it does not hold.
-// It keeps a token until the project is claimed, or deleted unclaimed.
-const claimTokenUnknown = "invalid claim token"
+// The server's errors for a claim that no second attempt can make. For any
+// other the checkout's claim token still works, and the error says what the
+// server said.
+const (
+	// claimTokenUnknown is a claim token the server does not hold. It keeps a
+	// token until the project is claimed, or deleted unclaimed.
+	claimTokenUnknown = "invalid claim token"
+	// claimTokenExpired is a claim token past its time. Its project may be in a
+	// workspace, when the claim that moved it there never finished.
+	claimTokenExpired = "claim token expired"
+	// claimedByAnother is a project in the workspace of somebody else.
+	claimedByAnother = "project_claimed_by_another"
+)
 
 // findClaimed looks for a project whose claim token is spent in the
 // workspaces of the signed-in person.
@@ -249,8 +266,8 @@ func findClaimed(ctx context.Context, signIn *config.StoredAuth, projectID strin
 	var refused *apiclient.StatusError
 	if errors.As(err, &refused) && (refused.StatusCode == http.StatusNotFound || refused.StatusCode == http.StatusForbidden) {
 		return output.AuthClaimOutput{}, fmt.Errorf(
-			"the project has been claimed or deleted, and none of your workspaces on %s holds it. If someone else claimed project %s, ask them to add you to it, then run `kapi auth claim` again. The server deletes a project that nobody claims in time: to start again, remove the `%s:` block from the recipe and run `kapi init --server %s --anonymous`",
-			signIn.ServerURL, projectID, schema.VenueKey, signIn.ServerURL)
+			"the project has been claimed or deleted, or its claim has expired, and none of your workspaces on %s holds it. If someone else claimed project %s, ask them to add you to it, then run `kapi auth claim` again. The server deletes a project that nobody claims in time: to start again, remove the `%s:` block from kapi.yaml and run `kapi init --server %s --anonymous`",
+			signIn.ServerURL, projectID, schema.VenueKey, termtext.ShellArg(signIn.ServerURL))
 	}
 	if err != nil {
 		return output.AuthClaimOutput{}, fmt.Errorf("look for project %s in your workspaces: %w", projectID, err)
@@ -268,7 +285,7 @@ func pointRecipeAtClaim(ctx context.Context, recipePath, serverURL, workspace, p
 	want := project.FormatProjectURL(serverURL, workspace, projectID)
 	_, err := project.EditRecipe(ctx, recipePath, func(r *project.Recipe) error {
 		if !r.HasServer() {
-			return fmt.Errorf("the recipe no longer has a %s.url", schema.VenueKey)
+			return fmt.Errorf("kapi.yaml no longer has a %s.url", schema.VenueKey)
 		}
 		r.Server.URL = project.FormatProjectURL(r.Server.ServerURL(), workspace, projectID)
 		want = r.Server.URL

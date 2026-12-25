@@ -24,9 +24,29 @@ func TestNormalizeMatches(t *testing.T) {
 			want: []Match{{Start: 0, End: 3}, {Start: 5, End: 8}},
 		},
 		{
-			name: "drops overlap, earlier start wins",
-			in:   []Match{{Start: 0, End: 5}, {Start: 3, End: 9}},
-			want: []Match{{Start: 0, End: 5}},
+			name: "joins an overlap under the earlier category",
+			in:   []Match{{Start: 3, End: 9, Category: "b", Original: "defghi"}, {Start: 0, End: 5, Category: "a", Original: "abcde"}},
+			want: []Match{{Start: 0, End: 9, Category: "a", Original: "abcdefghi"}},
+		},
+		{
+			name: "joins a chain of overlaps",
+			in:   []Match{{Start: 0, End: 3, Original: "abc"}, {Start: 2, End: 5, Original: "cde"}, {Start: 4, End: 7, Original: "efg"}},
+			want: []Match{{Start: 0, End: 7, Original: "abcdefg"}},
+		},
+		{
+			name: "joins the values rules name",
+			in:   []Match{{Start: 0, End: 9, Original: "Dr<b>Jane", whole: "Dr Jane"}, {Start: 5, End: 13, Original: "Jane Doe"}},
+			want: []Match{{Start: 0, End: 13, Original: "Dr<b>Jane Doe", whole: "Dr Jane Doe"}},
+		},
+		{
+			name: "joins one a JSON string escapes and one it writes plainly",
+			in:   []Match{{Start: 0, End: 7, Original: "Dr Jane"}, {Start: 3, End: 12, Original: `Jane\nDoe`, whole: "Jane Doe", escaped: 1}},
+			want: []Match{{Start: 0, End: 12, Original: `Dr Jane\nDoe`, whole: "Dr Jane Doe", escaped: 1}},
+		},
+		{
+			name: "keeps one that holds the other",
+			in:   []Match{{Start: 0, End: 9, Category: "a"}, {Start: 3, End: 5, Category: "b"}},
+			want: []Match{{Start: 0, End: 9, Category: "a"}},
 		},
 		{
 			name: "equal start keeps longer",
@@ -172,7 +192,7 @@ func TestRedact_PlainText(t *testing.T) {
 }
 
 func TestRedact_PreservesInlineCodes(t *testing.T) {
-	// "Hello <b>Mr Bean</b>!" — bold codes around the name.
+	// "Hello <b>Mr Bean</b>!": bold codes around the name.
 	runs := []model.Run{
 		{Text: &model.TextRun{Text: "Hello "}},
 		{PcOpen: &model.PcOpenRun{ID: "1", Type: "fmt:bold"}},
@@ -180,7 +200,7 @@ func TestRedact_PreservesInlineCodes(t *testing.T) {
 		{PcClose: &model.PcCloseRun{ID: "1"}},
 		{Text: &model.TextRun{Text: "!"}},
 	}
-	// Flattened text is "Hello Mr Bean!" — "Mr Bean" at [6,13).
+	// Flattened text is "Hello Mr Bean!", with "Mr Bean" at [6,13).
 	flat := TextOf(runs)
 	assert.Equal(t, "Hello Mr Bean!", flat)
 	matches := []Match{{Start: 6, End: 13, Category: "person", Original: "Mr Bean"}}
@@ -202,19 +222,50 @@ func TestRedact_PreservesInlineCodes(t *testing.T) {
 	}, kinds)
 }
 
-func TestRedact_SkipsSpanCrossingInlineCode(t *testing.T) {
-	// A match spanning across the inline code (positions 5..8 in flattened
-	// "ab cd" where an inline sits between) must be skipped, not applied.
+func TestRedact_WithholdsAValueInlineCodesSplit(t *testing.T) {
 	runs := []model.Run{
 		{Text: &model.TextRun{Text: "ab"}},
 		{Ph: &model.PlaceholderRun{ID: "v1", Type: "var", Equiv: "X"}},
 		{Text: &model.TextRun{Text: "cd"}},
 	}
-	// Flattened text "abcd"; a match [1,3) would cross the inline boundary.
+	// The match [1,3) of the flattened text "abcd" has the code inside it.
 	matches := []Match{{Start: 1, End: 3, Category: "custom", Original: "bc"}}
 	out, recs, _ := redactWithDefaults(runs, matches)
-	assert.Empty(t, recs, "cross-inline match must be skipped")
-	assert.Equal(t, runs, out)
+	require.Len(t, recs, 2, "each side of the code has a placeholder")
+	assert.Equal(t, []string{"b", "c"}, []string{recs[0].Original, recs[1].Original})
+	assert.NotEqual(t, recs[0].Disp, recs[1].Disp)
+	for _, r := range recs {
+		assert.Equal(t, "bc", r.Whole, "a search looks for the whole value")
+	}
+	assert.Equal(t, "ad", model.RunsText(out))
+	require.Len(t, out, 5)
+	assert.Equal(t, "v1", out[2].Ph.ID, "the code stays between them")
+
+	restored, n := Restore(out, func(token string) (string, bool) {
+		for _, r := range recs {
+			if r.Token == token {
+				return r.Original, true
+			}
+		}
+		return "", false
+	})
+	assert.Equal(t, 2, n)
+	assert.Equal(t, model.RunsPlaceholderText(runs), model.RunsPlaceholderText(restored))
+}
+
+func TestRedact_LeavesWhiteSpaceBetweenTwoCodes(t *testing.T) {
+	runs := []model.Run{
+		{PcOpen: &model.PcOpenRun{ID: "1", Type: "fmt:bold"}},
+		{Text: &model.TextRun{Text: "Ada"}},
+		{PcClose: &model.PcCloseRun{ID: "1", Type: "fmt:bold"}},
+		{Text: &model.TextRun{Text: " "}},
+		{PcOpen: &model.PcOpenRun{ID: "2", Type: "fmt:italic"}},
+		{Text: &model.TextRun{Text: "Lovelace"}},
+		{PcClose: &model.PcCloseRun{ID: "2", Type: "fmt:italic"}},
+	}
+	out, recs, _ := redactWithDefaults(runs, []Match{{Start: 0, End: 12, Category: "person", Original: "Ada Lovelace"}})
+	require.Len(t, recs, 2)
+	assert.Equal(t, " ", model.RunsText(out))
 }
 
 func TestRedactRestore_Roundtrip(t *testing.T) {

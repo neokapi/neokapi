@@ -1,13 +1,17 @@
 import React, { useMemo } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
+import { drawLook, groundOf, textLook } from "@neokapi/kapi-format";
+import type { PassagePicture } from "@neokapi/contract-types";
 import { cn } from "../../lib/utils";
 import { DirectionalText, type TextDirection } from "../../lib/text-direction";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { InlineCodeChip, codeMarkFor, weaveInline } from "./inlineContent";
 import { highlightSpansByBlock, type PreviewHighlights } from "./highlights";
 import { useBlockElementProps, type BlockAttrs, type BlockElementProps } from "./blockElement";
+import { DocumentPicture } from "./DocumentPicture";
 import DataPreview, { type DataCodeSource } from "./DataPreview";
 import { isKeyedFormat } from "./formatFamily";
+import { lookProps, type LookProps } from "./look";
 import type {
   InlineCode,
   RenderCell,
@@ -17,11 +21,21 @@ import type {
   RenderSection,
   RenderSheet,
   RenderSlide,
+  RenderTableSize,
 } from "./renderDoc";
 import { colLabel, lineSideText, treeToRenderDoc } from "./renderDoc";
 import RenderedDocument, { type RenderedBlocks } from "./RenderedDocument";
 import type { ResolveImage } from "./ownBytes";
 import { sheetGrid } from "./sheetGrid";
+import {
+  countOf,
+  fillAt,
+  fillsByRow,
+  groupCells,
+  MOST_COLUMNS,
+  tableGrid,
+  type TablePlace,
+} from "./tableGrid";
 import type { ContentNode, ContentTree, OverlayView } from "./types";
 import {
   resolveOverlaySpans,
@@ -237,7 +251,10 @@ function indexById(doc: RenderDoc | undefined): Map<string, string> | null {
     add(s.title);
     s.bullets.forEach(add);
   });
-  (doc.sheets ?? (doc.sheet ? [doc.sheet] : [])).forEach((sh) => sh.cells.forEach(add));
+  (doc.sheets ?? (doc.sheet ? [doc.sheet] : [])).forEach((sh) => {
+    add(sh.title);
+    sh.cells.forEach(add);
+  });
   doc.paragraphs?.forEach(add);
   doc.pages?.forEach((p) => p.lines.forEach(add));
   doc.sections?.forEach((s) => s.lines.forEach(add));
@@ -617,6 +634,7 @@ function Sheet({
   const rowHead = { width: `calc(${String(sheet.rows).length}ch + 0.9rem)` };
   return (
     <div className={styles.sheetWrap}>
+      {sheet.title && <Line line={sheet.title} />}
       <table className={styles.sheet}>
         <tbody>
           {gridHeaders && (
@@ -678,7 +696,9 @@ const emptyRows = (count: number) =>
 function Line({ line, index = 0 }: { line: RenderLine; index?: number }): React.ReactElement {
   const ctx = useCtx();
   const dirProps = lineDirProps(line, ctx);
-  const blockProps = useBlockProps(line.id, lineClass(line));
+  const { className, ...look } = lineLook(line);
+  const own = useBlockProps(line.id, cn(lineClass(line), className) || undefined);
+  const blockProps = { ...own, ...look };
   const block = lineBlock(
     line,
     dirProps,
@@ -687,6 +707,18 @@ function Line({ line, index = 0 }: { line: RenderLine; index?: number }): React.
     !ctx.onSelectBlock,
   );
   return ctx.renderBlock ? ctx.renderBlock(line, block) : block;
+}
+
+/** Roles with a look of their own, which a document's colours do not change. */
+const DRAWN_AS = new Set<RenderLine["role"]>(["code", "button", "label", "link"]);
+
+/** How the document shows a line, on the colour of its cell where it is in one. */
+export function lineLook(line: Pick<RenderLine, "role" | "look" | "cell">): LookProps {
+  if (!line.look || DRAWN_AS.has(line.role)) return {};
+  const look = textLook(line.look, line.role === "heading", groundOf(line.cell?.background));
+  const { className, ...drawn } = lookProps(look);
+  if (!look.background) return { className, ...drawn };
+  return { className: cn(className, styles.groundText), ...drawn };
 }
 
 /** The class of a line's own element, by its role. */
@@ -775,7 +807,20 @@ function lineBlock(
 }
 
 function lineEl(p: RenderLine, index = 0): React.ReactElement {
+  if (p.picture) return <PictureLine key={p.id} picture={p.picture} />;
   return <Line key={p.id} line={p} index={index} />;
+}
+
+/** A picture with a line of its own, among the texts of its document. */
+function PictureLine({ picture }: { picture: PassagePicture }): React.ReactElement {
+  return (
+    <figure className={styles.figure}>
+      {picture.slide !== undefined && (
+        <figcaption>{t("Slide {number}, which has no text", { number: picture.slide })}</figcaption>
+      )}
+      <DocumentPicture picture={picture} />
+    </figure>
+  );
 }
 
 function Doc({ paragraphs }: { paragraphs: RenderLine[] }): React.ReactElement {
@@ -783,6 +828,7 @@ function Doc({ paragraphs }: { paragraphs: RenderLine[] }): React.ReactElement {
     <div className={styles.page}>
       {groupCells(paragraphs).map((g) => {
         if (g.kind === "line") return lineEl(g.line, g.index);
+        if (g.kind === "blank") return <BlankTable key={g.id} size={g.size} />;
         return g.kind === "table" ? (
           <DocTable key={g.cells[0].id} cells={g.cells} />
         ) : (
@@ -795,44 +841,20 @@ function Doc({ paragraphs }: { paragraphs: RenderLine[] }): React.ReactElement {
 
 // ── Tables in a document ─────────────────────────────────────────────────────
 
-/** What a document draws in one piece: a line, a table, or cells with no place. */
-type DocPiece =
-  | { kind: "line"; line: RenderLine; index: number }
-  | { kind: "table" | "cells"; cells: RenderLine[] };
-
 /**
- * Gathers the lines that follow one another in one table. A line belongs to a
- * table by its place in it, whatever its role: a list item inside a cell is
- * still a list item. Cells whose place is not known stay together as a list.
- */
-export function groupCells(lines: readonly RenderLine[]): DocPiece[] {
-  const out: DocPiece[] = [];
-  lines.forEach((line, index) => {
-    if (!line.cell && line.role !== "cell") {
-      out.push({ kind: "line", line, index });
-      return;
-    }
-    const kind = line.cell ? "table" : "cells";
-    const last = out[out.length - 1];
-    if (last && last.kind === kind && last.cells[0].cell?.table === line.cell?.table) {
-      last.cells.push(line);
-    } else {
-      out.push({ kind, cells: [line] });
-    }
-  });
-  return out;
-}
-
-/**
- * A table of a document, each cell where its place says. The rows and columns
- * drawn are the ones the cells name: a table read in part shows that part, and
- * a heading row that is not among them is not made up. The table scrolls in a
+ * A table of a document, each cell where its place says, and an empty cell where
+ * the document has no text. A table read in part shows that part, and a heading
+ * row that is not among its cells is not made up. The table scrolls in a
  * box of its own, so a wide one never moves the page around it, and its first
  * column stays in view, because that is where a row says what it is about.
  */
 function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
   const ctx = useCtx();
-  const rows = useMemo(() => tableGrid(cells), [cells]);
+  const { renderRowGap } = ctx;
+  const rows = useMemo(
+    () => tableGrid(cells, (above, below) => !!renderRowGap?.(above, below)),
+    [cells, renderRowGap],
+  );
   const first = rows[0]?.places[0]?.column;
   // Nothing reaches into the first row, so its cells are as wide as the table.
   const width = rows[0]?.places.reduce((n, p) => n + p.columnSpan, 0);
@@ -854,7 +876,8 @@ function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
               above && row - above.row > 1
                 ? ctx.renderRowGap?.(linesIn(above.places), linesIn(places))
                 : undefined;
-            const heads = places.every((p) => p.header || p.lines.length === 0);
+            const heads =
+              places.some((p) => p.header) && places.every((p) => p.header || isBlank(p));
             return (
               <React.Fragment key={row}>
                 {gap && (
@@ -868,10 +891,18 @@ function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
                   {places.map((p) => {
                     const Cell = p.header ? "th" : "td";
                     const stays = p.column === first && p.columnSpan === 1;
+                    const ground = lookProps(drawLook({ background: p.background }));
+                    const look = [
+                      styles.docCell,
+                      stays && styles.docCellStays,
+                      heads && isBlank(p) && styles.docCellAmongHeads,
+                      ground.className,
+                    ];
                     return (
                       <Cell
                         key={p.column}
-                        className={cn(styles.docCell, stays && styles.docCellStays)}
+                        {...ground}
+                        className={cn(look)}
                         {...(p.header ? { scope: heads ? "col" : "row" } : {})}
                         {...(p.rowSpan > 1 ? { rowSpan: p.rowSpan } : {})}
                         {...(p.columnSpan > 1 ? { colSpan: p.columnSpan } : {})}
@@ -891,136 +922,42 @@ function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
   );
 }
 
+/** The most cells drawn of a table with no text. A larger one has one column. */
+const MOST_BLANK = 1000;
+
+/** A table with no text in it. */
+function BlankTable({ size }: { size: RenderTableSize }): React.ReactElement {
+  const rows = countOf(size.rows, MOST_BLANK);
+  const columns = countOf(size.columns, MOST_COLUMNS);
+  const across = Array.from({ length: rows * columns > MOST_BLANK ? 1 : columns }, (_, i) => i);
+  const fills = useMemo(() => fillsByRow([{ blanks: size.blanks }]), [size]);
+  return (
+    <div className={styles.docTableBox}>
+      <table className={styles.docTable}>
+        <tbody>
+          {Array.from({ length: rows }, (_, row) => {
+            const colors = [...(fills.get(row + 1) ?? [])];
+            return (
+              <tr key={row}>
+                {across.map((column) => {
+                  const background = fillAt(colors, column + 1)?.background;
+                  const { className, style } = lookProps(drawLook({ background }));
+                  return (
+                    <td key={column} className={cn(styles.docCell, className)} style={style} />
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const isBlank = (place: TablePlace) => place.lines.length === 0;
+
 const linesIn = (places: readonly TablePlace[]) => places.flatMap((p) => p.lines);
-
-/** One place in a table row: what is in the cell, or nothing in a blank one. */
-export interface TablePlace {
-  column: number;
-  /** The lines in the cell. A cell can hold several, one under the other. */
-  lines: RenderLine[];
-  header: boolean;
-  /** How many of the rows drawn the cell covers. */
-  rowSpan: number;
-  columnSpan: number;
-}
-
-/** The most columns and rows a cell can cover in HTML. */
-const MOST_COLUMNS = 1000;
-const MOST_ROWS = 65534;
-
-/** A position or a span as a document gives it, and 1 where it gives no such number. */
-function countOf(n: number | undefined, most = Number.MAX_SAFE_INTEGER): number {
-  return n !== undefined && Number.isSafeInteger(n) && n >= 1 ? Math.min(n, most) : 1;
-}
-
-/** A cell while its table is laid out. */
-interface GridCell {
-  column: number;
-  /** The column and the row where the cell no longer reaches. */
-  end: number;
-  until: number;
-  lines: RenderLine[];
-  header: boolean;
-  /** Where the cell is drawn, from its first row on. */
-  place?: TablePlace;
-}
-
-/**
- * The rows of a table from the places its lines name, with a blank wherever a
- * row has no cell and no cell above or beside it reaches in.
- *
- * The numbers come from a document, which can claim anything, so the work and
- * the size of the result follow the cells that exist. A column is drawn where a
- * cell starts or ends. A cell reaches no further than the next cell, so a false
- * span never hides one.
- */
-export function tableGrid(lines: readonly RenderLine[]): { row: number; places: TablePlace[] }[] {
-  const byRow = new Map<number, Map<number, GridCell>>();
-  let lastStart = 1;
-  for (const line of lines) {
-    if (!line.cell) continue;
-    const row = countOf(line.cell.row);
-    const column = countOf(line.cell.column);
-    lastStart = Math.max(lastStart, column);
-    const at = byRow.get(row) ?? new Map<number, GridCell>();
-    byRow.set(row, at);
-    const cell = at.get(column);
-    if (cell) cell.lines.push(line);
-    else
-      at.set(column, {
-        column,
-        end: column + countOf(line.cell.columnSpan, MOST_COLUMNS),
-        until: row + countOf(line.cell.rowSpan, MOST_ROWS),
-        lines: [line],
-        header: line.cell.header ?? false,
-      });
-  }
-  const rows = [...byRow.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([row, at]) => ({ row, own: [...at.values()].sort((a, b) => a.column - b.column) }));
-
-  const edges = new Set<number>();
-  for (const { own } of rows) {
-    for (const [i, cell] of own.entries()) {
-      cell.end = Math.min(cell.end, own[i + 1]?.column ?? lastStart + 1);
-      edges.add(cell.column).add(cell.end);
-    }
-  }
-  const columns = [...edges].sort((a, b) => a - b);
-  const indexOf = new Map(columns.map((column, i) => [column, i]));
-  const width = columns.length - 1;
-  // Cells scattered over a large grid leave far more blanks than there are
-  // cells. The blanks beside one another are then drawn as one.
-  const sparse = width * rows.length > 20 * lines.length + 1000;
-
-  let reaching: GridCell[] = [];
-  return rows.map(({ row, own }) => {
-    const places: TablePlace[] = [];
-    const blanks = (from: number, to: number) => {
-      const step = sparse ? to - from : 1;
-      for (let i = from; i < to; i += step) {
-        places.push({
-          column: columns[i],
-          lines: [],
-          header: false,
-          rowSpan: 1,
-          columnSpan: step,
-        });
-      }
-    };
-
-    // What reaches in from above, up to the first row with a cell in its way.
-    let next = 0;
-    const fromAbove = reaching.filter((cell) => {
-      while (next < own.length && own[next].column < cell.column) next++;
-      return cell.until > row && !(next < own.length && own[next].column < cell.end);
-    });
-    const across = [...fromAbove, ...own].sort((a, b) => a.column - b.column);
-
-    let drawnTo = 0;
-    for (const [i, cell] of across.entries()) {
-      const start = indexOf.get(cell.column)!;
-      blanks(drawnTo, start);
-      if (cell.place) {
-        cell.place.rowSpan++;
-      } else {
-        cell.end = Math.min(cell.end, across[i + 1]?.column ?? cell.end);
-        cell.place = {
-          column: cell.column,
-          lines: cell.lines,
-          header: cell.header,
-          rowSpan: 1,
-          columnSpan: indexOf.get(cell.end)! - start,
-        };
-        places.push(cell.place);
-      }
-      drawnTo = indexOf.get(cell.end)!;
-    }
-    blanks(drawnTo, width);
-    reaching = across;
-    return { row, places };
-  });
-}
 
 /** Cells whose place in their table is not known: one to a line, in order. */
 function CellList({ cells }: { cells: RenderLine[] }): React.ReactElement {
@@ -1119,10 +1056,12 @@ function PreviewBody({
     case "slides":
       return <Slides slides={doc.slides ?? []} />;
     case "sheet":
-      return doc.sheet ? (
-        <Sheet sheet={doc.sheet} gridHeaders={gridHeaders} />
-      ) : (
-        <List lines={[]} />
+      return (
+        <>
+          {(doc.sheets ?? (doc.sheet ? [doc.sheet] : [])).map((sheet) => (
+            <Sheet key={sheet.name} sheet={sheet} gridHeaders={gridHeaders} />
+          ))}
+        </>
       );
     case "doc":
       return <Doc paragraphs={doc.paragraphs ?? []} />;

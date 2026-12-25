@@ -7,8 +7,12 @@ import type {
   PassageAddress,
   ReviewContext as ReviewModel,
   Run,
+  PassageCounts,
+  PassageStanding,
 } from "@neokapi/contract-types";
+import type { FeedText } from "@neokapi/bowrain-client";
 import type { QueueKind } from "@neokapi/project-screens";
+import type { Validity } from "./brand-graph";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
 import {
   PREVIEW_KIND_STORYBOOK,
@@ -34,7 +38,8 @@ export interface User {
   name?: string;
   /** GET /auth/me only: the name to show, the set name else the handle. */
   shown_name?: string;
-  /** GET /auth/me only: the slug of the personal workspace. */
+  /** GET /auth/me only: the slug of the person's own personal workspace, absent
+   * when they have none. They may be a member, or an owner, of somebody else's. */
   handle?: string;
   avatar_url: string;
   /** Set once the user has completed onboarding. Null/undefined = needs /welcome. */
@@ -53,7 +58,7 @@ export interface OnboardingStatus {
 /** Response from GET /api/v1/auth/check-slug. */
 export interface SlugCheckResponse {
   available: boolean;
-  /** "invalid" | "reserved" | "taken" when not available. */
+  /** "invalid" | "not_allowed" | "reserved" | "taken" when not available. */
   reason?: string;
 }
 
@@ -244,9 +249,6 @@ export interface ClaimProjectResponse {
   workspace_slug: string;
 }
 
-/** Stream visibility */
-export type StreamVisibility = "public" | "private" | "shared";
-
 /** Stream info */
 export interface StreamInfo {
   name: string;
@@ -256,28 +258,35 @@ export interface StreamInfo {
   locked?: boolean;
   locked_by?: string;
   locked_at?: string;
-  visibility: StreamVisibility;
   description: string;
   created_at: string;
   created_by: string;
-  shared_with?: string[];
   /** Extensible metadata, e.g. the stream-level voice binding under `voice_profile_id`. */
   properties?: Record<string, string>;
+  /** "overlay" on the preview of a change, which holds only the files the change alters. */
+  kind?: "overlay";
 }
 
-/** Stream diff block change */
-export interface BlockChangeInfo {
-  block_id: string;
+/**
+ * A text or a translation that reads differently in a stream and its parent
+ * ("modified"), or that only the stream ("added") or only the parent has
+ * ("removed"). Its place is in the parent for what the stream does not have, and
+ * `was` is what the parent says.
+ */
+export interface StreamChange extends Omit<FeedText, "locale"> {
   change_type: "added" | "modified" | "removed";
-  old_hash: string;
-  new_hash: string;
+  /** The language of a translation. Absent for the text itself. */
+  locale?: string;
 }
 
-/** Stream diff result */
+/** How a stream and its parent differ. The numbers count every change, and `changes` can be a part. */
 export interface StreamDiffResult {
   stream_name: string;
   parent_name: string;
-  changes: BlockChangeInfo[];
+  added: number;
+  modified: number;
+  removed: number;
+  changes: StreamChange[];
 }
 
 /** Stream merge result */
@@ -292,7 +301,6 @@ export interface StreamMergeResult {
 export interface CreateStreamRequest {
   name: string;
   parent?: string;
-  visibility?: StreamVisibility;
   description?: string;
   /** Extensible metadata, e.g. `voice_profile_id` for the stream-level voice binding. */
   properties?: Record<string, string>;
@@ -370,6 +378,49 @@ export interface CollectionInfo {
   updated_at: string;
 }
 
+/** Which documents of a project are asked for. */
+export interface DocumentsRequest {
+  /** A collection's id, "" for the documents in none, and absent for all of them. */
+  collection?: string;
+  /** Words of the path. */
+  text?: string;
+  /** The language counted first, and where a text of the document has to stand in it. */
+  locale?: string;
+  standing?: PassageStanding;
+  limit?: number;
+  offset?: number;
+}
+
+/** A page of a project's documents, by path. */
+export interface DocumentsPage {
+  documents: {
+    name: string;
+    path?: string;
+    format?: string;
+    collection_id?: string;
+    texts: number;
+    words: number;
+    /** By each of `columns`. Absent for a document that is not translated. */
+    languages?: Record<string, { untranslated: number; waiting: number; rejected: number }>;
+  }[];
+  total: number;
+  /** The folder all of them are in, with its slash. */
+  base?: string;
+  /** The project's languages in the order they are shown, with what waits in each. */
+  languages: { locale: string; waiting: number }[];
+  columns: string[];
+  /** How the texts of the documents stand in the language asked for. */
+  counts?: PassageCounts;
+}
+
+/** The languages a person reviews in a project, and may review. */
+export interface ReviewLanguagesInfo {
+  followed: string[];
+  /** The person has chosen them. */
+  saved: boolean;
+  allowed: string[];
+}
+
 /** A place a collection's strings can be seen in situ: the editor's `PreviewHost`. */
 export type CollectionPreview = PreviewHost;
 
@@ -407,6 +458,12 @@ export interface ArchivedProject {
  */
 export type ProjectType = "connected" | "managed" | "hybrid";
 
+/**
+ * What new content starts, whether a push, an upload or a fetch brings it:
+ * `on-push` a run that drafts it, `manual` nothing until somebody starts one.
+ */
+export type ConvergePolicy = "on-push" | "manual";
+
 /** Project info */
 export interface ProjectInfo {
   id: string;
@@ -416,6 +473,13 @@ export interface ProjectInfo {
   target_language_mode?: string;
   default_stream?: string;
   dashboard_visibility?: string;
+  converge_policy?: ConvergePolicy;
+  /**
+   * Who holds the target languages and the converge policy (detail response
+   * only): `recipe` once a push has brought the project's kapi.yaml, whose
+   * next pull then writes a change made here into the file.
+   */
+  settings_owner?: "recipe" | "workspace";
   properties?: Record<string, string>;
   workspace_id?: string;
   path?: string;
@@ -529,6 +593,19 @@ export interface AuditEntry {
   prev_hash?: string;
   hash?: string;
   created_at: string;
+  /**
+   * The one text or document the entry is about, where it stands now. Absent
+   * for an entry about several, and for one that is gone.
+   */
+  at?: AuditPlace;
+}
+
+/** Where the text of an audit entry stands. */
+export interface AuditPlace {
+  stream: string;
+  doc: string;
+  block?: string;
+  edition?: string;
 }
 
 /** Audit log query parameters */
@@ -594,6 +671,12 @@ export interface CallerPermissions {
   languages: string[];
 }
 
+/** What the caller may do in a workspace (server WorkspacePermissionsResponse). */
+export interface WorkspacePermissions extends CallerPermissions {
+  /** A change the caller makes to a voice profile stands as a suggestion. */
+  suggests_voices: boolean;
+}
+
 /** Input for creating a deny rule. */
 export interface DenyRuleInput {
   subject_type: "user" | "role" | "group";
@@ -629,9 +712,10 @@ export interface ConfigResponse {
   /**
    * Deployment-level capabilities the app gates UI on. `context_scan` is true
    * only when the server runs the brand-scan job system (PostgreSQL store +
-   * queue); without it the hosted-scan entry points are hidden.
+   * queue); without it the hosted-scan entry points are hidden. `email` is false
+   * when the server sends no emails, and an older server does not say.
    */
-  features?: { context_scan?: boolean };
+  features?: { context_scan?: boolean; email?: boolean };
   /**
    * AI providers a workspace admin can configure with credentials, sourced from
    * the framework provider registry (GET /api/v1/info) so the settings UI never
@@ -969,6 +1053,11 @@ export interface LocaleTranslationStats {
    * block still carries moves neither hash.
    */
   rejected_awaiting_draft_blocks?: number;
+  /**
+   * Pairs that still have the wording a reviewer turned down and that no pass
+   * drafts again, disjoint from the counts above. A person settles them.
+   */
+  rejected_awaiting_person_blocks?: number;
   /** Derived ship state; absent from producers that do not derive it. */
   ship_state?: ShipState;
   /**
@@ -979,10 +1068,16 @@ export interface LocaleTranslationStats {
   /**
    * Translated blocks no bar failed that lack a result for a dimension governing
    * the locale: terms govern it and the target had nothing to check, or a voice
-   * profile governs it and nothing has scored the block. The rate leaves them
-   * out.
+   * profile governs it that could not score the block, or the block waits to be
+   * judged (check_pending_blocks). The rate leaves them out.
    */
   not_checked_blocks?: number;
+  /**
+   * The not_checked_blocks that wait to be judged: the words or the rules
+   * changed, and the server is checking them. Read the stats again until none
+   * waits.
+   */
+  check_pending_blocks?: number;
   /**
    * Translated blocks no bar failed in a locale neither terms nor a voice
    * profile govern. Only the checks apply to them, and the rate leaves them out.
@@ -1221,6 +1316,10 @@ export interface TermInfo {
   gender?: string;
   note?: string;
   forms?: string[];
+  /** The term is a competitor's name. */
+  competitor_term?: boolean;
+  /** Where and when the term applies. */
+  validity?: Validity;
 }
 
 /** Concept info */
@@ -1238,7 +1337,7 @@ export interface ConceptInfo {
   properties?: Record<string, string>;
   created_at: string;
   updated_at: string;
-  /** The concept's revision as read; an update sends it back as base_revision. */
+  /** The revision of a concept that holds; one that waits for approval has none. */
   revision?: string;
 }
 
@@ -1261,20 +1360,12 @@ export interface AddConceptRequest {
   terms: TermInfo[];
 }
 
-/** Update concept request */
-export interface UpdateConceptRequest {
-  project_id: string;
-  concept_id: string;
-  domain: string;
-  definition: string;
+/** Term match for a block: the editor's `EditorTermMatch`, and which term it is. */
+export interface BlockTermMatch extends EditorTermMatch {
+  concept_id?: string;
+  /** A name, which stays as it is in every language. */
   do_not_translate?: boolean;
-  terms: TermInfo[];
-  /** The revision of the concept the edit was made on. */
-  base_revision?: string;
 }
-
-/** Term match for a block: the editor's `EditorTermMatch`. */
-export type BlockTermMatch = EditorTermMatch;
 
 /** Term enforcement result */
 export interface TermEnforceResult {
@@ -1299,6 +1390,8 @@ export interface BlockNote {
   author: string;
   text: string;
   createdAt: string;
+  /** The signed-in member may remove the note: they wrote it, or manage the project. */
+  removable?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -1559,31 +1652,10 @@ export interface AutomationLogEntry {
 
 /**
  * Lifecycle state of a server-side convergence run. A run parked with a hold
- * reason (see HOLD_STALL_REASONS) left its refused work held, and the work
+ * reason left its refused work held, and the work
  * starts again on its own when the hold is released.
  */
 export type ConvergenceRunState = "running" | "converged" | "parked" | "canceled" | "failed";
-
-/**
- * The stall reasons that hold a run's refused work: the platform's AI service
- * is unavailable, the workspace is out of credits, it has used its monthly AI
- * usage limit, the AI provider the workspace configured refused (its quota is
- * used up, or it refused the key), or the stream is a preview with drafting
- * off. The work starts again on its own when the reason clears.
- */
-export const HOLD_STALL_REASONS: readonly string[] = [
-  "ai_unavailable",
-  "needs_credits",
-  "quota_exceeded",
-  "provider_quota",
-  "needs_ai_key",
-  "drafting_off",
-];
-
-/** Whether a run is parked on a hold rather than waiting for a person. */
-export function isHeldRun(run: { state: string; stall_reason?: string }): boolean {
-  return run.state === "parked" && HOLD_STALL_REASONS.includes(run.stall_reason ?? "");
-}
 
 /** One locale's rollup within a run, mirroring the run's event stream. */
 export interface ConvergenceLocaleStanding {
@@ -1594,7 +1666,10 @@ export interface ConvergenceLocaleStanding {
   produced?: number;
   via_memory?: number;
   via_ai?: number;
+  /** Drafted before the run. */
   via_drafts?: number;
+  /** Translations that failed a check when the last pass was checked. */
+  failing_checks?: number;
 }
 
 /**
@@ -1651,9 +1726,9 @@ export interface ConvergenceRun {
   id: string;
   project_id: string;
   /**
-   * What started the run: cli or manual from a client; push, preview, recheck,
-   * try-again, review, drafting, source-change, hold_released or reconcile
-   * from the server.
+   * What started the run: cli or manual from a client; push, preview, upload,
+   * fetch, recheck, try-again, review, drafting, source-change, hold_released
+   * or reconcile from the server.
    */
   trigger: string;
   state: ConvergenceRunState;
@@ -1678,65 +1753,6 @@ export interface ConvergenceRun {
   blocked_on_source?: number;
   created_at?: string;
   finished_at?: string;
-}
-
-/**
- * The workspace's most recent convergence run within the loop rollup —
- * matches `loopRollupRunView` in bowrain/server/handlers_loop_rollup.go.
- */
-export interface LoopRollupRun {
-  id: string;
-  project_id: string;
-  project_name?: string;
-  /** The project's default stream — the segment its deep links live under. */
-  stream?: string;
-  /** running | converged | parked | failed | canceled */
-  state: string;
-  /** Why a run waiting for review or a failed run did not converge (needs_credits | …). */
-  stall_reason?: string;
-  trigger?: string;
-  created_at?: string;
-  finished_at?: string;
-  /** The run's last observable progress. */
-  updated_at?: string;
-}
-
-/** One counted project's slice of the workspace ship rollup. */
-export interface LoopRollupShipProject {
-  project_id: string;
-  project_name?: string;
-  stream?: string;
-  established: number;
-  translated: number;
-  pending: number;
-}
-
-/**
- * Workspace ship-state rollup: counts of project-locales per derived ship
- * state over the projects with a cached dashboard rollup (basis "cached").
- * counted_projects < total_projects means partial coverage — present it as
- * such, never as the whole workspace.
- */
-export interface LoopRollupShip {
-  basis: string;
-  established: number;
-  translated: number;
-  pending: number;
-  counted_projects: number;
-  total_projects: number;
-  /** Counted projects, most pending first (the deep-link target leads). */
-  projects?: LoopRollupShipProject[];
-}
-
-/**
- * GET /:ws/loop-rollup — the workspace home's cheap loop aggregate. Both
- * fields are optional; an absent field hides its card (no data ≠ zero).
- */
-export interface LoopRollup {
-  latest_run?: LoopRollupRun;
-  /** The state of the stream the latest run viewed. */
-  latest_stream?: ConvergenceStream & { project_name?: string };
-  ship?: LoopRollupShip;
 }
 
 /** A stream's state: working, held, needs_person, behind or converged. */
@@ -1766,6 +1782,25 @@ export interface ConvergenceStream {
   latest_run?: ConvergenceRun;
   /** The stream's recent views, newest first. */
   runs?: ConvergenceRun[];
+}
+
+/**
+ * AI drafting that stands still in a stream of a project, for one reason
+ * (StoppedDrafting of GET /:ws/drafting).
+ */
+export interface StoppedDrafting {
+  project: { id: string; name: string };
+  stream: string;
+  /** A stream's hold reason, or needs_person when the drafts of some documents kept failing. */
+  reason: string;
+  /** The first documents whose drafts kept failing in a language, or whose source text is not ready. */
+  documents?: { name: string; locale?: string }[];
+  /** How many it is beside those. */
+  more_documents?: number;
+  /** The caller may send the ones that kept failing back to drafting. */
+  may_try_again?: boolean;
+  /** The caller may correct or approve the source text. */
+  may_approve?: boolean;
 }
 
 /** The source-first readiness split of a convergence estimate. */
@@ -1817,9 +1852,6 @@ export interface ConvergenceEstimate {
   note?: string;
 }
 
-/** The scope a run-now consent picks: all | ready-only | none (transport-only). */
-export type ConvergenceRunScope = "all" | "ready-only" | "none";
-
 // The convergence event protocol is the framework's (core/convergence.Event),
 // shared with kapi-desktop through @neokapi/status-views — which also owns the
 // one fold over it. Re-exported here so bowrain callers keep a single import
@@ -1827,47 +1859,8 @@ export type ConvergenceRunScope = "all" | "ready-only" | "none";
 export type { ConvergenceEvent, ConvergenceEventType } from "@neokapi/status-views";
 
 // ---------------------------------------------------------------------------
-// Activity & Task types (Bowrain AD-014)
+// The feed (Bowrain AD-014)
 // ---------------------------------------------------------------------------
-
-/** Activity feed entry */
-export interface ActivityInfo {
-  id: string;
-  workspace_id: string;
-  project_id?: string;
-  stream?: string;
-  actor_id: string;
-  /** The name of who did it, empty for a person whose name the server does not know. */
-  actor_name: string;
-  type: string;
-  entity_type?: string;
-  entity_id?: string;
-  /** The server's English line for the row. Draw `activitySentence` instead. */
-  summary: string;
-  data?: Record<string, string>;
-  created_at: string;
-  /** The project feed's kind, absent for a row outside that feed. */
-  kind?: string;
-  /** The languages the row touches. */
-  locales?: string[];
-  /** Typed counts, keyed by what they count. */
-  counts?: Record<string, number>;
-}
-
-/**
- * One page of a workspace's activity feed (`GET /:ws/activities`), mirroring
- * the server's `ActivityListResponse`.
- *
- * `next_cursor` is absent on the last page — the server omits the key rather
- * than sending an empty string, so "there is no next page" reads the same here
- * as on every other cursor-paged answer. `new_count` is the unseen-activity
- * badge and is present only for an identified caller.
- */
-export interface ActivityPage {
-  activities: ActivityInfo[];
-  next_cursor?: string;
-  new_count?: number;
-}
 
 /**
  * The project feed (`GET /:ws/:id/feed`). The shapes are the shared API
@@ -1877,6 +1870,10 @@ export type {
   FeedActor,
   FeedActorKind,
   FeedEntry,
+  FeedLedShow,
+  FeedLedText,
+  FeedLedTo,
+  FeedLedToPage,
   FeedKind,
   FeedLink,
   FeedMember,
@@ -1886,25 +1883,6 @@ export type {
   FeedScreen,
 } from "@neokapi/bowrain-client";
 
-/** Task type discriminator */
-export type TaskType =
-  | "translate"
-  | "review"
-  | "review_terms"
-  | "fix_quality"
-  | "fix_brand_voice"
-  | "fix_terminology"
-  | "connector_setup"
-  | "source_review"
-  | "custom";
-
-/** Task status */
-export type TaskStatus = "open" | "in_progress" | "completed" | "cancelled";
-
-/** Task priority */
-export type TaskPriority = "low" | "normal" | "high" | "urgent";
-
-/** Task info */
 /** One entry of the translation review queue (GET …/pending-review/:ref). */
 export interface PendingReviewEntry {
   block_id: string;
@@ -2053,75 +2031,36 @@ export interface ItemInfo {
   translatable: number;
 }
 
-export interface TaskInfo {
-  id: string;
-  workspace_id: string;
-  project_id: string;
+/** An item of a stream in one language, as a file. */
+export interface TranslatedFileRequest {
+  item: string;
+  locale: string;
   stream?: string;
-  type: TaskType;
-  status: TaskStatus;
-  priority: TaskPriority;
-  title: string;
-  description?: string;
-  assignee_id?: string;
-  created_by: string;
-  completed_by?: string;
-  data?: Record<string, string>;
-  due_at?: string;
-  created_at: string;
-  updated_at: string;
-  completed_at?: string;
 }
 
-/**
- * Server-side task filters. The plural forms are sets matched exactly and win
- * over their singular counterparts; `assignee_id: "me"` resolves to the caller.
- */
-export interface TaskQuery {
-  project_id?: string;
-  assignee_id?: string;
-  status?: string;
-  statuses?: string[];
-  type?: string;
-  types?: string[];
-  priority?: string;
-  cursor?: string;
-  limit?: number;
+/** What an item's file would get in a language. */
+export interface FileTranslation {
+  /** How many texts the item has to translate. */
+  texts: number;
+  /** How many have a translation that may leave the project. */
+  translated: number;
+  /** How many others have one that waits for a reviewer. */
+  waiting: number;
+  /** False for a format whose files are only read. */
+  writable: boolean;
+  /** The name to save the translated file under. */
+  file_name: string;
 }
 
-/**
- * One page of tasks (`GET /:ws/tasks`), mirroring the server's
- * `store.TaskResult`. As with every cursor-paged answer, `next_cursor` is
- * absent on the last page rather than an empty string.
- */
-export interface TaskPage {
-  tasks: TaskInfo[];
-  next_cursor?: string;
+/** A file with a translation written into it. */
+export interface TranslatedFile {
+  content: Blob;
+  /** How many texts the file has to translate, and how many are translated in it. */
+  texts: number;
+  translated: number;
 }
 
-/**
- * A task filter's totals, counted over the whole set rather than a page
- * (GET /:ws/tasks/counts). `by_status` is zero-filled with every known status.
- */
-export interface TaskCounts {
-  by_status: Record<string, number>;
-  total: number;
-}
-
-/** Create task request */
-export interface CreateTaskRequest {
-  project_id: string;
-  stream?: string;
-  type: TaskType;
-  priority?: TaskPriority;
-  title: string;
-  description?: string;
-  assignee_id?: string;
-  data?: Record<string, string>;
-  due_at?: string;
-}
-
-/** Notification preference per category */
+/** Where a person hears of one kind of notification in a workspace. */
 export interface NotificationPreference {
   category: string;
   channels: {
@@ -2130,13 +2069,22 @@ export interface NotificationPreference {
     push: boolean;
     desktop: boolean;
   };
+  /** Whether this server sends emails of the category. Unset by an older server. */
+  sends_email?: boolean;
+}
+
+/** A change to a preference. The channels it does not name stay as they are. */
+export interface NotificationPreferenceChange {
+  category: string;
+  channels: Partial<NotificationPreference["channels"]>;
 }
 
 /** Digest email settings for a user in a workspace. */
 export interface DigestSettingsDTO {
   frequency: "daily" | "weekly" | "off";
-  quiet_start: string;
-  quiet_end: string;
+  /** HH:MM. The server leaves both out when there are no quiet hours. */
+  quiet_start?: string;
+  quiet_end?: string;
   timezone: string;
 }
 
@@ -2370,10 +2318,6 @@ export type PermissionName =
   | "translate"
   | "review"
   | "manage_terms"
-  | "manage_tm"
-  // The server answers a caller's permissions (GET /:ws/:id/permissions) with
-  // the content memory permission spelled manage_memory; it still accepts
-  // manage_tm, the spelling role templates send.
   | "manage_memory"
   | "run_flows"
   | "manage_files"
@@ -2383,7 +2327,9 @@ export type PermissionName =
   | "manage_members"
   | "manage_project"
   | "manage_voice"
-  | "manage_assets";
+  | "manage_assets"
+  | "audit_read"
+  | "rollback_changes";
 
 /** All available permissions in display order */
 export const ALL_PERMISSIONS: readonly PermissionName[] = [
@@ -2392,7 +2338,7 @@ export const ALL_PERMISSIONS: readonly PermissionName[] = [
   "translate",
   "review",
   "manage_terms",
-  "manage_tm",
+  "manage_memory",
   "run_flows",
   "manage_files",
   "manage_streams",
@@ -2402,6 +2348,8 @@ export const ALL_PERMISSIONS: readonly PermissionName[] = [
   "manage_project",
   "manage_voice",
   "manage_assets",
+  "audit_read",
+  "rollback_changes",
 ] as const;
 
 /** Human-readable labels for permission names */
@@ -2411,7 +2359,6 @@ export const PERMISSION_LABELS: Record<PermissionName, string> = {
   translate: "Translate",
   review: "Review",
   manage_terms: "Manage terminology",
-  manage_tm: "Manage content memory",
   manage_memory: "Manage content memory",
   run_flows: "Run flows",
   manage_files: "Manage files",
@@ -2422,6 +2369,8 @@ export const PERMISSION_LABELS: Record<PermissionName, string> = {
   manage_project: "Manage project",
   manage_voice: "Manage voice",
   manage_assets: "Manage assets",
+  audit_read: "Read the audit log",
+  rollback_changes: "Roll back changes",
 };
 
 /** Workspace-scoped role template */
@@ -2460,10 +2409,10 @@ export interface ProjectMembership {
   role_template?: RoleTemplate;
 }
 
-// ── Integration connectors (Bowrain AD-011) ─────────────────────────────────
+// ── Integration connectors ──────────────────────────────────────────────────
 // Workspace-scoped CMS / design / marketing integrations (WordPress, Figma,
-// HubSpot). A connector is added once per workspace; fetch and publish then bind
-// it to a specific project.
+// HubSpot) and repositories. A connector is added once per workspace; a fetch
+// then binds it to a specific project.
 
 /** An active connector as listed by the server (`GET /:ws/connectors`). */
 export interface ConnectorInfo {
@@ -2502,7 +2451,29 @@ export interface ConnectorSyncStatus {
   pendingPull: number;
   pendingPush: number;
   errors: string[];
+  /** How the last delivery of translations went; absent before the first. */
+  lastDelivery?: ConnectorLastDelivery;
 }
+
+/**
+ * How a delivery of the project's translations to a repository went. Mirrors
+ * store.ConnectorLastDelivery, whose paths are the project's own and which
+ * holds no text of a document.
+ */
+export interface ConnectorLastDelivery {
+  /** RFC 3339 time of the delivery. */
+  at: string;
+  outcome: ConnectorDeliveryOutcome;
+  /** Files the delivery added or changed. */
+  files: number;
+  /** Files it did not write, or not with every translation. */
+  leftOut: number;
+  /** The first few of those, by path. */
+  leftOutPaths: string[];
+}
+
+/** What a delivery did: the publish outcomes of core/connector, or a failure. */
+export type ConnectorDeliveryOutcome = "opened" | "updated" | "unchanged" | "failed";
 
 /**
  * A whole panel's connector states in one read (`GET /:ws/connectors/status`).
@@ -2726,9 +2697,12 @@ export interface ContextScanApproveRequest {
  * locale — so a retry after a partial application is safe.
  */
 export interface ContextScanApproveResult {
-  profile: VoiceProfile;
-  profile_action: "created" | "updated" | "unchanged";
+  /** Null for a profile that stands as a suggestion. */
+  profile: VoiceProfile | null;
+  profile_action: "created" | "updated" | "unchanged" | "suggested";
   concepts_created: number;
+  /** The terms that stand as suggestions. */
+  concepts_suggested?: number;
   concepts_existing: number;
   concept_ids: string[];
   /** The project the approval created, when the workspace held none. */

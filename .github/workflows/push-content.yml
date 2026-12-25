@@ -36,7 +36,11 @@ jobs:
       KAPI_SERVER_URL: https://app.bowrain.cloud
       KAPI_STREAM: main
     steps:
+      # The whole history: a push sends a change to kapi.yaml only when the
+      # clone has the commit the server last read kapi.yaml from.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # The one place besides pull-translations that binds the root recipe on
       # purpose (the isolation contract in CLAUDE.md). The CLI and plugin are
@@ -47,8 +51,8 @@ jobs:
         with:
           # Only main saves a cache (scripts/check-ci-caches.py).
           save-cache: ${{ github.ref == 'refs/heads/main' }}
-          version: 1.5.0-rc10
-          plugins: bowrain@1.5.0-rc10
+          version: 1.5.0-rc12
+          plugins: bowrain@1.5.0-rc12
           auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
       - uses: ./.github/actions/setup-node-ui

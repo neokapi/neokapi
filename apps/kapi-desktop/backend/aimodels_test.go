@@ -131,7 +131,7 @@ func TestCheckAISetup_NamedProviderWithoutKey(t *testing.T) {
 	assert.Equal(t, host.AISetupMissingCredential, need.Kind)
 	assert.Equal(t, "anthropic", need.Provider)
 	// The desktop says where in the app the key goes, not the CLI's advice.
-	assert.Equal(t, "No key for anthropic. Add one in Settings › AI Models, then try again.", need.Message)
+	assert.Equal(t, "No key for anthropic. Add one in App settings › AI Models, then try again.", need.Message)
 	assert.Equal(t, DefaultModelInfo{Provider: "ollama", Model: "llama3.2:3b"}, app.GetDefaultModel())
 }
 

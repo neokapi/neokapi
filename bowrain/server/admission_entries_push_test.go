@@ -54,8 +54,9 @@ func pushCommitEntries() []matrixEntry {
 		},
 		{
 			ID: "S3.terms", Routes: pushCommitRoutes,
+			// A project in no workspace has no terms, so a claim token's
+			// terms part is refused.
 			Writes: "a concept created by the commit's terms part", Submit: commit | platauth.PermManageTerms, Govern: platauth.PermManageTerms,
-			Claim:   true,
 			Reaches: []effectReach{reachOwn, reachOther, reachWorkspace}, Backends: pg,
 			Drive: driveS3Terms,
 		},

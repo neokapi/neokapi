@@ -2,7 +2,7 @@
 id: coordinates-and-governance
 sidebar_position: 2
 title: "Coordinates and governance"
-description: "Architecture decision: content is placed at a point in the context space. Two structural axes, the product and the channel, are derived from the recipe. Declared axes such as brand and mode are set once and inherited. A point resolves through layers from the project defaults down to the block. Governance (voice, terms, surface and constraints) binds at points. One resolver returns what applies at a point, at an instant, for every caller. Facts about spans of words are overlays and are never points."
+description: "Architecture decision: content is placed at a point in the context space. Two structural axes, the product and the channel, are derived from kapi.yaml. Declared axes such as brand and mode are set once and inherited. A point resolves through layers from the project defaults down to the block. Governance (voice, terms, surface and constraints) binds at points. One resolver returns what applies at a point, at an instant, for every caller. Facts about spans of words are overlays and are never points."
 keywords: [coordinates, context space, governance, points, profiles, channels, brand, mode, axes, geo, range, validity, constraints, surface profile, span facts, voice profile, neokapi, architecture decision]
 ---
 
@@ -47,7 +47,7 @@ strings file can supply a mobile app and a desktop app with different length
 limits. A project-wide binding applies to the wrong content some of the time.
 
 A free-form taxonomy declared beside the collections that use it gets out of
-sync with them. kapi derives the structural axes from what the recipe already
+sync with them. kapi derives the structural axes from what `kapi.yaml` already
 declares, so no separate taxonomy is needed. The profile that governs a
 product and the channels it ships on are one declaration. The axes that a
 project defines for itself are set once and inherited, in the same way that
@@ -85,7 +85,7 @@ changes governance.
 
 The framework calls the two structural axes `product` and `channel`. They are
 derived from `channel:` and are never written under `coordinates:` or
-`axes:`. Every coordinate edit rejects them, so a recipe cannot contradict its
+`axes:`. Every coordinate edit rejects them, so a `kapi.yaml` cannot contradict its
 own point.
 
 If a profile binds no `voice:`, kapi uses the voice profile in the store with
@@ -144,7 +144,7 @@ A rule's scope is matched against a point by containment, from the scope to
 the point. A rule scoped to `market: nordics` applies at `market: no`. A
 point's own coordinates are single values. The axis space also reports
 whether two values can overlap at all. An axis that is not in `axes:` is an
-open category, so recipes without the block load as before.
+open category, so project manifests without the block load as before.
 
 ### Resolution layers {#resolution-layers-down-to-the-block}
 
@@ -202,7 +202,7 @@ about the words. Text that ships independently needs its own block.
 
 ### Context files {#context-files}
 
-The recipe addresses folders and files. It never addresses a block inside a
+`kapi.yaml` addresses folders and files. It never addresses a block inside a
 file. What is true of one part of a file (a slot kind, an exact limit, a note
 for the translator, text to leave untranslated) is stated beside the content,
 at the narrowest scope that covers it:
@@ -251,15 +251,15 @@ blocks:
 ```
 
 A context file may set `coordinates:` and `channel:`, which name axes and
-channels the recipe declares, and the slot facts `kind`, `max_chars`,
+channels `kapi.yaml` declares, and the slot facts `kind`, `max_chars`,
 `max_lines`, `note` and `translate`. A block entry sets the same keys for
 the blocks it matches. It binds no governance: a voice or a terms store is
-bound at a point in the recipe, and a context file places content at that
+bound at a point in `kapi.yaml`, and a context file places content at that
 point.
 
 For a fact with one value (a kind, a coordinate, a note), the narrowest scope
 that sets it is used: the element, then the file's block entry, then the
-file, then the nearest folder, then the recipe's content item and
+file, then the nearest folder, then the project manifest's content item and
 collection. Exact limits are the exception. Every limit that applies at any
 scope is kept, and the strictest is used, so a narrower scope cannot loosen a
 limit a wider one sets.
@@ -267,7 +267,7 @@ limit a wider one sets.
 A context file is source, committed with the content it describes, and
 changed by the people who own that content. Its facts are part of the block's
 governing context, so a change to one marks the drafts it affects as stale.
-The context files travel with the recipe in the governance document a push
+The context files travel with `kapi.yaml` in the governance document a push
 carries, so a server resolves the facts a checkout resolves. A
 file is never named `kapi.yaml`, because project discovery stops at the first
 `kapi.yaml` it finds. `kapi check` reports a context file whose folder
@@ -362,7 +362,7 @@ Four kinds of governance bind at a point and resolve together:
   no override for a channel, the base voice applies.
 - **Terms**: the project's terms store, or a standalone store that a profile
   binds with `termstore:`, filtered to the concepts in scope at the point
-  ([Terms](terms.md)). The recipe's `term_rules:` for the language are added.
+  ([Terms](terms.md)). The project manifest's `term_rules:` for the language are added.
 - **A surface profile**: the rendering environment that the text is written
   for, with guidance per slot kind ([Surface profiles](surface-profiles.md)).
 - **Constraints** on the slot that the text fills: the allowance per target
@@ -391,7 +391,7 @@ The numbers come from two sources, with two strengths:
 
 The allowance per language is stored in the context store beside the surface
 profiles. It widens every character limit for its language, both hard limits
-and guidance. The recipe contains coordinates and no slot fact. A recipe
+and guidance. `kapi.yaml` contains coordinates and no slot fact. A `kapi.yaml`
 with a `surfaces:` block, `defaults.surface`, `defaults.constraints`, a
 profile's `surface:` or `constraints:`, or a content item's `blocks:` or
 `constraints:` fails to load. The error states where the value belongs,
@@ -405,7 +405,7 @@ in order:
    file, then the nearest folder;
 3. a kind in the block's key that the surface declares (`button.save`).
 
-The host attaches the store's surface profiles and allowance to the recipe
+The host attaches the store's surface profiles and allowance to `kapi.yaml`
 before it resolves. Resolution combines the allowance, the channel's surface
 and modality, and the facts the context files state for the file. The block
 entries and the block's own facts are added at the block. A point for a file's comments has no constraint, because a comment
@@ -433,7 +433,7 @@ The result is used in the same places as the voice and the terms:
   per slot kind and the allowance at a point.
 
 The server resolves the same constraint through `ResolveGovernanceFor`, over
-the recipe governance that a push sends. A channel's surface and a content
+the governance in `kapi.yaml` that a push sends. A channel's surface and a content
 item's kind and hard limits therefore apply in the server's check, its
 translate prompt and its review context. The surface profiles and the
 allowance reach the server in the project's operation log, in the same way
@@ -454,10 +454,10 @@ coarsest**:
 2. the collection's `channel:`;
 3. the project's default point: `defaults.voice` and the project's own terms.
 
-A path is matched against items in recipe order. The first item that matches
+A path is matched against items in the order of `kapi.yaml`. The first item that matches
 it governs. This is the same matching that assigns a file to its collection.
 A named profile takes precedence over both location forms and has no
-fallback. If the recipe does not declare the name, the call is an error. A
+fallback. If `kapi.yaml` does not declare the name, the call is an error. A
 caller that asked about one product would get the wrong result from the
 project default.
 
@@ -467,13 +467,18 @@ The result, a `ResolvedGovernance`, is ready to apply. It contains:
 - the voice binding;
 - the terms store;
 - the profile's name;
-- the recipe key that the voice came from, so that the error for an
+- the `kapi.yaml` key that the voice came from, so that the error for an
   unloadable profile shows the line to fix;
 - the validity window;
 - any fallback.
 
+A bound voice or terms store that cannot be read is an error, never an empty
+result. A caller that went on without it would check or write content under
+rules that nobody chose. What a server does with that error is in
+[the update loop on the server](../server/server-convergence.md#governing-a-draft).
+
 The struct listings and the rules for matching comments are in
-[kapi.yaml project file](../../implementation/context/kapi-project-file.md#the-context-space).
+[kapi.yaml project manifest](../../implementation/context/kapi-project-file.md#the-context-space).
 
 ### Expiry {#governance-expires}
 
@@ -483,21 +488,21 @@ model as terms and graph edges: the start is inclusive, the end is exclusive,
 and a bare date means midnight UTC.
 
 At resolution, a binding outside its window at the point's instant is skipped
-exactly as if the recipe did not declare it, and resolution continues with the
+exactly as if `kapi.yaml` did not declare it, and resolution continues with the
 next layer. The result contains a `GovernanceFallback`. It records the profile
 that stopped applying, the boundary that excluded the instant, and what
 applies instead. `kapi run`, `kapi check` and the by-location result report
 it. An unreported governance change looks like a bug.
 
-There are two views of one recipe. **As declared** (no instant) contains the
-windows without applying them, for surfaces that report the recipe. **As of**
+There are two views of one `kapi.yaml`. **As declared** (no instant) contains the
+windows without applying them, for surfaces that report `kapi.yaml`. **As of**
 (with an instant) applies them. Every run uses this view, with one instant
 fixed for the whole run.
 
 ### The resolved point is sent {#the-resolved-point-is-what-travels}
 
 The resolution is rendered as the point it identifies. A push or a graph
-write therefore sends the governance that applied, and not the recipe's
+write therefore sends the governance that applied, and not the project manifest's
 declarations. If resolution fell back to the default point, the result has no
 structural coordinates. The declared axes are still sent as the merged point.
 
@@ -514,17 +519,17 @@ reference page does not apply to a tutorial until a person widens it.
 
 ### Validation at load {#validation-at-load}
 
-Every collection and item is resolved when the recipe loads. A project that
+Every collection and item is resolved when `kapi.yaml` loads. A project that
 loaded without errors therefore has no channel reference that can fail later.
 The same pass checks the `places:` and `axes:` blocks and every coordinate
-value. Each error states the recipe key and the fix: the qualified channel
+value. Each error states the `kapi.yaml` key and the fix: the qualified channel
 forms, the declared profiles, the valid values of a closed axis, or the
 nearest place id. The full list is in
-[kapi.yaml project file](../../implementation/context/kapi-project-file.md#validation-rules).
+[kapi.yaml project manifest](../../implementation/context/kapi-project-file.md#validation-rules).
 
 A `recipe` operation in a `kapi apply` change set edits the coordinate keys
 (`defaults.coordinates.<axis>` and `collections.<name>.channel`) through the
-recipe's single-field setter, with the same validation. A collection is
+project manifest's single-field setter, with the same validation. A collection is
 addressed by name, because an index changes when an unrelated entry is added
 above it.
 
@@ -532,14 +537,14 @@ above it.
 
 A run builds its tool chain before it reads content. It therefore resolves
 governance per file, groups the files by the result, and runs once per group.
-A recipe in which nothing binds a channel runs as one group.
+A `kapi.yaml` in which nothing binds a channel runs as one group.
 
 `kapi check` only reads, so it resolves per file. Where a file's comments are
 at a separate point, it resolves per block. Every finding and recorded
 context states the point where its block was checked. The terminology gate of
 `kapi check --ship`, the loop checks and coverage resolve terms at the same
 point for each unit and language ([Terms](terms.md#the-terms-gate)). If
-neither the bound terms nor the recipe's rules cover a unit's language, the
+neither the bound terms nor the project manifest's rules cover a unit's language, the
 unit counts as not governed.
 
 ## Consequences {#consequences}
@@ -557,7 +562,7 @@ unit counts as not governed.
 
 ## See also {#see-also}
 
-- [The project model](project-model.md): the recipe that contains these
+- [The project model](project-model.md): `kapi.yaml` that contains these
   bindings.
 - [The context store and graph](context-store-and-graph.md):
   coordinate nodes and the `governed_by` edge.
@@ -571,6 +576,6 @@ unit counts as not governed.
 
 ## Implementation notes {#implementation-notes}
 
-- [kapi.yaml project file](../../implementation/context/kapi-project-file.md): the schema, struct listings and validation rules.
+- [kapi.yaml project manifest](../../implementation/context/kapi-project-file.md): the schema, struct listings and validation rules.
 - [Context files](../../implementation/context/context-files.md): the file schema, discovery, the precedence algorithm and how a server receives the facts.
 - [Block placement](../../implementation/context/block-placement.md) follows a shared label from its block entries to the fingerprint recorded at review.

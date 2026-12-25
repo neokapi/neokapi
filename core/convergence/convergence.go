@@ -89,8 +89,9 @@ type LocaleCoverage struct {
 	// Blocking names the lowest unmet rung of the ship gate: the one gate to
 	// clear next. Empty when the scope ships.
 	Blocking string `json:"blocking,omitempty"`
-	// Stale counts units whose decision was recorded against source wording that
-	// has since changed (state.UnitState.SourceStale). They tally at `draft`,
+	// Stale counts units whose translation was decided, or written where nobody
+	// decided it, for source wording that has since changed
+	// (state.UnitState.SourceStale). They tally at `draft`,
 	// because a target exists that is not a translation of the current source.
 	// They hold the scope out of Shippable however the percentages read, since
 	// a gate is a bar on quantity and a stale translation is no shortfall of
@@ -105,6 +106,11 @@ type LocaleCoverage struct {
 	// single number sent everyone to `kapi up` for units the loop was done with.
 	StaleAwaitingDraft  int `json:"stale_awaiting_draft,omitempty"`
 	StaleAwaitingReview int `json:"stale_awaiting_review,omitempty"`
+	// StaleDecisions counts the approvals and the rejections among Stale, by source
+	// document. They were made for source wording that the document does not have
+	// now, so none of them applies. The document can read differently without an
+	// edit, when a reader finds text in it that an earlier version left out.
+	StaleDecisions []StaleDecisions `json:"stale_decisions,omitempty"`
 	// RejectedAwaitingDraft counts units a reviewer turned down that the loop
 	// has not drafted again since. Their basis may well name the source the
 	// project still holds, so Stale does not count them and the two never
@@ -132,6 +138,17 @@ type LocaleCoverage struct {
 	// cannot read back. They hold the scope out of Shippable as a
 	// failing check does: a check that did not run is not one that passed.
 	TermsNotChecked int `json:"terms_not_checked,omitempty"`
+	// OutdatedFiles counts the translated files of the scope that still hold a
+	// text their source no longer has, or have their texts in another order than
+	// the source. Every unit can be translated and approved then, so no
+	// percentage shows it. A run writes such a file again from the source, and
+	// the scope is held out of Shippable until it has.
+	OutdatedFiles int `json:"outdated_files,omitempty"`
+	// UnpairedFiles lists the translated files of the scope that hold more or
+	// fewer texts than their source, where nothing recorded says which text some
+	// of their translations belong to. A run that cannot draft leaves such a file
+	// as it is. It withholds nothing.
+	UnpairedFiles []string `json:"unpaired_files,omitempty"`
 	// NotGoverned names the dimensions that govern nothing in the scope's
 	// locale: "terms" when no concept in the project's terms answers for it.
 	// It withholds nothing, and it is reported so a reader does not take the
@@ -143,6 +160,15 @@ type LocaleCoverage struct {
 	// it keeps its rung and the scope ships: the count is what makes that
 	// assumption visible rather than silent.
 	BasisUnknown int `json:"basis_unknown,omitempty"`
+}
+
+// StaleDecisions is how many decisions on the translations of one source document
+// no longer apply, because the source reads differently now.
+type StaleDecisions struct {
+	// File is the source document, relative to the project.
+	File     string `json:"file"`
+	Approved int    `json:"approved,omitempty"`
+	Rejected int    `json:"rejected,omitempty"`
 }
 
 // SourceCoverage is the source-readiness view for the project: how far its source
@@ -215,6 +241,13 @@ type ReviewQueueItem struct {
 	// enrichment a surface may add when it can compute findings cheaply. Nil
 	// means "not computed" (the base derivation never runs checkers).
 	HasFindings *bool `json:"has_findings,omitempty"`
+	// Rev and Basis are the revisions of the translation and of the source
+	// beside it that HasFindings was computed on, set when a listing asks for
+	// them. The previews show the beginning of a long text, so a surface that
+	// approves listed rows compares these to tell that both still read as
+	// listed.
+	Rev   string `json:"rev,omitempty"`
+	Basis string `json:"basis,omitempty"`
 	// AIScore is the unit's AI pre-review score (0–100) when a fresh annotation
 	// exists for the current translation; nil when none was recorded (queue
 	// listing never calls a provider: the score is read from the state store).

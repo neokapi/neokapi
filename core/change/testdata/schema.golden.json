@@ -804,7 +804,7 @@
               },
               "replaces": {
                 "type": "string",
-                "description": "a term this one replaces"
+                "description": "a term the project already holds, or the id of its concept; the new term joins that concept"
               },
               "do_not_translate": {
                 "type": "boolean",
@@ -899,13 +899,13 @@
               },
               "path": {
                 "type": "string",
-                "description": "the recipe field, as a dotted path"
+                "description": "the field of kapi.yaml, as a dotted path"
               },
               "value": {
                 "description": "the new value"
               }
             },
-            "description": "Set one recipe field through its allowlist.",
+            "description": "Set one field of kapi.yaml through its allowlist.",
             "required": [
               "op",
               "path",

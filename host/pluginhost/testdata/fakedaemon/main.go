@@ -55,6 +55,8 @@ import (
 	connectorpb "github.com/neokapi/neokapi/core/plugin/proto/v1"
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v2"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func main() {
@@ -191,10 +193,14 @@ type connectorCall struct {
 	Stream string `json:"stream,omitempty"`
 	// Collections are the collections a pull was limited to.
 	Collections []string `json:"collections,omitempty"`
+	// ReplaceSettings is whether a push writes its settings over the
+	// server's.
+	ReplaceSettings bool `json:"replace_settings,omitempty"`
 }
 
 // fakeControl answers Health with the features FAKE_DAEMON_FEATURES lists,
-// comma-separated, and with "pull.collections" when it is not set.
+// comma-separated, and with "pull.collections" and "push.replace_settings" when
+// it is not set.
 type fakeControl struct {
 	connectorpb.UnimplementedDaemonControlServiceServer
 }
@@ -202,7 +208,7 @@ type fakeControl struct {
 func (fakeControl) Health(context.Context, *connectorpb.HealthRequest) (*connectorpb.HealthResponse, error) {
 	features, set := os.LookupEnv("FAKE_DAEMON_FEATURES")
 	if !set {
-		features = "pull.collections"
+		features = "pull.collections,push.replace_settings"
 	}
 	var list []string
 	for _, f := range strings.Split(features, ",") {
@@ -256,11 +262,20 @@ func (f *fakeConnector) Push(_ context.Context, req *connectorpb.PushRequest) (*
 	if !set {
 		report = "{}"
 	}
+	// FAKE_DAEMON_PUSH_REFUSED is why the server did not apply the push. The
+	// call fails with it, and carries the report.
+	if why := os.Getenv("FAKE_DAEMON_PUSH_REFUSED"); why != "" {
+		st, err := status.New(codes.FailedPrecondition, why).WithDetails(&connectorpb.PushResponse{ReportJson: report})
+		if err != nil {
+			return nil, err
+		}
+		return nil, st.Err()
+	}
 	return &connectorpb.PushResponse{
 		Stream: actedOn(req.GetStream()), Report: "Pushed 1 blocks\n", ReportJson: report,
 	}, f.record(connectorCall{
 		RPC: "Push", Root: req.GetProject().GetRoot(), Paths: req.GetPaths(), Force: req.GetForce(), DryRun: req.GetDryRun(),
-		Stream: req.GetStream(),
+		Stream: req.GetStream(), ReplaceSettings: req.GetReplaceSettings(),
 	})
 }
 

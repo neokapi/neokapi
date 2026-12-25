@@ -86,13 +86,13 @@ Two options make `kapi up` stricter:
 - `--fail-on-unwritten` fails when a translation could not be written into its
   file.
 
-## Changes to the recipe {#changes-to-the-recipe}
+## Changes to `kapi.yaml` {#changes-to-the-recipe}
 
 A new language in `kapi.yaml` reaches Bowrain with the next push from CI. kapi
-sends the change when the runner can see the commit the server last read the
-recipe from, so check out the full history: `fetch-depth: 0` for
-`actions/checkout`, `GIT_DEPTH: 0` on GitLab. With a shallow clone the push says
-the recipe is behind the server, and leaves it.
+sends the change when the runner can see the commit the server last read
+`kapi.yaml` from, so check out the full history: `fetch-depth: 0` for
+`actions/checkout`, `GIT_DEPTH: 0` on GitLab. With a shallow clone the push
+leaves the server's settings as they are, and names the commit it is missing.
 
 ## Related {#related}
 

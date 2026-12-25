@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/picture"
 )
 
 // ReadRequest names what to read: a document, optionally only some of its
@@ -19,6 +20,10 @@ type ReadRequest struct {
 	Doc string `json:"doc"`
 	// Blocks names blocks by key; empty reads every block.
 	Blocks []string `json:"blocks,omitempty"`
+	// FileKeys says that Blocks holds the keys of the file Doc names. A
+	// surface that shows the file of a translation sets it, because a key can
+	// name one block in that file and another in its source.
+	FileKeys bool `json:"file_keys,omitempty"`
 	// Editions names the editions to show that live in files of their own.
 	// The editions a document holds itself are always shown.
 	Editions []model.EditionKey `json:"editions,omitempty"`
@@ -33,6 +38,8 @@ type ReadRequest struct {
 	// surface sets it when it knows the document's language, as a project's
 	// recipe gives it.
 	OwnEdition bool `json:"own_edition,omitempty"`
+	// Pictures is Want.Pictures for this read.
+	Pictures func(at *model.Block, p model.Picture) `json:"-"`
 }
 
 // DefaultReadLimit and MaxReadLimit bound a page.
@@ -137,6 +144,12 @@ type EditionRead struct {
 	// Stale says the authoritative edition has moved since the basis, and
 	// nobody has approved the edition for what it says now.
 	Stale bool `json:"stale"`
+	// Guessed says that the edition is shown at this block by its place alone.
+	// Its file holds more or fewer texts than the document, and nothing says
+	// that this one translates the block, so a change to its text is refused. It
+	// is for a caller in this process: the reply does not carry it, and the
+	// refusal says it.
+	Guessed bool `json:"-"`
 }
 
 // Read reads a page of a document's blocks.
@@ -153,6 +166,45 @@ func (s *Service) Read(ctx context.Context, q ReadRequest) (*Page, error) {
 func (s *Service) ReadEach(ctx context.Context, q ReadRequest, fn func(b *model.Block, r BlockRead) error) (*Page, error) {
 	q.Cursor = ""
 	return s.read(ctx, q, fn)
+}
+
+// Picture reads a picture that the document doc shows (model.Picture.Part). What
+// the document says of it is not taken on trust (picture.Read). A picture that is
+// not drawn is refused with CodeUnsupported, and one over the limits with
+// CodeBudgetExceeded.
+func (s *Service) Picture(ctx context.Context, doc, part string) (*picture.Image, error) {
+	h, err := s.homeFor(doc)
+	if err != nil {
+		return nil, err
+	}
+	sess, err := h.Open(ctx, doc)
+	if err != nil {
+		if e := asError(err); e != nil {
+			return nil, e
+		}
+		return nil, err
+	}
+	defer sess.Close()
+	ps, ok := sess.(PictureSession)
+	if !ok {
+		return nil, &Error{Code: CodeUnsupported, Capability: "pictures", Message: "whoever holds the document gives none of its pictures"}
+	}
+	r, err := ps.Picture(part)
+	if err != nil {
+		if e := asError(err); e != nil {
+			return nil, e
+		}
+		return nil, err
+	}
+	defer r.Close()
+	img, err := picture.Read(r)
+	switch {
+	case errors.Is(err, picture.ErrTooLarge):
+		return nil, &Error{Code: CodeBudgetExceeded, Field: "picture", Message: "the picture is too large to show"}
+	case errors.Is(err, picture.ErrKind):
+		return nil, &Error{Code: CodeUnsupported, Capability: "picture", Field: "picture", Message: "a picture of this kind is not shown"}
+	}
+	return img, err
 }
 
 // read reads q's document: a page of its blocks, or with each set, every
@@ -186,6 +238,7 @@ func (s *Service) read(ctx context.Context, q ReadRequest, each func(b *model.Bl
 	defer sess.Close()
 	info := sess.Info()
 	desc := s.describe(sess)
+	guessing, _ := sess.(GuessingSession)
 
 	editions := slices.Clone(q.Editions)
 	if info.Edition != nil {
@@ -198,16 +251,16 @@ func (s *Service) read(ctx context.Context, q ReadRequest, each func(b *model.Bl
 		}
 	}
 	blocks := slices.Clone(q.Blocks)
-	if resolver, ok := sess.(EditionKeyResolver); ok && info.Edition != nil && sess.Place(*info.Edition).Kind == PlaceOwnFile {
-		// A block named by its key in the edition's own file, as a person who
-		// opened that file reads it.
+	if info.Edition != nil {
 		for i, key := range blocks {
-			if k, found, rerr := resolver.DocumentBlockKey(ctx, *info.Edition, key); rerr == nil && found {
-				blocks[i] = k
+			k, e := documentKey(ctx, sess, *info.Edition, key, q.FileKeys, "blocks/"+strconv.Itoa(i))
+			if e != nil {
+				return nil, e
 			}
+			blocks[i] = k
 		}
 	}
-	want.Blocks = blocks
+	want.Blocks, want.Pictures = blocks, q.Pictures
 
 	var states DocumentStates
 	if s.states != nil {
@@ -246,7 +299,7 @@ func (s *Service) read(ctx context.Context, q ReadRequest, each func(b *model.Bl
 			obs.Saw(b, coveredEditions(b, editions))
 		}
 		if each != nil {
-			return each(b, readBlock(info, states, desc, b, editions, q.OwnEdition))
+			return each(b, readBlock(info, states, guessing, desc, b, editions, q.OwnEdition))
 		}
 		i := index
 		index++
@@ -257,7 +310,7 @@ func (s *Service) read(ctx context.Context, q ReadRequest, each func(b *model.Bl
 			more = true
 			return ErrStop
 		}
-		page.Blocks = append(page.Blocks, readBlock(info, states, desc, b, editions, q.OwnEdition))
+		page.Blocks = append(page.Blocks, readBlock(info, states, guessing, desc, b, editions, q.OwnEdition))
 		return nil
 	})
 	if err != nil && !errors.Is(err, ErrStop) {
@@ -294,7 +347,8 @@ func (s *Service) homeFor(doc string) (Home, error) {
 // opened the German file and copies a reference edits the German. Every other
 // edition the block holds is listed among its editions, the document's own
 // included, with the status and basis states gives it (nil gives none).
-func readBlock(info DocInfo, states DocumentStates, desc Description, b *model.Block, editions []model.EditionKey, ownEdition bool) BlockRead {
+// guessing says which of them are guesses, and is nil for a home that has none.
+func readBlock(info DocInfo, states DocumentStates, guessing GuessingSession, desc Description, b *model.Block, editions []model.EditionKey, ownEdition bool) BlockRead {
 	var primary model.EditionKey
 	if info.Edition != nil {
 		primary = info.Edition.Canonical()
@@ -377,6 +431,7 @@ func readBlock(info DocInfo, states DocumentStates, desc Description, b *model.B
 				er.Status = StatusUntranslated
 			}
 		}
+		er.Guessed = guessing != nil && guessing.Guessed(BlockKey(b), k)
 		if out.Editions == nil {
 			out.Editions = map[string]EditionRead{}
 		}

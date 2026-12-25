@@ -1,7 +1,7 @@
 ---
 sidebar_position: 18
 title: Redaction
-description: Redaction replaces sensitive spans (people, product names, internal roles, secrets) with protected placeholders before external translation, then restores originals afterward. Sensitive values never leave the local machine.
+description: Redaction replaces sensitive spans (people, product names, internal roles, secrets) with protected placeholders before external translation, then restores the originals afterward.
 keywords: [redaction, sensitive content, privacy, placeholders, translation, data protection]
 ---
 
@@ -12,8 +12,9 @@ import { PipelineDiagram, RedactionDiagram } from "@neokapi/docs-shared";
 Redaction replaces sensitive content (people, unreleased product names,
 internal roles, secrets) with protected placeholders before a document is
 sent for AI translation or handed to an external translator, then restores the
-originals once the translation comes back. The sensitive value never leaves the
-local machine.
+originals once the translation comes back. The originals are kept in a vault on
+your machine. [What redaction doesn't cover](#what-redaction-does-not-cover)
+names the ways content is read without it.
 
 <RedactionDiagram
   original="Email Sarah Chen the Project Halcyon launch date."
@@ -36,7 +37,7 @@ In the CLI, `redact` and `unredact` are pipeline steps. They run in four places:
 - `kapi extract --redact` protects a translator hand-off;
 - in a project that declares a redaction policy, `kapi exec <tool>` puts the
   two steps around a tool that calls a model, for each file under the policy
-  that covers it (see [Recipe configuration](#recipe-configuration)).
+  that covers it (see [Redaction in `kapi.yaml`](#recipe-configuration)).
 
 Under `kapi exec`, the steps apply the policy's rules to every block the tool
 reads, blocks marked not translatable included, to each translation beside the
@@ -47,6 +48,15 @@ with no declared contract does not run under the policy, because kapi cannot
 tell whether it calls a model. See
 [Understanding the CLI layers](/kapi/direct-execution-layer) for the flow and
 single-tool surfaces.
+
+`kapi exec redact` finds no names by itself. With `--entity-types` or
+`--detectors entities` it stops and writes nothing when the file has no entity
+marks. The flow `redact-pii` finds and withholds them. Its first step sends the text
+to the model you name, so name one on your machine when the names may not leave it:
+
+```bash
+kapi run redact-pii -i docs/launch.md --target-lang fr --provider ollama --model <model>
+```
 
 The policy also covers `external-command`, because the program it runs may
 send what it reads anywhere. The program reads each withheld value as its
@@ -64,12 +74,14 @@ project included in a request to a model:
 - the blocks the tool reads, blocks marked not translatable included, each
   translation beside the source, and every plural form;
 - the blocks before and after a block, sent to show where it sits;
-- the block's key in its document;
+- the block's key in its document. A Markdown block takes its key from the
+  headings above it, so under a policy kapi sends its position (`h#2/p`)
+  instead;
 - the block's previous version and its approved translation, read from the
   content memory;
 - the term rules: each term, its replacement, and the do-not-translate terms;
 - the voice profile: its guidance, style, patterns and examples;
-- the instruction, from `--instruction` or the recipe;
+- the instruction, from `--instruction` or `kapi.yaml`;
 - the review feedback on a rejected block: each rejected draft and the
   reviewer's note;
 - the domain named for term extraction and voice inference;
@@ -85,11 +97,28 @@ own, and kapi restores it when the model copies it into a translation. A tool
 that reads text alone, such as term extraction, review or voice inference,
 reads each withheld value as its visible placeholder (`[REDACTED:Person]`).
 
-Entity detection reads the blocks only, not the rest of a request.
-A person named only in the voice profile or a previous version is redacted
-there when a rule matches them, or when a block of the same request withholds
-the same text. The same applies to a reviewer's note: anything else a
-reviewer types into it is sent to the model as written.
+Entity detection reads what the blocks say now, not the rest of a request. With
+the `entities` detector, kapi therefore leaves out what can name a person nobody
+looked for:
+
+- the block's previous version and its approved translation;
+- the wording of a rejected draft and the reviewer's note. The reasons the reviewer
+  picked are sent;
+- the block's key;
+- an instruction typed with `--instruction`. kapi stops such a run before the first
+  request. Write the instruction in `kapi.yaml` instead.
+
+The voice profile, the term rules and an instruction in `kapi.yaml` are your
+project's own rules, so kapi sends them. A person named there is redacted when a
+rule matches them, or when a block of the same request withholds the same text.
+
+Entity detection reads your originals and not their translations. A name can stand
+in a translation only, or be spelled another way there. With the `entities` detector,
+kapi therefore stops a flow that sends translations, before the first request:
+one with a `review` step, a `qa` step with `mode: ai`, or an `external-command` step
+that reads translations. To run it, set `detectors: [rules]`, take the step out, or set
+`apply_target: false` on the command. With rules alone these steps run, and a rule
+reads each translation too.
 
 `kapi voice check --ai` applies the policy of the file it reads, or
 `defaults.redaction` for text given inline. `kapi terms expand` applies the
@@ -100,6 +129,106 @@ The rules cover text only, so they do not apply to the image crop or speech clip
 `media-refine` sends. A machine-translation engine from a plugin reads
 the redacted block, each withheld value as a placeholder element it keeps in
 place, and nothing else from the project.
+
+### How a rule finds a value {#how-a-rule-finds-a-value}
+
+A `term:` rule finds the text it names. In your content, in a request and in an
+extracted file, kapi also finds that text when it is written:
+
+- over two lines, with a no-break space or with several spaces;
+- with a soft hyphen inside, or another character that shows nothing;
+- with an accented letter as one character or as two, with a curly apostrophe,
+  or with a no-break hyphen;
+- with formatting inside, as in `Project **Halcyon**` or
+  `Project <b>Halcyon</b>`;
+- with character references or escapes, as in `AT&amp;T`,
+  `Project&nbsp;Halcyon` and `Project\u00a0Halcyon`;
+- as a key, a path or an address, as in `project-halcyon`, `project_halcyon` and
+  `project%20halcyon`. These are often in lower case, so give the rule the
+  `ignorecase` flag.
+
+The placeholder replaces all of it, and restoring it gives back what the file
+said. With the `wholeword` flag, a term is found only as a word of its own. A sign
+such as ™ ends a word, and so does a character that shows nothing.
+
+When two rules find values that overlap, such as `Dr Jane` and `Jane Roe` in
+`Dr Jane Roe`, one placeholder covers both. It has the category of the value that
+starts first.
+
+Before a request or an extract leaves, kapi also looks for each name it has
+withheld inside longer words, `Halcyons` for `Halcyon`, whatever the flag. In a
+request the name gets a placeholder there. An extract leaves such a text out and
+names it.
+
+A `pattern:` rule is a regular expression and means what it says: a space in it
+matches one plain space. Write `\s+` where the value can stand over two lines, as
+in `Halcyon\s+[0-9]+`. To cover a no-break space as well, write
+`Halcyon[\s\x{a0}]+[0-9]+`. kapi reads formatting, escapes and addresses for a
+pattern as it does for a term, and also matches it without the characters that
+show nothing.
+
+Another spelling, an inflected form or a translation of a name needs a rule of
+its own. So does a name with look-alike letters from another alphabet, and a term
+with a sign inside it, such as `Halcyon™ Labs` for `Halcyon Labs`.
+
+With the `entities` detector, the wording of a new translation can differ more from
+the version before, because the model sees neither that version nor a reviewer's
+note.
+
+### Texts kapi leaves out {#texts-kapi-leaves-out}
+
+Before a request goes to a model or a machine-translation engine, kapi searches
+the finished request again. If it still finds a value, it sends nothing for that
+text. The text gets no draft, the others go on, and the run names it by its file
+and its number there:
+
+```text
+warning: no draft for docs/launch.md, text 4: the request still holds a value a redaction rule withholds, so kapi did not send it
+```
+
+With the `entities` detector, `entity-extract` can name a person the text doesn't
+write that way, `John Roe` for `J. Roe`. kapi can't tell then which words to
+withhold, so it withholds the whole text and names it the same way.
+
+`entity-extract` can also name a person whose name is partly withheld already,
+`[REDACTED:Person] Roe`. kapi then withholds the rest too, unless it is an ending
+such as the `’s` in `[REDACTED:Person]’s`.
+
+A text that `entity-extract` didn't look at is also withheld whole, because
+nothing says whether it names anyone. This happens when the recognizer fails, or
+when the model gives no answer for the text. The run also says how many texts
+that was:
+
+```text
+warning: entity-extract did not look for names in 2 texts: the model gave no answer for them
+```
+
+A check that asks a model (`kapi voice check --ai`, a quality check, a review)
+stops with that message, because a check that skips a text would report it as
+fine.
+
+### Turning a rule on or off {#turning-a-rule-on-or-off}
+
+A changed policy doesn't make kapi translate finished texts again. A project that
+is up to date stays up to date. While a policy is enabled, kapi doesn't reuse a
+stored draft: a run that drafts anything also asks the model again for texts of
+the project whose translation is a draft nobody has approved.
+
+## What redaction doesn't cover {#what-redaction-does-not-cover}
+
+- **A server.** kapi can't keep a withheld value out of everything a push
+  sends yet, so it sends nothing. While a `redaction:` in `kapi.yaml` is
+  enabled, `kapi push`, `kapi push --dry-run`, `kapi context sync`, and
+  `kapi up` in a project connected to a server stop before the first request.
+  See [Redaction and a connected project](#redaction-and-a-connected-project).
+- **An agent that reads your files.** An agent with access to the project's
+  files reads the originals in them. kapi's MCP tools for reading and editing
+  content (`read_blocks`, `context_search` and the others) return the originals
+  too. The policy applies to what a kapi tool sends to a model, and not to what
+  kapi returns to the agent that called it.
+- **The files and the stores on your machine.** Your source files, the
+  translations kapi writes, the content memory and the terms store contain the
+  originals.
 
 ## How it stays local {#how-it-stays-local}
 
@@ -138,6 +267,11 @@ Redaction finds sensitive spans with one or both detectors:
   browser [Flow workspace lab](/framework/explorers/flow-workspace?c=redaction) runs this end to end with a GLiNER ONNX model loaded
   in the page.
 
+  This detector works in a flow that runs `entity-extract` before `redact`. A
+  command that runs no such step stops under a policy that lists `entities`:
+  `kapi extract`, `kapi exec` with a tool that asks a provider, and the deeper
+  look with AI.
+
 Each match is assigned a category. The recommended categories are `person`,
 `role`, `product`, `org`, `location`, and `custom`, but categories are
 free-form, so use whatever the placeholder template should display.
@@ -145,7 +279,7 @@ free-form, so use whatever the placeholder template should display.
 ## Rules file {#rules-file}
 
 The term list is itself sensitive, so it is stored in a dedicated file outside the
-committed recipe. Keep it gitignored:
+committed `kapi.yaml`. Keep it gitignored:
 
 ```yaml
 # redaction.yaml: bind it with defaults.redaction.rules, and gitignore it
@@ -202,7 +336,7 @@ steps:
 ```
 
 In a project, a `redact` step with no `rules_path` or `rules` of its own
-redacts each file under the policy the recipe declares for that file. A step
+redacts each file under the policy `kapi.yaml` declares for that file. A step
 with its own rules uses them.
 
 ### External: extract, translate, merge {#external-extract-translate-merge}
@@ -210,7 +344,8 @@ with its own rules uses them.
 When a human translator or CAT tool does the translation, redact on the way out
 and restore on the way back. `kapi extract --redact` emits a bilingual file
 containing only placeholders and writes the originals to a local vault sidecar;
-`kapi merge` restores them after the translator returns the file.
+`kapi merge` restores them after the translator returns the file. The
+translations a source file already holds are redacted with its texts.
 
 ```bash
 # Emit redacted XLIFF: originals stay in vault/batches/<batch>.json, in the checkout's state directory
@@ -219,19 +354,32 @@ kapi extract --redact
 # ... translator fills in targets, preserving the placeholders ...
 
 # Restore the originals into the merged target
-kapi merge -i out/app.en-to-fr.xliff
+kapi merge -i out/app.json.en-to-fr.xliff
 ```
 
+kapi searches each text as it writes it into the file, with its notes, its
+context, and the links inside it. A text that still holds a value is left out,
+and a warning names its number in the file, also when `kapi extract` reuses an
+earlier extract. `kapi extract --json` lists every such text under `left_out`. The
+merge leaves the text as it is.
+The path of the source file is written into every extract, so kapi writes no
+extract of a file whose path holds a value.
+
+A changed rule reaches the next `kapi extract`, which then writes every file the
+rule covers again. kapi uses an earlier extract again only when the file is still
+the one it wrote under the same rule. An extract somebody has translated in place
+counts as that file, so the translations stay. If a value was typed into it,
+kapi reports the file and leaves it as it is.
+
 Pass `--redact-rules <path>` to point at a rules file directly, or enable
-redaction in the recipe (below) so plain `kapi extract` redacts. Use
+redaction in `kapi.yaml` (below) so plain `kapi extract` redacts. Use
 `kapi merge --no-restore` to keep the placeholders in the merged output.
 
-## Recipe configuration {#recipe-configuration}
+## Redaction in `kapi.yaml` {#recipe-configuration}
 
-Declare redaction in the project recipe, and kapi applies it wherever content
-leaves the project: `kapi push`, `kapi exec`, `kapi extract`, **Deeper look
-with AI** and the record kept of each edit. A policy can be declared in three
-places:
+Declare redaction in `kapi.yaml`, and kapi applies it in `kapi exec`,
+`kapi extract`, **Deeper look with AI** and the record kept of each edit. A
+policy can be declared in three places:
 
 - `defaults.redaction`, for every file of the project;
 - `redaction:` on a collection, named or bare, for the files it holds;
@@ -243,7 +391,7 @@ others for the file. Its fields are not merged with theirs, so a collection
 that names its own `rules` file redacts with that file alone, and one that
 needs the default rules as well lists them in its own rules file. A
 `redaction:` at any of the three places that sets `rules`, `detectors` or
-`placeholder` must set `enabled: true`, and the recipe fails to load if it
+`placeholder` must set `enabled: true`, and `kapi.yaml` fails to load if it
 does not; `enabled: false` alone turns redaction off for those files.
 
 ```yaml
@@ -280,8 +428,29 @@ already hold placeholders, so the tool runs and reads them. A flow places its
 own `redact` step, and
 kapi rejects a flow that sends source to a remote provider without one.
 A project flow runs over every file of the run, so it needs the step when any
-declaration in the recipe turns redaction on. A built-in flow run on one file
+declaration in `kapi.yaml` turns redaction on. A built-in flow run on one file
 needs it when a policy covers that file.
+
+### Redaction and a connected project {#redaction-and-a-connected-project}
+
+A project whose `kapi.yaml` names a server and enables a redaction policy sends
+the server nothing. The commands that would send content or context stop before
+the first request and name the policy:
+
+- `kapi push`, with `--dry-run` and `--preview` too, and for named files no
+  policy covers, because a push also carries the decisions and the context of
+  the whole project;
+- `kapi up`, with `--local` too, because it pushes the results when its loop
+  ends;
+- `kapi context sync`; with `--no-push` it reads what others shared and sends
+  nothing.
+
+The same holds in Kapi Desktop, for the MCP tools, and for a push an automation
+runs. `kapi pull`, `kapi up --plan`, `kapi exec` and `kapi extract` work.
+
+If the server may hold the values, set `enabled: false`, or remove the
+`redaction:` block. If it may not, remove the `server:` block and work on your
+machine: `kapi up` then runs its loop there.
 
 ## Where the originals live {#where-the-originals-live}
 
@@ -302,8 +471,8 @@ nothing left to read.
 Restoration matches placeholders back to originals by token where the format
 preserves inline structure (in-process pipelines and XLIFF), and by the unique
 visible token text where the format flattens placeholders to plain text (such
-as JSON). On `extract`, redaction runs before content-memory pre-fill, so
-no sensitive value can reach the emitted file through a memory match.
+as JSON). On `extract`, redaction runs before content-memory pre-fill, and a
+translation from the content memory that holds a value is left out of the file.
 
 A vault stores each original under the file it came from, the block, and the
 placeholder's token. Block IDs and tokens repeat from file to file, so two files
@@ -366,10 +535,9 @@ package in this project, so its vault is among the project's batch vaults.
 
 Extract rejects a file it cannot redact into a package: one in which the
 policy's rules still find a value once the blocks are redacted (in its markup,
-in a field kapi does not read as a block, or across an inline code), and one
-whose block IDs change once the values are withheld. It also rejects a policy
-that detects entities, since a `.kpz` extraction runs no entity-extract step.
-A project's XLIFF 2 or PO extraction contains the blocks alone.
+in a translation beside its text, or in a field kapi does not read as a block),
+one whose path holds a value, and one whose block IDs change once the values are
+withheld.
 
 ## Related {#related}
 

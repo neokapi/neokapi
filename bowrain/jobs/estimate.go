@@ -71,7 +71,8 @@ const estimateNote = "Source readiness is evaluated against defaults.translate_a
 // EstimateConvergence computes the side-effect-free pre-flight estimate for a
 // run of one stream of a project ("" is main), the stream a run started from
 // the same surface converges. It walks the stream's source blocks a batch at a
-// time (store.EachBlockBatch), holds them by source status against the
+// time (store.EachBlockBatch), settles the ones no run has settled as a run
+// would (store.SettleSource), holds them by source status against the
 // project's translate_after level, and for the ready source estimates
 // per-locale pending/content memory/AI work. Each batch is reduced to counts
 // before the next is read, so the estimate holds one batch of blocks whatever
@@ -113,8 +114,17 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 				continue
 			}
 			est.Source.Total++
+			// A run settles the source before it holds any of it, so a text
+			// that arrived since the last run is judged here as that run will
+			// judge it, and not reported as held because no run has read it.
+			if gate != model.TranslateAfterNone && !store.SourceSettled(sb) {
+				store.SettleSource(ctx, sb)
+			}
 			if gate.AdmitsBlock(sb.Block) {
 				est.Source.Ready++
+				if !sb.Block.AsksForTranslation() {
+					continue // an empty original, where the gate holds nothing
+				}
 				ready = append(ready, sb)
 			} else {
 				est.Source.Held++
@@ -183,7 +193,10 @@ func (l *estimateLocale) add(ctx context.Context, tm memory.Store, tb terms.Term
 		l.resolved = true
 		l.recycle = tm != nil && memoryHoldsPair(ctx, tm, source, l.target)
 		if l.recycle {
-			l.rules = recycleTermRules(ctx, tb, proj, source, l.target)
+			var err error
+			if l.rules, err = RecycleTermRules(ctx, tb, proj, source, l.target); err != nil {
+				return err
+			}
 		}
 	}
 

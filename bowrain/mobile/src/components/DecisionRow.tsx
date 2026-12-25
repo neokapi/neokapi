@@ -1,6 +1,6 @@
 // One review decision in a list: what was decided, where it stands, the
 // translation and its source, the reasons and note it was given, and Undo
-// when it can still be taken back. The
+// when it can still be taken back. The two texts open their document. The
 // Reviewed screen lists the device's decisions with it, and a review entry of
 // the feed lists the server's.
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -30,6 +30,7 @@ export function DecisionRow({
   status,
   target,
   source,
+  onOpen,
   dimmed,
   reasons,
   note,
@@ -43,6 +44,8 @@ export function DecisionRow({
   status: string;
   target: readonly Run[];
   source: readonly Run[];
+  /** Opens the text in its document. */
+  onOpen: () => void;
   /** A decision that no longer holds. */
   dimmed?: boolean;
   /** The reason codes the decision was given, shown as phrases. */
@@ -95,8 +98,16 @@ export function DecisionRow({
           </Pressable>
         ) : null}
       </View>
-      <RunText runs={target} />
-      <RunText runs={source} muted />
+      <Pressable
+        testID={`${testID}-open`}
+        accessibilityRole="link"
+        accessibilityHint="Opens the document at this text."
+        onPress={onOpen}
+        className="gap-2 active:opacity-70"
+      >
+        <RunText runs={target} />
+        <RunText runs={source} muted />
+      </Pressable>
       {reasons && reasons.length > 0 ? (
         <View testID={`${testID}-reasons`} className="flex-row flex-wrap gap-1.5">
           {reasons.map((r) => (

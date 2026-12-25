@@ -38,7 +38,7 @@ func TestBaselineVersionsSitAboveRetiredOnes(t *testing.T) {
 		"store": 21, "auth": 9, "jobs": 9, "quota": 3, "runner": 1,
 		"extraction": 2, "context_scan": 2, "model_sweep": 1, "voice": 2,
 		"knowledge": 4, "agent": 1, "billing": 7, "platform_config": 1,
-		"terms": 4, "memory": 5,
+		"term_proposal": 0, "terms": 4, "memory": 5,
 	}
 
 	for _, s := range migrations.All() {

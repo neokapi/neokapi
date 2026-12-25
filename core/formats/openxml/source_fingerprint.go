@@ -38,9 +38,12 @@ func stampSourceFingerprint(b *model.Block) {
 // reader emitted. A block with no stamp, or whose runs no longer encode to the
 // stamped digest, reports false, and nothing is replayed over it.
 func sourceRunsAsRead(b *model.Block) bool {
-	if b == nil {
-		return false
-	}
+	return b != nil && isSourceAsStamped(b, format.AuthoritativeRuns(b))
+}
+
+// isSourceAsStamped reports whether runs are the source runs the reader
+// emitted for a block, by the digest it stamped on the block.
+func isSourceAsStamped(b *model.Block, runs []model.Run) bool {
 	a, ok := b.Anno(sourceFingerprintAnnotationKey)
 	if !ok {
 		return false
@@ -53,7 +56,7 @@ func sourceRunsAsRead(b *model.Block) bool {
 	if want == "" {
 		return false
 	}
-	got, ok := runsFingerprint(format.AuthoritativeRuns(b))
+	got, ok := runsFingerprint(runs)
 	return ok && got == want
 }
 

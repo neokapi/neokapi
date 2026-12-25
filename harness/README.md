@@ -35,7 +35,7 @@ Remove a demo when its last page goes. **shell** marks a scripted shell demo and
 | `kapi-cli-first-project`         | **shell.** A project set up from the terminal, its rules chosen, the text that breaks them fixed, and the rules committed |
 | `kapi-desktop-projects`          | **desktop.** A folder opened as a project, given a language and a collection, and its plan read |
 | `kapi-desktop-flows`             | **desktop.** Project flows: a flow gains a step, is reordered, and becomes the project default |
-| `kapi-desktop-review`            | **desktop.** The review queue, and the five layers behind one decision |
+| `kapi-desktop-review`            | **desktop.** The translations of Review, and one decided in its place   |
 | `kapi-desktop-config`            | **desktop.** Appearance, plugins, and where a provider key is stored |
 | `bowrain-cli-getting-started`    | **shell.** Your content stays in your repository: `kapi init` connects it, `push` moves the source up, and `kapi up` runs the loop on the server and pulls the results back |
 | `bowrain-cli-auth-and-workspaces` | **shell.** Pseudo-translate breaks the layout on your own screen first; `kapi auth` and `kapi workspace` then say where the content would go |
@@ -45,7 +45,7 @@ Remove a demo when its last page goes. **shell** marks a scripted shell demo and
 | `bowrain-web-governance`         | **desktop.** One concept's record, the memory that answers for its wording, and that wording reaching the editor |
 | `bowrain-web-collaboration`      | **desktop.** A teammate's avatar arriving live in the file you are already in |
 | `bowrain-web-correction-loop`    | **desktop.** Corrections that recur become a suggested rule, shown where the project writes the word, and it is kept in the workspace's terms |
-| `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Overview, kept, changed and settled in Decide, then the brief for a file, a note arriving live, and Share |
+| `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Home and settled in Review, then the brief for a file |
 
 `vpx tsx src/cli/stills.ts <id>` renders the frame each scene settles on, in both
 themes, for a look before the whole video is rendered.
@@ -67,7 +67,7 @@ Three manifest keys belong to this class:
   project instead of the demo's own `fixtures/`, so the tree in the recording is
   the tree a reader clones. A path that does not exist fails the capture rather
   than producing an empty sandbox.
-- `project: true` turns kapi recipe discovery back on for a sandbox that *is* a
+- `project: true` turns project manifest discovery back on for a sandbox that *is* a
   kapi project, so the commands read the way a user types them instead of each
   carrying `-p`. The sandbox lives in `os.tmpdir()`, outside the repo, so the
   dogfood project is unreachable from it and the rest of the isolation contract
@@ -309,7 +309,7 @@ One desktop beat, fully specified:
     beat: findings
     caption: One finding, anchored on the run that raised it.
     hold: 9
-    crop: { selector: '[data-slot="review-checks"]' }
+    crop: { selector: '[data-slot="review-findings"]' }
     highlight: { selector: '[data-slot="review-finding"]' }
     text: >-
       The checks layer shows the one finding the run raised, ...
@@ -441,6 +441,30 @@ and for no other, so the seed asks the server which block that is
 `harness/.env`. The walk steps to that block by its text and fails the take when
 the sidebar is absent or names a different term, rather than filming the block's
 content-memory matches under narration about terms.
+
+### Beats in the phone app
+
+A web demo can film some of its beats in the Bowrain phone app. The walk calls
+`phoneBeat(id, { flow, word, at, seconds })`: a Maestro flow makes the gestures
+on an iOS simulator, and the simulator records its own screen. The clip is cut
+so that the gesture starts as the narration speaks `word`, or `at` seconds into
+the beat. The scene draws a phone around the clip.
+
+The simulator must be booted and hold a development build of the app that is
+signed in to the same local server
+([mobile.md](../.claude/skills/verify/mobile.md) says how to build and start
+it). Name it with `PHONE_SIMULATOR=<id>`. A phone that folds has two displays,
+so add `PHONE_DISPLAY=<id>` with the one to record:
+
+```bash
+xcrun simctl list devices booted
+xcrun simctl io <id> enumerate
+```
+
+`phone.go(flow)` brings the app to a screen off camera. A decision made on the
+phone is on the server when the next beat starts, so a walk can go back to the
+web and show what it changed. To crop such a beat, give `crop` as a box in the
+phone's screen, from 0 to 1. A selector finds nothing there.
 
 ### Two-user collaboration (`bowrain-web-collaboration`)
 

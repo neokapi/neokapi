@@ -3,26 +3,29 @@ package markdown
 import (
 	"fmt"
 	"io"
-	"strconv"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projection"
 )
 
-// isStreamableTable reports whether a part opens a table whose reader declared
-// its column count. That declaration is what makes streaming possible: GFM puts
-// the delimiter row second, so the width has to be known before the first row is
-// written, and a reader that measured its grid up front already knows it.
+// isStreamableTable reports whether a part opens a worksheet whose reader
+// declared its column count. That declaration is what makes streaming possible:
+// GFM puts the delimiter row second, so the width has to be known before the
+// first row is written, and a reader that measured its grid up front already
+// knows it. The table of a document is assembled first
+// (projection.AssembleTable), because its cells can be merged and nested. So is a
+// sheet with a cell far to the right: written as it is, every row would have a
+// thousand empty cells and more.
 func isStreamableTable(part *model.Part) bool {
 	if part.Type != model.PartGroupStart {
 		return false
 	}
 	g, ok := part.Resource.(*model.GroupStart)
-	if !ok || g.Type != "table" {
+	if !ok || g.Type != "table" || g.Properties[model.PropTableSheet] != "true" {
 		return false
 	}
-	n, err := strconv.Atoi(g.Properties["columns"])
-	return err == nil && n > 0
+	n := g.TableColumns()
+	return n > 0 && n <= projection.MostColumns
 }
 
 // streamTable renders a declared-width table one row at a time.
@@ -43,12 +46,13 @@ type streamTable struct {
 	held    []mdCell // the first row, until the second decides its meaning
 	haveOne bool
 	started bool // the header and its delimiter have been written
+	lines   bodyRows
 }
 
 func (w *Writer) newStreamTable(part *model.Part, out io.Writer) *streamTable {
 	g, _ := part.Resource.(*model.GroupStart)
-	n, _ := strconv.Atoi(g.Properties["columns"])
-	return &streamTable{w: w, out: out, numCols: n, depth: 1}
+	n := g.TableColumns()
+	return &streamTable{w: w, out: out, numCols: n, depth: 1, lines: newBodyRows(n)}
 }
 
 // consume feeds one part to the table, reporting whether the table just ended.
@@ -76,14 +80,8 @@ func (s *streamTable) consume(part *model.Part) (bool, error) {
 		if !ok || !s.inRow {
 			return false, nil
 		}
-		col := -1
-		if v, ok := block.Properties["column"]; ok {
-			if n, err := strconv.Atoi(v); err == nil {
-				col = n
-			}
-		}
 		s.row = append(s.row, mdCell{
-			col:  col,
+			col:  block.TablePlace().Column - 1,
 			text: escapeTableCell(renderInlineMarkdown(s.w.cellRuns(block))),
 		})
 	}
@@ -125,19 +123,18 @@ func (s *streamTable) begin(header []mdCell) error {
 	}
 	s.started = true
 
-	if _, err := io.WriteString(s.out, tableRowLine(placeCells(header, s.numCols))); err != nil {
+	cells := make([]string, s.numCols)
+	placeCells(cells, header)
+	if _, err := io.WriteString(s.out, tableRowLine(cells)); err != nil {
 		return err
 	}
-	sep := make([]string, s.numCols)
-	for i := range sep {
-		sep[i] = "---"
-	}
-	_, err := io.WriteString(s.out, "\n"+tableRowLine(sep))
+	// The side of a column is not known before its last cell.
+	_, err := io.WriteString(s.out, "\n"+tableRowLine(delimiters(s.numCols, nil)))
 	return err
 }
 
 func (s *streamTable) writeRow(row []mdCell) error {
-	_, err := io.WriteString(s.out, "\n"+tableRowLine(placeCells(row, s.numCols)))
+	_, err := io.WriteString(s.out, "\n"+s.lines.line(row))
 	return err
 }
 

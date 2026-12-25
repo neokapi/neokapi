@@ -84,9 +84,9 @@ func TestWorkspaceEventsSSEDoesNotBlockTheSession(t *testing.T) {
 		name string
 		path string
 	}{
-		{"my open tasks", "/api/v1/test/tasks?assignee_id=me&status=open"},
-		{"task counts", "/api/v1/test/tasks/counts"},
-		{"activity feed", "/api/v1/test/activities?limit=20"},
+		{"what waits", "/api/v1/test/context/queue"},
+		{"stopped drafting", "/api/v1/test/drafting"},
+		{"feed", "/api/v1/test/feed?limit=20"},
 		{"projects", "/api/v1/test/projects"},
 	}
 

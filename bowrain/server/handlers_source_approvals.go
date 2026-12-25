@@ -36,8 +36,8 @@ import (
 func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceChange, req DecideSourceProposalRequest) error {
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, p.ProjectID)
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+	if err != nil {
+		return notFoundOr(c, err, "project")
 	}
 	source := string(proj.DefaultSourceLanguage)
 	if !allowsLanguage(c, platauth.PermReview, source) {
@@ -71,7 +71,10 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 	}
 
 	sb, err := s.ContentStore.GetBlock(ctx, p.ProjectID, stream, p.BlockID)
-	if err != nil || sb == nil {
+	if err != nil && !noSuch(err) {
+		return serverErr(c, err)
+	}
+	if err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "the block the proposal names is gone"})
 	}
 	sb.Block.SourceLocale = proj.DefaultSourceLanguage
@@ -352,17 +355,11 @@ func (s *Server) sourceProposalTaskOpen(ctx context.Context, proj *platstore.Pro
 // open source-review task.
 func (s *Server) openSourceProposalTasks(ctx context.Context, proj *platstore.Project) map[string]bool {
 	open := map[string]bool{}
-	res, err := s.TaskStore.List(ctx, bstore.TaskQuery{
-		WorkspaceID: proj.WorkspaceID,
-		ProjectID:   proj.ID,
-		Type:        string(bstore.TaskSourceReview),
-		Statuses:    []string{string(bstore.TaskStatusOpen), string(bstore.TaskStatusInProgress)},
-		Limit:       500,
-	})
+	tasks, err := s.openTasks(ctx, proj, bstore.TaskSourceReview)
 	if err != nil {
 		return open
 	}
-	for _, t := range res.Tasks {
+	for _, t := range tasks {
 		if id := t.Data["proposal_id"]; id != "" {
 			open[id] = true
 		}

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -112,7 +113,7 @@ func (s *Server) HandleCreateSourceProposal(c *echo.Context) error {
 	ctx := c.Request().Context()
 	sb, err := s.ContentStore.GetBlock(ctx, pid, stream, req.BlockID)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "block not found: " + err.Error()})
+		return notFoundOr(c, err, "block")
 	}
 	itemName := req.ItemName
 	if itemName == "" {
@@ -212,8 +213,9 @@ func (s *Server) HandleProposeChanges(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, change.ErrorResult(&change.Error{Code: change.CodeNotFound, Message: "project not found"}))
+	if err != nil {
+		cerr := projectRefusal(ctx, projectParam(c), err)
+		return c.JSON(cerr.Code.HTTPStatus(), change.ErrorResult(cerr))
 	}
 	set, refusal := decodeChangeSet(c)
 	if refusal != nil {
@@ -372,7 +374,7 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 	ctx := c.Request().Context()
 	proposal, err := s.SourceProposalStore.Get(ctx, proposalID)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "proposal not found"})
+		return notFoundOr(c, err, "proposal")
 	}
 	if proposal.ProjectID != pid {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "proposal not found"})
@@ -494,12 +496,18 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 		stream = "main"
 	}
 	proj, err := s.ContentStore.GetProject(ctx, p.ProjectID)
-	if err != nil || proj == nil {
+	if noSuch(err) {
 		return false, &change.Error{Code: change.CodeNotFound, Message: "project not found"}
 	}
+	if err != nil {
+		return false, fmt.Errorf("read the project: %w", err)
+	}
 	sb, err := s.ContentStore.GetBlock(ctx, p.ProjectID, stream, p.BlockID)
-	if err != nil || sb == nil {
+	if noSuch(err) {
 		return false, &change.Error{Code: change.CodeNotFound, Message: "the block the proposal names is gone"}
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the block the proposal names: %w", err)
 	}
 	// No row keeps the language its source is in, and a revision names it.
 	sb.Block.SourceLocale = proj.DefaultSourceLanguage
@@ -564,7 +572,7 @@ func (s *Server) createSourceProposalTask(ctx context.Context, proj *platstore.P
 	}
 	s.notifySourceOwners(ctx, task, owners,
 		"Source change proposed", proj.Name+": a reviewer proposed a change to the source content.")
-	s.notifyDemotedApprovers(ctx, task, owners, s.priorApprovers(ctx, p.ProjectID, p.Stream, p.BlockID))
+	s.notifyDemotedApprovers(ctx, proj, task, p, owners, s.priorApprovers(ctx, p.ProjectID, p.Stream, p.BlockID))
 }
 
 // completeSourceProposalTasks closes the open source-review task(s) linked to a
@@ -579,13 +587,7 @@ func (s *Server) completeSourceProposalTasksOf(ctx context.Context, workspaceID,
 	if s.TaskStore == nil || len(ids) == 0 {
 		return
 	}
-	res, err := s.TaskStore.List(ctx, bstore.TaskQuery{
-		WorkspaceID: workspaceID,
-		ProjectID:   projectID,
-		Type:        string(bstore.TaskSourceReview),
-		Statuses:    []string{string(bstore.TaskStatusOpen), string(bstore.TaskStatusInProgress)},
-		Limit:       500,
-	})
+	open, err := s.openTasks(ctx, &platstore.Project{ID: projectID, WorkspaceID: workspaceID}, bstore.TaskSourceReview)
 	if err != nil {
 		return
 	}
@@ -593,7 +595,7 @@ func (s *Server) completeSourceProposalTasksOf(ctx context.Context, workspaceID,
 	if completedBy == "" {
 		completedBy = "system"
 	}
-	for _, t := range res.Tasks {
+	for _, t := range open {
 		if !ids[t.Data["proposal_id"]] {
 			continue
 		}

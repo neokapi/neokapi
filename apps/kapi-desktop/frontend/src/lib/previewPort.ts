@@ -9,13 +9,13 @@
 
 import { useMemo } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { ContextActor, ProjectScreensPort, ScreenTarget } from "@neokapi/project-screens";
+import type { ContextActor, OverviewPort, ScreenTarget } from "@neokapi/project-screens";
 import { api } from "../hooks/useApi";
 import { passageOf } from "./passages";
-import type { VenuePreviewAnswer, VenuePreviewPart, PreviewRefusal, ShareView } from "../types/api";
+import type { PreviewRefusal, ShareView, VenuePreviewAnswer, VenuePreviewPart } from "../types/api";
 
 /** A read that answers null, with no backend behind it, rejects instead. */
-async function required<T>(read: Promise<T | null>): Promise<T> {
+export async function required<T>(read: Promise<T | null>): Promise<T> {
   const value = await read;
   if (value === null) throw new Error(t("This project could not be read from the desktop"));
   return value;
@@ -23,9 +23,9 @@ async function required<T>(read: Promise<T | null>): Promise<T> {
 
 /**
  * A read-only port over the tab's own project, read through the bindings the
- * tab's Overview, Reader and Decide read through.
+ * tab's own pages read through.
  */
-export function localPreviewPort(tabID: string): ProjectScreensPort {
+export function localPreviewPort(tabID: string): OverviewPort {
   return {
     overviewSummary: () => required(api.overviewSummary(tabID)),
     readerFile: (path) => required(api.readerFile(tabID, path)),
@@ -73,36 +73,14 @@ async function fromVenue<K extends Exclude<keyof VenuePreviewAnswer, "refusal">>
 }
 
 /**
- * A read-only port over the tab's project as the Bowrain server shows it.
- * The server knows a file by its item name, which the Overview's rows carry, and
- * the Reader is opened by the file's path, so the port keeps the names the
- * Overview reads carried, reads the Overview first when it has none for a path, and
- * opens a path the Overview did not list by that path. A person
- * the server leaves unnamed is the one signed in, shown by `signedInAs`.
+ * A read-only port over the tab's project as the Bowrain server shows it. The
+ * server takes a document by its path. A person the server leaves unnamed is
+ * the one signed in, shown by `signedInAs`.
  */
-export function remotePreviewPort(tabID: string, signedInAs?: string): ProjectScreensPort {
-  const itemOf = new Map<string, string>();
-  let mapped: Promise<unknown> | null = null;
-  const readMap = async () => {
-    const summary = await fromVenue(tabID, "overview", "overview");
-    for (const row of summary.file_rows ?? []) itemOf.set(row.relative, row.path);
-    return summary;
-  };
+export function remotePreviewPort(tabID: string, signedInAs?: string): OverviewPort {
   return {
-    overviewSummary: () => {
-      const read = readMap();
-      mapped = read;
-      return read;
-    },
-    readerFile: async (path) => {
-      // A Reader opened before any Overview read has returned, from Decide say,
-      // waits for one to learn the item's name.
-      if (!itemOf.has(path)) {
-        mapped ??= readMap();
-        await mapped.catch(() => undefined);
-      }
-      return fromVenue(tabID, "reader", "reader", itemOf.get(path) ?? path);
-    },
+    overviewSummary: () => fromVenue(tabID, "overview", "overview"),
+    readerFile: (path) => fromVenue(tabID, "reader", "reader", path),
     decideView: () => fromVenue(tabID, "decide", "decide"),
     passage: async (request) =>
       passageOf(await fromVenue(tabID, "passage", "passage", JSON.stringify(request))),
@@ -120,7 +98,7 @@ export function remotePreviewPort(tabID: string, signedInAs?: string): ProjectSc
 export function usePreviewPort(
   tabID: string,
   view: ShareView | null | undefined,
-): { port: ProjectScreensPort; source: PreviewSource } {
+): { port: OverviewPort; source: PreviewSource } {
   const source = previewSource(view);
   const signedInAs = view?.signed_in_as;
   const port = useMemo(
@@ -130,7 +108,7 @@ export function usePreviewPort(
   return { port, source };
 }
 
-/** The targets a preview opens: the Overview, the Reader and the Rules tab. */
+/** The targets a preview opens: Home, a document and the Rules tab. */
 export function previewOpens(target: ScreenTarget): boolean {
   switch (target.kind) {
     case "overview":

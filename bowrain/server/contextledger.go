@@ -104,7 +104,16 @@ type contextLog struct {
 	// onJudged, when set, is told what admission decided about each segment
 	// Record writes.
 	onJudged func(contextop.Judged)
+	// inTx, when set, runs the append on a transaction that also does what
+	// depends on it (Server.withTerms).
+	inTx contextTx
+	// also are further projects whose logs get what Record writes, under the
+	// same ids. It is one answer: it stands or falls together in all of them.
+	also []admission.Project
 }
+
+// contextTx runs a function on a transaction of the logs.
+type contextTx func(ctx context.Context, fn func(ctx context.Context, tx platstore.ContextTx) error) error
 
 var _ contextop.Log = (*contextLog)(nil)
 
@@ -284,12 +293,28 @@ func (l *contextLog) put(ctx context.Context, key workspace.ProjectKey, objects 
 	}
 	// The operations one Record writes are one answer, such as the two
 	// sides of a decision: they stand or fall together.
-	judged, err := admitOn(ctx, txs, l.project, key, l.member.admissionPrincipal(l.project),
-		admission.Batch{Ops: ops, Objects: objects, Answer: true})
-	if err == nil && l.onJudged != nil {
-		l.onJudged(judged)
+	parts := []admission.Part{{
+		Project: admission.Project{ID: l.project, Key: key},
+		Batch:   admission.Batch{Ops: ops, Objects: objects, Answer: true},
+	}}
+	for _, p := range l.also {
+		there := slices.Clone(ops)
+		for i := range there {
+			there[i].Project = p.Key
+		}
+		parts = append(parts, admission.Part{Project: p, Batch: admission.Batch{Ops: there, Answer: true}})
 	}
-	return err
+	run := l.inTx
+	if run == nil {
+		run = txs.InContextTx
+	}
+	return run(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+		judged, err := admission.AdmitAnswer(ctx, tx, l.member.admissionPrincipal(l.project), parts)
+		if err == nil && l.onJudged != nil {
+			l.onJudged(judged[0])
+		}
+		return err
+	})
 }
 
 // stampActor sets the actor of a context operation to the log's actor,
@@ -304,6 +329,9 @@ func stampActor(payload []byte, actor optypes.Actor) ([]byte, error) {
 		}
 	}
 
+	if body == nil {
+		return nil, errors.New("record a context operation: the payload is not a JSON object")
+	}
 	stamped, err := json.Marshal(actor)
 	if err != nil {
 		return nil, err
@@ -397,7 +425,8 @@ func deciders(ops []workspace.Op, verdicts map[string]bool) map[string]string {
 // payload that does not read as a JSON object is returned as it is.
 func decidedAs(payload []byte, userID, name string) []byte {
 	body := map[string]json.RawMessage{}
-	if len(payload) == 0 || json.Unmarshal(payload, &body) != nil {
+	// A payload of null leaves no map to write to.
+	if len(payload) == 0 || json.Unmarshal(payload, &body) != nil || body == nil {
 		return payload
 	}
 	if name == "" {
@@ -423,7 +452,8 @@ func decidedAs(payload []byte, userID, name string) []byte {
 // named. A payload that does not read as a JSON object is returned as it is.
 func actAsTool(payload []byte, tool string, issuer func() string) []byte {
 	body := map[string]json.RawMessage{}
-	if len(payload) == 0 || json.Unmarshal(payload, &body) != nil {
+	// A payload of null leaves no map to write to.
+	if len(payload) == 0 || json.Unmarshal(payload, &body) != nil || body == nil {
 		return payload
 	}
 	stamped, err := json.Marshal(optypes.Actor{Kind: optypes.ActorTool, Name: tool, OnBehalfOf: issuer()})

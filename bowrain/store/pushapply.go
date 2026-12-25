@@ -122,6 +122,26 @@ func (a pushApply) StoreBlocksForItem(ctx context.Context, projectID, stream, it
 	return storeBlocksTx(a.attributed(ctx), a.tx, projectID, stream, itemName, blocks, nil)
 }
 
+// WriteBackBlocks implements platstore.PushApplier.
+func (a pushApply) WriteBackBlocks(ctx context.Context, projectID, stream string, reads []*venue.StoredBlock) (platstore.WriteBackResult, error) {
+	if err := a.hold(ctx, projectID, stream); err != nil {
+		return platstore.WriteBackResult{}, err
+	}
+	wb, blocks := storeutil.NewWriteBack(reads)
+	if len(blocks) == 0 {
+		return platstore.WriteBackResult{}, nil
+	}
+	if err := storeBlocksTx(a.attributed(ctx), a.tx, projectID, stream, "", blocks, wb); err != nil {
+		return platstore.WriteBackResult{}, err
+	}
+	return platstore.WriteBackResult{Written: len(blocks) - len(wb.Skipped()), Skipped: wb.Skipped()}, nil
+}
+
+// LimitedBlocks implements platstore.PushApplier, on the push's transaction.
+func (a pushApply) LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]platstore.BlockAccess, error) {
+	return limitedBlocksOn(ctx, a.tx, projectID, stream, blockIDs)
+}
+
 func (a pushApply) SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error {
 	if err := a.hold(ctx, projectID, stream); err != nil {
 		return err
@@ -255,18 +275,14 @@ func (a pushApply) ReturnItem(ctx context.Context, projectID, itemName string, b
 // for the collection a returning item was filed under.
 func (a pushApply) GetItem(ctx context.Context, projectID, stream, itemName string) (*platstore.Item, error) {
 	row := a.tx.QueryRowContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=$1 AND stream=$2 AND name=$3`,
 		projectID, storeutil.DefaultStream(stream), itemName)
 	return scanItemPg(row)
 }
 
 func (a pushApply) GetCollectionByName(ctx context.Context, projectID, name, stream string) (*platstore.Collection, error) {
-	row := a.tx.QueryRowContext(ctx,
-		`SELECT id, project_id, name, kind, item_label, is_default, stream, connector_config, context, owner, context_hash, preview_kind, preview_url, created_at, updated_at
-		 FROM collections WHERE project_id=$1 AND name=$2 AND (stream='' OR stream=$3)`,
-		projectID, name, storeutil.DefaultStream(stream))
-	return a.s.scanCollectionPg(row)
+	return a.s.collectionByNameTx(ctx, a.tx, projectID, name, stream)
 }
 
 func (a pushApply) GetDefaultCollection(ctx context.Context, projectID string) (*platstore.Collection, error) {
@@ -288,6 +304,11 @@ func (a pushApply) BindContextKey(ctx context.Context, projectID, key string) (s
 // HoldStream implements platstore.PushApplier.
 func (a pushApply) HoldStream(ctx context.Context, projectID, stream string) error {
 	return a.hold(ctx, projectID, stream)
+}
+
+// RaiseContentModel records the content model of what the push stored.
+func (a pushApply) RaiseContentModel(ctx context.Context, projectID, stream string, epoch int) error {
+	return raiseContentModel(ctx, a.tx, projectID, stream, epoch)
 }
 
 // ClaimPushApply marks the push job applied on the push's transaction. It

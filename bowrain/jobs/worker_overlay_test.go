@@ -6,6 +6,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	fwmemory "github.com/neokapi/neokapi/memory"
@@ -36,7 +37,6 @@ func TestWorkerOverlay_RecyclesAndDraftsNothing(t *testing.T) {
 		DefaultSourceLanguage: "en",
 		TargetLanguages:       []model.LocaleID{"fr"},
 	}))
-	require.NoError(t, cs.CreateStream(ctx, &store.Stream{ProjectID: projectID, Name: "main"}))
 	require.NoError(t, cs.CreateStream(ctx, &store.Stream{
 		ProjectID: projectID, Name: "pr-7", Parent: "main", Kind: store.StreamKindOverlay,
 	}))
@@ -48,7 +48,8 @@ func TestWorkerOverlay_RecyclesAndDraftsNothing(t *testing.T) {
 		}))
 	}
 
-	tm, err := sqlmemory.NewPostgresStoreFromDB(db, wsSlug)
+	storekeytest.Workspace(t, db, "ws-1", wsSlug)
+	tm, err := sqlmemory.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsSlug))
 	require.NoError(t, err)
 	require.NoError(t, tm.Add(ctx, fwmemory.Entry{
 		ID: "e-hello",
@@ -64,8 +65,8 @@ func TestWorkerOverlay_RecyclesAndDraftsNothing(t *testing.T) {
 		ContentStore:  cs,
 		Platform:      &PlatformProviderConfig{Provider: "demo"},
 		ProviderStore: &fakeProviderResolver{cfg: bstore.ProviderConfig{Type: "demo"}},
-		MemoryResolver: MemoryResolverFunc(func(slug string) (fwmemory.Store, error) {
-			return sqlmemory.NewPostgresStoreFromDB(db, slug)
+		MemoryResolver: MemoryResolverFunc(func(workspaceID string) (fwmemory.Store, error) {
+			return sqlmemory.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, workspaceID))
 		}),
 	}
 
@@ -74,6 +75,7 @@ func TestWorkerOverlay_RecyclesAndDraftsNothing(t *testing.T) {
 		job := &TranslationJob{
 			ID:               "job-" + stream,
 			WorkspaceSlug:    wsSlug,
+			WorkspaceID:      "ws-1",
 			ProjectID:        projectID,
 			ItemName:         "en.json",
 			Stream:           stream,

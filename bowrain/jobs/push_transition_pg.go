@@ -7,6 +7,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
@@ -24,8 +25,7 @@ import (
 //
 // The terms schema, which every workspace shares, is migrated here, before
 // any push opens a transaction. A push then opens a workspace's terms store
-// without a statement of its own, so nothing it does inside its transaction
-// reaches the pool.
+// on that transaction, so nothing it does inside it reaches the pool.
 //
 // principals returns the resolver of a workspace that names the principal a
 // terms write's stamp names, which admission judges the write by when its
@@ -42,15 +42,19 @@ func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *b
 				// A push's terms writes are recorded in the logs of the
 				// projects of the pushed project's workspace, on the push's
 				// transaction (termslog).
-				Terms: func(_ context.Context, slug, workspaceID string) (terms.Store, error) {
+				Terms: func(ctx context.Context, workspaceID string) (terms.Store, error) {
 					if workspaceID == "" {
 						return nil, errors.New("open the terms store: the project names no workspace")
+					}
+					key, err := storekey.Of(ctx, storekey.In(tx), workspaceID)
+					if err != nil {
+						return nil, err
 					}
 					rec := &termslog.Log{WorkspaceID: workspaceID, Content: content}
 					if principals != nil {
 						rec.Principals = principals(workspaceID)
 					}
-					return sqlterms.ForWorkspace(db, slug).Bind(tx).WithRecorder(rec), nil
+					return sqlterms.ForWorkspace(db, key).Bind(tx).WithRecorder(rec), nil
 				},
 			}
 			if voice != nil {

@@ -2,8 +2,10 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +37,41 @@ func sharedVenueProject(t *testing.T) (first, second string) {
 	require.NoError(t, os.CopyFS(second, os.DirFS(first)))
 	standInVenueRemote(t)
 	return first, second
+}
+
+// Under a redaction rule a machine reads the shared context and shares none of
+// its own: the log holds what the content memory and the notes were recorded
+// with. A sync refuses before it reads anything, and --no-push still reads.
+func TestContextOfARedactedProjectIsReadAndNotShared(t *testing.T) {
+	first, second := sharedVenueProject(t)
+	ctx := t.Context()
+	appA, _ := contextOpsApp(t)
+	appB, _ := contextOpsApp(t)
+	proposeUtilise(t, appA, first, person)
+	_, err := appA.PushProjectContext(ctx, recipeOf(first))
+	require.NoError(t, err)
+
+	proposeUtilise(t, appB, second, person)
+	recipe, err := os.ReadFile(recipeOf(second))
+	require.NoError(t, err)
+	ruled := strings.Replace(string(recipe), "defaults:\n", "defaults:\n  redaction: {enabled: true, rules: no-such-file.yaml}\n", 1)
+	require.NoError(t, os.WriteFile(recipeOf(second), []byte(ruled), 0o600))
+
+	var refused *project.RedactedPushError
+	_, err = appB.PushProjectContext(ctx, recipeOf(second))
+	require.ErrorAs(t, err, &refused)
+	_, err = appB.StageVenueContextPush(ctx, second)
+	require.ErrorAs(t, err, &refused)
+	res, err := appB.SyncProjectContext(ctx, ContextSyncRequest{Project: recipeOf(second)})
+	require.ErrorAs(t, err, &refused)
+	assert.Contains(t, err.Error(), "--no-push")
+	assert.Nil(t, res.Pull, "nothing was read either")
+
+	res, err = appB.SyncProjectContext(ctx, ContextSyncRequest{Project: recipeOf(second), NoPush: true, NoFiles: true})
+	require.NoError(t, err)
+	assert.Positive(t, res.Pull.Merged, "what others shared is read")
+	assert.Nil(t, res.Push)
+	assert.Positive(t, res.Pull.ToPush, "what this machine recorded stays here")
 }
 
 // TestContextTravelsThroughTheBackend records context on one machine, pushes
@@ -167,6 +204,88 @@ func TestAResetTravelsWithTheContext(t *testing.T) {
 	assert.Equal(t, "reset", statuses[kept.ID], "the log keeps what the reset set aside")
 }
 
+// TestARuleKeptTwiceIsOneTerm has a rule kept in a checkout and, before that
+// travels, by somebody else, who sends the term with it as the server does. The
+// checkout that kept it holds what it held, with nothing more to review, and
+// every checkout comes to the same terms.
+func TestARuleKeptTwiceIsOneTerm(t *testing.T) {
+	ctx := t.Context()
+	first, second := sharedVenueProject(t)
+	third := t.TempDir()
+	require.NoError(t, os.CopyFS(third, os.DirFS(first)))
+	appA, _ := contextOpsApp(t)
+	appB, _ := contextOpsApp(t)
+	appC, _ := contextOpsApp(t)
+	rows := func(app *App, root string) map[string][]string {
+		t.Helper()
+		db, err := app.ProjectDB(ctx, root)
+		require.NoError(t, err)
+		return projectionRows(t, app, db)
+	}
+	words := func(app *App, root string) []string {
+		t.Helper()
+		var out []string
+		w, err := app.Projector(ctx, root)
+		require.NoError(t, err)
+		concepts, err := w.Terms().Concepts(ctx)
+		require.NoError(t, err)
+		for _, c := range concepts {
+			for _, term := range c.Terms {
+				out = append(out, c.ID+" "+term.Text+" "+string(term.Status))
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	review := func(app *App, root string) string {
+		t.Helper()
+		digest, err := app.ContextDigest(ctx, ContextDigestRequest{Project: recipeOf(root)})
+		require.NoError(t, err)
+		body, err := json.Marshal([]any{digest.Suggested, digest.Conflicts})
+		require.NoError(t, err)
+		return string(body)
+	}
+	push := func(app *App, root string) {
+		t.Helper()
+		_, err := app.PushProjectContext(ctx, recipeOf(root))
+		require.NoError(t, err)
+	}
+	pull := func(app *App, root string) {
+		t.Helper()
+		_, err := app.PullProjectContext(ctx, recipeOf(root))
+		require.NoError(t, err)
+	}
+	keep := func(app *App, root, id string) {
+		t.Helper()
+		_, err := app.KeepContextOperation(ctx, ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: id})
+		require.NoError(t, err)
+	}
+
+	rule := proposeUtilise(t, appA, first, agentIn("s1")).ID
+	push(appA, first)
+	pull(appB, second)
+	pull(appC, third)
+	keep(appA, first, rule)
+	held, asks := words(appA, first), review(appA, first)
+	require.Len(t, held, 2)
+
+	keep(appC, third, rule)
+	push(appC, third)
+	pull(appA, first)
+	assert.Equal(t, held, words(appA, first))
+	assert.JSONEq(t, asks, review(appA, first))
+	pull(appB, second)
+	assert.Equal(t, held, words(appB, second))
+	assert.JSONEq(t, asks, review(appB, second), "a checkout that kept nothing asks as little")
+
+	push(appA, first)
+	pull(appB, second)
+	pull(appC, third)
+	assert.Equal(t, rows(appA, first), rows(appB, second))
+	assert.Equal(t, rows(appA, first), rows(appC, third))
+	assert.Equal(t, held, words(appB, second))
+}
+
 // TestContextTravelsThroughARemoteTheCallerHolds is the browser engine's
 // sync: a remote the caller opened, not one the recipe declares. One machine
 // pushes, another pulls the same stores and has nothing of its own to push,
@@ -233,6 +352,16 @@ func TestSyncLine(t *testing.T) {
 			name: "in step",
 			st:   workspace.SyncStatus{Contacted: at},
 			want: "Context: 0 to push, 0 to pull (as of 2026-09-26 10:03).",
+		},
+		{
+			name: "a server that was not reached",
+			st:   workspace.SyncStatus{Contacted: at, Error: workspace.ErrRemoteUnreachable.Error() + ": dial tcp: connection refused"},
+			want: "Context: 0 to push, 0 to pull (the backend could not be reached at 2026-09-26 10:03).",
+		},
+		{
+			name: "a server that was reached and refused",
+			st:   workspace.SyncStatus{Contacted: at, Error: "this workspace has a new address"},
+			want: "Context: 0 to push, 0 to pull (the last contact failed at 2026-09-26 10:03).",
 		},
 	}
 	for _, tt := range tests {

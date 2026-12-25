@@ -72,12 +72,14 @@ import {
   formatList,
   useListNavigation,
 } from "@neokapi/ui-primitives";
+import { usePageKeys } from "@neokapi/project-screens";
 import type {
   ContextActor,
   ContextCheckRun,
   ContextFeed,
   ContextFeedEntry,
   ContextFeedGroup,
+  ContextImport,
 } from "../types/api";
 import { lastSegment } from "./WorkspaceProjectRow";
 
@@ -122,8 +124,8 @@ const MOVE_KEYS = new Set(["j", "k", "ArrowDown", "ArrowUp"]);
 
 const NONE: ReadonlySet<string> = new Set();
 
-/** What an operation kind did, in the active UI language. */
-function kindLabel(kind: string): string {
+/** What an operation did, in the active UI language. */
+export function kindLabel({ kind, signal }: Pick<ContextFeedEntry, "kind" | "signal">): string {
   switch (kind) {
     case "observe":
       return t("recorded", "context operation kind");
@@ -143,8 +145,48 @@ function kindLabel(kind: string): string {
       return t("reset", "context operation kind");
     case "widen":
       return t("widened", "context operation kind");
+    case "establish":
+      return t("in force from now on", "context operation kind");
+    case "attest":
+      return t("read and left as it is", "context operation kind");
+    case "signal":
+      return signalLabel(signal);
     default:
-      return kind;
+      return t("changed", "context operation kind");
+  }
+}
+
+/** What an import read, and the file it read it from. */
+function importLine({ source, path = "", count = 0 }: ContextImport): string {
+  switch (source) {
+    case "terms":
+      return t("{count, plural, one {# term} other {# terms}} from {path}", { count, path });
+    case "memory":
+      return t("{count, plural, one {# translation} other {# translations}} from {path}", {
+        count,
+        path,
+      });
+    case "decisions":
+      return t("{count, plural, one {# decision} other {# decisions}} from {path}", {
+        count,
+        path,
+      });
+    case "voice":
+      return t("The voice from {path}", { path });
+    default:
+      return path;
+  }
+}
+
+/** What was found out about a suggestion, by where the evidence came from. */
+function signalLabel(source: string | undefined): string {
+  switch (source) {
+    case "merge":
+      return t("merged into the main branch", "context operation kind");
+    case "applied":
+      return t("used in an assistant's edit", "context operation kind");
+    default:
+      return t("counted in the files", "context operation kind");
   }
 }
 
@@ -249,11 +291,9 @@ export function ContextFeedList({
     [closeEdit, editing, markDecided, onDrop],
   );
 
-  // The page's keys, read through a ref so the listener is bound once and
-  // always acts on the session and the proposal selected now.
+  // The page's keys.
   const container = useRef<HTMLDivElement>(null);
-  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
-  onKey.current = (e) => {
+  const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     const el = e.target instanceof Element ? e.target : null;
     if (el?.closest('input, textarea, select, [contenteditable="true"]')) {
@@ -280,7 +320,7 @@ export function ContextFeedList({
       closeEdit();
       return;
     }
-    if (!active) return;
+    if (!active || e.repeat) return;
     switch (e.key) {
       case "a":
         e.preventDefault();
@@ -296,12 +336,7 @@ export function ContextFeedList({
         break;
     }
   };
-  useEffect(() => {
-    if (!keyboard) return;
-    const listener = (e: KeyboardEvent) => onKey.current(e);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, [keyboard]);
+  usePageKeys(onKey, keyboard);
 
   if (error) {
     return (
@@ -478,7 +513,7 @@ export function checkCounts(c: CheckOutcomes): string[] {
 }
 
 /** The one line a session's counts read out. */
-function SessionCounts({ group }: { group: ContextFeedGroup }) {
+export function SessionCounts({ group }: { group: ContextFeedGroup }) {
   const parts: string[] = [];
   // The same labels as the Assistants page's session rows, for the same counts.
   if (group.recorded > 0)
@@ -881,7 +916,7 @@ function FeedEntryRow({
               <SubjectLine entry={entry} />
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
-              <span>{kindLabel(entry.kind)}</span>
+              <span>{kindLabel(entry)}</span>
               <StatusWord
                 status={entry.status}
                 kind={entry.kind}
@@ -1179,7 +1214,7 @@ const OPERATION_ICONS: Record<string, React.ComponentType<{ className?: string }
 function OperationMark({ entry }: { entry: ContextFeedEntry }) {
   if (entry.subject.kind) return <KindIcon kind={digestKind(entry)} />;
   const Icon = OPERATION_ICONS[entry.kind] ?? Circle;
-  const label = kindLabel(entry.kind);
+  const label = kindLabel(entry);
   return (
     <SimpleTooltip content={label}>
       <span
@@ -1307,9 +1342,23 @@ export function WidenPicker({
   );
 }
 
-/** The rule or fact an operation is about, on one line. */
-function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
-  const { subject, correction } = entry;
+/**
+ * The rule or fact an operation is about, on one line: its own, or that of the
+ * operation it acts on.
+ */
+export function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
+  const { about, correction } = entry;
+  if (entry.import) return <>{importLine(entry.import)}</>;
+  if (entry.kind === "reset") {
+    return about ? (
+      <>
+        <span className="text-muted-foreground">Back to before</span>{" "}
+        <SubjectText subject={about} />
+      </>
+    ) : (
+      <span className="text-muted-foreground">Back to an earlier state</span>
+    );
+  }
   if (correction) {
     return (
       <>
@@ -1322,6 +1371,11 @@ function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
       </>
     );
   }
+  return <SubjectText subject={entry.subject.kind || !about ? entry.subject : about} />;
+}
+
+/** One rule or fact. A subject this version cannot read gets a sentence of its own. */
+function SubjectText({ subject }: { subject: ContextFeedEntry["subject"] }) {
   if (subject.kind === "memory") {
     return (
       <>
@@ -1337,17 +1391,29 @@ function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
     );
   }
   if (subject.kind === "term") {
+    const avoided = [subject.term, ...(subject.forms ?? [])].filter(Boolean);
+    const write = subject.replacement && (
+      <span className="font-mono text-foreground" translate="no">
+        {subject.replacement}
+      </span>
+    );
+    const avoid = avoided.length > 0 && (
+      <span className="font-mono text-foreground" translate="no">
+        {formatList(avoided, { type: "unit" })}
+      </span>
+    );
     return (
       <>
-        <span className="font-mono" translate="no">
-          {formatList([subject.term, ...(subject.forms ?? [])], { type: "unit" })}
-        </span>
-        {subject.replacement && (
-          <span className="ml-2 text-muted-foreground">
-            use{" "}
-            <span className="font-mono text-foreground" translate="no">
-              {subject.replacement}
-            </span>
+        {subject.sentence ? (
+          <span translate="no">{subject.sentence}</span>
+        ) : write && avoid ? (
+          <>
+            {avoid}
+            <span className="ml-2 text-muted-foreground">use {write}</span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">
+            {write ? <>use {write}</> : <>avoid {avoid}</>}
           </span>
         )}
         {subject.advisory && (
@@ -1361,28 +1427,11 @@ function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
   if (subject.kind === "note") {
     return <span translate="no">{subject.text}</span>;
   }
-  if (entry.kind === "reset" && entry.before) {
-    return (
-      <span className="text-muted-foreground">
-        back to before{" "}
-        <span className="font-mono" translate="no">
-          #{entry.before}
-        </span>
-      </span>
-    );
-  }
-  if (entry.target) {
-    return (
-      <span className="text-muted-foreground">
-        operation{" "}
-        <span className="font-mono" translate="no">
-          #{entry.target}
-        </span>
-      </span>
-    );
-  }
-  return null;
+  return <span className="text-muted-foreground">A change to the project's context</span>;
 }
+
+/** The kinds of operation that state a rule or a fact themselves. */
+const STATES_A_RULE: ReadonlySet<string> = new Set(["observe", "correct", "import", "edit"]);
 
 /** What became of a subject-bearing operation, as a word in a badge. */
 function StatusWord({
@@ -1394,17 +1443,9 @@ function StatusWord({
   kind: string;
   contestedBy?: string[];
 }) {
-  if (
-    // A record of where terms came from has no standing.
-    !status ||
-    kind === "keep" ||
-    kind === "drop" ||
-    kind === "withdraw" ||
-    kind === "reset" ||
-    kind === "widen"
-  ) {
-    return null;
-  }
+  // A record of where terms came from has no standing, and an operation that
+  // acts on a rule has none of its own: the rule's row shows the rule's.
+  if (!status || !STATES_A_RULE.has(kind)) return null;
   let word: React.ReactNode;
   let variant: "secondary" | "outline" = "outline";
   if (status === "contested") {

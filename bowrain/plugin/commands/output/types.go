@@ -6,9 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
+	shared "github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/venue/schema"
 )
 
@@ -35,14 +37,14 @@ type ProjectInfo struct {
 
 func (s StatusOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "Project root: %s\n", s.Project.Root)
-	fmt.Fprintf(w, "Recipe:       %s\n", s.Project.ConfigDir)
+	fmt.Fprintf(w, "Manifest:     %s\n", s.Project.ConfigDir)
 	if s.Stream != "" && s.Stream != "main" {
 		fmt.Fprintf(w, "Stream:       %s\n", s.Stream)
 	}
 
 	if s.Project.Server == "" {
 		fmt.Fprintln(w, "\nNot connected to a server.")
-		fmt.Fprintf(w, "  Run 'kapi init' with a server, or add a `%s:` block to the recipe.\n", schema.VenueKey)
+		fmt.Fprintf(w, "  Run 'kapi init' with a server, or add a `%s:` block to kapi.yaml.\n", schema.VenueKey)
 		return nil
 	}
 
@@ -119,7 +121,7 @@ type InitOutput struct {
 
 func (o InitOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "Initialized kapi project in: %s\n", o.Root)
-	fmt.Fprintf(w, "Recipe: %s\n", o.ConfigDir)
+	fmt.Fprintf(w, "Project manifest: %s\n", o.ConfigDir)
 	for _, c := range o.Collections {
 		fmt.Fprintf(w, "  collection: %s\n", c)
 	}
@@ -134,8 +136,9 @@ func (o InitOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Workspace: %s\n", o.Workspace)
 	}
 	if o.ClaimEmail != "" {
-		fmt.Fprintf(w, "A claim link has been sent to %s\n", o.ClaimEmail)
-	} else if o.ClaimURL != "" {
+		fmt.Fprintf(w, "The server was asked to send a claim link to %s\n", o.ClaimEmail)
+	}
+	if o.ClaimURL != "" {
 		fmt.Fprintf(w, "Claim URL: %s\n", o.ClaimURL)
 	}
 
@@ -143,10 +146,7 @@ func (o InitOutput) FormatText(w io.Writer) error {
 	if o.Server != "" {
 		fmt.Fprintln(w, "Next steps:")
 		fmt.Fprintln(w, "  1. Run: kapi push    (upload content to the server)")
-		if o.ClaimEmail != "" {
-			fmt.Fprintln(w, "  2. Check your email for the claim link to take ownership")
-			fmt.Fprintln(w, "  3. Invite translators from the web dashboard")
-		} else if o.ClaimURL != "" {
+		if o.ClaimURL != "" {
 			fmt.Fprintln(w, "  2. Open the claim URL to take ownership of the project")
 			fmt.Fprintln(w, "  3. Invite translators from the web dashboard")
 		} else {
@@ -154,7 +154,7 @@ func (o InitOutput) FormatText(w io.Writer) error {
 		}
 	} else {
 		fmt.Fprintln(w, "Next steps:")
-		fmt.Fprintln(w, "  1. Edit the .kapi recipe to configure your project")
+		fmt.Fprintln(w, "  1. Edit kapi.yaml to configure your project")
 		fmt.Fprintln(w, "  2. Add file mappings to sync with Bowrain Server")
 		fmt.Fprintln(w, "  3. Run: kapi auth login")
 		fmt.Fprintln(w, "  4. Run: kapi pull to sync translations")
@@ -215,6 +215,9 @@ type PullOutput struct {
 	// file, block, language, rule and reason. None was written and none fails
 	// the pull.
 	Held []connector.UnwrittenEdition `json:"held,omitempty"`
+	// ListHeld lists each held translation in text output (--all); JSON
+	// always carries every one.
+	ListHeld bool `json:"-"`
 
 	// Level says which translations the pull wrote: "live" (the server's),
 	// "pinned" (the ones a release tag holds, with --at), "last-known" (the last pull that reached the server, when this one could
@@ -261,7 +264,7 @@ func (o PullOutput) FormatText(w io.Writer) error {
 			verb, o.ConceptsPulled, o.ConceptRelationsPulled)
 	}
 	connector.WriteUnwritten(w, o.Unwritten)
-	connector.WriteHeld(w, o.Held)
+	connector.WriteHeld(w, o.Held, o.ListHeld)
 	if len(o.GovernanceDiverged) > 0 {
 		// The detail names the differing part; the bare names are the fallback
 		// for a result that carries no detail (an older plugin over the daemon).
@@ -269,9 +272,9 @@ func (o PullOutput) FormatText(w io.Writer) error {
 		if len(listed) == 0 {
 			listed = o.GovernanceDiverged
 		}
-		fmt.Fprintf(w, "The server governs these collections differently from this recipe: %s\n",
+		fmt.Fprintf(w, "The server governs these collections differently from this project's kapi.yaml: %s\n",
 			strings.Join(listed, "; "))
-		fmt.Fprintln(w, "The recipe still decides locally. Reconcile them in kapi.yaml rather than by pulling.")
+		fmt.Fprintln(w, "kapi.yaml still decides locally. Reconcile them there rather than by pulling.")
 	}
 	return nil
 }
@@ -296,12 +299,22 @@ type PushOutput struct {
 	AssetsPushed int      `json:"assets_pushed,omitempty"`
 	AssetsFailed int      `json:"assets_failed,omitempty"`
 	AssetErrors  []string `json:"asset_errors,omitempty"`
+	// AssetsFirst names the kinds of media the push sent, when it is the first of the
+	// checkout that sent any, and AssetsTooLarge the media over the size limit of the
+	// project.
+	AssetsFirst    []string `json:"assets_first,omitempty"`
+	AssetsTooLarge []string `json:"assets_too_large,omitempty"`
 
-	// Ingest is what the SERVER did with the upload (applied, queued, or
-	// unknown), as opposed to what the client sent it. The commit is answered
+	// Ingest is what the SERVER did with the upload (applied, failed, queued
+	// or unknown), as opposed to what the client sent it. The commit is answered
 	// with 202 and the content is stored by a worker afterwards, so "uploaded"
 	// is not "stored" and the report says which one it means.
 	Ingest string `json:"ingest,omitempty"`
+	// PushID names the push on the server. Empty when nothing was sent.
+	PushID string `json:"push_id,omitempty"`
+	// Reason is why the server did not apply the push, for an Ingest of
+	// failed. Nothing of such a push was stored, and it counts nothing.
+	Reason string `json:"reason,omitempty"`
 
 	// Concept sync (governed terminology reconciled against the pulled baseline).
 	ConceptsApplied  int    `json:"concepts_applied,omitempty"`
@@ -312,6 +325,9 @@ type PushOutput struct {
 	// ChangesetUnchanged: the ops matched the change-set already in review;
 	// ChangesetID names it and nothing new was created.
 	ChangesetUnchanged bool `json:"changeset_unchanged,omitempty"`
+	// TermsSuggested counts the concept and relation edits the server saved
+	// as suggestions, which a reviewer decides.
+	TermsSuggested int `json:"terms_suggested,omitempty"`
 	// TermsWaiting names the governed terms whose change waits for review in
 	// the change-set; it takes effect when the change-set merges.
 	TermsWaiting []string `json:"terms_waiting,omitempty"`
@@ -353,6 +369,10 @@ type PushOutput struct {
 	// content grouped under it.
 	UndeclaredCollections []string `json:"undeclared_collections,omitempty"`
 
+	// Translations is what the push did with the translations the project's
+	// files hold and the server had none of. Nil when there were none.
+	Translations *connector.PushedTranslations `json:"translations,omitempty"`
+
 	PushItems
 
 	// VerdictsRefused names the approvals the platform did not
@@ -368,6 +388,9 @@ type PushOutput struct {
 	// platform did not accept from the pusher and sent to a reviewer instead.
 	// The local approval records stay until the reviewer decides.
 	SourceApprovalsProposed []venue.ProposedApprovals `json:"source_approvals_proposed,omitempty"`
+	// RejectionsRepeated counts the rejections the platform put on one more
+	// text with the same words, which waits like the rejected one.
+	RejectionsRepeated []venue.RepeatedRejections `json:"rejections_repeated,omitempty"`
 
 	// RecipeGovernance is what the push did with the recipe's governance and
 	// project settings. Nil when nothing travels for them.
@@ -394,6 +417,7 @@ func (o PushOutput) FormatText(w io.Writer) error {
 	}
 	o.formatAssets(w)
 	o.formatIngest(w)
+	WriteTranslations(w, o.Translations, o.DryRun)
 	o.FormatItems(w)
 	o.formatStructure(w)
 	o.FormatVoice(w)
@@ -419,6 +443,12 @@ type RecipeGovernance struct {
 	Write string `json:"write,omitempty"`
 	Base  string `json:"base,omitempty"`
 	Head  string `json:"head,omitempty"`
+	// MissingCommit is the git commit the server's governance came from, when
+	// this clone does not have it and so cannot tell what changed since.
+	MissingCommit string `json:"missing_commit,omitempty"`
+	// Replaced names each setting of the server the write replaces, with the
+	// server's value (`kapi push --replace-settings`).
+	Replaced []string `json:"replaced,omitempty"`
 	// DryRun reports that the write was decided and not sent.
 	DryRun bool `json:"dry_run,omitempty"`
 }
@@ -435,15 +465,37 @@ func (o PushOutput) FormatRecipeGovernance(w io.Writer) {
 	switch g.State {
 	case "written":
 		if g.DryRun {
-			fmt.Fprintln(w, "Would send the recipe's governance and project settings.")
+			fmt.Fprintln(w, "Would send the governance and project settings in kapi.yaml.")
+			g.formatReplaced(w, "They would replace")
 			return
 		}
-		fmt.Fprintf(w, "Sent the recipe's governance and project settings (write %s). The server applies it for a member who may manage the project, and keeps anyone else's as a suggestion.\n",
+		fmt.Fprintf(w, "Sent the governance and project settings in kapi.yaml (write %s). The server applies it for a member who may manage the project, and keeps anyone else's as a suggestion.\n",
 			workspace.ShortOpID(g.Write))
+		g.formatReplaced(w, "They replace")
 	case "behind":
-		fmt.Fprintf(w, "kapi.yaml does not hold the server's governance (write %s). The server keeps its own, and kapi.yaml sent nothing.\n",
+		fmt.Fprintf(w, "The server holds other project settings than kapi.yaml (write %s). It keeps its own, and nothing in kapi.yaml was sent.\n",
 			workspace.ShortOpID(g.Head))
+		if g.MissingCommit != "" {
+			fmt.Fprintf(w, "  The server's come from commit %.12s, which this clone does not have. Fetch the full history (fetch-depth: 0 for actions/checkout) and push again.\n", g.MissingCommit)
+			return
+		}
+		fmt.Fprintln(w, "  `kapi push --replace-settings` sends yours in their place. Add --dry-run to see what differs first.")
 	}
+}
+
+// replacedShown bounds the settings the text names. --json lists each one.
+const replacedShown = 5
+
+// formatReplaced names what the server had where the write replaces it.
+func (g *RecipeGovernance) formatReplaced(w io.Writer, lead string) {
+	if len(g.Replaced) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "  %s on the server: %s", lead, strings.Join(g.Replaced[:min(len(g.Replaced), replacedShown)], ", "))
+	if n := len(g.Replaced) - replacedShown; n > 0 {
+		fmt.Fprintf(w, ", and %d more", n)
+	}
+	fmt.Fprintln(w, ".")
 }
 
 // formatAssets reports the media that travelled with the blocks, and the
@@ -452,6 +504,8 @@ func (o PushOutput) FormatRecipeGovernance(w io.Writer) {
 // refusal that leaves no trace is an image the reader will never see and a
 // transcript that says the push succeeded.
 func (o PushOutput) formatAssets(w io.Writer) {
+	defer connector.WriteAssetsTooLarge(w, o.AssetsTooLarge)
+	defer connector.WriteFirstAssets(w, o.AssetsFirst)
 	if o.AssetsPushed == 0 && o.AssetsFailed == 0 {
 		return
 	}
@@ -546,12 +600,26 @@ func nameSome(names []string, total int) string {
 // sent it. Silent on the applied case: a push that landed needs no annotation,
 // and the two states worth a line are the two that mean "not yet stored".
 func (o PushOutput) formatIngest(w io.Writer) {
-	switch o.Ingest {
-	case "queued":
-		fmt.Fprintln(w, "The server accepted this push and is still applying it. `kapi status` shows when it lands")
-	case "unknown":
-		fmt.Fprintln(w, "The server accepted this push; it could not be asked whether it has been applied yet")
+	if line := IngestLine(o.Ingest, o.PushID); line != "" {
+		fmt.Fprintln(w, line)
 	}
+}
+
+// IngestLine says that a push the server took is not known to have landed, ""
+// for one that has. Exported so `kapi up`'s push phase says the same.
+func IngestLine(ingest, pushID string) string {
+	switch ingest {
+	case connector.IngestQueued:
+		return fmt.Sprintf("The server is still applying push %s, and kapi has stopped waiting for it. `kapi status` shows what became of it", pushID)
+	case connector.IngestUnknown:
+		return fmt.Sprintf("The server took push %s and could not be asked whether it has been applied. `kapi status` asks again", pushID)
+	}
+	return ""
+}
+
+// WaitingLine says that a push waits for the server.
+func WaitingLine(pushID string) string {
+	return fmt.Sprintf("Waiting until the server has applied push %s.", pushID)
 }
 
 // FormatVoice appends the voice profile line: what the push did with the
@@ -582,7 +650,7 @@ func (o PushOutput) formatUndeclared(w io.Writer) {
 	if len(o.UndeclaredCollections) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "Collections on the server this recipe no longer declares (kept, with their content): %s\n",
+	fmt.Fprintf(w, "Collections on the server that kapi.yaml no longer declares (kept, with their content): %s\n",
 		strings.Join(o.UndeclaredCollections, ", "))
 }
 
@@ -598,6 +666,13 @@ func (o PushOutput) FormatGovernance(w io.Writer) {
 			noun = "source approval"
 		}
 		fmt.Fprintf(w, "%d %s sent for review\n", p.Count, noun)
+	}
+	for _, r := range o.RejectionsRepeated {
+		says := "rejections in %s (%s) also hold back other texts with the same words"
+		if r.Count == 1 {
+			says = "rejection in %s (%s) also holds back another text with the same words"
+		}
+		fmt.Fprintf(w, "%d "+says+"\n", r.Count, r.ItemName, r.Variant)
 	}
 	for _, r := range o.VerdictsRefused {
 		fmt.Fprintf(w, "%d %s not accepted for %s: %s\n",
@@ -623,9 +698,9 @@ func plural(kind string, n int) string {
 // nothing.
 const ConvergePreview = "preview"
 
-// formatLoopStatus closes a real push with the loop hand-off: what the server
-// does next under the project's convergence policy, and where to follow the
-// work. Silent on dry runs and no-op pushes: nothing new entered the loop.
+// formatLoopStatus closes a real push with what the server does next under the
+// project's convergence policy, and where to follow the work. Silent on dry
+// runs and no-op pushes, which gave the server nothing to do.
 func (o PushOutput) formatLoopStatus(w io.Writer) {
 	if o.DryRun || o.UpToDate {
 		return
@@ -636,9 +711,9 @@ func (o PushOutput) formatLoopStatus(w io.Writer) {
 	fmt.Fprintln(w)
 	switch o.Converge {
 	case "on-push":
-		fmt.Fprintln(w, "Convergence: on-push. The server now translates, checks, and queues review for this push")
+		fmt.Fprintln(w, "The server now translates and checks what you pushed. What needs a person waits in Review")
 	case "manual":
-		fmt.Fprintln(w, "Convergence: manual. Run 'kapi up' (or start a run from the web) to converge")
+		fmt.Fprintln(w, "The server waits. Run 'kapi up', or start a run in the web app, to translate what you pushed")
 	case ConvergePreview:
 		fmt.Fprintln(w, "Preview: content memory fills what it holds and checks run. Nothing is drafted with AI")
 	}
@@ -661,6 +736,9 @@ func (o PushOutput) formatConcepts(w io.Writer) {
 		}
 		fmt.Fprintf(w, "Terms: %s %d concept edit(s) and %d relation edit(s) directly\n",
 			verb, o.ConceptsApplied, o.RelationsApplied)
+	}
+	if o.TermsSuggested > 0 {
+		fmt.Fprintf(w, "Terms: saved %d edit(s) as suggestions. A reviewer decides them\n", o.TermsSuggested)
 	}
 	if o.ConceptsProposed > 0 {
 		verb := "proposed"
@@ -714,12 +792,17 @@ func (o PushOutput) formatContext(w io.Writer) {
 		return
 	}
 	read := *o.Context
-	read.Sent, read.LeftToReview = 0, nil
+	read.Sent, read.LeftToReview, read.OutsideRegion, read.InEffect = 0, nil, nil, nil
 	connector.WriteContext(w, &read)
 }
 
-// formatContextLedger reports the context ledger part.
+// formatContextLedger reports the context ledger part, what of it took effect
+// without a reviewer, and the terms the push sent for a point outside the
+// pusher's region.
 func (o PushOutput) formatContextLedger(w io.Writer) {
+	if o.Context != nil {
+		defer connector.WriteOutsideRegion(w, o.Context.OutsideRegion)
+	}
 	if o.ContextObjects == 0 {
 		return
 	}
@@ -733,6 +816,7 @@ func (o PushOutput) formatContextLedger(w io.Writer) {
 	}
 	fmt.Fprintln(w)
 	if o.Context != nil {
+		connector.WriteInEffect(w, o.Context.InEffect)
 		connector.WriteLeftToReview(w, o.Context.LeftToReview)
 	}
 }
@@ -923,7 +1007,6 @@ func (p PresetsValidateOutput) FormatText(w io.Writer) error {
 type StreamEntry struct {
 	Name        string `json:"name"`
 	Parent      string `json:"parent,omitempty"`
-	Visibility  string `json:"visibility"`
 	Description string `json:"description,omitempty"`
 	Archived    bool   `json:"archived,omitempty"`
 	Active      bool   `json:"active,omitempty"`
@@ -941,7 +1024,7 @@ func (o StreamListOutput) FormatText(w io.Writer) error {
 	}
 
 	// The leading column carries the active-stream marker, as `git branch` does.
-	t := NewTable(w).Accent(1).Headers("", "NAME", "PARENT", "VISIBILITY", "STATE", "DESCRIPTION")
+	t := NewTable(w).Accent(1).Headers("", "NAME", "PARENT", "STATE", "DESCRIPTION")
 	s := t.Styles()
 
 	for _, st := range o.Streams {
@@ -953,7 +1036,7 @@ func (o StreamListOutput) FormatText(w io.Writer) error {
 		if st.Archived {
 			state = s.Warn.Render("archived")
 		}
-		t.Row(marker, st.Name, s.Dim(st.Parent), s.Dim(st.Visibility), state, s.Text(st.Description))
+		t.Row(marker, termtext.Plain(st.Name, 0), s.Dim(termtext.Plain(st.Parent, 0)), state, s.Text(termtext.Plain(st.Description, 0)))
 	}
 	t.Render()
 
@@ -966,16 +1049,15 @@ func (o StreamListOutput) FormatText(w io.Writer) error {
 type StreamCreateOutput struct {
 	Name        string `json:"name"`
 	Parent      string `json:"parent"`
-	Visibility  string `json:"visibility"`
 	Description string `json:"description,omitempty"`
 }
 
 func (o StreamCreateOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Created stream %q (parent: %s, visibility: %s)\n", o.Name, o.Parent, o.Visibility)
+	fmt.Fprintf(w, "Created stream %q (parent: %s)\n", o.Name, termtext.Plain(o.Parent, 0))
 	if o.Description != "" {
-		fmt.Fprintf(w, "Description: %s\n", o.Description)
+		fmt.Fprintf(w, "Description: %s\n", termtext.Plain(o.Description, 0))
 	}
-	fmt.Fprintf(w, "\nSwitch to it with: kapi push --stream %s\n", o.Name)
+	fmt.Fprintf(w, "\nSwitch to it with: kapi push --stream %s\n", termtext.ShellArg(o.Name))
 	return nil
 }
 
@@ -989,64 +1071,106 @@ type StreamTagOutput struct {
 }
 
 func (o StreamTagOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Tagged the translations of stream %s as release %s\n", o.Stream, o.Name)
-	fmt.Fprintf(w, "\nPull them again with: kapi pull --at %s\n", o.Name)
+	fmt.Fprintf(w, "Tagged the translations of stream %s as release %s\n", termtext.Plain(o.Stream, 0), termtext.Plain(o.Name, 0))
+	fmt.Fprintf(w, "\nPull them again with: kapi pull --at %s\n", termtext.ShellArg(o.Name))
 	return nil
 }
 
-// DiffChangeEntry represents a single block change in a diff.
-type DiffChangeEntry struct {
-	BlockID    string `json:"block_id"`
-	ChangeType string `json:"change_type"`
+// StreamDiffOutput is how a stream and its parent differ, the answer of kapi
+// stream diff. Added, Modified and Removed count every change.
+type StreamDiffOutput struct {
+	Stream   string            `json:"stream"`
+	Parent   string            `json:"parent"`
+	Added    int               `json:"added"`
+	Modified int               `json:"modified"`
+	Removed  int               `json:"removed"`
+	Changes  []DiffChangeEntry `json:"changes"`
+
+	// TextLimit is how many changes the text output lists, 0 for all of them.
+	TextLimit int `json:"-"`
 }
 
-// StreamDiffOutput represents the result of kapi stream diff.
-type StreamDiffOutput struct {
-	Stream  string            `json:"stream"`
-	Parent  string            `json:"parent"`
-	Changes []DiffChangeEntry `json:"changes"`
+// DiffChangeEntry is one text or translation that reads differently in a stream
+// and its parent, or that only one of them has.
+type DiffChangeEntry struct {
+	ChangeType string `json:"change_type"` // added, modified or removed
+	Document   string `json:"document"`
+	Block      string `json:"block"`
+	// Locale is the language of a translation, empty for the text itself.
+	Locale string `json:"locale,omitempty"`
+	Source string `json:"source"`
+	Text   string `json:"text,omitempty"` // the translation
+	Was    string `json:"was,omitempty"`  // what the parent says, where the two differ
 }
 
 func (o StreamDiffOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Stream: %s (parent: %s)\n\n", o.Stream, o.Parent)
-
-	if len(o.Changes) == 0 {
-		fmt.Fprintln(w, "No changes.")
+	total := o.Added + o.Modified + o.Removed
+	stream, parent := termtext.Plain(o.Stream, 0), termtext.Plain(o.Parent, 0)
+	if total == 0 {
+		fmt.Fprintf(w, "%s says the same as %s.\n", stream, parent)
 		return nil
 	}
+	fmt.Fprintf(w, "%s compared with %s: %s\n", stream, parent, differences(stream, parent, o.Added, o.Modified, o.Removed))
 
-	added, modified, removed := 0, 0, 0
-	for _, c := range o.Changes {
-		switch c.ChangeType {
-		case "added":
-			added++
-		case "modified":
-			modified++
-		case "removed":
-			removed++
+	shown := o.Changes
+	if shared.Summarized(o.TextLimit, len(shown)) {
+		shown = shown[:o.TextLimit]
+	}
+	s := Theme(w)
+	for i, c := range shown {
+		sameDocument := i > 0 && shown[i-1].Document == c.Document
+		if !sameDocument {
+			fmt.Fprintf(w, "\n%s\n", termtext.Plain(c.Document, 0))
+		}
+		sign := renderChange(s, c.ChangeType, map[string]string{"added": "+", "removed": "-", "modified": "~"}[c.ChangeType])
+		indent := "  "
+		if c.Locale == "" {
+			fmt.Fprintf(w, "  %s %s\n", sign, words(c.Source))
+		} else {
+			// The translations of a text stand under it.
+			if !sameDocument || shown[i-1].Block != c.Block {
+				fmt.Fprintln(w, "    "+s.Muted.Render(words(c.Source)))
+			}
+			indent = "      "
+			fmt.Fprintf(w, "%s%s %s  %s\n", indent, sign, termtext.Plain(c.Locale, 0), words(c.Text))
+		}
+		if c.ChangeType == "modified" {
+			fmt.Fprintln(w, indent+"    "+s.Muted.Render("was: "+words(c.Was)))
 		}
 	}
-
-	fmt.Fprintf(w, "%d change(s):", len(o.Changes))
-	if added > 0 {
-		fmt.Fprintf(w, " %d added", added)
+	if left := total - len(shown); left > 0 {
+		fmt.Fprintln(w)
+		shared.WriteNotShown(w, left, "difference", "differences")
 	}
-	if modified > 0 {
-		fmt.Fprintf(w, " %d modified", modified)
-	}
-	if removed > 0 {
-		fmt.Fprintf(w, " %d removed", removed)
-	}
-	fmt.Fprintln(w)
-	fmt.Fprintln(w)
-
-	t := NewTable(w).Accent(1).Headers("CHANGE", "BLOCK")
-	s := t.Styles()
-	for _, c := range o.Changes {
-		t.Row(renderChange(s, c.ChangeType, c.ChangeType), c.BlockID)
-	}
-	t.Render()
 	return nil
+}
+
+// words writes a text on one line. A text that holds inline codes alone has none.
+func words(text string) string {
+	if strings.TrimSpace(text) == "" {
+		return "(no words)"
+	}
+	return termtext.Plain(text, 0)
+}
+
+// differences says how many differences there are between a stream and its parent,
+// and of what kind.
+func differences(stream, parent string, added, modified, removed int) string {
+	var parts []string
+	for _, k := range []struct {
+		n    int
+		what string
+	}{{added, "only in " + stream}, {modified, "different"}, {removed, "only in " + parent}} {
+		if k.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", k.n, k.what))
+		}
+	}
+	total := added + modified + removed
+	noun := "differences"
+	if total == 1 {
+		noun = "difference"
+	}
+	return fmt.Sprintf("%d %s (%s)", total, noun, joinComma(parts))
 }
 
 // renderChange colors text by diff convention for the given change type:
@@ -1100,13 +1224,12 @@ func (o StreamArchiveOutput) FormatText(w io.Writer) error {
 type StreamStatusOutput struct {
 	Stream      string `json:"stream"`
 	Parent      string `json:"parent,omitempty"`
-	Visibility  string `json:"visibility,omitempty"`
 	Description string `json:"description,omitempty"`
 	Archived    bool   `json:"archived,omitempty"`
 	Active      bool   `json:"active"`
 	Exists      bool   `json:"exists"`
-	// Ahead counts blocks changed on this stream relative to its parent
-	// (i.e. the diff against parent). -1 when unknown.
+	// Ahead counts the texts and translations that differ between this stream and
+	// its parent, in either of them. -1 when unknown.
 	Ahead int `json:"ahead"`
 	// Behind counts remote changes available to pull into the local checkout.
 	// -1 when unknown but more are available.
@@ -1120,7 +1243,8 @@ type StreamStatusOutput struct {
 }
 
 func (o StreamStatusOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Stream: %s", o.Stream)
+	stream, parent := termtext.Plain(o.Stream, 0), termtext.Plain(o.Parent, 0)
+	fmt.Fprintf(w, "Stream: %s", stream)
 	if o.Active {
 		fmt.Fprint(w, " (active)")
 	}
@@ -1131,48 +1255,31 @@ func (o StreamStatusOutput) FormatText(w io.Writer) error {
 			fmt.Fprintln(w, "State:  main (base stream)")
 		} else {
 			fmt.Fprintln(w, "State:  not created on the server yet")
-			fmt.Fprintf(w, "  Create it with: kapi stream create %s\n", o.Stream)
+			fmt.Fprintf(w, "  Create it with: kapi stream create %s\n", termtext.ShellArg(o.Stream))
 			return nil
 		}
 	} else {
 		if o.Parent != "" {
-			fmt.Fprintf(w, "Parent: %s\n", o.Parent)
+			fmt.Fprintf(w, "Parent: %s\n", parent)
 		}
 		state := "active"
 		if o.Archived {
 			state = "archived"
 		}
 		fmt.Fprintf(w, "State:  %s\n", state)
-		if o.Visibility != "" {
-			fmt.Fprintf(w, "Visibility: %s\n", o.Visibility)
-		}
 		if o.Description != "" {
-			fmt.Fprintf(w, "Description: %s\n", o.Description)
+			fmt.Fprintf(w, "Description: %s\n", termtext.Plain(o.Description, 0))
 		}
 	}
 
 	if o.Parent != "" {
 		switch {
 		case o.Ahead < 0:
-			fmt.Fprintf(w, "Ahead of %s: changes present\n", o.Parent)
+			fmt.Fprintf(w, "Compared with %s: they differ\n", parent)
 		case o.Ahead > 0:
-			fmt.Fprintf(w, "Ahead of %s: %d block(s)", o.Parent, o.Ahead)
-			parts := []string{}
-			if o.AddedVsParent > 0 {
-				parts = append(parts, fmt.Sprintf("%d added", o.AddedVsParent))
-			}
-			if o.ModifiedVsParent > 0 {
-				parts = append(parts, fmt.Sprintf("%d modified", o.ModifiedVsParent))
-			}
-			if o.RemovedVsParent > 0 {
-				parts = append(parts, fmt.Sprintf("%d removed", o.RemovedVsParent))
-			}
-			if len(parts) > 0 {
-				fmt.Fprintf(w, " (%s)", joinComma(parts))
-			}
-			fmt.Fprintln(w)
+			fmt.Fprintf(w, "Compared with %s: %s\n", parent, differences(stream, parent, o.AddedVsParent, o.ModifiedVsParent, o.RemovedVsParent))
 		default:
-			fmt.Fprintf(w, "Ahead of %s: up to date\n", o.Parent)
+			fmt.Fprintf(w, "Compared with %s: no differences\n", parent)
 		}
 	}
 

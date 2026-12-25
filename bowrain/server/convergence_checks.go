@@ -32,9 +32,11 @@ type derivePointChecks struct {
 	workspace string
 	slug      string
 
-	mu     sync.Mutex
-	at     map[[2]string]resolvedChecks
-	warned bool
+	mu sync.Mutex
+	at map[[2]string]resolvedChecks
+	// warned and voiceWarned say that the log has the one line a derive writes
+	// for checks it could not resolve, and for a voice it could not use.
+	warned, voiceWarned bool
 	// terms is the project's terms as an in-memory snapshot, read once per
 	// derive, so no block's check reads the database.
 	terms     terms.Terminology
@@ -58,14 +60,14 @@ func (s *Server) newPointChecks(ctx context.Context, proj *platstore.Project, st
 	}
 }
 
-// fails reports whether the block's target for the locale fails the checks at
-// the item's point. Checks that cannot be resolved fall back to the standard
-// set, and the failure to resolve them is logged once per derive.
-func (c *derivePointChecks) fails(ctx context.Context, item string, block *model.Block, loc model.LocaleID) bool {
+// verdict is what the checks at the item's point say of the block's target for
+// the locale. Checks that cannot be resolved fall back to the standard set, and
+// the failure to resolve them is logged once per derive.
+func (c *derivePointChecks) verdict(ctx context.Context, item string, block *model.Block, loc model.LocaleID) jobs.PointVerdict {
 	if c == nil {
-		return blockFailsChecks(ctx, block, loc)
+		return jobs.CheckAtPoint(ctx, block, jobs.PointChecks{TargetLocale: loc})
 	}
-	return jobs.FailsChecks(ctx, block, c.checks(ctx, item, loc))
+	return jobs.CheckAtPoint(ctx, block, c.checks(ctx, item, loc))
 }
 
 // resolvedChecks are the checks at one point, or why they could not be
@@ -100,11 +102,18 @@ func (c *derivePointChecks) resolve(ctx context.Context, item string, loc model.
 			"project", c.projectID, "stream", c.stream, "item", item, "error", err)
 		c.warned = true
 	}
+	if pc.VoiceUnresolved != "" && !c.voiceWarned {
+		slog.WarnContext(ctx, "convergence: the voice bound at an item's point cannot be used; checking without it",
+			"project", c.projectID, "stream", c.stream, "item", item, "reason", pc.VoiceUnresolved)
+		c.voiceWarned = true
+	}
 	if err == nil && pc.Terms != nil {
 		if !c.termsRead {
 			c.termsRead = true
 			if tb, err := c.s.projectTermsByID(ctx, c.workspace, c.projectID); err == nil && tb != nil {
-				c.terms, _ = c.s.termSnapshots.snapshot(ctx, termSnapshotKey(c.workspace, c.projectID), tb)
+				if snap, err := c.s.termSnapshots.snapshot(ctx, termSnapshotKey(c.workspace, c.projectID), tb); err == nil && snap.terms != nil {
+					c.terms = snap.terms
+				}
 			}
 		}
 		if c.terms != nil {
@@ -241,25 +250,27 @@ func (o *convergenceOrchestrator) newRedraftsOwed(ctx context.Context, projectID
 	return r
 }
 
-// note counts the block's target in loc when it is owed its redraft. The
-// caller has found it failing the checks at its point.
-func (r *redraftsOwed) note(ctx context.Context, checks *derivePointChecks, sb *venue.StoredBlock, loc model.LocaleID) {
+// note counts the block's target in loc when it is owed its redraft, and reports
+// whether it is. The caller has found it failing the checks at its point.
+func (r *redraftsOwed) note(ctx context.Context, checks *derivePointChecks, sb *venue.StoredBlock, loc model.LocaleID) bool {
 	if r == nil {
-		return
+		return false
 	}
 	pc := jobs.PointChecks{TargetLocale: loc}
 	if checks != nil {
 		pc = checks.checks(ctx, sb.ItemName, loc)
 	}
 	if _, owed, _ := jobs.CheckRedraftOwed(ctx, sb.Block, pc); !owed {
-		return
+		return false
 	}
 	key := platstore.CheckRedraftKey{ItemName: sb.ItemName, Unit: jobs.CheckRedraftUnit(sb), Variant: jobs.CheckRedraftVariant(loc), Basis: sb.SourceRevision}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.done[key] {
-		r.n++
+	if r.done[key] {
+		return false
 	}
+	r.n++
+	return true
 }
 
 // count is how many redrafts the derive found owed.

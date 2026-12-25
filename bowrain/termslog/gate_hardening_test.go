@@ -16,6 +16,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -49,7 +50,7 @@ func (r *roles) project(_ context.Context, _ string, by platstore.Pusher) (plata
 // way the server wrote them before every write was recorded in a log.
 func direct(t *testing.T, cs *bstore.PostgresStore) *sqlterms.PostgresStore {
 	t.Helper()
-	tb, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), "harbour")
+	tb, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), storekeytest.Key(t, "harbour"))
 	require.NoError(t, err)
 	return tb
 }

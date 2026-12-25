@@ -1,11 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { FieldChange } from "@neokapi/contract-types";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import type {
   VoiceRollupOptions,
   VoiceCorrectionRequest,
   CreateVoiceProfileRequest,
-  UpdateVoiceProfileRequest,
 } from "../voice/types";
 
 export function useVoiceProfiles() {
@@ -55,12 +55,12 @@ export function useUpdateVoiceProfile() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: UpdateVoiceProfileRequest) => api.updateVoiceProfile(ws, data),
-    onSuccess: (_result, variables) => {
+    mutationFn: ({ profileId, changes }: { profileId: string; changes: FieldChange[] }) =>
+      api.updateVoiceProfile(ws, profileId, { changes }),
+    // A refused save names a later version of the profile, so read it then too.
+    onSettled: (_result, _error, { profileId }) => {
       void queryClient.invalidateQueries({ queryKey: ["voice-profiles", ws] });
-      void queryClient.invalidateQueries({
-        queryKey: ["voice profile", ws, variables.id],
-      });
+      void queryClient.invalidateQueries({ queryKey: ["voice profile", ws, profileId] });
     },
   });
 }
@@ -80,14 +80,14 @@ export function useDeleteVoiceProfile() {
   });
 }
 
-export function useVoiceScores(projectId: string) {
+export function useVoiceSummary(projectId: string, stream?: string) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
 
   return useQuery({
-    queryKey: ["voice-scores", ws, projectId],
-    queryFn: () => api.getVoiceScores(ws, projectId),
+    queryKey: ["voice-summary", ws, projectId, stream ?? ""],
+    queryFn: () => api.getVoiceSummary(ws, projectId, stream),
     enabled: !!ws && !!projectId,
     staleTime: 30_000,
   });
@@ -106,14 +106,14 @@ export function useVoiceRollup(opts?: VoiceRollupOptions) {
   });
 }
 
-export function useVoiceTrends(projectId: string) {
+export function useVoiceTrends(projectId: string, stream?: string) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
 
   return useQuery({
-    queryKey: ["voice-trends", ws, projectId],
-    queryFn: () => api.getVoiceTrends(ws, projectId),
+    queryKey: ["voice-trends", ws, projectId, stream ?? ""],
+    queryFn: () => api.getVoiceTrends(ws, projectId, stream),
     enabled: !!ws && !!projectId,
     staleTime: 60_000,
   });
@@ -138,22 +138,8 @@ export function useRecordVoiceCorrection(projectId: string, stream?: string) {
     mutationFn: (req: VoiceCorrectionRequest) =>
       api.recordVoiceCorrection(ws, projectId, req, stream),
     onSuccess: (_result, req) => {
-      void queryClient.invalidateQueries({ queryKey: ["voice-candidates", ws, req.profile_id] });
       void queryClient.invalidateQueries({ queryKey: ["voice profile", ws, req.profile_id] });
     },
-  });
-}
-
-export function useVoiceCandidates(profileId: string, opts?: { minCount?: number; all?: boolean }) {
-  const api = useApi();
-  const { activeWorkspace } = useWorkspace();
-  const ws = activeWorkspace?.slug ?? "";
-
-  return useQuery({
-    queryKey: ["voice-candidates", ws, profileId, opts?.minCount ?? 3, opts?.all ?? false],
-    queryFn: () => api.listVoiceCandidates(ws, profileId, opts),
-    enabled: !!ws && !!profileId,
-    staleTime: 15_000,
   });
 }
 
@@ -167,7 +153,6 @@ export function usePromoteVoiceRule(profileId: string) {
     mutationFn: (rule: { term: string; replacement?: string; correction_count?: number }) =>
       api.promoteVoiceRule(ws, profileId, rule),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["voice-candidates", ws, profileId] });
       void queryClient.invalidateQueries({ queryKey: ["voice profile", ws, profileId] });
     },
   });
@@ -177,20 +162,16 @@ export function useRejectVoiceRule(profileId: string) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
-  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (rule: { term: string; replacement?: string }) =>
       api.rejectVoiceRule(ws, profileId, rule),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["voice-candidates", ws, profileId] });
-    },
   });
 }
 
 export function useVoiceDrift(
   projectId: string,
-  opts?: { recentDays?: number; minScore?: number; dropPoints?: number },
+  opts?: { stream?: string; recentDays?: number; minScore?: number; dropPoints?: number },
 ) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();

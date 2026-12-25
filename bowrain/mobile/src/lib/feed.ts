@@ -4,7 +4,10 @@
 import {
   ageOf,
   contextChangeLead,
+  cardEntry,
   mainCount,
+  reviewedTexts,
+  settingChanges,
   targetChanges,
   type FeedActor,
   type FeedCard,
@@ -203,8 +206,12 @@ export function authorByline(e: FeedEntry): string | undefined {
   return undefined;
 }
 
-/** Who proposed what the entry's actor approved: "Proposed by Ana and Bo". */
+/**
+ * Who proposed what the entry's actor approved: "Proposed by Ana and Bo". For
+ * their own work, that nobody else could approve it.
+ */
 export function proposedByline(e: FeedEntry, uiLanguage: string): string | undefined {
+  if (e.approved_alone) return t("Approved alone, as the only reviewer");
   const by = e.proposed_by ?? [];
   if (by.length === 1 && by[0].viewer) return t("Proposed by you");
   return proposedByNames(
@@ -262,11 +269,11 @@ function sentenceIn(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
       }
       return e.stream
         ? tx(
-            "{count, plural, one {{actor} pushed {count, number} block to {stream}} other {{actor} pushed {count, number} blocks to {stream}}}",
+            "{count, plural, one {{actor} pushed {count, number} text to {stream}} other {{actor} pushed {count, number} texts to {stream}}}",
             { ...s, count: c.blocks, stream: e.stream },
           )
         : tx(
-            "{count, plural, one {{actor} pushed {count, number} block} other {{actor} pushed {count, number} blocks}}",
+            "{count, plural, one {{actor} pushed {count, number} text} other {{actor} pushed {count, number} texts}}",
             { ...s, count: c.blocks },
           );
     }
@@ -313,9 +320,9 @@ function runSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
 function reviewedOneKind(kind: string, s: Subject, count: number, language: string): ReactNode {
   const values = { ...s, count, language };
   switch (kind) {
-    case "fixed":
+    case "edited":
       return tx(
-        "{count, plural, one {{actor} fixed {count, number} translation in {language}} other {{actor} fixed {count, number} translations in {language}}}",
+        "{count, plural, one {{actor} changed {count, number} text in {language}} other {{actor} changed {count, number} texts in {language}}}",
         values,
       );
     case "rejected":
@@ -346,12 +353,15 @@ function reviewSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode
   // Approvals one by one and in bulk read as one count.
   const kinds: Record<string, number> = {
     approved: (c.approved ?? 0) + (c.bulk_approved ?? 0),
-    fixed: c.fixed ?? 0,
+    edited: c.edited ?? 0,
     rejected: c.rejected ?? 0,
     unreviewed: c.unreviewed ?? 0,
   };
   const decided = Object.keys(kinds).filter((k) => kinds[k] > 0);
-  const count = decided.reduce((sum, k) => sum + kinds[k], 0);
+  const count = reviewedTexts(
+    e,
+    decided.reduce((sum, k) => sum + kinds[k], 0),
+  );
   const accepted = c.source_accepted ?? 0;
   const declined = c.source_declined ?? 0;
   const sources = accepted + declined;
@@ -446,7 +456,7 @@ function recipeSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode
     const change = col.change === "added" || col.change === "removed" ? col.change : "moved";
     cols[change].push(col.name);
   }
-  const settings = e.diff?.settings?.length ?? 0;
+  const settings = settingChanges(e).length;
   const groups = [
     added.length,
     removed.length,
@@ -459,7 +469,7 @@ function recipeSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode
   if (groups.length > 1) {
     const count = groups.reduce((sum, n) => sum + n, 0);
     return tx(
-      "{count, plural, one {{actor} made {count, number} change to the recipe} other {{actor} made {count, number} changes to the recipe}}",
+      "{count, plural, one {{actor} made {count, number} change to the project settings} other {{actor} made {count, number} changes to the project settings}}",
       { ...s, count },
     );
   }
@@ -521,6 +531,8 @@ function changeSetSentence(state: string | undefined, s: Subject, name: string):
       return tx("{actor} abandoned {name}", { ...s, name });
     case "superseded":
       return tx("{actor} replaced {name}", { ...s, name });
+    case "returned":
+      return tx("{name} waits for approval again", { name });
     default:
       return tx("{actor} submitted {name} for review", { ...s, name });
   }
@@ -642,8 +654,8 @@ export function foldedSentence(card: FeedCard, uiLanguage: string, actor?: React
     switch (lead.kind) {
       case "push":
         return tx(
-          "{count, plural, one {{actor} pushed {count, number} time} other {{actor} pushed {count, number} times}}",
-          { ...s, count },
+          "{actor} pushed {count, plural, one {{count, number} time} other {{count, number} times}}, {texts, plural, one {{texts, number} text} other {{texts, number} texts}}",
+          { ...s, count, texts: cardEntry(card).counts.blocks ?? 0 },
         );
       case "convergence_activity":
         return tx(
@@ -653,11 +665,6 @@ export function foldedSentence(card: FeedCard, uiLanguage: string, actor?: React
       case "context_change":
         return tx(
           "{count, plural, one {{actor} made {count, number} context change} other {{actor} made {count, number} context changes}}",
-          { ...s, count },
-        );
-      case "change_set":
-        return tx(
-          "{count, plural, one {{actor} updated {count, number} change set} other {{actor} updated {count, number} change sets}}",
           { ...s, count },
         );
     }

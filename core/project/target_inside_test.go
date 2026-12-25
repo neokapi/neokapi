@@ -19,7 +19,7 @@ func TestRecipeTargetOutsideTheProjectIsRefused(t *testing.T) {
 		require.Error(t, err, target)
 		assert.Contains(t, err.Error(), "collections[0].target")
 		assert.Contains(t, err.Error(), target)
-		assert.Contains(t, err.Error(), "Move the recipe or the target")
+		assert.Contains(t, err.Error(), "Move kapi.yaml or the target")
 	}
 
 	err := recipe(Collection{Name: "app", Content: []ContentItem{{Path: "src/en.json", Target: "../x/{lang}.json"}}}).Validate()

@@ -13,6 +13,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
@@ -28,7 +29,7 @@ func readerFinding(t *testing.T, r *screentypes.ReaderFileDTO, label string) scr
 			}
 		}
 	}
-	require.FailNowf(t, "no finding", "the Reader holds no finding labelled %q", label)
+	require.FailNowf(t, "no finding", "no finding is labelled %q", label)
 	return screentypes.ReaderFindingDTO{}
 }
 
@@ -52,7 +53,7 @@ func cachedBlocks(t *testing.T, app *App, tabID, rel string) map[string]string {
 	return out
 }
 
-// TestReaderFile_KapiMart: the Reader of a sample file answers what the other
+// TestReaderFile_KapiMart: a read of a sample file answers what the other
 // surfaces answer for it. Its blocks are the block cache's for the file, its
 // findings a checks run over that file alone, and its rules the context
 // answer for it, in that answer's order.
@@ -141,9 +142,10 @@ func TestReaderFile_KapiMart(t *testing.T) {
 	assert.Equal(t, total, got.RulesTotal)
 	require.NotEmpty(t, got.Rules, "the sample's context holds rules")
 	i := 0
-	if answer.VoiceBrief != "" {
+	if answer.VoiceParts != nil {
 		assert.Equal(t, "tone", got.Rules[0].Kind)
-		assert.Equal(t, strings.TrimSpace(answer.VoiceBrief), got.Rules[0].Rule)
+		assert.Equal(t, answer.VoiceParts, got.Rules[0].Voice)
+		assert.Contains(t, answer.VoiceBrief, got.Rules[0].Rule)
 		i = 1
 	}
 	for _, r := range answer.Rules {
@@ -161,10 +163,10 @@ func TestReaderFile_KapiMart(t *testing.T) {
 	assert.Equal(t, *summary.Findings, *after.Findings)
 }
 
-// TestFixFinding_TermRule: a finding on a term rule with a replacement is
-// fixed through the change service. The words change and every other byte of
-// the file stays as it was, and the finding is gone from the file read again.
-func TestFixFinding_TermRule(t *testing.T) {
+// TestFixFile_TermRule: a finding on a term rule with a replacement is fixed
+// through the change service. The words change and every other byte of the file
+// stays as it was, and the finding is gone from the file read again.
+func TestFixFile_TermRule(t *testing.T) {
 	app := NewApp()
 	source := "{\n    \"greeting\":   \"Please utilize the dashboard\",\n  \"other\": \"Keep  this\"\n}\n"
 	tabID, srcPath := setupCheckProject(t, app, source)
@@ -187,7 +189,7 @@ func TestFixFinding_TermRule(t *testing.T) {
 	require.NoError(t, err, "the Checks page names the file by its absolute path")
 	assert.Equal(t, "locales/en.json", byAbs.Path)
 
-	after, err := app.FixFinding(tabID, "locales/en.json", f.ID)
+	after, err := app.FixFile(tabID, "locales/en.json")
 	require.NoError(t, err)
 	assert.Empty(t, after.Refused)
 	data, err := os.ReadFile(srcPath)
@@ -209,11 +211,6 @@ func TestFixFinding_TermRule(t *testing.T) {
 		texts = append(texts, model.RunsText(b.Runs))
 	}
 	assert.Contains(t, texts, "Please use the dashboard", "the block is drawn from the file as it now stands")
-
-	gone, err := app.FixFinding(tabID, "locales/en.json", f.ID)
-	require.NoError(t, err)
-	require.Len(t, gone.Refused, 1)
-	assert.Equal(t, f.ID, gone.Refused[0].FindingID)
 }
 
 // refusingVoiceYAML asks for a word the voice's own pattern forbids, so the
@@ -231,9 +228,9 @@ vocabulary:
       replacement: leverage
 `
 
-// TestFixFinding_RefusedIsReported: a fix the change service refuses is
+// TestFixFile_RefusedIsReported: a fix the change service refuses is
 // reported with the service's reason and changes nothing.
-func TestFixFinding_RefusedIsReported(t *testing.T) {
+func TestFixFile_RefusedIsReported(t *testing.T) {
 	// One workspace for the context the project reads in and for the
 	// desktop's engine, so the commit check holds the edit to the same rules.
 	wsRoot := t.TempDir()
@@ -246,7 +243,7 @@ func TestFixFinding_RefusedIsReported(t *testing.T) {
 	require.NoError(t, err)
 	f := readerFinding(t, before, "leverage, not utilize")
 	require.True(t, f.Fixable)
-	after, err := app.FixFinding(tabID, "locales/en.json", f.ID)
+	after, err := app.FixFile(tabID, "locales/en.json")
 	require.NoError(t, err)
 	require.Len(t, after.Refused, 1)
 	assert.Equal(t, f.ID, after.Refused[0].FindingID)
@@ -255,14 +252,6 @@ func TestFixFinding_RefusedIsReported(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, source, string(data), "a refused fix writes nothing")
 	assert.Equal(t, f.ID, readerFinding(t, after, "leverage, not utilize").ID, "the finding still stands")
-
-	file, err := app.FixFile(tabID, "locales/en.json")
-	require.NoError(t, err)
-	require.Len(t, file.Refused, 1)
-	assert.Equal(t, f.ID, file.Refused[0].FindingID)
-	data, err = os.ReadFile(srcPath)
-	require.NoError(t, err)
-	assert.Equal(t, source, string(data))
 }
 
 // TestFixFile_AppliesEveryFix: Fix in this file applies every fix as one
@@ -322,6 +311,84 @@ func TestFixFile_UpdatesTheMapsRun(t *testing.T) {
 	assert.Empty(t, last.Files[0].Findings)
 }
 
+// TestReaderFile_UpdatesTheProjectsRun: a person's edit in a document changes
+// what the checks find there, and reading the document's findings again brings
+// the counts of Home and of the Checks page up to date with it.
+func TestReaderFile_UpdatesTheProjectsRun(t *testing.T) {
+	wsRoot := t.TempDir()
+	app := NewApp()
+	app.hostEngine().SetWorkspaceRoot(wsRoot)
+	tabID, srcPath := gatedProject(t, app, wsRoot, `{"a":"Please utilize the dashboard","b":"We utilize it daily"}`, houseVoiceYAML)
+	_, err := app.RunChecks(tabID, ProjectFilter{})
+	require.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(srcPath, []byte(`{"a":"Please open the dashboard","b":"We utilize it daily"}`), 0o644))
+	read, err := app.ReaderFile(tabID, "locales/en.json")
+	require.NoError(t, err)
+	assert.Equal(t, 1, read.Findings)
+
+	after, err := app.OverviewSummary(tabID)
+	require.NoError(t, err)
+	require.NotNil(t, after.Findings)
+	assert.Equal(t, 1, *after.Findings)
+	last, err := app.LastProjectChecks(tabID)
+	require.NoError(t, err)
+	require.Len(t, last.Files, 1)
+	assert.Equal(t, "locales/en.json", last.Files[0].Doc)
+	assert.Len(t, last.Files[0].Findings, 1)
+}
+
+// TestReaderRules: the page of a translation asks for the rules that hold for
+// text in its language, and that read leaves the project's last run as it is.
+func TestReaderRules(t *testing.T) {
+	app := NewApp()
+	tabID, srcPath := setupCheckProject(t, app, `{"greeting":"Please utilize the dashboard"}`)
+	expected := func(language string) ([]screentypes.ReaderRuleDTO, int) {
+		answer, err := app.ContextAt(tabID, "locales/en.json", language, 0)
+		require.NoError(t, err)
+		return readerRules(answer)
+	}
+
+	source, err := app.ReaderFile(tabID, "locales/en.json")
+	require.NoError(t, err)
+	rules, total := expected("en")
+	assert.Equal(t, rules, source.Rules)
+	assert.Equal(t, total, source.RulesTotal)
+
+	before, err := app.RunChecks(tabID, ProjectFilter{})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(srcPath, []byte(`{"greeting":"Please open the dashboard"}`), 0o644))
+	for _, name := range []string{"locales/en.json", srcPath} {
+		french, err := app.ReaderRules(tabID, name, "fr")
+		require.NoError(t, err)
+		rules, total = expected("fr")
+		assert.Equal(t, rules, french.Rules)
+		assert.Equal(t, total, french.RulesTotal)
+		assert.Equal(t, []string{}, french.Attention)
+	}
+	last, err := app.LastProjectChecks(tabID)
+	require.NoError(t, err)
+	assert.Equal(t, before, last)
+
+	_, err = app.ReaderRules(tabID, "locales/en.json", "not a language")
+	require.Error(t, err)
+	_, err = app.ReaderRules(tabID, "../outside.json", "fr")
+	require.Error(t, err)
+}
+
+// TestReaderRules_AVoiceThatIsNotThere: the page says why the list is short.
+func TestReaderRules_AVoiceThatIsNotThere(t *testing.T) {
+	app := NewApp()
+	tabID, _ := setupCheckProjectVoiced(t, app, `{"greeting":"Open the dashboard"}`, "")
+	op := app.getOpenProject(tabID)
+	op.Project.Defaults.Voice = &project.VoiceBinding{Profile: "gone"}
+	require.NoError(t, project.Save(op.Path, op.Project))
+	got, err := app.ReaderRules(tabID, "locales/en.json", "en")
+	require.NoError(t, err)
+	require.Len(t, got.Attention, 1)
+	assert.Contains(t, got.Attention[0], "The voice bound here could not be loaded")
+}
+
 // partialVoiceYAML asks for two replacements, one of which its own pattern
 // forbids, so a Fix all holds one fix the commit check refuses and one it
 // lets through.
@@ -366,8 +433,8 @@ func TestFixFile_PartialRefusal(t *testing.T) {
 }
 
 // TestReaderFile_RefusesACommentsOnlyFile: a file read for its comments alone
-// holds no block the Reader draws, so the Reader refuses it and the Checks
-// page shows it in the preview.
+// holds no block a document shows, so it is refused, and the Checks page shows
+// it in the preview.
 func TestReaderFile_RefusesACommentsOnlyFile(t *testing.T) {
 	isolateCheckPlugins(t)
 	app := NewApp()
@@ -381,7 +448,7 @@ func TestReaderFile_RefusesACommentsOnlyFile(t *testing.T) {
 
 // gatedProject opens a project with one JSON file under voiceYAML, its context
 // read into the workspace at wsRoot the app's engine reads, so the commit
-// check holds an edit to the same rules the Reader reports.
+// check holds an edit to the same rules a read of the file reports.
 func gatedProject(t *testing.T, app *App, wsRoot, source, voiceYAML string) (tabID, srcPath string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -409,7 +476,7 @@ func gatedProject(t *testing.T, app *App, wsRoot, source, voiceYAML string) (tab
 	return tab.ID, srcPath
 }
 
-// TestReaderFile_RefusesATranslation: the Reader reads and fixes the source.
+// TestReaderFile_RefusesATranslation: the findings and the fixes are the source's.
 // A translation the recipe keeps is refused by name, before anything runs.
 func TestReaderFile_RefusesATranslation(t *testing.T) {
 	app := NewApp()
@@ -438,8 +505,6 @@ func TestReaderFile_RefusesATranslation(t *testing.T) {
 
 	_, err = app.FixFile(tabID, "locales/fr.json")
 	require.Error(t, err)
-	_, err = app.FixFinding(tabID, "locales/fr.json", "any")
-	require.Error(t, err)
 	data, err := os.ReadFile(fr)
 	require.NoError(t, err)
 	assert.Equal(t, frSource, string(data), "the translation is untouched")
@@ -450,7 +515,7 @@ func TestReaderFile_RefusesATranslation(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestReaderRules_Order: the margin keeps the order `kapi context <path>`
+// TestReaderRules_Order: the rules keep the order `kapi context <path>`
 // prints the answer in, and states only what the answer carries.
 func TestReaderRules_Order(t *testing.T) {
 	rules, total := readerRules(nil)
@@ -458,8 +523,7 @@ func TestReaderRules_Order(t *testing.T) {
 	assert.Zero(t, total)
 
 	answer := &host.ContextAnswer{
-		VoiceBrief: "Plain and direct.\n",
-		Voice:      &host.ContextVoice{Name: "house"},
+		VoiceParts: &coreprofile.VoiceBrief{Name: "house", About: "Plain and direct. For people who pay."},
 		Rules: []host.ContextRule{
 			{Say: "Sign in", Not: []string{"Login"}, From: []string{"terms"}},
 			{Say: "KapiMart", Not: []string{"Kapi Mart"}, From: []string{"terms", "pack technical-docs"}},
@@ -478,7 +542,7 @@ func TestReaderRules_Order(t *testing.T) {
 	}
 	rules, total = readerRules(answer)
 	assert.Equal(t, []screentypes.ReaderRuleDTO{
-		{Kind: "tone", Rule: "Plain and direct.", Status: "established", From: "voice house"},
+		{Kind: "tone", Rule: "Plain and direct.", Status: "established", Voice: answer.VoiceParts},
 		{Kind: "word", Rule: "Sign in, not Login", Status: "established", From: "terms"},
 		{Kind: "name", Rule: "KapiMart, not Kapi Mart", Status: "established", From: "terms, pack technical-docs"},
 		{Kind: "word", Rule: "Avoid utilize", Status: "established", From: "workspace"},

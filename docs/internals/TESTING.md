@@ -626,7 +626,7 @@ Plugins are out-of-process binaries discovered from on-disk `manifest.json`
 files; the host-side runtime lives in `host/pluginhost`. `Discover` reads the
 manifests under each plugin root (no subprocess is launched to enumerate),
 and `NewHost` folds them into dispatch tables for commands, MCP tools,
-formats, and recipe-schema extensions. Tests point discovery at a temp root
+formats, and extensions of the `kapi.yaml` schema. Tests point discovery at a temp root
 via `DiscoverOptions.EnvPluginsDir` and disable the user/system roots:
 
 ```go

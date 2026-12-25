@@ -117,7 +117,6 @@ describe("the port of a project stream", () => {
     const { before, after } = await ports(["view_content"]);
     expect(before.decide).toBeDefined();
     expect(after.decide).toBeUndefined();
-    expect(after.runChecks).toBeUndefined();
   });
 });
 

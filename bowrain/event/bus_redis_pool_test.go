@@ -59,6 +59,18 @@ func awaitReadersBlocked(t *testing.T, admin *redis.Client, bus *RedisEventBus, 
 	}, 20*time.Second, 20*time.Millisecond, "the readers never all reached their blocking read")
 }
 
+// awaitGone waits until the server has noticed that a closed bus is gone. Until
+// then the bus's blocking read stands on the server, and an event published
+// meanwhile is handed to that reader: it stays with the group, and arrives only
+// once the reclaim sweep takes it over.
+func awaitGone(t *testing.T, admin *redis.Client, bus *RedisEventBus) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		total, _ := busConns(t, admin, bus)
+		return total == 0
+	}, 20*time.Second, 20*time.Millisecond, "the server still holds connections of the closed bus")
+}
+
 // The server holds more blocking readers than its pool had connections: each
 // consumer group and each fan-out subscription read with a five second block.
 // A publish on a quiet stream then waited for a reader to give its connection

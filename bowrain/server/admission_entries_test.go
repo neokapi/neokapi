@@ -198,22 +198,25 @@ func driveS1Terms(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	f := env.fixture(t)
 	id := "mx-c-" + env.cellSuffix()
 	pid, key := f.A, f.KeyA
+	logged := map[string]termtypes.Concept{}
 	switch c.Reach {
 	case reachOther:
 		pid, key = f.B, f.KeyB
 	case reachShared:
 		f.shared = append(f.shared, id)
+		logged[id] = mxConcept(id, "original")
 		for _, at := range []struct {
 			pid string
 			key workspace.ProjectKey
 		}{{f.A, f.KeyA}, {f.B, f.KeyB}} {
 			env.pushAsOwner(t, f, at.pid, newOp(t)(projector.TermsWrite(at.key, time.Now(), projector.Origin{By: "apply"},
-				projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "original")}})))
+				projector.TermsChange{PutConcepts: []termtypes.Concept{logged[id]}})))
 		}
 	}
 	f.concepts = append(f.concepts, id)
-	op := newOp(t)(projector.TermsWrite(key, time.Now(), projector.Origin{By: "apply"},
-		projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "edited")}}))
+	edited, err := projector.TermsChange{PutConcepts: []termtypes.Concept{mxConcept(id, "edited")}}.Over(logged)
+	require.NoError(t, err)
+	op := newOp(t)(projector.TermsWrite(key, time.Now(), projector.Origin{By: "apply"}, edited))
 	if !env.pushCell(t, c, f, pid, key, op) {
 		return env.result(t, f, outRefused)
 	}
@@ -350,10 +353,11 @@ func driveS5Widen(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	row, _, err := tb.GetConcept(t.Context(), created.ID)
 	require.NoError(t, err)
 	out := routeOutcome(status)
-	if out == outAdmitted && !termscope.Workspace(row) {
-		out = outSuggested
+	var wrong []string
+	if wide := termscope.Workspace(row); wide != (out == outAdmitted) {
+		wrong = append(wrong, fmt.Sprintf("the answer is %d and the term applies in every project: %v", status, wide))
 	}
-	return env.result(t, f, out)
+	return env.result(t, f, out, wrong...)
 }
 
 // driveS6Create creates a voice profile through the route.

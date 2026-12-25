@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // postEditHookInput is the subset of the Claude Code PostToolUse-hook stdin
@@ -182,7 +183,7 @@ func (a *App) postEditCheck(cmd Command, projectPath, abs string) (run postEditR
 	if err != nil {
 		return run, false, fmt.Errorf("the project's content could not be resolved: %w", err)
 	}
-	formats := checkFormatsFrom(proj, pctx.ProjectDir, resolved)
+	formats := a.checkFormatsFrom(proj, pctx.ProjectDir, resolved)
 	if _, declared := formats.lookup(target); !declared {
 		return run, true, nil
 	}
@@ -240,7 +241,7 @@ func postEditBlockReason(display, command string, report check.Report) string {
 	if report.Summary.Failing > shown {
 		fmt.Fprintf(&b, "  ... and %d more.\n", report.Summary.Failing-shown)
 	}
-	fmt.Fprintf(&b, "\nRun `kapi check %s` to see the full report.", command)
+	fmt.Fprintf(&b, "\nRun `kapi check %s` to see the full report.", termtext.ShellArg(command))
 	return b.String()
 }
 

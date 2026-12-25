@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, screen, fireEvent, waitFor } from "./testUtils";
+import { render, screen, fireEvent, holdKey, startPress, waitFor } from "./testUtils";
 
 import { ContextFeedList, type ContextFeedProps } from "../components/ContextFeed";
 import {
@@ -148,6 +148,16 @@ describe("History as a list of sessions beside a detail pane", () => {
     expect(onDrop.mock.calls[0][0].id).toBe(SECOND_CANDIDATE.id);
   });
 
+  it("decides nothing with the press that opened the page, or while a is held", async () => {
+    const arrive = startPress("a");
+    const { onKeep } = renderFeed(AWAITING_FEED);
+    await arrive();
+    await holdKey("a");
+    expect(onKeep).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "a" });
+    expect(onKeep).toHaveBeenCalledTimes(1);
+  });
+
   it("gives the keys to the proposal the person clicks", () => {
     const { onKeep } = renderFeed(AWAITING_FEED);
     fireEvent.click(entry(SECOND_CANDIDATE.id));
@@ -177,6 +187,21 @@ describe("History as a list of sessions beside a detail pane", () => {
     expect(entry(CANDIDATE.id).querySelector("[data-slot='keep-suggestion']")).toBeNull();
     await waitFor(() => expect(entry(CANDIDATE.id).hasAttribute("data-decided")).toBe(false));
     expect(entry(CANDIDATE.id).querySelector("[data-slot='keep-suggestion']")).not.toBeNull();
+  });
+
+  it("says a word to write, a word to avoid, and a standing or a language in full", () => {
+    const entries = [
+      feedEntry({ id: "write", subject: { kind: "term", replacement: "encryption" } }),
+      feedEntry({ id: "avoid", subject: { kind: "term", term: "widgetron" } }),
+      feedEntry({
+        id: "accept",
+        subject: { kind: "term", replacement: "logg på", sentence: "In nb, accept logg på." },
+      }),
+    ];
+    renderFeed({ ...EMPTY_FEED, groups: [feedGroup({ id: "session:sess-1", entries })] });
+    expect(entry("write").textContent).toContain("use encryption");
+    expect(entry("avoid").textContent).toContain("avoid widgetron");
+    expect(entry("accept").textContent).toContain("In nb, accept logg på.");
   });
 
   it("edits the replacement before accepting, and hands the edit to the caller", async () => {
@@ -607,5 +632,49 @@ describe("taking a reset back", () => {
     renderFeed(RESET_FEED);
     expect(detail().querySelector("[data-slot='session-counts']")?.textContent).toBe("1 reset");
     expect(entry(RESET.id).querySelector("[data-slot='operation-mark']")).not.toBeNull();
+  });
+});
+
+describe("what a row says", () => {
+  const RULE = IN_FORCE.subject;
+  const row = (over: Partial<ContextFeed["groups"][number]["entries"][number]>) => {
+    const acted = feedEntry({ id: "row", status: "", at: "2026-09-22T11:00:00Z", ...over });
+    renderFeed({
+      groups: [feedGroup({ id: "session:sess-9", entries: [acted] })],
+      truncated: false,
+      read_only: false,
+    });
+    return entry("row").textContent!;
+  };
+
+  it.each([
+    ["keep", undefined, "kept"],
+    ["drop", undefined, "dropped"],
+    ["withdraw", undefined, "withdrawn"],
+    ["widen", undefined, "widened"],
+    ["establish", undefined, "in force from now on"],
+    ["attest", undefined, "read and left as it is"],
+    ["signal", "merge", "merged into the main branch"],
+    ["signal", "usage", "counted in the files"],
+    ["signal", "applied", "used in an assistant's edit"],
+    ["a kind of a later version", undefined, "changed"],
+  ])("names the rule it acts on: %s %s", (kind, signal, does) => {
+    const text = row({ kind, signal, about: RULE, target: "9", status: "established" });
+    expect(text).toContain("utilise");
+    expect(text).toContain(does);
+    expect(text).not.toMatch(/operation|#/);
+    // The rule's own row says whether the rule is in force.
+    expect(text).not.toContain("In force");
+  });
+
+  it("says what a reset went back to", () => {
+    expect(row({ kind: "reset", about: RULE, before: "9" })).toMatch(/^Back to before utilise/);
+  });
+
+  it.each([
+    ["reset", "Back to an earlier state"],
+    ["keep", "A change to the project's context"],
+  ])("has a sentence for a rule the log does not hold: %s", (kind, says) => {
+    expect(row({ kind, target: "gone", before: "gone" })).toContain(says);
   });
 });

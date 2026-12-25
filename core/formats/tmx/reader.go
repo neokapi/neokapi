@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	coreenc "github.com/neokapi/neokapi/core/encoding"
@@ -252,7 +253,11 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 	// apart. See core/model/blockid.go.
 	var ids model.IDBuilder
 
+	// The decoder closes a tag such as <br> by itself, so the nesting is counted
+	// in its tokens and not in the bytes.
+	depth := docBudget.DepthGuard(r.Doc.URI)
 	for {
+		tokenOff := decoder.InputOffset() // where token starts
 		token, err := decoder.Token()
 		if errors.Is(err, io.EOF) {
 			break
@@ -264,6 +269,10 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 
 		switch t := token.(type) {
 		case xml.StartElement:
+			if err := depth.Enter(); err != nil {
+				ch <- model.PartResult{Error: fmt.Errorf("tmx: parsing: %w", err)}
+				return
+			}
 			switch t.Name.Local {
 			case "tmx":
 				for _, attr := range t.Attr {
@@ -335,8 +344,7 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 
 			case "tuv":
 				if currentTU != nil {
-					lang := extractLang(t.Attr)
-					currentTUV = &tuvState{lang: lang}
+					currentTUV = &tuvState{text: currentTU.place(extractLang(t.Attr), sourceLanguage(srcLang, locale), r.cfg.ProcessAllTargets)}
 				}
 
 			case "seg":
@@ -401,6 +409,7 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 			}
 
 		case xml.EndElement:
+			depth.Leave()
 			switch t.Name.Local {
 			case "header":
 				inHeader = false
@@ -473,21 +482,25 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 				if inSeg && segBuilder != nil && currentTUV != nil {
 					// Emit skeleton incrementally: the bytes from the last emit
 					// frontier up to this seg's content are skeleton text; the
-					// seg content itself becomes a ref keyed "tuIdx:lang" (which
-					// the writer resolves to the right variant). InputOffset() is
-					// past </seg>, so back up by its length to find the content end.
-					if r.skeletonStore != nil {
-						endOff := decoder.InputOffset()
-						segEndPos := max(endOff-int64(len("</seg>")), 0)
+					// seg content itself becomes a ref (skelRefOf). The content
+					// ends where the end tag starts. A variant the block does
+					// not hold stays in the skeleton text, as it is.
+					if r.skeletonStore != nil && currentTUV.text.held() {
 						if hadUTF8BOM && !bomEmitted {
 							r.skelText("\ufeff")
 							bomEmitted = true
 						}
-						if segStartOff > emitPos {
-							r.skelText(rawAt(emitPos, segStartOff))
+						// <seg/> has no end tag of its own, so the ref stands
+						// for the end of the tag as well.
+						textEnd, emptyTag := segStartOff, decoder.InputOffset() == segStartOff
+						if emptyTag {
+							textEnd -= int64(len(emptyTagEnd))
 						}
-						r.skelRef(fmt.Sprintf("%d:%s", tuCount-1, currentTUV.lang))
-						emitPos = segEndPos
+						if textEnd > emitPos {
+							r.skelText(rawAt(emitPos, textEnd))
+						}
+						r.skelRef(skelRefOf(tuCount-1, currentTUV.text.target, emptyTag))
+						emitPos = tokenOff
 						segSeen = true
 					}
 					currentTUV.seg = segBuilder.build()
@@ -498,7 +511,7 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 			case "tuv":
 				if currentTUV != nil && currentTU != nil {
 					currentTU.tuvs = append(currentTU.tuvs, tuvData{
-						lang: currentTUV.lang,
+						text: currentTUV.text,
 						seg:  currentTUV.seg,
 					})
 					currentTUV = nil
@@ -512,7 +525,7 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 						tuID = fmt.Sprintf("tu%d", blockCount)
 					}
 
-					block := r.buildBlock(tuID, currentTU, srcLang, locale)
+					block := r.buildBlock(tuID, currentTU)
 					ids.Assign(block)
 					block.Name = unitName(&names, currentTU.id, block.SourceText())
 					if !r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block}) {
@@ -576,11 +589,66 @@ type tuState struct {
 	props   []headerProp
 	notes   []string
 	tuvs    []tuvData
+
+	// held are the languages of the variants so far whose text the block has,
+	// source says that one of them is its source, and targets counts the
+	// others (place).
+	held    map[model.LocaleID]bool
+	source  bool
+	targets int
+}
+
+// variantText says which text of its unit's block a <tuv> holds: the source,
+// the translation into target, or neither, when the block has that text from
+// an earlier variant.
+type variantText struct {
+	source bool
+	target model.LocaleID
+}
+
+func (t variantText) held() bool { return t.source || t.target != "" }
+
+// place says which text the next variant of the unit holds, one in lang where
+// source is the document's source language. The first variant that matches the
+// source language, or names none, is the source, and each other one is a
+// translation, as en-GB is beside en. A unit can have several variants in one
+// language, and a block has one text for each: the first.
+func (tu *tuState) place(lang, source string, allTargets bool) variantText {
+	key := model.NormalizeLocale(model.LocaleID(lang))
+	if tu.held[key] {
+		return variantText{}
+	}
+	text := variantText{source: !tu.source && (lang == "" || langMatches(strings.ToLower(lang), source))}
+	switch {
+	case text.source:
+		tu.source = true
+	case lang == "" || (!allTargets && tu.targets > 0):
+		return variantText{}
+	default:
+		text.target = model.LocaleID(lang)
+		tu.targets++
+	}
+	if tu.held == nil {
+		tu.held = map[model.LocaleID]bool{}
+	}
+	tu.held[key] = true
+	return text
+}
+
+// sourceLanguage is the language of the source variants, in lower case. A
+// header naming no source language, or "*all*", which names none in
+// particular, leaves the run's source language to pick the variant.
+func sourceLanguage(srcLang string, locale model.LocaleID) string {
+	srcLang = strings.ToLower(srcLang)
+	if srcLang == "" || srcLang == "*all*" {
+		return strings.ToLower(string(locale))
+	}
+	return srcLang
 }
 
 // tuvState holds the state of a TUV being parsed.
 type tuvState struct {
-	lang string
+	text variantText
 	seg  *segContent
 }
 
@@ -592,7 +660,7 @@ type headerProp struct {
 
 // tuvData holds parsed TUV data.
 type tuvData struct {
-	lang string
+	text variantText
 	seg  *segContent
 }
 
@@ -814,14 +882,7 @@ func unitName(nb *nameOrdinals, tuid, sourceText string) string {
 }
 
 // buildBlock constructs a model.Block from parsed TU data.
-func (r *Reader) buildBlock(tuID string, tu *tuState, srcLang string, locale model.LocaleID) *model.Block {
-	// A header naming no source language, or "*all*", which names none in
-	// particular, leaves the run's source language to pick the variant.
-	srcLangLower := strings.ToLower(srcLang)
-	if srcLangLower == "" || srcLangLower == "*all*" {
-		srcLangLower = strings.ToLower(string(locale))
-	}
-
+func (r *Reader) buildBlock(tuID string, tu *tuState) *model.Block {
 	block := model.NewRunsBlock(tuID, nil)
 	block.Name = tuID
 
@@ -844,8 +905,7 @@ func (r *Reader) buildBlock(tuID string, tu *tuState, srcLang string, locale mod
 	var source []model.Run
 	var sourceFound bool
 	for _, tuv := range tu.tuvs {
-		tuvLangLower := strings.ToLower(tuv.lang)
-		if langMatches(tuvLangLower, srcLangLower) {
+		if tuv.text.source {
 			if tuv.seg != nil {
 				source = tuv.seg.runs
 			} else {
@@ -873,29 +933,17 @@ func (r *Reader) buildBlock(tuID string, tu *tuState, srcLang string, locale mod
 	block.SetSourceRuns(source)
 
 	// Add targets
-	firstTarget := true
 	for _, tuv := range tu.tuvs {
-		tuvLangLower := strings.ToLower(tuv.lang)
-		if langMatches(tuvLangLower, srcLangLower) {
-			continue
-		}
-		if tuv.lang == "" {
+		target := tuv.text.target
+		if target == "" {
 			continue
 		}
 		if tuv.seg != nil {
-			block.SetTargetRuns(model.LocaleID(tuv.lang), tuv.seg.runs)
+			block.SetTargetRuns(target, tuv.seg.runs)
 		} else {
-			block.SetTargetText(model.LocaleID(tuv.lang), "")
+			block.SetTargetText(target, "")
 		}
-		block.MarkNative(model.Variant(model.LocaleID(tuv.lang)))
-		// When process_all_targets is false, only read the first target TUV
-		if !r.cfg.ProcessAllTargets {
-			if firstTarget {
-				firstTarget = false
-			} else {
-				break
-			}
-		}
+		block.MarkNative(model.Variant(target))
 	}
 
 	return block
@@ -915,6 +963,20 @@ func langMatches(a, b string) bool {
 		return true
 	}
 	return false
+}
+
+// emptyTagEnd ends an empty <seg/>, and the ref that stands for the content of
+// such a segment and for the end of its tag.
+const emptyTagEnd = "/>"
+
+// skelRefOf is the ref to a text of the block at index tu: its translation into
+// target, or its source for no target. emptyTag says the segment is a <seg/>.
+func skelRefOf(tu int, target model.LocaleID, emptyTag bool) string {
+	ref := strconv.Itoa(tu) + ":" + string(target)
+	if emptyTag {
+		ref += emptyTagEnd
+	}
+	return ref
 }
 
 // skelText appends text to the skeleton buffer if active.

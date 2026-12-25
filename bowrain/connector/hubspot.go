@@ -1,14 +1,12 @@
 package connector
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
-	"strings"
 	"time"
 
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -20,7 +18,8 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// HubSpotConnector integrates with HubSpot CMS for marketing content.
+// HubSpotConnector reads the titles and meta descriptions of HubSpot site
+// pages.
 type HubSpotConnector struct {
 	id       string
 	connName string
@@ -108,63 +107,11 @@ func (c *HubSpotConnector) Fetch(ctx context.Context, opts platconn.FetchOptions
 			Format:      "html",
 			Blocks:      blocks,
 			LastChanged: itemTime("hubspot", page.ID, time.RFC3339, page.Updated),
-			Metadata:    map[string]string{"hs_id": page.ID},
+
+			NamesBlocksByKey: true,
 		})
 	}
 	return items, nil
-}
-
-func (c *HubSpotConnector) Publish(ctx context.Context, items []*platconn.ContentItem, opts platconn.PublishOptions) error {
-	for _, item := range items {
-		pageID := item.ID
-		if pageID == "" {
-			if id, ok := item.Metadata["hs_id"]; ok {
-				pageID = id
-			}
-		}
-		if pageID == "" {
-			return fmt.Errorf("content item %q has no HubSpot page ID", item.Name)
-		}
-
-		// Collect title and meta description from blocks.
-		update := make(map[string]string)
-		for _, b := range item.Blocks {
-			text := b.SourceText()
-			if b.Type == "title" || strings.HasSuffix(b.ID, "-title") {
-				update["htmlTitle"] = text
-			} else if b.Type == "meta_description" || strings.HasSuffix(b.ID, "-meta") {
-				update["metaDescription"] = text
-			}
-		}
-
-		if len(update) == 0 {
-			continue
-		}
-
-		body, err := json.Marshal(update)
-		if err != nil {
-			return fmt.Errorf("marshal update for page %s: %w", pageID, err)
-		}
-
-		url := "https://api.hubapi.com/cms/v3/pages/site-pages/" + pageID
-		req, err := http.NewRequestWithContext(ctx, http.MethodPatch, url, bytes.NewReader(body))
-		if err != nil {
-			return fmt.Errorf("create request for page %s: %w", pageID, err)
-		}
-		req.Header.Set("Authorization", "Bearer "+c.apiKey)
-		req.Header.Set("Content-Type", "application/json")
-
-		resp, err := c.client.Do(req)
-		if err != nil {
-			return fmt.Errorf("update page %s: %w", pageID, err)
-		}
-		resp.Body.Close()
-
-		if resp.StatusCode != http.StatusOK {
-			return fmt.Errorf("hubspot API: HTTP %d updating page %s", resp.StatusCode, pageID)
-		}
-	}
-	return nil
 }
 
 func (c *HubSpotConnector) List(ctx context.Context) ([]*platconn.ContentItem, error) {

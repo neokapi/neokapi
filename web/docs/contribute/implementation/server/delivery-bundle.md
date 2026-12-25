@@ -89,7 +89,7 @@ position at the time of publication. `run_id`, `server_version` and
 }
 ```
 
-A language the recipe freezes (`defaults.frozen_languages`) carries
+A language `kapi.yaml` freezes (`defaults.frozen_languages`) carries
 `"frozen": true` in its summary. The field is left out for a target language.
 
 Maps are written in key order and the manifest contains no timestamp, so the same
@@ -167,4 +167,4 @@ Any other failure is an error.
 `kapi pull --bundle` given a root URL that does not end in `.json` opens
 `<root>/streams/<stream>/latest.json` for the checkout's stream
 (`bundle.LatestURL`). It rejects a manifest whose `project` differs from the
-recipe's project.
+project manifest's project.

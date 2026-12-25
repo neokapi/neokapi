@@ -9,19 +9,11 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { FilePreview } from "../components/FilePreview";
-import { ProjectView } from "../components/ProjectView";
-import { CollectionItemsView } from "../components/collections/CollectionItemsView";
 import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import { BreadcrumbProvider } from "../context/BreadcrumbContext";
 import { createMockAdapter, type MockAdapter } from "../stories/mock-adapter";
-import { sampleProject } from "../stories/fixtures";
-import type {
-  ItemTranslationStats,
-  LocaleTranslationStats,
-  ProjectInfo,
-  Workspace,
-} from "../types/api";
+import type { Workspace } from "../types/api";
 
 const mockWorkspace: Workspace = {
   id: "ws-1",
@@ -45,28 +37,6 @@ function wrap(ui: React.ReactNode, adapter: MockAdapter, qc?: QueryClient) {
     </QueryClientProvider>
   );
 }
-
-const itemStats: ItemTranslationStats[] = [
-  {
-    item_id: "i-1",
-    item_name: "docs/releasing.md",
-    format: "markdown",
-    word_count: 120,
-    locales: [{ locale: "fr-FR", percentage: 40, translated_blocks: 2, total_blocks: 5 }],
-  },
-];
-
-const localeStats: LocaleTranslationStats[] = [
-  {
-    locale: "fr-FR",
-    display_name: "French",
-    total_words: 120,
-    translated_words: 48,
-    total_blocks: 5,
-    translated_blocks: 2,
-    percentage: 40,
-  },
-];
 
 describe("FilePreview — the sheet reads an item and hands off deliberately", () => {
   it("stays closed until an item is named, then shows its name and format", async () => {
@@ -225,243 +195,8 @@ describe("FilePreview — the sheet reads an item and hands off deliberately", (
   });
 });
 
-describe("CollectionItemsView — a row opens the reading, not an editor", () => {
-  it("fires onOpen with the item name and never the editor callback", async () => {
-    const adapter = createMockAdapter();
-    const onOpen = vi.fn();
-    const onOpenItem = vi.fn();
-
-    render(
-      wrap(
-        <CollectionItemsView
-          title="All items"
-          itemStats={itemStats}
-          localeStats={localeStats}
-          onOpenItem={onOpenItem}
-          preview={{
-            projectId: "proj-1",
-            itemName: null,
-            onOpen,
-            onClose: vi.fn(),
-            targetLocales: ["fr-FR"],
-          }}
-        />,
-        adapter,
-      ),
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: /releasing\.md/ }));
-    expect(onOpen).toHaveBeenCalledWith("docs/releasing.md");
-    expect(onOpenItem).not.toHaveBeenCalled();
-  });
-
-  it("shows the open item's format, taken from the row it was opened from", async () => {
-    const adapter = createMockAdapter();
-    render(
-      wrap(
-        <CollectionItemsView
-          title="All items"
-          itemStats={itemStats}
-          localeStats={localeStats}
-          preview={{
-            projectId: "proj-1",
-            itemName: "docs/releasing.md",
-            onOpen: vi.fn(),
-            onClose: vi.fn(),
-            targetLocales: ["fr-FR"],
-          }}
-        />,
-        adapter,
-      ),
-    );
-    expect(await screen.findByTestId("file-preview")).toHaveTextContent("markdown");
-  });
-});
-
-describe("ProjectView — the row reads the file, the row's own action does not", () => {
-  const project: ProjectInfo = {
-    ...sampleProject,
-    items: [{ name: "docs/releasing.md", format: "markdown", block_count: 7, word_count: 120 }],
-    collections: [],
-  };
-
-  it("opens the preview from a click anywhere on the row", async () => {
-    const adapter = createMockAdapter();
-    const onOpen = vi.fn();
-    const onOpenFile = vi.fn();
-
-    render(
-      wrap(
-        <ProjectView
-          project={project}
-          onOpenFile={onOpenFile}
-          onUploadFiles={vi.fn()}
-          onRemoveFile={vi.fn()}
-          preview={{ itemName: null, onOpen, onClose: vi.fn() }}
-        />,
-        adapter,
-      ),
-    );
-
-    await userEvent.click(screen.getByTestId("file-row-docs/releasing.md"));
-    expect(onOpen).toHaveBeenCalledWith("docs/releasing.md");
-    expect(onOpenFile).not.toHaveBeenCalled();
-  });
-
-  it("does not open the preview when the row's remove action is clicked", async () => {
-    const adapter = createMockAdapter();
-    const onOpen = vi.fn();
-    const onRemoveFile = vi.fn();
-
-    render(
-      wrap(
-        <ProjectView
-          project={project}
-          onOpenFile={vi.fn()}
-          onUploadFiles={vi.fn()}
-          onRemoveFile={onRemoveFile}
-          preview={{ itemName: null, onOpen, onClose: vi.fn() }}
-        />,
-        adapter,
-      ),
-    );
-
-    await userEvent.click(screen.getByTestId("remove-file-docs/releasing.md"));
-    expect(onRemoveFile).toHaveBeenCalledWith("docs/releasing.md");
-    expect(onOpen).not.toHaveBeenCalled();
-  });
-
-  it("reads the collection from the binding, so the URL decides which is open", async () => {
-    const adapter = createMockAdapter();
-    const onSelect = vi.fn();
-    const withCollections: ProjectInfo = {
-      ...project,
-      items: [
-        { name: "a.json", format: "json", block_count: 1, word_count: 1, collection_id: "c1" },
-        { name: "b.json", format: "json", block_count: 1, word_count: 1, collection_id: "c2" },
-      ],
-      collections: [
-        {
-          id: "c1",
-          project_id: project.id,
-          name: "bowrain-app",
-          kind: "connected",
-          item_label: "file",
-          is_default: false,
-          item_count: 1,
-          coordinates: { product: "bowrain", channel: "app" },
-          created_at: "",
-          updated_at: "",
-        },
-        {
-          id: "c2",
-          project_id: project.id,
-          name: "neokapi-cli",
-          kind: "connected",
-          item_label: "file",
-          is_default: false,
-          item_count: 1,
-          coordinates: { product: "neokapi", channel: "cli" },
-          created_at: "",
-          updated_at: "",
-        },
-      ],
-    };
-
-    render(
-      wrap(
-        <ProjectView
-          project={withCollections}
-          onOpenFile={vi.fn()}
-          onUploadFiles={vi.fn()}
-          onRemoveFile={vi.fn()}
-          collection={{ id: "c2", onSelect }}
-        />,
-        adapter,
-      ),
-    );
-
-    // The bound collection is the one being read — not the first one.
-    expect(screen.getByTestId("file-row-b.json")).toBeInTheDocument();
-    expect(screen.queryByTestId("file-row-a.json")).toBeNull();
-
-    // Selecting reports outward rather than being kept here, so the consumer
-    // can put it in the URL.
-    await userEvent.click(screen.getByTestId("collection-c1"));
-    expect(onSelect).toHaveBeenCalledWith("c1");
-  });
-
-  it("shows every item when the bound collection is not in the project", () => {
-    const adapter = createMockAdapter();
-    const withCollections: ProjectInfo = {
-      ...project,
-      items: [
-        { name: "a.json", format: "json", block_count: 1, word_count: 1, collection_id: "c1" },
-      ],
-      collections: [
-        {
-          id: "c1",
-          project_id: project.id,
-          name: "Uploads",
-          kind: "uploaded",
-          item_label: "file",
-          is_default: false,
-          item_count: 1,
-          created_at: "",
-          updated_at: "",
-        },
-      ],
-    };
-
-    render(
-      wrap(
-        <ProjectView
-          project={withCollections}
-          onOpenFile={vi.fn()}
-          onUploadFiles={vi.fn()}
-          onRemoveFile={vi.fn()}
-          collection={{ id: "gone", onSelect: vi.fn() }}
-        />,
-        adapter,
-      ),
-    );
-
-    expect(screen.getByTestId("file-row-a.json")).toBeInTheDocument();
-  });
-
-  it("keeps opening the editor directly when no preview is bound", async () => {
-    const adapter = createMockAdapter();
-    const onOpenFile = vi.fn();
-
-    render(
-      wrap(
-        <ProjectView
-          project={project}
-          onOpenFile={onOpenFile}
-          onUploadFiles={vi.fn()}
-          onRemoveFile={vi.fn()}
-        />,
-        adapter,
-      ),
-    );
-
-    await userEvent.click(screen.getByTestId("open-file-docs/releasing.md"));
-    expect(onOpenFile).toHaveBeenCalledWith("docs/releasing.md");
-    expect(screen.queryByTestId("file-preview")).toBeNull();
-  });
-});
-
-// The offer has to be on the page a reviewer opens a file from, not only on the
-// project page: `?collection=` lands here, and a toggle that appeared on one
-// route and not the other would read as the feature being broken.
-describe("CollectionItemsView — in-context reading follows the collection", () => {
-  // The offer needs a deployment with an embed origin to frame through: the
-  // application's content policy names exactly that origin, so without one
-  // there is nothing a frame could legally load. Stated here rather than
-  // assumed, because a deployment without it must offer nothing at all.
-  // The story index the collection's host publishes, served here rather than
-  // fetched. Which items have a reading is decided by what this carries, so a
-  // test that stubbed nothing would only ever be testing the absence.
+describe("FilePreview — reading in context follows the collection", () => {
+  // The index the collection's host publishes says which items have a story.
   const STORY_INDEX = {
     entries: {
       "components-reachpanel--default": {
@@ -474,6 +209,7 @@ describe("CollectionItemsView — in-context reading follows the collection", ()
   };
 
   beforeEach(() => {
+    // Only a deployment with an embed origin may frame a story.
     vi.stubEnv("VITE_EMBED_ORIGIN", "https://embed.example.dev");
     vi.stubGlobal(
       "fetch",
@@ -489,117 +225,37 @@ describe("CollectionItemsView — in-context reading follows the collection", ()
     vi.unstubAllGlobals();
   });
 
-  const rollup = (preview: { preview_kind?: string; preview_url?: string }) => ({
-    collection_id: "c1",
-    collection_name: "bowrain-app",
-    item_count: 1,
-    block_count: 1,
-    word_count: 1,
-    locales: localeStats,
-    ...preview,
-  });
-
-  // A component catalog, because only one can have a story: the join runs on
-  // the `file` property, which one reader writes.
-  const STORIED_ITEM = "ui/src/context-hub/changes/ReachPanel.kbf.json";
-
-  const storiedStats: ItemTranslationStats[] = [
-    {
-      ...itemStats[0],
-      item_id: "i-2",
-      item_name: STORIED_ITEM,
-      format: "kbf",
-      source_path: "../ui/src/context-hub/changes/ReachPanel.tsx",
-    },
-  ];
-
-  const openPreview = {
-    projectId: "proj-1",
-    itemName: STORIED_ITEM,
-    onOpen: vi.fn(),
-    onClose: vi.fn(),
-    targetLocales: ["fr-FR"],
-  };
-
-  it("offers it when a story in the collection's host renders the item", async () => {
+  const open = (preview?: { kind: string; url: string }, file = "ReachPanel") =>
     render(
       wrap(
-        <CollectionItemsView
-          collection={rollup({
-            preview_kind: "storybook",
-            preview_url: "https://neokapi.github.io/storybook/bowrain/",
-          })}
-          title="bowrain-app"
-          itemStats={storiedStats}
-          localeStats={localeStats}
-          preview={openPreview}
+        <FilePreview
+          projectId="proj-1"
+          itemName={`ui/src/context-hub/changes/${file}.kbf.json`}
+          sourcePath={`../ui/src/context-hub/changes/${file}.tsx`}
+          targetLocales={["fr-FR"]}
+          collection={{ id: "c1", preview }}
+          onClose={vi.fn()}
         />,
         createMockAdapter(),
       ),
     );
+  const storybook = { kind: "storybook", url: "https://neokapi.github.io/storybook/bowrain/" };
 
+  it("offers it when a story in the collection's host renders the item", async () => {
+    open(storybook);
     expect(await screen.findByTestId("file-preview-reading")).toBeInTheDocument();
   });
 
-  it("offers nothing when the collection declares no host", async () => {
-    render(
-      wrap(
-        <CollectionItemsView
-          collection={rollup({})}
-          title="neokapi-docs"
-          itemStats={storiedStats}
-          localeStats={localeStats}
-          preview={openPreview}
-        />,
-        createMockAdapter(),
-      ),
-    );
-
-    await screen.findByRole("dialog");
-    expect(screen.queryByTestId("file-preview-reading")).not.toBeInTheDocument();
-  });
-
-  // A kind this client cannot resolve a view within is not a Storybook at an
-  // unfamiliar address.
-  it("offers nothing for a kind it cannot resolve", async () => {
-    render(
-      wrap(
-        <CollectionItemsView
-          collection={rollup({ preview_kind: "ladle", preview_url: "https://example.dev/ladle/" })}
-          title="bowrain-app"
-          itemStats={storiedStats}
-          localeStats={localeStats}
-          preview={openPreview}
-        />,
-        createMockAdapter(),
-      ),
-    );
-
-    await screen.findByRole("dialog");
-    expect(screen.queryByTestId("file-preview-reading")).not.toBeInTheDocument();
-  });
-
-  // A collection declaring a host is a claim about the collection, not about
-  // every item in it. Offered here, the toggle led to "No story renders this
-  // item's components" — an offer made and then withdrawn, which reads as the
-  // feature being broken rather than as a story being unwritten.
-  it("offers nothing for an item the host publishes no story for", async () => {
-    render(
-      wrap(
-        <CollectionItemsView
-          collection={rollup({
-            preview_kind: "storybook",
-            preview_url: "https://neokapi.github.io/storybook/bowrain/",
-          })}
-          title="bowrain-app"
-          itemStats={[...storiedStats, ...itemStats]}
-          localeStats={localeStats}
-          preview={{ ...openPreview, itemName: itemStats[0].item_name }}
-        />,
-        createMockAdapter(),
-      ),
-    );
-
+  it.each([
+    ["the collection declares no host", undefined, undefined],
+    [
+      "the client knows no way into the host",
+      { kind: "ladle", url: "https://example.dev/ladle/" },
+      undefined,
+    ],
+    ["no story renders the item", storybook, "Other"],
+  ])("offers nothing when %s", async (_, preview, file) => {
+    open(preview, file);
     await screen.findByRole("dialog");
     expect(screen.queryByTestId("file-preview-reading")).not.toBeInTheDocument();
   });

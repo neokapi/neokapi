@@ -87,11 +87,19 @@ type pass struct {
 	// fn sees every block, in document order. Returning change.ErrStop ends a
 	// read early.
 	fn func(*model.Block) error
+	// pictures is change.Want.Pictures, for a read.
+	pictures func(at *model.Block, p model.Picture)
 	// out receives the document as the writer writes it; nil reads only.
 	out io.Writer
 	// writeLocale is the locale the writer writes: empty for the document's
 	// own edition, a target locale to materialize that edition.
 	writeLocale model.LocaleID
+	// spelled is how the file written is to name writeLocale, and empty for
+	// writeLocale itself (format.WriteInLanguage).
+	spelled model.LocaleID
+	// declared says the write puts back the file it reads, which keeps the
+	// language it names (keptLanguage).
+	declared bool
 	// writerSource, for a write, is the file the writer may re-read the
 	// original from; empty is the source itself.
 	writerSource source
@@ -187,7 +195,11 @@ func (p pass) run(ctx context.Context) (err error) {
 	}
 	// The binding configured the writer's encoding with the rest of its
 	// output options; only the locale it writes is the pass's.
-	writer.SetLocale(p.writeLocale)
+	if p.declared {
+		writer.SetLocale(p.writeLocale)
+	} else {
+		format.WriteInLanguage(writer, p.writeLocale, p.spelled)
+	}
 	if format.IsStreamingReader(reader) && format.IsStreamingWriter(writer) && original == nil {
 		err = p.stream(ctx, reader, writer, doc)
 	} else {
@@ -250,14 +262,24 @@ func (p pass) read(ctx context.Context, reader format.DataFormatReader, writer f
 	defer cancel()
 	results := reader.Read(rctx)
 	defer drain(results, cancel)
+	var last *model.Block
 	for res := range results {
 		if res.Error != nil {
 			return res.Error
+		}
+		if p.pictures != nil && res.Part != nil {
+			if m, ok := res.Part.Resource.(*model.Media); ok {
+				if pic, ok := m.Picture(); ok {
+					p.pictures(last, pic)
+				}
+				continue
+			}
 		}
 		b := blockOf(res.Part)
 		if b == nil || p.fn == nil {
 			continue
 		}
+		last = b
 		if err := p.visit(b); err != nil {
 			if errors.Is(err, change.ErrStop) {
 				return nil
@@ -286,6 +308,7 @@ func (p pass) stream(ctx context.Context, reader format.DataFormatReader, writer
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	parts := make(chan *model.Part, 64)
+	kept := p.keptLanguage()
 	var readErr error
 	done := make(chan struct{})
 	go func() {
@@ -317,7 +340,7 @@ func (p pass) stream(ctx context.Context, reader format.DataFormatReader, writer
 				}
 			}
 			select {
-			case parts <- res.Part:
+			case parts <- kept.part(res.Part):
 			case <-rctx.Done():
 				return
 			}
@@ -374,8 +397,9 @@ func (p pass) buffered(ctx context.Context, reader format.DataFormatReader, writ
 		return err
 	}
 	ch := make(chan *model.Part, len(parts)+1)
+	kept := p.keptLanguage()
 	for _, part := range parts {
-		ch <- part
+		ch <- kept.part(part)
 	}
 	close(ch)
 	if err := writer.Write(ctx, ch); err != nil {

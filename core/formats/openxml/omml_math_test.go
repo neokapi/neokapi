@@ -63,7 +63,7 @@ func TestOMMLToMathEquiv(t *testing.T) {
 // End-to-end: an inline OMML equation in a text paragraph is surfaced with a
 // portable LaTeX rendering in the placeholder's Equiv (markdown $…$) and bare
 // LaTeX in Disp, while the opaque OMML stays in Ph.Data for byte-exact docx
-// round-trip. Fixture: a "Here is a math equation—an integral: ∫…" paragraph.
+// round-trip. Fixture: a "The wear of a line follows an integral: ∫…" paragraph.
 func TestOMMLSurfacedInline(t *testing.T) {
 	ph := findOMathPh(readFile(t, "testdata/math_inline.docx"))
 	require.NotNil(t, ph, "the inline-math paragraph should yield an OMML placeholder run")
@@ -89,8 +89,7 @@ func TestOMMLOpaqueWhenDisabled(t *testing.T) {
 
 // A standalone display equation (an equation-only paragraph) surfaces a
 // detached non-translatable RoleFormula block carrying the portable math
-// alongside the skeleton, so cross-format export renders it. Fixture:
-// equation.docx ((x+a)^n = ∑…).
+// alongside the skeleton, so cross-format export renders it. Fixture: h(t) = ∑….
 func TestOMMLStandaloneSurfaced(t *testing.T) {
 	blk := findFormulaBlock(readFile(t, "testdata/math_block.docx"))
 	require.NotNil(t, blk, "standalone equation should surface as a RoleFormula block")

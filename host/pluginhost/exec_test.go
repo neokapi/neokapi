@@ -163,6 +163,25 @@ func TestPlumbingRunErrorCarriesThePluginsReason(t *testing.T) {
 	}
 }
 
+// A command on the person's terminal says itself why it failed, so its error
+// asks for no second message. A run that a signal ended, or one whose stderr
+// the caller kept, still has to be reported.
+func TestCommandErrorIsShownByThePluginItself(t *testing.T) {
+	shown := func(err error) bool {
+		var said interface{ Shown() bool }
+		require.ErrorAs(t, err, &said)
+		return said.Shown()
+	}
+	route := makeFailingPlugin(t, `echo "Error: no server" >&2; exit 3`)
+	assert.True(t, shown(runSubprocess(context.Background(), route.Plugin, []string{"command", "wait"})))
+	assert.True(t, shown(RunContributionSubprocess(context.Background(), route.Plugin, []string{"contribute", "init"}, t.TempDir())))
+	_, err := route.CaptureStdout(context.Background())
+	assert.False(t, shown(err))
+
+	killed := makeFailingPlugin(t, `kill -9 $$`)
+	assert.False(t, shown(runSubprocess(context.Background(), killed.Plugin, []string{"command", "wait"})))
+}
+
 // Stderr from a run that succeeds is no error.
 func TestPlumbingRunIgnoresStderrOfASuccess(t *testing.T) {
 	route := makeFailingPlugin(t, `echo "Error: only a warning" >&2; echo '{}'`)

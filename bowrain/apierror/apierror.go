@@ -82,6 +82,10 @@ const (
 	// its stream and did not end within the time a request waits. Nothing was
 	// written. Retry-After says when to send the request again.
 	CodePushInProgress = "push_in_progress"
+	// CodeContextUnread is a request that turns on what governs its content (a
+	// voice, the terms, where the content sits), when a part of that could not
+	// be read. The body names the part.
+	CodeContextUnread = "context_unread"
 
 	// CodeGovernanceMoved is a compare-and-swap failure on a stream's freshness
 	// ref: the write asserted the governance component it last observed, and
@@ -166,6 +170,11 @@ var messages = map[string]string{
 	// Claim.
 	"claim_token is required":                       "A claim token is required.",
 	"name and default_source_language are required": "A project name and a default source language are required.",
+	"invalid claim token":                           "This claim is not valid. The project may have been claimed or deleted already.",
+	"claim token expired":                           "This claim has expired.",
+	"no personal workspace found":                   "You have no personal workspace to claim the project into.",
+	"project_claim_failed":                          "The project could not be claimed just now. The claim still works, so try again.",
+	"project_claimed_by_another":                    "Someone else has claimed this project. Ask them to add you to it.",
 
 	// GitHub App setup.
 	"the server has no GitHub App configured":         "This server has no GitHub App configured, so GitHub setup is unavailable.",
@@ -175,12 +184,23 @@ var messages = map[string]string{
 	"installation not found":                          "That GitHub installation is not connected to this workspace. Install the app from this workspace to connect it.",
 	"the GitHub setup link is no longer valid":        "This GitHub setup link has expired. Start the install again from this workspace.",
 
+	// The translated copy of an uploaded file. The screen that asks for it says
+	// how many texts are meant.
+	"nothing_translated":     "No translation of this document is ready to go out in that language yet.",
+	"file_differs":           "This file does not have the same texts as the document.",
+	"file_unreadable":        "This file could not be read. Choose the file the document was uploaded from.",
+	"file_unwritable":        "The translations could not be written into this file. Its structure does not allow them.",
+	"file_only_read":         "Bowrain reads files of this kind and can't write them.",
+	"file_in_other_language": "This file already holds translations into another language.",
+
 	// Workspace resolution. A lookup that could not be completed is not the
 	// same as a workspace that is not there, and the sentence says so: the
 	// client is told to retry rather than told its workspace is gone.
-	"workspace_lookup_failed":   "The workspace could not be looked up just now. This is temporary, so try again.",
-	"permissions_lookup_failed": "Your permissions could not be read just now. This is temporary, so try again.",
-	"stream_lookup_failed":      "The stream could not be read just now. This is temporary, so try again.",
+	"workspace_lookup_failed":    "The workspace could not be looked up just now. This is temporary, so try again.",
+	"permissions_lookup_failed":  "Your permissions could not be read just now. This is temporary, so try again.",
+	"stream_lookup_failed":       "The stream could not be read just now. This is temporary, so try again.",
+	"source_owner_lookup_failed": "Where this source is edited could not be read just now. This is temporary, so try again.",
+	"claim_lookup_failed":        "The claim token could not be checked just now. This is temporary, so try again.",
 	// A stored grant that does not parse stays refused until someone repairs
 	// it, so this sentence names who can, rather than suggesting a retry.
 	"custodian_count_failed":       "The workspace's custodian seats could not be counted, so this membership was not granted. Try again.",
@@ -200,6 +220,12 @@ var messages = map[string]string{
 // fall back to the code string itself, so "message" is always present.
 func MessageFor(code string, details map[string]any) string {
 	switch code {
+	case CodeContextUnread:
+		part := "What holds for this content"
+		if p, ok := details["part"].(string); ok && p != "" {
+			part = strings.ToUpper(p[:1]) + p[1:]
+		}
+		return part + " could not be read just now. Try again."
 	case "project_limit_reached":
 		// Free's project ceiling is an abuse guard rather than a plan feature
 		// (see billing.ProjectAbuseCap), so the sentence does not offer an
@@ -241,6 +267,8 @@ func MessageFor(code string, details map[string]any) string {
 				v, detailOr(details, "install", "kapi plugins install --channel beta bowrain"))
 		}
 		return "This server needs a newer kapi-bowrain plugin than the one sending this request."
+	case "workspace_moved":
+		return fmt.Sprintf("This workspace is now at %q. Put the new address in server.url of kapi.yaml.", detailOr(details, "address", ""))
 	case CodePushInProgress:
 		return "A push is being applied to this stream. Nothing more was saved. Try again in a moment."
 	case CodeGovernanceMoved:

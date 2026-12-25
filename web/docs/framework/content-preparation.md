@@ -106,7 +106,7 @@ returns the block to its prior state.
 
 The preparation pass is an ordinary [flow](/framework/flows): a transformer to
 settle the model, then annotation steps, then translation, then a check gate.
-In a [`kapi.yaml` project](/reference/project-file) it is a named flow, so every
+In a [`kapi.yaml` project](/reference/project-manifest) it is a named flow, so every
 run prepares content the same way and the overlays feed the project's content
 memory and terms store.
 

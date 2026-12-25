@@ -297,8 +297,10 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 		return unreadableScopes(c)
 	case errors.Is(err, errAPITokenUser):
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "token user not found"})
-	case err != nil:
+	case errors.Is(err, errAPITokenUnknown):
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid api token"})
+	case err != nil:
+		return permissionsUnavailable(c, err)
 	}
 
 	c.Set("user_id", user.ID)
@@ -326,20 +328,25 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 }
 
 var (
+	errAPITokenUnknown = errors.New("the api token is not one of ours")
 	errAPITokenExpired = errors.New("the api token has expired")
 	errAPITokenUser    = errors.New("the api token's user is not found")
 )
 
 // lookupAPIToken finds the API token a bearer token names and the user it
-// acts for. It refuses a token it does not hold, a lapsed token, a token
-// carrying a reserved tool name, a token whose scopes do not parse
+// acts for. It refuses a token it does not hold or one carrying a reserved tool
+// name (errAPITokenUnknown), a lapsed token, a token whose scopes do not parse
 // (errUnreadableScopes, with the token returned so the caller can log it)
-// and a token whose user is gone.
+// and a token whose user is gone. Any other error is a read that failed, which
+// says nothing of the token.
 func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string) (*platauth.APIToken, *platauth.User, error) {
 	hash := sha256.Sum256([]byte(token))
 	t, err := authStore.GetAPITokenByHash(ctx, hex.EncodeToString(hash[:]))
+	if noSuch(err) {
+		return nil, nil, fmt.Errorf("%w: %w", errAPITokenUnknown, err)
+	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("read the api token: %w", err)
 	}
 	if t.ExpiresAt != nil && time.Now().After(*t.ExpiresAt) {
 		return t, nil, errAPITokenExpired
@@ -347,7 +354,7 @@ func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string)
 	// A token minted before a tool name was reserved would pose as the
 	// server's own job.
 	if err := platauth.ValidateToolName(t.ToolName); err != nil {
-		return t, nil, err
+		return t, nil, fmt.Errorf("%w: %w", errAPITokenUnknown, err)
 	}
 	// An empty scope list is a token issued before scopes were recorded and
 	// is unrestricted; anything else must parse.
@@ -357,15 +364,21 @@ func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string)
 		}
 	}
 	user, err := authStore.GetUser(ctx, t.UserID)
-	if err != nil {
+	if noSuch(err) {
 		return t, nil, fmt.Errorf("%w: %w", errAPITokenUser, err)
+	}
+	if err != nil {
+		return t, nil, fmt.Errorf("read the api token's user: %w", err)
 	}
 	return t, user, nil
 }
 
 // ClaimOrAuthMiddleware accepts either a JWT (Bearer), a ClaimToken for sync routes,
 // or a session cookie. With a ClaimToken, access is restricted to only the matching project.
-func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.MiddlewareFunc {
+// openClaim resolves the token's hash (Server.openClaim).
+func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore,
+	openClaim func(ctx context.Context, tokenHash string) (*platauth.UnclaimedProject, error),
+) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			header := c.Request().Header.Get("Authorization")
@@ -376,17 +389,16 @@ func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.Midd
 				hash := sha256.Sum256([]byte(token))
 				tokenHash := hex.EncodeToString(hash[:])
 
-				unclaimed, err := authStore.GetUnclaimedByToken(c.Request().Context(), tokenHash)
-				if err != nil {
+				// Every token that opens nothing gets one answer, as for a
+				// bearer token, and the log says why.
+				unclaimed, err := openClaim(c.Request().Context(), tokenHash)
+				if errors.Is(err, errClaimRefused) {
+					slog.WarnContext(c.Request().Context(), "claim token rejected",
+						"path", c.Path(), "reference", requestID(c), "error", err)
 					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid claim token"})
 				}
-				// An expired token is refused with the same answer as an
-				// unknown one, as for a bearer token; the purge job deletes
-				// it later, and the log says which it was.
-				if !time.Now().Before(unclaimed.ExpiresAt) {
-					slog.WarnContext(c.Request().Context(), "claim token rejected",
-						"path", c.Path(), "reference", requestID(c), "project_id", unclaimed.ProjectID, "error", "expired")
-					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid claim token"})
+				if err != nil {
+					return lookupFailed(c, codeClaimLookupFailed, err)
 				}
 
 				// Restrict to matching project.
@@ -464,8 +476,10 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 			// Reject malformed or reserved slugs up front. This catches stale
 			// client calls to removed top-level routes (e.g. /api/v1/config)
 			// that would otherwise be swallowed by the /:ws catch-all and
-			// surface as a confusing "workspace not found".
-			if err := ValidateWorkspaceSlug(wsSlug); err != nil {
+			// surface as a confusing "workspace not found". The words that only
+			// the web app reserves are not refused: a workspace that already
+			// has one of them keeps its API.
+			if ValidateSlug(wsSlug) != nil || platauth.IsAPIRouteSlug(wsSlug) {
 				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such endpoint"})
 			}
 
@@ -481,7 +495,7 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 			w, err := authStore.GetWorkspaceBySlug(ctx, wsSlug)
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
-				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "workspace not found"})
+				return noWorkspaceAt(c, authStore, wsSlug, userID)
 			case err != nil:
 				return workspaceLookupUnavailable(c, "resolve workspace", wsSlug, err)
 			}
@@ -512,6 +526,40 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+// noWorkspaceAt answers a request for an address that no workspace has. A
+// member of the workspace that gave the address up is told where it is now, as
+// long as the address is reserved for it. Everybody else gets the answer for an
+// address that was never in use, and so does a token of another workspace.
+func noWorkspaceAt(c *echo.Context, authStore auth.AuthStore, wsSlug, userID string) error {
+	w, err := movedFrom(c.Request().Context(), authStore, wsSlug, userID)
+	if err != nil {
+		return workspaceLookupUnavailable(c, "resolve former address", wsSlug, err)
+	}
+	if tokenWS := requestTokenWorkspace(c); w == nil || tokenWS != "" && tokenWS != w.ID {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "workspace not found"})
+	}
+	return apiErr(c, http.StatusNotFound, codeWorkspaceMoved, map[string]any{"address": w.Slug})
+}
+
+// movedFrom returns the workspace that an address is reserved for, when the
+// user is a member of it, and nil otherwise.
+func movedFrom(ctx context.Context, authStore auth.AuthStore, wsSlug, userID string) (*platauth.Workspace, error) {
+	id, _, reserved, err := authStore.IsSlugReserved(ctx, wsSlug)
+	if err != nil || !reserved {
+		return nil, err
+	}
+	if _, err := authStore.GetMembership(ctx, id, userID); errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	w, err := authStore.GetWorkspace(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return w, err
 }
 
 // workspaceLookupUnavailable renders a workspace-resolution failure as a 503
@@ -578,6 +626,10 @@ var scopeUnreadableMessage = apierror.MessageFor(codePermissionsScopeUnreadable,
 // because the caller's stored project grant has a languages or coordinates
 // value that does not parse.
 const codePermissionsScopeUnreadable = "permissions_scope_unreadable"
+
+// codeWorkspaceMoved is the stable code for an address the caller's workspace
+// has given up. The detail "address" holds the present one.
+const codeWorkspaceMoved = "workspace_moved"
 
 // codeWorkspaceLookupFailed is the stable code for a workspace or membership
 // lookup that could not be completed.

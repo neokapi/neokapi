@@ -58,12 +58,19 @@ func (r *Reader) Read(ctx context.Context, q Request) (*Passage, error) {
 			return nil, invalid("marks", "there is no mark of the kind "+string(k))
 		}
 	}
+	if err := q.Only.validate(q); err != nil {
+		return nil, err
+	}
+	q.Only = q.Only.canonical()
 	st, c, err := r.stretch(ctx, q)
 	if err != nil {
 		return nil, err
 	}
 
 	doc := st.Document
+	for i, b := range st.Blocks {
+		st.Blocks[i] = b.asShown()
+	}
 	edition := q.Ref.Edition.Canonical()
 	if edition.IsZero() {
 		edition = st.Edition
@@ -75,6 +82,15 @@ func (r *Reader) Read(ctx context.Context, q Request) (*Passage, error) {
 	}) {
 		edition = model.EditionKey{}
 	}
+	if edition.IsZero() {
+		// Nobody translates a document into its own language.
+		if q.Only != nil && q.Only.Standing != "" {
+			return nil, noStanding()
+		}
+		if st.Counts != nil {
+			st.Counts = &Counts{All: st.Counts.All}
+		}
+	}
 
 	p := &Passage{
 		Schema: Schema, Document: doc, Container: c, Units: make([]Unit, 0, len(st.Blocks)),
@@ -82,13 +98,11 @@ func (r *Reader) Read(ctx context.Context, q Request) (*Passage, error) {
 			Ref:   change.Ref{Doc: doc.Doc, Block: q.Ref.Block, Edition: edition},
 			Words: q.Ref.Words, Occurrence: q.Ref.Occurrence,
 		},
+		Only: q.Only, Counts: st.Counts,
 	}
-	fallback := RoleParagraph
-	if r.Keyed != nil && r.Keyed(doc.Format) {
-		fallback = RoleText
-	}
+	keyed := r.Keyed != nil && r.Keyed(doc.Format)
 	for _, b := range st.Blocks {
-		p.Units = append(p.Units, unitOf(doc, b, edition, fallback))
+		p.Units = append(p.Units, unitOf(doc, b, edition, keyed))
 	}
 	boundSpans(p.Units)
 	if st.At >= 0 {
@@ -125,7 +139,7 @@ func (r *Reader) stretch(ctx context.Context, q Request) (*Stretch, Container, e
 	case limit > MaxLimit:
 		limit = MaxLimit
 	}
-	query := Query{Doc: q.Ref.Doc, Block: q.Ref.Block, Edition: q.Ref.Edition}
+	query := Query{Doc: q.Ref.Doc, Block: q.Ref.Block, Edition: q.Ref.Edition, Only: q.Only}
 
 	if q.Cursor != "" {
 		cur, err := decodeCursor(q.Cursor)
@@ -172,6 +186,7 @@ func (r *Reader) stretch(ctx context.Context, q Request) (*Stretch, Container, e
 		st.Blocks, st.At = st.Blocks[from:to], st.At-from
 		return st, c, nil
 	case ExtentDocument:
+		query.Count = true
 		if q.Ref.Block == "" {
 			query.After = limit
 		} else {
@@ -202,6 +217,10 @@ func (r *Reader) read(ctx context.Context, q Query) (*Stretch, error) {
 	}
 	if q.Block != "" && (st.At < 0 || st.At >= len(st.Blocks)) {
 		return nil, NoBlock(q.Doc, q.Block)
+	}
+	if q.Only != nil && st.Only == nil {
+		return nil, &change.Error{Code: change.CodeUnsupported, Capability: "only", Field: "only",
+			Message: "whoever holds the document reads it whole and narrows nothing"}
 	}
 	st.Document.Title = cmp.Or(st.Document.Title, path.Base(st.Document.Doc))
 	return st, nil
@@ -238,36 +257,42 @@ func answersTo(b Block, key string) bool {
 	return key != "" && (key == b.Key || key == b.Name || key == b.Block.ID || key == b.ID)
 }
 
-// unitOf is b as an answer shows it. fallback is the role of a block whose
-// reader recorded none.
-func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit {
-	role, level := recordedRole(b.Block)
-	role = cmp.Or(role, fallback)
+// unitOf is b as an answer shows it. keyed is RoleIn's.
+func unitOf(doc Document, b Block, edition model.EditionKey, keyed bool) Unit {
+	role, level := RoleIn(b.Block, keyed)
 	src, _ := b.Edition(model.EditionKey{})
 	u := Unit{
 		Ref:    change.Ref{Doc: doc.Doc, Block: change.BlockKey(b.Block)},
 		ID:     b.ID,
-		Name:   b.Name,
+		Name:   keyName(b.Block, keyed),
 		Role:   role,
 		Level:  level,
 		Cell:   cellOf(b.Block),
 		Markup: MarkupOf(doc.Doc, model.RunsText(b.SourceRuns())),
-		Fixed:  !b.Translatable,
-		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status)},
+		Fixed:  !b.Translatable, Hidden: b.Visibility() == model.VisibilityHidden, Outside: Outside(b.Block),
+		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status), Access: b.SourceAccess},
 	}
+	u.TablesBefore, u.TablesAfter = emptyTables(b.Block)
+	u.Pictures = picturesOf(b, u.Cell)
+	u.Appearance = AppearanceOf(b.Block)
+	if u.Cell != nil {
+		u.Cell.Background = b.Appearance().CellBackground
+	}
+	u.Looks = b.TextLooks()
 	if u.Source.Rev == "" {
 		u.Source.Rev = sourceRevision(b.Block, model.LocaleID(doc.Language))
 	}
+	if b.Shows != nil {
+		u.Repeats = &change.Ref{Doc: doc.Doc, Block: change.BlockKey(b.Shows)}
+	}
 	var shown []model.Run
 	if !edition.IsZero() {
-		e, _ := b.Edition(edition)
-		shown = e.Runs
-		t := Text{Rev: model.EditionRevision(b.Block, edition), Runs: held(e.Runs)}
-		if len(e.Runs) > 0 {
-			t.Status = cmp.Or(b.Status, string(e.Status))
-			t.Stale = b.Stale
-			t.Waiting = t.Status != string(model.TargetStatusEstablished) && t.Status != change.StatusUntranslated
+		t := editionText(b, edition)
+		if u.Fixed {
+			// Nobody has anything to decide here.
+			t.Status, t.Waiting = "", false
 		}
+		shown = t.Runs
 		u.Edition = &t
 	}
 	if key := b.Properties[messageProperty]; key != "" {
@@ -279,44 +304,100 @@ func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit
 	return u
 }
 
-// maxRows and maxColumns are the last row and column of the largest table a
-// format records, a worksheet.
-const (
-	maxRows    = 1 << 20
-	maxColumns = 1 << 14
-)
+// AppearanceOf is how b looks as a whole, and nil where it looks like the
+// document's default.
+func AppearanceOf(b *model.Block) *Appearance {
+	a := b.Appearance()
+	look := Appearance{Align: a.Align, Color: a.Color, Background: a.Background, Size: a.Size}
+	if look == (Appearance{}) {
+		return nil
+	}
+	return &look
+}
 
 // cellOf is where b sits in its table, and nil where its reader recorded no
 // position, or one that no table has. The spans are the file's own claim until
 // boundSpans has seen the table.
 func cellOf(b *model.Block) *Cell {
 	s, ok := b.Structure()
-	if !ok || s == nil || s.Cell == nil {
+	at := b.TablePlace()
+	if !ok || s == nil || s.Cell == nil || at.Row == 0 || at.Column == 0 {
 		return nil
 	}
-	if s.Cell.Row < 1 || s.Cell.Row > maxRows || s.Cell.Column < 1 || s.Cell.Column > maxColumns {
-		return nil
-	}
-	c := &Cell{Table: s.Cell.Table, Row: s.Cell.Row, Column: s.Cell.Column, Header: s.Role == model.RoleTableHeader,
-		RowSpan: s.RowSpan, ColumnSpan: s.ColSpan}
+	name := ""
 	if g, ok := b.Geometry(); ok && g != nil && g.Origin == model.OriginCellGrid {
 		// A worksheet records a merged cell's extent in its geometry.
-		c.RowSpan, c.ColumnSpan = int(min(g.BBox.H, maxRows)), int(min(g.BBox.W, maxColumns))
+		at = model.LimitPlace(at.Row, at.Column, int(min(g.BBox.W, model.MaxTableColumns)), int(min(g.BBox.H, model.MaxTableRows)))
+		name = sheetCell(at.Row, at.Column)
+	}
+	c := &Cell{Table: s.Cell.Table, Name: name, Row: at.Row, Column: at.Column, Header: s.Role == model.RoleTableHeader,
+		RowSpan: at.Rows, ColumnSpan: at.Columns, First: s.Cell.Table == b.Name, Others: max(s.Cell.Others, 0),
+		Blanks: model.CheckedBlanks(s.Cell.Blanks)}
+	if n := s.Cell.Columns; n >= c.Column && n <= model.MaxTableColumns {
+		c.Columns = n
+	}
+	if n := s.Cell.Rows; n > c.Row && n <= model.MaxTableRows {
+		c.Rows = n
 	}
 	return c
 }
 
-// boundSpans holds every merged cell to its table, as far as the units show
-// it: none reaches past the last row and column a cell of the table begins in.
-// A file can claim any extent, and a surface lays out its grid by the numbers
-// it is given.
+// emptyTables are the tables with no text beside b, without the ones whose size
+// no table has.
+func emptyTables(b *model.Block) (before, after []TableSize) {
+	s, ok := b.Structure()
+	if !ok || s == nil {
+		return nil, nil
+	}
+	sizes := func(in []model.TableSize) (out []TableSize) {
+		for _, t := range in {
+			if t.Exists() {
+				out = append(out, TableSize{Rows: t.Rows, Columns: t.Columns, Blanks: model.CheckedBlanks(t.Blanks)})
+			}
+		}
+		return out
+	}
+	return sizes(s.TablesBefore), sizes(s.TablesAfter)
+}
+
+// mostPictures is how many pictures of one place an answer names. A file can put
+// any number of them there, and every one is drawn.
+const mostPictures = 100
+
+// picturesOf are the pictures at b, which is in cell where it is in a table.
+func picturesOf(b Block, cell *Cell) []Picture {
+	in := b.Pictures[:min(len(b.Pictures), mostPictures)]
+	out := make([]Picture, 0, len(in))
+	for _, p := range in {
+		pic := Picture{
+			ID: p.Part, At: p.At, Code: p.Code, Slide: p.Slide, Text: p.Text, Captioned: p.Captioned,
+			Width: p.Width, Height: p.Height, Crop: p.Crop, Linked: p.Part == "",
+		}
+		if cell != nil && p.At == model.PictureBelow && p.Row > 0 && p.Column > 0 {
+			at := model.LimitPlace(p.Row, p.Column, 1, 1)
+			if at.Row > 0 && at.Column > 0 {
+				pic.Row, pic.Column = at.Row, at.Column
+			}
+		}
+		out = append(out, pic)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// boundSpans holds every merged cell to its table: none reaches past the size
+// the table states, or past the last row and column a cell of the table begins
+// in where it states none. A file can claim any extent, and a surface lays out
+// its grid by the numbers it is given.
 func boundSpans(units []Unit) {
 	type size struct{ rows, columns int }
 	tables := map[string]size{}
 	for _, u := range units {
 		if c := u.Cell; c != nil {
 			t := tables[c.Table]
-			tables[c.Table] = size{max(t.rows, c.Row), max(t.columns, c.Column)}
+			tables[c.Table] = size{max(t.rows, c.Row, c.Rows), max(t.columns, c.Column, c.Columns)}
 		}
 	}
 	span := func(n, most int) int {

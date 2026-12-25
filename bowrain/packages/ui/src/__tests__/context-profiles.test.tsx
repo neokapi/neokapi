@@ -104,7 +104,7 @@ describe("ProfilesView", () => {
     renderWithProviders(<ProfilesView onOpenProfile={vi.fn()} />, adapterFor(populatedProfiles));
 
     await waitFor(() => expect(screen.getByText("87")).toBeInTheDocument());
-    expect(screen.getByText(/412 checked blocks/)).toBeInTheDocument();
+    expect(screen.getByText(/412 checked translations/)).toBeInTheDocument();
     expect(screen.getByText(/23 findings/)).toBeInTheDocument();
     // The other three points have never been checked.
     expect(screen.getAllByText("Not checked yet")).toHaveLength(3);
@@ -227,8 +227,10 @@ describe("ProfileDetailView", () => {
 
     await waitFor(() => expect(screen.getByText("Standing")).toBeInTheDocument());
     expect(screen.getByText("Voice score")).toBeInTheDocument();
-    expect(screen.getByText(/Across 412 checked blocks/)).toBeInTheDocument();
-    expect(screen.getByText(/Scoped by the voice, not the point/)).toBeInTheDocument();
+    expect(screen.getByText(/Across 412 checked translations/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/two points that share a voice share this standing/),
+    ).toBeInTheDocument();
   });
 
   it("says a point has never been checked rather than showing a zero", async () => {
@@ -238,7 +240,7 @@ describe("ProfileDetailView", () => {
     );
 
     await waitFor(() => expect(screen.getByText("Standing")).toBeInTheDocument());
-    expect(screen.getByText(/Nothing here has been checked/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing here has a voice score yet/)).toBeInTheDocument();
   });
 
   it("names a slug no profile answers to rather than rendering an empty page", async () => {

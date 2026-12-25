@@ -5,6 +5,7 @@ import { ProjectMap } from "../explore/ProjectMap";
 import { WhyPanel } from "../explore/WhyPanel";
 import type { MapSummary } from "../types";
 import { EXPLORE_MAP, makeExploreSource } from "./explore-fixtures";
+import { linkTo } from "./fixtures";
 
 const meta: Meta<typeof FocusPage> = {
   title: "Context/Explore",
@@ -29,6 +30,7 @@ const noop = () => {};
 export const Block: Story = {
   render: () => (
     <FocusPage
+      link={linkTo}
       source={makeExploreSource()}
       node={{ kind: "block", id: "faq" }}
       project="KapiMart"
@@ -42,6 +44,7 @@ export const Block: Story = {
 export const Term: Story = {
   render: () => (
     <FocusPage
+      link={linkTo}
       source={makeExploreSource()}
       node={{ kind: "concept", id: "km-100" }}
       project="KapiMart"
@@ -55,6 +58,7 @@ export const Term: Story = {
 export const Place: Story = {
   render: () => (
     <FocusPage
+      link={linkTo}
       source={makeExploreSource()}
       node={{ kind: "point", id: "kapimart/web" }}
       project="KapiMart"
@@ -67,7 +71,13 @@ export const Place: Story = {
 /** No node chosen: the project map is the page. */
 export const ProjectMapPage: Story = {
   render: () => (
-    <FocusPage source={makeExploreSource()} project="KapiMart" scope={scope} onOpen={noop} />
+    <FocusPage
+      link={linkTo}
+      source={makeExploreSource()}
+      project="KapiMart"
+      scope={scope}
+      onOpen={noop}
+    />
   ),
 };
 
@@ -75,6 +85,7 @@ export const ProjectMapPage: Story = {
 export const NotFound: Story = {
   render: () => (
     <FocusPage
+      link={linkTo}
       source={makeExploreSource()}
       node={{ kind: "block", id: "missing" }}
       project="KapiMart"
@@ -118,6 +129,7 @@ export const MapStates: StoryObj<typeof ProjectMap> = {
 export const DecidedUnderServer: Story = {
   render: () => (
     <FocusPage
+      link={linkTo}
       source={makeExploreSource()}
       node={{ kind: "decision", id: "web/en/faq.md|u-faq|fr" }}
       project="KapiMart"
@@ -131,6 +143,7 @@ export const DecidedUnderServer: Story = {
 export const DecidedUnderLocal: Story = {
   render: () => (
     <FocusPage
+      link={linkTo}
       source={makeExploreSource({ venue: "local" })}
       node={{ kind: "decision", id: "web/en/faq.md|u-faq|fr" }}
       project="KapiMart"

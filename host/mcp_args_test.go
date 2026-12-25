@@ -65,3 +65,16 @@ func TestMCPChecksAToolConfigPath(t *testing.T) {
 	assert.Contains(t, resultText(res), "rules_path")
 	assert.NotContains(t, resultText(res), "secret-opening")
 }
+
+// An agent that asks for the same over a text gets the refusal, and not its text
+// back.
+func TestMCPRedactByEntitiesNeedsMarks(t *testing.T) {
+	isolateCheckExecution(t)
+	alpha := scopeProject(t, "alpha", "translation memory", "content memory", "nb")
+	t.Chdir(alpha)
+	session, ctx := fullSurfaceSession(t, scopeApp(t, alpha))
+
+	_, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "redact", Arguments: map[string]any{"text": "Ask Ada Lovelace.", "entity_types": []string{"person"}}})
+	require.ErrorContains(t, err, noMarks)
+	assert.NotContains(t, err.Error(), "Ada")
+}

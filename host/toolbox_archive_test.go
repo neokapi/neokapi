@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/encoding/unicode"
 )
 
 func writeTestZip(t *testing.T, dir string, entries map[string][]byte) string {
@@ -90,6 +91,22 @@ func TestStreamBlocksEntryLocator(t *testing.T) {
 	assert.ElementsMatch(t, []string{"Hello", "World"}, texts)
 }
 
+// An entry in UTF-16 has its text, as the same file beside the archive has.
+func TestStreamBlocksEntryInUTF16(t *testing.T) {
+	app := newToolboxApp(t)
+	content, err := unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes([]byte(`{"a":"Grüße"}`))
+	require.NoError(t, err)
+	path := writeTestZip(t, t.TempDir(), map[string][]byte{"m.json": content})
+
+	var texts []string
+	_, err = app.StreamBlocks(context.Background(), path+"!m.json", func(_ int, b *model.Block) error {
+		texts = append(texts, b.SourceText())
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Grüße"}, texts)
+}
+
 func TestSedArchiveInPlace(t *testing.T) {
 	app := newToolboxApp(t)
 	dir := t.TempDir()
@@ -106,7 +123,7 @@ func TestSedArchiveInPlace(t *testing.T) {
 
 	assert.Contains(t, string(zipEntry(t, path, "m.json")), "Hello MOON")
 	assert.Contains(t, string(zipEntry(t, path, "r.md")), "Title MOON")
-	// Binary entry is copied byte-for-byte — its "world" bytes are NOT edited.
+	// A binary entry keeps its bytes, also those that spell "world".
 	assert.Equal(t, bin, zipEntry(t, path, "data.bin"))
 }
 

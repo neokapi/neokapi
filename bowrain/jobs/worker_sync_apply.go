@@ -44,6 +44,10 @@ type stagedGroup struct {
 	// declared are the property keys the producer's readers record
 	// (keepUndeclaredProperties).
 	declared []string
+	// rows are the stored rows the group's blocks write back to. Such a group
+	// brings translations the project's files hold onto texts the push did not
+	// send (addFileTranslations), and stores no item row.
+	rows []*venue.StoredBlock
 }
 
 // expectedHash is the content hash a producer read for one row, with the two
@@ -62,8 +66,9 @@ func stagePush(
 	projectID, stream string,
 	itemMetas map[string]*pb.SyncItemMeta,
 	chunkKey func(hash string) string,
-) ([]stagedGroup, error) {
+) ([]stagedGroup, []venue.FileTranslation, error) {
 	var staged []stagedGroup
+	var translations []venue.FileTranslation
 
 	for _, chunkRef := range manifest.Chunks {
 		emitLog(deps, job.StepID, "info",
@@ -80,12 +85,12 @@ func stagePush(
 		if errors.Is(err, blobverify.ErrContentMismatch) {
 			markJobFailed(ctx, deps, job.ID,
 				fmt.Sprintf("chunk %d content does not match its hash", chunkRef.Index))
-			return nil, fmt.Errorf("chunk %d: content does not match hash %s", chunkRef.Index, chunkRef.Hash)
+			return nil, nil, fmt.Errorf("chunk %d: content does not match hash %s", chunkRef.Index, chunkRef.Hash)
 		}
 		if err != nil {
 			markJobFailed(ctx, deps, job.ID,
 				fmt.Sprintf("chunk %d download failed: %s", chunkRef.Index, err.Error()))
-			return nil, fmt.Errorf("download chunk %d: %w", chunkRef.Index, err)
+			return nil, nil, fmt.Errorf("download chunk %d: %w", chunkRef.Index, err)
 		}
 
 		// Attempt zstd decompression (compressed chunks start with zstd magic bytes).
@@ -99,7 +104,7 @@ func stagePush(
 		var chunk pb.SyncChunk
 		if err := proto.Unmarshal(chunkData, &chunk); err != nil {
 			markJobFailed(ctx, deps, job.ID, "invalid chunk data")
-			return nil, fmt.Errorf("unmarshal chunk %d: %w", chunkRef.Index, err)
+			return nil, nil, fmt.Errorf("unmarshal chunk %d: %w", chunkRef.Index, err)
 		}
 
 		switch chunk.ContentType {
@@ -107,9 +112,17 @@ func stagePush(
 			groups, err := stageBlockChunk(&chunk, itemMetas, manifest.BlockPropertyKeys)
 			if err != nil {
 				markJobFailed(ctx, deps, job.ID, err.Error())
-				return nil, err
+				return nil, nil, err
 			}
 			staged = append(staged, groups...)
+
+		case venue.TranslationsChunk:
+			sent, err := stageTranslationChunk(&chunk)
+			if err != nil {
+				markJobFailed(ctx, deps, job.ID, err.Error())
+				return nil, nil, err
+			}
+			translations = append(translations, sent...)
 
 		case "terms", "memory", "media":
 			// These content types are not yet implemented. Rather than silently
@@ -117,16 +130,16 @@ func stagePush(
 			// data for any client that emits them), fail the job explicitly.
 			err := fmt.Errorf("sync: content type %q (chunk %d) is not yet supported", chunk.ContentType, chunkRef.Index)
 			markJobFailed(ctx, deps, job.ID, err.Error())
-			return nil, err
+			return nil, nil, err
 
 		default:
 			err := fmt.Errorf("sync: unknown content type %q (chunk %d)", chunk.ContentType, chunkRef.Index)
 			markJobFailed(ctx, deps, job.ID, err.Error())
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
-	return staged, nil
+	return staged, translations, nil
 }
 
 // stageBlockChunk decodes one blocks chunk into per-item groups. What the
@@ -211,6 +224,7 @@ func applyStagedPush(
 	job *TranslationJob,
 	projectID, stream string,
 	staged []stagedGroup,
+	translations []venue.FileTranslation,
 	plan *identityPlan,
 	declared venue.Tree,
 	decisions []venue.UnitDecision,
@@ -249,7 +263,7 @@ func applyStagedPush(
 		return nil, err
 	}
 	out.Renamed = len(plan.Renames)
-	decisions, writes = plan.followMoves(declared, decisions, writes)
+	decisions, writes, translations = plan.followMoves(declared, decisions, writes, translations)
 
 	// Then the files that came back, for the same reason: their blocks belong
 	// to the rows that hold their translations.
@@ -286,11 +300,23 @@ func applyStagedPush(
 	}
 	decisions, writes = merge.settleRecords(held, decisions, writes)
 
+	// The translations the project's files hold beside their source, onto the
+	// texts the stream has none for. Everything below judges, stores and
+	// credits them as it does a translation a block carried.
+	staged, out.Translations, err = addFileTranslations(ctx, tx, projectID, stream, gov.actor, gov.source, staged, storedRows, translations)
+	if err != nil {
+		return nil, err
+	}
+
 	// The gate judges the push from what the venue holds now, on this
 	// transaction: every file has moved and returned, under the stream's lock.
 	if err := gov.judge(ctx, tx, projectID, stream, staged, decisions, writes); err != nil {
 		return nil, err
 	}
+	// A decision the venue holds already is taken on no more texts than had it.
+	// It is compared as it was sent, before anything names what it leaves out.
+	decisions = gov.refuseRepeats(staged, declared, decisions, held)
+	decisions = gov.nameVerdicts(held, decisions)
 
 	// The source approvals a reviewer already declined, read on this
 	// transaction before the gate judges the approvals this push carries.
@@ -303,9 +329,8 @@ func applyStagedPush(
 	// to the platform's own gate, and what fails it is settled here rather
 	// than stored and undone later. The content is untouched: a push moves
 	// content, and only the verdict on it is the platform's to withhold or to
-	// keep.
-	// A verdict the venue recorded after the producer read the unit stands
-	// against the pushed one, before the gate judges what remains.
+	// keep. A verdict the venue recorded after the producer read the unit
+	// stands against the pushed one, before the gate judges what remains.
 	decisions, err = gov.keepNewerVerdicts(ctx, tx, projectID, stream, staged, decisions, held)
 	if err != nil {
 		return nil, err
@@ -324,6 +349,16 @@ func applyStagedPush(
 	}
 
 	for _, g := range staged {
+		if len(g.rows) > 0 {
+			if err := writeBackGroup(ctx, tx, projectID, stream, g); err != nil {
+				return nil, err
+			}
+			out.Stored += len(g.rows)
+			if !slices.Contains(out.ItemNames, g.ItemName) {
+				out.ItemNames = append(out.ItemNames, g.ItemName)
+			}
+			continue
+		}
 		// Governance has judged every staged block above, and the declared
 		// tree below orders and prunes the item whatever is written here. The
 		// compare only decides which blocks reach the store.
@@ -523,6 +558,9 @@ type pushOutcome struct {
 	// Merges is what the push left of the sources somebody changed on the
 	// server, nil when it met none.
 	Merges *venue.PushMerges
+	// Translations is what became of the translations the push sent from the
+	// project's files, nil when it sent none.
+	Translations *venue.PushTranslations
 
 	// Governance is what the platform's review gate did not accept: the
 	// verdicts this push carried that the pusher was not entitled to make.

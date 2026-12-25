@@ -37,7 +37,7 @@ func TestPublisher_PublishesAFrozenLanguage(t *testing.T) {
 
 	bars := bstore.NewDeliveryBarStore(db.DB)
 	require.NoError(t, bars.SetOptIn(ctx, proj.ID, true, "u1", "the docs build reads it"))
-	p := &Publisher{Content: cs, Bars: bars, Sink: &MemorySink{}, Workspaces: acmeWorkspace(), now: func() time.Time { return time.Unix(100, 0) }}
+	p := &Publisher{Content: cs, Checks: checksOnly(cs), Bars: bars, Sink: &MemorySink{}, Workspaces: acmeWorkspace(), now: func() time.Time { return time.Unix(100, 0) }}
 
 	res, err := p.Publish(ctx, Request{Project: proj.ID, Stream: "main"})
 	require.NoError(t, err)

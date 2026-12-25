@@ -1,6 +1,6 @@
 package backend
 
-// The atlas on a project's Context hub: every rule, note, term and content
+// The atlas inside Context › Explore: every rule, note, term and content
 // cell the project holds, with the axes they sit on and the history of each,
 // for the Explore section. host.ContextAtlas assembles it, the same read
 // `kapi context atlas --json` prints, so the two surfaces show one thing.

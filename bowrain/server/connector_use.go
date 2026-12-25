@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -20,28 +21,32 @@ import (
 // errConnectorProject reports a caller who may not manage connectors on a
 // project the use affects: the one it names, or the one the connector is
 // bound to.
-var errConnectorProject = fmt.Errorf("%w: you need the manage_connectors permission on the project the connector belongs to and on the project you use it for", principal.ErrNotPermitted)
+var errConnectorProject = refusal.Newf("%w: you need the manage_connectors permission on the project the connector belongs to and on the project you use it for", principal.ErrNotPermitted)
 
 // errConnectorOutOfView is errConnectorProject for a project whose content the
 // caller may not view.
-var errConnectorOutOfView = fmt.Errorf("%w; you may not view it", errConnectorProject)
+var errConnectorOutOfView = refusal.Newf("%w; you may not view it", errConnectorProject)
 
 // errConnectorPermissions reports that the caller's permissions on a project
 // the use affects could not be read. Nothing was learned about the caller.
 var errConnectorPermissions = errors.New("your permissions could not be read; try again")
 
 // checkConnectorUse has the connector service ask connectorUse before every
-// use of a live connector, from the REST routes, gRPC and MCP alike.
+// use of a live connector, and tell contentArrived what every fetch changed,
+// from the REST routes, gRPC and MCP alike.
 func (s *Server) checkConnectorUse() {
 	if s.Services != nil && s.Services.Connector != nil {
 		s.Services.Connector.SetUseCheck(s.connectorUse)
+		s.Services.Connector.SetFetched(func(ctx context.Context, workspaceID, projectID, stream string, changed []string) {
+			s.contentArrived(ctx, triggerFetch, workspaceID, projectID, stream, changed)
+		})
 	}
 }
 
-// connectorUse judges a use of a connector: a fetch into or a publish from
-// projectID, or for an empty one, a use on the connector's own account. The
-// project and the one the connector is bound to are both affected, so the
-// caller needs manage_connectors on each. The server uses a connector for the
+// connectorUse judges a use of a connector: a fetch into projectID, or for an
+// empty one, a use on the connector's own account. The project and the one the
+// connector is bound to are both affected, so the caller needs
+// manage_connectors on each. The server uses a connector for the
 // project it is bound to and no other, and says so with the system principal
 // of that project (principal.SystemOf). A context that carries neither a
 // member nor that is refused. A connector bound to a project the caller may
@@ -234,13 +239,13 @@ func (s *Server) connectorRefusal(c *echo.Context, err error) error {
 	return errAccessDenied
 }
 
-// connectorStatusErr is the gRPC status of a failed fetch or publish.
-func connectorStatusErr(call string, err error) error {
+// connectorStatusErr is the gRPC status of a failed fetch.
+func connectorStatusErr(ctx context.Context, call string, err error) error {
 	if errors.Is(err, errConnectorProject) {
 		return status.Error(codes.PermissionDenied, errConnectorProject.Error())
 	}
 	if errors.Is(err, errConnectorPermissions) {
 		return status.Error(codes.Unavailable, errConnectorPermissions.Error())
 	}
-	return status.Errorf(codes.Internal, "%s: %v", call, err)
+	return grpcFailed(ctx, call, err)
 }

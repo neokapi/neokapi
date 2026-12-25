@@ -24,7 +24,14 @@ import (
 // competitor term the target holds, a voice profile rule it matches, or a
 // mandated term it lacks.
 func BlockTermVerdict(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, declared []coreprofile.TermRule) (store.TermCompliance, store.RuleTally) {
-	if tb == nil && coreprofile.BlockRuleCount(profile) == 0 && len(declared) == 0 {
+	return BlockTermVerdictUnder(ctx, block, srcLoc, tgtLoc, tb, profile, MandatedTermRules(ctx, tb, declared, srcLoc, tgtLoc))
+}
+
+// BlockTermVerdictUnder is BlockTermVerdict for a caller that judges many
+// translations: it derives the rules a translation must render once
+// (MandatedTermRules) and passes them with each.
+func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, mandated []coreprofile.TermRule) (store.TermCompliance, store.RuleTally) {
+	if tb == nil && coreprofile.BlockRuleCount(profile) == 0 && len(mandated) == 0 {
 		return store.TermComplianceNotGoverned, store.RuleTally{}
 	}
 	if block == nil {
@@ -37,8 +44,12 @@ func BlockTermVerdict(ctx context.Context, block *model.Block, srcLoc, tgtLoc mo
 	// PRESENCE (terms): a forbidden/competitor term appears in the target.
 	if tb != nil {
 		if m, ok := targetForbiddenTerm(ctx, tb, targetText, tgtLoc); ok {
-			return store.TermComplianceViolation, termRuleTally(m.Term.Text, m.Concept.ID,
-				fmt.Sprintf("%q is not to be used in %s", m.Term.Text, tgtLoc))
+			// The next draft reads this, so it says the word to write as well.
+			msg := fmt.Sprintf("%q is not to be used in %s", m.Term.Text, tgtLoc)
+			if use := terms.Replacement(m.Concept, m.Term); use != "" {
+				msg += fmt.Sprintf("; use %q", use)
+			}
+			return store.TermComplianceViolation, termRuleTally(m.Term.Text, m.Concept.ID, msg)
 		}
 	}
 	// PRESENCE (voice profile): a forbidden/competitor rule or a prohibited style
@@ -56,7 +67,7 @@ func BlockTermVerdict(ctx context.Context, block *model.Block, srcLoc, tgtLoc mo
 	// ABSENCE (terms and the recipe's rules): the source uses a concept or a
 	// declared rule whose mandated rendering for the target locale, or whose
 	// do-not-translate term, is missing from the target.
-	if missed := targetMissedMandatedTerms(ctx, tb, declared, block.SourceRuns(), block.TargetRuns(tgtLoc), srcLoc, tgtLoc); len(missed) > 0 {
+	if missed := targetMissedMandatedTerms(mandated, block.SourceRuns(), block.TargetRuns(tgtLoc), srcLoc, tgtLoc); len(missed) > 0 {
 		r := missed[0]
 		msg := fmt.Sprintf("%q is to be translated as %q", r.Term, r.Replacement)
 		if r.DoNotTranslate {
@@ -94,33 +105,32 @@ func targetForbiddenTerm(ctx context.Context, tb terms.Terminology, targetText s
 	return terms.TermMatch{}, false
 }
 
-// targetMissedMandatedTerms returns the rules the target VIOLATES by ABSENCE:
-// the source uses a concept's term, and the target holds none of the
-// renderings that concept accepts for tgtLoc. It determines exactly what the
-// term-check tool determines, by deriving the rules with terms.RulesFromConcepts
-// and asking coretools.TermCheckRunMissed, form by form, so a translation the
-// CLI gate passes misses nothing here and one it fails misses a rule. That
-// includes an admitted or approved term, a declared form of any rendering, an
-// English source term's regular inflections, placeholder names read as
-// syntax, and a do-not-translate term, which the target must keep verbatim.
-// Redirection through USE_INSTEAD / REPLACED_BY relations is not followed, as
-// in term-check.
-//
-// declared are the term rules the recipe declares for tgtLoc. They join the
-// concepts' rules as kapi's gate joins them, and tb may be nil when they are
-// all that governs the locale.
-func targetMissedMandatedTerms(ctx context.Context, tb terms.Terminology, declared []coreprofile.TermRule, sourceRuns, targetRuns []model.Run, srcLoc, tgtLoc model.LocaleID) []coreprofile.TermRule {
-	if strings.TrimSpace(model.RunsText(sourceRuns)) == "" || strings.TrimSpace(model.RunsText(targetRuns)) == "" {
-		return nil
-	}
+// MandatedTermRules are the rules a translation into tgtLoc must render: those
+// the concepts of tb give, joined with the ones the recipe declares for tgtLoc
+// as kapi's gate joins them. tb may be nil when the declared ones are all that
+// governs the locale.
+func MandatedTermRules(ctx context.Context, tb terms.Terminology, declared []coreprofile.TermRule, srcLoc, tgtLoc model.LocaleID) []coreprofile.TermRule {
 	var rules []coreprofile.TermRule
 	if tb != nil {
 		if concepts, err := tb.Concepts(ctx); err == nil && len(concepts) > 0 {
 			rules = terms.RulesFromConcepts(concepts, srcLoc, tgtLoc)
 		}
 	}
-	rules = coreprofile.WithDeclaredTermRules(rules, declared)
-	if len(rules) == 0 {
+	return coreprofile.WithDeclaredTermRules(rules, declared)
+}
+
+// targetMissedMandatedTerms returns the rules the target VIOLATES by ABSENCE:
+// the source uses a rule's term, and the target holds none of the renderings
+// the rule accepts for tgtLoc. It determines exactly what the term-check tool
+// determines, by asking coretools.TermCheckRunMissed, form by form, so a
+// translation the CLI gate passes misses nothing here and one it fails misses a
+// rule. That includes an admitted or approved term, a declared form of any
+// rendering, an English source term's regular inflections, placeholder names
+// read as syntax, and a do-not-translate term, which the target must keep
+// verbatim. Redirection through USE_INSTEAD / REPLACED_BY relations is not
+// followed, as in term-check.
+func targetMissedMandatedTerms(rules []coreprofile.TermRule, sourceRuns, targetRuns []model.Run, srcLoc, tgtLoc model.LocaleID) []coreprofile.TermRule {
+	if len(rules) == 0 || strings.TrimSpace(model.RunsText(sourceRuns)) == "" || strings.TrimSpace(model.RunsText(targetRuns)) == "" {
 		return nil
 	}
 	return coretools.TermCheckRunMissed(&coretools.TermCheckConfig{

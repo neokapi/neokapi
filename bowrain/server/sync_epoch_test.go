@@ -3,10 +3,13 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/venue"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/stretchr/testify/assert"
@@ -35,18 +38,28 @@ func epochInit(t *testing.T, srv *Server, authHeader, projectID, stream string, 
 
 // The content-model epoch, from the client's side of the wire.
 //
-// One server and one project across the cases, isolated by STREAM. Standing a
-// server up runs the whole migration set into a fresh schema and this package
-// pays that per test function — against a 15-minute budget it has already
-// overrun once — and a second project is not available to pay it with anyway.
-// The stream is the right seam regardless: the mark is recorded per stream, so
-// two streams cannot see each other's.
+// One server and one project across the cases: standing a server up runs the
+// whole migration set into a fresh schema, and this package pays that for every
+// test function.
 func TestSyncPushInit_ContentModelEpoch(t *testing.T) {
 	srv, token := newTestServer(t)
 	authHeader := "Bearer " + token
 	pid := createProject(t, srv, token)
 
-	// A committed push marks `main`, and from here it is the stream that holds
+	// Nobody has pushed to the project, so there is nothing to downgrade, and a
+	// push that negotiated and stopped there changes nothing about that: closing a
+	// stream on the strength of content that never arrived would lock out
+	// producers who could still write it correctly.
+	t.Run("an empty project refuses nobody", func(t *testing.T) {
+		require.Equal(t, http.StatusOK,
+			epochInit(t, srv, authHeader, pid, "main", venue.ContentModelEpoch, false).Code)
+		for _, stream := range []string{"main", "fresh"} {
+			assert.Equal(t, http.StatusOK,
+				epochInit(t, srv, authHeader, pid, stream, venue.ContentModelEpoch-1, false).Code, stream)
+		}
+	})
+
+	// An applied push marks `main`, and from here it is the stream that holds
 	// content from this generation.
 	pushBlocks(t, srv, srv.GetEcho(), authHeader, pid, []pushBlockItem{
 		{ID: "b1", Text: "Hello", ItemName: "en.json"},
@@ -75,21 +88,55 @@ func TestSyncPushInit_ContentModelEpoch(t *testing.T) {
 			epochInit(t, srv, authHeader, pid, "main", venue.ContentModelEpoch-1, true).Code)
 	})
 
-	// A stream nobody has pushed to holds nothing to downgrade, so the guard
-	// must not turn a first push into a conflict.
-	t.Run("a fresh stream refuses nobody", func(t *testing.T) {
-		assert.Equal(t, http.StatusOK, epochInit(t, srv, authHeader, pid, "fresh", 0, false).Code)
+	// A new stream starts from main's content, so its first push is judged by
+	// what main holds.
+	t.Run("a new stream is judged by main", func(t *testing.T) {
+		assert.Equal(t, http.StatusOK, epochInit(t, srv, authHeader, pid, "fresh", venue.ContentModelEpoch, false).Code)
+		rec := epochInit(t, srv, authHeader, pid, "fresh", venue.ContentModelEpoch-1, false)
+		assert.Equal(t, http.StatusConflict, rec.Code)
+		assert.Equal(t, apiclient.PushContentModelNewerCode, pushRefusalCode(t, rec.Body.Bytes()))
 	})
+}
 
-	// The mark is set by a committed push, not by one that merely negotiated:
-	// closing a stream on the strength of content that never arrived would lock
-	// out producers who could still write it correctly.
-	t.Run("an abandoned push does not close the stream", func(t *testing.T) {
-		require.Equal(t, http.StatusOK,
-			epochInit(t, srv, authHeader, pid, "abandoned", venue.ContentModelEpoch, false).Code)
+// A project that `kapi init` made, before anybody signed in, is guarded like one
+// made in the app: its first push marks its main stream, and so does the first
+// push after an upgrade to a project whose main stream has no row.
+func TestSyncPushInit_ContentModelEpochOfAClaimedProject(t *testing.T) {
+	srv, token := newTestServer(t)
+	authHeader := "Bearer " + token
+	pid, claim := anonymousProject(t, srv, "")
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/projects/claim", strings.NewReader(`{"claim_token":"`+claim+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", authHeader)
+	rec := httptest.NewRecorder()
+	srv.GetEcho().ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	cs := srv.ContentStore.(*bstore.PostgresStore)
+	_, err := cs.GetStream(t.Context(), pid, "main")
+	require.NoError(t, err)
 
-		assert.Equal(t, http.StatusOK,
-			epochInit(t, srv, authHeader, pid, "abandoned", venue.ContentModelEpoch-1, false).Code,
-			"a negotiation that never committed marks nothing")
-	})
+	for n, withRow := range []bool{true, false} {
+		if !withRow {
+			_, err := cs.SQLDB().ExecContext(t.Context(), `DELETE FROM streams WHERE project_id = $1`, pid)
+			require.NoError(t, err)
+		}
+		pushBlocks(t, srv, srv.GetEcho(), authHeader, pid, []pushBlockItem{{ID: "b1", Text: fmt.Sprint("Hello ", n), ItemName: "en.json"}})
+		assert.Equal(t, http.StatusConflict, epochInit(t, srv, authHeader, pid, "main", venue.ContentModelEpoch-1, false).Code, "row: %v", withRow)
+		assert.Equal(t, http.StatusOK, epochInit(t, srv, authHeader, pid, "main", venue.ContentModelEpoch, false).Code, "row: %v", withRow)
+	}
+}
+
+// A file the server reads itself holds what the server's own content model
+// reads, so a push from an older kapi is refused after an upload too.
+func TestSyncPushInit_ContentModelEpochOfAnUpload(t *testing.T) {
+	srv, token := newTestServer(t)
+	authHeader := "Bearer " + token
+	pid := createProject(t, srv, token)
+
+	uploadOnce(t, srv, pid, "en.json", []byte(`{"greeting":"Hello"}`))
+
+	rec := epochInit(t, srv, authHeader, pid, "main", venue.ContentModelEpoch-1, false)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Equal(t, apiclient.PushContentModelNewerCode, pushRefusalCode(t, rec.Body.Bytes()))
+	assert.Equal(t, http.StatusOK, epochInit(t, srv, authHeader, pid, "main", venue.ContentModelEpoch, false).Code)
 }

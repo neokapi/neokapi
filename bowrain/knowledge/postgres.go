@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/id"
@@ -464,6 +465,30 @@ func (s *PostgresKnowledgeStore) ListRevisions(ctx context.Context, workspaceID,
 	return result, rows.Err()
 }
 
+// RevisionsOf implements Store.
+func (s *PostgresKnowledgeStore) RevisionsOf(ctx context.Context, workspaceID string, conceptIDs []string) (map[string][]*ConceptRevision, error) {
+	out := make(map[string][]*ConceptRevision, len(conceptIDs))
+	if len(conceptIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.run().QueryContext(ctx,
+		`SELECT workspace_id, concept_id, rev, snapshot, summary, actor, changeset_id, created_at
+		 FROM kg_concept_revisions WHERE workspace_id = $1 AND concept_id = ANY($2)
+		 ORDER BY concept_id, rev`, workspaceID, conceptIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list the revisions of concepts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		r, err := scanRevision(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[r.ConceptID] = append(out[r.ConceptID], r)
+	}
+	return out, rows.Err()
+}
+
 func (s *PostgresKnowledgeStore) LatestRev(ctx context.Context, workspaceID, conceptID string) (int64, error) {
 	var rev int64
 	err := s.run().QueryRowContext(ctx,
@@ -613,7 +638,7 @@ func (s *PostgresKnowledgeStore) SetChangeSetStatus(ctx context.Context, workspa
 		`SELECT status FROM kg_changesets WHERE workspace_id = $1 AND id = $2 FOR UPDATE`,
 		workspaceID, changesetID).Scan(&fromStr)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("change-set %s not found", changesetID)
+		return fmt.Errorf("change-set %s not found: %w", changesetID, err)
 	}
 	if err != nil {
 		return fmt.Errorf("load change-set status: %w", err)
@@ -775,27 +800,6 @@ func (s *PostgresKnowledgeStore) ListOpenChanges(ctx context.Context, workspaceI
 	return out, rows.Err()
 }
 
-// CountChangeSetsByStatus groups the workspace's change-sets by status.
-func (s *PostgresKnowledgeStore) CountChangeSetsByStatus(ctx context.Context, workspaceID string) (map[ChangeSetStatus]int, error) {
-	rows, err := s.run().QueryContext(ctx,
-		`SELECT status, COUNT(*) FROM kg_changesets WHERE workspace_id = $1 GROUP BY status`, workspaceID)
-	if err != nil {
-		return nil, fmt.Errorf("count change-sets by status: %w", err)
-	}
-	defer rows.Close()
-
-	out := map[ChangeSetStatus]int{}
-	for rows.Next() {
-		var status string
-		var n int
-		if err := rows.Scan(&status, &n); err != nil {
-			return nil, fmt.Errorf("scan change-set status count: %w", err)
-		}
-		out[ChangeSetStatus(status)] = n
-	}
-	return out, rows.Err()
-}
-
 // SetChangeSetImpact writes the blast-radius summary onto a change-set, leaving
 // every other column — UpdatedAt included — untouched.
 func (s *PostgresKnowledgeStore) SetChangeSetImpact(ctx context.Context, workspaceID, changesetID string, summary *ImpactSummary) error {
@@ -941,7 +945,7 @@ func (s *PostgresKnowledgeStore) AppendOp(ctx context.Context, op *ChangeSetOp) 
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := lockChangeSet(ctx, tx, op.WorkspaceID, op.ChangesetID); err != nil {
+	if err := lockDraft(ctx, tx, op.WorkspaceID, op.ChangesetID); err != nil {
 		return err
 	}
 
@@ -964,6 +968,37 @@ func (s *PostgresKnowledgeStore) AppendOp(ctx context.Context, op *ChangeSetOp) 
 	return nil
 }
 
+// RenewRelease replaces what the release at seq of an open change-set says it
+// changes with what the server works out now. The operations it releases stay
+// the same. An approval names what it was shown, so none covers the new text by
+// accident.
+func (s *PostgresKnowledgeStore) RenewRelease(ctx context.Context, workspaceID, changesetID string, seq int64, r LogReleasePayload) error {
+	payload, err := json.Marshal(r)
+	if err != nil {
+		return fmt.Errorf("render a release: %w", err)
+	}
+	if _, err := s.run().ExecContext(ctx,
+		`UPDATE kg_changeset_ops o SET payload = $4
+		 FROM kg_changesets c
+		 WHERE o.workspace_id = $1 AND o.changeset_id = $2 AND o.seq = $3 AND o.op = $5
+		   AND c.workspace_id = o.workspace_id AND c.id = o.changeset_id AND c.status IN ($6, $7, $8)`,
+		workspaceID, changesetID, seq, string(payload), string(OpLogRelease),
+		string(ChangeSetDraft), string(ChangeSetInReview), string(ChangeSetApproved)); err != nil {
+		return fmt.Errorf("renew a release: %w", err)
+	}
+	return nil
+}
+
+// lockDraft locks a change-set for an edit of its operations, which only a
+// draft takes: what a reviewer reads and approves stays as it is.
+func lockDraft(ctx context.Context, tx storage.Runner, workspaceID, changesetID string) error {
+	status, err := lockChangeSet(ctx, tx, workspaceID, changesetID)
+	if err == nil && status != ChangeSetDraft {
+		err = refusal.Newf("the edits of a change are changed while it is a draft only (it is %q)", status)
+	}
+	return err
+}
+
 func lockChangeSet(ctx context.Context, tx storage.Runner, workspaceID, changesetID string) (ChangeSetStatus, error) {
 	var status ChangeSetStatus
 	err := tx.QueryRowContext(ctx,
@@ -979,7 +1014,15 @@ func lockChangeSet(ctx context.Context, tx storage.Runner, workspaceID, changese
 }
 
 func (s *PostgresKnowledgeStore) RemoveOp(ctx context.Context, workspaceID, changesetID string, seq int64) error {
-	res, err := s.run().ExecContext(ctx,
+	tx, err := s.begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin op tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockDraft(ctx, tx, workspaceID, changesetID); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx,
 		`DELETE FROM kg_changeset_ops WHERE workspace_id = $1 AND changeset_id = $2 AND seq = $3`,
 		workspaceID, changesetID, seq)
 	if err != nil {
@@ -989,7 +1032,7 @@ func (s *PostgresKnowledgeStore) RemoveOp(ctx context.Context, workspaceID, chan
 	if n == 0 {
 		return fmt.Errorf("change-set op %s/%d not found: %w", changesetID, seq, sql.ErrNoRows)
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *PostgresKnowledgeStore) ListOps(ctx context.Context, workspaceID, changesetID string) ([]*ChangeSetOp, error) {

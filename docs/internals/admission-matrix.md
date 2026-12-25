@@ -34,10 +34,19 @@ no expectation is written by hand:
 - the effective permission is the role where the effect lands, intersected
   with the token's scope, and an unreadable scope admits nothing;
 - a viewer writes nothing, and unattributed or unreadable input is refused;
-- a person with the row's `Govern` permission at the reach is admitted;
+- a person with the row's `Govern` permission at the reach is admitted. A
+  permission limited to a region admits a write only where the region covers
+  every point it changes, and any other becomes a suggestion
+  (`admission/region_test.go`, `terms_region_test.go`). A voice belongs to the
+  workspace and holds wherever a project binds it, so a change to one governs
+  the whole project, and no region covers it. It lands in every project of the
+  workspace, so `Server.writeVoiceProfile` refuses a member whose rights in one of
+  them were not read (`Server.judgedEverywhere`);
+- a write of terms, of a voice or of where rules apply whose content is missing
+  or does not decode is refused to everybody (`logTx.readable`);
 - any other governed write becomes a suggestion, on every path: a translator's,
   a narrowed token's, a claim token's, and a tool's, which never changes
-  governance or recipe settings itself (`contextop.PersonDecides`);
+  governance or `kapi.yaml` settings itself (`contextop.PersonDecides`);
 - a write nothing governs (`Govern` 0) is refused to a principal without the
   row's `Submit` permission;
 - the server's writer name and its verdicts are refused to every client;
@@ -49,7 +58,25 @@ no expectation is written by hand:
 
 These are the founder's rules of 2026-12-07 (#4112), with the keep of
 directed agent work from 2026-12-09. Nothing is refused for lack of permission
-except a viewer's write.
+except a viewer's write. A merge that would leave one of its edits a suggestion
+writes nothing: the change-set stays open, for a member who manages its terms.
+
+An approval asks what the write asks. A member approves a waiting operation when
+admission would let it take effect as their own (`admission.MayApprove`), and a
+change-set when they could make every edit of it (`Server.mayMake`). An edit of
+an unknown type, or one that cannot be read, is made by nobody. The merge
+asks the approver again, for the review permission too. The owner approves their
+own work alone while no other reviewer could approve any edit of it
+(`Server.othersApprove`), and splits a change-set when another could approve a
+part. Such an owner decides once: their own operations take effect with the push
+(`decidesAlone` in `admission/alone.go`), and a change-set they wrote merges when
+they send it (`Server.mergeAlone`). Both ask `admission.AskOthers`.
+
+A rejection asks the same as an approval. A change leaves review without one only
+for who may approve it, or for who wrote and sent all of it: on the change's page
+(`Server.mayWithdraw`), and in admission for an answer that would end it
+(`mayEnd` in `admission/withdraw.go`). Anybody else's answer to the rule stands
+as a suggestion. The cases are in `changeset_approval_test.go`.
 
 ## The invariant
 

@@ -164,11 +164,11 @@ func (s *Server) termScanBlocked(ctx context.Context, wsID, wsSlug string) (stri
 	if s.PlatformConfig == nil || s.PlatformConfig.AIProvider() == "" {
 		return scanNoAI, time.Time{}
 	}
-	if s.QuotaStore != nil && wsSlug != "" {
-		remaining, err := s.QuotaStore.CheckQuota(ctx, wsSlug)
+	if s.QuotaStore != nil && wsID != "" {
+		remaining, err := s.QuotaStore.CheckQuota(ctx, wsID)
 		if err != nil {
 			// The worker checks the limit again before it spends anything.
-			slog.WarnContext(ctx, "term scan: AI limit check failed", "workspace", wsSlug, "error", err)
+			slog.WarnContext(ctx, "term scan: AI limit check failed", "workspace", wsID, "error", err)
 		} else if remaining <= 0 {
 			return scanWaitingQuota, jobs.QuotaResetsAt(time.Now())
 		}

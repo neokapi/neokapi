@@ -12,6 +12,7 @@ const result: CheckRunResult = {
   files: [
     {
       path: "/p/docs/help/billing.json",
+      doc: "docs/help/billing.json",
       findings: [
         {
           category: "placeholder",

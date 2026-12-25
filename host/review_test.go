@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/devenvtest"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -187,6 +188,7 @@ func TestReview_QueueListsUnreviewedUnits(t *testing.T) {
 	for _, it := range q.Pending {
 		assert.Equal(t, "nb", it.Locale)
 		assert.Equal(t, "en", it.SourceLocale, "queue items carry the project's source locale")
+		assert.Equal(t, change.Ref{Doc: "en.json", Block: it.Key, Edition: model.Variant("nb")}, it.Ref, "the block a decision names")
 	}
 
 	// Approve one; the queue shrinks to the other.
@@ -322,7 +324,7 @@ func assertCommittedUnits(t *testing.T, root string, want int, msg string) {
 // TestReviewQueueText_NamesTheEstablishedRung: the footer tells a reviewer
 // where an approval puts the unit, in the ladder's own word.
 func TestReviewQueueText_NamesTheApprovedRung(t *testing.T) {
-	out := reviewQueueOutput{Pending: []ReviewQueueItem{{Locale: "nb", File: "nb.json", Key: "a", Source: "Apple"}}}
+	out := reviewQueueOutput{Pending: reviewQueueRows([]ReviewQueueItem{{Locale: "nb", File: "nb.json", Key: "a", Source: "Apple"}})}
 	var b strings.Builder
 	require.NoError(t, out.FormatText(&b))
 	assert.Contains(t, b.String(), "the block is approved")

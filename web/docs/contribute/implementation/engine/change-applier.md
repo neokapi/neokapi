@@ -1,7 +1,7 @@
 ---
 sidebar_position: 7
 id: change-applier
-title: "Note: The change applier (core/change)"
+title: "The change applier (core/change)"
 description: "The core/change package: the kapi.change/v1 contract types, strict decoding, the generated schema and TypeScript types, ApplyBlock, the capabilities a format declares, the status effects of an edit, Diff, and how tools write content through it."
 keywords: [core/change, ApplyBlock, change set, edition revision, if_match, Diff, "@neokapi/contract-types", implementation note]
 architecture:
@@ -63,13 +63,13 @@ The generator fails in these cases:
 
 An operation states the revision of the edition that its sender read. `model.EditionRevision(block, key)` is `r:` followed by 16 hex digits of a SHA-256 hash. The hash input is the edition key, a zero byte, and the edition's runs as canonical JSON (`model.CanonicalRunsJSON`, the form the TypeScript mirror writes). Inline codes count, with their data and attributes. Status, origin and all other editions are excluded. A review decision therefore does not change a revision, and a source edit leaves a translation's revision unchanged. An edition that the block does not contain reads as `absent`.
 
-`if_match` is a revision, `absent` to create an edition, or `*` for a blind write. Only a person may send `*`. A write to a derived edition also records its `basis`: the revision of the authoritative edition it was made from. That is the revision the sender gives, or else the authoritative edition as the earlier operations in the set left it. With `require_basis` set, a basis that no longer matches is rejected as `stale`.
+`if_match` is a revision, `absent` to create an edition, or `*` for a blind write. Only a person may send `*`. A write to a derived edition also records its `basis`: the revision of the authoritative edition it was made from. That is the revision the sender gives, or else the authoritative edition as the earlier operations in the set left it. With `require_basis` set, a basis that no longer matches is rejected as `stale`. The authoritative edition matches under each key a reader may take its revision under (`model.Block.SourceRevisions`): no language, the language of the document, and the language the block was read in.
 
 ## ApplyBlock {#applyblock}
 
 `ApplyBlock(block, ops, env)` applies these operations to one block in memory: `set_content`, `replace_text`, `remove_edition`, `annotate`, `unannotate` and the in-process provenance operation. It returns one result per operation. It checks every precondition against the block as it was when called. It then applies the operations in order. It writes nothing unless every operation applies.
 
-When an operation is rejected, every other result reports that operation in `blocked_by`. A `stale` rejection includes the current edition. `set_attribute`, `mark` and a new code in a runs payload apply where the block's format declares support for them (see [What a format can write](#what-a-format-can-write)). `native` is rejected as `unsupported`.
+When an operation is rejected, every other result reports that operation in `blocked_by`. A `stale` rejection includes the current edition. If another block now holds the revision in `if_match`, the service reads the document once more and names that block instead (`applyRun.followMoved`). It does so only where a key counts texts (`FormatFacts.NamesBlocksByKey`, `reconcile.InList`), the block has no durable key, and the operation's `basis` does not show that the block has the same text as before. `set_attribute`, `mark` and a new code in a runs payload apply where the block's format declares support for them (see [What a format can write](#what-a-format-can-write)). `native` is rejected as `unsupported`.
 
 `insert_block` and `delete_block` change the set of blocks in a document. `ApplyBlock` changes one block, so it rejects them too. The change service applies them through the document's home and the format's writer ([the change contract](../../architecture/engine/the-change-contract.md)). The service builds a new block's editions by running `ApplyBlock` on an empty block, so their content follows the rules below.
 
@@ -95,6 +95,8 @@ A `find` is placeholder text (`find.go`):
 - If the find passed over one half of a pair without naming it, and the replacement drops that half while the other half stays, the edit is rejected as `guard`/`codes_changed` for that half.
 - A `find` that matches nothing is rejected as `not_found`. The rejection includes `searched` (the path and the text that was searched) and up to three near matches as candidates. A near match differs only in case, white space or punctuation, including a typographic apostrophe or quote.
 - A token for a code that the sequence does not contain is reported.
+
+An edit whose `find` names no code is narrowed before it is applied (`model.NarrowTextEdit`): the whole words that its text and the replacement both start or end with are left out of the range. Text without spaces between its words, such as Chinese, counts as one word between two spaces or punctuation marks, and a part of it is left out only when that part is all that remains of one side. A combining mark or an emoji sequence is never cut. An edit that only adds words narrows to an insertion. `model.ApplyTextEdits` places it among the codes that stand there: inside each paired code that holds the whole range the edit named, and beside every other one. When such a code starts or ends with the space beside the insertion, the insertion moves over that space. `model.RunEdit` carries the range the edit named, so an overlay follows by the same rule. The narrowed range is also what the overlays follow and what later operations are checked against, so a later edit may name a word that an earlier one left in place.
 
 The result's `resolved` field returns each position as run positions under `model.RangeAnchor`'s attribution, where the end of a text run is the start of the next run. Positions refer to the edition as the operation found it. Each position (`change.Position`) prints its `run` and `offset`, including a zero offset. A rejected operation reports no positions.
 
@@ -172,4 +174,4 @@ search-replace and case-transform edit this way:
 
 ## The edit guard {#the-edit-guard}
 
-`scripts/editguard` type-checks every module. It reports each call that points a format writer at a file (`SetOutput(path string) error`) outside the format packages and the listed exceptions, with what each call writes. `make check-edit-writes` runs it in `make lint`, `make pre-push` and CI.
+`scripts/editguard` type-checks every module. It reports each call that points a format writer at a file (`SetOutput(path string) error`) outside the format packages and the listed exceptions, with what each call writes. It also reports each call that opens a document with a reader's own `Open`, where [`format.OpenDocument`](/contribute/formats) would settle the charset first. `make check-edit-writes` runs it in `make lint`, `make pre-push` and CI.

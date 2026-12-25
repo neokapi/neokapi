@@ -326,7 +326,7 @@ func (ctx *ProjectContext) ResolveContentReport(reg *registry.FormatRegistry) (C
 				if coll.Name != "" {
 					where = fmt.Sprintf("content collection %q", coll.Name)
 				}
-				return ContentResolution{}, fmt.Errorf("%s: pattern %q cannot be expanded: %s, so its content would resolve to nothing. Fix the pattern in the recipe: %w",
+				return ContentResolution{}, fmt.Errorf("%s: pattern %q cannot be expanded: %s, so its content would resolve to nothing. Fix the pattern in kapi.yaml: %w",
 					where, item.Path, patternFault(item.Path), doublestar.ErrBadPattern)
 			}
 			items = append(items, resolvingItem{item: item, ci: ci, ii: ii})

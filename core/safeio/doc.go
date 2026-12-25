@@ -1,6 +1,6 @@
 // Package safeio provides resource limits and path confinement for untrusted
 // input in the CLI, server and browser WASM builds. It is pure Go and supports
-// both js/wasm and wasip1.
+// js/wasm and wasip1.
 //
 // # Consistent limits
 //
@@ -17,6 +17,8 @@
 //   - [LimitedWriter] and [Budget.Writer] enforce output limits.
 //   - [DepthGuard] tracks recursive entry and exit and returns [ErrTooDeep]
 //     when the configured depth is exceeded.
+//   - [Budget.XMLReader], [ZipLimits.OpenXML] and [ZipLimits.ReadXML] refuse XML
+//     whose elements are nested deeper than the limit, before a parser reads it.
 //   - [ZipLimits] and [ZipGuard] limit uncompressed entry size, inflation ratio,
 //     total size and entry count. Streaming checks enforce these limits even
 //     when archive headers understate the expanded size.
@@ -33,9 +35,10 @@
 //
 // Archive readers validate metadata with [ZipLimits.CheckReader] and read entries
 // through [ZipLimits.ReadEntry] or [ZipLimits.OpenEntry]. Whole-input readers use
-// [Budget.Reader] to bound buffering. Recursive walkers use [DepthGuard]; iterative
-// walkers, such as the XML element stack, do not consume the Go call stack with
-// each nested element.
+// [Budget.Reader] to bound buffering. Depth is bounded in XML by [Budget.XMLReader]
+// or [ZipLimits.OpenXML], and in other formats by a [DepthGuard] or a count that
+// returns [TooDeep]. A walker that does not recurse needs the bound too: work
+// for each open ancestor grows with the square of the depth.
 //
 // A child reader handling embedded content must apply its own limits. Integration
 // is reader-specific; importing this package alone provides no protection. Track

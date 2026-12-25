@@ -394,7 +394,7 @@ func (s *Server) recheckProjectTargets(ctx context.Context, proj *platstore.Proj
 	}
 	s.shipInputsChanged(ctx, proj.WorkspaceID, proj.ID, "main")
 	for _, sb := range changed {
-		s.publishEditorBlockChange(proj.ID, sb.Block.ID, sb.ItemName, "main", "updated", actor, "")
+		s.publishEditorBlockChange(editorBlockChange(proj.ID, sb.Block.ID, sb.ItemName, "main", "updated", actor, ""))
 	}
 
 	locales := sortedLocales(affected)
@@ -410,22 +410,12 @@ func (s *Server) recheckProjectTargets(ctx context.Context, proj *platstore.Proj
 	return nil
 }
 
-// workspaceTermsByID resolves the workspace terms from a workspace ID. The
-// event bus carries the workspace id, but the per-workspace content memory/terms stores are
-// keyed by slug, so this bridges id → slug via the auth store.
+// workspaceTermsByID returns the terms of the workspace with the id.
 func (s *Server) workspaceTermsByID(ctx context.Context, wsID string) (terms.Store, error) {
-	if s.AuthStore == nil || s.wsStores == nil {
+	if s.wsStores == nil {
 		return nil, errKnowledgeUnavailable
 	}
-	ws, err := s.AuthStore.GetWorkspace(ctx, wsID)
-	if err != nil {
-		return nil, err
-	}
-	slug := ws.Slug
-	if slug == "" {
-		slug = wsID
-	}
-	return s.wsStores.getTerms(ctx, slug)
+	return s.wsStores.termsOf(ctx, wsID)
 }
 
 // conceptHasForbiddenTerm reports whether a concept carries a forbidden or

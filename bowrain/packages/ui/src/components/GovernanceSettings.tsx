@@ -128,6 +128,24 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
     }
   };
 
+  const deleteGroup = async (id: string) => {
+    try {
+      await api.deleteGroup(ws, id);
+      await reload();
+    } catch (e) {
+      setError({ title: "Couldn't delete the team", cause: e });
+    }
+  };
+
+  const deleteDeny = async (id: string) => {
+    try {
+      await api.deleteDenyRule(ws, id);
+      await reload();
+    } catch (e) {
+      setError({ title: "Couldn't remove the deny rule", cause: e });
+    }
+  };
+
   const createDeny = async () => {
     if (!denyForm.subject_id.trim() || !denyForm.permissions.trim()) return;
     try {
@@ -161,6 +179,8 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
   };
 
   if (!activeWorkspace) return null;
+  // Only an owner changes what the owner's role holds.
+  const roles = WORKSPACE_ROLES.filter((r) => r !== "owner" || activeWorkspace.role === "owner");
 
   return (
     <PageContainer width="standard" className="flex flex-col gap-6">
@@ -204,7 +224,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                 help="The permissions a workspace role carries; blank keeps the built-in default."
               >
                 <ul className="flex flex-col gap-2">
-                  {WORKSPACE_ROLES.map((role) => (
+                  {roles.map((role) => (
                     <li key={role} className="flex flex-wrap items-center gap-2">
                       <span className="w-20 text-sm capitalize">{role}</span>
                       <Input
@@ -250,7 +270,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                     className="max-w-[180px]"
                   />
                   <Input
-                    placeholder="permissions e.g. manage_tm,review"
+                    placeholder="permissions e.g. manage_memory,review"
                     aria-label="Denied permissions"
                     value={denyForm.permissions}
                     onChange={(e) => setDenyForm((f) => ({ ...f, permissions: e.target.value }))}
@@ -286,7 +306,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                           variant="ghost"
                           size="sm"
                           className="text-destructive"
-                          onClick={() => void api.deleteDenyRule(ws, r.id).then(reload)}
+                          onClick={() => void deleteDeny(r.id)}
                         >
                           Delete
                         </Button>
@@ -336,7 +356,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                       variant="ghost"
                       size="sm"
                       className="text-destructive"
-                      onClick={() => void api.deleteGroup(ws, g.id).then(reload)}
+                      onClick={() => void deleteGroup(g.id)}
                     >
                       Delete
                     </Button>

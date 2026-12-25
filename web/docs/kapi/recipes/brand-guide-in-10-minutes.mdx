@@ -19,8 +19,8 @@ Choose a built-in starter pack and adapt it to your requirements: `professional-
 <TabItem value="desktop" label="Desktop" default>
 
 1. **Start from your assistant or the CLI** to produce `brand/voice.yaml` (the tabs to the right); the profile is authored as a file either way.
-2. **Bind it** in **Project Settings**, so the project enforces it.
-3. **See it work.** The **findings** count on the project's **Overview** includes voice findings over everything the project tracks, and the voice gate is added to each locale's [ship-gate cell](/kapi/recipes/ship-gates-and-ci).
+2. **Bind it** in **Settings → General**, so the project enforces it.
+3. **See it work.** The **findings** count on the project's **Home** includes voice findings over everything the project tracks. In a project that translates, the voice gate is part of each language's [ship gate](/kapi/recipes/ship-gates-and-ci).
 
 </TabItem>
 <TabItem value="agent" label="Agent (Claude)">
@@ -28,7 +28,7 @@ Choose a built-in starter pack and adapt it to your requirements: `professional-
 The assistant drafts the profile from copy you already have:
 
 ```text
-Draft a voice profile for us. Base the tone on our README and landing page, forbid the usual filler ("leverage", "seamless", "cutting-edge"), and use "sign in" not "log in". Bind it in the recipe.
+Draft a voice profile for us. Base the tone on our README and landing page, forbid the usual filler ("leverage", "seamless", "cutting-edge"), and use "sign in" not "log in". Bind it in kapi.yaml.
 ```
 
 The assistant scaffolds from `kapi voice new`, fills tone and terms from your existing copy, writes `brand/voice.yaml`, binds it under `defaults.voice`, and runs `kapi context sync --files-only` so `AGENTS.md` and `CLAUDE.md` state the voice for the next session. You review the YAML (it's short) and correct the judgment calls. Then ask for the proof:
@@ -50,7 +50,7 @@ kapi voice import brand/voice.yaml                         # 4. voice into the s
 kapi check README.md                                       # 5. first enforced check
 ```
 
-The import prints the id it filed the profile under. Name that id in the recipe and every surface picks the profile up without flags:
+The import prints the id it filed the profile under. Name that id in `kapi.yaml` and every surface picks the profile up without flags:
 
 ```yaml title="kapi.yaml"
 defaults:

@@ -38,11 +38,12 @@ import { SafeAreaView } from "../../../components/SafeArea";
 import { ActionBar } from "../../../components/ActionBar";
 import { ContextSheet } from "../../../components/ContextSheet";
 import { PagesList } from "../../../components/PagesList";
+import { DecisionNotices } from "../../../components/DecisionNotices";
+import { DeskList } from "../../../components/DeskList";
 import { FixSheet } from "../../../components/FixSheet";
 import { CoAuthoredToggle } from "../../../components/CoAuthoredToggle";
 import { ReadingToggle } from "../../../components/ReadingToggle";
 import { ReviewCard } from "../../../components/ReviewCard";
-import { RunText } from "../../../components/RunText";
 import {
   StackedCard,
   SwipeCard,
@@ -55,17 +56,15 @@ import { useAuth } from "../../../lib/auth";
 import { UndoSnackbar } from "../../../components/UndoSnackbar";
 import {
   DECISION_KEY,
-  dismissNotice,
   hidesCard,
   holdDecision,
   lastDecision,
-  NOTICES_KEY,
   planUndo,
+  readStanding,
   undoDecision,
   useDecisionLog,
   WITHDRAW_KEY,
   type DecisionKind,
-  type DecisionNotice,
   type LoggedDecision,
   type WithdrawVars,
 } from "../../../lib/decisions";
@@ -86,24 +85,6 @@ const PAGE = 50;
 const STACK = 2;
 
 const displayFont = Platform.select({ ios: "ui-serif", default: "serif" });
-
-/** What a notice tells the reviewer about a decision that did not land as made. */
-function noticeText(kind: DecisionNotice["kind"]): string {
-  switch (kind) {
-    case "stale":
-      return t("This text changed after you read it. The new version is back in the deck.");
-    case "partial":
-      return t(
-        "Your correction is recorded where the text matches it. Someone else changed the other copies first: check them in the deck.",
-      );
-    case "held":
-      return t("Your correction is saved and waits for another reviewer.");
-    case "self_reviewed":
-      return t("Recorded as your self-review. Another member approves it next.");
-    case "refused":
-      return t("The server did not accept a decision.");
-  }
-}
 
 function useOnline(): boolean {
   return useSyncExternalStore(
@@ -394,13 +375,6 @@ export default function DeckScreen() {
     setFixing(null);
   };
 
-  const notices = useQuery<DecisionNotice[]>({
-    queryKey: NOTICES_KEY,
-    queryFn: () => qc.getQueryData<DecisionNotice[]>(NOTICES_KEY) ?? [],
-    initialData: [],
-    staleTime: Infinity,
-  }).data.filter((n) => n.card.locale === locale);
-
   return (
     <SafeAreaView className="bg-background flex-1" edges={["bottom", "left", "right"]}>
       {/* The header takes the page colour, so the deck reads as one surface in both themes. */}
@@ -447,6 +421,12 @@ export default function DeckScreen() {
           <CoAuthoredToggle value={coauthored} onChange={setCoAuthored} counts={coCounts} />
         ) : null}
       </View>
+      <DecisionNotices
+        scope={scope}
+        locale={locale}
+        loadStanding={(v, signal) => readStanding(client.with({ signal }), v)}
+        onSave={(card, runs, reasons) => record(card, "fix", { runs, reasons })}
+      />
       {mode === "pages" && pages.data ? (
         <View className="flex-1 px-5 pt-3">
           {sample ? (
@@ -523,22 +503,6 @@ export default function DeckScreen() {
           </Text>
         ) : null}
 
-        {notices.map((n) => (
-          <View
-            key={n.id}
-            testID={`notice-${n.kind}`}
-            className="bg-warning mx-4 mb-2 gap-1 rounded-xl px-3 py-2"
-          >
-            <Text className="text-warning-foreground text-sm">{noticeText(n.kind)}</Text>
-            {n.message && n.kind === "refused" ? (
-              <Text className="text-warning-foreground text-xs">{n.message}</Text>
-            ) : null}
-            <Pressable accessibilityRole="button" onPress={() => dismissNotice(qc, n.id)}>
-              <Text className="text-warning-foreground text-sm font-semibold">Dismiss</Text>
-            </Pressable>
-          </View>
-        ))}
-
         <View className="flex-1 px-5 pt-3 pb-6">
           {deck.isPending ? (
             <ActivityIndicator className="flex-1" />
@@ -591,6 +555,7 @@ export default function DeckScreen() {
             </View>
           ) : (
             <EndState
+              scope={scope}
               reviewed={reviewed.length}
               desk={view.desk}
               canUndo={canUndo}
@@ -698,6 +663,7 @@ function ViewSwitch({
 
 /** The deck after its last card: what was done here, then the desk cards. */
 function EndState({
+  scope,
   reviewed,
   desk,
   canUndo,
@@ -707,6 +673,7 @@ function EndState({
   next,
   onNext,
 }: {
+  scope: ProjectScope;
   reviewed: number;
   desk: DeckCard[];
   canUndo: boolean;
@@ -801,33 +768,7 @@ function EndState({
           </Pressable>
         ) : null}
       </View>
-      {desk.length > 0 ? <DeskList cards={desk} /> : null}
+      {desk.length > 0 ? <DeskList scope={scope} cards={desk} /> : null}
     </ScrollView>
-  );
-}
-
-function DeskList({ cards }: { cards: DeckCard[] }) {
-  return (
-    <View className="gap-3">
-      <Text className="text-foreground text-base font-semibold">
-        {t(
-          "{count, plural, one {1 card for the desk} other {{count, number} cards for the desk}}",
-          { count: cards.length },
-        )}
-      </Text>
-      <Text className="text-muted-foreground text-sm">
-        These need a closer look than a phone allows. Review them in Bowrain on a computer.
-      </Text>
-      {cards.map((c) => (
-        <View
-          key={c.key}
-          testID="desk-card"
-          className="bg-card border-border gap-2 rounded-xl border p-3"
-        >
-          <RunText runs={c.source} />
-          {c.reason ? <Text className="text-muted-foreground text-xs">{c.reason}</Text> : null}
-        </View>
-      ))}
-    </View>
   );
 }

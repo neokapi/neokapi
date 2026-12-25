@@ -16,6 +16,7 @@ import (
 
 var (
 	pullLocales       []string
+	pullAll           bool
 	pullForce         bool
 	pullDryRun        bool
 	pullStream        string
@@ -32,7 +33,7 @@ var pullCmd = &cobra.Command{
 	Short: "Download translations and governed terminology from the server",
 	Long: `Download translations from the server and update local files.
 
-Only changed blocks are transferred. Runs the recipe's post-pull automations if any.
+Only changed blocks are transferred. Runs the post-pull automations in kapi.yaml, if any.
 
 When the project is claimed into a workspace, pull also snapshots the
 workspace's governed concepts and their relations into the project's own
@@ -48,7 +49,7 @@ goes on with the context this machine read last. --dry-run, --at and --bundle
 read no context.
 
 Pull also reports the collections the server holds and how it governs them. It
-does not apply them: for a collection this recipe declares, kapi.yaml is the
+does not apply them: for a collection this project declares, kapi.yaml is the
 authority, so a divergence is reported and resolved in git rather than pulled
 down over the local governance.
 
@@ -68,6 +69,17 @@ written, its block keeps what the file held (the source, in a file no pull
 wrote before), and pull lists it with the rule and the reason under "held"
 in --json. A held translation never makes pull exit non-zero,
 --fail-on-unwritten included.
+
+Pull also holds back a translation the server made from an earlier source and
+has not made again, so a file never gets the translation of a sentence that no
+longer stands there, and a translation a reviewer rejected. The file keeps what
+it held, and the pull that brings a new translation writes it. Pull counts
+these; --all lists them, and --json carries each one with the rule "stale" or
+"rejected". A translation with no recorded source is written.
+
+A translation somebody approved stays in its file when the server has only a
+machine's other one. Pull counts these too (rule "approved"). It writes the
+server's once somebody approves it or edits it there, or the source changes.
 
 When the server cannot be reached, or answers with a 5xx error, pull writes
 the translations of the last pull that reached it, through the same checks.
@@ -151,7 +163,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if result.ConceptsError != nil {
-		return withConflicts(result.ConceptsError, result.Context)
+		return result.ConceptsError
 	}
 
 	out := output.PullOutput{
@@ -170,6 +182,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 		GovernanceDivergence: result.GovernanceDivergence,
 		Unwritten:            result.Unwritten,
 		Held:                 result.Held,
+		ListHeld:             pullAll,
 		Level:                result.Level,
 		LevelReason:          result.LevelReason,
 		Context:              result.Context,
@@ -200,6 +213,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 func init() {
 	addProjectFlag(pullCmd)
 	pullCmd.Flags().StringSliceVar(&pullLocales, "locale", nil, "languages to download (e.g. fr,de)")
+	pullCmd.Flags().BoolVar(&pullAll, "all", false, "list each translation held back because its source changed, a reviewer rejected it or the file has an approved one; by default text output counts them, and --json is always complete")
 	pullCmd.Flags().BoolVar(&pullForce, "force", false, "Re-download everything, even unchanged content")
 	pullCmd.Flags().BoolVar(&pullDryRun, "dry-run", false, "Show what would change without writing files")
 	pullCmd.Flags().StringVar(&pullStream, "stream", "", "Source stream (default: auto-detect from git/CI)")
@@ -207,7 +221,7 @@ func init() {
 	pullCmd.Flags().StringVar(&pullLastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
 	pullCmd.Flags().StringVar(&pullAt, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
 	pullCmd.Flags().StringVar(&pullBundle, "bundle", "", "published bundle to pull the translations of, read without the server: latest (under $KAPI_BUNDLE_BASE), the project's delivery root URL, or the URL or path of a bundle pointer or manifest")
-	pullCmd.Flags().StringArrayVar(&pullCollections, "collection", nil, "write only the files of this recipe collection (repeatable); the checkout's position in the stream stays where it was")
+	pullCmd.Flags().StringArrayVar(&pullCollections, "collection", nil, "write only the files of this collection of kapi.yaml (repeatable); the checkout's position in the stream stays where it was")
 	pullCmd.Flags().BoolVar(&pullConceptsOnly, "concepts", false, "Sync only the workspace terminology (concepts + relations) into the local terms; no content transport, no automations")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pullCmd) })
 }

@@ -75,9 +75,9 @@ export const flowWorkspace: Lab = {
     },
     {
       id: "project",
-      title: "The recipe behind the canvas",
+      title: "The kapi.yaml behind the canvas",
       narration:
-        "Every flow on the canvas serializes to a kapi.yaml recipe, and the project panel shows the defaults form beside the live source. Bindings choose where content enters and where results go, which is the whole difference between an ad-hoc run and a project.",
+        "Every flow on the canvas serializes to kapi.yaml, and the project panel shows the defaults form beside the live source. Bindings choose where content enters and where results go, which is the whole difference between an ad-hoc run and a project.",
       hint: "scenario: project",
       stage: { scenario: "project" },
     },
@@ -100,7 +100,7 @@ export const flowWorkspace: Lab = {
   ],
   tryNext: [
     "Add a second file to the working set and run the flow over both.",
-    "Open the project panel's source tab and copy the recipe into your own project.",
+    "Open the project panel's source tab and copy the kapi.yaml into your own project.",
   ],
 };
 

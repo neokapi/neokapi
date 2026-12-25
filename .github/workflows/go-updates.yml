@@ -1,0 +1,82 @@
+name: Go updates
+
+# Raises the Go dependencies of every module once a week and opens one pull
+# request with the result, or refreshes the open one. Dependabot does this for
+# the other ecosystems and cannot for these modules: they require each other
+# by a relative `replace` (#5087). scripts/update-go-modules.py says how a
+# version is chosen and which dependencies are held.
+#
+# Known faults in Go modules are found by the nightly govulncheck run. Start
+# this workflow by hand to take a fix before Monday.
+
+on:
+  schedule:
+    - cron: "23 5 * * 1" # Mondays 05:23 UTC
+  workflow_dispatch:
+    inputs:
+      min-age-days:
+        description: Take releases at least this many days old
+        default: "3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-updates
+  cancel-in-progress: false
+
+env:
+  # The same Go flags as a make-driven local build; see scripts/lib/goflags.mk.
+  GOFLAGS: -trimpath
+
+jobs:
+  update:
+    name: Raise the Go dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      HAS_BOT_APP: ${{ secrets.BOT_APP_PRIVATE_KEY != '' }}
+    steps:
+      # A push or pull request made with the bot App's token starts the
+      # pull request's workflows; one made with GITHUB_TOKEN starts none, or
+      # waits for a person to approve them. Without the App, GITHUB_TOKEN.
+      # See docs/internals/bot-pushes.md.
+      - name: Mint the bot App token
+        id: bot
+        if: env.HAS_BOT_APP == 'true'
+        uses: actions/create-github-app-token@v3.5.0
+        with:
+          client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.bot.outputs.token || github.token }}
+
+      # No cache: the job downloads modules and builds nothing.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - name: Raise and tidy every module
+        env:
+          GOTOOLCHAIN: local
+          MIN_AGE_DAYS: ${{ inputs.min-age-days || '3' }}
+        run: |
+          set -euo pipefail
+          python3 scripts/update-go-modules.py --min-age-days "$MIN_AGE_DAYS" --summary "$RUNNER_TEMP/updates.md"
+          cat "$RUNNER_TEMP/updates.md" >> "$GITHUB_STEP_SUMMARY"
+          ./scripts/check-workspace-versions.sh
+
+      - name: Open or refresh the pull request
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token || github.token }}
+        run: |
+          set -euo pipefail
+          AUTO_PR_NOTE="$(cat "$RUNNER_TEMP/updates.md")" ./scripts/auto-pr.sh bot/go-updates "Update Go dependencies" -- '*.mod' '*.sum'

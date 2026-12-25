@@ -501,12 +501,12 @@ func (a *App) ContextSearchSourcesFor(cmd Command, termsPath, memoryPath string)
 	src.At = a.GovernanceInstant()
 	path, perr := ResolveProjectPath(cmd)
 	if perr != nil {
-		src.RecipeErr = fmt.Errorf("this project's recipe could not be read: %w", perr)
+		src.RecipeErr = fmt.Errorf("this project's kapi.yaml could not be read: %w", perr)
 	}
 	if perr == nil && path != "" {
 		proj, lerr := project.LoadWithOptions(path, project.LoadOptions{SkipRequiresCheck: true})
 		if lerr != nil {
-			src.RecipeErr = fmt.Errorf("this project's recipe could not be read: %w", lerr)
+			src.RecipeErr = fmt.Errorf("this project's kapi.yaml could not be read: %w", lerr)
 		}
 		if lerr == nil {
 			src.Recipe = proj
@@ -707,7 +707,7 @@ func widenedTermHits(widened []contextop.WidenedRule, held []ContextTermHit, que
 		if !ok {
 			continue
 		}
-		forms := append([]string{rule.Term}, rule.Forms...)
+		forms := rule.AllForms()
 		matched := strings.Contains(strings.ToLower(rule.Replacement), q)
 		for _, form := range forms {
 			matched = matched || strings.Contains(strings.ToLower(form), q)
@@ -715,11 +715,9 @@ func widenedTermHits(widened []contextop.WidenedRule, held []ContextTermHit, que
 		if !matched {
 			continue
 		}
-		if rule.Replacement == "" {
-			add(ContextTermHit{Term: rule.Term, Status: string(model.TermPreferred), Scope: string(contextop.LevelWorkspace), Operation: w.Operation})
-			continue
+		if rule.Replacement != "" {
+			add(ContextTermHit{Term: rule.Replacement, Status: string(model.TermPreferred), Scope: string(contextop.LevelWorkspace), Operation: w.Operation})
 		}
-		add(ContextTermHit{Term: rule.Replacement, Status: string(model.TermPreferred), Scope: string(contextop.LevelWorkspace), Operation: w.Operation})
 		for _, form := range forms {
 			if strings.EqualFold(form, rule.Replacement) {
 				continue
@@ -761,6 +759,7 @@ func suggestionsAbout(records []contextop.Record, query string, limit int) []Con
 		}
 		if rule, ok := r.Rule(); ok {
 			entry.Term, entry.Forms, entry.Replacement, entry.Advisory = rule.Term, rule.Forms, rule.Replacement, rule.Advisory
+			entry.Sentence = entrySentence(r.Subject)
 			if r.Subject.Text != "" {
 				entry.Note = r.Subject.Text
 			}

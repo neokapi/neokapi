@@ -291,3 +291,39 @@ func TestConvergenceWork_ReturnWorkUnread(t *testing.T) {
 		})
 	}
 }
+
+// TestConvergenceWork_ListsADecisionOnce: a rule that is looked at again marks
+// the same rows for the same decision, and the row names that decision once.
+func TestConvergenceWork_ListsADecisionOnce(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := t.Context()
+			be.newProject(t, "proj-1")
+			rs := store.NewConvergenceRunStore(be.db)
+			for _, tc := range []struct {
+				name string
+				asks []string
+				want string
+			}{
+				{"twice", []string{"DVJ98yHi", "DVJ98yHi"}, "DVJ98yHi"},
+				{"another in between", []string{"DVJ98yHi", "k2", "DVJ98yHi"}, "DVJ98yHi,k2"},
+				{"the beginning of another", []string{"DVJ98yHi", "DVJ", "98yHi", "DVJ"}, "DVJ98yHi,DVJ,98yHi"},
+				{"several at once", []string{"a,b", "b,c,c", "", "c,a"}, "a,b,c"},
+				{"none before", []string{"", "a"}, "a"},
+				{"none", []string{"", ""}, ""},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					for _, asked := range tc.asks {
+						require.NoError(t, rs.MarkWork(ctx, "proj-1", tc.name, []store.WorkMark{{Kind: store.WorkCheck, Decisions: asked}}))
+					}
+					rows, _, err := rs.ReadWork(ctx, "proj-1", tc.name, 10)
+					require.NoError(t, err)
+					require.Len(t, rows, 1)
+					assert.Equal(t, tc.want, rows[0].Decisions)
+					assert.Equal(t, int64(len(tc.asks)), rows[0].Generation, "each mark counts, so a run that read the row before does not clear it")
+				})
+			}
+		})
+	}
+}

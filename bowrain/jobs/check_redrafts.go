@@ -91,18 +91,15 @@ func CheckRedraftUnit(sb *venue.StoredBlock) string {
 
 // CheckRedraftOwed reports whether a block's target in checks.TargetLocale is
 // owed a redraft for a failed check: a draft a model or a machine translation
-// engine wrote that fails a check at its point a new draft could change (every
-// check but an unresolved voice binding). The verdict says what failed. A
-// translation a person, an agent or the content memory wrote is left as it
-// is, failing, for a person to review. blocked reports a model's draft that
-// fails only on the voice binding.
+// engine wrote that fails a check at its point a new draft could change
+// (Redraftable). The verdict says what failed. A translation a person, an
+// agent or the content memory wrote is left as it is, failing, for a person to
+// review. blocked reports a model's draft that fails only on the voice binding.
 func CheckRedraftOwed(ctx context.Context, b *model.Block, checks PointChecks) (v PointVerdict, owed, blocked bool) {
 	if b == nil || !b.Translatable || !hasLocaleTarget(b, checks.TargetLocale) || !modelDrafted(b, checks.TargetLocale) {
 		return PointVerdict{}, false, false
 	}
-	redraftable := checks
-	redraftable.VoiceUnresolved = ""
-	v = CheckAtPoint(ctx, b, redraftable)
+	v = CheckAtPoint(ctx, b, redraftable(checks))
 	if v.Failing != "" {
 		return v, true, false
 	}
@@ -175,8 +172,8 @@ func (r *checkRedrafts) feedback(grant *tool.ReviewFeedbackGrant, byBlockID map[
 // held for review, and counts them.
 func (r *checkRedrafts) stillFailing(ctx context.Context, drafted []*model.Block) int {
 	var held []store.CheckRedraft
-	redraftable := r.checks
-	redraftable.VoiceUnresolved = ""
+	checks := r.checks
+	checks.VoiceUnresolved = ""
 	for _, b := range drafted {
 		if b == nil {
 			continue
@@ -185,7 +182,7 @@ func (r *checkRedrafts) stillFailing(ctx context.Context, drafted []*model.Block
 		if !ok {
 			continue
 		}
-		v := CheckAtPoint(ctx, b, redraftable)
+		v := CheckAtPoint(ctx, b, checks)
 		if v.Failing == "" {
 			continue
 		}
@@ -203,6 +200,26 @@ func (r *checkRedrafts) stillFailing(ctx context.Context, drafted []*model.Block
 	}
 	r.failedAgain += len(held)
 	return len(held)
+}
+
+// draftedAgain records, for the decision that made it fail, that each redraft in
+// drafted was written.
+func (r *checkRedrafts) draftedAgain(ctx context.Context, work DraftWorkStore, drafted []*model.Block) {
+	if work == nil {
+		return
+	}
+	var ids []string
+	for _, b := range drafted {
+		if b != nil {
+			if _, ok := r.failing[b.ID]; ok {
+				ids = append(ids, b.ID)
+			}
+		}
+	}
+	if err := work.RecordDraftedAgain(ctx, r.project, r.stream, string(r.checks.TargetLocale), ids); err != nil {
+		slog.WarnContext(ctx, "recording the translations drafted again for a decision failed",
+			"project", r.project, "stream", r.stream, "error", err)
+	}
 }
 
 // modelDrafted reports whether the block's target in the locale was written

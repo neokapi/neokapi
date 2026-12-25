@@ -113,7 +113,7 @@ hooks:
 
 	_, err := LoadRecipe(path)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "hooks: is no longer a recipe key")
+	assert.Contains(t, err.Error(), "hooks: is no longer a key of kapi.yaml")
 	assert.Contains(t, err.Error(), "automations:")
 }
 
@@ -290,7 +290,7 @@ func TestLoadRecipe_RejectsTheEarlierServerKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), coreproj.RecipeFileName)
 	require.NoError(t, os.WriteFile(path, body, 0o644))
 	_, loadErr := coreproj.Load(path)
-	require.ErrorContains(t, loadErr, "bowrain: is no longer a recipe key. Use server")
+	require.ErrorContains(t, loadErr, "bowrain: is no longer a key of kapi.yaml. Use server")
 
 	_, err := LoadRecipe(path)
 	require.EqualError(t, err, loadErr.Error())

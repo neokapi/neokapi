@@ -1,10 +1,7 @@
 package server
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -127,6 +124,7 @@ func TestCreateReviewTasks_FanOutPerLocale(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{
 		"workflow_enabled": "true",
 	})
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 
 	frUser := addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 	deUser := addProjectMember(t, srv, wsID, projID, "reviewer", []string{"de-DE"})
@@ -173,6 +171,7 @@ func TestCreateReviewTasks_TranslateMode(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{
 		"workflow_enabled": "true",
 	})
+	textWaiting(t, srv, projID, "main")
 	addProjectMember(t, srv, wsID, projID, "translator", []string{"fr-FR"})
 
 	action := event.AutomationAction{
@@ -212,6 +211,7 @@ func TestCreateReviewTasks_DefaultOnWhenPropertyMissing(t *testing.T) {
 	srv, _, wsID := newWorkflowTestServer(t)
 
 	projID := createWorkflowProject(t, srv, wsID, nil) // no workflow_enabled property
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 	frUser := addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 
 	action := event.AutomationAction{Type: "create_review_tasks"}
@@ -237,15 +237,13 @@ func TestCreateReviewTasks_DefaultOnWhenPropertyMissing(t *testing.T) {
 		"de-DE has no covering project member and falls back to the workspace owner")
 }
 
-// TestCreateReviewTasks_NoMembersReachesOwner (founder fix) is the root-cause
-// regression: a governed project with NO project members (the onboarding default)
-// must still route review to a person — the workspace owner — never a stranded
-// unassigned task the assignee=me dashboard can't see. It also asserts the
-// project-scoped open-review count is non-zero (CountOpenByType).
+// The review work of a project without members of its own reaches a person, the
+// workspace's owner.
 func TestCreateReviewTasks_NoMembersReachesOwner(t *testing.T) {
 	srv, _, wsID := newWorkflowTestServer(t)
 
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{"workflow_enabled": "true"})
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 	// Deliberately add no project members.
 
 	srv.createReviewTasks(t.Context(),
@@ -262,9 +260,7 @@ func TestCreateReviewTasks_NoMembersReachesOwner(t *testing.T) {
 			"with no project members, review must reach the workspace owner")
 	}
 
-	open, err := srv.TaskStore.CountOpenByType(t.Context(), wsID, projID, "review")
-	require.NoError(t, err)
-	assert.Equal(t, 2, open, "the project-scoped open review count must be non-zero")
+	assert.Equal(t, 2, openReviews(t, srv, wsID, projID))
 }
 
 func TestCreateReviewTasks_SkipsWhenExplicitlyDisabled(t *testing.T) {
@@ -296,12 +292,8 @@ func TestCreateSourceReviewTask(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{
 		"workflow_enabled": "true",
 	})
-	reviewerID := addProjectMember(t, srv, wsID, projID, "developer", []string{})
+	addProjectMember(t, srv, wsID, projID, "developer", []string{})
 
-	action := event.AutomationAction{
-		Type:   "create_source_review",
-		Config: map[string]string{"reviewer": reviewerID},
-	}
 	ev := platev.Event{
 		ProjectID: projID,
 		Data: map[string]string{
@@ -310,7 +302,7 @@ func TestCreateSourceReviewTask(t *testing.T) {
 			"workspace_slug": "test-ws",
 		},
 	}
-	srv.createSourceReviewTask(t.Context(), action, ev, "")
+	srv.createSourceReviewTask(t.Context(), ev, "")
 
 	res, err := srv.TaskStore.List(t.Context(), bstore.TaskQuery{
 		WorkspaceID: wsID,
@@ -321,17 +313,8 @@ func TestCreateSourceReviewTask(t *testing.T) {
 
 	task := res.Tasks[0]
 	assert.Equal(t, bstore.TaskSourceReview, task.Type)
-	assert.Equal(t, reviewerID, task.AssigneeID)
+	assert.Equal(t, "admin-1", task.AssigneeID, "the first member who may edit the source")
 	assert.Equal(t, "push-src", task.Data["push_id"])
-
-	// A reviewer who is no member is passed over for the source's editors.
-	action.Config["reviewer"] = "nobody-here"
-	srv.createSourceReviewTask(t.Context(), action, ev, "")
-	res, err = srv.TaskStore.List(t.Context(), bstore.TaskQuery{WorkspaceID: wsID, ProjectID: projID, Limit: 1})
-	require.NoError(t, err)
-	proj, err := srv.ContentStore.GetProject(t.Context(), projID)
-	require.NoError(t, err)
-	assert.Contains(t, srv.sourceOwners(t.Context(), proj), res.Tasks[0].AssigneeID)
 }
 
 // TestCompletionReviewTasks_ReviewGateSemantics exercises the convergence
@@ -352,6 +335,7 @@ func TestCompletionReviewTasks_ReviewGateSemantics(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			srv, _, wsID := newWorkflowTestServer(t)
 			projID := createWorkflowProject(t, srv, wsID, tt.props)
+			textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 			addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 
 			srv.convergence = newConvergenceOrchestrator(srv)
@@ -390,12 +374,11 @@ func TestCreateSourceReviewTask_GateSemantics(t *testing.T) {
 			srv, _, wsID := newWorkflowTestServer(t)
 			projID := createWorkflowProject(t, srv, wsID, tt.props)
 
-			action := event.AutomationAction{Type: "create_source_review"}
 			ev := platev.Event{
 				ProjectID: projID,
 				Data:      map[string]string{"push_id": "push-src", "items": "en.json"},
 			}
-			srv.createSourceReviewTask(t.Context(), action, ev, "")
+			srv.createSourceReviewTask(t.Context(), ev, "")
 
 			res, err := srv.TaskStore.List(t.Context(), bstore.TaskQuery{
 				WorkspaceID: wsID,
@@ -405,60 +388,6 @@ func TestCreateSourceReviewTask_GateSemantics(t *testing.T) {
 			assert.Len(t, res.Tasks, tt.wantTasks)
 		})
 	}
-}
-
-func TestSourceReviewCompletionEmitsEvent(t *testing.T) {
-	srv, token, wsID := newWorkflowTestServer(t)
-
-	projID := createWorkflowProject(t, srv, wsID, map[string]string{
-		"workflow_enabled": "true",
-	})
-
-	// Create a source review task.
-	ctx := t.Context()
-	task := &bstore.Task{
-		WorkspaceID: wsID,
-		ProjectID:   projID,
-		Type:        bstore.TaskSourceReview,
-		Status:      bstore.TaskStatusOpen,
-		Priority:    bstore.TaskPriorityNormal,
-		Title:       "Review source",
-		AssigneeID:  "admin-1",
-		CreatedBy:   "system",
-		Data:        map[string]string{"push_id": "push-src", "items": "en.json"},
-	}
-	require.NoError(t, srv.TaskStore.Create(ctx, task))
-
-	// Subscribe to the event.
-	var mu sync.Mutex
-	var received []platev.Event
-	srv.EventBus.Subscribe(platev.EventSourceReviewCompleted, func(ev platev.Event) {
-		mu.Lock()
-		received = append(received, ev)
-		mu.Unlock()
-	})
-
-	// Complete the task via API.
-	e := srv.GetEcho()
-	req := httptest.NewRequest(http.MethodPost,
-		"/api/v1/test-ws/tasks/"+task.ID+"/complete", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	// Wait for async event delivery.
-	require.Eventually(t, func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return len(received) > 0
-	}, 2*time.Second, 50*time.Millisecond)
-
-	mu.Lock()
-	defer mu.Unlock()
-	require.Len(t, received, 1, "should emit source.review.completed")
-	assert.Equal(t, projID, received[0].ProjectID)
-	assert.Equal(t, "push-src", received[0].Data["push_id"])
 }
 
 func TestFindMembersForLocale(t *testing.T) {
@@ -600,6 +529,7 @@ func TestWorkflowEndToEnd(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{
 		"workflow_enabled": "true",
 	})
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 	frUser := addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 	deUser := addProjectMember(t, srv, wsID, projID, "reviewer", []string{"de-DE"})
 
@@ -658,114 +588,35 @@ func TestWorkflowEndToEnd(t *testing.T) {
 	assert.Equal(t, deUser, localeAssignees["de-DE"])
 }
 
-// TestWorkflowEndToEnd_SourceReviewGate tests the full chain with source review:
-// EventPushAutomationsCompleted → create_source_review → complete task →
-// EventSourceReviewCompleted → create_review_tasks → tasks created
-func TestWorkflowEndToEnd_SourceReviewGate(t *testing.T) {
-	srv, token, wsID := newWorkflowTestServer(t)
-	ctx := t.Context()
-
-	projID := createWorkflowProject(t, srv, wsID, map[string]string{
-		"workflow_enabled": "true",
-	})
+// An automation rule on a finished push opens a source review task, and no
+// review task of a language with it.
+func TestWorkflow_ARuleOpensASourceReview(t *testing.T) {
+	srv, _, wsID := newWorkflowTestServer(t)
+	projID := createWorkflowProject(t, srv, wsID, map[string]string{"workflow_enabled": "true"})
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 	addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
-	addProjectMember(t, srv, wsID, projID, "reviewer", []string{"de-DE"})
 
-	// Wire up the automation engine via RunManager.
-	rm := event.NewAutomationRunManager(nil, srv.executeAutomationAction)
-	engine := event.NewAutomationEngine(srv.EventBus, rm.Execute)
+	engine := event.NewAutomationEngine(srv.EventBus, event.NewAutomationRunManager(nil, srv.executeAutomationAction).Execute)
 	defer engine.Close()
-
-	// Rule 1: push.automations.completed → create_source_review
 	engine.AddRule(event.AutomationRule{
 		Name:      "source-review-gate",
 		EventType: platev.EventPushAutomationsCompleted,
-		Actions: []event.AutomationAction{
-			{Type: "create_source_review", Config: map[string]string{"reviewer": "admin-1"}},
-		},
+		Actions:   []event.AutomationAction{{Type: "create_source_review"}},
 	})
-
-	// Rule 2: source.review.completed → create_review_tasks
-	engine.AddRule(event.AutomationRule{
-		Name:      "fan-out-after-review",
-		EventType: platev.EventSourceReviewCompleted,
-		Actions: []event.AutomationAction{
-			{Type: "create_review_tasks", Config: map[string]string{"mode": "review"}},
-		},
-	})
-
-	// Simulate: push automations completed.
 	srv.EventBus.Publish(platev.Event{
 		Type:      platev.EventPushAutomationsCompleted,
 		Source:    "push_completion_tracker",
 		ProjectID: projID,
-		Data: map[string]string{
-			"push_id":            "push-gate",
-			"items":              "en.json",
-			"workspace_slug":     "test-ws",
-			"translation_status": "all_completed",
-			"extraction_status":  "none",
-		},
+		Data:      map[string]string{"push_id": "push-gate", "items": "en.json", "workspace_slug": "test-ws"},
 	})
 
-	// Wait for source review task to be created.
-	var sourceReviewTaskID string
-	require.Eventually(t, func() bool {
-		res, err := srv.TaskStore.List(ctx, bstore.TaskQuery{
-			WorkspaceID: wsID,
-			ProjectID:   projID,
-			Type:        "source_review",
-		})
-		if err != nil || len(res.Tasks) == 0 {
-			return false
-		}
-		sourceReviewTaskID = res.Tasks[0].ID
-		return true
-	}, 3*time.Second, 100*time.Millisecond, "source review task should be created")
-
-	// At this point, no review tasks should exist yet (only source review).
-	res, err := srv.TaskStore.List(ctx, bstore.TaskQuery{
-		WorkspaceID: wsID,
-		ProjectID:   projID,
-		Type:        "review",
-	})
-	require.NoError(t, err)
-	assert.Empty(t, res.Tasks, "no review tasks before source review completed")
-
-	// Complete the source review task via API (triggers EventSourceReviewCompleted).
-	e := srv.GetEcho()
-	req := httptest.NewRequest(http.MethodPost,
-		"/api/v1/test-ws/tasks/"+sourceReviewTaskID+"/complete", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	// Wait for review tasks to be created by the fan-out rule.
-	require.Eventually(t, func() bool {
-		res, err := srv.TaskStore.List(ctx, bstore.TaskQuery{
-			WorkspaceID: wsID,
-			ProjectID:   projID,
-			Type:        "review",
-		})
-		return err == nil && len(res.Tasks) >= 2
-	}, 3*time.Second, 100*time.Millisecond, "review tasks should be created after source review")
-
-	// Verify review tasks were created for both locales.
-	res, err = srv.TaskStore.List(ctx, bstore.TaskQuery{
-		WorkspaceID: wsID,
-		ProjectID:   projID,
-		Type:        "review",
-	})
-	require.NoError(t, err)
-	assert.Len(t, res.Tasks, 2)
-
-	locales := map[string]bool{}
-	for _, task := range res.Tasks {
-		locales[task.Data["locale"]] = true
+	tasks := func(typ bstore.TaskType) []bstore.Task {
+		res, err := srv.TaskStore.List(t.Context(), bstore.TaskQuery{WorkspaceID: wsID, ProjectID: projID, Type: string(typ)})
+		require.NoError(t, err)
+		return res.Tasks
 	}
-	assert.True(t, locales["fr-FR"])
-	assert.True(t, locales["de-DE"])
+	require.Eventually(t, func() bool { return len(tasks(bstore.TaskSourceReview)) == 1 }, 3*time.Second, 50*time.Millisecond)
+	assert.Empty(t, tasks(bstore.TaskReview))
 }
 
 // TestWorkflowDeduplication verifies that duplicate tasks are not created.
@@ -776,6 +627,7 @@ func TestWorkflowDeduplication(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{
 		"workflow_enabled": "true",
 	})
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 	addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 
 	action := event.AutomationAction{

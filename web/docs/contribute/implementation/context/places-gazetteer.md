@@ -86,14 +86,14 @@ region slug or a country code.
 ## Validating declared places {#validating-declared-places}
 
 `place.New(declared)` builds the project's gazetteer on top of the built-in
-one. It checks the rules below. Each error message includes the recipe key
+one. It checks the rules below. Each error message includes the `kapi.yaml` key
 (`places.<id>...`).
 
 - the id is a slug that no built-in place uses;
 - the place sets `within:` or `of:`, and not both;
 - every id it lists is a place;
 - no chain of `within:` and `of:` leads from a place back to itself;
-- the type is one a recipe may declare;
+- the type is one a `kapi.yaml` may declare;
 - `names` are keyed by locale;
 - `refs` use a known scheme (`wikidata`, `geonames`, `nuts`, `osm`, `wof`),
   with a value in that scheme's format;
@@ -101,8 +101,8 @@ one. It checks the rules below. Each error message includes the recipe key
 - `shape` is a `.geojson` or `.json` path relative to the project and inside
   it.
 
-When kapi loads the recipe, it then checks that the shape file exists. The
-[project file reference](/reference/project-file#places) lists the messages.
+When kapi loads `kapi.yaml`, it then checks that the shape file exists. The
+[project manifest reference](/reference/project-manifest#places) lists the messages.
 
 ## Paths, ancestors, children and search {#paths-ancestors-children-and-search}
 
@@ -123,7 +123,7 @@ contains it. Matching ignores case and accents. The names of a declared place
 in other locales count as names. Within each tier, the exact id comes first,
 then wider kinds of place, then the other ids in order.
 
-`place.Hint` builds the hint that the recipe load shows for a value that is
+`place.Hint` builds the hint that the load of `kapi.yaml` shows for a value that is
 not a place id. If the lower-case or hyphenated spelling is a place id, the
 hint suggests it. Otherwise it lists up to three matches and the
 `kapi context places` command.
@@ -152,7 +152,7 @@ The atlas document contains the places that a map needs
 For a declared place with a `shape:`, the document includes the outline as
 GeoJSON geometry. The atlas omits a shape file in these cases: it cannot be
 read, it is not a single Polygon or MultiPolygon, or it is larger than 1 MiB.
-A note then gives the recipe key.
+A note then gives the `kapi.yaml` key.
 
 The built-in outlines ship in `@neokapi/context-atlas` (`src/geo/`): Natural
 Earth (public domain) at a pinned release, the admin-0 countries in one file
@@ -180,6 +180,6 @@ is `core/place`.
 | The built-in gazetteer | `place.Builtin()` |
 | The project's gazetteer | `place.New`, returned by `KapiProject.Gazetteer()` and included in `KapiProject.AxisSpace()` |
 | Containment and overlap | `Gazetteer.Contains(outer, inner)`, `Gazetteer.Overlaps(a, b)`; a geo axis calls them from `axis.Space.Contains` and `axis.Space.Overlaps`, and `terms.AtPointIn` reaches them through the axis space |
-| Looking a place up | `Gazetteer.Path`, `Ancestors`, `Children`, `Gazetteer.Search`; `kapi context places` is `host.App.ContextPlaces`; the recipe-load hint is `place.Hint` |
+| Looking a place up | `Gazetteer.Path`, `Ancestors`, `Children`, `Gazetteer.Search`; `kapi context places` is `host.App.ContextPlaces`; the hint that loading `kapi.yaml` shows is `place.Hint` |
 | The place for a locale | `place.OfLocale(tag)` |
 | The shared conformance fixture | `core/place/testdata/containment.json` |

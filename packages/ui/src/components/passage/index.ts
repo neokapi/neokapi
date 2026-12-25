@@ -3,7 +3,9 @@
 
 export { PassageView } from "./PassageView";
 export type {
+  CanGoOn,
   DrawnRung,
+  FitsText,
   PassageReading,
   PassageViewProps,
   PlaceParts,
@@ -15,8 +17,13 @@ export { PassagePlaces } from "./PassagePlaces";
 export type { PassagePlacesProps } from "./PassagePlaces";
 export { DocumentView } from "./DocumentView";
 export type { DocumentPanel, DocumentViewProps } from "./DocumentView";
+export { editionName } from "./words";
 export { FixSaid } from "./Fixes";
 export type { FixOutcome, PassageFixes } from "./Fixes";
 export { growPassage } from "./grow";
 export type { PassageSide } from "./grow";
+export { LoadPictureContext } from "../preview/DocumentPicture";
+export type { LoadedPicture, LoadPicture } from "../preview/DocumentPicture";
 export { addTableHeads, tablesWithoutHeads } from "./tables";
+export { StandingToggles } from "./Narrow";
+export type { StandingTogglesProps } from "./Narrow";

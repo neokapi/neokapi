@@ -18,10 +18,10 @@ import { PendingMedia } from "@neokapi/docs-shared";
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-The project view shows each locale's standing against its gate continuously: the same derivation `check --ship` enforces:
+Under **Settings → Files**, the collections show each language's standing against its gate, the same derivation `check --ship` enforces:
 
 1. **Read the gate cells.** Each locale row shows coverage per lifecycle rung (draft, translated, approved) and whether the scope clears its gate.
-2. **Close the gap.** **Translate** on the Overview produces what a machine can; a gate cell opens the [Review queue](/kapi/recipes/review-and-approve) for what needs a person.
+2. **Close the gap.** **Translate** under **Content → Languages** produces what a machine can; a gate cell, or **waiting for review** beside the button, opens [Review](/kapi/recipes/review-and-approve) for what needs a person.
 3. **Ship when green.** When every scope clears its gate, the CI check below passes too.
 
 <PendingMedia kind="screenshot" scene="harness/demos/kapi-desktop-projects/demo.yaml">
@@ -51,7 +51,7 @@ kapi check --ship --json          # structured result for a job summary
 
 A gate that finds no content to check, or whose checks could not show they flag a known problem, did not run. It reports `did_not_run` with a `did_not_run_cause` and exits `4`, even with `--no-fail`, so an empty scope never reads as a passing release.
 
-The terminology gate runs wherever terms apply to content in scope: terms bound by the project defaults, by a profile that a collection's channel resolves to, or by the `term_rules:` the recipe declares on a flow step or a tool preset. Its coverage counts content that neither the bound terms nor the recipe's rules cover as `not_governed`, and a governed target that could not be read as `not_checked`. When none of the governed content could be read, the gate did not run.
+The terminology gate runs wherever terms apply to content in scope: terms bound by the project defaults, by a profile that a collection's channel resolves to, or by the `term_rules:` `kapi.yaml` declares on a flow step or a tool preset. Its coverage counts content that neither the bound terms nor the rules in `kapi.yaml` cover as `not_governed`, and a governed target that could not be read as `not_checked`. When none of the governed content could be read, the gate did not run.
 
 In GitHub Actions, install the CLI with the companion [`setup-kapi`](https://github.com/neokapi/setup-kapi) action and run the gate:
 
@@ -75,7 +75,7 @@ jobs:
       - run: kapi check --ship
 ```
 
-kapi finds the recipe by walking up from the working directory, so no project path is needed at the repo root.
+kapi finds `kapi.yaml` by walking up from the working directory, so no project path is needed at the repo root.
 
 A runner starts with an empty context store, because a project's voice profiles, terms and approvals are stored in a workspace on one machine (see [the project store](/kapi/project-store)). A project with a [context backend](/kapi/context-portability#sharing-context-through-a-backend) runs `kapi context sync` first, which is what lets a `voice`, `terms` or `established` gate pass on a runner; see [The kapi loop in CI](/kapi/convergence-in-ci#pull-context-before-push-after).
 
@@ -100,7 +100,7 @@ One command sets two bars:
 | | `kapi check <files>` | `kapi check --ship` |
 | --- | --- | --- |
 | Gates | the **files you name** | the **project** |
-| Measures | a checkset over their content; fails when a finding fails | coverage against the recipe's [`ship_gates:`](/reference/project-file#ship-gates) plus the bound quality gates, across every target language |
+| Measures | a checkset over their content; fails when a finding fails | coverage against [`ship_gates:`](/reference/project-manifest#ship-gates) in `kapi.yaml` plus the bound quality gates, across every target language |
 | Needs a project | no | yes |
 | Use it | while content is being written | before it ships |
 

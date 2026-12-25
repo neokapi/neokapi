@@ -47,7 +47,7 @@ the edit of one member is refused, no member is written.
 
 Inside a kapi project (the one found from the working directory, or the one
 KAPI_PROJECT names), a file of the project is read and written as kapi apply
-reads it: named by its project-relative path, with the format the recipe binds,
+reads it: named by its project-relative path, with the format kapi.yaml binds,
 and a translation's file as that translation of its source. Any other file is
 read with the format detection finds, and a file no format claims is read as
 plain text.
@@ -110,7 +110,7 @@ With no FILE, or when FILE is "-", standard input is read.`,
 	f.StringVar(&targetLoc, "target", "", "edit the translation for LOCALE a bilingual file holds instead of the source")
 	f.BoolVar(&force, "force", false, "write an edited binary document (.docx, .idml, …) to the terminal anyway")
 	f.BoolVar(&printOps, "print-ops", false, "print the change set the substitutions compile to (kapi.change/v1) and change nothing")
-	f.StringVarP(&a.FormatFlag, "format", "f", "", "input/output format (default: what the recipe binds, else auto-detect by extension/content)")
+	f.StringVarP(&a.FormatFlag, "format", "f", "", "input/output format (default: what kapi.yaml binds, else auto-detect by extension/content)")
 	a.AddEngineFlag(f)
 	a.AddSourceLangFlag(f)
 	a.AddEncodingFlag(f, "", "charset the input is read in and the output written in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)")

@@ -72,7 +72,7 @@ func fakeGit(t *testing.T, fails, remote string) {
 case " $* " in
 *" get-url "*) echo "$FAKE_REMOTE" ;;
 *" $FAKE_FAILS "*) echo "fatal: unable to access '$FAKE_REMOTE/': refused"; exit 128 ;;
-*" diff "*) exit 1 ;;
+*" diff "*) printf 'fr.md\0' ;;
 esac
 `
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755))
@@ -93,9 +93,6 @@ func TestGitConnectors_NameNoCredentialOfTheRemote(t *testing.T) {
 		return dir
 	}
 	list := func(c platconn.IntegrationConnector) error { _, err := c.List(t.Context()); return err }
-	publish := func(c platconn.IntegrationConnector) error {
-		return c.Publish(t.Context(), []*platconn.ContentItem{}, platconn.PublishOptions{})
-	}
 	git := func(t *testing.T, dir string) platconn.IntegrationConnector {
 		c, err := NewGitConnector(reg, map[string]string{"repo": remote, "local_path": dir})
 		require.NoError(t, err)
@@ -108,14 +105,9 @@ func TestGitConnectors_NameNoCredentialOfTheRemote(t *testing.T) {
 	}{
 		"clone": {"clone", func(t *testing.T) error { return list(git(t, filepath.Join(t.TempDir(), "new"))) }},
 		"pull":  {"pull", func(t *testing.T) error { return list(git(t, checkout(t))) }},
-		"push":  {"push", func(t *testing.T) error { return publish(git(t, checkout(t))) }},
-		"delivery push": {"push", func(t *testing.T) error {
-			c, err := NewForgeConnector(reg, map[string]string{
-				"repo": remote, "token": "t", "project_id": "p", WorkspaceConfigKey: "ws",
-			})
-			require.NoError(t, err)
-			c.git.localPath = checkout(t)
-			return publish(c)
+		"push": {"push", func(t *testing.T) error {
+			_, err := forgeOn(t, checkout(t), remote).Publish(t.Context(), nil, platconn.PublishOptions{})
+			return err
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -154,7 +146,7 @@ func TestConnectorAddresses_StayOutOfRefusalsAndNames(t *testing.T) {
 	assert.Equal(t, "wp-https-example.com-blog", wp.ID())
 }
 
-// WordPress reads and writes report the failure and not the site's address.
+// A failed WordPress read reports the failure and not the site's address.
 func TestWordPress_NamesNoCredentialOfTheSite(t *testing.T) {
 	srv := setupWordPressServer(t)
 	site := strings.Replace(withTestNetwork(t, srv), "://", "://secret:secret@", 1)
@@ -164,9 +156,5 @@ func TestWordPress_NamesNoCredentialOfTheSite(t *testing.T) {
 	require.NoError(t, err)
 	_, err = c.List(t.Context())
 	require.ErrorContains(t, err, "fetch posts: Get:")
-	assert.NotContains(t, err.Error(), "secret")
-
-	err = c.Publish(t.Context(), []*platconn.ContentItem{{Metadata: map[string]string{"wp_id": "1"}}}, platconn.PublishOptions{})
-	require.ErrorContains(t, err, "update post 1: Post:")
 	assert.NotContains(t, err.Error(), "secret")
 }

@@ -270,34 +270,25 @@ func (s *Server) HandleCheckProject(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	stream := streamParamWithProject(c, proj)
-	if active, ok := s.JobStore.(jobs.ActiveProjectChecks); ok {
-		id, err := active.ActiveProjectCheck(ctx, proj.ID, stream)
-		if err != nil {
-			return serverErr(c, err)
-		}
-		if id != "" {
-			return c.JSON(http.StatusAccepted, projectCheckStarted{JobID: id})
-		}
-	}
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
-	job := jobs.NewProjectCheckJob(wsID, c.Param("ws"), proj.ID, stream, userID)
-	if err := s.JobStore.CreateJob(ctx, job); err != nil {
+	id, _, err := s.startProjectCheck(ctx, jobs.NewProjectCheckJob(wsID, c.Param("ws"), proj.ID, stream, userID))
+	if err != nil {
 		return serverErr(c, err)
 	}
-	if err := s.JobQueue.Enqueue(ctx, job.ID); err != nil {
-		return serverErr(c, err)
-	}
-	return c.JSON(http.StatusAccepted, projectCheckStarted{JobID: job.ID})
+	return c.JSON(http.StatusAccepted, projectCheckStarted{JobID: id})
 }
 
 // errNoItem reports an item the stream does not hold.
 var errNoItem = errors.New("item not found")
+
+// errOwnerUnread reports an item whose source's owner could not be read.
+var errOwnerUnread = errors.New("the source's owner could not be read")
 
 // readItem reads one item of the stream for the Reader: its translatable
 // blocks with the findings of the checks at the source language on each,
@@ -313,7 +304,11 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string, languag
 	if err != nil {
 		return nil, err
 	}
-	synced := s.sourceSyncedFrom(ctx, st.project.WorkspaceID, st.project.ID, coll) != nil
+	owner, err := s.sourceSyncedFrom(ctx, st.project.WorkspaceID, st.project.ID, coll)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errOwnerUnread, err)
+	}
+	synced := owner != nil
 	var blocks []*model.Block
 	var findings []screens.CheckedFinding
 	// The fixes name the item by its name, as a change set to the stream does.
@@ -346,12 +341,18 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string, languag
 	}
 	verdict := string(check.VerdictPassed)
 	switch {
-	case checks.Voice == nil:
-		// At the source language only the voice and the terms bound with it
-		// check anything; with none bound, nothing was checked.
-		verdict = string(check.VerdictDidNotRun)
 	case slices.ContainsFunc(findings, func(f screens.CheckedFinding) bool { return f.Fails }):
 		verdict = string(check.VerdictFailed)
+	case checks.Voice == nil:
+		// At the source language the terms and the voice check the wording.
+		// With neither, nothing was checked.
+		concepts, err := conceptsOf(ctx, checks.Terms)
+		if err != nil {
+			return nil, err
+		}
+		if len(concepts) == 0 {
+			verdict = string(check.VerdictDidNotRun)
+		}
 	}
 	path := itemSourcePath(item)
 	out := &screentypes.ReaderFileDTO{
@@ -408,10 +409,8 @@ func checkedFinding(b *model.Block, f jobs.ItemFinding, source model.LocaleID) s
 // who recorded it and when. The total counts every rule.
 func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.PointChecks, path string, language model.LocaleID) ([]screentypes.ReaderRuleDTO, int, error) {
 	out := []screentypes.ReaderRuleDTO{}
-	if checks.Voice != nil {
-		if row, ok := screens.ReaderToneRule(coreprofile.RenderVoiceBrief(checks.Voice), checks.Voice.Name); ok {
-			out = append(out, row)
-		}
+	if row, ok := screens.ReaderToneRule(coreprofile.BriefOf(checks.Voice)); ok {
+		out = append(out, row)
 	}
 	concepts, err := conceptsOf(ctx, checks.Terms)
 	if err != nil {
@@ -449,6 +448,8 @@ func readerError(c *echo.Context, err error) error {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
 	case errors.Is(err, errNoItem):
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "item not found"})
+	case errors.Is(err, errOwnerUnread):
+		return ownerUnavailable(c, err)
 	}
 	return serverErr(c, err)
 }

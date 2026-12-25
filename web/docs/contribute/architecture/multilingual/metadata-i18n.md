@@ -109,7 +109,7 @@ catalog into an MO file beside it.
   caption="The two readable artefacts are committed. Every build derives the binary catalog from them."
 />
 
-The compiler reads its extraction configuration from the recipe instead of
+The compiler reads its extraction configuration from `kapi.yaml` instead of
 repeating it. The message context it writes is therefore *by construction*
 the same key path the catalog JSON uses, and the same scope the runtime uses
 for lookup. The compiler pairs source and translation by that key path. The
@@ -182,11 +182,15 @@ plugin-dir/
 ```
 
 The framework defines the conventional path and the loader helpers, and the
-resolver accepts a list of plugin catalogs to merge. **Not yet built:** no
-code fills that list. Plugin discovery does not pass catalogs to the
-translator, so a plugin's `i18n/` directory has no effect yet. A plugin
-without one works as before. A missing translation is silent and never an
+resolver accepts a list of plugin catalogs to merge. A plugin without the
+directory keeps its English texts. A missing translation is silent and never an
 error.
+
+:::note[Not built yet]
+No code fills that list. Plugin discovery does not pass catalogs to the
+translator, so a plugin's `i18n/` directory has no effect
+([#5321](https://github.com/neokapi/neokapi/issues/5321)).
+:::
 
 ## Consequences {#consequences}
 

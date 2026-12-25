@@ -3,6 +3,7 @@ package html
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -73,7 +74,31 @@ type semanticState struct {
 	// empty cells to keep the grid rectangular.
 	tableCols int // column count from the first row; 0 until known
 	rowsSeen  int // table-rows opened in the current table
-	colCursor int // next column index within the current row
+	colCursor int // next column within the current row, from 1
+	merged    model.MergedCells
+	// cells and blanks are how many of each the table has so far.
+	cells, blanks int
+}
+
+// fillTo writes an empty cell for every place of the current row before the
+// column to that no cell stands in and none above covers. A document can claim
+// any width, so once a table has far more blanks than cells, those beside one
+// another are written as one.
+func (w *Writer) fillTo(st *semanticState, to int) error {
+	for {
+		st.colCursor = st.merged.Free(st.rowsSeen, st.colCursor, to)
+		if st.colCursor >= to {
+			return nil
+		}
+		wide := 1
+		if st.blanks++; st.blanks > 20*st.cells+1000 {
+			wide = min(to-st.colCursor, projection.MostColumns)
+		}
+		if err := w.print("<td" + spanAttrs(wide, 1) + "></td>"); err != nil {
+			return err
+		}
+		st.colCursor += wide
+	}
 }
 
 func (s *semanticState) top() string {
@@ -228,12 +253,8 @@ func documentTitle(events []*model.Part) string {
 }
 
 // renderTableSemantic renders a whole <table> from the shared assembly
-// (projection.AssembleTable). It drives the same openSemGroup / emitBlock /
-// closeSemGroup the streamed path uses — opening the real table group, emitting
-// any lead caption, then a synthetic table-row group per assembled row with its
-// cells — so the column-padding, indentation and <th>/<td> output are identical;
-// only the row/cell structure now comes from one assembler. Returns the index of
-// the table's GroupEnd.
+// (projection.AssembleTable), with an empty cell wherever a row has none.
+// Returns the index of the table's GroupEnd.
 func (w *Writer) renderTableSemantic(st *semanticState, events []*model.Part, start int) (end int, err error) {
 	tableG, _ := events[start].Resource.(*model.GroupStart)
 	if err = w.openSemGroup(st, tableG); err != nil {
@@ -245,24 +266,102 @@ func (w *Writer) renderTableSemantic(st *semanticState, events []*model.Part, st
 			return end, err
 		}
 	}
-	rowG := &model.GroupStart{Type: "table-row"}
-	for _, row := range table.Rows {
-		if err = w.openSemGroup(st, rowG); err != nil {
-			return end, err
-		}
-		for _, c := range row.Cells {
-			if err = w.emitBlock(st, c.Block); err != nil {
-				return end, err
-			}
-		}
-		if err = w.closeSemGroup(st); err != nil { // closes the <tr>
-			return end, err
-		}
-	}
-	if err = w.closeSemGroup(st); err != nil { // closes the <table>
+	if err = w.closeAutoList(st); err != nil {
 		return end, err
 	}
-	return end, nil
+	for _, row := range table.Rows {
+		if err = w.semLine(st, w.rowHTML(row)); err != nil {
+			return end, err
+		}
+	}
+	return end, w.closeSemGroup(st) // closes the <table>
+}
+
+// rowHTML is a table row on one line.
+func (w *Writer) rowHTML(row projection.TableRow) string {
+	var sb strings.Builder
+	sb.WriteString("<tr>")
+	for _, c := range row.Cells {
+		if b := ownMarkup(c); b != nil {
+			sb.WriteString(w.skeletonHTML(b))
+			continue
+		}
+		tag := "td"
+		if c.Header {
+			tag = "th"
+		}
+		attrs := spanAttrs(c.ColSpan, c.RowSpan) + w.sideAttr(c.Blocks())
+		sb.WriteString("<" + tag + attrs + ">" + w.cellHTML(c) + "</" + tag + ">")
+	}
+	sb.WriteString("</tr>")
+	return sb.String()
+}
+
+// ownMarkup is the block whose captured markup is the cell element itself, as
+// the HTML reader keeps it, and nil for any other cell.
+func ownMarkup(c projection.TableCell) *model.Block {
+	for _, part := range c.Content {
+		if b := part.Block; b != nil && isCellBlock(b) && b.Skeleton != nil && b.Skeleton.Strategy == model.SkeletonFragmentBased {
+			return b
+		}
+	}
+	return nil
+}
+
+// cellHTML is what stands in a table cell. The text of a cell with one plain
+// block is the cell's own; more than one, a heading, a list or a table inside
+// the cell keep their elements.
+func (w *Writer) cellHTML(c projection.TableCell) string {
+	if len(c.Content) == 1 {
+		if b := c.Content[0].Block; b != nil && isCellBlock(b) {
+			return w.renderInlineHTML(b)
+		}
+	}
+	var sb strings.Builder
+	inList := false
+	list := func(open bool) {
+		if inList == open {
+			return
+		}
+		if inList = open; open {
+			sb.WriteString("<ul>")
+		} else {
+			sb.WriteString("</ul>")
+		}
+	}
+	for _, part := range c.Content {
+		if part.Table != nil {
+			list(false)
+			sb.WriteString("<table>")
+			for _, b := range part.Table.Lead {
+				sb.WriteString(w.blockHTML(b, roleOf(b), true))
+			}
+			for _, row := range part.Table.Rows {
+				sb.WriteString(w.rowHTML(row))
+			}
+			sb.WriteString("</table>")
+			continue
+		}
+		role := roleOf(part.Block)
+		list(role == model.RoleListItem)
+		sb.WriteString(w.blockHTML(part.Block, role, false))
+	}
+	list(false)
+	return sb.String()
+}
+
+func isCellBlock(b *model.Block) bool {
+	role := b.SemanticRole()
+	return role == model.RoleTableCell || role == model.RoleTableHeader
+}
+
+// roleOf is what a block is: its semantic role, or its type where the reader
+// recorded none.
+func roleOf(b *model.Block) string {
+	if role := b.SemanticRole(); role != "" {
+		return role
+	}
+	return b.Type
 }
 
 func (w *Writer) openSemGroup(st *semanticState, g *model.GroupStart) error {
@@ -281,10 +380,12 @@ func (w *Writer) openSemGroup(st *semanticState, g *model.GroupStart) error {
 		tag = "table"
 		st.tableCols = 0
 		st.rowsSeen = 0
+		st.merged = model.MergedCells{}
+		st.cells, st.blanks = 0, 0
 	case "table-row":
 		tag = "tr"
 		st.rowsSeen++
-		st.colCursor = 0
+		st.colCursor = 1
 	case "picture":
 		tag = "figure"
 	default:
@@ -318,19 +419,14 @@ func (w *Writer) closeSemGroup(st *semanticState) error {
 	if tag == "tr" {
 		// Pad any trailing columns missing from this row, then close it. The
 		// first row establishes the table width. Padding cells stay inline.
-		if st.tableCols > 0 {
-			for st.colCursor < st.tableCols {
-				if err := w.print("<td></td>"); err != nil {
-					return err
-				}
-				st.colCursor++
-			}
+		if err := w.fillTo(st, min(st.tableCols, model.MaxTableColumns)+1); err != nil {
+			return err
 		}
 		if err := w.semCloseInline("</tr>"); err != nil {
 			return err
 		}
 		if st.rowsSeen == 1 && st.tableCols == 0 {
-			st.tableCols = st.colCursor
+			st.tableCols = st.colCursor - 1
 		}
 		return nil
 	}
@@ -363,17 +459,7 @@ func (w *Writer) emitBlock(st *semanticState, b *model.Block) error {
 		if err := w.closeAutoList(st); err != nil {
 			return err
 		}
-		text := w.getBlockText(b)
-		var frag strings.Builder
-		for _, sp := range b.Skeleton.Parts {
-			switch p := sp.(type) {
-			case *model.SkeletonText:
-				frag.WriteString(p.Text)
-			case *model.SkeletonRef:
-				frag.WriteString(text)
-			}
-		}
-		return w.semLine(st, frag.String())
+		return w.semLine(st, w.skeletonHTML(b))
 	}
 
 	// A drawing's object name or alt text, a core property: kept about the
@@ -382,10 +468,7 @@ func (w *Writer) emitBlock(st *semanticState, b *model.Block) error {
 		return nil
 	}
 
-	role := b.SemanticRole()
-	if role == "" {
-		role = b.Type
-	}
+	role := roleOf(b)
 
 	// list-item auto-wrapping: bare list items (e.g. from DOCX, which has no
 	// list group) get a synthesised <ul>; items inside an explicit list group
@@ -404,38 +487,18 @@ func (w *Writer) emitBlock(st *semanticState, b *model.Block) error {
 		return err
 	}
 
-	body := w.renderInlineHTML(b)
-
 	switch role {
-	case model.RoleHeading:
-		level := min(max(b.HeadingLevel(), 1), 6)
-		return w.semLine(st, fmt.Sprintf("<h%d>%s</h%d>", level, body, level))
-	case model.RoleCode:
-		openTag := "<code>"
-		if lang := b.CodeLanguage(); lang != "" {
-			openTag = `<code class="language-` + html.EscapeString(lang) + `">`
-		}
-		// Emitted atomically: the indent precedes <pre>, but the code body's own
-		// (significant) whitespace inside <pre>…</pre> is never touched.
-		return w.semLine(st, "<pre>"+openTag+body+"</code></pre>")
-	case model.RoleCaption:
-		tag := "figcaption"
-		if st.top() == "table" {
-			tag = "caption"
-		}
-		return w.semLine(st, "<"+tag+">"+body+"</"+tag+">")
 	case model.RoleTableCell, model.RoleTableHeader:
 		if st.inContainer("table") || st.inContainer("tr") {
 			// Pad the gap before this cell when it carries an explicit column
 			// index (CSV skips empty cells), so the grid stays aligned. Cells
 			// stay inline on their row's line.
-			if col, ok := cellColumn(b); ok {
-				for st.colCursor < col {
-					if err := w.print("<td></td>"); err != nil {
-						return err
-					}
-					st.colCursor++
-				}
+			at := b.TablePlace()
+			if err := w.fillTo(st, at.Column); err != nil {
+				return err
+			}
+			if at.Column == 0 {
+				st.colCursor = st.merged.Free(st.rowsSeen, st.colCursor, model.MaxTableColumns+1)
 			}
 			cell := "td"
 			if role == model.RoleTableHeader {
@@ -443,56 +506,83 @@ func (w *Writer) emitBlock(st *semanticState, b *model.Block) error {
 			}
 			// Merged cells carry their extent as colspan / rowspan; advance the
 			// column cursor by the column span so following cells stay aligned.
-			attrs, colSpan := cellSpanAttrs(b)
-			st.colCursor += colSpan
-			return w.print("<" + cell + attrs + ">" + body + "</" + cell + ">")
+			attrs := spanAttrs(at.Columns, at.Rows) + w.sideAttr([]*model.Block{b})
+			st.cells++
+			st.merged.Add(model.LimitPlace(st.rowsSeen, st.colCursor, at.Columns, at.Rows))
+			st.colCursor += at.Columns
+			return w.print("<" + cell + attrs + ">" + w.renderInlineHTML(b) + "</" + cell + ">")
 		}
-		return w.semLine(st, "<p>"+body+"</p>") // bare cell, no table context
+		return w.semLine(st, w.blockHTML(b, model.RoleParagraph, false)) // bare cell, no table context
 	default:
-		tag := blockRoleTag[role]
-		if tag == "" {
-			tag = "p"
+		return w.semLine(st, w.blockHTML(b, role, st.top() == "table"))
+	}
+}
+
+// skeletonHTML is a block inside the markup its own reader kept for it.
+func (w *Writer) skeletonHTML(b *model.Block) string {
+	text := w.getBlockText(b)
+	var frag strings.Builder
+	for _, sp := range b.Skeleton.Parts {
+		switch p := sp.(type) {
+		case *model.SkeletonText:
+			frag.WriteString(p.Text)
+		case *model.SkeletonRef:
+			frag.WriteString(text)
 		}
-		return w.semLine(st, "<"+tag+">"+body+"</"+tag+">")
 	}
+	return frag.String()
 }
 
-// cellColumn returns a table cell's explicit 0-based column index from its
-// "column" property, or (0, false) when none is set (e.g. DocLang/Docling
-// cells, which are emitted sequentially with no holes).
-func cellColumn(b *model.Block) (int, bool) {
-	v, ok := b.Properties["column"]
-	if !ok {
-		return 0, false
+// blockHTML is the element of a block with the role role. inTable is set for a
+// block that stands in a table and outside its rows.
+func (w *Writer) blockHTML(b *model.Block, role string, inTable bool) string {
+	if b.Skeleton != nil && b.Skeleton.Strategy == model.SkeletonFragmentBased {
+		return w.skeletonHTML(b)
 	}
-	n := 0
-	if _, err := fmt.Sscanf(v, "%d", &n); err != nil {
-		return 0, false
+	body := w.renderInlineHTML(b)
+	tag := blockRoleTag[role]
+	switch {
+	case role == model.RoleHeading:
+		tag = "h" + strconv.Itoa(min(max(b.HeadingLevel(), 1), 6))
+	case role == model.RoleCode:
+		openTag := "<code>"
+		if lang := b.CodeLanguage(); lang != "" {
+			openTag = `<code class="language-` + html.EscapeString(lang) + `">`
+		}
+		// Emitted atomically: the indent precedes <pre>, but the code body's own
+		// (significant) whitespace inside <pre>…</pre> is never touched.
+		return "<pre>" + openTag + body + "</code></pre>"
+	case role == model.RoleCaption && inTable:
+		tag = "caption"
+	case role == model.RoleCaption:
+		tag = "figcaption"
+	case tag == "":
+		tag = "p"
 	}
-	return n, true
+	return "<" + tag + ">" + body + "</" + tag + ">"
 }
 
-// cellSpanAttrs returns the colspan / rowspan attribute string for a merged
-// table cell (empty when unmerged) and the cell's column span (≥1), used to
-// advance the column cursor.
-func cellSpanAttrs(b *model.Block) (attrs string, colSpan int) {
-	colSpan = 1
-	s, ok := b.Structure()
-	if !ok || s == nil {
-		return "", colSpan
+// spanAttrs is the colspan / rowspan attribute string of a merged cell.
+func spanAttrs(columns, rows int) string {
+	attrs := ""
+	if columns > 1 {
+		attrs += fmt.Sprintf(` colspan="%d"`, columns)
 	}
-	if s.ColSpan > 1 {
-		colSpan = s.ColSpan
-		attrs += fmt.Sprintf(` colspan="%d"`, s.ColSpan)
+	if rows > 1 {
+		attrs += fmt.Sprintf(` rowspan="%d"`, rows)
 	}
-	if s.RowSpan > 1 {
-		attrs += fmt.Sprintf(` rowspan="%d"`, s.RowSpan)
-	}
-	return attrs, colSpan
+	return attrs
 }
 
-// headingLevel returns a block's heading level from the structural annotation,
-// falling back to the legacy "level" property; 0 when neither is present.
+// sideAttr is the style attribute that puts the texts of a cell on their side,
+// for the blocks of one cell.
+func (w *Writer) sideAttr(cell []*model.Block) string {
+	side := projection.SideOf(cell, w.displayRuns)
+	if side == projection.SideNone {
+		return ""
+	}
+	return ` style="text-align:` + string(side) + `"`
+}
 
 // renderInlineHTML renders a block's runs (target locale if set, else source)
 // as escaped HTML inline content: text is HTML-escaped; inline formatting runs
@@ -501,7 +591,9 @@ func cellSpanAttrs(b *model.Block) (attrs string, colSpan int) {
 // already an HTML tag is emitted verbatim, preserving same-format inline markup.
 // A spreadsheet value cell renders its formatted display in place of the
 // stored value (projection.DisplayRuns).
-func (w *Writer) renderInlineHTML(b *model.Block) string {
+func (w *Writer) renderInlineHTML(b *model.Block) string { return renderRunsHTML(w.displayRuns(b)) }
+
+func (w *Writer) displayRuns(b *model.Block) []model.Run {
 	src, _ := b.Edition(b.Authoritative(model.AuthorityPolicy{}))
 	runs := src.Runs
 	if !w.Locale.IsEmpty() {
@@ -509,7 +601,7 @@ func (w *Writer) renderInlineHTML(b *model.Block) string {
 			runs = t
 		}
 	}
-	return renderRunsHTML(projection.DisplayRuns(b, runs))
+	return projection.DisplayRuns(b, runs)
 }
 
 // InlineHTML is a run sequence as inline HTML: text escaped, and each inline

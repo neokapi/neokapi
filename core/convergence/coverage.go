@@ -31,6 +31,7 @@ type scopeTally struct {
 	cov            gate.Coverage
 	stale          int
 	staleRedrafted int
+	staleDecisions []StaleDecisions
 	rejectedOwed   int
 	rejectedHeld   int
 	failingChecks  int
@@ -38,6 +39,8 @@ type scopeTally struct {
 	// termsNotChecked counts units in a locale the terms govern that have no
 	// terminology result.
 	termsNotChecked int
+	outdatedFiles   int
+	unpairedFiles   []string
 }
 
 // CoverageTally accumulates unit states per (collection, locale) scope. Feed
@@ -87,6 +90,23 @@ func (t *CoverageTally) AddStale(s Scope, redrafted bool) {
 	}
 }
 
+// NoteStaleDecision records that a unit AddStale tallied has a decision, which was
+// made for source wording that file does not have now. A caller tallies the units of
+// a file together.
+func (t *CoverageTally) NoteStaleDecision(s Scope, file string, approved bool) {
+	st := t.tally(s)
+	last := len(st.staleDecisions) - 1
+	if last < 0 || st.staleDecisions[last].File != file {
+		st.staleDecisions = append(st.staleDecisions, StaleDecisions{File: file})
+		last++
+	}
+	if approved {
+		st.staleDecisions[last].Approved++
+	} else {
+		st.staleDecisions[last].Rejected++
+	}
+}
+
 // NoteRejectedAwaitingDraft records that a unit carries a reviewer's rejection
 // the loop has not drafted against since, without tallying it: the rejection
 // already put the unit at `draft` through the accompanying Add, and this names
@@ -101,8 +121,8 @@ func (t *CoverageTally) NoteRejectedAwaitingDraft(s Scope) { t.tally(s).rejected
 // NoteRejectedLeftForPerson records a unit whose drafts a reviewer rejected
 // as many times as the loop allows (tool.MaxRejections): the loop drafts it
 // no more, and a person writes its translation. It is not the loop's work, so
-// it is kept apart from RejectedAwaitingDraft, and like it it holds the scope
-// out of Shippable.
+// it is kept apart from RejectedAwaitingDraft. Both hold the scope out of
+// Shippable.
 func (t *CoverageTally) NoteRejectedLeftForPerson(s Scope) { t.tally(s).rejectedHeld++ }
 
 // NoteUnknownBasis records that a unit's record says nothing about the source in
@@ -129,6 +149,19 @@ func (t *CoverageTally) NoteFailingCheck(s Scope) { t.tally(s).failingChecks++ }
 // at its rung by the accompanying Add, and this withholds the scope's verdict
 // as a failing check does.
 func (t *CoverageTally) NoteTermsNotChecked(s Scope) { t.tally(s).termsNotChecked++ }
+
+// NoteOutdatedFile records a translated file that still holds a text its source
+// no longer has, or has its texts in another order than the source. Its units
+// are counted at their rungs by Add. The scope is withheld, because what would
+// ship is not a translation of the document there is.
+func (t *CoverageTally) NoteOutdatedFile(s Scope) { t.tally(s).outdatedFiles++ }
+
+// NoteUnpairedFile records a translated file that holds translations nothing
+// pairs with a text of its source for certain (LocaleCoverage.UnpairedFiles).
+func (t *CoverageTally) NoteUnpairedFile(s Scope, file string) {
+	st := t.tally(s)
+	st.unpairedFiles = append(st.unpairedFiles, file)
+}
 
 // Coverage returns the accumulated distribution for one scope, with ok=false
 // when the scope was never tallied.
@@ -203,10 +236,13 @@ func (t *CoverageTally) RollupGates(ship, established gate.RuleSet) []LocaleCove
 			Pct:   map[string]int{},
 			Stale: st.stale, FailingChecks: st.failingChecks,
 			StaleAwaitingDraft: st.stale - st.staleRedrafted, StaleAwaitingReview: st.staleRedrafted,
+			StaleDecisions:        st.staleDecisions,
 			RejectedAwaitingDraft: st.rejectedOwed,
 			RejectedLeftForPerson: st.rejectedHeld,
 			BasisUnknown:          st.basisUnknown,
 			TermsNotChecked:       st.termsNotChecked,
+			OutdatedFiles:         st.outdatedFiles,
+			UnpairedFiles:         st.unpairedFiles,
 		}
 		lc.AtLeast = map[string]int{}
 		for _, rung := range ladder {
@@ -235,11 +271,12 @@ func (t *CoverageTally) RollupGates(ship, established gate.RuleSet) []LocaleCove
 		// Stale content, content a reviewer turned down, and content failing the
 		// project's bound checks are withheld whether or not a bar was declared:
 		// a project with no gates has nothing else to catch them. A unit the terms govern
-		// with no terminology result is withheld too, because nobody checked it.
+		// with no terminology result is withheld too, because nobody checked it,
+		// and so is a file with texts its source no longer holds.
 		//
 		// This is the one place the verdict is decided, so every surface reading a
 		// LocaleCoverage gets the same answer to "does this ship".
-		if lc.Stale > 0 || lc.RejectedAwaitingDraft > 0 || lc.RejectedLeftForPerson > 0 || lc.FailingChecks > 0 || lc.TermsNotChecked > 0 {
+		if lc.Stale > 0 || lc.RejectedAwaitingDraft > 0 || lc.RejectedLeftForPerson > 0 || lc.FailingChecks > 0 || lc.TermsNotChecked > 0 || lc.OutdatedFiles > 0 {
 			lc.Shippable = false
 		}
 		lc.ShipState = shipState(lc, establishedMet)
@@ -276,13 +313,13 @@ type BlockStoreScope struct {
 }
 
 // TallyBlockStore tallies coverage from a project block store session, the
-// desktop status panel's block source. For each scope, every translatable
-// block counts once per target locale: at `translated` when a committed
-// `targets/<locale>` overlay exists for it (the overlay kind `kapi run` /
-// `kapi merge` write), else as untranslated (""). An overlay with no source
+// desktop status panel's block source. For each scope, every block with
+// something to translate counts once per target locale: at `translated` when a
+// committed `targets/<locale>` overlay exists for it (the overlay kind
+// `kapi run` / `kapi merge` write), else as untranslated (""). An overlay with no source
 // stamp counts as untranslated too: an earlier kapi wrote it, and a merge
 // writes none of it (blockstore.TargetOverlay.Unstamped). The returned totals map
-// carries each collection's translatable block count (by recipe collection
+// carries each collection's count of those blocks (by recipe collection
 // name), including collections with no target locales, which contribute no
 // tally scopes.
 func TallyBlockStore(sess blockstore.Session, scopes []BlockStoreScope) (*CoverageTally, map[string]int, error) {
@@ -294,6 +331,9 @@ func TallyBlockStore(sess blockstore.Session, scopes []BlockStoreScope) (*Covera
 		for b, err := range sess.Blocks(blockstore.BlockFilter{Collection: sc.Label, Translatable: &translatable}) {
 			if err != nil {
 				return nil, nil, err
+			}
+			if !model.RunsHaveContent(b.SourceRuns()) {
+				continue
 			}
 			// The block's Hash is the key its overlays are written under
 			// (blockstore.StoreKey: the source file's path plus the file-local id).

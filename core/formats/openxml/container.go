@@ -48,7 +48,6 @@ type containerInfo struct {
 	corePropsPart     string   // the core properties, e.g., "docProps/core.xml"
 	relationships     map[string][]relationship
 	partTypes         map[string]string // the relationship type each part is named with
-	sharedStrings     []string          // XLSX: shared string table (populated during parsing)
 	// sheetNames maps an XLSX worksheet part path to the sheet's display name.
 	// The name is in xl/workbook.xml and the part path is behind a relationship
 	// id, so only joining the two yields "which sheet is this part".
@@ -68,6 +67,9 @@ type containerInfo struct {
 	// hiddenSheets holds the worksheet parts xl/workbook.xml marks
 	// state="hidden" or state="veryHidden". Nil when no sheet is hidden.
 	hiddenSheets map[string]bool
+	// sheetOrder is the worksheet parts in the order of their tabs. Part names
+	// follow creation order, so the workbook's list is the only source of it.
+	sheetOrder []string
 	// placeholders resolves the frame a slide placeholder inherits from its
 	// layout and master. Nil when the package has none.
 	placeholders *placeholderGeometry
@@ -120,10 +122,12 @@ const (
 	relTypeChart         = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart"
 	relTypeDiagramData   = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData"
 	relTypeStyles        = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+	relTypeTheme         = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme"
 	relTypeSettings      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings"
 	relTypeWorksheet     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
 	relTypeSharedStrings = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings"
 	relTypeTable         = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
+	relTypeDrawing       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"
 	// The core properties belong to the packaging standard (ECMA-376 Part 2
 	// §11), whose types have one form.
 	relTypeCoreProps = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
@@ -180,6 +184,9 @@ func parseContainer(zr *zip.Reader, cfg *Config) (*containerInfo, error) {
 	if info.corePropsPart == "" {
 		info.corePropsPart = "docProps/core.xml"
 	}
+	if info.docType == docTypeXLSX {
+		info.sheetNames, info.hiddenSheets, info.sheetOrder = parseSheets(zr, info)
+	}
 	if info.docType == docTypePPTX {
 		info.slideOrder = parseSlideOrder(zr, info)
 		info.hiddenParts = parseHiddenSlideParts(zr, info)
@@ -212,7 +219,7 @@ func parseContentTypes(zr *zip.Reader) ([]contentType, error) {
 		return nil, errors.New("missing [Content_Types].xml")
 	}
 
-	rc, err := safeio.DefaultZipLimits.OpenEntry(ctFile)
+	rc, err := safeio.DefaultZipLimits.OpenXML(ctFile)
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +311,7 @@ func partNameKey(name string) string {
 
 // parseRelationships parses a .rels XML file.
 func parseRelationships(f *zip.File, names partNames) ([]relationship, error) {
-	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
+	rc, err := safeio.DefaultZipLimits.OpenXML(f)
 	if err != nil {
 		return nil, err
 	}
@@ -603,7 +610,7 @@ func buildPPTXParts(info *containerInfo, cfg *Config) []string {
 		}
 	}
 
-	slides = orderSlides(slides, info.slideOrder)
+	slides = inOrder(slides, info.slideOrder)
 	slices.SortFunc(masters, naturalCompare)
 	slices.SortFunc(layouts, naturalCompare)
 	slices.SortFunc(comments, naturalCompare)
@@ -629,24 +636,24 @@ func buildPPTXParts(info *containerInfo, cfg *Config) []string {
 	return parts
 }
 
-// orderSlides puts the slide parts in show order. A slide the sldIdLst does not
-// name follows the named ones, and with no list at all the parts sort by their
-// number.
-func orderSlides(slides, show []string) []string {
-	present := make(map[string]bool, len(slides))
-	for _, s := range slides {
+// inOrder puts the parts of a package in the order its main part lists them. A
+// part the list does not name follows the named ones, and with no list at all
+// the parts sort by their number.
+func inOrder(parts, order []string) []string {
+	present := make(map[string]bool, len(parts))
+	for _, s := range parts {
 		present[s] = true
 	}
-	placed := make(map[string]bool, len(slides))
+	placed := make(map[string]bool, len(parts))
 	var out []string
-	for _, s := range show {
+	for _, s := range order {
 		if present[s] && !placed[s] {
 			placed[s] = true
 			out = append(out, s)
 		}
 	}
 	var rest []string
-	for _, s := range slides {
+	for _, s := range parts {
 		if !placed[s] {
 			rest = append(rest, s)
 		}
@@ -797,7 +804,7 @@ func slideIsHidden(zr *zip.Reader, slide string) bool {
 	if f == nil {
 		return false
 	}
-	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
+	rc, err := safeio.DefaultZipLimits.OpenXML(f)
 	if err != nil {
 		return false
 	}
@@ -884,32 +891,31 @@ func cleanZipPath(p string) string {
 // user sees on the tab, and the relationship id that leads to its part.
 var workbookSheetRE = regexp.MustCompile(`<sheet\b[^>]*>`)
 
-// parseSheetNames maps each worksheet part path to its display name by joining
-// the workbook's <sheet name= r:id=> entries against the workbook's
-// relationships. Returns nil when the workbook part is absent or unreadable,
-// and a sheet with no recoverable name gets none. hidden holds the parts
-// whose <sheet> carries state="hidden" or state="veryHidden" (ECMA-376-1
-// §18.2.19), nil when none does.
-func parseSheetNames(zr *zip.Reader, info *containerInfo) (names map[string]string, hidden map[string]bool) {
+// parseSheets reads the workbook's <sheet name= r:id= state=> entries against
+// the workbook's relationships: the display name of each worksheet part, the
+// parts whose sheet is marked hidden or veryHidden (ECMA-376-1 §18.2.19), and
+// the parts in the order of their tabs. Each is nil when the workbook part is
+// absent or unreadable, or has none to give.
+func parseSheets(zr *zip.Reader, info *containerInfo) (names map[string]string, hidden map[string]bool, order []string) {
 	f := zipFileByName(zr, info.mainDocumentPart)
 	if f == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
-	data, err := safeio.DefaultZipLimits.ReadEntry(f)
+	data, err := safeio.DefaultZipLimits.ReadXML(f)
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	byID := map[string]string{}
 	for _, rel := range info.relationships[partRelsPath(info.mainDocumentPart)] {
 		byID[rel.ID] = rel.Part
 	}
-	out := map[string]string{}
 	for _, tag := range workbookSheetRE.FindAllString(string(data), -1) {
 		relID := attrFromTag(tag, "r:id")
 		part, ok := byID[relID]
 		if relID == "" || !ok {
 			continue
 		}
+		order = append(order, part)
 		if state := attrFromTag(tag, "state"); state == "hidden" || state == "veryHidden" {
 			if hidden == nil {
 				hidden = make(map[string]bool)
@@ -917,13 +923,13 @@ func parseSheetNames(zr *zip.Reader, info *containerInfo) (names map[string]stri
 			hidden[part] = true
 		}
 		if name := attrFromTag(tag, "name"); name != "" {
-			out[part] = name
+			if names == nil {
+				names = make(map[string]string)
+			}
+			names[part] = name
 		}
 	}
-	if len(out) == 0 {
-		return nil, hidden
-	}
-	return out, hidden
+	return names, hidden, order
 }
 
 // attrFromTag reads one attribute value out of a serialized start tag.
@@ -957,17 +963,19 @@ func buildXLSXParts(info *containerInfo, cfg *Config) []string {
 			}
 		}
 	}
-	slices.Sort(sheets)
+	sheets = inOrder(sheets, info.sheetOrder)
 	slices.Sort(tables)
 
-	// Shared strings come first. A table's column names must stay in sync with
-	// the cells of its header row.
-	var parts []string
-	if cfg.TranslateSharedStrings {
-		parts = append(parts, strs...)
+	if !cfg.TranslateSharedStrings {
+		strs = nil
 	}
-	parts = append(parts, sheets...)
-	parts = append(parts, tables...)
+	// The cells that show a shared text give it its place, so the table comes
+	// after the sheets with what is left. It comes first where no cell is read
+	// for that.
+	parts := slices.Concat(strs, sheets, tables)
+	if cfg.ExtractNonTranslatableContent() {
+		parts = slices.Concat(sheets, strs, tables)
+	}
 	if cfg.TranslateComments {
 		parts = append(parts, comments...)
 	}
@@ -975,80 +983,6 @@ func buildXLSXParts(info *containerInfo, cfg *Config) []string {
 		parts = append(parts, info.corePropsPart)
 	}
 	return parts
-}
-
-// parseSharedStrings parses part, the workbook's shared strings (usually
-// xl/sharedStrings.xml), and returns the string table.
-func parseSharedStrings(zr *zip.Reader, part string) ([]string, error) {
-	f := zipFileByName(zr, part)
-	if f == nil {
-		return nil, nil // no shared strings is not an error
-	}
-
-	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
-	if err != nil {
-		return nil, err
-	}
-	defer rc.Close()
-
-	var table []string
-	d := xml.NewDecoder(rc)
-	var inSI, inT bool
-	var currentText strings.Builder
-	// Depth inside a phonetic element, whose own <t> reads the base text
-	// rather than adding to it. See cellPhoneticProp.
-	var phoneticDepth int
-
-	for {
-		tok, err := d.Token()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-
-		switch t := tok.(type) {
-		case xml.StartElement:
-			if phoneticDepth > 0 {
-				phoneticDepth++
-				continue
-			}
-			switch t.Name.Local {
-			case "si":
-				inSI = true
-				currentText.Reset()
-			case "rPh", "phoneticPr":
-				if inSI {
-					phoneticDepth = 1
-				}
-			case "t":
-				if inSI {
-					inT = true
-				}
-			case "r":
-				// A rich text run inside <si>: the <t> inside <r> contributes text
-			}
-		case xml.CharData:
-			if inSI && inT && phoneticDepth == 0 {
-				currentText.Write(t)
-			}
-		case xml.EndElement:
-			if phoneticDepth > 0 {
-				phoneticDepth--
-				continue
-			}
-			switch t.Name.Local {
-			case "t":
-				inT = false
-			case "si":
-				table = append(table, currentText.String())
-				inSI = false
-			}
-		}
-	}
-
-	return table, nil
 }
 
 // relsByID returns a map of relationship ID → relationship for a given rels path.

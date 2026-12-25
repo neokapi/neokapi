@@ -1,8 +1,8 @@
 package server
 
 import (
+	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -20,9 +20,8 @@ import (
 // (mayKeepOpen), and it ends when the answer is no.
 
 // connectionCheckEvery is how often the caller of an open connection is judged
-// again: access that is taken away ends the connection within it. A var, so a
-// test can shorten it.
-var connectionCheckEvery = 30 * time.Second
+// again: access that is taken away ends the connection within it.
+const connectionCheckEvery = 30 * time.Second
 
 // connectionCheckFailures is how many times in a row the answer may be
 // unreadable before the connection ends. A database that does not answer for a
@@ -65,7 +64,7 @@ func (s *Server) holdRequest(c *echo.Context, projectID string, need principal.N
 func (s *Server) holdOpen(ctx context.Context, who caller, workspaceID, projectID string, need principal.Need) (held context.Context, release func()) {
 	held, end := context.WithCancelCause(ctx)
 	if s.AuthStore != nil {
-		go judgeOpen(held, end, who.path, connectionCheckEvery, func(ctx context.Context) (bool, error) {
+		go judgeOpen(held, end, who.path, cmp.Or(s.connectionCheckEvery, connectionCheckEvery), func(ctx context.Context) (bool, error) {
 			return s.mayKeepOpen(ctx, who, workspaceID, projectID, need)
 		})
 	}
@@ -116,15 +115,14 @@ func judgeOpen(held context.Context, end context.CancelCauseFunc, path string, e
 // errSignInExpired, or says that the answer could not be read.
 func (s *Server) mayKeepOpen(ctx context.Context, who caller, workspaceID, projectID string, need principal.Need) (bool, error) {
 	if who.claim != "" {
-		unclaimed, err := s.AuthStore.GetUnclaimedByToken(ctx, who.claim)
-		if errors.Is(err, sql.ErrNoRows) {
+		unclaimed, err := s.openClaim(ctx, who.claim)
+		if errors.Is(err, errClaimRefused) {
 			return false, nil
 		}
 		if err != nil {
-			return false, fmt.Errorf("read the claim token: %w", err)
+			return false, err
 		}
-		return unclaimed.ProjectID == projectID && time.Now().Before(unclaimed.ExpiresAt) &&
-			principal.ClaimOf(projectID).Holds(need), nil
+		return unclaimed.ProjectID == projectID && principal.ClaimOf(projectID).Holds(need), nil
 	}
 	switch {
 	case who.tokenID != "":

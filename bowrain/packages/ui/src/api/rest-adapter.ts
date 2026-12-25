@@ -13,11 +13,16 @@ import {
   normalizeFeedEntry,
 } from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
-import type { Passage, PassageRequest } from "@neokapi/contract-types";
+import type {
+  FieldSave,
+  Passage,
+  PassageRequest,
+  ReadPage,
+  ReadRequest,
+} from "@neokapi/contract-types";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
-  OverviewSummary,
   QueuePage,
   ReaderFile,
   RuleConsequence,
@@ -37,6 +42,7 @@ import type {
   Membership,
   ProjectInfo,
   CallerPermissions,
+  WorkspacePermissions,
   ProjectReadOptions,
   UploadFilesResult,
   ConfigResponse,
@@ -45,6 +51,9 @@ import type {
   AITranslateFileRequest,
   TranslationStats,
   WordCountResult,
+  FileTranslation,
+  TranslatedFile,
+  TranslatedFileRequest,
   ProviderConfig,
   ProviderConfigWithKey,
   MemoryEntryInfo,
@@ -54,7 +63,6 @@ import type {
   ConceptInfo,
   TermSearchResult,
   AddConceptRequest,
-  UpdateConceptRequest,
   BlockTermMatch,
   ReviewContext,
   BlockNote,
@@ -85,9 +93,13 @@ import type {
   StreamTagKind,
   CreateStreamTagRequest,
   CollectionInfo,
+  DocumentsPage,
+  DocumentsRequest,
+  ReviewLanguagesInfo,
   CreateCollectionRequest,
   ConnectorInfo,
   PullRequestCommentMode,
+  ConnectorDeliveryOutcome,
   ConnectorSyncStatus,
   ConnectorContentItem,
   AuditEntry,
@@ -103,22 +115,21 @@ import type {
   ArchivedProject,
   TranslationDashboardStats,
   TranslationDashboardItemOpts,
-  ActivityPage,
+  FeedLedShow,
+  FeedLedToPage,
   FeedPage,
   FeedQuery,
+  ConvergePolicy,
   ConvergenceRun,
   ConvergenceStream,
+  StoppedDrafting,
   TryAgainResult,
   RecheckResult,
   OlderPrompt,
   OlderPromptDecision,
   ConvergenceEstimate,
-  LoopRollup,
-  ConvergenceRunScope,
-  TaskInfo,
-  TaskPage,
-  CreateTaskRequest,
   NotificationPreference,
+  NotificationPreferenceChange,
   BillingOverview,
   BillingPlan,
   BillingPlansResponse,
@@ -165,8 +176,6 @@ import type {
   BulkDeleteResult,
   ConnectorStatusBatch,
   AutomationHistoryPage,
-  TaskQuery,
-  TaskCounts,
   CreditLedgerQuery,
   CreditLedgerPage,
   ContextScanApproveRequest,
@@ -181,11 +190,9 @@ import type {
 } from "../types/api";
 import type {
   VoiceProfile,
-  StoredScore,
+  VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  UpdateVoiceProfileRequest,
-  CandidateRule,
   DriftResult,
   VoiceRollup,
   VoiceRollupOptions,
@@ -214,7 +221,6 @@ import type {
   UpdateChangeSetRequest,
   ReviewRequest,
   ChangeSetImpact,
-  ChangeSetCounts,
   ConceptStatusCounts,
   LocaleCoverageReport,
   MergeResult,
@@ -294,8 +300,9 @@ interface CreditLedgerEntryDTO {
  */
 /**
  * The wire shape of `core/venue/connector.SyncStatus`, which the per-connector and
- * batch status routes both answer with verbatim. The adapter normalises it into
- * the camelCase {@link ConnectorSyncStatus} the surfaces read.
+ * batch status routes answer with, together with the connector's last delivery.
+ * The adapter normalises it into the camelCase {@link ConnectorSyncStatus} the
+ * surfaces read.
  */
 interface ConnectorSyncStatusDTO {
   connector_id: string;
@@ -308,8 +315,22 @@ interface ConnectorSyncStatusDTO {
   errors: string[] | null;
 }
 
+interface ConnectorStatusResponseDTO extends ConnectorSyncStatusDTO {
+  last_delivery?: ConnectorLastDeliveryDTO;
+}
+
+/** The wire shape of `store.ConnectorLastDelivery`. */
+interface ConnectorLastDeliveryDTO {
+  project_id: string;
+  at: string;
+  outcome: ConnectorDeliveryOutcome;
+  files: number;
+  left_out: number;
+  left_out_paths: string[];
+}
+
 /** One DTO → the camelCase status, shared by the single and batch reads. */
-function connectorSyncStatus(dto: ConnectorSyncStatusDTO): ConnectorSyncStatus {
+function connectorSyncStatus(dto: ConnectorStatusResponseDTO): ConnectorSyncStatus {
   return {
     connectorId: dto.connector_id,
     lastSync: dto.last_sync,
@@ -319,6 +340,13 @@ function connectorSyncStatus(dto: ConnectorSyncStatusDTO): ConnectorSyncStatus {
     pendingPull: dto.pending_pull,
     pendingPush: dto.pending_push,
     errors: dto.errors ?? [],
+    lastDelivery: dto.last_delivery && {
+      at: dto.last_delivery.at,
+      outcome: dto.last_delivery.outcome,
+      files: dto.last_delivery.files,
+      leftOut: dto.last_delivery.left_out,
+      leftOutPaths: dto.last_delivery.left_out_paths,
+    },
   };
 }
 
@@ -350,6 +378,10 @@ export type ApiTransport = (input: string, init?: RequestInit) => Promise<Respon
 function httpError(resp: Response, body: string): Error {
   return apiErrorFromResponse(resp.status, body, resp.headers.get("X-Request-ID"));
 }
+
+/** Names a request, so that its sender knows the events the server relays about it. */
+const requestIdHeader = (id: string | undefined): Record<string, string> =>
+  id ? { "X-Request-ID": id } : {};
 
 /** Whether a response body is a change result (kapi.change-result/v1). */
 function isChangeResult(body: unknown): body is ChangeResult {
@@ -426,9 +458,9 @@ export class RestApiAdapter implements ApiAdapter {
   }
 
   /**
-   * Attempt a session refresh through the same deduplicated path the 401
-   * handling in fetchJSON uses, without carrying a request. An event stream
-   * that was refused with a 401 calls it before it is opened again.
+   * Attempt a session refresh, one for all that ask at the same time, without
+   * carrying a request. An event stream that was refused with a 401 calls it
+   * before it is opened again.
    */
   async refreshSession(): Promise<boolean> {
     if (!this.refreshPromise) {
@@ -465,108 +497,43 @@ export class RestApiAdapter implements ApiAdapter {
     return true;
   }
 
-  private async fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
-    const resp = await this.fetchImpl(`${this.baseUrl}${path}`, {
-      ...init,
-      headers: {
-        ...this.headers(),
-        ...(init?.headers as Record<string, string>),
-      },
-      credentials: "same-origin",
-    });
+  /**
+   * Sends one request and answers its response. An expired session is renewed
+   * once and the request sent again; a refusal is thrown as an ApiError.
+   */
+  private async send(
+    path: string,
+    init: RequestInit | undefined,
+    headers: () => Record<string, string>,
+  ): Promise<Response> {
+    const request = () =>
+      this.fetchImpl(`${this.baseUrl}${path}`, {
+        ...init,
+        headers: { ...headers(), ...(init?.headers as Record<string, string>) },
+        credentials: "same-origin",
+      });
+    let resp = await request();
     if (resp.status === 401) {
-      // Deduplicate concurrent refresh attempts.
-      if (!this.refreshPromise) {
-        this.refreshPromise = this.tryRefresh().finally(() => {
-          this.refreshPromise = null;
-        });
+      if (!(await this.refreshSession())) {
+        this.onSessionExpired?.();
+        // Block forever: the page is redirecting to login. Throwing would cause
+        // React Query to flash error UI before the navigation completes.
+        return new Promise<Response>(() => {});
       }
-      const refreshed = await this.refreshPromise;
-      if (refreshed) {
-        // Retry the original request with the new token.
-        const retry = await this.fetchImpl(`${this.baseUrl}${path}`, {
-          ...init,
-          headers: {
-            ...this.headers(),
-            ...(init?.headers as Record<string, string>),
-          },
-          credentials: "same-origin",
-        });
-        if (!retry.ok) {
-          const body = await retry.text();
-          throw httpError(retry, body);
-        }
-        if (retry.status === 204) return undefined as T;
-        return retry.json();
-      }
-      this.onSessionExpired?.();
-      // Block forever: the page is redirecting to login. Throwing would cause
-      // React Query to flash error UI before the navigation completes.
-      return new Promise<T>(() => {});
+      resp = await request(); // with the new token
     }
-    if (!resp.ok) {
-      const body = await resp.text();
-      throw httpError(resp, body);
-    }
+    if (!resp.ok) throw httpError(resp, await resp.text());
+    return resp;
+  }
+
+  private async fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
+    const resp = await this.send(path, init, () => this.headers());
     if (resp.status === 204) return undefined as T;
     return resp.json();
   }
 
-  private async fetchBlob(path: string, init?: RequestInit): Promise<Blob> {
-    const resp = await this.fetchImpl(`${this.baseUrl}${path}`, {
-      ...init,
-      headers: {
-        ...this.headers(),
-        ...(init?.headers as Record<string, string>),
-      },
-      credentials: "same-origin",
-    });
-    if (!resp.ok) {
-      const body = await resp.text();
-      throw httpError(resp, body);
-    }
-    return resp.blob();
-  }
-
   private async fetchText(path: string, init?: RequestInit): Promise<string> {
-    const resp = await this.fetchImpl(`${this.baseUrl}${path}`, {
-      ...init,
-      headers: {
-        ...this.headers(),
-        ...(init?.headers as Record<string, string>),
-      },
-      credentials: "same-origin",
-    });
-    if (resp.status === 401) {
-      if (!this.refreshPromise) {
-        this.refreshPromise = this.tryRefresh().finally(() => {
-          this.refreshPromise = null;
-        });
-      }
-      const refreshed = await this.refreshPromise;
-      if (refreshed) {
-        const retry = await this.fetchImpl(`${this.baseUrl}${path}`, {
-          ...init,
-          headers: {
-            ...this.headers(),
-            ...(init?.headers as Record<string, string>),
-          },
-          credentials: "same-origin",
-        });
-        if (!retry.ok) {
-          const body = await retry.text();
-          throw httpError(retry, body);
-        }
-        return retry.text();
-      }
-      this.onSessionExpired?.();
-      return new Promise<string>(() => {});
-    }
-    if (!resp.ok) {
-      const body = await resp.text();
-      throw httpError(resp, body);
-    }
-    return resp.text();
+    return (await this.send(path, init, () => this.headers())).text();
   }
 
   /** Returns the ref path segment (defaults to "main"). */
@@ -961,7 +928,7 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     streamName: string,
-    data: { description?: string; visibility?: string; properties?: Record<string, string> },
+    data: { description?: string; properties?: Record<string, string> },
   ): Promise<StreamInfo> {
     return this.fetchJSON(
       `${this.streamEp(workspaceSlug, projectId)}/${encodeURIComponent(streamName)}`,
@@ -986,9 +953,10 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     streamName: string,
+    offset = 0,
   ): Promise<StreamDiffResult> {
     return this.fetchJSON(
-      `${this.streamEp(workspaceSlug, projectId)}/${encodeURIComponent(streamName)}/diff`,
+      `${this.streamEp(workspaceSlug, projectId)}/${encodeURIComponent(streamName)}/diff?offset=${offset}`,
     );
   }
 
@@ -1128,6 +1096,10 @@ export class RestApiAdapter implements ApiAdapter {
     return this.fetchJSON(this.projectEp(workspaceSlug, projectId) + "/permissions");
   }
 
+  async getWorkspacePermissions(workspaceSlug: string): Promise<WorkspacePermissions> {
+    return this.fetchJSON(`/api/v1/${workspaceSlug}/permissions`);
+  }
+
   async updateProject(
     workspaceSlug: string,
     projectId: string,
@@ -1135,6 +1107,7 @@ export class RestApiAdapter implements ApiAdapter {
       name?: string;
       target_languages?: string[];
       dashboard_visibility?: string;
+      converge_policy?: ConvergePolicy;
       properties?: Record<string, string>;
     },
   ): Promise<ProjectInfo> {
@@ -1391,7 +1364,7 @@ export class RestApiAdapter implements ApiAdapter {
   ): Promise<ConnectorSyncStatus> {
     // Default = the server's cheap stored read; probe=1 opts into the deep
     // live probe (a clone for git/forge) for explicit "Test"/manual paths.
-    const dto = await this.fetchJSON<ConnectorSyncStatusDTO>(
+    const dto = await this.fetchJSON<ConnectorStatusResponseDTO>(
       `/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}/status${
         opts?.probe ? "?probe=1" : ""
       }`,
@@ -1408,7 +1381,7 @@ export class RestApiAdapter implements ApiAdapter {
     const q = new URLSearchParams({ ids: connectorIds.join(",") });
     if (opts?.probe) q.set("probe", "1");
     const raw = await this.fetchJSON<{
-      statuses: Record<string, ConnectorSyncStatusDTO>;
+      statuses: Record<string, ConnectorStatusResponseDTO>;
       unknown: string[] | null;
     }>(`/api/v1/${workspaceSlug}/connectors/status?${q.toString()}`);
     const statuses: Record<string, ConnectorSyncStatus> = {};
@@ -1429,21 +1402,6 @@ export class RestApiAdapter implements ApiAdapter {
       {
         method: "POST",
         body: JSON.stringify({ connector_id: connectorId, project_id: projectId, paths }),
-      },
-    );
-  }
-
-  async publishConnector(
-    workspaceSlug: string,
-    connectorId: string,
-    projectId: string,
-    message?: string,
-  ): Promise<{ status: string }> {
-    return this.fetchJSON(
-      `/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}/publish`,
-      {
-        method: "POST",
-        body: JSON.stringify({ connector_id: connectorId, project_id: projectId, message }),
       },
     );
   }
@@ -1556,6 +1514,7 @@ export class RestApiAdapter implements ApiAdapter {
     projectId: string,
     set: ContentChangeSet,
     stream?: string,
+    requestId?: string,
   ): Promise<ChangeResult> {
     // POST /:ws/projects/:id/streams/:stream/changes. A refused change set is
     // answered with the status its refusal maps to (409 stale, 403, 422, …) and
@@ -1563,7 +1522,7 @@ export class RestApiAdapter implements ApiAdapter {
     try {
       return await this.fetchJSON<ChangeResult>(
         `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/changes`,
-        { method: "POST", body: JSON.stringify(set) },
+        { method: "POST", body: JSON.stringify(set), headers: requestIdHeader(requestId) },
       );
     } catch (err) {
       if (err instanceof ApiError && isChangeResult(err.body)) return err.body;
@@ -1576,11 +1535,25 @@ export class RestApiAdapter implements ApiAdapter {
     projectId: string,
     set: ContentChangeSet,
     stream?: string,
+    requestId?: string,
   ): Promise<ProposedChanges> {
     return this.fetchJSON(
       `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/changes/propose`,
-      { method: "POST", body: JSON.stringify(set) },
+      { method: "POST", body: JSON.stringify(set), headers: requestIdHeader(requestId) },
     );
+  }
+
+  async redraft(
+    workspaceSlug: string,
+    projectId: string,
+    text: { block: string; document: string; locale: string },
+    stream?: string,
+  ): Promise<{ job_id: string }> {
+    const q = stream ? `?${new URLSearchParams({ stream }).toString()}` : "";
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/redraft${q}`, {
+      method: "POST",
+      body: JSON.stringify(text),
+    });
   }
 
   async pseudoTranslateFile(
@@ -1636,20 +1609,42 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  async exportTranslatedFile(
+  /** The address of an item's file in a language. */
+  private translatedFileEp(
     workspaceSlug: string,
     projectId: string,
-    fileName: string,
-    targetLocale: string,
-    stream?: string,
-  ): Promise<Blob> {
-    return this.fetchBlob(
-      `${this.projectEp(workspaceSlug, projectId)}/actions/${this.ref(stream)}/export`,
-      {
-        method: "POST",
-        body: JSON.stringify({ item: fileName, target_locale: targetLocale }),
-      },
+    { item, locale, stream }: TranslatedFileRequest,
+  ): string {
+    return `${this.projectEp(workspaceSlug, projectId)}/items/${this.ref(stream)}/translated?item=${encodeURIComponent(item)}&locale=${encodeURIComponent(locale)}`;
+  }
+
+  async getFileTranslation(
+    workspaceSlug: string,
+    projectId: string,
+    request: TranslatedFileRequest,
+  ): Promise<FileTranslation> {
+    return this.fetchJSON(this.translatedFileEp(workspaceSlug, projectId, request));
+  }
+
+  async translateFile(
+    workspaceSlug: string,
+    projectId: string,
+    request: TranslatedFileRequest,
+    original: File,
+    partial?: boolean,
+  ): Promise<TranslatedFile> {
+    const body = new FormData();
+    body.append("files", original);
+    const resp = await this.send(
+      this.translatedFileEp(workspaceSlug, projectId, request) + (partial ? "&partial=true" : ""),
+      { method: "POST", body },
+      () => this.uploadHeaders(),
     );
+    return {
+      content: await resp.blob(),
+      translated: Number(resp.headers.get("X-Bowrain-Translated")),
+      texts: Number(resp.headers.get("X-Bowrain-Texts")),
+    };
   }
 
   async getTranslationDashboard(
@@ -1946,14 +1941,6 @@ export class RestApiAdapter implements ApiAdapter {
 
   // ── The project screens ────────────────────────────────────────────────
 
-  async getOverviewSummary(
-    workspaceSlug: string,
-    projectId: string,
-    stream?: string,
-  ): Promise<OverviewSummary> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/map/${this.ref(stream)}`);
-  }
-
   async getReaderFile(
     workspaceSlug: string,
     projectId: string,
@@ -2002,6 +1989,45 @@ export class RestApiAdapter implements ApiAdapter {
       `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/passages/read`,
       { method: "POST", body: JSON.stringify(request) },
     );
+  }
+
+  async readTexts(
+    workspaceSlug: string,
+    projectId: string,
+    request: ReadRequest,
+    stream?: string,
+  ): Promise<ReadPage> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/changes/read`,
+      { method: "POST", body: JSON.stringify(request) },
+    );
+  }
+
+  async readDocuments(
+    workspaceSlug: string,
+    projectId: string,
+    request: DocumentsRequest,
+    stream?: string,
+  ): Promise<DocumentsPage> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/documents/read`,
+      { method: "POST", body: JSON.stringify(request) },
+    );
+  }
+
+  async getReviewLanguages(workspaceSlug: string, projectId: string): Promise<ReviewLanguagesInfo> {
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/review/languages`);
+  }
+
+  async setReviewLanguages(
+    workspaceSlug: string,
+    projectId: string,
+    followed: string[],
+  ): Promise<ReviewLanguagesInfo> {
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/review/languages`, {
+      method: "PUT",
+      body: JSON.stringify({ followed }),
+    });
   }
 
   async decideRule(
@@ -2373,11 +2399,16 @@ export class RestApiAdapter implements ApiAdapter {
     });
   }
 
-  async updateConcept(workspaceSlug: string, req: UpdateConceptRequest): Promise<void> {
-    await this.fetchJSON(`${this.termsEp(workspaceSlug)}/${req.concept_id}`, {
-      method: "PUT",
-      body: JSON.stringify(req),
-    });
+  async updateConcept(
+    workspaceSlug: string,
+    conceptId: string,
+    save: FieldSave,
+  ): Promise<ConceptInfo | null> {
+    const answer = await this.fetchJSON<ConceptInfo | { status: "suggested" }>(
+      `${this.termsEp(workspaceSlug)}/${conceptId}`,
+      { method: "PATCH", body: JSON.stringify(save) },
+    );
+    return "id" in answer ? answer : null;
   }
 
   async widenConcept(workspaceSlug: string, conceptId: string): Promise<void> {
@@ -2775,40 +2806,65 @@ export class RestApiAdapter implements ApiAdapter {
   async createVoiceProfile(
     workspaceSlug: string,
     data: CreateVoiceProfileRequest,
-  ): Promise<VoiceProfile> {
-    return this.fetchJSON(this.voiceEp(workspaceSlug), {
-      method: "POST",
-      body: JSON.stringify(data),
+  ): Promise<VoiceProfile | null> {
+    return this.voiceSaved(this.voiceEp(workspaceSlug), "POST", data);
+  }
+
+  /** The voice profile as a write left it, or null for a write that stands as a suggestion. */
+  private async voiceSaved(
+    url: string,
+    method: "POST" | "PATCH",
+    body: unknown,
+  ): Promise<VoiceProfile | null> {
+    const answer = await this.fetchJSON<VoiceProfile | { suggestion: string }>(url, {
+      method,
+      body: JSON.stringify(body),
     });
+    return "id" in answer ? answer : null;
   }
 
   async updateVoiceProfile(
     workspaceSlug: string,
-    data: UpdateVoiceProfileRequest,
-  ): Promise<VoiceProfile> {
-    return this.fetchJSON(`${this.voiceEp(workspaceSlug)}/${encodeURIComponent(data.id)}`, {
-      method: "PUT",
-      body: JSON.stringify(data),
-    });
+    profileId: string,
+    save: FieldSave,
+  ): Promise<VoiceProfile | null> {
+    return this.voiceSaved(
+      `${this.voiceEp(workspaceSlug)}/${encodeURIComponent(profileId)}`,
+      "PATCH",
+      save,
+    );
   }
 
   async deleteVoiceProfile(
     workspaceSlug: string,
     profileId: string,
     baseRevision: string,
-  ): Promise<void> {
-    await this.fetchJSON(
+  ): Promise<boolean> {
+    const suggested = await this.fetchJSON<{ suggestion: string } | undefined>(
       `${this.voiceEp(workspaceSlug)}/${encodeURIComponent(profileId)}?base_revision=${encodeURIComponent(baseRevision)}`,
       { method: "DELETE" },
     );
+    return !suggested;
   }
 
-  async getVoiceScores(workspaceSlug: string, projectId: string): Promise<StoredScore[]> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref()}/scores`);
+  async getVoiceSummary(
+    workspaceSlug: string,
+    projectId: string,
+    stream?: string,
+  ): Promise<VoiceSummary> {
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref(stream)}/summary`,
+    );
   }
 
-  async getVoiceTrends(workspaceSlug: string, projectId: string): Promise<ScoreTrend[]> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref()}/trends`);
+  async getVoiceTrends(
+    workspaceSlug: string,
+    projectId: string,
+    stream?: string,
+  ): Promise<ScoreTrend[]> {
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref(stream)}/trends`,
+    );
   }
 
   async getVoiceRollup(workspaceSlug: string, opts?: VoiceRollupOptions): Promise<VoiceRollup> {
@@ -2823,20 +2879,6 @@ export class RestApiAdapter implements ApiAdapter {
   }
 
   // ── Correction-learning loop (AD-019) ──────────────────────────────────────
-
-  async listVoiceCandidates(
-    workspaceSlug: string,
-    profileId: string,
-    opts?: { minCount?: number; all?: boolean },
-  ): Promise<CandidateRule[]> {
-    const q = new URLSearchParams();
-    if (opts?.minCount) q.set("min_count", String(opts.minCount));
-    if (opts?.all) q.set("all", "true");
-    const qs = q.toString();
-    return this.fetchJSON(
-      `${this.voiceEp(workspaceSlug)}/${encodeURIComponent(profileId)}/candidates${qs ? `?${qs}` : ""}`,
-    );
-  }
 
   async promoteVoiceRule(
     workspaceSlug: string,
@@ -2863,7 +2905,7 @@ export class RestApiAdapter implements ApiAdapter {
   async getVoiceDrift(
     workspaceSlug: string,
     projectId: string,
-    opts?: { recentDays?: number; minScore?: number; dropPoints?: number },
+    opts?: { stream?: string; recentDays?: number; minScore?: number; dropPoints?: number },
   ): Promise<DriftResult> {
     const q = new URLSearchParams();
     if (opts?.recentDays) q.set("recent_days", String(opts.recentDays));
@@ -2871,7 +2913,7 @@ export class RestApiAdapter implements ApiAdapter {
     if (opts?.dropPoints) q.set("drop_points", String(opts.dropPoints));
     const qs = q.toString();
     return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref()}/drift${qs ? `?${qs}` : ""}`,
+      `${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref(opts?.stream)}/drift${qs ? `?${qs}` : ""}`,
     );
   }
 
@@ -2879,10 +2921,10 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     pack: string,
     name?: string,
-  ): Promise<VoiceProfile> {
-    return this.fetchJSON(this.voiceEp(workspaceSlug) + "/from-starter", {
-      method: "POST",
-      body: JSON.stringify({ pack, ...(name ? { name } : {}) }),
+  ): Promise<VoiceProfile | null> {
+    return this.voiceSaved(`${this.voiceEp(workspaceSlug)}/from-starter`, "POST", {
+      pack,
+      ...(name ? { name } : {}),
     });
   }
 
@@ -2965,48 +3007,44 @@ export class RestApiAdapter implements ApiAdapter {
 
   // ── Activities (Bowrain AD-014) ─────────────────────────────────────────────────
 
-  async listActivities(
-    workspaceSlug: string,
-    query?: {
-      project_id?: string;
-      stream?: string;
-      actor_id?: string;
-      type?: string;
-      types?: string[];
-      cursor?: string;
-      limit?: number;
-    },
-  ): Promise<ActivityPage> {
-    const params = new URLSearchParams();
-    if (query?.project_id) params.set("project_id", query.project_id);
-    if (query?.stream) params.set("stream", query.stream);
-    if (query?.actor_id) params.set("actor_id", query.actor_id);
-    if (query?.types?.length) params.set("types", query.types.join(","));
-    else if (query?.type) params.set("type", query.type);
-    if (query?.cursor) params.set("cursor", query.cursor);
-    if (query?.limit) params.set("limit", String(query.limit));
-    const qs = params.toString();
-    return this.fetchJSON(`/api/v1/${workspaceSlug}/activities${qs ? `?${qs}` : ""}`);
+  listFeed(workspaceSlug: string, query?: FeedQuery): Promise<FeedPage> {
+    return this.readFeed(BOWRAIN_ROUTES.workspaceFeed(workspaceSlug), query);
   }
 
-  async markActivitiesSeen(workspaceSlug: string): Promise<void> {
-    await this.fetchJSON(`/api/v1/${workspaceSlug}/activities/seen`, {
-      method: "POST",
-    });
-  }
-
-  async listProjectFeed(
+  async getFeedLedTo(
     workspaceSlug: string,
-    projectId: string,
-    query?: FeedQuery,
-  ): Promise<FeedPage> {
-    const page = await this.fetchJSON<FeedPage>(
-      `/api/v1${BOWRAIN_ROUTES.feed(workspaceSlug, projectId)}${feedQueryString(query)}`,
+    entryId: string,
+    query: { show: FeedLedShow; project?: string; limit?: number; offset?: number },
+  ): Promise<FeedLedToPage> {
+    const params = new URLSearchParams({ show: query.show });
+    if (query.project) params.set("project_id", query.project);
+    if (query.limit) params.set("limit", String(query.limit));
+    if (query.offset) params.set("offset", String(query.offset));
+    return this.fetchJSON(
+      `/api/v1${BOWRAIN_ROUTES.workspaceFeed(workspaceSlug)}/${encodeURIComponent(entryId)}/led-to?${params}`,
     );
+  }
+
+  private async readFeed(route: string, query?: FeedQuery): Promise<FeedPage> {
+    const page = await this.fetchJSON<FeedPage>(`/api/v1${route}${feedQueryString(query)}`);
     return {
       entries: (page.entries ?? []).map(normalizeFeedEntry),
       next_cursor: page.next_cursor || undefined,
     };
+  }
+
+  async listStoppedDrafting(
+    workspaceSlug: string,
+    scope: { project?: string; stream?: string } = {},
+  ): Promise<StoppedDrafting[]> {
+    const params = new URLSearchParams();
+    if (scope.project) params.set("project_id", scope.project);
+    if (scope.project && scope.stream) params.set("stream", scope.stream);
+    const query = params.size > 0 ? `?${params}` : "";
+    const { stopped } = await this.fetchJSON<{ stopped: StoppedDrafting[] }>(
+      `/api/v1/${workspaceSlug}/drafting${query}`,
+    );
+    return stopped;
   }
 
   // ── Convergence runs (server-side `kapi up`) ──────────────────────────
@@ -3034,15 +3072,6 @@ export class RestApiAdapter implements ApiAdapter {
     }
   }
 
-  async listConvergenceRuns(
-    workspaceSlug: string,
-    projectId: string,
-    limit?: number,
-  ): Promise<ConvergenceRun[]> {
-    const qs = limit ? `?limit=${limit}` : "";
-    return this.fetchJSON(`${this.convergenceRunsEp(workspaceSlug, projectId)}${qs}`);
-  }
-
   async getConvergenceRun(
     workspaceSlug: string,
     projectId: string,
@@ -3060,26 +3089,18 @@ export class RestApiAdapter implements ApiAdapter {
       trigger?: string;
       locales?: string[];
       stream?: string;
-      scope?: ConvergenceRunScope;
       confirmed?: boolean;
     },
-  ): Promise<ConvergenceRun | null> {
-    // Scope "none" is transport-only: the server answers 204 and starts no run,
-    // so fetchJSON resolves undefined; normalize to null for the caller.
-    const run = await this.fetchJSON<ConvergenceRun | undefined>(
-      this.convergenceRunsEp(workspaceSlug, projectId),
-      {
-        method: "POST",
-        body: JSON.stringify({
-          trigger: opts?.trigger ?? "manual",
-          locales: opts?.locales,
-          stream: opts?.stream,
-          scope: opts?.scope,
-          confirmed: opts?.confirmed,
-        }),
-      },
-    );
-    return run ?? null;
+  ): Promise<ConvergenceRun> {
+    return this.fetchJSON(this.convergenceRunsEp(workspaceSlug, projectId), {
+      method: "POST",
+      body: JSON.stringify({
+        trigger: opts?.trigger ?? "manual",
+        locales: opts?.locales,
+        stream: opts?.stream,
+        confirmed: opts?.confirmed,
+      }),
+    });
   }
 
   async cancelConvergenceRun(
@@ -3155,104 +3176,6 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  async getLoopRollup(workspaceSlug: string): Promise<LoopRollup> {
-    return this.fetchJSON(`/api/v1/${workspaceSlug}/loop-rollup`);
-  }
-
-  // ── Tasks (Bowrain AD-014) ────────────────────────────────────────────────────
-
-  private tasksEp(ws: string) {
-    return `/api/v1/${ws}/tasks`;
-  }
-
-  /**
-   * The task filters, as the server reads them: the plural forms are
-   * comma-separated sets and win over their singular counterparts.
-   */
-  private taskParams(query?: TaskQuery, paged = true): URLSearchParams {
-    const params = new URLSearchParams();
-    if (query?.project_id) params.set("project_id", query.project_id);
-    if (query?.assignee_id) params.set("assignee_id", query.assignee_id);
-    if (query?.statuses?.length) params.set("statuses", query.statuses.join(","));
-    else if (query?.status) params.set("status", query.status);
-    if (query?.types?.length) params.set("types", query.types.join(","));
-    else if (query?.type) params.set("type", query.type);
-    if (query?.priority) params.set("priority", query.priority);
-    if (paged) {
-      if (query?.cursor) params.set("cursor", query.cursor);
-      if (query?.limit) params.set("limit", String(query.limit));
-    }
-    return params;
-  }
-
-  async listTasks(workspaceSlug: string, query?: TaskQuery): Promise<TaskPage> {
-    const qs = this.taskParams(query).toString();
-    return this.fetchJSON(`${this.tasksEp(workspaceSlug)}${qs ? `?${qs}` : ""}`);
-  }
-
-  async getTaskCounts(workspaceSlug: string, query?: TaskQuery): Promise<TaskCounts> {
-    const qs = this.taskParams(query, false).toString();
-    return this.fetchJSON(`${this.tasksEp(workspaceSlug)}/counts${qs ? `?${qs}` : ""}`);
-  }
-
-  async createTask(workspaceSlug: string, task: CreateTaskRequest): Promise<TaskInfo> {
-    return this.fetchJSON(this.tasksEp(workspaceSlug), {
-      method: "POST",
-      body: JSON.stringify(task),
-    });
-  }
-
-  async getTask(workspaceSlug: string, taskId: string): Promise<TaskInfo> {
-    return this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}`);
-  }
-
-  async updateTask(
-    workspaceSlug: string,
-    taskId: string,
-    updates: Partial<CreateTaskRequest>,
-  ): Promise<TaskInfo> {
-    return this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}`, {
-      method: "PATCH",
-      body: JSON.stringify(updates),
-    });
-  }
-
-  async deleteTask(workspaceSlug: string, taskId: string): Promise<void> {
-    await this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}`, {
-      method: "DELETE",
-    });
-  }
-
-  async assignTask(workspaceSlug: string, taskId: string, assigneeId: string): Promise<void> {
-    await this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}/assign`, {
-      method: "POST",
-      body: JSON.stringify({ assignee_id: assigneeId }),
-    });
-  }
-
-  async completeTask(workspaceSlug: string, taskId: string): Promise<void> {
-    await this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}/complete`, {
-      method: "POST",
-    });
-  }
-
-  async cancelTask(workspaceSlug: string, taskId: string): Promise<void> {
-    await this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}/cancel`, {
-      method: "POST",
-    });
-  }
-
-  async listMyTasks(
-    workspaceSlug: string,
-    query?: Omit<TaskQuery, "assignee_id">,
-  ): Promise<TaskPage> {
-    // "My tasks" is the tasks route filtered to the caller: the server folded
-    // the former dedicated /my/tasks route into /tasks?assignee_id=me
-    // (Bowrain AD-011). The old path fell through to the catch-all and 404'd
-    // on fresh workspaces.
-    return this.listTasks(workspaceSlug, { ...query, assignee_id: "me" });
-  }
-
   // ── Notification Preferences (Bowrain AD-014) ─────────────────────────────────
 
   async getNotificationPreferences(
@@ -3263,9 +3186,9 @@ export class RestApiAdapter implements ApiAdapter {
 
   async updateNotificationPreferences(
     workspaceSlug: string,
-    preferences: NotificationPreference[],
-  ): Promise<void> {
-    await this.fetchJSON(`/api/v1/${workspaceSlug}/notification-preferences`, {
+    preferences: NotificationPreferenceChange[],
+  ): Promise<{ preferences: NotificationPreference[] }> {
+    return this.fetchJSON(`/api/v1/${workspaceSlug}/notification-preferences`, {
       method: "PUT",
       body: JSON.stringify({ preferences }),
     });
@@ -3946,10 +3869,6 @@ export class RestApiAdapter implements ApiAdapter {
   async listChangesets(workspaceSlug: string, status?: ChangeSetStatus): Promise<ChangeSet[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
     return this.fetchJSON(`${this.changesetsEp(workspaceSlug)}${qs}`);
-  }
-
-  async getChangesetCounts(workspaceSlug: string): Promise<ChangeSetCounts> {
-    return this.fetchJSON(`${this.changesetsEp(workspaceSlug)}/counts`);
   }
 
   async getChangeset(workspaceSlug: string, changesetId: string): Promise<ChangeSetDetail> {

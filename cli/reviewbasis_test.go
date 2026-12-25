@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -80,6 +81,7 @@ func TestReviewBasis_SourceEditWithdrawsTheUnit(t *testing.T) {
 	require.Len(t, before.Locales, 1)
 	assert.Equal(t, 100, before.Locales[0].Pct["established"])
 	assert.Zero(t, before.Locales[0].Stale)
+	assert.Empty(t, before.Locales[0].StaleDecisions)
 	assert.True(t, before.Locales[0].Shippable)
 	assert.Empty(t, before.Review, "nothing is awaiting review")
 	assert.Empty(t, plan(t).Scopes, "nothing to do")
@@ -91,6 +93,8 @@ func TestReviewBasis_SourceEditWithdrawsTheUnit(t *testing.T) {
 	after := converged(t)
 	require.Len(t, after.Locales, 1)
 	assert.Equal(t, 1, after.Locales[0].Stale, "the edited unit's decision blessed source that is gone")
+	assert.Equal(t, []convergence.StaleDecisions{{File: "en.json", Approved: 1}}, after.Locales[0].StaleDecisions,
+		"the file with the approval that no longer applies")
 	assert.False(t, after.Locales[0].Shippable, "stale content does not ship")
 	assert.NotEqual(t, "established", string(after.Locales[0].ShipState))
 	assert.Equal(t, 50, after.Locales[0].Pct["translated"],
@@ -125,6 +129,7 @@ func TestReviewBasis_SourceEditWithdrawsTheUnit(t *testing.T) {
 
 	restored := converged(t)
 	assert.Zero(t, restored.Locales[0].Stale)
+	assert.Empty(t, restored.Locales[0].StaleDecisions)
 	assert.Equal(t, 100, restored.Locales[0].Pct["established"])
 	assert.True(t, restored.Locales[0].Shippable)
 	assert.Empty(t, restored.Review)
@@ -325,7 +330,7 @@ func TestReviewBasis_ShipGateWithholdsStale(t *testing.T) {
 	require.ErrorIs(t, runErr, ErrQualityGate, "a stale pairing exits non-zero")
 	assert.Contains(t, out, "stale",
 		"the ship gate names staleness, not a coverage shortfall")
-	assert.Contains(t, out, "the source changed since the translation was decided")
+	assert.Contains(t, out, "the source reads differently now than when the translation was made")
 }
 
 // TestReviewBasis_UngatedScopeIsWithheldToo: a project that declared no coverage

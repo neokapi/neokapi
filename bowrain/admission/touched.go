@@ -59,6 +59,8 @@ func touchedBy(c projector.TermsChange) []touch {
 type batchWrites struct {
 	concepts  map[string][]string
 	relations map[string]batchRelation
+	// places are the coordinates the append put each concept at.
+	places map[string][]map[string]string
 }
 
 // batchRelation is a relation the append put: the concepts it joins, and the
@@ -69,9 +71,11 @@ type batchRelation struct{ joins, lands []string }
 func (w *batchWrites) record(c projector.TermsChange, projects []string) {
 	if w.concepts == nil {
 		w.concepts, w.relations = map[string][]string{}, map[string]batchRelation{}
+		w.places = map[string][]map[string]string{}
 	}
 	for _, concept := range c.PutConcepts {
 		w.concepts[concept.ID] = append(w.concepts[concept.ID], projects...)
+		w.places[concept.ID] = append(w.places[concept.ID], concept.Coordinates())
 	}
 	for _, r := range c.PutRelations {
 		had := w.relations[r.ID]
@@ -124,7 +128,7 @@ func (l *logTx) priorTerms(ctx context.Context) (*projector.TermsFold, error) {
 		}
 	}
 	demoted := workspace.Demoted(verdicts)
-	log := unjudgedLog{tx: l.tx, project: l.project.ID}
+	log := unjudgedLog{blobs: l.tx, project: l.project.ID}
 	for _, e := range l.history {
 		if demoted[e.Op.ID] || (e.PushedBy.Server && !SystemWrite(e)) {
 			continue

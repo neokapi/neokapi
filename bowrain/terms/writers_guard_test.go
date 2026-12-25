@@ -20,7 +20,8 @@ import (
 // between its read and its write.
 const (
 	// writerPerson writes a person's edit made on what they read: it names
-	// that revision and is refused (409) when the concept moved.
+	// that revision, or what the fields it changes held, and is refused (409)
+	// when that moved.
 	writerPerson = "person"
 	// writerDerives asks for an outcome, not a value: it reads again and
 	// derives again (sqlterms.Rederive, sqlterms.Rewrite).
@@ -64,10 +65,10 @@ type conceptWriter struct {
 // without saying what it does in the race, and naming the test that shows it.
 var conceptWriters = map[string]conceptWriter{
 	"server.(*Server).HandleCreateConcept": {writerCreates, "TestConceptAPI_DoNotTranslateIsGoverned"},
-	"server.(*Server).HandleUpdateConcept": {writerPerson, "TestConceptWriters_APersonsUpdateNamesTheRevisionItRead"},
+	"server.(*Server).HandleUpdateConcept": {writerPerson, "TestConceptWriters_APersonsSaveKeepsAnEditMadeMeanwhile"},
 	"server.(*Server).HandleWidenConcept":  {writerDerives, "TestConceptWriters_WideningKeepsAnEditMadeMeanwhile"},
 	"server.(*Server).keepCandidate":       {writerPerson, "TestConceptWriters_ADeckDecisionActsAtTheDealtRevision"},
-	"server.(*Server).decideTermTranslation": {writerDerives,
+	"server.(*Server).keepProposal": {writerPerson,
 		"TestConceptWriters_ATranslationDecisionKeepsAnEditMadeMeanwhile"},
 	"server.(*Server).promoteRuleToTerms":     {writerDerives, "TestConceptWriters_PromotingARuleKeepsAnEditMadeMeanwhile"},
 	"server.(*Server).demoteRuleFromTerms":    {writerDerives, "TestConceptWriters_PromotingARuleKeepsAnEditMadeMeanwhile"},
@@ -79,8 +80,6 @@ var conceptWriters = map[string]conceptWriter{
 	"server.readTermSnapshot":                     {writerCopy, "TestEveryConceptWriterIsListed"},
 	"mcp.(*MCPServer).handleTermAdd":              {writerCreates, "TestConceptAPI_DoNotTranslateIsGoverned"},
 	"mcp.(*MCPServer).handlePromoteRule":          {writerDerives, "TestConceptWriters_PromotingARuleKeepsAnEditMadeMeanwhile"},
-	"jobs.fileTermForms":                          {writerDerives, "TestFileTermForms_KeepsAnEditMadeWhileItRan"},
-	"jobs.fileTermProposals":                      {writerDerives, "TestFileTermProposals_KeepsAnEditMadeWhileItRan"},
 	"termcandidate.File":                          {writerDerives, "TestConceptWriters_RefreshingACandidateKeepsAnEditMadeMeanwhile"},
 	"termcandidate.FileRule":                      {writerCreates, "TestEveryConceptWriterIsListed"},
 	"termspush.(*applier).edit":                   {writerPerson, "TestTermsPush_AnEditLandsOnlyOnTheConceptItRead"},
@@ -90,9 +89,11 @@ var conceptWriters = map[string]conceptWriter{
 	"knowledge.createConcept":                     {writerDerives, "TestMergeChangeSet_DoesNotReplaceWhatAnotherProposalCreated"},
 	"knowledge.(*Engine).replacePilotShadow":      {writerCreates, "TestEveryConceptWriterIsListed"},
 	"knowledge.cloneInMemoryTerms":                {writerCopy, "TestEveryConceptWriterIsListed"},
+	"knowledge.WordsOp":                           {writerCopy, "TestEveryConceptWriterIsListed"},
 	"knowledge.(*Engine).seedConcept":             {writerCopy, "TestEveryConceptWriterIsListed"},
 	"knowledge.(*Engine).ConceptUsage":            {writerCopy, "TestEveryConceptWriterIsListed"},
 	"server.(*Server).recheckConceptViolations":   {writerCopy, "TestEveryConceptWriterIsListed"},
+	"jobs.termsInMemory":                          {writerCopy, "TestEveryConceptWriterIsListed"},
 }
 
 // conceptDeleters lists every function under the same trees that deletes a

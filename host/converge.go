@@ -76,11 +76,23 @@ type ConvergeLocaleResult struct {
 	// translated) and hold the locale out of Shippable until fixed. It counts
 	// UNITS, where `kapi check` lists findings, and one unit can carry several.
 	FailingChecks int `json:"failing_checks,omitempty"`
-	// Stale counts units whose translation was decided against source wording
-	// that has since changed. They hold the locale out of Shippable whether or
-	// not a gate applies: the decision on record no longer describes the
-	// project, and only a person can replace it.
+	// Stale counts units whose translation was decided, or written where nobody
+	// decided it, for source wording that has since changed. They hold the
+	// locale out of Shippable whether or not a gate applies. A new translation
+	// settles an undecided one, and a decided one waits for a person as well.
 	Stale int `json:"stale,omitempty"`
+	// StaleAwaitingDraft counts the units of Stale that still hold the earlier
+	// translation, and StaleAwaitingReview those with a new one that waits for
+	// a person (LocaleCoverage).
+	StaleAwaitingDraft  int `json:"stale_awaiting_draft,omitempty"`
+	StaleAwaitingReview int `json:"stale_awaiting_review,omitempty"`
+	// OutdatedFiles counts the translated files that still have the shape of an
+	// earlier source after the run (LocaleCoverage.OutdatedFiles).
+	OutdatedFiles int `json:"outdated_files,omitempty"`
+	// UnpairedFiles lists the translated files the run left as they are, because
+	// it had no translation for some of their texts and nothing says what the
+	// file's own translations belong to (LocaleCoverage.UnpairedFiles).
+	UnpairedFiles []string `json:"unpaired_files,omitempty"`
 	// Rejected counts units a reviewer turned down whose translation is still
 	// the one they turned down. Their basis names the source the project holds,
 	// so Stale does not count them, and they hold the locale out of Shippable
@@ -90,11 +102,10 @@ type ConvergeLocaleResult struct {
 	// times as the loop allows (tool.MaxRejections). The loop drafts them no
 	// more; a person writes their translation.
 	LeftForPerson int `json:"left_for_person,omitempty"`
-	// Redrafted counts the stale units this run produced over: recycled against
-	// the rewritten source, or drafted for the remainder. Each now holds a
-	// translation of the current source. The decision they carried is NOT
-	// restored, so they stay in Stale until someone reviews the new draft, and
-	// the two are reported side by side.
+	// Redrafted counts the stale units this run gave a new translation:
+	// recycled against the rewritten source, or drafted. The decision one
+	// carried is NOT restored, so it stays in Stale until someone reviews the
+	// new draft, and the two are reported side by side.
 	Redrafted int `json:"redrafted,omitempty"`
 	// Materialized counts the target files written for this locale by the
 	// post-loop materialize step (defaults.materialize: on-converge, or
@@ -104,7 +115,7 @@ type ConvergeLocaleResult struct {
 	// StaleDrafts counts the blocks whose stored draft was made from an earlier
 	// source, or written by an earlier kapi, which the materialize step
 	// therefore did not write (blockstore.TargetOverlay.StaleFor). Stale counts
-	// a decision whose basis moved, and Redrafted the units this run produced
+	// a translation whose basis moved, and Redrafted the units this run produced
 	// over; a stale draft is neither, and stays until a pass with a producing
 	// step drafts the block again.
 	StaleDrafts int `json:"stale_drafts,omitempty"`
@@ -252,7 +263,7 @@ func (o ConvergeOutput) StaleDraftUnits() int {
 }
 
 // StaleUnits totals the units held out of shipping because their source moved
-// since the translation was decided, across every locale of the run.
+// since the translation was made, across every locale of the run.
 func (o ConvergeOutput) StaleUnits() int {
 	n := 0
 	for _, lc := range o.Locales {
@@ -281,8 +292,30 @@ func (o ConvergeOutput) LeftForPersonUnits() int {
 	return n
 }
 
-// RedraftedUnits totals the stale units this run produced a fresh translation
-// for, across every locale.
+// staleSplit totals, across every locale, the stale units that await a draft
+// and those that await a review.
+func (o ConvergeOutput) staleSplit() (awaitingDraft, awaitingReview int) {
+	for _, lc := range o.Locales {
+		awaitingDraft += lc.StaleAwaitingDraft
+		awaitingReview += lc.StaleAwaitingReview
+	}
+	return awaitingDraft, awaitingReview
+}
+
+// writeStaleSplit says which of two things stale units wait on, so the reader
+// is sent to the command that moves them. It is silent for a producer that
+// reports only their total.
+func writeStaleSplit(w io.Writer, awaitingDraft, awaitingReview int) {
+	if awaitingDraft > 0 {
+		fmt.Fprintf(w, "  %d still hold the earlier translation: a `kapi up` that drafts translates them again.\n", awaitingDraft)
+	}
+	if awaitingReview > 0 {
+		fmt.Fprintf(w, "  %d have another translation than the recorded one and await review: `kapi status --review`.\n", awaitingReview)
+	}
+}
+
+// RedraftedUnits totals the stale units this run gave a new translation, across
+// every locale.
 func (o ConvergeOutput) RedraftedUnits() int {
 	n := 0
 	for _, lc := range o.Locales {
@@ -321,6 +354,18 @@ func (o ConvergeOutput) notUpToDateLine() string {
 // sentence trims the full stop off msg, so it reads inside a longer line.
 func sentence(msg string) string {
 	return strings.TrimRight(strings.TrimSpace(msg), ".")
+}
+
+// leftOut counts the translated files the run left as they are because they
+// are in another language (check.WarningTargetLanguage).
+func (o ConvergeOutput) leftOut() int {
+	n := 0
+	for _, w := range o.Warnings {
+		if w.Code == check.WarningTargetLanguage {
+			n++
+		}
+	}
+	return n
 }
 
 // FormatText renders the convergence summary.
@@ -390,8 +435,9 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 			"They return to review un-approved (the earlier approval is not restored).\n", redrafted)
 	}
 	if stale := o.StaleUnits(); stale > 0 {
-		fmt.Fprintf(w, "%d block(s) stale: their source changed since the translation was decided. "+
-			"Re-review them (kapi status --review); they do not ship until you do.\n", stale)
+		fmt.Fprintf(w, "%d block(s) stale: their source reads differently now than when the translation was made. They do not ship.\n", stale)
+		awaitingDraft, awaitingReview := o.staleSplit()
+		writeStaleSplit(w, awaitingDraft, awaitingReview)
 	}
 	// A refusal the run could not answer. The wording a reviewer turned down is
 	// still in the file, so the locale is held whatever the percentages say, and
@@ -411,11 +457,18 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "%d block(s) had %d drafts rejected, so the loop drafts them no more. "+
 			"They wait for a person to write the translation, and do not ship until then.\n", held, tool.MaxRejections)
 	}
+	var unpaired []string
+	for _, lc := range o.Locales {
+		unpaired = append(unpaired, lc.UnpairedFiles...)
+	}
+	writeUnpairedFiles(w, unpaired)
 	writeUnreadMedia(w, o.UnreadMedia)
 	if o.Findings != nil {
 		o.formatPlaceholderFindings(w)
 	} else if len(o.UnreadMedia) > 0 {
 		fmt.Fprintln(w, "Not up to date: files wait for an engine to read them.")
+	} else if left := len(unpaired) + o.leftOut(); left > 0 {
+		fmt.Fprintf(w, "Not up to date: %d translated file(s) were left as they are.\n", left)
 	} else if o.Converged {
 		fmt.Fprintln(w, o.upToDateLine())
 	} else if o.StallReason == convergence.StallSourceNotReady {
@@ -752,6 +805,14 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 	defer func() { a.writeTally = tally }()
 	var productionMu sync.Mutex
 	production := map[string]convergence.PassProduction{}
+	leftOut := map[string]map[string]bool{}
+	for _, l := range a.leftOutTargets(proj, root, resolved, "") {
+		loc := string(l.err.asked)
+		if leftOut[loc] == nil {
+			leftOut[loc] = map[string]bool{}
+		}
+		leftOut[loc][l.source] = true
+	}
 	redraftOwed := opts.redraft != nil
 	derive := func(cov []LocaleCoverage, excl *CheckExclusions, unstamped map[string]int) convergence.PassState {
 		pending := localesNeedingWork(cov, locales, unstamped)
@@ -774,6 +835,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 			Produced:         a.writeTally.total(),
 			WaitingForReview: waiting,
 			FailingChecks:    excl.totalFailing(),
+			FailingByLocale:  excl.failingByLocale(),
 			UnitTotals:       localeUnitTotals(cov),
 			Detail:           derivedState{cov: cov, excl: excl},
 		}
@@ -809,6 +871,12 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 			// the sources split.
 			var err error
 			for _, group := range groups {
+				// A file whose target takes no translation into this language
+				// is not read for it, so nothing is drafted.
+				inputs := slices.DeleteFunc(slices.Clone(group.Inputs), func(path string) bool { return leftOut[locale][path] })
+				if len(inputs) == 0 {
+					continue
+				}
 				b, berr := groupBindings.at(group.Point, locale)
 				if berr != nil {
 					err = berr
@@ -816,7 +884,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 				}
 				worker.ProjectBindings = b
 				worker.flowRedaction = &group.Redaction
-				fb, ferr := worker.reviewFeedbackFor(ctx, pctx.Project, projectDir, locale, group.Inputs)
+				fb, ferr := worker.reviewFeedbackFor(ctx, pctx.Project, projectDir, locale, inputs)
 				if ferr != nil {
 					err = ferr
 					break
@@ -830,7 +898,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 				// stays armed and taps the worker's chain per file.
 				worker.flowFindings = facts.placeholders
 				worker.reviewRepeats = facts.repeats
-				if err = worker.runProjectStepsOver(ctx, cmd, flowName, spec, &rCtx, group.Inputs); err != nil {
+				if err = worker.runProjectStepsOver(ctx, cmd, flowName, spec, &rCtx, inputs); err != nil {
 					break
 				}
 			}
@@ -1032,11 +1100,9 @@ type convergeFacts struct {
 	// held is the units the run holds for review, per locale, as the last
 	// derivation counted them (heldDrafts).
 	held map[string]int
-	// redraftable is, per locale, how many stale units the run STARTED with in
-	// scopes it then fanned out over. The final rollup cannot recover it: a
-	// re-drafted unit is still stale (its basis names source that is gone, and
-	// producing a translation does not decide it), so the count that says "the
-	// loop did its half" has to be taken before the half is done.
+	// redraftable is, per locale, how many stale units the run STARTED with that
+	// awaited a draft, in scopes it then fanned out over. Those that await one
+	// no more at the end are the ones the run drafted.
 	redraftable map[string]int
 	// unread names the content the run set aside because no installed reader
 	// opens its format. Nil when --fail-on-unknown keeps it in.
@@ -1099,8 +1165,8 @@ func (f *convergeFacts) noteRedraftable(cov []LocaleCoverage, pending []model.Lo
 		running[string(loc)] = true
 	}
 	for _, c := range cov {
-		if c.Stale > 0 && running[c.Locale] {
-			f.redraftable[c.Locale] += c.Stale
+		if running[c.Locale] {
+			f.redraftable[c.Locale] += c.StaleAwaitingDraft
 		}
 	}
 }
@@ -1308,10 +1374,11 @@ func localesNeedingWork(cov []LocaleCoverage, locales []model.LocaleID, owed map
 	return out
 }
 
-// localesNeedingPass returns the locales (in target order) that still have work:
-// a scope holding units whose source moved since their translation was decided,
-// a gated scope that is not shippable, or (when ungated) content with no
-// committed target yet (below the lowest rung).
+// localesNeedingPass returns the locales (in target order) that still have work.
+// A scope has work when a source changed after its translation was decided, or
+// when a translated file has to be written again because its source lost or moved
+// a text. So does a gated scope that is not shippable, and an ungated one with
+// content that has no committed target yet (below the lowest rung).
 //
 // This is convergence's NEED-based selection. Plain flow runs (the desktop
 // runner, RunFromProject, RunFlowAllLocales) share the applicability-based
@@ -1349,6 +1416,12 @@ func localesNeedingPass(cov []LocaleCoverage, locales []model.LocaleID) []model.
 			// the ungated rung test below reads the scope as complete while the
 			// content carries a defect the run reported.
 			if c.FailingChecks > 0 {
+				needs = true
+				break
+			}
+			// A translated file in the shape of an earlier source is work with
+			// every unit translated: the pass writes it from the source again.
+			if c.OutdatedFiles > 0 {
 				needs = true
 				break
 			}
@@ -1465,9 +1538,9 @@ func checkUnitCounts(cov []LocaleCoverage, produced map[editionAt]int, waiting m
 func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.KapiProject, projectPath, flowName string, passes int, cov []LocaleCoverage, locales []model.LocaleID, translateAfter model.TranslateAfterLevel, blockedOnSource, totalSource int, facts *convergeFacts, opts ConvergeOptions, emit func(convergence.Event)) error {
 	out := buildConvergeOutput(flowName, passes, cov, locales, facts.redraftable)
 	out.Warnings = facts.unread.warnings()
-	// A source whose name cannot fill its target template got no file; the
-	// run passed over it and names it here.
+	// The run passed over a target it cannot write, and names it here.
 	out.Warnings = append(out.Warnings, a.unsafeTargetWarnings(proj, filepath.Dir(projectPath), "")...)
+	out.Warnings = append(out.Warnings, a.twoSpellings(ctx, proj, filepath.Dir(projectPath))...)
 	out.Monolingual = facts.monolingual
 	out.NoTargets = facts.noTargets
 	out.ExtractedFiles = facts.extractedFiles
@@ -1491,12 +1564,6 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 	if blockedOnSource > 0 && blockedOnSource >= totalSource {
 		out.StallReason = convergence.StallSourceNotReady
 		out.Converged = false
-		// Nothing was producible, so nothing was re-drafted. The units are still
-		// stale and still reported; what they wait on is the source, which the
-		// hold line above already names.
-		for i := range out.Locales {
-			out.Locales[i].Redrafted = 0
-		}
 	}
 
 	// A source-held run produced no translations (epic 019): do NOT materialize.
@@ -1608,12 +1675,18 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 		out.ParkedScopes = report.ParkedScopes
 		out.Converged = report.Converged
 	}
+	if out.leftOut() > 0 {
+		out.Converged = false
+	}
 
 	// Everything this run wrote is the store's own output. Stamping it as
 	// absorbed is what keeps the next run from reading its own materialization
 	// back as a statement from git; see stampCommittedRecord.
 	if a.printOps == nil {
 		a.stampCommittedRecord(ctx, proj, projectPath, facts.unread)
+		if rerr := a.refileDecisions(ctx, proj, filepath.Dir(projectPath)); rerr != nil {
+			return rerr
+		}
 		// A translation whose file now exists, whichever path wrote it, has
 		// its file as its home: the workspace home settles what it kept.
 		if rerr := a.settleKept(ctx, projectPath); rerr != nil {
@@ -1668,7 +1741,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 	for _, loc := range locales {
 		l := string(loc)
 		res := ConvergeLocaleResult{Locale: l, Shippable: true, ShipState: ShipStateEstablished,
-			Pct: map[string]int{}, Redrafted: redraftable[l]}
+			Pct: map[string]int{}}
 		gatedSomewhere := false
 		scoped := false
 		total := 0
@@ -1683,9 +1756,13 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 				atLeast[k] += v
 			}
 			res.Stale += c.Stale
+			res.StaleAwaitingDraft += c.StaleAwaitingDraft
+			res.StaleAwaitingReview += c.StaleAwaitingReview
 			res.Rejected += c.RejectedAwaitingDraft
 			res.LeftForPerson += c.RejectedLeftForPerson
 			res.FailingChecks += c.FailingChecks
+			res.OutdatedFiles += c.OutdatedFiles
+			res.UnpairedFiles = append(res.UnpairedFiles, c.UnpairedFiles...)
 			// The verdict is the rollup's, unconditionally: a scope that does not
 			// ship does not ship, gate or no gate, and reading it only for gated
 			// scopes is how a locale held back by stale or failing units still
@@ -1698,6 +1775,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 			}
 			res.ShipState = weakerShipState(res.ShipState, c.ShipState)
 		}
+		res.Redrafted = max(0, redraftable[l]-res.StaleAwaitingDraft)
 		// The locale's percentages are over its scopes' units together.
 		for k, v := range atLeast {
 			res.Pct[k] = convergence.Percent(v, total)
@@ -1712,7 +1790,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 			// Parked is "the loop left work here": short of a gate, or held by a
 			// fact (stale wording, a failing guardrail) the loop cannot settle on
 			// its own. An ungated locale with neither is not gated.
-			res.Parked = pendingSet[l] && (gatedSomewhere || res.Stale > 0 || res.FailingChecks > 0)
+			res.Parked = pendingSet[l] && (gatedSomewhere || res.Stale > 0 || res.FailingChecks > 0 || res.OutdatedFiles > 0)
 		}
 		out.Locales = append(out.Locales, res)
 	}
@@ -1720,7 +1798,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 	// ship, in the coverage's stable order: short of its gate, or holding stale
 	// pairings or failing checks a review surface should be pointed at.
 	for _, c := range cov {
-		if !c.Shippable && (c.Gated || c.Stale > 0 || c.FailingChecks > 0) {
+		if !c.Shippable && (c.Gated || c.Stale > 0 || c.FailingChecks > 0 || c.OutdatedFiles > 0) {
 			out.ParkedScopes = append(out.ParkedScopes, ParkedScope{Locale: c.Locale, Collection: c.Collection})
 		}
 	}
@@ -1781,7 +1859,7 @@ func convergeFlowSpec(proj *project.KapiProject, projectDir string, runConfig ma
 			return cf, err
 		}
 		if pf == nil {
-			return cf, fmt.Errorf("defaults.flow %q names no flow under the recipe's `flows:`, no file in its `flows_dir:` and no built-in flow", cf.name)
+			return cf, fmt.Errorf("defaults.flow %q names no flow under `flows:` in kapi.yaml, no file in its `flows_dir:` and no built-in flow", cf.name)
 		}
 		cf.spec, cf.notes = pf.Spec, pf.Notes
 	}

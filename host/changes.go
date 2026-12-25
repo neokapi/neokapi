@@ -1,7 +1,6 @@
 package host
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -120,6 +118,13 @@ type ChangeServiceOptions struct {
 	// for a source file, after the recipe configured it: kapi pull sets the
 	// locale variants of a document's media on it.
 	WriterHook func(format.DataFormatWriter)
+	// Made, inside a project, lists the translations of the document ref into
+	// locale the caller knows the original of, beside what the project recorded:
+	// kapi pull gives the ones the server holds. Each names its original by Basis
+	// and ContentHash, and the translation by Revision and TargetHash. A fresh
+	// clone has recorded nothing, and once a document gains or loses a text this
+	// is what says which one each translation in its file belongs to.
+	Made func(ref string, locale model.LocaleID) []state.UnitState
 	// BeforeSettle, when set, is called once a document is staged and before
 	// its commit lock is taken (filehome.Options.BeforeSettle), which is where
 	// a test holds one sender while another lands.
@@ -362,16 +367,23 @@ func (a *App) editionsOf(name string) change.Editions {
 	info := a.FormatReg.FormatInfo(registry.FormatID(preset.ParseFormatRef(name).RegistryName()))
 	switch {
 	case info == nil:
-	case info.Interchange, info.Family == registry.FamilyBilingualInterchange, slices.Contains(multilingualCatalogs, string(info.Name)):
+	case info.HoldsTranslations(), info.Family == registry.FamilyBilingualInterchange:
 		return change.EditionsInFile
 	}
 	return change.EditionsPerFile
 }
 
-// multilingualCatalogs are the string-catalog formats whose one file holds
-// every language, each read as an edition of the source string (an Xcode
-// string catalog).
-var multilingualCatalogs = []string{"xcstrings"}
+// holdsEveryLanguage reports that one file of a format holds a text in every
+// language, each read as an edition of the source text.
+func (a *App) holdsEveryLanguage(name registry.FormatID) bool {
+	return a.FormatReg != nil && a.FormatReg.HoldsEveryLanguage(name)
+}
+
+// holdsTranslations reports that a file of a format holds translations beside
+// its source text, in one language or in several.
+func (a *App) holdsTranslations(name registry.FormatID) bool {
+	return a.FormatReg != nil && a.editionsOf(string(name)) == change.EditionsInFile
+}
 
 // targetOf is the language a file of format name holds a translation in:
 // target for a bilingual format, nothing for any other.
@@ -439,8 +451,11 @@ func (l *dirChangeLayout) Locate(_ context.Context, doc string) (filehome.Doc, e
 		if lang := pathLanguage(l.root, ref, path); lang != "" && !l.sourceNamed {
 			d.SourceLocale, d.LanguageNamed = lang, true
 		}
-		d.NoEditionFile = fmt.Sprintf("outside a project %s holds one edition, its own (%s); "+
-			"to write a translation of it, name the file with kapi apply --out, or work in a project whose recipe names a target for it", ref, d.SourceLocale)
+		source := d.SourceLocale
+		d.NoEditionFile = func(model.EditionKey) string {
+			return fmt.Sprintf("outside a project %s holds one edition, its own (%s); "+
+				"to write a translation of it, name the file with kapi apply --out, or work in a project whose kapi.yaml names a target for it", ref, source)
+		}
 		if l.out != "" {
 			d.EditionFile = l.editionOut(ref)
 		}
@@ -603,6 +618,8 @@ type projectChangeLayout struct {
 	// writerHook is given every writer opened for a source file
 	// (ChangeServiceOptions.WriterHook).
 	writerHook func(format.DataFormatWriter)
+	// made is ChangeServiceOptions.Made.
+	made func(ref string, locale model.LocaleID) []state.UnitState
 	// kept says when an edition with no file is kept in the workspace home;
 	// nil for a service that writes every edition to its file (Materialize).
 	kept *keptPolicy
@@ -636,7 +653,7 @@ func (a *App) newProjectLayout(opts ChangeServiceOptions) (*projectChangeLayout,
 		app: a, root: pctx.ProjectDir, proj: proj, pctx: pctx, format: opts.Format, target: opts.TargetLocale,
 		source:     model.LocaleID(ResolveSourceLocale(string(opts.SourceLocale), proj.Defaults.SourceLanguage)),
 		enc:        ResolveEncodingName(opts.Encoding, proj.Defaults.Encoding),
-		writerHook: opts.WriterHook,
+		writerHook: opts.WriterHook, made: opts.Made,
 	}, nil
 }
 
@@ -696,19 +713,47 @@ func (l *projectChangeLayout) editionUnits(rf project.ResolvedFile) map[model.Lo
 	if rf.Item == nil {
 		return out
 	}
-	locales := rf.Item.ResolvedTargetLanguages(nil, l.proj.Defaults)
-	for _, loc := range l.proj.Defaults.ResolvedFrozenLanguages() {
-		if !slices.Contains(locales, loc) {
-			locales = append(locales, loc)
-		}
-	}
-	for _, u := range l.app.unitsOfFileIn(l.proj, l.root, rf, locales, "") {
+	for _, u := range l.app.unitsOfFileIn(l.proj, l.root, rf, l.editionLocales(rf), "") {
 		if u.TargetFormat == "" {
 			continue
 		}
 		out[model.NormalizeLocale(model.LocaleID(u.Locale))] = u
 	}
 	return out
+}
+
+// editionLocales are the languages editionUnits lists.
+func (l *projectChangeLayout) editionLocales(rf project.ResolvedFile) []model.LocaleID {
+	locales := rf.Item.ResolvedTargetLanguages(nil, l.proj.Defaults)
+	for _, loc := range l.proj.Defaults.ResolvedFrozenLanguages() {
+		if !slices.Contains(locales, loc) {
+			locales = append(locales, loc)
+		}
+	}
+	return locales
+}
+
+// leftOutEditions says why a language of rf is not among units, where the file
+// its target names holds another language (targetLanguages.refuse).
+func (l *projectChangeLayout) leftOutEditions(rf project.ResolvedFile, units map[model.LocaleID]VerifyUnit) map[model.LocaleID]string {
+	left := map[model.LocaleID]string{}
+	if rf.Item == nil || rf.Item.Target == "" {
+		return left
+	}
+	languages := l.app.targetLanguagesOf(l.proj, l.root, rf)
+	for _, loc := range l.editionLocales(rf) {
+		if _, ok := units[model.NormalizeLocale(loc)]; ok {
+			continue
+		}
+		path := expandTargetTemplate(rf.Item.Path, rf.Item.Base, rf.Item.Target, rf.Relative, string(loc), l.root, l.proj.Defaults.LocaleFormat)
+		if path == "" {
+			continue
+		}
+		if err := languages.refuse(path, loc); err != nil {
+			left[model.NormalizeLocale(loc)] = err.Error()
+		}
+	}
+	return left
 }
 
 // mayNameTranslation reports whether ref, a project-relative slash-separated
@@ -792,20 +837,21 @@ func (l *projectChangeLayout) Locate(ctx context.Context, doc string) (filehome.
 }
 
 // heldLocale is the target language a bilingual file at rel holds: the one
-// the file declares (declaredLanguage), else the project's only target
+// the file declares (declaredLanguages), else the project's only target
 // language, else the one a directory or the name of the file names
 // (locales/nb/messages.po, po/nb.po). A declared language that is a target
-// language in another spelling (nb_NO for nb-NO) is that target. Empty when
-// none says.
-func heldLocale(rel string, declared model.LocaleID, langs []model.LocaleID) model.LocaleID {
-	if declared != "" {
-		norm := model.NormalizeLocale(declared)
+// language in another spelling (nb-NO for nb) is that target, and it goes
+// before one that is none. Empty when none says.
+func heldLocale(rel string, declared, langs []model.LocaleID) model.LocaleID {
+	for _, d := range declared {
 		for _, loc := range langs {
-			if model.NormalizeLocale(loc) == norm {
+			if format.SameLanguage(loc, d) {
 				return model.NormalizeLocale(loc)
 			}
 		}
-		return norm
+	}
+	if len(declared) > 0 {
+		return model.NormalizeLocale(declared[0])
 	}
 	if len(langs) == 1 {
 		return model.NormalizeLocale(langs[0])
@@ -830,88 +876,12 @@ func heldLocale(rel string, declared model.LocaleID, langs []model.LocaleID) mod
 	return held
 }
 
-// maxHeaderScan bounds how much of a catalog declaredLanguage reads.
-const maxHeaderScan = 64 << 10
-
-// declaredLanguage is the language of the translation a bilingual file of
-// format name at path declares, for a format whose reader is told the
-// language rather than reading it: a PO catalog's Language header. Empty when
-// the file declares none or declares the source language, and for any other
-// format, whose reader reads what the file declares (an XLIFF trgLang). A file
-// beneath root is read through it (rootpath.Open).
-func declaredLanguage(root, name, path string, source model.LocaleID) model.LocaleID {
-	if path == "" || preset.ParseFormatRef(name).RegistryName() != "po" {
-		return ""
-	}
-	f, err := rootpath.Open(root, path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	value := poHeaderField(io.LimitReader(f, maxHeaderScan), "Language")
-	if value == "" {
-		return ""
-	}
-	id, err := locale.Canonical(value)
-	if err != nil || (source != "" && model.NormalizeLocale(id) == model.NormalizeLocale(source)) {
-		return ""
-	}
-	return id
-}
-
-// poHeaderField is the value of a field of a PO catalog's header, the entry
-// with an empty msgid that opens it. Empty when the catalog has no header or
-// the header no such field.
-func poHeaderField(r io.Reader, field string) string {
-	const (
-		before = iota // before the header's msgid
-		msgid         // in its msgid
-		msgstr        // in its msgstr
-	)
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 4096), maxHeaderScan)
-	var header strings.Builder
-	state := before
-scan:
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		switch {
-		case state == before && (line == "" || strings.HasPrefix(line, "#")):
-		case state == before && line == `msgid ""`:
-			state = msgid
-		case state == before:
-			return ""
-		case strings.HasPrefix(line, `"`):
-			v, err := strconv.Unquote(line)
-			if err != nil || (state == msgid && v != "") {
-				// A msgid continued on the lines after an empty first line
-				// opens an entry, not a header.
-				return ""
-			}
-			header.WriteString(v)
-		case state == msgid && strings.HasPrefix(line, "msgstr "):
-			v, err := strconv.Unquote(strings.TrimSpace(strings.TrimPrefix(line, "msgstr ")))
-			if err != nil {
-				return ""
-			}
-			header.WriteString(v)
-			state = msgstr
-		case state == msgstr:
-			break scan
-		default:
-			return ""
-		}
-	}
-	if state != msgstr {
-		return ""
-	}
-	for l := range strings.SplitSeq(header.String(), "\n") {
-		name, value, ok := strings.Cut(l, ":")
-		if ok && strings.EqualFold(strings.TrimSpace(name), field) {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
+// declaredLanguages are the languages a bilingual file of format name at path
+// names for its translations (App.translationLanguagesIn), without source, and
+// none for a file that can't be read, which the read of the file reports.
+func (a *App) declaredLanguages(root, name, path string, source model.LocaleID) []model.LocaleID {
+	named, _, _ := a.translationLanguagesIn(root, path, name)
+	return slices.DeleteFunc(slices.Clone(named), func(l model.LocaleID) bool { return format.SameLanguage(l, source) })
 }
 
 // formatConfig is the configuration a reader and writer of format name take
@@ -957,23 +927,27 @@ func (l *projectChangeLayout) sourceDoc(ctx context.Context, ref string, rf proj
 		SourceLocale: l.source, Encoding: l.enc, Editions: l.app.editionsOf(name), TargetLocale: l.app.targetOf(name, l.target),
 	}
 	targets := l.editionUnits(rf)
-	if rf.Item != nil && rf.Item.Target == "" {
-		d.NoEditionFile = "the collection that holds it names no target, so its translations have no file"
+	left := l.leftOutEditions(rf, targets)
+	d.NoEditionFile = func(k model.EditionKey) string {
+		if rf.Item != nil && rf.Item.Target == "" {
+			return "the collection that holds it names no target, so its translations have no file. A target for it in kapi.yaml gives them one"
+		}
+		return left[model.NormalizeLocale(k.Locale)]
 	}
 	switch {
-	case len(targets) > 0 && d.Editions == change.EditionsInFile:
+	case len(targets)+len(left) > 0 && d.Editions == change.EditionsInFile:
 		// A bilingual source (a PO catalog or template, an XLIFF file, a
 		// Qt Linguist or string catalog) whose translations the recipe
 		// writes to files of their own keeps them there. The French of
 		// po/en.po is po/fr.po's, read and written in that file. The
 		// source catalog's own msgstr holds no edition. Every surface
 		// reads it the same way, whatever target language it was told.
-		d.Editions, d.TargetLocale = change.EditionsPerFile, ""
+		d.Editions, d.TargetLocale = change.EditionsPerFile, l.ownTarget(rf, targets)
 	case d.Editions == change.EditionsInFile && d.TargetLocale == "" && rf.Item != nil:
 		// A bilingual file that keeps its translation in it holds the
 		// language it declares or one of the project's target languages,
 		// which a read lists without being told it.
-		d.TargetLocale = heldLocale(rf.Relative, declaredLanguage(l.root, name, rf.Path, l.source),
+		d.TargetLocale = heldLocale(rf.Relative, l.app.declaredLanguages(l.root, name, rf.Path, l.source),
 			rf.Item.ResolvedTargetLanguages(nil, l.proj.Defaults))
 	}
 	d.EditionFile = func(k model.EditionKey) (filehome.EditionFile, bool) {
@@ -985,12 +959,19 @@ func (l *projectChangeLayout) sourceDoc(ctx context.Context, ref string, rf proj
 			return filehome.EditionFile{}, false
 		}
 		path := filepath.Join(l.root, u.DisplayPath)
+		file := TranslatedFile{Root: l.root, Source: rf.Path, Path: path, Format: u.TargetFormat, Locale: k.Locale}
+		var made func() []state.UnitState
+		if l.made != nil {
+			made = func() []state.UnitState { return l.made(ref, k.Locale) }
+		}
 		return filehome.EditionFile{
-			Ref:       filepath.ToSlash(u.DisplayPath),
-			Path:      path,
-			Format:    l.app.formatBinding(u.TargetFormat, u.TargetConfig, l.enc),
-			Bilingual: l.app.editionsOf(u.TargetFormat) == change.EditionsInFile,
-			Kept:      l.kept.keeps(ctx, ref, k.Canonical(), path),
+			Ref:          filepath.ToSlash(u.DisplayPath),
+			Path:         path,
+			Format:       l.app.formatBinding(u.TargetFormat, u.TargetConfig, l.enc),
+			Bilingual:    l.app.editionsOf(u.TargetFormat) == change.EditionsInFile,
+			Multilingual: l.app.holdsEveryLanguage(registry.FormatID(preset.ParseFormatRef(u.TargetFormat).RegistryName())),
+			Kept:         l.kept.keeps(ctx, ref, k.Canonical(), path),
+			Pairs:        l.app.editionPairs(file, l.source, l.app.formatBinding(u.TargetFormat, nil, "").Name == d.Format.Name, made),
 		}, true
 	}
 	for loc, u := range targets {
@@ -1002,6 +983,20 @@ func (l *projectChangeLayout) sourceDoc(ctx context.Context, ref string, rf proj
 	}
 	slices.SortFunc(d.Derived, func(a, b model.EditionKey) int { return strings.Compare(string(a.Locale), string(b.Locale)) })
 	return d
+}
+
+// ownTarget is the language whose target is rf itself, a file kapi reads the
+// original from and writes the translation to. Empty when each target is a file
+// of its own, and for a format that holds every language, whose file names the
+// language of each translation.
+func (l *projectChangeLayout) ownTarget(rf project.ResolvedFile, targets map[model.LocaleID]VerifyUnit) model.LocaleID {
+	for loc, u := range targets {
+		if samePath(filepath.Join(l.root, u.DisplayPath), rf.Path) &&
+			!l.app.holdsEveryLanguage(registry.FormatID(preset.ParseFormatRef(u.TargetFormat).RegistryName())) {
+			return loc
+		}
+	}
+	return ""
 }
 
 // editionDoc is the source a translation's file holds an edition of, with
@@ -1185,7 +1180,7 @@ func (c *changeAssets) Prepare(ctx context.Context, actor change.Actor, op chang
 		}
 	case kindRecipe:
 		if e.Path == "" {
-			return &change.Error{Code: change.CodeInvalid, Field: "path", Message: "the recipe field is empty"}
+			return &change.Error{Code: change.CodeInvalid, Field: "path", Message: "the field of kapi.yaml is empty"}
 		}
 	}
 	return nil

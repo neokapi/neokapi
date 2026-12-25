@@ -96,6 +96,9 @@ func RedactFileAtIngest(
 	if spec == nil || len(blocks) == 0 {
 		return nil
 	}
+	if hasDetector(spec.Detectors, "entities") {
+		return errors.New("the project's redaction policy detects entities, which needs an entity-extract step that kapi does not run here, so the values the policy withholds would go out. Set the policy's detectors to [rules]")
+	}
 	if err := checkRedactionRules(spec); err != nil {
 		return err
 	}
@@ -105,7 +108,7 @@ func RedactFileAtIngest(
 	if err := ensureVaultDir(vaultPath); err != nil {
 		return err
 	}
-	err := applyRedaction(ctx, vaultDoc(doc), blocks, spec, rootDir, vaultPath, sourceLocale)
+	_, err := applyRedaction(ctx, vaultDoc(doc), blocks, redactToolConfig(spec, rootDir, vaultPath, sourceLocale))
 	return redaction.WithRun(err, runForProjectVault)
 }
 
@@ -137,7 +140,7 @@ func vaultDoc(relPath string) string { return filepath.ToSlash(relPath) }
 // project's owner from believing the content is protected.
 func checkRedactionRules(spec *project.RedactionSpec) error {
 	if spec.Rules == "" && !hasDetector(spec.Detectors, "entities") {
-		return errors.New("redaction is enabled but no rules file is set. Add rules: to the redaction policy in the recipe (defaults.redaction, or the redaction: of the collection or content item that holds the file)")
+		return errors.New("redaction is enabled but no rules file is set. Add rules: to the redaction policy in kapi.yaml (defaults.redaction, or the redaction: of the collection or content item that holds the file)")
 	}
 	return nil
 }

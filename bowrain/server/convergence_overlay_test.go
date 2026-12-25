@@ -35,7 +35,6 @@ func TestOverlay_PreviewDraftsNothingAndHoldsTheRest(t *testing.T) {
 	// The pull request adds an item main does not have.
 	require.NoError(t, h.cs.CreateStream(ctx, &platstore.Stream{
 		ProjectID: p, Name: "pr/1", Kind: platstore.StreamKindOverlay, Parent: "main",
-		Visibility: platstore.StreamPublic,
 	}))
 	require.NoError(t, h.cs.StoreItem(ctx, p, "pr/1", &platstore.Item{Name: "c.json", Format: "json", ItemType: "file"}))
 	require.NoError(t, h.cs.StoreBlocksForItem(ctx, p, "pr/1", "c.json", []*model.Block{
@@ -68,7 +67,6 @@ func (h *outageHarness) overlayWith(projectID, stream, item string) {
 	ctx := h.t.Context()
 	require.NoError(h.t, h.cs.CreateStream(ctx, &platstore.Stream{
 		ProjectID: projectID, Name: stream, Kind: platstore.StreamKindOverlay, Parent: "main",
-		Visibility: platstore.StreamPublic,
 	}))
 	require.NoError(h.t, h.cs.StoreItem(ctx, projectID, stream, &platstore.Item{Name: item, Format: "json", ItemType: "file"}))
 	require.NoError(h.t, h.cs.StoreBlocksForItem(ctx, projectID, stream, item, []*model.Block{

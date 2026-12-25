@@ -21,7 +21,7 @@ func blockWith(text string, props map[string]string) *Block {
 // identity's two hashes and the source's revision under one key.
 func recordHashOf(b *Block) string {
 	id := ComputeIdentity(b)
-	return ComputeRecordHash(id.ContentHash, id.ContextHash, RunsRevision(Variant("en"), b.SourceRuns()), true)
+	return ComputeRecordHash(id.ContentHash, id.ContextHash, RunsRevision(Variant("en"), b.SourceRuns()), ComputeLayoutHash(b), true)
 }
 
 // The reason this hash exists: a reader that starts recording something new
@@ -108,7 +108,7 @@ func TestRecordHash_GoldenPin(t *testing.T) {
 		ComputeRecordHash(
 			"64ec88ca00b268e5ba1a35678a1b5316d212f4f366b2477232534a8aeca37f3c",
 			"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-			"r:0123456789abcdef", true))
+			"r:0123456789abcdef", "", true))
 }
 
 // A block that is not translatable folds one more part. Pinned so the hash a
@@ -119,5 +119,46 @@ func TestRecordHash_GoldenPinNotTranslatable(t *testing.T) {
 		ComputeRecordHash(
 			"64ec88ca00b268e5ba1a35678a1b5316d212f4f366b2477232534a8aeca37f3c",
 			"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-			"r:0123456789abcdef", false))
+			"r:0123456789abcdef", "", false))
+}
+
+// Where a document puts a text and how it shows it change the transfer and
+// nothing a text is known by. Each part of the layout counts on its own.
+func TestRecordHash_CoversTheLayout(t *testing.T) {
+	plain := blockWith("one two", nil)
+	red := Color{Value: "#c00000"}
+	cell := func(c CellPosition, size ...TableSize) func(*Block) {
+		return func(b *Block) {
+			b.SetStructure(&StructureAnnotation{Role: RoleTableCell, Cell: &c, TablesAfter: size})
+		}
+	}
+	at := CellPosition{Table: "t", Row: 1, Column: 1}
+	seen := map[string]string{recordHashOf(plain): "plain"}
+	for name, set := range map[string]func(*Block){
+		"cell":             cell(at),
+		"another row":      cell(CellPosition{Table: "t", Row: 2, Column: 1}),
+		"more columns":     cell(CellPosition{Table: "t", Row: 1, Column: 1, Columns: 4}),
+		"a coloured blank": cell(CellPosition{Table: "t", Row: 1, Column: 1, Blanks: []BlankFill{{Row: 1, Column: 2, Background: red}}}),
+		"a table after":    cell(at, TableSize{Rows: 1, Columns: 2}),
+		"a red word":       func(b *Block) { b.MarkAppearance(AppearanceAnnotation{}, []Look{{End: 3, Color: red}}) },
+		"another red word": func(b *Block) { b.MarkAppearance(AppearanceAnnotation{}, []Look{{End: 4}, {End: 7, Color: red}}) },
+		"centred":          func(b *Block) { b.MarkAppearance(AppearanceAnnotation{Align: AlignCenter}, nil) },
+	} {
+		b := blockWith("one two", nil)
+		set(b)
+		assert.Equal(t, ComputeIdentity(plain), ComputeIdentity(b), name)
+		hash := recordHashOf(b)
+		assert.Empty(t, seen[hash], "%s has the hash of %s", name, seen[hash])
+		seen[hash] = name
+	}
+}
+
+// A block in no table that looks like the document's default folds nothing, so
+// a venue that was filled before the layout counted asks for none of them.
+func TestLayoutHash_EmptyForMostBlocks(t *testing.T) {
+	b := blockWith("Hello", map[string]string{"level": "2"})
+	b.SetStructure(&StructureAnnotation{Role: RoleHeading, Level: 2})
+	assert.Empty(t, ComputeLayoutHash(b))
+	b.SetAnno(AnnoAppearance, &AppearanceAnnotation{Color: Color{Value: "red"}, Align: "left"})
+	assert.Empty(t, ComputeLayoutHash(b), "what is no name and no colour is never drawn")
 }

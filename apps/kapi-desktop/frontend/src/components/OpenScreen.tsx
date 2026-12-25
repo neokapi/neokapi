@@ -12,6 +12,7 @@ import {
 import { useShortenHome } from "../hooks/useShortenHome";
 import { useWailsEvent } from "../hooks/useWailsEvent";
 import { lastSegment } from "./WorkspaceProjectRow";
+import { addressOf } from "../lib/places";
 import type { WorkspaceHome } from "../types/api";
 
 export interface OpenScreenProps {
@@ -151,8 +152,8 @@ export type FirstScreen = "blank" | "open" | "app";
  * What the window shows: the app, once a folder is open or two projects are
  * registered; the Open screen otherwise; and the title bar alone while the
  * remembered session is reopened or the workspace is read, so neither screen
- * shows only to give way to the other. App Settings, reached from the Open
- * screen, open in the app.
+ * shows only to give way to the other. The app's settings, reached from the
+ * Open screen, and every other place but Home open in the app.
  */
 export function firstScreen({
   workspace,
@@ -167,7 +168,7 @@ export function firstScreen({
   restoring: boolean;
   view: string;
 }): FirstScreen {
-  if (tabCount > 0 || view.split(":")[0] === "app-settings") return "app";
+  if (tabCount > 0 || addressOf(view).place !== "home") return "app";
   if (restoring || (!workspace && !workspaceError)) return "blank";
   if (workspace && workspace.projects.length >= 2) return "app";
   return "open";

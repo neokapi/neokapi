@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: Review on your phone
-description: Answer a question about a word, or decide on a translation, in a few seconds on your phone. What you see on each tab, and what each button does.
+description: Answer a question about a word, or decide on a translation, in a few seconds on your phone. What you see on each tab, and what each swipe does.
 keywords: [review, mobile app, phone, iOS, swipe, fix, bowrain]
 ---
 
@@ -24,34 +24,48 @@ If your workspace runs on its own server, first tap the cog on the sign-in scree
 
 | Tab | What it shows |
 | --- | --- |
-| **Home** | Your next step, then your workspaces and projects. Your picture opens your account |
-| **Review** | Everything that waits for you, in two lists |
-| **Explore** | A map of a project's content, its terms and its rules |
-| **Activity** | What happened in a project |
-| **Pinned** | What your team keeps at hand |
+| **Home** | **Overview** has your next step, then your workspaces and projects. **Activity** has what happened in a project |
+| **Review** | Everything that waits for you, in two lists. The number on the tab counts it |
+| **Content** | A project's **Documents**, and the **Languages** you review in it |
+| **Context** | **Explore** is a map of a project's content, its terms and its voice. **Pinned** has what your team keeps at hand |
+| **Settings** | Your account, the languages you review, the server and the appearance |
+
+**Content**, **Context** and **Activity** show the project you opened last. Tap its name
+at the top to choose another.
 
 **Review** has two lists. Start with the first, because one answer there can change many
 sentences:
 
-- **Context changes**: questions about words, terms and the voice, for each project.
-- **Content**: the languages you review, with the translations that wait in each. The
+- **Suggestions**: questions about words, terms and the voice, for each project.
+- **Translations**: the languages you review, with the translations that wait in each. The
   language with the most comes first.
+
+When no suggestion waits, **Review** opens on **Translations**.
 
 ## Answer a question {#answer-a-question}
 
 Each card shows **What changes**, **Where it applies** and **Impact**, which is how much
 text it affects.
 
-| Button | Result |
-| --- | --- |
-| **Keep** | It becomes a rule, with your name |
-| **Edit** | You write another wording first |
-| **Drop** | It is turned down |
+Tap **Session** beside the project's name to answer its questions one after the other.
+Swipe each card, or use the button for it:
+
+| Swipe | Button | Result |
+| --- | --- | --- |
+| Right | **Keep**, or **Keep as a term** | It becomes a rule, with your name |
+| Left | **Not a term**, **Not this term** or **Retire** | It is turned down, once you confirm |
+| Up | **Later** | Nothing is recorded. The card moves to the end |
+
+For one or two questions you can stay in the list. Swiping there shows the next card. To
+answer, tap **Keep**, **Drop**, or **Edit** to write another wording first.
 
 Some answers [need a second person](/server/context#tiered-governance). The card then says
 that it was sent for review. Answering needs the permission to manage terms or the voice.
 [Review a term in each language](/server/terminology#review-a-term) shows an example from
 start to finish.
+
+The app shows the rules that apply to one text, under **Why this?** on its card. The list
+of all rules is on the web: open **Context**, then **Rules**.
 
 ## Decide on translations {#the-deck}
 
@@ -67,7 +81,7 @@ Some translations need a larger screen. They are listed below the cards as
 **for the desk**, and you decide on them on a computer. That happens when a check fails,
 when the source changed after an approval, after a rejection, and for long texts.
 
-### What each button does {#decide-on-a-card}
+### What each swipe does {#decide-on-a-card}
 
 | Action | Swipe | What happens |
 | --- | --- | --- |
@@ -84,8 +98,9 @@ yourself. Another reviewer does that.
 ### Correct a translation {#fix-a-translation}
 
 Tap **Fix**, and choose what is wrong: the term, the meaning, the tone, a placeholder or
-the grammar. Bowrain then offers corrections it has ready, such as the right term or an
-earlier translation. **Suggest a rewrite** asks the AI for another, which uses credits.
+the grammar. Bowrain then offers the corrections it has ready: the right term, and a
+translation approved before for the same words or for an earlier version of this text.
+**Suggest a rewrite** asks the AI for another, which uses credits.
 
 Take one with **Use this fix**, or tap **Edit the translation** to write your own.
 Placeholders and codes are locked, so you change only the words. A text with plural forms
@@ -102,6 +117,10 @@ Your approval is recorded with your name, and later drafts reuse the wording. Se
 Your decision applies to the text you read. If someone changed it in the meantime, nothing
 is recorded. The app says so, and the new version comes back as a card.
 
+A correction keeps its words when that happens. Tap **See your correction** for the
+current text above your version, then **Save my version** or **Keep the current
+text**. Your version stays on the phone for a day.
+
 ## Without a connection {#without-a-connection}
 
 You can keep deciding offline. Your decisions wait on the phone and are sent, in order,
@@ -110,16 +129,28 @@ when the connection returns. The app needs a connection to offer corrections.
 If you sign out with decisions still waiting, the app asks first, because signing out
 deletes them.
 
+## Read a document {#documents}
+
+Open **Content**, then **Documents**, for the files of a project. If the project has
+collections, choose one to see its files alone. Tap a file to read it from top to bottom,
+in the source language or in a translation.
+
+A sheet or a table keeps its rows and columns. Swipe it sideways to see the rest. Words
+with a line under them have a term, a finding or a note. Tap them to read it.
+
+**View in document**, on the page of a text, opens its file at that text. **Show more
+before** reads the part above it.
+
 ## See what happened {#activity}
 
-**Activity** shows pushes, runs, reviews and decisions in the project you opened last. Tap
-the project's name to choose another. A review that waits has a button that starts it.
+Open **Home**, then **Activity**, for the pushes, runs, reviews and decisions in a
+project. A review that waits has a button that starts it.
 
 ## Your account {#account}
 
-Your picture on **Home** opens your account: the languages you review, the server, the
-appearance and the app's version. **Manage account** opens your settings in the browser.
-**Sign out** is at the bottom.
+**Settings** has your account, the languages you review, the server, the appearance and
+the app's version. **Manage account** opens your settings in the browser. **Sign out** is
+at the bottom.
 
 The app follows your phone's language when it has a translation for it, and is in
 English otherwise.

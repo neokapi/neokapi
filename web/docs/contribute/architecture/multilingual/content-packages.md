@@ -60,10 +60,10 @@ path to find the member and resolve its links to other records. The
 container can hold multiple members of one type.
 
 The content root depends on the paths, types and digests of the content
-members. The recipe and other manifest metadata lie outside that root.
+members. `kapi.yaml` and other manifest metadata lie outside that root.
 So does the optional provenance log. Two packages can therefore describe
 different execution settings and still have the same content root.
-Compare the recipe separately when those settings matter.
+Compare `kapi.yaml` separately when those settings matter.
 
 A reader rejects an unknown profile, an incompatible schema version,
 missing declared members, invalid paths and digest mismatches. It bounds
@@ -81,7 +81,7 @@ a similar role for memory and terms.
 
 | Profile | Who uses it | What the handoff preserves |
 | --- | --- | --- |
-| `kapi-project` | A project maintainer using `pack` and `unpack` | The available working content and the portable part of the recipe |
+| `kapi-project` | A project maintainer using `pack` and `unpack` | The available working content and the portable part of `kapi.yaml` |
 | `kapi-interchange` | A translator using `extract` and `merge` | A task for a language pair, its source identity and the revisions each unit was based on |
 | `kapi-context` | A project member using `store export` and `store import` | The project's shared operation log and the blobs it references |
 | `kapi-workspace` | A browser session transferring its workspace | Files, the context of each project and standalone terms stores |
@@ -144,7 +144,7 @@ archive's integrity check, including for a history member.
 
 A project snapshot takes the available blocks and overlays, content
 memory entries and term concepts. Empty stores contribute no members.
-A recipe and source identities alone do not constitute a snapshot.
+A `kapi.yaml` and source identities alone do not constitute a snapshot.
 Use `kapi pack --dry-run` and `kapi unpack --list` to compare the project
 and archive inventories.
 
@@ -163,12 +163,12 @@ profiles through [project context](../context/context-store-and-graph.md).
 
 The recipient controls where files can land. Member paths stay inside
 their permitted directories. Restoring raw source leaves existing source
-files in place. An existing project's recipe remains authoritative. When
-no project exists, the recipient must accept the packaged recipe before
+files in place. The `kapi.yaml` of an existing project remains authoritative. When
+no project exists, the recipient must accept the packaged project manifest before
 kapi creates a project from it.
 
 The host removes executable steps, external bindings and non-local output
-paths from a packaged recipe. It applies this policy again when opening
+paths from a packaged project manifest. It applies this policy again when opening
 the archive, independently of the producer. A plugin requirement can
 identify a dependency. The receiving host still controls installation
 and [execution trust](../engine/execution-trust.md).

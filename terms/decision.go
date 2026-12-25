@@ -1,6 +1,7 @@
 package terms
 
 import (
+	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -184,6 +185,37 @@ func freeConceptID(concepts []termtypes.Concept, d Decision) string {
 		mark += "-" + d.TextScope
 	}
 	return id + ":" + mark
+}
+
+// CheckReplaces reports a decision whose Replaces cannot be carried out. The
+// concepts have to hold what it names, the term may not be in another concept
+// already, where it stays, and joining may not change a marking that the terms
+// of the concept share: whether its rules fail a check (sameRuleFlags), or
+// whether it is translated.
+func CheckReplaces(concepts []termtypes.Concept, d Decision) error {
+	if d.Replaces == "" {
+		return nil
+	}
+	d.Locale = model.NormalizeLocale(d.Locale)
+	named := IndexOfConcept(concepts, d.Replaces, d.Locale)
+	if named < 0 {
+		return fmt.Errorf("term %q: replaces names %q, and the project's terms hold no such term. "+
+			"To avoid a word, give it the status forbidden, with replacement for the word to write", d.Text, d.Replaces)
+	}
+	held := IndexOfTerm(concepts, d.Text, d.Locale)
+	switch {
+	case held == named:
+		return nil
+	case held >= 0:
+		return fmt.Errorf("term %q: it is already in the project's terms, apart from %q, and replaces does not move it", d.Text, d.Replaces)
+	case !sameRuleFlags(concepts[named], d):
+		return fmt.Errorf("term %q: joining the concept of %q would change whether its other terms fail a check. "+
+			"Leave out replaces, and name the word to write in replacement", d.Text, d.Replaces)
+	case d.DoNotTranslate != nil && *d.DoNotTranslate != concepts[named].DoNotTranslate:
+		return fmt.Errorf("term %q: joining the concept of %q would change whether its other terms are translated. "+
+			"Leave out replaces or do_not_translate", d.Text, d.Replaces)
+	}
+	return nil
 }
 
 // sameRuleFlags reports whether a discouraged term decided by d can join c by

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/neokapi/neokapi/core/termtext"
 	"os"
 	"path/filepath"
 
@@ -145,7 +146,7 @@ func (c *kpzCache) save() error {
 	if c.meta.Recipe != nil {
 		yml, err := yaml.Marshal(c.meta.Recipe)
 		if err != nil {
-			return fmt.Errorf("kpz cache: marshal recipe: %w", err)
+			return fmt.Errorf("kpz cache: marshal kapi.yaml: %w", err)
 		}
 		c.meta.RecipeYAML = string(yml)
 	} else {
@@ -317,7 +318,7 @@ func openKpzCache(kpzPath string) (*kpzCache, bool, error) {
 	if meta.RecipeYAML != "" {
 		var r project.KapiProject
 		if err := yaml.Unmarshal([]byte(meta.RecipeYAML), &r); err != nil {
-			return nil, false, fmt.Errorf("kpz cache: parse recipe: %w", err)
+			return nil, false, fmt.Errorf("kpz cache: parse kapi.yaml: %w", err)
 		}
 		meta.Recipe = &r
 	}
@@ -362,10 +363,10 @@ func (a *App) ensureKpzCache(ctx context.Context, kpzPath string) (*kpzCache, er
 				if err := a.syncKpzEdits(ctx, c); err != nil {
 					return nil, err
 				}
-				fmt.Fprintf(os.Stderr, "Warning: %s changed on disk but the workspace cache has unpacked work. Keeping the cache; %d edited document(s) the file carries another version of are listed as conflicts to rebase or discard (run `kapi unpack %s` to discard the cache)\n", filepath.Base(kpzPath), n, filepath.Base(kpzPath))
+				fmt.Fprintf(os.Stderr, "Warning: %s changed on disk but the workspace cache has unpacked work. Keeping the cache; %d edited document(s) the file carries another version of are listed as conflicts to rebase or discard (run `kapi unpack %s` to discard the cache)\n", filepath.Base(kpzPath), n, termtext.ShellArg(filepath.Base(kpzPath)))
 				return c, nil
 			}
-			fmt.Fprintf(os.Stderr, "Warning: %s changed on disk but the workspace cache has unpacked work. Keeping the cache (run `kapi unpack %s` to discard it)\n", filepath.Base(kpzPath), filepath.Base(kpzPath))
+			fmt.Fprintf(os.Stderr, "Warning: %s changed on disk but the workspace cache has unpacked work. Keeping the cache (run `kapi unpack %s` to discard it)\n", filepath.Base(kpzPath), termtext.ShellArg(filepath.Base(kpzPath)))
 			return c, nil
 		}
 		return buildKpzCache(ctx, kpzPath)

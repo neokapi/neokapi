@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { GovernanceSettings } from "../components/GovernanceSettings";
@@ -8,6 +8,7 @@ import { AnalyticsProvider } from "../context/AnalyticsContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import type { ApiAdapter } from "../api/adapter";
 import { ApiError } from "../errors";
+import { apiErrorFromResponse } from "../errors/ApiError";
 import type { DenyRule, Group, Workspace } from "../types/api";
 
 const workspace: Workspace = {
@@ -64,11 +65,11 @@ function stubAdapter(overrides: Partial<ApiAdapter> = {}) {
   } as unknown as ApiAdapter & Record<string, ReturnType<typeof vi.fn>>;
 }
 
-function renderPage(api = stubAdapter(), capture = vi.fn()) {
+function renderPage(api = stubAdapter(), capture = vi.fn(), role = "owner") {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <ApiProvider adapter={api}>
       <AnalyticsProvider capture={capture}>
-        <WorkspaceProvider initialWorkspace={workspace}>{children}</WorkspaceProvider>
+        <WorkspaceProvider initialWorkspace={{ ...workspace, role }}>{children}</WorkspaceProvider>
       </AnalyticsProvider>
     </ApiProvider>
   );
@@ -116,6 +117,24 @@ describe("GovernanceSettings (workspace policy)", () => {
     expect(api.listGroups).toHaveBeenCalledTimes(2);
   });
 
+  it("shows why a team was not deleted", async () => {
+    renderPage(
+      stubAdapter({
+        deleteGroup: vi.fn(async () => {
+          throw apiErrorFromResponse(
+            403,
+            JSON.stringify({ error: "the team holds more than you do in one of its projects" }),
+          );
+        }),
+      } as unknown as Partial<ApiAdapter>),
+    );
+    const team = (await screen.findByText("Reviewers")).closest("li")!;
+    await userEvent.click(within(team).getByRole("button", { name: "Delete" }));
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("Couldn't delete the team");
+    expect(notice).toHaveTextContent("The team holds more than you do in one of its projects");
+  });
+
   it("adds a deny rule from the subject, id and permissions", async () => {
     const { api } = renderPage();
     await screen.findByText("Reviewers");
@@ -143,6 +162,15 @@ describe("GovernanceSettings (workspace policy)", () => {
       expect(api.setRoleOverride).toHaveBeenCalledWith("northsea", "viewer", ["read"]),
     );
     expect(capture).toHaveBeenCalledWith("settings_saved", { section: "governance" });
+  });
+
+  it("offers the owner's role to an owner only", async () => {
+    renderPage();
+    expect(await screen.findByLabelText("owner permissions")).toBeInTheDocument();
+    cleanup();
+    renderPage(stubAdapter(), vi.fn(), "admin");
+    expect(await screen.findByLabelText("admin permissions")).toBeInTheDocument();
+    expect(screen.queryByLabelText("owner permissions")).toBeNull();
   });
 
   it("leaves off the rows whose list the caller may not read", async () => {

@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -39,7 +41,7 @@ func (m *mockAuthStore) GetUser(_ context.Context, id string) (*platauth.User, e
 	if u, ok := m.users[id]; ok {
 		return u, nil
 	}
-	return nil, assert.AnError
+	return nil, fmt.Errorf("scan user: %w", sql.ErrNoRows)
 }
 
 func (m *mockAuthStore) GetUserByEmail(_ context.Context, email string) (*platauth.User, error) {

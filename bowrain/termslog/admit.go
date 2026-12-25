@@ -1,12 +1,13 @@
 package termslog
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -16,23 +17,35 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
-// Principals resolves the principal a stored write's stamp names, on a
+// Principals resolves the principal a stored write's stamp names on each
 // project of the log's workspace (empty: the workspace):
-// bowrain/principal's Resolver.OfPusher.
-type Principals func(ctx context.Context, projectID string, by platstore.Pusher) (principal.Principal, error)
+// bowrain/principal's Resolver.PusherPrincipals.
+type Principals func(ctx context.Context, by platstore.Pusher) (func(projectID string) (principal.Principal, error), error)
 
 // Outcome is what admission decided about the terms writes a context
 // carries (WithOutcome).
 type Outcome struct {
 	suggested bool
+	outside   []string
 }
 
 // Suggested reports that a write stands as a suggestion and left the rows
 // as they were. A nil Outcome reports false.
 func (o *Outcome) Suggested() bool { return o != nil && o.suggested }
+
+// Outside names what the writes put outside the region their writer manages
+// terms in (contextop.Judgement.Outside), each once. A nil Outcome names
+// nothing.
+func (o *Outcome) Outside() []string {
+	if o == nil {
+		return nil
+	}
+	return o.outside
+}
 
 type outcomeKey struct{}
 
@@ -71,11 +84,12 @@ func (l *Log) LockFirst(ctx context.Context, tx storage.Runner) error {
 // answer: when any part of it stands as a suggestion, all of it does. It
 // reports whether the write stands as a suggestion.
 func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Write) (bool, error) {
-	p, by, resolved, err := l.principalFor(ctx, w)
+	p, by, err := l.principalFor(ctx, w)
 	if err != nil {
 		return false, err
 	}
 	suggested := false
+	var outside []string
 	run := func(ctx context.Context, ctxTx platstore.ContextTx) error {
 		listed, err := bstore.LedgerReadsAt(l.runner(tx)).WorkspaceProjects(ctx, l.WorkspaceID)
 		if err != nil {
@@ -101,28 +115,40 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 		if err != nil {
 			return err
 		}
-		if resolved {
-			if p, err = l.elsewhere(ctx, p, by, projects); err != nil {
-				return err
-			}
+		logs, err := admission.ReadShared(ctx, ctxTx, anchor)
+		if err != nil {
+			return err
+		}
+		if p, err = l.elsewhere(ctx, p, by, projects); err != nil {
+			return err
 		}
 		at := time.Now().UTC()
-		first := workspace.NewOpID(at, "")
+		first := logs.NextID(at)
+		reached := false
 		var parts []admission.Part
 		for _, pr := range projects {
 			if pr.Key == "" {
 				continue
 			}
 			key := workspace.ProjectKey(pr.Key)
-			ops, err := projectOps(w, key, pr.ID, at, first, held)
+			ops, more, reaches, err := projectOps(w, key, pr.ID, at, first, held, logs)
 			if err != nil {
 				return err
 			}
+			reached = reached || reaches
 			if len(ops) > 0 {
-				parts = append(parts, admission.Part{Project: admission.Project{ID: pr.ID, Key: key}, Batch: admission.Batch{Ops: ops, Answer: true}})
+				batch := admission.Batch{Ops: ops, Answer: true}
+				if decidedAlone(ctx) {
+					for _, op := range ops {
+						if !slices.Contains(more, op.ID) {
+							batch.Alone = append(batch.Alone, op.ID)
+						}
+					}
+				}
+				parts = append(parts, admission.Part{Project: admission.Project{ID: pr.ID, Key: key}, Batch: batch})
 			}
 		}
-		if len(parts) == 0 && !w.Empty() {
+		if !reached && !w.Empty() {
 			return ErrNoProject
 		}
 		judged, err := admission.AdmitAnswer(ctx, ctxTx, p, parts)
@@ -133,6 +159,7 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 			if len(j.IDs(contextop.Suggested)) > 0 {
 				suggested = true
 			}
+			outside = append(outside, j.Outside()...)
 		}
 		return nil
 	}
@@ -146,6 +173,7 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 	}
 	if o := outcomeOf(ctx); o != nil && suggested {
 		o.suggested = true
+		o.outside = slices.Compact(slices.Sorted(slices.Values(slices.Concat(o.outside, outside))))
 	}
 	return suggested, nil
 }
@@ -159,15 +187,15 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 // A system principal ctx carries is the write's principal, whatever writer it
 // names.
 //
-// resolved reports a principal resolved from the stamp, which elsewhere
-// completes with what it may do in each project the write reaches.
-func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.Principal, by platstore.Pusher, resolved bool, err error) {
+// What the principal may do in each project the write reaches, elsewhere
+// completes.
+func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.Principal, by platstore.Pusher, err error) {
 	carried, ok := principal.FromContext(ctx)
 	if ok && carried.Kind == principal.System {
 		// Server code acting on its own account, as the context scan files
 		// its candidates: admission admits only the closed set of system
 		// writes (admission.checkSystemBatch).
-		return carried, carried.Pusher(), false, nil
+		return carried, carried.Pusher(), nil
 	}
 	by = writerOf(ctx, l.Writer)
 	switch {
@@ -176,18 +204,34 @@ func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.P
 	case by.Claim != "" && by.UserID == "":
 		p = principal.ClaimOf(by.Claim)
 	case by.UserID == "" || by.Server:
-		return principal.Principal{}, by, false, nil
+		return principal.Principal{}, by, nil
 	case l.Principals == nil:
 		// No resolver: the member holds nothing, so admission refuses.
 		p = principal.Principal{Kind: principal.Person, UserID: by.UserID, Tool: by.Tool, TokenID: by.TokenID}
 	default:
-		p, err = l.Principals(ctx, limitOf(w), by)
-		if err != nil && !errors.Is(err, principal.ErrNoMember) {
-			return principal.Principal{}, by, false, err
+		at, err := l.standing(ctx, by)
+		if err != nil {
+			return principal.Principal{}, by, err
 		}
-		resolved = true
+		if p, err = at(limitOf(w)); err != nil && !errors.Is(err, principal.ErrNoMember) {
+			return principal.Principal{}, by, err
+		}
 	}
-	return l.asTool(p), by, resolved, nil
+	return l.asTool(p), by, nil
+}
+
+// standing is Principals, where a writer with no standing in the workspace
+// has none on any of its projects.
+func (l *Log) standing(ctx context.Context, by platstore.Pusher) (func(projectID string) (principal.Principal, error), error) {
+	at, err := l.Principals(ctx, by)
+	if errors.Is(err, principal.ErrNoMember) {
+		nobody := principal.Principal{Kind: principal.Person, UserID: by.UserID, Tool: by.Tool, TokenID: by.TokenID}
+		if by.Tool != "" {
+			nobody.Kind = principal.Tool
+		}
+		return func(string) (principal.Principal, error) { return nobody, principal.ErrNoMember }, nil
+	}
+	return at, err
 }
 
 // asTool judges a principal as the log's tool, for a log that records every
@@ -197,29 +241,32 @@ func (l *Log) asTool(p principal.Principal) principal.Principal {
 		return p
 	}
 	p.Kind, p.Tool = principal.Tool, l.Tool
-	p.Project &^= principal.ReviewDeniedToTools
-	p.Workspace &^= principal.ReviewDeniedToTools
-	for id, perm := range p.Elsewhere {
-		p.Elsewhere[id] = perm &^ principal.ReviewDeniedToTools
-	}
-	return p
+	return p.Without(principal.ReviewDeniedToTools)
 }
 
-// elsewhere completes a principal resolved from its stamp with what it may
-// do in each bound project the write can reach.
+// elsewhere completes a member's principal with what it holds in each bound
+// project the write can reach, where the principal does not say. A claim and
+// the system hold nothing there.
 func (l *Log) elsewhere(ctx context.Context, p principal.Principal, by platstore.Pusher, projects []platstore.ContextProject) (principal.Principal, error) {
-	out := map[string]platauth.Permission{}
-	for _, pr := range projects {
-		if pr.Key == "" || pr.ID == p.ProjectID {
-			continue
-		}
-		at, err := l.Principals(ctx, pr.ID, by)
-		if err != nil && !errors.Is(err, principal.ErrNoMember) {
-			return p, err
-		}
-		out[pr.ID] = at.Project
+	if p.UserID == "" || l.Principals == nil {
+		return p, nil
 	}
-	p.Elsewhere = out
+	var bound []string
+	for _, pr := range projects {
+		if _, known := p.Elsewhere[pr.ID]; pr.Key != "" && !known && pr.ID != p.ProjectID {
+			bound = append(bound, pr.ID)
+		}
+	}
+	if len(bound) == 0 {
+		return p, nil
+	}
+	at, err := l.standing(ctx, by)
+	if err != nil {
+		return p, err
+	}
+	if p, err = p.InProjects(bound, at); err != nil {
+		return p, err
+	}
 	return l.asTool(p), nil
 }
 
@@ -241,11 +288,17 @@ func limitOf(w sqlterms.Write) string {
 }
 
 // projectOps are the operations one project's log records for a write: the
-// part of it that reaches the project (scopedIn), and a widening for each
-// concept put for the whole workspace, or a narrowing for one the write took
-// back from it.
-func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at time.Time, first string, held admission.Holdings) ([]workspace.Op, error) {
-	var ops []workspace.Op
+// part of it that reaches the project (scopedIn) and changes something there,
+// with the fields it changes in what the log has in force
+// (projector.TermsChange.Over), and a widening for each concept put for the
+// whole workspace, or a narrowing for one the write took back from it. reaches
+// is false for a write that has no part in the project.
+//
+// A log can hold another version of a concept than the row the write was made
+// over, or none. The write then brings it that version too. more names each
+// operation that does, whose cause is the operation that wrote the version, or
+// the concept where no log says which one did.
+func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at time.Time, first string, held admission.Holdings, logs *admission.Shared) (ops []workspace.Op, more []string, reaches bool, err error) {
 	id := first
 	add := func(op workspace.Op, err error) error {
 		if err != nil {
@@ -256,30 +309,54 @@ func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at
 		ops = append(ops, op)
 		return nil
 	}
-	origin := projector.Origin{By: Writer}
-	if change := scopedIn(w, projectID, held); !change.Empty() {
-		if err := add(projector.TermsWrite(key, at, origin, change)); err != nil {
-			return nil, err
+	origin, written := projector.Origin{By: Writer}, projector.Origin{By: Writer}
+	concepts := logs.Concepts(projectID)
+	change, bringsMore := scopedIn(w, projectID, held), false
+	reaches = !change.Empty()
+	prior := map[string]termtypes.Concept{}
+	for _, c := range w.Prior {
+		prior[c.ID] = c
+	}
+	for i, c := range change.PutConcepts {
+		// A row says in which projects a concept applies, and a log needn't,
+		// since it holds the concept. That difference is no change of the
+		// write, and nor is another project that joins or leaves.
+		was, inRows := prior[c.ID]
+		logged, inLog := concepts[c.ID]
+		if inRows && inLog && termscope.Workspace(c) == termscope.Workspace(was) {
+			change.PutConcepts[i] = admission.PlacedAs(c, logged)
+		}
+		if inRows && !(inLog && terms.SameConcept(admission.PlacedAs(was, logged), logged)) {
+			bringsMore = true
+			written.Cause = cmp.Or(logs.WrittenBy(c.ID), written.Cause, c.ID)
 		}
 	}
-	prior := map[string]bool{}
-	for _, c := range w.Prior {
-		prior[c.ID] = termscope.Workspace(c)
+	if change, err = change.Over(concepts); err != nil {
+		return nil, nil, false, err
+	}
+	if !change.Empty() {
+		if err := add(projector.TermsWrite(key, at, written, change)); err != nil {
+			return nil, nil, false, err
+		}
+		if bringsMore {
+			more = append(more, ops[0].ID)
+		}
 	}
 	for _, c := range w.PutConcepts {
-		wasWide, held := prior[c.ID]
+		was, held := prior[c.ID]
+		wasWide := termscope.Workspace(was)
 		switch {
 		case termscope.Workspace(c) && (!held || !wasWide):
 			if err := add(projector.WidenConcept(key, at, origin, c.ID)); err != nil {
-				return nil, err
+				return nil, nil, false, err
 			}
 		case !termscope.Workspace(c) && held && wasWide:
 			if err := add(projector.NarrowConcept(key, at, origin, c.ID)); err != nil {
-				return nil, err
+				return nil, nil, false, err
 			}
 		}
 	}
-	return ops, nil
+	return ops, more, reaches || len(ops) > 0, nil
 }
 
 // scopedIn is the part of a write a project's log records: the concepts put

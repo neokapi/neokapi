@@ -16,11 +16,17 @@ This page says how Bowrain is built to keep it.
 
 Bowrain never looks for stale content by reading a project. Every change that
 creates machine work marks it in the **needs-work set**: one row per stream,
-item and language. A push marks what it changed, a new language marks every
-item, and a terms, voice or decision change marks what it reaches. A run
-reads the marks for its stream, works them, and clears the rows it found
-current. A mark made after that read survives, so no change is lost to a race
-with a run.
+item and language. A push, an upload and a fetch mark what they changed, a new
+language marks every item, and a terms, voice or decision change marks what it
+reaches. A run reads the marks for its stream, works them, and clears the rows
+it found current. A mark made after that read survives, so no change is lost to
+a race with a run.
+
+A mark made by a decision about the terms or the voice names the decision, and
+the run records what it led to: how many translations it checked, which of them
+failed for the decision, and which were drafted again. The feed shows those
+numbers with the decision, and each opens its texts. A translation counts for
+the latest decision it failed for, and for no other.
 
 ## One server per stream {#one-server-per-stream}
 
@@ -63,7 +69,53 @@ The set counts drafts that leave an item still owing work. After a fixed
 number, the row is left to a person and runs skip it. A source change or a
 person's translation returns it; a manager can also send it back.
 
+## A ship state counts verdicts {#ship-state-verdicts}
+
+A language's ship state, its on-brand rate, the review pages and bulk approval
+ask the same question of each translation: does it pass the checks, the terms
+and the voice in force where its item sits? A page that holds the text works the
+answer out there. A page that counts a whole project reads kept verdicts. A
+kept verdict names the words it judged and a fingerprint of the rules it judged
+them by. It counts only while both are the present ones. When the words, a term
+or a voice changes, the verdict stops counting until the translation is judged
+again.
+
+- **A number opens the texts it counts.** The translations that fail a check are
+  listed by the same verdicts that count them.
+- **One rule for the voice.** Every surface resolves the voice at an item's
+  place through the same function: a collection's own voice before the
+  stream's. The same words can pass in one collection and fail in another.
+- **Judging does not hold up a page.** When many translations need a verdict,
+  the page answers with the number that waits. A server judges them in the
+  background in short slices and stores each page of verdicts, so a restart
+  goes on where the last one stopped.
+- **A rule nobody can read passes nothing.** When the terms or the voice can't
+  be read, Bowrain stores no verdict and says the state is unavailable. When
+  the voice bound to a place is gone or can't be used, its translations have no
+  result, and the language doesn't ship until a usable voice is bound.
+- **A rejected wording holds its language back.** The state counts the
+  translations that still have the wording their latest decision rejects. A
+  delivery leaves out the same translations by the same rule. An approval or
+  another wording ends it. A text that runs no longer draft, because its drafts
+  were rejected too often, still holds the language back.
+- **An average counts the translations the project holds now.** A verdict keeps
+  the voice score of the words it judged, and the voice averages add those
+  scores up. The state each day ends with is kept, one per day. A day that ended
+  with translations still waiting is not compared with the others.
+- **The public manifest is steady while verdicts are made.** A language that
+  waits for verdicts and for nothing else keeps its last finished entry for at
+  most a day. After that it is withheld. A language with a known failure is
+  withheld at once.
+- **A translation that is its source's text withholds nothing from a site.** It
+  fails the checks and waits for a person. A site shows the same words with the
+  language as without it, so the public manifest goes on offering the language
+  when nothing else holds it back.
+- **A change of the checks announces nothing.** When Bowrain itself starts to
+  check something new, the failures it finds are shown and not announced. The
+  first translation that fails after that is.
+
 ## Implementation pages {#implementation-pages}
 
 - [The reconciler](/developer/convergence): the needs-work set, reconciler pacing, hold releases, the outage monitor's timings, the routes
 - [Event System](/developer/events): the run events and the activity summary
+- [Server API](/developer/server#ship-verdicts): the kept verdicts, the background pass and the public manifest's answers

@@ -28,9 +28,9 @@ The notes are grouped by the same areas as the decisions, one directory each.
 | Note | Implements |
 | --- | --- |
 | [Content-Model Parity Across Wire Projections](foundations/content-parity.md) | [The content-model wire schema](../architecture/foundations/wire-schema.md), [The content model](../architecture/foundations/content-model.md) |
-| [Note: The content model in core/model](foundations/content-model-in-go.md) | [The content model](../architecture/foundations/content-model.md) |
-| [Note: The framework package layout and locale functions](foundations/module-layout.md) | [The framework and its modules](../architecture/foundations/framework-and-modules.md) |
-| [Note: Identity in code (core/id, core/reconcile, core/blockstore)](foundations/identity-in-code.md) | [Identity](../architecture/foundations/identity.md) |
+| [The content model in core/model](foundations/content-model-in-go.md) | [The content model](../architecture/foundations/content-model.md) |
+| [The framework package layout and locale functions](foundations/module-layout.md) | [The framework and its modules](../architecture/foundations/framework-and-modules.md) |
+| [Identity in code (core/id, core/reconcile, core/blockstore)](foundations/identity-in-code.md) | [Identity](../architecture/foundations/identity.md) |
 
 ## Engine {#engine}
 
@@ -42,28 +42,28 @@ The notes are grouped by the same areas as the decisions, one directory each.
 | [Content-Fidelity Surfacing](engine/content-fidelity.md) | [The format system](../architecture/engine/format-system.md) |
 | [Flow Steps Format](engine/flow-steps-format.md) | [The processing engine](../architecture/engine/processing-engine.md), [The tool system](../architecture/engine/tool-system.md) |
 | [SessionTool Authoring Guide](engine/session-tool-authoring.md) | [The tool system](../architecture/engine/tool-system.md) |
-| [Note: The change applier (core/change)](engine/change-applier.md) | [The change contract](../architecture/engine/the-change-contract.md), [The tool system](../architecture/engine/tool-system.md) |
-| [Note: Plugin model (the in-process registry contract)](engine/plugin-model.md) | [The plugin system](../architecture/engine/plugin-system.md) |
+| [The change applier (core/change)](engine/change-applier.md) | [The change contract](../architecture/engine/the-change-contract.md), [The tool system](../architecture/engine/tool-system.md) |
+| [Plugin model (the in-process registry contract)](engine/plugin-model.md) | [The plugin system](../architecture/engine/plugin-system.md) |
 | [Plugin protocol v1](engine/plugin-protocol-v1.md) | [The plugin system](../architecture/engine/plugin-system.md) |
-| [Note: Scaling the processing primitive](engine/scaling-processing.md) | [The processing engine](../architecture/engine/processing-engine.md), [The tool system](../architecture/engine/tool-system.md) |
-| [Note: The file home (core/change/filehome)](engine/file-home.md) | [The change contract](../architecture/engine/the-change-contract.md), [The processing engine](../architecture/engine/processing-engine.md) |
-| [Note: The executor and its parallel stages (core/flow, core/tool)](engine/executor.md) | [The processing engine](../architecture/engine/processing-engine.md) |
-| [Note: Tool metadata, schemas and registration (core/schema, core/registry)](engine/tool-registration.md) | [The tool system](../architecture/engine/tool-system.md) |
-| [Note: Archive fan-out and repack (core/container)](engine/archive-bindings.md) | [Flows and I/O binding](../architecture/engine/flows-and-io-binding.md) |
-| [Note: The format registry, output chain and KBF editions](engine/format-registry.md) | [The format system](../architecture/engine/format-system.md) |
-| [Note: Edit capabilities of the built-in writers](engine/writer-edit-capabilities.md) | [The format system](../architecture/engine/format-system.md), [The change contract](../architecture/engine/the-change-contract.md) |
-| [Note: The comment layer (core/comment)](engine/comment-layer.md) | [The format system](../architecture/engine/format-system.md), [Execution trust](../architecture/engine/execution-trust.md) |
-| [Note: Model provider internals (providers/ai, providers/mt)](engine/model-provider-internals.md) | [Model and translation providers](../architecture/engine/model-providers.md) |
-| [Note: The plugin host and plugin distribution (host/pluginhost)](engine/plugin-host.md) | [The plugin system](../architecture/engine/plugin-system.md) |
-| [Note: How the execution-trust digest finds and hashes files](engine/exec-trust-record.md) | [Execution trust](../architecture/engine/execution-trust.md) |
-| [Note: The PDF reader (kapi-pdfium and the browser bridge)](engine/pdf-reader.md) | [Document structure tiers](../architecture/engine/document-structure-tiers.md) |
-| [Note: Running a check function](engine/check-functions.md) | [Check functions](../architecture/engine/check-functions.md) |
+| [Scaling the processing primitive](engine/scaling-processing.md) | [The processing engine](../architecture/engine/processing-engine.md), [The tool system](../architecture/engine/tool-system.md) |
+| [The file home (core/change/filehome)](engine/file-home.md) | [The change contract](../architecture/engine/the-change-contract.md), [The processing engine](../architecture/engine/processing-engine.md) |
+| [The executor and its parallel stages (core/flow, core/tool)](engine/executor.md) | [The processing engine](../architecture/engine/processing-engine.md) |
+| [Tool metadata, schemas and registration (core/schema, core/registry)](engine/tool-registration.md) | [The tool system](../architecture/engine/tool-system.md) |
+| [Archive fan-out and repack (core/container)](engine/archive-bindings.md) | [Flows and I/O binding](../architecture/engine/flows-and-io-binding.md) |
+| [The format registry, output chain and KBF editions](engine/format-registry.md) | [The format system](../architecture/engine/format-system.md) |
+| [Edit capabilities of the built-in writers](engine/writer-edit-capabilities.md) | [The format system](../architecture/engine/format-system.md), [The change contract](../architecture/engine/the-change-contract.md) |
+| [The comment layer (core/comment)](engine/comment-layer.md) | [The format system](../architecture/engine/format-system.md), [Execution trust](../architecture/engine/execution-trust.md) |
+| [Model provider internals (providers/ai, providers/mt)](engine/model-provider-internals.md) | [Model and translation providers](../architecture/engine/model-providers.md) |
+| [The plugin host and plugin distribution (host/pluginhost)](engine/plugin-host.md) | [The plugin system](../architecture/engine/plugin-system.md) |
+| [How the execution-trust digest finds and hashes files](engine/exec-trust-record.md) | [Execution trust](../architecture/engine/execution-trust.md) |
+| [The PDF reader (kapi-pdfium and the browser bridge)](engine/pdf-reader.md) | [Document structure tiers](../architecture/engine/document-structure-tiers.md) |
+| [Running a check function](engine/check-functions.md) | [Check functions](../architecture/engine/check-functions.md) |
 
 ## Context {#context}
 
 | Note | Implements |
 | --- | --- |
-| [kapi.yaml Project File Format](context/kapi-project-file.md) | [The project model](../architecture/context/project-model.md), [Coordinates and governance](../architecture/context/coordinates-and-governance.md) |
+| [The kapi.yaml Project Manifest](context/kapi-project-file.md) | [The project model](../architecture/context/project-model.md), [Coordinates and governance](../architecture/context/coordinates-and-governance.md) |
 | [Terminology Data Model](context/terminology-data-model.md) | [Terms](../architecture/context/terms.md) |
 | [Content Memory Matching Algorithm](context/memory-matching-algorithm.md) | [Content memory](../architecture/context/content-memory.md) |
 | [Workspace storage](context/workspace-storage.md) | [The context store and graph](../architecture/context/context-store-and-graph.md) |
@@ -84,7 +84,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 
 | Note | Implements |
 | --- | --- |
-| ['Note: CLI conventions'](surfaces/cli-conventions.md) | [The kapi CLI](../architecture/surfaces/kapi-cli.md) |
+| [CLI conventions](surfaces/cli-conventions.md) | [The kapi CLI](../architecture/surfaces/kapi-cli.md) |
 | [MCP Tools Reference](surfaces/mcp-tools-reference.md) | [Agent surfaces: MCP and skills](../architecture/surfaces/agent-surfaces.md) |
 | [WASM Engine ABI](surfaces/wasm-engine-abi.md) | [The kapi CLI](../architecture/surfaces/kapi-cli.md), [The change contract](../architecture/engine/the-change-contract.md) |
 | [Agent skill: layout and distribution](surfaces/agent-skill.md) | [Agent surfaces: MCP and skills](../architecture/surfaces/agent-surfaces.md) |

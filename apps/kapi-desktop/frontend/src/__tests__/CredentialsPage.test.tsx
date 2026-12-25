@@ -83,6 +83,12 @@ describe("CredentialsPage (AI Models)", () => {
     expect(screen.getByDisplayValue("OpenAI key")).toBeInTheDocument();
   });
 
+  it("shows the provider's own model as the example in the Model field", async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: /Add credentials for OpenAI/ }));
+    expect(screen.getByLabelText("Model (optional)")).toHaveAttribute("placeholder", "gpt-4o");
+  });
+
   it("can cancel adding credentials", async () => {
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: /Add credentials for OpenAI/ }));

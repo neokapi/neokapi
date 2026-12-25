@@ -43,7 +43,7 @@ const checkCacheFileName = "checks.db"
 
 // checkCacheFormat names the shape of an entry and of the keys. A change to
 // either changes it, so no entry of another shape is read.
-const checkCacheFormat = "check-cache/2"
+const checkCacheFormat = "check-cache/3"
 
 // unfingerprinted is the digest of an input the cache cannot name. It is
 // never equal to a digest the cache records, so a key that holds it misses.
@@ -94,6 +94,7 @@ var checkCacheMigrations = []storage.Migration{
 // checkCacheRecord is one file's recorded contribution to a check report.
 type checkCacheRecord struct {
 	Diags        []check.Diagnostic        `json:"diags,omitempty"`
+	Links        []linkedBlock             `json:"links,omitempty"`
 	Analyzers    []check.AnalyzerExecution `json:"analyzers,omitempty"`
 	Contexts     []check.CheckContext      `json:"contexts,omitempty"`
 	TermMatching []check.TermMatching      `json:"term_matching,omitempty"`
@@ -761,6 +762,7 @@ func (c *checkCache) cachedFile(ctx context.Context, a *App, file string, opts c
 	content, comments := splitCommentBlocks(r.blocks)
 	c.record(fileKey, before, checkCacheRecord{
 		Diags:        r.diags,
+		Links:        r.links,
 		Analyzers:    r.execution.Analyzers,
 		Contexts:     r.execution.Contexts,
 		TermMatching: r.execution.TermMatching,
@@ -792,7 +794,7 @@ func (c *checkCache) replay(opts checkRunOptions, e checkCacheRecord) checkedFil
 		x.Timings.AnalyzersMS += e.AnalyzersMS
 	}
 	opts.usage.absorb(e.Usage)
-	return checkedFile{opts: opts, diags: e.Diags, execution: x, read: e.Read, counted: true, blockCount: e.Blocks, hasContent: e.Content, hasComments: e.Comments}
+	return checkedFile{opts: opts, diags: e.Diags, links: e.Links, execution: x, read: e.Read, counted: true, blockCount: e.Blocks, hasContent: e.Content, hasComments: e.Comments}
 }
 
 // recipeInputsSum digests a recipe's bytes and the context files beside its

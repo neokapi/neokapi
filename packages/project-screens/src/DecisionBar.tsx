@@ -8,10 +8,12 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type KeyboardEvent as FieldKeyEvent,
   type ReactNode,
 } from "react";
-import { Button, ListDetailToolbar, cn } from "@neokapi/ui-primitives";
+import { Button, ListDetailToolbar, Popover, PopoverTrigger, cn } from "@neokapi/ui-primitives";
+import { AskWhy, type Why } from "./AskWhy";
 
 /** One act of a decision. */
 export interface DecisionAction {
@@ -33,7 +35,9 @@ export interface DecisionAction {
   title?: string;
   /** The id of the element that says what the act does. */
   describedBy?: string;
-  onAct: () => void;
+  /** Asks what is wrong before the act is taken. */
+  asksWhy?: boolean;
+  onAct: (why?: Why) => void;
 }
 
 const VARIANT = {
@@ -63,29 +67,40 @@ export function isSubmitKey(e: FieldKeyEvent): boolean {
 }
 
 /**
- * Takes an act when its key is pressed on the page. A key that is held takes
- * one: the item after it is drawn at once, and nobody has read it.
+ * Gives a page the keys pressed on the window, from the moment it is drawn.
+ * The press that drew the page can still be on its way to the window then, and
+ * the page does not get it. A page that decides something on a key leaves the
+ * repeats of a held one alone: the item after it is drawn at once, and nobody
+ * has read it.
  */
-export function useDecisionKeys(actions: readonly DecisionAction[], enabled = true) {
-  // Read through a ref, so the listener is bound once and takes the act of
-  // the item on screen now.
-  const latest = useRef(actions);
-  latest.current = actions;
-  // A key works from the moment its button is drawn.
+export function usePageKeys(onKey: (e: KeyboardEvent) => void, enabled = true, capture = false) {
+  // Read through a ref, so the listener is bound once and acts on what is on
+  // screen now.
+  const latest = useRef(onKey);
+  latest.current = onKey;
   useLayoutEffect(() => {
     if (!enabled) return;
     const since = performance.now();
-    const onKey = (e: KeyboardEvent) => {
-      // The press that drew this item can still be on its way to the window.
-      if (e.timeStamp < since || e.repeat || !isPageKey(e)) return;
-      const act = latest.current.find((a) => a.shortcut === e.key);
-      if (!act || act.disabled) return;
-      e.preventDefault();
-      act.onAct();
+    const listener = (e: KeyboardEvent) => {
+      if (e.timeStamp >= since) latest.current(e);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [enabled]);
+    window.addEventListener("keydown", listener, capture);
+    return () => window.removeEventListener("keydown", listener, capture);
+  }, [enabled, capture]);
+}
+
+/**
+ * Takes an act when its key is pressed on the page. A key that is held takes
+ * one.
+ */
+export function useDecisionKeys(actions: readonly DecisionAction[], enabled = true) {
+  usePageKeys((e) => {
+    if (e.repeat || !isPageKey(e)) return;
+    const act = actions.find((a) => a.shortcut === e.key);
+    if (!act || act.disabled) return;
+    e.preventDefault();
+    act.onAct();
+  }, enabled);
 }
 
 export interface DecisionBarProps {
@@ -123,7 +138,12 @@ export function DecisionActs({
   "data-slot": slot = "decision-actions",
   className,
 }: DecisionActsProps) {
-  useDecisionKeys(actions, keyboard && !busy);
+  // The act whose question is open.
+  const [asking, setAsking] = useState<string>();
+  useDecisionKeys(
+    actions.map((a) => (a.asksWhy ? { ...a, onAct: () => setAsking(a.id) } : a)),
+    keyboard && !busy,
+  );
   if (actions.length === 0) return null;
   const shown = [...actions].sort((a, b) => ORDER[a.role] - ORDER[b.role]);
   return (
@@ -137,6 +157,8 @@ export function DecisionActs({
           key={a.id}
           {...a}
           size={size}
+          asking={asking === a.id}
+          onAsking={(on) => setAsking(on ? a.id : undefined)}
           disabled={busy || a.disabled}
           // Clear space around the refusal, so it is not taken for the other.
           className={cn(i > 0 && a.role !== "other" && "ml-2")}
@@ -179,12 +201,21 @@ function DecisionButton({
   disabled,
   title,
   describedBy,
+  asksWhy,
   onAct,
   size,
+  asking,
+  onAsking,
   className,
-}: DecisionAction & { size: "sm" | "xs"; className?: string }) {
+}: DecisionAction & {
+  size: "sm" | "xs";
+  /** The question what is wrong is open. */
+  asking: boolean;
+  onAsking: (on: boolean) => void;
+  className?: string;
+}) {
   const says = useId();
-  const button = (
+  const act = (
     <Button
       size={size}
       variant={VARIANT[role]}
@@ -193,7 +224,7 @@ function DecisionButton({
       disabled={disabled}
       title={title}
       aria-describedby={[describedBy, effect && says].filter(Boolean).join(" ") || undefined}
-      onClick={onAct}
+      onClick={asksWhy ? undefined : () => onAct()}
       // A held Enter presses a button again, which can be the next item's.
       onKeyDown={(e) => e.repeat && e.key === "Enter" && e.preventDefault()}
       className={effect ? undefined : className}
@@ -201,6 +232,20 @@ function DecisionButton({
       {label}
       {shortcut && <Shortcut k={shortcut} />}
     </Button>
+  );
+  const button = asksWhy ? (
+    <Popover open={asking} onOpenChange={onAsking}>
+      <PopoverTrigger asChild>{act}</PopoverTrigger>
+      <AskWhy
+        label={label}
+        onAnswer={(why) => {
+          onAsking(false);
+          onAct(why);
+        }}
+      />
+    </Popover>
+  ) : (
+    act
   );
   if (!effect) return button;
   return (

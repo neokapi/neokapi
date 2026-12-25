@@ -4,6 +4,7 @@ import type * as Preset from "@docusaurus/preset-classic";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { sidebarItemsGenerator } from "./plugins/architecture-sidebar";
 
 // Read-only git, returning "" outside a checkout so every caller below has a
 // plain string to work with.
@@ -111,6 +112,9 @@ const analyticsEnvironment = baseUrl.includes("/prs/") ? "preview" : "prod";
 // playground serves wasm same-origin (see KapiPlayground/config.ts).
 const cdnBaseUrl = process.env.DOCS_CDN_URL ?? "";
 const cdnWasmVersion = process.env.DOCS_CDN_VERSION ?? "dev";
+// The published site names "engine" here: the CDN keeps the builds under
+// /kapi/engine/ and deletes those under /kapi/wasm/ after 30 days.
+const cdnWasmDir = process.env.DOCS_CDN_WASM_DIR ?? "wasm";
 
 // ICU4X (the `icu` npm package, used by the Segmentation Lab) loads its wasm via
 // a hardcoded `new URL('icu_capi.wasm', import.meta.url)` — no wasmPaths-style
@@ -239,6 +243,7 @@ const config: Config = {
     cdnBaseUrl,
     cdnSitePrefix: "kapi",
     cdnWasmVersion,
+    cdnWasmDir,
     cdnModelsVersion,
     posthogKey,
     posthogHost,
@@ -274,6 +279,7 @@ const config: Config = {
           // The engine service is retired; the channels an application drives
           // kapi through are listed on the scripting contract.
           { from: "/reference/engine-service", to: "/reference/cli-contract" },
+          { from: "/reference/project-file", to: "/reference/project-manifest" },
           { from: "/kapi/modes", to: "/kapi/projects" },
           { from: "/kapi/get-started/use-with-skills", to: "/kapi/get-started/use-with-claude" },
           { from: "/kapi/get-started/use-with-mcp", to: "/kapi/get-started/use-with-claude" },
@@ -348,6 +354,20 @@ const config: Config = {
             "/skill-eval",
           ].map((from) => ({ from, to: "/format-maturity" })),
           { from: "/ml-benchmark", to: "/models" },
+          // An area is a part of the overview, which lists its decisions.
+          ...[
+            "foundations",
+            "engine",
+            "context",
+            "surfaces",
+            "multilingual",
+            "assurance",
+            "server",
+          ].map((area) => ({
+            from: [`/contribute/architecture/${area}`, `/contribute/implementation/${area}`],
+            to: "/contribute/architecture/index",
+          })),
+          { from: "/contribute/implementation/repo", to: "/contribute/implementation/index" },
           {
             from: "/contribute/architecture/025-klf-package",
             to: "/contribute/architecture/multilingual/content-packages",
@@ -1319,6 +1339,7 @@ const config: Config = {
           // (src/pages/index.tsx) sits at the site root /.
           routeBasePath: "/",
           sidebarPath: "./sidebars.ts",
+          sidebarItemsGenerator,
           editUrl: "https://github.com/neokapi/neokapi/tree/main/web/",
         },
         blog: false,
@@ -1366,9 +1387,9 @@ const config: Config = {
       items: [
         // IA: Kapi is the product (getting started + CLI + Desktop + recipes +
         // projects); Framework is the engine (an Overview, then concepts +
-        // extending + architecture + notes); Reference holds the
-        // generated/interactive references + MCP; Toolbox holds the CLI utilities
-        // and neokapi-i18n.
+        // extending) and opens Architecture, the decisions by area with their
+        // implementation notes; Reference holds the generated/interactive
+        // references + MCP; Toolbox holds the CLI utilities and neokapi-i18n.
         {
           type: "docSidebar",
           sidebarId: "kapiSidebar",
@@ -1400,7 +1421,7 @@ const config: Config = {
             { label: "Formats", to: "/formats" },
             { label: "Tools", to: "/tools" },
             { label: "AI Models", to: "/models" },
-            { label: "Project file", to: "/reference/project-file" },
+            { label: "Project manifest", to: "/reference/project-manifest" },
             { label: "kapi serialization formats", to: "/reference/serialization/overview" },
             { label: "MCP Server", to: "/reference/mcp" },
             { label: "Scripting & JSON contract", to: "/reference/cli-contract" },
@@ -1432,8 +1453,7 @@ const config: Config = {
         {
           // The engine internals — demoted behind the product sections: readers
           // arrive for Kapi; contributors and embedders find the framework here.
-          // The label opens the framework overview; the menu reaches the
-          // architecture decisions and the implementation notes directly.
+          // The label opens the framework overview.
           type: "dropdown",
           label: "Framework",
           to: "/framework/architecture",
@@ -1441,9 +1461,15 @@ const config: Config = {
           items: [
             { label: "Overview", to: "/framework/architecture" },
             { label: "Engine explorers", to: "/framework/explorers" },
+            {
+              // What we are building and why, one page per part. It has a side
+              // menu of its own, because it is read to check the work and not
+              // only to extend it.
+              type: "docSidebar",
+              sidebarId: "architectureSidebar",
+              label: "Architecture",
+            },
             { label: "Extending the framework", to: "/contribute/tool-authoring" },
-            { label: "Architecture decisions", to: "/contribute/architecture/index" },
-            { label: "Implementation notes", to: "/contribute/implementation/index" },
           ],
         },
         {

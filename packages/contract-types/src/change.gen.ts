@@ -376,7 +376,10 @@ export interface TermOp {
   status?: string;
   /** the wording to use instead of a discouraged term */
   replacement?: string;
-  /** a term this one replaces */
+  /**
+   * a term the project already holds, or the id of its concept; the new term
+   * joins that concept
+   */
   replaces?: string;
   /** true keeps the term verbatim in every language, false clears that */
   do_not_translate?: boolean;
@@ -397,10 +400,10 @@ export interface MemoryOp {
   to: MemoryText;
 }
 
-/** Set one recipe field through its allowlist. */
+/** Set one field of kapi.yaml through its allowlist. */
 export interface RecipeOp {
   op: "recipe";
-  /** the recipe field, as a dotted path */
+  /** the field of kapi.yaml, as a dotted path */
   path: string;
   /** the new value */
   value: unknown;
@@ -766,7 +769,7 @@ export type PluralForm = "zero" | "one" | "two" | "few" | "many" | "other" | `=$
  *   sends only prereview.
  * - `term`: Write or delete a term in the terms store.
  * - `memory`: Add or delete a content-memory pair.
- * - `recipe`: Set one recipe field through its allowlist.
+ * - `recipe`: Set one field of kapi.yaml through its allowlist.
  */
 export type ChangeOpKind =
   | "set_content"
@@ -1070,7 +1073,10 @@ export interface OpResult {
    */
   findings?: ChangeFinding[];
   error?: ChangeError;
-  /** Current is the edition as it stands, on a stale refusal. */
+  /**
+   * Current is the edition as it stands, on a stale refusal. It is absent where
+   * another block holds the text the sender read, which the error names.
+   */
   current?: CurrentEdition;
   /**
    * BlockedBy is the index of the refused operation that kept this one from
@@ -1242,6 +1248,12 @@ export interface ReadRequest {
   doc: string;
   /** Blocks names blocks by key; empty reads every block. */
   blocks?: string[];
+  /**
+   * FileKeys says that Blocks holds the keys of the file Doc names. A surface
+   * that shows the file of a translation sets it, because a key can name one
+   * block in that file and another in its source.
+   */
+  file_keys?: boolean;
   /**
    * Editions names the editions to show that live in files of their own. The
    * editions a document holds itself are always shown.

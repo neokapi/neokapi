@@ -1,6 +1,7 @@
 package tools_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -115,9 +116,58 @@ func TestRuleCheck_RunAwareShapeRules(t *testing.T) {
 			wantNot: []string{"target-same-as-source"},
 		},
 		{
+			// `server.url` alone in a table cell, as a reader holds it.
+			name:    "a source of one code span is not same-as-source",
+			source:  codeSpan("1", "server.url"),
+			target:  codeSpan("1", "server.url"),
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
+			name:    "a source of code spans, codes and punctuation only is not same-as-source",
+			source:  slices.Concat(codeSpan("1", "server.url"), []model.Run{checkTx(" / "), checkPh("2", "count"), checkTx(", ")}, codeSpan("3", "server.port")),
+			target:  slices.Concat(codeSpan("1", "server.url"), []model.Run{checkTx(" / "), checkPh("2", "count"), checkTx(", ")}, codeSpan("3", "server.port")),
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
 			name:    "a text source of printf tokens only is not same-as-source",
 			source:  []model.Run{checkTx("%s: %d")},
 			target:  []model.Run{checkTx("%s: %d")},
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
+			name:    "a number, a web address or an e-mail address is not same-as-source",
+			source:  []model.Run{checkTx("3.10 https://example.com/{lang}/start help@example.com www.example.com")},
+			target:  []model.Run{checkTx("3.10 https://example.com/{lang}/start help@example.com www.example.com")},
+			wantNot: []string{"target-same-as-source"},
+		},
+		{
+			name:   "an identical text target with a unit beside its number still reads as same-as-source",
+			source: []model.Run{checkTx("10 minutes")},
+			target: []model.Run{checkTx("10 minutes")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:   "an identical text target with words beside an address still reads as same-as-source",
+			source: []model.Run{checkTx("Read https://example.com")},
+			target: []model.Run{checkTx("Read https://example.com")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:   "a sentence written on after an address without a space still reads as same-as-source",
+			source: []model.Run{checkTx("https://example.com/a。请打开")},
+			target: []model.Run{checkTx("https://example.com/a。请打开")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:   "an address with letters outside ASCII still reads as same-as-source",
+			source: []model.Run{checkTx("https://example.com/путь")},
+			target: []model.Run{checkTx("https://example.com/путь")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:    "an address with punctuation after it is not same-as-source",
+			source:  []model.Run{checkTx("(https://example.com/a?b=1&c=[2]).。")},
+			target:  []model.Run{checkTx("(https://example.com/a?b=1&c=[2]).。")},
 			wantNot: []string{"target-same-as-source"},
 		},
 		{
@@ -192,6 +242,18 @@ func TestRuleCheck_RunAwareShapeRules(t *testing.T) {
 			name:   "an identical text target with words beside a code span still reads as same-as-source",
 			source: []model.Run{checkTx("Run `kapi check` first")},
 			target: []model.Run{checkTx("Run `kapi check` first")},
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:   "an identical target with a word between its code spans still reads as same-as-source",
+			source: slices.Concat(codeSpan("1", "server.url"), []model.Run{checkTx(" or ")}, codeSpan("2", "server.port")),
+			target: slices.Concat(codeSpan("1", "server.url"), []model.Run{checkTx(" or ")}, codeSpan("2", "server.port")),
+			want:   []string{"target-same-as-source"},
+		},
+		{
+			name:   "an identical target inside another pair still reads as same-as-source",
+			source: []model.Run{{PcOpen: &model.PcOpenRun{ID: "1", Type: "fmt:bold"}}, checkTx("Settings"), {PcClose: &model.PcCloseRun{ID: "1", Type: "fmt:bold"}}},
+			target: []model.Run{{PcOpen: &model.PcOpenRun{ID: "1", Type: "fmt:bold"}}, checkTx("Settings"), {PcClose: &model.PcCloseRun{ID: "1", Type: "fmt:bold"}}},
 			want:   []string{"target-same-as-source"},
 		},
 		{
@@ -284,4 +346,9 @@ func TestRuleCheck_SentinelNeverReachesCharacterRules(t *testing.T) {
 		assert.NotEqual(t, "charset-violation", f.Category,
 			"the shape sentinel must not reach the charset rule: %s", f.Message)
 	}
+}
+
+// codeSpan is a code span as a reader holds it: a pair around its text.
+func codeSpan(id, text string) []model.Run {
+	return []model.Run{checkCodeOpen(id), checkTx(text), checkCodeClose(id)}
 }

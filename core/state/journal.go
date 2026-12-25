@@ -2,8 +2,6 @@ package state
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
@@ -46,6 +44,8 @@ type JournalEntry struct {
 	// Held reports that the ledger held the entry when it was written, so the
 	// write re-asserts an old decision rather than recording a new one.
 	Held bool `json:"held,omitempty"`
+	// Beside is Entry.Beside.
+	Beside string `json:"beside,omitempty"`
 }
 
 // SetJournal routes every ledger write through a journal. A store opened in a
@@ -73,101 +73,12 @@ func ApplyEntries(ctx context.Context, db *storage.DB, entries []JournalEntry) e
 		if !e.Revoked && !e.State.Decides() {
 			continue
 		}
-		if err := insertEntry(ctx, tx, e.State, e.Actor, e.Origin, e.Revoked, e.Recorded, e.Reassert); err != nil {
+		if err := insertEntry(ctx, tx, e); err != nil {
 			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("state: apply entries: %w", err)
-	}
-	return nil
-}
-
-// answering returns the id of the entry in force at a pairing, withdrawal or
-// not, and "" when the ledger holds none.
-func (w *WorkStore) answering(ctx context.Context, p Pairing) (string, error) {
-	variant, _ := p.Key.Variant.MarshalText()
-	var id string
-	err := w.db.QueryRowContext(ctx, `
-SELECT id FROM unit_decision
- WHERE scope = ? AND unit = ? AND variant = ? AND content_hash = ? AND target_hash = ?
-   AND basis = ? AND revision = ?
- ORDER BY recorded_at DESC, rowid DESC LIMIT 1`,
-		p.Key.Scope, p.Key.Unit, string(variant), p.ContentHash, p.TargetHash, p.Basis, p.Revision).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("state: read the entry in force: %w", err)
-	}
-	return id, nil
-}
-
-// holds reports whether the ledger holds an entry.
-func (w *WorkStore) holds(ctx context.Context, id string) (bool, error) {
-	var n int
-	if err := w.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM unit_decision WHERE id = ?`, id).Scan(&n); err != nil {
-		return false, fmt.Errorf("state: look up entry: %w", err)
-	}
-	return n > 0, nil
-}
-
-// entryFor renders a write as the journal entry that records it, and reports
-// whether the write changes the ledger at all.
-func (w *WorkStore) entryFor(ctx context.Context, u UnitState, actor string, origin EntryOrigin, revoked bool, stamp time.Time, reassert bool) (JournalEntry, bool, error) {
-	id, err := Address(u, actor, revoked)
-	if err != nil {
-		return JournalEntry{}, false, err
-	}
-	held, err := w.holds(ctx, id)
-	if err != nil {
-		return JournalEntry{}, false, err
-	}
-	if held && !reassert {
-		// Reading an entry in that the ledger holds changes nothing.
-		return JournalEntry{}, false, nil
-	}
-	if held {
-		answering, err := w.answering(ctx, u.Pairing())
-		if err != nil {
-			return JournalEntry{}, false, err
-		}
-		if answering == id {
-			// Re-asserting what already answers changes nothing either.
-			return JournalEntry{}, false, nil
-		}
-	}
-	return JournalEntry{
-		ID: id, State: u, Actor: actor, Origin: origin, Revoked: revoked,
-		Recorded: stamp.UTC(), Reassert: reassert, Held: held,
-	}, true, nil
-}
-
-// appendJournaled records one entry through the journal and points this
-// checkout's view at its pairing.
-func (w *WorkStore) appendJournaled(ctx context.Context, u UnitState, actor string, origin EntryOrigin, revoked bool, stamp time.Time) error {
-	entry, changes, err := w.entryFor(ctx, u, actor, origin, revoked, stamp, true)
-	if err != nil {
-		return err
-	}
-	if changes {
-		if err := w.journal.RecordEntries(ctx, []JournalEntry{entry}); err != nil {
-			return fmt.Errorf("state: record decision: %w", err)
-		}
-	}
-	if revoked || w.checkout == "" {
-		return nil
-	}
-	tx, err := w.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("state: record decision: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := putView(ctx, tx, w.checkout, u.Pairing(), false); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("state: record decision: %w", err)
 	}
 	return nil
 }

@@ -1,6 +1,6 @@
 # Northsea — one product, one language, three surfaces.
 #
-# The context this recipe binds ships as files under context/, read in with
+# The context this project binds ships as files under context/, read in with
 # `kapi store import ./context`. No server, no provider credential: the gate
 # runs from what the import put in your workspace.
 version: v1

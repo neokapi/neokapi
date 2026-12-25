@@ -103,7 +103,7 @@ func TestLoad_RefusesRetiredAndIncompleteShapes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path, err := load(t, tc.body)
-			require.EqualError(t, err, "invalid project file "+path+": "+tc.want)
+			require.EqualError(t, err, "invalid project manifest "+path+": "+tc.want)
 
 			_, err = load(t, tc.fixed)
 			assert.NoError(t, err, "the corrected shape loads")

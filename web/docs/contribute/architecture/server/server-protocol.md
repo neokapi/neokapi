@@ -2,7 +2,7 @@
 id: server-protocol
 sidebar_position: 1
 title: "Server protocol"
-description: "Architecture decision: the server contract that lets a project run the update loop, review and deliver on a server. The contract is the Apache code in core/venue and host/venue. It covers the recipe binding, the server plugin routes, the HTTP wire, sign-in, and how a client detects what a server supports."
+description: "Architecture decision: the server contract that lets a project run the update loop, review and deliver on a server. The contract is the Apache code in core/venue and host/venue. It covers the kapi.yaml binding, the server plugin routes, the HTTP wire, sign-in, and how a client detects what a server supports."
 keywords: [server protocol, remote, core/venue, host/venue, server plugin, sign-in, device authorization, PKCE, refresh token, claim token, workspace, project, error envelope, architecture decision, neokapi]
 ---
 
@@ -12,7 +12,7 @@ import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-A **remote server** is a server that a project's recipe connects to. The
+A **remote server** is a server that a project's `kapi.yaml` connects to. The
 server stores the project's content for each stream and runs the update
 loop on the team's shared keys. It also stores reviewers' decisions and can
 publish the project's translations for builds to read. kapi can process the
@@ -78,7 +78,10 @@ project URL identifies the server in both cases.
   `server-up` for [the update loop on the server](server-convergence.md).
   These three exchange the project's context with the content, and report it
   as one `connector.ContextExchange`, with the decisions the server left to a
-  reviewer ([Push and pull](push-and-pull.md#shared-context)).
+  reviewer, the terms outside the region the sender manages, what took effect
+  because nobody but the sender may approve it, and the changes a pull found
+  waiting for approval
+  ([Push and pull](push-and-pull.md#shared-context)).
   It also supplies the server information shown by `status` and `ls`.
 - **Plugin features.** A request field an older plugin would ignore, and
   whose omission would change what the route writes, is sent only to a
@@ -98,23 +101,24 @@ unchanged.
 | kapi (the checkout) | The server |
 | --- | --- |
 | Reads and writes the project's files; the writer is responsible for format fidelity | Stores each stream's blocks, translations and assets |
-| The recipe is authoritative for structure and governance | Stores the governance a push contains and resolves it the same way a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
+| `kapi.yaml` is authoritative for structure and governance | Stores the governance a push contains and resolves it the same way a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
 | Scans files and declares the items it read | Assigns each item its identity and keeps it across renames |
+| Sends the translations its files hold ([Push, pull and the sync tree](push-and-pull.md#translations-in-files)) | Names the blocks it has no translation of, and takes translations for those only |
 | Gates every translation it writes ([Push, pull and the sync tree](push-and-pull.md#the-pull-gate)) | Drafts, recycles and checks on its own keys ([The update loop on the server](server-convergence.md)) |
 | Records decisions in the workspace log | Is authoritative for the verdicts it accepts ([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)) |
 | Falls back to the last known translations, then to source | Publishes delivery bundles ([Content delivery](content-delivery.md)) |
 
 Two rules follow from the split:
 
-- A server never edits the recipe. When a reviewer approves a change on the
-  server, the change reaches the recipe as a proposal. A pull applies the
+- A server never edits `kapi.yaml`. When a reviewer approves a change on the
+  server, the change reaches `kapi.yaml` as a proposal. A pull applies the
   proposal or reports a conflict.
 - A checkout never makes an approval for the server. A push contains the
   checkout's decisions, and the server accepts or rejects each one.
 
-### Recipe binding {#the-recipe-binding}
+### Project manifest binding {#the-recipe-binding}
 
-The `server:` block in the recipe connects the checkout to a project.
+The `server:` block in `kapi.yaml` connects the checkout to a project.
 [The project model](../context/project-model.md#converging-somewhere-else)
 distinguishes the context backend from the server where runs happen. The
 server binding has two fields.
@@ -128,10 +132,10 @@ server binding has two fields.
   and the server can [resume held work](server-convergence.md#a-run).
 
 The extension also has a `stream:` field, the stream a checkout syncs with
-([Streams and previews](streams-and-previews.md#choosing-a-stream)). A recipe
+([Streams and previews](streams-and-previews.md#choosing-a-stream)). A `kapi.yaml`
 without a server block is a local project, regardless of the environment. An
-environment variable can redirect a connected recipe to another server for
-development. An environment variable never connects a local recipe.
+environment variable can redirect a connected project manifest to another server for
+development. An environment variable never connects a local project manifest.
 
 ### Workspaces and projects {#workspaces-and-projects}
 
@@ -139,7 +143,7 @@ A **workspace** groups projects, members, and the terms and voice profiles
 they share. It has a stable id and a slug. Routes use the slug. Anything that
 must stay valid after a rename, such as a delivery prefix, uses the id.
 
-If the recipe has an `id:`, the server uses it as the **project** id. The
+If `kapi.yaml` has an `id:`, the server uses it as the **project** id. The
 project then has the same id locally and on the server. A signed-in checkout
 can reconnect to an existing project it can access in the workspace.
 Anonymous creation with an id already in use fails.
@@ -150,8 +154,24 @@ server continue one log ([the project model](../context/project-model.md#project
 A project can start without a workspace. Creating such a project needs no
 sign-in. The server returns a **claim token** that authorizes content sync for
 that one project. A signed-in person can use the token to move the project
-into a workspace. Until then, a push contains no terms. The context object routes
+into their own workspace. Until then, a push contains no terms. The context object routes
 require a workspace, so direct context sync also waits until the claim.
+
+A **claim** ends in one of three ways:
+
+- The project is in the person's workspace with everything a project created
+  there has, and the token is spent.
+- The claim is refused. The token was spent, has expired or was never issued,
+  the project was deleted, or somebody else has claimed it. A second attempt
+  gets the same answer.
+- The claim did not finish, and the server asks for another try. The token
+  still claims the project, and a second attempt by the same person finishes
+  what the first began.
+
+From the moment the project is in a workspace, the token opens nothing. It reads
+and pushes nothing, and a connection it holds ends. The one request that still
+takes it is the claim of the person whose workspace the project is in. A client
+keeps its claim token until the server has confirmed the claim.
 
 The server controls read access to a project. The contract fixes two rules. A
 published bundle is public and contains no personal names
@@ -169,7 +189,9 @@ OAuth 2.0 surface. kapi signs in one of two ways:
 - **With a device code** (RFC 8628), over SSH, in CI, or on request. The
   person enters a short code on any device while kapi polls.
 
-kapi stores the tokens in the operating system's keychain. In CI, kapi reads
+kapi stores the tokens in the operating system's keychain. A kapi with a
+configuration directory of its own has a sign-in of its own
+([the kapi CLI](../surfaces/kapi-cli.md)). In CI, kapi reads
 the token from the environment instead, together with a server URL from the
 environment.
 
@@ -202,6 +224,9 @@ responses where it matters, and kapi reads each one at the call that needs it:
 - A response that can include the freshness ref indicates whether it does. An
   absent ref and an empty ref mean different things. An absent ref provides no
   information. An empty ref means the server's governance is empty.
+- The tree repeats the languages it answers for when a push asks which blocks have
+  no translation. kapi sends no translations into a language the server does
+  not name.
 - A route the server does not have returns **404 or 405**. kapi treats this as
   a server older than the route. It then uses an older route (one object at a
   time instead of a batch read, a scope in the query instead of the body), or
@@ -224,10 +249,19 @@ A 4xx is permanent, so sending the same request again cannot succeed. The
 exceptions are 408 and 429, which are transient, and 401, which triggers one
 refresh. A 409 with `governance_moved` identifies the governance component that
 changed. kapi turns it into one instruction (pull, then push again)
-([Freshness and the composite ref](../context/freshness.md#compare-and-swap-per-component)). A 503
+([Freshness and the composite ref](../context/freshness.md#compare-and-swap-per-component)).
+A 409 with `both_changed` says that another member changed a field that the
+push changes too. kapi reads the context once more and shows both versions
+([Terms](../context/terms.md#changed-in-two-places)). A 503
 with `Retry-After` means a dependency such as the AI provider is temporarily
 unavailable. The codes kapi branches on are listed in the
 [wire note](../../implementation/server/server-wire.md#errors).
+
+A server that cannot read what a request depends on must return a 5xx. A 403,
+a 404 or a 409 would say something about the request that the server does not
+know, and kapi would stop, or treat the server as older. The cause stays in the
+server's log under the reference, and `message` holds no text of a database or
+of another service.
 
 ## Consequences {#consequences}
 
@@ -239,7 +273,7 @@ unavailable. The codes kapi branches on are listed in the
 - A new server capability ships without a protocol version. Older clients
   ignore fields they do not read. Newer clients fall back on 404 and 405.
 - The server and the checkout resolve governance with the same framework code,
-  so a check on either side gives the same result for the same recipe.
+  so a check on either side gives the same result for the same `kapi.yaml`.
 
 ## Related {#related}
 
@@ -250,7 +284,7 @@ unavailable. The codes kapi branches on are listed in the
 - [The plugin system](../engine/plugin-system.md): the server
   extension and the source-connector routes.
 - [The project model](../context/project-model.md): project
-  identity and the recipe binding.
+  identity and the `kapi.yaml` binding.
 - [The kapi CLI](../surfaces/kapi-cli.md): the credential store and
   exit codes.
 

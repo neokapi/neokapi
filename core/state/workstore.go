@@ -1,6 +1,7 @@
 package state
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -238,6 +240,25 @@ CREATE TABLE IF NOT EXISTS venue_verdict_time (
     verdict_at TEXT NOT NULL,
     PRIMARY KEY (venue, item, unit, variant)
 );`,
+}, {
+	Version:     10,
+	Description: "a view row can name its entry",
+	// Set where the latest entry under a row's key and pair is about another
+	// text (pin). The index finds a decision under every key of its text.
+	SQL: `
+ALTER TABLE unit_view ADD COLUMN entry      TEXT NOT NULL DEFAULT '';
+ALTER TABLE unit_view ADD COLUMN over_entry TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS unit_decision_text ON unit_decision(scope, basis, content_hash);`,
+}, {
+	Version:     11,
+	Description: "an entry can stand beside another one",
+	// The indexes find the views of every checkout on a text, and the rows that
+	// name an entry.
+	SQL: `
+ALTER TABLE unit_decision ADD COLUMN beside TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS unit_view_text  ON unit_view(scope, basis, content_hash);
+CREATE INDEX IF NOT EXISTS unit_view_entry ON unit_view(entry) WHERE entry <> '';
+CREATE INDEX IF NOT EXISTS unit_view_over  ON unit_view(over_entry) WHERE over_entry <> '';`,
 }}
 
 // metaCommittedDigest keys the digest of the shards a checkout's view was
@@ -451,91 +472,200 @@ func (w *WorkStore) Import(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := w.importUnits(ctx, units); err != nil {
+	if _, err := w.takeIn(ctx, units, true); err != nil {
 		return err
 	}
 	return w.stampCommitted(ctx, digest)
 }
 
-// importUnits is the body of an import: the ledger gains every line that is
-// newer than what already answers for its pairing, and the view is rebuilt
-// around whatever this checkout has recorded since its last export.
+// ReadIn takes the records of a snapshot into the ledger, and into this checkout's
+// view beside what it has. Import reads the checkout's own snapshot, which replaces
+// the view. It returns how many of the decisions it left out, because a later one or
+// a withdrawal has taken their place.
+//
+// A snapshot can have a line for each pair a unit was decided on. The pair this
+// checkout has goes last, so the view comes back to it.
+func (w *WorkStore) ReadIn(ctx context.Context, units []UnitState) (left int, err error) {
+	return w.takeIn(ctx, units, false)
+}
+
+// takeIn records what units, the lines of a snapshot, add to the ledger, and points
+// this checkout's view at them. With whole they are the checkout's own record, and
+// its other rows go, except those it has not exported yet. Where a line has another
+// decision on the text of a row that stays, the later one stands.
 //
 // A line older than the entry in force is not recorded. That is the same
 // last-writer-wins rule a venue pull follows, and it is what keeps a
 // colleague's earlier line from displacing a decision made here since.
-func (w *WorkStore) importUnits(ctx context.Context, units []UnitState) error {
+func (w *WorkStore) takeIn(ctx context.Context, units []UnitState, whole bool) (left int, err error) {
 	// A line that decides nothing (a basis an earlier release wrote out) is
 	// not a decision, and the ledger takes none.
 	units = slices.DeleteFunc(slices.Clone(units), func(u UnitState) bool { return !u.Decides() })
-	keep, err := w.unexportedRows(ctx)
-	if err != nil {
-		return err
-	}
 	// Resolved before the transaction opens: the write gate is not reentrant,
 	// so a read that takes a permit cannot run inside one.
-	stands := make([]bool, len(units))
-	for i, u := range units {
-		stands[i] = w.arrivalStands(ctx, u)
-	}
-	now := w.clock()
-	if w.journal != nil {
-		// The ledger's side goes through the journal first; what is left for
-		// this transaction is the checkout's view.
-		var entries []JournalEntry
-		for i, u := range units {
-			if !stands[i] {
-				continue
-			}
-			entry, changes, err := w.entryFor(ctx, u, u.Decision.By, OriginImport, false, now, false)
-			if err != nil {
-				return err
-			}
-			if changes {
-				entries = append(entries, entry)
-			}
-		}
-		if err := w.journal.RecordEntries(ctx, entries); err != nil {
-			return fmt.Errorf("state: import record: %w", err)
-		}
-		stands = make([]bool, len(units))
-	}
-
-	tx, err := w.db.BeginTx(ctx, nil)
+	view, err := w.view(ctx)
 	if err != nil {
-		return fmt.Errorf("state: import record: %w", err)
+		return 0, err
 	}
-	defer func() { _ = tx.Rollback() }()
-
-	if _, err := tx.ExecContext(ctx, `DELETE FROM unit_view WHERE checkout = ?`, w.checkout); err != nil {
-		return fmt.Errorf("state: clear checkout view: %w", err)
+	keep := slices.Collect(maps.Keys(view))
+	var renamed []string
+	if whole {
+		if keep, err = w.unexportedRows(ctx); err != nil {
+			return 0, err
+		}
+		if renamed, err = w.scopesRenamed(ctx, units, keep); err != nil {
+			return 0, err
+		}
+	} else {
+		inView := func(u UnitState) int {
+			if _, ok := view[u.Pairing()]; ok {
+				return 1
+			}
+			return 0
+		}
+		slices.SortStableFunc(units, func(a, b UnitState) int { return inView(a) - inView(b) })
 	}
+	r, shown, lines := w.wordings(), map[Pairing][]UnitState{}, map[Pairing]UnitState{}
+	for _, u := range units {
+		lines[u.Pairing()] = u
+		shown[words(u.Pairing())] = append(shown[words(u.Pairing())], u)
+	}
+	held, mine := map[Pairing]bool{}, map[Pairing]UnitState{}
+	for _, p := range keep {
+		held[p] = true
+		if len(shown[words(p)]) == 0 {
+			continue
+		}
+		on, err := r.on(ctx, p)
+		if err != nil {
+			return 0, err
+		}
+		if u, ok := on.applies(w.checkout, p.Key.Unit); ok {
+			shown[words(p)], mine[p] = append(shown[words(p)], u), u
+		}
+	}
+	// stays reports whether the row kept at u's pair has a decision that u doesn't
+	// take the place of.
+	stays := func(u UnitState) bool {
+		own, ok := mine[u.Pairing()]
+		return ok && !Supersedes(u, own)
+	}
+	rows := make([]pin, len(units))
+	var arrived []UnitState
+	var places []place
+	var from []int // the line of each one that arrived
 	for i, u := range units {
-		if stands[i] {
-			if err := insertEntry(ctx, tx, u, u.Decision.By, OriginImport, false, now, false); err != nil {
-				return err
+		if stays(u) {
+			if rows[i] = view[u.Pairing()]; !sameDecision(u, mine[u.Pairing()]) {
+				left++
+			}
+			continue
+		}
+		_, own := mine[u.Pairing()]
+		a, err := r.arrive(ctx, u, shown[words(u.Pairing())], own)
+		if err != nil {
+			return 0, err
+		}
+		if rows[i] = a.row; !a.holds {
+			left++
+		}
+		if a.records {
+			arrived, places, from = append(arrived, u), append(places, a.at), append(from, i)
+		}
+		if !whole {
+			continue
+		}
+		// The document can be another version of itself too, and another decision
+		// under the key can be on an equal text that has it there.
+		on, err := r.on(ctx, u.Pairing())
+		if err != nil {
+			return 0, err
+		}
+		if _, has := on.rows[w.checkout][u.Unit]; has {
+			if had, applied := on.applies(w.checkout, u.Unit); !applied || !sameDecision(had, u) {
+				renamed = append(renamed, u.Scope)
 			}
 		}
-		if err := putView(ctx, tx, w.checkout, u.Pairing(), true); err != nil {
-			return err
+	}
+	for p := range lines {
+		held[p] = true
+	}
+	filings, err := r.underEveryName(ctx, arrived, places, held, false)
+	if err != nil {
+		return 0, err
+	}
+	now := w.clock().UTC()
+	var entries []JournalEntry
+	ids := make([]string, len(filings))
+	for i, f := range filings {
+		if !whole {
+			if err := r.allowed(ctx, f.state, f.state.Decision.By, OriginImport, false); err != nil {
+				return 0, err
+			}
+		}
+		e, _, err := r.entryFor(ctx, f, f.state.Decision.By, OriginImport, false)
+		if err != nil {
+			return 0, err
+		}
+		// Reading in an entry that the ledger has changes nothing.
+		if e.Reassert, e.Recorded, ids[i] = false, now, e.ID; !e.Held {
+			entries = append(entries, e)
+		}
+		if i < len(from) && rows[from[i]].over != "" {
+			rows[from[i]].entry = e.ID
 		}
 	}
-	for _, r := range keep {
-		if err := putView(ctx, tx, w.checkout, r, false); err != nil {
+	return left, w.write(ctx, entries, func(tx *storage.Tx) error {
+		if whole {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM unit_view WHERE checkout = ?`, w.checkout); err != nil {
+				return fmt.Errorf("state: clear checkout view: %w", err)
+			}
+		}
+		if err := forgetEqualTexts(ctx, tx, w.checkout, renamed); err != nil {
 			return err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("state: import record: %w", err)
-	}
-	return nil
+		if w.checkout != "" {
+			for i, u := range units {
+				if err := putView(ctx, tx, w.checkout, viewRow{u.Pairing(), rows[i]}, whole); err != nil {
+					return err
+				}
+			}
+		}
+		if whole {
+			for _, p := range keep {
+				if u, ok := lines[p]; ok && !stays(u) {
+					continue
+				}
+				if err := putView(ctx, tx, w.checkout, viewRow{p, view[p]}, false); err != nil {
+					return err
+				}
+			}
+		}
+		return w.settle(ctx, tx, filings, ids)
+	})
 }
 
-// arrivalStands reports whether a record coming in from elsewhere is newer
-// than whatever answers for its pairing now.
-func (w *WorkStore) arrivalStands(ctx context.Context, u UnitState) bool {
-	inForce, applied := w.applies(ctx, u.Pairing())
-	return !applied || Supersedes(u, inForce)
+// view returns the rows of this checkout's view.
+func (w *WorkStore) view(ctx context.Context) (map[Pairing]pin, error) {
+	rows, err := w.db.QueryContext(ctx, `
+SELECT scope, unit, variant, content_hash, target_hash, basis, revision FROM unit_view WHERE checkout = ?`, w.checkout)
+	if err != nil {
+		return nil, fmt.Errorf("state: read checkout view: %w", err)
+	}
+	defer rows.Close()
+	held, err := scanPairings(rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[Pairing]pin, len(held))
+	for _, p := range held {
+		out[p] = pin{}
+	}
+	pins, err := w.pins(ctx, "")
+	for _, r := range pins {
+		out[r.pairing] = r.pin
+	}
+	return out, err
 }
 
 // unexportedRows returns the view rows this checkout has recorded since its
@@ -549,6 +679,39 @@ SELECT scope, unit, variant, content_hash, target_hash, basis, revision
 	}
 	defer rows.Close()
 	return scanPairings(rows)
+}
+
+// scopesRenamed lists the documents whose view rows an import of units changes,
+// where keep are the rows it leaves.
+func (w *WorkStore) scopesRenamed(ctx context.Context, units []UnitState, keep []Pairing) ([]string, error) {
+	rows, err := w.db.QueryContext(ctx, `
+SELECT scope, unit, variant, content_hash, target_hash, basis, revision FROM unit_view WHERE checkout = ?`, w.checkout)
+	if err != nil {
+		return nil, fmt.Errorf("state: read checkout view: %w", err)
+	}
+	defer rows.Close()
+	now, err := scanPairings(rows)
+	if err != nil {
+		return nil, err
+	}
+	view := map[Key]Pairing{}
+	for _, u := range units {
+		view[u.Key()] = u.Pairing()
+	}
+	for _, p := range keep {
+		view[p.Key] = p
+	}
+	changed := map[string]bool{}
+	for _, p := range now {
+		if view[p.Key] != p {
+			changed[p.Key.Scope] = true
+		}
+		delete(view, p.Key)
+	}
+	for k := range view {
+		changed[k.Scope] = true
+	}
+	return slices.Sorted(maps.Keys(changed)), nil
 }
 
 func scanPairings(rows *sql.Rows) ([]Pairing, error) {
@@ -591,98 +754,16 @@ func (w *WorkStore) PutAll(ctx context.Context, units []UnitState) error {
 	if len(units) == 0 {
 		return nil
 	}
+	r := w.wordings()
 	for _, u := range units {
 		if !u.Decides() {
 			return fmt.Errorf("state: record %s/%s: %w", u.Scope, u.Unit, ErrDecidesNothing)
 		}
-		p := u.Pairing()
-		applies, applied := w.applies(ctx, p)
-		err := w.currentPolicy()(Transition{
-			Pairing: p, Actor: u.Decision.By, Origin: OriginLocal,
-			Applies: applies, Applied: applied, Proposed: u,
-		})
-		if err != nil {
-			return fmt.Errorf("state: record %s/%s: %w", u.Scope, u.Unit, err)
-		}
-	}
-	stamp := w.clock()
-
-	if w.journal != nil {
-		var entries []JournalEntry
-		for _, u := range units {
-			entry, changes, err := w.entryFor(ctx, u, u.Decision.By, OriginLocal, false, stamp, true)
-			if err != nil {
-				return err
-			}
-			if changes {
-				entries = append(entries, entry)
-			}
-		}
-		if len(entries) > 0 {
-			if err := w.journal.RecordEntries(ctx, entries); err != nil {
-				return fmt.Errorf("state: record decisions: %w", err)
-			}
-		}
-		return w.putViews(ctx, units)
-	}
-
-	// The entry in force at each pairing is read before the transaction
-	// opens, as append reads it.
-	answering := make([]string, len(units))
-	for i, u := range units {
-		id, err := w.answering(ctx, u.Pairing())
-		if err != nil {
-			return err
-		}
-		answering[i] = id
-	}
-	tx, err := w.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("state: record decisions: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	for i, u := range units {
-		id, err := Address(u, u.Decision.By, false)
-		if err != nil {
-			return err
-		}
-		if answering[i] != id {
-			if err := insertEntry(ctx, tx, u, u.Decision.By, OriginLocal, false, stamp, true); err != nil {
-				return err
-			}
-		}
-		if w.checkout != "" {
-			if err := putView(ctx, tx, w.checkout, u.Pairing(), false); err != nil {
-				return err
-			}
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("state: record decisions: %w", err)
-	}
-	return nil
-}
-
-// putViews points this checkout's view at each unit's pairing, in one
-// transaction.
-func (w *WorkStore) putViews(ctx context.Context, units []UnitState) error {
-	if w.checkout == "" {
-		return nil
-	}
-	tx, err := w.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("state: record decisions: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, u := range units {
-		if err := putView(ctx, tx, w.checkout, u.Pairing(), false); err != nil {
+		if err := r.allowed(ctx, u, u.Decision.By, OriginLocal, false); err != nil {
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("state: record decisions: %w", err)
-	}
-	return nil
+	return w.record(ctx, r, units, func(u UnitState) string { return u.Decision.By }, OriginLocal, false)
 }
 
 // Delete withdraws whatever applies to the unit in this checkout: a revocation
@@ -697,7 +778,15 @@ func (w *WorkStore) Delete(ctx context.Context, k Key) error {
 	if !ok {
 		return nil
 	}
-	held, _ := w.applies(ctx, p)
+	on, err := w.wordings().on(ctx, p)
+	if err != nil {
+		return err
+	}
+	held, applied := on.applies(w.checkout, k.Unit)
+	if !applied && on.rows[w.checkout][k.Unit] != (pin{}) {
+		// The entry under the key is another text's.
+		return w.dropView(ctx, k)
+	}
 	held.Scope, held.Unit, held.Variant = k.Scope, k.Unit, k.Variant
 	held.ContentHash, held.TargetHash, held.Basis, held.Revision = p.ContentHash, p.TargetHash, p.Basis, p.Revision
 	if err := w.append(ctx, held, held.Decision.By, OriginLocal, true); err != nil {
@@ -718,47 +807,27 @@ func (w *WorkStore) append(ctx context.Context, u UnitState, actor string, origi
 	if !revoked && !u.Decides() {
 		return fmt.Errorf("state: record %s/%s: %w", u.Scope, u.Unit, ErrDecidesNothing)
 	}
-	p := u.Pairing()
-	applies, applied := w.applies(ctx, p)
-	err := w.currentPolicy()(Transition{
-		Pairing: p, Actor: actor, Origin: origin,
+	r := w.wordings()
+	if err := r.allowed(ctx, u, actor, origin, revoked); err != nil {
+		return err
+	}
+	return w.record(ctx, r, []UnitState{u}, func(UnitState) string { return actor }, origin, revoked)
+}
+
+// allowed asks the policy about one entry before it is recorded.
+func (r *wordings) allowed(ctx context.Context, u UnitState, actor string, origin EntryOrigin, revoked bool) error {
+	on, err := r.on(ctx, u.Pairing())
+	if err != nil {
+		return err
+	}
+	applies, applied := on.applies(r.w.checkout, u.Unit)
+	err = r.w.currentPolicy()(Transition{
+		Pairing: u.Pairing(), Actor: actor, Origin: origin,
 		Applies: applies, Applied: applied,
 		Proposed: u, Revoke: revoked,
 	})
 	if err != nil {
 		return fmt.Errorf("state: record %s/%s: %w", u.Scope, u.Unit, err)
-	}
-	stamp := w.clock()
-
-	if w.journal != nil {
-		return w.appendJournaled(ctx, u, actor, origin, revoked, stamp)
-	}
-
-	id, err := Address(u, actor, revoked)
-	if err != nil {
-		return err
-	}
-	answering, err := w.answering(ctx, p)
-	if err != nil {
-		return err
-	}
-	tx, err := w.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("state: record decision: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if answering != id {
-		if err := insertEntry(ctx, tx, u, actor, origin, revoked, stamp, true); err != nil {
-			return err
-		}
-	}
-	if !revoked && w.checkout != "" {
-		if err := putView(ctx, tx, w.checkout, p, false); err != nil {
-			return err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("state: record decision: %w", err)
 	}
 	return nil
 }
@@ -766,54 +835,59 @@ func (w *WorkStore) append(ctx context.Context, u UnitState, actor string, origi
 // insertEntry writes one entry. An address the ledger already holds is left
 // exactly as it was, which is what makes an import and a repeated pull cost
 // nothing.
-func insertEntry(ctx context.Context, tx *storage.Tx, u UnitState, actor string, origin EntryOrigin, revoked bool, stamp time.Time, reassert bool) error {
-	id, err := Address(u, actor, revoked)
+func insertEntry(ctx context.Context, tx *storage.Tx, e JournalEntry) error {
+	id, err := Address(e.State, e.Actor, e.Revoked)
 	if err != nil {
 		return err
 	}
-	payload, err := json.Marshal(u)
+	payload, err := json.Marshal(e.State)
 	if err != nil {
 		return fmt.Errorf("state: marshal unit: %w", err)
 	}
+	u := e.State
 	variant, _ := u.Variant.MarshalText()
 	flag := 0
-	if revoked {
+	if e.Revoked {
 		flag = 1
 	}
 	conflict := "ON CONFLICT(id) DO NOTHING"
-	if reassert {
-		conflict = "ON CONFLICT(id) DO UPDATE SET recorded_at = excluded.recorded_at"
+	if e.Reassert {
+		conflict = "ON CONFLICT(id) DO UPDATE SET recorded_at = excluded.recorded_at, beside = excluded.beside"
 	}
 	_, err = tx.ExecContext(ctx, `
 INSERT INTO unit_decision
-    (id, scope, unit, variant, content_hash, target_hash, basis, revision, actor, origin, recorded_at, revoked, payload)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    (id, scope, unit, variant, content_hash, target_hash, basis, revision, actor, origin, recorded_at, revoked, payload, beside)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `+conflict,
 		id, u.Scope, u.Unit, string(variant), u.ContentHash, u.TargetHash, u.Basis, u.Revision,
-		actor, string(origin), entryTimeText(stamp), flag, string(payload))
+		e.Actor, string(e.Origin), entryTimeText(e.Recorded), flag, string(payload), e.Beside)
 	if err != nil {
 		return fmt.Errorf("state: record entry: %w", err)
 	}
 	return nil
 }
 
-// putView points a checkout's view at a pairing.
-func putView(ctx context.Context, tx *storage.Tx, checkout string, p Pairing, exported bool) error {
+// putView points a checkout's view at a pairing, and at an entry of its own
+// where the row has one.
+func putView(ctx context.Context, tx *storage.Tx, checkout string, r viewRow, exported bool) error {
+	p := r.pairing
 	variant, _ := p.Key.Variant.MarshalText()
 	flag := 0
 	if exported {
 		flag = 1
 	}
 	_, err := tx.ExecContext(ctx, `
-INSERT INTO unit_view (checkout, scope, unit, variant, content_hash, target_hash, basis, revision, exported)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO unit_view (checkout, scope, unit, variant, content_hash, target_hash, basis, revision, exported, entry, over_entry)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(checkout, scope, unit, variant) DO UPDATE SET
     content_hash = excluded.content_hash,
     target_hash  = excluded.target_hash,
     basis        = excluded.basis,
     revision     = excluded.revision,
-    exported     = excluded.exported`,
-		checkout, p.Key.Scope, p.Key.Unit, string(variant), p.ContentHash, p.TargetHash, p.Basis, p.Revision, flag)
+    exported     = excluded.exported,
+    entry        = excluded.entry,
+    over_entry   = excluded.over_entry`,
+		checkout, p.Key.Scope, p.Key.Unit, string(variant), p.ContentHash, p.TargetHash, p.Basis, p.Revision, flag, r.pin.entry, r.pin.over)
 	if err != nil {
 		return fmt.Errorf("state: point view at pairing: %w", err)
 	}
@@ -835,6 +909,11 @@ func (w *WorkStore) ClearView(ctx context.Context) error {
 	}
 	return nil
 }
+
+// LeaveOut takes the unit out of this checkout's view, for a decision that
+// belongs to another text. It revokes nothing: the ledger keeps the decision,
+// and it answers in every other checkout that has it.
+func (w *WorkStore) LeaveOut(ctx context.Context, k Key) error { return w.dropView(ctx, k) }
 
 func (w *WorkStore) dropView(ctx context.Context, k Key) error {
 	variant, _ := k.Variant.MarshalText()
@@ -864,26 +943,18 @@ SELECT content_hash, target_hash, basis, revision FROM unit_view
 	return p, true, nil
 }
 
-// applies returns the record in force at a pairing: the most recent entry
-// recorded for it, unless that entry withdraws.
-func (w *WorkStore) applies(ctx context.Context, p Pairing) (UnitState, bool) {
-	variant, _ := p.Key.Variant.MarshalText()
-	var payload string
-	var revoked int
-	err := w.db.QueryRowContext(ctx, `
-SELECT payload, revoked FROM unit_decision
- WHERE scope = ? AND unit = ? AND variant = ? AND content_hash = ? AND target_hash = ?
-   AND basis = ? AND revision = ?
- ORDER BY recorded_at DESC, rowid DESC LIMIT 1`,
-		p.Key.Scope, p.Key.Unit, string(variant), p.ContentHash, p.TargetHash, p.Basis, p.Revision).Scan(&payload, &revoked)
-	if err != nil || revoked == 1 {
-		return UnitState{}, false
+// applies returns the record in force at a pairing in this checkout: the one its
+// view names there, or else the latest.
+func (w *WorkStore) applies(ctx context.Context, p Pairing) (UnitState, bool, error) {
+	on, err := w.wordings().on(ctx, p)
+	if err != nil {
+		return UnitState{}, false, err
 	}
-	var u UnitState
-	if json.Unmarshal([]byte(payload), &u) != nil {
-		return UnitState{}, false
+	u, ok := on.applies(w.checkout, p.Key.Unit)
+	if !ok {
+		return UnitState{}, false, nil
 	}
-	return u, true
+	return u, true, nil
 }
 
 // Lookup answers what has been decided about a unit whose content (source and
@@ -915,11 +986,11 @@ func (w *WorkStore) Lookup(ctx context.Context, k Key, r Reading) (UnitState, bo
 	err := w.db.QueryRowContext(ctx, `
 SELECT d.payload, d.revoked FROM unit_decision d
  WHERE d.scope = ? AND d.unit = ? AND d.variant = ? AND d.content_hash = ? AND d.target_hash = ?
-   AND d.revision IN (?, '') AND d.basis IN (?`+strings.Repeat(", ?", len(bases)-1)+`)
+   AND d.beside = '' AND d.revision IN (?, '') AND d.basis IN (?`+strings.Repeat(", ?", len(bases)-1)+`)
    AND NOT EXISTS (
        SELECT 1 FROM unit_decision n
         WHERE n.scope = d.scope AND n.unit = d.unit AND n.variant = d.variant
-          AND n.content_hash = d.content_hash AND n.target_hash = d.target_hash
+          AND n.content_hash = d.content_hash AND n.target_hash = d.target_hash AND n.beside = ''
           AND ((d.revision = '' AND n.revision <> '') OR (d.basis = '' AND n.basis <> ''))
           AND (n.recorded_at > d.recorded_at OR (n.recorded_at = d.recorded_at AND n.rowid > d.rowid)))
  ORDER BY d.recorded_at DESC, d.rowid DESC LIMIT 1`,
@@ -934,16 +1005,24 @@ SELECT d.payload, d.revoked FROM unit_decision d
 	return u, true
 }
 
-// Get returns what applies to a unit in this checkout: the entry recorded for
+// Held returns what applies to a unit in this checkout: the entry recorded for
 // the pairing the unit has here. A unit this checkout does not hold has no
 // answer, however much the ledger holds about it under another branch's
-// pairing.
-func (w *WorkStore) Get(ctx context.Context, k Key) (UnitState, bool) {
+// pairing. A decision that cannot be read is an error and not a missing one, so
+// nobody writes another over it.
+func (w *WorkStore) Held(ctx context.Context, k Key) (UnitState, bool, error) {
 	p, ok, err := w.pairingOf(ctx, k)
 	if err != nil || !ok {
-		return UnitState{}, false
+		return UnitState{}, false, err
 	}
 	return w.applies(ctx, p)
+}
+
+// Get is Held for a caller that only shows the answer. It takes a decision that
+// cannot be read for none.
+func (w *WorkStore) Get(ctx context.Context, k Key) (UnitState, bool) {
+	u, ok, err := w.Held(ctx, k)
+	return u, ok && err == nil
 }
 
 // All returns what applies to every unit in this checkout, ordered by the
@@ -968,9 +1047,9 @@ WITH latest AS (
          ROW_NUMBER() OVER (
              PARTITION BY scope, unit, variant, content_hash, target_hash, basis, revision
              ORDER BY recorded_at DESC, rowid DESC) AS nth
-    FROM unit_decision
+    FROM unit_decision WHERE beside = ''
 )
-SELECT payload FROM latest
+SELECT scope, unit, payload FROM latest
  WHERE nth = 1 AND revoked = 0
  ORDER BY scope, unit, variant`
 	rows, err := w.db.QueryContext(ctx, query)
@@ -996,34 +1075,73 @@ func (w *WorkStore) Priors(ctx context.Context, scope string) ([]UnitState, erro
 	return w.resolveView(ctx, scope)
 }
 
+// Pairings returns the pairing of each unit of a document in one variant as
+// this checkout's view holds it: the source and the translation a person
+// decided on, by hash and revision, and nothing of the decision. It reads the
+// view alone, so a caller that asks only what was translated from what pays
+// for no entry.
+func (w *WorkStore) Pairings(ctx context.Context, scope string, variant model.EditionKey) ([]UnitState, error) {
+	text, _ := variant.MarshalText()
+	rows, err := w.db.QueryContext(ctx, `
+SELECT unit, content_hash, target_hash, basis, revision FROM unit_view
+ WHERE checkout = ? AND scope = ? AND variant = ? ORDER BY unit`, w.checkout, scope, string(text))
+	if err != nil {
+		return nil, fmt.Errorf("state: read the pairings of %s: %w", scope, err)
+	}
+	defer rows.Close()
+	var out []UnitState
+	for rows.Next() {
+		u := UnitState{Scope: scope, Variant: variant}
+		if err := rows.Scan(&u.Unit, &u.ContentHash, &u.TargetHash, &u.Basis, &u.Revision); err != nil {
+			return nil, fmt.Errorf("state: scan pairing: %w", err)
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 // resolveView answers this checkout's view against the ledger. scope limits it
 // to one document; empty takes the whole view.
 func (w *WorkStore) resolveView(ctx context.Context, scope string) ([]UnitState, error) {
 	// The window function picks each pairing's most recent entry once, over the
-	// whole ledger, rather than asking the same question again for every unit
-	// in the view.
-	const query = `
+	// ledger's entries on the document, or the whole ledger, rather than asking
+	// the same question again for every unit in the view.
+	document, args := "", []any{w.checkout}
+	if scope != "" {
+		document, args = "AND scope = ?2", append(args, scope)
+	}
+	query := `
 WITH latest AS (
   SELECT scope, unit, variant, content_hash, target_hash, basis, revision, payload, revoked,
          ROW_NUMBER() OVER (
              PARTITION BY scope, unit, variant, content_hash, target_hash, basis, revision
              ORDER BY recorded_at DESC, rowid DESC) AS nth
-    FROM unit_decision
+    FROM unit_decision WHERE beside = '' ` + document + `
 )
-SELECT l.payload
+SELECT l.scope, l.unit, l.payload
   FROM unit_view v
   JOIN latest l
     ON l.scope = v.scope AND l.unit = v.unit AND l.variant = v.variant
    AND l.content_hash = v.content_hash AND l.target_hash = v.target_hash
    AND l.basis = v.basis AND l.revision = v.revision
- WHERE v.checkout = ? AND l.nth = 1 AND l.revoked = 0 AND (? = '' OR v.scope = ?)
+ WHERE v.checkout = ?1 AND v.entry = '' AND l.nth = 1 AND l.revoked = 0
  ORDER BY v.scope, v.unit, v.variant`
-	rows, err := w.db.QueryContext(ctx, query, w.checkout, scope, scope)
+	rows, err := w.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("state: read checkout record: %w", err)
 	}
 	defer rows.Close()
-	return scanUnits(rows)
+	units, err := scanUnits(rows)
+	if err != nil {
+		return nil, err
+	}
+	pinned, err := w.pinnedUnits(ctx, scope)
+	if err != nil || len(pinned) == 0 {
+		return units, err
+	}
+	units = append(units, pinned...)
+	sortUnits(units)
+	return units, nil
 }
 
 // Entries returns every entry the ledger holds for a unit, most recent first.
@@ -1032,31 +1150,14 @@ SELECT l.payload
 func (w *WorkStore) Entries(ctx context.Context, k Key) ([]Entry, error) {
 	variant, _ := k.Variant.MarshalText()
 	rows, err := w.db.QueryContext(ctx, `
-SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
+SELECT id, actor, origin, recorded_at, revoked, beside, payload FROM unit_decision
  WHERE scope = ? AND unit = ? AND variant = ?
  ORDER BY recorded_at DESC, rowid DESC`, k.Scope, k.Unit, string(variant))
 	if err != nil {
 		return nil, fmt.Errorf("state: read unit history: %w", err)
 	}
 	defer rows.Close()
-
-	var out []Entry
-	for rows.Next() {
-		var e Entry
-		var origin, stamp, payload string
-		var revoked int
-		if err := rows.Scan(&e.ID, &e.Actor, &origin, &stamp, &revoked, &payload); err != nil {
-			return nil, fmt.Errorf("state: scan entry: %w", err)
-		}
-		if err := json.Unmarshal([]byte(payload), &e.State); err != nil {
-			return nil, fmt.Errorf("state: parse entry: %w", err)
-		}
-		e.Origin = EntryOrigin(origin)
-		e.Revoked = revoked == 1
-		e.Recorded, _ = time.Parse(entryTimeLayout, stamp)
-		out = append(out, e)
-	}
-	return out, rows.Err()
+	return scanEntries(rows)
 }
 
 // EntriesInScope returns every entry the ledger holds for the units of one
@@ -1064,31 +1165,14 @@ SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
 // read, for a caller that asks about each of its units.
 func (w *WorkStore) EntriesInScope(ctx context.Context, scope string) ([]Entry, error) {
 	rows, err := w.db.QueryContext(ctx, `
-SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
+SELECT id, actor, origin, recorded_at, revoked, beside, payload FROM unit_decision
  WHERE scope = ?
  ORDER BY recorded_at DESC, rowid DESC`, scope)
 	if err != nil {
 		return nil, fmt.Errorf("state: read document history: %w", err)
 	}
 	defer rows.Close()
-
-	var out []Entry
-	for rows.Next() {
-		var e Entry
-		var origin, stamp, payload string
-		var revoked int
-		if err := rows.Scan(&e.ID, &e.Actor, &origin, &stamp, &revoked, &payload); err != nil {
-			return nil, fmt.Errorf("state: scan entry: %w", err)
-		}
-		if err := json.Unmarshal([]byte(payload), &e.State); err != nil {
-			return nil, fmt.Errorf("state: parse entry: %w", err)
-		}
-		e.Origin = EntryOrigin(origin)
-		e.Revoked = revoked == 1
-		e.Recorded, _ = time.Parse(entryTimeLayout, stamp)
-		out = append(out, e)
-	}
-	return out, rows.Err()
+	return scanEntries(rows)
 }
 
 // UnitDecisions returns the most recent entry the ledger holds for each variant
@@ -1097,7 +1181,7 @@ SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
 // pairing index.
 func (w *WorkStore) UnitDecisions(ctx context.Context, scope, unit string) ([]Entry, error) {
 	rows, err := w.db.QueryContext(ctx, `
-SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
+SELECT id, actor, origin, recorded_at, revoked, beside, payload FROM unit_decision
  WHERE scope = ? AND unit = ?
  ORDER BY recorded_at DESC, rowid DESC`, scope, unit)
 	if err != nil {
@@ -1159,9 +1243,9 @@ SELECT v.scope, v.variant,
        SELECT x.rowid FROM unit_decision x
         WHERE x.scope = v.scope AND x.unit = v.unit AND x.variant = v.variant
           AND x.content_hash = v.content_hash AND x.target_hash = v.target_hash
-          AND x.basis = v.basis AND x.revision = v.revision
+          AND x.basis = v.basis AND x.revision = v.revision AND x.beside = ''
         ORDER BY x.recorded_at DESC, x.rowid DESC LIMIT 1)
- WHERE v.checkout = ? AND d.revoked = 0
+ WHERE v.checkout = ? AND v.entry = '' AND d.revoked = 0
  GROUP BY 1, 2, 3, 4, 5, 6`
 	rows, err := w.db.QueryContext(ctx, query, w.checkout)
 	if err != nil {
@@ -1174,31 +1258,44 @@ SELECT v.scope, v.variant,
 	}
 	index := map[groupKey]int{}
 	var out []GoverningTally
+	add := func(scope, variant string, u UnitState, n int) {
+		k := groupKey{scope: scope, variant: variant, review: u.Decision.ReviewState, basis: u.GoverningBasis()}
+		if i, ok := index[k]; ok {
+			out[i].Count += n
+			return
+		}
+		var ek model.EditionKey
+		if err := ek.UnmarshalText([]byte(variant)); err != nil {
+			return
+		}
+		index[k] = len(out)
+		out = append(out, GoverningTally{Scope: scope, Variant: ek, ReviewState: k.review, Basis: k.basis, Count: n})
+	}
 	for rows.Next() {
 		var scope, variant, status, review, governing, stamp string
 		var n int
 		if err := rows.Scan(&scope, &variant, &status, &review, &governing, &stamp, &n); err != nil {
 			return nil, fmt.Errorf("state: scan governing tally: %w", err)
 		}
-		u := UnitState{
+		add(scope, variant, UnitState{
 			Status:               model.TargetStatus(status),
 			Decision:             Decision{ReviewState: review},
 			GoverningFingerprint: governing,
 			Origin:               model.Origin{ContextFingerprint: stamp},
-		}
-		k := groupKey{scope: scope, variant: variant, review: review, basis: u.GoverningBasis()}
-		if i, ok := index[k]; ok {
-			out[i].Count += n
-			continue
-		}
-		var ek model.EditionKey
-		if err := ek.UnmarshalText([]byte(variant)); err != nil {
-			continue
-		}
-		index[k] = len(out)
-		out = append(out, GoverningTally{Scope: scope, Variant: ek, ReviewState: review, Basis: k.basis, Count: n})
+		}, n)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	pinned, err := w.pinnedUnits(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range pinned {
+		variant, _ := u.Variant.MarshalText()
+		add(u.Scope, string(variant), u, 1)
+	}
+	return out, nil
 }
 
 // EntriesBy returns a page of the entries one actor recorded, the newest first,
@@ -1214,7 +1311,7 @@ func (w *WorkStore) EntriesBy(ctx context.Context, actor string, limit int) ([]E
 		return nil, 0, fmt.Errorf("state: count entries by %q: %w", actor, err)
 	}
 	rows, err := w.db.QueryContext(ctx, `
-SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
+SELECT id, actor, origin, recorded_at, revoked, beside, payload FROM unit_decision
  WHERE actor = ? AND revoked = 0
  ORDER BY recorded_at DESC, rowid DESC LIMIT ?`, actor, limit)
 	if err != nil {
@@ -1225,14 +1322,15 @@ SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
 	return out, total, err
 }
 
-// scanEntries reads rows of (id, actor, origin, recorded_at, revoked, payload).
+// scanEntries reads rows of (id, actor, origin, recorded_at, revoked, beside,
+// payload).
 func scanEntries(rows *sql.Rows) ([]Entry, error) {
 	var out []Entry
 	for rows.Next() {
 		var e Entry
 		var origin, stamp, payload string
 		var revoked int
-		if err := rows.Scan(&e.ID, &e.Actor, &origin, &stamp, &revoked, &payload); err != nil {
+		if err := rows.Scan(&e.ID, &e.Actor, &origin, &stamp, &revoked, &e.Beside, &payload); err != nil {
 			return nil, fmt.Errorf("state: scan entry: %w", err)
 		}
 		if err := json.Unmarshal([]byte(payload), &e.State); err != nil {
@@ -1246,16 +1344,30 @@ func scanEntries(rows *sql.Rows) ([]Entry, error) {
 	return out, rows.Err()
 }
 
+// UnreadableError reports a decision that the ledger has and that cannot be read.
+type UnreadableError struct {
+	// Scope and Unit are the key of the text it is on.
+	Scope, Unit string
+	Err         error
+}
+
+func (e *UnreadableError) Error() string {
+	return fmt.Sprintf("state: the ledger's decision on %s in %s cannot be read: %v", e.Unit, e.Scope, e.Err)
+}
+
+func (e *UnreadableError) Unwrap() error { return e.Err }
+
+// scanUnits reads rows of (scope, unit, payload).
 func scanUnits(rows *sql.Rows) ([]UnitState, error) {
 	var out []UnitState
 	for rows.Next() {
-		var payload string
-		if err := rows.Scan(&payload); err != nil {
+		var scope, unit, payload string
+		if err := rows.Scan(&scope, &unit, &payload); err != nil {
 			return nil, fmt.Errorf("state: scan unit: %w", err)
 		}
 		var u UnitState
 		if err := json.Unmarshal([]byte(payload), &u); err != nil {
-			return nil, fmt.Errorf("state: parse unit: %w", err)
+			return nil, &UnreadableError{Scope: scope, Unit: unit, Err: err}
 		}
 		out = append(out, u)
 	}
@@ -1311,6 +1423,114 @@ RETURNING CAST(value AS INTEGER)`, metaRepeatedDrafts(k, basis)).Scan(&n)
 func metaRepeatedDrafts(k Key, basis string) string {
 	variant, _ := k.Variant.Canonical().MarshalText()
 	return strings.Join([]string{"repeated_drafts", k.Scope, k.Unit, string(variant), basis}, "\x00")
+}
+
+// equalTexts is the state_meta value that notes the texts of a document that say
+// the same: the words, one translation of them, and the keys of the blocks that had
+// both, in document order. For a text beside them it holds the words and the key.
+type equalTexts struct {
+	Basis       string   `json:"basis,omitempty"`
+	ContentHash string   `json:"content_hash,omitempty"`
+	Revision    string   `json:"revision,omitempty"`
+	TargetHash  string   `json:"target_hash,omitempty"`
+	Units       []string `json:"units"`
+}
+
+// metaEqualTexts is the state_meta key of the equal texts of one document in one
+// variant, as this checkout last filed its records.
+func metaEqualTexts(checkout, scope string, variant model.EditionKey) string {
+	v, _ := variant.Canonical().MarshalText()
+	return strings.Join([]string{"equal_texts", checkout, scope, string(v)}, "\x00")
+}
+
+// NoteEqualTexts notes the texts of a document that have the words of another one,
+// each with its translation, and the words of the texts beside them, by the keys
+// they have now. A caller notes them when it has filed the records of the document,
+// so records and note use the same keys.
+//
+// The ledger holds the texts somebody decided. The note says beside it which equal
+// texts nobody decided and what stands around them, so a verdict on the second of
+// two equal texts stays the second's when both take other names (Follow). It belongs
+// to this checkout, as the view does, and no decision is read from it.
+func (w *WorkStore) NoteEqualTexts(ctx context.Context, scope string, variant model.EditionKey, doc Document) error {
+	words := func(i int) string { r := doc.Read(i); return cmp.Or(r.Basis, r.ContentHash) }
+	times := map[string]int{}
+	for i := range doc.Units {
+		times[words(i)]++
+	}
+	equal := func(i int) bool { return i >= 0 && i < len(doc.Units) && times[words(i)] > 1 }
+	type pair struct{ source, target string }
+	at := map[pair]int{}
+	var groups []equalTexts
+	for i, unit := range doc.Units {
+		r := doc.Read(i)
+		g := equalTexts{Basis: r.Basis, ContentHash: r.ContentHash}
+		switch {
+		case equal(i):
+			g.Revision, g.TargetHash = r.Revision, r.TargetHash
+		case !equal(i-1) && !equal(i+1):
+			continue
+		}
+		p := pair{words(i), cmp.Or(g.Revision, g.TargetHash)}
+		n, ok := at[p]
+		if !ok {
+			n = len(groups)
+			at[p], groups = n, append(groups, g)
+		}
+		groups[n].Units = append(groups[n].Units, unit)
+	}
+	value := ""
+	if len(groups) > 0 {
+		text, err := json.Marshal(groups)
+		if err != nil {
+			return fmt.Errorf("state: note equal texts: %w", err)
+		}
+		value = string(text)
+	}
+	key := metaEqualTexts(w.checkout, scope, variant)
+	was, _, err := w.readMeta(ctx, key)
+	if err != nil || was == value {
+		return err
+	}
+	if _, err := w.db.ExecContext(ctx, `
+INSERT INTO state_meta (key, value) VALUES (?, ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value); err != nil {
+		return fmt.Errorf("state: note equal texts: %w", err)
+	}
+	return nil
+}
+
+// EqualTexts reads the last note of the equal texts of a document and those beside
+// them (NoteEqualTexts), in the form of the records they have none of. It is empty
+// where there was no equal text, and where nobody noted them since this checkout
+// last read another record of the document from its committed one.
+func (w *WorkStore) EqualTexts(ctx context.Context, scope string, variant model.EditionKey) ([]UnitState, error) {
+	groups, err := w.equalTextsOf(ctx, w.checkout, scope, variant)
+	if err != nil {
+		return nil, err
+	}
+	var out []UnitState
+	for _, g := range groups {
+		for _, unit := range g.Units {
+			out = append(out, UnitState{
+				Scope: scope, Unit: unit, Variant: variant,
+				Basis: g.Basis, ContentHash: g.ContentHash, Revision: g.Revision, TargetHash: g.TargetHash,
+			})
+		}
+	}
+	return out, nil
+}
+
+// forgetEqualTexts drops the notes of this checkout's equal texts in the documents
+// of scopes, whose keys are those of the records it had.
+func forgetEqualTexts(ctx context.Context, tx *storage.Tx, checkout string, scopes []string) error {
+	for _, scope := range scopes {
+		from := strings.Join([]string{"equal_texts", checkout, scope}, "\x00")
+		if _, err := tx.ExecContext(ctx, `DELETE FROM state_meta WHERE key > ? AND key < ?`, from+"\x00", from+"\x01"); err != nil {
+			return fmt.Errorf("state: forget equal texts: %w", err)
+		}
+	}
+	return nil
 }
 
 // stampCommitted records the digest of the shards this checkout's view now
@@ -1562,46 +1782,94 @@ func (w *WorkStore) AdoptDocuments(ctx context.Context, current []reconcile.DocU
 // The ledger is append-only, so the move is a fresh entry per unit carrying the
 // record under its new scope, and the view row follows. Where the identity
 // already holds a record for the unit, the one with the later Updated stays
-// and the other leaves the view. A pull files the venue's verdict under the
-// address on a checkout that has not resolved the document, so the address can
-// hold a rejection given after the approval the identity holds. At an equal or
-// unknown time the identity's record stays.
+// and the other leaves the view (outlasts). A pull files the venue's verdict under
+// the address on a checkout that has not resolved the document, so the address can
+// hold a rejection given after the approval the identity holds.
 func (w *WorkStore) rekeyScope(ctx context.Context, from, to string) error {
-	if from == "" || to == "" || from == to {
-		return nil
-	}
-	moving, err := w.Priors(ctx, from)
+	moving, err := w.rekeyed(ctx, from, to)
 	if err != nil {
 		return err
 	}
-	if len(moving) == 0 {
-		return nil
-	}
-	for _, u := range moving {
-		k := Key{Scope: to, Unit: u.Unit, Variant: u.Variant}
-		if p, taken, perr := w.pairingOf(ctx, k); perr != nil {
-			return perr
-		} else if taken {
-			held, _ := w.applies(ctx, p)
-			if !UpdatedBefore(held.Updated, u.Updated) {
-				// Leaving the address's copy would make the same unit answer
-				// twice.
-				if derr := w.dropView(ctx, u.Key()); derr != nil {
-					return derr
-				}
-				continue
+	for _, m := range moving {
+		if m.stands {
+			if err := w.append(ctx, m.to, m.to.Decision.By, OriginLocal, false); err != nil {
+				return fmt.Errorf("move the decisions on %s: %w", from, err)
 			}
 		}
-		moved := u
-		moved.Scope = to
-		if aerr := w.append(ctx, moved, moved.Decision.By, OriginLocal, false); aerr != nil {
-			return aerr
-		}
-		if derr := w.dropView(ctx, u.Key()); derr != nil {
-			return derr
+		// Leaving the address's copy would make the same unit answer twice.
+		if err := w.dropView(ctx, m.from); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// rekeying is one record that moves to another scope.
+type rekeying struct {
+	from Key
+	to   UnitState
+	// stands reports whether the record answers there.
+	stands bool
+}
+
+// rekeyed reads what rekeyScope does to the decisions under a scope, and changes
+// nothing.
+func (w *WorkStore) rekeyed(ctx context.Context, from, to string) ([]rekeying, error) {
+	if from == "" || to == "" || from == to {
+		return nil, nil
+	}
+	moving, err := w.Priors(ctx, from)
+	if err != nil {
+		return nil, fmt.Errorf("read the decisions on %s: %w", from, err)
+	}
+	out := make([]rekeying, len(moving))
+	for i, u := range moving {
+		m := rekeying{from: u.Key(), to: u}
+		m.to.Scope = to
+		if m.stands, err = w.outlasts(ctx, m.to); err != nil {
+			return nil, fmt.Errorf("read the decision on %s in %s: %w", u.Unit, from, err)
+		}
+		out[i] = m
+	}
+	return out, nil
+}
+
+// outlasts reports whether u, a record that comes in under a key, is later than what
+// this checkout has there. That is the record in force, or else the withdrawal of the
+// last decision on u's words and translation. At an equal or unknown time u is not
+// later, except that a rejection then stays although an earlier decision was
+// withdrawn.
+func (w *WorkStore) outlasts(ctx context.Context, u UnitState) (bool, error) {
+	p, taken, err := w.pairingOf(ctx, u.Key())
+	if err != nil {
+		return false, err
+	}
+	r := w.wordings()
+	if taken {
+		on, err := r.on(ctx, p)
+		if err != nil {
+			return false, err
+		}
+		if held, ok := on.applies(w.checkout, u.Unit); ok {
+			return UpdatedBefore(held.Updated, u.Updated), nil
+		}
+	}
+	on, err := r.on(ctx, u.Pairing())
+	if err != nil {
+		return false, err
+	}
+	last, _ := on.under(u.Unit)
+	if own, ok := on.entry(on.rows[w.checkout][u.Unit].entry); ok {
+		last, _ = on.at(own.slot())
+	}
+	switch at := last.Recorded.Truncate(time.Second).Format(time.RFC3339); {
+	case !last.Revoked:
+		return true, nil
+	case u.approves():
+		return UpdatedBefore(at, u.Updated), nil
+	default:
+		return !UpdatedBefore(u.Updated, at), nil
+	}
 }
 
 // RekeyAddresses files every record this checkout holds under a document's
@@ -1627,10 +1895,15 @@ func (w *WorkStore) RekeyAddresses(ctx context.Context, keyFor func(path string)
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("state: list scopes: %w", err)
 	}
+	scopes = slices.DeleteFunc(scopes, reconcile.IsDocumentKey)
+	// Everything is read before anything is written. A decision that cannot be read
+	// then leaves all of them where they are.
 	for _, scope := range scopes {
-		if scope == "" || reconcile.IsDocumentKey(scope) {
-			continue
+		if _, err := w.rekeyed(ctx, scope, keyFor(scope)); err != nil {
+			return err
 		}
+	}
+	for _, scope := range scopes {
 		if err := w.rekeyScope(ctx, scope, keyFor(scope)); err != nil {
 			return err
 		}
@@ -1801,10 +2074,10 @@ func carryLegacyUnits(ctx context.Context, tx *storage.Tx, checkout string, now 
 		if l.staged {
 			origin = OriginLocal
 		}
-		if ierr := insertEntry(ctx, tx, l.unit, l.unit.Decision.By, origin, false, now, false); ierr != nil {
+		if ierr := insertEntry(ctx, tx, JournalEntry{State: l.unit, Actor: l.unit.Decision.By, Origin: origin, Recorded: now}); ierr != nil {
 			return false, ierr
 		}
-		if verr := putView(ctx, tx, checkout, l.unit.Pairing(), !l.staged); verr != nil {
+		if verr := putView(ctx, tx, checkout, viewRow{pairing: l.unit.Pairing()}, !l.staged); verr != nil {
 			return false, verr
 		}
 	}

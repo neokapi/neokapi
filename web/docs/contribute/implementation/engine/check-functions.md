@@ -1,7 +1,7 @@
 ---
 id: check-functions
 sidebar_position: 22
-title: "Note: Running a check function"
+title: "Running a check function"
 description: Test a Go check with the native stub, build a WASI reactor and trace its blocks, findings and errors through the function host.
 keywords: [implementation note, WASI, WebAssembly, sdk, check, protobuf, wazero]
 architecture: ../../architecture/engine/check-functions.md

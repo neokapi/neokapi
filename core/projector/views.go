@@ -99,6 +99,7 @@ type memoryBackend interface {
 	memory.Store
 	memory.VersionReader
 	FullScoreEntries(context.Context, []model.Run, model.LocaleID) ([]memory.Entry, error)
+	Candidates() memory.CandidateSource
 }
 
 type memoryView struct{ memoryBackend }
@@ -121,7 +122,6 @@ func (memoryView) DeleteImportSession(context.Context, string) error { return Er
 
 type voiceBackend interface {
 	coreprofile.Store
-	coreprofile.BlockScoreReader
 	GetSurface(context.Context, string) (*surface.Profile, error)
 	ListSurfaces(context.Context) (map[string]*surface.Profile, error)
 	Allowance(context.Context) (map[string]float64, error)
@@ -142,9 +142,6 @@ func (voiceView) CreateProfileTag(context.Context, *coreprofile.ProfileTag) erro
 	return ErrReadOnlyView
 }
 func (voiceView) DeleteProfileTag(context.Context, string, string) error {
-	return ErrReadOnlyView
-}
-func (voiceView) StoreScore(context.Context, *coreprofile.StoredScore) error {
 	return ErrReadOnlyView
 }
 func (voiceView) StoreCorrection(context.Context, *coreprofile.Correction) error {

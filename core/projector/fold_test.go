@@ -78,6 +78,13 @@ func TestFoldTermsThroughAGate(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, fold.Widened["c-quay"], "the refused narrowing changed nothing")
 	require.Len(t, fold.Suggestions, 1)
+	// A write of another kind that names it is no answer to it.
+	ofTerms := narrow
+	ofTerms.Kind = projector.KindTerms
+	record(projector.DropSuggestion(ofTerms, at))
+	fold, err = projector.FoldTerms(ctx, ws, key, time.Time{}, admit)
+	require.NoError(t, err)
+	require.Len(t, fold.Suggestions, 1)
 	record(projector.DropSuggestion(narrow, at))
 	fold, err = projector.FoldTerms(ctx, ws, key, time.Time{}, admit)
 	require.NoError(t, err)

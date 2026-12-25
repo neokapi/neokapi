@@ -170,6 +170,15 @@ export class Event {
         }
         if (/** @type {any} */(false)) {
             /**
+             * FailingByLocale is FailingChecks by language, without the languages
+             * where nothing fails (pass_done).
+             * @member
+             * @type {{ [_ in string]?: number } | undefined}
+             */
+            this["failing_by_locale"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Source-first fields (settle_source stage / pass_done / done). SettledSource
              * is how many source blocks the settlement phase stamped this pass;
              * BlockedOnSource is how many remain below the translate_after level, the count the UI
@@ -241,9 +250,13 @@ export class Event {
      */
     static createFrom($$source = {}) {
         const $$createField4_0 = $$createType0;
+        const $$createField17_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pending" in $$parsedSource) {
             $$parsedSource["pending"] = $$createField4_0($$parsedSource["pending"]);
+        }
+        if ("failing_by_locale" in $$parsedSource) {
+            $$parsedSource["failing_by_locale"] = $$createField17_0($$parsedSource["failing_by_locale"]);
         }
         return new Event(/** @type {Partial<Event>} */($$parsedSource));
     }
@@ -430,8 +443,9 @@ export class LocaleCoverage {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Stale counts units whose decision was recorded against source wording that
-             * has since changed (state.UnitState.SourceStale). They tally at `draft`,
+             * Stale counts units whose translation was decided, or written where nobody
+             * decided it, for source wording that has since changed
+             * (state.UnitState.SourceStale). They tally at `draft`,
              * because a target exists that is not a translation of the current source.
              * They hold the scope out of Shippable however the percentages read, since
              * a gate is a bar on quantity and a stale translation is no shortfall of
@@ -461,6 +475,17 @@ export class LocaleCoverage {
              * @type {number | undefined}
              */
             this["stale_awaiting_review"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * StaleDecisions counts the approvals and the rejections among Stale, by source
+             * document. They were made for source wording that the document does not have
+             * now, so none of them applies. The document can read differently without an
+             * edit, when a reader finds text in it that an earlier version left out.
+             * @member
+             * @type {StaleDecisions[] | undefined}
+             */
+            this["stale_decisions"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -515,6 +540,29 @@ export class LocaleCoverage {
         }
         if (/** @type {any} */(false)) {
             /**
+             * OutdatedFiles counts the translated files of the scope that still hold a
+             * text their source no longer has, or have their texts in another order than
+             * the source. Every unit can be translated and approved then, so no
+             * percentage shows it. A run writes such a file again from the source, and
+             * the scope is held out of Shippable until it has.
+             * @member
+             * @type {number | undefined}
+             */
+            this["outdated_files"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * UnpairedFiles lists the translated files of the scope that hold more or
+             * fewer texts than their source, where nothing recorded says which text some
+             * of their translations belong to. A run that cannot draft leaves such a file
+             * as it is. It withholds nothing.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["unpaired_files"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * NotGoverned names the dimensions that govern nothing in the scope's
              * locale: "terms" when no concept in the project's terms answers for it.
              * It withholds nothing, and it is reported so a reader does not take the
@@ -549,7 +597,9 @@ export class LocaleCoverage {
         const $$createField3_0 = $$createType1;
         const $$createField4_0 = $$createType1;
         const $$createField7_0 = $$createType3;
-        const $$createField18_0 = $$createType0;
+        const $$createField14_0 = $$createType5;
+        const $$createField20_0 = $$createType0;
+        const $$createField21_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
@@ -560,8 +610,14 @@ export class LocaleCoverage {
         if ("pending" in $$parsedSource) {
             $$parsedSource["pending"] = $$createField7_0($$parsedSource["pending"]);
         }
+        if ("stale_decisions" in $$parsedSource) {
+            $$parsedSource["stale_decisions"] = $$createField14_0($$parsedSource["stale_decisions"]);
+        }
+        if ("unpaired_files" in $$parsedSource) {
+            $$parsedSource["unpaired_files"] = $$createField20_0($$parsedSource["unpaired_files"]);
+        }
         if ("not_governed" in $$parsedSource) {
-            $$parsedSource["not_governed"] = $$createField18_0($$parsedSource["not_governed"]);
+            $$parsedSource["not_governed"] = $$createField21_0($$parsedSource["not_governed"]);
         }
         return new LocaleCoverage(/** @type {Partial<LocaleCoverage>} */($$parsedSource));
     }
@@ -623,10 +679,10 @@ export class Report {
      * @returns {Report}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType5;
-        const $$createField2_0 = $$createType7;
-        const $$createField3_0 = $$createType9;
-        const $$createField4_0 = $$createType11;
+        const $$createField1_0 = $$createType7;
+        const $$createField2_0 = $$createType9;
+        const $$createField3_0 = $$createType11;
+        const $$createField4_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("source" in $$parsedSource) {
             $$parsedSource["source"] = $$createField1_0($$parsedSource["source"]);
@@ -739,9 +795,9 @@ export class ReviewQueue {
      * @returns {ReviewQueue}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType9;
-        const $$createField1_0 = $$createType13;
-        const $$createField2_0 = $$createType11;
+        const $$createField0_0 = $$createType11;
+        const $$createField1_0 = $$createType15;
+        const $$createField2_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pending" in $$parsedSource) {
             $$parsedSource["pending"] = $$createField0_0($$parsedSource["pending"]);
@@ -898,6 +954,25 @@ export class ReviewQueueItem {
              * @type {boolean | null | undefined}
              */
             this["has_findings"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Rev and Basis are the revisions of the translation and of the source
+             * beside it that HasFindings was computed on, set when a listing asks for
+             * them. The previews show the beginning of a long text, so a surface that
+             * approves listed rows compares these to tell that both still read as
+             * listed.
+             * @member
+             * @type {string | undefined}
+             */
+            this["rev"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["basis"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -1065,6 +1140,53 @@ export class SourceCoverage {
 }
 
 /**
+ * StaleDecisions is how many decisions on the translations of one source document
+ * no longer apply, because the source reads differently now.
+ */
+export class StaleDecisions {
+    /**
+     * Creates a new StaleDecisions instance.
+     * @param {Partial<StaleDecisions>} [$$source = {}] - The source object to create the StaleDecisions.
+     */
+    constructor($$source = {}) {
+        if (!("file" in $$source)) {
+            /**
+             * File is the source document, relative to the project.
+             * @member
+             * @type {string}
+             */
+            this["file"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["approved"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["rejected"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StaleDecisions instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {StaleDecisions}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new StaleDecisions(/** @type {Partial<StaleDecisions>} */($$parsedSource));
+    }
+}
+
+/**
  * StallReason is the machine-readable cause a run did not converge, the label
  * that turns a silent stuck spinner into an actionable state (strategy
  * 2026-07-dogfood doc 06, theme C). It is set on the run row and carried on the
@@ -1138,13 +1260,15 @@ const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = $Create.Map($Create.Any, $Create.Any);
 const $$createType2 = gate$0.Shortfall.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = SourceCoverage.createFrom;
-const $$createType5 = $Create.Nullable($$createType4);
-const $$createType6 = LocaleCoverage.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = ReviewQueueItem.createFrom;
+const $$createType4 = StaleDecisions.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = SourceCoverage.createFrom;
+const $$createType7 = $Create.Nullable($$createType6);
+const $$createType8 = LocaleCoverage.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = check$0.Warning.createFrom;
+const $$createType10 = ReviewQueueItem.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = ReviewLanguage.createFrom;
+const $$createType12 = check$0.Warning.createFrom;
 const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = ReviewLanguage.createFrom;
+const $$createType15 = $Create.Array($$createType14);

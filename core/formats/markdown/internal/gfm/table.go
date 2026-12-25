@@ -29,10 +29,13 @@ var (
 
 // tableTransformer makes a table of a paragraph whose second or later line is
 // a delimiter row.
+//
+// A row with fewer cells than the delimiter row gets empty ones, as goldmark gives
+// it. A table with far more of those than cells keeps its short rows: a line of a
+// byte could otherwise ask for a cell in each of a million columns.
 type tableTransformer struct{}
 
 func (tableTransformer) Transform(node *ast.Paragraph, reader text.Reader, pc parser.Context) {
-	pos := node.Pos()
 	lines := node.Lines()
 	if lines.Len() < 2 {
 		return
@@ -43,16 +46,26 @@ func (tableTransformer) Transform(node *ast.Paragraph, reader text.Reader, pc pa
 		if alignments == nil {
 			continue
 		}
-		header := parseRow(lines.At(i-1), alignments, true, reader, pc)
-		if header == nil || len(alignments) != header.ChildCount() {
+		header := parseRow(lines.At(i-1), alignments, reader, pc, true)
+		for header.ChildCount() < len(alignments) {
+			header.AppendChild(header, east.NewTableCell())
+		}
+		if len(alignments) != header.ChildCount() {
 			return
 		}
 		table := east.NewTable()
 		table.Alignments = alignments
-		table.SetPos(pos)
+		table.SetPos(header.Pos())
 		table.AppendChild(table, east.NewTableHeader(header))
+		cells, missing := len(alignments), 0
 		for j := i + 1; j < lines.Len(); j++ {
-			table.AppendChild(table, parseRow(lines.At(j), alignments, false, reader, pc))
+			row := parseRow(lines.At(j), alignments, reader, pc, false)
+			cells += row.ChildCount()
+			missing += len(alignments) - row.ChildCount()
+			for missing <= 20*cells+1000 && row.ChildCount() < len(alignments) {
+				row.AppendChild(row, east.NewTableCell())
+			}
+			table.AppendChild(table, row)
 		}
 		node.Lines().SetSliced(0, i-1)
 		node.Parent().InsertAfter(node.Parent(), node, table)
@@ -66,7 +79,8 @@ func (tableTransformer) Transform(node *ast.Paragraph, reader text.Reader, pc pa
 	}
 }
 
-func parseRow(line text.Segment, alignments []east.Alignment, isHeader bool, reader text.Reader, pc parser.Context) *east.TableRow {
+// parseRow is the cells that a line holds.
+func parseRow(line text.Segment, alignments []east.Alignment, reader text.Reader, pc parser.Context, isHeader bool) *east.TableRow {
 	source := reader.Source()
 	whole := line
 	line = line.TrimLeftSpace(source)
@@ -82,8 +96,7 @@ func parseRow(line text.Segment, alignments []east.Alignment, isHeader bool, rea
 	if len(value) > 0 && value[limit-1] == '|' {
 		limit--
 	}
-	i := 0
-	for ; pos < limit; i++ {
+	for i := 0; pos < limit; i++ {
 		alignment := east.AlignNone
 		if i < len(alignments) {
 			alignment = alignments[i]
@@ -109,9 +122,6 @@ func parseRow(line text.Segment, alignments []east.Alignment, isHeader bool, rea
 		cell.Lines().Append(content)
 		row.AppendChild(row, cell)
 		pos = end + 1
-	}
-	for ; i < len(alignments); i++ {
-		row.AppendChild(row, east.NewTableCell())
 	}
 	return row
 }

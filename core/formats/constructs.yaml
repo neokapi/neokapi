@@ -61,10 +61,11 @@
 # constructs[]: one row per construct.
 #   id              — stable dotted id, `<prefix>.<name>`, lowercase-kebab.
 #                     Prefixes: inline, link, media, placeholder, sub, i18n,
-#                     block, meta.
+#                     block, appearance, meta.
 #   name            — human label.
 #   category        — one of: inline-format | link | media | placeholder |
-#                     sub | plural-select | block-kind | i18n-meta.
+#                     sub | plural-select | block-kind | appearance |
+#                     i18n-meta.
 #   canonical_types — the core/model vocabulary type strings this construct
 #                     maps to (subset of the pack universe; may be empty for
 #                     constructs realized outside the run-type vocabulary —
@@ -74,7 +75,8 @@
 #                     (standalone placeholder) | run:sub | run:plural |
 #                     run:select | block:type | block:id | block:property |
 #                     block:target (the Targets map) | layer:property |
-#                     overlay:term | overlay:entity. Makes model gaps
+#                     overlay:term | overlay:entity | block:appearance |
+#                     overlay:appearance | block:structure. Makes model gaps
 #                     queryable: many formats mapping a construct to
 #                     skeleton-only would indicate a missing model facility.
 #   block_type      — block-kind rows only: the canonical Block.Type string
@@ -291,7 +293,9 @@ constructs:
     canonical_types: ["fmt:highlight"]
     model_mapping: run:pc
     xliff_module: core
-    notes: HTML mark; OOXML w:highlight.
+    notes: >-
+      HTML mark. The highlight of a Word run is a colour behind the text:
+      appearance.background.
     default_expressibility:
       rich-markup: true
       office-doc: true
@@ -748,6 +752,120 @@ constructs:
     block_type: title
     xliff_module: fs
     notes: HTML title; OOXML Title style / core-properties title.
+    default_expressibility:
+      rich-markup: true
+      office-doc: true
+      bilingual-interchange: false
+      catalog-keyvalue: false
+      subtitle-timedtext: false
+      plain-text: false
+      data-config: false
+      binary-readonly: false
+
+  # ── Appearance ────────────────────────────────────────────────────────────
+  # How a document looks, by the names of core/model/appearance.go: the payload
+  # `appearance` on a block, and the overlay of the same type on a part of its
+  # text. A reader records them. The one thing a writer reads is the side a table
+  # column stands on, in Markdown, AsciiDoc and HTML. For the rest a write cell
+  # says whether the look of the format's own file survives a write.
+  #
+  # A format that covers several kinds of file names each in the read cell's
+  # `kinds` map. The table in web/docs/contribute/vocabularies.md is generated
+  # from these cells (TestAppearanceTable).
+
+  - id: appearance.align
+    name: Alignment
+    category: appearance
+    canonical_types: []
+    model_mapping: block:appearance
+    notes: >-
+      Word w:jc; HTML text-align and align; the delimiter row of a Markdown
+      table; the cols attribute of an AsciiDoc table.
+    default_expressibility:
+      rich-markup: true
+      office-doc: true
+      bilingual-interchange: false
+      catalog-keyvalue: false
+      subtitle-timedtext: false
+      plain-text: false
+      data-config: false
+      binary-readonly: false
+
+  - id: appearance.color
+    name: Text colour
+    category: appearance
+    canonical_types: []
+    model_mapping: overlay:appearance
+    notes: >-
+      Word w:color; DrawingML solidFill; HTML color.
+    default_expressibility:
+      rich-markup: true
+      office-doc: true
+      bilingual-interchange: false
+      catalog-keyvalue: false
+      subtitle-timedtext: false
+      plain-text: false
+      data-config: false
+      binary-readonly: false
+
+  - id: appearance.background
+    name: Background
+    category: appearance
+    canonical_types: []
+    model_mapping: overlay:appearance
+    notes: >-
+      A highlight or a shaded paragraph. Word w:highlight and w:shd; HTML background-color.
+    default_expressibility:
+      rich-markup: true
+      office-doc: true
+      bilingual-interchange: false
+      catalog-keyvalue: false
+      subtitle-timedtext: false
+      plain-text: false
+      data-config: false
+      binary-readonly: false
+
+  - id: appearance.size
+    name: Relative size
+    category: appearance
+    canonical_types: []
+    model_mapping: overlay:appearance
+    notes: >-
+      Against the body text of the document. Word w:sz; DrawingML sz; HTML font-size.
+    default_expressibility:
+      rich-markup: true
+      office-doc: true
+      bilingual-interchange: false
+      catalog-keyvalue: false
+      subtitle-timedtext: false
+      plain-text: false
+      data-config: false
+      binary-readonly: false
+
+  - id: appearance.cell-background
+    name: Cell colour
+    category: appearance
+    canonical_types: []
+    model_mapping: block:appearance
+    notes: >-
+      The table cell the text stands in. Word w:tcPr/w:shd; SpreadsheetML fill.
+    default_expressibility:
+      rich-markup: true
+      office-doc: true
+      bilingual-interchange: false
+      catalog-keyvalue: false
+      subtitle-timedtext: false
+      plain-text: false
+      data-config: false
+      binary-readonly: false
+
+  - id: appearance.empty-cell-background
+    name: Colour of empty cells
+    category: appearance
+    canonical_types: []
+    model_mapping: block:structure
+    notes: >-
+      An empty cell has no block, so its colour stands with the size of its table.
     default_expressibility:
       rich-markup: true
       office-doc: true

@@ -51,7 +51,7 @@ type Project struct {
 // project other than the one kapi resolved.
 func Load(path string) (*Project, error) {
 	if path == "" {
-		return nil, errors.New("no project recipe named")
+		return nil, errors.New("no project named")
 	}
 	layout, err := coreproj.LayoutFor(path)
 	if err != nil {
@@ -87,7 +87,7 @@ func InitProject(ctx context.Context, root string, recipe *Recipe) (*Project, er
 	}
 	recipePath := filepath.Join(absRoot, coreproj.RecipeFileName)
 	if _, err := os.Stat(recipePath); err == nil {
-		return nil, fmt.Errorf("recipe already exists at %s", recipePath)
+		return nil, fmt.Errorf("kapi.yaml already exists at %s", recipePath)
 	}
 
 	if recipe.Version == "" {
@@ -97,7 +97,7 @@ func InitProject(ctx context.Context, root string, recipe *Recipe) (*Project, er
 		recipe.Name = name
 	}
 	if err := SaveRecipeContext(ctx, recipePath, recipe); err != nil {
-		return nil, fmt.Errorf("save recipe: %w", err)
+		return nil, fmt.Errorf("save kapi.yaml: %w", err)
 	}
 
 	layout, err := coreproj.LayoutFor(recipePath)

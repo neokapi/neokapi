@@ -4,13 +4,9 @@ package host
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
@@ -18,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -68,38 +65,6 @@ func registerContextGrowthMCPTools(server *mcp.Server, a *App) {
 			"recorded a note, and end your report with what it says, including the command a person " +
 			"reviews the session with.",
 	}, a.handleContextSessionSummary)
-}
-
-// ─── The session this server process records under ──────────────────────────
-
-// mcpRunSession is the identity every operation this process records carries. It
-// is minted once: a client reconnecting mid-task is the same run to a person
-// reading the log, and a second id would split one session's work in two.
-var mcpRunSession = sync.OnceValue(func() mcpSessionIdentity {
-	return mcpSessionIdentity{ID: newSessionID(), Started: time.Now().UTC()}
-})
-
-// mcpSessionIdentity is the session id and when this process opened it.
-type mcpSessionIdentity struct {
-	ID      string
-	Started time.Time
-}
-
-// MCPSessionID is the session `kapi mcp` records under, as `kapi context log
-// --session` and `kapi context review --session` take it.
-func MCPSessionID() string { return mcpRunSession().ID }
-
-// newSessionID mints a session id. It is short enough to type at a command
-// line, because reviewing a session, or resetting to before it, is something a
-// person does by hand.
-func newSessionID() string {
-	var raw [6]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		// A clock reading distinguishes this process from the others on the
-		// machine, which is the whole job of a session id.
-		return "s" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	}
-	return "s" + hex.EncodeToString(raw[:])
 }
 
 // mcpAgentActor is who a call is recorded as. The caller never says: an MCP
@@ -209,13 +174,13 @@ type contextNoteInput struct {
 	Point     map[string]string `json:"point,omitempty" jsonschema:"narrows where the note holds, axis to value, within the point the file it was seen in sits at, such as market set to no; it may narrow and never widen"`
 	ValidFrom string            `json:"valid_from,omitempty" jsonschema:"the note holds from this date (2006-01-02) or RFC3339 instant on"`
 	ValidTo   string            `json:"valid_to,omitempty" jsonschema:"the note holds until this date (2006-01-02) or RFC3339 instant, not including it"`
-	Project   string            `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project   string            `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 // contextSessionInput asks what one session did.
 type contextSessionInput struct {
 	Session string `json:"session,omitempty" jsonschema:"the session to summarize (default: the latest session with a check run, named in chosen)"`
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 // ─── What they answer with ──────────────────────────────────────────────────
@@ -299,7 +264,7 @@ func suggestionNext(op ContextOperation) string {
 		return fmt.Sprintf("contested by %s: checks report it beside the other side until a person chooses between them.",
 			idList(op.ContestedBy))
 	}
-	if _, isRule := op.Rule(); isRule {
+	if _, reports := op.CheckedRule(); reports {
 		return fmt.Sprintf("a suggestion: every check reports it and none can fail on it. "+
 			"It is established when a person keeps it in review (`kapi context review --keep %s`).", contextop.ShortID(op.ID))
 	}
@@ -497,7 +462,7 @@ func recordedOutput(op ContextOperation) contextRecordOutput {
 		Session:     op.Actor.Session,
 		Project:     string(op.Project),
 		Recorded:    op.Subject.Describe(),
-		Review:      "kapi context review --session " + op.Actor.Session,
+		Review:      "kapi context review --session " + termtext.ShellArg(op.Actor.Session),
 	}
 }
 
@@ -522,7 +487,7 @@ func sessionOutput(s contextop.SessionSummary, o SessionOutcomes) contextSession
 		Failing:     o.Failing,
 		Caught:      o.Caught,
 		Files:       o.Files,
-		Review:      "kapi context review --session " + s.Session,
+		Review:      "kapi context review --session " + termtext.ShellArg(s.Session),
 	}
 	if !s.First.IsZero() {
 		out.First = s.First.UTC().Format(time.RFC3339)

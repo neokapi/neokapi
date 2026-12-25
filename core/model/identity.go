@@ -3,6 +3,7 @@ package model
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/partjoin"
@@ -23,8 +24,10 @@ type BlockIdentity struct {
 // reader-supplied properties, so metadata changes trigger a transfer even when
 // the text is unchanged. The source revision (RunsRevision of the source runs)
 // covers the inline codes with their data and attributes, which the content
-// hash is blind to, so a changed link target is transferred too. Persisted
-// fields must contribute to one of these.
+// hash is blind to, so a changed link target is transferred too. The layout
+// hash (ComputeLayoutHash) covers where the document puts the block and how it
+// shows it, which say nothing about the text and so count for no other hash.
+// Persisted fields must contribute to one of these.
 //
 // Derived locators use AdvisoryPropertyPrefix and are excluded from ContextHash.
 // Moving a line number therefore does not re-upload every subsequent block.
@@ -32,13 +35,17 @@ type BlockIdentity struct {
 // A block that is not translatable folds one more part, so a reader that
 // changes only whether a block is translatable changes its transfer hash and
 // the block is transferred again. A translatable block, the default, folds
-// nothing more and keeps the hash it had before the flag was folded in.
+// nothing more and keeps the hash it had before the flag was folded in. So
+// does a block with no layout hash.
 //
 // It takes the parts, so a store that holds them as columns folds them
 // without rehashing. Both sides of a transfer take the revision under the
 // same key (core/venue.RecordHash).
-func ComputeRecordHash(contentHash, contextHash, sourceRevision string, translatable bool) string {
+func ComputeRecordHash(contentHash, contextHash, sourceRevision, layoutHash string, translatable bool) string {
 	parts := []string{contentHash, contextHash, sourceRevision}
+	if layoutHash != "" {
+		parts = append(parts, layoutPart+layoutHash)
+	}
 	if !translatable {
 		parts = append(parts, nonTranslatablePart)
 	}
@@ -49,6 +56,50 @@ func ComputeRecordHash(contentHash, contextHash, sourceRevision string, translat
 // nonTranslatablePart is the part ComputeRecordHash folds for a block that is
 // not translatable.
 const nonTranslatablePart = "translatable=false"
+
+// layoutPart starts the part ComputeRecordHash folds for a layout hash.
+const layoutPart = "layout="
+
+// ComputeLayoutHash is a short hash of where a document puts a block and how
+// it shows it: its place in a table, the size of the table and of the empty
+// ones beside it, its appearance, and whether a reader of the document meets it
+// at all. It is empty for a block of the page that is in no table and looks like
+// the document's default, which most blocks are.
+//
+// It decides whether a stored block is transferred again and nothing else. A
+// text that only changed its colour or its row is the same text: its content
+// and context hashes, its key and its translations stay as they are.
+func ComputeLayoutHash(b *Block) string {
+	l := struct {
+		Cell             *CellPosition        `json:"cell,omitempty"`
+		ColSpan, RowSpan int                  `json:",omitempty"`
+		Before, After    []TableSize          `json:",omitempty"`
+		Whole            AppearanceAnnotation `json:"whole,omitzero"`
+		Looks            []TextLook           `json:"looks,omitempty"`
+		Hidden, Outside  bool                 `json:",omitempty"`
+	}{Whole: b.Appearance(), Looks: b.TextLooks(), Hidden: b.Visibility() == VisibilityHidden, Outside: b.LayoutLayer() == LayerMetadata}
+	if s, ok := b.Structure(); ok && s != nil {
+		l.Cell, l.Before, l.After = s.Cell, s.TablesBefore, s.TablesAfter
+		if s.Cell != nil {
+			l.ColSpan, l.RowSpan = s.ColSpan, s.RowSpan
+			if g, ok := b.Geometry(); ok && g != nil && g.Origin == OriginCellGrid && l.ColSpan == 0 && l.RowSpan == 0 {
+				// A worksheet records a merged cell in its geometry.
+				if w, h := int(min(g.BBox.W, MaxTableColumns)), int(min(g.BBox.H, MaxTableRows)); w > 1 || h > 1 {
+					l.ColSpan, l.RowSpan = w, h
+				}
+			}
+		}
+	}
+	if l.Cell == nil && len(l.Before) == 0 && len(l.After) == 0 && l.Whole.IsZero() && len(l.Looks) == 0 && !l.Hidden && !l.Outside {
+		return ""
+	}
+	data, err := json.Marshal(l)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8])
+}
 
 // ComputeContentHash computes a SHA-256 hash of the normalized source text.
 //

@@ -1,6 +1,10 @@
 package projection
 
-import "github.com/neokapi/neokapi/core/model"
+import (
+	"strconv"
+
+	"github.com/neokapi/neokapi/core/model"
+)
 
 // ProjectBlock projects a single Block to a render-AST leaf node — the
 // block-first primitive of the projection layer. The result is a *fragment*: a
@@ -27,14 +31,22 @@ func ProjectBlock(b *model.Block) *RenderNode {
 	}
 	if s, ok := b.Structure(); ok && s != nil {
 		n.Level = s.Level
-		n.ColSpan = s.ColSpan
-		n.RowSpan = s.RowSpan
+		if at := b.TablePlace(); at.Columns > 1 || at.Rows > 1 {
+			n.ColSpan, n.RowSpan = at.Columns, at.Rows
+		}
 	}
 	if role == model.RoleTableHeader {
 		n.Header = true
 	}
 	if g, ok := b.Geometry(); ok && g != nil {
 		n.Geometry = g
+	}
+	if a := b.Appearance(); !a.IsZero() {
+		n.Appearance = &a
+	}
+	// A cell's display replaces its runs, so nothing can point into them.
+	if _, ok := b.Properties[model.PropCellDisplay]; !ok {
+		n.Looks = b.TextLooks()
 	}
 	return n
 }
@@ -46,6 +58,10 @@ func ProjectBlock(b *model.Block) *RenderNode {
 type frame struct {
 	node *RenderNode
 	kind string // document | layer | table | table-row | list | group
+	// columns is how many columns an open table states, 0 for none, and fills
+	// are the colours of its empty cells.
+	columns int
+	fills   []model.BlankFill
 }
 
 // ProjectStream walks a Part stream (document order, as a reader emits it) once
@@ -71,6 +87,9 @@ func ProjectStream(parts []*model.Part) *RenderNode {
 	cur := func() *frame { return &stack[len(stack)-1] }
 	attach := func(n *RenderNode) { cur().node.Children = append(cur().node.Children, n) }
 	push := func(n *RenderNode, kind string) { stack = append(stack, frame{node: n, kind: kind}) }
+	// places is the cell a node stands in, for the nodes whose reader recorded
+	// one.
+	places := map[*RenderNode]model.CellPosition{}
 	// pendingCells buffers a run of bare table-cell blocks under the current
 	// container so flushFlatCells can wrap them into a synthetic table once the
 	// run ends (a non-cell part, or the container closing).
@@ -79,7 +98,7 @@ func ProjectStream(parts []*model.Part) *RenderNode {
 		if len(pendingCells) == 0 {
 			return
 		}
-		attach(flushFlatCells(pendingCells))
+		attach(flushFlatCells(pendingCells, places))
 		pendingCells = nil
 	}
 	// popUntil closes frames down to (and including) the innermost frame of one
@@ -87,6 +106,9 @@ func ProjectStream(parts []*model.Part) *RenderNode {
 	popGroup := func() {
 		flush()
 		if len(stack) > 1 && cur().kind != "document" && cur().kind != "layer" {
+			if cur().kind == "table" {
+				layOutNode(cur().node, cur().columns, places, cur().fills)
+			}
 			stack = stack[:len(stack)-1]
 		}
 	}
@@ -116,6 +138,10 @@ func ProjectStream(parts []*model.Part) *RenderNode {
 			node, kind := groupNode(g)
 			attach(node)
 			push(node, kind)
+			if kind == "table" {
+				cur().columns = g.TableColumns()
+				places[node] = model.CellPosition{Column: g.NestedColumn()}
+			}
 
 		case model.PartGroupEnd:
 			popGroup()
@@ -124,6 +150,14 @@ func ProjectStream(parts []*model.Part) *RenderNode {
 			b, ok := p.Resource.(*model.Block)
 			if !ok {
 				continue
+			}
+			if s, ok := b.Structure(); ok && s != nil && s.Cell != nil && len(s.Cell.Blanks) > 0 {
+				for i := len(stack) - 1; i > 0; i-- {
+					if stack[i].kind == "table" {
+						stack[i].fills = append(stack[i].fills, s.Cell.Blanks...)
+						break
+					}
+				}
 			}
 			// Drop a cell that only continues a vertical merge from above — the
 			// originating cell's RowSpan already covers this position.
@@ -134,6 +168,16 @@ func ProjectStream(parts []*model.Part) *RenderNode {
 				continue
 			}
 			n := ProjectBlock(b)
+			if at := positionOf(b); at.Column > 0 {
+				places[n] = at
+				// A list or a quote in a cell stands where its first block does.
+				for i := len(stack) - 1; i > 0 && (stack[i].kind == "list" || stack[i].kind == "group"); i-- {
+					if _, placed := places[stack[i].node]; placed {
+						break
+					}
+					places[stack[i].node] = at
+				}
+			}
 			// A bare table cell whose enclosing frame is not a row means the
 			// reader did not emit row groups; buffer it for flat-cell assembly.
 			if isCellRole(n.Role) && cur().kind != "table-row" {
@@ -152,9 +196,85 @@ func ProjectStream(parts []*model.Part) *RenderNode {
 	}
 	// Close out any trailing buffered cells.
 	if len(pendingCells) > 0 {
-		root.Children = append(root.Children, flushFlatCells(pendingCells))
+		root.Children = append(root.Children, flushFlatCells(pendingCells, places))
 	}
 	return root
+}
+
+// positionOf is the cell a block stands in, with the zero Column where its reader
+// recorded none.
+func positionOf(b *model.Block) model.CellPosition {
+	at := b.TablePlace()
+	p := model.CellPosition{Row: at.Row, Column: at.Column}
+	if s, ok := b.Structure(); ok && s != nil && s.Cell != nil {
+		p.Columns = s.Cell.Columns
+	}
+	return p
+}
+
+// layOutNode puts what stands in every row of a table into cells, and a blank
+// cell wherever the row has none (layOut), so a row's children are its cells in
+// order. A cell of one block is that block's own node; the node of any other
+// cell has the content as its children, and a blank one has nothing. columns is
+// how many the table states, places what the readers recorded, and fills the
+// colours of the empty cells.
+func layOutNode(table *RenderNode, columns int, places map[*RenderNode]model.CellPosition, fills []model.BlankFill) {
+	var rows []*RenderNode
+	var slots [][]slot
+	for _, row := range table.Children {
+		if row.Role != RoleTableRow {
+			continue
+		}
+		line := make([]slot, len(row.Children))
+		for i, n := range row.Children {
+			line[i] = slot{column: places[n].Column, colSpan: n.ColSpan, rowSpan: n.RowSpan}
+		}
+		rows, slots = append(rows, row), append(slots, line)
+	}
+	_, laid := layOut(columns, slots, fills...)
+	for r, across := range laid {
+		in := rows[r].Children
+		cells := make([]*RenderNode, 0, len(across))
+		for _, at := range across {
+			cell := &RenderNode{Role: model.RoleTableCell}
+			if at.fill.Value != "" {
+				cell.Appearance = &model.AppearanceAnnotation{CellBackground: at.fill}
+			}
+			if len(at.slots) == 1 && isCellRole(in[at.slots[0]].Role) {
+				cell = in[at.slots[0]]
+			} else {
+				for _, i := range at.slots {
+					n := in[i]
+					if n.Header {
+						cell.Role, cell.Header = model.RoleTableHeader, true
+					}
+					if isCellRole(n.Role) {
+						n.Role, n.Header = model.RoleParagraph, false
+					}
+					n.ColSpan, n.RowSpan = 0, 0
+					// The colour of the cell goes from its texts to the cell.
+					if a := n.Appearance; a != nil && a.CellBackground.Value != "" {
+						if cell.Appearance == nil {
+							cell.Appearance = &model.AppearanceAnnotation{CellBackground: a.CellBackground}
+						}
+						if a.CellBackground = (model.Color{}); a.IsZero() {
+							n.Appearance = nil
+						}
+					}
+					cell.Children = append(cell.Children, n)
+				}
+			}
+			cell.ColSpan, cell.RowSpan = 0, 0
+			if at.colSpan > 1 {
+				cell.ColSpan = at.colSpan
+			}
+			if at.rowSpan > 1 {
+				cell.RowSpan = at.rowSpan
+			}
+			cells = append(cells, cell)
+		}
+		rows[r].Children = cells
+	}
 }
 
 // groupNode maps a GroupStart to its render node and stack kind. Table and list
@@ -176,29 +296,27 @@ func groupNode(g *model.GroupStart) (*RenderNode, string) {
 // flushFlatCells wraps a run of bare table-cell nodes (a reader that did not emit
 // row groups) into a table. Without row-group delimiters the row topology is not
 // recoverable from the block stream alone, so this is best-effort: cells split
-// into rows on an explicit per-cell row hint when present, else collapse to a
+// into rows on the place or the row hint a cell carries, else collapse to a
 // single row. Readers should emit table/table-row groups (the canonical shape)
 // to get faithful multi-row tables; this keeps an un-normalized reader from
 // degrading all the way to standalone paragraphs.
-func flushFlatCells(cells []*RenderNode) *RenderNode {
+func flushFlatCells(cells []*RenderNode, places map[*RenderNode]model.CellPosition) *RenderNode {
 	table := &RenderNode{Role: model.RoleTable}
 	var row *RenderNode
 	lastRow := ""
-	for i, c := range cells {
-		rk, hasHint := "", false
-		if c.Props != nil {
-			if v, ok := c.Props[propFlatRow]; ok {
-				rk, hasHint = v, true
-			}
+	for _, c := range cells {
+		rk, hasHint := c.Props[propFlatRow]
+		if at := places[c]; !hasHint && at.Row > 0 {
+			rk, hasHint = strconv.Itoa(at.Row), true
 		}
 		if row == nil || (hasHint && rk != lastRow) {
 			row = &RenderNode{Role: RoleTableRow}
 			table.Children = append(table.Children, row)
 			lastRow = rk
 		}
-		_ = i
 		row.Children = append(row.Children, c)
 	}
+	layOutNode(table, places[cells[0]].Columns, places, nil)
 	return table
 }
 

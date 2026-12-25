@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -29,9 +31,11 @@ import (
 	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/locale"
@@ -75,37 +79,81 @@ type workspaceMemoryTerms struct {
 }
 
 // workspaceStores manages per-workspace content memory and terms stores.
+//
+// memoryOf and termsOf open a workspace's stores by its id; getMemory, getTerms
+// and getProjectTerms take its address and look the id up on every call, so an
+// address that changed on another server reaches the same stores here.
 type workspaceStores struct {
-	// mu guards stores, the slug → entry map. It is released before the entry
-	// itself is filled; see workspaceMemoryTerms.
+	// mu guards stores, the key → entry map, and keys. It is released before
+	// the entry itself is filled; see workspaceMemoryTerms.
 	mu     sync.RWMutex
-	stores map[string]*workspaceMemoryTerms
-	pgDB   *storage.PgDB // PostgreSQL database (required in production)
+	stores map[storekey.Key]*workspaceMemoryTerms
+	keys   map[string]storekey.Key // by workspace id; the key of an id never changes
+	pgDB   *storage.PgDB           // PostgreSQL database (required in production)
+
+	// workspaceAt returns the id of the workspace at an address (slug). It is
+	// installed during setup. A set of stores without it takes the address as
+	// the id.
+	workspaceAt func(ctx context.Context, slug string) (string, error)
 
 	// memoryFactory and termsFactory are optional factory functions for
 	// creating content memory / terms stores without the pgDB path. Used by
-	// tests to inject stores. memoryFactory gets the workspace slug. They are
-	// installed during setup, before the server serves, and never written
-	// afterwards.
-	memoryFactory func(wsSlug string) memory.Store
+	// tests to inject stores. They are installed during setup, before the
+	// server serves, and never written afterwards.
+	memoryFactory func(key storekey.Key) memory.Store
 	termsFactory  func() terms.Store
 
-	// termsRecorder returns the recorder of a workspace's PostgreSQL terms
-	// store, bound to the workspace the slug resolves to, which records every
-	// write in the operation log of the projects it reaches (termslog). It is
-	// installed with pgDB. A slug it cannot resolve refuses to open the store.
-	termsRecorder func(ctx context.Context, wsSlug string) (sqlterms.Recorder, error)
+	// termsRecorder returns the recorder of the PostgreSQL terms store of the
+	// workspace with the id, which records every write in the operation log of
+	// the projects it reaches (termslog). It is installed with pgDB.
+	termsRecorder func(ctx context.Context, workspaceID string) (sqlterms.Recorder, error)
 }
 
 func newWorkspaceStores() *workspaceStores {
 	return &workspaceStores{
-		stores: make(map[string]*workspaceMemoryTerms),
+		stores: make(map[storekey.Key]*workspaceMemoryTerms),
+		keys:   make(map[string]storekey.Key),
 	}
 }
 
-func (ws *workspaceStores) getOrCreate(wsSlug string) *workspaceMemoryTerms {
+// StoredName implements storekey.Names for stores with no database: a
+// workspace's entry is held under its id.
+func (ws *workspaceStores) StoredName(ctx context.Context, workspaceID string) (string, error) {
+	if ws.pgDB == nil {
+		return workspaceID, nil
+	}
+	return storekey.In(ws.pgDB).StoredName(ctx, workspaceID)
+}
+
+// keyOf returns the key of the workspace with the id, read once.
+func (ws *workspaceStores) keyOf(ctx context.Context, workspaceID string) (storekey.Key, error) {
 	ws.mu.RLock()
-	w, ok := ws.stores[wsSlug]
+	key, ok := ws.keys[workspaceID]
+	ws.mu.RUnlock()
+	if ok {
+		return key, nil
+	}
+	key, err := storekey.Of(ctx, ws, workspaceID)
+	if err != nil {
+		return key, err
+	}
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	ws.keys[workspaceID] = key
+	return key, nil
+}
+
+// idAt returns the id of the workspace at an address.
+func (ws *workspaceStores) idAt(ctx context.Context, slug string) (string, error) {
+	if ws.workspaceAt == nil {
+		return slug, nil
+	}
+	return ws.workspaceAt(ctx, slug)
+}
+
+func (ws *workspaceStores) getOrCreate(key storekey.Key) *workspaceMemoryTerms {
+	ws.mu.RLock()
+	w, ok := ws.stores[key]
 	ws.mu.RUnlock()
 	if ok {
 		return w
@@ -114,21 +162,35 @@ func (ws *workspaceStores) getOrCreate(wsSlug string) *workspaceMemoryTerms {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
 	// Another caller may have created the entry between the two locks; the
-	// entry has to be unique per slug or the caching below is per-caller.
-	if w, ok := ws.stores[wsSlug]; ok {
+	// entry has to be unique per key or the caching below is per-caller.
+	if w, ok := ws.stores[key]; ok {
 		return w
 	}
 	w = &workspaceMemoryTerms{}
-	ws.stores[wsSlug] = w
+	ws.stores[key] = w
 	return w
 }
 
-// getMemory returns the workspace's content memory, opened on first use. The
-// store is cached and outlives the call that opened it; ctx bounds the
-// one-time schema migration that first use runs, and a migration the
-// context cancels is rolled back and retried by the next caller.
-func (ws *workspaceStores) getMemory(ctx context.Context, wsSlug string) (memory.Store, error) {
-	w := ws.getOrCreate(wsSlug)
+// getMemory is memoryOf for the workspace at an address.
+func (ws *workspaceStores) getMemory(ctx context.Context, slug string) (memory.Store, error) {
+	workspaceID, err := ws.idAt(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	return ws.memoryOf(ctx, workspaceID)
+}
+
+// memoryOf returns the content memory of the workspace with the id, opened on
+// first use. An empty id is the one that projects nobody has claimed share. The
+// store is cached and outlives the call that opened it. The server migrated
+// the schema when it started, and first use compares it with the code once
+// more; ctx bounds that, and the next caller retries what the context cancels.
+func (ws *workspaceStores) memoryOf(ctx context.Context, workspaceID string) (memory.Store, error) {
+	key, err := ws.keyOf(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	w := ws.getOrCreate(key)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.memory != nil {
@@ -137,13 +199,13 @@ func (ws *workspaceStores) getMemory(ctx context.Context, wsSlug string) (memory
 
 	if ws.pgDB == nil {
 		if ws.memoryFactory != nil {
-			w.memory = ws.memoryFactory(wsSlug)
+			w.memory = ws.memoryFactory(key)
 			return w.memory, nil
 		}
 		return nil, errNoPgDB
 	}
 
-	opened, err := sqlmemory.NewPostgresStoreFromDBContext(ctx, ws.pgDB, wsSlug)
+	opened, err := sqlmemory.NewPostgresStoreFromDBContext(ctx, ws.pgDB, key)
 	if err != nil {
 		return nil, err
 	}
@@ -151,10 +213,23 @@ func (ws *workspaceStores) getMemory(ctx context.Context, wsSlug string) (memory
 	return opened, nil
 }
 
-// getTerms returns the workspace's terms store, opened on first use, under
-// the same contract as getMemory.
-func (ws *workspaceStores) getTerms(ctx context.Context, wsSlug string) (sqlterms.Store, error) {
-	w := ws.getOrCreate(wsSlug)
+// getTerms is termsOf for the workspace at an address.
+func (ws *workspaceStores) getTerms(ctx context.Context, slug string) (sqlterms.Store, error) {
+	workspaceID, err := ws.idAt(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	return ws.termsOf(ctx, workspaceID)
+}
+
+// termsOf returns the terms store of the workspace with the id, opened on first
+// use, under the same contract as memoryOf.
+func (ws *workspaceStores) termsOf(ctx context.Context, workspaceID string) (sqlterms.Store, error) {
+	key, err := ws.keyOf(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	w := ws.getOrCreate(key)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.terms != nil {
@@ -177,7 +252,7 @@ func (ws *workspaceStores) getTerms(ctx context.Context, wsSlug string) (sqlterm
 		return nil, errNoPgDB
 	}
 
-	opened, err := sqlterms.NewPostgresStoreFromDBContext(ctx, ws.pgDB, wsSlug)
+	opened, err := sqlterms.NewPostgresStoreFromDBContext(ctx, ws.pgDB, key)
 	if err != nil {
 		return nil, err
 	}
@@ -185,13 +260,44 @@ func (ws *workspaceStores) getTerms(ctx context.Context, wsSlug string) (sqlterm
 		w.terms = opened
 		return opened, nil
 	}
-	rec, err := ws.termsRecorder(ctx, wsSlug)
+	rec, err := ws.termsRecorder(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 	w.terms = opened.WithRecorder(rec)
 	return w.terms, nil
 }
+
+// workspaceAt returns the id of the workspace at an address. Work that began
+// before the address changed still names the old one, which stays reserved for
+// the workspace: it finds the same workspace. Projects nobody has claimed have
+// an empty id.
+func (s *Server) workspaceAt(ctx context.Context, slug string) (string, error) {
+	if slug == unclaimedSlug {
+		return "", nil
+	}
+	if s.AuthStore == nil {
+		return slug, nil
+	}
+	w, err := s.AuthStore.GetWorkspaceBySlug(ctx, slug)
+	if err == nil && w != nil {
+		return w.ID, nil
+	}
+	if err != nil && !noSuch(err) {
+		return "", fmt.Errorf("read the workspace at %q: %w", slug, err)
+	}
+	workspaceID, _, reserved, err := s.AuthStore.IsSlugReserved(ctx, slug)
+	if err != nil {
+		return "", err
+	}
+	if !reserved {
+		return "", fmt.Errorf("no workspace at %q: %w", slug, storekey.ErrNoWorkspace)
+	}
+	return workspaceID, nil
+}
+
+// unclaimedSlug stands for the address of a project nobody has claimed.
+const unclaimedSlug = "_anon"
 
 // ---------------------------------------------------------------------------
 // API response/request types
@@ -207,6 +313,13 @@ type ProjectInfoResponse struct {
 	DefaultStream         string            `json:"default_stream,omitempty"`
 	DashboardVisibility   string            `json:"dashboard_visibility,omitempty"`
 	Properties            map[string]string `json:"properties,omitempty"`
+	// ConvergePolicy is what new content starts: "on-push" a run that drafts
+	// it, "manual" nothing until somebody starts one.
+	ConvergePolicy string `json:"converge_policy"`
+	// SettingsOwner says who holds the project's target languages and its
+	// converge policy (projectSettingsOwner): "recipe" or "workspace". Filled
+	// on the project-detail read, empty in the list.
+	SettingsOwner string `json:"settings_owner,omitempty"`
 	// ContextKey is the key the project's context is recorded under, which a
 	// checkout connecting to the project adopts as its recipe's id.
 	ContextKey   string                `json:"context_key,omitempty"`
@@ -298,7 +411,23 @@ type BlockInfoResponse struct {
 	Level int    `json:"level,omitempty"`
 	// Markup is "markdown" when the block's text is written in Markdown
 	// (passage.MarkupOf), empty for plain text.
-	Markup         string                     `json:"markup,omitempty"`
+	Markup string `json:"markup,omitempty"`
+	// Appearance is how the block looks as a whole, Looks how the parts of its
+	// source look, and CellBackground the colour of its table cell, each where
+	// it differs from the document's default.
+	Appearance     *passage.Appearance `json:"appearance,omitempty"`
+	Looks          []model.TextLook    `json:"looks,omitempty"`
+	CellBackground model.Color         `json:"cell_background,omitzero"`
+	// Repeats is the name of the text the block shows again
+	// (model.Block.RepeatedText). In the list of a document such a block has the
+	// words of that text in every language, and no status, because nobody decides
+	// on them there. Others is how many cells show the text of this one again.
+	// Hidden marks a block the document does not show, and Outside one that is on
+	// no page of it.
+	Repeats        string                     `json:"repeats,omitempty"`
+	Others         int                        `json:"others,omitempty"`
+	Hidden         bool                       `json:"hidden,omitempty"`
+	Outside        bool                       `json:"outside,omitempty"`
 	Source         string                     `json:"source"`
 	SourceRuns     []model.Run                `json:"source_runs,omitempty"`
 	Targets        map[string]BlockTargetInfo `json:"targets"`
@@ -310,6 +439,9 @@ type BlockInfoResponse struct {
 	// TargetRevisions names each served locale's target revision: the value a
 	// save or a review decision sends back as base_revision.
 	TargetRevisions map[string]string `json:"target_revisions,omitempty"`
+	// SourceRevision is the revision of the source a translation is read
+	// beside: the basis a review decision sends.
+	SourceRevision string `json:"source_revision,omitempty"`
 }
 
 // BlockTargetInfo is one locale's committed target in the blocks payload:
@@ -387,6 +519,7 @@ type MemoryMatchInfoResponse struct {
 
 // BlockTermMatchResponse is a term match for a block.
 type BlockTermMatchResponse struct {
+	ConceptID   string   `json:"concept_id"`
 	SourceTerm  string   `json:"source_term"`
 	TargetTerms []string `json:"target_terms"`
 	Domain      string   `json:"domain"`
@@ -394,6 +527,8 @@ type BlockTermMatchResponse struct {
 	Start       int      `json:"start"`
 	End         int      `json:"end"`
 	ProjectID   string   `json:"project_id,omitempty"` // scope info
+	// DoNotTranslate marks a name, which stays as it is in every language.
+	DoNotTranslate bool `json:"do_not_translate,omitempty"`
 }
 
 // --- content memory types ---
@@ -464,21 +599,6 @@ type AddConceptRequest struct {
 	// governed and travels through a change-set.
 	DoNotTranslate bool               `json:"do_not_translate,omitempty"`
 	Terms          []TermInfoResponse `json:"terms"`
-}
-
-// UpdateConceptRequest holds parameters for updating a concept.
-type UpdateConceptRequest struct {
-	Domain     string `json:"domain"`
-	Definition string `json:"definition"`
-	// DoNotTranslate names the concept's do-not-translate flag. Setting or
-	// clearing it is governed and refused here; an update that omits it, or
-	// names the stored value, keeps it.
-	DoNotTranslate *bool              `json:"do_not_translate,omitempty"`
-	Terms          []TermInfoResponse `json:"terms"`
-	// BaseRevision is the concept's revision as the editor read it. An update
-	// without one is refused (428); one the concept has moved on from is
-	// refused with the current concept (409).
-	BaseRevision string `json:"base_revision"`
 }
 
 // ImportCSVRequest holds parameters for CSV term import.
@@ -655,13 +775,18 @@ func safeItemName(name string) bool {
 // or a name that is not a contained relative path) are reported per-file in the
 // response's Skipped list rather than silently dropped or failing the whole
 // batch; the importable files still land.
-func editorAddFiles(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream string, files map[string][]byte) (*ProjectInfoResponse, error) {
+//
+// changed names, sorted, the files whose texts the upload changed
+// (store.Replaced): none for a file the project already holds as it is. A
+// failure returns the ones stored before it beside the error. Uploading again
+// finds those unchanged, so the caller acts on the names in both cases.
+func editorAddFiles(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream string, files map[string][]byte) (info *ProjectInfoResponse, changed []string, err error) {
 	return editorAddFilesInternal(ctx, cs, formatReg, projectID, stream, "", files)
 }
 
 // editorAddFilesToCollection parses uploaded files and stores them in a specific
-// collection. Per-file import failures are reported like editorAddFiles.
-func editorAddFilesToCollection(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream, collectionID string, files map[string][]byte) (*ProjectInfoResponse, error) {
+// collection. It answers like editorAddFiles.
+func editorAddFilesToCollection(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream, collectionID string, files map[string][]byte) (info *ProjectInfoResponse, changed []string, err error) {
 	return editorAddFilesInternal(ctx, cs, formatReg, projectID, stream, collectionID, files)
 }
 
@@ -669,13 +794,14 @@ func editorAddFilesToCollection(ctx context.Context, cs store.ContentStore, form
 // stores the item (tagged with collectionID when non-empty), replaces the
 // item's block set with the blocks the file now reads to and stores its
 // preview (store.StoreReadItem), collects per-file skip reasons, and returns the
-// project info with Skipped set. Uploading an unchanged file again leaves the
-// item's blocks as they were. A storage error fails the whole upload, because
-// it reports the store's state rather than a problem with one file.
-func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream, collectionID string, files map[string][]byte) (*ProjectInfoResponse, error) {
+// project info with Skipped set, and the changed files (editorAddFiles).
+// Uploading an unchanged file again leaves the item's blocks as they were. A
+// storage error fails the whole upload, because it reports the store's state
+// rather than a problem with one file.
+func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatReg *registry.FormatRegistry, projectID, stream, collectionID string, files map[string][]byte) (info *ProjectInfoResponse, changed []string, err error) {
 	proj, err := cs.GetProject(ctx, projectID)
 	if err != nil {
-		return nil, fmt.Errorf("get project: %w", err)
+		return nil, nil, fmt.Errorf("get project: %w", err)
 	}
 
 	var skipped []SkippedFileResponse
@@ -683,7 +809,10 @@ func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatRe
 		skipped = append(skipped, SkippedFileResponse{Name: name, Reason: reason})
 	}
 
-	for itemName, data := range files {
+	// In the order of their names, so the response and changed are the same
+	// for the same upload.
+	for _, itemName := range slices.Sorted(maps.Keys(files)) {
+		data := files[itemName]
 		if !safeItemName(itemName) {
 			skip(itemName, "invalid file name")
 			continue
@@ -730,20 +859,24 @@ func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatRe
 			CollectionID: collectionID,
 			BlockIndex:   result.BlockIndexJSON,
 			Properties:   map[string]string{},
+
+			NamesBlocksByKey: formatReg.NamesBlocksByKey(fmtID),
 		}
-		if err := store.StoreReadItem(ctx, cs, projectID, stream, item, result); err != nil {
-			return nil, err
+		replaced, err := store.StoreReadItem(ctx, cs, projectID, stream, item, result)
+		if replaced.Changed {
+			changed = append(changed, itemName)
+		}
+		if err != nil {
+			return nil, changed, err
 		}
 	}
 
-	info, err := editorBuildProjectInfo(ctx, cs, proj, stream)
+	info, err = editorBuildProjectInfo(ctx, cs, proj, stream)
 	if err != nil {
-		return nil, err
+		return nil, changed, err
 	}
-	// Map iteration is unordered; sort for a deterministic response.
-	sort.Slice(skipped, func(i, j int) bool { return skipped[i].Name < skipped[j].Name })
 	info.Skipped = skipped
-	return info, nil
+	return info, changed, nil
 }
 
 // editorRemoveFile removes an item and its blocks from ContentStore.
@@ -768,21 +901,40 @@ func editorGetBlocks(ctx context.Context, cs store.ContentStore, projectID, stre
 		ItemName:  itemName,
 		Limit:     limit,
 		Offset:    offset,
-	}, targetLocales)
+	}, targetLocales, false)
 }
 
 // editorQueryBlocks runs an arbitrary block query and formats the page for the
 // API, the filtered form of editorGetBlocks, used by the surfaces that narrow
-// by status, locale or search text.
-func editorQueryBlocks(ctx context.Context, cs store.ContentStore, query store.BlockQuery, targetLocales []string) ([]BlockInfoResponse, error) {
+// by status, locale or search text. keyed is for a document whose format names
+// its blocks by key (passage.RoleIn).
+func editorQueryBlocks(ctx context.Context, cs store.ContentStore, query store.BlockQuery, targetLocales []string, keyed bool) ([]BlockInfoResponse, error) {
 	storedBlocks, err := cs.GetBlocks(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 
+	var repeated map[string]*model.Block
+	if query.ItemName != "" {
+		if repeated, err = repeatedTexts(ctx, cs, query.ProjectID, query.Stream, query.ItemName, storedBlocks); err != nil {
+			return nil, err
+		}
+	}
+
 	blocks := make([]BlockInfoResponse, 0, len(storedBlocks))
 	for _, sb := range storedBlocks {
 		bi := storedBlockToInfoResponse(sb, targetLocales)
+		if text := repeated[bi.Repeats]; text != nil {
+			shown := *sb
+			shown.Block = sb.Block.Showing(text)
+			bi = storedBlockToInfoResponse(&shown, targetLocales)
+			bi.TargetRevisions = nil
+			for locale, target := range bi.Targets {
+				bi.Targets[locale] = BlockTargetInfo{Text: target.Text}
+			}
+		}
+		role, level := passage.RoleIn(sb.Block, keyed)
+		bi.Role, bi.Level = string(role), level
 		blocks = append(blocks, bi)
 	}
 	return blocks, nil
@@ -861,9 +1013,9 @@ func (s *Server) editorVoiceContext() editorVoiceContext {
 // resolved through the voicescope ladder, the per-locale term rules from the
 // workspace terms and the project's do-not-translate terms. It is also the
 // workspace content memory, the surrounding blocks, the point the item sits
-// at, and the reviewers' feedback on each rejected unit among blocks. Every binding is
-// best-effort: absence or a resolution failure leaves the field unset, and the
-// translation runs bare rather than failing.
+// at, and the reviewers' feedback on each rejected unit among blocks. What is not
+// there leaves its field unset. A voice, terms or a place that could not be read
+// is an error (jobs.ContextUnreadError), and nothing is translated.
 func editorTranslateConfig(
 	ctx context.Context,
 	cs store.ContentStore,
@@ -872,7 +1024,7 @@ func editorTranslateConfig(
 	projectID, stream, itemName, workspaceID, workspaceSlug string,
 	req TranslateRequest,
 	blocks []*venue.StoredBlock,
-) tools.AITranslateConfig {
+) (tools.AITranslateConfig, error) {
 	b := jobs.TranslateBinding{
 		Store:            cs,
 		Voice:            voiceCtx.Voice,
@@ -887,28 +1039,33 @@ func editorTranslateConfig(
 		BatchConcurrency: req.Concurrency,
 		Blocks:           blocks,
 	}
-	b.Terms = editorTerms(ctx, voiceCtx, workspaceSlug, projectID)
 	b.Memory = editorMemory(ctx, voiceCtx, workspaceSlug)
-	return jobs.BuildTranslateConfig(ctx, b)
+	tb, err := editorTerms(ctx, voiceCtx, workspaceSlug, projectID)
+	if err != nil {
+		return tools.AITranslateConfig{}, b.TermsUnread(ctx, err)
+	}
+	b.Terms = tb
+	g, err := b.Resolve(ctx)
+	if err != nil {
+		return tools.AITranslateConfig{}, err
+	}
+	return jobs.BuildTranslateConfig(ctx, b, g), nil
 }
 
-// editorTerms returns the terms an editor translation in a project derives
-// its terminology from, or nil (and logs) when the store cannot be opened:
-// terminology must never fail an interactive translation.
-func editorTerms(ctx context.Context, voiceCtx editorVoiceContext, workspaceSlug, projectID string) terms.Terminology {
+// editorTerms returns the terms an editor translation in a project derives its
+// terminology from, or nil when the server keeps none.
+func editorTerms(ctx context.Context, voiceCtx editorVoiceContext, workspaceSlug, projectID string) (terms.Terminology, error) {
 	if voiceCtx.Stores == nil || workspaceSlug == "" {
-		return nil
+		return nil, nil
 	}
 	tb, err := voiceCtx.Stores.getProjectTerms(ctx, workspaceSlug, projectID)
-	if err != nil {
-		slog.WarnContext(ctx, "terms resolution failed; translating without terminology",
-			"workspace", workspaceSlug, "error", err)
-		return nil
+	if errors.Is(err, errNoPgDB) {
+		return nil, nil
 	}
-	if tb == nil {
-		return nil
+	if err != nil || tb == nil {
+		return nil, err
 	}
-	return tb
+	return tb, nil
 }
 
 // editorMemory returns the workspace content memory an editor translation
@@ -1034,8 +1191,11 @@ func editorAITranslate(
 		}
 	}
 
-	translateTool := tools.NewAITranslateTool(prov,
-		editorTranslateConfig(ctx, cs, voiceCtx, proj, projectID, stream, itemName, workspaceID, workspaceSlug, req, storedBlocks))
+	cfg, err := editorTranslateConfig(ctx, cs, voiceCtx, proj, projectID, stream, itemName, workspaceID, workspaceSlug, req, storedBlocks)
+	if err != nil {
+		return nil, err
+	}
+	translateTool := tools.NewAITranslateTool(prov, cfg)
 
 	outParts, err := tool.RunOnParts(ctx, translateTool, parts)
 	if err != nil {
@@ -1050,14 +1210,13 @@ func editorAITranslate(
 	// spot in the cap.
 	if quotaStore != nil && usage.TotalTokens() > 0 {
 		_ = quotaStore.RecordUsage(ctx, jobs.AIUsageRecord{
-			WorkspaceSlug: workspaceSlug,
-			WorkspaceID:   workspaceID,
-			ProjectID:     projectID,
-			Model:         req.Model,
-			Operation:     "translate",
-			PromptTokens:  usage.InputTokens,
-			OutputTokens:  usage.OutputTokens,
-			TotalTokens:   usage.TotalTokens(),
+			WorkspaceID:  workspaceID,
+			ProjectID:    projectID,
+			Model:        req.Model,
+			Operation:    "translate",
+			PromptTokens: usage.InputTokens,
+			OutputTokens: usage.OutputTokens,
+			TotalTokens:  usage.TotalTokens(),
 		})
 	}
 
@@ -1105,14 +1264,16 @@ func editorMemoryTranslate(ctx context.Context, cs store.ContentStore, commit co
 	pass := beginToolPass(storedBlocks, proj.DefaultSourceLanguage)
 	parts := storedBlocksToParts(storedBlocks)
 
-	// The rules the workspace terms impose, the derivation the translate jobs
-	// use, so a match that breaks one is left untranslated here as it is there.
-	var rules []coreprofile.TermRule
-	if tb, terr := wsStores.getProjectTerms(ctx, ws, projectID); terr == nil {
-		rules, err = jobs.TermRulesFromConcepts(ctx, tb, projectID, proj.DefaultSourceLanguage, model.LocaleID(targetLocale))
-		if err != nil {
-			slog.WarnContext(ctx, "terms read failed; recycling without term rules", "project_id", projectID, "error", err)
-		}
+	// The rules a translate job recycles under, so a match that breaks one is
+	// left untranslated here as it is there. Terms that could not be read stop
+	// the pass, since a match would then be filled whatever they say.
+	tb, err := editorTerms(ctx, editorVoiceContext{Stores: wsStores}, ws, projectID)
+	if err != nil {
+		return nil, jobs.TranslateBinding{Project: proj, ProjectID: projectID}.TermsUnread(ctx, err)
+	}
+	rules, err := jobs.RecycleTermRules(ctx, tb, proj, proj.DefaultSourceLanguage, model.LocaleID(targetLocale))
+	if err != nil {
+		return nil, err
 	}
 
 	//nolint:contextcheck // the recycle tool threads its operation context through the tool VariantView, not this constructor
@@ -1240,34 +1401,9 @@ func editorGetWordCount(ctx context.Context, cs store.ContentStore, projectID, s
 	return result, nil
 }
 
-// editorLookupMemoryForBlock looks up content-memory matches for a specific block.
+// editorLookupMemoryForBlock looks up a block's content-memory matches, best
+// score first, among the entries of the projects allow names.
 func editorLookupMemoryForBlock(ctx context.Context, cs store.ContentStore, wsStores *workspaceStores, ws, projectID, stream, blockID, targetLocale string, allow *memory.ProjectAllowList) ([]MemoryMatchInfoResponse, error) {
-	lookup, err := newMemoryLookup(ctx, cs, wsStores, ws, projectID, allow)
-	if err != nil || lookup == nil {
-		return nil, err
-	}
-
-	sb, err := cs.GetBlock(ctx, projectID, stream, blockID)
-	if err != nil {
-		return nil, err
-	}
-	return lookup.matches(ctx, sb.Block, targetLocale)
-}
-
-// memoryLookup binds a workspace's content memory to a project's source
-// language once, so a run of blocks costs one lookup each rather than a fresh
-// project read and store open per block.
-type memoryLookup struct {
-	tm           memory.Store
-	projectID    string
-	sourceLocale model.LocaleID
-	// allow are the projects whose entries the lookup answers from.
-	allow *memory.ProjectAllowList
-}
-
-// newMemoryLookup resolves the project and its workspace memory. It returns a
-// nil lookup (and no error) when the memory holds nothing to match against.
-func newMemoryLookup(ctx context.Context, cs store.ContentStore, wsStores *workspaceStores, ws, projectID string, allow *memory.ProjectAllowList) (*memoryLookup, error) {
 	proj, err := cs.GetProject(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -1277,33 +1413,31 @@ func newMemoryLookup(ctx context.Context, cs store.ContentStore, wsStores *works
 		return nil, fmt.Errorf("init content memory: %w", err)
 	}
 	count, err := tm.Count(ctx)
+	if err != nil || count == 0 {
+		return nil, err
+	}
+	sb, err := cs.GetBlock(ctx, projectID, stream, blockID)
 	if err != nil {
 		return nil, err
 	}
-	if count == 0 {
-		return nil, nil
-	}
-	return &memoryLookup{tm: tm, projectID: projectID, sourceLocale: proj.DefaultSourceLanguage, allow: allow}, nil
-}
 
-// matches returns the block's content-memory matches, best score first.
-func (m *memoryLookup) matches(ctx context.Context, b *model.Block, targetLocale string) ([]MemoryMatchInfoResponse, error) {
 	opts := memory.DefaultLookupOptions()
 	opts.MaxResults = 5
-	opts.ProjectID = m.projectID // for scoring boost
-	opts.AllowProjects = m.allow
+	opts.ProjectID = projectID // for scoring boost
+	opts.AllowProjects = allow
 	tgtLoc := model.LocaleID(targetLocale)
-	matches, err := m.tm.Lookup(ctx, b, m.sourceLocale, tgtLoc, opts)
+	matches, err := tm.Lookup(ctx, sb.Block, proj.DefaultSourceLanguage, tgtLoc, opts)
 	if err != nil {
 		return nil, err
 	}
 
 	result := make([]MemoryMatchInfoResponse, len(matches))
 	for i, mt := range matches {
+		own, _, _ := edit.WithCodesOf(sb.Block.SourceRuns(), mt.Entry.Variant(proj.DefaultSourceLanguage), mt.Entry.Variant(tgtLoc), tgtLoc)
 		result[i] = MemoryMatchInfoResponse{
-			Source:     mt.Entry.VariantText(m.sourceLocale),
+			Source:     mt.Entry.VariantText(proj.DefaultSourceLanguage),
 			Target:     mt.Entry.VariantText(tgtLoc),
-			TargetRuns: codedRuns(mt.Entry.Variant(tgtLoc)),
+			TargetRuns: codedRuns(own),
 			Score:      mt.Score,
 			MatchType:  string(mt.MatchType),
 			ProjectID:  mt.Entry.ProjectID,
@@ -1348,10 +1482,16 @@ func editorLookupTermsForBlock(ctx context.Context, cs store.ContentStore, wsSto
 		return nil, nil
 	}
 
+	return termMatchesIn(ctx, tb, proj, sourceText, model.LocaleID(targetLocale))
+}
+
+// termMatchesIn is where the terms of tb stand in a source text of the
+// project, each with the wordings its concept has for locale.
+func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Project, sourceText string, locale model.LocaleID) ([]BlockTermMatchResponse, error) {
 	matches, err := tb.LookupAll(ctx, sourceText, terms.LookupOptions{
 		SourceLocale: proj.DefaultSourceLanguage,
-		TargetLocale: model.LocaleID(targetLocale),
-		ProjectID:    projectID,
+		TargetLocale: locale,
+		ProjectID:    proj.ID,
 	})
 	if err != nil {
 		return nil, err
@@ -1360,10 +1500,11 @@ func editorLookupTermsForBlock(ctx context.Context, cs store.ContentStore, wsSto
 	result := make([]BlockTermMatchResponse, 0, len(matches))
 	for _, m := range matches {
 		var targetTerms []string
-		for _, t := range m.Concept.UsableTerms(model.LocaleID(targetLocale)) {
+		for _, t := range m.Concept.UsableTerms(locale) {
 			targetTerms = append(targetTerms, t.Text)
 		}
 		result = append(result, BlockTermMatchResponse{
+			ConceptID:   m.Concept.ID,
 			SourceTerm:  m.Term.Text,
 			TargetTerms: targetTerms,
 			Domain:      m.Concept.Domain,
@@ -1371,6 +1512,8 @@ func editorLookupTermsForBlock(ctx context.Context, cs store.ContentStore, wsSto
 			Start:       m.Position.Start,
 			End:         m.Position.End,
 			ProjectID:   m.Concept.ProjectID,
+
+			DoNotTranslate: m.Concept.DoNotTranslate,
 		})
 	}
 	return result, nil
@@ -1379,9 +1522,11 @@ func editorLookupTermsForBlock(ctx context.Context, cs store.ContentStore, wsSto
 // buildStreamChain resolves the parent chain for a stream by walking the
 // ContentStore. Returns a slice of stream names from most specific to least
 // (e.g., ["feature/rebrand", "main"]). For "main" or empty, returns ["main"].
-func buildStreamChain(ctx context.Context, cs store.ContentStore, projectID, stream string) []string {
+// A stream with no row sits over main. An error says that a stream of the chain
+// could not be read, so its parents are not known.
+func buildStreamChain(ctx context.Context, cs store.ContentStore, projectID, stream string) ([]string, error) {
 	if stream == "" || stream == "main" {
-		return []string{"main"}
+		return []string{"main"}, nil
 	}
 
 	chain := []string{stream}
@@ -1390,7 +1535,10 @@ func buildStreamChain(ctx context.Context, cs store.ContentStore, projectID, str
 	current := stream
 	for {
 		st, err := cs.GetStream(ctx, projectID, current)
-		if err != nil || st.Parent == "" {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("read stream %s: %w", current, err)
+		}
+		if err != nil || st == nil || st.Parent == "" {
 			// Add "main" as final fallback if not already there.
 			if current != "main" {
 				chain = append(chain, "main")
@@ -1405,7 +1553,7 @@ func buildStreamChain(ctx context.Context, cs store.ContentStore, projectID, str
 		current = st.Parent
 	}
 
-	return chain
+	return chain, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -1444,6 +1592,7 @@ func projectToInfoResponse(p *store.Project) *ProjectInfoResponse {
 		CreatedAt:             p.CreatedAt.Format(time.RFC3339),
 		ModifiedAt:            p.UpdatedAt.Format(time.RFC3339),
 		ContextKey:            p.ContextKey,
+		ConvergePolicy:        store.NormalizeConvergePolicy(p.ConvergePolicy),
 	}
 }
 
@@ -1615,6 +1764,8 @@ func storedBlockToInfoResponse(sb *venue.StoredBlock, targetLocales []string) Bl
 		Targets:      targets,
 		Translatable: sb.Block.Translatable,
 		Properties:   props,
+
+		SourceRevision: sb.SourceRevision,
 	}
 
 	if len(targetLocales) > 0 {
@@ -1627,6 +1778,13 @@ func storedBlockToInfoResponse(sb *venue.StoredBlock, targetLocales []string) Bl
 	role, level := passage.RoleOf(sb.Block)
 	bi.Role, bi.Level = string(role), level
 	bi.Markup = passage.MarkupOf(sb.ItemName, bi.Source)
+	bi.Appearance, bi.Looks = passage.AppearanceOf(sb.Block), sb.Block.TextLooks()
+	bi.CellBackground = sb.Block.Appearance().CellBackground
+	bi.Repeats, bi.Outside = sb.Block.RepeatedText(), passage.Outside(sb.Block)
+	bi.Hidden = sb.Block.Visibility() == model.VisibilityHidden
+	if s, ok := sb.Block.Structure(); ok && s != nil && s.Cell != nil {
+		bi.Others = max(s.Cell.Others, 0)
+	}
 	enrichBlockInfoResponse(&bi, sb.Block, targetLocales)
 	enrichBlockEntities(&bi, sb.Block)
 	return bi
@@ -1835,7 +1993,12 @@ func editorConceptToInfo(c termtypes.Concept) ConceptInfoResponse {
 // Translation Dashboard Stats
 // ---------------------------------------------------------------------------
 
-const dashboardCacheTTL = 30 * time.Second
+const (
+	dashboardCacheTTL = 30 * time.Second
+	// dashboardPendingTTL is how long a result is kept while a pass still
+	// judges the project's translations.
+	dashboardPendingTTL = 5 * time.Second
+)
 
 // dashboardCacheEntry holds a cached dashboard stats result.
 type dashboardCacheEntry struct {
@@ -1843,21 +2006,25 @@ type dashboardCacheEntry struct {
 	expiresAt time.Time
 }
 
+// dashboardKey names one stream's dashboard in the cache.
+type dashboardKey struct{ workspace, project, stream string }
+
 // dashboardCacheKey returns the cache key for a project/stream combination.
-func dashboardCacheKey(workspaceID, projectID, stream string) string {
-	return workspaceID + ":" + projectID + ":" + stream
+func dashboardCacheKey(workspaceID, projectID, stream string) dashboardKey {
+	return dashboardKey{workspaceID, projectID, stream}
 }
 
 // invalidateDashboardCache clears the dashboard cache for a project.
 func (s *Server) invalidateDashboardCache(workspaceID, projectID string) {
-	// Delete all stream variants for this project by iterating the cache.
-	s.dashboardCache.Range(func(key, _ any) bool {
-		k, ok := key.(string)
-		if !ok {
-			return true
-		}
-		prefix := workspaceID + ":" + projectID + ":"
-		if strings.HasPrefix(k, prefix) {
+	s.dropDashboards(func(k dashboardKey, _ *dashboardCacheEntry) bool {
+		return k.workspace == workspaceID && k.project == projectID
+	})
+}
+
+// dropDashboards removes the cached dashboards drop answers true for.
+func (s *Server) dropDashboards(drop func(dashboardKey, *dashboardCacheEntry) bool) {
+	s.dashboardCache.Range(func(key, value any) bool {
+		if drop(key.(dashboardKey), value.(*dashboardCacheEntry)) {
 			s.dashboardCache.Delete(key)
 		}
 		return true

@@ -133,35 +133,61 @@ func (s *Server) governanceHeadOf(ctx context.Context, projectID string) (*proje
 	return head, workspace.ProjectKey(key), nil
 }
 
+// projectSettingsOwner says who holds the project's target languages and its
+// converge policy: venue.ContextOwnerRecipe once a push has written the
+// project's governance, whose head they come from, and
+// venue.ContextOwnerWorkspace before that. It reads the one row that
+// materializing a head writes, and not the log governanceHeadOf reads.
+func (s *Server) projectSettingsOwner(ctx context.Context, projectID string) (string, error) {
+	if r, ok := platstore.Governance(s.ContentStore); ok {
+		g, err := r.GetProjectGovernance(ctx, projectID, "")
+		if err != nil {
+			return "", err
+		}
+		if g != nil {
+			return venue.ContextOwnerRecipe, nil
+		}
+	}
+	return venue.ContextOwnerWorkspace, nil
+}
+
 // proposeRecipeOwned files ch as pending recipe changes, one per field it
-// sets, which the next pull writes into kapi.yaml.
-func (s *Server) proposeRecipeOwned(ctx context.Context, workspaceID, projectID, createdBy string, ch recipeOwnedChange) error {
+// sets, which the next pull writes into kapi.yaml. A list goes with what it
+// held before, so the pull brings the change into a list edited there too.
+func (s *Server) proposeRecipeOwned(ctx context.Context, workspaceID, projectID, createdBy string, ch recipeOwnedEdit) error {
 	if s.RecipeChangeStore == nil {
 		return nil
 	}
-	propose := func(path string, value any) error {
+	propose := func(path string, value any, was []string) error {
 		raw, err := json.Marshal(value)
 		if err != nil {
 			return fmt.Errorf("encode %s: %w", path, err)
+		}
+		var before json.RawMessage
+		if was != nil {
+			if before, err = json.Marshal(was); err != nil {
+				return fmt.Errorf("encode %s: %w", path, err)
+			}
 		}
 		if err := s.RecipeChangeStore.ProposeRecipeChange(ctx, &bstore.PendingRecipeChange{
 			WorkspaceID: workspaceID,
 			ProjectID:   projectID,
 			Path:        path,
 			Value:       raw,
+			Was:         before,
 			CreatedBy:   createdBy,
 		}); err != nil {
-			return fmt.Errorf("propose recipe change %s: %w", path, err)
+			return fmt.Errorf("propose kapi.yaml change %s: %w", path, err)
 		}
 		return nil
 	}
 	if ch.Targets != nil {
-		if err := propose(recipePathTargetLanguages, ch.Targets); err != nil {
+		if err := propose(recipePathTargetLanguages, ch.Targets, ch.before); err != nil {
 			return err
 		}
 	}
 	if ch.Converge != nil {
-		if err := propose(recipePathConverge, *ch.Converge); err != nil {
+		if err := propose(recipePathConverge, *ch.Converge, nil); err != nil {
 			return err
 		}
 	}
@@ -238,12 +264,12 @@ var (
 	// errRecipeOwnedTool refuses a tool's change to a setting the recipe owns.
 	errRecipeOwnedTool = &recipeOwnedRefusal{
 		status: http.StatusForbidden, code: toolTokenRefusedCode,
-		msg: "a tool token cannot change a setting the recipe owns: change kapi.yaml, or sign in as a member who may manage the project",
+		msg: "a tool token cannot change a setting kapi.yaml owns: change kapi.yaml, or sign in as a member who may manage the project",
 	}
 	// errRecipeOwnedSuggested answers a change admission kept as a suggestion.
 	errRecipeOwnedSuggested = &recipeOwnedRefusal{
 		status: http.StatusForbidden, code: recipeOwnedSuggestedCode,
-		msg: "only a member who may manage the project can change a setting the recipe owns; the change is kept as a suggestion for one",
+		msg: "only a member who may manage the project can change a setting kapi.yaml owns; the change is kept as a suggestion for one",
 	}
 	// errLastTarget refuses a change that leaves a project no target language.
 	errLastTarget = &recipeOwnedRefusal{
@@ -286,7 +312,10 @@ func (s *Server) applyRecipeOwnedEdit(c *echo.Context, pid, wsID string, targets
 	}
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil || proj == nil || (wsID != "" && proj.WorkspaceID != wsID) {
+	if err != nil && !noSuch(err) {
+		return recipeOwnedEdit{}, false, fmt.Errorf("read the project: %w", err)
+	}
+	if err != nil || (wsID != "" && proj.WorkspaceID != wsID) {
 		return recipeOwnedEdit{}, false, &recipeOwnedRefusal{status: http.StatusNotFound, msg: errNoProject.Error()}
 	}
 	return s.editRecipeOwned(ctx, proj, s.ledgerMemberOf(c), requestActorOf(c).UserID, "web", recipeChangeActor(c), targets, converge)
@@ -300,7 +329,7 @@ func (s *Server) applyRecipeOwnedEdit(c *echo.Context, pid, wsID string, targets
 // alone. For a project with no head it changes nothing and the caller writes
 // the columns. A refusal is a *recipeOwnedRefusal.
 func (s *Server) editRecipeOwned(ctx context.Context, proj *platstore.Project, member LedgerMember, actor, by, createdBy string, targets []string, converge *string) (recipeOwnedEdit, bool, error) {
-	var out recipeOwnedEdit
+	out := recipeOwnedEdit{before: []string{}}
 	for _, l := range proj.TargetLanguages {
 		out.before = append(out.before, string(l))
 	}
@@ -329,7 +358,7 @@ func (s *Server) editRecipeOwned(ctx context.Context, proj *platstore.Project, m
 	if err != nil || !written {
 		return out, false, err
 	}
-	if err := s.proposeRecipeOwned(ctx, proj.WorkspaceID, proj.ID, createdBy, out.recipeOwnedChange); err != nil {
+	if err := s.proposeRecipeOwned(ctx, proj.WorkspaceID, proj.ID, createdBy, out); err != nil {
 		return out, true, err
 	}
 	return out, true, nil
@@ -340,7 +369,7 @@ func (s *Server) editRecipeOwned(ctx context.Context, proj *platstore.Project, m
 // sets them (platstore.ApplyRecipeSettings).
 var recipeOwnedProperties = map[string]string{
 	platstore.TranslateAfterProperty:  "defaults.translate_after",
-	platstore.TermRulesProperty:       "term_rules: in the recipe's flows",
+	platstore.TermRulesProperty:       "term_rules: in the flows of kapi.yaml",
 	platstore.FrozenLanguagesProperty: "defaults.frozen_languages",
 }
 
@@ -363,7 +392,10 @@ func (s *Server) refuseRecipeOwnedProperties(ctx context.Context, pid, wsID stri
 		return nil
 	}
 	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil || proj == nil || (wsID != "" && proj.WorkspaceID != wsID) {
+	if err != nil && !noSuch(err) {
+		return fmt.Errorf("read the project: %w", err)
+	}
+	if err != nil || (wsID != "" && proj.WorkspaceID != wsID) {
 		return nil
 	}
 	head, _, err := s.governanceHeadOf(ctx, proj.ID)
@@ -372,6 +404,6 @@ func (s *Server) refuseRecipeOwnedProperties(ctx context.Context, pid, wsID stri
 	}
 	return &recipeOwnedRefusal{
 		status: http.StatusConflict, code: recipeOwnedPropertyCode,
-		msg: "the project's recipe sets " + strings.Join(fields, ", ") + ": change it in kapi.yaml and push",
+		msg: "the project's kapi.yaml sets " + strings.Join(fields, ", ") + ": change it in kapi.yaml and push",
 	}
 }

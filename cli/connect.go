@@ -25,7 +25,7 @@ it writes a file, and runs 'kapi check' on each file it edited.
 kapi connect writes what each assistant needs and lists every file as
 created, updated or kept:
 
-  kapi.yaml            the recipe, written as kapi init writes it when the
+  kapi.yaml            the project manifest, written as kapi init writes it when the
                        folder has none
   .kapi/rules.md,      the project's rules, and each folder's own rules,
   .claude/rules/       in files kapi owns

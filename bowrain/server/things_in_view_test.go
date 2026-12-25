@@ -32,7 +32,7 @@ import (
 // one of each thing that has an id of its own in the project feeds.
 type thingsEnv struct {
 	*connectorEnv
-	task, job, delivery, entry, concept, comment, observation  string
+	job, delivery, entry, concept, comment, observation        string
 	rule, run, flow, activity, collection, asset, item, change string
 	proposal, convergence, changeset                           string
 }
@@ -46,13 +46,9 @@ func newThingsEnv(t *testing.T) *thingsEnv {
 	db := cs.SQLDB()
 
 	srv.TaskStore = bstore.NewTaskStore(db)
-	task := &bstore.Task{WorkspaceID: env.wsID, ProjectID: feeds, Type: "review", Title: "Review the feed"}
-	require.NoError(t, srv.TaskStore.Create(ctx, task))
-	env.task = task.ID
-
 	env.job = "job-feeds"
 	require.NoError(t, srv.JobStore.CreateJob(ctx, &jobs.TranslationJob{
-		ID: env.job, WorkspaceSlug: env.ws, ProjectID: feeds, ItemName: "en.json", TargetLocale: "fr", Status: jobs.StatusQueued,
+		ID: env.job, WorkspaceID: env.wsID, WorkspaceSlug: env.ws, ProjectID: feeds, ItemName: "en.json", TargetLocale: "fr", Status: jobs.StatusQueued,
 	}))
 
 	srv.ConnectorDeliveries = bstore.NewConnectorDeliveryStore(db)
@@ -168,15 +164,9 @@ type thingRequest struct{ id, method, path, body string }
 func (e *thingsEnv) ofWorkspace() []thingRequest {
 	named := `{"project_id":"` + e.pid + `"}`
 	text := `{"source":"Hello","target":"Bonjour","source_locale":"en","target_locale":"fr","base_revision":"1"}`
-	concept := `{"base_revision":"1","terms":[{"text":"feed","locale":"en"}]}`
+	concept := `{"changes":[{"field":"definition","was":"","now":"Mine now"}]}`
 	op := `{"op":"term.add","payload":{"concept_id":"c-open","term":{"text":"feed","locale":"en","status":"approved"}}}`
 	return []thingRequest{
-		{e.task, "GET", "/tasks/%s", ""},
-		{e.task, "PATCH", "/tasks/%s", `{"title":"Mine now"}`},
-		{e.task, "POST", "/tasks/%s/assign", `{"assignee_id":"someone"}`},
-		{e.task, "POST", "/tasks/%s/complete", ""},
-		{e.task, "POST", "/tasks/%s/cancel", ""},
-		{e.task, "DELETE", "/tasks/%s", ""},
 		{e.job, "GET", "/jobs/%s", ""},
 		{e.job, "DELETE", "/jobs/%s", ""},
 		{"bound", "GET", "/connectors/%s/status", ""},
@@ -185,7 +175,6 @@ func (e *thingsEnv) ofWorkspace() []thingRequest {
 		{"bound", "PUT", "/connectors/%s", `{"type":"counting","config":{}}`},
 		{"bound", "PUT", "/connectors/%s/pull-request-comment", `{"mode":"never"}`},
 		{"bound", "POST", "/connectors/%s/fetch", named},
-		{"bound", "POST", "/connectors/%s/publish", named},
 		{"bound", "POST", "/connectors/%s/deliveries", `{"files":[]}`},
 		{"bound", "GET", "/connectors/%s/deliveries/" + e.delivery, ""},
 		{"bound", "DELETE", "/connectors/%s", ""},
@@ -198,7 +187,7 @@ func (e *thingsEnv) ofWorkspace() []thingRequest {
 		{e.concept, "GET", "/concepts/%s/observations", ""},
 		{e.concept, "GET", "/concepts/%s/comments", ""},
 		{e.concept, "GET", "/context/concepts/%s/projects", ""},
-		{e.concept, "PUT", "/concepts/%s", concept},
+		{e.concept, "PATCH", "/concepts/%s", concept},
 		{e.concept, "DELETE", "/concepts/%s", ""},
 		{e.concept, "POST", "/concepts/%s/widen", ""},
 		{e.concept, "POST", "/concepts/%s/relations", `{"target_id":"c-open","relation_type":"RELATED"}`},
@@ -293,7 +282,7 @@ func TestThings_OfAProjectOutOfViewDoNotExist(t *testing.T) {
 			require.NoError(t, env.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 				WorkspaceID: env.wsID, ProjectID: env.feeds, SubjectType: platauth.DenySubjectUser,
 				SubjectID: env.userID(t, "member"), DeniedPerms: denied,
-			}))
+			}, nil))
 
 			same := func(t *testing.T, r thingRequest, prefix string) {
 				t.Helper()
@@ -337,7 +326,7 @@ func TestThings_OfAProjectOutOfViewDoNotExist(t *testing.T) {
 					continue
 				}
 				prefix := ""
-				if r.id != env.task && r.id != env.job && r.id != "bound" && r.id != env.concept && r.id != env.changeset {
+				if r.id != env.job && r.id != "bound" && r.id != env.concept && r.id != env.changeset {
 					prefix = "/" + env.feeds
 				}
 				if strings.HasSuffix(r.path, "/preview/index") {
@@ -361,16 +350,12 @@ func TestNamedProject_OutOfViewDoesNotExist(t *testing.T) {
 	require.NoError(t, env.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: env.wsID, ProjectID: env.feeds, SubjectType: platauth.DenySubjectUser,
 		SubjectID: env.userID(t, "member"), DeniedPerms: platauth.PermAll,
-	}))
+	}, nil))
 	for _, r := range []thingRequest{
-		{"", "GET", "/tasks?project_id=%s", ""},
-		{"", "GET", "/tasks/counts?project_id=%s", ""},
-		{"", "GET", "/activities?project_id=%s", ""},
 		{"", "GET", "/concepts?project=%s", ""},
 		{"", "GET", "/translation-memory?project_id=%s", ""},
 		{"", "GET", "/events?project=%s", ""},
 		{"", "POST", "/jobs/translate", `{"project_id":"%s","item_name":"en.json","target_locale":"fr"}`},
-		{"", "POST", "/tasks", `{"project_id":"%s","title":"Review"}`},
 		{"", "POST", "/concepts", `{"project_id":"%s","terms":[{"text":"feed","locale":"en"}]}`},
 		{"", "POST", "/translation-memory", `{"project_id":"%s","source":"a","target":"b","source_locale":"en","target_locale":"fr"}`},
 		{"", "POST", "/connectors", `{"type":"counting","config":{"id":"new","project_id":"%s"}}`},
@@ -397,7 +382,7 @@ func TestMemoryEntry_ChangeNeedsThePermissionOnItsProject(t *testing.T) {
 	require.NoError(t, env.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: env.wsID, ProjectID: env.feeds, SubjectType: platauth.DenySubjectUser,
 		SubjectID: env.userID(t, "member"), DeniedPerms: platauth.PermManageMemory,
-	}))
+	}, nil))
 	entry := `"source":"a","target":"b","source_locale":"en","target_locale":"fr"`
 	for _, r := range []thingRequest{
 		{env.entry, "PUT", "/translation-memory/%s", `{` + entry + `,"base_revision":"1"}`},

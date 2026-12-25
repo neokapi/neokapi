@@ -12,7 +12,7 @@ import { AxisLadderDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-A kapi project has three kinds of information. The **recipe** is
+A kapi project has three kinds of information. The **project manifest** is
 configuration and the **files** are the deliverable. Between them is the
 project's **work**, which has two parts:
 
@@ -111,11 +111,11 @@ so one decision recorded on two machines whose logs merge is one operation.
 machine receives the decisions by merging the log. Each checkout's view of the
 ledger is read from that checkout's files and stays out of the log.
 
-A decision that a pull reads from a venue's ledger (origin `venue`) is also a
+A decision that a pull reads from a server's ledger (origin `venue`) is also a
 `decision.record` operation, so a rebuild replays it. The operation is
 recorded as received, and no push sends it. The same holds for the other
-writes a pull makes from what the venue sent: the translations it writes to
-files and the terms it copies. The venue already holds them, and a push sends
+writes a pull makes from what the server sent: the translations it writes to
+files and the terms it copies. The server already holds them, and a push sends
 only what was decided and written in the checkout. A pusher who may not decide
 can push content after a pull of a project whose ledger holds decisions.
 
@@ -167,12 +167,106 @@ the recorded decision again, with no new review. A stale block counts as
 `draft` and keeps its scope from shipping, whether or not a ship gate applies.
 
 A record with no basis has no information about its source. It is therefore
-**unknown** and not stale. It keeps its rung, and `kapi status` counts it. The
-grading rules, the source revisions accepted under each reader's key and the
+**unknown** and not stale. It keeps its rung, and `kapi status` counts it.
+
+A record can also name no translation, by revision or by hash. An approval of
+this kind approves nothing. A rejection of this kind holds back the translation
+that is there until somebody writes another one or decides again.
+
+The grading rules, the source revisions accepted under each reader's key and the
 three ship states are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#the-two-halves-of-the-pairing).
 
+### Decisions that follow their text {#a-decision-stays-with-its-text}
+
+A reader names a block by its position when the format gives it no key. A
+paragraph added at the top of a page therefore renames every block below it.
+A decision stays with the text it was made about:
+
+- kapi matches the records of a document with its blocks for the whole
+  document at once, by source and translation together, inline codes included.
+  Each record goes to one block at most. For equal pairs, the order in the
+  document decides.
+- The match only says which block a record is about. The record is then graded
+  against that block, so a text whose source or translation changed is stale
+  there. A rejection follows its text in the same way as an approval.
+- **A read records nothing.** `kapi status` and `kapi check` derive the match.
+  A run, a push, a pull, a new decision and a new translation of an equal text file
+  the records under the new names. Each keeps its person, its time and its verdict.
+- Equal texts with equal translations can have different verdicts. Their order
+  in the document tells them apart, and the texts that occur once say where each
+  group of equal texts is. A paragraph added above a group changes nothing.
+- When the number of equal texts in one place changes, nothing says which of them
+  was added or deleted. If all of them had the same verdict, it applies to as many
+  texts as had it, and one more text has none. If the verdicts differ, or only
+  some of the texts had one, none applies. kapi names each of these decisions, and
+  the texts wait for a reviewer.
+- When one of the equal texts is written anew, its decision stays in the ledger, and
+  the text counts as not reviewed. The decision never passes to a text that still has
+  the old words, and putting the old words back doesn't bring it back by itself.
+- The server matches equal texts by the same rule when it receives a push, when
+  it reads a file itself and when it writes a translation into a repository. The
+  number of approvals of a text never grows, and no verdict turns into another
+  one.
+- A record never takes the place of a decision on another text. The new name of a
+  text can be the old name of an equal text with the same translation. When the
+  checkout has both texts, each keeps its own decision, with its person and time.
+  When it doesn't have the other text any more, nothing says which text the
+  decision under that name is about. If the two verdicts are the same, it applies.
+  If they differ, the text has no verdict and waits for a reviewer, and kapi names
+  the decision it lost.
+- A decision answers for its own text in every checkout, whatever name the text has
+  there. kapi files it where the earlier decision on that text is. When the name has
+  a decision on an equal text, kapi files the new one beside it.
+- Sometimes nothing says whether two decisions on the same words and translation are
+  about one text or about two equal ones. If the verdicts are the same, both texts
+  have it. If they differ, neither applies in the other checkout. The text waits for
+  a reviewer there, and the next run names the decision it lost. An approval never
+  takes the place of a rejection in this way.
+- All of this holds for the checkouts of one workspace. Two machines can decide on equal
+  texts with the same translation before either has the other's context. When the logs
+  come together, a decision answers for the text that has its key, which can be the
+  other equal text, and the later decision wins.
+- A text also loses its decision when the workspace doesn't have it any more. The
+  next run names it.
+- A translation that kapi writes leaves the verdicts of equal texts on their texts.
+  When somebody types one into the translated file, only its place says which text it
+  belongs to. If the equal texts then move and their verdicts differ, none applies,
+  and kapi names them.
+- A later rejection or withdrawal also reaches the names a decision had
+  before, so another checkout that still uses an old name sees it. The same holds
+  for a rejection that comes in with a snapshot under a name that has the decision.
+
+A translated file has the shape its source had when kapi wrote it. Coverage,
+checks and review pair its blocks with the source that each translation was
+made from:
+
+- A bilingual file states its source text itself.
+- In a format that names each text by a key of its own, such as a JSON catalog,
+  a translation belongs to the text with the same key. The items of a list have
+  no such key.
+- Everywhere else the project's records state the source of each translation. A
+  block without a record is paired by its position.
+
+**A pair that is only a guess is never learned.** Where the source has more or
+fewer texts than the translated file and no record says which translation is
+whose, the pair by position is good enough to show. The content memory does not
+take it, and the run says how many it left out.
+
+**A file in an earlier shape is written again.** A translated file can still
+have a text that its source lost, or its texts in another order, while every
+text of the source is translated and approved. `kapi up` writes such a file
+again, `kapi status` names it, and its scope is withheld until then.
+
+The matching steps are in
+[Note: Decision ledger](../../implementation/context/decision-ledger.md#following-a-text).
+
 ### Stale and rejected blocks as work {#stale-and-rejected-blocks-are-work}
+
+A block is stale when its translation was made from a source that has changed
+since: the source a decision names, or for a translation nobody decided, the one
+its recorded write names. It makes no difference whether a run, a person or an
+agent wrote it.
 
 A stale block is pending work on any scope. The fan-out handles it like a
 missing translation, and `kapi up --plan` includes it in the cost estimate. A
@@ -186,13 +280,15 @@ the run brings the project up to date.
 **A rejection is work regardless of the basis.** A reviewer who rejects a
 translation of the current source changes neither half of the pairing. kapi
 therefore reads the verdict beside the basis: a rejected block needs one draft
-after the rejection. If a pass reproduces the rejected wording, the block
-stays held and is not delivered.
+after the rejection. Until then it is work for the run and not for a reviewer. If
+a pass reproduces the rejected wording, the block stays held and is not
+delivered, and it waits for a reviewer again.
 
 **Only an approval updates the basis.** An approval records the source the
 reviewer saw and the governing fingerprint in force, so the block is current
 on both axes. A rejection or a withdrawal keeps the basis that the last
-approval or the producing run recorded.
+approval or the producing run recorded. Where neither recorded one, a
+rejection names the source in front of the reviewer.
 
 The counts are grouped by what each block waits for: stale awaiting a draft,
 stale awaiting review, and rejected awaiting a draft. The counters, the plan's

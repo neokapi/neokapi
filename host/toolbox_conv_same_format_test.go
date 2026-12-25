@@ -293,3 +293,26 @@ func clipBytes(b []byte) string {
 	}
 	return string(b[:limit]) + "..."
 }
+
+// A conversion that names the language of a file keeps its translations and
+// the file's own spelling of the language.
+func TestConvSameFormatKeepsTranslationsInAnotherSpelling(t *testing.T) {
+	app := &App{}
+	app.InitRegistries()
+	for name, doc := range map[string]string{
+		"a.po":       "msgid \"\"\nmsgstr \"\"\n\"Language: de_DE\\n\"\n\nmsgid \"Hello\"\nmsgstr \"Hallo\"\n",
+		"no-name.po": "msgid \"Hello\"\nmsgstr \"Hallo\"\n",
+		"a.xlf":      `<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2"><file original="a" source-language="en" target-language="de-DE" datatype="plaintext"><body><trans-unit id="1"><source>Hello</source><target>Hallo</target></trans-unit></body></file></xliff>` + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			in, out := filepath.Join(dir, name), filepath.Join(dir, "out", name)
+			require.NoError(t, os.WriteFile(in, []byte(doc), 0o644))
+			require.NoError(t, os.Mkdir(filepath.Join(dir, "out"), 0o755))
+			id, err := app.resolveFormatFrom(in, strings.NewReader(doc))
+			require.NoError(t, err)
+			require.NoError(t, app.convertDocument(t.Context(), in, registry.FormatID(id), "de", out))
+			assert.Equal(t, doc, fileText(t, out))
+		})
+	}
+}

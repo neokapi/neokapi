@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -73,19 +74,30 @@ func deckPostgresServer(t *testing.T, caller *decideCaller) (*echo.Echo, *bstore
 func deckServerOn(t *testing.T, caller *decideCaller, cs platstore.ContentStore) (*echo.Echo, *fakeKnowledgeStore, *testTermStore, *Server) {
 	t.Helper()
 	ks := newFakeKnowledgeStore()
-	// Another member wrote the concept, so the caller may keep it as a peer.
-	ks.latest = map[string]*knowledge.ConceptRevision{"c-memory": {ConceptID: "c-memory", Rev: 1, Actor: "member-b"}}
 	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores(), KnowledgeStore: ks}
 	tb := &testTermStore{terms.NewInMemoryStore()}
 	srv.wsStores.termsFactory = func() terms.Store { return tb }
-	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
+	concept := termtypes.Concept{
 		ID: "c-memory", Definition: "The store of source and target pairs.",
 		Terms: []termtypes.Term{
 			{Text: "innhaldsminne", Locale: "nb", Status: model.TermPreferred},
 			{Text: "content memory", Locale: "en", Status: model.TermPreferred},
 			{Text: "translation memory", Locale: "en", Status: model.TermForbidden},
 		},
-	}))
+	}
+	require.NoError(t, tb.AddConcept(t.Context(), concept))
+	// Another member wrote the concept in a change-set, so the caller may
+	// keep it as a peer.
+	payload, err := json.Marshal(knowledge.ConceptCreatePayload{Concept: concept})
+	require.NoError(t, err)
+	snapshot, err := json.Marshal(map[string]any{"concept_id": concept.ID, "concept": concept})
+	require.NoError(t, err)
+	ks.latest = map[string]*knowledge.ConceptRevision{concept.ID: {
+		ConceptID: concept.ID, Rev: 1, Actor: "member-c", ChangesetID: "cs-memory", Snapshot: snapshot,
+	}}
+	ks.ops[fakeKey("ws", "cs-memory")] = []*knowledge.ChangeSetOp{{
+		ChangesetID: "cs-memory", Seq: 1, Op: knowledge.OpConceptCreate, Payload: payload, CreatedBy: "member-b",
+	}}
 	return deckEcho(srv, caller), ks, tb, srv
 }
 

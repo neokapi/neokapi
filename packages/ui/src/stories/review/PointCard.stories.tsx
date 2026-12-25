@@ -62,6 +62,16 @@ export const Governed: Story = {
   args: { point: governed, ...platformRows },
 };
 
+export const WhileWriting: Story = {
+  name: "While the reader writes: a term's translation and a name can be inserted",
+  args: {
+    point: governed,
+    ...platformRows,
+    termHits: [...platformRows.termHits, { term: "Kapi Mart", keep: true }],
+    onInsertTerm: () => {},
+  },
+};
+
 export const GovernedOnTheDesktop: Story = {
   name: "Governed point as the desktop draws it: no score, no term hits",
   args: { point: governed },

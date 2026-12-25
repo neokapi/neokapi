@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/principal"
 )
 
@@ -81,7 +81,6 @@ var toolAccess = map[string]access{
 
 	// Connectors.
 	"connector_pull":   {on: onProject, need: connectors, route: "POST /:ws/connectors/:id/fetch"},
-	"connector_push":   {on: onProject, need: connectors, route: "POST /:ws/connectors/:id/publish"},
 	"connector_status": {on: onWorkspace, need: needs(platauth.PermViewContent), route: "GET /:ws/connectors/:id/status"},
 
 	// Content memory and terms.
@@ -147,14 +146,15 @@ func promptCall(extra *mcp.RequestExtra, name string) call {
 
 // ErrNotPermitted refuses a member of the workspace who does not hold what a
 // call needs.
-var ErrNotPermitted = errors.New("not permitted")
+var ErrNotPermitted = refusal.New("not permitted")
 
 // authorize judges the caller on projectID in workspaceID, or on the
 // workspace for an empty projectID. The returned context names the caller,
 // and the tool a tool token acts as, as who writes. Someone who is no member
 // of the workspace, or may not view the project, is principal.ErrNoMember,
-// which each caller answers as not found. A deployment with no membership
-// checker enforces nothing.
+// which each caller answers as not found. Permissions that could not be read
+// admit nobody, and are an error that says so rather than a refusal. A
+// deployment with no membership checker enforces nothing.
 func (s *MCPServer) authorize(ctx context.Context, c call, workspaceID, projectID string) (context.Context, principal.Principal, error) {
 	none := principal.Principal{}
 	if s.membership == nil {
@@ -164,7 +164,7 @@ func (s *MCPServer) authorize(ctx context.Context, c call, workspaceID, projectI
 		return ctx, none, principal.ErrNoMember
 	}
 	if !c.declared {
-		return ctx, none, fmt.Errorf("%w: %s is not available here", ErrNotPermitted, c.name)
+		return ctx, none, refusal.Newf("%w: %s is not available here", ErrNotPermitted, c.name)
 	}
 	p, err := s.membership.Authorize(ctx, Call{
 		Name: c.name, UserID: c.userID, TokenID: c.tokenID,
@@ -174,13 +174,12 @@ func (s *MCPServer) authorize(ctx context.Context, c call, workspaceID, projectI
 	case errors.Is(err, principal.ErrNoMember):
 		return ctx, none, err
 	case errors.Is(err, principal.ErrNotPermitted):
-		return ctx, none, fmt.Errorf("%w: %s needs %s", ErrNotPermitted, c.name, c.access.need.Permission)
+		return ctx, none, refusal.Newf("%w: %s needs %s", ErrNotPermitted, c.name, c.access.need.Permission)
 	case err != nil:
-		slog.WarnContext(ctx, "mcp: call refused", "call", c.name, "workspace_id", workspaceID, "user_id", c.userID, "error", err)
-		return ctx, none, fmt.Errorf("%w: your permissions could not be read", ErrNotPermitted)
+		return ctx, none, fmt.Errorf("resolve the caller's permissions: %w", err)
 	}
 	if c.access.suggests && p.Workspace&admission.WritePermission == 0 {
-		return ctx, none, fmt.Errorf("%w: %s writes to the workspace", ErrNotPermitted, c.name)
+		return ctx, none, refusal.Newf("%w: %s writes to the workspace", ErrNotPermitted, c.name)
 	}
 	return s.actAs(ctx, p), p, nil
 }
@@ -194,8 +193,7 @@ func (s *MCPServer) inView(ctx context.Context, workspaceID string) (InView, err
 	p, _ := principal.FromContext(ctx)
 	v, err := s.membership.InView(ctx, workspaceID, p.UserID, p.TokenID)
 	if err != nil {
-		slog.WarnContext(ctx, "mcp: projects in view could not be read", "workspace_id", workspaceID, "user_id", p.UserID, "error", err)
-		return InView{}, fmt.Errorf("%w: your permissions could not be read", ErrNotPermitted)
+		return InView{}, fmt.Errorf("read the projects in view: %w", err)
 	}
 	return v, nil
 }
@@ -206,7 +204,7 @@ func (s *MCPServer) inView(ctx context.Context, workspaceID string) (InView, err
 func (s *MCPServer) authorizeWorkspace(ctx context.Context, c call, workspaceID string) (context.Context, error) {
 	ctx, _, err := s.authorize(ctx, c, workspaceID, "")
 	if errors.Is(err, principal.ErrNoMember) {
-		return ctx, fmt.Errorf("not authorized for workspace %q", workspaceID)
+		return ctx, refusal.Newf("not authorized for workspace %q", workspaceID)
 	}
 	return ctx, err
 }

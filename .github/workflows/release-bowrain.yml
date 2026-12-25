@@ -241,6 +241,18 @@ jobs:
           mkdir -p out
           ( cd bowrain/plugin && go build -tags fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o ../../out/kapi-bowrain.exe ./cmd/kapi-bowrain )
 
+      # The license texts of the libraries this binary is built from: see the
+      # matching step in release.yml's build-cli job.
+      - name: Write the third-party license texts
+        shell: bash
+        env:
+          GOOS: ${{ matrix.target.goos }}
+          GOARCH: ${{ matrix.target.goarch }}
+        run: |
+          bin=out/kapi-bowrain
+          [ "$GOOS" != windows ] || bin=out/kapi-bowrain.exe
+          bash scripts/binary-licenses.sh kapi-bowrain "$GOOS" "$GOARCH" out/THIRD_PARTY_LICENSES.txt "$bin"
+
       # ---- Upload binaries for the package-bowrain-cli job ----
       - name: Upload CLI binaries
         uses: actions/upload-artifact@v7
@@ -989,6 +1001,15 @@ jobs:
         shell: bash
         run: make check-bowrain-desktop-bundle
 
+      # Into the directory the app embeds, before the build embeds it. Settings
+      # shows the file.
+      - name: Write the license texts into the app
+        shell: bash
+        env:
+          TARGET_OS: ${{ runner.os == 'macOS' && 'darwin' || runner.os == 'Windows' && 'windows' || 'linux' }}
+          TARGET_ARCH: ${{ matrix.build.arch }}
+        run: bash scripts/binary-licenses.sh bowrain-desktop "$TARGET_OS" "$TARGET_ARCH" bowrain/apps/bowrain/frontend/dist/licenses/libraries.txt
+
       - name: Generate icons
         working-directory: bowrain/apps/bowrain/build
         run: wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico
@@ -1070,6 +1091,18 @@ jobs:
           GOOS=darwin GOARCH=arm64 go build -tags production -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o bin/Bowrain 2>&1 | tee build.log
           # Every object records the macOS minimum the app declares.
           ../../../scripts/check-macho-minimum.sh --log build.log bin/Bowrain "$HOME"/icu-static/lib/libicu*.a
+
+      # The app is embedded and built: a library in it that the file leaves out
+      # fails the release.
+      - name: Check the license texts against the app
+        shell: bash
+        env:
+          TARGET_OS: ${{ runner.os == 'macOS' && 'darwin' || runner.os == 'Windows' && 'windows' || 'linux' }}
+          TARGET_ARCH: ${{ matrix.build.arch }}
+        run: |
+          app=bowrain/apps/bowrain/bin/Bowrain
+          [ "$TARGET_OS" != windows ] || app="$app.exe"
+          bash scripts/binary-licenses.sh bowrain-desktop "$TARGET_OS" "$TARGET_ARCH" "$RUNNER_TEMP/libraries.txt" "$app"
 
       - name: Create macOS .app bundle
         if: runner.os == 'macOS'
@@ -1436,7 +1469,7 @@ jobs:
 
             url "https://github.com/neokapi/neokapi/releases/download/bowrain-v#{version}/bowrain-#{version}-macOS-arm64.dmg"
             name "Bowrain"
-            desc "Desktop client for a team's shared context graph, with offline editing"
+            desc "Your content, in context"
             homepage "https://github.com/neokapi/neokapi"
 
           ${CONFLICTS}  depends_on formula: "neokapi/tap/${DEP}"

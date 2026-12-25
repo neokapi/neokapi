@@ -17,7 +17,6 @@ import (
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/core/formats"
-	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -296,15 +295,8 @@ func TestForgeConnectorPublish_BranchAndPR(t *testing.T) {
 	fake := &fakeForgeClient{}
 	c.newClient = func(token string) forge.Client { fake.token = token; return fake }
 
-	items := []*platconn.ContentItem{{
-		ID:     "fr.txt",
-		Path:   "fr.txt",
-		Format: "plaintext",
-		Blocks: []*model.Block{
-			model.NewBlock("greeting", "Bonjour"),
-		},
-	}}
-	err = c.Publish(context.Background(), items, platconn.PublishOptions{
+	docs := []platconn.DocumentTranslation{readme(t, c)}
+	_, err = c.Publish(t.Context(), docs, platconn.PublishOptions{
 		Message: "chore: update translations",
 		Metadata: map[string]string{
 			"pr_title": "Update translations (converged)",
@@ -320,9 +312,9 @@ func TestForgeConnectorPublish_BranchAndPR(t *testing.T) {
 	assert.NotEmpty(t, c.git.authEnv, "Publish must call authGit before the delivery clone")
 
 	// The delivery branch on origin carries the file; main does not.
-	assert.Contains(t, gitRun(t, origin, "show", DefaultDeliveryBranch+":fr.txt"), "Bonjour")
+	assert.Contains(t, gitRun(t, origin, "show", DefaultDeliveryBranch+":README.fr.md"), "Bonjour")
 	lsMain := gitRun(t, origin, "ls-tree", "--name-only", "main")
-	assert.NotContains(t, lsMain, "fr.txt", "tracked branch must never receive direct pushes")
+	assert.NotContains(t, lsMain, "README.fr.md", "tracked branch must never receive direct pushes")
 
 	// The PR was ensured against the right coordinates with the report body.
 	require.Equal(t, 1, fake.called)
@@ -337,7 +329,7 @@ func TestForgeConnectorPublish_BranchAndPR(t *testing.T) {
 
 	// Re-delivering while the PR is unmerged updates it in place (the branch
 	// is recreated from the tracked tip, so the same output re-delivers).
-	err = c.Publish(context.Background(), items, platconn.PublishOptions{Message: "again"})
+	_, err = c.Publish(t.Context(), docs, platconn.PublishOptions{Message: "again"})
 	require.NoError(t, err)
 	assert.Equal(t, 2, fake.called, "re-delivery keeps the one PR fresh")
 
@@ -348,7 +340,7 @@ func TestForgeConnectorPublish_BranchAndPR(t *testing.T) {
 	gitRun(t, seed, "fetch", "origin", DefaultDeliveryBranch)
 	gitRun(t, seed, "merge", "--no-edit", "origin/"+DefaultDeliveryBranch)
 	gitRun(t, seed, "push", "origin", "main")
-	err = c.Publish(context.Background(), items, platconn.PublishOptions{Message: "third"})
+	_, err = c.Publish(t.Context(), docs, platconn.PublishOptions{Message: "third"})
 	require.NoError(t, err)
 	assert.Equal(t, 2, fake.called, "merged output must not re-deliver")
 }

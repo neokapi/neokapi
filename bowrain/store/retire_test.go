@@ -428,13 +428,12 @@ func TestRetire_VerdictsAndDeckFactsLeftOnMainCountNothing(t *testing.T) {
 	// rate gives every translation a verdict, a failing one, and a place in
 	// the review deck.
 	rate := func() {
-		r, err := s.ShipGateRollup(ctx, gate)
-		require.NoError(t, err)
+		stale := staleUnder(t, s, gate)
 		fails := map[string]bool{}
-		for _, st := range r.Stale {
+		for _, st := range stale {
 			fails[st.BlockID] = true
 		}
-		storeVerdicts(t, s, p.ID, "gate", r.Stale, fails, nil)
+		storeVerdicts(t, s, p.ID, "gate", stale, fails, nil, nil)
 		classify(t, s, p.ID)
 	}
 	answers := func() []any {

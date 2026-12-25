@@ -12,6 +12,7 @@ import (
 	"github.com/stripe/stripe-go/v82/webhook"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 )
 
 // WorkspacePlanSyncer updates the cached plan and Stripe customer ID
@@ -110,7 +111,7 @@ func (h *WebhookHandler) HandleWebhook(payload []byte, signature string) error {
 	event, err := webhook.ConstructEventWithOptions(payload, signature, h.webhookSecret,
 		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true})
 	if err != nil {
-		return fmt.Errorf("verify webhook signature: %w", err)
+		return fmt.Errorf("verify webhook signature: %w: %w", refusal.New("the webhook's signature does not verify"), err)
 	}
 
 	ctx := context.Background()

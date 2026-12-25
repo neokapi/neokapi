@@ -70,6 +70,8 @@ func MergeSyncCache(read, held, file *SyncCache) *SyncCache {
 	takeChanged(&out.DecisionsSynced, read.DecisionsSynced, held.DecisionsSynced)
 	takeChanged(&out.GovernanceAgreed, read.GovernanceAgreed, held.GovernanceAgreed)
 	takeChanged(&out.GovernanceHead, read.GovernanceHead, held.GovernanceHead)
+	out.AssetsTold = out.AssetsTold || held.AssetsTold
+	takeChanged(&out.OpenPush, read.OpenPush, held.OpenPush)
 	takeChanged(&out.ClaimToken, read.ClaimToken, held.ClaimToken)
 	takeChanged(&out.ServerMeta, read.ServerMeta, held.ServerMeta)
 	takeChanged(&out.ConceptBaseline, read.ConceptBaseline, held.ConceptBaseline)

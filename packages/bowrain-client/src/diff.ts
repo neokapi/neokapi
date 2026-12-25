@@ -71,24 +71,52 @@ function tokenKey(t: DiffToken): string {
   }
 }
 
-/** Diff two run sequences by longest common subsequence over their tokens. */
+const isSpace = (t: DiffToken) => t.kind === "text" && t.text.trim() === "";
+
+/**
+ * Diff two run sequences by longest common subsequence over their tokens. Changed
+ * words with nothing but space between them are one change, which reads as what was
+ * there followed by what is there now.
+ */
 export function diffRuns(before: readonly Run[], after: readonly Run[]): DiffSpan[] {
   const a = runTokens(before);
   const b = runTokens(after);
   const out: DiffSpan[] = [];
+  let del: DiffToken[] = [];
+  let add: DiffToken[] = [];
+  // The space after a change, part of it when another change follows.
+  let space: DiffToken[] = [];
   let i = 0;
   let j = 0;
   const changed = (toA: number, toB: number) => {
-    while (i < toA) out.push({ op: "del", token: a[i++] });
-    while (j < toB) out.push({ op: "add", token: b[j++] });
+    if (i === toA && j === toB) return;
+    del.push(...space, ...a.slice(i, toA));
+    add.push(...space, ...b.slice(j, toB));
+    space = [];
+    i = toA;
+    j = toB;
+  };
+  const close = () => {
+    out.push(...del.map((token): DiffSpan => ({ op: "del", token })));
+    out.push(...add.map((token): DiffSpan => ({ op: "add", token })));
+    out.push(...space.map((token): DiffSpan => ({ op: "same", token })));
+    del = [];
+    add = [];
+    space = [];
   };
   for (const [atA, atB] of commonPairs(a.map(tokenKey), b.map(tokenKey))) {
     changed(atA, atB);
-    out.push({ op: "same", token: b[atB] });
+    if (del.length + add.length > 0 && space.length === 0 && isSpace(b[atB])) {
+      space = [b[atB]];
+    } else {
+      close();
+      out.push({ op: "same", token: b[atB] });
+    }
     i++;
     j++;
   }
   changed(a.length, b.length);
+  close();
   return out;
 }
 

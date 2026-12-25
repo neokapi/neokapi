@@ -2,11 +2,14 @@ package client
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 func TestNewStatusError(t *testing.T) {
@@ -84,4 +87,15 @@ func TestRefusalJSONCarriesTheServersAnswer(t *testing.T) {
 	assert.JSONEq(t, `{"status":409,"body":{"error":"stale","message":"Someone changed it"}}`, string(wire))
 
 	assert.JSONEq(t, `{"network":true}`, string(UnreachableJSON()))
+}
+
+// Both errors a push can end with tell a caller that somebody else changed the
+// same thing, by the code in the server's answer.
+func TestErrors_NameAChangeOfTheSameThing(t *testing.T) {
+	for _, code := range []string{venue.CodeBothChanged, "other"} {
+		same := code == venue.CodeBothChanged
+		assert.Equal(t, same, errors.Is(&ContextObjectError{StatusCode: http.StatusConflict, Code: code}, venue.ErrBothChanged))
+		assert.Equal(t, same, errors.Is(&StatusError{StatusCode: http.StatusConflict, Body: `{"code":"` + code + `"}`}, venue.ErrBothChanged))
+	}
+	assert.NotErrorIs(t, &StatusError{StatusCode: http.StatusBadGateway, Body: "<html>"}, venue.ErrBothChanged)
 }

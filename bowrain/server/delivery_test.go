@@ -19,6 +19,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/delivery"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/host/venue/bundle"
@@ -127,7 +128,7 @@ func TestDeliveryRoutes(t *testing.T) {
 
 	// The worker's consumer publishes what the request asks for.
 	sink := &delivery.MemorySink{}
-	consumer := &delivery.Consumer{Publisher: &delivery.Publisher{Content: s.ContentStore, Bars: s.DeliveryBars, Sink: sink, Workspaces: s.AuthStore}}
+	consumer := &delivery.Consumer{Publisher: &delivery.Publisher{Content: s.ContentStore, Checks: func(string) jobs.PointCheckBinding { return jobs.PointCheckBinding{Store: s.ContentStore} }, Bars: s.DeliveryBars, Sink: sink, Workspaces: s.AuthStore}}
 	res, err := consumer.Run(t.Context(), ev)
 	require.NoError(t, err)
 	assert.Equal(t, "content/ws1/proj1/streams/main/latest.json", res.Pointer, "keyed by the workspace's id, not the slug in the route")

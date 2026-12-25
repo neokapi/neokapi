@@ -1,10 +1,10 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"log/slog"
 	"math"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -21,20 +21,20 @@ import (
 
 // MemoryResolver returns the project's server content memory for a workspace.
 // It mirrors the server's workspaceStores.getMemory: a per-workspace, PostgreSQL-
-// backed Store keyed by the workspace slug. It is optional on WorkerDeps,
+// backed Store, asked for by the workspace's id. It is optional on WorkerDeps,
 // when nil (self-hosted without a content memory, or a bare worker) the convergence job
 // degrades to the previous AI-only behavior. Errors are treated as "no content memory
 // available" by the caller, never fatal to a translation job.
 type MemoryResolver interface {
-	GetMemory(workspaceSlug string) (memory.Store, error)
+	GetMemory(workspaceID string) (memory.Store, error)
 }
 
 // MemoryResolverFunc adapts a plain function to the MemoryResolver interface.
-type MemoryResolverFunc func(workspaceSlug string) (memory.Store, error)
+type MemoryResolverFunc func(workspaceID string) (memory.Store, error)
 
 // GetMemory implements MemoryResolver.
-func (f MemoryResolverFunc) GetMemory(workspaceSlug string) (memory.Store, error) {
-	return f(workspaceSlug)
+func (f MemoryResolverFunc) GetMemory(workspaceID string) (memory.Store, error) {
+	return f(workspaceID)
 }
 
 // recycleResult reports how a recycle pass split the input blocks: which blocks
@@ -51,25 +51,15 @@ type recycleResult struct {
 	memoryCount int
 }
 
-// recycleTermRules resolves the term rules a recycle pass holds its matches to.
-// It is the derivation the translate step renders into its prompt
-// (TermRulesFromConcepts), so recycle and drafting answer to the same rules. A
-// terms read that fails is logged and yields no rules: terminology never fails
-// a translation. The project's recipe term rules for the target join them, as
-// they join the drafting step's (TranslateBinding.termRules).
-func recycleTermRules(ctx context.Context, tb terms.Terminology, proj *store.Project, source, target model.LocaleID) []coreprofile.TermRule {
-	declared := store.RecipeTermRulesOf(proj).For(string(target))
-	projectID := ""
+// RecycleTermRules resolves the term rules a counted recycle pass holds its
+// matches to: the ones a translation into the target takes
+// (TranslateBinding.termRules), so an estimate fills what the run would.
+func RecycleTermRules(ctx context.Context, tb terms.Terminology, proj *store.Project, source, target model.LocaleID) ([]coreprofile.TermRule, error) {
+	b := TranslateBinding{Terms: tb, Project: proj, TargetLocale: target}
 	if proj != nil {
-		projectID = proj.ID
+		b.ProjectID = proj.ID
 	}
-	rules, err := TermRulesFromConcepts(ctx, tb, projectID, source, target)
-	if err != nil {
-		slog.WarnContext(ctx, "terms read failed; recycling without term rules",
-			"project_id", projectID, "target", string(target), "error", err)
-		return declared
-	}
-	return coreprofile.WithDeclaredTermRules(rules, declared)
+	return b.termRules(ctx, source)
 }
 
 // recycleBlocks runs the one framework recycle tool over the stored blocks and
@@ -78,13 +68,14 @@ func recycleTermRules(ctx context.Context, tb terms.Terminology, proj *store.Pro
 //
 // The pass reuses an entry approved for the same source (the plain,
 // structural or generalized key) or for a cosmetic edit of it, and nothing
-// else (recycleLookups). A block whose words changed goes to the drafter. A
-// block counts as filled when the pass put a target on it. A cosmetic match is
-// reused whatever it scores.
+// else (recycleLookups). A block whose words changed goes to the drafter, and
+// one whose links alone changed is filled with its own links
+// (fwmemory.ReuseFor). A block counts as filled when the pass put a target on
+// it (settled). A cosmetic match is reused whatever it scores.
 //
 // ledger is the stream's recorded bases, which decide which blocks are
 // candidates at all: see decisionLedger.needsDraft. termRules are the rules the
-// run's drafter is given (recycleTermRules). A match that breaks one is not
+// run's drafter is given (GoverningContext.TermRules). A match that breaks one is not
 // filled, so its unit stays in the remainder and is drafted.
 func recycleBlocks(ctx context.Context, tm memory.Store, storedBlocks []*venue.StoredBlock, sourceLocale, targetLocale model.LocaleID, ledger decisionLedger, termRules []coreprofile.TermRule) (recycleResult, error) {
 
@@ -94,7 +85,7 @@ func recycleBlocks(ctx context.Context, tm memory.Store, storedBlocks []*venue.S
 	// recorded basis names wording that has since been rewritten is candidate
 	// work, and so is one with no target at all.
 	var candidates []*venue.StoredBlock
-	priorTarget := map[string]string{}
+	prior := map[string]heldTargets{}
 	for _, sb := range storedBlocks {
 		if sb == nil || sb.Block == nil {
 			continue
@@ -103,7 +94,9 @@ func recycleBlocks(ctx context.Context, tm memory.Store, storedBlocks []*venue.S
 			continue
 		}
 		candidates = append(candidates, sb)
-		priorTarget[sb.Block.ID] = model.RunsText(localeTargetRuns(sb.Block, targetLocale))
+		// The pass runs over the block without its previous translation, so a
+		// target it holds afterwards is one the pass put there.
+		prior[sb.Block.ID] = takeTargets(sb.Block, targetLocale)
 	}
 
 	lookups, err := recycleLookups(ctx, tm, candidates, sourceLocale)
@@ -120,22 +113,87 @@ func recycleBlocks(ctx context.Context, tm memory.Store, storedBlocks []*venue.S
 		return recycleResult{}, err
 	}
 
-	// A candidate is filled when the pass PUT a target on it, which is the
-	// wording it carries now differing from the wording it carried before. A
-	// stale candidate arrives carrying its previous translation, so asking only
-	// whether a target exists would count every one of them as recycled and send
-	// none of them to the translator that has to redo them.
+	// A stale candidate the memory does not answer goes to the translator with
+	// its previous translation back on it.
+	units := make(map[string]*venue.StoredBlock, len(candidates))
+	for _, sb := range candidates {
+		units[sb.Block.ID] = sb
+	}
 	var res recycleResult
 	for _, b := range partsToBlocks(outParts) {
-		text := model.RunsText(localeTargetRuns(b, targetLocale))
-		if text != "" && text != priorTarget[b.ID] {
+		held := prior[b.ID]
+		if ledger.settledBy(units[b.ID], b, held, targetLocale) {
 			res.filled = append(res.filled, b)
 		} else {
 			res.remainder = append(res.remainder, b)
 		}
+		held.putBack(b)
 	}
 	res.memoryCount = len(res.filled)
 	return res, nil
+}
+
+// heldTargets are the translations a block held in one locale, and the keys of
+// those its document holds as well (model.Block.NativeEditions).
+type heldTargets struct {
+	editions map[model.EditionKey]model.Edition
+	native   []model.EditionKey
+}
+
+// takeTargets takes the translations b holds in locale off it.
+func takeTargets(b *model.Block, locale model.LocaleID) heldTargets {
+	held := heldTargets{editions: map[model.EditionKey]model.Edition{}}
+	auth := b.Authoritative(model.AuthorityPolicy{})
+	for key, t := range b.EachEdition {
+		if key.Locale == locale && key != auth {
+			held.editions[key] = t
+		}
+	}
+	for _, key := range b.NativeEditions() {
+		if _, taken := held.editions[key]; taken {
+			held.native = append(held.native, key)
+		}
+	}
+	for key := range held.editions {
+		b.RemoveEdition(key)
+	}
+	return held
+}
+
+// putBack puts each translation taken back on b that b holds no other for. A
+// translation the document holds stays native where the pass filled it: the
+// document has a place for it, and the pass gave it new content, as an edit
+// does.
+func (h heldTargets) putBack(b *model.Block) {
+	for key, t := range h.editions {
+		if _, ok := b.Edition(key); !ok {
+			b.SetEdition(key, t)
+		}
+	}
+	for _, key := range h.native {
+		b.MarkNative(key)
+	}
+}
+
+// settledBy reports whether the target the pass put on b, the block of sb,
+// answers what the unit was owed. It does not when the pass put none there, or
+// put the wording the block already held on a unit a reviewer turned down.
+// The same wording on a unit whose source moved is an answer: the memory gives
+// it for the source the unit holds now, and the ledger marks the unit drafted.
+// A unit with no ledger record takes no such mark, so the translator answers
+// it.
+func (l decisionLedger) settledBy(sb *venue.StoredBlock, b *model.Block, held heldTargets, locale model.LocaleID) bool {
+	key := model.Variant(locale)
+	put, ok := b.TargetEdition(locale)
+	if !ok || !model.RunsHaveContent(put.Runs) {
+		return false
+	}
+	was, had := held.editions[key]
+	if !had || !bytes.Equal(model.CanonicalRunsJSON(was.Runs), model.CanonicalRunsJSON(put.Runs)) {
+		return true
+	}
+	d, ok := l.record(sb, key)
+	return ok && d.ReviewState != venue.ReviewStateRejected
 }
 
 // recycleLookups is the content memory the recycle pass asks: the exact tiers
@@ -269,9 +327,24 @@ func isLanguageEdition(key model.EditionKey) bool {
 // memoryEntryID derives a deterministic, content-addressed entry ID from the
 // language pair and the flattened source/target text. Two ingests of the same
 // translation therefore hit the same row (Add upserts by ID) and never
-// duplicate, the "add idempotently, content-hash keyed" contract.
+// duplicate, the "add idempotently, content-hash keyed" contract. A pair with
+// links of its own has linkedEntryID, and one promoted before that ID was
+// used stays under this one (promotedEntryID).
 func memoryEntryID(sourceLocale, targetLocale model.LocaleID, sourceRuns, targetRuns []model.Run) string {
 	sum := sha256.Sum256([]byte(partjoin.NUL(string(sourceLocale), string(targetLocale), model.RunsText(sourceRuns), model.RunsText(targetRuns))))
+	return "tmseed-" + hex.EncodeToString(sum[:])[:32]
+}
+
+// linkedEntryID is the entry ID of a pair whose codes hold something, such as
+// where a link leads: the words of memoryEntryID, and what the codes of both
+// texts hold (edit.CodesKey). It is memoryEntryID for any other pair.
+func linkedEntryID(sourceLocale, targetLocale model.LocaleID, sourceRuns, targetRuns []model.Run) string {
+	source, target := edit.CodesKey(sourceRuns), edit.CodesKey(targetRuns)
+	if source == "" && target == "" {
+		return memoryEntryID(sourceLocale, targetLocale, sourceRuns, targetRuns)
+	}
+	sum := sha256.Sum256([]byte(partjoin.NUL(string(sourceLocale), string(targetLocale),
+		model.RunsText(sourceRuns), model.RunsText(targetRuns), source, target)))
 	return "tmseed-" + hex.EncodeToString(sum[:])[:32]
 }
 
@@ -279,14 +352,10 @@ func memoryEntryID(sourceLocale, targetLocale model.LocaleID, sourceRuns, target
 // resolver, or nil when no resolver is configured or resolution fails (a content memory is
 // optional; its absence degrades to AI-only, never an error).
 func resolveJobMemory(deps *WorkerDeps, job *TranslationJob) memory.Store {
-	if deps == nil || deps.MemoryResolver == nil {
+	if deps == nil || deps.MemoryResolver == nil || job.workspaceUnknown() {
 		return nil
 	}
-	slug := job.WorkspaceSlug
-	if slug == "" {
-		slug = "_anon"
-	}
-	tm, err := deps.MemoryResolver.GetMemory(slug)
+	tm, err := deps.MemoryResolver.GetMemory(job.WorkspaceID)
 	if err != nil || tm == nil {
 		return nil
 	}

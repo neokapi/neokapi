@@ -31,7 +31,7 @@ export function documentLinkOf(at: Omit<PassageLink, "stream">): string {
 }
 
 /**
- * The app path that opens an Explore link: the node's page in the Explore
+ * The app path that opens an Explore link: the node's page in the Context
  * tab, or the project's default place, whose page draws the project's map.
  */
 export function appPathOf(target: ExploreLinkTarget): string {
@@ -42,8 +42,8 @@ export function appPathOf(target: ExploreLinkTarget): string {
 }
 
 /**
- * The app path that opens a place in a document: the document at its block, in
- * the language the link names. Exact words are left out, so the page's path
+ * The app path that opens a place in a document: the document in the Content
+ * tab, at its block, in the language the link names. Exact words are left out, so the page's path
  * holds no content. The app reads the main stream only, so a link to another
  * one is not for it.
  */
@@ -57,7 +57,7 @@ function documentPathOf(at: PassageLink): string | undefined {
   }
   const ws = encodeURIComponent(at.workspace);
   const project = encodeURIComponent(at.project);
-  return `/explore/${ws}/${project}/document?${place.toString()}`;
+  return `/content/${ws}/${project}/document?${place.toString()}`;
 }
 
 /** The app path for an incoming URL, or undefined when the app has no page for it. */

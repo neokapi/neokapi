@@ -14,8 +14,8 @@ and content memory, and the record of who approved what. It is stored in your
 [workspace](/kapi/project-store) on this machine, shared by every clone and
 worktree of the project. Once you share it, a rule one person keeps applies on
 every machine that syncs the project. The context is shared through a server
-the project connects to. In Kapi Desktop, the **Share** tab of the project's
-Project Settings shows where the context is kept and runs the sync. On the
+the project connects to. In Kapi Desktop, **Sharing**, a tab of **Settings**,
+shows where the context is kept and runs the sync. On the
 command line, `kapi context sync` shares the context with the rest of the
 team.
 
@@ -69,9 +69,13 @@ shared too, because the workspace stores them until a delivery writes them. Two
 machines that edit one such draft each keep their edit when they changed
 different blocks. When both changed the same block, the edit made first is
 kept and `kapi status` lists the other as a conflict. Kapi Desktop shows each
-conflict on the project's home with both wordings: keep the current wording,
+conflict on the project's **Home** with both wordings: keep the current wording,
 take the other one, or write a new one. Editing that block again from the
 command line or through an agent settles it the same way.
+
+Two people can change one term or one voice. Changes to different parts all stay,
+and for a change to the same part
+[one of them chooses](/kapi/context-decisions#both-changed).
 
 Content files are shared through git.
 
@@ -95,17 +99,17 @@ caches under the checkout's `work/` are rebuilt from your content files.
 The `server:` block of `kapi.yaml` sets where the project's context is kept,
 and every checkout reads it:
 
-| Recipe | Keeps the context | Access |
+| In `kapi.yaml` | Keeps the context | Access |
 | --- | --- | --- |
 | no `server:` block | in your workspace on this machine | yours |
 | a `server:` block | in the project that the block connects to | whoever the server lets into that project |
 
-A project keeps its context on this machine until the recipe connects it to a
+A project keeps its context on this machine until `kapi.yaml` connects it to a
 server. `kapi init --server` connects it: it writes the `server:` block, and
 the next sync sends the context this machine holds to the server.
 [Working as a team](/kapi/working-as-a-team) lists the steps. Credentials never
-go in the recipe: each person signs in with their own account. Commit the
-recipe, so every checkout connects to the same project. `kapi pull`,
+go in `kapi.yaml`: each person signs in with their own account. Commit
+`kapi.yaml`, so every checkout connects to the same project. `kapi pull`,
 `kapi push` and `kapi up` then exchange the context with the content. To
 exchange the context alone, run:
 
@@ -149,7 +153,7 @@ Error: workspace: the context backend could not be reached: ...
 Nothing changed here at the pull. 1 operation waits to be shared; run `kapi context sync` again when the backend is reachable
 ```
 
-A recipe with a `context:` block fails to load. Remove the block: the
+A `kapi.yaml` with a `context:` block fails to load. Remove the block: the
 `server:` block decides where the context is kept.
 
 ### From the browser {#from-the-browser}
@@ -223,11 +227,11 @@ commands that open the project print a notice to standard error:
 note: this project has context files (.kapi/memory/memory.json, .kapi/terms.json) that are not imported into its store yet. Nothing in them applies until `kapi store import` imports them
 ```
 
-`kapi check` lists the same line as a configuration warning, which never
-changes the score, the gate or the verdict. Kapi Desktop shows it on the
-project and on the workspace home. An assistant that reads the project's
-context gets the notice too, so it can show you what to run. kapi prints the
-notice only while the project has no context.
+`kapi check` lists the same line as a configuration warning, which never changes
+the score, the gate or the verdict. Kapi Desktop shows it on **Home** with **All
+projects** picked, and in the project's **Settings** under **Files**. An
+assistant that reads the project's context gets the notice too, so it can show
+you what to run. kapi prints the notice only while the project has no context.
 
 ## Storing context in one file {#carrying-context-in-one-file}
 

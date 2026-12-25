@@ -2,13 +2,15 @@ package jobs
 
 import (
 	"context"
-	"github.com/neokapi/neokapi/core/partjoin"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
 )
@@ -34,10 +36,12 @@ type PromotionMemory interface {
 	GetEntry(ctx context.Context, id string) (memory.Entry, bool, error)
 	AddIfAbsent(ctx context.Context, entry memory.Entry) (bool, error)
 	AddOrigin(ctx context.Context, id string, origin memory.Origin, properties map[string]string) (bool, error)
-	RemoveOrigin(ctx context.Context, id, source, key string) (bool, error)
+	RemoveOrigin(ctx context.Context, id string, origin memory.Origin) (bool, error)
 	// RecordDecision appends a verdict to the pair's review history, which
 	// stays when a rejection evicts the entry.
 	RecordDecision(ctx context.Context, id string, d memory.Decision) (bool, error)
+	// Decisions is the review history kept under an entry's ID.
+	Decisions(ctx context.Context, id string) ([]memory.Decision, error)
 }
 
 // promotionOrigin is the origin source an approval records on the entry that
@@ -55,8 +59,8 @@ const promotionOrigin = "approval"
 // An approval of a pair the memory already holds adds its origin and leaves
 // the text alone. An entry under the pair's id whose text a person has since
 // changed is that person's, and the approval leaves it as it is. A rejection
-// removes the approval's origin; an entry another origin still holds, a
-// person's edit among them, stays.
+// removes the project's own approval; an entry another origin still holds,
+// another project's approval or a person's edit among them, stays.
 func PromoteDecisionsToMemory(
 	ctx context.Context,
 	cs store.ContentStore,
@@ -99,11 +103,19 @@ func PromoteDecisionsToMemory(
 			continue
 		}
 		// Where this item's content sits, rendered as the translate step asks
-		// from (BuildTranslateConfig's Point), so the step that drafts the
-		// block's next version reads this answer from the same place.
-		point := CollectionPoint(TranslateBinding{
+		// from (GoverningContext.Place), so the step that drafts the block's
+		// next version reads this answer from the same place. An answer whose
+		// place cannot be read is not promoted: at the project's default point
+		// it would steer content that sits elsewhere.
+		col, err := TranslateBinding{
 			Store: cs, ProjectID: projectID, Stream: stream, ItemName: itemName,
-		}.Collection(ctx))
+		}.Collection(ctx)
+		if err != nil {
+			slog.WarnContext(ctx, "memory promotion: the item's place was not read, so its answers are not promoted",
+				"project", projectID, "item", itemName, "error", err)
+			continue
+		}
+		point := CollectionPoint(col)
 		bySource := map[string]*venue.StoredBlock{}
 		for _, sb := range rows {
 			if sb.SourceID != "" {
@@ -156,19 +168,29 @@ func PromoteDecisionsToMemory(
 				continue
 			}
 
-			entryID := memoryEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns)
+			entryID, err := promotedEntryID(ctx, tm, sourceLocale, variant.Locale, sourceRuns, targetRuns)
+			if err != nil {
+				slog.WarnContext(ctx, "memory promotion: entry read failed",
+					"project", projectID, "unit", d.Unit, "error", err)
+				continue
+			}
 			if cfg.recordsHistory(d) {
 				recordDecision(ctx, tm, entryID, memory.PairHash(sourceLocale, variant.Locale, sourceRuns, targetRuns),
 					projectID, itemName, variant.Locale, d, now)
 			}
 			if d.ReviewState == "rejected" {
+				// The approval may sit under either ID of the pair, or, given
+				// before linkedEntryID was used, on the entry of another text
+				// with the same words.
 				removed := false
-				for _, key := range approvalOriginKeys(d.Unit, variant) {
-					gone, err := tm.RemoveOrigin(ctx, entryID, promotionOrigin, key)
+				for _, id := range slices.Compact([]string{
+					memoryEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns),
+					linkedEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns),
+				}) {
+					gone, err := withdrawApproval(ctx, tm, id, projectID, d.Unit, variant)
 					if err != nil {
 						slog.WarnContext(ctx, "memory eviction failed",
 							"project", projectID, "unit", d.Unit, "error", err)
-						break
 					}
 					removed = removed || gone
 				}
@@ -208,6 +230,14 @@ func PromoteDecisionsToMemory(
 					// sat in, so both outlive the block.
 					TargetKind: sb.Block.TargetOriginKind(variant.Locale),
 					ItemPath:   itemName,
+					// The entry is one per pair, so projects that approve the
+					// same pair share it, and so do two texts of one project.
+					// The origin says whose approval this is, of which text and
+					// where the project holds it.
+					Locale:    variant.Locale,
+					ProjectID: projectID,
+					Point:     point,
+					Unit:      sb.Block.ChainKey(),
 				}},
 				CreatedAt: now,
 				UpdatedAt: now,
@@ -224,6 +254,36 @@ func PromoteDecisionsToMemory(
 		}
 	}
 	return promoted, evicted
+}
+
+// promotedEntryID is the ID the memory holds or will hold a pair under. Two
+// texts with the same words and other links are two pairs (linkedEntryID). An
+// entry written before that keeps the ID of its words, and stands for the pair
+// whose links it holds. So does the history of one a rejection evicted.
+func promotedEntryID(ctx context.Context, tm PromotionMemory, source, target model.LocaleID, sourceRuns, targetRuns []model.Run) (string, error) {
+	words, linked := memoryEntryID(source, target, sourceRuns, targetRuns), linkedEntryID(source, target, sourceRuns, targetRuns)
+	if words == linked {
+		return words, nil
+	}
+	entry, held, err := tm.GetEntry(ctx, words)
+	if err != nil {
+		return "", err
+	}
+	if held {
+		if edit.CodesKey(entry.Variant(source)) == edit.CodesKey(sourceRuns) && edit.CodesKey(entry.Variant(target)) == edit.CodesKey(targetRuns) {
+			return words, nil
+		}
+		return linked, nil
+	}
+	history, err := tm.Decisions(ctx, words)
+	if err != nil {
+		return "", err
+	}
+	pair := memory.PairHash(source, target, sourceRuns, targetRuns)
+	if slices.ContainsFunc(history, func(d memory.Decision) bool { return d.PairHash == pair }) {
+		return words, nil
+	}
+	return linked, nil
 }
 
 // approvesCurrentSource reports whether an approval's basis is the source the
@@ -250,6 +310,36 @@ func approvalOriginKeys(unit string, edition model.EditionKey) []string {
 		keys = append(keys, unit)
 	}
 	return keys
+}
+
+// withdrawApproval removes the approvals project gave unit's edition from the
+// entry id holds, and reports whether the entry went with them. The approval of
+// another project, or on another text, is its own and keeps the entry.
+//
+// Before origins named their project, the entry held one for a unit, whoever
+// gave it. So one that names none stands for every project that approved the pair
+// under that unit, and goes when no other project still does.
+func withdrawApproval(ctx context.Context, tm PromotionMemory, id, project, unit string, edition model.EditionKey) (bool, error) {
+	entry, held, err := tm.GetEntry(ctx, id)
+	if err != nil || !held {
+		return false, err
+	}
+	keys := approvalOriginKeys(unit, edition)
+	removed := false
+	for _, o := range entry.Origins {
+		if o.Source != promotionOrigin || !slices.Contains(keys, o.Key) {
+			continue
+		}
+		if o.ProjectID != project && (o.ProjectID != "" || entry.ApprovedElsewhere(project, unit, edition.Locale)) {
+			continue
+		}
+		gone, err := tm.RemoveOrigin(ctx, id, o)
+		if err != nil {
+			return removed, err
+		}
+		removed = removed || gone
+	}
+	return removed, nil
 }
 
 // PromoteOption adjusts PromoteDecisionsToMemory.

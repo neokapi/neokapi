@@ -51,38 +51,27 @@ func FragmentMarkdown(node *projection.RenderNode) string {
 }
 
 func fragmentTableMarkdown(node *projection.RenderNode) string {
-	rows := node.Children
-	if len(rows) == 0 {
-		return ""
-	}
-	width := 0
-	for _, r := range rows {
-		if len(r.Children) > width {
-			width = len(r.Children)
-		}
-	}
+	grid, width := projection.TableCells(node)
 	if width == 0 {
 		return ""
 	}
-	cells := func(r *projection.RenderNode) []string {
+	cells := func(row []projection.TableNodeCell) []string {
 		out := make([]string, width)
-		for i, c := range r.Children {
-			if i < width {
-				out[i] = escapeTableCell(renderInlineMarkdown(c.Runs))
+		for _, c := range row {
+			var lines []string
+			for _, leaf := range c.Node.Leaves() {
+				lines = append(lines, escapeTableCell(renderInlineMarkdown(leaf.Runs)))
 			}
+			out[c.Column] = strings.Join(lines, cellLineBreak)
 		}
 		return out
 	}
 	line := func(c []string) string { return "| " + strings.Join(c, " | ") + " |" }
 	var b strings.Builder
-	b.WriteString(line(cells(rows[0])))
+	b.WriteString(line(cells(grid[0])))
 	b.WriteByte('\n')
-	sep := make([]string, width)
-	for i := range sep {
-		sep[i] = "---"
-	}
-	b.WriteString(line(sep))
-	for _, r := range rows[1:] {
+	b.WriteString(line(delimiters(width, nil)))
+	for _, r := range grid[1:] {
 		b.WriteByte('\n')
 		b.WriteString(line(cells(r)))
 	}

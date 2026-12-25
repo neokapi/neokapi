@@ -16,7 +16,13 @@ import type { ChangeSet } from "../../types/brand-graph";
 import { useChangesets } from "../../hooks/useChangesetsApi";
 import { useUserDisplayNames } from "../../hooks/useMembersApi";
 import { formatRelative } from "../shell/atoms";
-import { sortByWaiting, waitingSince } from "../dashboard/metrics";
+
+/** The instant a change-set started waiting for a decision. */
+const waitingSince = (cs: ChangeSet) => cs.submitted_at || cs.updated_at || cs.created_at;
+
+/** The ones that have waited longest first. */
+export const sortByWaiting = (changesets: ChangeSet[]): ChangeSet[] =>
+  [...changesets].sort((a, b) => Date.parse(waitingSince(a)) - Date.parse(waitingSince(b)));
 
 /** How many waiting change-sets the banner names before it summarises the rest. */
 const MAX_ROWS = 3;

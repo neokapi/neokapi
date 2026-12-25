@@ -33,13 +33,13 @@ func NewUpCmd(a *App) *cobra.Command {
 		Short:   "Bring the project up to date: run the default flow and stop where a gate holds content back",
 		GroupID: "work",
 		Args:    cobra.NoArgs,
-		Long: `Bring the project up to date: the recipe declares the languages, the flow, and
+		Long: `Bring the project up to date: kapi.yaml declares the languages, the flow, and
 the gates that decide shippable; kapi up runs the project's default flow
 (defaults.flow) over every target language, looping until every gated locale is
 shippable or waits for review.
 
 Without defaults.flow, up runs the built-in default flow, Memory reuse (recycle)
-followed by AI translate, so a recipe needs no flow YAML at all to catch up.
+followed by AI translate, so a kapi.yaml needs no flow YAML at all to catch up.
 Setting defaults.flow replaces the built-in default.
 
 Before each pass, up re-syncs the project block store with the working tree:
@@ -60,22 +60,22 @@ The materialize policy determines whether the run owns delivery of the
 target-language files. Under 'defaults.materialize: on-converge' (or the
 --materialize flag) it does, and the ship gate holds it back: each pass drafts
 into a run-local tree, and only a locale whose gated collections are all shippable
-has its files written where the recipe points, and the files of a locale
+has its files written where kapi.yaml points, and the files of a locale
 waiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to
 'kapi merge' and claims no gate.
 
-Venue: in a server-connected project (a recipe with a server: block) the loop
-runs on the Bowrain server by default, through the bowrain plugin, on
-the org's keys, against the org's shared Memory and terminology, and this command
-pushes local changes, streams the server run's live progress, and pulls the
-produced targets. --local keeps the loop on this machine and then pushes the
-results so the server never goes stale. Without a bowrain plugin that reads
-the server: block, up fails and names the version to install; --local then
-runs the loop here and pushes nothing. --server fails in a project with no
-server: block. The resolved venue is printed first whenever the recipe
-connects to a server. Without that block, up is purely local.
+In a project connected to a server (a kapi.yaml with a server: block) the work
+happens on the Bowrain server by default, through the bowrain plugin, with your
+organization's keys, content memory and terms. This command pushes local
+changes, shows the server's progress, and pulls the translations it made.
+--local does the work on this machine and pushes the results when it ends.
+Without a bowrain plugin that reads the server: block, up fails and names the
+version to install; --local then works here and pushes nothing. --server fails in
+a project with no server: block. The first line says where the work happens
+whenever kapi.yaml connects to a server. Without that block, up works on this
+machine alone.
 
---plan is a dry run in every venue: instead of running anything, up reports
+--plan is a dry run, wherever the work happens: instead of running anything, up reports
 the pending work per (collection, locale): blocks missing a target, exact Memory
 leverage, the remaining AI work, and a rough token estimate, computed locally
 against the working tree, with no provider calls and no writes. Combine with
@@ -103,15 +103,15 @@ advisory: it never approves a block, and 'kapi status --review' lists it.`,
   kapi up --recycle-only # fill exact content-memory matches only, with no provider
   kapi up --pre-review   # then have the AI model score the translations awaiting review
   kapi up --materialize  # also write target-language files for the shippable locales
-  kapi up --local        # connected project: run the loop on this machine, then push the results
-  kapi up -p kapi.yaml   # bring an explicit project recipe up to date`,
+  kapi up --local        # connected project: do the work on this machine, then push the results
+  kapi up -p kapi.yaml   # bring the project of this kapi.yaml up to date`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			projectPath, err := ResolveProjectPath(cmd)
 			if err != nil {
 				return err
 			}
 			if projectPath == "" {
-				return errors.New("kapi up needs a project. Pass -p <recipe> or run from inside a kapi project directory")
+				return errors.New("kapi up needs a project. Pass -p <path to kapi.yaml> or run from inside a kapi project directory")
 			}
 			return runUpWithVenue(a, cmd, projectPath)
 		},
@@ -121,14 +121,14 @@ advisory: it never approves a block, and 'kapi status --review' lists it.`,
 	a.AddUpRunFlags(cmd)
 	AddUpFlags(cmd)
 	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return host.UpFlagError(err) })
-	cmd.Flags().Bool("local", false, "run the loop on this machine even when the recipe declares a server (the results are then pushed so the server stays current)")
-	cmd.Flags().Bool("server", false, "require the server venue: fail when the recipe has no server: block, rather than run the loop on this machine")
-	cmd.Flags().Duration("timeout", 15*time.Minute, "server venue: maximum time to wait for the server run to finish before pulling available results")
+	cmd.Flags().Bool("local", false, "do the work on this machine even when kapi.yaml declares a server, and push the results when it ends")
+	cmd.Flags().Bool("server", false, "require the server: fail when kapi.yaml has no server: block, rather than do the work on this machine")
+	cmd.Flags().Duration("timeout", 15*time.Minute, "for a run on the server: maximum time to wait for it to finish before pulling available results")
 	// Registered here as well as in the plumbing that acts on it: this command
 	// parses argv and forwards what the user set, so a flag only the plumbing
 	// declares is rejected as unknown before the plumbing ever runs.
-	cmd.Flags().Bool("fail-on-incomplete-watch", false, "server venue: when the run's event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready")
-	cmd.Flags().Bool("fail-on-unwritten", false, "server venue: exit 1 when the pull could not write a translation, instead of reporting it and writing the rest")
+	cmd.Flags().Bool("fail-on-incomplete-watch", false, "for a run on the server: when its event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready")
+	cmd.Flags().Bool("fail-on-unwritten", false, "for a run on the server: exit 1 when the pull could not write a translation, instead of reporting it and writing the rest")
 	return cmd
 }
 
@@ -208,7 +208,7 @@ func upVenueOptions(cmd *cobra.Command) host.UpVenueOptions {
 	}
 }
 
-// printUpVenue names the resolved venue on stderr before the run starts.
+// printUpVenue says on stderr where the work happens, before the run starts.
 // Printed only when a bound venue makes the choice ambiguous; a plain
 // local project gets no banner. Suppressed under --quiet and --json (the
 // NDJSON stream is the machine surface; agents read the plan/events).
@@ -218,13 +218,13 @@ func printUpVenue(a *App, cmd *cobra.Command, local bool, serverURL string) {
 	}
 	target := serverURL
 	if target == "" {
-		target = "server"
+		target = "the server"
 	}
 	if local {
-		fmt.Fprintf(cmd.ErrOrStderr(), "Venue: local (--local), running the loop on this machine; results push to %s.\n", target)
+		fmt.Fprintf(cmd.ErrOrStderr(), "Working on this machine (--local). The results go to %s when the run ends.\n", target)
 		return
 	}
-	fmt.Fprintf(cmd.ErrOrStderr(), "Venue: server, running the loop on %s (use --local to run it on this machine).\n", target)
+	fmt.Fprintf(cmd.ErrOrStderr(), "Working on %s. Add --local to do the work on this machine.\n", target)
 }
 
 // UndeclaredFlags names, as typed, each of cmd's own flags that is set and is

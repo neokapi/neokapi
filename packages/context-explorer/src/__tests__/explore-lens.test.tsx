@@ -22,6 +22,7 @@ import {
   timeLens,
 } from "../stories/lens-fixtures";
 import { SLICE_AXES } from "../stories/slice-fixtures";
+import { linkTo } from "../stories/fixtures";
 
 describe("lens model", () => {
   it("reads which measures a venue could not answer", () => {
@@ -244,6 +245,7 @@ describe("VoiceFocus", () => {
   it("opens a voice's page with its places, rules by whether they fail, findings and operations", async () => {
     render(
       <FocusPage
+        link={linkTo}
         source={makeLensSource()}
         node={{ kind: "voice", id: "kapimart" }}
         project="KapiMart"

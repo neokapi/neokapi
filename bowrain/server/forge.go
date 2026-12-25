@@ -23,7 +23,9 @@ import (
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // maxForgeWebhookBody bounds an inbound webhook payload. Push events are a few
@@ -434,58 +436,105 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 		slog.Warn("forge delivery: project lookup failed", "project", ev.ProjectID, "error", err)
 		return fmt.Errorf("read project: %w", err)
 	}
-	items, err := s.materializeDelivery(ctx, proj, forgeStream)
+	docs, err := s.materializeDelivery(ctx, proj, forgeStream)
 	if err != nil {
 		slog.Warn("forge delivery: materialize failed", "project", ev.ProjectID, "error", err)
+		for _, cfg := range bound {
+			s.setConnectorLastDelivery(context.WithoutCancel(ctx), cfg, bstore.DeliveryFailed, platconn.PublishReport{})
+		}
 		return fmt.Errorf("materialize: %w", err)
-	}
-	if len(items) == 0 {
-		return nil
 	}
 
 	var failed []error
-
 	title, bodyText := forgeDeliveryReport(ev, proj)
-	for _, cfg := range bound {
-		// The server's own delivery of the project's content.
-		conn, err := s.Services.Connector.Connector(principal.WithContext(ctx, principal.SystemOf(ev.ProjectID)), cfg.WorkspaceID, cfg.ID)
+	opts := platconn.PublishOptions{
+		Message:  "chore: update translations",
+		Metadata: map[string]string{"pr_title": title, "pr_body": bodyText},
+	}
+	reports := make([]*platconn.PublishReport, len(bound))
+	for i, cfg := range bound {
+		report, err := s.deliverThrough(ctx, cfg, docs, opts)
 		if err != nil {
-			slog.Warn("forge delivery: connector not live", "connector", cfg.ID, "error", err)
+			slog.Warn("forge delivery: failed", "connector", cfg.ID, "project", ev.ProjectID, "error", err)
 			failed = append(failed, fmt.Errorf("connector %s: %w", cfg.ID, err))
 			continue
 		}
-		err = conn.Publish(ctx, items, platconn.PublishOptions{
-			Message: "chore: update translations",
-			Metadata: map[string]string{
-				"pr_title": title,
-				"pr_body":  bodyText,
-			},
-		})
-		if err != nil {
-			slog.Warn("forge delivery: publish failed", "connector", cfg.ID, "project", ev.ProjectID, "error", err)
-			failed = append(failed, fmt.Errorf("connector %s: %w", cfg.ID, err))
-			continue
-		}
+		reports[i] = &report
 		slog.Info("forge delivery: delivered", "connector", cfg.ID, "project", ev.ProjectID,
+			"outcome", report.Outcome, "files", report.Files, "left_out", len(report.LeftOut),
 			"passed", ev.Data["languages_passed"], "behind", ev.Data["languages_behind"])
+	}
+
+	// How each went is recorded even when the delivery ran out of time.
+	ctx = context.WithoutCancel(ctx)
+	inAnother := filesOfAnotherRepository(reports)
+	for i, cfg := range bound {
+		if reports[i] == nil {
+			s.setConnectorLastDelivery(ctx, cfg, bstore.DeliveryFailed, platconn.PublishReport{})
+			continue
+		}
+		report := *reports[i]
+		report.LeftOut = slices.DeleteFunc(report.LeftOut, func(l platconn.LeftOut) bool {
+			return l.Reason == platconn.LeftOutNotHere && inAnother(l.Path)
+		})
+		s.setConnectorLastDelivery(ctx, cfg, string(report.Outcome), report)
 	}
 	return errors.Join(failed...)
 }
 
-// materializeDelivery turns the blocks stored on one stream of the project
-// into per-locale target files: for every source item and every target language, a copy of the item's
-// blocks with that locale's translation promoted to the source position (what
-// a format writer emits), at the conventional target path. Items where a
-// locale has no deliverable translations are skipped rather than delivered
-// empty.
+// filesOfAnotherRepository answers whether a file one repository of a project
+// does not hold is one of another's. A project may take its content from several,
+// and what goes to the next one is not left out. A repository whose delivery
+// failed, nil among the reports, may hold any of them.
+func filesOfAnotherRepository(reports []*platconn.PublishReport) func(path string) bool {
+	nowhere := map[string]int{}
+	for _, r := range reports {
+		if r == nil {
+			continue
+		}
+		for _, l := range r.LeftOut {
+			if l.Reason == platconn.LeftOutNotHere {
+				nowhere[l.Path]++
+			}
+		}
+	}
+	return func(path string) bool { return nowhere[path] < len(reports) }
+}
+
+// deliverThrough hands the project's translations to one connector. With none
+// to deliver it leaves the repository alone.
+func (s *Server) deliverThrough(ctx context.Context, cfg bstore.ConnectorConfig, docs []platconn.DocumentTranslation, opts platconn.PublishOptions) (platconn.PublishReport, error) {
+	if len(docs) == 0 {
+		return platconn.PublishReport{Outcome: platconn.PublishUnchanged}, nil
+	}
+	// The server's own delivery of the project's content.
+	conn, err := s.Services.Connector.Connector(principal.WithContext(ctx, principal.SystemOf(cfg.Config["project_id"])), cfg.WorkspaceID, cfg.ID)
+	if err != nil {
+		return platconn.PublishReport{}, err
+	}
+	repo, ok := conn.(platconn.Publisher)
+	if !ok {
+		return platconn.PublishReport{}, errors.New("the connector takes no files")
+	}
+	return repo.Publish(ctx, docs, opts)
+}
+
+// materializeDelivery reads the translations one stream of the project has to
+// deliver: every source item in every target language that has some, with the
+// item's texts in the order its document reads. It hands over no source text.
+// The connector writes each translation into the document as the repository
+// holds it, and the hashes say which text it was made for.
 //
-// Governed projects (workflow_enabled != "false") ship only APPROVED
-// translations (RV-A): a established target is a person's decision
-// to ship; a draft/translated one is not, so unreviewed drafts are withheld
-// until approved. A non-governed project keeps the kapi-drafts-ship semantics,
-// any committed target delivers, so this path stays byte-for-byte identical
-// for it.
-func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Project, stream string) ([]*platconn.ContentItem, error) {
+// A project with review on (workflowReviewEnabled) ships only approved
+// translations. Any other project ships each one whose wording nobody rejected
+// (platstore.RejectsTranslation), the rule its ship state goes by. Neither ships a
+// translation that was made for other words (translationOf). A text with no
+// translation to ship goes along without one, so that the others are matched
+// against the whole document.
+//
+// A repository's translations are items too once a fetch has read them. They
+// are the output of the item they translate, so none is delivered from them.
+func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Project, stream string) ([]platconn.DocumentTranslation, error) {
 	storeItems, err := s.ContentStore.ListItems(ctx, proj.ID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)
@@ -493,61 +542,212 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 	sourceLang := string(proj.DefaultSourceLanguage)
 	governed := workflowReviewEnabled(proj)
 
-	var out []*platconn.ContentItem
+	var turnedDown rejections
+	if !governed {
+		if turnedDown, err = readRejections(ctx, s.ContentStore, proj.ID, stream, proj.TargetLanguages); err != nil {
+			return nil, err
+		}
+	}
+
+	translations := map[string]bool{}
 	for _, item := range storeItems {
-		blocks, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
-			ProjectID: proj.ID, Stream: stream, ItemName: item.Name,
-		})
+		for _, locale := range proj.TargetLanguages {
+			// The path of a language the project also writes in is the
+			// document's own.
+			if to := targetPathFor(item.Name, sourceLang, string(locale)); to != item.Name {
+				translations[to] = true
+			}
+		}
+	}
+
+	unplaced, err := s.unplacedItems(ctx, proj.ID, stream)
+	if err != nil {
+		return nil, err
+	}
+
+	var out []platconn.DocumentTranslation
+	for _, item := range storeItems {
+		if translations[item.Name] {
+			continue
+		}
+		texts, err := s.readItemTexts(ctx, proj, stream, item)
 		if err != nil {
-			return nil, fmt.Errorf("get blocks for %s: %w", item.Name, err)
+			return nil, err
 		}
 		for _, locale := range proj.TargetLanguages {
-			var promoted []*model.Block
-			for _, sb := range blocks {
-				if sb.Block == nil || !sb.Block.HasTarget(locale) {
-					continue
-				}
-				// Governed delivery ships only approved (established)
-				// targets; a governed item/locale with zero approved blocks is
-				// skipped as empty, exactly as an untranslated one is.
-				if governed && !targetApproved(sb.Block, locale) {
-					continue
-				}
-				// The copy holds its own set of editions, its source entry
-				// included, so promoting this locale's translation leaves the
-				// stored block and the copies made for the other locales as
-				// they were. A struct copy would share the source entry.
-				cp := sb.Block.CopyEditionSet()
-				cp.SetSourceRuns(sb.Block.TargetRuns(locale))
-				// Restore the source-reader block id (the store re-mints an internal
-				// id on ingest and keeps the reader's id in SourceID). Faithful
-				// re-parse delivery re-reads the source and binds each skeleton ref
-				// to the reviewed target by id, so the delivered block must carry the
-				// id the freshly-parsed source assigns, the reader's id, not the
-				// internal one.
-				if sb.SourceID != "" {
-					cp.ID = sb.SourceID
-				}
-				promoted = append(promoted, cp)
+			doc, translated := texts.into(locale, governed, turnedDown)
+			doc.Ordered = !unplaced[item.Name]
+			if doc.Path != doc.Source && translated > 0 {
+				out = append(out, doc)
 			}
-			if len(promoted) == 0 {
-				continue
-			}
-			out = append(out, &platconn.ContentItem{
-				ID:     item.Name + ":" + string(locale),
-				Name:   item.Name,
-				Path:   targetPathFor(item.Name, sourceLang, string(locale)),
-				Format: item.Format,
-				Locale: locale,
-				Blocks: promoted,
-				// The store item name is the source-relative path; hand it to the
-				// connector so faithful re-parse delivery can find the co-located
-				// source document (the frame it reconstructs the target from).
-				Metadata: map[string]string{"source_path": item.Name},
-			})
 		}
 	}
 	return out, nil
+}
+
+// unplacedItems are the items of a stream with a text whose place in its
+// document the project never recorded.
+func (s *Server) unplacedItems(ctx context.Context, projectID, stream string) (map[string]bool, error) {
+	rows, err := s.ContentStore.ListBlockHashes(ctx, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("list the places of the texts: %w", err)
+	}
+	out := map[string]bool{}
+	for _, row := range rows {
+		out[row.ItemName] = out[row.ItemName] || row.Position == 0 && !row.Gone
+	}
+	return out, nil
+}
+
+// itemTexts are the texts of one item in the order its document reads, with
+// what tells which translations of them may leave the project.
+type itemTexts struct {
+	proj      *platstore.Project
+	item      *platstore.Item
+	blocks    []*venue.StoredBlock
+	decisions map[decisionOn]venue.UnitDecision
+}
+
+func (s *Server) readItemTexts(ctx context.Context, proj *platstore.Project, stream string, item *platstore.Item) (itemTexts, error) {
+	blocks, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
+		ProjectID: proj.ID, Stream: stream, ItemName: item.Name, Order: platstore.BlockOrderDocument,
+	})
+	if err != nil {
+		return itemTexts{}, fmt.Errorf("get blocks for %s: %w", item.Name, err)
+	}
+	t := itemTexts{proj: proj, item: item, blocks: slices.DeleteFunc(blocks, func(sb *venue.StoredBlock) bool { return sb.Block == nil })}
+	if t.decisions, err = decisionsWithoutBasis(ctx, s.ContentStore, proj, stream, item.Name, t.blocks); err != nil {
+		return itemTexts{}, fmt.Errorf("read the decisions on %s: %w", item.Name, err)
+	}
+	return t, nil
+}
+
+// into is the item in one language, with the translations that may leave the
+// project, by the rule of materializeDelivery, and how many those are. governed
+// is workflowReviewEnabled of the project. A translation without words, and one
+// of a text that isn't for translation, stays here: it would take the text of
+// the document away. The caller says whether the texts are Ordered.
+func (t itemTexts) into(locale model.LocaleID, governed bool, turnedDown rejections) (doc platconn.DocumentTranslation, translated int) {
+	doc = platconn.DocumentTranslation{
+		Source:       t.item.Name,
+		Path:         targetPathFor(t.item.Name, string(t.proj.DefaultSourceLanguage), string(locale)),
+		Format:       t.item.Format,
+		Locale:       locale,
+		SourceLocale: t.proj.DefaultSourceLanguage,
+		Texts:        make([]platconn.TranslatedText, len(t.blocks)),
+	}
+	for i, sb := range t.blocks {
+		text := platconn.TranslatedText{
+			Key:         platstore.ItemBlockPrior(t.item.ID, sb.SourceID, sb.Block.ID, "", "").Key,
+			ContentHash: sb.ContentHash,
+			ContextHash: sb.ContextHash,
+			Codes:       edit.CodesOnly(sb.Block.SourceRuns()),
+			Name:        sb.Block.Name,
+		}
+		leaves := sb.Block.Translatable && model.RunsHaveContent(sb.Block.TargetRuns(locale)) && (!governed || targetApproved(sb.Block, locale)) && !turnedDown.reject(t.item.Name, sb, locale)
+		if leaves {
+			decision := t.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(model.Variant(locale))}]
+			if runs, current := translationOf(sb, locale, t.proj.DefaultSourceLanguage, decision); len(runs) > 0 {
+				text.Translation, text.Current = runs, current
+				translated++
+			}
+		}
+		doc.Texts[i] = text
+	}
+	return doc, translated
+}
+
+// decisionsWithoutBasis reads the decisions on the translations of an item that
+// do not record the text they were made for. The decision on such a one is the
+// only record that can name it.
+func decisionsWithoutBasis(ctx context.Context, cs platstore.ContentStore, proj *platstore.Project, stream, item string, blocks []*venue.StoredBlock) (map[decisionOn]venue.UnitDecision, error) {
+	reader, ok := platstore.Capability[platstore.BlockRecordsReader](cs)
+	if !ok {
+		return nil, nil
+	}
+	var units, variants []string
+	for _, locale := range proj.TargetLanguages {
+		variants = append(variants, bstore.VariantKeyText(model.Variant(locale)))
+	}
+	for _, sb := range blocks {
+		if slices.ContainsFunc(proj.TargetLanguages, func(locale model.LocaleID) bool {
+			_, recorded := sb.Block.Derivation(model.Variant(locale))
+			return !recorded && sb.Block.HasTarget(locale)
+		}) {
+			units = append(units, sb.SourceID)
+		}
+	}
+	found, err := reader.DecisionsOn(ctx, proj.ID, stream, item, units, variants)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[decisionOn]venue.UnitDecision, len(found))
+	for _, d := range found {
+		out[decisionOn{d.Unit, d.Variant}] = d
+	}
+	return out, nil
+}
+
+// translationOf is the translation of a text as the project holds it now, and
+// whether the project knows that it is one. It is empty for a translation that
+// was made for other words (venue.TranslationStale, as the page shows it). A
+// text keeps such a one until a new draft takes its place, and the words can be
+// those of another sentence, when a text took over the row of an earlier one.
+//
+// An approval is given for the words of a text, and the store lowers it when
+// they change. An approved translation that still has the codes of an earlier
+// text gets the present ones, and one with codes of its own is as somebody
+// chose it.
+//
+// A translation written outside kapi doesn't say what it was made for. The
+// decision on it does (decisionsWithoutBasis). With no decision, it is taken
+// for the text it stands beside.
+func translationOf(sb *venue.StoredBlock, locale, source model.LocaleID, decision venue.UnitDecision) (runs []model.Run, current bool) {
+	b, k := sb.Block, model.Variant(locale)
+	runs = b.TargetRuns(locale)
+	basis, recorded := b.Derivation(k)
+	if !recorded && decision.Revision == model.RunsRevision(k, runs) {
+		basis = model.Derivation{Rev: decision.Basis}
+	}
+	if basis.From.IsZero() {
+		// A revision a push recorded names the source under no language. It is
+		// taken under the project's.
+		basis.From = model.Variant(source)
+	}
+	standing := b.BasisStanding(basis)
+	if standing == model.StandingStale {
+		if present, ok := withPresentCodes(b, locale, basis); ok {
+			return present, true
+		}
+	}
+	if venue.TranslationStale(b, k, decision, sb.SourceRevision) {
+		return nil, false
+	}
+	return runs, targetApproved(b, locale) || standing != model.StandingUnknown
+}
+
+// withPresentCodes is the translation of a text that has the words the
+// translation was made for and other codes: its link was corrected, say, and no
+// new draft has taken the place of the translation. It holds the codes the text
+// has now.
+//
+// The words are known to be the same from basis, the revision of the text the
+// translation was made for. The text has that revision again with the
+// translation's codes in place of its own. It answers false for a translation
+// of other words, and for one that never had the codes of its text.
+func withPresentCodes(b *model.Block, locale model.LocaleID, basis model.Derivation) ([]model.Run, bool) {
+	present, made := b.SourceRuns(), b.TargetRuns(locale)
+	original, _, ok := edit.WithCodesOf(made, present, present, locale)
+	if !ok {
+		return nil, false
+	}
+	was := model.NewRunsBlock(b.ID, original)
+	was.SourceLocale, was.Properties = b.SourceLocale, b.Properties
+	if was.BasisStanding(basis) != model.StandingCurrent {
+		return nil, false
+	}
+	runs, _, ok := edit.WithCodesOf(present, original, made, locale)
+	return runs, ok
 }
 
 // targetPathFor derives the target file path for a locale from the source

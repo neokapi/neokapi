@@ -1,28 +1,35 @@
-// One proposed context change as a card on the Review tab's first path. It
+// One proposed context change as a card on the Review tab. It
 // answers three questions in order: what changes (the rule, term, voice rule
 // or note itself), where it applies (its point: the level and the
 // coordinates), and its impact (the blocks it reaches and the approvals it
 // would send back for review). Drop, Edit and Keep sit at its foot. The
 // server deals the card, offers its actions and measures the impact; the
 // card lays them out.
-import type { ContextCard, ImpactAnswer, ProjectScope } from "@neokapi/bowrain-client";
+import type { ContextCard, ImpactAnswer, ProjectScope, WordingEdit } from "@neokapi/bowrain-client";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
-import { contextCopyKind, keepRefusedReason, keepRefusedShown } from "../../lib/contextDeck";
+import {
+  contextCopyKind,
+  keepRefusedReason,
+  keepRefusedShown,
+  proposedWording,
+} from "../../lib/contextDeck";
 import { proposedByNames } from "../../lib/feed";
 import {
   contextCopy,
   contextKindLabel,
   contextStatusLabel,
-  contextWhereLabel,
+  contextWhereLabels,
   keepRefusedText,
+  keptBeforeText,
 } from "../../lib/labels";
 import { ContextBody } from "../ContextCard";
 import { CARD_SHADOW } from "../ReviewCard";
+import { WordingFields } from "../WordingFields";
 
 function Chip({ label, accent, testID }: { label: string; accent?: boolean; testID?: string }) {
   return (
@@ -54,10 +61,16 @@ export function impactKey(scope: ProjectScope, card: ContextCard) {
 
 /**
  * Whether the server can say what keeping the card would change: a
- * suggested term rule with a replacement, which the impact route measures.
+ * suggested term rule that replaces one word with another, which the impact
+ * route measures.
  */
 export function measuresImpact(card: ContextCard): boolean {
-  return card.kind === "term_rule" && card.status === "suggested" && !!card.term?.replacement;
+  return (
+    card.kind === "term_rule" &&
+    card.status === "suggested" &&
+    !!card.term?.replacement &&
+    !!card.term.term
+  );
 }
 
 /** The impact line: what keeping the card reaches, as the server measured it. */
@@ -127,11 +140,6 @@ function Impact({ card, scope }: { card: ContextCard; scope: ProjectScope }) {
   );
 }
 
-/** The wording an edit starts from: the rule's replacement or the proposed term. */
-export function editableWording(card: ContextCard): string {
-  return card.translation?.proposed ?? card.term?.replacement ?? "";
-}
-
 export function ContextChangeCard({
   card,
   scope,
@@ -146,22 +154,17 @@ export function ContextChangeCard({
   /** A decision about the card is on its way. */
   busy?: boolean;
   /** Keep the card, with the reviewer's own wording when they edited it. */
-  onKeep: (text?: string) => void;
+  onKeep: (edit?: WordingEdit) => void;
   onDrop: () => void;
 }) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const copy = contextCopy(contextCopyKind(card));
+  const [editing, setEditing] = useState<WordingEdit | null>(null);
+  const wording = proposedWording(card);
+  const copy = contextCopy(contextCopyKind(card), card.suggests);
   const canKeep = card.actions.includes("keep");
   const canEdit = card.actions.includes("edit");
   const canDrop = card.actions.includes("reject");
 
-  const date = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(activeLocale()) : "");
-  const where = [
-    contextWhereLabel(card.where.level),
-    ...Object.entries(card.where.coordinates ?? {}).map(([axis, value]) => `${axis}: ${value}`),
-  ];
-  if (card.where.valid_from) where.push(t("from {date}", { date: date(card.where.valid_from) }));
-  if (card.where.valid_to) where.push(t("until {date}", { date: date(card.where.valid_to) }));
+  const where = contextWhereLabels(card.where);
   const author = card.author.name || t("Unknown author");
   const byline =
     card.author.agent_authored && card.author.on_behalf_of
@@ -174,6 +177,7 @@ export function ContextChangeCard({
         : t("Written by {name}", { name: author });
   const proposed = proposedByNames(card.approval?.proposed_by, activeLocale());
   const refused = keepRefusedShown(card) ? keepRefusedReason(card) : undefined;
+  const before = keptBeforeText(card.lapsed);
 
   return (
     <View
@@ -223,6 +227,11 @@ export function ContextChangeCard({
           </Text>
         ) : null}
       </View>
+      {before ? (
+        <View testID="change-kept-before" className="bg-muted rounded-xl px-3 py-2">
+          <Text className="text-foreground text-sm">{before}</Text>
+        </View>
+      ) : null}
       {refused ? (
         <View testID="change-keep-refused" className="bg-warning rounded-xl px-3 py-2">
           <Text className="text-warning-foreground text-sm">{keepRefusedText(refused)}</Text>
@@ -232,14 +241,12 @@ export function ContextChangeCard({
       {editing !== null ? (
         <View className="gap-2">
           <Text className="text-muted-foreground text-xs font-semibold">Your wording</Text>
-          <TextInput
+          <WordingFields
             testID="change-edit-field"
-            value={editing}
-            onChangeText={setEditing}
-            autoFocus
-            autoCapitalize="none"
-            accessibilityLabel="Your wording"
-            className="border-border text-foreground min-h-12 rounded-xl border px-3 py-2.5 text-lg"
+            wording={wording}
+            withForms={!!card.translation}
+            edit={editing}
+            onEdit={setEditing}
           />
           <View className="flex-row gap-2">
             <Pressable
@@ -253,12 +260,12 @@ export function ContextChangeCard({
             <Pressable
               testID="change-edit-save"
               accessibilityRole="button"
-              disabled={busy || editing.trim() === ""}
-              onPress={() => onKeep(editing.trim())}
-              className={`bg-approve min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70 ${busy || editing.trim() === "" ? "opacity-50" : ""}`}
+              disabled={busy || editing.text.trim() === ""}
+              onPress={() => onKeep(editing)}
+              className={`bg-approve min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70 ${busy || editing.text.trim() === "" ? "opacity-50" : ""}`}
             >
               <Text className="text-approve-foreground text-sm font-semibold">
-                Keep your wording
+                {card.suggests ? copy.keep : t("Keep your wording")}
               </Text>
             </Pressable>
           </View>
@@ -283,7 +290,7 @@ export function ContextChangeCard({
               accessibilityRole="button"
               accessibilityHint="Change the wording before you keep it."
               disabled={busy}
-              onPress={() => setEditing(editableWording(card))}
+              onPress={() => setEditing({ text: wording.proposed })}
               className="bg-muted min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
             >
               <Text className="text-foreground text-sm font-semibold">Edit</Text>
@@ -298,7 +305,9 @@ export function ContextChangeCard({
               onPress={() => onKeep()}
               className="bg-approve min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
             >
-              <Text className="text-approve-foreground text-sm font-semibold">Keep</Text>
+              <Text className="text-approve-foreground text-sm font-semibold">
+                {card.suggests ? copy.keep : t("Keep")}
+              </Text>
             </Pressable>
           ) : null}
         </View>

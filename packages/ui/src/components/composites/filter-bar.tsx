@@ -323,6 +323,8 @@ export function FilterBar({
           filtersBtnRef.current &&
           createPortal(
             <div
+              // Drawn outside the page, which marks its own content for a session recording.
+              data-sensitive=""
               ref={filtersDropdownRef}
               style={{
                 position: "fixed",
@@ -481,6 +483,8 @@ export function FilterBar({
           containerRef.current &&
           createPortal(
             <div
+              // Drawn outside the page, which marks its own content for a session recording.
+              data-sensitive=""
               ref={autocompleteRef}
               style={{
                 position: "fixed",

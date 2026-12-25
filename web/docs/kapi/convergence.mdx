@@ -23,7 +23,7 @@ first because a defect in the source is copied into every target language.
 Work that needs a person's judgement **waits for review**, and `kapi up` still
 finishes. A monolingual project stops after the first half.
 
-You declare what *caught up* means in the recipe: the target languages, the
+You declare what *caught up* means in `kapi.yaml`: the target languages, the
 flow that produces them and the gates a language must clear to ship. Every run
 compares the working tree with that declaration and completes the work it can.
 
@@ -40,8 +40,8 @@ Three roles, kept separate:
 The model behind the loop (derived state, the lifecycle ladders, coverage
 gates) is called **the update loop** in the
 [architecture pages](/contribute/architecture/context/block-state-and-decisions).
-Each `kapi up` pass brings the working tree up to date with the state the
-recipe declares, the way `terraform apply` brings infrastructure in line with
+Each `kapi up` pass brings the working tree up to date with the state
+`kapi.yaml` declares, the way `terraform apply` brings infrastructure in line with
 a program. In these pages, the term is *the loop*.
 :::
 
@@ -80,7 +80,7 @@ Source content has its own, shorter ladder:
   caption="Source authoring readiness: the source-side counterpart."
 />
 
-The recipe and the JSON reports spell the approved rung `established`, so a
+`kapi.yaml` and the JSON reports spell the approved rung `established`, so a
 gate threshold on it reads `established: 80`.
 
 Where state is recorded depends on the file that stores it. A plain target file
@@ -162,7 +162,7 @@ ship_gates:
 ```
 
 The full schema (threshold forms, rule selection, the named registry) is in
-the [project-file reference](/reference/project-file#ship-gates); a worked
+the [project manifest reference](/reference/project-manifest#ship-gates); a worked
 per-market strategy is
 [Tier gates per market](/kapi/recipes/machine-ship-strategy).
 
@@ -217,9 +217,9 @@ Read the loop left to right:
 3. **Translate the approved source.** Only settled source is translated, per
    locale and from the content memory first: recycle what you have already
    translated, AI-translate the remainder, check what was produced. When a source
-   was edited, the translation a person approved for the earlier wording goes into
-   the prompt as reference, under the same governing context. The redraft keeps
-   that accepted wording where it still fits. Protected terms stay protected.
+   was edited, the earlier translation goes into the prompt as reference, with the
+   source it was for, while the same voice and terms apply. The redraft keeps
+   that wording where it still fits. Protected terms stay protected.
 4. **Hold at the target ship-gate.** A locale that clears its `ship_gate` is
    shippable. Whatever needs a person's judgement **waits for review** and does
    not ship.
@@ -275,7 +275,7 @@ name, the way a test runner runs tests. See
 
 ## Running the loop: `kapi up` {#running-the-loop-kapi-up}
 
-`kapi up` runs the loop. It reads what the recipe declares, then runs the
+`kapi up` runs the loop. It reads what `kapi.yaml` declares, then runs the
 project's default flow (`defaults.flow`) over all content across every target
 language, **looping** until every gated locale is shippable or waits for
 review:
@@ -286,7 +286,7 @@ defaults:
 ```
 
 Without `defaults.flow`, `up` runs the built-in default flow (content-memory
-reuse, then AI translate), so a recipe needs no flow YAML to catch up.
+reuse, then AI translate), so a `kapi.yaml` needs no flow YAML to catch up.
 The translate step reads the content memory too. With `reuse: prior` (its
 default), a block whose source was edited gets the translation approved for its
 earlier wording as reference, when the same governing context applies.
@@ -303,6 +303,22 @@ kapi up --recycle-only # fill exact content-memory matches only, with no provide
 `--recycle-only` runs one pass that recycles exact matches and calls no
 provider. Near matches and the rest of the work wait for a full run. Kapi
 Desktop runs the same pass when it reads a project's files.
+
+A run never puts source text over a translation. A text that gets no new
+translation keeps the one in its file, and stays out of date or rejected.
+
+kapi records which text each translation was made from, so a translation stays
+with its text when you add a paragraph above it. It has no such record of a file
+somebody translated without kapi, and pairs that file with its source by key or
+by place. If such a file has more or fewer texts than its source, kapi may not
+know which text a translation belongs to. A run without a provider then leaves
+the file as it is, and `kapi status` and `kapi up` name it. Run `kapi up` with a
+provider to translate the file again, or approve the translations that are right
+in Review.
+
+In a project connected to a server, a pull also learns from the server which text
+each of its translations belongs to. A fresh clone, such as a CI job's, therefore
+gets the new translations of a document that gained or lost a paragraph.
 
 <PhaseFlow
   nodes={[
@@ -342,7 +358,7 @@ the checkout's `work/` loses none of them, and a project that
 [shares its context](/kapi/context-portability) shares them too.
 
 A language's file can also appear another way: you write it, `kapi pull` or a
-checkout brings it, or you switch the recipe to `materialize: manual` and a pass
+checkout brings it, or you switch `kapi.yaml` to `materialize: manual` and a pass
 writes it. From then on, the file stores the language. The next `kapi up` drops
 the kept drafts the file supersedes and keeps any wording a person or an agent
 wrote that the file does not contain; `kapi status` lists that wording, and
@@ -369,7 +385,7 @@ match for its source *and* the configured flow calls a provider, whatever a
 target file contains. A flow that only recycles leaves the blocks with no corpus
 match **out of reach**. The plan reports them without a price, because that run
 will not touch them or call a provider. The plan lists three kinds of work
-separately: missing blocks, **stale** ones (a decision's source moved) and
+separately: missing blocks, **stale** ones (translated from an earlier source) and
 **unanswered** ones (a target the record does not pair with its source). They
 mean different things to you, and the run prices them the same way.
 
@@ -431,7 +447,7 @@ Not yet up to date: some languages wait for review (never a build failure).
 ```
 
 Locales are independent within a pass, so `up` catches them up **concurrently**:
-`--jobs N` sets how many run at once (default 4; recipe override `defaults.jobs`;
+`--jobs N` sets how many run at once (default 4; `defaults.jobs` in `kapi.yaml` overrides it;
 `--jobs 1` runs them one at a time). At the end of each pass, kapi waits for
 every locale, then re-derives coverage, runs the checks and determines which
 blocks wait for review, once for all locales together.
@@ -479,8 +495,11 @@ kapi status
 # locale blocks  draft  translated  approved  progress         ship
 # de         42   100%         98%       98%  █████████░  99%  blocked: stale
 #
-# 1 block(s) stale: the source changed since the translation was decided.
-# They do not ship until you re-review them with `kapi status --review`.
+# 1 block(s) stale: the source reads differently now than when the translation was made. They do not ship.
+#   1 still hold the earlier translation: a `kapi up` that drafts translates them again.
+#   Decisions that no longer count, by source file:
+#     src/en.json: 1 approved (de)
+#   If nobody edited a file, this version of kapi reads it differently than the one before.
 ```
 
 One pass closes what a machine can close. A stale block is **work**. The loop
@@ -493,7 +512,7 @@ kapi up --plan
 # locale missing  stale  unanswered  content memory exact  stored AI translations  drafted by flow  out of reach  ~tokens
 # de           0      1           0                     0              0                1             0        9
 #
-# 1 block(s) stale: their source changed since the translation was decided.
+# 1 block(s) stale: their source reads differently now than when the translation was made.
 # They are re-drafted against the current source (priced above) and return
 # to review un-approved. See `kapi status --review`.
 #
@@ -517,17 +536,20 @@ keeps the earlier wording in the content memory under the sentence it *does*
 translate, where the redraft reads it as reference, and drafts the entry
 afresh.
 
-This applies **in every language**, reviewed or not. A rewrite changes the
-source, so every locale's translation of the old sentence translates a sentence
-that is gone. Each is kept under its own wording and each is drafted again. The
-languages with a decision show the block on the `stale` axis above, and the rest
-come back as pending work. A translation edited in the same commit as its source
-is the exception. Someone wrote that pairing on purpose, so kapi keeps it as it
-stands.
+This applies **in every language**, reviewed or not, and **whoever wrote the
+translation**: a run, you, or an agent through `kapi apply`, Kapi Desktop or the
+MCP tools. Each is kept under its own wording and each is drafted again. If the
+earlier translation still fits the new source, approve it before the run. To
+correct it, send the whole translation: a change of one word inside it
+(`replace_text`) leaves it stale. A translation edited in its file outside kapi is
+the exception. Nothing records the source of that wording, so kapi keeps the
+pairing as it stands.
+
+A run that drafts nothing (`--recycle-only`) leaves a stale translation in the
+file unless the content memory answers the new source.
 
 For a translation nobody has reviewed, the source it was made from is in the
-record of the run that wrote it, which the project's context stores beside its
-decisions. In a project that shares its context through a backend, a fresh
+record of the write, which the project's context stores beside its decisions. In a project that shares its context through a backend, a fresh
 clone reads that context with
 [`kapi context sync`](/kapi/context-portability#sharing-context-through-a-backend).
 Until it does, `kapi up` and `kapi status` print one line about it, and a source
@@ -568,7 +590,7 @@ stay separate, each with its own command or setting:
 
 In a **file-only** project the loop runs locally. The open-source `kapi`
 binary contains no server code, so local is the only option it has. In a
-**server-connected** project (a recipe that declares a server) the same
+**server-connected** project (a `kapi.yaml` that declares a server) the same
 `kapi up` runs on the server by default: it pushes the drift, the server runs
 the loop on the org's keys and shared assets, progress streams back live into
 the same terminal view, results pull down, and blocks waiting for review are added
@@ -580,7 +602,7 @@ where runs happen and the `server.converge` policy alongside the coverage grid.
 machine and then pushing the results so the server is never left stale;
 `kapi up --server` requires a declared server and fails in a project that
 declares none, for CI that must never spend local keys. When no installed plugin
-reads the recipe's server block, `kapi up` fails and names the plugin version to
+reads the server block of `kapi.yaml`, `kapi up` fails and names the plugin version to
 install.
 
 **`kapi push` only moves data; it never translates.** A server that keeps the
@@ -588,7 +610,7 @@ project continuously caught up (`server.converge`) is an explicit per-project
 policy, in the way that CI running on `git push` is a repository policy.
 
 :::note
-The server connection (the platform's recipe block, `kapi push`/`pull`/`up --local`, the
+The server connection (the platform's block in `kapi.yaml`, `kapi push`/`pull`/`up --local`, the
 continuous catch-up policy, and the server-side Runs surface) is provided by
 the connected platform's plugin, which you install beside the open-source `kapi` binary. See the platform
 documentation for setting up a connected project and running the update loop on a server.

@@ -3,11 +3,16 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
+
 	"github.com/neokapi/neokapi/host"
 
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/ref/refcache"
+	"github.com/neokapi/neokapi/core/venue/connector"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	"github.com/neokapi/neokapi/host/venue/project"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
@@ -34,12 +39,15 @@ var serverStatusCmd = &cobra.Command{
 // serverStatusJSON is the exact shape the built-in `kapi status` merges under
 // its "server" section.
 type serverStatusJSON struct {
-	ServerURL   string          `json:"server_url"`
-	Project     string          `json:"project"`
-	PendingPush int             `json:"pending_push"`
-	PendingPull int             `json:"pending_pull"`
-	LastSync    string          `json:"last_sync,omitempty"`
-	ActiveRuns  []activeRunJSON `json:"active_runs"`
+	ServerURL   string `json:"server_url"`
+	Project     string `json:"project"`
+	PendingPush int    `json:"pending_push"`
+	PendingPull int    `json:"pending_pull"`
+	LastSync    string `json:"last_sync,omitempty"`
+	// Push is the last push of this checkout when it is not known to have
+	// landed. What it sent counts under PendingPush.
+	Push       *connector.OpenPush `json:"push,omitempty"`
+	ActiveRuns []activeRunJSON     `json:"active_runs"`
 	// Stream is the state of this checkout's stream on the server.
 	Stream      *host.ServerStream `json:"stream,omitempty"`
 	Terminology *terminologyJSON   `json:"terminology,omitempty"`
@@ -48,6 +56,10 @@ type serverStatusJSON struct {
 	// not be built from the recipe, or a server that did not answer. The push
 	// count is still this checkout's own, and the pull count is not known.
 	Unreached string `json:"unreached,omitempty"`
+	// MovedTo is the project at the present address of its workspace, when the
+	// recipe names an address the workspace has given up. Unreached says so in
+	// words.
+	MovedTo string `json:"moved_to,omitempty"`
 }
 
 // governanceJSON is the governance axis of the built-in status report: the ref
@@ -168,6 +180,9 @@ func runServerStatus(cmd *cobra.Command, _ []string) error {
 	}
 	if unreached != nil {
 		out.Unreached = unreached.Error()
+		if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](unreached); ok {
+			out.MovedTo = moved.URL
+		}
 		out.PendingPull = 0
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 	}
@@ -198,8 +213,15 @@ func runServerStatus(cmd *cobra.Command, _ []string) error {
 const timeRFC3339 = "2006-01-02T15:04:05Z07:00"
 
 // readLocalStanding fills in the counts a connector's status measures. The
-// push count compares this checkout with its sync cache, so it needs no server.
+// push count compares this checkout with its sync cache, so it needs no
+// server. A push this checkout has not seen applied is asked about first: one
+// that has landed since counts as sent.
 func readLocalStanding(ctx context.Context, conn *bconn.Connector, out *serverStatusJSON) {
+	push, err := conn.SettleOpenPush(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "could not record what became of the last push", "error", err)
+	}
+	out.Push = push
 	status, err := conn.Status(ctx)
 	if err != nil {
 		return

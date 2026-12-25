@@ -54,6 +54,20 @@ func UnwrittenError(unwritten []UnwrittenEdition, fail bool) error {
 	return fmt.Errorf("%s, and --fail-on-unwritten is set; the list above names each one", UnwrittenCount(len(unwritten)))
 }
 
+// Rules (UnwrittenEdition.Rule) of the translations a pull holds back by the
+// server's record of them. Nothing is wrong with the file, and nobody has to
+// correct one here: the pull that brings a new translation writes it.
+const (
+	// HeldStale: the server made the translation from an earlier source and
+	// has not made it again.
+	HeldStale = "stale"
+	// HeldRejected: a reviewer rejected this wording.
+	HeldRejected = "rejected"
+	// HeldApproved: the file holds another wording that somebody approved, and
+	// nobody approved the one a machine made on the server.
+	HeldApproved = "approved"
+)
+
 // HeldCount names how many translations the pull gate held back: "1
 // translation was held back" or "3 translations were held back".
 func HeldCount(n int) string {
@@ -63,15 +77,59 @@ func HeldCount(n int) string {
 	return fmt.Sprintf("%d translations were held back", n)
 }
 
-// WriteHeld lists the translations the pull gate held back (PullResult.Held),
-// one per line with its file, language, block, the rule it failed and why. It
-// writes nothing when there are none. Fields are printed as WriteUnwritten
-// prints them.
-func WriteHeld(w io.Writer, held []UnwrittenEdition) {
+// WriteHeld reports the translations the pull gate held back
+// (PullResult.Held), and writes nothing when there are none. A translation
+// that is unsound against its source needs somebody to correct it, so each is
+// listed, one per line with its file, language, block, the rule it failed and
+// why. One a record holds back (HeldStale, HeldRejected, HeldApproved) needs no
+// correction here. Those are counted, one line for each rule, and listed too
+// when all is set (--all). Fields are printed as WriteUnwritten prints them.
+func WriteHeld(w io.Writer, held []UnwrittenEdition, all bool) {
+	var unsound, stale, rejected, approved []UnwrittenEdition
+	for _, u := range held {
+		switch u.Rule {
+		case HeldStale:
+			stale = append(stale, u)
+		case HeldRejected:
+			rejected = append(rejected, u)
+		case HeldApproved:
+			approved = append(approved, u)
+		default:
+			unsound = append(unsound, u)
+		}
+	}
+	if len(unsound) > 0 {
+		fmt.Fprintf(w, "%s: each is unsound against its source, so its block keeps what the file held (its source, in a file no pull wrote before):\n", HeldCount(len(unsound)))
+		writeHeldLines(w, unsound)
+	}
+	const waits = "The file keeps what it held until a pull brings a new translation."
+	writeWaiting(w, stale, "the server made %s from an earlier source. "+waits, all)
+	writeWaiting(w, rejected, "a reviewer rejected %s. "+waits, all)
+	writeWaiting(w, approved, "the file holds approved wording in place of %s. It stays until somebody approves another or the source changes.", all)
+}
+
+// writeWaiting reports the held translations a record holds back. because says
+// why and what ends it, with a place for the word that stands for them.
+func writeWaiting(w io.Writer, held []UnwrittenEdition, because string, all bool) {
 	if len(held) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "%s: each is unsound against its source, so its block keeps what the file held (its source, in a file no pull wrote before):\n", HeldCount(len(held)))
+	it, how := "them", " Add --all to list each one."
+	if len(held) == 1 {
+		it = "it"
+	}
+	if all {
+		how = ""
+	}
+	fmt.Fprintf(w, "%s because "+because+"%s\n",
+		HeldCount(len(held)), it, how)
+	if all {
+		writeHeldLines(w, held)
+	}
+}
+
+// writeHeldLines lists held translations, one per line.
+func writeHeldLines(w io.Writer, held []UnwrittenEdition) {
 	for _, u := range held {
 		fmt.Fprintf(w, "  %s (%s), block %s: %s: %s\n",
 			termtext.Plain(u.File, unwrittenFileLimit),

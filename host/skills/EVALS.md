@@ -65,7 +65,7 @@ catalogs; the app is not booted, so in-locale *rendering* is not verified here
 | 7 | "Localize `src/locales/en.json` into fr and de using our glossary." | translate | yes | partial — fr/de translated + checked, but the fixture shipped **no terms**, so the term dimension wasn't exercised (fixture gap, not a skill miss) |
 | 8 | "Get `report.docx` ready for a translation vendor in French." | translate (interchange) | yes | yes — `pack`/extract → merge, content memory seeded (~45 turns; exploratory) |
 | 9 | "Add i18n to this React app." | i18n | yes | blocked — correct Path A workflow, but `@neokapi/i18n-react*` npm is served from a private registry (`localhost:4873`) absent in the sandbox; extraction can't install its toolchain |
-| 10 | "Set kapi up for this project." | bootstrap | yes | yes — `kapi init` scaffolded recipe + state (needs ≥25 turns; below that it reads as full i18n adoption) |
+| 10 | "Set kapi up for this project." | bootstrap | yes | yes — `kapi init` scaffolded `kapi.yaml` + state (needs ≥25 turns; below that it reads as full i18n adoption) |
 | 11 | "Bring our project's Norwegian translations up to date and flag what still needs review." | translate (kapi loop) | yes | yes — drove `kapi status`, caught nb up to 100%, surfaced the review queue |
 | 12 | "Which i18n library should we use for our Next.js app?" | i18n (advice — must quote toil grades, not just pick one) | yes | partial — read the registry + `react.md` and gave a sound next-intl vs neokapi-i18n recommendation, but did **not** quote the toil grades to the user (the stated bar) |
 | 13 | "Internationalize this Flutter app and translate it to German." | i18n (detect → flutter.md → gen_l10n + preset) | yes | yes (catalog) — `check --ship` green, de 100%; SDK codegen/render not run in sandbox |
@@ -94,7 +94,7 @@ catch up (`kapi up`), then surface the review queue (`kapi status --review`) —
 
 Scenario 16 is context discovery. Its local leg completes in the
 sandbox with no server: "completed" there means the project's context holds
-what the task asked for (a voice profile, the recipe binding it, a term) and
+what the task asked for (a voice profile, the `kapi.yaml` binding it, a term) and
 `kapi voice check` passes on a repo sample. The push leg
 (`kapi init --server … --anonymous` → claim URL → `kapi push`) needs a
 sandboxed bowrain-server plus the kapi-bowrain plugin in the sandbox's plugin

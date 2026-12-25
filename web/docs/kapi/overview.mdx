@@ -21,10 +21,10 @@ language.
 
 <CycleDiagram
   steps={[
-    { label: "see what applies", sub: "kapi explain · Overview" },
+    { label: "see what applies", sub: "kapi explain · Home" },
     { label: "write", sub: "you or an assistant" },
-    { label: "check every edit", sub: "kapi check · Reader" },
-    { label: "decide what becomes a rule", sub: "kapi rules · Decide" },
+    { label: "check every edit", sub: "kapi check · Content" },
+    { label: "decide what becomes a rule", sub: "kapi rules · Review" },
   ]}
   caption="The writing loop: what you decide becomes a rule that the next look, draft and check all read."
 />
@@ -35,8 +35,8 @@ Run `kapi init` in a folder, or open it in Kapi Desktop with **Choose a
 folder**. `kapi explain` prints the project at a glance: its files and blocks,
 the rules that apply, the findings and the suggestions you have not decided yet. The first
 look at a project with no rules lists patterns in the files as suggestions,
-such as one word written two ways. In Kapi Desktop this view is
-the project's **Overview**.
+such as one word written two ways. In Kapi Desktop, the project's **Home**
+shows how many suggestions wait for you and what the last check found.
 
 `kapi context <path>` prints the rules for one file as an assistant reads
 them. kapi also writes the rules into a section of `AGENTS.md` and `CLAUDE.md`,
@@ -48,12 +48,12 @@ which an agent loads as it starts, and rewrites it when the rules change. See
 A suggestion comes from kapi's first look or from an assistant's
 `kapi context note`. Checks report a suggestion and never fail on it.
 `kapi rules` shows a question about each one, with the evidence and the blocks a rule would
-affect. In Kapi Desktop the same questions are on the **Decide** page, answered
+affect. In Kapi Desktop the same questions are in **Review**, answered
 with **Keep**, **Not a rule** or **Later**. A kept suggestion becomes a rule
 that fails a check; one kept with `--advisory` only reports.
 
 Word rules are stored in the **terms store**. Tone, style measures and pattern
-rules are stored in the **voice profile**, which the recipe binds with `defaults.voice`.
+rules are stored in the **voice profile**, which `kapi.yaml` binds with `defaults.voice`.
 See [Growing context](/kapi/context-decisions).
 
 ## Check every edit {#check-every-edit}
@@ -63,8 +63,8 @@ its rule id. It exits `3` when a finding fails, so the same command gates CI,
 and `kapi check --ship` enforces the project's release policy. `kapi fix`
 applies the replacement given in each failing word-rule finding, keeps every other
 byte of the file as it was, and lists the findings that need a rewrite. In Kapi
-Desktop the **Reader** shows one file with its findings in place, the rules in
-the margin, and **Fix** on each finding kapi can fix.
+Desktop a document opens with its findings in place, the rules beside it, and
+**Fix** on each finding kapi can fix.
 
 A passing check means the configured checks met their thresholds; factual
 accuracy and overall quality need their own review. See
@@ -73,11 +73,11 @@ accuracy and overall quality need their own review. See
 
 ## Add languages when you need them {#add-languages-when-you-need-them}
 
-Add a target language to the recipe when the project needs one. `kapi up` then
+Add a target language to `kapi.yaml` when the project needs one. `kapi up` then
 translates changed content into each language, reuses earlier translations
 from the content memory, and leaves what needs a person for review. The
 language commands appear in
-`kapi --help` once the recipe declares a target language. Until then,
+`kapi --help` once `kapi.yaml` declares a target language. Until then,
 `kapi help languages` lists them. See
 [Add languages](/kapi/get-started/add-languages) and
 [the kapi loop](/kapi/convergence).
@@ -94,13 +94,13 @@ for each. `kapi help --all` lists every command, including the engine's. See
 ## Three ways to run it {#three-ways-to-run-it}
 
 The CLI, your agent and Kapi Desktop work on the same
-[kapi project](/reference/project-file), so a rule kept in one applies in all:
+[kapi project](/reference/project-manifest), so a rule kept in one applies in all:
 
 - **Kapi CLI**: one binary that operates on files, for scripts and CI.
 - **Your agent**: `kapi connect` writes the rules files, the kapi skill and an
   MCP server entry, so the agent you already use reads the rules and runs the
-  checks. In Kapi Desktop, a
-  project's **Assistant** section does the same. See
+  checks. In Kapi Desktop,
+  **Assistants**, a tab of **Settings**, does the same. See
   [Use with your agent](/kapi/get-started/use-with-claude).
 - **Kapi Desktop**: the same project with no YAML and no flags. `kapi open`
   opens the folder you are in there. See the
@@ -110,7 +110,7 @@ The CLI, your agent and Kapi Desktop work on the same
 `kapi init --server` connects the project to a server, and from then on
 `kapi pull`, `kapi push`, `kapi up` and `kapi context sync` share the rules
 and decisions with the people who work on the project, as the desktop's
-**Share** tab does. See
+**Sharing** page does. See
 [Sharing context](/kapi/context-portability).
 
 ## Next {#next}

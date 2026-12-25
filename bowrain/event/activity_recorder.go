@@ -1,6 +1,7 @@
 package event
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,14 +70,21 @@ func (r *ActivityRecorder) handleEvent(ev platev.Event) error {
 	if ev.OnOverlay() {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	if ev.Type == platev.EventContentChanged {
+		if err := r.fileEdits(ctx, ev); err != nil {
+			slog.Warn("activity recorder failed to persist an edit", "event_id", ev.ID, "error", err)
+			return err
+		}
+		return nil
+	}
 	a := r.mapEventToActivity(ev)
 	if a == nil {
 		return nil
 	}
 	a.EventID = ev.ID
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 
 	if a.WorkspaceID == "" && a.ProjectID != "" && r.projects != nil {
 		// A deleted project resolves to nothing, and redelivering its event
@@ -90,7 +99,11 @@ func (r *ActivityRecorder) handleEvent(ev platev.Event) error {
 	var err error
 	if a.Kind == bstore.FeedKindReviewSummary {
 		a.ID = reviewRollupID(a)
-		err = r.store.AddToRollup(ctx, ev.ID, a)
+		item := bstore.RollupItem{ID: ev.ID}
+		if ev.ResourceType == "block" {
+			item.BlockID, item.Locale = ev.ResourceID, ev.Data["locale"]
+		}
+		err = r.store.AddToRollup(ctx, a, item)
 	} else {
 		err = r.store.Create(ctx, a)
 	}
@@ -101,17 +114,74 @@ func (r *ActivityRecorder) handleEvent(ev platev.Event) error {
 	return nil
 }
 
-// reviewRollupID names the roll-up row of a review decision: one row per
+// reviewRollupID names the roll-up row of somebody's work on texts: one row per
 // workspace, project, actor, language and UTC hour. The hour is the one the
-// row's first decision fell in, which is also the row's time in the feed.
+// row's first decision or edit fell in, which is also the row's time in the
+// feed. An agent's work under a member's login has a row beside the member's.
 func reviewRollupID(a *bstore.Activity) string {
 	locale := ""
 	if len(a.Locales) > 0 {
 		locale = a.Locales[0]
 	}
 	hour := a.CreatedAt.UTC().Truncate(time.Hour).Format(time.RFC3339)
-	sum := sha256.Sum256([]byte(partjoin.NUL(a.WorkspaceID, a.ProjectID, a.ActorID, locale, hour)))
-	return "rvw_" + hex.EncodeToString(sum[:12])
+	parts := []string{a.WorkspaceID, a.ProjectID, a.ActorID, locale, hour}
+	if a.ActorKind != "" && a.ActorKind != bstore.ActorKindPerson {
+		parts = append(parts, a.ActorKind, a.Session)
+	}
+	return hashID("rvw_", parts...)
+}
+
+// hashID names what parts identify together.
+func hashID(prefix string, parts ...string) string {
+	sum := sha256.Sum256([]byte(partjoin.NUL(parts...)))
+	return prefix + hex.EncodeToString(sum[:12])
+}
+
+// fileEdits files the texts a person or an agent changed into the roll-up of
+// their work in each language, the one that counts their review decisions: a
+// text somebody corrects and approves is one piece of work. A text counts once
+// for the hour, however often it was saved. A tool's writes are told by its run.
+func (r *ActivityRecorder) fileEdits(ctx context.Context, ev platev.Event) error {
+	kind := actorKindOf(ev)
+	if kind == bstore.ActorKindTool || ev.ProjectID == "" {
+		return nil
+	}
+	edited, err := r.store.EditedTexts(ctx, ev.ProjectID, ev.Data["correlation_id"])
+	if err != nil || len(edited) == 0 {
+		return err
+	}
+	inLanguage := map[string][]bstore.EditedText{}
+	for _, t := range edited {
+		// A variant of a translation, "de;tone=formal", is work in its language.
+		language, _, _ := strings.Cut(t.Locale, ";")
+		if t.Locale == "" {
+			language = ev.Data["source_locale"]
+		}
+		inLanguage[language] = append(inLanguage[language], t)
+	}
+	for _, language := range slices.Sorted(maps.Keys(inLanguage)) {
+		if language == "" {
+			continue
+		}
+		a := &bstore.Activity{
+			WorkspaceID: ev.WorkspaceID, ProjectID: ev.ProjectID, Stream: ev.Data["stream"],
+			ActorID: ev.Actor, ActorName: ev.Data["actor_name"], ActorKind: kind, Session: ev.Data["session"],
+			Type: bstore.ActivityReviewSummary, Kind: bstore.FeedKindReviewSummary,
+			EntityType: "locale", EntityID: language, Locales: []string{language},
+			Summary:   "changed texts in " + LanguageInSentence(language),
+			Data:      map[string]string{"locale": language, "stream": ev.Data["stream"]},
+			CreatedAt: ev.Timestamp, Counts: map[string]int{"edited": 1},
+		}
+		a.ID = reviewRollupID(a)
+		items := make([]bstore.RollupItem, len(inLanguage[language]))
+		for i, t := range inLanguage[language] {
+			items[i] = bstore.RollupItem{ID: hashID("edit_", a.ID, t.BlockID, t.Locale), BlockID: t.BlockID, Locale: t.Locale}
+		}
+		if err := r.store.AddToRollup(ctx, a, items...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // actorKindOf is the actor kind an event names, or the one its actor implies:
@@ -169,12 +239,10 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		ActorID:   ev.Actor,
 		ActorName: ev.Data["actor_name"],
 		Data:      ev.Data,
-		// An explicit slug on the event wins, then the event's workspace id,
-		// then (in handleEvent) the workspace of the project it names. Every
-		// feed reads a workspace by both its slug and its id, so a row under
-		// either is listed. A row under an empty workspace is listed nowhere,
-		// which is why the project fallback exists.
-		WorkspaceID: ev.Data["workspace_slug"],
+		// The event's workspace id, or (in handleEvent) the id of the workspace
+		// of the project it names. A row under an empty workspace is listed
+		// nowhere, which is why the project fallback exists.
+		WorkspaceID: cmp.Or(ev.WorkspaceID, ev.Data["workspace_id"]),
 		// The time the event happened, so a redelivered event sorts where it
 		// happened rather than where it was recorded.
 		CreatedAt: ev.Timestamp,
@@ -183,12 +251,6 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 	}
 	if a.ActorID == "" {
 		a.ActorID = "system"
-	}
-	if a.WorkspaceID == "" {
-		a.WorkspaceID = ev.WorkspaceID
-	}
-	if a.WorkspaceID == "" {
-		a.WorkspaceID = ev.Data["workspace_id"]
 	}
 
 	switch ev.Type {
@@ -222,7 +284,7 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		}
 		a.Counts = countsOf(ev.Data, map[string]string{
 			"files": "files_count", "blocks": "blocks_count",
-			"files_removed": "files_removed", "collections": "collections_count",
+			"files_removed": "files_removed", "files_returned": "files_returned", "collections": "collections_count",
 			"source_proposed": "source_proposed",
 		})
 	case platev.EventItemsRetired:
@@ -297,7 +359,7 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.Summary = "sent " + pluralCount(atoiOr(ev.Data["reopened_count"], 0), "file") + " that needed a person back to drafting"
 		if l := ev.Data["locale"]; l != "" {
 			a.Locales = []string{l}
-			a.Summary += " in " + LanguageName(l)
+			a.Summary += " in " + LanguageInSentence(l)
 		}
 	case platev.EventWorkRechecked:
 		a.Type = bstore.ActivityWorkRechecked
@@ -401,7 +463,7 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.Kind = bstore.FeedKindReviewSummary
 		a.Stream = ev.Data["stream"]
 		a.Locales = []string{locale}
-		a.Summary = "reviewed translations in " + LanguageName(locale)
+		a.Summary = "reviewed translations in " + LanguageInSentence(locale)
 		// The row stands for many decisions; no one decision's data is its
 		// own.
 		a.Data = map[string]string{"locale": locale}
@@ -448,11 +510,19 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.EntityType = "changeset"
 		a.EntityID = ev.Data["changeset_id"]
 		a.Summary = "approved a change"
+		if ev.Data["review_basis"] == string(knowledge.BasisSoloOwner) {
+			a.Summary = "approved their own change, as the only reviewer"
+		}
 	case knowledge.EventChangeSetRejected:
 		a.Type = bstore.ActivityReviewDecided
 		a.EntityType = "changeset"
 		a.EntityID = ev.Data["changeset_id"]
 		a.Summary = "rejected a change"
+	case knowledge.EventChangeSetReturned:
+		a.Type = bstore.ActivityReviewAssigned
+		a.EntityType = "changeset"
+		a.EntityID = ev.Data["changeset_id"]
+		a.Summary = "returned a change for another approval"
 	case knowledge.EventChangeSetMerged:
 		a.Type = bstore.ActivityReviewDecided
 		a.EntityType = "changeset"
@@ -464,6 +534,9 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.EntityID = ev.Data["changeset_id"]
 		a.Summary = "opened a change"
 	case knowledge.EventChangeSetAbandoned:
+		if ev.Data["nothing_left"] != "" {
+			return nil
+		}
 		a.Type = bstore.ActivityChangeSetAbandoned
 		a.EntityType = "changeset"
 		a.EntityID = ev.Data["changeset_id"]
@@ -595,6 +668,16 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		return nil
 	}
 
+	// Somebody's own edit of a concept, or their decision on a suggested one, is
+	// a change to the context. A merge's concept events carry no change: the
+	// change-set's entry tells of them.
+	if a.EntityType == "concept" && a.Kind == "" {
+		if change := platev.ParseContextChange(ev.Data); change.Counts.Total() > 0 {
+			a.Kind = bstore.FeedKindContextChange
+			a.Counts = flatContextCounts(change.Counts)
+			a.ProjectID = cmp.Or(a.ProjectID, ev.Data["project_id"])
+		}
+	}
 	if strings.HasPrefix(string(ev.Type), changeSetEventPrefix) {
 		a.Kind = bstore.FeedKindChangeSet
 		// A change set belongs to the workspace; one tied to a project names
@@ -650,7 +733,7 @@ func recipeChangeSummary(counts map[string]int) string {
 		parts = append(parts, fmt.Sprintf(k.noun, pluralCount(n, unit)))
 	}
 	if len(parts) == 0 {
-		return "changed the recipe"
+		return "changed the project settings"
 	}
 	return strings.Join(parts, " · ")
 }
@@ -683,7 +766,7 @@ func flowFailedSummary(data map[string]string) string {
 		if item := data["item"]; item != "" {
 			s = "could not translate " + item
 			if locale := data["target_locale"]; locale != "" {
-				s += " into " + LanguageName(locale)
+				s += " into " + LanguageInSentence(locale)
 			}
 		}
 	default:
@@ -848,11 +931,11 @@ func qualityGateSummary(data map[string]string, met bool) string {
 		}
 		return "found a quality gate not met"
 	}
-	language := LanguageName(data["locale"])
+	language, in := LanguageName(data["locale"]), LanguageInSentence(data["locale"])
 	if met {
 		switch gate {
 		case store.ShipGateNameTranslated:
-			return "found all content translated into " + language
+			return "found all content translated into " + in
 		case store.ShipGateNameChecks:
 			return "found no " + language + " translation that fails a check"
 		case store.ShipGateNameTerms:
@@ -860,9 +943,9 @@ func qualityGateSummary(data map[string]string, met bool) string {
 		case store.ShipGateNameStale:
 			return "found no " + language + " decision on source text that has changed"
 		case store.ShipGateNameRejected:
-			return "found no rejected " + language + " translation waiting for a new draft"
+			return "found no rejected " + language + " translation"
 		default:
-			return "found the " + gate + " gate met for " + language
+			return "found the " + gate + " gate met for " + in
 		}
 	}
 	actual := atoiOr(data["actual"], 0)
@@ -873,10 +956,10 @@ func qualityGateSummary(data map[string]string, met bool) string {
 	}
 	switch {
 	case gate == store.ShipGateNameTranslated && data["not_checked"] == "true":
-		return "found nothing to translate into " + language
+		return "found nothing to translate into " + in
 	case gate == store.ShipGateNameTranslated:
 		return fmt.Sprintf("found %s of %s translated into %s",
-			groupThousands(actual), pluralCount(atoiOr(data["required"], 0), "block"), language)
+			groupThousands(actual), pluralCount(atoiOr(data["required"], 0), "block"), in)
 	case gate == store.ShipGateNameChecks:
 		return "found " + translations + fail
 	case gate == store.ShipGateNameTerms:
@@ -884,9 +967,9 @@ func qualityGateSummary(data map[string]string, met bool) string {
 	case gate == store.ShipGateNameStale:
 		return "found " + pluralCount(actual, language+" decision") + " on source text that has changed"
 	case gate == store.ShipGateNameRejected:
-		return "found " + pluralCount(actual, "rejected "+language+" translation") + " waiting for a new draft"
+		return "found " + pluralCount(actual, "rejected "+language+" translation")
 	default:
-		return "found the " + gate + " gate not met for " + language
+		return "found the " + gate + " gate not met for " + in
 	}
 }
 

@@ -21,12 +21,14 @@
 package docling
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -68,6 +70,8 @@ type Reader struct {
 	blockCounter int
 	groupCounter int
 	visited      map[string]bool
+	// tables passes the parts on to the stream (emit).
+	tables *format.TableSizes
 }
 
 // NewReader creates a new DoclingDocument JSON reader.
@@ -113,6 +117,8 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 // Read returns a channel of PartResults.
 func (r *Reader) Read(ctx context.Context) <-chan model.PartResult {
 	return format.StreamParts(ctx, func(ctx context.Context, ch chan<- model.PartResult) error {
+		r.tables = format.NewTableSizes(ctx, ch)
+		defer r.tables.Flush()
 		r.readContent(ctx, ch)
 		return nil
 	})
@@ -268,19 +274,18 @@ func (r *Reader) emitGroup(ctx context.Context, ch chan<- model.PartResult, idx 
 func (r *Reader) emitTable(ctx context.Context, ch chan<- model.PartResult, idx *docIndex, t *docTable) bool {
 	r.groupCounter++
 	tid := fmt.Sprintf("g%d", r.groupCounter)
-	if !r.emit(ctx, ch, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: tid, Name: "table", Type: "table"}}) {
+	rows, columns := t.Data.grid()
+	grid := model.NewGrid(columns)
+	if !r.emit(ctx, ch, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{
+		ID: tid, Name: "table", Type: "table", Properties: grid.Properties(),
+	}}) {
 		return false
 	}
 	if !r.emitCaptions(ctx, ch, idx, t.Captions) {
 		return false
 	}
 
-	cells := t.Data.Cells
-	for row := range t.Data.NumRows {
-		rowCells := cellsForRow(cells, row)
-		if len(rowCells) == 0 {
-			continue
-		}
+	for i, rowCells := range rows {
 		r.groupCounter++
 		rowID := fmt.Sprintf("g%d", r.groupCounter)
 		if !r.emit(ctx, ch, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: rowID, Name: "table-row", Type: "table-row"}}) {
@@ -299,6 +304,7 @@ func (r *Reader) emitTable(ctx context.Context, ch chan<- model.PartResult, idx 
 			b.SourceLocale = r.locale()
 			b.Type = "table-cell"
 			b.SetSemanticRole(role, 0)
+			grid.PlaceMerged(b, i+1, c.StartCol+1, c.ColSpan, c.RowSpan)
 			if !r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: b}) {
 				return false
 			}
@@ -354,13 +360,8 @@ func (r *Reader) emitCaptions(ctx context.Context, ch chan<- model.PartResult, i
 	return true
 }
 
-func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *model.Part) bool {
-	select {
-	case ch <- model.PartResult{Part: part}:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+func (r *Reader) emit(ctx context.Context, _ chan<- model.PartResult, part *model.Part) bool {
+	return r.tables.Emit(part) && ctx.Err() == nil
 }
 
 func (r *Reader) emitError(ch chan<- model.PartResult, err error) {
@@ -382,17 +383,33 @@ func (r *Reader) Close() error {
 	return nil
 }
 
-// cellsForRow returns the cells whose start row offset is the given row, ordered
-// by start column offset.
-func cellsForRow(cells []tableCell, row int) []tableCell {
-	var out []tableCell
-	for _, c := range cells {
-		if c.StartRow == row {
-			out = append(out, c)
+// grid is the cells of every row, in the order of their columns, and how many
+// columns the table has. A row with no cell is kept, unless the table claims far
+// more rows than it has cells for.
+func (d *tableData) grid() (rows [][]tableCell, columns int) {
+	last := -1
+	byRow := map[int][]tableCell{}
+	for _, c := range d.Cells {
+		if c.StartRow < 0 || c.StartRow >= d.NumRows {
+			continue
+		}
+		byRow[c.StartRow] = append(byRow[c.StartRow], c)
+		last = max(last, c.StartRow)
+		columns = max(columns, c.StartCol+1)
+	}
+	for _, cells := range byRow {
+		slices.SortStableFunc(cells, func(a, b tableCell) int { return cmp.Compare(a.StartCol, b.StartCol) })
+	}
+	if last < 20*len(d.Cells)+1000 {
+		for row := range last + 1 {
+			rows = append(rows, byRow[row])
+		}
+	} else {
+		for _, row := range slices.Sorted(maps.Keys(byRow)) {
+			rows = append(rows, byRow[row])
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].StartCol < out[j].StartCol })
-	return out
+	return rows, max(columns, d.NumCols)
 }
 
 // geometryFromProv builds a GeometryAnnotation from a provenance entry's bbox.

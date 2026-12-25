@@ -435,7 +435,7 @@ func TestContextSync_RefusesARetiredServerKey(t *testing.T) {
 		{"sync"},
 	} {
 		out, err := runContextE(t, a, append(args, "-p", recipe)...)
-		require.ErrorContainsf(t, err, "bowrain: is no longer a recipe key. Use server", "kapi context %v", args)
+		require.ErrorContainsf(t, err, "bowrain: is no longer a key of kapi.yaml. Use server", "kapi context %v", args)
 		assert.Emptyf(t, out, "kapi context %v", args)
 	}
 }

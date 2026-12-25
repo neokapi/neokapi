@@ -26,6 +26,8 @@ type Writer struct {
 	blocks        []*model.Block
 	sourceLang    model.LocaleID
 	targetLang    model.LocaleID
+	nameAs        model.LocaleID // the language NameLanguage names
+	files         []fileElement  // in document order
 	fileName      string
 	// outCharset is the charset the document is written in, settled when
 	// the skeleton write begins (outputCharset).
@@ -221,14 +223,19 @@ func (w *Writer) Write(ctx context.Context, parts <-chan *model.Part) error {
 				}
 				return w.flush()
 			}
-			w.parts = append(w.parts, part)
 			if part.Type == model.PartBlock {
 				if block, ok := part.Resource.(*model.Block); ok {
+					if !w.nameAs.IsEmpty() {
+						block = format.OnlyTranslation(block, w.Locale)
+						part = &model.Part{Type: part.Type, Resource: block}
+					}
 					w.blocks = append(w.blocks, block)
 				}
 			}
+			w.parts = append(w.parts, part)
 			if part.Type == model.PartLayerStart {
 				if layer, ok := part.Resource.(*model.Layer); ok {
+					w.files = append(w.files, fileElement{first: len(w.blocks), declared: model.LocaleID(layer.Properties["target-language"])})
 					w.sourceLang = layer.Locale
 					w.fileName = layer.Name
 					if tl, ok := layer.Properties["target-language"]; ok {
@@ -254,17 +261,17 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 		targetLang = w.Locale
 	}
 
-	// injectLang is what we write into synthesized <target xml:lang="…">
-	// and into the <file target-language="…"> patch. okapi keeps the
-	// file's existing target-language verbatim on round-trip, even when
+	// okapiLang is what the okapi-compat configuration writes into the
+	// document's first <file> and into each <target> it adds. okapi keeps
+	// the file's existing target-language verbatim on round-trip, even when
 	// the runtime target differs, so prefer the file's target-language
 	// when present and fall back to the writer locale otherwise.
-	injectLang := w.targetLang
-	if injectLang.IsEmpty() {
-		injectLang = targetLang
+	okapiLang := w.targetLang
+	if okapiLang.IsEmpty() {
+		okapiLang = targetLang
 	}
 	if w.okapiCompat().LowercaseLangSubtag {
-		injectLang = model.LocaleID(canonicalBCP47(string(injectLang)))
+		okapiLang = model.LocaleID(canonicalBCP47(string(okapiLang)))
 	}
 
 	// The whole output is buffered and reaches the real output once every
@@ -316,11 +323,8 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 		}
 	}()
 
-	// Wrap output to inject `target-language="..."` into the first
-	// `<file ...>` start tag if the source didn't have one. okapi's
-	// xliff writer emits target-language regardless of source presence,
-	// so this keeps native canonical-equal on round-trip.
-	out := newFileTagInjector(w.Output, string(injectLang))
+	out := w.Output
+	tagger := w.fileTagger(targetLang, okapiLang)
 
 	// asRead holds the bytes the reader read for the next ref, from the
 	// SkeletonOriginal entry before it. A unit nothing edited is written from
@@ -346,7 +350,7 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 			if compat.StripTransUnitApprovedAttr || compat.StripPhaseDateAttr {
 				data = applySkeletonAttrStripping(data, compat)
 			}
-			if _, err := out.Write(data); err != nil {
+			if _, err := out.Write(rewriteFileTags(data, tagger)); err != nil {
 				return err
 			}
 		case format.SkeletonOriginal:
@@ -369,6 +373,10 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				return err
 			}
 			elemType := refSuffix
+			injectLang := okapiLang
+			if w.keepsSpelling() {
+				injectLang = w.labelOf(w.fileAt(blockIdx), targetLang)
+			}
 
 			// A translation whose source segment an edit changed is written
 			// with its state marked, whatever else it holds.
@@ -392,6 +400,12 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 					return format.RefuseBlock("xliff", "", block, err)
 				}
 			case "target":
+				if haveRead && w.keepsSpelling() && anyTargetLocale(block) == "" {
+					// The translation read is not written, and nothing takes
+					// its place: a <target> with the source in it would read
+					// as a translation.
+					continue
+				}
 				// elemPos for "target" now spans the FULL element
 				// (open tag + content + close tag), not just inner
 				// content. Re-emit the complete <target ...>...</target>
@@ -420,9 +434,8 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				// </trans-unit>, so the close tag stays on its own line.
 				// The reader places this ref at the offset of `<` in
 				// </trans-unit>; appending a trailing newline matches
-				// okapi's whitespace exactly. xml:lang uses injectLang
-				// (file's target-language preferred over writer locale)
-				// to match okapi's "preserve declared target" rule.
+				// okapi's whitespace exactly. xml:lang names the language
+				// the <file> does.
 				text = fmt.Sprintf("<target xml:lang=\"%s\">%s</target>\n",
 					xmlesc.Attr(string(injectLang)), inj)
 				if _, err := io.WriteString(out, text); err != nil {
@@ -468,7 +481,7 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 			}
 		}
 	}
-	return out.Flush()
+	return nil
 }
 
 // replaysAsRead reports whether the writer may write an unedited unit from the
@@ -568,133 +581,6 @@ func targetSegmentsAsRead(block *model.Block, loc model.LocaleID) bool {
 		}
 	}
 	return true
-}
-
-// fileTagInjector wraps an io.Writer to ensure the first `<file ...>`
-// start tag in the stream carries a `target-language="..."` attribute.
-// okapi's xliff writer always emits target-language; native preserves
-// the source skeleton, so files without that attribute diverge from
-// okapi's output on round-trip. The injector buffers bytes only while
-// it is inside the opening `<file` tag, once the tag is emitted (or
-// confirmed absent at EOF), bytes pass through directly.
-type fileTagInjector struct {
-	out        io.Writer
-	targetLang string
-	done       bool     // true once the first <file ...> tag has been processed
-	inTag      bool     // currently buffering bytes inside <file ...
-	buf        []byte   // pending bytes once inTag
-	tail       [10]byte // sliding window of recent bytes (looking for "<file")
-	tailLen    int
-}
-
-func newFileTagInjector(w io.Writer, targetLang string) *fileTagInjector {
-	return &fileTagInjector{out: w, targetLang: targetLang}
-}
-
-// fileTagPrefix is the byte signature that triggers buffering.
-var fileTagPrefix = []byte("<file")
-
-// Write scans p for the first `<file ` opening tag and buffers from
-// there until the closing `>`. When the tag closes, it injects
-// target-language if missing, flushes the (possibly modified) tag,
-// and disables further inspection.
-func (f *fileTagInjector) Write(p []byte) (int, error) {
-	if f.done && !f.inTag {
-		return f.out.Write(p)
-	}
-	written := 0
-	for i := range p {
-		b := p[i]
-		if f.inTag {
-			f.buf = append(f.buf, b)
-			if b == '>' {
-				patched := injectTargetLanguage(f.buf, f.targetLang)
-				if _, err := f.out.Write(patched); err != nil {
-					return written, err
-				}
-				f.buf = nil
-				f.inTag = false
-				f.done = true
-				written = i + 1
-			}
-			continue
-		}
-		if !f.done {
-			// Slide the tail window and check for the prefix match.
-			if f.tailLen < len(f.tail) {
-				f.tail[f.tailLen] = b
-				f.tailLen++
-			} else {
-				copy(f.tail[:], f.tail[1:])
-				f.tail[len(f.tail)-1] = b
-			}
-			if f.tailLen >= len(fileTagPrefix) {
-				start := f.tailLen - len(fileTagPrefix)
-				next := byte(0)
-				if start+len(fileTagPrefix) < f.tailLen {
-					next = f.tail[start+len(fileTagPrefix)]
-				}
-				_ = next
-				// Match `<file` followed by whitespace, '>', '/', or ':'.
-				if bytes.Equal(f.tail[start:start+len(fileTagPrefix)], fileTagPrefix) {
-					sep := byte(0)
-					if i+1 < len(p) {
-						sep = p[i+1]
-					}
-					if sep == ' ' || sep == '\t' || sep == '\r' || sep == '\n' || sep == '>' {
-						// Flush bytes up to and including current; switch to buffering.
-						if _, err := f.out.Write(p[written : i+1]); err != nil {
-							return written, err
-						}
-						written = i + 1
-						f.inTag = true
-						continue
-					}
-				}
-			}
-		}
-	}
-	if !f.inTag && written < len(p) {
-		if _, err := f.out.Write(p[written:]); err != nil {
-			return written, err
-		}
-	}
-	return len(p), nil
-}
-
-// Flush completes any in-progress buffering. Call this at end of
-// stream so a `<file` opening that ends in mid-write doesn't get lost.
-func (f *fileTagInjector) Flush() error {
-	if f.inTag && len(f.buf) > 0 {
-		_, err := f.out.Write(f.buf)
-		f.buf = nil
-		f.inTag = false
-		return err
-	}
-	return nil
-}
-
-// injectTargetLanguage modifies a `<file ...>` start tag so it carries
-// `target-language="..."`. If the tag already declares one, returns
-// the input unchanged. If targetLang is empty, returns input unchanged.
-func injectTargetLanguage(tag []byte, targetLang string) []byte {
-	if targetLang == "" {
-		return tag
-	}
-	if bytes.Contains(tag, []byte("target-language=")) {
-		return tag
-	}
-	// Insert before the closing '>' (or '/>' for self-closing).
-	closeIdx := len(tag) - 1
-	if closeIdx >= 1 && tag[closeIdx] == '>' && tag[closeIdx-1] == '/' {
-		closeIdx--
-	}
-	insert := fmt.Appendf(nil, ` target-language="%s"`, xmlesc.Attr(targetLang))
-	out := make([]byte, 0, len(tag)+len(insert))
-	out = append(out, tag[:closeIdx]...)
-	out = append(out, insert...)
-	out = append(out, tag[closeIdx:]...)
-	return out
 }
 
 // sourceText renders the block's <source> content. While the source is
@@ -824,7 +710,6 @@ func writeEquiv(b *strings.Builder, equiv string) {
 // written as needs-review-translation, unless the state already says the
 // translation is still to be made.
 func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang model.LocaleID, review bool) (string, error) {
-	_ = injectLang
 	inner, err := w.targetText(block, targetLang)
 	if err != nil {
 		return "", err
@@ -837,7 +722,11 @@ func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang mo
 	if keep && !review && (ta.Close != "" || inner == "") {
 		// The element's tags as read: its prefix, its attributes and their
 		// spelling. A target read self-closing is written so while it is empty.
-		return ta.Open + inner + ta.Close, nil
+		open := []byte(ta.Open)
+		if !w.nameAs.IsEmpty() {
+			open, _ = format.SetXMLLanguage(open, "xml:lang", injectLang)
+		}
+		return string(open) + inner + ta.Close, nil
 	}
 	name := "target"
 	if keep {
@@ -865,6 +754,9 @@ func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang mo
 				if review && attr.Value != "new" && attr.Value != "needs-translation" {
 					attr.Value = stateNeedsReview
 				}
+			}
+			if !w.nameAs.IsEmpty() && attr.Space == "xml" && attr.Local == "lang" {
+				attr.Value = string(injectLang)
 			}
 			writeAttr(attr)
 		}
@@ -1152,6 +1044,11 @@ func (w *Writer) flush() (retErr error) {
 		targetLang = w.Locale
 	}
 
+	sourceLang, err := format.SourceLanguage("xliff", w.sourceLang, w.blocks)
+	if err != nil {
+		return err
+	}
+
 	// ew tracks the first write error; once set, all subsequent
 	// Fprint/Fprintf calls are no-ops so a failed terminal write
 	// (disk full / broken pipe) surfaces instead of being swallowed.
@@ -1163,9 +1060,13 @@ func (w *Writer) flush() (retErr error) {
 
 	// Write file envelope
 	fmt.Fprintf(ew, `  <file original="%s" source-language="%s"`,
-		xmlesc.Attr(w.fileName), xmlesc.Attr(string(w.sourceLang)))
-	if !targetLang.IsEmpty() {
-		fmt.Fprintf(ew, ` target-language="%s"`, xmlesc.Attr(string(targetLang)))
+		xmlesc.Attr(w.fileName), xmlesc.Attr(string(sourceLang)))
+	label := targetLang
+	if !w.nameAs.IsEmpty() {
+		label = w.nameAs
+	}
+	if !label.IsEmpty() {
+		fmt.Fprintf(ew, ` target-language="%s"`, xmlesc.Attr(string(label)))
 	}
 	fmt.Fprintf(ew, ` datatype="plaintext">`)
 	fmt.Fprintf(ew, "\n    <body>\n")

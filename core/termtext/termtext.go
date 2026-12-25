@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,13 +42,20 @@ func Plain(s string, limit int) string {
 			b.WriteString(cut)
 			break
 		}
-		if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp) || r == unicode.ReplacementChar {
+		if hidden(r) {
 			r = ' '
 		}
 		b.WriteRune(r)
 		n++
 	}
 	return b.String()
+}
+
+// hidden reports a character that acts on the line it is printed on: a control
+// character, a line or paragraph separator, one that reorders the text, or
+// bytes that are no text.
+func hidden(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control, unicode.Zl, unicode.Zp) || r == unicode.ReplacementChar
 }
 
 // Quoted is Plain(s, limit) in double quotes, with a quote or a backslash in
@@ -164,4 +172,46 @@ func osErrorPaths(err error) []string {
 	}
 	walk(err)
 	return paths
+}
+
+// ShellArg is s as one argument of a command a person copies into bash or zsh,
+// quoted when it holds anything but letters, digits and . / _ - : @. A document
+// inside a KPZ holds a "!", which an interactive shell expands. On Windows a
+// backslash stays bare too, so that a path works in every shell there.
+//
+// Text with a character Plain takes out is written in the $'…' form, each of
+// those characters as the bytes it is made of: an escape as \x1b, a
+// bidirectional override as \xe2\x80\xae. The argument then prints as one line
+// and still names the same thing.
+func ShellArg(s string) string {
+	if strings.ContainsFunc(s, hidden) {
+		return shellEscaped(s)
+	}
+	if s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("./_-:@", r) || r == filepath.Separator)
+	}) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// shellEscaped is s in the $'…' form. The bash of macOS reads no \u there, so
+// every escape is a byte. A quote is one too: the history expansion of a shell
+// takes \' for the end of the text.
+func shellEscaped(s string) string {
+	var b strings.Builder
+	b.WriteString("$'")
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if part := s[i : i+size]; hidden(r) || r == '\'' || r == '\\' {
+			for _, c := range []byte(part) {
+				fmt.Fprintf(&b, `\x%02x`, c)
+			}
+		} else {
+			b.WriteString(part)
+		}
+		i += size
+	}
+	b.WriteByte('\'')
+	return b.String()
 }

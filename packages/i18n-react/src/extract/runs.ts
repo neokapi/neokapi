@@ -177,6 +177,43 @@ export function buildRuns(
   };
 }
 
+/** The spaces a block shows before its first and after its last character. */
+export interface EdgeSpaces {
+  leading: string;
+  trailing: string;
+}
+
+/**
+ * The spaces React shows at the edges of a block. They are no part of the
+ * block's text, so the compiler puts them back beside the translation. JSX
+ * drops the whitespace around a line break and shows every other space.
+ */
+export function edgeSpaces(children: readonly JSXElementChild[]): EdgeSpaces {
+  const shown = (nodes: readonly JSXElementChild[], edge: RegExp, lineBreak: RegExp): string[] => {
+    const spaces: string[] = [];
+    for (const node of nodes) {
+      if (node.type === "JSXText") {
+        spaces.push((node.value.match(edge)?.[0] ?? "").replace(lineBreak, ""));
+        if (node.value.trim() !== "") break;
+      } else if (node.type === "JSXExpressionContainer") {
+        if (node.expression.type === "JSXEmptyExpression") continue;
+        const space = whitespaceLiteral(node.expression);
+        if (space === null) break;
+        spaces.push(space);
+      } else {
+        break;
+      }
+    }
+    return spaces;
+  };
+  return {
+    leading: shown(children, /^\s+/, /^[ \t]*[\r\n][ \t\r\n]*/).join(""),
+    trailing: shown([...children].reverse(), /\s+$/, /[ \t\r\n]*[\r\n][ \t]*$/)
+      .reverse()
+      .join(""),
+  };
+}
+
 function walkChildren(children: readonly JSXElementChild[], state: BuilderState): void {
   for (const child of children) {
     if (child.type === "JSXText") {

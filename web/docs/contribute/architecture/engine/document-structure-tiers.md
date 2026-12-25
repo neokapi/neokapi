@@ -177,6 +177,23 @@ always uses tier 2, even for a tagged PDF, while a native `kapi` run uses tier
 1. The structure of a tagged PDF can therefore differ between the Lab and the
 CLI. A comment at the call site documents this.
 
+### Tables {#tables}
+
+A reader gives a table as a group with a group for each row and a block for each
+text in its cells. An empty cell has no block, because there is no text to
+translate or to check. The size of the table and the place of each cell stand on
+the blocks around it, in their `structure` annotation, so a consumer that keeps
+only blocks can still draw the whole table
+([the content model](../foundations/content-model.md#anchoring-and-provenance)).
+
+A workbook holds a text once, however many cells show it. The text is one block, at
+the first of these cells that is not hidden, in the order of the sheets, and its
+position says how many other cells show it. Each of the other cells is a block that nobody translates and
+that names the text it repeats
+([passages](../surfaces/passages.md#the-answer) shows them with its words). The name
+and the identity of the text come from the workbook and not from the cell, so a text
+that moves to another cell stays the same text.
+
 ### Structure from an external converter {#structure-from-an-external-converter}
 
 A document converter that has already recovered the layout can pass its
@@ -189,7 +206,8 @@ produce:
 - a normalized role on the `structure` annotation
 - the provenance box on a `GeometryAnnotation`
 - page headers and footers on the furniture layout layer
-- tables as a group of row groups of cell blocks
+- tables as a group of row groups of cell blocks. The table group states its
+  number of columns, and each cell block records its row and column
 - captions as caption-role blocks
 
 Both readers are read-only. The converter owns its file. The framework writes

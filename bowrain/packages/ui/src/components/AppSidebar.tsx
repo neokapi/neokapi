@@ -163,7 +163,7 @@ export function AppSidebar({
     <Sidebar collapsible="none" className="!w-19">
       {/* The top inset clears the macOS window buttons in the desktop shell,
           which sets html.bw-desktop-mac. */}
-      <SidebarHeader className="[html.bw-desktop-mac_&]:mt-9">
+      <SidebarHeader data-sensitive="" className="[html.bw-desktop-mac_&]:mt-9">
         <WorkspaceSwitcher
           workspaces={workspaces}
           activeWorkspace={activeWorkspace}

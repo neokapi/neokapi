@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T09:52:21Z",
+  "generatedAt": "2026-12-25T21:36:27Z",
   "commands": [
     {
       "id": "add",
@@ -8,7 +8,7 @@
       ],
       "use": "add \u003cpattern\u003e [pattern...]",
       "short": "Add file patterns to the project's content",
-      "long": "Add file patterns to this project's content to tell kapi which files to\nprocess. Patterns support ** for recursive matching. Format is auto-detected\nfrom the extension unless --format is given.\n\nBy default each pattern becomes a bare entry, which the project's default point\ngoverns. --name puts them in a named collection instead, and --channel binds\nthat collection to a point in the context space (profile/channel), so a surface\nis governed by the voice that suits it rather than by the project default.\nAdding to a name that already exists extends that collection.\n\n--target declares where a translated file goes: a template over {lang} and the\npath tokens ({path}, {name}, {ext}), or a directory to mirror into. Without one\na flow that writes has nowhere of its own to write, so give it here rather than\nby hand-editing the recipe. A target that lands back inside the pattern it\ncomes from is refused: the collection would re-track its own output as source.\nOn a pattern the project already tracks, --target sets the target its entry\nlacks; an entry that already declares another target is refused, with the\nrecipe change to make instead. A file belongs to the first entry in the recipe\nwhose pattern matches it, so a target applies to the files its entry claims.\nThe output names each other file and the entry that claims it, and a pattern\nan earlier entry claims every file of is refused. Under a named collection with\na base, the target is given from the project root and kept relative to the\nbase.\n\n  kapi add \"src/**/*.html\"\n  kapi add \"locales/*.json\" --format json\n  kapi add \"src/**/*.html\" \"content/**/*.md\"\n  kapi add \"docs/**/*.md\" --target \"translated/{lang}/{path}.md\"\n  kapi add \"support/**/*.md\" --name northsea-support --channel northsea/docs",
+      "long": "Add file patterns to this project's content to tell kapi which files to\nprocess. Patterns support ** for recursive matching. Format is auto-detected\nfrom the extension unless --format is given.\n\nBy default each pattern becomes a bare entry, which the project's default point\ngoverns. --name puts them in a named collection instead, and --channel binds\nthat collection to a point in the context space (profile/channel), so a surface\nis governed by the voice that suits it rather than by the project default.\nAdding to a name that already exists extends that collection.\n\n--target declares where a translated file goes: a template over {lang} and the\npath tokens ({path}, {name}, {ext}), or a directory to mirror into. Without one\na flow that writes has nowhere of its own to write, so give it here rather than\nby hand-editing kapi.yaml. A target that lands back inside the pattern it\ncomes from is refused: the collection would re-track its own output as source.\nOn a pattern the project already tracks, --target sets the target its entry\nlacks; an entry that already declares another target is refused, with the\nchange to kapi.yaml to make instead. A file belongs to the first entry in kapi.yaml\nwhose pattern matches it, so a target applies to the files its entry claims.\nThe output names each other file and the entry that claims it, and a pattern\nan earlier entry claims every file of is refused. Under a named collection with\na base, the target is given from the project root and kept relative to the\nbase.\n\n  kapi add \"src/**/*.html\"\n  kapi add \"locales/*.json\" --format json\n  kapi add \"src/**/*.html\" \"content/**/*.md\"\n  kapi add \"docs/**/*.md\" --target \"translated/{lang}/{path}.md\"\n  kapi add \"support/**/*.md\" --name northsea-support --channel northsea/docs",
       "groupID": "work",
       "flags": [
         {
@@ -52,7 +52,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -77,8 +77,8 @@
         "apply"
       ],
       "use": "apply [flags] [CHANGESET]",
-      "short": "Apply a change set: content edits, review decisions, terms and recipe fields",
-      "long": "Apply a change set, the write sibling of 'kapi inspect'. A change set is\nkapi.change/v1: one JSON object with its operations under \"ops\", JSONL with the\nenvelope fields on the first line and one operation per line, or a JSON array of\noperations. It is read from CHANGESET or, with no argument or \"-\", from standard\ninput. 'kapi apply --schema' prints its JSON Schema, and 'kapi apply --schema\nOP' the schema of operation OP alone (set_content, replace_text, set_attribute,\nand so on).\n\nEach content operation names what it changes in \"at\" ({\"doc\", \"block\",\n\"edition\"}, the \"ref\" kapi inspect prints for a block) and the revision it read\nin \"if_match\" (the block's \"rev\"). set_content gives an edition new content, in\nthe placeholder text a read shows or as runs, and with \"if_match\": \"absent\"\ncreates an edition. replace_text changes text inside an edition by find, by\ncode-point offsets or by run positions, and keeps the inline codes and plurals\naround it. Offsets and run positions name the edition as it was read, even\nafter an earlier operation of the change set changed it; a find matches the\ntext as the earlier operations left it. A change set with no operation changes\nnothing. An operation whose edition moved since it was read is refused as\nstale with the current content. An edit that would drop, invent or unbalance an\ninline code, or flatten a plural or select, is refused as guard. When any\noperation is refused, nothing in the change set is written. An operation on the\ntranslation a bilingual file (XLIFF, PO) holds names its language as the\nedition, and a PO catalog is read in the one language the change set names.\n\ndecide records a review decision on the revision a person read. term, memory\nand recipe write a term, a content-memory pair or a recipe field into the\nproject, after the content they refer to. kapi apply records every change as\nthe person or agent the environment names (see 'kapi help growing-context').\nThat holds for a change set a run printed with --print-ops too: the \"origin\"\nits operations state (the tool that produced a translation) is not kept, and\nkapi apply says so in one line.\nA decision other than prereview, a term, a content-memory pair and a recipe field\nare a person's: run from an agent's shell they are refused.\n\nA code comment is a block of its source file, keyed as 'kapi check' and 'kapi\ninspect' report it (func/Parse), in Go and in the languages a comment plugin\nreads. set_content rewrites it with its new prose in \"text\", without comment\nmarkers, and \"if_match\" is the comment's \"rev\" from kapi inspect. Every byte\noutside the comment stays as it is, the result must parse, and the language's\nformatter must agree; what was written is checked again and its findings are\nreported, and a failing one exits 3 unless --gate report is given. Running that\nformatter runs code the project controls, so kapi asks once per project, in a\nterminal, and records the answer. A change set edits code comments or\ndocuments, never both.\n\nInside a project a document is named by its project-relative path. A file\noutside the project is named by its absolute path, as kapi inspect names it, and\na change set that edits one edits nothing in the project. Outside a project a\ndocument holds one edition, in the language its file or directory names\n(locales/nb.json, or docs/de/guide.md beside docs/en/guide.md), which a read\nprints in each ref, else English; --out FILE writes the one\nedition a change set adds to it, a translation, to FILE.\n\n--dry-run computes and checks the change set, writes nothing, and prints a diff\nper document. --gate report lands a change whose findings would otherwise\nrefuse it, for a person who has read them. --json prints the result\n(kapi.change-result/v1), also for a change set that does not decode, whose\nresult carries the error. --print-ops prints the change set as decoded, with\nits defaults filled in, and applies nothing.\n\nExit status: 0 when the change set applied or previewed; 2 when it does not\ndecode or contradicts itself; 3 when an operation was refused, and nothing was\nwritten, when the change landed in part, or when the check of a written code\ncomment failed; 5 when a backend did not answer.",
+      "short": "Apply a change set: content edits, review decisions, terms and fields of kapi.yaml",
+      "long": "Apply a change set, the write sibling of 'kapi inspect'. A change set is\nkapi.change/v1: one JSON object with its operations under \"ops\", JSONL with the\nenvelope fields on the first line and one operation per line, or a JSON array of\noperations. It is read from CHANGESET or, with no argument or \"-\", from standard\ninput. 'kapi apply --schema' prints its JSON Schema, and 'kapi apply --schema\nOP' the schema of operation OP alone (set_content, replace_text, set_attribute,\nand so on).\n\nEach content operation names what it changes in \"at\" ({\"doc\", \"block\",\n\"edition\"}, the \"ref\" kapi inspect prints for a block) and the revision it read\nin \"if_match\" (the block's \"rev\"). set_content gives an edition new content, in\nthe placeholder text a read shows or as runs, and with \"if_match\": \"absent\"\ncreates an edition. replace_text changes text inside an edition by find, by\ncode-point offsets or by run positions, and keeps the inline codes and plurals\naround it. Offsets and run positions name the edition as it was read, even\nafter an earlier operation of the change set changed it; a find matches the\ntext as the earlier operations left it. A change set with no operation changes\nnothing. An operation whose edition moved since it was read is refused as\nstale with the current content. An edit that would drop, invent or unbalance an\ninline code, or flatten a plural or select, is refused as guard. When any\noperation is refused, nothing in the change set is written. An operation on the\ntranslation a bilingual file (XLIFF, PO) holds names its language as the\nedition, and a PO catalog is read in the one language the change set names.\n\ndecide records a review decision on the revision a person read. term, memory\nand recipe write a term, a content-memory pair or a field of kapi.yaml into the\nproject, after the content they refer to. kapi apply records every change as\nthe person or agent the environment names (see 'kapi help growing-context').\nThat holds for a change set a run printed with --print-ops too: the \"origin\"\nits operations state (the tool that produced a translation) is not kept, and\nkapi apply says so in one line.\nA decision other than prereview, a term, a content-memory pair and a field of kapi.yaml\nare a person's: run from an agent's shell they are refused.\n\nA code comment is a block of its source file, keyed as 'kapi check' and 'kapi\ninspect' report it (func/Parse), in Go and in the languages a comment plugin\nreads. set_content rewrites it with its new prose in \"text\", without comment\nmarkers, and \"if_match\" is the comment's \"rev\" from kapi inspect. Every byte\noutside the comment stays as it is, the result must parse, and the language's\nformatter must agree; what was written is checked again and its findings are\nreported, and a failing one exits 3 unless --gate report is given. Running that\nformatter runs code the project controls, so kapi asks once per project, in a\nterminal, and records the answer. A change set edits code comments or\ndocuments, never both.\n\nInside a project a document is named by its project-relative path. A file\noutside the project is named by its absolute path, as kapi inspect names it, and\na change set that edits one edits nothing in the project. Outside a project a\ndocument holds one edition, in the language its file or directory names\n(locales/nb.json, or docs/de/guide.md beside docs/en/guide.md), which a read\nprints in each ref, else English; --out FILE writes the one\nedition a change set adds to it, a translation, to FILE.\n\n--dry-run computes and checks the change set, writes nothing, and prints a diff\nper document. --gate report lands a change whose findings would otherwise\nrefuse it, for a person who has read them. --json prints the result\n(kapi.change-result/v1), also for a change set that does not decode, whose\nresult carries the error. --print-ops prints the change set as decoded, with\nits defaults filled in, and applies nothing.\n\nExit status: 0 when the change set applied or previewed; 2 when it does not\ndecode or contradicts itself; 3 when an operation was refused, and nothing was\nwritten, when the change landed in part, or when the check of a written code\ncomment failed; 5 when a backend did not answer.",
       "groupID": "work",
       "flags": [
         {
@@ -100,7 +100,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "format of every document the change set names (default: what the recipe binds, else auto-detect)",
+          "usage": "format of every document the change set names (default: what kapi.yaml binds, else auto-detect)",
           "type": "string"
         },
         {
@@ -122,7 +122,7 @@
         },
         {
           "name": "out",
-          "usage": "outside a project, the file to write the one edition the change set adds to a document (a translation of it); inside one, the recipe's target names it",
+          "usage": "outside a project, the file to write the one edition the change set adds to a document (a translation of it); inside one, the target in kapi.yaml names it",
           "type": "string"
         },
         {
@@ -134,7 +134,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -165,7 +165,7 @@
       ],
       "use": "check [files...]",
       "short": "Verify content against its rules and fail on a failing finding, like tests over code",
-      "long": "Run content checks over one or more files and return structured findings\nplus a verdict (passed, failed, or did not run): the content-first counterpart\nto a test runner.\n\nEach finding either fails or reports, as the rule that raised it says. An\nestablished term fails unless the rule is marked advisory. A voice pattern rule\nand a style measure report unless the rule is marked \"fails: true\", and a\nsuggested rule reports. The check fails when at least one finding fails. The\nscore is reported beside the findings and never decides the verdict.\n\nThe default checkset is source-side and needs no translation: text hygiene\n(empty, doubled spaces/words, stray whitespace), length limits (the hard\nlimits a content item or a format sets, which fail, the guidance of the surface\nbound at each file's point, which reports, or --max-chars/--max-words),\nforbidden/required patterns (--forbid/--require), and brand terms and voice\nrules when a profile is bound (--profile/--pack/--profile-file). --max-chars\noverrides the hard character limit for every block; a translation still takes\nits language's allowance over it.\n\nBilingual checks (do-not-translate, placeholder integrity) are an\nopt-in: pass --target \u003cfile\u003e --target-lang \u003clang\u003e to check a translated target\nagainst its source.\n\nEach finding carries a stable rule id (\u003ccheck\u003e.\u003ccategory\u003e) and a block location,\nso an assistant can fix the exact block and track rules across iterations. Output\nis a human table by default; --output-format json|yaml emits the kapi.check/v2\nReport. Configuration warnings, such as an unknown key in a voice profile, follow\nthe verdict and fill the report's warnings array. They name configuration to fix\nand never change the score, the verdict or the exit code.\n\nA report longer than 50 lines prints as a summary: the verdict and counts, the\nfindings counted by rule and by file, the first 50 findings in full with the\nfailing ones first, and each repeated warning on one line with the number of\nfiles it names. --all prints every finding and warning. --json and\n--output-format yaml always carry the complete report.\n\nPositional paths accept glob patterns and directories, expanded by kapi itself.\nQuote the pattern and `**` recurses identically in every shell. Inside a .kapi\nproject, check with no file arguments checks the project's declared content;\nnaming files narrows it to those.\n\nProject gate mode (--ship): it runs the project's bound quality gates (voice,\nterminology, rule-based checks) plus its ship/source coverage gates over the\nproject's content, and exits non-zero when any gate is unmet: the pre-release\nbar. Target drift never blocks an ordinary build (see 'kapi status'); --ship is\nthe explicit, opt-in enforcement point. With no file arguments it checks the\nproject's source-only content and declared source/target pairs. Named source\nfiles receive content checks; named targets retain their source pairing.\n\nDiff scope (--diff-file, --diff-against, --staged, --diff-range): check only\nthe content blocks a unified diff touches, each block whole, and report the\nlines each spans. Every file the diff names is listed with what became of it:\nchecked, untouched, out of scope (inside a project, content the recipe does\nnot declare), deleted, or did not run (a changed file whose blocks cannot be\nlocated). --diff-file reads a diff from a file, or from standard input with -.\n--diff-against runs git diff against a revision, read-only, and treats\nuntracked files as added. --staged checks what a commit made now would record:\nthe staged changes, each file read from the index, leaving out unstaged edits\nand untracked files. --diff-range A..B checks the change between two commits,\nand A...B the change B made since it left A, each file read from B, so it reads\nnothing from the working tree and runs the same from any checkout. The recipe,\nvoice profiles and terms on disk govern every one of these checks. Named files\nnarrow the scope. The loop for an agent: edit, run 'kapi check --diff-against\nHEAD', repair, run it again. A pre-commit hook runs 'kapi check --staged', and\na pull request check runs 'kapi check --diff-range origin/main...HEAD'.\n\nExit codes: 0 pass, 3 when a finding fails, 4 when the check did not run, 1\noperational. A check did not run when it examined no content, or when one of its\nchecks reported nothing on the known-bad sample it is given beside the content.\n--no-fail exits 0 when a finding fails (report mode for a fix loop); it never\nturns a check that did not run into a pass.",
+      "long": "Run content checks over one or more files and return structured findings\nplus a verdict (passed, failed, or did not run): the content-first counterpart\nto a test runner.\n\nEach finding either fails or reports, as the rule that raised it says. An\nestablished term fails unless the rule is marked advisory. A voice pattern rule\nand a style measure report unless the rule is marked \"fails: true\", and a\nsuggested rule reports. The check fails when at least one finding fails. The\nscore is reported beside the findings and never decides the verdict.\n\nThe default checkset is source-side and needs no translation: text hygiene\n(empty, doubled spaces/words, stray whitespace), length limits (the hard\nlimits a content item or a format sets, which fail, the guidance of the surface\nbound at each file's point, which reports, or --max-chars/--max-words),\nforbidden/required patterns (--forbid/--require), and brand terms and voice\nrules when a profile is bound (--profile/--pack/--profile-file). --max-chars\noverrides the hard character limit for every block; a translation still takes\nits language's allowance over it.\n\nBilingual checks (do-not-translate, placeholder integrity) are an\nopt-in: pass --target \u003cfile\u003e --target-lang \u003clang\u003e to check a translated target\nagainst its source.\n\nEach finding carries a stable rule id (\u003ccheck\u003e.\u003ccategory\u003e) and a block location,\nso an assistant can fix the exact block and track rules across iterations. Output\nis a human table by default; --output-format json|yaml emits the kapi.check/v2\nReport. Configuration warnings, such as an unknown key in a voice profile, follow\nthe verdict and fill the report's warnings array. They name configuration to fix\nand never change the score, the verdict or the exit code.\n\nA report longer than 50 lines prints as a summary: the verdict and counts, the\nfindings counted by rule and by file, the first 50 findings in full with the\nfailing ones first, and each repeated warning on one line with the number of\nfiles it names. --all prints every finding and warning. --json and\n--output-format yaml always carry the complete report.\n\nPositional paths accept glob patterns and directories, expanded by kapi itself.\nQuote the pattern and `**` recurses identically in every shell. Inside a .kapi\nproject, check with no file arguments checks the project's declared content;\nnaming files narrows it to those.\n\nProject gate mode (--ship): it runs the project's bound quality gates (voice,\nterminology, rule-based checks) plus its ship/source coverage gates over the\nproject's content, and exits non-zero when any gate is unmet: the pre-release\nbar. Target drift never blocks an ordinary build (see 'kapi status'); --ship is\nthe explicit, opt-in enforcement point. With no file arguments it checks the\nproject's source-only content and declared source/target pairs. Named source\nfiles receive content checks; named targets retain their source pairing.\n\nDiff scope (--diff-file, --diff-against, --staged, --diff-range): check only\nthe content blocks a unified diff touches, each block whole, and report the\nlines each spans. Every file the diff names is listed with what became of it:\nchecked, untouched, out of scope (inside a project, content kapi.yaml does\nnot declare), deleted, or did not run (a changed file whose blocks cannot be\nlocated). --diff-file reads a diff from a file, or from standard input with -.\n--diff-against runs git diff against a revision, read-only, and treats\nuntracked files as added. --staged checks what a commit made now would record:\nthe staged changes, each file read from the index, leaving out unstaged edits\nand untracked files. --diff-range A..B checks the change between two commits,\nand A...B the change B made since it left A, each file read from B, so it reads\nnothing from the working tree and runs the same from any checkout. kapi.yaml,\nvoice profiles and terms on disk govern every one of these checks. Named files\nnarrow the scope. The loop for an agent: edit, run 'kapi check --diff-against\nHEAD', repair, run it again. A pre-commit hook runs 'kapi check --staged', and\na pull request check runs 'kapi check --diff-range origin/main...HEAD'.\n\nExit codes: 0 pass, 3 when a finding fails, 4 when the check did not run, 1\noperational. A check did not run when it examined no content, or when one of its\nchecks reported nothing on the known-bad sample it is given beside the content.\n--no-fail exits 0 when a finding fails (report mode for a fix loop); it never\nturns a check that did not run into a pass.",
       "groupID": "work",
       "flags": [
         {
@@ -248,7 +248,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -331,14 +331,14 @@
         "config"
       ],
       "use": "config [key] [value]",
-      "short": "Get or set kapi configuration (app config subcommands, recipe keys positionally)",
-      "long": "Read and write configuration.\n\nApp configuration (the global config file, typically ~/.config/kapi/kapi.yaml)\nuses the subcommands. Common keys:\n  ai.provider   default AI provider for translate / qa / voice-check / flows\n                (e.g. `ollama` to default to a free, on-device local model)\n  ai.model      default model for the AI provider\n\nAn explicit --provider/--model flag, inline config, or project recipe default always overrides these.\n\nInstalled plugins claim their own key namespaces, reached through the same\nsubcommands (e.g. `kapi config set bowrain.server.url https://…`); there is no\nseparate per-plugin config command. `kapi config list` shows every namespace.\n\nProject recipe fields use the positional form: with one argument the key is\nprinted, with two it is set and the recipe saved. Core keys: name,\nsource_language, preset. Dotted keys edit a registered recipe block\n(e.g. server.url, server.stream on a connected project).",
+      "short": "Get or set kapi configuration (app config subcommands, kapi.yaml keys positionally)",
+      "long": "Read and write configuration.\n\nApp configuration (the global config file, typically ~/.config/kapi/kapi.yaml)\nuses the subcommands. Common keys:\n  ai.provider   default AI provider for translate / qa / voice-check / flows\n                (e.g. `ollama` to default to a free, on-device local model)\n  ai.model      default model for the AI provider\n\nAn explicit --provider/--model flag, inline config, or kapi.yaml default always overrides these.\n\nInstalled plugins claim their own key namespaces, reached through the same\nsubcommands (e.g. `kapi config set bowrain.server.url https://…`); there is no\nseparate per-plugin config command. `kapi config list` shows every namespace.\n\nFields of kapi.yaml use the positional form: with one argument the key is\nprinted, with two it is set and the file saved. Core keys: name,\nsource_language, preset. Dotted keys edit a registered block of it\n(e.g. server.url, server.stream on a connected project).",
       "groupID": "advanced",
       "flags": [
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -348,8 +348,8 @@
         "kapi config unset ai.model",
         "kapi config list",
         "kapi config set bowrain.server.url https://bowrain.example  # plugin namespace",
-        "kapi config name                     # recipe: print the project name",
-        "kapi config name \"My Project\"        # recipe: set the project name",
+        "kapi config name                     # kapi.yaml: print the project name",
+        "kapi config name \"My Project\"        # kapi.yaml: set the project name",
         "kapi config server.url https://bowrain.example/acme/app"
       ],
       "offlineCapable": true,
@@ -573,7 +573,7 @@
       ],
       "use": "connect [assistant]",
       "short": "Put an assistant on this project: rules as it starts, kapi check on every edit",
-      "long": "Put an assistant on this project. The assistant reads the project's rules\nthrough AGENTS.md and CLAUDE.md as it starts, asks 'kapi context \u003cpath\u003e' before\nit writes a file, and runs 'kapi check' on each file it edited.\n\nkapi connect writes what each assistant needs and lists every file as\ncreated, updated or kept:\n\n  kapi.yaml            the recipe, written as kapi init writes it when the\n                       folder has none\n  .kapi/rules.md,      the project's rules, and each folder's own rules,\n  .claude/rules/       in files kapi owns\n  AGENTS.md, CLAUDE.md the line @.kapi/rules.md that loads the rules; the\n                       rest of each file is kept as you wrote it. An older\n                       rules section kapi wrote inside them is removed\n  .mcp.json and the    the MCP server entry that starts 'kapi mcp' for this\n  other hosts' files   project, and the kapi skill where the host reads skills\n\nWith no argument it connects Claude Code and every assistant whose folder the\nproject keeps (.cursor/, .vscode/, .codex/, .agents/), and lists the others.\nName one to connect it alone: claude, cursor, vscode, codex or agents.\n\nClaude Code runs kapi check through two hooks of the kapi Claude Code\nplugin: the edit hook checks each file an edit writes, and the Stop hook runs\nthe project's ship gates when Claude Code finishes. kapi connect reports both\nhooks as pending, with the commands that install the plugin, until the\nproject's .claude/settings.json or your own Claude Code settings enable it.\n\nRunning it again rewrites nothing that is current. --dry-run lists the same\nfiles with what it would do and writes none of them.",
+      "long": "Put an assistant on this project. The assistant reads the project's rules\nthrough AGENTS.md and CLAUDE.md as it starts, asks 'kapi context \u003cpath\u003e' before\nit writes a file, and runs 'kapi check' on each file it edited.\n\nkapi connect writes what each assistant needs and lists every file as\ncreated, updated or kept:\n\n  kapi.yaml            the project manifest, written as kapi init writes it when the\n                       folder has none\n  .kapi/rules.md,      the project's rules, and each folder's own rules,\n  .claude/rules/       in files kapi owns\n  AGENTS.md, CLAUDE.md the line @.kapi/rules.md that loads the rules; the\n                       rest of each file is kept as you wrote it. An older\n                       rules section kapi wrote inside them is removed\n  .mcp.json and the    the MCP server entry that starts 'kapi mcp' for this\n  other hosts' files   project, and the kapi skill where the host reads skills\n\nWith no argument it connects Claude Code and every assistant whose folder the\nproject keeps (.cursor/, .vscode/, .codex/, .agents/), and lists the others.\nName one to connect it alone: claude, cursor, vscode, codex or agents.\n\nClaude Code runs kapi check through two hooks of the kapi Claude Code\nplugin: the edit hook checks each file an edit writes, and the Stop hook runs\nthe project's ship gates when Claude Code finishes. kapi connect reports both\nhooks as pending, with the commands that install the plugin, until the\nproject's .claude/settings.json or your own Claude Code settings enable it.\n\nRunning it again rewrites nothing that is current. --dry-run lists the same\nfiles with what it would do and writes none of them.",
       "groupID": "work",
       "flags": [
         {
@@ -585,7 +585,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -657,7 +657,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -702,7 +702,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -735,7 +735,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -761,7 +761,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -781,7 +781,7 @@
       ],
       "use": "impact",
       "short": "Show what a governance change would do before you make it",
-      "long": "Show what one proposed change would do to the project, without making it:\nwhich collections it moves or re-governs, how many approvals would go stale\nbecause the context they were approved under would no longer be in force, and\nroughly how many tokens re-drafting them would take.\n\nName one change:\n\n  --move \u003ccollection\u003e=\u003cprofile/channel\u003e   move a collection to another point\n  --voice \u003cprofile\u003e=\u003cvoice\u003e               bind another voice to a profile\n                                          (defaults=\u003cvoice\u003e for defaults.voice,\n                                          pack:\u003cname\u003e for a starter pack)\n  --term-rule \u003cterm\u003e=\u003creplacement\u003e        add a term rule, held under --scope\n                                          (a profile, default everywhere) for\n                                          --locale (default every target language)\n\nAn approval goes stale when its governing context no longer matches the one in\nforce, which is what the staleness gate in kapi verify checks. The token\nestimate prices each block as kapi up --plan does, before content-memory reuse.\nThe recipe, the voice and the terms are changed in memory only.\n\nThe text output is a summary. --json lists every collection and language.",
+      "long": "Show what one proposed change would do to the project, without making it:\nwhich collections it moves or re-governs, how many approvals would go stale\nbecause the context they were approved under would no longer be in force, and\nroughly how many tokens re-drafting them would take.\n\nName one change:\n\n  --move \u003ccollection\u003e=\u003cprofile/channel\u003e   move a collection to another point\n  --voice \u003cprofile\u003e=\u003cvoice\u003e               bind another voice to a profile\n                                          (defaults=\u003cvoice\u003e for defaults.voice,\n                                          pack:\u003cname\u003e for a starter pack)\n  --term-rule \u003cterm\u003e=\u003creplacement\u003e        add a term rule, held under --scope\n                                          (a profile, default everywhere) for\n                                          --locale (default every target language)\n\nAn approval goes stale when its governing context no longer matches the one in\nforce, which is what the staleness gate in kapi verify checks. The token\nestimate prices each block as kapi up --plan does, before content-memory reuse.\nkapi.yaml, the voice and the terms are changed in memory only.\n\nThe text output is a summary. --json lists every collection and language.",
       "groupID": "context-person",
       "flags": [
         {
@@ -797,7 +797,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -856,7 +856,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -933,7 +933,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -965,7 +965,7 @@
       ],
       "use": "neighbours \u003ckind:id\u003e",
       "short": "List what one node of the context graph links to",
-      "long": "List the one-step links of one node of the project's context graph, one shelf\nper kind of connection, each with its count and the first few items.\n\nA node is named kind:id:\n\n  block:\u003ccontent key\u003e      a block, as the other answers name it\n  concept:\u003cid\u003e             a concept in the terms store (term:\u003cid\u003e works too)\n  point:\u003cprofile/channel\u003e  a point; point: alone is the project default\n  collection:\u003cname\u003e        a collection the recipe declares\n  document:\u003cpath\u003e          a file\n  voice:\u003cname\u003e             a voice profile\n  decision:\u003cdoc|unit|loc\u003e  a recorded decision\n  person:\u003cactor\u003e           a person who recorded decisions\n\nThe text output is a summary. --json gives every shelf with its page of items,\nand each item's ref is a node you can ask about next.",
+      "long": "List the one-step links of one node of the project's context graph, one shelf\nper kind of connection, each with its count and the first few items.\n\nA node is named kind:id:\n\n  block:\u003ccontent key\u003e      a block, as the other answers name it\n  concept:\u003cid\u003e             a concept in the terms store (term:\u003cid\u003e works too)\n  point:\u003cprofile/channel\u003e  a point; point: alone is the project default\n  collection:\u003cname\u003e        a collection kapi.yaml declares\n  document:\u003cpath\u003e          a file\n  voice:\u003cname\u003e             a voice profile\n  decision:\u003cdoc|unit|loc\u003e  a recorded decision\n  person:\u003cactor\u003e           a person who recorded decisions\n\nThe text output is a summary. --json gives every shelf with its page of items,\nand each item's ref is a node you can ask about next.",
       "groupID": "context-person",
       "flags": [
         {
@@ -983,7 +983,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1038,7 +1038,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1110,13 +1110,13 @@
       ],
       "use": "places [query]",
       "short": "Look up the places a geo axis takes",
-      "long": "Look up places in this project's gazetteer: the world, the UN M49\nregions, the ISO 3166-1 countries and ISO 3166-2 subdivisions, and the places\nthe recipe declares under places:. A geo axis takes a place's id as its value.\n\nWith a query, list the places whose id or name matches it, ignoring case and\naccents. With --within, list the places directly below a place. With neither,\nlist the places the recipe declares. Each line shows the id, the name, the\ntype and the path from the world down to the place.",
+      "long": "Look up places in this project's gazetteer: the world, the UN M49\nregions, the ISO 3166-1 countries and ISO 3166-2 subdivisions, and the places\nkapi.yaml declares under places:. A geo axis takes a place's id as its value.\n\nWith a query, list the places whose id or name matches it, ignoring case and\naccents. With --within, list the places directly below a place. With neither,\nlist the places kapi.yaml declares. Each line shows the id, the name, the\ntype and the path from the world down to the place.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1178,7 +1178,7 @@
         },
         {
           "name": "local",
-          "usage": "draft on this machine even when the recipe declares a server",
+          "usage": "draft on this machine even when kapi.yaml declares a server",
           "default": "false",
           "type": "bool"
         },
@@ -1196,7 +1196,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1245,7 +1245,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -1266,7 +1266,7 @@
       ],
       "use": "review",
       "short": "Decide about the suggestions waiting for you",
-      "long": "Walk through what has been suggested about how this project writes, and\ndecide about each one: keep it as a rule, drop it, choose a side where two\nsuggestions disagree, or apply a rule more widely than where it was seen.\n\nChecks keep reporting a suggestion until someone answers it, so nothing here\nhas to be cleared.\nA rule you keep is in force from then on: checks fail on it unless it is\nadvisory. Dropping a rule already in force takes it back out.\n\nIn a terminal, review asks about each suggestion in turn. Elsewhere it lists\nwhat is waiting, with the id each decision takes:\n\n  --keep \u003cid\u003e        keep a suggestion (repeatable); --use changes what it says\n  --drop \u003cid\u003e        drop a suggestion or a rule (repeatable)\n  --choose \u003cid\u003e      choose one side where two suggestions disagree\n  --widen-to \u003cwhere\u003e with --keep: apply it more widely: project, workspace,\n                     or a part of where it was seen, such as mode\n  --valid-from \u003cwhen\u003e, --valid-to \u003cwhen\u003e\n                     with --keep: the rule holds from, and until, a date\n                     (2006-01-02) or an instant\n\n--session narrows the review to what one assistant session suggested, and\n\"--session \u003cid\u003e --keep all\" keeps everything it suggested that nothing\ndisagrees with.\n\nReviewing moves your \"since you last looked\" marker, kept on this machine and\nnever in the project. --peek leaves it where it is.",
+      "long": "Walk through what has been suggested about how this project writes, and\ndecide about each one: keep it as a rule, drop it, choose a side where two\nsuggestions disagree, or apply a rule more widely than where it was seen.\n\nA term or a voice that you and another member both changed comes first. You\nchoose your version or theirs, and kapi push sends nothing until you have.\n\nChecks keep reporting a suggestion until someone answers it, so nothing here\nhas to be cleared.\nA rule you keep is in force from then on: checks fail on it unless it is\nadvisory. Dropping a rule already in force takes it back out.\n\nIn a terminal, review asks about each suggestion in turn. Elsewhere it lists\nwhat is waiting, with the id each decision takes:\n\n  --keep \u003cid\u003e        keep a suggestion (repeatable); --use changes what it says\n  --drop \u003cid\u003e        drop a suggestion or a rule (repeatable)\n  --choose \u003cid\u003e      choose one side where two suggestions disagree, or one\n                     version of what you and another member both changed\n  --widen-to \u003cwhere\u003e with --keep: apply it more widely: project, workspace,\n                     or a part of where it was seen, such as mode\n  --valid-from \u003cwhen\u003e, --valid-to \u003cwhen\u003e\n                     with --keep: the rule holds from, and until, a date\n                     (2006-01-02) or an instant\n\n--session narrows the review to what one assistant session suggested, and\n\"--session \u003cid\u003e --keep all\" keeps everything it suggested that nothing\ndisagrees with.\n\nReviewing moves your \"since you last looked\" marker, kept on this machine and\nnever in the project. --peek leaves it where it is.",
       "groupID": "context-person",
       "flags": [
         {
@@ -1277,7 +1277,7 @@
         },
         {
           "name": "choose",
-          "usage": "choose this side where two suggestions disagree: the other side is dropped and this one kept",
+          "usage": "choose this side where two suggestions disagree, or this version of what two people changed",
           "type": "string"
         },
         {
@@ -1298,6 +1298,11 @@
           "type": "string"
         },
         {
+          "name": "of",
+          "usage": "with --choose: only this term or voice, by id, where the version changed several",
+          "type": "string"
+        },
+        {
           "name": "peek",
           "usage": "leave the \"since you last looked\" marker where it is",
           "default": "false",
@@ -1306,7 +1311,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1397,7 +1402,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -1436,7 +1441,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -1456,7 +1461,7 @@
       ],
       "use": "suggest",
       "short": "File what kapi can see in the files as suggestions for you to decide",
-      "long": "Read the files this project declares and file what kapi can see in them as\nsuggestions:\n\n  - a word spelled more than one way in the files, such as e-mail and email:\n    the most frequent form, instead of the others\n  - in a project that binds no voice, the words on a starter voice pack's\n    avoid list, when three or more of them appear in the files\n  - the reader addressed as you, when most blocks with a personal pronoun\n    contain you and none contains we\n\nEach suggestion is filed as suggested by kapi and waits for you in \"kapi context review\".\nChecks report it and none fails on it until you keep it. Nothing else is\nwritten: not the recipe, not a rules file. Without --ai no AI model is used.\n\n--ai then asks the connected AI model about the same blocks, through\nterm-extract and voice-infer, and files what it proposes the same way: the\nterms in the files, and voice measures such as how the reader is addressed\nand how long the sentences are. A term is filed only when it appears in two\nor more blocks exactly as the model wrote it. In a project that binds\na voice, no voice measures are filed. These suggestions are filed as\nsuggested by kapi with the model's name. Without --ai the command needs no network; with it,\nkapi reaches the model's provider. With no AI provider configured, or no key\nfor the one configured, --ai refuses before anything is filed; \"kapi models\nsetup\" connects one.\n\nRunning it again files nothing new. A suggestion you dropped stays dropped,\nand one the files have changed is filed again as it now stands. --dry-run\nprints what it would file and records nothing; with --ai it still asks the\nmodel.",
+      "long": "Read the files this project declares and file what kapi can see in them as\nsuggestions:\n\n  - a word spelled more than one way in the files, such as e-mail and email:\n    the most frequent form, instead of the others\n  - in a project that binds no voice, the words on a starter voice pack's\n    avoid list, when three or more of them appear in the files\n  - the reader addressed as you, when most blocks with a personal pronoun\n    contain you and none contains we\n\nEach suggestion is filed as suggested by kapi and waits for you in \"kapi context review\".\nChecks report it and none fails on it until you keep it. Nothing else is\nwritten: not kapi.yaml, not a rules file. Without --ai no AI model is used.\n\n--ai then asks the connected AI model about the same blocks, through\nterm-extract and voice-infer, and files what it proposes the same way: the\nterms in the files, and voice measures such as how the reader is addressed\nand how long the sentences are. A term is filed only when it appears in two\nor more blocks exactly as the model wrote it. In a project that binds\na voice, no voice measures are filed. These suggestions are filed as\nsuggested by kapi with the model's name. Without --ai the command needs no network; with it,\nkapi reaches the model's provider. With no AI provider configured, or no key\nfor the one configured, --ai refuses before anything is filed; \"kapi models\nsetup\" connects one.\n\nRunning it again files nothing new. A suggestion you dropped stays dropped,\nand one the files have changed is filed again as it now stands. --dry-run\nprints what it would file and records nothing; with --ai it still asks the\nmodel.",
       "groupID": "context-person",
       "flags": [
         {
@@ -1474,7 +1479,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -1496,7 +1501,7 @@
       ],
       "use": "surface",
       "short": "Keep the surface profiles and the allowance per language a project writes for",
-      "long": "Keep the surface profiles and the allowance per language in this\nproject's context store.\n\nA surface profile describes one rendering environment: its form factor, its\nmodality (screen, notification or speech), and for each slot kind (button,\ntab, label, heading, title, toast, notification-title, body) how much text\nsuch a slot typically holds. A channel in the recipe names a profile with\n'surface: \u003cid\u003e'. A text over a profile's guidance is reported, and fails only\nwhere the slot is marked 'fails: true'.\n\nThe allowance says how much longer a translation into a language may run. It\nwidens every character limit for that language, the surface's guidance and a\nslot's hard limit alike.\n\nEvery change is recorded in the project's operation log, which 'kapi context\nlog' shows. No surface profile ships with kapi.",
+      "long": "Keep the surface profiles and the allowance per language in this\nproject's context store.\n\nA surface profile describes one rendering environment: its form factor, its\nmodality (screen, notification or speech), and for each slot kind (button,\ntab, label, heading, title, toast, notification-title, body) how much text\nsuch a slot typically holds. A channel in kapi.yaml names a profile with\n'surface: \u003cid\u003e'. A text over a profile's guidance is reported, and fails only\nwhere the slot is marked 'fails: true'.\n\nThe allowance says how much longer a translation into a language may run. It\nwidens every character limit for that language, the surface's guidance and a\nslot's hard limit alike.\n\nEvery change is recorded in the project's operation log, which 'kapi context\nlog' shows. No surface profile ships with kapi.",
       "groupID": "context-person",
       "examples": [
         "kapi context surface new -o phone.yaml",
@@ -1546,7 +1551,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1607,7 +1612,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1657,7 +1662,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1706,7 +1711,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1777,7 +1782,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1826,7 +1831,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -1957,7 +1962,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -2193,7 +2198,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -2340,7 +2345,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -2482,7 +2487,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -2599,7 +2604,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -2718,7 +2723,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -2860,7 +2865,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -3009,7 +3014,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -3169,7 +3174,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -3320,7 +3325,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -3441,7 +3446,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -3586,7 +3591,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -3927,7 +3932,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -3977,7 +3982,7 @@
         {
           "name": "target-same-as-source-with-numbers",
           "usage": "Include number-only segments in same-as-source comparison",
-          "default": "true",
+          "default": "false",
           "type": "bool"
         },
         {
@@ -4126,7 +4131,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -4277,7 +4282,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -4408,7 +4413,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -4564,7 +4569,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -4715,7 +4720,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -4864,7 +4869,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -5049,7 +5054,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -5213,7 +5218,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -5360,7 +5365,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -5535,7 +5540,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -5672,7 +5677,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -5792,7 +5797,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -5915,7 +5920,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -6059,7 +6064,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -6233,7 +6238,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -6381,7 +6386,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -6429,7 +6434,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -6505,7 +6510,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -6521,7 +6526,7 @@
         },
         {
           "name": "target-lang",
-          "usage": "comma-separated target locales (default: all in recipe)",
+          "usage": "comma-separated target locales (default: all in kapi.yaml)",
           "type": "string"
         },
         {
@@ -6580,7 +6585,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -6692,7 +6697,7 @@
       ],
       "use": "explain \u003cfile\u003e...",
       "short": "Say which format reads a file, and why",
-      "long": "Resolve each file the way a run does and report the decision: the format\nthat reads it, the engine the format belongs to (native, or a plugin such as\nokapi-bridge), the rule that chose the engine, the engines consulted in order\nand every format claiming the file's extension.\n\nThe recipe in scope supplies its declared plugins, its engine preference\n(defaults.engine) and its per-format pins (defaults.formats.\u003cname\u003e.engine);\na content item that names the file's format is reported as such. Without a\nrecipe the installed engines apply, native first. --engine ranks an engine\nabove the recipe's preference, as it does on a run, and --format names the\nformat outright: a reference such as html@okapi-bridge resolves to that\nengine's format for the same files.",
+      "long": "Resolve each file the way a run does and report the decision: the format\nthat reads it, the engine the format belongs to (native, or a plugin such as\nokapi-bridge), the rule that chose the engine, the engines consulted in order\nand every format claiming the file's extension.\n\nThe kapi.yaml in scope supplies its declared plugins, its engine preference\n(defaults.engine) and its per-format pins (defaults.formats.\u003cname\u003e.engine);\na content item that names the file's format is reported as such. Without a\nkapi.yaml the installed engines apply, native first. --engine ranks an engine\nabove the preference in kapi.yaml, as it does on a run, and --format names the\nformat outright: a reference such as html@okapi-bridge resolves to that\nengine's format for the same files.",
       "flags": [
         {
           "name": "engine",
@@ -6708,7 +6713,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -6789,7 +6794,7 @@
       ],
       "use": "hook",
       "short": "Integration hooks for AI coding assistants (Claude Code)",
-      "long": "Glue commands for AI coding assistants. Each subcommand reads the\nassistant's hook payload on stdin and writes the assistant's expected response\non stdout. These are wired up by the assistant's plugin, not run by hand.\n\nThe decision protocol every kapi hook follows:\n\n  - a decision is JSON on stdout, and the exit code stays 0, because the assistant\n    reads a non-zero exit as a broken hook rather than as a denial;\n  - a denial names the hook and carries a reason the assistant can act on;\n  - when the guard could not run at all (an unreadable or malformed payload, a\n    session directory that cannot be entered, a project that will not load) the\n    hook allows the operation and emits {\"systemMessage\":\"…\"} on stdout plus the\n    same warning on stderr, naming the hook. kapi hooks fail open, but an\n    unheard hook is never silent: a guard that never ran must not look like a\n    guard that passed.\n\nNote: these are the assistant-integration hooks. They are unrelated to the\nrecipe's hooks: block, which is a different (and unimplemented) mechanism.",
+      "long": "Glue commands for AI coding assistants. Each subcommand reads the\nassistant's hook payload on stdin and writes the assistant's expected response\non stdout. These are wired up by the assistant's plugin, not run by hand.\n\nThe decision protocol every kapi hook follows:\n\n  - a decision is JSON on stdout, and the exit code stays 0, because the assistant\n    reads a non-zero exit as a broken hook rather than as a denial;\n  - a denial names the hook and carries a reason the assistant can act on;\n  - when the guard could not run at all (an unreadable or malformed payload, a\n    session directory that cannot be entered, a project that will not load) the\n    hook allows the operation and emits {\"systemMessage\":\"…\"} on stdout plus the\n    same warning on stderr, naming the hook. kapi hooks fail open, but an\n    unheard hook is never silent: a guard that never ran must not look like a\n    guard that passed.\n\nNote: these are the assistant-integration hooks. They are unrelated to the\nhooks: block in kapi.yaml, which is a different (and unimplemented) mechanism.",
       "groupID": "advanced",
       "offlineCapable": true,
       "runnableInBrowser": true,
@@ -6841,7 +6846,7 @@
       ],
       "use": "init",
       "short": "Scaffold a new kapi project in the current directory",
-      "long": "Create a kapi project here: a kapi.yaml recipe with collections for the\ncontent kapi found in the tree, and the wiring coding agents read.\n\nkapi init reads the files under the directory, honouring .gitignore and\nskipping dependency, vendored and build directories, and writes a collection\nfor each kind of content it recognises: documents grouped by directory\n(docs/**/*.md), a file at the root on its own (README.md), and i18n catalogs\nwhere a framework preset's layout or a file named for the source language\nmarks them. Each collection carries a comment saying what it matched. The\nresult is the same every time for the same tree, and nothing is asked.\n\nRun it again on a project that already has a recipe and it leaves your\ncollections as they are. It prints the content no collection reads yet, as\nrecipe lines to paste and as the 'kapi add' command that writes each one.\n\nThe project name defaults to the directory's basename and the source language\nto en. --target-locale (repeatable) declares target languages, and catalogs\nthen get a target beside their source. --preset \u003cname\u003e (alias --framework)\nwrites a known stack's catalog layout even before its files exist;\n--list-presets lists the presets.\n\nThe recipe gets a stable id under 'id:', which survives a rename, a move and a\nclone. --mint-id writes one into an existing recipe that has none.\n\nThe project's context (its terms, voice and recorded decisions) lives in your\nworkspace, not in the checkout, and so does this checkout's own state. The\none file kapi writes into the project's .kapi/ folder is .kapi/rules.md, the\nagent rules described below, which you commit.\n\nFor coding agents, kapi init writes an MCP server entry that starts\n'kapi mcp' for this project (with --tools writing,translation when the recipe\ndeclares target languages) and one short skill, SKILL.md, naming the four\nhabits kapi supports; 'kapi help \u003ctopic\u003e' serves the rest. Claude Code is\nalways wired; Cursor, VS Code, Codex and .agents/ are wired where the project\nalready keeps their directory. --agents takes a comma-separated list\n(claude-code, cursor, vscode, codex, agents), 'all' or 'none'. An MCP entry\nsomeone else wrote is left as it is. In a skill directory an earlier kapi\nfilled, the files it copied there are removed and any other file is kept.\nCodex reads its entry once you trust this repository there.\n\nkapi init also writes the project's rules where agents load them without\nasking: .kapi/rules.md for the rules that hold everywhere, and a file in\n.claude/rules/ for each folder whose rules differ, such as a rename that holds\nin help/ and not in api/. kapi owns these files and keeps them current as the\ncontext changes. It adds one line, @.kapi/rules.md, to the AGENTS.md and\nCLAUDE.md at the project root, creating them when they do not exist, and\nleaves the rest of each file to you. --no-rules-files skips them, and\n'kapi context sync --files-only' writes them later.",
+      "long": "Create a kapi project here: a project manifest (kapi.yaml) with collections for the\ncontent kapi found in the tree, and the wiring coding agents read.\n\nkapi init reads the files under the directory, honouring .gitignore and\nskipping dependency, vendored and build directories, and writes a collection\nfor each kind of content it recognises: documents grouped by directory\n(docs/**/*.md), a file at the root on its own (README.md), and i18n catalogs\nwhere a framework preset's layout or a file named for the source language\nmarks them. Each collection carries a comment saying what it matched. The\nresult is the same every time for the same tree, and nothing is asked.\n\nRun it again on a project that already has a kapi.yaml and it leaves your\ncollections as they are. It prints the content no collection reads yet, as\nlines for kapi.yaml and as the 'kapi add' command that writes each one.\n\nThe project name defaults to the directory's basename and the source language\nto en. --target-locale (repeatable) declares target languages, and catalogs\nthen get a target beside their source. --preset \u003cname\u003e (alias --framework)\nwrites a known stack's catalog layout even before its files exist;\n--list-presets lists the presets.\n\nThe manifest gets a stable id under 'id:', which survives a rename, a move and a\nclone. --mint-id writes one into an existing kapi.yaml that has none.\n\nThe project's context (its terms, voice and recorded decisions) lives in your\nworkspace, not in the checkout, and so does this checkout's own state. The\none file kapi writes into the project's .kapi/ folder is .kapi/rules.md, the\nagent rules described below, which you commit.\n\nFor coding agents, kapi init writes an MCP server entry that starts\n'kapi mcp' for this project (with --tools writing,translation when kapi.yaml\ndeclares target languages) and one short skill, SKILL.md, naming the four\nhabits kapi supports; 'kapi help \u003ctopic\u003e' serves the rest. Claude Code is\nalways wired; Cursor, VS Code, Codex and .agents/ are wired where the project\nalready keeps their directory. --agents takes a comma-separated list\n(claude-code, cursor, vscode, codex, agents), 'all' or 'none'. An MCP entry\nsomeone else wrote is left as it is. In a skill directory an earlier kapi\nfilled, the files it copied there are removed and any other file is kept.\nCodex reads its entry once you trust this repository there.\n\nkapi init also writes the project's rules where agents load them without\nasking: .kapi/rules.md for the rules that hold everywhere, and a file in\n.claude/rules/ for each folder whose rules differ, such as a rename that holds\nin help/ and not in api/. kapi owns these files and keeps them current as the\ncontext changes. It adds one line, @.kapi/rules.md, to the AGENTS.md and\nCLAUDE.md at the project root, creating them when they do not exist, and\nleaves the rest of each file to you. --no-rules-files skips them, and\n'kapi context sync --files-only' writes them later.",
       "groupID": "work",
       "flags": [
         {
@@ -6867,7 +6872,7 @@
         },
         {
           "name": "mint-id",
-          "usage": "Write a stable project id into a recipe that has none, and print the id",
+          "usage": "Write a stable project id into a kapi.yaml that has none, and print the id",
           "default": "false",
           "type": "bool"
         },
@@ -6911,7 +6916,7 @@
       ],
       "use": "inspect [flags] [FILE...]",
       "short": "Read any format into content blocks, with the references and revisions an edit names",
-      "long": "Read each file into one record per content block. Any format, whether a Word\ndocument, a JSON catalog, Markdown or HTML, yields the same shape, so an agent\nor a script can read content and send edits back to the same blocks with kapi\napply:\n\n  ref         the block's reference, {\"doc\", \"block\", \"edition\"}, to copy into\n              an operation's \"at\"\n  rev         the revision of the block's text, to send as \"if_match\"\n  text        the text, with inline codes as \u003cx id=\"…\"/\u003e placeholders\n  codes       each inline code by the id its placeholder shows: its type,\n              its attributes, and the attributes an edit may change\n  structures  each plural or select, with the path to each branch and the\n              branch's text\n  editions    the block's other editions, each with its revision and text,\n              and the status the file records for it where it keeps one\n  ops         the operations the block accepts\n  role, level the block's structural role (heading, list-item, table-cell,\n              …) and nesting level\n  layer       the layer the block sits on when it is not the body: furniture\n              for page headers, footers and slide masters, metadata for\n              speaker notes and comments\n  visibility  hidden for text the file does not show, such as a hidden\n              sheet, column, row or slide\n\nInside a project (the one -p names, or the one found from the working\ndirectory) a file is named by its project-relative path and read with the\nformat and configuration the recipe binds, and each declared translation is\nlisted among the editions. A file outside the project is named by its absolute\npath. A bilingual file whose reader has to be told the language of the\ntranslation it holds, such as a PO catalog, lists it with --target-lang. A\nsource file whose comments are what kapi edits in it lists each comment, keyed\nas kapi check reports it (func/Parse).\n\nPrints a JSON array by default; --output-format yaml emits a YAML sequence, and\n--jsonl streams one JSON object per line (JSONL) for piping into a script.\n\n--stats prints counts instead of records: total and translatable blocks, word\nand character counts (with and without spaces), segments, and a breakdown by\nstructural role (heading, paragraph, list-item, table-cell, …), per file and\nin total. Word, character and segment counts cover the translatable content;\nblock and role counts cover the whole document. It prints a table by default;\n--output-format json|yaml emits the structured record. kapi ls --stats gives\nthe same counts for each file a project tracks.\n\nPositional paths take glob patterns (`**` recurses) and directories, expanded\nby kapi itself. Inside a project, no FILE means the project's tracked content;\nFILE \"-\" reads standard input.",
+      "long": "Read each file into one record per content block. Any format, whether a Word\ndocument, a JSON catalog, Markdown or HTML, yields the same shape, so an agent\nor a script can read content and send edits back to the same blocks with kapi\napply:\n\n  ref         the block's reference, {\"doc\", \"block\", \"edition\"}, to copy into\n              an operation's \"at\"\n  rev         the revision of the block's text, to send as \"if_match\"\n  text        the text, with inline codes as \u003cx id=\"…\"/\u003e placeholders\n  codes       each inline code by the id its placeholder shows: its type,\n              its attributes, and the attributes an edit may change\n  structures  each plural or select, with the path to each branch and the\n              branch's text\n  editions    the block's other editions, each with its revision and text,\n              and the status the file records for it where it keeps one\n  ops         the operations the block accepts\n  role, level the block's structural role (heading, list-item, table-cell,\n              …) and nesting level\n  layer       the layer the block sits on when it is not the body: furniture\n              for page headers, footers and slide masters, metadata for\n              speaker notes and comments\n  visibility  hidden for text the file does not show, such as a hidden\n              sheet, column, row or slide\n\nInside a project (the one -p names, or the one found from the working\ndirectory) a file is named by its project-relative path and read with the\nformat and configuration kapi.yaml binds, and each declared translation is\nlisted among the editions. A file outside the project is named by its absolute\npath. A bilingual file whose reader has to be told the language of the\ntranslation it holds, such as a PO catalog, lists it with --target-lang. A\nsource file whose comments are what kapi edits in it lists each comment, keyed\nas kapi check reports it (func/Parse).\n\nPrints a JSON array by default; --output-format yaml emits a YAML sequence, and\n--jsonl streams one JSON object per line (JSONL) for piping into a script.\n\n--stats prints counts instead of records: total and translatable blocks, word\nand character counts (with and without spaces), segments, and a breakdown by\nstructural role (heading, paragraph, list-item, table-cell, …), per file and\nin total. Word, character and segment counts cover the translatable content;\nblock and role counts cover the whole document. It prints a table by default;\n--output-format json|yaml emits the structured record. kapi ls --stats gives\nthe same counts for each file a project tracks.\n\nPositional paths take glob patterns (`**` recurses) and directories, expanded\nby kapi itself. Inside a project, no FILE means the project's tracked content;\nFILE \"-\" reads standard input.",
       "groupID": "advanced",
       "flags": [
         {
@@ -6927,7 +6932,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "input format (default: what the recipe binds, else auto-detect by extension/content)",
+          "usage": "input format (default: what kapi.yaml binds, else auto-detect by extension/content)",
           "type": "string"
         },
         {
@@ -6939,7 +6944,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -6986,7 +6991,7 @@
       ],
       "use": "ls [path...]",
       "short": "List the files the project's content tracks",
-      "long": "List the files matched by the project's content collections (honoring the\nexclude list). With --stats, also show per-file block and word counts.\n\n--untracked inverts the question: the files kapi can read that NO collection\ntracks. That is what a surface added since the recipe was written looks like:\ngoverned by nothing, and invisible to every listing that starts from the\ncollections. Review it and declare what belongs; like an untracked file in a\nversion-control status, it is reported and never adopted.\n\nIn a server-connected project (a recipe with a server: block, with the\nbowrain plugin installed) a SYNC column reports each file's pending-push\nstanding (\"2 to push\" / \"synced\"), derived from the sync cache.\n\n  kapi ls\n  kapi ls src/\n  kapi ls --stats\n  kapi ls --untracked",
+      "long": "List the files matched by the project's content collections (honoring the\nexclude list). With --stats, also show per-file block and word counts.\n\n--untracked inverts the question: the files kapi can read that NO collection\ntracks. That is what a surface added since kapi.yaml was written looks like:\ngoverned by nothing, and invisible to every listing that starts from the\ncollections. Review it and declare what belongs; like an untracked file in a\nversion-control status, it is reported and never adopted.\n\nIn a server-connected project (a kapi.yaml with a server: block, with the\nbowrain plugin installed) a SYNC column reports each file's pending-push\nstanding (\"2 to push\" / \"synced\"), derived from the sync cache.\n\n  kapi ls\n  kapi ls src/\n  kapi ls --stats\n  kapi ls --untracked",
       "groupID": "work",
       "flags": [
         {
@@ -7014,7 +7019,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -7072,7 +7077,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -7150,7 +7155,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -7208,7 +7213,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -7262,7 +7267,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -7316,7 +7321,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -7460,7 +7465,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -7518,7 +7523,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -7676,7 +7681,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -7695,7 +7700,7 @@
       ],
       "use": "merge",
       "short": "Apply a returned bilingual file (.kpz/XLIFF/PO) back onto the project source",
-      "long": "Materialize target-language files for a project, or apply bilingual files\nreturned by a translator back onto the project's source locales.\n\nWith no -i in a project, merge writes the target-language files from the\nproject block store: a process-only \"kapi run\" (in a project, no -o)\ncommits its work as targets/\u003clocale\u003e overlays, and merge is the matching\nsink: it gives each source's translation the stored overlays and writes\nthe target-language file from the source's skeleton.\n\nWith -i, merge applies one or more bilingual files returned by a\ntranslator to the translations of the project's sources, each written from\nits source's skeleton. Every block kapi extract wrote carries the revision of\nits translation and of its source at extraction, so merge needs nothing but\nthe file: a block whose source changed since is reported stale and left out,\nand one whose translation changed in the project since is settled by the\nrecipe's conflict policy (defaults.merge.conflict_policy). Mixed target\nlanguages in one batch are fine, and merge handles each input independently.",
+      "long": "Materialize target-language files for a project, or apply bilingual files\nreturned by a translator back onto the project's source locales.\n\nWith no -i in a project, merge writes the target-language files from the\nproject block store: a process-only \"kapi run\" (in a project, no -o)\ncommits its work as targets/\u003clocale\u003e overlays, and merge is the matching\nsink: it gives each source's translation the stored overlays and writes\nthe target-language file from the source's skeleton.\n\nWith -i, merge applies one or more bilingual files returned by a\ntranslator to the translations of the project's sources, each written from\nits source's skeleton. Every block kapi extract wrote carries the revision of\nits translation and of its source at extraction, so merge needs nothing but\nthe file: a block whose source changed since is reported stale and left out,\nand one whose translation changed in the project since is settled by the\nconflict policy in kapi.yaml (defaults.merge.conflict_policy). Mixed target\nlanguages in one batch are fine, and merge handles each input independently.",
       "groupID": "advanced",
       "flags": [
         {
@@ -7731,13 +7736,13 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
       "examples": [
         "kapi merge                     # materialize target-language files from the project store",
-        "kapi merge -i out/app.en-to-fr.xliff",
+        "kapi merge -i out/app.json.en-to-fr.xliff",
         "kapi merge -i file1.xliff -i file2.xliff",
         "kapi merge -i vendor-return/ --no-memory-update",
         "kapi merge work.kpz -o out/    # emit target-language files from a .kpz workspace"
@@ -7767,7 +7772,7 @@
       ],
       "use": "default [model]",
       "short": "Show or set the default AI model (and its provider)",
-      "long": "With no argument, prints the configured default AI provider and model.\n\nWith a model argument, sets it as the default used by AI tools and flows\nwhen no --provider/--model flag or recipe default is given. The provider is\ninferred from the model name by convention (claude-* → anthropic, gpt-* →\nopenai, gemini-* → gemini, an Ollama tag like gemma3:4b → ollama); pass\n--provider to choose it explicitly (e.g. Azure OpenAI). Writes ai.provider\nand ai.model to the global config (see `kapi config path`), so the setting\nis shared with Kapi Desktop.",
+      "long": "With no argument, prints the configured default AI provider and model.\n\nWith a model argument, sets it as the default used by AI tools and flows\nwhen no --provider/--model flag or default in kapi.yaml is given. The provider is\ninferred from the model name by convention (claude-* → anthropic, gpt-* →\nopenai, gemini-* → gemini, an Ollama tag like gemma3:4b → ollama); pass\n--provider to choose it explicitly (e.g. Azure OpenAI). Writes ai.provider\nand ai.model to the global config (see `kapi config path`), so the setting\nis shared with Kapi Desktop.",
       "flags": [
         {
           "name": "color",
@@ -7975,7 +7980,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -8041,7 +8046,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -8465,7 +8470,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -8527,7 +8532,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -8581,7 +8586,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -8642,7 +8647,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -8682,7 +8687,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -8707,7 +8712,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -8743,7 +8748,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -8779,7 +8784,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -8809,7 +8814,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -8833,7 +8838,7 @@
       ],
       "use": "run [flow-name] [flags]",
       "short": "Run a composed flow (a named multi-tool pipeline)",
-      "long": "Run a composed flow that chains multiple tools together.\n\nFlows are multi-tool pipelines. For single-tool operations, use the\ntool directly (e.g. \"kapi translate\" instead of \"kapi run translate\").\nTo bring the whole project up to date, use 'kapi up': the kapi loop\nlives there; run is the escape hatch for one named pipeline, one pass.\n\nBuilt-in flows:\n  translate-qa    Translate + quality check using AI/LLM\n\nCustom flows are defined inline in the kapi.yaml recipe under flows:, or one\nYAML file per flow in the directory the recipe names with flows_dir:. A\nproject's flow runs in place of a built-in flow of the same name.\n\nUse -p to run a flow from a kapi.yaml recipe:\n  kapi run translate -p kapi.yaml",
+      "long": "Run a composed flow that chains multiple tools together.\n\nFlows are multi-tool pipelines. For single-tool operations, use the\ntool directly (e.g. \"kapi translate\" instead of \"kapi run translate\").\nTo bring the whole project up to date, use 'kapi up': the kapi loop\nlives there; run is the escape hatch for one named pipeline, one pass.\n\nBuilt-in flows:\n  translate-qa    Translate + quality check using AI/LLM\n\nCustom flows are defined inline in kapi.yaml under flows:, or one\nYAML file per flow in the directory kapi.yaml names with flows_dir:. A\nproject's flow runs in place of a built-in flow of the same name.\n\nUse -p to name the kapi.yaml to run a flow from:\n  kapi run translate -p kapi.yaml",
       "groupID": "advanced",
       "flags": [
         {
@@ -8946,7 +8951,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -9022,7 +9027,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -9053,7 +9058,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -9073,7 +9078,7 @@
       ],
       "use": "relink",
       "short": "Take the state kapi recorded for the checkout's earlier location",
-      "long": "Take the state kapi recorded for a checkout at another location into this\ncheckout's state directory: for a checkout moved to another volume, restored\nfrom a backup, or cloned again. The files are shown first and confirmed at the\nterminal. With no terminal attached nothing is taken unless --yes is given.\nThe work directory is rebuilt here rather than taken, and the state directory\nthe files came from is removed once they are in place and read back.\n\nkapi takes only this project's state. State recorded for another project is\nrefused, so one project's vault and server sign-in stay out of another\nproject's checkout. When kapi's record cannot say which project the state\nbelongs to (an earlier kapi recorded it, or a recipe has no id), the vault and\nthe sync state stay where they are unless --same-project is given. The sync\nstate is bound to one server project, and comes across only to a recipe that\nconnects to that project; to a recipe that connects to none, only with\n--same-project.",
+      "long": "Take the state kapi recorded for a checkout at another location into this\ncheckout's state directory: for a checkout moved to another volume, restored\nfrom a backup, or cloned again. The files are shown first and confirmed at the\nterminal. With no terminal attached nothing is taken unless --yes is given.\nThe work directory is rebuilt here rather than taken, and the state directory\nthe files came from is removed once they are in place and read back.\n\nkapi takes only this project's state. State recorded for another project is\nrefused, so one project's vault and server sign-in stay out of another\nproject's checkout. When kapi's record cannot say which project the state\nbelongs to (an earlier kapi recorded it, or a kapi.yaml has no id), the vault and\nthe sync state stay where they are unless --same-project is given. The sync\nstate is bound to one server project, and comes across only to a kapi.yaml that\nconnects to that project; to a kapi.yaml that connects to none, only with\n--same-project.",
       "flags": [
         {
           "name": "from",
@@ -9083,7 +9088,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -9142,7 +9147,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -9199,7 +9204,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -9230,7 +9235,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -9258,7 +9263,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -9289,7 +9294,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -9456,7 +9461,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -9531,7 +9536,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -9559,6 +9564,7 @@
       ],
       "use": "import [file]",
       "short": "Import terms from CSV, JSON, TBX, or a native .terms.json bundle",
+      "long": "Import terms from CSV, JSON, TBX, or a native .terms.json bundle.\n\nAn import adds to the terms store and removes nothing. A CSV row adds its\ntranslation to the concept with the same source term, so a list for each\nlanguage can be imported in turn. A term the store has already is changed where\nthe file says something else about it. A term you take out of a file stays in the\nstore: give it another status there to retire it.",
       "flags": [
         {
           "name": "advisory",
@@ -9613,7 +9619,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -9691,7 +9697,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -9762,7 +9768,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -9809,7 +9815,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -9861,7 +9867,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -9924,7 +9930,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -10115,7 +10121,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -10168,7 +10174,7 @@
       ],
       "use": "trust",
       "short": "List, inspect and change which projects may run commands or use a folder",
-      "long": "List, inspect and change which projects may run commands or keep their\ncontext in a folder.\n\nA recipe that names an exec-class step (external-command, script, or the exec\nformat) runs code the recipe chooses, with your privileges and your\nenvironment. kapi asks once per project before running it and remembers the\nanswer, allow or deny, against a fingerprint of the commands shown, the\nproject's id, and the content of every file in the project the commands name:\na script_file, a program given by a path, a script handed to an interpreter\n(node tools/x.js). A recipe edit that changes what would run, an edit to one\nof those files, or another project at the same path asks again, and the\nquestion says which file changed. A named file that is a link out of the\nproject is refused. The question and kapi trust list show the files checked\nby content, what the commands name and kapi does not check (a directory),\nand the commands that run code given inline (sh -c, node -e, python -c),\nwhose files kapi cannot see. kapi checks the files listed, not what they run\nor read: to have a script checked, name it in the recipe (command:\n./tools/run.sh) rather than inside inline code or behind npm run or make. Flow files in flows_dir are\ncovered as the recipe is, and the check runs at every command run. A recipe's commands run in the project root, wherever kapi is\nstarted, and relative paths are read from there; the directory kapi was\nstarted in reaches the command as KAPI_INVOKE_DIR. A comment edit's project\nformatter is decided the same way and kept in the same record, keyed by the\nconfiguration file that selects it.\n\nThese commands read and change that record, which is kept in the kapi config\ndirectory, not in the project. Plugin installs and package adoption are\nconfirmed at the time and keep no record.\n\nKAPI_TRUST_EXEC=1 grants trust to one process without consulting or writing\nthe record; it is for automation and is not shown here as a decision.",
+      "long": "List, inspect and change which projects may run commands or keep their\ncontext in a folder.\n\nA kapi.yaml that names an exec-class step (external-command, script, or the exec\nformat) runs code that file chooses, with your privileges and your\nenvironment. kapi asks once per project before running it and remembers the\nanswer, allow or deny, against a fingerprint of the commands shown, the\nproject's id, and the content of every file in the project the commands name:\na script_file, a program given by a path, a script handed to an interpreter\n(node tools/x.js). An edit of kapi.yaml that changes what would run, an edit to one\nof those files, or another project at the same path asks again, and the\nquestion says which file changed. A named file that is a link out of the\nproject is refused. The question and kapi trust list show the files checked\nby content, what the commands name and kapi does not check (a directory),\nand the commands that run code given inline (sh -c, node -e, python -c),\nwhose files kapi cannot see. kapi checks the files listed, not what they run\nor read: to have a script checked, name it in kapi.yaml (command:\n./tools/run.sh) rather than inside inline code or behind npm run or make. Flow files in flows_dir are\ncovered as kapi.yaml is, and the check runs at every command run. A project's commands run in the project root, wherever kapi is\nstarted, and relative paths are read from there; the directory kapi was\nstarted in reaches the command as KAPI_INVOKE_DIR. A comment edit's project\nformatter is decided the same way and kept in the same record, keyed by the\nconfiguration file that selects it.\n\nThese commands read and change that record, which is kept in the kapi config\ndirectory, not in the project. Plugin installs and package adoption are\nconfirmed at the time and keep no record.\n\nKAPI_TRUST_EXEC=1 grants trust to one process without consulting or writing\nthe record; it is for automation and is not shown here as a decision.",
       "groupID": "advanced",
       "examples": [
         "kapi trust list",
@@ -10188,12 +10194,12 @@
       ],
       "use": "allow",
       "short": "Record that a project may run its commands",
-      "long": "Record an allow for what the recipe runs now, without starting a run. The\ncommands are shown first and confirmed at the terminal. With no terminal\nattached nothing is recorded unless --yes is given.\n\nAn allow is keyed to the commands shown: a recipe edit that changes them asks\nagain. To grant one process trust without recording anything, set\nKAPI_TRUST_EXEC=1 instead.",
+      "long": "Record an allow for what kapi.yaml runs now, without starting a run. The\ncommands are shown first and confirmed at the terminal. With no terminal\nattached nothing is recorded unless --yes is given.\n\nAn allow is keyed to the commands shown: an edit of kapi.yaml that changes them asks\nagain. To grant one process trust without recording anything, set\nKAPI_TRUST_EXEC=1 instead.",
       "flags": [
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -10213,7 +10219,7 @@
       ],
       "use": "list",
       "short": "List every recorded decision and whether it still applies",
-      "long": "List every recorded decision: the path it is keyed by, allow or deny, when it\nwas recorded, and how it stands against what is at the path now.\n\n  current     the recipe still runs what was decided; the next run honours it\n  changed     the recipe runs something else now; the next run asks again\n  missing     nothing is at the path any more\n  unreadable  the recipe at the path does not load\n  unverified  a formatter decision; kapi apply checks it at the edit",
+      "long": "List every recorded decision: the path it is keyed by, allow or deny, when it\nwas recorded, and how it stands against what is at the path now.\n\n  current     kapi.yaml still runs what was decided; the next run honours it\n  changed     kapi.yaml runs something else now; the next run asks again\n  missing     nothing is at the path any more\n  unreadable  the kapi.yaml at the path does not load\n  unverified  a formatter decision; kapi apply checks it at the edit",
       "offlineCapable": true,
       "runnableInBrowser": false,
       "demoMode": false
@@ -10226,12 +10232,12 @@
       ],
       "use": "revoke [path]",
       "short": "Withdraw the decision recorded for a project",
-      "long": "Withdraw the decision recorded for a project, allow or deny, so the next run\nasks again. The path names the recipe or its directory; a formatter decision\nis named by the configuration file kapi trust list shows for it. Withdrawing\na decision nobody recorded reports that and succeeds.",
+      "long": "Withdraw the decision recorded for a project, allow or deny, so the next run\nasks again. The path names kapi.yaml or its directory; a formatter decision\nis named by the configuration file kapi trust list shows for it. Withdrawing\na decision nobody recorded reports that and succeeds.",
       "flags": [
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -10250,13 +10256,13 @@
         "show"
       ],
       "use": "show",
-      "short": "Show what a recipe would run and the decision that applies",
-      "long": "Show the commands a recipe would run and the decision recorded for them,\nwithout starting a run. Inside a project no flag is needed; -p names one.",
+      "short": "Show what kapi.yaml would run and the decision that applies",
+      "long": "Show the commands kapi.yaml would run and the decision recorded for them,\nwithout starting a run. Inside a project no flag is needed; -p names one.",
       "flags": [
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -10305,7 +10311,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -10330,7 +10336,7 @@
       ],
       "use": "up",
       "short": "Bring the project up to date: run the default flow and stop where a gate holds content back",
-      "long": "Bring the project up to date: the recipe declares the languages, the flow, and\nthe gates that decide shippable; kapi up runs the project's default flow\n(defaults.flow) over every target language, looping until every gated locale is\nshippable or waits for review.\n\nWithout defaults.flow, up runs the built-in default flow, Memory reuse (recycle)\nfollowed by AI translate, so a recipe needs no flow YAML at all to catch up.\nSetting defaults.flow replaces the built-in default.\n\nBefore each pass, up re-syncs the project block store with the working tree:\nedited source files, a store written by another kapi version, or a missing\nstore trigger a re-extraction (the same shared path behind the desktop's\nRe-extract). --no-extract opts out.\n\nEach pass re-derives coverage from the working tree, runs the flow only for\nthe locales still short of their gate, and stops when everything ships, a pass\nmakes no progress (the remainder waits for review, because it needs a person), or the\npass cap is reached. After each pass the project's bound checks run over what was\nproduced: a translation with failing findings (dropped placeholders,\nterminology violations) still counts as translated, which it is, and holds its\nlocale out of shipping until the finding is fixed. 'kapi status' runs the same checks and\nreports the same verdict. --no-checks opts out.\n\nThe materialize policy determines whether the run owns delivery of the\ntarget-language files. Under 'defaults.materialize: on-converge' (or the\n--materialize flag) it does, and the ship gate holds it back: each pass drafts\ninto a run-local tree, and only a locale whose gated collections are all shippable\nhas its files written where the recipe points, and the files of a locale\nwaiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to\n'kapi merge' and claims no gate.\n\nVenue: in a server-connected project (a recipe with a server: block) the loop\nruns on the Bowrain server by default, through the bowrain plugin, on\nthe org's keys, against the org's shared Memory and terminology, and this command\npushes local changes, streams the server run's live progress, and pulls the\nproduced targets. --local keeps the loop on this machine and then pushes the\nresults so the server never goes stale. Without a bowrain plugin that reads\nthe server: block, up fails and names the version to install; --local then\nruns the loop here and pushes nothing. --server fails in a project with no\nserver: block. The resolved venue is printed first whenever the recipe\nconnects to a server. Without that block, up is purely local.\n\n--plan is a dry run in every venue: instead of running anything, up reports\nthe pending work per (collection, locale): blocks missing a target, exact Memory\nleverage, the remaining AI work, and a rough token estimate, computed locally\nagainst the working tree, with no provider calls and no writes. Combine with\n--json for agents.\n\nup never fails the build on target drift: target content that is pending or\nwaiting for review is normal toil, reported rather than thrown. Use 'kapi status' to inspect\nstanding without running anything, and 'kapi check --ship' to enforce the\ngates (e.g. before a release tag).\n\n--passes 1 runs a single pass (the behavior of the bare 'kapi run');\n--passes N caps the loop at N passes.\n\n--recycle-only fills the targets the content memory answers exactly and\nstops: one pass, no provider calls. Near matches and the rest of the work wait\nfor a full run. Kapi Desktop runs the same pass when it reads a project's\nfiles.\n\n--pre-review, after the run, has the AI review tool score each translation\nawaiting review against the voice and terms that apply to its file. A score is\nadvisory: it never approves a block, and 'kapi status --review' lists it.",
+      "long": "Bring the project up to date: kapi.yaml declares the languages, the flow, and\nthe gates that decide shippable; kapi up runs the project's default flow\n(defaults.flow) over every target language, looping until every gated locale is\nshippable or waits for review.\n\nWithout defaults.flow, up runs the built-in default flow, Memory reuse (recycle)\nfollowed by AI translate, so a kapi.yaml needs no flow YAML at all to catch up.\nSetting defaults.flow replaces the built-in default.\n\nBefore each pass, up re-syncs the project block store with the working tree:\nedited source files, a store written by another kapi version, or a missing\nstore trigger a re-extraction (the same shared path behind the desktop's\nRe-extract). --no-extract opts out.\n\nEach pass re-derives coverage from the working tree, runs the flow only for\nthe locales still short of their gate, and stops when everything ships, a pass\nmakes no progress (the remainder waits for review, because it needs a person), or the\npass cap is reached. After each pass the project's bound checks run over what was\nproduced: a translation with failing findings (dropped placeholders,\nterminology violations) still counts as translated, which it is, and holds its\nlocale out of shipping until the finding is fixed. 'kapi status' runs the same checks and\nreports the same verdict. --no-checks opts out.\n\nThe materialize policy determines whether the run owns delivery of the\ntarget-language files. Under 'defaults.materialize: on-converge' (or the\n--materialize flag) it does, and the ship gate holds it back: each pass drafts\ninto a run-local tree, and only a locale whose gated collections are all shippable\nhas its files written where kapi.yaml points, and the files of a locale\nwaiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to\n'kapi merge' and claims no gate.\n\nIn a project connected to a server (a kapi.yaml with a server: block) the work\nhappens on the Bowrain server by default, through the bowrain plugin, with your\norganization's keys, content memory and terms. This command pushes local\nchanges, shows the server's progress, and pulls the translations it made.\n--local does the work on this machine and pushes the results when it ends.\nWithout a bowrain plugin that reads the server: block, up fails and names the\nversion to install; --local then works here and pushes nothing. --server fails in\na project with no server: block. The first line says where the work happens\nwhenever kapi.yaml connects to a server. Without that block, up works on this\nmachine alone.\n\n--plan is a dry run, wherever the work happens: instead of running anything, up reports\nthe pending work per (collection, locale): blocks missing a target, exact Memory\nleverage, the remaining AI work, and a rough token estimate, computed locally\nagainst the working tree, with no provider calls and no writes. Combine with\n--json for agents.\n\nup never fails the build on target drift: target content that is pending or\nwaiting for review is normal toil, reported rather than thrown. Use 'kapi status' to inspect\nstanding without running anything, and 'kapi check --ship' to enforce the\ngates (e.g. before a release tag).\n\n--passes 1 runs a single pass (the behavior of the bare 'kapi run');\n--passes N caps the loop at N passes.\n\n--recycle-only fills the targets the content memory answers exactly and\nstops: one pass, no provider calls. Near matches and the rest of the work wait\nfor a full run. Kapi Desktop runs the same pass when it reads a project's\nfiles.\n\n--pre-review, after the run, has the AI review tool score each translation\nawaiting review against the voice and terms that apply to its file. A score is\nadvisory: it never approves a block, and 'kapi status --review' lists it.",
       "groupID": "work",
       "flags": [
         {
@@ -10368,7 +10374,7 @@
         },
         {
           "name": "fail-on-incomplete-watch",
-          "usage": "server venue: when the run's event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready",
+          "usage": "for a run on the server: when its event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready",
           "default": "false",
           "type": "bool"
         },
@@ -10380,7 +10386,7 @@
         },
         {
           "name": "fail-on-unwritten",
-          "usage": "server venue: exit 1 when the pull could not write a translation, instead of reporting it and writing the rest",
+          "usage": "for a run on the server: exit 1 when the pull could not write a translation, instead of reporting it and writing the rest",
           "default": "false",
           "type": "bool"
         },
@@ -10391,7 +10397,7 @@
         },
         {
           "name": "jobs",
-          "usage": "how many languages to catch up concurrently per pass (0 = the recipe's defaults.jobs, else 4)",
+          "usage": "how many languages to catch up concurrently per pass (0 = defaults.jobs in kapi.yaml, else 4)",
           "default": "0",
           "type": "int"
         },
@@ -10403,7 +10409,7 @@
         },
         {
           "name": "local",
-          "usage": "run the loop on this machine even when the recipe declares a server (the results are then pushed so the server stays current)",
+          "usage": "do the work on this machine even when kapi.yaml declares a server, and push the results when it ends",
           "default": "false",
           "type": "bool"
         },
@@ -10462,7 +10468,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -10484,7 +10490,7 @@
         },
         {
           "name": "server",
-          "usage": "require the server venue: fail when the recipe has no server: block, rather than run the loop on this machine",
+          "usage": "require the server: fail when kapi.yaml has no server: block, rather than do the work on this machine",
           "default": "false",
           "type": "bool"
         },
@@ -10501,7 +10507,7 @@
         },
         {
           "name": "timeout",
-          "usage": "server venue: maximum time to wait for the server run to finish before pulling available results",
+          "usage": "for a run on the server: maximum time to wait for it to finish before pulling available results",
           "default": "15m0s",
           "type": "duration"
         },
@@ -10518,8 +10524,8 @@
         "kapi up --recycle-only # fill exact content-memory matches only, with no provider",
         "kapi up --pre-review   # then have the AI model score the translations awaiting review",
         "kapi up --materialize  # also write target-language files for the shippable locales",
-        "kapi up --local        # connected project: run the loop on this machine, then push the results",
-        "kapi up -p kapi.yaml   # bring an explicit project recipe up to date"
+        "kapi up --local        # connected project: do the work on this machine, then push the results",
+        "kapi up -p kapi.yaml   # bring the project of this kapi.yaml up to date"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,
@@ -10671,7 +10677,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -10692,7 +10698,7 @@
       ],
       "use": "edit",
       "short": "Edit a voice profile in your editor",
-      "long": "Open a voice profile as YAML, edit it, and read it back into this\nproject's store.\n\nThe profile is written to a temporary file, your editor opens it, and what you\nsave is checked the way 'kapi voice validate' checks a file. A profile that\nreads cleanly goes into the store as one recorded change, which 'kapi context\nlog' shows beside everything else the project has learned. The temporary file\ngoes; the store holds the result.\n\nThe document states the profile entire, so a section you delete is gone from the\nprofile, including 'constraints:'. An editor that exits with an error, and a\ndocument you save unchanged, both leave the store as it was.\n\nWith no --profile it edits the profile the recipe binds. Your editor is $VISUAL,\nor $EDITOR when $VISUAL is unset.",
+      "long": "Open a voice profile as YAML, edit it, and read it back into this\nproject's store.\n\nThe profile is written to a temporary file, your editor opens it, and what you\nsave is checked the way 'kapi voice validate' checks a file. A profile that\nreads cleanly goes into the store as one recorded change, which 'kapi context\nlog' shows beside everything else the project has learned. The temporary file\ngoes; the store holds the result.\n\nThe document states the profile entire, so a section you delete is gone from the\nprofile, including 'constraints:'. An editor that exits with an error, and a\ndocument you save unchanged, both leave the store as it was.\n\nWith no --profile it edits the profile kapi.yaml binds. Your editor is $VISUAL,\nor $EDITOR when $VISUAL is unset.",
       "flags": [
         {
           "name": "color",
@@ -10718,13 +10724,13 @@
         },
         {
           "name": "profile",
-          "usage": "profile in the project's voice store (default: the one the recipe binds)",
+          "usage": "profile in the project's voice store (default: the one kapi.yaml binds)",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {
@@ -11013,7 +11019,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         }
       ],
@@ -11101,7 +11107,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
         },
         {

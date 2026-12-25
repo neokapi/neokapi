@@ -303,9 +303,6 @@ func (r *fetchingConnector) Close() error                      { return nil }
 func (r *fetchingConnector) Fetch(context.Context, platconn.FetchOptions) ([]*platconn.ContentItem, error) {
 	return r.items(), nil
 }
-func (r *fetchingConnector) Publish(context.Context, []*platconn.ContentItem, platconn.PublishOptions) error {
-	return nil
-}
 func (r *fetchingConnector) List(context.Context) ([]*platconn.ContentItem, error) { return nil, nil }
 func (r *fetchingConnector) Status(context.Context) (*venueconn.SyncStatus, error) {
 	return &venueconn.SyncStatus{ConnectorID: r.id}, nil

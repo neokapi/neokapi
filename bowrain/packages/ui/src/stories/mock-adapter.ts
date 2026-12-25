@@ -12,7 +12,6 @@ import {
   DECIDE_VIEW,
   DECIDE_MEMBERS,
   KEPT_RULES,
-  MAP_PENDING,
   READER_WITH_FIXES,
   readKapiMart,
 } from "@neokapi/project-screens/fixtures";
@@ -85,6 +84,7 @@ import {
   sampleProject,
   sampleBlockNotes,
   sampleBlockHistory,
+  sampleText,
   sampleCheckIssues,
   sampleFileCheckResults,
   sampleAutomationRules,
@@ -260,6 +260,8 @@ export interface MockAdapter extends ApiAdapter {
    * the revision the surface read is refused stale.
    */
   editElsewhere: (blockId: string, locale: string, text: string) => void;
+  /** Rewrites a block's original, as a push of its file does. */
+  rewriteOriginal: (blockId: string, text: string) => void;
   /**
    * A translation another person saves just before the next change set lands,
    * so a story that opens a block and then saves or decides meets the stale
@@ -698,6 +700,10 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       const blk = _blocks.find((b) => b.id === blockId);
       if (blk) writeTranslation(blk, locale, text, [{ text }], "translated");
     },
+    rewriteOriginal: (blockId, text) => {
+      const blk = _blocks.find((b) => b.id === blockId);
+      if (blk) blk.source = text;
+    },
     approvePassingReviewCalls,
     createSourceProposalCalls,
     decideSourceProposalCalls,
@@ -725,7 +731,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       commit: "storybook",
       build_date: "unknown",
       // The mock backend answers every brand-scan call, so the capability is on.
-      features: { context_scan: true },
+      features: { context_scan: true, email: true },
     }),
     getPublicPlatformConfig: async () => ({
       signups_open: true,
@@ -838,6 +844,11 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     // Stories exercise the full surface, so the mock caller holds every
     // permission unless a story overrides it.
     getCallerPermissions: async () => ({ permissions: [...ALL_PERMISSIONS], languages: [] }),
+    getWorkspacePermissions: async () => ({
+      permissions: [...ALL_PERMISSIONS],
+      languages: [],
+      suggests_voices: false,
+    }),
     updateProject: async () => sampleProject,
     deleteProject: noop,
     uploadFiles: async (_ws, _projectId, files): Promise<UploadFilesResult> => {
@@ -1016,8 +1027,14 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       target_chars: { "fr-FR": 200, "de-DE": 60 },
     }),
 
-    exportTranslatedFile: async () =>
-      new Blob(["mock export"], { type: "application/octet-stream" }),
+    getFileTranslation: async (_ws, _project, { item }) => ({
+      texts: 60,
+      translated: 52,
+      waiting: 5,
+      writable: true,
+      file_name: item,
+    }),
+    translateFile: async () => ({ content: new Blob(["mock file"]), texts: 60, translated: 52 }),
 
     lookupMemoryForBlock: async (): Promise<MemoryMatchInfo[]> => [
       {
@@ -1340,7 +1357,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     getTerms: async () => ({ concepts: [], total_count: 0 }),
     getTermCount: async () => 0,
     addConcept: notImpl,
-    updateConcept: noop,
+    updateConcept: notImpl,
     deleteConcept: noop,
     // Deleting a concept is governed, so the batch is refused the way the
     // server refuses it.
@@ -1523,13 +1540,19 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       base_cursor: 0,
       archived: false,
       locked: false,
-      visibility: "public" as const,
       description: "",
       created_at: "",
       created_by: "",
     }),
     deleteStream: noop,
-    diffStream: async () => ({ stream_name: "", parent_name: "", changes: [] }),
+    diffStream: async () => ({
+      stream_name: "",
+      parent_name: "",
+      added: 0,
+      modified: 0,
+      removed: 0,
+      changes: [],
+    }),
     mergeStream: async () => ({
       merged_blocks: 0,
       added_blocks: 0,
@@ -1542,7 +1565,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       base_cursor: 0,
       archived: false,
       locked: true,
-      visibility: "public" as const,
       description: "",
       created_at: "",
       created_by: "",
@@ -1553,7 +1575,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       base_cursor: 0,
       archived: false,
       locked: false,
-      visibility: "public" as const,
       description: "",
       created_at: "",
       created_by: "",
@@ -1569,12 +1590,16 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     getVoiceProfile: notImpl,
     createVoiceProfile: notImpl,
     updateVoiceProfile: notImpl,
-    deleteVoiceProfile: noop,
-    getVoiceScores: async () => [],
+    deleteVoiceProfile: async () => true,
+    getVoiceSummary: async () => ({
+      stream: "main",
+      overall: null,
+      texts: 0,
+      waiting: 0,
+      languages: [],
+    }),
     getVoiceTrends: async () => [],
     getVoiceRollup: async () => ({ projects: [], total: 0, limit: 50, offset: 0 }),
-    getLoopRollup: async () => ({}),
-    listVoiceCandidates: async () => [],
     promoteVoiceRule: async () => ({ promoted: true }),
     rejectVoiceRule: noop,
     getVoiceDrift: async () => ({
@@ -1688,17 +1713,12 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     refreshModelRecommendations: async () => ({ enqueued: 1, locales: ["fr"] }),
 
     // --- Activities (Bowrain AD-014) ------------------------------------------------
-    listActivities: async () => ({
-      activities: [],
-      next_cursor: "",
-      new_count: 0,
-    }),
-    markActivitiesSeen: async () => {},
-    listProjectFeed: async () => ({ entries: [] }),
+    listFeed: async () => ({ entries: [] }),
+    getFeedLedTo: async () => ({ led_to: { checked: 0 }, total: 0, items: [] }),
+    listStoppedDrafting: async () => [],
 
     // --- Convergence runs (Bowrain AD-022) ------------------------------------------
     getConvergenceStream: async () => null,
-    listConvergenceRuns: async () => [],
     getConvergenceRun: async (_ws, projectId, runId) => ({
       id: runId,
       project_id: projectId,
@@ -1732,39 +1752,9 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     keepOlderPrompt: async () => ({ count: 0 }),
     retranslateOlderPrompt: async () => ({ count: 0 }),
 
-    // --- Tasks (Bowrain AD-014) -----------------------------------------------------
-    listTasks: async () => ({ tasks: [], next_cursor: "" }),
-    getTaskCounts: async () => ({
-      by_status: { open: 0, in_progress: 0, completed: 0, cancelled: 0 },
-      total: 0,
-    }),
-    createTask: async (_ws, task) => ({
-      id: `task-${Date.now()}`,
-      workspace_id: "ws-1",
-      project_id: task.project_id,
-      type: task.type ?? "custom",
-      status: "open" as const,
-      priority: task.priority ?? "normal",
-      title: task.title,
-      description: task.description ?? "",
-      assignee_id: task.assignee_id ?? "",
-      created_by: "user-1",
-      completed_by: "",
-      data: {},
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }),
-    getTask: notImpl,
-    updateTask: notImpl,
-    deleteTask: noop,
-    assignTask: noop,
-    completeTask: noop,
-    cancelTask: noop,
-    listMyTasks: async () => ({ tasks: [], next_cursor: "" }),
-
     // --- Notification Preferences (Bowrain AD-014) ----------------------------------
     getNotificationPreferences: async () => ({ preferences: [] }),
-    updateNotificationPreferences: noop,
+    updateNotificationPreferences: async () => ({ preferences: [] }),
 
     // --- Billing (Bowrain AD-018) ---------------------------------------------------
     billingGetOverview: async () => ({
@@ -1913,7 +1903,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       errors: [],
     }),
     fetchConnector: async () => ({ items_fetched: 0 }),
-    publishConnector: async () => ({ status: "ok" }),
     listConnectorContent: async () => [],
 
     // --- GitHub App ---------------------------------------------------------
@@ -1985,6 +1974,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       terms: req.terms,
       created_at: MOCK_NOW,
       updated_at: MOCK_NOW,
+      revision: "r1",
     }),
     getConceptStory: async (_ws, conceptId) => ({ concept_id: conceptId, entries: [] }),
     listConceptRelations: async () => [],
@@ -2047,7 +2037,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
 
     // --- Change-sets --------------------------------------------------------
     listChangesets: async () => [],
-    getChangesetCounts: async () => ({ total: 0, by_status: {} }),
     getChangeset: async (_ws, changesetId) => ({
       ...mockChangeset(changesetId, "draft"),
       governed: false,
@@ -2055,6 +2044,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       reviews: [],
       pilots: [],
       solo_review: false,
+      may_withdraw: true,
     }),
     createChangeset: async (_ws, req) => ({
       ...mockChangeset("cs-new", "draft"),
@@ -2087,13 +2077,30 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     refreshChangesetBlastRadius: async () => mockImpact(),
     // The project screens, over the Fernwell fixtures the screens' own
     // stories draw. A fix files a proposal and leaves the item as it is.
-    getOverviewSummary: async () => MAP_PENDING,
     getReaderFile: async () => READER_WITH_FIXES,
     getDecideView: async () => DECIDE_VIEW,
     getDecideConsequence: async (_ws, _projectId, _id, form) => ({
       consequence: `${form} becomes the name in 3 blocks.`,
     }),
     readPassage: async (_ws, _projectId, request) => readKapiMart(request),
+    readTexts: async (_ws, _projectId, { doc }) => ({
+      doc,
+      home: "stream:main",
+      format: "json",
+      head: "",
+      blocks: [sampleText],
+    }),
+    readDocuments: async () => ({ documents: [], total: 0, languages: [], columns: [] }),
+    getReviewLanguages: async () => ({
+      followed: ["fr-FR", "de-DE"],
+      saved: false,
+      allowed: ["fr-FR", "de-DE", "ja-JP", "qpa"],
+    }),
+    setReviewLanguages: async (_ws, _projectId, followed) => ({
+      followed,
+      saved: true,
+      allowed: ["fr-FR", "de-DE", "ja-JP", "qpa"],
+    }),
     decideRule: async (_ws, _projectId, req) => ({
       answer: req.answer,
       kept: req.answer === "keep" ? 1 : 0,
@@ -2108,6 +2115,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     getRuleAssignees: async () => DECIDE_MEMBERS,
     runProjectChecks: async () => ({ job_id: "job-check-1" }),
     getJob: async (_ws, jobId) => ({ id: jobId, status: "completed", progress: 100 }),
+    redraft: async () => ({ job_id: "job-draft-1" }),
     proposeChanges: async (_ws, _projectId, set) => ({
       proposals: set.ops.flatMap((op, i) =>
         "at" in op ? [{ id: `sp-fernwell-${i + 1}`, at: op.at }] : [],

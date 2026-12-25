@@ -127,6 +127,44 @@ func (e *ContextObjectError) Error() string {
 	return fmt.Sprintf("context objects (HTTP %d): %s", e.StatusCode, msg)
 }
 
+// Is reports a refusal because another member changed one of the same fields.
+func (e *ContextObjectError) Is(target error) bool {
+	return target == venue.ErrBothChanged && e.Code == venue.CodeBothChanged
+}
+
+// ContextAuthorsMax is the most entries one request asks the authors of.
+const ContextAuthorsMax = 200
+
+// ContextAuthorList answers GET /:ws/:id/context/authors?entries=a,b: the
+// display name of the member who sent each entry of the project's log, by
+// entry id. An entry the project does not hold, and one whose sender has no
+// name to show, is left out.
+type ContextAuthorList struct {
+	Authors map[string]string `json:"authors"`
+}
+
+// ContextAuthors names the members who sent entries of the bound project's log.
+func (c *Client) ContextAuthors(ctx context.Context, entries []string) (map[string]string, error) {
+	if c.workspace == "" {
+		return nil, errors.New("a context log is workspace-scoped (use NewWorkspaceClient)")
+	}
+	target := fmt.Sprintf("%s/api/v1/%s/%s/context/authors?%s", c.baseURL, url.PathEscape(c.workspace), url.PathEscape(c.projectID),
+		url.Values{"entries": {strings.Join(entries[:min(len(entries), ContextAuthorsMax)], ",")}}.Encode())
+	resp, err := c.contextObjectsDo(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, contextObjectError(resp)
+	}
+	var out ContextAuthorList
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+		return nil, fmt.Errorf("decode the authors of the context log: %w", err)
+	}
+	return out.Authors, nil
+}
+
 // contextObjectsPath is the route prefix of the bound project's context
 // objects. The routes are workspace-scoped and take no stream: a project has
 // one context, whichever stream a push names.
@@ -201,13 +239,16 @@ func (c *Client) GetContextObject(ctx context.Context, name string, limit int64)
 }
 
 // ContextObjectsPushed is what the server answers a batch with when the
-// batch left something to a reviewer.
+// batch left something to a reviewer, or changed a governed rule without one.
 type ContextObjectsPushed struct {
 	// Terms is set when governed terms wait for review: the change-set they
 	// wait in, and the terms (its ChangesetID and Waiting).
 	Terms *venue.PushTermsOutcome `json:"terms"`
-	// LeftToReview is venue.PushLedgerOutcome's, for this batch.
-	LeftToReview []string `json:"left_to_review,omitempty"`
+	// LeftToReview, OutsideRegion and InEffect are venue.PushLedgerOutcome's,
+	// for this batch.
+	LeftToReview  []string `json:"left_to_review,omitempty"`
+	OutsideRegion []string `json:"outside_region,omitempty"`
+	InEffect      []string `json:"in_effect,omitempty"`
 }
 
 // PutContextObjects writes one batch of objects, which the server writes in

@@ -35,7 +35,7 @@ func (s *EventEmittingStore) BeginBlockWrite(ctx context.Context, projectID, str
 	if err != nil {
 		return nil, err
 	}
-	return &eventBlockWrite{inner: w, store: s, ctx: ctx, batch: batch, projectID: projectID}, nil
+	return &eventBlockWrite{inner: w, store: s, ctx: ctx, batch: batch, projectID: projectID, stream: stream}, nil
 }
 
 // eventBlockWrite collects the ids of the blocks a write stores, and on commit
@@ -47,11 +47,16 @@ type eventBlockWrite struct {
 	ctx       context.Context
 	batch     *auditoutbox.Batch
 	projectID string
+	stream    string
 	ids       []string
 }
 
 func (w *eventBlockWrite) Hold(ctx context.Context, itemName string, keys []string) ([]*venue.StoredBlock, error) {
 	return w.inner.Hold(ctx, itemName, keys)
+}
+
+func (w *eventBlockWrite) BlockAccess(ctx context.Context, blockID string) (string, error) {
+	return w.inner.BlockAccess(ctx, blockID)
 }
 
 func (w *eventBlockWrite) Store(ctx context.Context, blocks []*venue.StoredBlock) error {
@@ -69,7 +74,7 @@ func (w *eventBlockWrite) Store(ctx context.Context, blocks []*venue.StoredBlock
 // Commit stages the write's events before the transaction commits: the
 // store's commit writes every intent pending on the batch, these among them.
 func (w *eventBlockWrite) Commit() error {
-	evs := blockUpdatedEvents(w.projectID, "", w.ids)
+	evs := blockUpdatedEvents(w.projectID, w.stream, "", w.ids)
 	stored := make(staged, len(evs))
 	for i, ev := range evs {
 		stored[i] = w.batch.Stage(w.store.enrich(w.ctx, ev))

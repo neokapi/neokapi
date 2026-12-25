@@ -42,7 +42,7 @@ func TestEditKeepsTheRunSplit(t *testing.T) {
 	}{
 		{"second run", "World", "Xorld", hello + `<w:r w:rsidR="002"><w:rPr><w:b/></w:rPr><w:t>Xorld</w:t></w:r>` + tail},
 		{"first run", "Hello", "Hi", `<w:r w:rsidR="001"><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Hi </w:t></w:r>` + world + tail},
-		{"across the split", "o W", "o, w", `<w:r w:rsidR="001"><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Hello, w</w:t></w:r>` + `<w:r w:rsidR="002"><w:rPr><w:b/></w:rPr><w:t>orld</w:t></w:r>` + tail},
+		{"across the split", "o W", "o, w", `<w:r w:rsidR="001"><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Hello, </w:t></w:r>` + `<w:r w:rsidR="002"><w:rPr><w:b/></w:rPr><w:t>world</w:t></w:r>` + tail},
 		{"white space between the runs", "World", "Xorld", hello + "\n  " + `<w:r w:rsidR="002"><w:rPr><w:b/></w:rPr><w:t>Xorld</w:t></w:r>` + tail},
 		{"escaped", "World", "W&rld", hello + `<w:r w:rsidR="002"><w:rPr><w:b/></w:rPr><w:t>W&amp;rld</w:t></w:r>` + tail},
 	} {
@@ -57,11 +57,6 @@ func TestEditKeepsTheRunSplit(t *testing.T) {
 			assert.Contains(t, got, `<w:p><w:pPr><w:pStyle w:val="Normal"/></w:pPr>`+tc.want+`</w:p>`)
 			assert.Contains(t, got, `<w:p><w:r><w:t>Other</w:t></w:r></w:p>`, "the unedited paragraph goes back as read")
 
-			if tc.name == "escaped" || tc.name == "across the split" {
-				// An edit across the split writes its text into one run, so
-				// its reversal keeps the split where the edit left it.
-				return
-			}
 			back := editSourceInPlace(t, edited, "split.docx", editText(tc.to, tc.from))
 			require.Equal(t, string(zipPart(t, in, "word/document.xml")), string(zipPart(t, back, "word/document.xml")),
 				"the edit and its reversal give back the part as read")
@@ -75,4 +70,34 @@ func TestEditThatEmptiesARunLeavesItOut(t *testing.T) {
 	edited := editSourceInPlace(t, docxWith(t, body, ""), "split.docx", editText("World", ""))
 	got := string(zipPart(t, edited, "word/document.xml"))
 	assert.Contains(t, got, `<w:p><w:r><w:t xml:space="preserve">Hello </w:t></w:r></w:p>`)
+}
+
+// The writer joins two runs that render the same, and the run behind them still
+// takes its own properties: it is the third one, not the second.
+func TestTranslationBehindJoinedRunsKeepsItsProperties(t *testing.T) {
+	const red = `<w:color w:val="FF0000"/>`
+	body := `<w:p>` +
+		`<w:r><w:rPr>` + red + `<w:i/></w:rPr><w:t>One</w:t></w:r>` +
+		`<w:r><w:rPr>` + red + `<w:i/><w:iCs/></w:rPr><w:t xml:space="preserve"> two</w:t></w:r>` +
+		`<w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve"> three</w:t></w:r></w:p>`
+	got, err := tryWriteEdited(t, replayDocx(t, body), "a.docx", "nb", func(b *model.Block) {
+		texts := []string{"En", " to", " tre"}
+		var target []model.Run
+		for _, r := range b.SourceRuns() {
+			if r.Text != nil {
+				r, texts = model.TextR(texts[0]), texts[1:]
+			}
+			target = append(target, r)
+		}
+		require.Empty(t, texts)
+		b.SetTargetRuns("nb", target)
+	})
+	require.NoError(t, err)
+	var colored strings.Builder
+	for _, c := range formattedChars(t, zipPart(t, got, "word/document.xml")) {
+		if strings.Contains(c.props, "FF0000") {
+			colored.WriteRune(c.char)
+		}
+	}
+	assert.Equal(t, "En to", colored.String())
 }

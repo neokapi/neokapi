@@ -2,8 +2,23 @@
 // shows the document: write it, suggest another wording of the original, and
 // decide a translation. The page asks `renderPlace` what to draw there.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { ChangeResult, ChangeSet, CodeRead, PassageOwner } from "@neokapi/contract-types";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import type {
+  ChangeResult,
+  ChangeSet,
+  CodeRead,
+  PassageAccess,
+  PassageOwner,
+  PassageText,
+} from "@neokapi/contract-types";
 import {
   ABSENT_REVISION,
   EditionEditor,
@@ -21,35 +36,47 @@ import {
   useChangeSender,
   type ChangeSender,
   type EditionEdit,
+  type EditionEditorHandle,
 } from "@neokapi/editor";
 import type { Run } from "@neokapi/kapi-format";
 import { Button, ErrorNotice, formatLocale } from "@neokapi/ui-primitives";
 import {
   FixSaid,
+  type CanGoOn,
+  type FitsText,
   type FixOutcome,
   type PlaceParts,
   type PlaceText,
 } from "@neokapi/ui-primitives/passage";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Languages, Lock } from "lucide-react";
-import { DecisionActs, type DecisionAction } from "./DecisionBar";
+import type { Why } from "./AskWhy";
+import { DecisionActs, isSubmitKey, type DecisionAction } from "./DecisionBar";
 
 /** What the reader may do with a text. */
 export interface TextRights {
   /** `write` saves the text. `suggest` sends it to somebody who may write it. */
   edit?: "write" | "suggest";
-  approve?: boolean;
-  reject?: boolean;
+  /** Approves the translation, and rejects it. */
+  decide?: boolean;
+  /** Asks for a draft of the translation. */
+  draft?: boolean;
 }
 
 /** What a host answers for the texts of its documents. */
 export interface DocumentTextPort {
-  /** What the reader may do with a text, by its permissions. */
+  /** What the reader may do with a text, by its permissions and its access. */
   rights: (at: PlaceText) => TextRights;
   /** Writes a change set, and has the page read the text again. */
   apply: (set: ChangeSet) => Promise<ChangeResult | null>;
   /** Sends the changes of the original to somebody who may write them. */
   suggest?: (set: ChangeSet) => Promise<FixOutcome>;
+  /**
+   * Asks for a new draft of a translation, or for its first one. Resolves once
+   * it is written, with the translation as it stands then, or with nothing
+   * where the host cannot tell. Rejects with why there is none.
+   */
+  draft?: (at: PlaceText) => Promise<PassageText | undefined>;
   /** How many languages the document is translated into. */
   languages?: number;
 }
@@ -69,9 +96,17 @@ interface Failure {
   error: unknown;
 }
 
+/** A draft that was asked for. */
+interface Request {
+  /** The text as it was. */
+  at: PlaceText;
+  /** What came of it, where the text stands as it did. */
+  end?: "same" | Failure;
+}
+
 export interface DocumentText {
   /** What stands at the place: the editor, or what the reader can do. */
-  renderPlace: (at: PlaceText) => PlaceParts;
+  renderPlace: (at: PlaceText, canGoOn: CanGoOn) => PlaceParts;
   /** The reader has written something that is not saved. */
   unsaved: boolean;
   /** Says beside the editor that its text is not saved, for a page that stays there. */
@@ -81,6 +116,8 @@ export interface DocumentText {
    * reader has written stay, and the page says that they are not saved.
    */
   save: (at: PlaceText, runs: readonly Run[]) => Promise<void>;
+  /** Writes words where the reader is typing. Absent while they are not. */
+  insert?: (words: string) => void;
 }
 
 const translated = ({ ref }: PlaceText) => ref.edition !== undefined;
@@ -88,6 +125,9 @@ const wordsOf = (edits: readonly EditionEdit[]) =>
   edits.find((e) => e.text !== undefined && !e.path)?.text;
 const sameText = (a: PlaceText, b: PlaceText) =>
   a.ref.doc === b.ref.doc && a.ref.block === b.ref.block && a.ref.edition === b.ref.edition;
+/** The text stands as it did: the same wording, and nothing came of it since. */
+const unmoved = ({ text: a }: PlaceText, { text: b }: PlaceText) =>
+  a.rev === b.rev && a.waiting === b.waiting && a.rejected === b.rejected && a.stale === b.stale;
 
 /**
  * Editing and deciding on the page of a document. `place` names the text the
@@ -100,8 +140,15 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
   // How often the page was told to stay, since the words were last saved.
   const [held, setHeld] = useState(0);
   const hold = () => setHeld((n) => n + 1);
+  // What to go on to once the words are saved, and what to go on to now.
+  const afterSave = useRef<FitsText>(undefined);
+  const [goOn, setGoOn] = useState<FitsText>();
+  const editor = useRef<EditionEditorHandle>(null);
   const [said, setSaid] = useState<ReactNode>();
   const [failure, setFailure] = useState<Failure>();
+  // The reader can be at another text by the time a draft is there, so what came
+  // of each one stays with its text.
+  const [asked, setAsked] = useState<Request[]>([]);
 
   const close = useCallback(() => {
     setWriting(undefined);
@@ -109,10 +156,12 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
     setHeld(0);
   }, []);
   const { clear } = sender;
-  useEffect(
+  // Before the page presses Enter at the place it went on to.
+  useLayoutEffect(
     () => () => {
       close();
       clear();
+      setGoOn(undefined);
       setSaid(undefined);
       setFailure(undefined);
     },
@@ -147,6 +196,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
             ? undefined
             : { at, how: "write", saved: { text: mine, codes: content.codes } },
         );
+        setGoOn(() => afterSave.current);
       },
       onKept: close,
       onRefused: (error) => setFailure({ title: t("The change was not saved"), error }),
@@ -169,31 +219,56 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
     }
   };
 
-  const decide = async (at: PlaceText, outcome: "establish" | "reject") => {
+  const draft = async (at: PlaceText) => {
     setFailure(undefined);
-    await sender.send([decideOp(at.ref, at.text.rev, outcome)], {
-      context: { action: outcome, locale: at.locale ?? "", codes: editionOf(at).codes },
-      onRefused: (error) => {
-        if (isSelfReviewed(error)) {
-          setSaid(t("Recorded as your self-review. Another member approves it next."));
-        } else setFailure({ title: t("The decision was not recorded"), error });
+    const say = (end?: Request["end"]) =>
+      setAsked((before) => [...before.filter((a) => !sameText(a.at, at)), { at, end }]);
+    say();
+    try {
+      const text = await port.draft?.(at);
+      if (text && unmoved({ ...at, text }, at)) say("same");
+    } catch (error) {
+      say({ title: t("No draft was written"), error });
+    }
+  };
+
+  const decide = async (at: PlaceText, outcome: "establish" | "reject", why?: Why) => {
+    setFailure(undefined);
+    await sender.send(
+      [decideOp(at.ref, { rev: at.text.rev, basis: at.unit.source.rev }, outcome, why?.reasons)],
+      {
+        note: why?.note,
+        context: { action: outcome, locale: at.locale ?? "", codes: editionOf(at).codes },
+        onRefused: (error) => {
+          if (isSelfReviewed(error)) {
+            setSaid(t("Recorded as your self-review. Another member approves it next."));
+          } else setFailure({ title: t("The decision was not recorded"), error });
+        },
       },
-    });
+    );
   };
 
   return {
     unsaved,
     hold,
     save: async (at, runs) => {
-      if (unsaved) hold();
-      else await send(at, [{ runs: toChangeRuns(runs) }]);
+      if (unsaved) return hold();
+      afterSave.current = undefined;
+      await send(at, [{ runs: toChangeRuns(runs) }]);
     },
-    renderPlace: (at) => {
+    // Nothing is written into words that are on their way to be saved.
+    ...(writing &&
+      !writing.saved &&
+      !sender.busy && { insert: (words: string) => editor.current?.insertText(words) }),
+    renderPlace: (at, canGoOn) => {
       if (at.unit.fixed) return {};
       const open = writing && sameText(writing.at, at) ? writing : undefined;
       // The page has read the text again, with the saved wording in it.
       if (open?.saved && open.at.text.rev === at.text.rev) {
-        return { editor: <PlaceholderText {...open.saved} locale={at.locale} /> };
+        return {
+          editor: <PlaceholderText {...open.saved} locale={at.locale} />,
+          ...(goOn && { goOn }),
+        };
       }
       const rights = port.rights(at);
       const edit =
@@ -201,23 +276,29 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
         (() => {
           setSaid(undefined);
           setFailure(undefined);
+          setGoOn(undefined);
           clear();
           setWriting({ at, how: rights.edit! });
         });
+      const request = asked.find((a) => sameText(a.at, at) && unmoved(a.at, at));
+      const drafting = request !== undefined && !request.end;
       const answers = (mine?: string, onReapply?: () => void) => (
         <Answers
           sender={sender}
-          failure={failure}
+          failure={failure ?? (typeof request?.end === "object" ? request.end : undefined)}
           locale={at.locale}
           mine={mine}
           onReapply={onReapply}
         />
       );
       if (open && !open.saved) {
+        const next: FitsText = (to) => !to.unit.fixed && port.rights(to).edit === "write";
         return {
+          ...(goOn && { goOn }),
           editor: (
             <TextEditor
               key={open.at.text.rev}
+              handleRef={editor}
               writing={open}
               changedSince={open.at.text.rev !== at.text.rev}
               languages={port.languages}
@@ -228,10 +309,21 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
                 // What a rule said was about the words as they were.
                 if (sender.gated) clear();
               }}
-              onSave={(edits) =>
-                open.how === "suggest" ? suggest(open.at, edits) : send(open.at, edits)
+              onSave={async (edits) => {
+                afterSave.current = undefined;
+                await (open.how === "suggest" ? suggest(open.at, edits) : send(open.at, edits));
+              }}
+              onNext={
+                open.how === "write" && canGoOn(next)
+                  ? async (edits) => {
+                      afterSave.current = next;
+                      if (edits.length > 0) await send(open.at, edits);
+                      else setGoOn(() => next);
+                    }
+                  : undefined
               }
               onCancel={() => {
+                setGoOn(undefined);
                 clear();
                 close();
                 setFailure(undefined);
@@ -247,8 +339,14 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
           ),
         };
       }
+      const says =
+        said ??
+        (drafting
+          ? t("Draft requested")
+          : request?.end === "same" && t("The new draft says the same"));
       return {
         ...(edit && { onEnter: edit }),
+        ...(goOn && { goOn }),
         actions: (
           <>
             <TextActs
@@ -256,14 +354,15 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
               rights={rights}
               busy={sender.busy}
               onEdit={edit}
-              onDecide={(outcome) => void decide(at, outcome)}
+              onDraft={port.draft && !drafting ? () => void draft(at) : undefined}
+              onDecide={(outcome, why) => void decide(at, outcome, why)}
             />
-            {said && (
+            {says && (
               <span
                 role="status"
                 className="inline-flex items-center gap-1 text-xs text-muted-foreground [&_svg]:size-3"
               >
-                {said}
+                {says}
               </span>
             )}
             {answers()}
@@ -295,11 +394,26 @@ function Outdated({ count }: { count: number }) {
 }
 
 /** Where the original is edited, for a text that is not edited here. */
-function ownerLine(owner: PassageOwner): string {
+export function ownerLine(owner: PassageOwner): string {
   if (owner.name) return t("Edited in {name}", { name: owner.name });
-  return owner.kind === "repository"
-    ? t("Edited in the project's repository")
-    : t("Edited where a connector reads it");
+  switch (owner.kind) {
+    case "repository":
+      return t("Edited in the project's repository");
+    case "connector":
+      return t("Edited where a connector reads it");
+    case "unread":
+      return t("Can't tell right now where this text is edited. Reload the page to try again.");
+  }
+}
+
+/** Who may change a text that is not open to everybody who may write it. */
+function accessLine({ state, yours }: PassageAccess): string {
+  switch (state) {
+    case "restricted":
+      return yours ? t("Restricted") : t("Restricted: a reviewer can change it");
+    case "published":
+      return yours ? t("Published") : t("Published: a project manager can change it");
+  }
 }
 
 /** What the reader can do with the text at the place. */
@@ -308,16 +422,21 @@ function TextActs({
   rights,
   busy,
   onEdit,
+  onDraft,
   onDecide,
 }: {
   at: PlaceText;
   rights: TextRights;
   busy: boolean;
   onEdit?: () => void;
-  onDecide: (outcome: "establish" | "reject") => void;
+  onDraft?: () => void;
+  onDecide: (outcome: "establish" | "reject", why?: Why) => void;
 }) {
+  const { waiting, rejected, stale } = at.text;
   const written = translated(at) && at.text.rev !== ABSENT_REVISION;
   const owner = translated(at) ? undefined : at.document.owner;
+  const { access } = at.text;
+  const kept = owner && !onEdit ? ownerLine(owner) : access && accessLine(access);
   const acts: DecisionAction[] = [];
   if (onEdit) {
     acts.push({
@@ -334,17 +453,28 @@ function TextActs({
       onAct: onEdit,
     });
   }
-  if (written && rights.reject) {
+  if (onDraft && translated(at) && rights.draft && (!written || rejected || stale)) {
+    acts.push({
+      id: "text-draft",
+      label: written ? t("Draft again") : t("Draft with AI"),
+      role: "other",
+      shortcut: "d",
+      onAct: onDraft,
+    });
+  }
+  // One that waits for a new draft has been rejected.
+  if (written && rights.decide && (waiting || !rejected)) {
     acts.push({
       id: "text-reject",
       label: t("Reject"),
       role: "refuse",
       shortcut: "r",
-      onAct: () => onDecide("reject"),
+      asksWhy: true,
+      onAct: (why) => onDecide("reject", why),
     });
   }
   // Approving an outdated translation says that it holds for the original as it is now.
-  if (written && rights.approve && (at.text.waiting || at.text.stale)) {
+  if (written && rights.decide && (waiting || rejected || stale)) {
     acts.push({
       id: "text-approve",
       label: t("Approve"),
@@ -356,14 +486,14 @@ function TextActs({
   return (
     <>
       <DecisionActs actions={acts} busy={busy} size="xs" data-slot="text-acts" />
-      {owner && !onEdit && (
+      {kept && (
         <span
-          data-slot="text-owner"
+          data-slot="text-kept"
           // The row starts where the padding of its buttons does.
           className="inline-flex items-center gap-1 pl-2 text-xs text-muted-foreground"
         >
           <Lock aria-hidden className="size-3" />
-          {ownerLine(owner)}
+          {kept}
         </span>
       )}
     </>
@@ -400,6 +530,7 @@ function Answers({
       {stale && (
         <StalePrompt
           current={stale.current}
+          original={stale.original}
           codes={context?.codes}
           locale={locale}
           {...(context && {
@@ -431,6 +562,7 @@ function Answers({
 
 /** The text at the place while the reader writes it. */
 function TextEditor({
+  handleRef,
   writing: { at, how },
   changedSince,
   languages,
@@ -438,9 +570,11 @@ function TextEditor({
   busy,
   onChanged,
   onSave,
+  onNext,
   onCancel,
   answers,
 }: {
+  handleRef: Ref<EditionEditorHandle>;
   writing: Writing;
   /** Somebody has changed the text since the reader opened it. */
   changedSince: boolean;
@@ -449,6 +583,8 @@ function TextEditor({
   busy: boolean;
   onChanged: (edits: EditionEdit[]) => void;
   onSave: (edits: EditionEdit[]) => Promise<void>;
+  /** Saves what is written, and goes on to write the text after this one. */
+  onNext?: (edits: EditionEdit[]) => Promise<void>;
   onCancel: () => void;
   /** What was said to the words, for the ones that stand in the editor. */
   answers: (edits: EditionEdit[]) => ReactNode;
@@ -467,15 +603,17 @@ function TextEditor({
     setEdits(next);
     onChanged(next);
   };
-  const save = async () => {
-    if (!changed || sending) return;
+  const send = async (how: (edits: EditionEdit[]) => Promise<void>) => {
+    if (sending) return;
     setSending(true);
     try {
-      await onSave(edits);
+      await how(edits);
     } finally {
       setSending(false);
     }
   };
+  const save = () => (changed ? send(onSave) : undefined);
+  const goOn = () => (onNext ? send(onNext) : save());
   // The reader can have scrolled on, to what asked the page to go elsewhere.
   const says = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -492,8 +630,19 @@ function TextEditor({
   }, [waits]);
   return (
     <div data-slot="text-editor" className="flex flex-col gap-2">
-      <div inert={waits} onFocus={(e) => (typing.current = e.target)}>
+      <div
+        inert={waits}
+        onFocus={(e) => (typing.current = e.target)}
+        // The field takes any other Enter.
+        onKeyDownCapture={(e) => {
+          if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (isSubmitKey(e)) void goOn();
+        }}
+      >
         <EditionEditor
+          handleRef={handleRef}
           content={content}
           locale={at.locale}
           reference={reference}
@@ -513,6 +662,18 @@ function TextEditor({
         >
           {how === "suggest" ? t("Send suggestion") : t("Save")}
         </Button>
+        {onNext && (
+          <Button
+            size="xs"
+            variant="outline"
+            data-slot="text-next"
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+            disabled={waits}
+            onClick={() => void goOn()}
+          >
+            {t("Save and next")}
+          </Button>
+        )}
         <Button
           size="xs"
           variant="ghost"

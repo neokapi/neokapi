@@ -63,7 +63,7 @@ td .gap {
 /* A text the reader can choose shows its bar under the pointer. */
 .view[data-page] .unit {
   position: relative;
-  scroll-margin-block: 6rem;
+  scroll-margin-block: calc(var(--document-head, 4.5rem) + 1.5rem) 6rem;
 }
 
 @media (hover: hover) {
@@ -78,6 +78,13 @@ td .gap {
 
   .view[data-page] :is(td, th) .around:hover::before {
     inset-inline-start: -0.65rem;
+  }
+}
+
+/* In a cell with a colour the bar takes the ink that can be read on it. */
+@media (hover: hover) {
+  .view[data-page] :is(td, th)[data-look="ground"] .around:hover::before {
+    border-inline-start-color: currentColor;
   }
 }
 
@@ -123,6 +130,16 @@ td .gap {
   position: relative;
 }
 
+/* What the file holds beside its pages. */
+.others {
+  margin-block: 2rem 0.5rem;
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
 /* ── The other language ──────────────────────────────────────────────────── */
 .other {
   margin-block-start: 0.4rem;
@@ -154,12 +171,19 @@ td .gap {
   margin-block-end: 0.35rem;
 }
 
+/* Beneath the buttons of an editor. */
+.unit[data-writing] > .other {
+  margin-block-start: 0.85rem;
+}
+
 @container (min-width: 44rem) {
   .unit[data-both] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 1.75rem;
-    align-items: start;
+    /* The first line of the original stands beside the first line of the text,
+       which a heading or the field of an editor sets lower. */
+    align-items: first baseline;
   }
 
   .unit[data-both] > .other {
@@ -201,6 +225,19 @@ td .gap {
   font-weight: 600;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+
+/* On a colour of the document's the words asked for stay the clearest thing: they
+   take the page's own ink on a fill that nothing shows through. */
+[data-look] .words {
+  background: color-mix(in oklab, var(--primary) 26%, var(--doc-bg, var(--card)));
+  color: var(--page-ink, var(--card-foreground));
+}
+
+/* The words a document was searched for, in every text (found.ts). */
+::highlight(passage-found) {
+  background-color: color-mix(in oklab, var(--primary) 26%, var(--card));
+  color: var(--card-foreground);
 }
 
 .link {
@@ -303,6 +340,14 @@ td .gap {
 .asideText {
   font-size: 0.6875rem;
   font-style: italic;
+}
+
+.asideIcon {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-inline-end: 0.2rem;
+  vertical-align: -0.1em;
 }
 
 .asideMarks {

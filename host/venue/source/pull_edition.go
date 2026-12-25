@@ -1,11 +1,13 @@
 package source
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/format"
@@ -13,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -25,7 +28,7 @@ import (
 // local read found, and the change service writes the translation's file from
 // the source's skeleton. Any other target (one in another format, or an item
 // no collection claims) is a projection the target's own writer writes
-// (writeTranslatedFile).
+// (pullProjection).
 
 // pullActor is who a pull sends its change sets as: the tool that brings the
 // server's translations down.
@@ -43,7 +46,7 @@ func pulledTargets(blocks []apiclient.SyncBlock, locale string) map[string][]mod
 		if !ok || !hasText(t.Runs) {
 			continue
 		}
-		out[targetMatchKey(sb.Name, sb.SourceText)] = t.Runs
+		out[syncMatchKey(sb)] = t.Runs
 	}
 	return out
 }
@@ -88,17 +91,159 @@ func pulledBases(blocks []apiclient.SyncBlock, locale string, records []venue.Un
 		}
 		if d, ok := byUnit[unitAt{sb.ItemName, unit, locale}]; ok && d.Basis != "" &&
 			d.Revision == model.RunsRevision(model.Variant(model.LocaleID(locale)), t.Runs) {
-			out[targetMatchKey(sb.Name, sb.SourceText)] = pulledBasis(d.Basis)
+			out[syncMatchKey(sb)] = pulledBasis(d.Basis)
 			continue
 		}
 		if t.Derived != nil && t.Derived.Rev != "" && derivedFromSource(b, t.Derived.From) {
-			out[targetMatchKey(sb.Name, sb.SourceText)] = pulledBasis(t.Derived.Rev)
+			out[syncMatchKey(sb)] = pulledBasis(t.Derived.Rev)
 		}
 	}
 	if len(out) == 0 {
 		return nil
 	}
 	return out
+}
+
+// holdQuoteLimit is the longest the reason of a held translation quotes the
+// translation and its source, in characters.
+const holdQuoteLimit = 100
+
+// recordedHolds returns the rule by which the pull holds back a translation of
+// blocks into locale for what the server's record says of it:
+//
+//   - The server made it from an earlier source and has not made it again
+//     (venue.TranslationStale). It can be the translation of other words
+//     altogether.
+//   - A reviewer rejected this wording (venue.RejectsWording), or a wording that
+//     the record doesn't name, which can be this one.
+//
+// approved, if any, then answers for what this checkout holds (approvedHere).
+// The gate asks once it knows that both sides hold one source.
+//
+// records is the venue's ledger as the pull carries it. whole says that it is
+// all there is to know: the feed from its start, a release tag or a bundle. Any
+// other pull is sent what changed, so where it was sent no decision, the one the
+// project recorded counts. A decision on another translation says nothing here.
+func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBlock, locale string, records []venue.UnitDecision, whole bool, approved approvedRule) func(string, *model.Block) *gateHold {
+	source := c.project.Recipe.Defaults.SourceLanguage
+	key := model.EditionKey{Locale: model.LocaleID(locale)}
+	// The last block of a match key is the one the pull writes, as in
+	// pulledTargets: one the server sent after a held one takes its place.
+	served := map[string]apiclient.SyncBlock{}
+	items := map[string]bool{}
+	for _, sb := range blocks {
+		if _, ok := sb.Targets[locale]; ok {
+			served[syncMatchKey(sb)] = sb
+			items[sb.ItemName] = true
+		}
+	}
+	type unitOf struct{ item, unit string }
+	sent := map[unitOf]venue.UnitDecision{}
+	for _, d := range records {
+		if d.Variant == locale && items[d.ItemName] {
+			sent[unitOf{d.ItemName, d.Unit}] = d
+		}
+	}
+	recorded := sync.OnceValue(func() recordedUnit { return c.recordedDecisions(ctx, key) })
+	return func(match string, local *model.Block) *gateHold {
+		sb, ok := served[match]
+		if !ok {
+			return nil
+		}
+		b := apiclient.SyncBlockToBlock(sb)
+		e, ok := b.TargetEdition(key.Locale)
+		if !ok {
+			return nil
+		}
+		d, ok := sent[unitOf{sb.ItemName, cmp.Or(sb.Unit, sb.Name)}]
+		if !ok && !whole {
+			u, _ := recorded()(sb.ItemName, local)
+			d = venue.UnitDecision{Basis: u.Basis, Revision: u.Revision, ReviewState: u.Decision.ReviewState}
+		}
+		d.Basis = venue.Basis(b, source, d.Basis)
+		held := func(rule, why string) *gateHold {
+			return &gateHold{Rule: rule, Detail: fmt.Sprintf(why,
+				termtext.Quoted(model.RunsText(e.Runs), holdQuoteLimit), termtext.Quoted(b.SourceText(), holdQuoteLimit))}
+		}
+		switch {
+		case venue.TranslationStale(b, key, d, venue.SourceRevision(b, source)):
+			return held(gateStale, "the server made %s from an earlier source than %s, and has no newer translation")
+		case venue.RejectsWording(d, key, e.Runs):
+			return held(gateRejected, "a reviewer rejected %s as the translation of %s, and the server has no newer translation")
+		case d.ReviewState == venue.ReviewStateRejected && d.Revision == "":
+			return held(gateRejected, "a reviewer rejected a translation of %[2]s, and the server has no record of whether it was %[1]s")
+		case approved != nil:
+			return approved(local, e)
+		}
+		return nil
+	}
+}
+
+// approvedRule returns why the file keeps the translation it holds of a block,
+// rather than get the one the server sends.
+type approvedRule func(b *model.Block, sent model.Edition) *gateHold
+
+// approvedHere returns the rule that keeps a translation of itemName into locale
+// somebody approved, while the server has a machine's other one for the same
+// source. A push sends the approved text only to a server that has none, so the
+// server can hold a draft beside the approval.
+//
+// The project's record answers, with the server's decisions merged into it
+// (recordPulledDecisions). A later approval of the server's wording therefore
+// ends the rule, and a checkout that has the approval from the server and the
+// file from git keeps its text too. What a person or an agent wrote on the
+// server is newer work on the text, and comes down. So does a translation that
+// names no origin.
+//
+// It is for a translation the change service writes. The service reads no
+// target in another format than its source, so nobody approves one here.
+func (c *Connector) approvedHere(ctx context.Context, itemName, locale string) approvedRule {
+	source := c.project.Recipe.Defaults.SourceLanguage
+	key := model.EditionKey{Locale: model.LocaleID(locale)}
+	recorded := sync.OnceValue(func() recordedUnit { return c.recordedDecisions(ctx, key) })
+	return func(b *model.Block, sent model.Edition) *gateHold {
+		now, ok := b.TargetEdition(key.Locale)
+		if !ok || !machineMade(sent.Origin) || sameProjected(now.Runs, sent.Runs) {
+			return nil
+		}
+		u, ok := recorded()(itemName, b)
+		if read := state.ReadTarget(b, key.Locale, source); !ok || !u.Established(read) || u.SourceStale(read) {
+			return nil
+		}
+		return &gateHold{Rule: gateApproved, Detail: fmt.Sprintf("the file holds %s, which somebody approved, and the server has %s, which a machine made",
+			termtext.Quoted(model.RunsText(now.Runs), holdQuoteLimit), termtext.Quoted(model.RunsText(sent.Runs), holdQuoteLimit))}
+	}
+}
+
+// machineMade reports whether a run made a translation: a model, a machine
+// translation engine, the content memory, or a tool that states no kind.
+func machineMade(o model.Origin) bool {
+	switch o.Kind {
+	case model.OriginAI, model.OriginMT, model.OriginLLMRefined, model.OriginMemory:
+		return true
+	}
+	return o.Kind == "" && o.Tool != ""
+}
+
+// recordedUnit returns the project's decision on a block of an item, as this
+// checkout reads the block, and whether it holds one.
+type recordedUnit func(itemName string, b *model.Block) (state.UnitState, bool)
+
+// recordedDecisions reads the decisions this project holds on the translations
+// key. It finds none where the project cannot be read.
+func (c *Connector) recordedDecisions(ctx context.Context, key model.EditionKey) recordedUnit {
+	none := func(string, *model.Block) (state.UnitState, bool) { return state.UnitState{}, false }
+	st, err := c.workingStore(ctx)
+	if err != nil {
+		return none
+	}
+	docs, err := c.app.DocumentIndex(ctx, c.project.Root)
+	if err != nil {
+		return none
+	}
+	return func(itemName string, b *model.Block) (state.UnitState, bool) {
+		return st.Get(ctx, state.Key{Scope: docs.Key(itemName), Unit: change.BlockKey(b), Variant: key})
+	}
 }
 
 // derivedFromSource reports whether from names the edition b is written in:
@@ -151,6 +296,33 @@ type pullServices struct {
 	// unchecked is why the services check nothing, once the voice profile
 	// could not be read: empty while they check.
 	unchecked string
+	// made lists the translations of an item the server is known to hold
+	// (serverMade), and is nil where the pull knows none.
+	made func(itemName string, locale model.LocaleID) []state.UnitState
+}
+
+// serverMade lists the translations into locale that blocks hold, each with the
+// text it is of (host.ChangeServiceOptions.Made). A checkout that recorded
+// nothing, such as a fresh clone in CI, learns from it which text each
+// translation in a file belongs to once the document gained or lost one.
+func serverMade(blocks []apiclient.SyncBlock, locale, source model.LocaleID) []state.UnitState {
+	var out []state.UnitState
+	for _, sb := range blocks {
+		if len(sb.Targets[string(locale)]) == 0 {
+			continue
+		}
+		b := apiclient.SyncBlockToBlock(sb)
+		e, ok := b.TargetEdition(locale)
+		if !ok || !hasText(e.Runs) {
+			continue
+		}
+		// The text is the one the server holds the translation for. The source
+		// the translation was made from can be an earlier wording of it.
+		of := state.ReadSource(b, source)
+		out = append(out, state.UnitState{Basis: of.Basis, ContentHash: of.ContentHash,
+			Revision: model.RunsRevision(model.Variant(locale), e.Runs), TargetHash: state.TargetHash(model.RunsText(e.Runs))})
+	}
+	return out
 }
 
 // uncheckedNote says that the pull wrote without the commit check and why,
@@ -197,14 +369,21 @@ type refusedEdition struct {
 	// hold is set when the pull gate held the translation back, and reason
 	// is then nil.
 	hold *gateHold
+	// left says why the pull left the whole file as it is, and is empty for
+	// a translation refused for itself.
+	left string
 }
 
 // why is the reason the translation was not written.
 func (r refusedEdition) why() string {
-	if r.hold != nil {
+	switch {
+	case r.left != "":
+		return r.left
+	case r.hold != nil:
 		return r.hold.Error()
+	default:
+		return r.reason.Error()
 	}
-	return r.reason.Error()
 }
 
 // editionBlocks names the blocks of itemName that hold a translation into
@@ -236,7 +415,7 @@ func (c *Connector) pullService(ctx context.Context, services *pullServices, loc
 	}
 	opts := host.ChangeServiceOptions{
 		Project: c.project.RecipePath(), Origin: history.OriginPull, TargetLocale: model.LocaleID(locale), Materialize: true,
-		Unchecked: services.unchecked != "",
+		Unchecked: services.unchecked != "", Made: services.made,
 	}
 	if len(media) > 0 {
 		opts.WriterHook = func(w format.DataFormatWriter) {
@@ -282,9 +461,9 @@ func (c *Connector) applyPull(ctx context.Context, services *pullServices, svc *
 // bases (pulledBases) says which source the venue made each translation
 // from. A translation made from the source this checkout holds is recorded
 // with that source as its basis, so it reads stale here once the source
-// moves. Any other is recorded with none (host.WithStatedBases): the venue
-// made it from wording this checkout does not hold, and the source the
-// checkout holds would claim it current.
+// moves. Any other is recorded with none (host.WithStatedBases): the source
+// the checkout holds would claim it current, and nothing says that it was made
+// from it. One the venue made from an earlier source is held (recordedHolds).
 func (c *Connector) pullEdition(ctx context.Context, services *pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
 	svc, err := c.pullService(ctx, services, locale, media)
 	if err != nil {
@@ -297,13 +476,19 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 	// A translation the pull gate holds back is never sent, so the block
 	// keeps what the file holds for it.
 	var refused []refusedEdition
+	found, near := map[string]bool{}, []refusedEdition(nil)
 	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
-		match := targetMatchKey(b.Name, b.SourceText())
+		match, own := gate.find(b)
 		runs, ok := targets[match]
 		if !ok {
 			return nil
 		}
 		runs, hold := gate.admit(match, b, runs)
+		if !own {
+			near = append(near, refusedEdition{match: match, block: r.Ref.Block, hold: hold})
+			return nil
+		}
+		found[match] = true
 		if hold != nil {
 			refused = append(refused, refusedEdition{match: match, block: r.Ref.Block, hold: hold})
 			return nil
@@ -322,6 +507,11 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 	})
 	if err != nil {
 		return false, nil, err
+	}
+	for _, r := range near {
+		if r.hold != nil && !found[r.match] {
+			refused = append(refused, r)
+		}
 	}
 	for len(ops) > 0 {
 		set := change.Set{Gate: change.GateReport, Note: "pull " + locale, Ops: ops}

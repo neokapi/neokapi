@@ -235,7 +235,7 @@ func TestSectionsAreAttributed(t *testing.T) {
 	assert.Equal(t, []string{"framework", "framework (block has inline codes)", "framework"}, origins[KindConstraint])
 	assert.Equal(t, []string{"voice profile"}, origins[KindVoice])
 	assert.Equal(t, []string{"terms (1 term)"}, origins[KindPreferredTerms])
-	assert.Equal(t, []string{"--instruction / recipe"}, origins[KindInstruction])
+	assert.Equal(t, []string{"--instruction / kapi.yaml"}, origins[KindInstruction])
 
 	// The content is its own turn, and carries no instruction.
 	require.Len(t, turns[1].Sections, 1)

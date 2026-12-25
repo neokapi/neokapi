@@ -142,26 +142,31 @@ func (a *ReviewAuthority) workspaceRolePermissions(ctx context.Context, workspac
 // holds perm, the permission that reviews what is at stake. It fails closed:
 // an unreadable membership is not a sole reviewer.
 func SoleReviewer(ctx context.Context, store AuthStore, wsID, actor string, perm platauth.Permission) bool {
+	others, owns := OtherReviewers(ctx, store, wsID, actor, perm)
+	return owns && len(others) == 0
+}
+
+// OtherReviewers lists the members of the workspace besides actor who hold
+// perm, for an actor who owns it. owns is false for anybody else, and when the
+// membership cannot be read.
+func OtherReviewers(ctx context.Context, store AuthStore, wsID, actor string, perm platauth.Permission) (others []string, owns bool) {
 	if store == nil || wsID == "" || actor == "" {
-		return false
+		return nil, false
 	}
 	membership, err := store.GetMembership(ctx, wsID, actor)
 	if err != nil || membership == nil || membership.Role != platauth.RoleOwner {
-		return false
+		return nil, false
 	}
 	members, err := store.ListMembers(ctx, wsID)
 	if err != nil {
-		return false
+		return nil, false
 	}
 	for _, m := range members {
-		if m == nil || m.UserID == actor {
-			continue
-		}
-		if memberHolds(ctx, store, wsID, m, perm) {
-			return false
+		if m != nil && m.UserID != actor && memberHolds(ctx, store, wsID, m, perm) {
+			others = append(others, m.UserID)
 		}
 	}
-	return true
+	return others, true
 }
 
 // memberHolds reports whether a workspace member holds perm, honouring a

@@ -15,7 +15,6 @@ import {
   type ChangeAnchor,
   type ChangeError,
   type ChangeFinding,
-  type ChangeGate,
   type ChangeOp,
   type ChangeRef,
   type ChangeResult,
@@ -24,6 +23,7 @@ import {
   type DecideOp,
   type DecideOutcome,
   type OpResult,
+  type PersonReason,
   type RunPos,
   type UnannotateOp,
 } from "@neokapi/contract-types";
@@ -38,6 +38,7 @@ import {
 } from "@neokapi/kapi-format";
 import { targetRuns } from "../blockContent";
 import type { EditorBlock } from "../model";
+import { changeSet, type ChangeSetOptions, type ShownText } from "./protocol";
 
 /** A change set of content operations (kapi.change/v1). */
 export type ContentChangeSet = ChangeSet;
@@ -96,15 +97,31 @@ export function appendText(runs: readonly Run[], text: string): Run[] {
   return [...runs, { text: ` ${text}` }];
 }
 
-/** A review decision on a translation, on the revision the reviewer read. */
+/**
+ * A review decision on a translation as the reviewer read it. `shown` names
+ * what a document showed them; without it they read the block itself.
+ */
 export function decideTranslation(
   item: string,
   block: EditorBlock,
   locale: string,
   outcome: DecideOutcome,
-  ifMatch: string = renderedRevision(block, locale),
+  shown?: ShownText,
+  /** What a person says is wrong with a translation they reject. */
+  reasons?: readonly PersonReason[],
 ): DecideOp {
-  return { op: "decide", at: translationRef(item, block.id, locale), if_match: ifMatch, outcome };
+  const { rev, basis } = shown ?? {
+    rev: renderedRevision(block, locale),
+    basis: block.source_revision,
+  };
+  return {
+    op: "decide",
+    at: translationRef(item, block.id, locale),
+    if_match: rev,
+    ...(basis && { basis }),
+    outcome,
+    ...(reasons?.length && { reasons: [...reasons] }),
+  };
 }
 
 /**
@@ -254,23 +271,9 @@ const PLACEHOLDER_SPEC: ModelRunSpec<TaggedPiece> = {
   fallback: () => ({ tag: "" }),
 };
 
-/** How a change set is sent beyond its operations. */
-export interface ChangeSetOptions {
-  /** One line a person reads in history. */
-  note?: string;
-  /**
-   * `report` lands the change with the check findings it introduces: a
-   * person's deliberate override of a failing check. The default refuses it.
-   */
-  gate?: ChangeGate;
-}
-
-/** A change set of ops. */
+/** A change set of ops, naming its schema. */
 export function contentChangeSet(ops: ChangeOp[], opts: ChangeSetOptions = {}): ContentChangeSet {
-  const set: ContentChangeSet = { schema: CHANGE_SCHEMA_ID, ops };
-  if (opts.note) set.note = opts.note;
-  if (opts.gate) set.gate = opts.gate;
-  return set;
+  return { schema: CHANGE_SCHEMA_ID, ...changeSet(ops, opts) };
 }
 
 /** What became of a change set, read from its result. */

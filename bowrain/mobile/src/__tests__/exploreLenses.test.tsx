@@ -6,9 +6,9 @@ import {
 } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
-import Explore from "../app/(tabs)/explore/index";
-import NodeScreen from "../app/(tabs)/explore/[ws]/[project]/node";
-import PeriodScreen from "../app/(tabs)/explore/[ws]/[project]/period";
+import Explore from "../app/(tabs)/(context)/context";
+import NodeScreen from "../app/(tabs)/(context)/explore/[ws]/[project]/node";
+import PeriodScreen from "../app/(tabs)/(context)/explore/[ws]/[project]/period";
 import { lensGroups, lensTone, readCoordinates, readLens, unanswered } from "../lib/lens";
 import { withTestProviders } from "./testProviders";
 

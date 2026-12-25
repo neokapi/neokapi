@@ -87,15 +87,18 @@ operations may name one block; each sends the `rev` you read, because every
 A `replace_text` edit names its text by `find` (with `occurrence` when it
 matches more than once), by code-point `start` and `end`, or by run positions in
 `range`. `find` reads as `text` does: a `<x id="…"/>` token in it matches that
-code, and the replacement then keeps each token you write back. To add a
-sentence at the end of a block, send `replace_text` with `find` set to its last
-words and `text` set to them with the sentence after, rather than the whole
-text again. Positions name the block as you read it, even when an earlier
-operation of the same change set changed that block: kapi moves them past that
-change, so several fixes of one block, each computed from the one read, apply
-together. A position inside text an earlier operation changed is refused as
-`guard` (`overlap`); a `find` matches the text as the earlier operations left
-it.
+code, and the replacement then keeps each token you write back. Without a token,
+only the words in which the two texts differ change, and a code among those
+words ends up behind the new text. To add a sentence at the end of a block, send
+`replace_text` with `find` set to its last words and `text` set to them with the
+sentence after, rather than the whole text again. When the block ends in a link
+or in bold text, start `find` in front of it: added words go into a code only
+when all of `find` lies in it. Positions name the block as you read it, even
+when an earlier operation of the same change set changed that block: kapi moves
+them past that change, so several fixes of one block, each computed from the one
+read, apply together. A position inside text an earlier operation changed is
+refused as `guard` (`overlap`); a `find` matches the text as the earlier
+operations left it.
 
 To edit one branch of a plural or select, give the operation the branch's
 `path` from `structures`, such as `[0, {"plural": "one"}]`: `set_content`
@@ -166,13 +169,18 @@ refused, nothing in the change set is written, the refused operation carries an
   no longer holds. The result's `current` is the re-read: resend against its
   `rev`. The difference is another editor's change; keep it, and tell the
   user.
+  Without `current`, another block holds the text you read, because a text was
+  added or removed above it. The message names that block. Run `kapi inspect`
+  again and send the change there.
 - **`guard`**: your edited `text` drops, invents, duplicates or unbalances an
   `<x id="…"/>` token (`codes_changed`), or replaces a block holding a plural or
   select with flat text (`structure_lost`). Edit a branch with `path` instead.
 - **`not_found`**: the `ref` names no document or block, or a `find` matches
   nothing; the refusal quotes the text it searched, and a `find` that lies in
   a plural's branch names the branch's `path`. Re-read the file.
-- **`ambiguous`**: a `find` matches more than once. Add `occurrence`.
+- **`ambiguous`**: a `find` matches more than once. Add `occurrence`. Or a key
+  names one block in the source and another in the translated file `doc` names.
+  Send the operation to the source document, with one of the `candidates`.
 - **`unsupported`**: the block or format takes no such operation, such as a
   Markdown code block, which `inspect` lists with no `ops`. A block of a file
   in another encoding than UTF-8 shows `�` in its text and lists no
@@ -210,7 +218,7 @@ person can land an edit over its findings, so do not try to override one.
 
 An agent's term is recorded as a suggestion, which a person keeps in review.
 An agent's change is refused as `not_permitted` when it writes a
-content-memory pair or the recipe (record a suggestion instead), records a
+content-memory pair or a field of `kapi.yaml` (record a suggestion instead), records a
 review decision other than a pre-review, or sends `if_match: "*"` in place of
 the revision it read. The refusal names what to do instead. Both refusals exit
 on the gate code (3).
@@ -325,7 +333,7 @@ they apply:
 
 ## Write a translation
 
-In a project, the file of a translation the recipe keeps (`de/guide.md` for
+In a project, the file of a translation `kapi.yaml` keeps (`de/guide.md` for
 `docs/guide.md`) is an edition of its source: write it through the source
 document, with the language as the edition. A block the translation does not
 hold yet takes `if_match: "absent"`, and the change set creates the file. Keep
@@ -375,7 +383,7 @@ neither is written:
 {"ops": [
   {"op": "replace_text", "at": {"doc": "draft.md", "block": "intro/p"}, "if_match": "r:5e10a2b3c4d5e6f7",
    "edits": [{"find": "control panel", "text": "dashboard"}]},
-  {"op": "term", "action": "upsert", "term": "dashboard", "locale": "en", "status": "preferred", "replaces": "control panel"}
+  {"op": "term", "action": "upsert", "term": "control panel", "locale": "en", "status": "forbidden", "replacement": "dashboard"}
 ]}
 ```
 
@@ -384,7 +392,7 @@ verbatim in every language, or `false` to clear that. One that omits it leaves
 the flag as it is.
 
 A `term`, `memory` or `recipe` operation writes the project's context or its
-recipe directly, which is a person's decision, and so is a `decide` other than
+`kapi.yaml` directly, which is a person's decision, and so is a `decide` other than
 `prereview`. kapi records each operation as whoever runs the command, so run from
 your shell such an operation is refused, and the change set with it. Send your
 content edits on their own, record the rule as a suggestion instead

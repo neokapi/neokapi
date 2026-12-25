@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -582,8 +583,29 @@ func TestStatus_VenueLine(t *testing.T) {
 	require.NotNil(t, got.Venue, "a venue-bound recipe must report its venue")
 	assert.Equal(t, "server", got.Venue.Venue)
 	assert.Equal(t, "on-push", got.Venue.ConvergePolicy)
-	assert.Contains(t, got.Venue.Note, "kapi up cannot run there")
+	assert.Contains(t, got.Venue.Note, "this machine cannot start it")
 	assert.Contains(t, got.Venue.Note, "is not installed")
+}
+
+// TestStatus_VenueLineText: the text report says where kapi up works, and what
+// a push starts there when kapi.yaml sets it.
+func TestStatus_VenueLineText(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		venue StatusVenue
+		want  string
+	}{
+		{"no policy set", StatusVenue{Venue: "server"}, "kapi up     runs on the server\n"},
+		{"on-push", StatusVenue{Venue: "server", ConvergePolicy: "on-push"}, "kapi up     runs on the server · every push starts a run\n"},
+		{"manual", StatusVenue{Venue: "server", ConvergePolicy: "manual"}, "kapi up     runs on the server · a push starts no run\n"},
+		{"no plugin", StatusVenue{Venue: "server", Note: "this machine cannot start it: no plugin"}, "kapi up     runs on the server (this machine cannot start it: no plugin)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var b strings.Builder
+			writeVenueLine(&b, tc.venue)
+			assert.Equal(t, tc.want, b.String())
+		})
+	}
 }
 
 func TestStatus_NoVenueWithoutServer(t *testing.T) {

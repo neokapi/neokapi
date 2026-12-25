@@ -124,7 +124,7 @@ func InitProjectContext(ctx context.Context, root string, opts InitOptions) (*In
 		// Written through the root: a kapi.yaml the folder holds as a link
 		// that leads out of it is refused rather than written through.
 		if err := writeWithin(ctx, root, recipePath, recipe); err != nil {
-			return nil, fmt.Errorf("write recipe: %w", err)
+			return nil, fmt.Errorf("write kapi.yaml: %w", err)
 		}
 	default:
 		if opts.MintID {

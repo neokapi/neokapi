@@ -34,8 +34,9 @@ const (
 	// The venue is the project's governance source, so nothing is written.
 	GovernanceBehind GovernanceState = "behind"
 	// GovernanceConflict: the recipe changed since this checkout last agreed
-	// with the venue, and so did the venue's governance. Neither is written
-	// over the other; a person reconciles the two.
+	// with the venue, and so did the venue's governance, in a way the recipe
+	// does not hold. Neither is written over the other; a person reconciles
+	// the two.
 	GovernanceConflict GovernanceState = "conflict"
 	// GovernanceWritten: the recipe changed since the last agreement, and the
 	// push carries a governance write over the head it last agreed with.
@@ -67,6 +68,13 @@ type GovernanceStage struct {
 	// Head is the head of the governance this checkout's log holds, "" for
 	// none.
 	Head string
+	// HeadCommit is the git commit Head was read from, set for
+	// GovernanceBehind when the head names one that this clone does not
+	// have. A shallow clone lacks the commits before its depth.
+	HeadCommit string
+	// Replaced is what the head holds otherwise than the recipe, set when
+	// ReplaceGovernance writes over it.
+	Replaced []GovernanceChange
 	// Op is the governance write the push carries, Base the head it was
 	// written over, and Objects the remote objects that carry it.
 	Op      string
@@ -75,6 +83,8 @@ type GovernanceStage struct {
 	// Agreement is what the checkout agrees with the venue once the push
 	// lands: set for GovernanceAgreed and GovernanceWritten.
 	Agreement *GovernanceAgreement
+	// Conflict is set for GovernanceConflict.
+	Conflict *GovernanceConflictError
 }
 
 // StageGovernanceWrite decides what a push of the project carries for the
@@ -89,10 +99,11 @@ type GovernanceStage struct {
 //   - The recipe changed since: the push carries a governance write over the
 //     head, when that head is the one last agreed (or the venue holds none).
 //     A head this checkout never agreed with is the venue's governance, which
-//     the recipe is behind; a head that moved since the agreement is a
-//     conflict, refused before anything is sent. The venue appends the write
-//     only over its own head, so a head that moves in between refuses the
-//     push there.
+//     the recipe is behind. A head that moved since the agreement is a
+//     conflict, refused before anything is sent, until the recipe holds what
+//     that head changed: the write then goes over it and loses nothing. The
+//     venue appends the write only over its own head, so a head that moves in
+//     between refuses the push there.
 //
 // The repository can stand for the agreement, when at reads the recipe's
 // governance from bytes (nil turns this off):
@@ -150,18 +161,24 @@ func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g pr
 		newer = head.ID > agreed.Head && head.Digest() != agreed.Digest
 	}
 	switch {
-	case agreed.Digest == out.Digest && newer:
+	case agreed.Digest == out.Digest && newer, head != nil && agreed.Digest == "":
 		out.State = GovernanceBehind
+		if head.Commit != "" && !holdsCommit(ctx, layout, head.Commit) {
+			out.HeadCommit = head.Commit
+		}
 		return out, nil
 	case agreed.Digest == out.Digest:
 		out.State = GovernanceUnchanged
 		return out, nil
-	case head != nil && agreed.Digest == "":
-		out.State = GovernanceBehind
-		return out, nil
 	case newer:
-		out.State = GovernanceConflict
-		return out, nil
+		out.Conflict, err = governanceConflict(ctx, w, agreed, head, g)
+		if err != nil {
+			return out, err
+		}
+		if out.Conflict != nil {
+			out.State = GovernanceConflict
+			return out, nil
+		}
 	}
 	g.Base = max(agreed.Head, out.Head)
 	// The write goes to the remote the project's ledger syncs with, under
@@ -195,6 +212,63 @@ func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g pr
 	out.State, out.Op, out.Base, out.Objects = GovernanceWritten, op.ID, g.Base, objs
 	out.Agreement = &GovernanceAgreement{Digest: out.Digest, Head: op.ID}
 	return out, nil
+}
+
+// ReplaceGovernance stages a write of the recipe's governance g over the head
+// this checkout holds, whatever the checkout last agreed with, and names what
+// the head holds otherwise (GovernanceStage.Replaced). A person asks for it:
+// it settles a head the recipe cannot agree with, such as one written before
+// writes named their commit. The write rests on the head read here, so the
+// venue refuses it when its head has moved, and admission judges it as any
+// other. A venue without governance, or one that holds g, is answered as by
+// StageGovernanceWrite.
+func (a *App) ReplaceGovernance(ctx context.Context, projectPath string, g projector.Governance, at GovernanceAt) (GovernanceStage, error) {
+	layout, err := project.LayoutFor(projectPath)
+	if err != nil {
+		return GovernanceStage{}, err
+	}
+	w, err := a.Projector(ctx, layout.Root)
+	if err != nil {
+		return GovernanceStage{}, err
+	}
+	head, err := w.Governance(ctx)
+	if err != nil {
+		return GovernanceStage{}, err
+	}
+	var agreed GovernanceAgreement
+	if head != nil {
+		agreed = GovernanceAgreement{Digest: head.Digest(), Head: head.ID}
+	}
+	stage, err := a.StageGovernanceWrite(ctx, projectPath, g, agreed, at)
+	if err != nil || head == nil || stage.State != GovernanceWritten {
+		return stage, err
+	}
+	stage.Replaced, err = governanceNotTaken(g, head.Governance, g)
+	return stage, err
+}
+
+// holdsCommit reports whether the project's clone has the git commit.
+func holdsCommit(ctx context.Context, layout project.Layout, commit string) bool {
+	_, err := gitOutput(ctx, filepath.Dir(layout.RecipePath), "cat-file", "-e", commit+"^{commit}")
+	return err == nil
+}
+
+// governanceConflict says why the recipe's governance g is not written over
+// head, a write newer than the one agreed with the venue. It is nil when g
+// holds everything head changed since.
+func governanceConflict(ctx context.Context, w *projector.Projector, agreed GovernanceAgreement, head *projector.GovernanceHead, g projector.Governance) (*GovernanceConflictError, error) {
+	refused := &GovernanceConflictError{Commit: head.Commit}
+	base, err := w.GovernanceHolding(ctx, agreed.Digest)
+	if err != nil || base == nil {
+		return refused, err
+	}
+	if refused.NotTaken, err = governanceNotTaken(base.Governance, head.Governance, g); err != nil {
+		return refused, err
+	}
+	if len(refused.NotTaken) == 0 {
+		return nil, nil
+	}
+	return refused, nil
 }
 
 // recipeAgreesAt reports whether the recipe at git commit holds governance
@@ -241,19 +315,4 @@ func contextFilesAt(ctx context.Context, dir, commit string) (fs.FS, error) {
 		files[name] = &fstest.MapFile{Data: data}
 	}
 	return files, nil
-}
-
-// GovernanceConflictError refuses a push whose recipe changed its governance
-// while the venue's changed too.
-type GovernanceConflictError struct {
-	// Recipe is the digest of the recipe's governance, Agreed the digest the
-	// checkout last agreed with the venue, and Head the venue's governance
-	// write.
-	Recipe, Agreed, Head string
-}
-
-func (e *GovernanceConflictError) Error() string {
-	return fmt.Sprintf("kapi.yaml changed its governance (%.12s) after this checkout last agreed with the server (%.12s), "+
-		"and the server's governance changed too (write %s). Bring kapi.yaml in line with the server's governance, or "+
-		"change it on the server, then push again", e.Recipe, e.Agreed, workspace.ShortOpID(e.Head))
 }

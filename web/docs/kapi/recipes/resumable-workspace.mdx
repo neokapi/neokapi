@@ -4,7 +4,7 @@ title: "Pause & resume a big run"
 sidebar_label: "Pause & resume a big run"
 sidebar_position: 6
 description: "A .kpz is a single-file, serverless workspace: extract sources into it, run tools on it in place, and merge the finished files out. Config is stored in the file."
-keywords: [kpz, workspace, extract, merge, transform, recipe, overlays, handoff]
+keywords: [kpz, workspace, extract, merge, transform, overlays, handoff]
 ---
 
 import Tabs from "@theme/Tabs";
@@ -19,7 +19,7 @@ import { WorkspaceExplorer } from "@site/src/components/Lab/WorkspaceExplorer";
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-You work a `.kpz` from the command line or through an assistant. Kapi Desktop opens and previews the translated files a `merge` writes, like any others, and shows a parcel's conflicts on the home. To give a colleague a snapshot of a project you work on in the app, run `kapi pack`. To pause and resume *project* work in the app, close and reopen the project; the project store keeps its state between sessions.
+You work a `.kpz` from the command line or through an assistant. Kapi Desktop opens and previews the translated files a `merge` writes, like any others, and shows a parcel's conflicts on **Home**. To give a colleague a snapshot of a project you work on in the app, run `kapi pack`. To pause and resume *project* work in the app, close and reopen the project; the project store keeps its state between sessions.
 
 </TabItem>
 <TabItem value="agent" label="Agent (Claude)">
@@ -47,9 +47,9 @@ kapi merge work.kpz -o locales/                           # emit the finished fi
 
 What each step does:
 
-- **Extract** records a small recipe (target locales, output layout) so later steps need no flags. By default the `.kpz` stores identity + a round-trip skeleton, not raw bytes; `--with-source` embeds the originals for offline re-extraction.
+- **Extract** records the settings of the run (target locales, output layout) so later steps need no flags. By default the `.kpz` stores identity + a round-trip skeleton, not raw bytes; `--with-source` embeds the originals for offline re-extraction.
 - **Transforms run against a working cache** keyed to the `.kpz`; the file itself changes only when you `pack` (or pass `--pack` on a transform). `unpack --list` reports `dirty` when the cache contains unpacked work. Re-running a transform reuses work already done, so AI steps never run twice.
-- **Merge replays** the stored translations onto the source and writes one file per source × locale; it never re-runs a tool or calls a provider. With no `-o` it uses the recipe's layout.
+- **Merge replays** the stored translations onto the source and writes one file per source × locale; it never re-runs a tool or calls a provider. With no `-o` it uses the layout that was recorded.
 - **Another machine** needs only the packed file: the first command rebuilds the cache from the `.kpz` alone.
 - **Edit a source in the parcel** the way you edit a file: name it `work.kpz!<name>` to `kapi apply`, `kapi inspect`, or an agent's `read_blocks` and `apply_edits`. Each edit is checked against the revision you read, so a stale one is rejected, and the next transform, `merge` and `pack` read the edited source. A packed parcel then contains that source's text. A source stored in the parcel as a skeleton alone has no text to edit; extract it again with `--with-source`.
 - **A parcel replaced on disk** while you have unpacked edits keeps your edits. Each edited source that the new file contains in another version is a conflict: `kapi status` lists it with the command that settles it, Kapi Desktop shows it on the project's home and, for a parcel outside every project, on the app's home, and a read of the source reports it under `divergent`. Rebase it (`kapi resolve 'work.kpz!<name>' --rebase <write>`) to carry its changes onto your edits, blocks it added or removed included, then choose a wording for each block both versions changed. Or discard it (`--discard <write>`) to keep your edits as they stand.

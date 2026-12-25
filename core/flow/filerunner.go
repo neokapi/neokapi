@@ -114,6 +114,10 @@ type FileRunnerConfig struct {
 	// can't collide with itself).
 	ProjectRoot string
 
+	// TargetElsewhere says that the translations of the input into the run's
+	// language have a file of their own (model.RawDocument.TargetElsewhere).
+	TargetElsewhere bool
+
 	// Encoding is the file encoding (default: "UTF-8").
 	Encoding string
 
@@ -389,6 +393,8 @@ func (r *FileRunner) openReader(ctx context.Context, reader format.DataFormatRea
 		TargetLocale: model.LocaleID(targetLang),
 		Encoding:     r.cfg.Encoding,
 		Reader:       source,
+
+		TargetElsewhere: r.cfg.TargetElsewhere,
 	}
 	if bs, ok := source.(*budgetedSource); ok && bs.readerAt != nil {
 		doc.ReaderAt, doc.Size = bs.readerAt, bs.size
@@ -461,6 +467,11 @@ func (r *FileRunner) cachedSource(ctx context.Context, reader format.DataFormatR
 		return nil, errCacheUnavailable
 	}
 	key := r.partCacheKey(reader.Name(), reconstructs)
+	if _, ok := reader.(format.TranslationLanguages); ok {
+		// The language of the run decides which one its translations are filed
+		// under (format.TranslationLocale).
+		key += fmt.Sprintf("|%s|%t", targetLang, r.cfg.TargetElsewhere)
+	}
 	if r.cfg.FormatProducer != nil {
 		id, ok := r.cfg.FormatProducer(reader.Name())
 		if !ok {
@@ -1081,7 +1092,8 @@ func (r *FileRunner) RunFileWithReaderWriter(ctx context.Context, flowName strin
 		return err
 	}
 
-	if !sameFormat && structuralExportWriters[writer.Name()] {
+	tables := !sameFormat && structuralExportWriters[writer.Name()]
+	if tables {
 		// Cross-format export to a structural document writer: synthesize table
 		// structure from spreadsheet cell geometry so a worksheet renders as a
 		// real table rather than a flat list of cell values. A no-op when the
@@ -1089,7 +1101,9 @@ func (r *FileRunner) RunFileWithReaderWriter(ctx context.Context, flowName strin
 		counter := 0
 		parts = structure.SpreadsheetGridToTables(parts, &counter)
 	}
-	return r.runPipelineToWriter(ctx, flowName, tools, sliceFeeder(parts), outputPath, targetLang, writer, skeletonStore, srcPath, preReadContent, doc)
+	feed := sliceFeeder(parts)
+	feed.cells = tables
+	return r.runPipelineToWriter(ctx, flowName, tools, feed, outputPath, targetLang, writer, skeletonStore, srcPath, preReadContent, doc)
 }
 
 // partFeed supplies a pipeline's Part stream and owns whatever produces it: an
@@ -1106,6 +1120,9 @@ type partFeed struct {
 	// source is the file the parts were read from, for SeedBlockState when
 	// the write path hands the writer no source path (a cached replay).
 	source string
+	// cells is set where the writer draws the cells of a worksheet, so each cell
+	// needs the text it shows (model.CellTexts).
+	cells bool
 }
 
 // Feed streams the Parts into inCh and closes it.
@@ -1304,7 +1321,11 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 		}
 	}
 
-	writer.SetLocale(model.LocaleID(targetLang))
+	var spelled model.LocaleID
+	if doc != nil {
+		spelled = doc.spelled
+	}
+	format.WriteInLanguage(writer, model.LocaleID(targetLang), spelled)
 
 	// Single concurrent pipeline: feed Parts into the executor's input channel
 	// from a goroutine while the writer drains the executor's output channel
@@ -1393,16 +1414,16 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 	//
 	// When tracing, relay the executor output through a tap that records a
 	// writer enter/exit event per Part before the writer consumes it. The
-	// relay owns draining outCh and closes its own channel when outCh closes,
-	// so the no-trace path (writerIn == outCh) is byte-for-byte unchanged.
+	// relay drains outCh and closes its own channel when outCh closes.
 	// The same relay shows each block to the caller following the document
-	// (DocumentRun.Leave) as the writer receives it.
+	// (DocumentRun.Leave) as the writer receives it, and gives a cell that repeats
+	// a text of its workbook that text in every language the tools left it in.
 	writerIn := outCh
-	if r.cfg.Recorder != nil || doc.following() {
+	if r.cfg.Recorder != nil || doc.following() || feed.cells {
 		tapCh := make(chan *model.Part, cap(outCh))
 		go func() {
 			defer close(tapCh)
-			for p := range outCh {
+			for p := range shownCells(outCh, feed.cells) {
 				if r.cfg.Recorder != nil && p != nil && p.Resource != nil {
 					key := PartKey(p)
 					r.cfg.Recorder.Record(TraceEnter, "writer", key, nil)

@@ -446,7 +446,7 @@ func (q VoiceQuestion) consequence() string {
 	case q.Removes:
 		return "If you accept it: the project no longer holds this voice."
 	case q.Creates:
-		return "If you accept it: the project holds this voice, and content follows it where the recipe names it."
+		return "If you accept it: the project holds this voice, and content follows it where kapi.yaml names it."
 	}
 	return "If you accept it: the voice reads as shown here, and drafts and checks that use it follow."
 }

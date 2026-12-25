@@ -49,14 +49,14 @@ export function reviewSearch(search: Record<string, unknown>): ReviewSearch {
 /** The value of `item` for an entry of the queue. */
 export function itemAddress(e: QueueEntry): string {
   if (e.kind !== "suggestion") return `${e.kind}:${e.id}`;
-  return `${e.correction ? "correction" : e.term ? "term" : "question"}:${e.id}`;
+  if (e.correction) return `correction:${e.id}`;
+  if (!e.term) return `question:${e.id}`;
+  // A term that a member suggested is named by its operation in the log.
+  return `${e.term.item.kind === "op" ? "suggested" : "term"}:${e.id}`;
 }
 
 /** The value of `item` for a change to the workspace's terms. */
 export const changeAddress = (changeId: string): string => `change:${changeId}`;
-
-/** The value of `item` for a proposed change to the source. */
-export const sourceAddress = (proposalId: string): string => `source:${proposalId}`;
 
 /** The value of `item` for a row of a project's suggestions, by the row's key. */
 export const questionAddress = (row: string): string =>
@@ -90,6 +90,8 @@ export function entryAt(
         // The translation of a term is named by the concept and its language.
         term: { item: { kind: id.includes("/") ? "term_proposal" : "concept", id }, text: "" },
       };
+    case "suggested":
+      return { ...place, id, kind: "suggestion", term: { item: { kind: "op", id }, text: "" } };
     case "conflict":
     case "source":
       return { ...place, id, kind };

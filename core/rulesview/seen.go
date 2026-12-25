@@ -47,6 +47,28 @@ type Wanted struct {
 	Words []string
 }
 
+// Covers reports whether a Source for w answers the questions that read more. A
+// wording counts in the spelling it was asked in and no other: which spellings
+// are one wording is for a FormMatcher to say.
+func (w Wanted) Covers(more Wanted) bool {
+	return holdsAll(w.Files, more.Files) && holdsAll(w.Words, more.Words)
+}
+
+// With is what w and more read together.
+func (w Wanted) With(more Wanted) Wanted {
+	both := func(a, b []string) []string { return slices.Compact(slices.Sorted(slices.Values(slices.Concat(a, b)))) }
+	return Wanted{Files: both(w.Files, more.Files), Words: both(w.Words, more.Words)}
+}
+
+// holdsAll reports whether every one of these is in set.
+func holdsAll(set, these []string) bool {
+	in := make(map[string]bool, len(set))
+	for _, s := range set {
+		in[s] = true
+	}
+	return !slices.ContainsFunc(these, func(s string) bool { return !in[s] })
+}
+
 // WantedBy says what the questions read.
 func WantedBy(decisions []Decision) Wanted {
 	files, words := map[string]bool{}, map[string]bool{}

@@ -3,7 +3,8 @@ package redaction
 import (
 	"cmp"
 	"context"
-	"encoding/json"
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -31,6 +32,9 @@ type Policy struct {
 	Detector Detector
 	Options  RedactOptions
 	Locale   model.LocaleID
+	// Entities says that an entity step names values for the policy. It looks at
+	// what a block says now, and at nothing else a request can carry.
+	Entities bool
 }
 
 // Egress redacts the strings of one provider request. A value a block of the
@@ -98,6 +102,22 @@ func WithEgress(ctx context.Context, e *Egress) context.Context {
 	return context.WithValue(ctx, egressKey{}, e)
 }
 
+type finishKey struct{}
+
+// WithFinish returns ctx with the Egress it carries cleared, and with e kept
+// for the last look at the request (FinishFrom). A provider wrapper that
+// redacted the parts of a request passes it to the provider, which draws the
+// prompt from those parts and checks the prompt as it is sent.
+func WithFinish(ctx context.Context, e *Egress) context.Context {
+	return context.WithValue(WithEgress(ctx, nil), finishKey{}, e)
+}
+
+// FinishFrom returns the Egress WithFinish kept on ctx, or nil.
+func FinishFrom(ctx context.Context) *Egress {
+	e, _ := ctx.Value(finishKey{}).(*Egress)
+	return e
+}
+
 // EgressFrom returns the Egress ctx carries, or nil.
 func EgressFrom(ctx context.Context) *Egress {
 	if ctx == nil {
@@ -159,12 +179,39 @@ func EntryOf(b *model.Block) *SecretAnnotation {
 	return a
 }
 
-// bindEntries returns an Egress over the entries that carry a policy, under
-// the first one's policy, or nil when none does.
+// BlocksOnly reports whether some of the values are known for the texts of blocks
+// only (Policy.Entities). A request then leaves out what somebody wrote about a
+// block and what the block said before, which can hold a name nothing looked for.
+func (e *Egress) BlocksOnly() bool { return e != nil && e.policy.Entities }
+
+// Restore returns runs with the values the blocks of the request withhold in
+// place of their tokens, to compare a reply with a wording that holds them. It is
+// for no request.
+func (e *Egress) Restore(runs []model.Run) []model.Run {
+	if e == nil {
+		return runs
+	}
+	egressMu.Lock()
+	defer egressMu.Unlock()
+	out, _ := Restore(runs, func(token string) (string, bool) {
+		for _, a := range e.entries {
+			if v, ok := a.Get(token); ok {
+				return v.Original, true
+			}
+		}
+		return "", false
+	})
+	return out
+}
+
+// bindEntries returns an Egress over the entries that carry a policy, or nil
+// when none does. Entries under several policies share one request, so each
+// policy's detector reads the whole of it. The first one draws the tokens.
 func bindEntries(entries []*SecretAnnotation) *Egress {
 	var (
-		policy *Policy
-		held   []*SecretAnnotation
+		policy   *Policy
+		held     []*SecretAnnotation
+		policies []*Policy
 	)
 	for _, a := range entries {
 		if a == nil || a.Policy == nil {
@@ -173,10 +220,24 @@ func bindEntries(entries []*SecretAnnotation) *Egress {
 		if policy == nil {
 			policy = a.Policy
 		}
+		if !slices.Contains(policies, a.Policy) {
+			policies = append(policies, a.Policy)
+		}
 		held = append(held, a)
 	}
 	if policy == nil {
 		return nil
+	}
+	if len(policies) > 1 {
+		var dets Detectors
+		entities := false
+		for _, p := range policies {
+			if p.Detector != nil {
+				dets = append(dets, p.Detector)
+			}
+			entities = entities || p.Entities
+		}
+		policy = &Policy{Detector: dets, Options: policy.Options, Locale: policy.Locale, Entities: entities}
 	}
 	return NewEgress(policy, held...)
 }
@@ -189,13 +250,47 @@ func bindEntries(entries []*SecretAnnotation) *Egress {
 // (WithPhTags, else model.PhPlaceholderTag) when texts carry the block's runs
 // as tags, its
 // visible token (Disp) otherwise. A span inside a token the request already
-// shows is left alone.
+// shows is left alone. A value is found with formatting inside it too
+// (readingsOf).
+//
+// What Redact returns is checked once more. When a value is still in it, the
+// texts are not returned, and the error (HeldError) names the blocks of the
+// request by their file and position. A request for a held block is refused
+// the same way.
 func (e *Egress) Redact(ctx context.Context, texts []string) ([]string, error) {
 	if e == nil {
 		return texts, nil
 	}
 	egressMu.Lock()
-	withheld := e.withheld()
+	hold := e.hold()
+	egressMu.Unlock()
+	if hold != nil {
+		return nil, hold
+	}
+	for range redactPasses {
+		out, held, err := e.redactOnce(ctx, texts)
+		if err != nil {
+			return nil, err
+		}
+		if !held {
+			return out, nil
+		}
+		texts = out
+	}
+	return nil, &HeldError{Places: e.places()}
+}
+
+// redactPasses bounds how often Redact replaces what it finds. A value met for
+// the first time is known from then on, and a known value is looked for in longer
+// words too, so a second pass can find more.
+const redactPasses = 3
+
+// redactOnce returns texts with each value it finds replaced by a token, and
+// whether they still hold one.
+func (e *Egress) redactOnce(ctx context.Context, texts []string) (out []string, held bool, err error) {
+	egressMu.Lock()
+	tagOf := phTagOf(ctx)
+	known := e.known(tagOf)
 	egressMu.Unlock()
 	found := make([][]Match, len(texts))
 	hit := false
@@ -203,141 +298,245 @@ func (e *Egress) Redact(ctx context.Context, texts []string) ([]string, error) {
 		if s == "" {
 			continue
 		}
-		ms, err := e.detect(ctx, s, withheld)
+		ms, err := e.find(ctx, s, known)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		// A prompt that carries a JSON payload holds each string escaped:
-		// `Jane "JJ" Doe` reads there as `Jane \"JJ\" Doe`, which neither the
-		// rules nor the withheld text match. The unescaped text is read too,
-		// and each match is mapped back to the escaped span.
-		if strings.Contains(s, `\`) {
-			plain, at := jsonUnescape(s)
-			more, err := e.detect(ctx, plain, withheld)
-			if err != nil {
-				return nil, err
-			}
-			for _, m := range more {
-				if start, end := at[m.Start], at[m.End]; s[start:end] != m.Original {
-					ms = append(ms, Match{Start: start, End: end, Category: m.Category, Original: m.Original})
-				}
-			}
-		}
-		found[i] = NormalizeMatches(ms)
+		found[i] = ms
 		hit = hit || len(found[i]) > 0
 	}
 	if !hit {
-		return texts, nil
+		return texts, false, nil
 	}
 	shown := strings.Join(texts, "\x00")
-	tagOf := phTagOf(ctx)
 
 	egressMu.Lock()
 	defer egressMu.Unlock()
-	out := make([]string, len(texts))
+	out = make([]string, len(texts))
 	for i, s := range texts {
 		out[i] = e.replace(s, found[i], shown, tagOf)
 	}
-	return out, nil
+	held, err = e.holds(ctx, out, tagOf)
+	return out, held, err
 }
 
-// detect returns the spans of s the policy's rules find and the occurrences
-// of every value the entries withhold.
-func (e *Egress) detect(ctx context.Context, s string, withheld []RedactedValue) ([]Match, error) {
+// known is what the entries say when a search starts: the values they withhold,
+// and the tags the request shows them as.
+type known struct {
+	values []withheldWording
+	tags   map[string]bool
+}
+
+func (e *Egress) known(tagOf func(string) string) known {
+	k := known{values: e.withheld(), tags: map[string]bool{}}
+	for _, a := range e.entries {
+		for tok := range a.Values {
+			k.tags[tagOf(tok)] = true
+		}
+	}
+	return k
+}
+
+// find returns the spans of s that hold a value, in every reading of s.
+func (e *Egress) find(ctx context.Context, s string, k known) ([]Match, error) {
 	var ms []Match
-	if e.policy.Detector != nil {
-		detected, err := e.policy.Detector.Detect(ctx, s, e.policy.Locale)
+	for _, r := range readingsOf([]*reading{{text: s}}, k.tags) {
+		found, err := e.detect(ctx, fold(r), k.values)
 		if err != nil {
 			return nil, err
 		}
-		ms = detected
-	}
-	return append(ms, literalMatches(s, withheld)...), nil
-}
-
-// jsonEscapes are the single-character JSON string escapes and what each
-// stands for.
-var jsonEscapes = map[byte]string{'"': `"`, '\\': `\`, '/': "/", 'b': "\b", 'f': "\f", 'n': "\n", 'r': "\r", 't': "\t"}
-
-// jsonUnescape returns s with each JSON string escape decoded, and the byte
-// offset in s where each byte of the result begins (with len(s) after the
-// last), so a span of the result maps back to the span of s it was read
-// from. An escape it cannot decode is kept as written.
-func jsonUnescape(s string) (string, []int) {
-	var (
-		b  strings.Builder
-		at []int
-	)
-	emit := func(text string, from int) {
-		for range len(text) {
-			at = append(at, from)
-		}
-		b.WriteString(text)
-	}
-	for i := 0; i < len(s); {
-		if s[i] == '\\' && i+1 < len(s) {
-			if dec, ok := jsonEscapes[s[i+1]]; ok {
-				emit(dec, i)
-				i += 2
-				continue
-			}
-			if s[i+1] == 'u' && i+6 <= len(s) {
-				if r, err := strconv.ParseUint(s[i+2:i+6], 16, 32); err == nil {
-					emit(string(rune(r)), i)
-					i += 6
-					continue
-				}
+		for _, m := range found {
+			if m.End > m.Start {
+				ms = append(ms, r.match(m))
 			}
 		}
-		emit(s[i:i+1], i)
-		i++
 	}
-	return b.String(), append(at, len(s))
+	return NormalizeMatches(ms), nil
 }
 
-// jsonEscape returns token as it reads inside a JSON string.
-func jsonEscape(token string) string {
-	raw, err := json.Marshal(token)
-	if err != nil || len(raw) < 2 {
-		return token
+// holds reports whether texts, as they would be sent, hold a value: a span
+// find returns that is no part of a token.
+func (e *Egress) holds(ctx context.Context, texts []string, tagOf func(string) string) (bool, error) {
+	known := e.known(tagOf)
+	for _, s := range texts {
+		ms, err := e.find(ctx, s, known)
+		if err != nil {
+			return false, err
+		}
+		if len(ms) == 0 {
+			continue
+		}
+		tokens := e.tokenSpans(s, tagOf)
+		for _, m := range ms {
+			if !within(tokens, m) {
+				return true, nil
+			}
+		}
 	}
-	return string(raw[1 : len(raw)-1])
+	return false, nil
 }
 
-// withheld returns the values the entries hold, longest original first.
-func (e *Egress) withheld() []RedactedValue {
-	var out []RedactedValue
+// Holds reports whether s holds a value the policy withholds, outside the
+// tokens s shows. A caller that writes a file, or hands text to an engine that
+// takes no Egress, asks it of what it is about to let go.
+func (e *Egress) Holds(ctx context.Context, s string) (bool, error) {
+	if e == nil {
+		return false, nil
+	}
+	egressMu.Lock()
+	defer egressMu.Unlock()
+	return e.holds(ctx, []string{s}, phTagOf(ctx))
+}
+
+// Check returns a HeldError when s, the text of one request, holds a value the
+// policy withholds outside the tokens s shows, or when it is for a held
+// block, and nil otherwise.
+func (e *Egress) Check(ctx context.Context, s string) error {
+	if e == nil {
+		return nil
+	}
+	egressMu.Lock()
+	hold := e.hold()
+	egressMu.Unlock()
+	if hold != nil {
+		return hold
+	}
+	held, err := e.Holds(ctx, s)
+	if err != nil {
+		return err
+	}
+	if held {
+		return &HeldError{Places: e.places()}
+	}
+	return nil
+}
+
+// hold returns the refusal of a request that carries a held block, or nil. It
+// names the blocks held for the reason of the first.
+func (e *Egress) hold() error {
+	held := &HeldError{}
+	for _, a := range e.entries {
+		if a.Hold == "" || held.Hold != "" && a.Hold != held.Hold {
+			continue
+		}
+		held.Hold = a.Hold
+		if a.Place != (Place{}) {
+			held.Places = append(held.Places, a.Place)
+		}
+	}
+	if held.Hold == "" {
+		return nil
+	}
+	return held
+}
+
+// HeldError refuses a request that still holds a value a redaction rule
+// withholds. It names blocks by their place, and never the value or a block's
+// name, which a reader can make from the words of a heading.
+type HeldError struct {
+	// Places are the blocks the request carries. Empty when no redact step
+	// counted them.
+	Places []Place
+	// Hold says why these blocks are held (SecretAnnotation.Hold), or is empty
+	// when the request itself holds a value.
+	Hold HoldReason
+}
+
+// LeftOut keeps what a tool left out of its run because the request still held
+// a withheld value. Its zero value is ready to use, from several goroutines.
+type LeftOut struct {
+	mu   sync.Mutex
+	errs []*HeldError
+}
+
+// Take keeps err when it is a HeldError, and reports whether it was.
+func (l *LeftOut) Take(err error) bool {
+	held, ok := errors.AsType[*HeldError](err)
+	if !ok {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.errs = append(l.errs, held)
+	return true
+}
+
+// All returns what was left out, in the order it was found.
+func (l *LeftOut) All() []*HeldError {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.errs)
+}
+
+// maxPlacesNamed bounds how many blocks a HeldError names.
+const maxPlacesNamed = 5
+
+func (e *HeldError) Error() string {
+	why := "the request still holds a value a redaction rule withholds, so kapi did not send it"
+	switch e.Hold {
+	case HoldUnplaced:
+		why = "entity-extract named a value kapi cannot find in the text, so kapi did not send it"
+	case HoldUnread:
+		why = "entity-extract did not look at the text, so nothing says what to withhold, and kapi did not send it"
+	}
+	if len(e.Places) == 0 {
+		return why
+	}
+	named := make([]string, 0, maxPlacesNamed+1)
+	for i, p := range e.Places {
+		if i == maxPlacesNamed {
+			named = append(named, fmt.Sprintf("and %d more", len(e.Places)-i))
+			break
+		}
+		named = append(named, p.String())
+	}
+	return strings.Join(named, ", ") + ": " + why
+}
+
+// places returns the places of the request's blocks.
+func (e *Egress) places() []Place {
+	var out []Place
+	for _, a := range e.entries {
+		if a.Place != (Place{}) {
+			out = append(out, a.Place)
+		}
+	}
+	return out
+}
+
+// detect returns the spans of a text the policy's rules find and the occurrences
+// of every value the entries withhold.
+func (e *Egress) detect(ctx context.Context, text *folded, withheld []withheldWording) ([]Match, error) {
+	ms, err := detectIn(ctx, e.policy.Detector, text, e.policy.Locale)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range withheld {
+		ms = append(ms, text.find(v.wording, v.category)...)
+	}
+	return ms, nil
+}
+
+// withheldWording is a value an entry holds, as a search looks for it.
+type withheldWording struct {
+	wording
+	category string
+}
+
+// withheld returns the values the entries hold, longest first.
+func (e *Egress) withheld() []withheldWording {
+	var out []withheldWording
 	for _, a := range e.entries {
 		for _, v := range a.Values {
-			if strings.TrimSpace(v.Original) != "" {
-				out = append(out, v)
+			if w := wordingOf(v.Value()); w.text != "" {
+				out = append(out, withheldWording{w, v.Category})
 			}
 		}
 	}
-	slices.SortFunc(out, func(x, y RedactedValue) int {
-		if c := cmp.Compare(len(y.Original), len(x.Original)); c != 0 {
-			return c
-		}
-		return cmp.Compare(x.Original, y.Original)
+	slices.SortFunc(out, func(x, y withheldWording) int {
+		return cmp.Or(cmp.Compare(len(y.text), len(x.text)), cmp.Compare(x.text, y.text), cmp.Compare(x.category, y.category))
 	})
-	return out
-}
-
-// literalMatches returns every occurrence of a withheld original in s.
-func literalMatches(s string, withheld []RedactedValue) []Match {
-	var out []Match
-	for _, v := range withheld {
-		for from := 0; ; {
-			i := strings.Index(s[from:], v.Original)
-			if i < 0 {
-				break
-			}
-			start := from + i
-			out = append(out, Match{Start: start, End: start + len(v.Original), Category: v.Category, Original: v.Original})
-			from = start + len(v.Original)
-		}
-	}
-	return out
+	return slices.CompactFunc(out, func(x, y withheldWording) bool { return x.text == y.text })
 }
 
 // replace rewrites s with each match drawn as its token.
@@ -354,7 +553,7 @@ func (e *Egress) replace(s string, matches []Match, shown string, tagOf func(str
 		}
 		b.WriteString(s[at:m.Start])
 		tok := e.tokenFor(m, shown, tagOf)
-		if s[m.Start:m.End] != m.Original {
+		for range m.escaped {
 			// The value sits escaped in a JSON string, and so does its token.
 			tok = jsonEscape(tok)
 		}
@@ -371,8 +570,9 @@ func (e *Egress) tokenSpans(s string, tagOf func(string) string) [][2]int {
 	var spans [][2]int
 	for _, a := range e.entries {
 		for _, v := range a.Values {
-			for _, tok := range []string{v.Disp, tagOf(v.Token)} {
-				if tok == "" {
+			disp, tag := v.Disp, tagOf(v.Token)
+			for i, tok := range []string{disp, tag, jsonEscape(disp), jsonEscape(tag)} {
+				if tok == "" || i == 2 && tok == disp || i == 3 && tok == tag {
 					continue
 				}
 				for from := 0; ; {
@@ -398,10 +598,15 @@ func overlaps(spans [][2]int, m Match) bool {
 	return false
 }
 
+// within reports whether m sits inside one of spans.
+func within(spans [][2]int, m Match) bool {
+	return slices.ContainsFunc(spans, func(sp [2]int) bool { return sp[0] <= m.Start && m.End <= sp[1] })
+}
+
 // tokenFor returns the token the request draws m's value as, adding the
 // value to the entries when none holds it.
 func (e *Egress) tokenFor(m Match, shown string, tagOf func(string) string) string {
-	if v, ok := e.held(m.Original); ok {
+	if v, ok := e.held(m); ok {
 		// A placeholder tag names a token in one block only, so it stands for
 		// the value when the request carries one block.
 		if tag := tagOf(v.Token); len(e.entries) == 1 && strings.Contains(shown, tag) {
@@ -455,13 +660,13 @@ func (e *Egress) nextToken(only ...*SecretAnnotation) string {
 	return prefix + strconv.Itoa(n+1)
 }
 
-// held returns the value an entry holds for original: the first entry's
-// first, a source value before a translation's, the lowest token first.
-func (e *Egress) held(original string) (RedactedValue, bool) {
+// held returns the value an entry holds for m: the first entry's first, a
+// source value before a translation's, the lowest token first.
+func (e *Egress) held(m Match) (RedactedValue, bool) {
 	for _, a := range e.entries {
 		var cands []RedactedValue
 		for _, v := range a.Values {
-			if v.Original == original && v.Disp != "" {
+			if v.Original == m.Original && v.Whole == m.whole && v.Disp != "" {
 				cands = append(cands, v)
 			}
 		}
@@ -501,6 +706,7 @@ func (e *Egress) add(m Match, shown string) RedactedValue {
 		Category: m.Category,
 		Disp:     e.freeDisp(m.Category, n, shown),
 		Original: m.Original,
+		Whole:    m.whole,
 		Locale:   e.policy.Locale,
 	}
 	keep := e.entries

@@ -30,7 +30,7 @@ import (
 //   - skelWMLRegionEndSpanPrefix + span: closes a region of several
 //     paragraphs that a complex field crosses, with the whole stretch's bytes.
 //   - skelWMLRegionSkip: closes the region with no replay. A paragraph in it
-//     holds accepted revisions or a repaired <w:t>, or was merged or dropped.
+//     holds accepted revisions, or was merged or dropped.
 const (
 	skelWMLRegionStart         = "@@SKEL_REGION_START@@"
 	skelWMLParaPrefix          = "@@SKEL_PARA@@"
@@ -53,44 +53,46 @@ func isSkelMarkerRef(id string) bool {
 var wmlRevisionMarkupRE = regexp.MustCompile(`<w:(?:ins|del|moveTo|moveFrom|[A-Za-z]+Change|move(?:To|From)Range(?:Start|End))[\s/>]`)
 
 // paragraphReplayable reports whether a paragraph read from span can go back
-// as those bytes: it holds no revision markup while revisions are accepted,
-// and every <w:t> in it declares the whitespace it needs.
+// as those bytes: it holds no revision markup while revisions are accepted.
 func (p *wmlParser) paragraphReplayable(span []byte) bool {
-	if p.skeletonStore == nil {
-		return false
-	}
-	if p.cfg != nil && p.cfg.AutomaticallyAcceptRevisions && wmlRevisionMarkupRE.Match(span) {
-		return false
-	}
-	return wmlTextIsSpaceSafe(span)
+	return p.skeletonStore != nil &&
+		!(p.cfg != nil && p.cfg.AutomaticallyAcceptRevisions && wmlRevisionMarkupRE.Match(span))
 }
 
-// wmlTextIsSpaceSafe reports whether every <w:t> in the bytes declares
-// xml:space="preserve" where its text has whitespace at an edge. ECMA-376-1
-// §17.3.3.31 leaves the default to XML, and a consumer is free to collapse
-// the space, so the writer adds the attribute where it is missing; a
-// paragraph that takes that repair is rendered rather than replayed over it.
-// SpreadsheetML has the same rule in smlTextIsSpaceSafe.
-func wmlTextIsSpaceSafe(span []byte) bool {
+// declareWMLTextSpace returns the bytes of a paragraph with
+// xml:space="preserve" on every <w:t> whose text has white space at an edge.
+// ECMA-376-1 §17.3.3.31 leaves the default to XML, and a consumer is free to
+// drop the space, so the writer adds the attribute where the source has none.
+// Bytes that need none of it come back as they are.
+func declareWMLTextSpace(span []byte) []byte {
 	d := newRawDecoder(span)
+	var splices []splice
 	for {
 		tok, err := d.Token()
 		if err != nil {
-			return true
+			break
 		}
 		t, ok := tok.(xml.StartElement)
 		if !ok || t.Name.Local != "t" || !isWMLPrefixed(t) {
 			continue
 		}
-		preserve := attrVal(t, "space") == "preserve"
+		tag, at := d.RawString(), int(d.Offset())
 		text, err := readCharData(d)
 		if err != nil {
-			return true
+			break
 		}
-		if !preserve && strings.Trim(text, xmlWhitespace) != text {
-			return false
+		if declared := spacePreservingTag(tag, text); declared != tag {
+			splices = append(splices, splice{at, at + len(tag), declared})
 		}
 	}
+	if len(splices) == 0 {
+		return span
+	}
+	out, ok := applySplices(span, splices)
+	if !ok {
+		return span
+	}
+	return []byte(out)
 }
 
 // isWMLPrefixed reports whether an element decoded from a fragment belongs to
@@ -183,7 +185,7 @@ func (p *wmlParser) replayRegionEnd(d *rawDecoder) {
 	case p.regionParas == 1:
 		p.skelRef(skelWMLRegionEnd)
 	default:
-		p.skelRef(skelWMLRegionEndSpanPrefix + d.RangeString(p.regionStart, p.regionEnd))
+		p.skelRef(skelWMLRegionEndSpanPrefix + string(declareWMLTextSpace(d.Range(p.regionStart, p.regionEnd))))
 	}
 }
 
@@ -198,6 +200,7 @@ type wmlReplayState struct {
 	mismatch  bool
 	span      []byte
 	blockSpan []byte
+	refs      []string // the blocks rendered in the region
 	replays   [][]byte
 }
 
@@ -210,6 +213,7 @@ func (s *wmlReplayState) start(buf *bytes.Buffer) {
 	s.mark = buf.Len()
 	s.mismatch = false
 	s.span = nil
+	s.refs = nil
 }
 
 // para handles a paragraph marker: it opens a region when none is open, keeps
@@ -243,8 +247,14 @@ func (s *wmlReplayState) end(buf *bytes.Buffer, span []byte) {
 		span = s.span
 	}
 	buf.Truncate(s.mark)
-	fmt.Fprintf(buf, "<!--kapi-replay-%d-->", len(s.replays))
-	s.replays = append(s.replays, span)
+	buf.WriteString(s.hold(string(span)))
+}
+
+// hold keeps bytes that go into the part as they are, and returns the
+// placeholder that stands for them until the part's post-passes have run.
+func (s *wmlReplayState) hold(content string) string {
+	s.replays = append(s.replays, []byte(content))
+	return fmt.Sprintf("<!--kapi-replay-%d-->", len(s.replays)-1)
 }
 
 // skip closes the region with nothing replayed.

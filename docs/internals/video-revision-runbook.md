@@ -22,7 +22,7 @@ Re-record vocabulary:
 | Asset | What changed | Re-record | Infra | Norwegian (nb) | Publish |
 | --- | --- | --- | --- | --- | --- |
 | `web/walkthroughs/kapi-up-loop` (NEW) | New scene: `up --plan` → `up` (produce, park) → `status --review` → `check --ship` exit 3 → `apply` → `check --ship` exit 0 → `status` shippable. The gate-blocks-then-clears asset. | record-first-time. `mode: video`: a curated VHS tape must be authored under `web/scenes/kapi-up-loop/` at record time (the generator does not emit tapes for video mode). Full command sequence verified natively end to end. | none: offline content memory only, no provider, no server. | n/a: walkthrough scenes carry no nb narration | `make harness-videos-staged` → `make publish-cdn-videos` |
-| `web/walkthroughs/kapi-project-workflow` | Restructured: leads with `kapi up` with `status` before/after; `ls` replaces `add` (a bare `add` records no target template, so coverage would not derive); `run`/`merge`/`extract` are now the closing "under the hood" beats; recipe flow renamed `tm-recycle` (no-shadowing rule). Commands + narration + structure. | full re-capture + re-dub | none: offline content memory path | n/a | `make harness-videos-staged` → `make publish-cdn-videos` |
+| `web/walkthroughs/kapi-project-workflow` | Restructured: leads with `kapi up` with `status` before/after; `ls` replaces `add` (a bare `add` records no target template, so coverage would not derive); `run`/`merge`/`extract` are now the closing "under the hood" beats; project manifest flow renamed `tm-recycle` (no-shadowing rule). Commands + narration + structure. | full re-capture + re-dub | none: offline content memory path | n/a | `make harness-videos-staged` → `make publish-cdn-videos` |
 | `web/walkthroughs/kapi-under-the-hood` (NEW) | New plumbing-track scene: `exec recycle` (one tool), `run leverage-check` (one composed pass), `extract` → `merge -i` (interchange); each beat mapped to what `up` automates. Pairs with the docs page `/kapi/direct-execution-layer` (authored in parallel). | record-first-time | none: offline content memory + deterministic qa | n/a | `make harness-videos-staged` → `make publish-cdn-videos` |
 | `harness/demos/bowrain-cli-getting-started` | Narration only: `status` callouts for the server / terms / venue lines, `up` prints its venue first, `--plan` mention. Script/commands unchanged. | full re-capture recommended: the narration points at the venue banner and the status server/terms/venue lines, so the capture must visibly show them. | server-stack: compose (Keycloak + bowrain-server), `make harness-seed` | n/a | `make harness-videos-staged` → `make publish-cdn-bowrain-videos` |
 
@@ -61,7 +61,7 @@ Re-record vocabulary:
   apply → exit 0 → shippable), the restructured project-workflow sequence
   (`up` converges in one pass; `run`/`merge`/`extract` beats), the
   under-the-hood beats (`exec recycle`, composed `leverage-check` flow,
-  `extract` emitting `out/messages.en-to-fr.xliff`, `merge -i`), the brand
+  `extract` emitting `out/messages.json.en-to-fr.xliff`, `merge -i`), the brand
   check/rewrite beats, and the inspect → apply pipeline (hashes in
   `edits.jsonl` are the real ones).
 - All changed/created scene and demo YAMLs parse (yq; PyYAML is absent on this
@@ -95,7 +95,7 @@ carry no re-record debt.
 
 A Bowrain project opens on its Map, and its sidebar adds Rules: the Map, the
 Reader and Rules (the team queue and Kept by) in the browser. On the desktop,
-Share's Preview reads the Bowrain server when the recipe names one and this
+Share's Preview reads the Bowrain server when `kapi.yaml` names one and this
 Mac is signed in to it, and this Mac otherwise. The scripts below are
 authored; **nothing was captured, narrated or rendered**. The scripts are
 reviewed before any capture.

@@ -1,3 +1,4 @@
+import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../fixtures/test";
 import type { BowrainAPI, EditorBlock } from "../helpers/api-client";
 
@@ -16,16 +17,66 @@ const STRINGS = JSON.stringify({
 
 const ITEM = "strings.json";
 
+/**
+ * A project whose translations are written by the test alone: its content
+ * waits for a run, so no draft arrives unless the test asks for one.
+ */
 async function projectWithStrings(
   api: BowrainAPI,
   wsSlug: string,
   name: string,
 ): Promise<{ projectId: string; blocks: EditorBlock[] }> {
   const project = await api.createProject(wsSlug, name, "en", ["fr"]);
+  await api.setConvergePolicy(wsSlug, project.id, "manual");
   await api.uploadFile(wsSlug, project.id, ITEM, STRINGS);
   const blocks = await api.getBlocks(wsSlug, project.id, ITEM);
   expect(blocks.length).toBeGreaterThan(0);
   return { projectId: project.id, blocks };
+}
+
+/** The editor of the project's document, from the preview in the list's menu. */
+async function openEditor(page: Page) {
+  const row = page.locator(`[data-document="${ITEM}"]`);
+  await row.locator('[data-slot="document-actions"]').click();
+  await page.getByRole("menuitem", { name: "Preview" }).click();
+  await page.getByTestId("file-preview-translate").click();
+}
+
+const frenchOf = async (api: BowrainAPI, wsSlug: string, projectId: string, blockId: string) =>
+  (await api.getBlocks(wsSlug, projectId, ITEM)).find((b) => b.id === blockId)?.targets?.fr?.text ??
+  "";
+
+/** Starts a run and answers the French it drafts for the block. */
+async function draftArrives(
+  api: BowrainAPI,
+  wsSlug: string,
+  projectId: string,
+  blockId: string,
+): Promise<string> {
+  expect(await frenchOf(api, wsSlug, projectId, blockId)).toBe("");
+  await api.startRun(wsSlug, projectId);
+  await expect
+    .poll(() => frenchOf(api, wsSlug, projectId, blockId), { timeout: 60_000 })
+    .not.toBe("");
+  return frenchOf(api, wsSlug, projectId, blockId);
+}
+
+/**
+ * Saves words that were typed before a draft arrived: the page shows the draft
+ * beside them, and the person saves their own over it.
+ */
+async function saveOverTheDraft(page: Page, save: Locator, draft: string, typed: string) {
+  await save.click();
+  const prompt = page.getByTestId("stale-prompt");
+  await expect(prompt).toBeVisible();
+  await expect(prompt.getByTestId("stale-current")).toHaveText(draft);
+  await expect(prompt.getByTestId("stale-mine")).toHaveText(typed);
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith("/streams/main/changes") && r.request().method() === "POST" && r.ok(),
+  );
+  await prompt.getByTestId("stale-reapply").click();
+  await saved;
+  await expect(prompt).toBeHidden();
 }
 
 const setFrench = (blockId: string, ifMatch: string, text: string) => ({
@@ -221,9 +272,8 @@ test.describe("Content changes", () => {
       from: "admitted",
       to: "forbidden",
     });
-    await api.submitChangeset(wsSlug, cs.id);
-    await api.approveChangeset(wsSlug, cs.id, "Agreed.");
-    await api.mergeChangeset(wsSlug, cs.id);
+    // Nobody else can approve what the owner sends, so it is merged at once.
+    expect((await api.submitChangeset(wsSlug, cs.id)).status).toBe("merged");
 
     // The default gate refuses the wording, with what the checks found.
     const refused = await api.sendChanges(wsSlug, projectId, {
@@ -235,8 +285,7 @@ test.describe("Content changes", () => {
 
     // In the editor the person sees the findings and saves anyway.
     await page.goto(`/${wsSlug}/content?project=${projectId}`);
-    await page.getByTestId(`open-file-${ITEM}`).click();
-    await page.getByTestId("file-preview-translate").click();
+    await openEditor(page);
     await expect(page.getByTestId("visual-editor-card")).toBeVisible({ timeout: 30_000 });
 
     await page.getByTestId("edit-btn").click();
@@ -273,8 +322,7 @@ test.describe("Content changes", () => {
     const block = blocks[0];
 
     await page.goto(`/${wsSlug}/content?project=${projectId}`);
-    await page.getByTestId(`open-file-${ITEM}`).click();
-    await page.getByTestId("file-preview-translate").click();
+    await openEditor(page);
     await expect(page.getByTestId("visual-editor-card")).toBeVisible({ timeout: 30_000 });
 
     await page.getByTestId("edit-btn").click();
@@ -304,5 +352,61 @@ test.describe("Content changes", () => {
       (b) => b.id === block.id,
     );
     expect(served.targets?.fr?.text).toBe("Bonjour, tout le monde !");
+  });
+
+  test("words typed in the editor outlast a draft that arrives", async ({
+    api,
+    authenticatedPage: page,
+  }) => {
+    const { projectId, blocks } = await projectWithStrings(api, wsSlug, "Draft in the editor");
+    const block = blocks[0];
+
+    await page.goto(`/${wsSlug}/content?project=${projectId}`);
+    await openEditor(page);
+    await expect(page.getByTestId("visual-editor-card")).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId("edit-btn").click();
+    const editable = page.getByTestId("unified-target-editor").locator('[contenteditable="true"]');
+    await editable.click();
+    await editable.pressSequentially("Bonjour, tout le monde !");
+
+    const draft = await draftArrives(api, wsSlug, projectId, block.id);
+    await expect(editable).toHaveText("Bonjour, tout le monde !");
+    await saveOverTheDraft(
+      page,
+      page.getByTestId("unified-save"),
+      draft,
+      "Bonjour, tout le monde !",
+    );
+    expect(await frenchOf(api, wsSlug, projectId, block.id)).toBe("Bonjour, tout le monde !");
+  });
+
+  test("words typed on the document's page outlast a draft that arrives", async ({
+    api,
+    authenticatedPage: page,
+  }) => {
+    const { projectId, blocks } = await projectWithStrings(api, wsSlug, "Draft on the page");
+    const block = blocks[0];
+
+    await page.goto(`/${wsSlug}/p/${projectId}/s/main/at/${ITEM}?block=${block.id}&edition=fr`);
+    await page
+      .locator('[data-slot="text-acts"]')
+      .getByRole("button", { name: "Translate" })
+      .click();
+    const editor = page.locator('[data-slot="text-editor"]');
+    const editable = editor.locator('[contenteditable="true"]');
+    await editable.click();
+    await editable.pressSequentially("Bonjour, tout le monde !");
+
+    const draft = await draftArrives(api, wsSlug, projectId, block.id);
+    // The page hears of the draft and says so, and leaves the field alone.
+    await expect(editor.getByRole("status")).toContainText("This text changed after you opened it");
+    await expect(editable).toHaveText("Bonjour, tout le monde !");
+    await saveOverTheDraft(
+      page,
+      editor.locator('[data-slot="text-save"]'),
+      draft,
+      "Bonjour, tout le monde !",
+    );
+    expect(await frenchOf(api, wsSlug, projectId, block.id)).toBe("Bonjour, tout le monde !");
   });
 });

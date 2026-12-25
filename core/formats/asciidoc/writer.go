@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -157,14 +159,16 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block) error {
 		}
 		rendered[id] = []byte(text)
 	}
+	out := &cellWriter{out: w.Output}
 	renderRef := func(block *model.Block) ([]byte, error) {
 		// A nil block contributes nothing, matching a map miss.
 		if block == nil {
 			return nil, nil
 		}
+		out.cell = block.Type == blockTypeCell
 		return rendered[block.ID], nil
 	}
-	return format.BufferedSkeletonWrite(w.skeletonStore, blocks, w.Output, renderRef, nil)
+	return format.BufferedSkeletonWrite(w.skeletonStore, blocks, out, renderRef, nil)
 }
 
 // blockText renders a block's content for the byte-exact skeleton path: the
@@ -202,6 +206,9 @@ func (w *Writer) blockText(block *model.Block) (string, error) {
 	default:
 		return spellEdgeSpaces(block.Type, model.RenderRunsWithData(src.Runs)), nil
 	}
+	if block.Type == blockTypeCell {
+		text = escapeCellPipes(text)
+	}
 	if block.Type == blockTypeAlt {
 		spelled, err := macroAttrValue(text, block.Properties[propAltQuoted] == "true", false)
 		if err != nil {
@@ -228,14 +235,19 @@ func (w *Writer) altError(block *model.Block, err error) error {
 // (renderInlineAsciidoc), not echoed from the source format's Data, so a foreign
 // document projects to clean AsciiDoc.
 func (w *Writer) blockTextNormalized(block *model.Block) string {
+	return renderInlineAsciidoc(w.runsNormalized(block))
+}
+
+// runsNormalized are the runs of a block in the language that is written. A
+// spreadsheet value cell shows its formatted display, never the stored value
+// (projection.DisplayRuns).
+func (w *Writer) runsNormalized(block *model.Block) []model.Run {
 	src, _ := block.Edition(block.Authoritative(model.AuthorityPolicy{}))
 	runs := src.Runs
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
 		runs = block.TargetRuns(w.Locale)
 	}
-	// A spreadsheet value cell shows its formatted display, never the stored
-	// value (projection.DisplayRuns).
-	return renderInlineAsciidoc(projection.DisplayRuns(block, runs))
+	return projection.DisplayRuns(block, runs)
 }
 
 // writeFromEvents renders a normalized AsciiDoc document from the ordered block
@@ -306,12 +318,13 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	// AsciiDoc has no blank-line row boundary to infer the column count from, so
 	// it collapses the grid into a single column (the reported bug). Promote the
 	// first row to a header when it is one.
-	if cols := tableColumnCount(table); cols > 0 {
+	sides := table.ColumnSides(w.runsNormalized)
+	if cols := table.Columns; cols > 0 {
 		attr := ""
 		if len(table.Rows) > 0 && table.Rows[0].Header {
 			attr = "%header,"
 		}
-		if _, err = fmt.Fprintf(w.Output, "[%scols=%d]\n", attr, cols); err != nil {
+		if _, err = fmt.Fprintf(w.Output, "[%scols=%s]\n", attr, colsValue(cols, sides)); err != nil {
 			return end, err
 		}
 	}
@@ -326,7 +339,19 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	}
 	for _, row := range table.Rows {
 		for _, c := range row.Cells {
-			if err = w.writeBlockNormalized(c.Block, sep); err != nil {
+			var lines []string
+			blocks := c.Blocks()
+			for _, b := range blocks {
+				lines = append(lines, escapeCellPipes(w.proseNormalized(b)))
+			}
+			spec := cellSpan(c.ColSpan, c.RowSpan)
+			if side := projection.SideOf(blocks, w.runsNormalized); side != sides[c.Column] && len(blocks) > 0 {
+				if side == projection.SideNone {
+					side = projection.StartSide(blocks[0], w.runsNormalized)
+				}
+				spec += sideMark[side]
+			}
+			if _, err = io.WriteString(w.Output, cellLine(spec, lines)); err != nil {
 				return end, err
 			}
 		}
@@ -335,41 +360,89 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	return end, err
 }
 
-// tableColumnCount returns the table's logical column count, the widest row
-// summing each cell's column span, for the AsciiDoc `cols=N` attribute.
-func tableColumnCount(t projection.Table) int {
-	maxCols := 0
-	for _, row := range t.Rows {
-		n := 0
-		for _, c := range row.Cells {
-			span := 1
-			if s, ok := c.Block.Structure(); ok && s != nil && s.ColSpan > 1 {
-				span = s.ColSpan
-			}
-			n += span
-		}
-		if n > maxCols {
-			maxCols = n
-		}
-	}
-	return maxCols
+// sideMark is how AsciiDoc writes the side of a column or a cell.
+var sideMark = map[projection.Side]string{
+	projection.SideLeft: "<", projection.SideCenter: "^", projection.SideRight: ">",
 }
 
-// asciidocCellSpan returns the AsciiDoc cell-span prefix for a merged table cell
+// colsValue is the value of a cols attribute for a table of columns columns.
+func colsValue(columns int, sides map[int]projection.Side) string {
+	if len(sides) == 0 {
+		return strconv.Itoa(columns)
+	}
+	// The columns are in groups that begin at from and stand on one side. A table
+	// can claim far more columns than it has cells, so only those with a side are
+	// gone through.
+	type group struct {
+		from int
+		mark string
+	}
+	var groups []group
+	add := func(from int, mark string) {
+		if len(groups) == 0 || groups[len(groups)-1].mark != mark {
+			groups = append(groups, group{from, mark})
+		}
+	}
+	next := 0
+	for _, column := range slices.Sorted(maps.Keys(sides)) {
+		if column > next {
+			add(next, "")
+		}
+		add(column, sideMark[sides[column]])
+		next = column + 1
+	}
+	if next < columns {
+		add(next, "")
+	}
+	specs := make([]string, len(groups))
+	for i, g := range groups {
+		to := columns
+		if i+1 < len(groups) {
+			to = groups[i+1].from
+		}
+		specs[i] = g.mark + "1"
+		if n := to - g.from; n > 1 {
+			specs[i] = strconv.Itoa(n) + "*" + specs[i]
+		}
+	}
+	return `"` + strings.Join(specs, ",") + `"`
+}
+
+// cellLine is a table cell on a line of its own, after its specifier. Its blocks
+// are lines of it, and a cell with none is empty.
+func cellLine(spec string, lines []string) string {
+	line := spec + "|"
+	if len(lines) > 0 {
+		line += " " + strings.Join(lines, " +\n")
+	}
+	return line + "\n"
+}
+
+// cellSpan returns the AsciiDoc cell-span prefix for a merged table cell
 // (e.g. "2+" colspan, ".2+" rowspan, "2.3+" both), or "" when unmerged.
-func asciidocCellSpan(b *model.Block) string {
-	s, ok := b.Structure()
-	if !ok || s == nil || (s.ColSpan <= 1 && s.RowSpan <= 1) {
+func cellSpan(colSpan, rowSpan int) string {
+	if colSpan <= 1 && rowSpan <= 1 {
 		return ""
 	}
 	col, row := "", ""
-	if s.ColSpan > 1 {
-		col = strconv.Itoa(s.ColSpan)
+	if colSpan > 1 {
+		col = strconv.Itoa(colSpan)
 	}
-	if s.RowSpan > 1 {
-		row = "." + strconv.Itoa(s.RowSpan)
+	if rowSpan > 1 {
+		row = "." + strconv.Itoa(rowSpan)
 	}
 	return col + row + "+"
+}
+
+// proseNormalized is a block's text with authored inline markup. A space that
+// starts a line of prose would make a paragraph literal, and is lost after a
+// marker (see spaceRef).
+func (w *Writer) proseNormalized(block *model.Block) string {
+	text := w.blockTextNormalized(block)
+	if rest, ok := strings.CutPrefix(text, " "); ok {
+		return spaceRef + rest
+	}
+	return text
 }
 
 // writeBlockNormalized renders one block with canonical AsciiDoc markers keyed
@@ -384,21 +457,18 @@ func (w *Writer) writeBlockNormalized(block *model.Block, sep func() error) erro
 
 	// Code blocks render their verbatim source text (no inline-markup
 	// projection); every other role authors inline markup from canonical types.
-	text := w.blockTextNormalized(block)
+	text := w.proseNormalized(block)
 	if role == model.RoleCode {
 		var err error
 		if text, err = w.blockText(block); err != nil {
 			return err
 		}
-	} else if rest, ok := strings.CutPrefix(text, " "); ok {
-		// A space that starts a line of prose would make a paragraph
-		// literal, and is lost after a marker (see spaceRef).
-		text = spaceRef + rest
 	}
 
 	switch role {
 	case model.RoleTableHeader, model.RoleTableCell:
-		_, err := fmt.Fprintf(w.Output, "%s| %s\n", asciidocCellSpan(block), text)
+		at := block.TablePlace()
+		_, err := io.WriteString(w.Output, cellLine(cellSpan(at.Columns, at.Rows), []string{text}))
 		return err
 	case model.RoleListItem:
 		level := max(block.HeadingLevel(), 1)

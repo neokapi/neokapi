@@ -13,11 +13,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -44,6 +47,9 @@ func fixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore) {
 	as, err := auth.NewAuthStoreFromDB(db)
 	require.NoError(t, err)
 	require.NoError(t, as.CreateWorkspace(ctx, &platauth.Workspace{ID: "ws-harbour", Name: "Harbour", Slug: "harbour", Type: platauth.WorkspaceTypeTeam}))
+	// The log removes what the server proposed for a concept it drops.
+	_, err = termproposal.NewStore(ctx, db)
+	require.NoError(t, err)
 	for id, key := range map[string]workspace.ProjectKey{"p-a": keyA, "p-b": keyB} {
 		require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
 			ID: id, Name: id, DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb"},
@@ -52,7 +58,7 @@ func fixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore) {
 		_, err := cs.BindContextKey(ctx, id, string(key))
 		require.NoError(t, err)
 	}
-	opened, err := sqlterms.NewPostgresStoreFromDB(db, "harbour")
+	opened, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "harbour"))
 	require.NoError(t, err)
 	return cs, opened.WithRecorder(&termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Principals: principalsFor(rolePermissions, workspacePermissions)})
 }
@@ -84,20 +90,22 @@ func workspacePermissions(_ context.Context, by platstore.Pusher) (platauth.Perm
 // resolves on each project and ws on the workspace (termslog.Principals), as
 // bowrain/principal's resolver does from a member's roles.
 func principalsFor(project func(ctx context.Context, projectID string, by platstore.Pusher) (platauth.Permission, error), ws func(ctx context.Context, by platstore.Pusher) (platauth.Permission, error)) termslog.Principals {
-	return func(ctx context.Context, projectID string, by platstore.Pusher) (principal.Principal, error) {
-		p := principal.Principal{Kind: principal.Person, UserID: by.UserID, Tool: by.Tool, TokenID: by.TokenID, ProjectID: projectID}
-		if by.Tool != "" {
-			p.Kind = principal.Tool
-		}
-		var err error
-		if p.Workspace, err = ws(ctx, by); err != nil {
+	return func(ctx context.Context, by platstore.Pusher) (func(projectID string) (principal.Principal, error), error) {
+		return func(projectID string) (principal.Principal, error) {
+			p := principal.Principal{Kind: principal.Person, UserID: by.UserID, Tool: by.Tool, TokenID: by.TokenID, ProjectID: projectID}
+			if by.Tool != "" {
+				p.Kind = principal.Tool
+			}
+			var err error
+			if p.Workspace, err = ws(ctx, by); err != nil {
+				return p, err
+			}
+			p.Project = p.Workspace
+			if projectID != "" {
+				p.Project, err = project(ctx, projectID, by)
+			}
 			return p, err
-		}
-		p.Project = p.Workspace
-		if projectID != "" {
-			p.Project, err = project(ctx, projectID, by)
-		}
-		return p, err
+		}, nil
 	}
 }
 
@@ -235,4 +243,51 @@ func TestRecordTerms_ARefusedWriteRecordsNothing(t *testing.T) {
 	names, err := cs.ListContextObjects(ctx, "p-a", workspace.RemoteLogDir)
 	require.NoError(t, err)
 	assert.Len(t, names, 1)
+}
+
+// A write that the owner of the workspace decided alone is recorded as theirs in
+// a log where it says only what they changed. In a log that lacks the version the
+// row has, it brings that along, and so it does for a row that no log holds.
+func TestRecordTerms_WhatTheOwnerDecidedAlone(t *testing.T) {
+	boat := termtypes.Concept{ID: "c-boat", Terms: []termtypes.Term{{Text: "boat", Locale: "en", Status: model.TermApproved}}}
+	defined := boat
+	defined.Definition = "what somebody else wrote"
+	for name, tc := range map[string]struct {
+		before func(t *testing.T, tb *sqlterms.PostgresStore)
+		alone  bool
+	}{
+		"a version the log holds": {func(t *testing.T, tb *sqlterms.PostgresStore) {
+			require.NoError(t, tb.AddConcept(managerCtx(t), defined))
+		}, true},
+		"a row that no log holds": {func(t *testing.T, tb *sqlterms.PostgresStore) {
+			require.NoError(t, tb.Replace(managerCtx(t), sqlterms.Projection{Concepts: []sqlterms.ProjectedConcept{{Concept: defined, Revision: "1"}}}))
+		}, false},
+		"a new term": {func(*testing.T, *sqlterms.PostgresStore) {}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cs, tb := fixture(t)
+			tc.before(t, tb)
+			decided := defined
+			decided.Terms = append(slices.Clone(decided.Terms), termtypes.Term{Text: "ship", Locale: "en", Status: model.TermForbidden})
+			ctx := termslog.WithAlone(managerCtx(t))
+			_, revision, held, err := tb.GetConceptAt(ctx, decided.ID)
+			require.NoError(t, err)
+			if held {
+				_, err = tb.UpdateConcept(ctx, decided, "", revision)
+			} else {
+				err = tb.AddConcept(ctx, decided)
+			}
+			require.NoError(t, err)
+			entries, err := admission.ReadProjectLog(t.Context(), cs, "p-a", keyA)
+			require.NoError(t, err)
+			last := slices.IndexFunc(entries, func(e admission.Entry) bool {
+				return e.Op.Kind == projector.KindTerms && strings.Contains(string(e.Op.Payload), "ship")
+			})
+			require.GreaterOrEqual(t, last, 0)
+			assert.Equal(t, tc.alone, admission.DecidedAlone(entries)[entries[last].Op.ID])
+			origin, err := projector.OriginOf(entries[last].Op)
+			require.NoError(t, err)
+			assert.Equal(t, tc.alone, origin.Cause == "", "a write that brings another version says where it comes from")
+		})
+	}
 }

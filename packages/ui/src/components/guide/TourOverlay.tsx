@@ -284,6 +284,8 @@ export function TourOverlay({ guide, step, onNext, onBack, onStop }: TourOverlay
 
   return createPortal(
     <div
+      // Drawn outside the page, which marks its own content for a session recording.
+      data-sensitive=""
       data-slot="guide-overlay"
       className={cn(portalThemeClass, "fixed inset-0")}
       style={{ zIndex: GUIDE_OVERLAY_Z_INDEX, pointerEvents: "none" }}

@@ -2,6 +2,7 @@ package profile
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -13,12 +14,16 @@ import (
 // mockVoiceStore is a minimal VoiceStore for testing profile resolution.
 type mockVoiceStore struct {
 	profiles map[string]*VoiceProfile
+	broken   error
 }
 
 func (m *mockVoiceStore) GetProfile(_ context.Context, id string) (*VoiceProfile, error) {
+	if m.broken != nil {
+		return nil, m.broken
+	}
 	p, ok := m.profiles[id]
 	if !ok {
-		return nil, fmt.Errorf("profile not found: %s", id)
+		return nil, fmt.Errorf("%w: %s", ErrProfileNotFound, id)
 	}
 	return p, nil
 }
@@ -42,17 +47,7 @@ func (m *mockVoiceStore) CreateProfileTag(context.Context, *ProfileTag) error { 
 func (m *mockVoiceStore) ListProfileTags(context.Context, string) ([]*ProfileTag, error) {
 	return nil, nil
 }
-func (m *mockVoiceStore) DeleteProfileTag(context.Context, string, string) error { return nil }
-func (m *mockVoiceStore) StoreScore(context.Context, *StoredScore) error         { return nil }
-func (m *mockVoiceStore) GetScores(context.Context, string, model.LocaleID) ([]*StoredScore, error) {
-	return nil, nil
-}
-func (m *mockVoiceStore) GetScoreTrends(context.Context, string, int) ([]*ScoreTrend, error) {
-	return nil, nil
-}
-func (m *mockVoiceStore) GetScoresByStream(context.Context, string, string) ([]*StoredScore, error) {
-	return nil, nil
-}
+func (m *mockVoiceStore) DeleteProfileTag(context.Context, string, string) error  { return nil }
 func (m *mockVoiceStore) StoreCorrection(context.Context, *Correction) error      { return nil }
 func (m *mockVoiceStore) RecordRuleDecision(context.Context, *RuleDecision) error { return nil }
 func (m *mockVoiceStore) GetRuleDecision(context.Context, string, string) (*RuleDecision, error) {
@@ -515,6 +510,15 @@ func TestResolveProfileFromContext_UnresolvedBinding(t *testing.T) {
 			require.ErrorAs(t, err, &unresolved)
 			assert.Equal(t, tt.tier, unresolved.Tier)
 			assert.Equal(t, tt.id, unresolved.ID)
+			assert.True(t, unresolved.NotHeld())
+
+			// The store could not be read, so nobody knows whether it holds the profile.
+			broken := errors.New("connection reset")
+			_, err = ResolveProfileFromContext(t.Context(), tt.rc, &mockVoiceStore{broken: broken})
+			require.ErrorAs(t, err, &unresolved)
+			require.ErrorIs(t, err, broken)
+			assert.Equal(t, tt.tier, unresolved.Tier)
+			assert.False(t, unresolved.NotHeld())
 		})
 	}
 }

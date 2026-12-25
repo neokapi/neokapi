@@ -1815,6 +1815,39 @@ var storeMigrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     74,
+		Description: "how the last delivery to a repository went",
+		// Mirrors bowrain/store/migrations.go version 117.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "connector_configs", []string{
+				"last_delivery TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
+	{
+		Version:     75,
+		Description: "the decisions a check mark answers",
+		// Mirrors the first statement of bowrain/store/migrations.go version 122.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "convergence_work", []string{
+				"decisions TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
+	{
+		Version:     76,
+		Description: "the texts and the rules a check tally was counted under",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 123; Apply adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "item_check_tallies", []string{
+				"basis TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

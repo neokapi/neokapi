@@ -15,8 +15,8 @@
 //     reading order (first = title, rest = body bullets). slideLayouts/*,
 //     slideMasters/* and docProps/* boilerplate layers are ignored.
 //   • XLSX → openxml layer "xl/worksheets/sheetN.xml"; each cell is a block with
-//     properties.cell ("A1"). We parse the ref into (col,row) and place the text
-//     in a real grid, filling blank gaps. docProps/* are ignored.
+//     its column and row, and each is drawn there in a real grid, with blank
+//     gaps. docProps/* are ignored.
 //   • DOCX → layer "word/document.xml"; blocks are paragraphs in order.
 //   • PDF / paged formats → one page per page layer (properties.page or a
 //     "page N" layer), else a single doc page.
@@ -30,11 +30,14 @@
 // renderer can switch source↔target, highlight annotations, and animate
 // transitions without re-walking the tree.
 
-import { otherBranch, projectRuns, type RunSpec } from "@neokapi/kapi-format";
+import type { BlankFill, PassagePicture } from "@neokapi/contract-types";
+import type { DocumentLook } from "@neokapi/kapi-format";
 import { localeOfVariant } from "../../lib/text-direction";
+import { runsCodes, runsText, type InlineCode } from "./documentRuns";
 import { formatFamily } from "./formatFamily";
-import type { SpanInfo } from "../../types/span";
 import type { AnnotationView, ContentNode, ContentTree, OverlayView, Run } from "./types";
+
+export { runsCodes, runsText, type InlineCode };
 
 // ── Render model ─────────────────────────────────────────────────────────────
 
@@ -60,7 +63,7 @@ export interface RenderLine {
   /** The block's source locale, so the renderer can set `dir`/`lang` on it. */
   sourceLocale?: string;
   /**
-   * Render role, used for typography. The last five are roles a host states on
+   * Render role, used for typography. The last six are roles a host states on
    * a line it built itself, such as a string of an interface component; the
    * tree extraction below produces the others.
    */
@@ -75,11 +78,22 @@ export interface RenderLine {
     | "cell"
     | "button"
     | "label"
-    | "link";
+    | "link"
+    | "picture";
+  /** The picture a line of that role stands for. It has no text of its own. */
+  picture?: PassagePicture;
   /** A heading's level, 1 to 6. Set, the heading is announced as one. */
   level?: number;
   /** Where the line sits in a table, when it is in one and its place is known. */
   cell?: RenderCellPlace;
+  /** How the document shows the line, where it is not as the text around it. */
+  look?: DocumentLook;
+  /**
+   * The tables with no text that stand right before and right after the line.
+   * No line tells of them otherwise.
+   */
+  tablesBefore?: readonly RenderTableSize[];
+  tablesAfter?: readonly RenderTableSize[];
   /**
    * The block's whitespace is significant (code blocks, `<pre>`, preformatted
    * cells): render with `white-space: pre-wrap` rather than collapsing runs of
@@ -116,6 +130,27 @@ export interface RenderCellPlace {
   /** How many rows and columns the cell covers, 1 when omitted. */
   rowSpan?: number;
   columnSpan?: number;
+  /**
+   * How many columns the table has, where the document says so. Its rows and
+   * columns with no text are then drawn as well.
+   */
+  columns?: number;
+  /** How many rows the table has, on its last line, where rows with no text follow. */
+  rows?: number;
+  /** The table's text begins with this line, so the rows above it are empty. */
+  first?: boolean;
+  /** The colour of the cell. */
+  background?: { value: string };
+  /** The colours of empty cells of the table. */
+  blanks?: readonly BlankFill[];
+}
+
+/** How many rows and columns a table has. */
+export interface RenderTableSize {
+  rows: number;
+  columns: number;
+  /** The colours of its cells. */
+  blanks?: readonly BlankFill[];
 }
 
 export interface RenderSlide {
@@ -137,6 +172,8 @@ export interface RenderCell extends RenderLine {
 export interface RenderSheet {
   /** The worksheet name (the layer's part path, e.g. "xl/worksheets/sheet1.xml"). */
   name: string;
+  /** The words on the sheet's tab, where the file gives them. */
+  title?: RenderLine;
   /** Number of columns the populated cells span. */
   cols: number;
   /** Number of rows the populated cells span. */
@@ -191,80 +228,6 @@ export interface RenderDoc {
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 /**
- * A run as the document reads it: a piece of literal text, or a code standing
- * where something that is not text sits.
- *
- * The line's text and the line's inline codes are two views of this one
- * sequence, which is what keeps their offsets aligned — a text projection and a
- * code projection written separately drift the moment one of them learns a new
- * kind of run and the other does not.
- */
-type DocumentPiece = { readonly text: string } | { readonly code: SpanInfo };
-
-/**
- * The document reading, declared kind by kind. Nothing may be answered by
- * omission: leave a kind out and this does not compile, and a kind the model
- * gains later breaks every projection until each has said what it does.
- *
- * A plural reads as one form — the same branch `runsPlainText` measures, so a
- * position over this text means what the engine means by it — behind a chip
- * saying so, because a reader must not mistake one form for the whole.
- */
-const DOCUMENT_PIECES: RunSpec<Run, DocumentPiece> = {
-  text: (r) => ({ text: r.text ?? "" }),
-  ph: (r) => ({ code: codeSpan(r) ?? unknownCode("ph") }),
-  pcOpen: (r) => ({ code: codeSpan(r) ?? unknownCode("pcOpen") }),
-  pcClose: (r) => ({ code: codeSpan(r) ?? unknownCode("pcClose") }),
-  sub: (r) => ({ code: codeSpan(r) ?? unknownCode("sub") }),
-  plural: {
-    expand: (r) => [
-      { code: branchCode("plural", r.plural?.pivot) },
-      ...projectRuns(otherBranch(r.plural?.forms ?? {}), DOCUMENT_PIECES),
-    ],
-  },
-  select: {
-    expand: (r) => [
-      { code: branchCode("select", r.select?.pivot) },
-      ...projectRuns(otherBranch(r.select?.cases ?? {}), DOCUMENT_PIECES),
-    ],
-  },
-  // A run this build cannot read still occupies its place in the document, as a
-  // chip naming what it was. The alternative is the silence this whole
-  // declaration exists to prevent.
-  fallback: (kind) => ({ code: unknownCode(kind) }),
-};
-
-/** A chip standing for a run kind the reading has no better rendering for. */
-function unknownCode(kind: string): SpanInfo {
-  return { span_type: "placeholder", type: kind, id: kind, data: `⟨${kind}⟩` };
-}
-
-/** A chip marking that what follows is one branch of a plural / select. */
-function branchCode(kind: "plural" | "select", pivot: string | undefined): SpanInfo {
-  const on = pivot ?? "";
-  return {
-    span_type: "placeholder",
-    type: kind,
-    id: on || kind,
-    data: `{${on}, ${kind}}`,
-    equiv_text: on,
-  };
-}
-
-function documentPieces(runs: Run[] | undefined): DocumentPiece[] {
-  return projectRuns(runs, DOCUMENT_PIECES);
-}
-
-/** Concatenate a run sequence's literal text (its inline codes ride alongside). */
-export function runsText(runs: Run[] | undefined): string {
-  let out = "";
-  for (const piece of documentPieces(runs)) {
-    if ("text" in piece) out += piece.text;
-  }
-  return out;
-}
-
-/**
  * The text AND locale for one side of a node ("source", or a target variant
  * key), paired so a caller can never show one side's text tagged with
  * another's locale. A node with no committed value for `side` reads as its
@@ -312,70 +275,6 @@ export function lineSideText(
     locale: line.sourceLocale ?? documentSourceLocale,
     fromTarget: false,
   };
-}
-
-/**
- * One inline code — a placeholder or half a paired code — located in the text
- * `runsText` produces for the same run sequence.
- *
- * Inline codes carry no literal text, so flattening a run sequence leaves them
- * with nowhere to land: a variable, a `<br/>`, a link's opening tag would simply
- * vanish from the reading. Positioning them alongside the text keeps them
- * renderable without putting substitute characters into the string every other
- * consumer (overlay anchoring, word diff, subtitle cues) reads as prose.
- */
-export interface InlineCode {
-  /** Character offset into the flattened text where the code sits. */
-  offset: number;
-  /** The code as a span, the shape the vocabulary registry keys chips on. */
-  span: SpanInfo;
-}
-
-/**
- * The span one inline-code run projects to, or null for a run that carries no
- * code (text, plural, select).
- *
- * Mirrors the run → SpanInfo mapping in `runsCodedBridge.runsToCoded`, over the
- * preview kit's loose local `Run` (see the divergence note in ./types) rather
- * than the strict generated union.
- */
-function codeSpan(run: Run): SpanInfo | null {
-  const code = run.ph ?? run.pcOpen ?? run.pcClose;
-  if (code) {
-    return {
-      span_type: run.ph ? "placeholder" : run.pcOpen ? "opening" : "closing",
-      type: code.type ?? "",
-      sub_type: code.subType,
-      id: code.id,
-      data: code.data ?? "",
-      equiv_text: code.equiv,
-      display_text: code.disp,
-    };
-  }
-  // A subblock reference is opaque to a reading of this document — its content
-  // lives in the block it points at — so it reads as a placeholder for it.
-  if (run.sub) {
-    const equiv = run.sub.equiv ?? run.sub.ref;
-    return {
-      span_type: "placeholder",
-      type: "sub",
-      id: run.sub.id,
-      data: `[${equiv}]`,
-      equiv_text: equiv,
-    };
-  }
-  return null;
-}
-
-/** The inline codes of a run sequence, positioned in its `runsText`. */
-export function runsCodes(runs: Run[] | undefined): InlineCode[] {
-  const out: InlineCode[] = [];
-  let offset = 0;
-  for (const piece of documentPieces(runs)) {
-    if ("text" in piece) offset += piece.text.length;
-    else out.push({ offset, span: piece.code });
-  }
-  return out;
 }
 
 /** Per-locale target text for a block (locale → concatenated literal text). */
@@ -588,7 +487,6 @@ export function entryKey(b: ContentNode): string | undefined {
 
 const SLIDE_RE = /^ppt\/slides\/slide\d+\.xml$/i;
 const WORKSHEET_RE = /^xl\/worksheets\/sheet\d+\.xml$/i;
-const SHARED_STRINGS_RE = /\/sharedStrings\.xml$/i;
 const DOCX_BODY_RE = /^word\/document\.xml$/i;
 
 function extractSlides(tree: ContentTree): RenderSlide[] {
@@ -603,22 +501,33 @@ function extractSlides(tree: ContentTree): RenderSlide[] {
 }
 
 /**
- * Index the translatable shared-string blocks (under sharedStrings.xml) by their
- * siIndex, so a worksheet cell anchor can be joined back to the block that
- * actually holds the source runs, every target locale, and the stand-off
- * overlays. A single shared string backs many cells, so this is the bridge that
- * lets the grid show translations without duplicating the text per cell.
+ * The texts that several cells can show, by their index in the workbook. A text
+ * is sent at one of them, with its translations, its inline codes and what is
+ * marked on it. Any other cell holds the words and the index.
  */
-function sharedStringsByIndex(tree: ContentTree): Map<string, ContentNode> {
-  const byLayer = blocksForLayer(tree, (n) => SHARED_STRINGS_RE.test(n));
+function sharedTexts(sheets: Iterable<ContentNode[]>): Map<string, ContentNode> {
   const map = new Map<string, ContentNode>();
-  for (const blocks of byLayer.values()) {
+  for (const blocks of sheets) {
     for (const b of blocks) {
-      const si = b.properties?.siIndex;
-      if (si !== undefined) map.set(si, b);
+      const index = b.properties?.siIndex;
+      if (index !== undefined && b.translatable) map.set(index, b);
     }
   }
   return map;
+}
+
+/** The origin of a place that counts the columns and rows of a sheet. */
+const CELL_GRID = "cell-grid";
+
+/**
+ * The cell a block of a worksheet stands in: the one its reader gives it, or
+ * else the one its reference names.
+ */
+function cellOf(b: ContentNode): { col: number; row: number } | null {
+  const at = b.geometry;
+  if (at?.origin !== CELL_GRID) return parseCellRef(b.properties?.cell ?? "");
+  const inside = at.x >= 0 && at.x < SHEET_COLUMNS && at.y >= 0 && at.y < SHEET_ROWS;
+  return inside ? { col: at.x, row: at.y } : null;
 }
 
 /**
@@ -630,7 +539,7 @@ function cellPlaces(blocks: readonly ContentNode[]): { col: number; row: number 
   const taken = new Set<number>();
   let rows = 0;
   const places = blocks.map((b) => {
-    const at = parseCellRef(b.properties?.cell ?? "");
+    const at = cellOf(b);
     const key = at && at.row * SHEET_COLUMNS + at.col;
     if (at === null || key === null || taken.has(key)) return null;
     taken.add(key);
@@ -642,23 +551,21 @@ function cellPlaces(blocks: readonly ContentNode[]): { col: number; row: number 
 
 function extractSheets(tree: ContentTree): RenderSheet[] {
   const byLayer = blocksForLayer(tree, (n) => WORKSHEET_RE.test(n));
-  const shared = sharedStringsByIndex(tree);
-  const names = [...byLayer.keys()].sort(byTrailingNumber);
-  return names.map((name) => {
-    const blocks = byLayer.get(name) ?? [];
+  const shared = sharedTexts(byLayer.values());
+  // The tree has the sheets in the order of their tabs.
+  return [...byLayer].map(([name, all]) => {
+    const title = all.find((b) => b.structure?.role === "heading" && cellOf(b) === null);
+    const blocks = title ? all.filter((b) => b !== title) : all;
     const places = cellPlaces(blocks);
     const cells: RenderCell[] = [];
     let maxCol = 0;
     let maxRow = 0;
     for (const [i, b] of blocks.entries()) {
       const { col, row } = places[i];
-      // A shared-string cell anchor carries only the resolved source text; the
-      // translatable block (with targets, overlays and rich-text runs) lives in
-      // sharedStrings.xml. Render from that block when the cell references one,
-      // so the grid shows translations and inline formatting — but keep the
-      // cell's own id and position (one block backs many cells).
-      const si = b.properties?.siIndex;
-      const source = si !== undefined ? (shared.get(si) ?? b) : b;
+      // A cell that repeats a text is drawn from the text, with the id and the
+      // place of its own.
+      const index = b.properties?.siIndex;
+      const source = index !== undefined ? (shared.get(index) ?? b) : b;
       cells.push({
         ...cellLine(b, source),
         id: b.id,
@@ -669,7 +576,15 @@ function extractSheets(tree: ContentTree): RenderSheet[] {
       maxCol = Math.max(maxCol, col);
       maxRow = Math.max(maxRow, row);
     }
-    return { name, cols: maxCol + 1, rows: maxRow + 1, cells };
+    return {
+      name,
+      ...(title
+        ? { title: { ...lineFromBlock(title, "heading"), level: title.structure?.level || 2 } }
+        : {}),
+      cols: maxCol + 1,
+      rows: maxRow + 1,
+      cells,
+    };
   });
 }
 
@@ -683,8 +598,8 @@ function extractSheets(tree: ContentTree): RenderSheet[] {
 const CELL_DISPLAY_PROP = "cell.display";
 
 /**
- * A cell's render line. A text cell renders its (shared-string or inline)
- * block with its targets and codes; a value cell renders its formatted
+ * A cell's render line. A text cell renders its text with its targets
+ * and codes; a value cell renders its formatted
  * display, a single string the sheet computed, which carries no inline codes
  * and has no locale variant.
  */

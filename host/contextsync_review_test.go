@@ -43,4 +43,12 @@ func TestContextPush_NamesWhatWaitsForReview(t *testing.T) {
 	push.LeftToReview = []string{`"use", not "boat"`}
 	require.NoError(t, push.FormatText(&text))
 	assert.Contains(t, text.String(), `Your decision on 1 rule is saved as a suggestion: "use", not "boat". Somebody else's change to it already waits for review, and a reviewer decides.`)
+
+	push.OutsideRegion = []string{"ship"}
+	require.NoError(t, push.FormatText(&text))
+	assert.Contains(t, text.String(), "1 term is outside the region you manage: ship. The change that holds it is saved as a suggestion, and a reviewer decides.")
+
+	push.InEffect = []string{"wharf"}
+	require.NoError(t, push.FormatText(&text))
+	assert.Contains(t, text.String(), "In effect: wharf. You own the workspace and nobody else can approve this")
 }

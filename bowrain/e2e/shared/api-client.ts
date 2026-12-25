@@ -1,8 +1,8 @@
 /**
  * Unified Bowrain API client for all e2e test suites, covering health, auth,
  * workspaces, projects, file upload, pseudo-translate, content memory, terms,
- * invites, automations, brand profiles, streams, tasks, notifications, and
- * activities.
+ * invites, automations, brand profiles, streams, notifications, and
+ * the feed.
  *
  * Two route families reach the server, and the split is the whole of it
  * (Bowrain AD-011). `/api/v1/workspaces` carries the collection verbs alone —
@@ -53,6 +53,8 @@ export interface ChangeSetSummary {
   merged_by?: string;
   reviews?: Array<{ reviewer: string; verdict: string; basis?: string }>;
   solo_review?: boolean;
+  /** Only on the detail route. */
+  ops?: Array<{ op: string; payload: { digest?: string } }>;
 }
 
 /** What merging a change-set did (knowledge.MergeResult). */
@@ -187,7 +189,7 @@ export interface BrandProfile {
   id: string;
   name: string;
   pack?: string;
-  /** The server's revision token; an update or a delete names it. */
+  /** The server's revision token; a delete names it. */
   revision?: string;
   [key: string]: unknown;
 }
@@ -200,30 +202,28 @@ export interface Stream {
   [key: string]: unknown;
 }
 
-export interface Task {
-  id: string;
-  title: string;
-  description?: string;
-  project_id?: string;
-  type?: string;
-  priority?: string;
-  status?: string;
-  assignee_id?: string;
-  [key: string]: unknown;
-}
-
 export interface Notification {
   id: string;
   read: boolean;
   [key: string]: unknown;
 }
 
+/** The channels of each category of notification. A write takes the same shape. */
 export interface NotificationPreferences {
-  [key: string]: unknown;
+  preferences: Array<{
+    category: string;
+    channels: Partial<Record<"web" | "email" | "push" | "desktop", boolean>>;
+    sends_email?: boolean;
+  }>;
 }
 
-export interface Activity {
+/** An entry of a workspace's feed: what changed, who changed it, and where it leads. */
+export interface FeedEntry {
   id: string;
+  kind: string;
+  state?: string;
+  name?: string;
+  link: { [key: string]: unknown };
   [key: string]: unknown;
 }
 
@@ -453,6 +453,23 @@ export class BowrainAPI {
 
   async listProjects(wsSlug: string): Promise<Project[]> {
     return this.get(`/${wsSlug}/projects`);
+  }
+
+  /**
+   * Whether new content is drafted when it arrives ("on-push", what a new
+   * project does) or waits until somebody starts a run ("manual").
+   */
+  async setConvergePolicy(
+    wsSlug: string,
+    projectId: string,
+    policy: "on-push" | "manual",
+  ): Promise<void> {
+    await this.patch(`/${wsSlug}/${projectId}`, { converge_policy: policy });
+  }
+
+  /** Starts a run, as "Run now" does: the worker drafts what is missing. */
+  async startRun(wsSlug: string, projectId: string): Promise<void> {
+    await this.post(`/${wsSlug}/${projectId}/convergence/runs`, {});
   }
 
   async deleteProject(wsSlug: string, projectId: string): Promise<void> {
@@ -828,7 +845,9 @@ export class BowrainAPI {
     changesetId: string,
     comment?: string,
   ): Promise<ChangeSetSummary> {
-    return this.post(`/${wsSlug}/changesets/${changesetId}/approve`, { comment });
+    const { ops = [] } = await this.getChangeset(wsSlug, changesetId);
+    const shown = ops.flatMap((op) => (op.op === "log.release" ? [op.payload.digest ?? ""] : []));
+    return this.post(`/${wsSlug}/changesets/${changesetId}/approve`, { comment, shown });
   }
 
   async mergeChangeset(wsSlug: string, changesetId: string): Promise<MergeResultInfo> {
@@ -949,29 +968,27 @@ export class BowrainAPI {
   }
 
   /**
-   * An update or a delete names the revision of the profile it was based on,
-   * and the server refuses one with none (428) or with a revision the profile
-   * no longer has (409). baseRevision says which to send:
-   *
-   * - left out: read the profile first and send its current revision, as a
-   *   person editing it would;
-   * - a string: send that revision, current or stale;
-   * - null: send none, to exercise the 428.
+   * Saves the fields that changed. The server refuses one (409) that holds
+   * something else than `was` by now.
    */
   async updateVoiceProfile(
     wsSlug: string,
     profileId: string,
-    profile: Partial<BrandProfile>,
-    baseRevision?: string | null,
+    changes: { field: string; key?: string; was?: unknown; now?: unknown }[],
   ): Promise<BrandProfile> {
-    const base = await this.voiceBase(wsSlug, profileId, baseRevision);
-    return this.put(
-      `/${wsSlug}/voice-profiles/${profileId}`,
-      base === null ? profile : { ...profile, base_revision: base },
-    );
+    return this.patch(`/${wsSlug}/voice-profiles/${profileId}`, { changes });
   }
 
-  /** Deletes a voice profile; baseRevision as for updateVoiceProfile. */
+  /**
+   * A delete names the revision of the profile it was based on, and the server
+   * refuses one with none (428) or with a revision the profile no longer has
+   * (409). baseRevision says which to send:
+   *
+   * - left out: read the profile first and send its current revision, as a
+   *   person deleting it would;
+   * - a string: send that revision, current or stale;
+   * - null: send none, to exercise the 428.
+   */
   async deleteVoiceProfile(
     wsSlug: string,
     profileId: string,
@@ -1047,70 +1064,6 @@ export class BowrainAPI {
   }
 
   // -----------------------------------------------------------------------
-  // Tasks
-  // -----------------------------------------------------------------------
-
-  async listTasks(wsSlug: string): Promise<Task[]> {
-    const result = await this.get<{ tasks: Task[]; next_cursor: string }>(`/${wsSlug}/tasks`);
-    return result.tasks;
-  }
-
-  async createTask(
-    wsSlug: string,
-    task: {
-      title: string;
-      project_id: string;
-      description?: string;
-      type?: string;
-      priority?: string;
-      assignee_id?: string;
-    },
-  ): Promise<Task> {
-    return this.post(`/${wsSlug}/tasks`, task);
-  }
-
-  async getTask(wsSlug: string, taskId: string): Promise<Task> {
-    return this.get(`/${wsSlug}/tasks/${taskId}`);
-  }
-
-  async updateTask(wsSlug: string, taskId: string, updates: Partial<Task>): Promise<Task> {
-    return this.patch(`/${wsSlug}/tasks/${taskId}`, updates);
-  }
-
-  async deleteTask(wsSlug: string, taskId: string): Promise<void> {
-    return this.del(`/${wsSlug}/tasks/${taskId}`);
-  }
-
-  async assignTask(wsSlug: string, taskId: string, assigneeId?: string): Promise<unknown> {
-    // If no assigneeId provided, get current user's ID for self-assignment.
-    let uid = assigneeId;
-    if (!uid) {
-      const me = await this.me();
-      uid = me.id;
-    }
-    return this.post(`/${wsSlug}/tasks/${taskId}/assign`, { assignee_id: uid });
-  }
-
-  async completeTask(wsSlug: string, taskId: string): Promise<unknown> {
-    return this.post(`/${wsSlug}/tasks/${taskId}/complete`);
-  }
-
-  async cancelTask(wsSlug: string, taskId: string): Promise<unknown> {
-    return this.post(`/${wsSlug}/tasks/${taskId}/cancel`);
-  }
-
-  /**
-   * "My tasks" is a filter on the task list, not a route of its own: the server
-   * resolves the literal `me` to the authenticated user.
-   */
-  async myTasks(wsSlug: string): Promise<Task[]> {
-    const result = await this.get<{ tasks: Task[]; next_cursor: string }>(
-      `/${wsSlug}/tasks?assignee_id=me`,
-    );
-    return result.tasks;
-  }
-
-  // -----------------------------------------------------------------------
   // Notifications
   // -----------------------------------------------------------------------
 
@@ -1140,38 +1093,17 @@ export class BowrainAPI {
     wsSlug: string,
     prefs: NotificationPreferences,
   ): Promise<NotificationPreferences> {
-    // The server expects { preferences: [{category, channels: {web, email, push, desktop}}] }.
-    // If prefs already has a preferences key (from getNotificationPreferences), reshape it
-    // into the format the server expects.
-    let body: unknown = prefs;
-    if (Array.isArray((prefs as Record<string, unknown>).preferences)) {
-      const prefsArray = (prefs as Record<string, unknown>).preferences as Array<
-        Record<string, unknown>
-      >;
-      body = {
-        preferences: prefsArray.map((p) => ({
-          category: p.category,
-          channels: {
-            web: p.channel_web ?? false,
-            email: p.channel_email ?? false,
-            push: p.channel_push ?? false,
-            desktop: p.channel_desktop ?? false,
-          },
-        })),
-      };
-    }
-    return this.put(`/${wsSlug}/notification-preferences`, body);
+    return this.put(`/${wsSlug}/notification-preferences`, prefs);
   }
 
   // -----------------------------------------------------------------------
-  // Activities
+  // Feed
   // -----------------------------------------------------------------------
 
-  async listActivities(wsSlug: string): Promise<Activity[]> {
-    const result = await this.get<{ activities: Activity[]; next_cursor: string }>(
-      `/${wsSlug}/activities`,
-    );
-    return result.activities ?? [];
+  /** What changed in the workspace, the newest first. `kind` narrows it. */
+  async listFeed(wsSlug: string, kind: string): Promise<FeedEntry[]> {
+    const result = await this.get<{ entries: FeedEntry[] }>(`/${wsSlug}/feed?kind=${kind}`);
+    return result.entries;
   }
 }
 

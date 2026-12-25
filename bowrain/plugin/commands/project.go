@@ -46,8 +46,20 @@ func requireServerProject(cmd *cobra.Command, adopt bool) (*project.Project, err
 	return requireProject(cmd)
 }
 
+// RefuseRedactedPush refuses to send the project at path while its recipe
+// declares a redaction policy (coreproj.KapiProject.RefuseRedactedPush). A
+// route that takes the server's identity into the recipe asks it first, so it
+// refuses before any request.
+func RefuseRedactedPush(path string) error {
+	proj, err := project.Load(path)
+	if err != nil {
+		return fmt.Errorf("load project %s: %w", path, err)
+	}
+	return proj.Recipe.RefuseRedactedPush()
+}
+
 // addProjectFlag registers -p/--project on cmd and, as a persistent flag, on
 // every subcommand under it.
 func addProjectFlag(cmd *cobra.Command) {
-	cmd.PersistentFlags().StringP("project", "p", "", "path to a kapi.yaml project recipe or its directory (found from the working directory if omitted)")
+	cmd.PersistentFlags().StringP("project", "p", "", "path to kapi.yaml or its directory (found from the working directory if omitted)")
 }

@@ -73,6 +73,26 @@ describe("ICU resolver", () => {
     });
   });
 
+  describe("a plural inside another", () => {
+    const text =
+      "{count, plural, one {# text in {languages, plural, one {# language} other {# languages}}} other {# texts{who, select, me {, # of mine} other {}} in {languages, plural, one {# language} other {# languages}}, # in all}}";
+
+    it("gives each # to the plural it stands in", () => {
+      expect(resolveICU(text, { count: 4, languages: 3, who: "" }, "en")).toBe(
+        "4 texts in 3 languages, 4 in all",
+      );
+      expect(resolveICU(text, { count: 1, languages: 1, who: "" }, "en")).toBe(
+        "1 text in 1 language",
+      );
+    });
+
+    it("gives the # of a select to the plural around it", () => {
+      expect(resolveICU(text, { count: 1200, languages: 2, who: "me" }, "en")).toBe(
+        "1,200 texts, 1,200 of mine in 2 languages, 1,200 in all",
+      );
+    });
+  });
+
   describe("simple substitution", () => {
     it("substitutes tokens", () => {
       const text = "Hello, {name}!";

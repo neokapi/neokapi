@@ -18,17 +18,23 @@ type RawDocument struct {
 	// with such a heuristic may still apply it.
 	EncodingSettled bool
 	SourceLocale    LocaleID
-	TargetLocale    LocaleID
+	// TargetLocale is the language the caller reads the document for. A file
+	// that holds a translation beside each text files it under this one when
+	// it names no other (format.TranslationLocale).
+	TargetLocale LocaleID
+	// TargetElsewhere says that the translations into TargetLocale have a file
+	// of their own, as those of messages.en.xlf have in messages.nb.xlf.
+	TargetElsewhere bool
 	MimeType        string
 	FormatID        string // e.g., "html", "xliff", "docx"
 	Reader          io.ReadCloser
 
 	// ReaderAt, with Size, is an optional random-access view over the same
 	// bytes as Reader. A container format (ZIP-backed: OOXML, ODF, EPUB, IDML)
-	// cannot be parsed in one forward pass — the central directory is at the
-	// end of the file, and OOXML needs [Content_Types].xml and the relationship
-	// parts to interpret entries stored before them — so without random access
-	// such a reader has to buffer the whole container first.
+	// cannot be parsed in one forward pass. Its central directory is at the end
+	// of the file, and OOXML needs [Content_Types].xml and the relationship parts
+	// to interpret entries stored before them. Without random access such a
+	// reader has to buffer the whole container first.
 	//
 	// Random access is not the same as resident memory: an *os.File is already
 	// an io.ReaderAt, and a zip read over the file handle lets the page cache

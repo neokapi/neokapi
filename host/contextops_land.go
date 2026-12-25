@@ -2,16 +2,16 @@ package host
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/projectdb"
+	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
-	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
-	coreprofile "github.com/neokapi/neokapi/core/profile"
-	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
 )
 
@@ -21,9 +21,10 @@ import (
 // A project-scoped rule goes through the same appliers `kapi apply` uses: into
 // the project's terms store or the project's content memory. A term rule with
 // several forms to avoid lands each form, and a form that differs from the
-// form to use only in case stays out of the store, which folds case. Every reader downstream, from a check to the
-// governing fingerprint, sees it without being taught anything new. The log is
-// the history, and the store is where the rule lives.
+// form to use only in case stays out of the store, which folds case. Every
+// reader downstream, from a check to the governing fingerprint, sees it
+// without being taught anything new. The log is the history, and the store is
+// where the rule lives.
 //
 // A rule widened to the workspace has no project to live in, so it goes into
 // the workspace's rule store instead, and the project copy is taken back out:
@@ -60,28 +61,66 @@ func (s *contextOpsSession) landAt(ctx context.Context, r contextop.Record, resc
 	if err != nil {
 		return "", err
 	}
-	landed := ""
-	for _, entry := range s.assetEntries(r) {
-		entry.Rescope = rescope
-		res := s.app.applyAssetEntryTo(ctx, w, entry)
+	switch {
+	case r.Subject.Kind == optypes.SubjectNote:
+		return landedNote, nil
+	case r.Subject.Kind == optypes.SubjectMemory && r.Subject.Memory != nil:
+		pair := *r.Subject.Memory
+		res := s.app.applyAssetEntryTo(ctx, w, changeEntry{
+			Kind:         kindMemory,
+			Op:           "add",
+			Source:       pair.Source,
+			Target:       pair.Target,
+			SourceLocale: pair.SourceLocale,
+			TargetLocale: pair.TargetLocale,
+		})
 		if res.Status == "error" {
 			return "", fmt.Errorf("keep %s: %s", contextop.ShortID(r.ID), res.Detail)
 		}
-		if res.Detail != "" && res.Status == "applied" {
-			landed = res.Detail
+		return landedMemory, nil
+	}
+	concepts, err := s.concepts(ctx, w)
+	if err != nil {
+		return "", fmt.Errorf("keep %s: %w", contextop.ShortID(r.ID), err)
+	}
+	if err := writeTerms(ctx, w.With(applyOrigin(ctx)), projector.WithRule(concepts, r, model.LocaleID(s.sourceLocale()), rescope)); err != nil {
+		return "", fmt.Errorf("keep %s: %w", contextop.ShortID(r.ID), err)
+	}
+	return landedTerms, nil
+}
+
+// concepts are the ones the project's terms store holds.
+func (s *contextOpsSession) concepts(ctx context.Context, w *projector.Projector) ([]termtypes.Concept, error) {
+	store := w.Terms()
+	if store == nil {
+		return nil, projectdb.ErrNoStore
+	}
+	concepts, err := store.Concepts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the project's terms: %w", err)
+	}
+	return concepts, nil
+}
+
+// writeTerms writes a change of the project's terms as one operation, and none
+// for a change that writes nothing.
+func writeTerms(ctx context.Context, w *projector.Projector, change projector.TermsChange) error {
+	if change.Empty() {
+		return nil
+	}
+	batch := w.Batch()
+	store := batch.Terms()
+	for _, c := range change.PutConcepts {
+		if err := store.AddConcept(ctx, c); err != nil {
+			return fmt.Errorf("write concept %s: %w", c.ID, err)
 		}
 	}
-	if landed == "" {
-		switch r.Subject.Kind {
-		case optypes.SubjectMemory:
-			landed = landedMemory
-		case optypes.SubjectNote:
-			landed = landedNote
-		default:
-			landed = landedTerms
+	for _, id := range change.DeleteConcepts {
+		if err := store.DeleteConcept(ctx, id); err != nil {
+			return fmt.Errorf("remove concept %s: %w", id, err)
 		}
 	}
-	return landed, nil
+	return batch.Commit(ctx)
 }
 
 // settled returns an operation as the log now folds it, after settling what
@@ -213,164 +252,44 @@ func (s *contextOpsSession) retract(ctx context.Context, r contextop.Record) (st
 func (s *contextOpsSession) retractFromProject(ctx context.Context, r contextop.Record) (string, error) {
 	switch {
 	case r.Subject.Kind == optypes.SubjectTerm && r.Subject.Term != nil:
-		where := ""
-		for _, form := range storedForms(*r.Subject.Term) {
-			rule := *r.Subject.Term
-			rule.Term = form
-			out, err := s.retractTerm(ctx, rule)
-			if err != nil {
-				return "", err
-			}
-			if out != "" {
-				where = out
-			}
-		}
-		return where, nil
+		return s.retractTerms(ctx, r)
 	case r.Subject.Kind == optypes.SubjectMemory && r.Subject.Memory != nil:
 		return s.retractMemoryPair(ctx, *r.Subject.Memory)
 	}
 	return "", nil
 }
 
-// assetEntries renders an established rule as the change-set entries `kapi
-// apply` takes, so keeping and applying reach the store by one path: one entry
-// per form a term rule avoids, or the term alone as the form the project uses
-// when the rule avoids nothing.
-func (s *contextOpsSession) assetEntries(r contextop.Record) []changeEntry {
-	// A rule holds at the point its evidence was seen: a profile's point when
-	// a profile governed there, at the coordinates of the file it was seen in.
-	// Widening past it is a person's act.
-	profile, coordinates := landingScope(r)
-	switch {
-	case r.Subject.Kind == optypes.SubjectTerm && r.Subject.Term != nil:
-		rule := *r.Subject.Term
-		if rule.Replacement == "" {
-			return []changeEntry{{
-				Kind:        kindTerm,
-				Op:          "upsert",
-				Term:        rule.Term,
-				Locale:      s.sourceLocale(),
-				Status:      string(model.TermPreferred),
-				Profile:     profile,
-				AllProfiles: r.Scope.AllProfiles,
-				Coordinates: coordinates,
-				Validity:    scopeValidity(r.Scope),
-			}}
-		}
-		forms := storedForms(rule)
-		out := make([]changeEntry, 0, len(forms))
-		for _, form := range forms {
-			out = append(out, changeEntry{
-				Kind:        kindTerm,
-				Op:          "upsert",
-				Term:        form,
-				Replacement: rule.Replacement,
-				Locale:      s.sourceLocale(),
-				Status:      string(model.TermForbidden),
-				Advisory:    rule.Advisory,
-				Competitor:  rule.Competitor,
-				Profile:     profile,
-				AllProfiles: r.Scope.AllProfiles,
-				Coordinates: coordinates,
-				Validity:    scopeValidity(r.Scope),
-			})
-		}
-		return out
-	case r.Subject.Kind == optypes.SubjectMemory && r.Subject.Memory != nil:
-		pair := *r.Subject.Memory
-		return []changeEntry{{
-			Kind:         kindMemory,
-			Op:           "add",
-			Source:       pair.Source,
-			Target:       pair.Target,
-			SourceLocale: pair.SourceLocale,
-			TargetLocale: pair.TargetLocale,
-		}}
-	}
-	return nil
-}
-
-// landingScope is the profile and the coordinates an established rule's
-// concept is scoped to in the project's terms store.
-//
-// A rule kept where it was seen holds at that profile and those coordinates.
-// Widening past an axis drops it from the coordinates, and widening past the
-// product axis, which is the profile's own, drops the profile too. A rule a
-// person widened to the project or the workspace holds across the project.
-func landingScope(r contextop.Record) (string, map[string]string) {
-	if r.Scope.Level == contextop.LevelWorkspace || r.Scope.AllProfiles {
-		return "", nil
-	}
-	profile := r.Basis.Profile
-	if _, ok := r.Scope.Coordinates[project.ProductAxis]; !ok {
-		profile = ""
-	}
-	return profile, r.Scope.Coordinates
-}
-
-// scopeValidity is a rule's lifetime window as the terms store holds it, nil
-// for a rule that bounds none.
-func scopeValidity(s contextop.Scope) *graph.Validity {
-	if !s.Windowed() {
-		return nil
-	}
-	return &graph.Validity{ValidFrom: s.ValidFrom, ValidTo: s.ValidTo}
-}
-
-// storedForms lists the forms of a term rule the terms store can hold
-// (contextop.SplitForms). A form that differs from the form to use only in
-// case stays in the rule and out of the store, and the check enforces it from
-// the operation log.
-func storedForms(rule coreprofile.TermRule) []string {
-	stored, _ := contextop.SplitForms(rule)
-	return stored
-}
-
 // sourceLocale is the language an established term is recorded in: the project's
 // own, which is the language its source content is written in.
 func (s *contextOpsSession) sourceLocale() string {
-	if loc := s.app.SourceLocale(); loc != "" {
-		return loc
+	if s.proj != nil {
+		return ResolveSourceLocale(s.app.SourceLang, s.proj.Defaults.SourceLanguage)
 	}
-	return "en"
+	return s.app.SourceLocale()
 }
 
-// retractTerm removes a term from the project's terms store.
-//
-// The term goes and the concept stands, because a term kept into a concept
-// that already existed must leave that concept's other terms where they are. A
-// concept the term was alone in goes with it.
-func (s *contextOpsSession) retractTerm(ctx context.Context, rule coreprofile.TermRule) (string, error) {
+// retractTerms takes a term rule's words out of the project's terms store. A
+// rule that names no language is looked for in the project's language, and then
+// in the one kapi reads a project in that declares none: a rule kept before the
+// project's language was used stands there.
+func (s *contextOpsSession) retractTerms(ctx context.Context, r contextop.Record) (string, error) {
 	w, err := s.projector(ctx)
 	if err != nil {
 		return "", err
 	}
-	store := w.With(projector.Origin{By: "retract"}).Terms()
-	if store == nil {
+	concepts, err := s.concepts(ctx, w)
+	if errors.Is(err, projectdb.ErrNoStore) {
 		return "", nil
 	}
-	concepts, err := store.Concepts(ctx)
 	if err != nil {
-		return "", fmt.Errorf("read the project's terms: %w", err)
+		return "", err
 	}
-	locale := model.NormalizeLocale(model.LocaleID(s.sourceLocale()))
-	ci := indexOfTerm(concepts, rule.Term, locale)
-	if ci < 0 {
+	change := projector.WithoutRule(concepts, r, model.LocaleID(s.sourceLocale()), model.LocaleID(s.app.SourceLocale()))
+	if change.Empty() {
 		return "", nil
 	}
-	concept := concepts[ci]
-	ti := termIndex(&concept, rule.Term, locale)
-	concept.Terms = append(concept.Terms[:ti], concept.Terms[ti+1:]...)
-	if len(concept.Terms) == 0 {
-		// A concept the store never held is what a retraction of a rule someone
-		// removed by hand meets.
-		if err := store.DeleteConcept(ctx, concept.ID); err != nil && !strings.Contains(err.Error(), "concept not found") {
-			return "", fmt.Errorf("retract term %q: %w", rule.Term, err)
-		}
-		return landedTerms, nil
-	}
-	if err := store.AddConcept(ctx, concept); err != nil {
-		return "", fmt.Errorf("retract term %q: %w", rule.Term, err)
+	if err := writeTerms(ctx, w.With(projector.Origin{By: "retract", Cause: r.ID}), change); err != nil {
+		return "", fmt.Errorf("take %s out of the terms: %w", contextop.ShortID(r.ID), err)
 	}
 	return landedTerms, nil
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/termtext"
 	pluginreg "github.com/neokapi/neokapi/host/pluginhost/registry"
 
 	"github.com/neokapi/neokapi/host/output"
@@ -198,7 +199,7 @@ Examples:
 			pluginDir := filepath.Join(base, name)
 			if _, err := os.Stat(pluginDir); err != nil {
 				if os.IsNotExist(err) {
-					return fmt.Errorf("plugin %q is not installed under %s. Install it with `kapi plugin install %s`", name, base, name)
+					return fmt.Errorf("plugin %q is not installed under %s. Install it with `kapi plugin install %s`", name, base, termtext.ShellArg(name))
 				}
 				return err
 			}
@@ -229,7 +230,7 @@ Examples:
 					if pin, ok := pluginreg.ExactVersion(meta.Constraint); ok {
 						fmt.Fprintf(cmd.OutOrStdout(),
 							"%s is pinned to %s, which an update keeps. `kapi plugin install %s` installs the newest release and drops the pin; --constraint sets another one\n",
-							name, pin, name)
+							name, pin, termtext.ShellArg(name))
 						return nil
 					}
 				}

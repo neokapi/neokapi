@@ -12,6 +12,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/changeschema"
 )
@@ -75,7 +76,7 @@ func (s *MCPServer) registerEditTools() {
 	if s.changes == nil {
 		return
 	}
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name: "read_blocks",
 		Description: "Read an item's blocks in a stream, a page at a time: the read leg of apply_edits. Each block carries " +
 			"ref (doc, block and edition) to copy into an operation's at, rev to send as its if_match, and text with " +
@@ -108,12 +109,12 @@ func (s *MCPServer) registerEditTools() {
 		res, err := s.applyEdits(ctx, req)
 		if err != nil {
 			res = &mcp.CallToolResult{}
-			res.SetError(err)
+			res.SetError(shown(ctx, "apply_edits", err))
 		}
 		return res, nil
 	})
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name: "describe_format",
 		Description: "Say what apply_edits can do in an item's format: for each content operation what it accepts, or " +
 			"null where the stream refuses it as unsupported. Name a format, or an item to describe the format it is " +
@@ -132,7 +133,7 @@ func (s *MCPServer) changeService(ctx context.Context, c call, project, stream s
 		return ctx, nil, nil, err
 	}
 	if s.changes == nil {
-		return ctx, nil, nil, errors.New("this server reads and changes no content through the change service")
+		return ctx, nil, nil, refusal.New("this server reads and changes no content through the change service")
 	}
 	if stream == "" {
 		stream = "main"

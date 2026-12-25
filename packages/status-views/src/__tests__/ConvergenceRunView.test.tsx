@@ -5,56 +5,131 @@ import { describe, it, expect, vi } from "vite-plus/test";
 import { ConvergenceRunView } from "../ConvergenceRunView";
 import type { ConvergenceRunModel } from "../convergence-model";
 
-/** A live model: fr-FR done, de-DE mid-flight, pass settled. */
+/** A pass that has checked fr-FR and is still drafting de-DE. */
 const liveModel: ConvergenceRunModel = {
-  live: true,
   passes: [
     {
       pass: 1,
       maxPasses: 6,
-      settled: true,
-      produced: 29,
-      producedDelta: 29,
-      failingChecks: 2,
-      pending: ["de-DE"],
+      failing: { "fr-FR": 2 },
       rows: [
-        { locale: "fr-FR", units: 20, done: 20, viaMemory: 12, viaAI: 8, state: "done" },
-        { locale: "de-DE", units: 20, done: 9, viaMemory: 4, viaAI: 5, state: "running" },
+        {
+          locale: "fr-FR",
+          units: 20,
+          done: 20,
+          viaMemory: 12,
+          viaAI: 8,
+          viaDraft: 0,
+          state: "done",
+        },
+        {
+          locale: "de-DE",
+          units: 20,
+          done: 9,
+          viaMemory: 0,
+          viaAI: 5,
+          viaDraft: 4,
+          state: "running",
+        },
       ],
     },
   ],
 };
 
-describe("ConvergenceRunView — live locale rows", () => {
-  it("renders one row per locale with state, progress, and content memory/AI split", () => {
-    const { container } = render(<ConvergenceRunView model={liveModel} running />);
+const row = (locale: string) =>
+  within(
+    document.querySelector<HTMLElement>(
+      `[data-slot="converge-locale-row"][data-locale="${locale}"]`,
+    )!,
+  );
 
-    expect(screen.getByText("Pass 1")).toBeInTheDocument();
-    expect(screen.getByText("of 6")).toBeInTheDocument();
-
-    const rows = container.querySelectorAll('[data-slot="converge-locale-row"]');
-    expect(rows).toHaveLength(2);
-
-    const fr = container.querySelector('[data-locale="fr-FR"]')!;
-    expect(fr.getAttribute("data-state")).toBe("done");
-    expect(within(fr as HTMLElement).getByText("20/20")).toBeInTheDocument();
-    expect(within(fr as HTMLElement).getByText("Recycled 12 · AI 8")).toBeInTheDocument();
-
-    const de = container.querySelector('[data-locale="de-DE"]')!;
-    expect(de.getAttribute("data-state")).toBe("running");
-    expect(within(de as HTMLElement).getByText("9/20")).toBeInTheDocument();
-  });
-
-  it("renders the settled pass summary (produced, failing checks, pending)", () => {
+describe("ConvergenceRunView: one row per language", () => {
+  it("says how far a language is and where its translations came from, without zeros", () => {
     render(<ConvergenceRunView model={liveModel} running />);
-    expect(screen.getByText(/produced 29/)).toBeInTheDocument();
-    expect(screen.getByText("checks failing 2")).toBeInTheDocument();
-    expect(screen.getByText("still pending")).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-slot="converge-locale-row"]')).toHaveLength(2);
+
+    expect(row("fr-FR").getByText("French (France)")).toBeInTheDocument();
+    expect(row("fr-FR").getByText("20 of 20 drafted")).toBeInTheDocument();
+    expect(row("fr-FR").getByText("8 with AI, 12 recycled")).toBeInTheDocument();
+    expect(row("de-DE").getByText("9 of 20 drafted")).toBeInTheDocument();
+    expect(row("de-DE").getByText("5 with AI, 4 from before")).toBeInTheDocument();
+    expect(row("de-DE").getByRole("progressbar")).toHaveAttribute(
+      "aria-valuetext",
+      "9 of 20 drafted",
+    );
   });
 
-  it("shows the deriving affordance before the first pass arrives", () => {
+  it("moves the same row when another pass takes the language up", () => {
+    const [pass] = liveModel.passes;
+    const again = { ...pass.rows[0], viaMemory: 0, viaAI: 2, viaDraft: 18 };
+    render(
+      <ConvergenceRunView
+        model={{ passes: [pass, { pass: 2, maxPasses: 6, rows: [again], failing: {} }] }}
+      />,
+    );
+    expect(document.querySelectorAll('[data-slot="converge-locale-row"]')).toHaveLength(2);
+    expect(row("fr-FR").getByText("8 with AI, 12 recycled")).toBeInTheDocument();
+    expect(row("fr-FR").queryByText(/fail/)).not.toBeInTheDocument();
+  });
+
+  it("leads to the texts that fail a check, where the host has a page for them", () => {
+    const { rerender } = render(<ConvergenceRunView model={liveModel} />);
+    expect(row("fr-FR").getByText("2 fail a check")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+
+    rerender(
+      <ConvergenceRunView
+        model={liveModel}
+        link={({ locale }, props) => <a href={`/failing/${locale}`} {...props} />}
+      />,
+    );
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "2 fail a check" })).toHaveAttribute(
+      "href",
+      "/failing/fr-FR",
+    );
+  });
+
+  it("shows the number as text where there is no page to lead to", () => {
+    const [pass] = liveModel.passes;
+    const model = { passes: [{ ...pass, failing: { "fr-FR": 1 }, failingChecks: 1 }] };
+    render(<ConvergenceRunView model={model} link={() => null} />);
+    expect(row("fr-FR").getByText("1 fails a check")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("says how many fail a check where the run does not say in which language", () => {
+    const [pass] = liveModel.passes;
+    const model = { passes: [{ ...pass, failing: {}, failingChecks: 3 }] };
+    render(<ConvergenceRunView model={model} link={(_, props) => <a href="/x" {...props} />} />);
+    expect(screen.getByText("3 fail a check")).toBeInTheDocument();
+    expect(row("fr-FR").queryByText(/fail/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("keeps the passes and the log behind Details, closed", () => {
+    const [pass] = liveModel.passes;
+    const passes = [pass, { ...pass, pass: 2 }];
+    const { rerender } = render(<ConvergenceRunView model={{ passes }} />);
+    const details = document.querySelector<HTMLDetailsElement>('[data-slot="converge-details"]')!;
+    expect(details.open).toBe(false);
+    expect(within(details).getByText("Pass 1 of at most 6")).toBeInTheDocument();
+    expect(within(details).getByText("Pass 2 of at most 6")).toBeInTheDocument();
+
+    rerender(<ConvergenceRunView model={{ ...liveModel, logs: ["Extracted 128 blocks"] }} />);
+    expect(within(details).getByText("Extracted 128 blocks")).toBeInTheDocument();
+    // One pass says no more than the rows do.
+    expect(within(details).queryByText(/Pass 1/)).not.toBeInTheDocument();
+  });
+
+  it("draws no Details where there are none", () => {
+    render(<ConvergenceRunView model={liveModel} />);
+    expect(document.querySelector('[data-slot="converge-details"]')).toBeNull();
+  });
+
+  it("says that it looks for work before the first pass", () => {
     render(<ConvergenceRunView model={{ passes: [] }} running />);
-    expect(screen.getByText("Deriving state and running the first pass…")).toBeInTheDocument();
+    expect(screen.getByText("Looking for what there is to draft…")).toBeInTheDocument();
   });
 });
 
@@ -72,7 +147,7 @@ describe("ConvergenceRunView — structured outcome (kapi-desktop)", () => {
         onOpenReview={onOpenReview}
       />,
     );
-    expect(screen.getByText(/1 scope waiting for review/)).toBeInTheDocument();
+    expect(screen.getByText("Waiting for review by a person")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Review de-DE · docs" }));
     expect(onOpenReview).toHaveBeenCalledWith({ collection: "docs", locale: "de-DE" });
@@ -85,54 +160,25 @@ describe("ConvergenceRunView — structured outcome (kapi-desktop)", () => {
         result={{ converged: true, passes: 1, materialized_files: 4 }}
       />,
     );
-    expect(
-      screen.getByText("Up to date in 1 pass(es). Every gated locale is shippable."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Wrote 4 translated files from the project store."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Up to date. Every language can ship.")).toBeInTheDocument();
+    expect(screen.getByText("4 translated files written")).toBeInTheDocument();
   });
 
   it("renders the cancelled affordance", () => {
     render(<ConvergenceRunView model={liveModel} canceled />);
-    expect(screen.getByText(/Cancelled\. The run stopped/)).toBeInTheDocument();
+    expect(screen.getByText(/Cancelled\. What was drafted so far is kept/)).toBeInTheDocument();
   });
 });
 
-describe("ConvergenceRunView — header + logs + done footer (bowrain)", () => {
-  it("renders the run header, per-locale ship badge, logs, and done footer", () => {
-    const model: ConvergenceRunModel = {
-      done: true,
-      finalState: "parked",
-      materializedFiles: 3,
-      logs: ["Extracted 128 blocks from 4 files"],
-      passes: [
-        {
-          pass: 1,
-          maxPasses: 3,
-          settled: true,
-          failingChecks: 1,
-          rows: [
-            {
-              locale: "fr-FR",
-              units: 12,
-              done: 12,
-              viaMemory: 8,
-              viaAI: 4,
-              state: "done",
-              localeState: "shippable",
-            },
-          ],
-        },
-      ],
-    };
-    render(<ConvergenceRunView model={model} run={{ id: "run-8f2a1c0e", trigger: "manual" }} />);
-    expect(screen.getByText("Manual run")).toBeInTheDocument();
-    expect(screen.getByText("Run run-8f2a")).toBeInTheDocument();
-    expect(screen.getByText("Shippable")).toBeInTheDocument();
-    expect(screen.getAllByText("Waiting for review").length).toBeGreaterThan(0);
-    expect(screen.getByText("Log (1)")).toBeInTheDocument();
-    expect(screen.getByText("3 files written")).toBeInTheDocument();
+describe("ConvergenceRunView: a run without a structured outcome (bowrain)", () => {
+  it("says how many files it wrote", () => {
+    render(<ConvergenceRunView model={{ ...liveModel, done: true, materializedFiles: 3 }} />);
+    expect(screen.getByText("3 translated files written")).toBeInTheDocument();
+  });
+
+  it("says that a run drafted nothing, and nothing more", () => {
+    const { container } = render(<ConvergenceRunView model={{ passes: [], done: true }} />);
+    expect(container.textContent).toBe("Nothing was drafted.");
   });
 });
 
@@ -140,9 +186,9 @@ describe("ConvergenceRunView — header + logs + done footer (bowrain)", () => {
 // the event carried blockedOnSource and the desktop dropped it, so the one
 // number explaining a stalled run was in memory and off the screen.
 describe("ConvergenceRunView — source hold", () => {
-  const model: ConvergenceRunModel = { live: true, passes: [] };
+  const model: ConvergenceRunModel = { passes: [] };
 
-  it("names the count and points at the source lane", () => {
+  it("names the count and points at the Review page", () => {
     render(
       <ConvergenceRunView
         model={model}
@@ -157,9 +203,9 @@ describe("ConvergenceRunView — source hold", () => {
     );
     const hold = document.querySelector('[data-slot="convergence-source-hold"]');
     expect(hold).not.toBeNull();
-    expect(hold!.textContent).toContain("12 segments need source review");
+    expect(hold!.textContent).toContain("12 source texts wait for review");
     expect(hold!.textContent).toContain("approved");
-    expect(hold!.textContent).toContain("source lane");
+    expect(hold!.textContent).toContain("Review page");
   });
 
   // A run that produced work but held some of it is not a stalled run, and must
@@ -172,8 +218,8 @@ describe("ConvergenceRunView — source hold", () => {
       />,
     );
     const hold = document.querySelector('[data-slot="convergence-source-hold"]');
-    expect(hold!.textContent).toContain("3 segments need source review");
-    expect(hold!.textContent).not.toContain("Nothing was produced");
+    expect(hold!.textContent).toContain("3 source texts wait for review");
+    expect(hold!.textContent).not.toContain("Nothing was drafted");
   });
 
   it("says nothing when the source is settled", () => {
@@ -183,16 +229,12 @@ describe("ConvergenceRunView — source hold", () => {
 });
 
 describe("ConvergenceRunView — a run that ended mid-pass", () => {
-  const ended: ConvergenceRunModel = { ...liveModel, done: true, finalState: "parked" };
+  const ended: ConvergenceRunModel = { ...liveModel, done: true };
 
   it("shows the row it left mid-way as stopped, not working", () => {
-    const { container } = render(
-      <ConvergenceRunView model={ended} run={{ id: "run-12345678", trigger: "hold_released" }} />,
-    );
+    const { container } = render(<ConvergenceRunView model={ended} />);
     const de = container.querySelector('[data-locale="de-DE"]')!;
     expect(de.querySelector(".animate-spin")).toBeNull();
     expect(container.querySelector(".animate-spin")).toBeNull();
-    expect(screen.getAllByText("Waiting for review").length).toBeGreaterThan(0);
-    expect(screen.getByText("Hold released")).toBeInTheDocument();
   });
 });

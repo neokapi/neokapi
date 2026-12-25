@@ -107,7 +107,7 @@ func gradeOnPlatform(t *testing.T, srv *Server, pid string) platformGrade {
 	return platformGrade{
 		stale:       stale > 0,
 		established: model.TargetStatus(nb.Status) == model.TargetStatusEstablished,
-		flagged:     reviewProvenanceOf(d, sb, "nb").Stale,
+		flagged:     reviewProvenanceOf(d, sb, "nb", nil).Stale,
 	}
 }
 

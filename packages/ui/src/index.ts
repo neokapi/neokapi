@@ -9,7 +9,7 @@ export { PortalThemeProvider, usePortalThemeClass } from "./lib/portal-theme";
 // growing its own; see lib/when.ts and preview/download.ts.
 export { relativeTime } from "./lib/when";
 export { formatSize } from "./components/resource-browser/utils";
-export { formatBytes } from "./components/preview/download";
+export { downloadBlob, formatBytes } from "./components/preview/download";
 
 // Hooks
 export { useIsMobile } from "./hooks/use-mobile";
@@ -228,7 +228,7 @@ export {
   type NeighbourhoodTableProps,
   type NeighbourhoodEntry,
 } from "./components/ui/neighbourhood-table";
-export { RunText, type RunTextProps } from "./components/ui/run-text";
+export { CodeMark, RunText, type RunTextProps } from "./components/ui/run-text";
 // The review model's cards, one per layer, drawn identically on both review
 // surfaces over the generated review model (`@neokapi/contract-types`).
 export {
@@ -334,6 +334,10 @@ export {
 } from "./components/ui/table";
 export { Tabs, TabsList, TabsTrigger, TabsContent } from "./components/ui/tabs";
 export { Textarea } from "./components/ui/textarea";
+export { CountToggle } from "./components/ui/count-toggle";
+export type { CountToggleProps } from "./components/ui/count-toggle";
+export { FindField } from "./components/ui/find-field";
+export type { FindFieldProps } from "./components/ui/find-field";
 export { Toggle, toggleVariants } from "./components/ui/toggle";
 export { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
 export { ViewTab, ViewTabGroup } from "./components/ui/view-tab";
@@ -375,6 +379,7 @@ export {
   type ConfirmDeleteButtonProps,
 } from "./components/composites/confirm-delete-button";
 export { ActionCard, type ActionCardProps } from "./components/composites/action-card";
+export { LicensesDialog, type LicensesDialogProps } from "./components/composites/licenses-dialog";
 export {
   FilterBar,
   type FilterBarProps,

@@ -113,7 +113,7 @@ func (a *App) ReleaseKeptWording(tabID, doc, locale string, blocks []string) err
 		return fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return errors.New("project has no recipe loaded")
+		return errors.New("project has no kapi.yaml loaded")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()
@@ -140,7 +140,7 @@ func (a *App) RebaseKeptDocument(tabID, doc, edit string) (DocumentRebase, error
 		return DocumentRebase{}, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return DocumentRebase{}, errors.New("project has no recipe loaded")
+		return DocumentRebase{}, errors.New("project has no kapi.yaml loaded")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()
@@ -159,7 +159,7 @@ func (a *App) DiscardKeptDocument(tabID, doc, edit string) error {
 		return fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return errors.New("project has no recipe loaded")
+		return errors.New("project has no kapi.yaml loaded")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/plugin/manifest"
+	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/pluginhost"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -54,6 +55,18 @@ func TestSourceConnectorRouteHelp(t *testing.T) {
 		err := root.Execute()
 		return out.String(), err
 	}
+
+	t.Run("a refused route prints its error in the format asked for", func(t *testing.T) {
+		for _, args := range [][]string{{"push", "--json", "--locale"}, {"push", "--output-format", "json", "--locale"}} {
+			root := &cobra.Command{Use: "kapi", SilenceUsage: true, SilenceErrors: true}
+			output.AddPersistentFlags(root.PersistentFlags())
+			AttachCommandsWithOptions(root, host, AttachOptions{DaemonPool: pool})
+			root.SetArgs(args)
+			executed, err := root.ExecuteC()
+			require.ErrorContains(t, err, "kapi push did not run")
+			assert.Equal(t, output.FormatJSON, output.ResolveFormat(executed), args)
+		}
+	})
 
 	t.Run("must fail: push --help prints the route's help", func(t *testing.T) {
 		out, err := execute(t, "push", "--help")

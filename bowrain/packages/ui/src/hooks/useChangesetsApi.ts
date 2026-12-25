@@ -31,21 +31,6 @@ export function useChangesets(status?: ChangeSetStatus) {
   });
 }
 
-/**
- * The workspace's change-sets bucketed by lifecycle status, counted over every
- * change-set rather than over the fetched page — buckets an active filter
- * excludes would otherwise read as empty rather than unknown.
- */
-export function useChangesetCounts() {
-  const { api, ws } = useWs();
-  return useQuery({
-    queryKey: ["changeset-counts", ws],
-    queryFn: () => api.getChangesetCounts(ws),
-    enabled: !!ws,
-    staleTime: 10_000,
-  });
-}
-
 export function useChangeset(changesetId: string) {
   const { api, ws } = useWs();
   return useQuery({
@@ -56,14 +41,23 @@ export function useChangeset(changesetId: string) {
   });
 }
 
+/** Reads again what a merged change-set wrote: the terms, the graph and the voices. */
+function invalidateMerged(qc: ReturnType<typeof useQueryClient>, ws: string) {
+  invalidateConceptAggregates(qc, ws);
+  for (const read of ["concept", "concept-story", "graph", "voice-profiles"]) {
+    void qc.invalidateQueries({ queryKey: [read, ws] });
+  }
+}
+
 /** A change to put before a reviewer: the change-set's name and the op it holds. */
 export interface ChangeProposal extends CreateChangeSetRequest {
   op: AddChangeSetOpRequest;
 }
 
 /**
- * Open a change-set holding one op and submit it for review. When a step fails,
- * the draft is abandoned, so no half-made change waits in the list.
+ * Open a change-set holding one op and submit it for review. Where nobody else
+ * may approve what the owner of the workspace sends, it comes back merged. When a
+ * step fails, the draft is abandoned, so no half-made change waits in the list.
  */
 export function useProposeChange() {
   const { api, ws } = useWs();
@@ -79,9 +73,11 @@ export function useProposeChange() {
         throw error;
       }
     },
+    onSuccess: ({ status }) => {
+      if (status === "merged") invalidateMerged(qc, ws);
+    },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["changesets", ws] });
-      void qc.invalidateQueries({ queryKey: ["changeset-counts", ws] });
     },
   });
 }
@@ -114,8 +110,6 @@ function invalidateLifecycle(
 ) {
   void qc.invalidateQueries({ queryKey: ["changeset", ws, changesetId] });
   void qc.invalidateQueries({ queryKey: ["changesets", ws] });
-  // A lifecycle move changes which bucket the change-set counts under.
-  void qc.invalidateQueries({ queryKey: ["changeset-counts", ws] });
 }
 
 export function useSubmitChangeset(changesetId: string) {
@@ -123,7 +117,11 @@ export function useSubmitChangeset(changesetId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.submitChangeset(ws, changesetId),
-    onSuccess: () => invalidateLifecycle(qc, ws, changesetId),
+    onSuccess: ({ status }) => {
+      if (status === "merged") invalidateMerged(qc, ws);
+    },
+    // A change that could not be merged at once is open for its next step.
+    onSettled: () => invalidateLifecycle(qc, ws, changesetId),
   });
 }
 
@@ -133,6 +131,8 @@ export function useApproveChangeset(changesetId: string) {
   return useMutation({
     mutationFn: (req?: ReviewRequest) => api.approveChangeset(ws, changesetId, req),
     onSuccess: () => invalidateLifecycle(qc, ws, changesetId),
+    // An approval is refused when the change says something else by now.
+    onError: () => invalidateLifecycle(qc, ws, changesetId),
   });
 }
 
@@ -152,11 +152,10 @@ export function useMergeChangeset(changesetId: string) {
     mutationFn: () => api.mergeChangeset(ws, changesetId),
     onSuccess: () => {
       invalidateLifecycle(qc, ws, changesetId);
-      // A merge applies ops to the live graph + voice profiles.
-      invalidateConceptAggregates(qc, ws);
-      void qc.invalidateQueries({ queryKey: ["graph", ws] });
-      void qc.invalidateQueries({ queryKey: ["voice-profiles", ws] });
+      invalidateMerged(qc, ws);
     },
+    // A refused merge can send the change back for approval.
+    onError: () => invalidateLifecycle(qc, ws, changesetId),
   });
 }
 

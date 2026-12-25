@@ -121,6 +121,51 @@ func TestStageGovernanceWrite(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, GovernanceConflict, st.State)
 		assert.Empty(t, st.Objects)
+		assert.EqualError(t, st.Conflict, "kapi.yaml was changed here and on the server, and your kapi.yaml does not hold the server's change yet: "+
+			"on the server server.converge is on-push. Run `kapi pull` for a change made in Bowrain, or edit kapi.yaml, then push again")
+	})
+
+	t.Run("a recipe that holds the venue's change writes its own over it", func(t *testing.T) {
+		both := gov("on-push")
+		both.Document = json.RawMessage(strings.Replace(string(both.Document), `"name":"govpush-stage"`, `"name":"renamed"`, 1))
+		require.NotEqual(t, gov("on-push").Digest(), both.Digest())
+		st, err := app.StageGovernanceWrite(ctx, root, both, agreed, nil)
+		require.NoError(t, err)
+		assert.Equal(t, GovernanceWritten, st.State)
+		assert.Equal(t, newer, st.Base)
+		assert.Nil(t, st.Conflict)
+	})
+
+	t.Run("a person can write theirs over the venue's", func(t *testing.T) {
+		// Neither a head the checkout never took nor one that moved since is
+		// written over by itself.
+		for _, held := range []GovernanceAgreement{{}, agreed} {
+			st, err := app.StageGovernanceWrite(ctx, root, manual, held, nil)
+			require.NoError(t, err)
+			assert.Equal(t, GovernanceBehind, st.State)
+		}
+		st, err := app.ReplaceGovernance(ctx, root, manual, nil)
+		require.NoError(t, err)
+		assert.Equal(t, GovernanceWritten, st.State)
+		assert.Equal(t, newer, st.Base, "the write names the head it goes over, so the venue refuses it when its head has moved")
+		require.Len(t, st.Replaced, 1)
+		assert.Equal(t, "server.converge (the server has on-push)", st.Replaced[0].OnVenue())
+		assert.Equal(t, manual.Digest(), st.Agreement.Digest)
+	})
+
+	t.Run("a venue that holds the recipe's governance is not written to", func(t *testing.T) {
+		st, err := app.ReplaceGovernance(ctx, root, gov("on-push"), nil)
+		require.NoError(t, err)
+		assert.Equal(t, GovernanceAgreed, st.State)
+		assert.Empty(t, st.Objects)
+		assert.Empty(t, st.Replaced)
+	})
+
+	t.Run("a checkout that does not know what both held keeps the conflict", func(t *testing.T) {
+		st, err := app.StageGovernanceWrite(ctx, root, gov("on-push-too"), GovernanceAgreement{Digest: "gone", Head: first}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, GovernanceConflict, st.State)
+		assert.Empty(t, st.Conflict.NotTaken)
 	})
 
 	t.Run("a head this checkout never agreed with is the venue's governance", func(t *testing.T) {
@@ -275,6 +320,11 @@ func TestStageGovernanceWriteAgreesThroughGit(t *testing.T) {
 		st, err := app.StageGovernanceWrite(ctx, root, gov("on-push"), GovernanceAgreement{}, at)
 		require.NoError(t, err)
 		assert.Equal(t, GovernanceBehind, st.State)
+		assert.Equal(t, other.Commit, st.HeadCommit, "a clone that lacks the commit says which one")
+
+		st, err = app.ReplaceGovernance(ctx, root, gov("on-push"), at)
+		require.NoError(t, err)
+		assert.Equal(t, second, written(st).Commit, "the write names its own commit, so the next clone agrees with it")
 	})
 
 	t.Run("a head whose commit's recipe holds other governance is the venue's", func(t *testing.T) {
@@ -284,5 +334,6 @@ func TestStageGovernanceWriteAgreesThroughGit(t *testing.T) {
 		st, err := app.StageGovernanceWrite(ctx, root, gov("on-push"), GovernanceAgreement{}, at)
 		require.NoError(t, err)
 		assert.Equal(t, GovernanceBehind, st.State)
+		assert.Empty(t, st.HeadCommit, "the clone has that commit")
 	})
 }

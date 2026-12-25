@@ -76,7 +76,7 @@ func TestTrackedTableCellsStayThroughAnEdit(t *testing.T) {
 	for _, mark := range []string{`<w:cellIns` + who + `/>`, `<w:cellDel` + who + `/>`, `<w:cellMerge` + who + ` w:vMerge="cont" w:vMergeOrig="rest"/>`} {
 		body := `<w:tbl><w:tr><w:tc><w:tcPr>` + mark + `</w:tcPr><w:p><w:r><w:t>One seller</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
 		out := editSourceInPlace(t, replayDocx(t, body), "a.docx", replaceInSource("seller", "partner"))
-		assert.Equal(t, replayDocHead+strings.Replace(body, `<w:t>One seller`, `<w:t xml:space="preserve">One partner`, 1)+replayDocTail,
+		assert.Equal(t, replayDocHead+strings.Replace(body, "One seller", "One partner", 1)+replayDocTail,
 			string(zipPartBytes(t, out, "word/document.xml")))
 	}
 }

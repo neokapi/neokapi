@@ -15,7 +15,7 @@ zap trash: ["~/Library/Caches/Kapi", "~/.config/kapi-desktop"]
 
 The syntax tree distinguishes the description from the filesystem paths by its
 position: the description is an argument to `desc`, while the paths belong to an
-array under `zap`. Configure the calls containing prose in the recipe:
+array under `zap`. Configure the calls containing prose in `kapi.yaml`:
 
 ```yaml
 - path: deploy/homebrew/*.rb
@@ -54,7 +54,7 @@ under `capabilities.comments`: TypeScript, TSX, JavaScript, Python, Bash, CSS,
 Rust, Java, C#, C, C++ and Ruby. kapi sends a file's bytes over the `LocateComments` RPC and reads back what a built-in comment
 provider such as Go's returns: each comment's byte span and lines, its subject,
 whether it documents a declaration, its runs, and the comments set aside with
-their reason. A recipe reaches it with `comments: true` on a content item.
+their reason. A `kapi.yaml` reaches it with `comments: true` on a content item.
 
 The plugin never writes a file. For a language whose manifest entry declares
 `rewrite`, which TypeScript, TSX and JavaScript do, `kapi apply` writes a comment
@@ -152,7 +152,7 @@ What the provider decides:
 Each language's canary and comment markers are declared twice, in its Go file
 (such as `jsts.go`) and in `manifest.json`, and a test holds the two equal. kapi sends the manifest's
 canary through the plugin beside every real file, and reads a single comment line
-through the manifest's markers when a recipe declares comment directives.
+through the manifest's markers when a `kapi.yaml` declares comment directives.
 
 ### The oracle
 

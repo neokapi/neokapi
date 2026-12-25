@@ -61,7 +61,7 @@ and how it is settled, with the evidence.
 5. **Everything else is derived.** `.kapi/work/` and Bowrain's history tables are rebuilt
    from the homes and the log.
 
-"Source" becomes recipe policy. The recipe names the authoritative edition; every other
+"Source" becomes a policy of the project manifest. `kapi.yaml` names the authoritative edition; every other
 edition records the revision it was derived from (`basis`). Translation is one kind of
 derivation, a same-language channel edition is another, and the engine treats both alike.
 
@@ -181,9 +181,9 @@ existing content, `if_match` (section 4).
 | Op | Body | Replaces on main | Who may send it |
 | --- | --- | --- | --- |
 | `decide` | `at` with an edition, `if_match`, `outcome` (`establish`, `reject`, `withdraw`, `prereview`), `score?` (0 to 100), `reasons?` | `kapi apply` review entries; desktop Approve and Reject; Bowrain `PUT …/review`, bulk review, approve-passing, `PUT …/status`; MCP `pre_review_unit` (as `prereview`) | a person; an agent sends `prereview` only (`host/convergereport.go:155-159` already refuses agent decisions) |
-| `term` | `action` (`upsert`, `delete`) and today's term fields (`status`, `replacement`, `replaces`, `do_not_translate`, `advisory`, `competitor`) | `kapi apply` term entries | a person; an agent observes or corrects instead (`host/mcp_grow.go:30-37`) |
+| `term` | `action` (`upsert`, `delete`) and today's term fields (`status`, `replacement`, `replaces`, `do_not_translate`, `advisory`, `competitor`) | `kapi apply` term entries | a person; an agent's or a tool's is a suggestion, and is refused with `replaces` or `do_not_translate` |
 | `memory` | `action` (`add`, `delete`), `from: {edition, text}`, `to: {edition, text}` | `kapi apply` memory entries | a person |
-| `recipe` | `path`, `value`, through the `project.SetField` allowlist | `kapi apply` recipe entries | a person |
+| `recipe` | `path`, `value`, through the `project.SetField` allowlist | `kapi apply` entries for `kapi.yaml` | a person |
 
 **Why each one earns its place.** `set_content` and `replace_text` are the two shapes every
 edit path on main already takes: a whole new text, or a partial change that keeps everything
@@ -276,8 +276,9 @@ pcOpen 2, text `order`, pcClose 2, text `.`. Placeholder text shows them as
 {"op": "decide", "at": {"doc": "docs/guide.md", "block": "install/p", "edition": "fr"},
  "if_match": "r:74dbfac2ed1c9d6e", "outcome": "prereview", "score": 80, "reasons": ["terminology"]}
 
-// 12. A term beside the content fix.
-{"op": "term", "action": "upsert", "term": "handbook", "status": "preferred", "replaces": "shop guide"}
+// 12. Terms beside the content fix: a word to write, and a word to avoid.
+{"op": "term", "action": "upsert", "term": "handbook", "status": "preferred"}
+{"op": "term", "action": "upsert", "term": "shop guide", "status": "forbidden", "replacement": "handbook"}
 
 // 13. A native DOCX operation, guarded by the document digest (after 1.3.0).
 {"op": "native", "doc": "report.docx", "if_match": "sha256:9c1e…", "name": "docx.append_paragraph",
@@ -525,7 +526,7 @@ project a read names it too where the document's path names its language (sectio
 edition a read lists carries its `status`. An edition with no recorded status is `untranslated`
 when its text is the source's, as a file the source filled holds it, and `new` otherwise. A
 bilingual file that keeps its translation in it (a PO catalog) lists the edition it holds, in the
-language its header declares (a PO catalog's `Language`), else the one the recipe's targets and
+language its header declares (a PO catalog's `Language`), else the one the project manifest's targets and
 the file's name or directory give. A block offers `remove_edition` only where the read shows a
 translation it holds, whether its file keeps translations in it or each in a file of its own.
 Reads are paged with a cursor, so a large document is never read whole into one response.
@@ -536,7 +537,7 @@ In a kapi project the German edition of `docs/guide.md` is `de/guide.md`, read m
 its blocks holding German in `Source` and stamped with the project's source locale
 (`apps/kapi-desktop/backend/checks.go:897-899`). The canonical address is
 `{"doc": "docs/guide.md", "block": "install/p", "edition": "de"}`. The service finds the
-edition's file from the recipe's target template, joins its blocks to the authoritative
+edition's file from the project manifest's target template, joins its blocks to the authoritative
 document by key, then translation-invariant address, then position (the join
 `host/checkservice.go:80` already performs), and writes through that file's skeleton. When the
 file does not exist yet, the service materializes it from the authoritative document's skeleton,
@@ -637,7 +638,7 @@ and edited with `set_content`. Its revision is the comment digest `kapi check` a
 (`comment_sha256`, `host/apply.go:49-55`). The file home writes it through `core/comment` with
 today's guarantees: re-read compare-and-swap, the per-language write canary, the formatter's
 agreement and a check scoped to the diff (`host/apply_comment.go:111-344`). The `lines` field
-becomes unnecessary once keys are unique per file; `width` moves to a recipe setting.
+becomes unnecessary once keys are unique per file; `width` moves to a `kapi.yaml` setting.
 
 Gap after WP2: `kapi apply` routes a change set of comment operations to the comment write path
 beside the service (`host/apply_changeset_comment.go`), not through a home. That path runs
@@ -713,7 +714,7 @@ never blocks" asks for.
 
 | | File home (working tree; also the browser's memfs) | Workspace home (no file) | Stream home (Bowrain rows) |
 | --- | --- | --- | --- |
-| Read | the recipe-bound reader with a wired skeleton; digest `H0`. One read path serves read, preview and apply (`main-defects` commit `eed207044` moves `inspect`, `--diff` and `extract_content` onto the write's reader) | the head row and blobs | the addressed rows |
+| Read | the reader that `kapi.yaml` binds, with a wired skeleton; digest `H0`. One read path serves read, preview and apply (`main-defects` commit `eed207044` moves `inspect`, `--diff` and `extract_content` onto the write's reader) | the head row and blobs | the addressed rows |
 | Per-operation check | `EditionRevision` of the block as read | the same function on the stored edition | the same function on the row, inside the transaction |
 | Stage | stream reader → `ApplyBlock` → writer into a temporary file beside the target, mode bits kept | stage the `content.edit` operation | apply in memory under `SELECT … FOR UPDATE` (`bowrain/store/blockupdate.go:12-18`) |
 | Commit | take the advisory lock; re-hash; if still `H0`, rename; otherwise re-read, re-check every `if_match`, re-apply once if all hold and rename; else refuse those operations `stale`; release | a conditional record: the log append checks the expected head for the subject inside its `BEGIN IMMEDIATE` transaction (`core/workspace/local.go:256-268`) | write rows, `block_history` and `change_log` in the same transaction |
@@ -819,7 +820,7 @@ content-addressed blobs and the log (codex-design §3).
 | H1 working tree (git) | sources, delivered targets, `kapi.yaml`, context exports that only an import reads, decision shards | the file home; git authoritative for text, branches and merges; shards stay an import format |
 | H2 `.kapi/work/store.db` | block cache, overlays, stamps, **and the only copy of parked drafts** (`host/storedtargets.go:14-27`) | a cache; parked drafts move to the workspace home |
 | H3 workspace (`workspace.db`, project stores) | the log; terms, memory, voice, rules and decisions as projections | the same, plus `content.edit`, `document.adopt`, the history view and the workspace home |
-| H4 context backend (the Bowrain project the recipe connects to) | the log, exchanged | unchanged; `content.edit` segments travel with the rest |
+| H4 context backend (the Bowrain project `kapi.yaml` connects to) | the log, exchanged | unchanged; `content.edit` segments travel with the rest |
 | H5 browser | in-memory forks, a JSON ledger sidecar, no log (`host/projectstore.go:212-219`) | the same workspace on sqlite-wasm: in memory in 1.3.0, OPFS after |
 | H6 KPZ | a portable snapshot | a portable workspace home plus log segments; checkpoints are already `.kpz` (`core/projector/checkpoint.go:21-120`) |
 | H7 Bowrain | rows per stream, `block_history`, `change_log`, its own decision ledger | the stream home; history rows written from the same transition shape; after 1.3.0 the log exchanged as a `workspace.Remote` |
@@ -929,7 +930,7 @@ to sit in the log's transaction because the projector's lock is per process
 (`core/projector/projector.go:265-266`) and the desktop and an MCP agent are different
 processes.
 
-The service picks the home from the recipe: a locale with a file template is a file home; a
+The service picks the home from `kapi.yaml`: a locale with a file template is a file home; a
 parked locale under `on-converge` is a workspace home until it ships. A projection guard rule
 forbids an `edition_head` row for an edition whose home is a file, so the workspace never
 becomes a second copy of file-backed content.
@@ -944,7 +945,7 @@ has. Decision D4.
 
 ### 5.7 Edits made outside kapi
 
-A person saving in an editor records nothing at that moment. kapi learns on the next read
+A person saving in an editor records nothing at that moment. kapi sees the change on the next read
 (extraction, `kapi up`, the desktop's file watcher, `apps/kapi-desktop/backend/filewatcher.go:10-38`):
 the edition's revision ends no recorded chain, so the service records a `content.edit` with
 origin `observed` and an unknown actor. That is today's "taken over by a person; basis unknown"
@@ -977,7 +978,7 @@ author (proposal).
 
 1. **An agent edits a source paragraph through MCP.** `apply_edits` decodes the change set and
    the server fixes the actor to the agent's session. The service resolves `docs/guide.md` to its
-   file home and the recipe's reader, checks `if_match`, applies `replace_text`, runs the commit
+   file home and the project manifest's reader, checks `if_match`, applies `replace_text`, runs the commit
    check on the changed edition, writes under the lock by rename, and records `content.edit` with
    runs before and after. The source ladder drops to `written`; every derived edition reads stale
    and is listed in `invalidates`; `translate_after` holds or releases re-drafting.
@@ -1099,8 +1100,8 @@ names no basis keeps it, `Block.DerivationStanding` grades it against the editio
 read takes a derived edition's basis from it before asking the host. The decision ledger pairs the
 same revisions (section 6.3).
 
-A translation a reader files under no language (a KBF bundle's `unlabelled` edition, an xcstrings
-localization keyed by the empty string, the translation of a Qt TS file that names no language)
+A translation a reader files under no language (a KBF bundle's `unlabelled` edition, an entry of an
+xcstrings file keyed by the empty string, the translation of a Qt TS file that names no language)
 has no key of its own, because the zero key names the document's own edition. It sits apart from
 `Editions`: `TargetEdition("")` and the other target accessors given the empty locale read and
 write it, `EachTargetEdition` yields it under the zero key, and `EditionKeys` and `EachEdition`
@@ -1122,23 +1123,23 @@ the name `Editions`.
 
 | Main's source-first mechanism | In the end state |
 | --- | --- |
-| `source_language` in the recipe | names the authoritative edition per collection (and per coordinate where a recipe declares one) |
+| `source_language` in `kapi.yaml` | names the authoritative edition per collection (and per coordinate where a `kapi.yaml` declares one) |
 | `Block.Source`, `Block.Targets` | `Editions[authoritative]`, every other edition |
 | two ladders (#2974): source `written → established`, target `draft → translated → established` | one ladder per role: the authoritative edition climbs the first, a derived edition the second |
 | `defaults.translate_after` (#2983; `core/model/sourcestatus.go:52-100`) | a derivation gate: an edition derived from X is produced only once X reaches the level |
 | decision pairing `(source hash, target hash)` (the block state and the decision record AD) | `(basis revision, revision)`; the same shape with peer names |
 | content memory pairs | `from` edition and `to` edition |
-| recipe term rules per target locale (#3000) | per derived edition's language |
+| term rules in `kapi.yaml` per target locale (#3000) | per derived edition's language |
 | `edit.Classify` against "the source an answer was approved for" (`core/edit/kind.go:52-62`) | against the text at `Derived.Rev` |
 
 | Context | Authoritative edition |
 | --- | --- |
 | the engine with no project | the first native edition: the file's own language, or the `srcLang` of an XLIFF file |
 | a kapi project | the collection's source language in `kapi.yaml` |
-| a Bowrain stream | the project's source language, as pushed with the recipe settings (#2990) |
+| a Bowrain stream | the project's source language, as pushed with the settings of `kapi.yaml` (#2990) |
 
 A non-translation peer works the same way. `en;channel=short` derived from `en` is governed by
-its channel's voice and gated by `translate_after` if the recipe says so. Two editions with no
+its channel's voice and gated by `translate_after` if `kapi.yaml` says so. Two editions with no
 derivation (A/B copy in an application) have no basis and no derivation gate. No reader, writer
 or tool produces a tone or channel edition today (main-model §2), so this costs nothing until one
 does.
@@ -1264,8 +1265,8 @@ Two codex choices are dropped:
 ### 7.3 When a format gets a native adapter
 
 Every format starts with the wrapper: its reader with a wired skeleton, and its same-format
-writer replaying the skeleton (what `EditDocument` does today, `host/toolbox.go:238-361`). 28
-built-in formats have a skeleton pair, and 26 of 29 writers reproduce an unedited input byte for
+writer replaying the skeleton (what `EditDocument` does today, `host/toolbox.go:238-361`). Most
+built-in formats have a skeleton pair, and most writers reproduce an unedited input byte for
 byte (`core/formats/sourceedit_test.go`; codex-design §2.1, observed). A format gets a native
 adapter only when one of three tests fails in its matrix or benchmark (engine-first §8.3):
 
@@ -1302,8 +1303,8 @@ Before anything is written, the service checks the changed editions through a `C
 the host supplies, with the resolution `kapi check` uses:
 
 - term rules from `gateTermRules` (`host/termrules_gate.go:40`), which the ship gate, `kapi
-  status`, `kapi up` and `kapi check --target-lang` already share, and which merges recipe term
-  rules with the terms store (#3000);
+  status`, `kapi up` and `kapi check --target-lang` already share, and which merges the term
+  rules in `kapi.yaml` with the terms store (#3000);
 - the governance point from `ResolveGovernanceAtPoint` (`host/governance.go:69`);
 - voice and hygiene analyzers from the check pipeline the desktop calls
   (`host/checkservice.go:12-30`).
@@ -1541,7 +1542,7 @@ Packages (proposal):
 | `core/change/worktree` | the file home: layout interface, advisory lock, temporary file and rename, comment writing | Apache (framework) |
 | `core/change/wshome` | the workspace home over `core/workspace` and `core/projector` | Apache (framework) |
 | `core/change/changetest` | the conformance suite, one table of change sets run against every home (the pattern `core/venue/venuetest` follows) | Apache (framework) |
-| `host` | builds the service for a project: recipe layout, `CommitCheck`, `Policy`, a projector-backed `Recorder`, home selection; `App.Changes(cmd)` | Apache |
+| `host` | builds the service for a project: the layout of `kapi.yaml`, `CommitCheck`, `Policy`, a projector-backed `Recorder`, home selection; `App.Changes(cmd)` | Apache |
 | `bowrain/…` | the stream home over Postgres rows, RBAC/ABAC policy, server commit check, `block_history` recorder | AGPL |
 
 The service lives in the framework so the Bowrain server builds it without importing the `host`
@@ -1692,8 +1693,8 @@ The browser build runs the same service and the same stores.
 - The offline outbox stores change sets instead of 13 operation kinds
   (`bowrain/apps/bowrain/backend/offlineop.go:13-27`) and replays them with their preconditions, so a
   stale offline edit is refused instead of silently winning.
-- Jobs that write targets (`ai-translate`, `pseudo-translate`, `tm-translate`, `bulk-apply-memory`,
-  the convergence orchestrator) run tools whose views apply operations and commit through the
+- Jobs that write targets (`ai-translate`, `pseudo-translate`, `tm-translate`, the convergence
+  orchestrator) run tools whose views apply operations and commit through the
   service.
 - Rollback writes a `set_content` with the runs from history and the current revision, a new edit as
   today (`handlers_rollback.go:95`).
@@ -1744,7 +1745,7 @@ reached the same conclusion about the Part-based service (r6 §5.1). Decision D1
 | Bowrain content, review, status and note write routes plus MCP | 2 `PUT` content routes, 4 review and status routes, note routes, `update_block` | 1 route and `apply_edits` |
 | Browser store implementations | 4 in-memory forks and a JSON ledger sidecar | 0 |
 | Hidden RPC services | 1 (`kapi engine serve`, 7 RPCs including `Merge`) | 0 |
-| Content engines | 1 on main (codex would have added a second, 18.5k lines covering 6 of 38 formats and 0 of 34 tools, r1 §1.1, r7 §7) | 1 |
+| Content engines | 1 on main (codex would have added a second, 18.5k lines covering a few of the formats and none of the tools, r1 §1.1, r7 §7) | 1 |
 | New words | | edition, change set (user-facing); home, revision (contributor-facing) |
 
 What an agent learns shrinks from 6 kinds across 26 fields with prose rules, block id versus
@@ -2249,7 +2250,7 @@ beside all of them in package-sized PRs.
     producer's score, no derivation (`core/change.Consequences`).
   - `@neokapi/kapi-format` and `@neokapi/i18n-react` are 3.0.0, the major that reads and writes
     schema 2, documented as the pair for kapi 1.3.0.
-  - A push sends each basis under the recipe's source language and Bowrain stamps every source
+  - A push sends each basis under the project manifest's source language and Bowrain stamps every source
     revision under the project's (`projects.default_source_language`, fixed once the project
     holds content). The push names its language at init, and the server refuses one whose
     language is not the project's, naming both (`venue.SourceLanguageMismatch`).
@@ -2276,9 +2277,9 @@ beside all of them in package-sized PRs.
   - The staleness gate reads a translation's latest write rather than the write that left the
     revision on disk (the list after 1.3.0 from WP7 and WP8), so it does not pair either.
   - The project authority policy (section 6.3). Every `Authoritative` call passes
-    `AuthorityPolicy{}`, the engine's rule, and none passes the recipe's source language. The two
-    agree while a block's `SourceLocale` is the recipe's source language. They differ for a
-    bilingual file whose own source language is not the recipe's, where section 6.3 makes the
+    `AuthorityPolicy{}`, the engine's rule, and none passes the project manifest's source language. The two
+    agree while a block's `SourceLocale` is the project manifest's source language. They differ for a
+    bilingual file whose own source language is not the project manifest's, where section 6.3 makes the
     project's language authoritative.
   - No change-contract address names the translation filed under no language, so a transform
     tool's edit plan that rewrites every locale `TargetLocales` lists (span-classify among them)
@@ -2368,7 +2369,7 @@ revert by session for content.
 The engine boundary is a package and an interface. `core/change` with a file home, no
 commit check and no recorder is the project-free engine codex's `neo` describes: read, apply, describe
 and export over files, with no workspace, providers or network (r6 §1.2). `kapi` is the host that adds
-the recipe layout, the commit check, the actor policy and the projector-backed recorder. The module
+the layout of `kapi.yaml`, the commit check, the actor policy and the projector-backed recorder. The module
 graph enforces the line: `core/change` imports no host package.
 
 So, for edits, a split removes nothing: there is one contract either way, and a second binary could not
@@ -2444,7 +2445,7 @@ moves into 1.3.0 as WP14. The guided lab learning path from the codex study is n
 | D12 | Browser storage | sqlite-wasm: memory in 1.3.0, OPFS in a Worker after | No browser ships SQLite; the official build is measured, small and passes main's store suites | ncruces (+3.8 MB gzip, slower) behind the same driver contract |
 | D13 | Bowrain log remote and decisions keyed by pairing | After 1.3.0 | 1.3.0 already moves every Bowrain write route; the sync wire keeps working | In 1.3.0 the server's decision key and the sidecar retire at once |
 | D14 | neo/kapi | No split and no second name in 1.3.0, after the WP5 measurements; **decided as recommended** | The project-free arm passed nothing kapi failed; its lower cost (Codex 0.68, Claude 0.80 of skill-cli's median input; Claude 0.98 outside the translation and gate tasks) came from its skill text; the Go module builds the engine without cgo or ICU; a second artifact costs five builds, signing and a product name each release | A second name ships a help surface that already drifts and a Windows answer, for an audience no measurement found |
-| D15 | Vocabulary | "Edition" and "change set" enter `brand-communication.md`; "home" stays contributor vocabulary; "venue" keeps its meaning | "Venue" already means where the loop runs (`web/docs/kapi/convergence.mdx:471-484`, the recipe's venue binding), and "store" is overloaded | Using "venue" for the text's home teaches it two meanings inside the explanation the founder asked for |
+| D15 | Vocabulary | "Edition" and "change set" enter `brand-communication.md`; "home" stays contributor vocabulary; "venue" keeps its meaning | "Venue" already means where the loop runs (`web/docs/kapi/convergence.mdx:471-484`, the project manifest's venue binding), and "store" is overloaded | Using "venue" for the text's home teaches it two meanings inside the explanation the founder asked for |
 
 D14's row records what the WP5 measurements found. The founder decided it as recommended: no
 split and no second name in 1.3.0, which settles what section 15.3 left open (an alias if a
@@ -2462,7 +2463,7 @@ installed by no channel.
 | All-or-nothing change sets raise refusal recovery cost | #2227 found recovery dominates agent cost | The result names the failing operation and its `current` content; WP5 measures recovery turns |
 | The commit check slows every apply | not measured by anyone | Deterministic analyzers only; cache per point and log head; WP4 measures |
 | Log volume and the context fold | 52.5 MB per 75,000 hash-only transitions; fold 1.7 times slower (ws-store §9) | Hash-only machine records; checkpoints; log compaction still needs a design |
-| The workspace home shadows a file-backed edition | inference | Home chosen from the recipe; projection guard rule |
+| The workspace home shadows a file-backed edition | inference | Home chosen from `kapi.yaml`; projection guard rule |
 | Attribute hooks are subtly wrong per format | contract-first's own HTML hook mishandled an escaped value (its §1.7) | Matrix cells; refuse by default |
 | Bowrain tokens and refusal semantics change (D8) | `bowrain/core/store/revision.go:24-46` | Data reset; Bowrain e2e on real PostgreSQL |
 | The 1.3.0 ledger pairs on text hashes while `basis` is code-aware, so an `href`-only source change stales a merge basis and leaves an approval in place | `core/state/state.go:27-46` | Accept for 1.3.0; the pairing moves to revisions with the flip |

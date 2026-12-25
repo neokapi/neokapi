@@ -39,7 +39,6 @@ var grpcMethods = map[string]grpcAccess{
 	"CreateVersion": {need: principal.Need{Permission: platauth.PermManageStreams}, route: "POST /:ws/:id/tags"},
 	"ListVersions":  {need: principal.Need{Permission: platauth.PermViewContent}, route: "GET /:ws/:id/tags"},
 	"PullContent":   {need: principal.Need{Permission: platauth.PermManageConnectors, Workspace: true}, route: "POST /:ws/connectors/:id/fetch"},
-	"PushContent":   {need: principal.Need{Permission: platauth.PermManageConnectors, Workspace: true}, route: "POST /:ws/connectors/:id/publish"},
 	"ExecuteFlow":   {need: principal.Need{Permission: platauth.PermRunFlows}},
 	// Each event is judged on the project it is about, for this permission.
 	"Subscribe": {listed: true, need: principal.Need{Permission: platauth.PermViewContent}, route: "GET /:ws/events"},

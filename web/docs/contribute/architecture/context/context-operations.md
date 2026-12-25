@@ -67,7 +67,8 @@ establish a rule by supplying a status on a record.
 The kinds persist as `context.<kind>` and fall into three groups.
 
 - **Kinds with a subject.** `observe` records something noticed: a note in
-  prose, or a term rule stated as the form to use and the forms to avoid.
+  prose, or a term rule stated as the form to use and the forms to avoid. A
+  term rule may state only one of the two: a word to write, or a word to avoid.
   `correct` records a change of wording at a location, and may include the
   rule it implies. `import` (a context file a person read in) and `edit` (a
   rule or a voice profile a person wrote directly) are established from the
@@ -127,6 +128,10 @@ only **standing**: another session recording the rule, and the preferred form
 appearing in the content. Three kinds count **against** the rule: a
 correction away from it, a withdrawal, and content changing to a rejected form
 ([Settling](../../implementation/context/context-operations.md#settling)).
+
+Evidence names a file by its path in the project. The log is shared, and an
+absolute path means something on one machine alone. kapi accepts either form of
+a path, records the path in the project, and refuses a file outside it.
 
 Evidence that quotes a file names the block that holds the quote, so a surface
 can show the sentence in its document. The block is recorded when the operation
@@ -211,7 +216,7 @@ the change states that revision, and one that states another is refused with
 "the question changed, read it again". A decision that sets the change aside
 takes no revision.
 
-A voice profile on a hosted venue belongs to every project of the workspace. A
+A voice profile on a server belongs to every project of the workspace. A
 decision about an edit of it is therefore recorded in the log of each project,
 in one transaction with the write of the profile. The logs of two projects hold
 the same suggestion when its operation has the same id and the same content.
@@ -226,7 +231,8 @@ Retrieval, checks, drafting, the governing fingerprint and every machine that
 pulls therefore see the rule through one code path.
 
 - Keeping a word rule writes a concept. The concept is marked advisory when
-  the rule is advisory.
+  the rule is advisory. A word to write is stored as a preferred term, and a
+  word to avoid as a forbidden one.
 - Dropping a word rule deletes that term and leaves the concept's other terms.
 - Dropping a voice-profile `edit` restores the profile, if no later write has
   changed it.
@@ -234,8 +240,27 @@ pulls therefore see the rule through one code path.
   applies.
 - An agent's or a tool's term is recorded as an `edit` that admission keeps
   as a suggestion. The store is not changed until a person keeps it.
-- An agent's or a tool's content-memory or recipe entry is rejected, because
+- The subject also carries the term's status and language when they are not the
+  usual ones, and keeping the suggestion writes both. Every place that offers to
+  keep a suggestion states them, in one sentence that all of them share
+  (`rulesview.Sentence`). A person therefore keeps exactly what they read.
+- `replaces` and `do_not_translate` change a whole concept, and the card of a
+  suggestion does not show that concept. An agent's or a tool's entry with
+  either one is rejected, and a person applies it.
+- An entry that cannot be carried out is rejected, and nothing is recorded. An
+  example is a `replaces` that names a term the project does not hold, or one
+  that would change whether the other terms of that concept fail a check.
+- A check reads a term rule in another language than the project is written in
+  from the terms store only, where each term has its language beside it. Such a
+  rule cannot be widened to the workspace.
+- An agent's or a tool's content-memory or `kapi.yaml` entry is rejected, because
   neither has a suggestion form.
+
+Every surface that says where a rule applies reads one answer
+(`rulesview.Places`). The place of each source file decides it, and a file can
+have a place of its own inside its collection. The answer names the collections
+the rule applies to as a whole. Where a rule applies to some files of a
+collection, it names those files.
 
 A note contains no rule, so keeping one writes to no store. Every retrieval
 result and rules file whose point the note covers lists it under
@@ -251,6 +276,46 @@ The log therefore contains each rule twice:
   that contains the rows, which replays into the store.
 
 A call that changes a rule or a note refreshes the rules files when it ends.
+
+### Answers given on a server {#an-answer-takes-effect-where-it-is-given}
+
+A person answers a suggestion in a checkout or on a server. The rule is in
+force as soon as the answer is, in both places.
+
+- A checkout records the answer and then writes the term. A push sends both.
+- A server writes the term itself, in the transaction that records the answer
+  or approves a pushed one. It compares the rules in force before and after,
+  and records one store write for each rule that came into force, changed or
+  was taken out. The write names the rule as its cause and the member who
+  answered as its author. Every checkout receives it with an ordinary pull.
+
+Both sides derive the rows from the rule and the terms that are already there,
+with one shared function. A rule that was kept in two places is therefore one
+term. A push that brings a kept rule together with its store write adds nothing
+to it, in whatever order the log holds the two, and the words keep the status
+that their author gave them. If the push says something else about a word than its
+rule does, the approval writes what the rule says, and the reviewer is shown that.
+
+Each project's log holds its own share of a term that several projects have.
+An answer writes the term in each of these logs, so it needs the right to change
+the term and to review rules in every one of those projects. If the member lacks
+it in one of them, the whole answer stands as a suggestion.
+
+A rule can name a lifetime that the terms store cannot hold. Such a rule is
+refused when it is recorded, kept or approved, and the error says why.
+
+A server carries out the answers of a log that holds no store write for them, once
+per project and with the rights that the members who answered have today. It
+leaves a rule alone if somebody has written its words since the answer. If an
+answer cannot be carried out, the rule becomes a suggestion again, and a verdict
+records who gave the answer and why it lapsed (`workspace.GateLapse`):
+
+- the member may no longer decide about the term, or has left;
+- the answer came with an API token that may not decide about it, or that is gone;
+- the terms say to write the word that the rule avoids;
+- the terms store cannot hold the rule's dates.
+
+After that, a rule is in force or it waits for a person.
 
 ### Importing a checkout's context files {#reading-a-checkouts-context-files-is-an-operation-too}
 
@@ -369,7 +434,9 @@ kind registry (`contextop.RuleOf`). Each entry declares:
   aside a rule, so `PersonDecides` applies);
 - the permission its author needs: a store's custodian, the project's
   manager, the subject's custodian read through the operation it acts on
-  (`NeedOf`), or the rule for each setting name (`SettingRuleOf`);
+  (`NeedOf`), or the rule for each setting name (`SettingRuleOf`). An `attest`
+  needs the custodian of the item it names: a term, a rule of a voice, or the
+  operation that it reviews;
 - the reach of its effect: the project, every project with a shared concept,
   or the workspace;
 - whether a rejected write is kept as a suggestion, and whether only the
@@ -377,9 +444,9 @@ kind registry (`contextop.RuleOf`). Each entry declares:
 
 The registry rejects a kind it does not list. It also rejects an operation
 whose subject cannot be read: a target that is not in the log, an
-undecodable payload, or an undeclared subject kind. Needs are framework
-terms. A server maps each need to one of its own permissions, so kapi and a
-server read one table.
+undecodable payload, an undeclared subject kind, or an `attest` that names one
+item and is about another. Needs are framework terms. A server maps each need to
+one of its own permissions, so kapi and a server read one table.
 
 ### Admission {#admission}
 
@@ -517,7 +584,7 @@ push by the member who made it.
 ### Governance writes {#governance-writes}
 
 A project's governance is a chain of `governance.write` operations in its log.
-Each one contains the recipe's governance document and its recipe-owned
+Each one contains the project manifest's governance document and its `kapi.yaml`-owned
 settings ([the context store and graph](./context-store-and-graph.md#hosted-venue-governance)).
 Its `Base` is the governance write that was the head when its author read it,
 or empty for the first write. The head is the last governance write that no
@@ -533,8 +600,12 @@ permission (`contextop.NeedProject`).
 
 Admission rejects a governance write whose `Base` is not the head
 (`contextop.RefusedStale`). Of two edits made over the same head, only the
-first is applied. The second is rejected at append, with the head it missed,
-and a person reconciles the two. A write that its author may not make is
+first is applied. The second is rejected at append, and a person reconciles
+the two. A pushed write that holds what the head holds is accepted, so two
+checkouts of one commit can push at the same time. One whose id sorts before
+the head is left out of the log, because the head already says the same.
+
+A write that its author may not make is
 stored as a suggestion. This includes a write from a narrowed token, a tool or
 a claim. A suggestion moves no head and changes no projection until a person
 who manages the project keeps it. If such a person sends the suggestion again,
@@ -542,23 +613,30 @@ it is reinstated only while its base is still the head. A suggestion written
 over governance that has since been replaced stays a suggestion. The server's
 governance document and the project's `converge:` policy, `translate_after`
 level, term rules, frozen languages and target languages are written from the
-head only, in the transaction that accepts it. A head whose recipe declares no
+head only, in the transaction that accepts it. A head whose `kapi.yaml` declares no
 target languages leaves the project's own list in force. No setting value is ranked as stricter than another: every change
 of governance needs the same permission.
 
 A checkout stores the governance it last matched with the server: the digest
 and the governance write that contains it (`host.GovernanceAgreement`). At a
-push, kapi compares the recipe with that agreement and with the head in its
+push, kapi compares `kapi.yaml` with that agreement and with the head in its
 log (`host.StageGovernanceWrite`). If the result would send or withhold
 anything, kapi first pulls the project's context. The cases are:
 
-- the head equals the recipe's governance: the two match;
-- only the recipe changed since the agreement, or the server has no governance
+- the head equals the project manifest's governance: the two match;
+- only the project manifest changed since the agreement, or the server has no governance
   yet: the push includes a governance write over the head;
 - only the head changed, or the checkout never matched a head that it has:
-  the recipe is behind, and nothing is sent. Once the server has any
+  `kapi.yaml` is behind, and nothing is sent. Once the server has any
   governance, it is the project's governance source;
-- both changed: the push is rejected with both digests, and a person decides.
+- both changed, and `kapi.yaml` holds every field the head changed since the
+  agreement: the push includes a governance write over the head, which loses
+  nothing of it. A list holds the head's change when it has the entries the
+  head added and none that the head removed, whatever else it lists;
+- both changed otherwise: the push is refused before anything is sent. The
+  refusal names the fields `kapi.yaml` does not hold as the head does, and the
+  commit to merge when the head names one. A person brings the change into
+  `kapi.yaml` and pushes again.
 
 The write is sent as objects of the push's ledger part and is never recorded
 in the checkout's log. A rejected write therefore leaves nothing behind. The
@@ -566,47 +644,57 @@ checkout records the new agreement after the server reports that it applied
 the push.
 
 A pull that read the project's context also records an agreement, when the
-recipe's governance equals the head (`transfer.AgreeGovernanceAfterPull`). A
-checkout that has only pulled then sends a recipe edited after the pull as a
-governance write over that head. A recipe that differs from the head at the
+project manifest's governance equals the head (`transfer.AgreeGovernanceAfterPull`). A
+checkout that has only pulled then sends a project manifest edited after the pull as a
+governance write over that head. A `kapi.yaml` that differs from the head at the
 pull records nothing, because the sync state cannot tell an edit made in the
 checkout from a head it has not taken.
 
 The repository can tell them apart. A governance write names the git commit
-its recipe was read from (`projector.Governance.Commit`), when the recipe at
-that commit holds the governance the write holds. A recipe with changes not
+its `kapi.yaml` was read from (`projector.Governance.Commit`), when `kapi.yaml` at
+that commit holds the governance the write holds. A `kapi.yaml` with changes not
 yet committed, a checkout outside git and a write made on the server name
 none. The commit is not part of the digest. At a push, a head that names a
 commit counts as matched when the commit is an ancestor of the checkout's
-`HEAD` and the recipe there holds the head's governance: the recipe changed
+`HEAD` and `kapi.yaml` there holds the head's governance: the project manifest changed
 since in the repository, so the push writes over the head. This is how a
-fresh clone in CI, which holds no sync state, sends a recipe change. A head
+fresh clone in CI, which holds no sync state, sends a change to `kapi.yaml`. A head
 that names no commit, or a commit outside the history, such as one a
-shallow clone lacks, leaves the recipe behind.
+shallow clone lacks, leaves `kapi.yaml` behind.
 
-The recipe owns the target languages and the converge policy. A person who
+A person can settle a head that `kapi.yaml` cannot match, or one that
+conflicts with it: `kapi push --replace-settings` writes over the head and
+names what the head held otherwise (`host.ReplaceGovernance`). The write rests
+on the head this push read, so the server refuses it when its head has moved
+since. Admission judges it as any other governance write. No other command
+replaces a head this way.
+
+`kapi.yaml` owns the target languages and the converge policy. A person who
 manages the project can change either on the server: the language toggle and
 the project settings change the target languages and the converge policy, and
 the MCP `update_project` tool changes the target languages. Each surface
 takes the same path. The server records the change as a governance write over
 the head, as that person. A target-language change alters the list in the
 document and in the settings. A converge-policy change alters the settings
-only, because the policy sits in the recipe's server block, outside the
-governance document. The server files each changed field as a pending recipe
-change (`defaults.target_languages`, `server.converge`) and runs by the new
-value at once. The next pull writes the fields into the recipe, which then
-holds the head's governance. Language codes are canonicalized, the source
+only, because the policy sits in the project manifest's server block, outside the
+governance document. The server files each changed field as a pending change
+to `kapi.yaml` (`defaults.target_languages`, `server.converge`) and runs by the new
+value at once. The next pull writes the fields into `kapi.yaml`, which then
+holds the head's governance. Target languages wait with the list they were
+changed from, so a pull brings what was added and removed into a list the
+checkout changed too, and keeps the checkout's own languages. A change that a
+later push followed with other values waits no longer. Language codes are canonicalized, the source
 language is refused as a target, and the list keeps at least one language.
 A tool token is refused (`tool_token_refused`) before anything is written. A
 write that admission keeps only as a suggestion changes nothing in force: the
-surface answers 403 and files no recipe change. The other recipe-owned
+surface answers 403 and files no `kapi.yaml` change. The other `kapi.yaml`-owned
 settings (`translate_after`, the term rules and the frozen languages) have no
 server surface that writes over the head: the project settings route answers
 409 for each of them on a project with a governance head, and the change is
 made in `kapi.yaml`.
 
-A project with no governance head has no recipe in force. A change made on
-the server writes the project's own values, and files no recipe change.
+A project with no governance head has no `kapi.yaml` in force. A change made on
+the server writes the project's own values, and files no `kapi.yaml` change.
 
 ### System writes {#system-writes}
 
@@ -688,15 +776,6 @@ Under block, agent work that no record links to a member has no keep basis.
 A person's own hand-written work is rejected under every policy, unless that
 person is the workspace's only member.
 
-An item brought in by an import is credited to the member whom the server
-stamped on the write that first added it. This applies when that write
-records the import as its cause and the same member pushed both. A write from
-before imports recorded their operation is credited to the member stamped on
-it. A later record of the same file by the same member may contain git
-history. An example is an import record that `Attributes` the file, written
-once by `kapi store import` for an unchanged file. The card shows that
-history: an agent listed in it co-authored the item, directed by that member.
-
 Any other operation with the mark has no effect and creates no suggestion.
 Every governed operation, including the settling, takes effect only through
 its judgement. No push may write under the server's writer name. A store
@@ -725,6 +804,48 @@ has no permission that governs terms, voice profiles, content memory, the
 project's settings or its governance. Any write of that kind stays a
 suggestion until a member decides it.
 
+### Who wrote an item {#who-wrote-an-item}
+
+A concept's author is the member or the tool the server stamped on the last
+admitted write that changed its words, whatever route the write came by. Its
+words are its definition, its terms with their forms, whether each is used or
+avoided, and the competitor and do-not-translate marks. Bringing a proposed
+term into use changes none of them, nor does a note, a relation, the advisory
+mark or the scope. A term a project pushes from its repository is therefore
+written by whoever pushed it. The stamp counts before anything the write or
+the concept says about its own origin.
+
+- A kept suggestion stays the work of whoever pushed the suggestion, as long
+  as the keep says the same.
+- Words that came with a merged change-set are the work of whoever wrote the
+  operation, not of the member who merged it. An agent's or a tool's
+  operation is directed by the member it ran for, or by the one who merged it
+  where the change-set names none.
+- The server's own writes take no concept from the member who wrote it. A
+  concept only the server wrote names the server's job that filed it. What the
+  concept says about its proposer names no member.
+- A concept that was removed and written again is the work of whoever wrote it
+  again, also with the same words.
+- A write that cannot be read may have changed any concept. A concept whose
+  words no later write changed then has no author. Admission refuses a terms
+  write whose content the project does not hold. A log that cannot be read at
+  all is an error, and no card is shown.
+- Each project's card reads that project's log. A concept that a member
+  widens into another project is credited there to that member.
+
+An item brought in by an import also names the import. This applies when the
+write records the import as its cause and the same member pushed both. A
+write from before imports recorded their operation is credited to the member
+stamped on it. A later record of the same file by the same member may contain
+git history. An example is an import record that `Attributes` the file,
+written once by `kapi store import` for an unchanged file. The card shows
+that history: an agent listed in it co-authored the item, directed by that
+member. A voice rule is credited to the import that first added it, or to the
+member the ledger names for the edit.
+
+An item no record names an author for has nobody who can be shown to be
+somebody else. Only an owner who is the workspace's one reviewer can keep it.
+
 ### Effect reach {#effect-reach}
 
 An operation of a project-reach kind lands in its project. A terms write lands
@@ -732,11 +853,40 @@ in its project and in every project that contains a concept it touches: a put,
 a delete, either end of a relation it puts, and the ends of a relation it
 deletes. A widened concept lands in every bound project. A voice profile or a
 widening lands in the workspace and in every bound project. Admission reads
-the landing from the workspace's logs, counting every operation in them. It
+the landing from the workspace's logs, counting every operation in them. A
+removal or a narrowing that stands as a suggestion takes a concept out of no
+project, so a concept in force is found wherever it applies. Admission
 therefore never finds fewer projects than the write reaches. The server
 records a terms write in the log of each bound project it reaches. It
 records a removal in the logs that contain what it removes. The workspace's
 lock is held while admission reads and writes.
+
+A terms write that stands as a suggestion in several logs has one id and is one
+suggestion. A keep or a drop lands in every project whose log holds it open, so
+it needs the permission in each. It settles the suggestion in the log that
+records it: the server records its members' answers in each of those logs, as one
+append. Only an operation of the suggestion's own kind answers it. A keep or a
+drop that names a store write of another kind is refused.
+
+What a push changes in a concept or a voice profile reaches the logs of the other
+projects that hold it, and a change to a field that somebody else changed
+meanwhile is refused
+([Terms](terms.md#changed-in-two-places)).
+
+A member's permission can be limited to a region: some of the project's
+[coordinates](coordinates-and-governance.md). A terms write then needs the
+region at every point it changes, in every project where it lands:
+
+- the coordinates a concept it puts has in the write, and those it had before;
+- the coordinates of a concept it deletes, widens or narrows;
+- both ends of a relation it puts or deletes, and the ends the relation had;
+- for a keep or a drop, the points of the suggestion it answers, as the terms
+  stand when the answer is recorded.
+
+A concept without coordinates applies to the whole project, and so does a point
+that cannot be found. Only a permission without a limit reaches those. A write
+that reaches a point outside the region stands as a suggestion, whole. What is
+in force stays in force when a permission is limited later.
 
 If no project holds a concept or relation, a write must create it or
 repeat a removal that already took effect. For a repeated removal, the
@@ -917,11 +1067,12 @@ permissions on the project in the request and in the workspace. Each permission 
 
 A tool never has review permission. A token whose scopes do not parse is
 rejected and is never resolved to its role. A write that lands in a project
-other than the one the principal was resolved on is evaluated by the narrower
-of its project and workspace permissions. A write that lands in several
-projects is evaluated by the intersection over them. The server resolves the
-principal once per request. The push worker reads the principal that the
-commit recorded in its manifest. The review gate uses the same resolver to
+other than the one the principal was resolved on is evaluated by what the
+member holds there. A write that lands in several projects is evaluated by the
+intersection over them, of the permissions and of the regions they reach. The
+server resolves the principal once per request. The push worker reads the
+principal that the commit recorded in its manifest, with what it holds in each
+project of the workspace. The review gate uses the same resolver to
 resolve the principal recorded in a stored write's stamp. The operation kinds,
 their effects and `PersonDecides` stay in `core/contextop`.
 
@@ -937,7 +1088,7 @@ operation records is dropped. An example is a profile kept from before
 profile ids were slugs.
 
 Project settings (`settings.write`) have no store at the server. The server
-folds them from the log (`projector.SettingsAsOf`). The recipe-owned settings
+folds them from the log (`projector.SettingsAsOf`). The `kapi.yaml`-owned settings
 are sent in the governance write instead ([above](#governance-writes)). Pinned
 collections are settings, and each one is shared with the project's team.
 There are no private collections. The server writes the `pinned.` namespace

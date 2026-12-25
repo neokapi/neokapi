@@ -17,6 +17,7 @@ import (
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -183,7 +184,7 @@ func trackedPaths(proj *coreproj.KapiProject, root string) (map[string]bool, err
 				continue
 			}
 			for _, target := range it.Item.ResolvedTargetLanguages(it.Collection, proj.Defaults) {
-				out, err := coreproj.ResolveTargetPath(pattern, it.Item.Base, it.Item.Target, rel, string(target))
+				out, err := coreproj.ResolveTargetPathIn(pattern, it.Item.Base, it.Item.Target, rel, string(target), proj.Defaults.LocaleFormat)
 				if err != nil {
 					continue // a name the template cannot hold safely has no target
 				}
@@ -212,7 +213,7 @@ func CollectionForAdd(proj *coreproj.KapiProject, name, channel string) (*corepr
 			continue
 		}
 		if channel != "" && coll.Channel != "" && coll.Channel != channel {
-			return nil, fmt.Errorf("collection %q is bound to channel %q. Repoint it in the recipe rather than through an add", name, coll.Channel)
+			return nil, fmt.Errorf("collection %q is bound to channel %q. Repoint it in kapi.yaml rather than through an add", name, coll.Channel)
 		}
 		if coll.Channel == "" {
 			coll.Channel = channel
@@ -269,7 +270,7 @@ func CollectionRelativeTarget(coll *coreproj.Collection, target string) (string,
 	}
 	rel, ok := strings.CutPrefix(filepath.ToSlash(target), base+"/")
 	if !ok {
-		return "", fmt.Errorf("collection %q writes its targets under %q, and %q is not inside it. Give a target under %s/, or set it in the recipe", coll.Name, base, target, base)
+		return "", fmt.Errorf("collection %q writes its targets under %q, and %q is not inside it. Give a target under %s/, or set it in kapi.yaml", coll.Name, base, target, base)
 	}
 	return rel, nil
 }
@@ -309,7 +310,7 @@ func SetTrackedTarget(proj *coreproj.KapiProject, recipePath, pattern, target st
 		return false, -1, fmt.Errorf("%s is not tracked in %s", pattern, recipe)
 	case 1:
 	default:
-		return false, -1, fmt.Errorf("%s is tracked by %d entries in %s. Set the target in the recipe on the one that should carry it", pattern, len(entries), recipe)
+		return false, -1, fmt.Errorf("%s is tracked by %d entries in %s. Set the target in kapi.yaml on the one that should carry it", pattern, len(entries), recipe)
 	}
 	e := entries[0]
 	c := &proj.Collections[e.coll]
@@ -325,8 +326,8 @@ func SetTrackedTarget(proj *coreproj.KapiProject, recipePath, pattern, target st
 		return true, e.coll, nil
 	}
 	if c.IsBareEntry() {
-		return false, -1, fmt.Errorf("%s is already tracked with target %q. To change it, edit that target in %s, or run 'kapi rm %s' and add it again with --target",
-			pattern, *e.target, recipe, pattern)
+		return false, -1, fmt.Errorf("%s is already tracked with target %q. To change it, edit that target in %s, or run `kapi rm %s` and add it again with --target",
+			pattern, *e.target, recipe, termtext.ShellArg(pattern))
 	}
 	return false, -1, fmt.Errorf("%s is already tracked in collection %q with target %q. To change it, edit that target in %s",
 		pattern, c.Name, *e.target, recipe)
@@ -365,8 +366,8 @@ func ErrTargetClaimsNothing(pattern, target, recipePath string, elsewhere []outp
 		}
 	}
 	if len(entries) == 1 {
-		return fmt.Errorf("every file %q matches is tracked first by %q, so a target given with %q would apply to none of them. Set it on that entry instead: kapi add %q --target %q",
-			pattern, entries[0], pattern, entries[0], target)
+		return fmt.Errorf("every file %q matches is tracked first by %q, so a target given with %q would apply to none of them. Set it on that entry instead: `kapi add %s --target %s`",
+			pattern, entries[0], pattern, termtext.ShellArg(entries[0]), termtext.ShellArg(target))
 	}
 	return fmt.Errorf("every file %q matches is tracked first by an earlier entry (%s), so a target given with %q would apply to none of them. Set the target on those entries in %s",
 		pattern, strings.Join(entries, ", "), pattern, filepath.Base(recipePath))

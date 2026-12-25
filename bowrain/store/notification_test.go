@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -190,8 +191,9 @@ func TestNotificationStore_MarkReadByGroupKey_EmptyKey(t *testing.T) {
 	assert.Equal(t, 1, count)
 }
 
-func TestNotificationStore_ListUnreadSince(t *testing.T) {
+func TestNotificationStore_ListUnreadIn(t *testing.T) {
 	ns := newTestNotificationStore(t)
+	storekeytest.Workspace(t, ns.db, "ws-1", "fernwell")
 	ctx := t.Context()
 
 	t0 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -201,49 +203,50 @@ func TestNotificationStore_ListUnreadSince(t *testing.T) {
 
 	// Create notifications at different times.
 	require.NoError(t, createNotification(ctx, ns, &Notification{
-		UserID: "user-1", Type: NotificationGeneral, Title: "Old", CreatedAt: t1,
+		UserID: "user-1", Type: NotificationGeneral, Title: "Old", LinkURL: "/fernwell", CreatedAt: t1,
 	}))
 	require.NoError(t, createNotification(ctx, ns, &Notification{
-		UserID: "user-1", Type: NotificationGeneral, Title: "Mid", CreatedAt: t2,
+		UserID: "user-1", Type: NotificationGeneral, Title: "Mid", LinkURL: "/fernwell", CreatedAt: t2,
 	}))
 	require.NoError(t, createNotification(ctx, ns, &Notification{
-		UserID: "user-1", Type: NotificationGeneral, Title: "New", CreatedAt: t3,
+		UserID: "user-1", Type: NotificationGeneral, Title: "New", LinkURL: "/fernwell", CreatedAt: t3,
 	}))
 
 	// Since t2 should return only the notification created after t2.
-	notifs, err := ns.ListUnreadSince(ctx, "user-1", t2)
+	notifs, err := ns.ListUnreadIn(ctx, "user-1", "ws-1", t2)
 	require.NoError(t, err)
 	assert.Len(t, notifs, 1)
 	assert.Equal(t, "New", notifs[0].Title)
 
 	// Since t0 should return all three.
-	notifs, err = ns.ListUnreadSince(ctx, "user-1", t0)
+	notifs, err = ns.ListUnreadIn(ctx, "user-1", "ws-1", t0)
 	require.NoError(t, err)
 	assert.Len(t, notifs, 3)
 }
 
-func TestNotificationStore_ListUnreadSince_SkipsRead(t *testing.T) {
+func TestNotificationStore_ListUnreadIn_SkipsRead(t *testing.T) {
 	ns := newTestNotificationStore(t)
+	storekeytest.Workspace(t, ns.db, "ws-1", "fernwell")
 	ctx := t.Context()
 
 	t0 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	// Create two notifications.
 	n1 := &Notification{
-		UserID: "user-1", Type: NotificationGeneral, Title: "Read",
+		UserID: "user-1", Type: NotificationGeneral, Title: "Read", LinkURL: "/fernwell/review",
 		CreatedAt: t0.Add(1 * time.Hour),
 	}
 	require.NoError(t, createNotification(ctx, ns, n1))
 	require.NoError(t, createNotification(ctx, ns, &Notification{
-		UserID: "user-1", Type: NotificationGeneral, Title: "Unread",
+		UserID: "user-1", Type: NotificationGeneral, Title: "Unread", LinkURL: "/fernwell/review",
 		CreatedAt: t0.Add(2 * time.Hour),
 	}))
 
 	// Mark the first as read.
 	require.NoError(t, ns.MarkRead(ctx, n1.ID, "user-1"))
 
-	// ListUnreadSince should only return the unread one.
-	notifs, err := ns.ListUnreadSince(ctx, "user-1", t0)
+	// ListUnreadIn should only return the unread one.
+	notifs, err := ns.ListUnreadIn(ctx, "user-1", "ws-1", t0)
 	require.NoError(t, err)
 	assert.Len(t, notifs, 1)
 	assert.Equal(t, "Unread", notifs[0].Title)

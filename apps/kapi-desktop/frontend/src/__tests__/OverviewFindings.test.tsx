@@ -21,6 +21,7 @@ const LAST_RUN: CheckRunResult = {
   files: [
     {
       path: "/work/fernwell/docs/billing.md",
+      doc: "docs/billing.md",
       findings: [
         { category: "vocabulary", fails: true, message: 'Forbidden term "customer" found' },
         { category: "vocabulary", fails: true, message: 'Forbidden term "business" found' },
@@ -29,6 +30,7 @@ const LAST_RUN: CheckRunResult = {
     },
     {
       path: "/work/fernwell/app/strings/en.json",
+      doc: "app/strings/en.json",
       findings: [
         { category: "placeholder", fails: true, message: "Placeholder {name} is missing" },
       ],
@@ -38,16 +40,17 @@ const LAST_RUN: CheckRunResult = {
 
 /** The Overview, and the checks page its findings count leads to, as ViewSwitch routes them. */
 function MapThenChecks() {
-  const [view, setView] = useState("map");
-  return view === "checks" ? (
+  const [view, setView] = useState("home:overview");
+  return view === "content:checks" ? (
     <ChecksPanel tabID="t1" />
   ) : (
     <OverviewPage
       tabID="t1"
       projectName="Fernwell"
-      summary={MAP_PENDING}
-      onDecide={vi.fn()}
+      languages={false}
+      given={{ summary: MAP_PENDING }}
       onNavigate={setView}
+      onOpenReview={vi.fn()}
     />
   );
 }

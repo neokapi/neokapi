@@ -81,7 +81,7 @@ func (b ContextBackendInfo) travelsWithContent() bool {
 // FormatText renders the backend for a reader.
 func (b ContextBackendInfo) FormatText(w io.Writer) error {
 	if b.Kind == project.ContextBackendVenue {
-		fmt.Fprintf(w, "Context: connected to %s, where the recipe connects the project.\n", b.Location)
+		fmt.Fprintf(w, "Context: connected to %s, where kapi.yaml connects the project.\n", b.Location)
 	} else {
 		fmt.Fprintln(w, "Context: on this machine only. Connect the project to a server with `kapi init --server` to share it.")
 	}
@@ -105,8 +105,10 @@ func SyncLine(st *workspace.SyncStatus) string {
 	}
 	line += fmt.Sprintf(", %d to pull", st.ToPull)
 	switch {
-	case st.Error != "":
+	case strings.Contains(st.Error, workspace.ErrRemoteUnreachable.Error()):
 		line += fmt.Sprintf(" (the backend could not be reached at %s)", st.Contacted.Local().Format("2006-01-02 15:04"))
+	case st.Error != "":
+		line += fmt.Sprintf(" (the last contact failed at %s)", st.Contacted.Local().Format("2006-01-02 15:04"))
 	default:
 		line += fmt.Sprintf(" (as of %s)", st.Contacted.Local().Format("2006-01-02 15:04"))
 	}
@@ -268,6 +270,8 @@ func (a *App) projectSync(ctx context.Context, projectPath string) (*workspace.S
 type ContextPull struct {
 	workspace.PullReport
 	Seconds float64 `json:"seconds"`
+	// Waiting is connector.ContextExchange's, for this pull.
+	Waiting []connector.WaitingChange `json:"waiting,omitempty"`
 }
 
 // FormatText renders a pull.
@@ -285,6 +289,7 @@ func (r ContextPull) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Pulled %s from %s%s in %.1fs.\n",
 			pluralUnit(r.Merged, "operation", "operations"), describeRemote(r.Remote), from, r.Seconds)
 	}
+	connector.WriteWaiting(w, r.Waiting)
 	if r.Error != "" {
 		fmt.Fprintf(w, "  note: %s\n", r.Error)
 	}
@@ -303,8 +308,11 @@ type ContextPush struct {
 	// Review names what the push left waiting for review on a remote that
 	// reviews governed terms, nil when nothing waits.
 	Review *ContextReview `json:"review,omitempty"`
-	// LeftToReview is connector.ContextExchange's, for this push.
-	LeftToReview []string `json:"left_to_review,omitempty"`
+	// LeftToReview, OutsideRegion and InEffect are connector.ContextExchange's,
+	// for this push.
+	LeftToReview  []string `json:"left_to_review,omitempty"`
+	OutsideRegion []string `json:"outside_region,omitempty"`
+	InEffect      []string `json:"in_effect,omitempty"`
 }
 
 // ContextReview names the governed terms a push left waiting for review,
@@ -322,6 +330,14 @@ type reviewWaiter interface {
 	// LeftToReview names the rules answered since the last call whose answer
 	// stands as a suggestion, because somebody else's change to them waits.
 	LeftToReview() []string
+	// OutsideRegion names the terms sent since the last call for a point
+	// outside the region their sender manages terms in, whose changes stand as
+	// suggestions.
+	OutsideRegion() []string
+	// InEffect names the terms and rules changed since the last call that took
+	// effect without a reviewer, because nobody but their sender could approve
+	// them.
+	InEffect() []string
 }
 
 // pushed is the report of a push through s that took seconds.
@@ -331,7 +347,7 @@ func pushed(s *workspace.Sync, report workspace.PushReport, seconds float64) *Co
 		if terms, id, link := rw.WaitingForReview(); id != "" {
 			out.Review = &ContextReview{Waiting: terms, ChangesetID: id, URL: link}
 		}
-		out.LeftToReview = rw.LeftToReview()
+		out.LeftToReview, out.OutsideRegion, out.InEffect = rw.LeftToReview(), rw.OutsideRegion(), rw.InEffect()
 	}
 	return out
 }
@@ -360,7 +376,9 @@ func (r ContextPush) FormatText(w io.Writer) error {
 			fmt.Fprintf(w, "Review it at %s\n", r.Review.URL)
 		}
 	}
+	connector.WriteInEffect(w, r.InEffect)
 	connector.WriteLeftToReview(w, r.LeftToReview)
+	connector.WriteOutsideRegion(w, r.OutsideRegion)
 	fmt.Fprintln(w, SyncLine(&r.SyncStatus))
 	return nil
 }
@@ -382,23 +400,45 @@ func (a *App) PullProjectContext(ctx context.Context, projectPath string) (Conte
 	if err != nil {
 		return ContextPull{}, err
 	}
-	start := time.Now()
-	report, err := s.Pull(ctx)
-	res := ContextPull{PullReport: report, Seconds: time.Since(start).Seconds()}
-	return res, syncError(err, "pull", res.ToPush)
+	return a.pullContext(ctx, projectPath, s)
+}
+
+// refuseRedactedSend refuses to share the context of the project at
+// projectPath while kapi.yaml turns a redaction policy on
+// (project.KapiProject.RefuseRedactedPush). The log holds the content memory's
+// entries, notes and terms as they were recorded.
+func refuseRedactedSend(projectPath string) error {
+	layout, err := project.LayoutFor(projectPath)
+	if err != nil {
+		return err
+	}
+	p, err := project.LoadWithOptions(layout.RecipePath, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		return err
+	}
+	return p.RefuseRedactedPush()
 }
 
 // PushProjectContext writes the operations this machine recorded to the
 // project's backend.
 func (a *App) PushProjectContext(ctx context.Context, projectPath string) (ContextPush, error) {
+	if err := refuseRedactedSend(projectPath); err != nil {
+		return ContextPush{}, err
+	}
 	s, err := a.projectSync(ctx, projectPath)
 	if err != nil {
+		return ContextPush{}, err
+	}
+	if err := a.RefuseOpenChoices(ctx, projectPath); err != nil {
 		return ContextPush{}, err
 	}
 	start := time.Now()
 	report, err := s.Push(ctx)
 	res := *pushed(s, report, time.Since(start).Seconds())
-	return res, syncError(err, "push", res.ToPush)
+	if err != nil {
+		return res, syncError(a.AskAgain(ctx, projectPath, err), "push", res.ToPush)
+	}
+	return res, nil
 }
 
 // StageVenueContextPush computes the context ledger objects the project's
@@ -421,6 +461,12 @@ func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*w
 	}
 	if !info.travelsWithContent() {
 		return nil, nil
+	}
+	if err := refuseRedactedSend(projectPath); err != nil {
+		return nil, err
+	}
+	if err := a.RefuseOpenChoices(ctx, layout.Root); err != nil {
+		return nil, err
 	}
 	w, err := a.Projector(ctx, layout.Root)
 	if err != nil {
@@ -457,6 +503,11 @@ func (a *App) SyncProjectContextWith(ctx context.Context, projectPath string, re
 	if err != nil {
 		return res, err
 	}
+	if push {
+		if err := refuseRedactedSend(projectPath); err != nil {
+			return res, err
+		}
+	}
 	w, ws, err := a.projectLog(ctx, layout)
 	if err != nil {
 		return res, err
@@ -471,6 +522,14 @@ func (a *App) SyncProjectContextWith(ctx context.Context, projectPath string, re
 		}
 	}
 	if push {
+		open, err := conflictsOf(ctx, w)
+		if err != nil {
+			return res, err
+		}
+		if len(open) > 0 {
+			nameAuthors(ctx, remote, open)
+			return res, &connector.BothChangedError{Conflicts: open}
+		}
 		start := time.Now()
 		report, err := s.Push(ctx)
 		res.Push = pushed(s, report, time.Since(start).Seconds())
@@ -573,6 +632,9 @@ type ContextSyncResult struct {
 	Pull   *ContextPull         `json:"pull,omitempty"`
 	Settle *ContextSettleResult `json:"settle,omitempty"`
 	Push   *ContextPush         `json:"push,omitempty"`
+	// Conflicts lists what this checkout and another member both changed. The
+	// sync sends nothing before somebody chooses.
+	Conflicts []connector.ContextConflict `json:"conflicts,omitempty"`
 	// RulesFiles is what refreshing the rules files did once the context was
 	// merged and settled: nil for a project that has none.
 	RulesFiles *RulesFilesResult `json:"rules_files,omitempty"`
@@ -606,11 +668,12 @@ func (r ContextSyncResult) formatSync(w io.Writer) error {
 			return err
 		}
 	}
+	connector.WriteOpenConflicts(w, r.Conflicts)
 	if r.Push != nil {
 		return r.Push.FormatText(w)
 	}
 	if r.Pull == nil && r.Settle != nil {
-		_, err := fmt.Fprintln(w, "The recipe declares no context backend, so the context stays on this machine.")
+		_, err := fmt.Fprintln(w, "kapi.yaml declares no context backend, so the context stays on this machine.")
 		return err
 	}
 	return nil
@@ -642,12 +705,16 @@ func (a *App) SyncProjectContext(ctx context.Context, req ContextSyncRequest) (C
 	if err != nil && req.Merged == "" {
 		return res, err
 	}
+	if s != nil && !req.NoPush {
+		if err := refuseRedactedSend(req.Project); err != nil {
+			return res, fmt.Errorf("%w. `kapi context sync --no-push` reads what others shared and sends nothing", err)
+		}
+	}
 	if s != nil {
-		start := time.Now()
-		report, perr := s.Pull(ctx)
-		res.Pull = &ContextPull{PullReport: report, Seconds: time.Since(start).Seconds()}
+		pulled, perr := a.pullContext(ctx, req.Project, s)
+		res.Pull = &pulled
 		if perr != nil {
-			return res, syncError(perr, "pull", res.Pull.ToPush)
+			return res, perr
 		}
 	}
 	if req.Merged != "" {
@@ -659,11 +726,23 @@ func (a *App) SyncProjectContext(ctx context.Context, req ContextSyncRequest) (C
 		}
 		res.Settle = &settled
 	}
+	if s != nil {
+		if res.Conflicts, err = a.NamedContextConflicts(ctx, req.Project); err != nil {
+			return res, err
+		}
+	}
 	if s != nil && !req.NoPush {
+		if len(res.Conflicts) > 0 {
+			return res, &connector.BothChangedError{Conflicts: res.Conflicts}
+		}
 		start := time.Now()
 		report, perr := s.Push(ctx)
 		res.Push = pushed(s, report, time.Since(start).Seconds())
 		if perr != nil {
+			perr = a.AskAgain(ctx, req.Project, perr)
+			if both, ok := errors.AsType[*connector.BothChangedError](perr); ok {
+				res.Conflicts = both.Conflicts
+			}
 			return res, syncError(perr, "push", res.Push.ToPush)
 		}
 	}

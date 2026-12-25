@@ -60,7 +60,7 @@ func TestDaemonPushNamesAMissingServerBlock(t *testing.T) {
 	d := newDaemonService(nil)
 	_, err := d.Push(t.Context(), &pb.PushRequest{Project: &pb.ProjectRef{Root: root}})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no server configuration in the kapi recipe")
+	assert.Contains(t, err.Error(), "no server configuration in kapi.yaml")
 }
 
 // The daemon runs in the directory the first invocation started it from and
@@ -202,7 +202,7 @@ func TestDaemonRefusesTheEarlierServerKey(t *testing.T) {
 
 	d := newDaemonService(nil)
 	project := &pb.ProjectRef{Root: root}
-	const cause = "bowrain: is no longer a recipe key. Use server"
+	const cause = "bowrain: is no longer a key of kapi.yaml. Use server"
 
 	_, err := d.Push(t.Context(), &pb.PushRequest{Project: project})
 	require.ErrorContains(t, err, cause)

@@ -250,7 +250,6 @@ export function createRestContextSource(api: ApiAdapter, workspaceSlug: string):
           reach: "workspace",
           occurrences: [],
           projects: [],
-          blessings: [],
           notes: ["the workspace answers relations for a concept"],
         };
       }
@@ -281,6 +280,7 @@ export function createRestContextSource(api: ApiAdapter, workspaceSlug: string):
           term: use.term ?? subject.label ?? subject.id,
           locale: use.locale ?? "",
           project: use.project_name ?? use.project_id,
+          project_id: use.project_id,
           stream: use.stream,
           collection: use.collection,
           document: use.document,
@@ -311,8 +311,6 @@ export function createRestContextSource(api: ApiAdapter, workspaceSlug: string):
             occurrences: term.occurrences,
           })),
         })),
-        // Blessings are the unit ledger's, which the review session owns.
-        blessings: [],
         notes,
       };
     },

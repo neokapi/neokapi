@@ -66,12 +66,12 @@ func BasisCurrent(basis, sourceRevision string) bool {
 // source other than the one a block holds at sourceRevision: it names a
 // revision, and not that one. A record that names no basis (a translation
 // written outside kapi, made from no recorded source) is not stale: its basis
-// is unknown, as a checkout grades it.
+// is unknown, as a checkout grades it (venue.BasisStale).
 //
 // BasisCurrent and BasisStale are the grading rules of the decision ledger.
 // Both stores' SQL encode the same tests over their columns.
 func BasisStale(basis, sourceRevision string) bool {
-	return basis != "" && basis != sourceRevision
+	return venue.BasisStale(basis, sourceRevision)
 }
 
 // DecisionProjects reports whether a decision that puts its translation on

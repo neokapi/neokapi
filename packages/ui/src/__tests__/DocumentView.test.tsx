@@ -5,8 +5,14 @@
 import type { Passage, PassageAddress, PassageUnit } from "@neokapi/contract-types";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { DocumentView, PassageAt, type PassageRead, type PlaceText } from "../components/passage";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import {
+  DocumentView,
+  type DocumentPanel,
+  PassageAt,
+  type PassageRead,
+  type PlaceText,
+} from "../components/passage";
 import { chosenWords } from "../components/passage/selection";
 import { longDocument, readerOf } from "../stories/preview/documents";
 import { DOC, mark, text, unit, variable, wordsAt } from "../stories/preview/passages";
@@ -122,6 +128,38 @@ describe("DocumentView", () => {
     expect(await screen.findByText("p-12")).toBeTruthy();
   });
 
+  it("goes on from the text once the panel over it is gone", async () => {
+    const { read } = readerOf(longDocument);
+    let open: boolean | undefined;
+    const next = vi.fn(() => {
+      open = !!screen.queryByRole("dialog");
+      place().focus();
+    });
+    const panel: DocumentPanel = {
+      label: "About",
+      render: (close, _, closeThen) => (
+        <>
+          <button onClick={close}>Close it</button>
+          <button onClick={() => closeThen(next)}>Go on</button>
+        </>
+      ),
+    };
+    render(
+      <DocumentView at={{ doc: DOC, block: "p-12" }} read={read} onPlace={vi.fn()} panel={panel} />,
+    );
+    const about = await screen.findByRole("button", { name: "About" });
+    fireEvent.click(about);
+    fireEvent.click(await screen.findByRole("button", { name: "Go on" }));
+    await waitFor(() => expect(next).toHaveBeenCalledOnce());
+    expect(open).toBe(false);
+    expect(document.activeElement).toBe(place());
+    // Closed without going on, the focus is back at the button it came from.
+    fireEvent.click(about);
+    fireEvent.click(await screen.findByRole("button", { name: "Close it" }));
+    await waitFor(() => expect(document.activeElement).toBe(about));
+    expect(next).toHaveBeenCalledOnce();
+  });
+
   it("goes on to a text that is on screen without reading it again", async () => {
     const { read, asked } = readerOf(longDocument);
     const went = vi.fn();
@@ -146,6 +184,22 @@ describe("DocumentView", () => {
     expect(place()?.textContent).toContain("When export 12 stops");
     expect(document.activeElement).toBe(place());
     expect(asked).toHaveLength(1);
+  });
+
+  it("takes the focus along for a key pressed the moment the page is there", async () => {
+    const { read } = readerOf(longDocument);
+    render(<Page open={{ doc: DOC, block: "p-12" }} read={read} />);
+    // waitFor looks as soon as the page is drawn, before React runs its effects.
+    let pressed = false;
+    await waitFor(() => {
+      expect(place()).toBeTruthy();
+      if (pressed) return;
+      pressed = true;
+      place().focus();
+      press("ArrowDown");
+    });
+    expect(place()?.textContent).toContain("Read the log from the top.");
+    expect(document.activeElement).toBe(place());
   });
 
   it("moves the page as little as it can for the reader, and shows what is around a place it is led to", async () => {
@@ -240,12 +294,26 @@ describe("DocumentView", () => {
     expect(asked).toHaveLength(2);
   });
 
-  it("opens from its start when the place has gone", async () => {
-    const { read } = readerOf(longDocument);
-    render(<Page open={{ doc: DOC, block: "p-99" }} read={read} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open the document" }));
+  it("opens from its start when the place has gone, and says so", async () => {
+    const { read, asked } = readerOf(longDocument);
+    render(<Page open={{ doc: DOC, block: "p-99", edition: "nb" }} read={read} />);
     expect(await screen.findByRole("heading", { name: "Send an alert" })).toBeTruthy();
     expect(place()).toBeNull();
+    const said = "The text this link leads to is no longer in the document.";
+    expect(screen.getByText(said)).toBeTruthy();
+    expect(asked.map((r) => r.ref)).toEqual([
+      { doc: DOC, block: "p-99", edition: "nb" },
+      { doc: DOC, edition: "nb" },
+    ]);
+    // What comes after it is asked for without the text that is gone.
+    fireEvent.click(screen.getByRole("button", { name: "Show more after" }));
+    await waitFor(() => expect(asked).toHaveLength(3));
+    expect(asked[2].ref).toEqual({ doc: DOC, edition: "nb" });
+    expect(screen.getByText(said)).toBeTruthy();
+    // Another text in it is a place like any other.
+    fireEvent.click(screen.getByText(/reads the log of export 3/));
+    await waitFor(() => expect(place()).toBeTruthy());
+    expect(screen.queryByText(said)).toBeNull();
   });
 
   it("marks all of the page as content, its title and a place that is gone too", async () => {
@@ -484,6 +552,100 @@ describe("DocumentView", () => {
       await waitFor(() => expect(place()?.textContent).toContain("Edited since."));
       expect(units()).toBe(80);
       expect([...seen]).toEqual([80]);
+    });
+
+    it("reads again as far for a reader who has gone on while it was reading", async () => {
+      const { read } = readerOf(longDocument);
+      const view = (reader: PassageRead, block: string) => (
+        <DocumentView at={{ doc: DOC, block }} read={reader} onPlace={() => {}} />
+      );
+      const { rerender } = render(view(read, "p-12"));
+      await waitFor(() => expect(units()).toBe(40));
+      await comeNear("after");
+      await waitFor(() => expect(units()).toBe(80));
+      const saying = (text: string) =>
+        readerOf(
+          longDocument.map((u) => (u.ref.block === "p-13" ? unit("p-13", "paragraph", text) : u)),
+        ).read;
+      let arrive = () => {};
+      const first = saying("Edited once.");
+      const slow: PassageRead = async (request) => {
+        if (!request.cursor) await new Promise<void>((r) => (arrive = r));
+        return first(request);
+      };
+      rerender(view(slow, "p-12"));
+      rerender(view(slow, "p-13"));
+      await act(async () => arrive());
+      await waitFor(() => expect(place()?.textContent).toContain("Edited once."));
+      rerender(view(saying("Edited twice."), "p-13"));
+      await waitFor(() => expect(place()?.textContent).toContain("Edited twice."));
+      expect(units()).toBeGreaterThanOrEqual(80);
+    });
+
+    it("tells the host once of a text that arrives after the reader has gone on", async () => {
+      let arrive = () => {};
+      const { read } = readerOf(longDocument);
+      const slow: PassageRead = async (request) => {
+        await new Promise<void>((r) => (arrive = r));
+        return read(request);
+      };
+      const onRead = vi.fn();
+      const view = (reader: PassageRead, block: string) => (
+        <PassageAt at={{ doc: DOC, block }} read={reader} extent="document" onRead={onRead} />
+      );
+      const { rerender } = render(view(read, "p-12"));
+      await waitFor(() => expect(units()).toBe(40));
+      rerender(view(slow, "p-12"));
+      rerender(view(slow, "p-13"));
+      onRead.mockClear();
+      await act(async () => arrive());
+      expect(onRead).toHaveBeenCalledOnce();
+      rerender(view(slow, "p-13"));
+      expect(onRead).toHaveBeenCalledOnce();
+      expect(onRead.mock.calls[0][0].ref.block).toBe("p-13");
+    });
+
+    it("comes near the end by the box that scrolls the document", async () => {
+      const roots: unknown[] = [];
+      const Told = IntersectionObserver;
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class extends Told {
+          constructor(tell: IntersectionObserverCallback, how?: IntersectionObserverInit) {
+            super(tell, how);
+            roots.push(how?.root);
+          }
+        },
+      );
+      const tall = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(4000);
+      onTestFinished(() => tall.mockRestore());
+      const { read } = readerOf(longDocument);
+      render(
+        <main style={{ overflowY: "auto" }}>
+          <Page open={{ doc: DOC, block: "p-12" }} read={read} />
+        </main>,
+      );
+      await waitFor(() => expect(roots.length).toBeGreaterThan(0));
+      expect(roots.every((root) => root === screen.getByRole("main"))).toBe(true);
+    });
+
+    it("is told how tall the box that scrolls it is, and not the window", async () => {
+      const tall = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(4000);
+      const high = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
+        this: Element,
+      ) {
+        return this.tagName === "MAIN" ? 600 : 900;
+      });
+      onTestFinished(() => [tall, high].forEach((held) => held.mockRestore()));
+      const { read } = readerOf(longDocument);
+      render(
+        <main style={{ overflowY: "auto" }}>
+          <Page open={{ doc: DOC, block: "p-12" }} read={read} />
+        </main>,
+      );
+      await waitFor(() => expect(place()).toBeTruthy());
+      const page = document.querySelector<HTMLElement>("[data-slot=document-view]")!;
+      expect(page.style.getPropertyValue("--document-area")).toBe("600px");
     });
 
     it("shows the text it has when it cannot read again as far", async () => {

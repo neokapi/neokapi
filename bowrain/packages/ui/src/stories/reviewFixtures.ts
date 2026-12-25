@@ -9,6 +9,7 @@ import type { PassageRead } from "@neokapi/ui-primitives/passage";
 import type { BlockInfo, SourceProposal } from "../types/api";
 import type { ChangeSetDetail } from "../types/brand-graph";
 import { sampleProject } from "./fixtures";
+import { mockRevision, mockSourceRevision } from "./mockContentChanges";
 
 /** Where the KapiMart site writes "shop". */
 export const [shopPlace, ...morePlaces] = reportedIn("shop", "store").places;
@@ -49,9 +50,9 @@ export const readWaiting: PassageRead = async ({ ref }) => {
     ref: { doc: waitingPlace.doc, block },
     role,
     ...(role === "heading" ? { level: 2 } : {}),
-    source: { rev: "r:0a1b2c3d4e5f6071", runs: [{ text: source }] },
+    source: { rev: mockSourceRevision(waitingBlock()), runs: [{ text: source }] },
     edition: {
-      rev: "r:1b2c3d4e5f60718a",
+      rev: mockRevision(waitingBlock(), waitingPlace.edition),
       runs: [{ text: edition }],
       status: block === "b1" ? "translated" : "established",
       waiting: block === "b1",
@@ -123,6 +124,7 @@ export const sampleChange: ChangeSetDetail = {
   updated_at: "2026-12-19T09:00:00Z",
   governed: true,
   solo_review: false,
+  may_withdraw: true,
   ops: [
     {
       workspace_id: "ws-1",
@@ -180,7 +182,37 @@ export const termCard = {
   kind: "term_translation",
   revision: "r1",
   base_revision: "c1",
-  translation: { term: "tracking page", proposed: "sporingsside", locale: "nb" },
+  translation: {
+    term: "tracking page",
+    proposed: "sporingsside",
+    forms: ["sporingssiden", "sporingssider", "sporingssidene"],
+    locale: "nb",
+  },
+  writes: [
+    {
+      definition: "Where a parcel is now.",
+      applies: "project",
+      terms: [
+        { text: "tracking page", locale: "en", status: "approved" },
+        { text: "sporing", locale: "nb", status: "deprecated" },
+        {
+          text: "sporingsside",
+          locale: "nb",
+          status: "preferred",
+          forms: ["sporingssiden", "sporingssider", "sporingssidene"],
+        },
+      ],
+      was: {
+        definition: "Where a parcel is now.",
+        applies: "project",
+        terms: [
+          { text: "tracking page", locale: "en", status: "approved" },
+          { text: "sporing", locale: "nb", status: "deprecated" },
+        ],
+      },
+    },
+  ],
+  write_count: 1,
   where: { level: "project" },
   author: { name: "claude", kind: "agent" },
   own_work: false,
@@ -194,6 +226,115 @@ export const termEntry: QueueEntry = {
   locale: "nb",
   term: { item: termItem, text: "tracking page", translation: "sporingsside" },
 };
+
+/** A change to a term that a translator suggested. */
+export const suggestedTermEntry: QueueEntry = {
+  id: "op-1",
+  kind: "suggestion",
+  line: "Change the term “tracking page”",
+  term: { item: { kind: "op", id: "op-1" }, text: "tracking page", edit: true },
+};
+
+export const suggestedTermCard = {
+  item: { kind: "op", id: "op-1" },
+  kind: "concept",
+  revision: "op-1",
+  base_revision: "base-1",
+  status: "suggested",
+  writes: [
+    {
+      definition: "The page that shows where an order is.",
+      advisory: true,
+      applies: "projects",
+      projects: ["Returns portal", "Storefront"],
+      more_details: true,
+      terms: [
+        {
+          text: "tracking page",
+          locale: "en",
+          status: "approved",
+          forms: ["tracking pages"],
+          validity: { valid_to: "2027-06-30T00:00:00Z" },
+        },
+        { text: "sporingsside", locale: "nb", status: "approved" },
+        { text: "suivi", locale: "fr", status: "forbidden" },
+      ],
+      was: {
+        definition: "Where an order is.",
+        applies: "projects",
+        projects: ["Returns portal", "Storefront"],
+        terms: [
+          { text: "tracking page", locale: "en", status: "approved" },
+          { text: "sporing", locale: "nb", status: "approved" },
+          { text: "suivi", locale: "fr", status: "admitted" },
+        ],
+      },
+    },
+  ],
+  write_count: 1,
+  where: { level: "project" },
+  author: { name: "Maria Schmidt", kind: "person" },
+  own_work: false,
+  actions: ["keep", "reject"],
+} as ContextCard;
+
+/** A suggestion that takes terms out and changes the links between others. */
+export const removedTermsEntry: QueueEntry = {
+  id: "op-2",
+  kind: "suggestion",
+  line: "Remove “parcel page” from the terms, and 1 more · Change links between terms: 3",
+  term: {
+    item: { kind: "op", id: "op-2" },
+    text: "",
+    removes: "parcel page",
+    removes_more: 1,
+    links: 3,
+  },
+};
+
+export const removedTermsCard = {
+  ...suggestedTermCard,
+  item: { kind: "op", id: "op-2" },
+  revision: "op-2",
+  writes: undefined,
+  write_count: undefined,
+  removed: [
+    { text: "parcel page", locale: "en", applies: "project" },
+    { text: "waybill", locale: "en", applies: "projects", stays: true },
+  ],
+  removed_count: 2,
+  links: { added: 1, removed: 2 },
+} as ContextCard;
+
+/** A suggested term that also applies where the reader does not manage terms. */
+export const elsewhereTermCard = {
+  ...suggestedTermCard,
+  actions: ["reject"],
+  keep_refused: "elsewhere",
+} as ContextCard;
+
+/** A suggestion that names a term of a project the card does not belong to. */
+export const otherProjectTermEntry: QueueEntry = {
+  id: "op-3",
+  kind: "suggestion",
+  line: "Change a term of another project",
+  term: { item: { kind: "op", id: "op-3" }, text: "tracking page", other_project: true },
+};
+
+export const otherProjectTermCard = {
+  ...suggestedTermCard,
+  item: { kind: "op", id: "op-3" },
+  revision: "op-3",
+  writes: [
+    {
+      definition: "The page that shows where an order is.",
+      terms: [{ text: "tracking page", locale: "en", status: "approved" }],
+      other_project: true,
+    },
+  ],
+  actions: ["reject"],
+  keep_refused: "other_project",
+} as ContextCard;
 
 export const sampleCorrection = {
   profile_id: "vp-1",
@@ -310,7 +451,13 @@ export const readConflict =
     return {
       schema: "kapi.passage/v1",
       ref: { ...ref, block: conflictPlace.block },
-      document: { doc, title: "Billing", format: "html", language: "en-US" },
+      document: {
+        doc,
+        title: "Billing",
+        format: "html",
+        language: "en-US",
+        owner: { kind: "repository", name: "acme/billing" },
+      },
       container: { kind: "section", title: "Your invoices", more_before: true, more_after: true },
       units: [
         unit("u-title", "heading", [{ text: "Your invoices" }]),

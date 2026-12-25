@@ -15,6 +15,9 @@ package voicescope
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
@@ -36,6 +39,11 @@ type Scope struct {
 	ProjectID    string
 	Stream       string
 	CollectionID string
+
+	// Project and Collection are the rows of ProjectID and CollectionID, when
+	// the caller has read them already. They are not read again.
+	Project    *store.Project
+	Collection *store.Collection
 
 	// Locale and Channel drive the framework resolver's locale/channel overrides
 	// on the selected profile. An explicit Channel outranks one bound via
@@ -66,36 +74,74 @@ type WorkspaceDefault interface {
 	WorkspaceVoiceProfileID(ctx context.Context, workspaceID string) (string, error)
 }
 
-// Resolve populates a coreprofile.ResolveContext from the given scopes and resolves
-// the effective profile through the hierarchical ladder. An explicit profile ID
-// short-circuits the store reads and always wins; otherwise the project,
-// stream, and collection bindings and the workspace default are consulted in
-// specificity order. Returns (nil, nil) when nothing is bound at any level,
-// the same "no profile" outcome callers already handle.
+// Rows are the stored rows a voice is bound on, and the workspace's default
+// profile. A row left nil binds nothing.
+type Rows struct {
+	Project    *store.Project
+	Stream     *store.Stream
+	Collection *store.Collection
+	// WorkspaceProfileID is the workspace's default profile, or empty.
+	WorkspaceProfileID string
+}
+
+// ResolveRows resolves the voice in force at sc from the rows that bind one,
+// through the hierarchical ladder. Every surface that judges or writes content
+// resolves its voice here, so two of them never hold one block to different
+// voices: Resolve reads the rows and calls it, and a caller that reads them
+// itself, to read them once for many collections, calls it directly.
 //
-// Store-read failures for a scope are non-fatal: that rung is simply skipped,
-// so a missing stream or an unreadable collection degrades to the next-broader
-// binding rather than failing the check.
-func Resolve(ctx context.Context, cs ScopeStore, wd WorkspaceDefault, bs coreprofile.Store, sc Scope) (*coreprofile.VoiceProfile, error) {
-	// An explicit per-call channel/persona enters the framework's ladder, which
-	// ranks it above anything bound via properties. The overrides are then
-	// layered once, at the requested locale, exactly as every kapi surface
-	// layers them.
+// An explicit profile ID always wins. An explicit channel or persona ranks
+// above one bound on a row, and the overrides are layered once, at sc's locale,
+// as every kapi surface layers them. It returns nil with no error when nothing
+// is bound at any level.
+func ResolveRows(ctx context.Context, bs coreprofile.Store, rows Rows, sc Scope) (*coreprofile.VoiceProfile, error) {
 	rc := coreprofile.ResolveContext{
 		ExplicitProfileID: sc.ExplicitProfileID,
+		RootProfileID:     rows.WorkspaceProfileID,
 		Locale:            sc.Locale,
 		Channel:           sc.Channel,
 		Persona:           sc.Persona,
 	}
 	workspaceID := sc.WorkspaceID
-	if sc.ExplicitProfileID == "" {
-		workspaceID = populateContext(ctx, cs, wd, &rc, sc)
-	} else if workspaceID == "" && cs != nil && sc.ProjectID != "" {
-		if p, err := cs.GetProject(ctx, sc.ProjectID); err == nil && p != nil {
-			workspaceID = p.WorkspaceID
+	if rows.Project != nil {
+		rc.ProjectProperties = rows.Project.Properties
+		if workspaceID == "" {
+			workspaceID = rows.Project.WorkspaceID
 		}
 	}
+	if rows.Stream != nil {
+		rc.StreamProperties = rows.Stream.Properties
+	}
+	if rows.Collection != nil {
+		rc.CollectionConfig = rows.Collection.ConnectorConfig
+	}
 	return coreprofile.ResolveProfileFromContext(ctx, rc, InWorkspace(bs, workspaceID))
+}
+
+// Resolve reads the rows the given scopes name and resolves the voice in force
+// there (ResolveRows). An explicit profile ID short-circuits the reads.
+//
+// A scope that does not exist binds nothing, and the next broader one decides: a
+// project's main stream need not have a row of its own. A scope that could not
+// be read is an error, because the broader binding would answer with a voice
+// that is not the one bound here, and the answer would not say so.
+//
+// A binding whose profile the workspace does not hold is an error too, and
+// coreprofile.UnresolvedBindingError tells it apart (NotHeld).
+func Resolve(ctx context.Context, cs ScopeStore, wd WorkspaceDefault, bs coreprofile.Store, sc Scope) (*coreprofile.VoiceProfile, error) {
+	var rows Rows
+	var err error
+	if sc.ExplicitProfileID == "" {
+		rows, err = readRows(ctx, cs, wd, sc)
+	} else if sc.WorkspaceID == "" {
+		// The profile ids of a workspace are its own, so an explicit one needs
+		// the project's workspace.
+		rows.Project, err = sc.project(ctx, cs)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ResolveRows(ctx, bs, rows, sc)
 }
 
 // WorkspaceScoped is a voice store whose profile ids are unique only within a
@@ -105,45 +151,93 @@ type WorkspaceScoped interface {
 }
 
 // InWorkspace is bs reading the profiles of one workspace when it keys them
-// by workspace (WorkspaceScoped), and bs as it is otherwise.
+// by workspace (WorkspaceScoped), and bs as it is otherwise. An empty
+// workspaceID is a project nobody has claimed yet, which holds no profile: one
+// it names is not held, rather than a read that failed.
 func InWorkspace(bs coreprofile.Store, workspaceID string) coreprofile.Store {
-	if scoped, ok := bs.(WorkspaceScoped); ok {
-		return scoped.ScopedTo(workspaceID)
+	scoped, ok := bs.(WorkspaceScoped)
+	switch {
+	case !ok:
+		return bs
+	case workspaceID == "":
+		return noProfiles{bs}
 	}
-	return bs
+	return scoped.ScopedTo(workspaceID)
 }
 
-// populateContext fills rc's Project/Stream/Collection maps and workspace
-// default from the stores. The project is read first so its WorkspaceID can
-// stand in for an unspecified Scope.WorkspaceID (the common case in surfaces
-// that only know the project). It returns the workspace the profiles resolve
-// in.
-func populateContext(ctx context.Context, cs ScopeStore, wd WorkspaceDefault, rc *coreprofile.ResolveContext, sc Scope) string {
+// noProfiles is a voice store outside every workspace.
+type noProfiles struct{ coreprofile.Store }
+
+func (noProfiles) GetProfile(context.Context, string) (*coreprofile.VoiceProfile, error) {
+	return nil, coreprofile.ErrProfileNotFound
+}
+
+func (noProfiles) ListProfiles(context.Context, string) ([]*coreprofile.VoiceProfile, error) {
+	return nil, nil
+}
+
+// readRows reads the rows sc names. The project's own workspace stands in for an
+// unspecified Scope.WorkspaceID, the common case in surfaces that only know the
+// project.
+func readRows(ctx context.Context, cs ScopeStore, wd WorkspaceDefault, sc Scope) (rows Rows, err error) {
+	if rows.Project, err = sc.project(ctx, cs); err != nil {
+		return Rows{}, err
+	}
+	if rows.Stream, err = sc.stream(ctx, cs); err != nil {
+		return Rows{}, err
+	}
+	if rows.Collection, err = sc.collection(ctx, cs); err != nil {
+		return Rows{}, err
+	}
 	workspaceID := sc.WorkspaceID
-
-	if cs != nil && sc.ProjectID != "" {
-		if p, err := cs.GetProject(ctx, sc.ProjectID); err == nil && p != nil {
-			rc.ProjectProperties = p.Properties
-			if workspaceID == "" {
-				workspaceID = p.WorkspaceID
-			}
-		}
-		if sc.Stream != "" {
-			if st, err := cs.GetStream(ctx, sc.ProjectID, sc.Stream); err == nil && st != nil {
-				rc.StreamProperties = st.Properties
-			}
-		}
-		if sc.CollectionID != "" {
-			if col, err := cs.GetCollection(ctx, sc.ProjectID, sc.CollectionID); err == nil && col != nil {
-				rc.CollectionConfig = col.ConnectorConfig
-			}
-		}
+	if workspaceID == "" && rows.Project != nil {
+		workspaceID = rows.Project.WorkspaceID
 	}
-
 	if wd != nil && workspaceID != "" {
-		if id, err := wd.WorkspaceVoiceProfileID(ctx, workspaceID); err == nil {
-			rc.RootProfileID = id
+		rows.WorkspaceProfileID, err = wd.WorkspaceVoiceProfileID(ctx, workspaceID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return Rows{}, fmt.Errorf("read the voice bound at the workspace: %w", err)
 		}
 	}
-	return workspaceID
+	return rows, nil
+}
+
+// project is the scope's project, nil when the scope names none or it does not
+// exist.
+func (sc Scope) project(ctx context.Context, cs ScopeStore) (*store.Project, error) {
+	if sc.Project != nil || cs == nil || sc.ProjectID == "" {
+		return sc.Project, nil
+	}
+	p, err := cs.GetProject(ctx, sc.ProjectID)
+	return existing(p, err, "project")
+}
+
+// stream is the scope's stream, nil when the scope names none or it has no row.
+func (sc Scope) stream(ctx context.Context, cs ScopeStore) (*store.Stream, error) {
+	if cs == nil || sc.ProjectID == "" || sc.Stream == "" {
+		return nil, nil
+	}
+	st, err := cs.GetStream(ctx, sc.ProjectID, sc.Stream)
+	return existing(st, err, "stream")
+}
+
+// collection is the scope's collection, nil when the scope names none or it does
+// not exist.
+func (sc Scope) collection(ctx context.Context, cs ScopeStore) (*store.Collection, error) {
+	if sc.Collection != nil || cs == nil || sc.ProjectID == "" || sc.CollectionID == "" {
+		return sc.Collection, nil
+	}
+	col, err := cs.GetCollection(ctx, sc.ProjectID, sc.CollectionID)
+	return existing(col, err, "collection")
+}
+
+// existing is the row a read found, nil for one that does not exist.
+func existing[T any](row *T, err error, scope string) (*T, error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the voice bound at the %s: %w", scope, err)
+	}
+	return row, nil
 }

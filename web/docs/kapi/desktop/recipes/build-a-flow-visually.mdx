@@ -2,7 +2,7 @@
 id: build-a-flow-visually
 title: "Build a flow visually"
 sidebar_label: "Build a flow visually"
-description: "Compose a flow in Kapi Desktop's Project Settings: drag tools onto the canvas, configure them in a form, run it against your content, and save it under flows: in the project's kapi.yaml recipe."
+description: "Compose a flow in Kapi Desktop, under a project's Settings: add tools as steps, configure them in a form, run it against your content, and save it under flows: in the project's kapi.yaml."
 hide_table_of_contents: true
 ---
 
@@ -11,7 +11,7 @@ import { PipelineDiagram, ThemedVideo } from "@neokapi/docs-shared";
 # Build a flow visually
 
 **Goal:** assemble a multi-step flow in Kapi Desktop, with no YAML to write. You
-drag tools onto a canvas, configure each in a form, and run the flow against
+add tools as steps, configure each in a form, and run the flow against
 your content without leaving the app. For what a flow is, see
 [Flows](/framework/flows).
 
@@ -30,36 +30,37 @@ your content without leaving the app. For what a flow is, see
     light: "/video/kapi/kapi-desktop-flows-light.webm",
     dark: "/video/kapi/kapi-desktop-flows-dark.webm",
   }}
-  outdated="wording"
-  outdatedNote="The clip comes from the Kapi Desktop tour, where it introduces flow composition in general. It does not follow this recipe's sequence of adding tools to the canvas, configuring a step, and running the flow against content."
+  outdated="interface"
+  outdatedNote="The clip shows an earlier layout. In the app, flows are a tab of a project's Settings. It comes from the Kapi Desktop tour, so it introduces flow composition in general and does not follow this recipe's steps."
 />
 
 ## Steps {#steps}
 
-1. **Open the flow editor.** Open **Project Settings → Flows** and create a new flow (or
-   edit an existing one). The canvas shows the ordered steps; the palette lists
-   every tool the installed plugins provide.
-2. **Add tools.** Drag a tool from the palette onto the canvas. The editor places
-   it in reading order and shows what each step *consumes* and *produces*, so
-   incompatible orderings are visible before you run. To change the order,
-   drag a step by its grip, or focus the grip and press the up or down arrow.
-3. **Configure each step.** Select a step to open its config form, the same
-   parameters as the [Tool reference](/tools), rendered as inputs with their
-   defaults, so you type no YAML and look up no flag names.
-4. **Run it.** With a project open, press **Run** and pick the content to run
-   against. The runner streams per-file progress; output lands in the project
-   store, ready to [merge out](/kapi/bilingual-workflow).
-5. **Save.** With a project open, the Flows tab lists the flows in its recipe
-   and writes your edits back to `kapi.yaml` under `flows:`, so the flow is
-   versioned and runs identically from [`kapi run`](/reference/commands/run).
-   Without a project, a flow is saved under your kapi config directory for
-   reuse; **Add to project** copies it into an open project's recipe.
+1. **Open the flow editor.** Open **Settings → Flows**. Click **New flow** and
+   name it, open one of the project's flows, or click one under **Available to
+   add** to copy it into the project.
+2. **Add tools.** Click **Add step** and pick a tool. The list holds every tool
+   kapi and the installed plugins provide. To change the order, drag a step by
+   its grip, or focus the grip and press the up or down arrow. **Diagram** draws
+   the same steps with what each one *consumes* and *produces*, so incompatible
+   orderings are visible before you run.
+3. **Configure each step.** Open a step with the arrow beside its name to see
+   its config form, the same parameters as the [Tool reference](/tools),
+   rendered as inputs with their defaults, so you type no YAML and look up no
+   flag names.
+4. **Run it.** Press **Run**. The filter in the window's top row narrows the
+   files and languages it runs over. The runner streams per-file progress;
+   output lands in the project store, ready to [merge
+   out](/kapi/bilingual-workflow).
+5. **Save.** Click **Save Changes** at the bottom of the window. The app writes
+   the flow to `kapi.yaml` under `flows:`, so it is versioned and runs
+   identically from [`kapi run`](/reference/commands/run).
 
 ## What the desktop adds {#what-the-desktop-adds}
 
 The editor shows a flow's shape: the order of steps, what each one needs and
 where it writes. It runs the flow live while you tune the configuration. The
-result is an ordinary recipe flow, so the same flow runs in CI from the command
+result is an ordinary flow in `kapi.yaml`, so the same flow runs in CI from the command
 line.
 
 ## Next {#next}

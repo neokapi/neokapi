@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
 
 // ReaderFileDTO is one content file as the Reader draws it.
@@ -31,8 +32,8 @@ type ReaderFileDTO struct {
 	// answer holds when the list is capped.
 	Rules      []ReaderRuleDTO `json:"rules"`
 	RulesTotal int             `json:"rules_total"`
-	// Attention is what the context answer says to act on before relying on
-	// it, such as a binding that failed to load.
+	// Attention says what could not be read, such as a voice that failed to
+	// load, so that the rules listed may not be all of them.
 	Attention []string `json:"attention"`
 	// Refused names the fixes the change service refused in the last fix,
 	// each with the service's reason. A refused fix changed nothing.
@@ -53,8 +54,8 @@ type ReaderBlockDTO struct {
 
 // ReaderFindingDTO is one finding, placed on its block.
 type ReaderFindingDTO struct {
-	// ID names the finding for FixFinding. It is the same in every read of
-	// the file while the finding stands.
+	// ID names the finding. It is the same in every read of the file while the
+	// finding stands.
 	ID      string `json:"id"`
 	BlockID string `json:"block_id,omitempty"`
 	// Position is the run range the finding is about, over the block's
@@ -100,13 +101,15 @@ type ReaderRuleDTO struct {
 	Rule string `json:"rule"`
 	// Status is "established", "suggested" or "contested".
 	Status string `json:"status"`
-	// From is where the rule is held: terms, a pack, the workspace, or the
-	// voice profile.
+	// From is where the rule is held: terms, a pack or the workspace.
 	From string `json:"from,omitempty"`
 	// By is who recorded the rule and At when, RFC 3339, when the answer
 	// carries them.
 	By string `json:"by,omitempty"`
 	At string `json:"at,omitempty"`
+	// Voice is what the voice asks for, on the "tone" rule alone. Rule is one
+	// line of it.
+	Voice *coreprofile.VoiceBrief `json:"voice,omitempty"`
 }
 
 // ReaderRefusalDTO is one fix the change service refused.

@@ -2,6 +2,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vite-plus/test";
+import { FilesList, type FilesListProps } from "../FilesList";
+import { OverviewSteps, type OverviewStepsProps } from "../OverviewSteps";
 import { OverviewView, decideRowKey, type OverviewViewProps } from "../OverviewView";
 import type { ScreenTarget } from "../port";
 import {
@@ -18,10 +20,7 @@ function renderView(summary: OverviewSummary, over: Partial<OverviewViewProps> =
   const props = {
     projectName: "Fernwell",
     summary,
-    onRun: vi.fn(),
     navigate: vi.fn<(target: ScreenTarget) => void>(),
-    onPreviewFile: vi.fn(),
-    addFiles: <button type="button">Add files</button>,
     ...over,
   };
   render(<OverviewView {...props} />);
@@ -116,7 +115,7 @@ describe("the Overview", () => {
     expect(navigate).toHaveBeenCalledWith({ kind: "blocks" });
   });
 
-  it("lists the files with their blocks and findings, and the row opens one in the Reader", async () => {
+  it("lists the files with their blocks and findings, and the row opens one", async () => {
     const { navigate } = renderView(MAP_PENDING);
     const rows = document.querySelectorAll('[data-slot="overview-file"]');
     expect(Array.from(rows).map((r) => r.getAttribute("data-path"))).toEqual(
@@ -135,18 +134,6 @@ describe("the Overview", () => {
     });
   });
 
-  it("previews a file the block cache holds no blocks for", async () => {
-    const unread: OverviewSummary = {
-      ...MAP_PENDING,
-      file_rows: MAP_PENDING.file_rows.map((f, i) => (i === 0 ? { ...f, blocks: 0 } : f)),
-    };
-    const { navigate, onPreviewFile } = renderView(unread);
-    const row = document.querySelector('[data-slot="overview-file"]') as HTMLElement;
-    await userEvent.click(row.querySelector('[data-slot="overview-file-open"]') as HTMLElement);
-    expect(onPreviewFile).toHaveBeenCalledWith(unread.file_rows[0]);
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
   it("says in one line when nobody has suggested anything, and leads to an assistant", async () => {
     const { navigate } = renderView(MAP_ALL_KEPT);
     const empty = document.querySelector('[data-slot="overview-suggestions-empty"]') as HTMLElement;
@@ -156,56 +143,16 @@ describe("the Overview", () => {
     await userEvent.click(within(empty).getByRole("button", { name: "Connect an assistant" }));
     expect(navigate).toHaveBeenCalledWith({ kind: "connect-assistant" });
   });
-
-  it("draws the host's add-files action in a project with none, and nothing to run", () => {
-    renderView(MAP_EMPTY);
-    const empty = document.querySelector('[data-slot="overview-files-empty"]') as HTMLElement;
-    expect(empty).toHaveTextContent("No content files yet");
-    expect(within(empty).getByRole("button", { name: "Add files" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Run on everything" })).toBeDisabled();
-  });
-
-  it("leads a project waiting to be set up to the page that sets it up", async () => {
-    const { navigate } = renderView(MAP_EMPTY, { setupPending: true });
-    const empty = document.querySelector('[data-slot="overview-files-empty"]') as HTMLElement;
-    expect(within(empty).queryByRole("button", { name: "Add files" })).not.toBeInTheDocument();
-    await userEvent.click(within(empty).getByRole("button", { name: "Set up the project" }));
-    expect(navigate).toHaveBeenCalledWith({ kind: "setup" });
-  });
-
-  it("runs the checks on everything and shows a quiet progress state", async () => {
-    const { onRun } = renderView(MAP_PENDING);
-    await userEvent.click(screen.getByRole("button", { name: "Run on everything" }));
-    expect(onRun).toHaveBeenCalled();
-    renderView(MAP_PENDING, { running: true });
-    expect(screen.getByRole("button", { name: "Checking" })).toBeDisabled();
-    expect(document.body.textContent).not.toMatch(/extract/i);
-  });
 });
 
 describe("the Overview a host acts on only in part", () => {
-  it("draws no check action without onRun", () => {
-    renderView(MAP_PENDING, { onRun: undefined });
-    expect(screen.queryByRole("button", { name: "Run on everything" })).toBeNull();
-  });
-
   it("hides each button whose target the host does not open", () => {
-    renderView(MAP_PENDING, { canNavigate: () => false, onPreviewFile: undefined });
+    renderView(MAP_PENDING, { canNavigate: () => false });
     expect(screen.queryByRole("button", { name: /^Decide/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /kapi suggests/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
     expect(screen.queryByRole("button", { name: "23 rules" })).toBeNull();
     expect(counts()).toEqual(["4 files", "251 blocks", "23 rules", "4 findings"]);
-  });
-
-  it("previews a file when the host opens no Reader", async () => {
-    const { onPreviewFile, navigate } = renderView(MAP_PENDING, {
-      canNavigate: (target) => target.kind !== "reader",
-    });
-    const row = document.querySelector('[data-slot="overview-file"]') as HTMLElement;
-    await userEvent.click(row.querySelector('[data-slot="overview-file-open"]') as HTMLElement);
-    expect(onPreviewFile).toHaveBeenCalledWith(MAP_PENDING.file_rows[0]);
-    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("leads an empty list to no assistant when the host connects none", () => {
@@ -215,26 +162,85 @@ describe("the Overview a host acts on only in part", () => {
   });
 });
 
+describe("the files of a project", () => {
+  function renderFiles(rows: OverviewSummary["file_rows"], over: Partial<FilesListProps> = {}) {
+    const props = {
+      rows,
+      navigate: vi.fn<(target: ScreenTarget) => void>(),
+      onPreviewFile: vi.fn(),
+      addFiles: <button type="button">Add files</button>,
+      ...over,
+    };
+    render(<FilesList {...props} />);
+    return props;
+  }
+  const openFirst = () =>
+    userEvent.click(document.querySelector<HTMLElement>('[data-slot="overview-file-open"]')!);
+
+  it("previews a file the block cache holds no blocks for", async () => {
+    const unread = { ...MAP_PENDING.file_rows[0], blocks: 0 };
+    const { navigate, onPreviewFile } = renderFiles([unread]);
+    await openFirst();
+    expect(onPreviewFile).toHaveBeenCalledWith(unread);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("previews a file when the host opens no document", async () => {
+    const { onPreviewFile, navigate } = renderFiles(MAP_PENDING.file_rows, {
+      canNavigate: (target) => target.kind !== "reader",
+    });
+    await openFirst();
+    expect(onPreviewFile).toHaveBeenCalledWith(MAP_PENDING.file_rows[0]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("draws the host's add-files action in a project with none", () => {
+    renderFiles([]);
+    expect(screen.getByText("No content files yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add files" })).toBeInTheDocument();
+  });
+
+  it("leads a project waiting to be set up to the page that sets it up", async () => {
+    const { navigate } = renderFiles([], { setupPending: true });
+    expect(screen.queryByRole("button", { name: "Add files" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Set up the project" }));
+    expect(navigate).toHaveBeenCalledWith({ kind: "setup" });
+  });
+});
+
 describe("the first steps", () => {
   const steps: OverviewSummary["steps"] = [
     { id: "decide", done: false, count: 3 },
     { id: "check", done: true },
-    { id: "fix", done: false, count: 2 },
+    { id: "fix", done: false, count: 3881 },
     { id: "connect", done: true },
     { id: "share", done: false },
   ];
 
-  it("draws none for a project that is set up", () => {
+  function renderSteps(over: Partial<OverviewStepsProps> = {}) {
+    const props = {
+      steps: steps!,
+      onRun: vi.fn(),
+      navigate: vi.fn<(target: ScreenTarget) => void>(),
+      ...over,
+    };
+    render(<OverviewSteps {...props} />);
+    return props;
+  }
+
+  it("draws none on the Overview of a project that is set up", () => {
     renderView(MAP_PENDING);
     expect(document.querySelector('[data-slot="overview-steps"]')).toBeNull();
+    renderView({ ...MAP_PENDING, steps });
+    expect(document.querySelector('[data-slot="overview-steps"]')).not.toBeNull();
   });
 
   it("lists each step with what it has left and how many are done", () => {
-    renderView({ ...MAP_PENDING, steps });
+    renderSteps();
     const section = within(document.querySelector<HTMLElement>('[data-slot="overview-steps"]')!);
     expect(section.getByText("2 of 5")).toBeTruthy();
     expect(section.getByText("3 waiting")).toBeTruthy();
-    expect(section.getByText("2 failing")).toBeTruthy();
+    expect(section.getByText("3,881 failing")).toBeTruthy();
     // A done step leads nowhere; an open one opens the place that does it.
     const acts = Array.from(document.querySelectorAll('[data-slot="overview-step-act"]')).map((b) =>
       b.closest("li")?.getAttribute("data-step"),
@@ -243,8 +249,7 @@ describe("the first steps", () => {
   });
 
   it("opens the place each open step leads to, and runs the checks for the check step", async () => {
-    const props = renderView({
-      ...MAP_PENDING,
+    const props = renderSteps({
       steps: steps!.map((s) => (s.id === "check" ? { ...s, done: false } : s)),
     });
     const act = (id: string) =>
@@ -262,32 +267,23 @@ describe("the first steps", () => {
   });
 
   it("hides a step's action when the host does not open its place", () => {
-    renderView({ ...MAP_PENDING, steps }, { canNavigate: (target) => target.kind !== "share" });
+    renderSteps({ canNavigate: (target) => target.kind !== "share" });
     expect(
       document.querySelector('[data-step="share"] [data-slot="overview-step-act"]'),
     ).toBeNull();
   });
 
-  it("dismisses, and links the guide", async () => {
-    const onDismissSteps = vi.fn();
-    renderView(
-      { ...MAP_PENDING, steps },
-      { onDismissSteps, stepsGuideHref: "https://example.test/guide" },
-    );
-    expect(document.querySelector('[data-slot="overview-steps-guide"]')?.getAttribute("href")).toBe(
-      "https://example.test/guide",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Dismiss first steps" }));
-    expect(onDismissSteps).toHaveBeenCalledOnce();
-  });
-  it("starts the host's own tour from Guide, in place of the link", async () => {
-    const onStepsGuide = vi.fn();
-    renderView(
-      { ...MAP_PENDING, steps },
-      { onStepsGuide, stepsGuideHref: "https://example.test/guide" },
-    );
-    expect(screen.queryByRole("link", { name: "Guide" })).toBeNull();
+  it("dismisses, and starts the host's tour from Guide", async () => {
+    const { onDismiss, onGuide } = renderSteps({ onDismiss: vi.fn(), onGuide: vi.fn() });
     await userEvent.click(screen.getByRole("button", { name: "Guide" }));
-    expect(onStepsGuide).toHaveBeenCalledOnce();
+    expect(onGuide).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss first steps" }));
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it("offers neither when the host has none", () => {
+    renderSteps();
+    expect(screen.queryByRole("button", { name: "Guide" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dismiss first steps" })).toBeNull();
   });
 });

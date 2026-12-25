@@ -67,7 +67,7 @@ type ProjectInfoOutput struct {
 // FormatText renders the project's packable state.
 func (o ProjectInfoOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "project    %s\n", o.Project)
-	fmt.Fprintf(w, "recipe     %s\n", o.Recipe)
+	fmt.Fprintf(w, "kapi.yaml  %s\n", o.Recipe)
 	if o.SourceLang != "" {
 		fmt.Fprintf(w, "languages  %s → %v\n", o.SourceLang, o.TargetLangs)
 	}
@@ -123,7 +123,7 @@ var archivePartNotes = map[string]string{
 // archivePartAbsentNotes say what to do about a part that is not there, since
 // ", " on its own tells a user nothing about whether it matters.
 var archivePartAbsentNotes = map[string]string{
-	"recipe":   "no recipe in this archive",
+	"recipe":   "no kapi.yaml in this archive",
 	"sources":  "no extraction manifest: `kapi extract` records source identity + skeletons",
 	"blocks":   "nothing extracted yet: run `kapi extract` or `kapi up`",
 	"overlays": "no committed targets yet",

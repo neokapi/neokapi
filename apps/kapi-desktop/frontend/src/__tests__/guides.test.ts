@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { buildGuides, GUIDE_IDS } from "../guide/guides";
 import { TOPIC_HREF_PREFIX } from "@neokapi/ui-primitives";
 import { buildTopics, TOPIC_SPECS, topicProblems } from "../guide/topics";
+import { addressOf, pageOf, PLACES } from "../lib/places";
 
 const sources = Object.values(
   import.meta.glob<string>(
@@ -46,7 +47,7 @@ describe("guides", () => {
         expect(sources, `data-slot="${slot}"`).toContain(`data-slot="${slot}"`);
       }
       for (const [, view] of target.matchAll(/data-view="([^"]+)"/g)) {
-        expect(sources, `rail view ${view}`).toContain(`view: "${view}"`);
+        expect(PLACES, `rail view ${view}`).toContain(view);
       }
     },
   );
@@ -73,12 +74,24 @@ describe("guides", () => {
     first(GUIDE_IDS.languages);
     first(GUIDE_IDS.assistant);
     expect(navigate.mock.calls.map((c) => c[0])).toEqual([
-      "map",
-      "context:rules",
-      "map",
-      "project-settings",
-      "project-settings:assistants",
+      "home:overview",
+      "review:suggestions",
+      "home:overview",
+      "settings:general",
+      "settings:assistants",
     ]);
+  });
+
+  it("opens pages a project has, by the names they have", () => {
+    const navigate = vi.fn();
+    for (const g of buildGuides({ navigate, hasProject: () => true })) {
+      for (const step of g.steps) step.before?.();
+    }
+    expect(navigate).toHaveBeenCalled();
+    for (const [view] of navigate.mock.calls) {
+      const address = addressOf(view);
+      expect(pageOf(address, { languages: true, contextOnly: false }), view).toBe(address.page);
+    }
   });
 });
 

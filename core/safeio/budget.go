@@ -4,19 +4,19 @@ import "io"
 
 // Default limits. These are the single source of truth applied identically
 // across the CLI, server, and WASM contexts (see the package doc). They are
-// deliberately generous — large enough never to reject a legitimate
-// localization document — while still bounding pathological input.
+// large enough for any document people write, and still bound the work an input
+// can ask for.
 const (
 	// DefaultMaxBytes caps the total bytes a single document read may consume.
 	// 1 GiB is far above any real localization source file while still
 	// bounding an unbounded stream.
 	DefaultMaxBytes int64 = 1 << 30 // 1 GiB
 
-	// DefaultMaxDepth caps recursion depth for recursive-descent parsers.
-	// The go-yaml hardening (PR #515) showed a depth cap of 10,000 keeps
-	// pathological documents sub-second; 1000 is comfortably above any real
-	// document's nesting while preventing stack-exhaustion.
-	DefaultMaxDepth = 1000
+	// DefaultMaxDepth caps the nesting of a document: the elements of XML and
+	// HTML, the values of JSON and YAML, the quotes and lists of Markdown.
+	// golang.org/x/net/html refuses a page nested deeper than this. The deepest
+	// of the public files the formats are tested with has 39 levels.
+	DefaultMaxDepth = 512
 
 	// DefaultMaxEntrySize caps the uncompressed size of a single zip entry.
 	// POI's ZipSecureFile defaults this to 4 GiB (the 32-bit zip maximum);
@@ -51,7 +51,7 @@ type Budget struct {
 	// MaxBytes is the total byte budget for a streaming read (0 disables the
 	// byte cap).
 	MaxBytes int64
-	// MaxDepth is the maximum recursion depth (0 disables the depth cap).
+	// MaxDepth is the maximum nesting depth (0 disables the depth cap).
 	MaxDepth int
 	// Zip holds the per-archive limits for zip-container formats.
 	Zip ZipLimits
@@ -89,7 +89,7 @@ func (b Budget) Writer(w io.Writer) *LimitedWriter { return NewLimitedWriter(w, 
 // same typed [LimitError] a [Budget.Reader] would. It is the random-access twin
 // of Reader: a source whose length is known up front (a file handle, a mapped
 // region) is bounded by one comparison instead of by streaming it through a
-// counter — which would defeat the point of not buffering it.
+// counter, which would defeat the point of not buffering it.
 func (b Budget) CheckSize(n int64) error {
 	if b.MaxBytes <= 0 || n <= b.MaxBytes {
 		return nil
@@ -97,8 +97,11 @@ func (b Budget) CheckSize(n int64) error {
 	return newLimitError(ErrByteBudget, b.MaxBytes, n, "")
 }
 
-// DepthGuard returns a depth guard bounded by b.MaxDepth.
-func (b Budget) DepthGuard() *DepthGuard { return NewDepthGuard(b.MaxDepth) }
+// DepthGuard returns a depth guard bounded by b.MaxDepth. name is the document
+// being read, for the message of the error.
+func (b Budget) DepthGuard(name string) *DepthGuard {
+	return &DepthGuard{max: b.MaxDepth, name: name}
+}
 
 // ZipGuard returns a stateful zip guard bounded by b.Zip, suitable for callers
 // that iterate and stream every entry through one guard (so the cumulative
@@ -107,7 +110,7 @@ func (b Budget) ZipGuard() *ZipGuard { return b.Zip.NewGuard() }
 
 // LimitedReader wraps an io.Reader and returns a typed [LimitError] (wrapping
 // [ErrByteBudget]) once more than Max bytes have been read. Unlike
-// io.LimitedReader — which returns io.EOF and silently truncates — this makes
+// io.LimitedReader, which returns io.EOF and silently truncates, this makes
 // "input too large" distinguishable from "input ended", which matters when the
 // truncated bytes would otherwise be parsed as a complete (wrong) document.
 //

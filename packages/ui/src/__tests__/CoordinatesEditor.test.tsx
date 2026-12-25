@@ -30,7 +30,7 @@ const axes: CoordinateAxisOption[] = [
   {
     axis: "product",
     declarable: false,
-    refusal: 'recipe: "product" is derived from a collection\'s channel, not declared',
+    refusal: 'kapi.yaml: "product" is derived from a collection\'s channel, not declared',
   },
   { axis: "brand" },
   { axis: "mode", values: ["tutorial", "how-to", "reference"] },

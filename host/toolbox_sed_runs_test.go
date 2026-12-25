@@ -49,8 +49,8 @@ func sigRuns(runs []model.Run) string {
 	return b.String()
 }
 
-// boldUglyRuns is "Hello <b>ugly</b> world" — the running example: a bold span
-// (paired code id=1) wrapping the word "ugly".
+// boldUglyRuns is "Hello <b>ugly</b> world": a bold span (paired code id=1) around
+// the word "ugly".
 func boldUglyRuns() []model.Run {
 	return []model.Run{
 		{Text: &model.TextRun{Text: "Hello "}},
@@ -76,6 +76,46 @@ func sedOn(t *testing.T, runs []model.Run, scripts ...string) ([]change.Op, []mo
 	prog, err := ParseSedProgram(scripts)
 	require.NoError(t, err)
 	return sedProgOn(t, prog, runs)
+}
+
+// Words that a substitution only adds go into bold text or a link when the match
+// lies in it, and beside it when the match reaches out of it.
+func TestSedAddsWordsBesideACode(t *testing.T) {
+	bold := func(before, in, after string) []model.Run {
+		runs := boldRunsOf(in)
+		if before != "" {
+			runs = append([]model.Run{model.TextR(before)}, runs...)
+		}
+		if after != "" {
+			runs = append(runs, model.TextR(after))
+		}
+		return runs
+	}
+	for _, tt := range []struct {
+		name, script string
+		runs         []model.Run
+		want         string
+	}{
+		{"a sentence behind", "s/See the guide/&. It covers setup./", bold("See the ", "guide", ""), "See the <1>guide</1>. It covers setup."},
+		{"words behind", "s/Press Save/Press Save to finish/", bold("Press ", "Save", ""), "Press <1>Save</1> to finish"},
+		{"a word in front", "s/Save your work/First, Save your work/", bold("", "Save", " your work"), "First, <1>Save</1> your work"},
+		{"words in front of a period", "s/See the guide\\./See the guide and the list./", bold("See the ", "guide", "."), "See the <1>guide</1> and the list."},
+		{
+			"behind the second pair", "s/Click OK or Cancel/Click OK or Cancel now/",
+			append(bold("Click ", "OK", " or "), model.Run{PcOpen: &model.PcOpenRun{ID: "2", Type: "fmt:bold"}}, model.TextR("Cancel"), model.Run{PcClose: &model.PcCloseRun{ID: "2", Type: "fmt:bold"}}),
+			"Click <1>OK</1> or <2>Cancel</2> now",
+		},
+		{"the match lies in the code", "s/guide/guide book/", bold("See the ", "guide", ""), "See the <1>guide book</1>"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, got := sedOn(t, tt.runs, tt.script)
+			assert.Equal(t, tt.want, sigRuns(got))
+		})
+	}
+}
+
+func boldRunsOf(text string) []model.Run {
+	return []model.Run{{PcOpen: &model.PcOpenRun{ID: "1", Type: "fmt:bold"}}, model.TextR(text), {PcClose: &model.PcCloseRun{ID: "1", Type: "fmt:bold"}}}
 }
 
 // sedProgOn is sedOn for a parsed program.
@@ -136,7 +176,7 @@ func TestSedOpsPreserveCodes(t *testing.T) {
 				{Ph: &model.PlaceholderRun{ID: "1", Type: "struct:break", Constraints: &model.RunConstraints{Deletable: false}}},
 				{Text: &model.TextRun{Text: "world"}},
 			},
-			want: "{1}Hi", ops: 1,
+			want: "Hi{1}", ops: 1,
 		},
 		{
 			name: "deletable code dropped by an emptying edit", script: "s/Hello world/Hi/",
@@ -449,7 +489,7 @@ func TestSedMatchesTheCharacterAReferenceStandsFor(t *testing.T) {
 				{Ph: &model.PlaceholderRun{ID: "2", Type: "struct:break", Constraints: &model.RunConstraints{}}},
 				model.TextR("lait!"),
 			},
-			want: "{2}coffee!",
+			want: "coffee{2}!",
 		},
 		{name: "every match with g", script: "s/é/e/g", runs: []model.Run{model.TextR("caf"), refRun("1", "&eacute;"), model.TextR(" & caf"), refRun("2", "&eacute;")}, want: "cafe & cafe"},
 	}

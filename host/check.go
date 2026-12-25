@@ -334,7 +334,7 @@ func (a *App) checkProjectSourcesBound(cmd Command, proj *project.KapiProject, r
 		return nil, err
 	}
 	if _, bound := ctx.Value(checkFormatsKey{}).(*checkFormats); !bound && a.FormatFlag == "" {
-		useCheckFormats(cmd, checkFormatsFrom(proj, pctx.ProjectDir, resolved))
+		useCheckFormats(cmd, a.checkFormatsFrom(proj, pctx.ProjectDir, resolved))
 	}
 	return sourcePaths(resolved), nil
 }
@@ -523,6 +523,7 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 	var diags []check.Diagnostic
 	totalBlocks := 0
 	target := check.Target{Kind: "file"}
+	links := newLinkCheck(vocab.root)
 	// snap keeps the report of a check of the whole project, served again
 	// while nothing it was computed from has changed.
 	var snap *projectSnapshot
@@ -591,6 +592,8 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 			return check.Report{}, berr
 		}
 		diags = append(diags, biDiags...)
+		links.source(sourcePath, linkedBlocks(blocks))
+		links.translation(sourcePath, sourcePath, model.LocaleID(targetLang), blocks, linkDiagnostics(sourcePath, opts, func(d check.Diagnostic) { diags = append(diags, d) }))
 	} else {
 		// Content-first generic mode: each positional file is a source, checked
 		// independently. With --validate (Reader Validation-Mode) the format
@@ -661,7 +664,7 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 				if f.err == nil {
 					carried, f.err = a.checkCarriedTranslations(ctx, cmd, file, f.blocks, vocab, fileOpts, req.project.checkedLocales(file))
 				}
-				return checkedFile{opts: fileOpts, blocks: f.blocks, diags: f.diags, err: f.err, read: f.read, execution: fileExecution, carried: carried}
+				return checkedFile{opts: fileOpts, blocks: f.blocks, diags: f.diags, links: linkedBlocks(f.blocks), err: f.err, read: f.read, execution: fileExecution, carried: carried}
 			}
 			var r checkedFile
 			if cache != nil {
@@ -722,11 +725,21 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 				target.NoContent = append(target.NoContent, noContentFile(ctx, file, name, hasContent))
 			}
 			diags = append(diags, r.diags...)
-			for _, t := range r.carried {
+			links.source(file, r.links)
+			// A finding on a link is known once every file is read (linkCheck.settle).
+			at := req.project.next()
+			addLink := func(target int) func(check.Diagnostic) {
+				return func(d check.Diagnostic) {
+					diags = append(diags, d)
+					req.project.add(at, target, d)
+				}
+			}
+			for i, t := range r.carried {
 				diags = append(diags, t.Findings...)
+				links.translation(file, file, model.LocaleID(t.Locale), t.Blocks, linkDiagnostics(file, r.opts, addLink(i)))
 			}
 			if req.project != nil {
-				targetDiags, terr := req.project.checkFile(ctx, a, cmd, file, r, vocab)
+				targetDiags, terr := req.project.checkFile(ctx, a, cmd, file, r, vocab, links, addLink)
 				if terr != nil {
 					return terr
 				}
@@ -745,6 +758,9 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 		}
 	}
 	target.Blocks = totalBlocks
+	if err := links.settle(ctx, a, execution); err != nil {
+		return check.Report{}, err
+	}
 
 	// The Overview of a project with no block to count runs no check, so a
 	// check it runs to count them records the usage only when it finds one.
@@ -805,9 +821,11 @@ func absPaths(paths []string) []string {
 // governed by, its blocks and diagnostics, what its analyzers recorded, and
 // why it was not checked.
 type checkedFile struct {
-	opts      checkRunOptions
-	blocks    []*model.Block
-	diags     []check.Diagnostic
+	opts   checkRunOptions
+	blocks []*model.Block
+	diags  []check.Diagnostic
+	// links are the source texts of the file that have links or pictures.
+	links     []linkedBlock
 	err       error
 	governErr error
 	execution *checkExecution
@@ -942,9 +960,10 @@ func (a *App) checkFile(ctx context.Context, file string, validateMode format.Va
 		return fileCheck{blocks: b, diags: d, err: err}
 	}
 	extractionStart := time.Now()
+	told := a.unnamedLanguage(opts.formats.projectLayout(), a.projectRoot(), file, fmtName, model.LocaleID(opts.source(a)))
 
 	if validateMode != format.ValidationOff {
-		bl, fdiags, rerr := a.readBlocksValidated(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), validateMode)
+		bl, fdiags, rerr := a.readBlocksValidated(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), told, validateMode)
 		if rerr != nil {
 			return fail(asReadFailure(rerr))
 		}
@@ -953,7 +972,7 @@ func (a *App) checkFile(ctx context.Context, file string, validateMode format.Va
 			diags = append(diags, check.DiagnosticFromReader(fd, DisplayName(file), validateMode == format.ValidationStrict))
 		}
 	} else {
-		bl, rerr := a.readBlocksAs(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a))
+		bl, rerr := a.readTargetAs(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), told)
 		if rerr != nil {
 			// A read failure is operational in off mode: the lenient readers
 			// extract from imperfect inputs, so a hard error means the file
@@ -963,6 +982,10 @@ func (a *App) checkFile(ctx context.Context, file string, validateMode format.Va
 		}
 		blocks = bl
 		read = newOverviewRead(newReadKey(a.projectRoot(), file, fmtName, fmtCfg, opts.source(a)), blocks)
+	}
+	if told == undetermined && dropUndetermined(blocks) && opts.execution != nil {
+		message, fix := languageUnnamed(DisplayName(file), a.readFormatOf(file, fmtName))
+		opts.execution.warnings.add(check.Warning{Code: check.WarningNoLanguage, Source: DisplayName(file), Message: message + ": " + fix})
 	}
 
 	if opts.execution != nil {
@@ -1403,7 +1426,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			before := len(diags)
 			refs := voiceExamples(g.at.profile)
 			if len(refs) == 0 {
-				return nil, errors.New("--voice needs a voice profile with examples. Bind one in the recipe, or name it with --profile/--pack/--profile-file")
+				return nil, errors.New("--voice needs a voice profile with examples. Bind one in kapi.yaml, or name it with --profile/--pack/--profile-file")
 			}
 			t, closeT, pluginVersion, derr := dialVoicePlugin(ctx)
 			if derr != nil {
@@ -1670,6 +1693,9 @@ type checkFormats struct {
 	// paths makes a relative path absolute against the working directory,
 	// read once for the binding.
 	paths runPaths
+	// layout finds the source and the language of a translated file. It is nil
+	// outside a project.
+	layout *projectChangeLayout
 	// pending, set for a binding made for named files, binds each file the
 	// first time it is asked about instead of resolving the project's content
 	// up front.
@@ -1721,6 +1747,7 @@ func (a *App) newCheckFormatsFor(cmd Command, named bool) (*checkFormats, error)
 	f.directives = proj.Defaults.Comments.Directives
 	pctx := project.NewProjectContext(proj, filepath.Join(filepath.Dir(projectPath), "x.kapi"))
 	f.root = pctx.ProjectDir
+	f.layout = a.changeLayout(proj, f.root)
 	if named {
 		f.pending = &pendingFormats{reg: a.FormatReg, proj: proj, pctx: pctx, files: pctx.NewFileResolver(a.FormatReg), asked: map[string]bool{}}
 		return f, nil
@@ -1747,7 +1774,7 @@ func (a *App) checkFormatsResolved(cmd Command, proj *project.KapiProject, proje
 	if bound, ok := CmdContext(cmd).Value(checkFormatsKey{}).(*checkFormats); ok {
 		return bound
 	}
-	return checkFormatsFrom(proj, projectDir, resolved)
+	return a.checkFormatsFrom(proj, projectDir, resolved)
 }
 
 // checkFormatsKey carries a binding a caller resolved once on the command's
@@ -1767,8 +1794,8 @@ func withCheckFormats(ctx context.Context, f *checkFormats) context.Context {
 
 // checkFormatsFrom builds the binding for content the caller resolved for proj
 // in projectDir.
-func checkFormatsFrom(proj *project.KapiProject, projectDir string, resolved []project.ResolvedFile) *checkFormats {
-	f := &checkFormats{byPath: map[string]resolvedFormat{}, root: projectDir, directives: proj.Defaults.Comments.Directives}
+func (a *App) checkFormatsFrom(proj *project.KapiProject, projectDir string, resolved []project.ResolvedFile) *checkFormats {
+	f := &checkFormats{byPath: map[string]resolvedFormat{}, root: projectDir, directives: proj.Defaults.Comments.Directives, layout: a.changeLayout(proj, projectDir)}
 	f.bind(proj, resolved)
 	return f
 }
@@ -1844,6 +1871,15 @@ func (f *checkFormats) directivesFor(file string) []string {
 		return nil
 	}
 	return f.directives
+}
+
+// projectLayout is the layout of the project the files belong to, and nil
+// outside one.
+func (f *checkFormats) projectLayout() *projectChangeLayout {
+	if f == nil {
+		return nil
+	}
+	return f.layout
 }
 
 // lookup returns what the project declared for one file, its path spelled

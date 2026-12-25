@@ -7,6 +7,7 @@ import {
   Button,
   ErrorNotice,
   LoadingSpinner,
+  LocaleLabel,
   SectionHeading,
   findingOutcomeTone,
   findingToneTextClass,
@@ -15,7 +16,7 @@ import { FixSaid, type FixOutcome } from "@neokapi/ui-primitives/passage";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Wand2 } from "lucide-react";
 import type { ProjectScreensPort, ScreenNavigation } from "./port";
-import { KindMark, RulesHere } from "./ReaderView";
+import { KindMark, RulesHere } from "./RulesHere";
 import { PortScope, usePortRead } from "./screens";
 import type { ReaderFile, ReaderFinding } from "./types";
 
@@ -53,19 +54,18 @@ export function DocumentChecks(props: DocumentChecksProps) {
 }
 
 function Checks({ port, path, translation, place, onPlace, fixAll, ...nav }: DocumentChecksProps) {
-  const { data, error } = usePortRead(
+  const { data, earlier, error } = usePortRead(
     port,
     "reader",
     () => port.readerFile(path, translation),
     [path, translation].join("\n"),
   );
-  if (!data) {
-    return error ? (
-      <ErrorNotice error={error} title={t("The rules could not be read")} />
-    ) : (
-      <LoadingSpinner />
-    );
-  }
+  const unread = error ? (
+    <ErrorNotice error={error} title={t("The rules could not be read")} />
+  ) : (
+    <LoadingSpinner />
+  );
+  if (!data) return unread;
   return (
     <div className="space-y-6">
       <Findings
@@ -75,7 +75,8 @@ function Checks({ port, path, translation, place, onPlace, fixAll, ...nav }: Doc
         onPlace={onPlace}
         fixAll={fixAll}
       />
-      <RulesHere reader={data} nav={nav} />
+      {/* The findings of the original hold in every language, and the rules in their own. */}
+      <RulesHere reader={data} nav={nav} pending={earlier && unread} />
     </div>
   );
 }
@@ -91,7 +92,8 @@ interface Found {
 function foundIn(file: ReaderFile): Found[] {
   const said = new Map<string, Found>();
   const add = (finding: ReaderFinding, at?: Found["at"][number]) => {
-    const key = [finding.kind, finding.fails, finding.suggested, finding.label].join("\n");
+    const { kind, fails, suggested, locale, label } = finding;
+    const key = [kind, fails, suggested, locale, label].join("\n");
     const was = said.get(key) ?? { finding, at: [] };
     if (at) was.at.push(at);
     said.set(key, was);
@@ -175,6 +177,14 @@ function Finding({
       >
         {finding.label}
       </span>
+      {/* A host whose page shows the translations lists theirs apart. */}
+      {finding.locale && (
+        <LocaleLabel
+          locale={finding.locale}
+          hideCode
+          className="shrink-0 pt-0.5 text-xs text-muted-foreground"
+        />
+      )}
       {at.length > 1 && (
         <span className="ms-auto shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums">
           {now < 0

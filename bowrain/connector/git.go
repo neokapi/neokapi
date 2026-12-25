@@ -91,8 +91,15 @@ func (c *GitConnector) validate() error {
 // other than the URL vetted. Proxy variables are left out
 // of its environment for the same reason: a proxy does the connecting, so the
 // address a remote command is pinned to would not be the address dialed.
+//
+// Every git command of a connector is built here. The checkout is somebody
+// else's, so git runs no hook and no file monitor in it, whatever its own
+// configuration says.
 func gitCommand(ctx context.Context, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{
+		"-c", "core.hooksPath=" + os.DevNull,
+		"-c", "core.fsmonitor=false",
+	}, args...)...)
 	env := make([]string, 0, len(os.Environ())+1)
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
@@ -208,9 +215,9 @@ func writtenUserinfo(address string) string {
 	return rest[:max(strings.LastIndex(rest, "@"), 0)]
 }
 
-// GitConnector fetches and publishes localization content from Git repositories.
-// It clones/pulls repos, discovers resource files via glob patterns,
-// and uses a FileConnector internally for reading/writing.
+// GitConnector fetches content from Git repositories. It clones and pulls a
+// repository, finds the content files by glob patterns and reads them through a
+// FileConnector. A ForgeConnector delivers through the same checkout.
 type GitConnector struct {
 	id             string
 	name           string
@@ -291,7 +298,7 @@ func (c *GitConnector) Configure(config map[string]string) error {
 func (c *GitConnector) Close() error { return nil }
 
 // SetAuthEnv sets extra environment variables injected into remote git
-// commands (clone/pull/push). The forge connector uses it to carry a
+// commands (clone/pull). The forge connector uses it to carry a
 // per-fetch credential as an http.extraHeader, keeping the token out of the
 // repo URL and argv.
 func (c *GitConnector) SetAuthEnv(env []string) { c.authEnv = env }
@@ -451,64 +458,6 @@ func (c *GitConnector) Fetch(ctx context.Context, opts platconn.FetchOptions) ([
 	}
 
 	return c.fileConnector.Fetch(ctx, opts)
-}
-
-func (c *GitConnector) Publish(ctx context.Context, items []*platconn.ContentItem, opts platconn.PublishOptions) error {
-	if err := c.validate(); err != nil {
-		return err
-	}
-	if err := c.ensureFileConnector(); err != nil {
-		return err
-	}
-	// Vet the push target before anything is committed, so a refused remote
-	// leaves the checkout untouched.
-	if err := c.requireOwnOrigin(ctx); err != nil {
-		return err
-	}
-	pushCmd, err := c.remoteGitCommand(ctx, c.repoURL, "-C", c.localPath, "push", "origin", "--", c.branch)
-	if err != nil {
-		return err
-	}
-
-	if err := c.fileConnector.Publish(ctx, items, opts); err != nil {
-		return err
-	}
-
-	// Commit and push.
-	message := opts.Message
-	if message == "" {
-		message = "Update translations"
-	}
-
-	// Stage all changes.
-	addCmd := gitCommand(ctx, "-C", c.localPath, "add", "-A")
-	if out, err := addCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git add: %s: %w", string(out), err)
-	}
-
-	// Commit. The "--" separator keeps the message bound to -m and prevents any
-	// trailing positional argument from being parsed as an option. The
-	// committer identity is explicit: the server has no global gitconfig, and
-	// a commit without one fails outright.
-	commitCmd := gitCommand(ctx, "-C", c.localPath,
-		"-c", "user.name=Bowrain Bot", "-c", "user.email=bot@bowrain.cloud",
-		"commit", "-m", message)
-	if out, err := commitCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git commit: %s: %w", string(out), err)
-	}
-
-	// Push. If this fails, roll back the commit to avoid leaving the repo
-	// in a dirty state with unpushed changes. The "--" separator ensures the
-	// branch is treated as a positional refspec, never an option.
-	if out, err := pushCmd.CombinedOutput(); err != nil {
-		// Attempt to undo the commit while keeping the working tree intact.
-		resetCmd := gitCommand(ctx, "-C", c.localPath, "reset", "--soft", "HEAD~1")
-		if resetOut, resetErr := resetCmd.CombinedOutput(); resetErr != nil {
-			return fmt.Errorf("git push: %s: %w (rollback also failed: %s: %w)", gitOutput(out, c.repoURL), err, string(resetOut), resetErr)
-		}
-		return fmt.Errorf("git push (rolled back commit): %s: %w", gitOutput(out, c.repoURL), err)
-	}
-	return nil
 }
 
 func (c *GitConnector) List(ctx context.Context) ([]*platconn.ContentItem, error) {

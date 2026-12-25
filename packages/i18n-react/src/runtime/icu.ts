@@ -232,8 +232,7 @@ function parseExpression(
       const category = pluralCategory(count, locale, type === "selectordinal");
       selectedBranch = branches[category] ?? branches["other"] ?? "";
     }
-    // Resolve # as the locale-formatted count value
-    selectedBranch = selectedBranch.replaceAll("#", formatNumber(count, "", locale));
+    selectedBranch = fillCount(selectedBranch, formatNumber(count, "", locale));
   } else {
     // select: exact string match
     selectedBranch = branches[paramText(paramValue)] ?? branches["other"] ?? "";
@@ -243,6 +242,24 @@ function parseExpression(
   const resolved = parseAndResolve(selectedBranch, params, locale);
 
   return { value: resolved, end: i };
+}
+
+/** The start of an argument that has a count of its own. */
+const COUNTED = /^\{[^{},]+,\s*(plural|selectordinal)\s*,/;
+
+/** `branch` with its count in place of each `#`. One inside a nested plural is that plural's. */
+function fillCount(branch: string, count: string): string {
+  let out = "";
+  for (let i = 0; i < branch.length; i++) {
+    if (branch[i] === "{" && COUNTED.test(branch.slice(i))) {
+      const { end } = readBalancedBraces(branch, i);
+      out += branch.slice(i, end);
+      i = end - 1;
+    } else {
+      out += branch[i] === "#" ? count : branch[i];
+    }
+  }
+  return out;
 }
 
 // ─── Intl formatting ─────────────────────────────────────────

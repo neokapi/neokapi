@@ -20,6 +20,12 @@ import (
 // the worker records them.
 func storePush(t *testing.T, srv *Server, pid, author string, files map[string][]*model.Block, writes []venue.EditionWrite) {
 	t.Helper()
+	storePushTo(t, srv, pid, "main", author, files, writes)
+}
+
+// storePushTo is storePush to one stream.
+func storePushTo(t *testing.T, srv *Server, pid, stream, author string, files map[string][]*model.Block, writes []venue.EditionWrite) {
+	t.Helper()
 	applier, ok := srv.ContentStore.(platstore.PushApplyStore)
 	require.True(t, ok, "the server's store applies pushes")
 	require.NoError(t, applier.ApplyPush(t.Context(), func(tx platstore.PushApplier) error {
@@ -27,29 +33,31 @@ func storePush(t *testing.T, srv *Server, pid, author string, files map[string][
 		for item := range files {
 			items = append(items, item)
 		}
-		before, err := tx.WritersOf(t.Context(), pid, "main", items)
+		before, err := tx.WritersOf(t.Context(), pid, stream, items)
 		if err != nil {
 			return err
 		}
 		var touched []platstore.TranslationRef
 		for item, blocks := range files {
-			if _, err := tx.ReturnItem(t.Context(), pid, item, blocks); err != nil {
-				return err
+			if stream == "main" {
+				if _, err := tx.ReturnItem(t.Context(), pid, item, blocks); err != nil {
+					return err
+				}
 			}
-			if err := tx.StoreBlocksForItem(t.Context(), pid, "main", item, blocks); err != nil {
+			if err := tx.StoreBlocksForItem(t.Context(), pid, stream, item, blocks); err != nil {
 				return err
 			}
 			for _, b := range blocks {
 				touched = append(touched, platstore.TranslationRef{ItemName: item, Unit: b.Name, Variant: "fr"})
 			}
 		}
-		if err := tx.CreditMovedWriters(t.Context(), pid, "main", author, touched, before); err != nil {
+		if err := tx.CreditMovedWriters(t.Context(), pid, stream, author, touched, before); err != nil {
 			return err
 		}
-		if _, err := tx.RecordEditionWrites(t.Context(), pid, "main", author, writes); err != nil {
+		if _, err := tx.RecordEditionWrites(t.Context(), pid, stream, author, writes); err != nil {
 			return err
 		}
-		_, err = tx.RecordDirector(t.Context(), pid, "main", author)
+		_, err = tx.RecordDirector(t.Context(), pid, stream, author)
 		return err
 	}))
 }

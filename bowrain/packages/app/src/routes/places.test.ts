@@ -34,7 +34,9 @@ describe("the pages of the places", () => {
 describe("pageFromPath", () => {
   it.each([
     ["/acme/", "home", "overview"],
-    ["/acme/activity/e-1", "home", "activity"],
+    ["/acme/activity/e-1", "home", "overview"],
+    ["/acme/activity/e-1/led-to", "home", "overview"],
+    ["/acme/runs/run-1", "home", "overview"],
     ["/acme/review", "review", "queue"],
     ["/acme/p/proj-1/s/main/at/docs/review.md", "content", "documents"],
     ["/acme/context/terms/c-1", "context", "terms"],

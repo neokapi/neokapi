@@ -35,5 +35,5 @@ discovery root that accepts unsigned plugins without `--unsafe`.
 | `main.go` | Subprocess entry — routes `command`, `mcp-server`, `version` |
 
 A real plugin would also include `schemas/<key>.json` files for any
-recipe schema extensions it owns, and would use a full MCP SDK rather
+`kapi.yaml` schema extensions it owns, and would use a full MCP SDK rather
 than the hand-rolled JSON-RPC stub here.

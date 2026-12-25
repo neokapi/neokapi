@@ -120,16 +120,21 @@ func SpanFactsFrom(runs []Run, language, role []Span) []SpanFact {
 // records span facts from the inline markup it read. An opening half with no
 // closing half at the same level is skipped.
 func PairedCodeSpans(runs []Run, visit func(open *PcOpenRun, inner Anchor)) {
-	for i, r := range runs {
-		if r.PcOpen == nil {
-			continue
-		}
-		for j := i + 1; j < len(runs); j++ {
-			if c := runs[j].PcClose; c != nil && c.ID == r.PcOpen.ID {
-				visit(r.PcOpen, SpanAnchor(RunPos{Run: i + 1}, RunPos{Run: j}))
-				break
+	type pair struct{ open, end int }
+	var pairs []pair
+	// closing is where the next closing half of each id is, from the end back.
+	closing := map[string]int{}
+	for i, r := range slices.Backward(runs) {
+		if r.PcClose != nil {
+			closing[r.PcClose.ID] = i
+		} else if r.PcOpen != nil {
+			if end, ok := closing[r.PcOpen.ID]; ok {
+				pairs = append(pairs, pair{i, end})
 			}
 		}
+	}
+	for _, p := range slices.Backward(pairs) {
+		visit(runs[p.open].PcOpen, SpanAnchor(RunPos{Run: p.open + 1}, RunPos{Run: p.end}))
 	}
 }
 

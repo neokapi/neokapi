@@ -70,6 +70,10 @@ type Store interface {
 	AddRevision(ctx context.Context, r *ConceptRevision) error
 	// ListRevisions returns a concept's revisions in ascending Rev order.
 	ListRevisions(ctx context.Context, workspaceID, conceptID string) ([]*ConceptRevision, error)
+	// RevisionsOf returns the revisions of the listed concepts by concept id,
+	// each in ascending Rev order, in one read. One without revisions is
+	// absent.
+	RevisionsOf(ctx context.Context, workspaceID string, conceptIDs []string) (map[string][]*ConceptRevision, error)
 	// LatestRev returns the highest revision number recorded for a concept, or
 	// 0 when the concept has no revisions yet.
 	LatestRev(ctx context.Context, workspaceID, conceptID string) (int64, error)
@@ -94,9 +98,6 @@ type Store interface {
 	// ListOpenChanges returns the workspace's draft, in-review and approved
 	// change-sets with their authors, the longest waiting first.
 	ListOpenChanges(ctx context.Context, workspaceID string) ([]OpenChange, error)
-	// CountChangeSetsByStatus returns how many change-sets the workspace holds
-	// in each lifecycle status. Statuses with none are absent from the map.
-	CountChangeSetsByStatus(ctx context.Context, workspaceID string) (map[ChangeSetStatus]int, error)
 	// SetChangeSetImpact stores the blast-radius summary on a change-set, or
 	// clears it when summary is nil. It touches no other field, including
 	// UpdatedAt: a computed summary is not an edit.

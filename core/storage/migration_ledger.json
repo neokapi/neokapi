@@ -215,6 +215,13 @@
         "the review history of each content memory pair"
       ]
     },
+    "11": {
+      "description": "the language, the project, the point and the text an origin stands for",
+      "identity": "1807c7a8be21911be2ead26fbb4cf2aa",
+      "names": [
+        "the language, the project, the point and the text an origin stands for"
+      ]
+    },
     "2": {
       "description": "add concept_id to entity mappings for terms cross-reference",
       "identity": "32e7c43d165c2a7ac47e4f5c87620fea",
@@ -281,6 +288,13 @@
         "unit working set"
       ]
     },
+    "10": {
+      "description": "a view row can name its entry",
+      "identity": "c801af67dabb7c1be284759e7ac77736",
+      "names": [
+        "a view row can name its entry"
+      ]
+    },
     "2": {
       "description": "document identity",
       "identity": "606a470388c23de9ef137d088ce32166",
@@ -335,6 +349,20 @@
       "identity": "20c1829d37a282029d9843522e9dba04",
       "names": [
         "the verdict times a venue reported"
+      ]
+    },
+    "10": {
+      "description": "a view row can name its entry",
+      "identity": "c801af67dabb7c1be284759e7ac77736",
+      "names": [
+        "a view row can name its entry"
+      ]
+    },
+    "11": {
+      "description": "an entry can stand beside another one",
+      "identity": "95ba37be5f678b7b9f8b5d83cf28e379",
+      "names": [
+        "an entry can stand beside another one"
       ]
     }
   },

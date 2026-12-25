@@ -116,6 +116,9 @@ integrity through a dedicated endpoint (`GET /:workspace/audit-log/verify`), whi
 walks the chain, recomputes each hash, and reports the first broken link if one
 exists. The log can also be forwarded to an external SIEM system.
 
+To read it, open **Settings**, then **People**. An entry about one text or one
+document links to where it stands now. An entry has no link when the text is gone.
+
 The entry for a block edit made on the platform, a membership or role change, a
 review decision, or a source approval a push sends for review is recorded on the
 same database transaction as the change itself. If the change
@@ -142,7 +145,7 @@ default ingestion host is PostHog's EU host (`eu.i.posthog.com`), and analytics
 are only active when an analytics key is configured; a deployment with no key
 configured sends no events. Server-side events cover product usage and
 conversion: workspace, project, and membership lifecycle; flow runs; content
-sync and connector publishes; review decisions; and the subscription funnel.
+sync; review decisions; and the subscription funnel.
 Events contain identifiers, outcomes, and bucketed counts, never your content,
 file paths, or source text, and billing and access decisions themselves run
 entirely on the server, outside analytics. A self-hosted deployment that does
@@ -161,8 +164,9 @@ events go to the EU ingestion host.
 ## Your content: ownership and export {#your-content-ownership-and-export}
 
 Bowrain stores your content, content memory and terms so a team can share
-them, and you can take them out at any time. Content is held in the platform's
-content store and is written back in the source formats you brought it in as.
+them, and you can take them out at any time. Your files stay where they are. In a
+[connected repository or folder](/connect), the translations are written beside
+the originals, in the same format.
 Content memory and terms export to open, standard interchange formats through
 the kapi CLI:
 

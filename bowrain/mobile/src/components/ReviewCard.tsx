@@ -15,7 +15,7 @@ import { useCSSVariable } from "uniwind";
 import { ReviewRuns } from "./ReviewRuns";
 import { entryOf } from "../lib/labels";
 import type { Reading } from "../lib/reading";
-import { fileName } from "../lib/where";
+import { fileName, placeName } from "../lib/where";
 
 /** The reason codes a card's reason line words; another code shows nothing. */
 const REASONS: Record<string, () => string> = {
@@ -87,6 +87,7 @@ export function ReviewCard({
   const muted = useCSSVariable("--color-muted-foreground") as string | undefined;
   const why = reasonText(card);
   const file = fileName(card.item);
+  const place = placeName(card.place);
   // As in git, the member is the author and the agent a co-author.
   const byline = !card.coAuthored
     ? null
@@ -108,9 +109,14 @@ export function ReviewCard({
         <Text className="text-muted-foreground shrink-0 text-xs" numberOfLines={1}>
           {file}
         </Text>
-        {card.name ? (
-          <Text className="text-muted-foreground shrink font-mono text-xs" numberOfLines={1}>
-            {card.name}
+        {place ? (
+          <Text
+            testID="review-card-place"
+            className={`text-muted-foreground shrink text-xs ${place.key ? "font-mono" : ""}`}
+            numberOfLines={1}
+            translate="no"
+          >
+            {place.text}
           </Text>
         ) : null}
       </View>

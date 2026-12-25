@@ -47,7 +47,8 @@ func SystemWrite(e Entry) bool {
 		return false
 	}
 	if e.Op.Kind == workspace.OpGateVerdict {
-		return len(workspace.VerdictDemotes(e.Op)) > 0 || len(workspace.VerdictReinstates(e.Op)) > 0
+		alone, _ := workspace.VerdictAlone(e.Op)
+		return len(workspace.VerdictDemotes(e.Op)) > 0 || len(workspace.VerdictReinstates(e.Op)) > 0 || len(alone) > 0
 	}
 	return true
 }
@@ -147,6 +148,12 @@ func ReadProjectLog(ctx context.Context, r ObjectReader, projectID string, key w
 	if err != nil {
 		return nil, err
 	}
+	return logOf(ctx, r, projectID, key, versions)
+}
+
+// logOf reads a project's log from the segments that versions names
+// (ReadProjectLog).
+func logOf(ctx context.Context, r ObjectReader, projectID string, key workspace.ProjectKey, versions map[string]platstore.ObjectVersion) ([]Entry, error) {
 	// The segments are decoded once for every reader of the log
 	// (platstore.LogSegments).
 	segs, err := platstore.LogSegments.Segments(ctx, r, projectID, key, versions)
@@ -189,6 +196,12 @@ func ReadJudged(ctx context.Context, r ObjectReader, projectID string) (map[stri
 	if err != nil {
 		return nil, err
 	}
+	return judgedBy(ctx, r, projectID, names)
+}
+
+// judgedBy reads what the named judgement objects of a project admitted
+// (ReadJudged).
+func judgedBy(ctx context.Context, r ObjectReader, projectID string, names []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, name := range names {
 		ck := partjoin.NUL(projectID, name)
@@ -247,14 +260,14 @@ func verdictObject(op workspace.Op, now time.Time, latest string) (platstore.Con
 // demoted and reinstates reinstated, named after latest, the newest
 // operation the log holds.
 func VerdictSegment(key workspace.ProjectKey, latest string, demoted, reinstated []string, by string) (platstore.ContextObject, error) {
-	return ReviewVerdictSegment(key, latest, demoted, nil, reinstated, by)
+	return VerdictOf(key, latest, workspace.Verdict{Demoted: demoted, Reinstated: reinstated, By: by})
 }
 
-// ReviewVerdictSegment is VerdictSegment naming, among demoted, the
-// operations review that wait for review.
-func ReviewVerdictSegment(key workspace.ProjectKey, latest string, demoted, review, reinstated []string, by string) (platstore.ContextObject, error) {
+// VerdictOf is the server's segment holding the verdict v, named after latest,
+// the newest operation the log holds.
+func VerdictOf(key workspace.ProjectKey, latest string, v workspace.Verdict) (platstore.ContextObject, error) {
 	now := time.Now().UTC()
-	op, err := workspace.GateVerdictReview(key, now, demoted, review, reinstated, by)
+	op, err := workspace.GateVerdictOn(key, now, v)
 	if err != nil {
 		return platstore.ContextObject{}, err
 	}

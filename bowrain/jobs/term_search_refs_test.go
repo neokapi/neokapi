@@ -52,7 +52,7 @@ func TestDraftVoiceFindingsReadCharacterReferences(t *testing.T) {
 			text := model.RunsText(tc.runs)
 			require.Len(t, coreprofile.MatchTermRulesInRuns(sets, text, tc.runs), tc.hits)
 
-			findings := draftVoiceFindings(sets, profile, text, tc.runs)
+			findings := NewVoiceScorer(profile, nil).findings(text, tc.runs)
 			require.Len(t, findings, tc.hits)
 			if tc.hits == 1 {
 				assert.Equal(t, tc.spelled, findings[0].Metadata[check.MetaSpelled] != "")

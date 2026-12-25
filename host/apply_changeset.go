@@ -106,8 +106,11 @@ func (a *App) RunApply(cmd Command, path string, opts ApplyOptions) error {
 	if err != nil {
 		return err
 	}
+	if set, err = setEvidenceInProject(recipe, set); err != nil {
+		return a.refuseChangeSet(cmd, opts, err)
+	}
 	if opts.Out != "" && recipe != "" {
-		return WithExitCode(ExitUsage, errors.New("--out: inside a project the recipe's target names the file of each edition; "+
+		return WithExitCode(ExitUsage, errors.New("--out: inside a project the target in kapi.yaml names the file of each edition; "+
 			"send the edition at its document ({\"doc\": SOURCE, \"edition\": LANG}) and kapi writes it there"))
 	}
 
@@ -529,7 +532,7 @@ var retiredShapes = map[string]retiredShape{
 	"review": {`"file", "id", "locale" and "status"`,
 		`{"op": "decide", "at": {"doc": "docs/guide.md", "block": "<block key>", "edition": "fr"}, "if_match": "<rev>", "outcome": "establish"}`},
 	"term": {`"op", "term" and "status"`,
-		`{"op": "term", "action": "upsert", "term": "...", "status": "preferred", "replaces": "..."}`},
+		`{"op": "term", "action": "upsert", "term": "...", "status": "forbidden", "replacement": "..."}`},
 	"memory": {`"op", "source" and "target"`,
 		`{"op": "memory", "action": "add", "from": {"edition": "en", "text": "..."}, "to": {"edition": "fr", "text": "..."}}`},
 	"recipe": {`"op", "path" and "value"`,

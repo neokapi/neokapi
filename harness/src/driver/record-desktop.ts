@@ -24,6 +24,8 @@ import { loadEnv } from "../lib/env.ts";
 import { FULL_WINDOW_FIT, frameGeometry, isWebDemo, MAX_CROP_SCALE, regionFit, unionRect } from "../lib/crop.ts";
 import type { ElementBox } from "../lib/crop.ts";
 import { cueAt, narrationCues, type Cue } from "../lib/cues.ts";
+import type { PhoneClip } from "../types.ts";
+import { Phone } from "./phone.ts";
 
 // Load harness/.env (the seed writes BOWRAIN_SESSION_TOKEN etc. there) BEFORE
 // the module-level BOWRAIN_* consts below read process.env. loadEnv() is
@@ -56,6 +58,8 @@ export interface Beat {
   zoomAt?: number;
   /** The element the beat's highlight selector resolved to, when the manifest named one. */
   highlight?: ZoomRect | null;
+  /** The recording of a beat filmed on the phone, which its times then count in. */
+  clip?: PhoneClip;
 }
 
 /**
@@ -216,6 +220,10 @@ const BOWRAIN_TOKEN = process.env.BOWRAIN_SESSION_TOKEN || "";
 // PresenceAvatars render, not the retired focus/context-panel modes.
 const BOWRAIN_PEER_TOKEN = process.env.BOWRAIN_PEER_TOKEN || "";
 const BOWRAIN_PEER_NAME = process.env.BOWRAIN_PEER_NAME || "Maria Schmidt";
+/** The id of the booted iOS simulator a walk films its phone beats on. */
+const PHONE_SIMULATOR = process.env.PHONE_SIMULATOR || "";
+/** Which of its displays to record, when it folds and has two. */
+const PHONE_DISPLAY = process.env.PHONE_DISPLAY || undefined;
 // The shared file the two users co-occupy (written to harness/.env by
 // scripts/seed-bowrain.ts). The Translate route addresses a file by its name
 // (the route's trailing splat, routes/index.tsx `translate/$`), and Review
@@ -341,9 +349,9 @@ function goEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     CGO_ENABLED: "1",
     PKG_CONFIG_PATH: pkg,
     KAPI_CONFIG_DIR: ISO_DIR,
-    // The server sign-in, which KAPI_CONFIG_DIR does not move, and an exported
-    // token, which signs in before any file is read. A recording that uses a
-    // server names it in extra.
+    // The server sign-in, whose variable wins over KAPI_CONFIG_DIR, and an
+    // exported token, which signs in before any file is read. A recording that
+    // uses a server names it in extra.
     KAPI_SERVER_CONFIG_DIR: path.join(ISO_DIR, "kapi-server"),
     KAPI_SERVER_TOKEN: "",
     KAPI_SERVER_URL: "",
@@ -545,6 +553,18 @@ async function startBowrainStack(): Promise<{ url: string; teardown: () => Promi
 // the same timed-beat + element-zoom helpers; the per-beat zoom frames the real
 // component (from its bounding box) so nothing is cut off.
 
+/** What a phone beat does: a Maestro flow, and when its gesture falls. */
+interface PhoneAct {
+  flow: string;
+  env?: Record<string, string>;
+  word?: string;
+  at?: number;
+  /** Which gesture `word` names, from 0; the last when left out. */
+  gesture?: number;
+  /** The beat's length without a `hold` or a narration. */
+  seconds: number;
+}
+
 interface WalkCtx {
   page: Page;
   /** A fixed-rect beat (sidebar/full views). zoom=null → full frame. */
@@ -567,8 +587,18 @@ interface WalkCtx {
    * word, it waits until `fallbackSec` from the beat's start.
    */
   cue: (word: string, fallbackSec: number) => Promise<void>;
-  /** A sidebar nav button by its aria-label. */
-  sidebar: (label: string) => Locator;
+  /**
+   * The Bowrain phone app, for a walk that goes from the web to a phone and
+   * back. Present when PHONE_SIMULATOR names a booted iOS simulator that has a
+   * development build of the app, signed in to the same server. `go` brings the
+   * app to a screen off camera.
+   */
+  phone?: Phone;
+  /**
+   * A beat filmed on the phone (driver/phone.ts). The gesture starts as the
+   * narration speaks `act.word`, else `act.at` seconds into the beat.
+   */
+  phoneBeat: (id: string, act: PhoneAct) => Promise<void>;
   /**
    * The off-camera second user, for two-user collaboration walks. Present only
    * when a peer context was launched (record-desktop opts.peer). A walk acts as
@@ -604,7 +634,7 @@ function translatePath(itemName: string): string {
   return itemName.split("/").map(encodeURIComponent).join("/");
 }
 
-function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | undefined, specs: Record<string, BeatSpec>, holds: Record<string, number>, demoId: string, cues: Record<string, Cue[]>): WalkCtx {
+function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | undefined, phone: Phone | undefined, specs: Record<string, BeatSpec>, holds: Record<string, number>, demoId: string, cues: Record<string, Cue[]>): WalkCtx {
   const now = () => (Date.now() - t0) / 1000;
   // The beat on camera now, for cue().
   let current = { id: "", tStart: 0 };
@@ -612,7 +642,6 @@ function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | unde
     const remaining = (cueAt(cues[current.id], word) ?? fallbackSec) - (now() - current.tStart);
     if (remaining > 0) await page.waitForTimeout(Math.round(remaining * 1000));
   };
-  const sidebar = (label: string) => page.locator(`button[aria-label="${label}"]`);
   // Keep the beat on camera for its hold: the manifest's `hold`, else the
   // measured length of the narration over it when a narration.json exists.
   // The walk's own waits count toward it, so only the remainder is added.
@@ -762,19 +791,31 @@ function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | unde
     const at = !spec?.cropSelectors && zoomAt !== undefined ? { zoomAt } : {};
     beats.push({ id, tStart, tEnd: now(), zoom, ...at, ...(highlight !== undefined ? { highlight } : {}) });
   };
-  return { page, beat, beatEls, beatSpan, cursorTo, cue, sidebar, peer };
+  const phoneBeat = async (id: string, act: PhoneAct) => {
+    if (!phone) throw new Error(`the beat "${id}" is filmed on the phone: set PHONE_SIMULATOR to the id of a booted simulator`);
+    const seconds = specs[id]?.hold ?? holds[id] ?? act.seconds;
+    const gestureAt = (act.word ? cueAt(cues[id], act.word) : undefined) ?? act.at;
+    const clip = await phone.film(id, { flow: act.flow, env: act.env, gesture: act.gesture, gestureAt, seconds });
+    beats.push({ id, tStart: 0, tEnd: seconds, zoom: null, clip });
+  };
+  return { page, beat, beatEls, beatSpan, cursorTo, cue, phone, phoneBeat, peer };
 }
 
-/** One tab of Project Settings: Settings, Content, Assistants or Share. */
-function settingsTab(page: Page, label: string): Locator {
-  return page.locator(`[data-slot="project-settings-tabs"] [role="tab"]:has-text("${label}")`);
+/** An entry of Kapi Desktop's rail, by the id its place has in the app (lib/places.ts). */
+function railPlace(page: Page, place: string): Locator {
+  return page.locator(`[data-slot="sidebar-item"][data-view="${place}"]`);
 }
 
-/** Project Settings on one tab, from wherever the walk stands. */
-async function openSettingsTab(page: Page, label: string): Promise<void> {
-  await humanClick(page, page.locator('button[aria-label="Project Settings"]'));
-  await page.waitForSelector('[data-slot="project-settings-tabs"]', { timeout: 20_000 });
-  await humanClick(page, settingsTab(page, label));
+/** A page of the place that is open in Kapi Desktop, by its id: one of the tabs at the top. */
+function placeTab(page: Page, id: string): Locator {
+  return page.locator(`[data-slot="place-tabs"] [data-testid="tab-${id}"]`);
+}
+
+/** One page of Kapi Desktop, from wherever the walk stands: the place on the rail, then its tab. */
+async function openPlace(page: Page, place: string, id: string): Promise<void> {
+  await humanClick(page, railPlace(page, place));
+  await placeTab(page, id).waitFor({ state: "visible", timeout: 20_000 });
+  await humanClick(page, placeTab(page, id));
   await page.waitForTimeout(1000);
 }
 
@@ -815,7 +856,7 @@ const NEW_PROJECT_PAGES: Record<string, string> = {
  *  api.addFilesDialog, which Playwright cannot drive), and the plan is read on
  *  the same project once the collection is saved. */
 async function projectsWalk(c: WalkCtx): Promise<void> {
-  const { page, beat, beatEls, cursorTo, sidebar } = c;
+  const { page, beat, beatEls, cursorTo } = c;
   // The folder, made off camera with its help pages. ISO_HOME is wiped
   // between passes, so each pass makes its own.
   for (const [rel, body] of Object.entries(NEW_PROJECT_PAGES)) {
@@ -827,15 +868,15 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
     await landOnHome(page);
     await idle(page, 2000);
   });
-  // The folder, dropped on the Open screen. It opens as a tab on its Overview,
-  // with no files yet and the project's first steps above them.
+  // The folder, dropped on the Open screen. It opens as a tab on its Home, with
+  // the project's first steps.
   await beat("new-project", null, async () => {
     await cursorTo('[data-slot="open-screen"] h1', 700);
     await page.waitForTimeout(500);
     await dropFolder(page, NEW_PROJECT_DIR);
     await page.waitForSelector('[data-slot="overview"]', { timeout: 60_000 });
     await page.waitForTimeout(900);
-    // The Overview of a new project: its first steps.
+    // The Home of a new project: its first steps.
     await cursorTo('[data-slot="overview"] h1, [data-slot="overview"] h2', 700);
     await page.waitForTimeout(1600);
   });
@@ -843,8 +884,8 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
   // confirm step (locale-select.tsx), and SaveBar renders only while the draft
   // is dirty, so the save click is guarded rather than assumed.
   await beatEls("add-language", ['input[placeholder^="Add a language"]', '[data-slot="combobox-item"]'], async () => {
-    await humanClick(page, sidebar("Project Settings"));
-    await page.waitForTimeout(1300);
+    await openPlace(page, "settings", "general");
+    await page.waitForTimeout(300);
     const add = page.locator('input[placeholder^="Add a language"]').first();
     await add.scrollIntoViewIfNeeded().catch(() => {});
     await humanType(page, add, "French");
@@ -861,12 +902,12 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
     await page.waitForTimeout(1400);
   });
   // The collection the app proposed when the folder opened (docs/**/*.md),
-  // given a target path on Project Settings → Content and saved. A collection
+  // given a target path on Settings → Files and saved. A collection
   // with no target path is source-only, so without one the plan has nothing
   // to translate. The target field is a CodeMirror editor (TargetPathInput →
   // CodeInput), found by its label.
   await beatEls("add-collection", ['[data-slot="code-input"]'], async () => {
-    await openSettingsTab(page, "Content");
+    await openPlace(page, "settings", "files");
     await page.waitForTimeout(600);
     await humanClick(page, page.locator('[aria-label="Edit collection"]').first());
     await page.waitForTimeout(900);
@@ -890,12 +931,12 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
     await page.screenshot({ path: shot }).catch(() => {});
     throw new Error(`kapi-desktop-projects: Save Changes did not write the target path to kapi.yaml (screenshot ${shot})`);
   }
-  // The plan, read on this project. Its Overview carries the plan once it has
-  // a target language (OverviewStanding). The dialog reads data fetched on
+  // The plan, read on this project: Content → Languages carries it once the
+  // project has a target language (LanguagesPage). The dialog reads data fetched on
   // page load: no provider is called and nothing is written
   // (ConvergenceHero.tsx). The app reads the new files on its own, so the
   // button is waited for until it is enabled.
-  await humanClick(page, sidebar("Overview"));
+  await openPlace(page, "content", "languages");
   await page.waitForSelector('[data-slot="hero-plan"]:not([disabled])', { timeout: 60_000 });
   // The plan has work to show only once the app has read the new pages, which
   // the headline says; a take without it fails rather than film an empty plan.
@@ -913,7 +954,7 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
           return "(no kapi.yaml)";
         }
       })();
-      throw new Error(`kapi-desktop-projects: the Overview never reported missing translations for the new pages (headline: ${headline ?? "none"}; screenshot ${shot}; recipe:\n${recipe})`);
+      throw new Error(`kapi-desktop-projects: the Languages page never reported missing translations for the new pages (headline: ${headline ?? "none"}; screenshot ${shot}; recipe:\n${recipe})`);
     });
   await page.waitForTimeout(1200);
   await beatEls("plan", ['[data-slot="converge-plan-dialog"]'], async () => {
@@ -933,7 +974,6 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
  *  makes. */
 async function configWalk(c: WalkCtx): Promise<void> {
   const { page, beat, beatEls, cursorTo } = c;
-  const tab = (label: string) => page.locator(`[role="tab"]:has-text("${label}")`);
   // With no folder open the window is the Open screen, which has no rail; its
   // Settings link opens the app's settings, and the rail with them.
   // The whole window: the link sits in the middle of the Open screen, and the
@@ -943,7 +983,7 @@ async function configWalk(c: WalkCtx): Promise<void> {
     await cursorTo('[data-slot="open-settings"]', 700);
     await page.waitForTimeout(400);
     await humanClick(page, page.locator('[data-slot="open-settings"]'));
-    await page.waitForSelector('button[aria-label="App Settings"]', { timeout: 20_000 });
+    await railPlace(page, "settings").waitFor({ state: "visible", timeout: 20_000 });
     await page.waitForTimeout(1200);
   });
   // General: appearance + UI language. Neither is clicked: the theme control
@@ -956,7 +996,7 @@ async function configWalk(c: WalkCtx): Promise<void> {
   // AI Models: the providers a project can translate with, and the form a key
   // is entered into. Opened, held, then dismissed with Escape — never saved.
   await beatEls("credentials", ['input#cred-apikey', '[role="dialog"]'], async () => {
-    await humanClick(page, tab("AI Models"));
+    await humanClick(page, placeTab(page, "credentials"));
     await page.waitForTimeout(1500);
     // The provider list arrives from the backend, so the button is waited for
     // rather than counted: on a slow load a count taken 1.5 s after the tab
@@ -974,7 +1014,7 @@ async function configWalk(c: WalkCtx): Promise<void> {
   await beat("plugins", { x: 0.02, y: 0.06, w: 0.96, h: 0.6 }, async () => {
     await page.keyboard.press("Escape").catch(() => {});
     await page.waitForTimeout(700);
-    await humanClick(page, tab("Plugins"));
+    await humanClick(page, placeTab(page, "plugins"));
     await page.waitForTimeout(1800);
   });
 }
@@ -982,14 +1022,15 @@ async function configWalk(c: WalkCtx): Promise<void> {
  * Land on the Open screen, whichever state the app is in.
  *
  * Each pass starts with nothing registered (recordDesktop resetHome), so the
- * home is the Open screen: with no folder open it is the whole window and has
- * no rail, and with one open, `Home` on the rail leads back to it. Either way
- * it carries "Try with KapiMart", which is what every caller opens next.
+ * window is the Open screen and has no rail. Once a project has been open, the
+ * way back is Home with All projects picked. Either way it carries "Try with
+ * KapiMart", which is what every caller opens next.
  */
 async function landOnHome(page: Page): Promise<void> {
-  const home = page.locator('button[aria-label="Home"]');
-  if (await home.count()) {
-    await humanClick(page, home).catch(() => {});
+  const all = page.locator('[data-slot="all-projects"]');
+  if (await all.count()) {
+    await humanClick(page, all).catch(() => {});
+    await humanClick(page, railPlace(page, "home")).catch(() => {});
     await page.waitForTimeout(700);
   }
   await page.waitForSelector('[data-testid="sample-kapimart"]', { timeout: 20_000 });
@@ -1001,25 +1042,21 @@ async function landOnHome(page: Page): Promise<void> {
  * A walk that has already opened the sample starts its next step with the
  * project open. Pressing Try with KapiMart in that state re-runs the scaffold
  * and lands on the Get Started template picker, which replaces the project
- * home, and the walk films that instead. A rail item is enabled exactly when
- * a project tab is open, so read it to tell the two states apart and go back
- * through the Overview button.
+ * home, and the walk films that instead. The tab of an open project tells the
+ * two states apart, and the walk goes back through Home.
  */
-async function openSample(page: Page, testid: string, readyLabel: string): Promise<void> {
-  const ready = `button[aria-label="${readyLabel}"]:not([disabled])`;
-  if (await page.locator(ready).count()) {
-    const home = page.locator('button[aria-label="Overview"]');
-    if (await home.count()) await humanClick(page, home);
+async function openSample(page: Page, testid: string): Promise<void> {
+  const tab = '[role="tab"][aria-selected="true"]:not([data-slot="all-projects"])';
+  if (await page.locator(tab).count()) {
+    await humanClick(page, railPlace(page, "home"));
     await page.waitForTimeout(1400);
     return;
   }
   await landOnHome(page);
   await humanClick(page, page.getByTestId(testid));
-  // Wait until the project has opened and its plugins resolve (the gated sidebar
-  // item becomes enabled), so subsequent clicks land on a ready project.
-  await page.waitForSelector(ready, { timeout: 60_000 });
-  // A new project tab opens on its Overview, where the branch above lands too,
-  // so every caller starts from the same place.
+  await page.waitForSelector(tab, { timeout: 60_000 });
+  // A new project tab opens on its Home, where the branch above lands too, so
+  // every caller starts from the same place.
   await page.waitForSelector('[data-slot="overview"]', { timeout: 60_000 });
   await page.waitForTimeout(1200);
 }
@@ -1027,8 +1064,7 @@ async function openSample(page: Page, testid: string, readyLabel: string): Promi
 /**
  * Project flows: what a project runs over its content, and composing one.
  *
- * Flows are a tab of Project Settings (IconSidebar `Project Settings` → its
- * Flows tab, view `project-settings:flows`), and a flow card opens the
+ * Flows are a page of Settings (`settings:flows`), and a flow card opens the
  * pipeline in the shared linear editor.
  *
  * The walk edits a flow and makes it the project's default, both of which are
@@ -1040,14 +1076,11 @@ async function openSample(page: Page, testid: string, readyLabel: string): Promi
 // sit in its left half, so the shot is that half rather than the rows' boxes.
 const FLOW_STEPS: ZoomRect = { x: 0.03, y: 0.13, w: 0.55, h: 0.32 };
 async function flowsWalk(c: WalkCtx): Promise<void> {
-  const { page, beat, beatEls, beatSpan, cursorTo, cue, sidebar } = c;
+  const { page, beat, beatEls, beatSpan, cursorTo, cue } = c;
   // Open the KapiMart sample and go straight to its flows.
   await landOnHome(page);
-  await openSample(page, "sample-kapimart", "Project Settings");
-  await humanClick(page, sidebar("Project Settings"));
-  await page.waitForTimeout(1200);
-  const flowsTab = page.locator('[role="tab"]:has-text("Flows")').first();
-  if (await flowsTab.count()) await humanClick(page, flowsTab);
+  await openSample(page, "sample-kapimart");
+  await openPlace(page, "settings", "flows");
   await page.waitForTimeout(1400);
   await beat("open-flow", FLOW_STEPS, async () => {
     await humanClick(page, page.getByText("translate-and-qa", { exact: true }));
@@ -1096,57 +1129,56 @@ async function flowsWalk(c: WalkCtx): Promise<void> {
 }
 
 /**
- * The Review queue, one translation in its place, and the decision (the review model AD).
+ * The translations of Review, one of them in its place, and the decision (the review model AD).
  *
- * KapiMart opens with a queue rather than an empty page: its message catalogue
+ * KapiMart opens with translations that wait rather than an empty page: its message catalogue
  * (`src/en/error-messages.properties`) ships translated into all five targets
  * with no decision row behind it, which
  * `backend/sample/embed_test.go TestScaffoldLeavesTheMessageCatalogueUnreviewed`
- * holds in place. Everything the queue reads is a committed file, so the walk
+ * holds in place. Everything the list reads is a committed file, so the walk
  * needs no server, no provider and no network.
  *
- * The Review page uses `data-slot` rather than `data-testid`, and its keyboard
- * handler ignores every key while the editor or a text field has focus or the
- * document sheet is open (ReviewPage.tsx), so the walk keeps focus on the page
- * body.
+ * The page's keys are off while a field has focus or a dialog is open, so the
+ * walk leaves the focus on the page.
  */
 async function reviewWalk(c: WalkCtx): Promise<void> {
-  const { page, beatEls, cursorTo, sidebar } = c;
-  // The queue, then the two controls that narrow it. They sit at opposite
-  // sides of the window, so each has its own beat and shot.
+  const { page, beatEls, cursorTo } = c;
   await landOnHome(page);
-  await openSample(page, "sample-kapimart", "Review");
-  await humanClick(page, sidebar("Review"));
-  await page.waitForSelector('[data-slot="review-queue-item"]', { timeout: 60_000 });
+  await openSample(page, "sample-kapimart");
+  await humanClick(page, railPlace(page, "review"));
+  const translation = '[data-slot="review-item"][data-kind="translation"]';
+  await page.waitForSelector(translation, { timeout: 60_000 });
   await page.waitForTimeout(1200);
-  await beatEls("queue", ['[data-slot="review-queue-item"] >> nth=0', '[data-slot="review-queue-item"] >> nth=4'], async () => {
-    await cursorTo('[data-slot="review-queue-item"] >> nth=2');
+  // The list, narrowed to the translations: suggestions wait in the sample too,
+  // and come first.
+  await beatEls("queue", ['[data-slot="review-kind-translation"]', `${translation} >> nth=0`, `${translation} >> nth=4`], async () => {
+    await humanClick(page, page.locator('[data-slot="review-kind-translation"]'));
+    await page.waitForTimeout(800);
+    await cursorTo(`${translation} >> nth=2`);
     await page.waitForTimeout(1600);
   });
-  await beatEls("filters", ['[data-slot="review-language-select"]', '[data-slot="review-chips"]'], async () => {
-    await cursorTo('[data-slot="review-language-select"]');
-    await page.waitForTimeout(1200);
-    await cursorTo('[data-slot="review-chips"]');
+  // French goes first, because left-to-right text sits in the left half of the
+  // pane and the shots below frame that half. The translations with findings
+  // lead each language, so the checks card has something to show.
+  await beatEls("filters", ['[data-slot="review-language"]', '[data-slot="review-findings-filter"]'], async () => {
+    await humanClick(page, page.locator('[data-slot="review-language"]'));
+    await page.waitForTimeout(600);
+    await humanClick(page, page.getByRole("option").filter({ hasText: "French" }).first());
+    await page.waitForTimeout(800);
+    await cursorTo('[data-slot="review-findings-filter"]');
     await page.waitForTimeout(1600);
   });
-  // Open one translated unit: source, target, and the layers behind them. A
-  // French row goes first, because left-to-right text sits in the left half of
-  // each card and the shots below frame that half. A row a check flagged goes
-  // first within it, so the checks card has something to show.
-  const TEXT_BAND = { x: 0.185, w: 0.47 };
-  await beatEls("open-unit", ['[data-slot="review-source"]', '[data-slot="review-target"]', '[data-slot="review-ai-actions"]'], async () => {
-    const rows = page.locator('[data-slot="review-queue-item"]:not([data-source])');
-    const french = rows.and(page.locator('[data-language^="fr"]'));
-    const pool = (await french.count()) ? french : rows;
-    const flagged = pool.filter({ has: page.locator('[aria-label="Has findings"]') }).first();
-    const target = (await flagged.count()) ? flagged : pool.first();
-    await target.scrollIntoViewIfNeeded().catch(() => {});
-    await humanClick(page, target);
-    await page.waitForSelector('[data-slot="review-unit"]', { timeout: 20_000 });
-    await page.waitForTimeout(1800);
+  const pane = '[data-slot="review-text"]';
+  const TEXT_BAND = { x: 0.32, w: 0.6 };
+  await beatEls("open-unit", [`${pane} [data-slot="decision-meta"]`, `${pane} [data-slot="review-ai-actions"]`], async () => {
+    await humanClick(page, page.locator(translation).first());
+    await page.waitForSelector(`${pane} [data-passage-place]`, { timeout: 20_000 });
+    await page.waitForTimeout(1600);
+    await humanClick(page, page.locator(pane).getByRole("radio", { name: "Both" }));
+    await page.waitForTimeout(1600);
   }, TEXT_BAND);
-  // The text around it and the version approved before, then what the checks
-  // found: each card is opened if it is closed and the cursor passes over it.
+  // What the checks found, then the record of the text: each card is opened if
+  // it is closed, and the cursor passes over it.
   const openCard = async (slot: string) => {
     const card = page.locator(`[data-slot="${slot}"]`).first();
     if (!(await card.count())) return;
@@ -1157,31 +1189,30 @@ async function reviewWalk(c: WalkCtx): Promise<void> {
     await cursorTo(`[data-slot="${slot}"]`);
     await page.waitForTimeout(1200);
   };
-  await beatEls("details", ['[data-slot="review-neighbourhood"]', '[data-slot="review-history"]'], async () => {
-    await openCard("review-neighbourhood");
-    await openCard("review-history");
-  }, TEXT_BAND);
   await beatEls("checks", ['[data-slot="review-findings"]'], async () => {
     await openCard("review-findings");
   }, TEXT_BAND);
-  // Decide: the keystroke on this unit, then the batch that clears the units no
-  // check flagged.
+  await beatEls("details", ['[data-slot="review-history"]', '[data-slot="review-changes"]'], async () => {
+    await openCard("review-history");
+    await openCard("review-changes");
+  }, TEXT_BAND);
+  // Decide: the keystroke on this translation, then the button for all the ones
+  // no check flagged.
   //
-  // There is no source-lane beat, because the sample cannot produce one. A
-  // source unit joins this queue only when it ranks below the project's source
-  // gate, or when that gate is `established` and the unit is not
+  // There is no beat for source texts, because the sample cannot produce one. A
+  // source text waits here only when it ranks below the project's source gate,
+  // or when that gate is `established` and the text is not
   // (host/sourcereview.go computeSourceQueue). KapiMart declares no
   // defaults.translate_after, which resolves to `written`, and its source settles
   // clean, so every row here is a translation.
-  // The cursor stays on the queue, where the approved row leaves the list,
-  // rather than on the Approve button at the window's bottom edge.
-  await beatEls("decide", ['[data-slot="review-batch"]', '[data-slot="review-queue-item"] >> nth=4'], async () => {
-    await page.locator('[data-slot="review-page"]').first().click({ position: { x: 4, y: 4 } }).catch(() => {});
-    await cursorTo('[data-slot="review-queue-item"]:not([data-source])');
+  // The cursor stays on the list, where the approved row leaves, rather than on
+  // the Approve button.
+  await beatEls("decide", ['[data-slot="review-approve-passing"]', `${translation} >> nth=4`], async () => {
+    await cursorTo(translation);
     await page.waitForTimeout(800);
     await page.keyboard.press("a");
     await page.waitForTimeout(2200);
-    await cursorTo('[data-slot="review-batch-approve"]');
+    await cursorTo('[data-slot="review-approve-passing"]');
     await page.waitForTimeout(2400);
   });
 }
@@ -1239,23 +1270,25 @@ async function freshContextSample(): Promise<void> {
  * The sample arrives with two assistant sessions (backend/sample/session.go):
  * claude-code suggested names and a word and recorded a correction a person
  * made, and codex took the other side of that correction. The walk opens the
- * sample from the Open screen and reads what waits on its Overview, opens Decide
- * from there, settles the disagreement by picking a side and pressing `k`,
- * keeps a name in the form its files use and a word with `k`, and ends on the
+ * sample from the Open screen and reads what waits on its Home, opens Review
+ * from there, settles the disagreement by picking a side and pressing `a`,
+ * keeps a name in the form its files use and a word with `a`, and ends on the
  * brief an assistant gets for a file.
  *
- * Decide is a list of suggestions beside one question about the selected
- * one. The choose, keep and word beats select a row, read its question, and
- * answer it; the answered row leaves the list, so each crop is the row and
- * the question (beatSpan).
+ * Review is a list beside one question about the selected suggestion. The
+ * choose, keep and word beats select a row, read its question, and answer it;
+ * the answered row leaves the list, so each crop is the row and the question
+ * (beatSpan).
  */
 async function contextWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, beatSpan, cursorTo, cue } = c;
-  // The Overview's header, counts and the list of what waits for a decision.
+  // Home's header, counts and the list of what waits for a decision.
   const map = ['[data-slot="overview-decide"]', '[data-slot="overview-counts"]', '[data-slot="overview-suggestions"]'];
   const waiting = '[data-slot="overview-suggestions"] [data-slot="overview-suggestion"]';
   const suggestion = (text: string) =>
-    page.locator('[data-slot="decide-item"]').filter({ hasText: text }).first();
+    page.locator('[data-slot="review-item"][data-kind="suggestion"]').filter({ hasText: text }).first();
+  // The one question of the sample that has two sides.
+  const conflict = '[data-slot="review-item"][data-kind="suggestion"]:has-text("Which one holds?")';
   // The question about the selected row, and the line that says what keeping
   // the picked option does.
   const question = page.locator('[data-slot="decide-question"]');
@@ -1292,7 +1325,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   await landOnHome(page);
 
   // Try with KapiMart scaffolds the sample with its two sessions and opens it
-  // on the Overview, whose list holds what the assistants suggested and nobody has
+  // on its Home, whose list holds what the assistants suggested and nobody has
   // decided, the disagreement first. The Decide button counts them.
   await beatEls("overview", map, async () => {
     await humanClick(page, page.getByTestId("sample-kapimart"));
@@ -1305,13 +1338,13 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   });
   await settle();
 
-  // Decide opens on the disagreement, selected: one question, its two sides
+  // Review opens on the disagreement, selected: one question, its two sides
   // as the options.
   await beatEls("decide", ['[data-slot="list-detail-list"]', '[data-slot="decide-question"]'], async () => {
     await humanClick(page, page.locator('[data-slot="overview-decide"]'));
-    await page.waitForSelector('[data-slot="decide-item"][data-kind="disagreement"]', { timeout: 60_000 });
+    await page.waitForSelector(conflict, { timeout: 60_000 });
     await page.waitForTimeout(1500);
-    await cursorTo('[data-slot="decide-item"][data-kind="disagreement"]');
+    await cursorTo(conflict);
     await cue("codex", 5.4);
     await restOn(codexSide);
     await cue("claude-code", 7.4);
@@ -1321,7 +1354,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   await settle();
 
   // The product name, in the form its files use. The options are its forms,
-  // the most used first, and the line above the actions says what keeping the
+  // the most used first, and the line below them says what keeping the
   // picked one does. One key keeps it, and the row leaves the list.
   const name = suggestion("KapiMart");
   await centre(page, name);
@@ -1331,8 +1364,8 @@ async function contextWalk(c: WalkCtx): Promise<void> {
     await mark(question);
     await cue("places", 4.2);
     await restOn(consequence);
-    await cue("k", 8.4);
-    await page.keyboard.press("k");
+    await cue("press", 8.4);
+    await page.keyboard.press("a");
     await name.waitFor({ state: "detached", timeout: 10_000 });
     await page.waitForTimeout(1200);
   });
@@ -1348,8 +1381,8 @@ async function contextWalk(c: WalkCtx): Promise<void> {
     await mark(question);
     await cue("check", 5.6);
     await follow(consequence);
-    await cue("k", 8.0);
-    await page.keyboard.press("k");
+    await cue("press", 8.0);
+    await page.keyboard.press("a");
     await word.waitFor({ state: "detached", timeout: 10_000 });
     await page.waitForTimeout(800);
   });
@@ -1359,7 +1392,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   // the two sides, codex's and claude-code's, each saying what keeping it
   // does. The walk picks claude-code's, the change a person made, by its text
   // rather than its place, and keeps it. The row leaves the list.
-  const disagreement = page.locator('[data-slot="decide-item"][data-kind="disagreement"]').first();
+  const disagreement = page.locator(conflict).first();
   await centre(page, disagreement);
   await beatSpan("choose", async (mark) => {
     await select(disagreement);
@@ -1371,7 +1404,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
     await cue("claude-code's", 6.5);
     await humanClick(page, side);
     await cue("keep", 11.1);
-    await page.keyboard.press("k");
+    await page.keyboard.press("a");
     await disagreement.waitFor({ state: "detached", timeout: 15_000 });
     await page.waitForTimeout(600);
   });
@@ -1380,7 +1413,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   // The brief an assistant gets for the store's interface strings, which the
   // kept word now governs. Show what it reads, on the Assistants page, opens
   // on its Rules files tab, so the beat clicks the brief's tab first.
-  await openSettingsTab(page, "Assistants");
+  await openPlace(page, "settings", "assistants");
   await humanClick(page, page.locator('[data-slot="assistants-reads"]'));
   await page.waitForSelector('[data-slot="rules-files"]', { timeout: 30_000 });
   await page.waitForTimeout(1000);
@@ -1422,8 +1455,8 @@ async function contextWalk(c: WalkCtx): Promise<void> {
 // (the bowrain sidebar uses testids, not aria-labels).
 
 /** Dismiss the web-only "Open in Desktop" banner if it's on screen. It renders
- *  at the top of every project view (ProjectView → OpenInDesktop) and would sit
- *  over the project header for the rest of a walk. */
+ *  at the top of a project's documents (DocumentsRoute → OpenInDesktop) and would sit
+ *  over the list for the rest of a walk. */
 async function dismissOpenInDesktop(page: Page): Promise<void> {
   const dismiss = page.getByTestId("dismiss-open-in-desktop");
   if (await dismiss.count()) {
@@ -1432,15 +1465,16 @@ async function dismissOpenInDesktop(page: Page): Promise<void> {
   }
 }
 
-/** Open a file from the project source view into the Translate workbench.
+/** Open the first document of the list in the Translate workbench.
  *
- *  A file on the source view opens in the preview sheet first (FilePreview:
- *  read the document, then choose a surface), and its Open in Translate button
- *  is the way into the workbench. Both arrivals are hard waits: a walk that
- *  stayed on the sheet, or never left the list, must fail the capture rather
- *  than film the wrong screen under the narration. */
+ *  A document's menu opens the preview sheet (FilePreview: read the document,
+ *  then choose a surface), and its Open in Translate button is the way into the
+ *  workbench. Both arrivals are hard waits: a walk that stayed on the sheet, or
+ *  never left the list, must fail the capture rather than film the wrong screen
+ *  under the narration. */
 async function openFileInTranslate(page: Page): Promise<void> {
-  await humanClick(page, page.locator('[data-testid^="open-file"]').first());
+  await humanClick(page, page.locator('[data-slot="document-actions"]').first());
+  await humanClick(page, page.getByRole("menuitem", { name: "Preview" }));
   await page.waitForSelector('[data-testid="file-preview"]', { timeout: 20_000 });
   await page.waitForTimeout(1200);
   await humanClick(page, page.getByTestId("file-preview-translate"));
@@ -1620,7 +1654,7 @@ async function bowrainGovernanceWalk(c: WalkCtx): Promise<void> {
 
 /**
  * Pick the first (or named) project from its card on Home, then open its
- * documents in Content, the only place `open-file` renders.
+ * documents in Content, the only place a `document` row renders.
  */
 async function openProjectSource(page: Page, name?: string): Promise<void> {
   const named = name
@@ -1631,7 +1665,7 @@ async function openProjectSource(page: Page, name?: string): Promise<void> {
   await page.waitForTimeout(1600);
   await dismissOpenInDesktop(page);
   await humanClick(page, page.getByTestId("nav-content"));
-  await page.waitForSelector('[data-testid^="open-file"]', { timeout: 20_000 }).catch(() => {});
+  await page.waitForSelector('[data-slot="document"]', { timeout: 20_000 }).catch(() => {});
   await page.waitForTimeout(1200);
 }
 
@@ -1880,7 +1914,7 @@ async function bowrainCollaborationWalk(c: WalkCtx): Promise<void> {
   } else {
     // No seed → land Alice on the first project's file via the dashboard.
     await openProjectSource(page);
-    const open = page.locator('[data-testid^="open-file"]').first();
+    const open = page.locator('[data-slot="document-open"]').first();
     if (await open.count()) await humanClick(page, open);
   }
   await page.waitForTimeout(1600);
@@ -1940,42 +1974,13 @@ async function bowrainCollaborationWalk(c: WalkCtx): Promise<void> {
   });
 }
 
-/** Bowrain Desktop: a project's standing rules and the server-side runs they
- *  drive — the unified project views (dashboard | automations | runs |
- *  connectors) that replaced the decommissioned flows/FlowBuilder screens.
- *  Flow editing still exists, but as the Flows tab inside Automations. */
-/**
- * Press the widest scope in the Run-now dialog that starts a run.
- *
- * "Translate all now" and "Translate ready source only" both create one;
- * "Transport only" is answered 204 and creates none, so pressing it (or
- * dismissing the dialog) leaves the walk waiting for a row with no run behind
- * it. The dialog offers neither translating scope when nothing is pending over
- * the ready source, which is a seeded-state fault rather than a UI one, so it
- * fails here with what the dialog read.
- */
-async function startWidestScope(page: Page): Promise<void> {
-  for (const name of [/Translate all now/i, /Translate ready source only/i]) {
-    const button = page.getByRole("button", { name }).first();
-    if (!(await button.count())) continue;
-    if (!(await button.isEnabled().catch(() => false))) continue;
-    await humanClick(page, button);
-    return;
-  }
-  const read = (await page.locator('[role="dialog"]').first().innerText().catch(() => ""))
-    .replace(/\s+/g, " ")
-    .trim();
-  throw new Error(
-    `automations: the Run-now dialog offers no scope that starts a run. It read: ${read || "(nothing)"}`,
-  );
-}
-
+/** Bowrain Desktop: a project's standing rules, and a run started by hand from
+ *  the project's Home. The run the walk starts is only offered on the project
+ *  the seed left with pending work (harness/scripts/seed-bowrain.ts
+ *  ensureRunnableProject), so the walk opens that one by id rather than
+ *  whichever card the workspace lists first. */
 async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, cursorTo } = c;
-  // Runs and automations follow the picked project, and the run the walk
-  // starts is only offered on the project the seed left with pending work
-  // (harness/scripts/seed-bowrain.ts ensureRunnableProject). Open that one by
-  // id rather than whichever card the workspace lists first.
   const seeded = process.env.BOWRAIN_PROJECT_ID
     ? page.getByTestId(`project-card-${process.env.BOWRAIN_PROJECT_ID}`)
     : null;
@@ -1984,7 +1989,7 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
       ? seeded
       : page.locator('[data-testid^="project-card"]').first();
   if (await card.count()) await humanClick(page, card);
-  await page.waitForSelector('[data-testid="tab-runs"]', { timeout: 20_000 });
+  await page.waitForSelector('[data-slot="run-now"]', { timeout: 20_000 });
   await page.waitForTimeout(1200);
 
   // The standing rules: what fires, and on what. Automations lands on its Runs
@@ -1998,46 +2003,55 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
     await page.waitForTimeout(2400);
   });
 
-  // Start a pass on camera. Run now opens the scope dialog; starting it puts a
-  // new run at the top of the table. The narration says a run started, so both
-  // the dialog and the row are hard waits.
-  await beatEls("run-now", ['[data-testid="runs-list"]'], async () => {
+  // Start a pass on camera. Run now, beside the project's languages, says what
+  // it drafts and costs, and the server answers with the run it started.
+  let run = "";
+  await beatEls("run-now", ['[role="dialog"]'], async () => {
     await humanClick(page, page.getByTestId("nav-home"));
-    await page.waitForSelector('[data-testid="tab-runs"]', { timeout: 20_000 });
-    await humanClick(page, page.getByTestId("tab-runs"));
-    await page.waitForSelector('[data-testid="runs-list"]', { timeout: 20_000 });
+    await page.waitForSelector('[data-slot="run-now"]', { timeout: 20_000 });
     await page.waitForTimeout(1200);
-    await cursorTo('[data-testid="run-now-btn"]');
-    await humanClick(page, page.getByTestId("run-now-btn"));
-    const dialog = page.locator('[role="dialog"]');
-    await dialog.waitFor({ timeout: 20_000 });
-    await page.waitForTimeout(1600);
-    await startWidestScope(page);
-    await page.waitForSelector('[data-testid="run-row"]', { timeout: 30_000 });
-    await page.waitForTimeout(2400);
+    await cursorTo('[data-slot="run-now"]');
+    await humanClick(page, page.locator('[data-slot="run-now"]'));
+    const start = page.locator('[role="dialog"] [data-slot="run-now-confirm"]');
+    await start.waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(3200);
+    const started = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/convergence/runs"),
+      { timeout: 30_000 },
+    );
+    await humanClick(page, start);
+    run = ((await (await started).json()) as { id?: string }).id ?? "";
+    if (!run) throw new Error("automations: the server started no run");
   });
 
-  // The run settles, and its row says what each language got. What needs a
-  // person waits for review, and that work is already in the review queue.
-  await beatEls("settled", ['[data-testid="run-row"]'], async () => {
+  // The run's own page: each language as it is drafted. Home links to it while
+  // it runs, and a run that is over by then is opened by its address.
+  await beatEls("settled", ['[data-slot="converge-run-view"]'], async () => {
+    const link = page.locator('[data-slot="drafting"] a');
+    if (await link.waitFor({ timeout: 5_000 }).then(() => true, () => false)) {
+      await cursorTo('[data-slot="drafting"] a');
+      await humanClick(page, link);
+    } else {
+      const at = new URL(page.url());
+      at.pathname = `${at.pathname.replace(/\/$/, "")}/runs/${run}`;
+      await page.goto(at.href, { waitUntil: "domcontentloaded" });
+      await injectCursor(page); // re-add cursor after navigation
+    }
+    await page.waitForSelector('[data-slot="converge-run-view"]', { timeout: 20_000 });
     await page.waitForTimeout(3000);
-    await cursorTo('[data-testid="run-row"]');
+    await cursorTo('[data-slot="converge-run-view"]');
     await page.waitForTimeout(2600);
   });
 
-  // The work waiting for review, where it waits: the project's own delivery card links
-  // straight into Review.
-  await beatEls("parked", ['[data-testid="delivery-panel"]', '[data-slot="review-item"]'], async () => {
-    await humanClick(page, page.getByTestId("nav-content"));
-    await page.waitForSelector('[data-testid="tab-languages"]', { timeout: 20_000 });
-    await humanClick(page, page.getByTestId("tab-languages"));
+  // What the run drafted waits for a person, and the page leads to it in
+  // Review.
+  await beatEls("parked", ['[data-slot="run-notice"]', '[data-slot="review-item"]'], async () => {
+    const review = page.locator('[data-slot="run-notice"] a');
+    await review.waitFor({ timeout: 60_000 });
     await page.waitForTimeout(1600);
-    const toReview = page.getByTestId("delivery-open-review");
-    if (await toReview.count()) {
-      await cursorTo('[data-testid="delivery-open-review"]');
-      await humanClick(page, toReview);
-      await page.waitForSelector('[data-slot="review-item"]', { timeout: 30_000 }).catch(() => {});
-    }
+    await cursorTo('[data-slot="run-notice"] a');
+    await humanClick(page, review);
+    await page.waitForSelector('[data-slot="review-item"]', { timeout: 30_000 });
     await page.waitForTimeout(2400);
   });
 }
@@ -2140,6 +2154,7 @@ async function runWalkthrough(
   t0: number,
   demoId: string,
   peer: PeerSession | undefined,
+  phone: Phone | undefined,
   specs: Record<string, BeatSpec>,
   holds: Record<string, number>,
   cues: Record<string, Cue[]>,
@@ -2147,7 +2162,7 @@ async function runWalkthrough(
   const walk = WALKTHROUGHS[demoId];
   if (!walk) throw new Error(`no walkthrough registered for "${demoId}"`);
   const beats: Beat[] = [];
-  await walk(makeCtx(page, t0, beats, peer, specs, holds, demoId, cues));
+  await walk(makeCtx(page, t0, beats, peer, phone, specs, holds, demoId, cues));
   return beats;
 }
 
@@ -2297,7 +2312,8 @@ async function recordTheme(
   setClickSink((atMs) => clicks.push(Number(((atMs - t0) / 1000).toFixed(3))));
   let beats: Beat[];
   try {
-    beats = await runWalkthrough(page, t0, demoId, peer, specs, holds, cues);
+    const phone = web && PHONE_SIMULATOR ? await Phone.open(PHONE_SIMULATOR, outDir, theme, PHONE_DISPLAY) : undefined;
+    beats = await runWalkthrough(page, t0, demoId, peer, phone, specs, holds, cues);
   } finally {
     setClickSink(null);
     if (peerTeardown) await peerTeardown();

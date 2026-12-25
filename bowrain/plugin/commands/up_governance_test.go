@@ -2,11 +2,14 @@ package commands
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"syscall"
 	"testing"
 
+	"github.com/neokapi/neokapi/host/venue/source"
 	"github.com/neokapi/neokapi/host/venue/transfer"
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
@@ -27,12 +30,14 @@ func refusedPush() *transfer.PushResult {
 			{Locale: "de-DE", Kind: venue.VerdictApproval, Reason: venue.RefusedSeparationOfDuties, Count: 1},
 			{Locale: "nb", Kind: venue.VerdictDemotion, Reason: venue.RefusedEstablishedWithdrawal, Count: 1},
 			{Locale: "nb", Kind: venue.VerdictDemotion, Reason: venue.RefusedStaleRejection, Count: 1},
-		}, Proposed: []venue.ProposedApprovals{{Locale: "en", Count: 2}}},
+		}, Proposed: []venue.ProposedApprovals{{Locale: "en", Count: 2}},
+			Repeated: []venue.RepeatedRejections{{ItemName: "guide.md", Variant: "nb", Count: 1}}},
 		VerdictsRetired: 5,
 	}
 }
 
 const refusedPushLines = "2 source approvals sent for review\n" +
+	"1 rejection in guide.md (nb) also holds back another text with the same words\n" +
 	"2 approvals not accepted for fr-FR: no review permission\n" +
 	"1 approval not accepted for de-DE: separation of duties\n" +
 	"1 demotion not accepted for nb: withdrawing an approved translation needs review permission\n" +
@@ -53,9 +58,48 @@ func TestReportPushGovernance_TextMatchesPushFooter(t *testing.T) {
 	var push strings.Builder
 	require.NoError(t, output.PushOutput{
 		UpToDate: true, VerdictsRefused: pr.Governance.Refusals, VerdictsRetired: pr.VerdictsRetired,
-		SourceApprovalsProposed: pr.Governance.Proposed,
+		SourceApprovalsProposed: pr.Governance.Proposed, RejectionsRepeated: pr.Governance.Repeated,
 	}.FormatText(&push))
 	assert.Contains(t, push.String(), refusedPushLines, "kapi push prints the same lines")
+}
+
+// The push of a run says what the server did with it: under --json as one
+// record of type "push", in text only when it is not known to have landed.
+func TestReportPushIngest(t *testing.T) {
+	automationApp(t)
+	landed := &transfer.PushResult{PushID: "p1", Ingest: "applied"}
+	late := &transfer.PushResult{PushID: "p1", Ingest: "queued"}
+
+	cmd, stdout, stderr := voiceReportCmd()
+	require.NoError(t, reportPushIngest(cmd, nil, landed, false))
+	assert.Empty(t, stderr.String())
+	require.NoError(t, reportPushIngest(cmd, nil, late, false))
+	assert.Equal(t, output.IngestLine("queued", "p1")+"\n", stderr.String())
+	assert.Empty(t, stdout.String())
+
+	cmd, stdout, stderr = voiceReportCmd()
+	require.NoError(t, reportPushIngest(cmd, nil, landed, true))
+	assert.JSONEq(t, `{"type":"push","push_id":"p1","ingest":"applied"}`, stdout.String())
+	assert.Empty(t, stderr.String())
+
+	cmd, stdout, _ = voiceReportCmd()
+	require.NoError(t, reportPushIngest(cmd, nil, &transfer.PushResult{UpToDate: true}, true))
+	assert.Empty(t, stdout.String(), "a run that sent nothing has no push to report")
+}
+
+// A run whose push the server did not apply ends with that failure, and under
+// --json its record says so.
+func TestPushFailed(t *testing.T) {
+	refused := fmt.Errorf("push: %w", &source.PushNotAppliedError{ID: "p1", Reason: "kapi.yaml was changed"})
+	cmd, stdout, _ := voiceReportCmd()
+	require.ErrorIs(t, pushFailed(cmd, nil, refused, true), refused)
+	assert.JSONEq(t, `{"type":"push","push_id":"p1","ingest":"failed","reason":"kapi.yaml was changed"}`, stdout.String())
+
+	cmd, stdout, _ = voiceReportCmd()
+	require.ErrorIs(t, pushFailed(cmd, nil, refused, false), refused)
+	other := errors.New("offline")
+	require.ErrorIs(t, pushFailed(cmd, nil, other, true), other)
+	assert.Empty(t, stdout.String())
 }
 
 // TestReportPushGovernance_JSONLine asserts the --json venue carries the report
@@ -72,7 +116,7 @@ func TestReportPushGovernance_JSONLine(t *testing.T) {
 
 	pr := refusedPush()
 	raw, err := json.Marshal(output.PushOutput{VerdictsRefused: pr.Governance.Refusals, VerdictsRetired: pr.VerdictsRetired,
-		SourceApprovalsProposed: pr.Governance.Proposed})
+		SourceApprovalsProposed: pr.Governance.Proposed, RejectionsRepeated: pr.Governance.Repeated})
 	require.NoError(t, err)
 	var push map[string]any
 	require.NoError(t, json.Unmarshal(raw, &push))
@@ -81,6 +125,8 @@ func TestReportPushGovernance_JSONLine(t *testing.T) {
 	assert.Equal(t, push["verdicts_retired"], line["verdicts_retired"])
 	require.Contains(t, push, "source_approvals_proposed")
 	assert.Equal(t, push["source_approvals_proposed"], line["source_approvals_proposed"])
+	require.Contains(t, push, "rejections_repeated")
+	assert.Equal(t, push["rejections_repeated"], line["rejections_repeated"])
 }
 
 // TestReportPushGovernance_NothingRefusedIsSilent covers a push the venue

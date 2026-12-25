@@ -5,7 +5,7 @@ import { RestApiAdapter } from "../api/rest-adapter";
  * Pins the auth contract of the multipart upload paths.
  *
  * The server requires `X-Bowrain-Csrf` on every cookie-authenticated
- * state-changing request. The three upload methods hand-rolled
+ * state-changing request. The upload methods hand-rolled
  * their headers instead of deriving them from the adapter's `headers()`, so in
  * cookie (BFF) mode they sent none — and every upload from the web app came
  * back 403 "missing CSRF header" from 2026-07-15 onwards (#1587). Nothing in
@@ -21,6 +21,7 @@ function mockFetch(body: unknown) {
     status: 200,
     json: async () => body,
     text: async () => JSON.stringify(body),
+    blob: async () => new Blob([]),
     headers: { get: () => null },
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -46,6 +47,7 @@ describe("multipart uploads in cookie (BFF) mode", () => {
     ["uploadFiles", (a) => a.uploadFiles("acme", "p1", [file()])],
     ["uploadToCollection", (a) => a.uploadToCollection("acme", "p1", "c1", [file()])],
     ["uploadContextScanSources", (a) => a.uploadContextScanSources("acme", [file()])],
+    ["translateFile", (a) => a.translateFile("acme", "p1", { item: "a.md", locale: "nb" }, file())],
   ];
 
   for (const [name, call] of uploads) {

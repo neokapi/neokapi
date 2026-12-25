@@ -61,6 +61,9 @@ test.describe("Governance chrome", () => {
 
     const project = await api.createProject(wsSlug, "Pricing Site", "en", ["nb"]);
     projectId = project.id;
+    // A new project drafts what arrives. This one waits, so that what the walk
+    // counts does not depend on how far a run has come.
+    await api.setConvergePolicy(wsSlug, projectId, "manual");
     // Real content through the real parse — the walk has nothing to see
     // otherwise, and a blast radius over nothing proves nothing.
     await api.uploadFile(wsSlug, projectId, "pricing.json", CONTENT);
@@ -119,8 +122,7 @@ test.describe("Governance chrome", () => {
     expect(reach!.transform.blocks + reach!.annotate.blocks).toBe(impact.affected_blocks);
     expect(reach!.transform.projects).toBe(1);
     expect(reach!.transform_projects.map((p) => p.project_id)).toEqual([projectId]);
-    // Nothing has been translated yet, so nothing is invalidated — the honest
-    // answer, and the one that changes the moment a target exists.
+    // The project waits, so nothing is translated and nothing is invalidated.
     expect(reach!.transform.targets).toBe(0);
     expect(reach!.transform.collections).toBeGreaterThan(0);
 
@@ -143,22 +145,16 @@ test.describe("Governance chrome", () => {
     const afterPilot = await api.trialFindings(wsSlug, cs.id, projectId, "main");
     expect(afterPilot.raised_total).toBe(trial.raised_total);
 
-    // ── Approve ──────────────────────────────────────────────────────────
-    const submitted = await api.submitChangeset(wsSlug, cs.id);
-    expect(submitted.status).toBe("in_review");
-
+    // ── Send ─────────────────────────────────────────────────────────────
     const detail = await api.getChangeset(wsSlug, cs.id);
     expect(detail.governed, "a forbidden transition is governed").toBe(true);
     expect(
       detail.solo_review,
-      "the only member holding manage_voice is the author, so a verdict is admitted on the solo-owner basis",
+      "the only member holding manage_voice is the author, so nobody else approves it",
     ).toBe(true);
 
-    const approved = await api.approveChangeset(wsSlug, cs.id, "Reads better.");
-    expect(approved.status).toBe("approved");
-
-    const merged = await api.mergeChangeset(wsSlug, cs.id);
-    expect(merged.conflicts ?? []).toHaveLength(0);
+    const submitted = await api.submitChangeset(wsSlug, cs.id);
+    expect(submitted.status, "the owner decides alone by sending it").toBe("merged");
 
     // ── The ledger ───────────────────────────────────────────────────────
     const final = await api.getChangeset(wsSlug, cs.id);
@@ -167,13 +163,13 @@ test.describe("Governance chrome", () => {
     expect(final.reviews?.[0]?.verdict).toBe("approve");
     expect(final.reviews?.[0]?.basis).toBe("solo_owner");
 
-    // And the decision reached the activity feed, which is the readable half of
-    // the ledger the audit chain also carries.
+    // And the decision reached the feed, which is the readable half of the
+    // ledger the audit chain also carries.
     await expect
       .poll(
         async () => {
-          const activities = await api.listActivities(wsSlug);
-          return activities.some((a) => (a as { entity_id?: string }).entity_id === cs.id);
+          const entries = await api.listFeed(wsSlug, "change_set");
+          return entries.some((e) => e.state === "merged" && e.link.id === cs.id);
         },
         { timeout: 30_000, intervals: [1_000] },
       )

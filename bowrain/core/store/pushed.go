@@ -9,19 +9,21 @@ import (
 )
 
 // BlockVersion is one version of a block, by the hashes a sync compares: its
-// source text, its place and properties, the revision of its source with the
-// inline codes, and whether it is translatable.
+// source text, its name and properties, the revision of its source with the
+// inline codes, where its document puts it and how it shows it, and whether it
+// is translatable.
 type BlockVersion struct {
 	ContentHash    string
 	ContextHash    string
 	SourceRevision string
+	LayoutHash     string
 	Translatable   bool
 }
 
 // RecordHash is the version's transfer hash, as venue.RecordHash takes it of
 // the block.
 func (v BlockVersion) RecordHash() string {
-	return model.ComputeRecordHash(v.ContentHash, v.ContextHash, v.SourceRevision, v.Translatable)
+	return model.ComputeRecordHash(v.ContentHash, v.ContextHash, v.SourceRevision, v.LayoutHash, v.Translatable)
 }
 
 // HeldSource is what a stream holds of one block, as a push compares it with

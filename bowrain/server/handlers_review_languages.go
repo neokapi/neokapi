@@ -153,9 +153,9 @@ func (s *Server) pendingTargetLanguages(ctx context.Context, projectID string) (
 	if s.RecipeChangeStore == nil {
 		return nil, false, nil
 	}
-	changes, err := s.RecipeChangeStore.PendingRecipeChanges(ctx, projectID)
+	changes, err := s.pendingRecipeChanges(ctx, projectID)
 	if err != nil {
-		return nil, false, fmt.Errorf("list pending recipe changes: %w", err)
+		return nil, false, err
 	}
 	for _, ch := range changes {
 		if ch.Path != recipePathTargetLanguages {
@@ -183,9 +183,9 @@ func (s *Server) HandleGetReviewLanguages(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
-	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	out, err := s.reviewLanguagesOf(c, proj)
 	if err != nil {
@@ -214,9 +214,9 @@ func (s *Server) HandlePutReviewLanguages(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	perms := callerPermissions(c)
 	langs := callerLanguages(c)
@@ -256,7 +256,7 @@ func (s *Server) HandleSetProjectLanguage(c *echo.Context) error {
 		return err
 	}
 	if s.ContentStore == nil || s.RecipeChangeStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "recipe changes not configured")
+		return apiErr(c, http.StatusServiceUnavailable, "kapi.yaml changes not configured")
 	}
 	var req projectLanguageRequest
 	if err := c.Bind(&req); err != nil {
@@ -267,9 +267,9 @@ func (s *Server) HandleSetProjectLanguage(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, fmt.Sprintf("%q is not a language code", req.Locale))
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	if req.Enabled && loc == proj.DefaultSourceLanguage {
 		return apiErr(c, http.StatusBadRequest, "the source language can't be a target language")
@@ -306,7 +306,7 @@ func (s *Server) HandleSetProjectLanguage(c *echo.Context) error {
 			}
 		}
 		wsID, _ := c.Get("workspace_id").(string)
-		if err := s.proposeRecipeOwned(ctx, wsID, proj.ID, recipeChangeActor(c), recipeOwnedChange{Targets: next}); err != nil {
+		if err := s.proposeRecipeOwned(ctx, wsID, proj.ID, recipeChangeActor(c), recipeOwnedEdit{Targets: next, before: current}); err != nil {
 			return serverErr(c, err)
 		}
 		recipe := platev.RecipeChange{

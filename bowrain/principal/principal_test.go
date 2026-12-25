@@ -3,7 +3,9 @@ package principal_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -85,6 +87,60 @@ func TestResolve_ProjectMembershipAndWorkspaceRole(t *testing.T) {
 	assert.Equal(t, translator, tr.Project)
 }
 
+// What a principal holds on another project is its permission there with the
+// region that membership reaches. Whatever narrows the principal narrows both
+// and drops neither.
+func TestInProjects(t *testing.T) {
+	f := newFixture(t)
+	acme, widgets := platauth.CoordinateFilter{"brand": "acme"}, platauth.CoordinateFilter{"product": "widgets"}
+	templates, err := f.store.ListRoleTemplates(t.Context(), f.ws)
+	require.NoError(t, err)
+	admin := slices.IndexFunc(templates, func(rt *platauth.RoleTemplate) bool { return rt.Name == "project-admin" })
+	require.GreaterOrEqual(t, admin, 0)
+	require.NoError(t, f.store.AddProjectMember(t.Context(), &platauth.ProjectMembership{
+		ProjectID: "p-b", UserID: f.users["pm"], RoleID: templates[admin].ID, WorkspaceID: f.ws, Coordinates: acme,
+	}))
+	at := func(projectID string) (principal.Principal, error) {
+		return f.r.Resolve(t.Context(), principal.Request{UserID: f.users["pm"], WorkspaceID: f.ws, ProjectID: projectID, Plan: "pro"})
+	}
+	own, err := at("p-a")
+	require.NoError(t, err)
+	pm, err := own.InProjects([]string{"p-a", "p-b", "p-c", "p-d"}, func(projectID string) (principal.Principal, error) {
+		if projectID == "p-d" {
+			return principal.Principal{}, principal.ErrNoMember
+		}
+		return at(projectID)
+	})
+	require.NoError(t, err)
+	assert.Nil(t, own.Elsewhere, "the principal it starts from is left as it was")
+	assert.Equal(t, map[string]principal.Standing{
+		"p-b": {Permissions: own.Project, Coordinates: platauth.CoordinateReach{acme}},
+		"p-c": {Permissions: translator},
+		"p-d": {},
+	}, pm.Elsewhere)
+	assert.Equal(t, own.Project, pm.At("p-b"))
+	assert.True(t, pm.ReachIn("p-a").Unconstrained())
+	assert.True(t, pm.ReachIn("p-b").Reaches(acme))
+	assert.False(t, pm.ReachIn("p-b").Reaches(nil))
+
+	without := pm.Without(platauth.PermManageTerms)
+	for _, id := range []string{"", "p-a", "p-b", "p-c"} {
+		assert.False(t, without.At(id).Has(platauth.PermManageTerms), id)
+		assert.Equal(t, pm.ReachIn(id), without.ReachIn(id), id)
+	}
+	assert.True(t, pm.At("p-b").Has(platauth.PermManageTerms))
+
+	narrowed := pm.Narrow(platauth.PermViewContent, nil, platauth.CoordinateReach{widgets})
+	assert.Equal(t, platauth.PermViewContent, narrowed.At("p-b"))
+	assert.Equal(t, platauth.CoordinateReach{widgets}, narrowed.ReachIn("p-a"))
+	assert.Equal(t, platauth.CoordinateReach{{"brand": "acme", "product": "widgets"}}, narrowed.ReachIn("p-b"))
+	assert.Equal(t, principal.Nowhere, pm.Narrow(platauth.PermAll, nil, platauth.CoordinateReach{{"brand": "globex"}}).ReachIn("p-b"))
+
+	unread := errors.New("the store did not answer")
+	_, err = own.InProjects([]string{"p-b"}, func(string) (principal.Principal, error) { return principal.Principal{}, unread })
+	require.ErrorIs(t, err, unread)
+}
+
 func TestResolve_OverrideAndDenies(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
@@ -95,7 +151,7 @@ func TestResolve_OverrideAndDenies(t *testing.T) {
 
 	require.NoError(t, f.store.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: f.ws, SubjectType: platauth.DenySubjectUser, SubjectID: f.users["tr"], DeniedPerms: platauth.PermManageTerms,
-	}))
+	}, nil))
 	tr = f.resolve(t, principal.Request{UserID: f.users["tr"], ProjectID: "p-a"})
 	assert.False(t, tr.Project.Has(platauth.PermManageTerms), "a deny rule wins over the override")
 	assert.False(t, tr.Workspace.Has(platauth.PermManageTerms))
@@ -170,7 +226,7 @@ func TestResolve_StoredTokenScopesForAPusher(t *testing.T) {
 
 func TestResolve_ToolNeverReviews(t *testing.T) {
 	f := newFixture(t)
-	tool := f.resolve(t, principal.Request{UserID: f.users["admin"], ProjectID: "p-a", Tool: "ci", TokenID: "t2"})
+	tool := f.resolve(t, principal.Request{UserID: f.users["admin"], ProjectID: "p-a", Tool: "ci", TokenID: "t2", Scopes: `["*"]`, ScopesRead: true})
 	assert.Equal(t, principal.Tool, tool.Kind)
 	assert.False(t, tool.Project.Has(platauth.PermReview))
 	assert.False(t, tool.Workspace.Has(platauth.PermReview))
@@ -325,7 +381,7 @@ func TestInWorkspace_AnswersAsResolve(t *testing.T) {
 	for _, lang := range []string{"fr", "de"} {
 		g := &platauth.Group{WorkspaceID: f.ws, Name: lang}
 		require.NoError(t, f.store.CreateGroup(ctx, g))
-		require.NoError(t, f.store.AddGroupMember(ctx, g.ID, f.users["tr"]))
+		require.NoError(t, f.store.AddGroupMember(ctx, g.ID, f.users["tr"], nil))
 		require.NoError(t, f.store.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
 			WorkspaceID: f.ws, GroupID: g.ID, ProjectID: "p-b", RoleID: role["translator"], Languages: []string{lang},
 		}))
@@ -339,7 +395,7 @@ func TestInWorkspace_AnswersAsResolve(t *testing.T) {
 		{SubjectType: platauth.DenySubjectRole, SubjectID: string(platauth.RoleMember), DeniedPerms: platauth.PermManageFiles},
 	} {
 		d.WorkspaceID = f.ws
-		require.NoError(t, f.store.CreateDenyRule(ctx, &d))
+		require.NoError(t, f.store.CreateDenyRule(ctx, &d, nil))
 	}
 
 	for _, req := range []principal.Request{
@@ -388,8 +444,7 @@ func TestUnresolved_LeavesAnswersAlone(t *testing.T) {
 }
 
 // A token works only in the workspace it was minted in: given by the caller
-// or read from the token's record, another workspace is ErrNoMember. A
-// deleted token narrows nothing, as before.
+// or read from the token's record, another workspace is ErrNoMember.
 func TestResolve_TokenWorksOnlyInItsWorkspace(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
@@ -412,8 +467,68 @@ func TestResolve_TokenWorksOnlyInItsWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.r.Resolve(ctx, principal.Request{UserID: f.users["admin"], WorkspaceID: other.ID, TokenID: tok.ID})
 	require.ErrorIs(t, err, principal.ErrNoMember, "the token's record names its workspace")
+}
 
-	require.NoError(t, f.store.DeleteAPIToken(ctx, tok.ID))
-	_, err = f.r.Resolve(ctx, principal.Request{UserID: f.users["admin"], WorkspaceID: other.ID, TokenID: tok.ID})
-	require.NoError(t, err, "a deleted token narrows nothing it stamped")
+// tokensUnread is a store that cannot read an API token.
+type tokensUnread struct{ principal.Store }
+
+func (tokensUnread) GetAPITokenByID(context.Context, string) (*platauth.APIToken, error) {
+	return nil, errTokensUnread
+}
+
+var errTokensUnread = errors.New("no answer")
+
+// A token that was deleted or has expired holds nothing, whoever's it was and
+// whatever it was limited to. One that could not be read is a failed read.
+func TestResolve_ATokenThatIsGoneHoldsNothing(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	past, later := time.Now().Add(-time.Minute), time.Now().Add(time.Hour)
+	for _, tt := range []struct {
+		name    string
+		scopes  string
+		expires *time.Time
+		gone    bool
+		stands  bool
+	}{
+		{name: "live", scopes: `["*"]`, expires: &later, stands: true},
+		{name: "expired", scopes: `["*"]`, expires: &past},
+		{name: "deleted", scopes: `["*"]`, gone: true},
+		{name: "narrow and deleted", scopes: `["translate"]`, gone: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tok := &platauth.APIToken{UserID: f.users["admin"], WorkspaceID: f.ws, Name: tt.name, Scopes: tt.scopes, ExpiresAt: tt.expires}
+			require.NoError(t, f.store.CreateAPIToken(ctx, tok, "hash-"+tt.name))
+			by := platstore.Pusher{UserID: f.users["admin"], TokenID: tok.ID}
+			if tt.gone {
+				require.NoError(t, f.store.DeleteAPIToken(ctx, tok.ID))
+			}
+			check := func(p principal.Principal, err error) {
+				t.Helper()
+				if tt.stands {
+					require.NoError(t, err)
+					assert.True(t, p.Workspace.Has(platauth.PermManageTerms))
+					return
+				}
+				require.ErrorIs(t, err, principal.ErrNoMember)
+				assert.Zero(t, p.Workspace)
+				assert.Zero(t, p.Project)
+			}
+			check(f.r.OfPusher(ctx, f.ws, "", by))
+			at, err := f.r.PusherPrincipals(f.ws)(ctx, by)
+			if err != nil {
+				check(principal.Principal{}, err)
+			} else {
+				check(at(""))
+			}
+
+			unread := &principal.Resolver{Store: tokensUnread{f.store}}
+			_, err = unread.OfPusher(ctx, f.ws, "", by)
+			require.ErrorIs(t, err, errTokensUnread)
+			assert.True(t, principal.Unresolved(err))
+			_, err = unread.PusherPrincipals(f.ws)(ctx, by)
+			require.ErrorIs(t, err, errTokensUnread)
+			assert.True(t, principal.Unresolved(err))
+		})
+	}
 }

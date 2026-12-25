@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -60,6 +61,20 @@ func addRejection(tally RejectionTally, basis string) RejectionTally {
 	return tally
 }
 
+// RejectsTranslation reports whether d rejects the translation k of its unit
+// in the wording it has now, runs. A rejection names the wording it judged
+// (venue.RejectsWording). One stored before records named it judged the
+// translation the unit had then, and holds until somebody writes another. The
+// store then names the one that was replaced. written says that the unit has a
+// draft mark for its source, so that somebody wrote after a rejection that
+// still names none.
+func RejectsTranslation(d venue.UnitDecision, k model.EditionKey, runs []model.Run, written bool) bool {
+	if d.ReviewState == venue.ReviewStateRejected && d.Revision == "" {
+		return !written
+	}
+	return venue.RejectsWording(d, k, runs)
+}
+
 // RejectionLedger is the optional capability that keeps the tallies. Both
 // persistent stores implement it; a producer that finds none drafts without a
 // stop, as it did before the tallies existed.
@@ -71,6 +86,13 @@ type RejectionLedger interface {
 	// ListRejectionTallies returns every tally on the stream with a count
 	// above zero.
 	ListRejectionTallies(ctx context.Context, projectID, stream string) ([]RejectionTally, error)
+	// RejectedAwaitingDraft returns the rejected translations of the stream
+	// that wait for a new draft, of the named blocks, or of every block for a
+	// nil blockIDs. A reviewer has decided on these, so they do not wait for
+	// review. One stays in the answer until somebody writes the translation
+	// again, a person or a run; a unit at the stop (RejectionTally.Holds)
+	// waits for a person and is not in it.
+	RejectedAwaitingDraft(ctx context.Context, projectID, stream string, blockIDs []string) (map[TargetRef]bool, error)
 }
 
 // RejectionReader reads the decisions of one variant that a reviewer rejected,

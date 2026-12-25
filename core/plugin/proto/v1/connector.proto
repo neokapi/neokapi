@@ -144,6 +144,12 @@ message PushRequest {
   // a pull request's head. The venue drafts in a pull request's overlay
   // only while it holds the content of the head that was approved.
   string overlay_head = 10;
+
+  // Write the governance and project settings in kapi.yaml over the server's,
+  // also when the checkout never took those. A daemon older than the field
+  // would leave the server's, so the dispatcher sends it only to a daemon
+  // whose HealthResponse.features names "push.replace_settings".
+  bool replace_settings = 11;
 }
 
 message PushResponse {
@@ -350,7 +356,9 @@ message ContextExchange {
   // Why the context recorded here was not sent. A sent count of 0 alone
   // means there was nothing to send.
   string send_error = 5;
-  // The concepts this checkout and another member both changed.
+  // What this checkout and another member both changed, for somebody to
+  // choose. A push sends nothing before that, and is refused with this
+  // message in the details of its status.
   repeated ContextConflict conflicts = 6;
   // The rules files rewritten from the context read.
   repeated RulesFileChange rules_files = 7;
@@ -360,14 +368,58 @@ message ContextExchange {
   // suggestion, because a change somebody else sent to them waits for a
   // reviewer.
   repeated string left_to_review = 9;
+  // The terms sent for a point outside the region the sender manages terms
+  // in. The venue recorded each change that holds one as a suggestion.
+  repeated string outside_region = 10;
+  // The changes this checkout had in force that the venue keeps for a person
+  // to approve, by what the command read.
+  repeated WaitingChange waiting = 11;
+  // The terms and rules sent that would wait for a reviewer, and took effect
+  // because the sender owns the workspace and nobody else could approve them.
+  repeated string in_effect = 12;
 }
 
-// One concept two members changed, neither having seen the other's change.
+// A change to a term or a voice that waits for approval.
+message WaitingChange {
+  // "term" or "voice".
+  string kind = 1;
+  // The word the change is about, or the voice's name.
+  string name = 2;
+  // "added", "changed" or "removed".
+  string change = 3;
+}
+
+// A term or a voice in which this checkout and another member changed the same
+// field, neither having seen the other's change.
 message ContextConflict {
-  // A term of the concept, or its id.
-  string concept = 1;
-  // The change that stands: "yours" or "theirs".
-  string kept = 2;
+  reserved 2;
+  // A term of the concept, or the voice's name.
+  string name = 1;
+  // "term" or "voice".
+  string kind = 3;
+  string id = 4;
+  // The side that removed it while the other one changed it: "yours",
+  // "theirs", or empty.
+  string removed = 5;
+  repeated ConflictField fields = 6;
+}
+
+// One field of a conflict, with both versions of it.
+message ConflictField {
+  string field = 1;
+  // The entry of a field that holds its entries by name.
+  string key = 2;
+  ConflictVersion yours = 3;
+  ConflictVersion theirs = 4;
+}
+
+message ConflictVersion {
+  // The entry of the project's log that wrote it.
+  string entry = 1;
+  // What the field holds, as JSON. Empty when it holds nothing.
+  string value = 2;
+  // Who wrote it, empty when nobody could say.
+  string by = 3;
 }
 
 // One rules file a command created, rewrote or removed.

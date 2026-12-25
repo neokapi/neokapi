@@ -143,8 +143,7 @@ func (p VoiceInfer) Turns(corpus string) []Turn {
 
 	system := []Section{{Kind: KindTask, Origin: "framework", Text: b.String()}}
 
-	// The corpus follows CorpusDelimiter, which offline providers rely on to
-	// locate it — a declared part of the contract, not incidental wording.
+	// The corpus follows CorpusDelimiter, by which an offline provider finds it.
 	return []Turn{
 		System(system...),
 		User(Section{
@@ -157,12 +156,9 @@ func (p VoiceInfer) Turns(corpus string) []Turn {
 
 // AxisDiscover reads a corpus for the dimensions its content varies along.
 //
-// The axis set is OPEN. A project's context space is whatever that project
-// actually distinguishes — one has product lines, another has regional markets,
-// another has audiences — so the prompt teaches by example rather than offering
-// a list to choose from. Enumerating axes would cap discovery at what we
-// happened to think of, and the whole point of an open map on the wire is that
-// it does not need to be.
+// The axis set is open: one project has product lines, another regional markets
+// or audiences. The prompt therefore teaches by example and offers no list to
+// choose from, which would limit what the model can find.
 type AxisDiscover struct {
 	// Known are axes the project already declares, so the model proposes VALUES
 	// on them rather than proposing the axis again under a synonym.
@@ -359,7 +355,7 @@ Given text blocks, identify:
    - "consistent" = translate, but the same way everywhere
    - "free" = translate naturally, no consistency requirement
 
-Report character offsets relative to each block's text. Only report genuinely useful entities and terms: quality over quantity.`,
+Answer for every block, under its id. A block with nothing to report gets empty lists. Report character offsets relative to each block's text. Only report genuinely useful entities and terms: quality over quantity.`,
 	}}
 
 	// Sorted, so the same terms renders the same prompt every run. This used
@@ -401,7 +397,7 @@ const (
 
 // MediaRefine asks a multimodal model to re-read a slice of media that OCR or
 // ASR transcribed with low confidence. The media itself rides along as a binary
-// part on the user turn — see Attachment.
+// part on the user turn (Attachment).
 type MediaRefine struct {
 	Modality Modality
 	// RefuseToken is what the model must return when the slice is illegible, so
@@ -422,8 +418,8 @@ func (p MediaRefine) ID() string {
 }
 
 // Attachment describes the binary part the call site appends to the user turn.
-// It is not prompt text and is never rendered as such — naming it keeps the
-// reference honest about a call that ships more than the words shown.
+// It is no prompt text and is never rendered as such. The prompt reference names
+// it, so a reader knows that the call sends more than the words shown.
 func (p MediaRefine) Attachment() string {
 	switch p.Modality {
 	case ModalityAudio:
@@ -524,7 +520,7 @@ func (p Segment) Turns(text string) []Turn {
 	if instr := strings.TrimSpace(p.Instruction); instr != "" {
 		system = append(system, Section{
 			Kind:    KindInstruction,
-			Origin:  "--instruction / recipe",
+			Origin:  "--instruction / kapi.yaml",
 			Heading: "Additional instruction:",
 			Text:    instr,
 		})
@@ -566,9 +562,8 @@ const sampleSource = "<your content>"
 const RefuseToken = "[illegible]"
 
 // Catalog returns every prompt kapi ships, rendered with representative inputs,
-// in a stable order. It is the source of the generated prompt reference — so
-// rewording a prompt updates the documentation, and the drift gate fails if the
-// committed reference is stale.
+// in a stable order. The prompt reference is generated from it, and the drift gate
+// fails when the committed reference is stale.
 func Catalog() []CatalogEntry {
 	tr := Translate{SourceLocale: "en", TargetLocale: "fr"}
 	media := func(m Modality, summary string) CatalogEntry {

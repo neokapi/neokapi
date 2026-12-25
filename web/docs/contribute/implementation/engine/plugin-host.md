@@ -1,7 +1,7 @@
 ---
 sidebar_position: 19
 id: plugin-host
-title: "Note: The plugin host and plugin distribution (host/pluginhost)"
+title: "The plugin host and plugin distribution (host/pluginhost)"
 description: The dispatch cache, the daemon pool limits, the registry index cache, the packages a plugin author imports, the release platforms, and the shape of a plugin release.
 keywords: [pluginhost, dispatch cache, daemon pool, KAPI_MAX_DAEMONS, registry index, release, tarball, implementation note]
 architecture: ../../architecture/engine/plugin-system.md
@@ -22,7 +22,8 @@ cache and skips manifest parsing.
 ## The daemon pool {#the-daemon-pool}
 
 kapi opens a gRPC client to the daemon's socket and sends concurrent requests.
-The daemon runs until kapi exits or the daemon reaches its idle timeout. The
+The daemon runs until kapi exits or the daemon reaches its idle timeout. A
+call that is still running keeps it from being idle, however long it takes. The
 timeout is set per manifest and defaults to 5 minutes. `KAPI_MAX_DAEMONS`
 limits the number of concurrent daemons (default 8), with LRU eviction.
 

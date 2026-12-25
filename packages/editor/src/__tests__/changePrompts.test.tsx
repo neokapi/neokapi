@@ -11,6 +11,7 @@ import {
   type ChangeSet,
 } from "@neokapi/contract-types";
 
+import { decideOp } from "../changes";
 import { GatePrompt, StalePrompt, useChangeSender } from "../send";
 
 const noop = () => {};
@@ -78,7 +79,7 @@ describe("StalePrompt for a translation", () => {
         onDiscard={noop}
       />,
     );
-    const branches = [...container.querySelectorAll('[data-slot="stale-prompt-branch"]')];
+    const branches = [...container.querySelectorAll('[data-slot="edition-branch"]')];
     expect(branches.map((b) => b.getAttribute("data-form"))).toEqual(["one", "other"]);
     expect(branches[0].textContent).toContain("Ei fil");
     expect(branches[1].textContent).toContain("filer");
@@ -146,7 +147,7 @@ describe("StalePrompt for a translation", () => {
       />,
     );
     expect(screen.getByTestId("stale-current").textContent).toContain("Visning: gjest");
-    const names = [...container.querySelectorAll('[data-slot="stale-prompt-branch"]')].map((b) =>
+    const names = [...container.querySelectorAll('[data-slot="edition-branch"]')].map((b) =>
       b.getAttribute("data-form"),
     );
     expect(names).toEqual(["admin", "other"]);
@@ -214,6 +215,42 @@ describe("useChangeSender with a translation context", () => {
       await result.current.send([op], { context: { action: "save", locale: "fr" } });
     });
     expect(result.current.gated?.context?.action).toBe("save");
+  });
+
+  it("reads the text again when the original moved, and has nothing to send again", async () => {
+    const at = { doc: "a.json", block: "b1", edition: "fr" };
+    const apply = vi.fn(async (): Promise<ChangeResult> => ({
+      schema: CHANGE_RESULT_SCHEMA_ID,
+      status: "refused",
+      record: null,
+      docs: [],
+      ops: [
+        {
+          i: 0,
+          op: "decide",
+          at,
+          status: "refused",
+          error: { code: "stale", field: "basis", message: "the original moved" },
+          current: { rev: "r:5", text: "Welcome back" },
+        },
+      ],
+    }));
+    const onReadAgain = vi.fn();
+    const onKept = vi.fn();
+    const { result } = renderHook(() => useChangeSender({ apply }));
+    const decided = decideOp(at, { rev: "r:1", basis: "r:0" }, "establish");
+    await act(async () => {
+      const sent = await result.current.send([decided], { onReadAgain, onKept });
+      expect(sent?.status).toBe("stale");
+    });
+    expect(apply).toHaveBeenCalledWith({ ops: [decided], require_basis: true });
+    expect(result.current.stale?.original).toBe(true);
+    expect(onReadAgain).toHaveBeenCalledOnce();
+    await act(async () => expect(await result.current.reapply()).toBeNull());
+    await act(async () => result.current.discard());
+    expect(result.current.stale).toBeNull();
+    expect(onKept).not.toHaveBeenCalled();
+    expect(apply).toHaveBeenCalledOnce();
   });
 
   it("never holds a decision a rule refuses: it is an error", async () => {

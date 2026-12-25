@@ -11,6 +11,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	corememory "github.com/neokapi/neokapi/core/memory"
@@ -89,7 +90,7 @@ func translatePointFixture(t *testing.T) (platstore.ContentStore, editorVoiceCon
 
 	wsStores := newWorkspaceStores()
 	wsStores.termsFactory = func() terms.Store { return &testTermStore{tb} }
-	wsStores.memoryFactory = func(string) memory.Store { return tm }
+	wsStores.memoryFactory = func(storekey.Key) memory.Store { return tm }
 
 	voiceCtx := editorVoiceContext{
 		Voice: &editorFakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{
@@ -110,8 +111,9 @@ func translatePointFixture(t *testing.T) (platstore.ContentStore, editorVoiceCon
 func TestEditorTranslateConfigCarriesEveryContextField(t *testing.T) {
 	cs, voiceCtx, proj, _ := translatePointFixture(t)
 
-	cfg := editorTranslateConfig(t.Context(), cs, voiceCtx, proj,
+	cfg, err := editorTranslateConfig(t.Context(), cs, voiceCtx, proj,
 		"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr"}, nil)
+	require.NoError(t, err)
 
 	require.NotNil(t, cfg.Profile)
 	assert.Equal(t, "bp-docs", cfg.Profile.ID,
@@ -137,8 +139,9 @@ func TestEditorTranslateConfigMemoryAnswersAtThePoint(t *testing.T) {
 	ctx := t.Context()
 	cs, voiceCtx, proj, tm := translatePointFixture(t)
 
-	cfg := editorTranslateConfig(ctx, cs, voiceCtx, proj,
+	cfg, err := editorTranslateConfig(ctx, cs, voiceCtx, proj,
 		"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr"}, nil)
+	require.NoError(t, err)
 	require.NotNil(t, cfg.Memory)
 
 	// What the tool will compute for this profile + these rules, and therefore
@@ -192,14 +195,15 @@ func TestEditorAndWorkerAssembleOneConfig(t *testing.T) {
 	ctx := t.Context()
 	cs, voiceCtx, proj, tm := translatePointFixture(t)
 
-	fromEditor := editorTranslateConfig(ctx, cs, voiceCtx, proj,
+	fromEditor, err := editorTranslateConfig(ctx, cs, voiceCtx, proj,
 		"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr"}, nil)
+	require.NoError(t, err)
 
-	fromWorker := jobs.BuildTranslateConfig(ctx, jobs.TranslateBinding{
+	fromWorker := boundConfig(t, jobs.TranslateBinding{
 		Store:            cs,
 		Voice:            voiceCtx.Voice,
 		WorkspaceDefault: voiceCtx.WorkspaceDefault,
-		Terms:            editorTerms(ctx, voiceCtx, "acme", "p1"),
+		Terms:            termsFor(t, voiceCtx, "acme", "p1"),
 		Memory:           tm,
 		Project:          proj,
 		WorkspaceID:      "ws-1",
@@ -247,8 +251,9 @@ func TestPlatformConfigMatchesAFlowRunConfig(t *testing.T) {
 	ctx := t.Context()
 	cs, voiceCtx, proj, _ := translatePointFixture(t)
 
-	platform := editorTranslateConfig(ctx, cs, voiceCtx, proj,
+	platform, err := editorTranslateConfig(ctx, cs, voiceCtx, proj,
 		"p1", "main", "hello.txt", "ws-1", "acme", TranslateRequest{TargetLocale: "fr"}, nil)
+	require.NoError(t, err)
 
 	var flow tools.AITranslateConfig
 	require.NoError(t, schema.ApplyConfig(map[string]any{

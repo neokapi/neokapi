@@ -1,7 +1,6 @@
 package jobs
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -34,12 +34,6 @@ const (
 	priorCollection = "app"
 )
 
-// scoringVoiceStore is the fake voice store, also taking the voice scores a
-// completed job writes for its drafts.
-type scoringVoiceStore struct{ fakeVoiceStore }
-
-func (*scoringVoiceStore) StoreScore(context.Context, *coreprofile.StoredScore) error { return nil }
-
 type priorFixture struct {
 	cs        *bstore.PostgresStore
 	tm        *bmemory.PostgresStore
@@ -56,7 +50,7 @@ func newPriorFixture(t *testing.T) priorFixture {
 	db := pgtest.NewTestDB(t)
 	cs, err := bstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
-	tm, err := bmemory.NewPostgresStoreFromDB(db, priorWorkspace)
+	tm, err := bmemory.NewPostgresStoreFromDB(db, storekeytest.Key(t, priorWorkspace))
 	require.NoError(t, err)
 	js, err := NewJobStore(db)
 	require.NoError(t, err)
@@ -88,9 +82,9 @@ func newPriorFixture(t *testing.T) priorFixture {
 		Platform:       &PlatformProviderConfig{Provider: "demo"},
 		ProviderStore:  &fakeProviderResolver{cfg: bstore.ProviderConfig{Type: "demo"}},
 		MemoryResolver: MemoryResolverFunc(func(string) (memory.Store, error) { return tm, nil }),
-		VoiceStore: &scoringVoiceStore{fakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{
+		VoiceStore: &fakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{
 			priorVoiceID: {ID: priorVoiceID, Name: "Acme Voice", Version: 1, Tone: coreprofile.ToneProfile{Formality: "neutral"}},
-		}}},
+		}},
 		WorkspaceDefault: fakeWorkspaceDefault{id: priorVoiceID},
 	}
 	return priorFixture{cs: cs, tm: tm, deps: deps, projectID: projectID}
@@ -109,7 +103,9 @@ func (f priorFixture) fingerprint(t *testing.T) string {
 	t.Helper()
 	proj, err := f.cs.GetProject(t.Context(), f.projectID)
 	require.NoError(t, err)
-	fp := jobTranslateBinding(f.deps, f.job("fp"), proj).GoverningFingerprint(t.Context())
+	_, governs, err := jobGoverningContext(t.Context(), f.deps, f.job("fp"), proj)
+	require.NoError(t, err)
+	fp := governs.Fingerprint()
 	require.NotEmpty(t, fp, "the item is governed, so an approval records a context")
 	return fp
 }

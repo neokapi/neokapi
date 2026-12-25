@@ -4,8 +4,8 @@ How kapi selects the engine that reads a file whose extension more than one
 format claims, where that decision is made, and where a person steers it.
 
 This is a working note for contributors. The user-facing description is the
-[Format engines](../../web/docs/reference/project-file.mdx) section of the
-recipe reference, and the architecture is in
+[Format engines](../../web/docs/reference/project-manifest.mdx) section of the
+project manifest reference, and the architecture is in
 [The format system](../../web/docs/contribute/architecture/engine/format-system.md).
 
 ## Engines
@@ -53,7 +53,7 @@ order for the callers that ask it directly.
 The trace (`registry.Resolution`) names the format, its engine, the rule that
 chose the engine, whether content decided within it, the engine order consulted
 and every claimant. `kapi formats explain <file>...` prints it
-(`host.App.ExplainFormats`, `output.FormatExplainOutput`), under the recipe in
+(`host.App.ExplainFormats`, `output.FormatExplainOutput`), under the `kapi.yaml` in
 scope and the run's `--engine`. A content item that names the file's format is
 reported under its own rule (`content item format`), and `--format` under
 `format flag`; neither consults the order.
@@ -80,7 +80,7 @@ behind `resolveFormatRef`, the toolbox's `--format`, the `.kpz` detector and
 - `html` names the built-in HTML format, whatever the engine order prefers.
 - `html@okapi-bridge` names the bridge's HTML format; `okf_html@native` the
   built-in one.
-- Under a recipe that pins the format's engine
+- Under a `kapi.yaml` that pins the format's engine
   (`defaults.formats.html.engine: okapi-bridge`), a bare `html` names the
   pinned engine's format. An engine in the reference ranks above the pin.
 
@@ -92,7 +92,7 @@ The desktop backend sets the registry's default engine from the config's
 `formats.engine` when it starts (`backend.NewApp`), so a file resolves to the
 same format as it does under the CLI. `DetectFormat` resolves a path outside
 a project by extension; `DetectProjectFormat` and the file listing go through
-`ProjectContext.DetectFormat`, which carries the recipe's sources, preference
+`ProjectContext.DetectFormat`, which carries the project manifest's sources, preference
 and pins. `ListFormats` reports each format's `engine`, `priority` and
 `shared_extensions`, read by three surfaces:
 
@@ -115,12 +115,12 @@ fills it.
 
 | Stage | `DetectOptions` or registry state | Filled by |
 | --- | --- | --- |
-| Per-format pin | `FormatEngines[ext or format id]` | recipe `defaults.formats.<name>.engine`; `WriterFormatFor` pins the reader's engine |
+| Per-format pin | `FormatEngines[ext or format id]` | project manifest `defaults.formats.<name>.engine`; `WriterFormatFor` pins the reader's engine |
 | Host override | `SetEngineOverride` | `--engine` (`host/engine.go`, `App.ApplyEngineSelection`) |
-| Detection preference | `Engine` | recipe `defaults.engine` (`ProjectContext.DetectOptions`) |
+| Detection preference | `Engine` | project manifest `defaults.engine` (`ProjectContext.DetectOptions`) |
 | Host default | `SetDefaultEngine` | config `formats.engine` (`host/config`, `KeyFormatsEngine`) |
 | Native | always | |
-| Ranked plugins | `EngineOrder` | recipe `plugins.<name>.format_priority`, highest first, then name (`ProjectContext.EngineOrder`) |
+| Ranked plugins | `EngineOrder` | project manifest `plugins.<name>.format_priority`, highest first, then name (`ProjectContext.EngineOrder`) |
 | Everything else | | the remaining sources in name order |
 
 `native` and `built-in` both name the built-in formats (`registry.NormalizeEngine`).
@@ -128,7 +128,7 @@ fills it.
 `AllowedSources` bounds the whole order: a project detects within
 `["built-in"] + plugins:`, so a plugin installed on the machine but not declared
 serves none of the project's files, and an engine preference for it selects
-nothing. The recipe's validation (`KapiProject.validateEngines`) rejects
+nothing. The project manifest's validation (`KapiProject.validateEngines`) rejects
 `defaults.engine` and `defaults.formats.<name>.engine` values that are neither
 `native` nor a declared plugin. `--engine` is checked against the installed
 engines once the plugin host has registered its formats
@@ -164,7 +164,7 @@ all claims the extension and no source restriction is in force.
 Every command that takes `--format`/`-f` for its input takes `--engine`
 (`cli/engine_flag_test.go` walks the command tree and checks). A tool whose own
 parameters are named `engine` (entity-extract, translate) keeps its parameter
-under `kapi exec <tool>`; the format engine then comes from the recipe or the
+under `kapi exec <tool>`; the format engine then comes from `kapi.yaml` or the
 config (`App.AddInputFlagsWithoutEngine`).
 
 ## Tests
@@ -175,8 +175,8 @@ config (`App.AddInputFlagsWithoutEngine`).
   extensions, `EngineFormat`.
 - `core/preset/formatref_test.go`: the `@engine` token beside `@version` and
   `:preset`.
-- `host/formats_explain_test.go`: `@engine` references and the recipe's pin
-  through `--format`; `kapi formats explain` without a recipe, under one, and
+- `host/formats_explain_test.go`: `@engine` references and the project manifest's pin
+  through `--format`; `kapi formats explain` without a `kapi.yaml`, under one, and
   for a content item that names the format.
 - `cli/formats_explain_test.go`: the command's text and JSON, `--engine`,
   `--format`, and the engine column and marks of `kapi formats list`.

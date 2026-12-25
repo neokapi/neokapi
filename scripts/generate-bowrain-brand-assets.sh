@@ -28,7 +28,7 @@
 #     build/windows/icon.ico  frontend/public/favicon.ico
 #     frontend/public/apple-touch-icon.png (180, tile)
 #   docs site (bowrain/web/docs/static/img/):
-#     logo.png (256)  favicon.png (32)  favicon.ico  hero-logo.png (512, transparent)
+#     logo.png (256)  favicon.png (32)  favicon.ico
 #     apple-touch-icon.png (180, tile)
 #   keycloak theme (bowrain/apps/keycloak-theme/):
 #     public/logo.png (512)  src/login/assets/logo.png (512)
@@ -111,7 +111,7 @@ cat > "$TMPDIR/og.svg" <<EOF
     $MARK_INNER
   </g>
   <text x="530" y="330" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="110" font-weight="700" fill="#242b3a">bowrain</text>
-  <text x="534" y="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="38" fill="#5b6474">On-brand, in every language.</text>
+  <text x="534" y="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="38" fill="#5b6474">Your content, in context.</text>
 </svg>
 EOF
 rsvg-convert -w 1200 -h 630 "$TMPDIR/og.svg" -o "$LANDING/og.png"
@@ -170,10 +170,6 @@ DOCS="$REPO_ROOT/bowrain/web/docs/static/img"
 resize "$MASTER" 256 "$DOCS/logo.png"
 rsvg-convert -w 32 -h 32 "$GLYPH" -o "$DOCS/favicon.png"  # glyph: crisp at tab size
 make_favicon "$MASTER" "$DOCS/favicon.ico"
-# Transparent, not the tile: this is shown inline on the docs homepage (not
-# used as an og:image), so it must sit on the page's own background in both
-# themes rather than carry a light square baked in.
-resize "$MASTER" 512 "$DOCS/hero-logo.png"
 resize "$TILE" 180 "$DOCS/apple-touch-icon.png"
 
 # --- Keycloak theme ----------------------------------------------------------

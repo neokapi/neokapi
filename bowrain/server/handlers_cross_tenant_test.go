@@ -125,7 +125,7 @@ func TestCrossTenantVoiceProfileIDOR(t *testing.T) {
 	})
 	t.Run("update via foreign workspace slug is 404", func(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound,
-			do(t, s, http.MethodPut, "/api/v1/attacker/voice-profiles/victim", attackerToken, `{"name":"pwned"}`),
+			do(t, s, http.MethodPatch, "/api/v1/attacker/voice-profiles/victim", attackerToken, `{"changes":[{"field":"name","was":"Victim","now":"pwned"}]}`),
 			"cross-tenant voice profile update must be denied (fail-closed 404)")
 	})
 	t.Run("delete via foreign workspace slug is 404", func(t *testing.T) {
@@ -148,7 +148,7 @@ func TestCrossTenantVoiceProfileIDOR(t *testing.T) {
 // TestCrossTenantJobIDOR proves an owner/admin of one workspace cannot read or
 // cancel another workspace's job by addressing it through their own workspace
 // slug. GetJob resolves by GLOBAL id (unlike ListJobs); the handlers compare the
-// job's WorkspaceSlug to the request :ws and 404 on mismatch.
+// job's workspace to the one of the request and 404 on mismatch.
 func TestCrossTenantJobIDOR(t *testing.T) {
 	s, _ := newTestServer(t) // test-user owns "test-ws" (slug "test")
 	attackerToken := addWorkspaceWithOwner(t, s, "attacker-ws", "attacker", "attacker-user", "attacker@example.com")
@@ -156,7 +156,7 @@ func TestCrossTenantJobIDOR(t *testing.T) {
 
 	require.NotNil(t, s.JobStore, "job store must be wired by initTestStores")
 	victim := &jobs.TranslationJob{
-		ID: "victim-job", WorkspaceSlug: "test", ProjectID: "secret-proj",
+		ID: "victim-job", WorkspaceID: "test-ws", WorkspaceSlug: "test", ProjectID: "secret-proj",
 		ItemName: "secret.json", TargetLocale: "fr", Status: jobs.StatusProcessing,
 	}
 	require.NoError(t, s.JobStore.CreateJob(ctx, victim))
@@ -191,6 +191,7 @@ func TestWorkspaceSiblingIDRoutesNotGuarded(t *testing.T) {
 		require.NotNil(t, s.JobStore, "job store must be wired by initTestStores")
 		job := &jobs.TranslationJob{
 			ID:            "job-sibling-1",
+			WorkspaceID:   "test-ws",
 			WorkspaceSlug: "test",
 			ProjectID:     mustCreateProject(t, s, "Guide", "test-ws").ID,
 			ItemName:      "en.json",

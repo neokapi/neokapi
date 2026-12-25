@@ -3,6 +3,7 @@ package knowledge
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -95,67 +96,182 @@ type mentions struct {
 	projects [][]string
 	// concepts are the ids of the concepts it names.
 	concepts map[string]bool
-	// creates holds the limit of each concept it creates.
-	creates map[string][]string
-	// unread is set when an operation could not be read.
-	unread bool
+	// creates holds each concept it creates.
+	creates map[string]termtypes.Concept
+	// moved holds, for each operation that writes a concept's properties, the
+	// concept with them, which say where it applies.
+	moved []termtypes.Concept
+	// gone is set when it names a relation nobody holds, and unread when an
+	// operation could not be read.
+	gone, unread bool
 }
 
 func (e *Engine) mentionsOf(ctx context.Context, cs ChangeSet, ops []*ChangeSetOp) (*mentions, error) {
-	m := &mentions{concepts: map[string]bool{}, creates: map[string][]string{}}
-	limit := func(projects []string) {
-		if len(projects) > 0 {
-			m.projects = append(m.projects, projects)
-		}
-	}
-	name := func(ids ...string) {
-		for _, id := range ids {
-			if id != "" {
-				m.concepts[id] = true
-			}
-		}
-	}
+	m := &mentions{concepts: map[string]bool{}, creates: map[string]termtypes.Concept{}}
 	if from, _, _, ok := PushOriginOf(cs.Origin); ok {
-		limit([]string{from})
+		m.limit([]string{from})
 	}
 	for _, op := range ops {
-		// Every payload spells what it names the same way.
-		var p struct {
-			ProjectID  string                     `json:"project_id"`
-			ConceptID  string                     `json:"concept_id"`
-			Properties map[string]string          `json:"properties"`
-			Concept    termtypes.Concept          `json:"concept"`
-			RelationID string                     `json:"relation_id"`
-			Relation   termtypes.ConceptRelation  `json:"relation"`
-			Replaces   *termtypes.ConceptRelation `json:"replaces"`
-		}
-		if decodePayload(*op, &p) != nil {
+		removes, read := m.read(*op)
+		if !read {
 			m.unread = true
 			continue
 		}
-		if p.ProjectID != "" {
-			limit([]string{p.ProjectID})
+		if removes == "" {
+			continue
 		}
-		limit(platstore.ConceptProjects(termtypes.Concept{Properties: p.Properties}))
-		name(p.ConceptID, p.Concept.ID, p.Relation.SourceID, p.Relation.TargetID)
+		rel, held, err := e.relation(ctx, removes)
+		if err != nil {
+			return nil, err
+		}
+		// Of a relation that is gone only what the operation says is known.
+		if held {
+			m.name(rel.SourceID, rel.TargetID)
+		}
+		m.gone = m.gone || !held
+	}
+	return m, nil
+}
+
+// limit adds a limit that the change-set states, none for no projects.
+func (m *mentions) limit(projects []string) {
+	if len(projects) > 0 {
+		m.projects = append(m.projects, projects)
+	}
+}
+
+func (m *mentions) name(ids ...string) {
+	for _, id := range ids {
+		if id != "" {
+			m.concepts[id] = true
+		}
+	}
+}
+
+// read adds what an operation names, from the payload of its type, as the
+// merge reads it: a field that belongs to another type names nothing. removes
+// is the id of a relation it removes. ok is false for an operation that cannot
+// be read, or whose type is unknown.
+func (m *mentions) read(op ChangeSetOp) (removes string, ok bool) {
+	var err error
+	switch op.Op {
+	case OpConceptCreate:
+		var p ConceptCreatePayload
+		err = decodePayload(op, &p)
+		m.name(p.Concept.ID)
 		if p.Concept.ID != "" {
-			m.creates[p.Concept.ID] = platstore.ConceptProjects(p.Concept)
+			m.creates[p.Concept.ID] = p.Concept
 		}
+	case OpConceptUpdate:
+		var p ConceptUpdatePayload
+		err = decodePayload(op, &p)
+		m.name(p.ConceptID)
+		if p.Properties != nil {
+			to := termtypes.Concept{ID: p.ConceptID, Properties: p.Properties}
+			m.limit(platstore.ConceptProjects(to))
+			m.moved = append(m.moved, to)
+		}
+	case OpConceptDelete, OpTermAdd, OpTermUpdate, OpTermRemove, OpTermStatus:
+		var p struct {
+			ConceptID string `json:"concept_id"`
+		}
+		err = decodePayload(op, &p)
+		m.name(p.ConceptID)
+	case OpRelationAdd:
+		var p RelationAddPayload
+		err = decodePayload(op, &p)
+		m.name(p.Relation.SourceID, p.Relation.TargetID)
 		if p.Replaces != nil {
-			name(p.Replaces.SourceID, p.Replaces.TargetID)
+			m.name(p.Replaces.SourceID, p.Replaces.TargetID)
 		}
-		if p.RelationID != "" {
-			rel, held, err := e.relation(ctx, p.RelationID)
+	case OpRelationRemove:
+		var p RelationRemovePayload
+		err = decodePayload(op, &p)
+		removes = p.RelationID
+		if p.Relation != nil {
+			m.name(p.Relation.SourceID, p.Relation.TargetID)
+		}
+	case OpLogRelease:
+		var p LogReleasePayload
+		err = decodePayload(op, &p)
+		if p.ProjectID != "" {
+			m.limit([]string{p.ProjectID})
+		}
+	default:
+		return "", false
+	}
+	return removes, err == nil
+}
+
+// Edit is one edit of a change-set: an operation, or one of the waiting
+// operations that a release puts in force.
+type Edit struct {
+	// Concepts are the concepts it edits: each as the workspace holds it, as
+	// the change-set creates it, and as the operation writes where it applies.
+	Concepts []termtypes.Concept
+	// Unknown is set when the workspace holds one of the concepts no longer.
+	Unknown bool
+	// Unread is set when the operation cannot be read, or its type is unknown.
+	// What it edits is unknown too, so nobody may make it.
+	Unread bool
+	// Waiting is the operation of the context log of Project that it puts in
+	// force, for an edit of a release.
+	Project, Waiting string
+}
+
+// EditsOf answers what each change-set edits, one by one in the order of its
+// operations.
+func (e *Engine) EditsOf(ctx context.Context, sets ...[]ChangeSetOp) ([][]Edit, error) {
+	out, named := make([][]Edit, len(sets)), make([][]*mentions, len(sets))
+	creates, ids := make([]map[string]termtypes.Concept, len(sets)), map[string]bool{}
+	for i, ops := range sets {
+		creates[i] = map[string]termtypes.Concept{}
+		for j := range ops {
+			if ops[j].Op == OpLogRelease {
+				var p LogReleasePayload
+				if err := decodePayload(ops[j], &p); err != nil {
+					return nil, err
+				}
+				for _, waiting := range p.Ops {
+					out[i], named[i] = append(out[i], Edit{Project: p.ProjectID, Waiting: waiting}), append(named[i], nil)
+				}
+				continue
+			}
+			m, err := e.mentionsOf(ctx, ChangeSet{}, []*ChangeSetOp{&ops[j]})
 			if err != nil {
 				return nil, err
 			}
-			// A relation that is gone is an id and nothing more.
-			if held {
-				name(rel.SourceID, rel.TargetID)
-			}
+			out[i], named[i] = append(out[i], Edit{}), append(named[i], m)
+			maps.Copy(creates[i], m.creates)
+			maps.Copy(ids, m.concepts)
 		}
 	}
-	return m, nil
+	held, err := e.heldConcepts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range sets {
+		for j, m := range named[i] {
+			if m == nil {
+				continue
+			}
+			edit := &out[i][j]
+			edit.Unknown, edit.Unread = m.gone, m.unread
+			for id := range m.concepts {
+				cp, holds := held[id]
+				created, made := creates[i][id]
+				if holds {
+					edit.Concepts = append(edit.Concepts, cp)
+				}
+				if made {
+					edit.Concepts = append(edit.Concepts, created)
+				}
+				edit.Unknown = edit.Unknown || !holds && !made
+			}
+			edit.Concepts = append(edit.Concepts, m.moved...)
+		}
+	}
+	return out, nil
 }
 
 func (e *Engine) audiences(ctx context.Context, workspaceID string, sets map[string]*mentions) (map[string]Audience, error) {
@@ -175,7 +291,9 @@ func (e *Engine) audiences(ctx context.Context, workspaceID string, sets map[str
 		for cid := range m.concepts {
 			projects, known := limits[cid]
 			if !known {
-				projects, known = m.creates[cid]
+				var created termtypes.Concept
+				created, known = m.creates[cid]
+				projects = platstore.ConceptProjects(created)
 			}
 			a.Unknown = a.Unknown || !known
 			if len(projects) > 0 {
@@ -193,14 +311,9 @@ func (e *Engine) audiences(ctx context.Context, workspaceID string, sets map[str
 // than a read of each.
 const manyConcepts = 25
 
-// conceptLimits answers the projects each concept is limited to, none for a
-// concept of the whole workspace. A concept the workspace no longer holds has
-// the limit its history records. One it never held is not in the answer.
-func (e *Engine) conceptLimits(ctx context.Context, workspaceID string, ids map[string]bool) (map[string][]string, error) {
-	out := make(map[string][]string, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
+// heldConcepts reads those of the concepts ids that the workspace holds.
+func (e *Engine) heldConcepts(ctx context.Context, ids map[string]bool) (map[string]termtypes.Concept, error) {
+	out := make(map[string]termtypes.Concept, len(ids))
 	all, lists := e.concepts.(interface {
 		Concepts(ctx context.Context) ([]termtypes.Concept, error)
 	})
@@ -213,7 +326,7 @@ func (e *Engine) conceptLimits(ctx context.Context, workspaceID string, ids map[
 		}
 		for _, cp := range held {
 			if ids[cp.ID] {
-				out[cp.ID] = platstore.ConceptProjects(cp)
+				out[cp.ID] = cp
 			}
 		}
 	default:
@@ -223,9 +336,27 @@ func (e *Engine) conceptLimits(ctx context.Context, workspaceID string, ids map[
 				return nil, fmt.Errorf("read concept %q: %w", id, err)
 			}
 			if held {
-				out[id] = platstore.ConceptProjects(cp)
+				out[id] = cp
 			}
 		}
+	}
+	return out, nil
+}
+
+// conceptLimits answers the projects each concept is limited to, none for a
+// concept of the whole workspace. A concept the workspace no longer holds has
+// the limit its history records. One it never held is not in the answer.
+func (e *Engine) conceptLimits(ctx context.Context, workspaceID string, ids map[string]bool) (map[string][]string, error) {
+	out := make(map[string][]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	held, err := e.heldConcepts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for id, cp := range held {
+		out[id] = platstore.ConceptProjects(cp)
 	}
 
 	gone := make([]string, 0, len(ids)-len(out))
@@ -236,7 +367,6 @@ func (e *Engine) conceptLimits(ctx context.Context, workspaceID string, ids map[
 	}
 	var latest map[string]*ConceptRevision
 	if len(gone) >= manyConcepts {
-		var err error
 		if latest, err = e.store.LatestRevisions(ctx, workspaceID); err != nil {
 			return nil, err
 		}

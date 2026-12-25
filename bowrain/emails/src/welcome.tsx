@@ -29,6 +29,12 @@ import {
   footerText,
 } from "./theme";
 
+/** The page that shows every way into a workspace, kapi among them. */
+const quickStart = {
+  href: "https://bowrain.cloud/docs/quickstart",
+  style: { color: "#2563eb", textDecoration: "underline" },
+};
+
 interface WelcomeEmailProps {
   /** Human-readable name of the workspace that was just created. */
   workspaceName: string;
@@ -40,8 +46,8 @@ interface WelcomeEmailProps {
  * Branded welcome email for Bowrain.
  *
  * Sent once per account, when its first workspace is provisioned. The three
- * steps are the three ways into an empty workspace the dashboard itself offers,
- * in the same order, so the mail and the screen agree about what to do first.
+ * steps name the places of the app as its navigation does (`places` in
+ * packages/ui), so a reader finds each one by the word in the email.
  *
  * Props are populated at build time with Go text/template tokens
  * (e.g. workspaceName = "{{.WorkspaceName}}") so the rendered HTML doubles as a
@@ -71,33 +77,27 @@ export const WelcomeEmail = ({ workspaceName, workspaceURL }: WelcomeEmailProps)
           </Text>
 
           <Text style={paragraph}>
-            Bowrain is the context graph people and agents plug into: the coordinates (voice,
-            audience, surface, register, market, validity) that fix how a piece of content should
-            read, held at workspace scope so every project draws on the same memory and adds to it.
+            Bowrain puts every question, finding and translation on the page it belongs to. You
+            decide once, and your team and its agents work from it.
           </Text>
 
           <Text style={leadIn}>Three things to do first.</Text>
 
           <Text style={paragraph}>
-            <strong>Point an AI assistant at your material.</strong> Install the kapi skill in
-            Claude, or in any assistant that reads a SKILL.md, and ask it to build a starter pack
-            for this workspace. It reads your repository or your published site and proposes a voice
-            profile and candidate terms for you to correct rather than author. The workspace home
-            carries the prompt to copy.
+            <strong>Bring in your content.</strong> Drop a file on Home and create a project for it.
+            Or connect the repository your content is in, under Connections in Settings.
           </Text>
 
           <Text style={paragraph}>
-            <strong>Create a project.</strong> A project is one body of content, such as a
-            repository, a site or a set of documents, bound to the coordinates that govern it.
-            Create one from the workspace home, or connect a checkout from the command line with
-            kapi init.
+            <strong>Answer a question in Review.</strong> It lists what needs a person, such as a
+            word somebody suggested or a translation nobody has approved yet. A word you keep
+            becomes a rule, and you find it under Context.
           </Text>
 
           <Text style={paragraph}>
-            <strong>Run the loop and read what it proposes.</strong> kapi up converges the project
-            and kapi status says where you stand. Whatever needs a person waits in this workspace's
-            review queue, and what is approved there is carried back into your repository on the
-            next pass.
+            <strong>Read it in its document.</strong> Review shows a word or a translation in the
+            document it is in. Below a translation are the rules that apply to it. All your files
+            are under Content.
           </Text>
 
           <Section style={btnWrapper}>
@@ -105,6 +105,12 @@ export const WelcomeEmail = ({ workspaceName, workspaceURL }: WelcomeEmailProps)
               Open your workspace
             </Button>
           </Section>
+
+          <Text style={paragraph}>
+            Do you work in a repository, or with an AI assistant? The kapi command line tool gives
+            both the same rules. The <Link {...quickStart}>quick start</Link> shows how to connect
+            it.
+          </Text>
 
           <Hr style={hr} />
 

@@ -13,7 +13,11 @@ import (
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // The fixture is a project with nothing in its context: no voice profile, no
@@ -477,6 +481,212 @@ func TestApplyAssetEntriesRecordOperations(t *testing.T) {
 	})
 	assert.Equal(t, "error", refused.Status)
 	assert.Contains(t, refused.Detail, "may not edit")
+}
+
+// A term an agent applies waits as a suggestion, which says what the agent
+// entered, and keeping it writes the entry as it was entered: a word to write
+// stays one, a word to avoid stays one, and the language and the standing come
+// with it.
+func TestKeepingAnAppliedTermWritesTheEntry(t *testing.T) {
+	type stored struct {
+		locale  model.LocaleID
+		status  model.TermStatus
+		note    string
+		advised bool
+	}
+	tests := []struct {
+		name     string
+		entry    changeEntry
+		sentence string
+		want     stored
+	}{
+		{"a word to write", changeEntry{Term: "encryption", Status: "preferred"}, "Write encryption.",
+			stored{locale: "nb", status: model.TermPreferred}},
+		{"no status given", changeEntry{Term: "encryption"}, "Write encryption.",
+			stored{locale: "nb", status: model.TermPreferred}},
+		{"a word to avoid", changeEntry{Term: "widgetron", Status: "forbidden"}, "Avoid widgetron.",
+			stored{locale: "nb", status: model.TermForbidden}},
+		{"one word for another", changeEntry{Term: "utilise", Replacement: "use", Status: "forbidden", Advisory: true}, "Write use, not utilise.",
+			stored{locale: "nb", status: model.TermForbidden, note: terms.ReplacementNote("use"), advised: true}},
+		{"a retired word", changeEntry{Term: "log on", Replacement: "sign in", Status: "deprecated"}, "Write sign in, not log on, which is deprecated.",
+			stored{locale: "nb", status: model.TermDeprecated, note: terms.ReplacementNote("sign in")}},
+		{"an approved word", changeEntry{Term: "encryption", Status: "approved"}, "Write encryption.",
+			stored{locale: "nb", status: model.TermApproved}},
+		{"another language", changeEntry{Term: "sign in", Locale: "en", Status: "admitted"}, "In en, accept sign in.",
+			stored{locale: "en", status: model.TermAdmitted}},
+		{"a competitor's name", changeEntry{Term: "Rivalcast", Competitor: true}, "Avoid Rivalcast.",
+			stored{locale: "nb", status: model.TermForbidden}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, cmd, root, recipe := newApplyAssetProject(t)
+			proj, err := project.Load(recipe)
+			require.NoError(t, err)
+			proj.Defaults.SourceLanguage, proj.Defaults.TargetLanguages = "nb", []model.LocaleID{"en"}
+			require.NoError(t, project.Save(recipe, proj))
+
+			held := a.applyRecordedAssetEntry(t.Context(), cmd, personApplies, changeEntry{Kind: kindTerm, Term: "overview", Status: "preferred"})
+			require.Equal(t, "applied", held.Status, held.Detail)
+
+			tt.entry.Kind = kindTerm
+			res := a.applyRecordedAssetEntry(t.Context(), cmd, changeActor{Actor: agentIn("s1")}, tt.entry)
+			require.Equal(t, "applied", res.Status, res.Detail)
+			log, err := a.ContextOperations(t.Context(), ContextLogRequest{Project: recipe})
+			require.NoError(t, err)
+			suggested := log.Operations[0]
+			require.Equal(t, optypes.StatusSuggested, suggested.Status)
+			assert.Equal(t, tt.sentence, rulesview.Sentence(suggested.Subject))
+
+			_, err = a.KeepContextOperation(t.Context(), ContextKeepRequest{
+				Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "ada"}, Project: recipe, ID: suggested.ID,
+			})
+			require.NoError(t, err)
+
+			w, err := a.Projector(t.Context(), root)
+			require.NoError(t, err)
+			concepts, err := w.Terms().Concepts(t.Context())
+			require.NoError(t, err)
+			ci := terms.IndexOfTerm(concepts, tt.entry.Term, tt.want.locale)
+			require.GreaterOrEqual(t, ci, 0, "the term is in the store in %s", tt.want.locale)
+			got := concepts[ci].Terms[terms.TermIndex(&concepts[ci], tt.entry.Term, tt.want.locale)]
+			assert.Equal(t, tt.want.status, got.Status)
+			assert.Equal(t, tt.want.note, got.Note)
+			assert.Equal(t, tt.want.advised, concepts[ci].Advisory)
+			assert.Equal(t, tt.entry.Competitor, got.CompetitorTerm)
+
+			// Setting the kept rule aside takes the term out again.
+			_, err = a.DropContextOperation(t.Context(), ContextDropRequest{
+				Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "ada"}, Project: recipe, ID: suggested.ID,
+			})
+			require.NoError(t, err)
+			assert.NotContains(t, projectTerms(t, a, root), tt.entry.Term)
+		})
+	}
+}
+
+// A `replaces` that cannot be carried out is refused and names the word, and
+// nothing is written or recorded.
+func TestApplyTermRefusesAReplacesItCannotCarryOut(t *testing.T) {
+	a, cmd, root, recipe := newApplyAssetProject(t)
+	for _, e := range []changeEntry{
+		{Kind: kindTerm, Term: "overview"}, {Kind: kindTerm, Term: "report"},
+		{Kind: kindTerm, Term: "utilise", Replacement: "use", Status: "forbidden"},
+	} {
+		require.Equal(t, "applied", a.applyRecordedAssetEntry(t.Context(), cmd, personApplies, e).Status)
+	}
+	before := projectTerms(t, a, root)
+	for _, tt := range []struct {
+		name  string
+		entry changeEntry
+		want  []string
+	}{
+		{"a word the project does not hold", changeEntry{Term: "dashboard", Replaces: "control panel"}, []string{`"control panel"`, "forbidden"}},
+		{"a term already apart", changeEntry{Term: "report", Replaces: "overview"}, []string{`"overview"`, "does not move it"}},
+		{"another severity", changeEntry{Term: "utilize", Status: "forbidden", Advisory: true, Replaces: "use"}, []string{`"use"`, "fail a check"}},
+		{"another do-not-translate flag", changeEntry{Term: "dashboard", DoNotTranslate: new(true), Replaces: "overview"}, []string{`"overview"`, "are translated"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.entry.Kind = kindTerm
+			res := a.applyRecordedAssetEntry(t.Context(), cmd, personApplies, tt.entry)
+			assert.Equal(t, "error", res.Status)
+			for _, want := range tt.want {
+				assert.Contains(t, res.Detail, want)
+			}
+		})
+	}
+	assert.ElementsMatch(t, before, projectTerms(t, a, root))
+	log, err := a.ContextOperations(t.Context(), ContextLogRequest{Project: recipe})
+	require.NoError(t, err)
+	assert.Len(t, log.Operations, 3)
+}
+
+// `replaces` and `do_not_translate` change a whole concept, which the card of a
+// suggested term does not show, so an agent's entry with either is refused and
+// a person applies it.
+func TestAnAgentsTermChangesNoWholeConcept(t *testing.T) {
+	a, cmd, root, recipe := newApplyAssetProject(t)
+	require.Equal(t, "applied", a.applyRecordedAssetEntry(t.Context(), cmd, personApplies, changeEntry{Kind: kindTerm, Term: "overview"}).Status)
+	for name, e := range map[string]changeEntry{
+		"replaces":             {Kind: kindTerm, Term: "dashboard", Replaces: "overview"},
+		"do_not_translate":     {Kind: kindTerm, Term: "overview", DoNotTranslate: new(true)},
+		"do_not_translate off": {Kind: kindTerm, Term: "overview", DoNotTranslate: new(false)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := a.applyRecordedAssetEntry(t.Context(), cmd, changeActor{Actor: agentIn("s1")}, e)
+			assert.Equal(t, "error", res.Status)
+			assert.Contains(t, res.Detail, "a person applies them")
+		})
+	}
+	log, err := a.ContextOperations(t.Context(), ContextLogRequest{Project: recipe})
+	require.NoError(t, err)
+	assert.Len(t, log.Operations, 1)
+	assert.Equal(t, []string{"overview"}, projectTerms(t, a, root))
+
+	joined := a.applyRecordedAssetEntry(t.Context(), cmd, personApplies, changeEntry{Kind: kindTerm, Term: "dashboard", Status: "admitted", Replaces: "overview", DoNotTranslate: new(false)})
+	assert.Equal(t, "applied", joined.Status, joined.Detail)
+	w, err := a.Projector(t.Context(), root)
+	require.NoError(t, err)
+	concepts, err := w.Terms().Concepts(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, concepts, 1, "a person's entry joins the concept it names")
+}
+
+// A record that names one word with nothing to write in its place reads as a
+// word to avoid, and kapi once stored such a word as one to write. The store
+// keeps what it holds, the list of rules says what the store says, and setting
+// the rule aside takes the word out.
+func TestARecordOfAnEarlierKapiThatNamesOneWord(t *testing.T) {
+	ada := optypes.Actor{Kind: optypes.ActorPerson, Name: "ada"}
+	bare := optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{Term: "Oversikt"}}
+	record := func(t *testing.T, a *App, recipe string, r contextop.Record) contextop.Record {
+		t.Helper()
+		s, err := a.contextOps(t.Context(), recipe)
+		require.NoError(t, err)
+		r.Kind, r.Project, r.Subject = contextop.KindEdit, s.key, bare
+		out, err := s.ledger.Append(t.Context(), r)
+		require.NoError(t, err)
+		return out
+	}
+
+	t.Run("a waiting suggestion is kept as its card reads", func(t *testing.T) {
+		a, _, root, recipe := newApplyAssetProject(t)
+		waiting := record(t, a, recipe, contextop.Record{Actor: agentIn("s1")})
+		assert.Equal(t, "Avoid Oversikt.", rulesview.Sentence(waiting.Subject))
+		_, err := a.KeepContextOperation(t.Context(), ContextKeepRequest{Actor: ada, Project: recipe, ID: waiting.ID})
+		require.NoError(t, err)
+		w, err := a.Projector(t.Context(), root)
+		require.NoError(t, err)
+		concepts, err := w.Terms().Concepts(t.Context())
+		require.NoError(t, err)
+		require.Len(t, concepts, 1)
+		assert.Equal(t, model.TermForbidden, concepts[0].Terms[0].Status)
+	})
+
+	t.Run("a kept one stays as it is stored", func(t *testing.T) {
+		a, cmd, root, recipe := newApplyAssetProject(t)
+		proj, err := project.Load(recipe)
+		require.NoError(t, err)
+		proj.Defaults.SourceLanguage, proj.Defaults.TargetLanguages = "nb", []model.LocaleID{"en"}
+		require.NoError(t, project.Save(recipe, proj))
+		// What an earlier kapi left: the word stored as preferred, in English,
+		// and a record that names it alone.
+		require.Equal(t, "applied", a.applyAssetEntry(t.Context(), cmd, changeEntry{Kind: kindTerm, Term: "Oversikt", Locale: "en", Status: "preferred"}).Status)
+		kept := record(t, a, recipe, contextop.Record{Actor: ada})
+		require.Equal(t, optypes.StatusEstablished, kept.Status)
+
+		_, err = a.RebuildProjectContext(t.Context(), recipe, false)
+		require.NoError(t, err)
+		w, err := a.Projector(t.Context(), root)
+		require.NoError(t, err)
+		concepts, err := w.Terms().Concepts(t.Context())
+		require.NoError(t, err)
+		require.Len(t, concepts, 1)
+		assert.Equal(t, model.TermPreferred, concepts[0].Terms[0].Status)
+
+		_, err = a.DropContextOperation(t.Context(), ContextDropRequest{Actor: ada, Project: recipe, ID: kept.ID})
+		require.NoError(t, err)
+		assert.Empty(t, projectTerms(t, a, root))
+	})
 }
 
 // projectTerms lists the terms the project's terms store holds.

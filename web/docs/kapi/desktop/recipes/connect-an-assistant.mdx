@@ -2,7 +2,7 @@
 id: connect-an-assistant
 title: "Connect an assistant"
 sidebar_label: "Connect an assistant"
-description: "Connect Claude Code, Cursor, VS Code, Codex or Claude Desktop to a project from the Assistants page of Kapi Desktop, so the assistant reads the project's rules, records what it suggests, and checks what it changed."
+description: "Connect Claude Code, Cursor, VS Code, Codex or Claude Desktop to a project from the Assistants page in Kapi Desktop's Settings, so the assistant reads the project's rules, records what it suggests, and checks what it changed."
 keywords: [Kapi Desktop, assistant, connect, MCP, Claude Code, Cursor, VS Code, Codex, Claude Desktop, rules files, AGENTS.md, CLAUDE.md, kapi connect, sessions]
 ---
 
@@ -17,10 +17,10 @@ terminal.
 
 ## The Assistants page {#the-assistants-page}
 
-Open the project's **Project Settings** and choose the **Assistants** tab. The
-title shows the project's name, and the line under it describes what connecting
-does: the assistant's edits are checked, it follows the project's rules, and
-its suggestions appear on this page.
+Pick the project's tab, open **Settings** at the foot of the rail, and choose
+**Assistants**. The line under the title describes what connecting does: the
+assistant's edits are checked, it follows the project's rules, and its
+suggestions appear on this page.
 
 <ThemedImage
   alt="The Assistants page with a row per assistant, Claude Code connected, and a session listed under Sessions"
@@ -51,8 +51,8 @@ in also shows the files it edited, its checks and what they caught, such as
 ## Steps {#steps}
 
 1. **Open the project.** Connecting writes files into the project, so it needs
-   a checkout on this machine. A context-only tab shows a message about this
-   in place of the rows.
+   a checkout on this machine. A project with no checkout here shows a message
+   about this in place of the rows.
 2. **Click Connect** on the row for your assistant. The row turns to
    **Connected** and lists the files it wrote. Hover over **Connected** to see
    the files that store the connection. For Claude Desktop, first confirm the
@@ -67,8 +67,8 @@ in also shows the files it edited, its checks and what they caught, such as
    you approve it, the way you would any file a repository ships. Claude Desktop
    reads its file when it starts, so restart it.
 5. **Read a session.** When the assistant has worked in the project, its
-   session appears under **Sessions**. Select it to open **Sessions** on it:
-   each entry in order, with **Keep** and **Not a rule** on a suggestion you
+   session appears under **Sessions**. Select it to open it in **Activity**, a
+   tab of **Home**: each entry in order, with **Keep** and **Not a rule** on a suggestion you
    have not decided yet. **Reset to before this session** restores the context
    to its state before the session started.
 
@@ -90,7 +90,7 @@ file as it is.
 Every assistant also reads the project's **rules files**. Connect writes the
 project's rules into `AGENTS.md` and `CLAUDE.md`, at the root and in each
 folder whose rules differ, where an assistant loads them as it starts. A folder
-opened without a recipe gets its `kapi.yaml` first, since the server entry
+opened without a `kapi.yaml` gets one first, since the server entry
 refers to it.
 
 The files sit in the project, and you commit them like any other file, so a
@@ -124,11 +124,11 @@ The kapi skill instructs an assistant to follow four practices:
 An assistant without the skill reads the rules files, which end with an
 instruction to check what it changed and to record its suggestions.
 
-What the assistant records appears in Kapi Desktop within a second or two:
-under **What's new** on the home, on the project's **Overview** under
-**Suggestions**, in the project's **Decide**, and as a session on the Assistants
-page. Checks report a suggestion at once, and it fails no check. It becomes a
-rule when you keep it. [Review your assistant's
+What the assistant records appears in Kapi Desktop within a second or two: its
+session under **What changed** on **Home** and in **Activity**, and its
+suggestions in **Review**, counted under **Needs you**. Checks report a suggestion
+at once, and it fails no check. It becomes a rule when you keep it. [Review your
+assistant's
 suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions) walks
 through deciding.
 

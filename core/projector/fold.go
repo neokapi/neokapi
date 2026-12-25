@@ -13,7 +13,6 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A venue that keeps its stores as read models of the log folds each project's
@@ -36,6 +35,11 @@ type Admit func(op workspace.Op) bool
 // RuleKindConcept is the kind of widened rule that puts a concept in force
 // across the workspace.
 const RuleKindConcept = "concept"
+
+// OriginPull is the origin of a write that copied what a venue held into the
+// project: its terms, or a translation a pull wrote to its file. The log keeps
+// such a write as received, and no push carries it (workspace.Op.Received).
+const OriginPull = "pull"
 
 // Origins that resolve a suggestion.
 const (
@@ -77,6 +81,10 @@ type TermsFold struct {
 	// Suggestions are the writes the gate refused that nothing has kept or
 	// dropped since, in log order.
 	Suggestions []workspace.Op
+	// Unread are the operations nobody can read, or can read in part. One
+	// that says it changed something no reader knows puts its record whole.
+	// One whose content cannot be read at all is left out.
+	Unread []string
 }
 
 // conceptRuleID is the widened rule id of a concept.
@@ -155,7 +163,8 @@ func gatedOps(ctx context.Context, log LogReader, key workspace.ProjectKey, at t
 	return all, demoted, nil
 }
 
-// resolution is what an admitted operation says about a suggestion.
+// resolution is what an admitted operation says about a suggestion. It answers
+// one of its own kind alone.
 func resolution(origin Origin) (cause string, ok bool) {
 	if origin.By == OriginKeep || origin.By == OriginDrop {
 		return origin.Cause, origin.Cause != ""
@@ -186,8 +195,15 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 	var order []string
 	for _, op := range ops {
 		steps, origin, err := decodeSteps(ctx, log, op)
+		if Unreadable(err) {
+			out.Unread = append(out.Unread, op.ID)
+			continue
+		}
 		if err != nil {
 			return nil, err
+		}
+		if unreadIn(steps) {
+			out.Unread = append(out.Unread, op.ID)
 		}
 		if demoted[op.ID] || (admit != nil && !admit(op)) {
 			if op.Kind == KindTerms || widensConcepts(steps) {
@@ -196,7 +212,7 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 			}
 			continue
 		}
-		if cause, ok := resolution(origin); ok {
+		if cause, ok := resolution(origin); ok && pending[cause].Kind == op.Kind {
 			delete(pending, cause)
 		}
 		for _, s := range steps {
@@ -219,9 +235,12 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 			}
 			s.stamp(op.At)
 			for _, c := range s.PutConcepts {
-				c = terms.NormalizedConcept(c)
-				if prev, ok := held[c.ID]; ok && !prev.CreatedAt.IsZero() {
-					c.CreatedAt = prev.CreatedAt
+				var prev *termtypes.Concept
+				if at, ok := held[c.ID]; ok {
+					prev = &at
+				}
+				if c, err = s.foldConcept(prev, c); err != nil {
+					return nil, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
 				}
 				held[c.ID] = c
 				out.Touched[c.ID] = true
@@ -300,7 +319,7 @@ func OriginOf(op workspace.Op) (Origin, error) {
 		return Origin{}, nil
 	}
 	if err := json.Unmarshal(op.Payload, &body); err != nil {
-		return Origin{}, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
+		return Origin{}, unreadable(op, err)
 	}
 	return body.Origin, nil
 }
@@ -343,6 +362,32 @@ func mergeTermsSteps(steps []step) TermsChange {
 		out.DeleteRelations = append(out.DeleteRelations, s.DeleteRelations...)
 	}
 	return out
+}
+
+// WidenedConceptsOf reads the concepts a rules.write operation puts in force
+// across the workspace or takes back from it. others reports that it changes a
+// rule of another kind too.
+func WidenedConceptsOf(ctx context.Context, log LogReader, op workspace.Op) (concepts []string, others bool, err error) {
+	widened, narrowed, err := RulesChangeOf(ctx, log, op)
+	if err != nil {
+		return nil, false, err
+	}
+	ids := slices.Clone(narrowed)
+	for _, r := range widened {
+		if r.Kind == RuleKindConcept {
+			ids = append(ids, r.ID)
+			continue
+		}
+		others = true
+	}
+	for _, id := range ids {
+		if concept, ok := strings.CutPrefix(id, RuleKindConcept+":"); ok {
+			concepts = append(concepts, concept)
+			continue
+		}
+		others = true
+	}
+	return concepts, others, nil
 }
 
 // RulesChangeOf reads what a rules.write operation widens, and the ids of the

@@ -13,8 +13,8 @@ import { ContentLab } from "@site/src/components/Lab";
 # Hand off to translators
 
 :::info The XLIFF/PO hand-off needs a project
-`kapi extract` and `kapi merge` read the recipe's content globs, target
-locales and target files and use the project's content memory, so for the XLIFF
+`kapi extract` and `kapi merge` read the content globs, target locales and
+target files from `kapi.yaml` and use the project's content memory, so for the XLIFF
 or PO hand-off start with `kapi init` and run them inside the project. The `.kpz` workspace runs ad hoc
 (`kapi extract src/*.json -o work.kpz`), and ad-hoc one-way format
 _conversion_ is plain `kapi run -i <file>`.
@@ -90,7 +90,7 @@ run it through, and compare source with output; the same reader and writer back
 
 <ContentLab lessonIds={["roundtrip"]} defaultSampleId="app-xliff" />
 
-## The kapi.yaml recipe {#the-kapiyaml-recipe}
+## The project manifest (kapi.yaml) {#the-kapiyaml-recipe}
 
 ```yaml
 # kapi.yaml
@@ -107,13 +107,14 @@ collections:
 ```
 
 The `merge` and (opt-in) `segmentation` sections are optional; details on
-the [project file reference](/reference/project-file). Seed the memory from an
+the [project manifest reference](/reference/project-manifest). Seed the memory from an
 existing corpus if you have one: `kapi memory import ./corporate-en-fr.memory.json`.
 
 ## Extract {#extract}
 
 From inside the project (auto-discovered from cwd, git-style), `kapi extract`
-writes one XLIFF 2.2 per source → target pair under `out/` and records a
+writes one XLIFF 2.2 per source → target pair under `out/`, named for the source
+file and the languages (`out/app.json.en-US-to-fr-FR.xliff`), and records a
 manifest of the batch in the project's gitignored cache, which a later extract
 uses to reuse the work for unchanged sources. Each file contains a
 `<note category="kapi">` with the batch id, source file and source hash, and
@@ -149,7 +150,7 @@ takes no part until the file returns.
 ## Merge the return {#merge-the-return}
 
 ```bash
-kapi merge -i vendor-return/app.en-US-to-fr-FR.xliff
+kapi merge -i vendor-return/app.json.en-US-to-fr-FR.xliff
 kapi merge -i vendor-return/            # every .xliff in the directory; -i repeats
 ```
 
@@ -207,7 +208,7 @@ Same flow, different exchange format: `kapi extract --format po`, then
 comments (`#. kapi-batch:`, `#. kapi-block:`, and each entry's revisions as
 `#. kapi-if-match:` and `#. kapi-basis:`), the language in the header's
 `Language` field, and `#, fuzzy` on fuzzy memory pre-fills. If an editor
-rewrites the header to a language the recipe does not list, merge takes the
+rewrites the header to a language `kapi.yaml` does not list, merge takes the
 language from the extraction that wrote the file, and fails for that file when
 the extraction is gone from the cache.
 A single merge invocation can mix XLIFF and PO from the same batch. PO cannot

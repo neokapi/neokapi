@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -20,8 +21,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bwblockstore "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/core/check"
-	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 	"github.com/neokapi/neokapi/terms"
@@ -64,7 +65,8 @@ type deckNote struct {
 type deckCard struct {
 	BlockID  string `json:"block_id"`
 	ItemName string `json:"item_name"`
-	Key      string `json:"key"`
+	// Place is where the text stands in its document, in a reader's words.
+	Place passage.Place `json:"place"`
 	// ContentKey names the block as navigation does: `block:<content_key>`
 	// opens its page, its Why and its decisions (GET .../context/neighbours).
 	ContentKey   string `json:"content_key"`
@@ -123,12 +125,12 @@ type deckCard struct {
 // deckCopy is a translation a card stands for, with the revisions a change
 // set binds to.
 type deckCopy struct {
-	BlockID        string `json:"block_id"`
-	ItemName       string `json:"item_name"`
-	Key            string `json:"key"`
-	CollectionID   string `json:"collection_id"`
-	SourceRevision string `json:"source_revision"`
-	TargetRevision string `json:"target_revision"`
+	BlockID        string        `json:"block_id"`
+	ItemName       string        `json:"item_name"`
+	Place          passage.Place `json:"place"`
+	CollectionID   string        `json:"collection_id"`
+	SourceRevision string        `json:"source_revision"`
+	TargetRevision string        `json:"target_revision"`
 }
 
 type deckCounts struct {
@@ -202,11 +204,12 @@ func (s *Server) deckPolicy() reviewdeck.DeckPolicy {
 
 // deckPolicyKey names a policy in the facts computed under it.
 //
-// checks names the checks a translation is held to. Facts computed under
-// other checks are not fresh, so a change to them changes the key, and every
+// checks names the checks a translation is held to and the revision of what
+// they determine, and voice how its voice score is found. Facts computed
+// another way are not fresh, so a change to either changes the key, and every
 // deck classifies its translations again.
 func deckPolicyKey(p reviewdeck.DeckPolicy) string {
-	return fmt.Sprintf("long=%d;fast=%d;checks=point", p.LongSourceChars, p.FastMinScore)
+	return fmt.Sprintf("long=%d;fast=%d;checks=point-%s;voice=%d", p.LongSourceChars, p.FastMinScore, shipGateAlgorithm, store.ShipVoiceScoring)
 }
 
 // deckRank is a group's place in deck order. A card set aside
@@ -282,7 +285,7 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	if _, err := s.classifyDeck(ctx, wsID, decks, proj, q, policy, deckClassifyBudget); err != nil {
-		return serverErr(c, err)
+		return gateErr(c, err)
 	}
 	// rule narrows the classified deck to the translations with a finding of
 	// one rule (the review plan's exceptions by rule), after classifying the
@@ -355,7 +358,7 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	}
 	cards, err := s.deckPage(ctx, c, proj, stream, loc, rows)
 	if err != nil {
-		return serverErr(c, err)
+		return gateErr(c, err)
 	}
 	if err := s.deckCopies(ctx, decks, proj, q, cards); err != nil {
 		return serverErr(c, err)
@@ -371,10 +374,7 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 // background sorter (deckSorter) classifies the rest.
 func (s *Server) classifyDeck(ctx context.Context, wsID string, decks store.ReviewDeckStore, proj *store.Project, q store.ReviewDeckQuery, policy reviewdeck.DeckPolicy, budget int) (int, error) {
 	targetLoc := model.LocaleID(q.Locale)
-	var (
-		gate   *termGate
-		scored map[string]scoredBlock
-	)
+	var gate *termGate
 	points := s.newPointChecks(ctx, proj, q.Stream)
 	done := 0
 	for done < budget {
@@ -386,8 +386,9 @@ func (s *Server) classifyDeck(ctx context.Context, wsID string, decks store.Revi
 			return done, nil
 		}
 		if gate == nil {
-			gate = s.resolveTermGate(ctx, proj, q.Stream, wsID)
-			scored = latestVoiceScores(ctx, s.projectVoice(ctx, proj.ID), proj.ID, q.Stream)[string(locale.Normalize(targetLoc))]
+			if gate, err = s.resolveTermGate(ctx, proj, q.Stream, wsID, []model.LocaleID{targetLoc}); err != nil {
+				return done, err
+			}
 		}
 		ids := make([]string, 0, len(entries))
 		for _, e := range entries {
@@ -409,7 +410,13 @@ func (s *Server) classifyDeck(ctx context.Context, wsID string, decks store.Revi
 			if sb == nil {
 				continue
 			}
-			facts = append(facts, deckFactsFor(ctx, sb, e, targetLoc, points.checks(ctx, e.ItemName, targetLoc), gate, scored, preReviews, policy, q.Policy))
+			// Facts are kept until the text or the policy changes, so none is
+			// recorded from checks that could not be read.
+			checks, err := points.resolve(ctx, e.ItemName, targetLoc)
+			if err != nil {
+				return done, fmt.Errorf("%w: %w", errRulesUnread, err)
+			}
+			facts = append(facts, deckFactsFor(ctx, sb, e, targetLoc, checks, gate, preReviews, policy, q.Policy))
 		}
 		if err := decks.RecordReviewDeckFacts(ctx, proj.ID, q.Stream, facts); err != nil {
 			return done, err
@@ -443,6 +450,23 @@ func (s *Server) deckBlocks(ctx context.Context, pid, stream string, ids []strin
 	return out, nil
 }
 
+// placesOf says where each block stands in its document, by block id. A block
+// whose heading cannot be read is still said to be in its cell.
+func (s *Server) placesOf(ctx context.Context, pid, stream string, blocks map[string]*venue.StoredBlock) map[string]passage.Place {
+	var above map[string]store.HeadingAbove
+	if h, ok := s.ContentStore.(store.HeadingReader); ok {
+		var err error
+		if above, err = h.HeadingsAbove(ctx, pid, stream, slices.Collect(maps.Keys(blocks))); err != nil {
+			slog.WarnContext(ctx, "read the headings above texts failed", "project", pid, "error", err)
+		}
+	}
+	out := make(map[string]passage.Place, len(blocks))
+	for id, sb := range blocks {
+		out[id] = passage.PlaceOf(sb.Block, above[id].Runs, s.namesBlocksByKey(above[id].Format))
+	}
+	return out
+}
+
 // deckFactsFor computes one translation's facts and places it in its group:
 // the checks at the item's point, the voice bar, the pre-review score, and what the ledger says about the source and
 // an earlier rejection.
@@ -453,7 +477,6 @@ func deckFactsFor(
 	loc model.LocaleID,
 	checks jobs.PointChecks,
 	gate *termGate,
-	scored map[string]scoredBlock,
 	preReviews []store.PreReview,
 	policy reviewdeck.DeckPolicy,
 	policyKey string,
@@ -489,17 +512,9 @@ func deckFactsFor(
 		facts.Findings++
 		facts.FailingFindings++
 	}
-	switch gate.voiceCompliance(ctx, b.ID, loc, scored) {
-	case store.VoiceCompliancePassing, store.VoiceComplianceBelowBar:
-		vs := scored[b.ID]
-		score, bar := vs.score, vs.bar
-		out.VoiceScore, out.VoiceBar = &score, &bar
-		if score < bar {
-			facts.Findings++
-		}
-	case store.VoiceComplianceUnchecked:
-		bar := gate.profileFor(ctx, loc).ComplianceBar()
-		out.VoiceBar = &bar
+	out.VoiceScore, out.VoiceBar = gate.voiceShown(b, sb.ItemName, loc)
+	if out.VoiceScore != nil && *out.VoiceScore < *out.VoiceBar {
+		facts.Findings++
 	}
 	if pr := freshPreReview(preReviews, sb, loc); pr != nil {
 		score := pr.Score
@@ -535,6 +550,7 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 	if err != nil {
 		return nil, err
 	}
+	places := s.placesOf(ctx, proj.ID, stream, byID)
 	preReviews, err := s.ContentStore.PreReviews(ctx, proj.ID, stream, ids)
 	if err != nil {
 		slog.WarnContext(ctx, "review deck: read pre-reviews failed", "project", proj.ID, "error", err)
@@ -564,6 +580,13 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 		}
 	}
 	tb := s.deckTerms(ctx, c.Param("ws"), proj.ID)
+	// A card shows the score of the words it shows, against the voice in force
+	// now. Its facts, which place it in a group, may have been computed under
+	// an earlier voice (reviewDeckFresh).
+	gate, err := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID, []model.LocaleID{targetLoc})
+	if err != nil {
+		return nil, err
+	}
 
 	cards := make([]deckCard, 0, len(rows))
 	for _, r := range rows {
@@ -572,12 +595,13 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 			continue
 		}
 		b := sb.Block
+		r.Facts.VoiceScore, r.Facts.VoiceBar = gate.voiceShown(b, sb.ItemName, targetLoc)
 		target, _ := b.TargetEdition(targetLoc)
 		card := deckCard{
 			BlockID:              b.ID,
 			ContentKey:           bwblockstore.ContentKey(sb),
 			ItemName:             r.ItemName,
-			Key:                  b.Name,
+			Place:                places[b.ID],
 			CollectionID:         r.CollectionID,
 			Locale:               r.Locale,
 			SourceRuns:           nonNilRuns(b.SourceRuns()),
@@ -646,6 +670,7 @@ func (s *Server) deckCopies(ctx context.Context, decks store.ReviewDeckStore, pr
 	if err != nil {
 		return err
 	}
+	places := s.placesOf(ctx, proj.ID, q.Stream, byID)
 	targetLoc := model.LocaleID(q.Locale)
 	for i := range cards {
 		for _, r := range copies[cards[i].BlockID] {
@@ -656,7 +681,7 @@ func (s *Server) deckCopies(ctx context.Context, decks store.ReviewDeckStore, pr
 			cards[i].Copies = append(cards[i].Copies, deckCopy{
 				BlockID:        r.BlockID,
 				ItemName:       r.ItemName,
-				Key:            sb.Block.Name,
+				Place:          places[r.BlockID],
 				CollectionID:   r.CollectionID,
 				SourceRevision: check.SourceRevision(sb.Block, proj.DefaultSourceLanguage),
 				TargetRevision: store.TargetRevision(sb, targetLoc),

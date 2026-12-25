@@ -39,7 +39,7 @@ func (a *App) CreateSampleProject(name string) (*TabInfo, error) {
 			a.seedSampleSessions(name, kapiPath)
 			return tab, nil
 		}
-		a.logger.Printf("sample %q recipe is stale/unparseable, re-scaffolding", name)
+		a.logger.Printf("sample %q kapi.yaml is stale/unparseable, re-scaffolding", name)
 		// Drop the store first: one left by an older app version carries an
 		// incompatible migration history, so scaffolding into it fails ("apply
 		// migration N: no such table ..."). Deleting it costs nothing, because

@@ -94,9 +94,9 @@ well. It connects the checkout to the project in your workspace.
 A project you created without `--server` is local and has no link. Connect it
 with step 3.
 
-## What the recipe records {#what-the-recipe-records}
+## What `kapi.yaml` records {#what-the-recipe-records}
 
-`kapi.yaml` is the recipe. Connecting adds two entries to it:
+`kapi.yaml` is the **project manifest**. Connecting adds two entries to it:
 
 ```yaml title="kapi.yaml"
 requires:
@@ -108,14 +108,44 @@ server:
 | Key | What it does |
 | --- | --- |
 | `requires.bowrain` | A kapi without the plugin stops with a message, instead of ignoring the connection |
-| `server.url` | The server, the workspace and the project |
+| `server.url` | The server, the workspace and the project. Change it when the [address of the workspace](/server/workspaces#workspace-settings) changes |
 | `server.stream` | The stream to work in. By default the branch you are on, or the branch a pipeline runs for |
 | `server.converge` | When the server starts a run: `on-push` (the default) or `manual` |
 | `automations` | [Local rules](#local-rules) that run before or after a push or a pull |
-| `assets` | Whether images are sent (`enabled`), up to what size (`max_size`), and which are left out (`exclude`) |
+| `assets` | [The media a push sends](#media): whether it sends any (`enabled`), up to what size (`max_size`), and what stays out (`exclude`) |
 
 Collections, languages, gates and flows are kapi's own keys, described in
-<KapiLink to="/reference/project-file">the project file reference</KapiLink>.
+<KapiLink to="/reference/project-manifest">the project manifest reference</KapiLink>.
+
+## Pictures, video and sound {#media}
+
+A push sends the pictures, video and sound inside your Word and PowerPoint files
+along with the text. The first push from a checkout that sends any says so, and
+names the kinds it sent.
+
+```yaml title="kapi.yaml"
+assets:
+  max_size: 20MB
+  exclude:
+    - "*.mp4"
+    - "ppt/media/screenshot*"
+    - "press/**"
+```
+
+- **`enabled: false`** sends none.
+- **`max_size`** leaves out anything larger. Write a number with `kB`, `MB` or
+  `GB`. The push lists what it left out for its size.
+- **`exclude`** leaves out what a pattern matches: the name of the picture, its
+  place inside the file, or the path of the file that holds it. A pattern without
+  a slash matches a name in any folder. Capital and small letters are the same.
+
+For a single entry under `content`, `assets: false` sends none, and
+`asset_max_size` sets a lower limit than the project's.
+
+The media go along with the texts of a push. A push with no change in the texts
+sends no media, also after you change these settings. What an earlier push sent
+stays on the server. A push stops with a message when it cannot read a size or a
+pattern.
 
 ## What to commit {#what-to-commit}
 
@@ -131,7 +161,7 @@ under [Context](/server/context).
 
 ## Settings a push carries {#settings-a-push-carries}
 
-Three settings in the recipe control what the server does with the project. A
+Three settings in `kapi.yaml` control what the server does with the project. A
 push sends them, and the server applies them when you push to the project's
 default stream, which is `main` unless the project records another.
 
@@ -146,7 +176,7 @@ can make one looser. For anyone else the server keeps its value, and the push
 says so:
 
 ```text
-Server setting translate_after stays established: the recipe asks for none, which allows more than the project does. A workspace owner or admin (manage_project) applies it by pushing the recipe.
+Server setting translate_after stays established: kapi.yaml asks for none, which allows more than the project does. A workspace owner or admin (manage_project) applies it by pushing kapi.yaml.
 ```
 
 The audit log records each change with the person who pushed it.

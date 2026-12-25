@@ -7,6 +7,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/notified"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
@@ -128,6 +129,7 @@ func TestNotificationDispatcher_PreferencesOptOut(t *testing.T) {
 
 	notifStore, told := bstore.NewNotificationStore(db.DB), notified.In(t, db.DB)
 	prefStore := bstore.NewPreferenceStore(db.DB)
+	storekeytest.Workspace(t, db, "ws-1", "acme")
 
 	ctx := t.Context()
 
@@ -149,7 +151,7 @@ func TestNotificationDispatcher_PreferencesOptOut(t *testing.T) {
 	bus.Publish(platev.Event{
 		Type:      platev.EventExtractionCompleted, // an automation-category event
 		ProjectID: "proj-1",
-		Data:      map[string]string{"workspace_slug": "ws-1"},
+		Data:      map[string]string{"workspace_id": "ws-1"},
 	})
 
 	require.Eventually(t, func() bool {
@@ -267,34 +269,6 @@ func TestNotificationDispatcher_DispatchMentionSkipsSelf(t *testing.T) {
 	d.DispatchMention(t.Context(), "user-1", "user-1", "Alice", "note to @user-1", "proj-1", "")
 
 	assert.Equal(t, 0, told.Count())
-}
-
-func TestNotificationDispatcher_DispatchDeadlineApproaching(t *testing.T) {
-	bus := NewChannelEventBus()
-	defer bus.Close()
-
-	notifStore, told := newTestNotifStore(t)
-
-	d := NewNotificationDispatcher(bus, notifStore, nil, nil)
-	defer d.Close()
-
-	task := &bstore.Task{
-		ID:         "task-1",
-		ProjectID:  "proj-1",
-		AssigneeID: "user-2",
-		Title:      "Translate homepage",
-	}
-
-	d.DispatchDeadlineApproaching(t.Context(), task)
-
-	assert.Equal(t, 1, told.Count())
-
-	notifs, err := notifStore.List(t.Context(), "user-2", 10, false)
-	require.NoError(t, err)
-	require.Len(t, notifs, 1)
-	assert.Equal(t, bstore.NotificationDeadlineApproaching, notifs[0].Type)
-	assert.Equal(t, "high", notifs[0].Priority)
-	assert.Equal(t, "Due soon: Translate homepage", notifs[0].Title)
 }
 
 // A passing gate marks read the failure notifications for the same gate,

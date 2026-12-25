@@ -28,7 +28,7 @@ func declaredTermRules(proj *project.KapiProject, root string) (coreprofile.Reci
 	}
 	declared, err := proj.DeclaredTermRules(root)
 	if err != nil {
-		return coreprofile.RecipeTermRules{}, fmt.Errorf("read the recipe's term_rules: %w", err)
+		return coreprofile.RecipeTermRules{}, fmt.Errorf("read the term_rules in kapi.yaml: %w", err)
 	}
 	return declared, nil
 }
@@ -59,15 +59,15 @@ func (a *App) GateTermRules(cmd Command, proj *project.KapiProject, root, locale
 }
 
 // declaredTermRulesWhere names where the recipe declares term rules, for a
-// message about what binds terms: "the recipe's term_rules", or, when every
-// declared rule names its language, "the recipe's term_rules for de, nb". Empty
+// message about what binds terms: "the term_rules in kapi.yaml", or, when every
+// declared rule names its language, "the term_rules in kapi.yaml for de, nb". Empty
 // when the recipe declares none.
 func declaredTermRulesWhere(declared coreprofile.RecipeTermRules) string {
 	if declared.Empty() {
 		return ""
 	}
 	if len(declared.All) > 0 {
-		return "the recipe's term_rules"
+		return "the term_rules in kapi.yaml"
 	}
 	var langs []string
 	for loc, rules := range declared.ByLocale {
@@ -76,5 +76,5 @@ func declaredTermRulesWhere(declared coreprofile.RecipeTermRules) string {
 		}
 	}
 	slices.Sort(langs)
-	return "the recipe's term_rules for " + strings.Join(langs, ", ")
+	return "the term_rules in kapi.yaml for " + strings.Join(langs, ", ")
 }

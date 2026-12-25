@@ -231,7 +231,6 @@ const RELATES: RelationsAnswer = {
     },
   ],
   projects: [],
-  blessings: [],
   notes: [],
 };
 
@@ -242,10 +241,10 @@ export const EXPLAIN_SERVER: ExplainAnswer = {
   resolves_through: "file",
   point: "kapimart/web",
   aspects: [
-    { aspect: "voice", status: "unavailable", note: "The server holds no recipe." },
-    { aspect: "terms", status: "unavailable", note: "The server holds no recipe." },
-    { aspect: "constraints", status: "unavailable", note: "The server holds no recipe." },
-    { aspect: "span_rules", status: "unavailable", note: "The server holds no recipe." },
+    { aspect: "voice", status: "unavailable", note: "The server holds no kapi.yaml." },
+    { aspect: "terms", status: "unavailable", note: "The server holds no kapi.yaml." },
+    { aspect: "constraints", status: "unavailable", note: "The server holds no kapi.yaml." },
+    { aspect: "span_rules", status: "unavailable", note: "The server holds no kapi.yaml." },
   ],
   notes: ["This trace covers the file. A block selector can apply different rules to this block."],
 };

@@ -34,10 +34,9 @@ type InMemoryStore struct {
 	maxConcepts int            // 0 = unlimited
 
 	// candidates holds, for each set of lookup options LookupAll has been
-	// asked under, the terms those options make eligible. A check asks once
-	// per block under the same options, and listing the eligible terms copies
-	// every concept. A write to the store clears it while holding mu, and
-	// candidatesMu orders the readers that fill it.
+	// asked under, the terms those options make eligible, in concepts. A check
+	// asks once per block under the same options. A write to the store clears it
+	// while holding mu, and candidatesMu orders the readers that fill it.
 	candidatesMu sync.Mutex
 	candidates   map[string][]LocaleTerm
 }
@@ -294,7 +293,7 @@ func (tb *InMemoryStore) Lookup(ctx context.Context, sourceText string, opts Loo
 		for c, t := range tb.lookupTerms(opts) {
 			switch mode {
 			case model.MatchStrategyExact:
-				if !matchesTerm(key, t.Text, opts.CaseSensitive) && !declaresFormOf(t, key, opts.CaseSensitive) {
+				if !matchesTerm(key, t.Text, opts.CaseSensitive) && !declaresFormOf(*t, key, opts.CaseSensitive) {
 					continue
 				}
 			case model.MatchStrategyNormalized:
@@ -302,7 +301,7 @@ func (tb *InMemoryStore) Lookup(ctx context.Context, sourceText string, opts Loo
 					continue
 				}
 			}
-			rows = append(rows, TermCandidate{ConceptID: c.ID, Term: t})
+			rows = append(rows, TermCandidate{ConceptID: c.ID, Term: *t})
 		}
 		return rows, nil
 	}, func(_ context.Context, id string) (termtypes.Concept, error) {
@@ -337,6 +336,7 @@ func (tb *InMemoryStore) lookupCandidates(opts LookupOptions) []LocaleTerm {
 	for c, t := range tb.lookupTerms(opts) {
 		candidates = append(candidates, LocaleTerm{Concept: c, Term: t})
 	}
+	candidates = slices.Clone(candidates) // the list is kept, and append leaves room to grow
 	if cacheable {
 		tb.candidatesMu.Lock()
 		if tb.candidates == nil {
@@ -368,17 +368,21 @@ func candidatesKey(opts LookupOptions) (string, bool) {
 	return b.String(), true
 }
 
-func (tb *InMemoryStore) lookupTerms(opts LookupOptions) iter.Seq2[termtypes.Concept, termtypes.Term] {
-	return func(yield func(termtypes.Concept, termtypes.Term) bool) {
-		for _, c := range tb.concepts {
-			if !opts.includesConcept(c.ID) || !matchesDomain(c, opts.Domains) || !matchesSource(c, opts.SourceFilter) {
+// lookupTerms yields the terms opts makes eligible, each with its concept, where
+// the store holds them.
+func (tb *InMemoryStore) lookupTerms(opts LookupOptions) iter.Seq2[*termtypes.Concept, *termtypes.Term] {
+	return func(yield func(*termtypes.Concept, *termtypes.Term) bool) {
+		for i := range tb.concepts {
+			c := &tb.concepts[i]
+			if !opts.includesConcept(c.ID) || !matchesDomain(*c, opts.Domains) || !matchesSource(*c, opts.SourceFilter) {
 				continue
 			}
 			if opts.ProjectScope == ProjectScopeOnly && c.ProjectID != opts.ProjectID ||
 				opts.ProjectScope == ProjectScopeExclude && c.ProjectID == opts.ProjectID {
 				continue
 			}
-			for _, t := range c.Terms {
+			for j := range c.Terms {
+				t := &c.Terms[j]
 				if t.Locale == opts.SourceLocale && MatchesStatus(t.Status, opts.StatusFilter) && !yield(c, t) {
 					return
 				}
@@ -478,6 +482,18 @@ func (tb *InMemoryStore) Concepts(_ context.Context) ([]termtypes.Concept, error
 		}
 	}
 	return out, nil
+}
+
+// Shared returns the concepts the store holds, and not a copy of them, for many
+// readers of a store nobody writes to any more. None of them may change a
+// concept.
+func (tb *InMemoryStore) Shared() []termtypes.Concept {
+	tb.mu.RLock()
+	defer tb.mu.RUnlock()
+	if !slices.ContainsFunc(tb.concepts, func(c termtypes.Concept) bool { return IsShadowID(c.ID) }) {
+		return slices.Clip(tb.concepts)
+	}
+	return slices.DeleteFunc(slices.Clone(tb.concepts), func(c termtypes.Concept) bool { return IsShadowID(c.ID) })
 }
 
 // Close releases resources. For InMemoryStore, this is a no-op.

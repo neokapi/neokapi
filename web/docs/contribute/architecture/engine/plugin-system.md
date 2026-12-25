@@ -13,7 +13,7 @@ keywords: [neokapi, architecture decision, plugin system, manifest, gRPC, protoc
 Plugins are manifest-driven, signed, out-of-process executables. Every plugin
 ships a `manifest.json` that declares everything it provides: commands, MCP
 tools, format readers and writers, segmenters, comment languages, source
-connectors, recipe schema extensions, config namespaces, command contributions,
+connectors, project manifest schema extensions, config namespaces, command contributions,
 and whether it supports the standard self-check. kapi reads all manifests at
 startup and builds dispatch tables from them. There is no name fall-through.
 kapi discovers plugins by their location
@@ -55,7 +55,7 @@ independently of the framework. The main requirements are:
   more restrictive licence, the combined binary would have to be distributed
   under those terms. The plugin model must let vendors ship their own binaries
   under their own licence terms, without re-licensing kapi.
-- **Discoverability and consent.** When a teammate's recipe declares
+- **Discoverability and consent.** When a teammate's `kapi.yaml` declares
   `requires: { myplugin: "^1.0" }`, kapi should offer a clear, one-step way to
   install the plugin, instead of a cryptic "extension group not registered"
   error.
@@ -160,7 +160,7 @@ format under the framework's own name is written to replace it. A plugin format
 with its own name that claims an *extension* a built-in also claims (`okf_json`
 beside `json`) does not replace the built-in. Detection checks native formats
 first. The plugin's format handles the extension only where no built-in claims
-it, or where the user selects the plugin's engine with `--engine`, a recipe's
+it, or where the user selects the plugin's engine with `--engine`, a project manifest's
 `defaults.engine` or `defaults.formats.<name>.engine`, or the config's
 `formats.engine` (see [the format system](format-system.md#format-detection)).
 `SetFormatSource` gives a plugin's formats `format.DefaultPluginPriority`,
@@ -188,8 +188,13 @@ Used for `commands`. kapi forks and executes the plugin once per invocation:
 The plugin inherits stdin, stdout and stderr. The environment includes
 `KAPI_PLUGIN_DIR`, `KAPI_PLUGIN_NAME` and `KAPI_PLUGIN_VERSION`. It inherits
 kapi's environment **except** the provider API-key variables, because
-installing a plugin does not give it the user's model credentials. kapi passes
-the exit code through. The plugin keeps no state between calls.
+installing a plugin does not give it the user's model credentials. The plugin
+keeps no state between calls.
+
+A command that fails says why on stderr and exits with a code above zero. kapi
+passes the code through and prints nothing more, so with `--json` stderr holds
+the plugin's one object. A plugin that a signal ended has said nothing, and
+kapi reports it.
 
 #### Extending an existing command {#command-contributions}
 
@@ -211,9 +216,9 @@ optional step to a built-in command.
   value that the handler resolves to its own default.
 
 The built-in action must succeed before an engaged handler runs.
-For example, a setup command can write a local recipe before a
+For example, a setup command can write a local project manifest before a
 contribution connects to a server. If the connection fails, the command
-reports failure and the recipe remains. The handler must tolerate another
+reports failure and `kapi.yaml` remains. The handler must tolerate another
 attempt on that project. See [activation and forwarding](../../implementation/engine/plugin-protocol-v1.md#command-contributions).
 
 #### Mode B: session subprocess {#mode-b-session-subprocess}
@@ -252,7 +257,10 @@ case does a daemon start. kapi's persistent flags are parsed there and are not
 passed on. The project resolves the same way as for every kapi command: `-p`,
 then `KAPI_NO_PROJECT`, `KAPI_PROJECT` and the upward walk from the working
 directory. The daemon receives the project's absolute root in `ProjectRef`.
-With `KAPI_NO_PROJECT` set and no `-p`, the route does not run.
+With `KAPI_NO_PROJECT` set and no `-p`, the route does not run. A route that
+fails under `--json` prints
+[the error envelope](../surfaces/kapi-cli.md#exit-codes-and-the-error-envelope),
+as kapi's own commands do.
 
 ### Lifecycle commands {#lifecycle-commands}
 
@@ -276,9 +284,9 @@ kapi plugin rebuild-cache                     # force regenerate the dispatch ca
 The generated [command reference](/reference/commands/plugin) lists each
 command's flags.
 
-### Recipe `requires:` syntax {#recipe-requires-syntax}
+### Project manifest `requires:` syntax {#recipe-requires-syntax}
 
-A `kapi.yaml` recipe declares plugin dependencies as a map from plugin name to
+A `kapi.yaml` declares plugin dependencies as a map from plugin name to
 semver constraint:
 
 ```yaml
@@ -297,7 +305,7 @@ error that points to `kapi plugin install`. kapi rejects the bare-list form
 ### The server extension {#the-venue-extension}
 
 A `schema_extensions` entry can set `"venue": true`. This marks the key as the
-recipe's binding to a remote server: a server that stores the
+project manifest's binding to a remote server: a server that stores the
 content memory, runs the loop on organization keys, and has a review queue.
 `KapiProject.Venue()` uses the flag to find the binding. It reads `url:`
 and `converge:`. A server run also needs the plugin's `server-up` route.
@@ -313,29 +321,29 @@ still resolve the context backend from `server.url`. See
 [the server protocol](../server/server-protocol.md#two-contracts) for the
 requests that run inside the CLI and those that go through the plugin.
 
-A manifest that declares a top-level key the recipe no longer has, as a plugin
+A manifest that declares a top-level key `kapi.yaml` no longer has, as a plugin
 released before the key was renamed does, has that extension skipped. kapi
-warns on each run with the plugin's update command, since recipes now carry
+warns on each run with the plugin's update command, since project manifests now carry
 the replacing key and no plugin would read it.
 
 The plugin's per-machine settings (`config_namespaces`) live in a file named by
-the namespace's `app`, under the user config directory, and
-`<APP>_CONFIG_DIR` moves it. The server plugin's app is `kapi-server`, which
-also holds the sign-in metadata (`auth.json`), so `KAPI_SERVER_CONFIG_DIR`
-moves both.
+the namespace's `app`, under the user config directory. `<APP>_CONFIG_DIR`
+moves it, and without that variable `KAPI_CONFIG_DIR` does. The server plugin's
+app is `kapi-server`, which also holds the sign-in metadata (`auth.json`), so
+either variable moves both.
 
 ### Missing-plugin verbs {#missing-plugin-verbs}
 
-A recipe does not need a `requires:` entry to depend on a plugin. A top-level
+A `kapi.yaml` does not need a `requires:` entry to depend on a plugin. A top-level
 key that a plugin's `schema_extensions` own also declares the dependency. When
-the plugin that decodes the key is absent, the key stays in the recipe
+the plugin that decodes the key is absent, the key stays in `kapi.yaml`
 unchanged.
 
 The manifest model alone leaves one gap. When the plugin is not installed, its
 verbs are not in the command tree, so cobra rejects them as unknown commands.
 The error gives neither the cause nor the fix. kapi handles this the same way
 as `requires:`. When the typed verb belongs to a plugin, no installed plugin
-routes it, and the recipe declares that plugin's key, kapi explains the
+routes it, and `kapi.yaml` declares that plugin's key, kapi explains the
 situation and offers to install the plugin. It prompts on a terminal, installs
 under `--yes`, and then runs the verb the user typed. In CI, behind a pipe, or
 under `--quiet`, it prints both install routes (`kapi plugin install`, at the
@@ -344,7 +352,7 @@ claims keeps cobra's error and its suggestions.
 
 To do this, kapi needs one piece of data that is in the missing manifest: the
 verbs the plugin provides. A compiled-in `host.PluginHint` table stores them:
-the plugin name, the recipe key it owns, its non-colliding top-level verbs, and
+the plugin name, the `kapi.yaml` key it owns, its non-colliding top-level verbs, and
 its Homebrew formula. kapi reads this table **only** to build this message, and
 never for dispatch, which stays manifest-driven. A drift test in the plugin's
 own module checks each entry against that plugin's real manifest. So adding or
@@ -352,7 +360,7 @@ removing a verb fails the build until the table is updated.
 
 ### Missing-plugin formats {#missing-plugin-formats}
 
-A collection can use a format that a plugin supplies. So the same recipe reads
+A collection can use a format that a plugin supplies. So the same `kapi.yaml` reads
 on a machine with the plugin installed and fails to read on a machine without
 it. Every command that works over the project's declared content must handle
 this: `kapi status` and its review queue, a bare `kapi check`,
@@ -392,7 +400,7 @@ so callers match it with `errors.Is` and not on the message text. An unknown
 format means the file was never opened. Any other read error means the file was
 opened and is broken, and that still fails the command.
 
-The skip applies to files that kapi finds through the recipe. A file given on
+The skip applies to files that kapi finds through `kapi.yaml`. A file given on
 the command line, or content read under a format set with `--format`, still
 fails the command when no reader for that format is installed. A `kapi up` run
 with `--fail-on-unknown` fails the same way. A request for one unit in such a
@@ -488,7 +496,7 @@ download**, which is out of scope for the registry-driven model.
 
 ### JSON Schema validation for `schema_extensions` {#json-schema-validation-for-schema_extensions}
 
-A plugin can declare recipe schema keys that it owns:
+A plugin can declare project manifest schema keys that it owns:
 
 ```json
 {
@@ -500,8 +508,8 @@ A plugin can declare recipe schema keys that it owns:
 
 When the plugin is registered, kapi loads `<plugin-dir>/schemas/myplugin.json`,
 compiles it, and registers an extension decoder with `core/project`. When a
-recipe is loaded, the decoder validates the YAML payload against the compiled
-schema. Errors show the recipe path prefix and the JSON Schema constraint that
+`kapi.yaml` is loaded, the decoder validates the YAML payload against the compiled
+schema. Errors show `kapi.yaml` path prefix and the JSON Schema constraint that
 failed.
 
 ### Protocol versioning and conformance {#protocol-versioning-and-conformance}
@@ -578,7 +586,7 @@ which strings in a program are prose, which no other reader can do. A Homebrew
 cask contains both `desc "Desktop workbench…"` and
 `zap trash: ["~/Library/Caches/Kapi"]` as string literals. A pattern cannot
 tell them apart. The syntax tree can, because it records that the first is an
-argument to `desc` and the second is an element of an array. A recipe lists
+argument to `desc` and the second is an element of an array. A `kapi.yaml` lists
 the calls that contain prose with `node_path_patterns`, in the same way it
 lists the keys that contain prose in YAML or JSON.
 
@@ -603,7 +611,7 @@ runs and the comments that were set aside. The manifest declares each
 language's canary, so the host stores the canary's bytes and sends them
 through the same RPC beside every real file. The manifest also lists each
 language's comment markers. The host uses them to read a single comment line
-when a recipe declares comment directives.
+when a `kapi.yaml` declares comment directives.
 
 For a language whose entry declares `rewrite`, the host writes comments back,
 and the plugin still writes nothing. The host renders the text into the
@@ -639,7 +647,7 @@ includes its own licence text
 - [The tool system](tool-system.md): plugin-contributed tool-group members, such as segmentation engines
 - [Flows and I/O binding](flows-and-io-binding.md): the `source_connectors` capability as a provider binding
 - [Document structure tiers](document-structure-tiers.md): the first-party PDF plugin in detail
-- [The project model](../context/project-model.md): `requires:` and the recipe schema extensions plugins own
+- [The project model](../context/project-model.md): `requires:` and `kapi.yaml` schema extensions plugins own
 - [`core/plugin/manifest/`](https://github.com/neokapi/neokapi/tree/main/core/plugin/manifest): Go types and embedded JSON Schema
 - [`host/pluginhost/`](https://github.com/neokapi/neokapi/tree/main/host/pluginhost): host-side runtime (discovery, dispatch, daemon pool, registry, cosign)
 - [`examples/plugins/hello/`](https://github.com/neokapi/neokapi/tree/main/examples/plugins/hello): minimal Go reference plugin

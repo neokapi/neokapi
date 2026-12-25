@@ -3,6 +3,8 @@ package output
 import (
 	"fmt"
 	"io"
+
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // Execution-trust standings, as `kapi trust list` reports them. Each names
@@ -141,9 +143,9 @@ type TrustShowOutput struct {
 
 func (o TrustShowOutput) FormatText(w io.Writer) error {
 	if len(o.Sites) == 0 {
-		fmt.Fprintf(w, "%s runs no commands; there is nothing to decide.\n", o.Path)
+		fmt.Fprintf(w, "%s runs no commands; there is nothing to decide.\n", termtext.Path(o.Path))
 	} else {
-		fmt.Fprintf(w, "%s runs commands chosen by the recipe:\n\n", o.Path)
+		fmt.Fprintf(w, "%s runs commands chosen by kapi.yaml:\n\n", termtext.Path(o.Path))
 		writeTrustSites(w, o.Sites)
 		fmt.Fprintln(w)
 	}
@@ -152,12 +154,12 @@ func (o TrustShowOutput) FormatText(w io.Writer) error {
 	case TrustShowAllowed:
 		fmt.Fprintf(w, "Decision: %s (recorded %s)\n", s.Success.Render("allowed"), o.Recorded.RecordedAt)
 	case TrustShowDeclined:
-		fmt.Fprintf(w, "Decision: %s (recorded %s); kapi trust revoke %s answers again\n", s.Error.Render("declined"), o.Recorded.RecordedAt, o.Path)
+		fmt.Fprintf(w, "Decision: %s (recorded %s); kapi trust revoke %s answers again\n", s.Error.Render("declined"), o.Recorded.RecordedAt, termtext.ShellArg(o.Path))
 	case TrustShowChanged:
-		fmt.Fprintf(w, "Decision: %s; the recipe changed what it runs since the %s recorded %s, so the next run asks again\n",
+		fmt.Fprintf(w, "Decision: %s; kapi.yaml changed what it runs since the %s recorded %s, so the next run asks again\n",
 			s.Warn.Render("changed"), o.Recorded.Decision, o.Recorded.RecordedAt)
 	case TrustShowUndecided:
-		fmt.Fprintf(w, "Decision: %s; the next run asks, or kapi trust allow -p %s approves it now\n", s.Warn.Render("undecided"), o.Path)
+		fmt.Fprintf(w, "Decision: %s; the next run asks, or kapi trust allow -p %s approves it now\n", s.Warn.Render("undecided"), termtext.ShellArg(o.Path))
 	}
 	if o.EnvGranted {
 		fmt.Fprintln(w, "KAPI_TRUST_EXEC grants trust to this process; the record is not consulted.")
@@ -178,10 +180,10 @@ type TrustRevokeOutput struct {
 
 func (o TrustRevokeOutput) FormatText(w io.Writer) error {
 	if !o.Removed {
-		fmt.Fprintf(w, "No decision recorded for %s.\n", o.Path)
+		fmt.Fprintf(w, "No decision recorded for %s.\n", termtext.Path(o.Path))
 		return nil
 	}
-	fmt.Fprintf(w, "Withdrew the %s recorded for %s; the next run asks again.\n", o.Decision, o.Path)
+	fmt.Fprintf(w, "Withdrew the %s recorded for %s; the next run asks again.\n", o.Decision, termtext.Path(o.Path))
 	return nil
 }
 
@@ -200,10 +202,10 @@ type TrustAllowOutput struct {
 
 func (o TrustAllowOutput) FormatText(w io.Writer) error {
 	if !o.Recorded {
-		fmt.Fprintf(w, "Nothing recorded for %s: %s\n", o.Path, o.Reason)
+		fmt.Fprintf(w, "Nothing recorded for %s: %s\n", termtext.Path(o.Path), o.Reason)
 		return nil
 	}
-	fmt.Fprintf(w, "Recorded: %s may run the commands shown. kapi trust revoke %s withdraws it.\n", o.Path, o.Path)
+	fmt.Fprintf(w, "Recorded: %s may run the commands shown. kapi trust revoke %s withdraws it.\n", termtext.Path(o.Path), termtext.ShellArg(o.Path))
 	return nil
 }
 

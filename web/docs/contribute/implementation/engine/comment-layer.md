@@ -1,7 +1,7 @@
 ---
 sidebar_position: 17
 id: comment-layer
-title: "Note: The comment layer (core/comment)"
+title: "The comment layer (core/comment)"
 description: How each comment provider locates comments in Go, plugin languages, YAML, XML, HTML, Markdown, MDX, PO and properties files, how directives are set aside, how a comment is rewritten and checked against its formatter, and the canaries that guard a rewrite.
 keywords: [core/comment, comment provider, directives, comment rewrite, Contain, formatter, write canary, sourcecode plugin, implementation note]
 architecture:
@@ -28,7 +28,7 @@ each item starts with a placeholder of type `list:item` (`comment.TypeListItem`)
 which separates the prose of one item from the next.
 
 A provider is a separate thing from a format, and the format registry has no
-entry for it. A recipe declares such files with `comments: true` on a content
+entry for it. A `kapi.yaml` declares such files with `comments: true` on a content
 item. Every path that reads values then skips the file
 (`ResolvedFile.CommentsOnly`).
 
@@ -159,7 +159,7 @@ properties reader reads as comments. Each comment's id comes from the next key.
 Okapi's extraction directives, such as `#_skip`, and IntelliJ's
 `# suppress inspection` are directives.
 
-## Declaring comments in a recipe {#declaring-comments-in-a-recipe}
+## Declaring comments in a `kapi.yaml` {#declaring-comments-in-a-recipe}
 
 For a file that its reader parses, `comments: true` adds the comment blocks to
 the reader's blocks for checking. Its reader still reads
@@ -185,7 +185,7 @@ through MCP `check_file` also reads their values, at the point the content
 resolves to beyond the item (`KapiProject.ContentItemForPath`).
 
 An item declared for comments alone never claims the values of a file,
-wherever the recipe lists it. The first other item that matches the file
+wherever `kapi.yaml` lists it. The first other item that matches the file
 claims and reads its values. `ResolvedFile.CommentItem` returns the item that
 sets the point for the comments, so a check reads both layers of that file.
 Loading rejects `only` together with a target, target languages, a redaction,
@@ -212,7 +212,7 @@ scan. It checks these rules:
 
 A provider sets aside the directives that its language's toolchain reads. A
 project's own tools may read other markers, such as the `okapi-skip:` lines
-that a contract audit collects. You declare these in the recipe, under
+that a contract audit collects. You declare these in `kapi.yaml`, under
 `defaults.comments.directives` or an item's `comments: {directives: [...]}`.
 The layer then sets them aside in the same way for every provider
 (`comment.Locate`). Take the text of a comment line after its comment marker
@@ -234,7 +234,7 @@ comment has no marker of its own, so a declared directive never matches it.
 
 ## Governance point and comment marks {#governance-point-and-comment-marks}
 
-A recipe can also place a file's comments at a separate governance point, with
+A `kapi.yaml` can also place a file's comments at a separate governance point, with
 an item's `comments: {channel: ...}` or `defaults.comments.channel`. A check
 then applies the voice and terms of that point to each comment block. It
 applies the item's point to each block that the reader extracts

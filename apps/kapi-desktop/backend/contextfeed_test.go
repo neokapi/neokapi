@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
@@ -203,6 +205,49 @@ func TestDroppingStopsASuggestionAnswering(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, awaitingIn(feed))
 	assert.Equal(t, "dropped", findFeedEntry(t, feed, proposal.ID).Status)
+}
+
+// TestAnEntryNamesTheRuleItActsOn: a decision and a reset state nothing
+// themselves, so each carries what it is about, also when the rule is older
+// than the last entry shown.
+func TestAnEntryNamesTheRuleItActsOn(t *testing.T) {
+	app := newWorkspaceApp(t)
+	recipe, key := openFeedProject(t, app, "KapiMart")
+	engine := agentProcess(t, app)
+
+	kept := agentSuggest(t, engine, recipe, "sess-1", "utilise", "use", "docs/b.md", "Utilise this.")
+	_, err := app.KeepContextSuggestion(ContextDecisionRequest{Project: key, ID: kept.ID})
+	require.NoError(t, err)
+
+	newest := func(limit int) ContextFeedEntry {
+		t.Helper()
+		feed, ferr := app.ContextFeed(key, limit)
+		require.NoError(t, ferr)
+		var at ContextFeedEntry
+		for _, group := range feed.Groups {
+			for _, entry := range group.Entries {
+				if entry.ID > at.ID {
+					at = entry
+				}
+			}
+		}
+		return at
+	}
+	for _, limit := range []int{0, 1} {
+		keep := newest(limit)
+		require.Equal(t, "keep", keep.Kind)
+		assert.Empty(t, keep.Subject.Kind)
+		require.NotNil(t, keep.About, "limit %d", limit)
+		assert.Equal(t, "utilise", keep.About.Term)
+		assert.Equal(t, "use", keep.About.Replacement)
+	}
+
+	_, err = app.ResetContext(ContextResetRequest{Project: key, Before: "sess-1"})
+	require.NoError(t, err)
+	reset := newest(1)
+	require.Equal(t, "reset", reset.Kind)
+	require.NotNil(t, reset.About)
+	assert.Equal(t, "utilise", reset.About.Term)
 }
 
 // TestResettingToBeforeASessionNamesWhatItSetsAside: the confirmation is read
@@ -407,10 +452,9 @@ func awaitingIn(feed *ContextFeed) int {
 	return n
 }
 
-// TestFeedNarrowsToOneProjectAndTheHomeReadsNews: a project's own feed shows
-// its operations only, and the home screen reads what each project's digest
-// holds that the person has not seen, rather than a count of work waiting.
-func TestFeedNarrowsToOneProjectAndTheHomeReadsNews(t *testing.T) {
+// TestFeedNarrowsToOneProject: a project's own feed shows its operations only,
+// and the workspace's shows every project's.
+func TestFeedNarrowsToOneProject(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	app := newWorkspaceApp(t)
 	first, firstKey := openFeedProject(t, app, "KapiMart")
@@ -425,23 +469,13 @@ func TestFeedNarrowsToOneProjectAndTheHomeReadsNews(t *testing.T) {
 	require.Len(t, feed.Groups, 1)
 	assert.Equal(t, firstKey, feed.Groups[0].ProjectKey)
 
-	news, err := app.ContextNews()
+	feed, err = app.ContextFeed("", 0)
 	require.NoError(t, err)
-	byKey := map[string]int{}
-	for _, n := range news {
-		byKey[n.Project] = n.New
-		assert.True(t, n.Since.IsZero(), "nobody has looked, so there is no marker")
+	projects := make([]string, 0, len(feed.Groups))
+	for _, group := range feed.Groups {
+		projects = append(projects, group.ProjectKey)
 	}
-	assert.Equal(t, 1, byKey[firstKey])
-	assert.Equal(t, 1, byKey[secondKey])
-
-	// Once the person has looked at a project, it has nothing new to show.
-	_, err = host.MarkContextDigestSeen(workspace.ProjectKey(firstKey), time.Now().UTC())
-	require.NoError(t, err)
-	news, err = app.ContextNews()
-	require.NoError(t, err)
-	require.Len(t, news, 1)
-	assert.Equal(t, secondKey, news[0].Project)
+	assert.ElementsMatch(t, []string{firstKey, secondKey}, projects)
 }
 
 // TestDecidingNeedsACheckoutOnThisMachine: a project registered from a machine
@@ -674,4 +708,27 @@ func TestACheckRunNamesItsHook(t *testing.T) {
 	assert.Equal(t, "edit", checkRunDTO(rec(contextop.CheckHookEdit), nil).Hook)
 	assert.Equal(t, "stop", checkRunDTO(rec(contextop.CheckHookStop), nil).Hook)
 	assert.Equal(t, "stop", checkRunDTO(rec(""), nil).Hook)
+}
+
+func TestAnImportNamesItsFileAndWhatItRead(t *testing.T) {
+	read := contextop.Record{Kind: contextop.KindImport, Import: &contextop.ImportSource{
+		Source: contextop.ImportDecisions, Path: "context/state", Count: 285,
+	}}
+	assert.Equal(t, &ContextImportDTO{Source: "decisions", Path: "context/state", Count: 285},
+		contextFeedEntry(read, "", "").Import)
+
+	read.Import.Attributes = true
+	assert.Nil(t, contextFeedEntry(read, "", "").Import, "who wrote a file is no import of it")
+	assert.Nil(t, contextFeedEntry(contextop.Record{Kind: contextop.KindEdit}, "", "").Import)
+}
+
+func TestSubjectDTO_StatesAStandingOrALanguage(t *testing.T) {
+	plain := subjectDTO(optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Replacement: "sign in"}})
+	assert.Equal(t, "sign in", plain.Replacement)
+	assert.Empty(t, plain.Sentence, "the fields say it all")
+	said := subjectDTO(optypes.Subject{
+		Kind: optypes.SubjectTerm, Term: &profile.TermRule{Replacement: "logg på"},
+		Entry: &optypes.TermEntry{Status: model.TermAdmitted, Locale: "nb"},
+	})
+	assert.Equal(t, "In nb, accept logg på.", said.Sentence)
 }

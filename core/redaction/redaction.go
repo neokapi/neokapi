@@ -1,22 +1,23 @@
 // Package redaction replaces sensitive spans in content with protected
 // placeholders before processing, and restores the originals afterwards.
 //
-// The defining guarantee is locality: the original sensitive value never
-// leaves the local machine. Detection runs either fully offline (literal
-// terms and regular expressions, the default) or via an injected provider;
-// the replacement rewrites translatable runs into protected
+// The defining property is locality: the original of a withheld value is held in
+// a [Vault], an in-process map for a single-run flow or an ignored sidecar file
+// for the round trip to an external translator. It is never part of the content
+// handed to a tool, a prompt or an external service. Detection runs offline
+// (literal terms and regular expressions, the default) or through an injected
+// provider. The replacement rewrites the runs into protected
 // model.PlaceholderRun tokens whose Type carries only a coarse category
-// (e.g. "redaction:person"). The secret↔token mapping lives only in a
-// [Vault] — an in-process map for single-run flows, or a gitignored sidecar
-// file for the extract → external translation → merge roundtrip — and is
-// never serialized into the content handed to a tool, prompt, or external
-// service.
+// ("redaction:person"). An [Egress] applies the same policy to everything a
+// request carries beside the content, and refuses a request that still holds a
+// value.
 //
 // The package is framework-native and has no dependency on AI providers.
 // Provider-backed detection is supplied from outside as a [Detector].
 package redaction
 
 import (
+	"cmp"
 	"context"
 	"sort"
 	"strings"
@@ -29,8 +30,8 @@ import (
 // model.PlaceholderRun with Type "redaction:person".
 const CategoryPrefix = "redaction:"
 
-// Recommended categories. Categories are free-form strings — these are the
-// set surfaced in defaults and documentation, not a closed enum.
+// Recommended categories. Categories are free-form strings: these are the set
+// surfaced in defaults and documentation, not a closed enum.
 const (
 	CategoryPerson      = "person"
 	CategoryRole        = "role"
@@ -46,11 +47,11 @@ const (
 )
 
 // EntityCategories are the entity-derived categories the redact tool's
-// "entities" detector can target — the bare categories a named-entity annotator
+// "entities" detector can target: the bare categories a named-entity annotator
 // (entity-extract) produces, after the model "entity:" prefix is stripped and
 // "organization" is folded to org. They double as the friendly option names a
 // user picks ("redact dates" = category "date"). Categories are free-form
-// strings overall, but these are the recognized, validated names.
+// strings overall, and these are the recognized, validated names.
 var EntityCategories = []string{
 	CategoryPerson, CategoryOrg, CategoryProduct, CategoryLocation,
 	CategoryDate, CategoryTime, CategoryCurrency, CategoryMeasurement,
@@ -113,11 +114,16 @@ type Match struct {
 	End      int
 	Category string
 	Original string // the matched text; equals text[Start:End]
+	// whole is the value as a rule names it, when Original is a piece of it
+	// (splitAtCodes) or writes it with formatting inside (reading), and
+	// escaped counts how many times over the span sits in a JSON string.
+	whole   string
+	escaped int
 }
 
 // Detector finds sensitive spans in text. Implementations must be safe for
-// concurrent use. Detect returns matches with byte offsets into text; the
-// slice need not be sorted or non-overlapping — callers normalize via
+// concurrent use. Detect returns matches with byte offsets into text. The slice
+// need not be sorted, and matches can overlap: callers normalize via
 // [NormalizeMatches].
 type Detector interface {
 	Detect(ctx context.Context, text string, locale model.LocaleID) ([]Match, error)
@@ -141,23 +147,137 @@ func (ds Detectors) Name() string {
 // Detect runs every detector and returns the normalized union of matches.
 // A failure in any detector aborts and returns the error.
 func (ds Detectors) Detect(ctx context.Context, text string, locale model.LocaleID) ([]Match, error) {
-	var all []Match
-	for _, d := range ds {
-		if d == nil {
-			continue
+	all, err := detectIn(ctx, ds, fold(&reading{text: text}), locale)
+	return NormalizeMatches(all), err
+}
+
+// foldingDetector is a detector that compares what a reader sees of a text, so
+// several of them over one text share its folding.
+type foldingDetector interface {
+	detectIn(text *folded) []Match
+}
+
+// detectIn returns what d finds in text, in no order. A nil d finds nothing.
+func detectIn(ctx context.Context, d Detector, text *folded, locale model.LocaleID) ([]Match, error) {
+	switch d := d.(type) {
+	case nil:
+		return nil, nil
+	case Detectors:
+		var all []Match
+		for _, one := range d {
+			ms, err := detectIn(ctx, one, text, locale)
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, ms...)
 		}
-		ms, err := d.Detect(ctx, text, locale)
+		return all, nil
+	case foldingDetector:
+		return d.detectIn(text), nil
+	default:
+		return d.Detect(ctx, text.text.text, locale)
+	}
+}
+
+// DetectRuns returns the spans of runs that hold a value d finds, in the
+// coordinates of [TextOf]. It reads the text in each way a request can write a
+// value, so a redact step replaces what an [Egress] would refuse.
+func DetectRuns(ctx context.Context, d Detector, runs []model.Run, locale model.LocaleID) ([]Match, error) {
+	if d == nil {
+		return nil, nil
+	}
+	texts := runsReadings(runs)
+	if texts[0].text == "" {
+		return nil, nil
+	}
+	var out []Match
+	for _, r := range readingsOf(texts, nil) {
+		ms, err := detectIn(ctx, d, fold(r), locale)
 		if err != nil {
 			return nil, err
 		}
-		all = append(all, ms...)
+		for _, m := range ms {
+			if m.End > m.Start {
+				out = append(out, r.match(m).asWritten(texts[0].text))
+			}
+		}
 	}
-	return NormalizeMatches(all), nil
+	return NormalizeMatches(out), nil
 }
 
-// NormalizeMatches sorts matches by start offset and drops overlaps. When
-// two matches overlap, the one starting earlier wins; on an equal start, the
-// longer span wins. Zero-width matches are discarded.
+// asWritten returns m with its original as text writes it.
+func (m Match) asWritten(text string) Match {
+	written := text[m.Start:m.End]
+	if m.whole == "" && m.Original != written {
+		m.whole = m.Original
+	}
+	m.Original, m.escaped = written, 0
+	return m
+}
+
+// Locate returns the first place where runs write value, in the coordinates of
+// [TextOf], and whether they write it at all. It reads the text in the ways
+// [DetectRuns] does. A place where value stands as a word of its own comes first,
+// and one that writes it in another case last.
+func Locate(runs []model.Run, value string) (start, end int, ok bool) {
+	part := wordingOf(value)
+	if part.text == "" {
+		return 0, 0, false
+	}
+	word := part
+	word.apart = true
+	var texts []*folded
+	for _, r := range readingsOf(runsReadings(runs), nil) {
+		texts = append(texts, fold(r))
+	}
+	for _, w := range []wording{word, part, word.inAnyCase(), part.inAnyCase()} {
+		for _, text := range texts {
+			if found := text.find(w, ""); len(found) > 0 {
+				m := text.text.match(found[0])
+				return m.Start, m.End, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// LocateNear is [Locate] for a value an extractor reports from start to end. That
+// span is the place when it writes the value exactly, counted in bytes or in
+// characters.
+func LocateNear(runs []model.Run, value string, start, end int) (int, int, bool) {
+	text := TextOf(runs)
+	if start >= 0 && start < end {
+		if end <= len(text) && text[start:end] == value {
+			return start, end, true
+		}
+		if chars := []rune(text); end <= len(chars) && string(chars[start:end]) == value {
+			from := len(string(chars[:start]))
+			return from, from + len(value), true
+		}
+	}
+	return Locate(runs, value)
+}
+
+// ValuesAt returns the value runs write from start to end, in the coordinates of
+// [TextOf]: as the text runs write it, and with a space at each inline code
+// inside it, since a code can be a line break between two words.
+func ValuesAt(runs []model.Run, start, end int) []string {
+	text := TextOf(runs)[start:end]
+	pieces := splitAtCodes(runs, []Match{{Start: start, End: end, Original: text}})
+	if len(pieces) < 2 {
+		return []string{text}
+	}
+	words := make([]string, len(pieces))
+	for i, p := range pieces {
+		words[i] = p.Original
+	}
+	return []string{text, strings.Join(words, " ")}
+}
+
+// NormalizeMatches sorts matches by start offset and joins overlaps: one match
+// covers both, so no part of either value stays in the text. It has the category
+// of the one that starts earlier, or of the longer one on an equal start.
+// Zero-width matches are discarded.
 func NormalizeMatches(matches []Match) []Match {
 	if len(matches) == 0 {
 		return nil
@@ -170,16 +290,41 @@ func NormalizeMatches(matches []Match) []Match {
 		return matches[i].End > matches[j].End
 	})
 	out := make([]Match, 0, len(matches))
-	prevEnd := -1
 	for _, m := range matches {
 		if m.End <= m.Start {
 			continue
 		}
-		if m.Start < prevEnd {
-			continue // overlaps a kept match
+		if len(out) > 0 && m.Start < out[len(out)-1].End {
+			out[len(out)-1].extend(m)
+			continue
 		}
 		out = append(out, m)
-		prevEnd = m.End
 	}
 	return out
+}
+
+// extend makes m cover o as well, which starts inside it.
+func (m *Match) extend(o Match) {
+	if o.End <= m.End {
+		return
+	}
+	if m.whole != "" || o.whole != "" {
+		m.whole = joinValues(cmp.Or(m.whole, m.Original), cmp.Or(o.whole, o.Original))
+	}
+	if shared := m.End - o.Start; shared <= len(o.Original) {
+		m.Original += o.Original[shared:]
+	}
+	m.End = o.End
+	m.escaped = max(m.escaped, o.escaped)
+}
+
+// joinValues writes first and then second, with what the end of first and the
+// beginning of second share written once.
+func joinValues(first, second string) string {
+	for at := range first {
+		if rest, ok := strings.CutPrefix(second, first[at:]); ok {
+			return first + rest
+		}
+	}
+	return first + second
 }

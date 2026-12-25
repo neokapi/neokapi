@@ -151,7 +151,7 @@ func TestPushedRejectionRedrafts(t *testing.T) {
 		require.Empty(t, r.mark(), "no decision names the unit, so the ledger holds no row to mark")
 		require.Zero(t, r.draft("job-draft-2"), "nothing is owed before the rejection")
 
-		r.verdictPush("job-reject", "u-translator", map[string]bool{}, drafted, drafted,
+		r.verdictPush("job-reject", "u-reviewer", map[string]bool{redraftLocale: true}, drafted, drafted,
 			model.TargetStatusDraft, venue.ReviewStateRejected, time.Hour)
 		d, ok := heldDecision(t, r.deps, r.pid, redraftUnit, redraftLocale)
 		require.True(t, ok)
@@ -165,10 +165,62 @@ func TestPushedRejectionRedrafts(t *testing.T) {
 
 		// A producer that has not pulled sends the same record again, with the
 		// translation it holds. It is not a new decision.
-		r.verdictPush("job-reject-again", "u-translator", map[string]bool{}, drafted, drafted,
+		r.verdictPush("job-reject-again", "u-reviewer", map[string]bool{redraftLocale: true}, drafted, drafted,
 			model.TargetStatusDraft, venue.ReviewStateRejected, time.Hour)
 		assert.Equal(t, sourceRev, r.mark(), "a rejection sent again clears nothing")
 		assert.Zero(t, r.draft("job-draft-5"), "and buys no second draft")
+	})
+
+	t.Run("a rejection that names no wording judges the one the venue holds, once", func(t *testing.T) {
+		r := newRejectionRedraft(t)
+		require.Equal(t, 1, r.draft("job-draft-1"))
+		drafted := r.target()
+		r.deps.ReviewAuthority = pushAuthority{review: map[string]bool{redraftLocale: true}}
+		// The checkout sends its record alone: its file did not change.
+		send := func(jobID string, at time.Time) venue.UnitDecision {
+			t.Helper()
+			when := at.UTC().Format(time.RFC3339)
+			require.NoError(t, governedPush{
+				projectID: r.pid, actor: "u-reviewer", item: r.item,
+				decisions: []venue.UnitDecision{{
+					ItemName: r.item, Unit: redraftUnit, Variant: redraftLocale,
+					Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected,
+					DecidedBy: "u-reviewer", DecidedAt: when, Updated: when,
+				}},
+			}.run(t, r.deps, jobID))
+			d, ok := heldDecision(t, r.deps, r.pid, redraftUnit, redraftLocale)
+			require.True(t, ok)
+			return d
+		}
+		rejections := func() int {
+			t.Helper()
+			tallies, err := r.deps.ContentStore.(store.RejectionLedger).ListRejectionTallies(t.Context(), r.pid, "main")
+			require.NoError(t, err)
+			require.Len(t, tallies, 1)
+			return tallies[0].Count
+		}
+
+		first := time.Now()
+		d := send("job-reject", first)
+		assert.Equal(t, frRevision(drafted), d.Revision)
+		assert.Equal(t, sourceRev, d.Basis)
+		assert.Empty(t, r.mark(), "the unit is owed a new draft")
+
+		// Somebody writes another translation, and the checkout sends the same
+		// record again.
+		const other = "Supprimer mon compte"
+		require.NoError(t, r.deps.ContentStore.StoreBlocksForItem(t.Context(), r.pid, "main", r.item,
+			[]*model.Block{reviewedBlock(redraftUnit, redraftSource, redraftLocale, other, model.TargetStatusTranslated)}))
+		require.Equal(t, sourceRev, r.mark())
+		d = send("job-reject-again", first)
+		assert.Equal(t, frRevision(drafted), d.Revision, "it says nothing about the new wording")
+		assert.Equal(t, sourceRev, r.mark())
+		assert.Equal(t, 1, rejections())
+
+		d = send("job-reject-later", first.Add(time.Hour))
+		assert.Equal(t, frRevision(other), d.Revision, "a later one judges the new wording")
+		assert.Empty(t, r.mark())
+		assert.Equal(t, 2, rejections())
 	})
 
 	t.Run("a rejection the push gate refuses leaves the mark", func(t *testing.T) {

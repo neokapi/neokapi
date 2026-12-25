@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
-	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 )
@@ -31,16 +30,16 @@ func TestSourceHold_AViewParksWhileItsStreamHoldsWork(t *testing.T) {
 
 	// A change reaches a.json alone: its view passes, and parks on the
 	// stream's held work.
-	h.s.convergence.markReach(ctx, []platgraph.ReachedItem{{ProjectID: p, Stream: "main", Item: "a.json"}}, false)
+	h.s.convergence.markReach(ctx, []reachedItems{{streamKey: streamKey{p, "main"}, items: []string{"a.json"}}}, nil)
 	view := h.awaitView(p, first.ID)
 	assert.Equal(t, triggerReconcile, view.Trigger)
 	assert.Equal(t, bstore.ConvergenceRunParked, view.State, "the stream holds work the view did not see")
 	assert.Equal(t, convergence.StallSourceNotReady, view.StallReason)
 	assert.Equal(t, []string{"b.json/fr"}, h.held(p, convergence.StallSourceNotReady))
 
-	// The source review completes: the held work is released and the
+	// A source approval is accepted: the held work is released and the
 	// stream's run converges.
-	require.NoError(t, h.s.releaseSourceHolds(platev.Event{Type: platev.EventSourceReviewCompleted, ProjectID: p}))
+	require.NoError(t, h.s.releaseSourceHolds(platev.Event{Type: platev.EventSourceApprovalAccepted, ProjectID: p}))
 	released := h.awaitRelease(p, view.ID)
 	assert.Equal(t, bstore.ConvergenceRunConverged, released.State)
 	assert.Empty(t, h.held(p, convergence.StallSourceNotReady))

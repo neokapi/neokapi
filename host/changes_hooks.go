@@ -162,7 +162,7 @@ func (h *blockHistory) docKey(doc change.DocInfo) string {
 // shows blocks (zero for every block). A project with no store, or a history
 // that cannot be read, vouches for no basis.
 func (h *blockHistory) Document(ctx context.Context, doc change.DocInfo, shows int) change.DocumentStates {
-	return &documentStates{ctx: ctx, h: h, doc: doc, byBlock: isShortRead(shows)}
+	return &documentStates{ctx: ctx, h: h, doc: doc, source: model.LocaleID(h.app.SourceLocale()), byBlock: isShortRead(shows)}
 }
 
 // isShortRead reports whether a read that shows at most shows blocks (zero
@@ -174,7 +174,9 @@ func isShortRead(shows int) bool { return shows > 0 && shows <= shortRead }
 // whatever the document's history holds, so a short read (a review pane, an
 // agent naming a block, a page) costs what it shows. A longer read reads the
 // most recent change to every block of the editions it shows in one pass over
-// the document's history, which costs what the document's history holds.
+// the document's history, which costs what the document's history holds. Either
+// makes one such pass for a language when a block holds a translation its own
+// history does not explain, or calls outdated (documentStates.elsewhere).
 const shortRead = change.DefaultReadLimit
 
 // editionHeads reads the most recent recorded change to an edition, of one
@@ -184,6 +186,7 @@ type editionHeads interface {
 	LastWrite(ctx context.Context, doc, block, edition string) (history.Row, bool, error)
 	Latest(ctx context.Context, doc string, editions ...string) ([]history.Row, error)
 	Wrote(ctx context.Context, doc, block, edition, rev string) (history.Row, bool, error)
+	Made(ctx context.Context, doc, edition string) ([]history.Row, error)
 }
 
 // documentStates answers for the editions of one document during one read,
@@ -192,6 +195,8 @@ type documentStates struct {
 	ctx context.Context
 	h   *blockHistory
 	doc change.DocInfo
+	// source is the project's source language.
+	source model.LocaleID
 
 	// byBlock says the read is short enough to look up each block.
 	byBlock bool
@@ -201,6 +206,24 @@ type documentStates struct {
 	docKey string
 	// read holds the editions read whole: block to most recent change.
 	read map[string]map[string]history.Row
+	// made holds the changes that left each revision of an edition, under any
+	// block, once a translation needed them.
+	made map[string]writesOf
+	// loop and texts, by edition, say whose write a translation is, once one was
+	// found under another name (loopWrites.wroteIn).
+	loop  *loopWrites
+	texts map[string]*heldTexts
+
+	// decided names the blocks the ledger holds entries for, by the content
+	// of the two halves each entry names, once a block needed it.
+	decided map[decidedPair][]string
+}
+
+// decidedPair is a source text and a translation of it into one language, by
+// their hashes.
+type decidedPair struct {
+	variant             string
+	contentHash, target string
 }
 
 // EditionState returns the basis named by the recorded change that left
@@ -209,7 +232,9 @@ type documentStates struct {
 // recent recorded change answers without another read when it left that
 // revision itself and was not an edit made outside kapi. An edition whose
 // revision no recorded change left, or one an edit made outside kapi left,
-// has no basis this history can vouch for.
+// has no basis this history can vouch for. A translation the document held under
+// another name has the basis it had there, unless another text of the document
+// has that write (loopWrites.wroteIn).
 func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (change.EditionState, bool) {
 	edition := editionText(b.EditionKeyOf(k))
 	if edition == "" {
@@ -217,11 +242,16 @@ func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (chang
 	}
 	rev := model.EditionRevision(b, k)
 	row, found := d.last(b, edition)
-	if !found {
-		return change.EditionState{}, false
-	}
-	if row.After != rev || row.Origin == history.OriginObserved {
+	if found && (row.After != rev || row.Origin == history.OriginObserved) {
 		row, found = d.wrote(b, edition, rev)
+	}
+	left := found && row.Origin != history.OriginObserved
+	if !left || (row.Basis != "" && !state.ReadSource(b, d.source).HoldsBasis(row.Basis)) {
+		// The write under the block's name may be of a text that had the name
+		// before it.
+		if other, ok := d.elsewhere(b, b.EditionKeyOf(k), edition, rev, left); ok || !left {
+			row, found = other, ok
+		}
 	}
 	if !found || row.Basis == "" {
 		return change.EditionState{}, false
@@ -231,13 +261,42 @@ func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (chang
 
 // Approves looks the edition up in the decision ledger, by the content of both
 // halves: the record that answers is one of this translation for this source.
+// A block takes another name when a text is added above it, so an approval of
+// the same pair under any name in the document answers.
 func (d *documentStates) Approves(b *model.Block, k model.EditionKey) bool {
 	if k.Canonical() != model.Variant(k.Locale).Canonical() || d.h.open(d.ctx) == nil {
 		return false
 	}
+	read := state.ReadTarget(b, k.Locale, d.source)
 	key := state.Key{Scope: d.h.docKey(d.doc), Unit: change.BlockKey(b), Variant: model.Variant(k.Locale)}
-	u, found := d.h.ledger.Lookup(d.ctx, key, state.ReadTarget(b, k.Locale, model.LocaleID(d.h.app.SourceLocale())))
-	return found && u.Status == model.TargetStatusEstablished
+	if u, found := d.h.ledger.Lookup(d.ctx, key, read); found {
+		return u.Status == model.TargetStatusEstablished
+	}
+	for _, key.Unit = range d.decidedAs(key, read) {
+		if u, found := d.h.ledger.Lookup(d.ctx, key, read); found && u.Status == model.TargetStatusEstablished {
+			return true
+		}
+	}
+	return false
+}
+
+// decidedAs lists the names under which the ledger holds an entry about the
+// two texts read names, in k's document and language.
+func (d *documentStates) decidedAs(k state.Key, read state.Reading) []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.decided == nil {
+		d.decided = map[decidedPair][]string{}
+		// A ledger that cannot be read answers under no other name.
+		entries, _ := d.h.ledger.EntriesInScope(d.ctx, k.Scope)
+		for _, e := range entries {
+			p := decidedPair{editionText(e.State.Variant), e.State.ContentHash, e.State.TargetHash}
+			if !slices.Contains(d.decided[p], e.State.Unit) {
+				d.decided[p] = append(d.decided[p], e.State.Unit)
+			}
+		}
+	}
+	return d.decided[decidedPair{editionText(k.Variant), read.ContentHash, read.TargetHash}]
 }
 
 // last returns the most recent recorded change to edition of b.
@@ -298,6 +357,44 @@ func (d *documentStates) wrote(b *model.Block, edition, rev string) (history.Row
 	}
 	row, found, err := d.hist.Wrote(d.ctx, d.docKey, change.BlockKey(b), edition, rev)
 	return row, err == nil && found
+}
+
+// elsewhere returns the recorded change that left a translation at revision rev
+// in the document, whatever its block was named then (loopWrites.wroteIn). With
+// left, a change under the block's own name left it so, and only one made from
+// the source the block has now says more.
+func (d *documentStates) elsewhere(b *model.Block, k model.EditionKey, edition, rev string, left bool) (history.Row, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.hist == nil {
+		return history.Row{}, false
+	}
+	made, ok := d.made[edition]
+	if !ok {
+		rows, _ := d.hist.Made(d.ctx, d.docKey, edition)
+		made = indexWrites(rows)
+		if d.made == nil {
+			d.made = map[string]writesOf{}
+		}
+		d.made[edition] = made
+	}
+	read := state.ReadSource(b, d.source)
+	read.Revision = rev
+	row, found := made.made(read)
+	if current := found && read.HoldsBasis(row.Basis); current || left || !found {
+		return row, current
+	}
+	if d.loop == nil {
+		d.loop, d.texts = d.h.app.newLoopWrites(d.ctx, d.h.root), map[string]*heldTexts{}
+	}
+	return d.loop.wroteIn(d.docKey, change.BlockKey(b), edition, read, func() *heldTexts {
+		held, ok := d.texts[edition]
+		if !ok {
+			held = d.h.app.documentTexts(d.ctx, d.h.root, d.doc.Doc, k, nil)
+			d.texts[edition] = held
+		}
+		return held
+	})
 }
 
 // EditionHistory returns the recorded changes to edition k of b, most recent

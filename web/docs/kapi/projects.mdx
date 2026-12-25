@@ -17,17 +17,17 @@ Run a tool or flow directly on the files you name. Nothing is kept after the run
 
 > _Translate this one file to French._ · _Check this folder for off-brand terms._
 
-This is the quick path for a one-time job, a script, or a CI step. In the CLI you name the files with flags; in Kapi Desktop you pick them as **quick tools**.
+This is the quick path for a one-time job, a script, or a CI step. You name the files on the command line.
 
-## Project: a recipe plus a memory {#project-a-recipe-plus-a-memory}
+## Project: a manifest plus a memory {#project-a-recipe-plus-a-memory}
 
-A **project** is a small `kapi.yaml` recipe file (which files count as content, the voice, terms and coordinates that govern them, your flows and defaults, and, if you translate, your languages) plus a store that **saves your work**: translations, terminology, and where each block stands in review, ready to reuse on the next run. Kapi finds the project automatically by walking up the folder tree, the way git finds its repo.
+A **project** is a small **project manifest**, `kapi.yaml` (which files count as content, the voice, terms and coordinates that govern them, your flows and defaults, and, if you translate, your languages) plus a store that **saves your work**: translations, terminology, and where each block stands in review, ready to reuse on the next run. Kapi finds the project automatically by walking up the folder tree, the way git finds its repo.
 
 > _Translate this whole repo every release, reusing everything translated last time._
 
 | | **Ad-hoc** | **Project** |
 | --- | --- | --- |
-| Setup | none | a `kapi.yaml` recipe (commit it) |
+| Setup | none | a `kapi.yaml` (commit it) |
 | Memory | nothing saved | a store accumulates work (content memory, terms, approvals) |
 | Finds your files | you name them | discovered automatically |
 | The main verb | `kapi <tool> <file>` | `kapi up`, bring the project up to date |
@@ -101,7 +101,7 @@ A `.kpz` is a portable single file that moves work between machines or people wi
 
 ```bash
 # Whole-project snapshot: a runnable "project in a file"
-kapi pack -o snapshot.kpz        # recipe + content + memory & terms
+kapi pack -o snapshot.kpz        # kapi.yaml + content + memory & terms
 kapi unpack snapshot.kpz         # rehydrate elsewhere
 
 # Bilingual interchange: for a kapi-equipped reviewer
@@ -133,7 +133,7 @@ kapi unpack --list handoff.kpz             # this archive: what it contains
 kapi pack --dry-run --output-format json   # either, machine-readable
 ```
 
-Each part reports whether it is present and how many items it contains, measured the way `pack` collects it. `sources` counts what the extraction manifests record, not what the recipe tracks, so a project that has never been extracted reports none. A part that is absent says what would produce it.
+Each part reports whether it is present and how many items it contains, measured the way `pack` collects it. `sources` counts what the extraction manifests record, not what `kapi.yaml` tracks, so a project that has never been extracted reports none. A part that is absent says what would produce it.
 
 A *workspace* `.kpz` is the ad-hoc parcel with a shadow cache. `kapi unpack --list work.kpz` on one reports its documents, locales and whether the cache contains work not yet packed back into the file.
 
@@ -156,4 +156,4 @@ A tool run *inside* a project (`kapi translate src/app.json`) still picks up the
 - [The kapi loop](/kapi/convergence): the derived-state model behind `up`, `status`, gates, and review.
 - [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): enforce the gates with `kapi check --ship`.
 - [Flows](/framework/flows): authoring composed flows and the source/sink ends.
-- [`kapi.yaml` project file](/reference/project-file): the recipe format.
+- [Project manifest](/reference/project-manifest): the format of `kapi.yaml`.

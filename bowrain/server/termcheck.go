@@ -4,17 +4,20 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/terms"
@@ -56,54 +59,42 @@ import (
 // unchecked. A caller treats both as states of their own, neither compliant
 // nor a violation.
 func blockTermCompliance(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile) store.TermCompliance {
-	return blockTermComplianceWith(ctx, block, srcLoc, tgtLoc, tb, profile, nil)
-}
-
-// blockTermComplianceWith is blockTermCompliance with the term rules the
-// project's recipe declares for tgtLoc (declared), which govern the locale
-// beside the terms and the voice profile. The absence half holds the target to
-// the rules the concepts give and the declared ones together, a declared rule
-// standing in for a concept's rule on the same term (project.
-// WithDeclaredTermRules), which is how kapi's terms gate resolves them. A
-// declared rule marked advisory reports in kapi and never makes a violation
-// here.
-func blockTermComplianceWith(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, declared []coreprofile.TermRule) store.TermCompliance {
-	c, _ := blockTermVerdict(ctx, block, srcLoc, tgtLoc, tb, profile, declared)
+	c, _ := jobs.BlockTermVerdict(ctx, block, srcLoc, tgtLoc, tb, profile, nil)
 	return c
 }
 
-// blockTermVerdict is blockTermComplianceWith with, for a violation, the rule
-// the target breaks first (jobs.BlockTermVerdict).
-func blockTermVerdict(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, declared []coreprofile.TermRule) (store.TermCompliance, store.RuleTally) {
-	return jobs.BlockTermVerdict(ctx, block, srcLoc, tgtLoc, tb, profile, declared)
-}
-
 // termGate carries the governance context for one ship/compliant pass: an
-// in-memory terms snapshot (resolved once), which target locales that snapshot
-// governs (decided at most once per locale), and a per-locale voice profile
-// resolver (resolved at most once per locale, then cached). It is the
-// caller-side wrapper that keeps the shared blockTermCompliance predicate
-// bounded: the pass resolves stores once, the predicate runs offline per block.
-// A nil gate holds no governance, so every dimension it is asked about is not
-// governed.
+// in-memory terms snapshot, and the voice in force at each place for the
+// languages the pass judges. Both are read when the gate is resolved, so a
+// pass reads its rules once and judges each block offline. A nil gate holds no
+// governance, so every dimension it is asked about is not governed.
 type termGate struct {
-	srcLoc     model.LocaleID
-	tb         terms.Terminology // in-memory snapshot; nil = the workspace holds no terms
-	termsFP    string            // digest of the snapshot, for the gate fingerprint
-	resolve    func(ctx context.Context, loc model.LocaleID) *coreprofile.VoiceProfile
-	profiles   map[model.LocaleID]*coreprofile.VoiceProfile
-	profileSet map[model.LocaleID]bool
-	// concepts is what tb indexes, read once, and governs caches per target
-	// locale whether any of them answers for it.
-	concepts     []termtypes.Concept
-	conceptsRead bool
-	governs      map[model.LocaleID]bool
+	srcLoc  model.LocaleID
+	tb      terms.Terminology // in-memory snapshot; nil = the workspace holds no terms
+	termsFP string            // digest of the snapshot, for the gate fingerprint
+	// concepts is what tb indexes. Other gates read the same ones, so nothing
+	// changes them. governs caches per target locale whether any of them answers
+	// for it, and mandated the rules a translation must render (mandatedRules).
+	concepts []termtypes.Concept
+	governs  map[model.LocaleID]bool
+	mandated map[model.LocaleID][]coreprofile.TermRule
+	// voices are the voices in force, nil where the server keeps none.
+	voices *gateVoices
 	// declared is the term rules the project's recipe declares, as the last
 	// push that applied them left them (store.RecipeTermRulesOf), and
 	// declaredFP their encoded form, for the gate fingerprint.
 	declared   coreprofile.RecipeTermRules
 	declaredFP string
+	// dnt are the terms the project's settings keep in every language, and
+	// kept caches per target locale every text the project keeps (keptTexts).
+	dnt  []string
+	kept map[model.LocaleID][]string
 }
+
+// errRulesUnread marks a gate that could not be resolved because the terms or
+// the voice it judges by could not be read. A surface answers it as
+// unavailable, and a pass that meets it stores no verdict.
+var errRulesUnread = errors.New("the terms or the voice could not be read")
 
 // withDeclared sets the recipe's term rules on the gate, which then governs
 // every locale they answer for. A nil gate is returned as it is.
@@ -113,7 +104,25 @@ func (g *termGate) withDeclared(declared coreprofile.RecipeTermRules) *termGate 
 	}
 	g.declared = declared
 	g.declaredFP, _ = declared.Encode()
+	clear(g.mandated)
+	clear(g.kept)
 	return g
+}
+
+// keptTexts are the texts the project's terms keep unchanged in tgtLoc: the
+// protected terms of the rules a translation must render, and the project's
+// own do-not-translate terms. A translation that is its source's text passes
+// where the text is one of them.
+func (g *termGate) keptTexts(tgtLoc model.LocaleID) []string {
+	if g == nil {
+		return nil
+	}
+	if kept, ok := g.kept[tgtLoc]; ok {
+		return kept
+	}
+	kept := slices.Concat(coreprofile.ProtectedTerms(g.mandatedRules(tgtLoc)), g.dnt)
+	g.kept[tgtLoc] = kept
+	return kept
 }
 
 // declaredFor returns the recipe's term rules for one target locale.
@@ -124,39 +133,41 @@ func (g *termGate) declaredFor(loc model.LocaleID) []coreprofile.TermRule {
 	return g.declared.For(string(loc))
 }
 
-// newTermGate builds a gate around an already-resolved terms snapshot and a
-// per-locale profile resolver. Either input may be absent (nil tb / nil
-// resolve). termsFP digests the snapshot so the gate can name the governance a
-// stored verdict was computed under.
-func newTermGate(srcLoc model.LocaleID, tb terms.Terminology, termsFP string, resolve func(ctx context.Context, loc model.LocaleID) *coreprofile.VoiceProfile) *termGate {
-	return &termGate{
-		srcLoc:     srcLoc,
-		tb:         tb,
-		termsFP:    termsFP,
-		resolve:    resolve,
-		profiles:   map[model.LocaleID]*coreprofile.VoiceProfile{},
-		profileSet: map[model.LocaleID]bool{},
-		governs:    map[model.LocaleID]bool{},
+// newTermGate builds a gate around an already-resolved terms snapshot, which
+// may hold nothing. Its digest lets the gate name the governance a stored
+// verdict was computed under.
+func newTermGate(srcLoc model.LocaleID, snap termSnapshot) *termGate {
+	g := &termGate{srcLoc: srcLoc, termsFP: snap.fp,
+		governs: map[model.LocaleID]bool{}, mandated: map[model.LocaleID][]coreprofile.TermRule{},
+		kept: map[model.LocaleID][]string{}}
+	if snap.terms != nil {
+		g.tb, g.concepts = snap.terms, snap.terms.Shared()
 	}
+	return g
 }
 
 // shipGateAlgorithm names the revision of the per-block ship-gate predicate.
 // It rides in every gate fingerprint, so changing what blockFailsChecks or
 // blockTermCompliance determine retires every stored verdict rather than leaving
 // counters that were computed by code no longer running. Bump it whenever the
-// predicate's answer can change for unchanged content.
-const shipGateAlgorithm = "4"
+// predicate's answer can change for unchanged content. What an unusable voice
+// means for the terminology is carried by its marker in the fingerprint
+// (gateVoices.fingerprint) and not by this number, so the places without one
+// keep their verdicts.
+const shipGateAlgorithm = "5"
 
-// fingerprint names the governance in force for a set of target locales: the
+// fingerprint names the governance in force for one collection's content ("" is
+// a collection that binds no voice of its own) in a set of target locales: the
 // predicate's own revision, the source language it reads, the terms snapshot,
-// and each rated locale's resolved voice profile. Two passes that agree on this
-// string judge identical content identically, which is precisely the condition
-// under which a stored verdict may be counted instead of recomputed.
+// and each rated locale's resolved voice. Two passes that agree on this string
+// judge identical content identically, which is precisely the condition under
+// which a stored verdict may be counted instead of recomputed. An item that
+// moves to a collection with another voice is held to another string.
 //
 // Locales are fingerprinted in the order given, so the caller sorts them; the
 // alternative is a gate that changes with map iteration order and a corpus that
 // is recomputed on every load.
-func (g *termGate) fingerprint(ctx context.Context, locales []string) string {
+func (g *termGate) fingerprint(collection string, locales []string) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "algo=%s\n", shipGateAlgorithm)
 	if g != nil {
@@ -166,70 +177,151 @@ func (g *termGate) fingerprint(ctx context.Context, locales []string) string {
 		if g.declaredFP != "" {
 			fmt.Fprintf(h, "term_rules=%s\n", g.declaredFP)
 		}
-		for _, l := range locales {
-			p := g.profileFor(ctx, model.LocaleID(l))
-			if p == nil {
-				fmt.Fprintf(h, "loc=%s profile=-\n", l)
-				continue
-			}
-			fmt.Fprintf(h, "loc=%s profile=%s v=%d bar=%d at=%d\n",
-				l, p.ID, p.Version, p.ComplianceBar(), p.UpdatedAt.UnixNano())
+		if len(g.dnt) > 0 {
+			fmt.Fprintf(h, "dnt=%q\n", g.dnt)
 		}
+		g.voices.fingerprint(h, collection, locales)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// profileFor resolves (and caches) the voice profile for one target locale.
-// The resolver runs at most once per locale across the whole pass, never per
-// block, so the ship/compliant pass adds no per-block store reads.
-func (g *termGate) profileFor(ctx context.Context, loc model.LocaleID) *coreprofile.VoiceProfile {
-	if g == nil || g.resolve == nil {
+// collectionFingerprints is the fingerprint of each collection that binds a
+// voice of its own.
+func (g *termGate) collectionFingerprints(locales []string) map[string]string {
+	if g == nil || g.voices == nil {
 		return nil
 	}
-	if g.profileSet[loc] {
-		return g.profiles[loc]
+	out := make(map[string]string, len(g.voices.bound))
+	for collection := range g.voices.bound {
+		out[collection] = g.fingerprint(collection, locales)
 	}
-	p := g.resolve(ctx, loc)
-	g.profiles[loc] = p
-	g.profileSet[loc] = true
-	return p
+	return out
 }
 
-// compliance is block's terminology verdict for tgtLoc under the gate's
-// governance, from the shared blockTermCompliance predicate. The terms snapshot
-// takes part only for a locale it governs, the recipe's term rules for the
-// locale always, and a nil gate governs nothing.
-func (g *termGate) compliance(ctx context.Context, block *model.Block, tgtLoc model.LocaleID) store.TermCompliance {
-	c, _ := g.verdict(ctx, block, tgtLoc)
+// itemsFingerprint names the governance in force for the content of several
+// items.
+func (g *termGate) itemsFingerprint(items, locales []string) string {
+	var each []string
+	for _, item := range items {
+		if fp := g.fingerprint(g.collectionOf(item), locales); !slices.Contains(each, fp) {
+			each = append(each, fp)
+		}
+	}
+	switch len(each) {
+	case 0:
+		return g.fingerprint("", locales)
+	case 1:
+		return each[0]
+	}
+	slices.Sort(each)
+	h := sha256.Sum256([]byte(strings.Join(each, "\n")))
+	return hex.EncodeToString(h[:])
+}
+
+// collectionOf is the collection whose voice governs an item, or "" for the
+// stream's.
+func (g *termGate) collectionOf(item string) string {
+	if g == nil {
+		return ""
+	}
+	return g.voices.collection(item)
+}
+
+// voiceFor is the voice in force where an item sits.
+func (g *termGate) voiceFor(item string, loc model.LocaleID) gateVoice {
+	return g.voiceIn(g.collectionOf(item), loc)
+}
+
+// voiceIn is the voice in force for a collection's content.
+func (g *termGate) voiceIn(collection string, loc model.LocaleID) gateVoice {
+	if g == nil {
+		return gateVoice{}
+	}
+	return g.voices.in(collection, loc)
+}
+
+// voice scores a block's present translation against the voice in force where
+// its item sits, and says where the score stands against that voice's bar. The
+// score holds only for a standing that passes or is below the bar.
+func (g *termGate) voice(block *model.Block, item string, loc model.LocaleID) (store.VoiceCompliance, coreprofile.ComplianceScore) {
+	at := g.voiceFor(item, loc)
+	if !at.governs() {
+		return store.VoiceComplianceNotGoverned, coreprofile.ComplianceScore{}
+	}
+	score, ok := at.scorer.Score(block, loc)
+	switch {
+	case !ok:
+		return store.VoiceComplianceUnchecked, coreprofile.ComplianceScore{}
+	case score.Overall < at.profile.ComplianceBar():
+		return store.VoiceComplianceBelowBar, score
+	default:
+		return store.VoiceCompliancePassing, score
+	}
+}
+
+// voiceShown is a translation's voice score and the bar it is held to, as a
+// review surface shows them. Where no voice governs both are nil, and a voice
+// that could not score the text shows its bar alone.
+func (g *termGate) voiceShown(block *model.Block, item string, loc model.LocaleID) (score, bar *int) {
+	standing, got := g.voice(block, item, loc)
+	if standing == store.VoiceComplianceNotGoverned {
+		return nil, nil
+	}
+	b := g.voiceFor(item, loc).profile.ComplianceBar()
+	if standing != store.VoiceComplianceUnchecked {
+		score = &got.Overall
+	}
+	return score, &b
+}
+
+// compliance is block's terminology verdict for tgtLoc under the governance
+// where its item sits, from the shared predicate (jobs.BlockTermVerdict). The
+// terms snapshot takes part only for a locale it governs, the recipe's term
+// rules for the locale always, and a nil gate governs nothing.
+func (g *termGate) compliance(ctx context.Context, block *model.Block, item string, tgtLoc model.LocaleID) store.TermCompliance {
+	if g == nil {
+		return store.TermComplianceNotGoverned
+	}
+	var tb terms.Terminology
+	if g.snapshotGoverns(tgtLoc) {
+		tb = g.tb
+	}
+	voice := g.voiceFor(item, tgtLoc)
+	c, _ := jobs.BlockTermVerdictUnder(ctx, block, g.srcLoc, tgtLoc, tb, voice.profile, g.mandatedRules(tgtLoc))
+	if voice.unusable && c != store.TermComplianceViolation {
+		// The voice may hold word rules, and nothing could read them.
+		return store.TermComplianceUnchecked
+	}
 	return c
 }
 
-// verdict is compliance with, for a violation, the rule the target breaks
-// first (blockTermVerdict).
-func (g *termGate) verdict(ctx context.Context, block *model.Block, tgtLoc model.LocaleID) (store.TermCompliance, store.RuleTally) {
-	if g == nil {
-		return store.TermComplianceNotGoverned, store.RuleTally{}
-	}
-	var tb terms.Terminology
-	if g.snapshotGoverns(ctx, tgtLoc) {
-		tb = g.tb
-	}
-	return blockTermVerdict(ctx, block, g.srcLoc, tgtLoc, tb, g.profileFor(ctx, tgtLoc), g.declaredFor(tgtLoc))
-}
-
-// termCheckConfig is the term-check a translation into tgtLoc is held to: the
-// rules the terms snapshot's concepts impose and the rules the recipe
-// declares, joined as targetMissingMandatedTerm and kapi's gate join them. It
-// is nil when nothing governs tgtLoc by terms, and for a nil gate.
-func (g *termGate) termCheckConfig(ctx context.Context, tgtLoc model.LocaleID) *coretools.TermCheckConfig {
-	if g == nil {
-		return nil
+// mandatedRules are the rules a translation into tgtLoc must render: those the
+// terms snapshot's concepts impose and those the recipe declares, a declared
+// rule standing in for a concept's rule on the same term, as kapi's terms gate
+// resolves them. They are derived once, because a pass asks for each
+// translation. A declared rule marked advisory reports in kapi and never makes
+// a violation here.
+func (g *termGate) mandatedRules(tgtLoc model.LocaleID) []coreprofile.TermRule {
+	if rules, ok := g.mandated[tgtLoc]; ok {
+		return rules
 	}
 	var rules []coreprofile.TermRule
-	if g.snapshotGoverns(ctx, tgtLoc) {
+	if g.snapshotGoverns(tgtLoc) {
 		rules = terms.RulesFromConcepts(g.concepts, g.srcLoc, tgtLoc)
 	}
 	rules = coreprofile.WithDeclaredTermRules(rules, g.declaredFor(tgtLoc))
+	g.mandated[tgtLoc] = rules
+	return rules
+}
+
+// termCheckConfig is the term-check a translation into tgtLoc is held to
+// (mandatedRules). It is nil when nothing governs tgtLoc by terms, and for a nil
+// gate.
+func (g *termGate) termCheckConfig(tgtLoc model.LocaleID) *coretools.TermCheckConfig {
+	if g == nil {
+		return nil
+	}
+	rules := g.mandatedRules(tgtLoc)
 	if len(rules) == 0 {
 		return nil
 	}
@@ -241,22 +333,12 @@ func (g *termGate) termCheckConfig(ctx context.Context, tgtLoc model.LocaleID) *
 // language into it (terms.RuleForConcept), the same derivation kapi's term rule
 // resolution applies. A workspace holding terms for other languages only leaves
 // tgtLoc ungoverned by terms.
-func (g *termGate) snapshotGoverns(ctx context.Context, tgtLoc model.LocaleID) bool {
+func (g *termGate) snapshotGoverns(tgtLoc model.LocaleID) bool {
 	if g == nil || g.tb == nil {
 		return false
 	}
 	if governs, ok := g.governs[tgtLoc]; ok {
 		return governs
-	}
-	if !g.conceptsRead {
-		concepts, err := g.tb.Concepts(ctx)
-		if err != nil {
-			// The snapshot is in memory, so a read does not fail in practice.
-			// Should one, the gate runs with no concepts and says so.
-			slog.ErrorContext(ctx, "termcheck: terms snapshot unreadable; its locales read as ungoverned by terms",
-				"error", err)
-		}
-		g.concepts, g.conceptsRead = concepts, true
 	}
 	governs := false
 	for i := range g.concepts {
@@ -269,103 +351,97 @@ func (g *termGate) snapshotGoverns(ctx context.Context, tgtLoc model.LocaleID) b
 	return governs
 }
 
-// termsGoverned reports whether terminology governs tgtLoc: the terms snapshot
-// governs it, the recipe declares term rules for it, or the voice profile
-// resolved for it holds a rule that applies to a block. It agrees with compliance, which is not governed for every target of a
-// locale this reports false for, and it drives the compliance basis and the
+// termsGoverned reports whether terminology governs a collection's content in
+// tgtLoc: the terms snapshot governs the language, the recipe declares term
+// rules for it, or the voice in force there holds a rule that applies to a
+// block, as one that cannot be used may. It agrees with compliance, which is not governed for every target of a
+// place this reports false for, and it drives the compliance basis and the
 // not-governed count.
-func (g *termGate) termsGoverned(ctx context.Context, tgtLoc model.LocaleID) bool {
+func (g *termGate) termsGoverned(collection string, tgtLoc model.LocaleID) bool {
 	if g == nil {
 		return false
 	}
-	return g.snapshotGoverns(ctx, tgtLoc) || len(g.declaredFor(tgtLoc)) > 0 ||
-		coreprofile.BlockRuleCount(g.profileFor(ctx, tgtLoc)) > 0
+	voice := g.voiceIn(collection, tgtLoc)
+	return g.snapshotGoverns(tgtLoc) || len(g.declaredFor(tgtLoc)) > 0 ||
+		voice.unusable || coreprofile.BlockRuleCount(voice.profile) > 0
 }
 
-// voiceGoverned reports whether a voice profile applies at tgtLoc, which is what
-// puts a voice bar on its blocks.
-func (g *termGate) voiceGoverned(ctx context.Context, tgtLoc model.LocaleID) bool {
-	return g.profileFor(ctx, tgtLoc) != nil
+// voiceGoverned reports whether a voice is bound for a collection's content in
+// tgtLoc, which is what puts a voice bar on its blocks.
+func (g *termGate) voiceGoverned(collection string, tgtLoc model.LocaleID) bool {
+	return g.voiceIn(collection, tgtLoc).governs()
 }
 
-// resolveTermGate builds the terminology-governance gate for a project's
-// ship/compliant pass: an in-memory snapshot of the terms that apply in the
-// project (termscope.StoreView; one read,
-// reused across every block and locale), a per-locale voice profile resolver
-// (resolved at most once per locale) and the term rules the project's recipe
-// declares. The gate is deterministic and offline, with no per-block DB or LLM
-// call. Returns nil when the project has no terms store, no voice store and no
-// recipe term rules, and a nil gate governs nothing.
-func (s *Server) resolveTermGate(ctx context.Context, proj *store.Project, stream, wsID string) *termGate {
+// resolveTermGate builds the governance gate of a project's ship/compliant pass
+// over the given target locales: an in-memory snapshot of the terms that apply
+// in the project (termscope.StoreView), the voice in force at each place on the
+// stream, and the term rules the project's recipe declares. The gate is
+// deterministic and offline, with no per-block DB or LLM call. Returns nil when
+// the project has no terms store, no voice store and no recipe term rules, and
+// a nil gate governs nothing.
+//
+// Terms or a voice that cannot be read are errRulesUnread: a gate without them
+// would read a rule nobody could read as a rule nobody set.
+func (s *Server) resolveTermGate(ctx context.Context, proj *store.Project, stream, wsID string, locales []model.LocaleID) (*termGate, error) {
 	if proj == nil {
-		return nil
+		return nil, nil
 	}
 
 	// Terms snapshot: read every concept once and index them in memory, so the
-	// per-block LookupAll calls never touch the database. An unavailable or empty
-	// terms leaves the snapshot nil (the terms store half of the predicate skips).
-	var snap terms.Terminology
-	var snapFP string
-	if tb, err := s.projectTermsByID(ctx, wsID, proj.ID); err == nil && tb != nil {
-		snap, snapFP = s.termSnapshots.snapshot(ctx, termSnapshotKey(wsID, proj.ID), tb)
-	}
-
-	// Voice profile resolver: the same hierarchical binding ladder the editor and
-	// worker resolve through (voicescope.Resolve), scoped per target locale.
-	var resolve func(ctx context.Context, loc model.LocaleID) *coreprofile.VoiceProfile
-	if s.VoiceStore != nil {
-		var wd voicescope.WorkspaceDefault
-		if s.AuthStore != nil {
-			wd = &mcpWorkspaceDefaultAdapter{auth: s.AuthStore}
-		}
-		resolve = func(ctx context.Context, loc model.LocaleID) *coreprofile.VoiceProfile {
-			profile, err := voicescope.Resolve(ctx, s.ContentStore, wd, s.VoiceStore, voicescope.Scope{
-				WorkspaceID: wsID,
-				ProjectID:   proj.ID,
-				Stream:      stream,
-				Locale:      loc,
-			})
-			if err != nil {
-				return nil
+	// per-block LookupAll calls never touch the database. A server with no terms
+	// store, one that holds none, and a project in no workspace leave the
+	// snapshot nil.
+	var snap termSnapshot
+	if wsID != "" {
+		tb, err := s.projectTermsByID(ctx, wsID, proj.ID)
+		switch {
+		case errors.Is(err, errKnowledgeUnavailable):
+		case err != nil:
+			return nil, fmt.Errorf("%w: %w", errRulesUnread, err)
+		case tb != nil:
+			if snap, err = s.termSnapshots.snapshot(ctx, termSnapshotKey(wsID, proj.ID), tb); err != nil {
+				return nil, fmt.Errorf("%w: %w", errRulesUnread, err)
 			}
-			return profile
 		}
 	}
 
 	// The term rules the recipe declares, carried by the push that applied them.
 	declared := store.RecipeTermRulesOf(proj)
+	dnt := jobs.ProjectDNTTerms(proj)
 
-	if snap == nil && resolve == nil && declared.Empty() {
-		return nil
+	if snap.terms == nil && s.VoiceStore == nil && declared.Empty() && len(dnt) == 0 {
+		return nil, nil
 	}
-	return newTermGate(proj.DefaultSourceLanguage, snap, snapFP, resolve).withDeclared(declared)
+	gate := newTermGate(proj.DefaultSourceLanguage, snap)
+	gate.dnt = dnt
+	if s.VoiceStore != nil {
+		var err error
+		words := func(loc model.LocaleID) []coreprofile.TermRule { return terms.SourceWordRules(gate.concepts, loc) }
+		if gate.voices, err = s.readGateVoices(ctx, proj, stream, wsID, locales, words); err != nil {
+			return nil, fmt.Errorf("%w: %w", errRulesUnread, err)
+		}
+	}
+	return gate.withDeclared(declared), nil
 }
 
-// snapshotTerms reads every concept from a workspace terms and indexes them
+// readTermSnapshot reads every concept from a workspace terms and indexes them
 // in a fresh in-memory terms, so the ship/compliant pass can run LookupAll per
-// block offline. Returns nil for an empty terms or a read failure (the caller
-// then skips the terms store half of the predicate). Relations are not copied: the
-// shared predicate does not follow USE_INSTEAD / REPLACED_BY redirection, matching
-// the review loop's primitive check.
+// block offline. A store with no terms has no snapshot. Relations are not
+// copied: the shared predicate does not follow USE_INSTEAD / REPLACED_BY
+// redirection, matching the review loop's primitive check.
 //
-// The second return is a digest of exactly what was indexed, the concepts as
+// The digest is of exactly what was indexed, the concepts as
 // the snapshot holds them, not as the store spells them, so a gate fingerprint
 // changes if and only if the governance the predicate actually applies changed.
 // A concept dropped by AddConcept is therefore absent from both the snapshot and
 // the digest, which is the honest pairing: verdicts are counted as computed.
-func snapshotTerms(ctx context.Context, tb terms.Store) (terms.Terminology, string) {
-	snap, fp, _ := readTermSnapshot(ctx, tb)
-	return snap, fp
-}
-
-// readTermSnapshot is snapshotTerms, reporting a read that failed.
-func readTermSnapshot(ctx context.Context, tb terms.Store) (terms.Terminology, string, error) {
+func readTermSnapshot(ctx context.Context, tb terms.Store) (termSnapshot, error) {
 	concepts, err := tb.Concepts(ctx)
 	if err != nil {
-		return nil, "", err
+		return termSnapshot{}, err
 	}
 	if len(concepts) == 0 {
-		return nil, "", nil
+		return termSnapshot{}, nil
 	}
 	mem := terms.NewInMemoryStore()
 	h := sha256.New()
@@ -388,9 +464,15 @@ func readTermSnapshot(ctx context.Context, tb terms.Store) (terms.Terminology, s
 		for _, t := range c.Terms {
 			fmt.Fprintf(h, "%s/%s/%s/%t/%s,", t.Locale, t.Text, t.Status, t.CompetitorTerm, strings.Join(t.Forms, "+"))
 		}
+		// An advisory concept and one that applies in part of a text weigh
+		// differently on a voice score. Written only where they hold, so a
+		// workspace without them keeps the verdicts it has stored.
+		if scope := c.TextScope(); c.Advisory || scope != "" {
+			fmt.Fprintf(h, "|%t|%s", c.Advisory, scope)
+		}
 		h.Write([]byte{'\n'})
 	}
-	return mem, hex.EncodeToString(h.Sum(nil)), nil
+	return termSnapshot{terms: mem, fp: hex.EncodeToString(h.Sum(nil))}, nil
 }
 
 // revisionedTerms is a terms store that names the revision of what it holds
@@ -400,9 +482,35 @@ type revisionedTerms interface {
 	Revision(ctx context.Context) (string, error)
 }
 
-// termSnapshotCache keeps each workspace's terms snapshot under the revision
+const (
+	// maxKeptTerms is how many bytes of terms a server keeps in all.
+	maxKeptTerms = 64 << 20
+	// maxKeptTermsOf is how many of them one project may take. The terms of a
+	// larger one are read for each check.
+	maxKeptTermsOf = maxKeptTerms / 2
+	// keptTermsFor is how long the terms of a project nobody checks stay.
+	keptTermsFor = 10 * time.Minute
+)
+
+// termSnapshot is the terms of one project, read at revision, and their digest.
+// Checks share it, so nothing changes it. terms is nil where there are none.
+type termSnapshot struct {
+	revision string
+	terms    *terms.InMemoryStore
+	fp       string
+}
+
+// size is about how many bytes the snapshot takes.
+func (s termSnapshot) size() int {
+	if s.terms == nil {
+		return 0
+	}
+	return s.terms.Size()
+}
+
+// termSnapshotCache keeps each project's terms snapshot under the revision
 // of the terms it was read at, so the checks that resolve the term gate (a
-// commit, the ship and review passes) read a workspace's whole terms once per
+// commit, the ship and review passes) read a project's whole terms once per
 // revision rather than once per call. A store that names no revision, or
 // names none yet, is read every time.
 //
@@ -411,58 +519,68 @@ type revisionedTerms interface {
 // leaves a snapshot that already holds it under the revision before it, which
 // the next call reads past. Every replica of the server checks the revision
 // on every call, so a write through another one is seen at the next call.
+// Checks that ask for the same revision at the same time wait for one read.
 //
-// It keeps at most termSnapshotWorkspaces snapshots, dropping the least
-// recently used, and drops a snapshot whose revision reads empty or fails.
+// What it keeps is bounded in bytes (maxKeptTerms), and so is the share of one
+// project. A project with more terms than that is read on every call, which the
+// log says once. A snapshot whose revision reads empty or fails is dropped.
 type termSnapshotCache struct {
-	mu   sync.Mutex
-	byWS map[snapshotKey]termSnapshot
-	// clock orders the snapshots by their last use.
-	clock uint64
+	kept  kept[snapshotKey, termSnapshot]
+	reads sharedReads[termSnapshot]
+
+	mu sync.Mutex
+	// large are the projects whose terms were over their share when they were
+	// last read.
+	large map[snapshotKey]bool
 }
 
-// termSnapshotWorkspaces is the most workspaces whose terms a server keeps a
-// snapshot of. A workspace past it reads its terms again on its next call.
-const termSnapshotWorkspaces = 32
-
-// termSnapshot is one workspace's snapshot and its digest, read at revision.
-type termSnapshot struct {
-	revision string
-	snap     terms.Terminology
-	fp       string
-	used     uint64
-}
-
-// snapshot returns the snapshot of tb, the terms of workspace wsID, and its
-// digest: the one kept for the revision tb holds now, else a fresh read,
-// kept when it read cleanly.
-func (c *termSnapshotCache) snapshot(ctx context.Context, key snapshotKey, tb terms.Store) (terms.Terminology, string) {
+// snapshot returns the snapshot of tb, the terms of project key: the one kept
+// for the revision tb holds now, else a fresh read, kept when it read cleanly.
+// Terms that cannot be read are an error.
+func (c *termSnapshotCache) snapshot(ctx context.Context, key snapshotKey, tb terms.Store) (termSnapshot, error) {
 	rt, ok := tb.(revisionedTerms)
 	if !ok {
-		return snapshotTerms(ctx, tb)
+		return readTermSnapshot(ctx, tb)
 	}
 	rev, err := rt.Revision(ctx)
 	if err != nil || rev == "" {
-		c.drop(key)
-		return snapshotTerms(ctx, tb)
+		c.kept.drop(key)
+		return readTermSnapshot(ctx, tb)
 	}
+	if held, ok := c.kept.of(key); ok && held.revision == rev {
+		return held, nil
+	}
+	snap, _, err := c.reads.do(ctx, partjoin.NUL(key.workspace, key.project, rev), func(ctx context.Context) (termSnapshot, error) {
+		snap, err := readTermSnapshot(ctx, tb)
+		if err != nil {
+			c.kept.drop(key)
+			return termSnapshot{}, err
+		}
+		snap.revision = rev
+		c.keep(ctx, key, snap)
+		return snap, nil
+	})
+	return snap, err
+}
+
+// keep keeps snap as the project's, and says so once when it is too large.
+func (c *termSnapshotCache) keep(ctx context.Context, key snapshotKey, snap termSnapshot) {
+	size := snap.size()
+	fits := c.kept.keepWithin(keptLimits{all: maxKeptTerms, one: maxKeptTermsOf, unused: keptTermsFor}, key, snap, size)
 	c.mu.Lock()
-	kept, ok := c.byWS[key]
-	if ok && kept.revision == rev {
-		c.clock++
-		kept.used = c.clock
-		c.byWS[key] = kept
-		c.mu.Unlock()
-		return kept.snap, kept.fp
+	defer c.mu.Unlock()
+	if fits {
+		delete(c.large, key)
+		return
 	}
-	c.mu.Unlock()
-	snap, fp, err := readTermSnapshot(ctx, tb)
-	if err != nil {
-		c.drop(key)
-		return nil, ""
+	if !c.large[key] {
+		slog.WarnContext(ctx, "termcheck: the terms of a project are too large to keep; each check reads them again",
+			"workspace", key.workspace, "project", key.project, "bytes", size, "limit", maxKeptTermsOf)
 	}
-	c.keep(key, termSnapshot{revision: rev, snap: snap, fp: fp})
-	return snap, fp
+	if c.large == nil {
+		c.large = map[snapshotKey]bool{}
+	}
+	c.large[key] = true
 }
 
 // termSnapshotKey is the key a project's terms snapshot is kept under. The
@@ -474,33 +592,3 @@ func termSnapshotKey(wsID, projectID string) snapshotKey {
 
 // snapshotKey is a terms snapshot's key: the workspace and the project.
 type snapshotKey struct{ workspace, project string }
-
-// keep keeps s as workspace wsID's snapshot, dropping the snapshot used least
-// recently when the cache is full.
-func (c *termSnapshotCache) keep(key snapshotKey, s termSnapshot) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.byWS == nil {
-		c.byWS = map[snapshotKey]termSnapshot{}
-	}
-	if _, held := c.byWS[key]; !held && len(c.byWS) >= termSnapshotWorkspaces {
-		var oldest snapshotKey
-		found := false
-		for ws, kept := range c.byWS {
-			if !found || kept.used < c.byWS[oldest].used {
-				oldest, found = ws, true
-			}
-		}
-		delete(c.byWS, oldest)
-	}
-	c.clock++
-	s.used = c.clock
-	c.byWS[key] = s
-}
-
-// drop forgets workspace key's snapshot.
-func (c *termSnapshotCache) drop(key snapshotKey) {
-	c.mu.Lock()
-	delete(c.byWS, key)
-	c.mu.Unlock()
-}

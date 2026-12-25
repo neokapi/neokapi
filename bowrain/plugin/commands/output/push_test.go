@@ -2,10 +2,12 @@ package output
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/core/venue/connector"
 )
 
 // TestPushOutput_FormatRecipeGovernance: a written governance write names
@@ -16,9 +18,12 @@ func TestPushOutput_FormatRecipeGovernance(t *testing.T) {
 		g    RecipeGovernance
 		want string
 	}{
-		{RecipeGovernance{State: "written", Write: "0vgg0vbexnmgk32r65p0eeg9"}, "Sent the recipe's governance and project settings (write "},
-		{RecipeGovernance{State: "written", DryRun: true}, "Would send the recipe's governance and project settings.\n"},
-		{RecipeGovernance{State: "behind", Head: "0vgg0vbexnmgk32r65p0eeg9"}, "kapi.yaml does not hold the server's governance (write "},
+		{RecipeGovernance{State: "written", Write: "0vgg0vbexnmgk32r65p0eeg9"}, "Sent the governance and project settings in kapi.yaml (write "},
+		{RecipeGovernance{State: "written", DryRun: true}, "Would send the governance and project settings in kapi.yaml.\n"},
+		{RecipeGovernance{State: "written", Replaced: []string{"a", "b", "c", "d", "e", "f"}}, "They replace on the server: a, b, c, d, e, and 1 more.\n"},
+		{RecipeGovernance{State: "written", DryRun: true, Replaced: []string{`name (the server has "x")`}}, `They would replace on the server: name (the server has "x").`},
+		{RecipeGovernance{State: "behind", Head: "0vgg0vbexnmgk32r65p0eeg9"}, "`kapi push --replace-settings` sends yours in their place"},
+		{RecipeGovernance{State: "behind", Head: "0vgg0vbexnmgk32r65p0eeg9", MissingCommit: "0123456789abcdef0123456789abcdef01234567"}, "come from commit 0123456789ab, which this clone does not have"},
 		{RecipeGovernance{State: "agreed"}, ""},
 	} {
 		var b bytes.Buffer
@@ -52,13 +57,13 @@ func TestPushOutput_FormatText_LoopFooter(t *testing.T) {
 				FilesScanned:   3,
 				Converge:       "on-push",
 				ProjectURL:     "https://bowrain.example.com/acme/p/proj123/s/main",
-				ReviewURL:      "https://bowrain.example.com/acme/tasks",
+				ReviewURL:      "https://bowrain.example.com/acme/review",
 			},
 			contains: []string{
 				"Pushed 12 blocks (12 uploaded), 240 words (scanned 3 files)",
-				"Convergence: on-push. The server now translates, checks, and queues review for this push",
+				"The server now translates and checks what you pushed. What needs a person waits in Review",
 				"Project: https://bowrain.example.com/acme/p/proj123/s/main",
-				"Review:  https://bowrain.example.com/acme/tasks",
+				"Review:  https://bowrain.example.com/acme/review",
 			},
 		},
 		{
@@ -69,7 +74,7 @@ func TestPushOutput_FormatText_LoopFooter(t *testing.T) {
 				ProjectURL:   "https://bowrain.example.com/acme/p/proj123/s/main",
 			},
 			contains: []string{
-				"Convergence: manual. Run 'kapi up' (or start a run from the web) to converge",
+				"The server waits. Run 'kapi up', or start a run in the web app, to translate what you pushed",
 				"Project: https://bowrain.example.com/acme/p/proj123/s/main",
 			},
 			absent: []string{"Review:"},
@@ -83,7 +88,7 @@ func TestPushOutput_FormatText_LoopFooter(t *testing.T) {
 				ProjectURL:   "https://bowrain.example.com/acme/p/proj123/s/main",
 			},
 			contains: []string{"Would push 12 blocks"},
-			absent:   []string{"Convergence:", "Project:"},
+			absent:   []string{"The server", "Project:"},
 		},
 		{
 			name: "no-op push stays footer-free",
@@ -93,13 +98,13 @@ func TestPushOutput_FormatText_LoopFooter(t *testing.T) {
 				ProjectURL: "https://bowrain.example.com/acme/p/proj123/s/main",
 			},
 			contains: []string{"Already up to date."},
-			absent:   []string{"Convergence:", "Project:"},
+			absent:   []string{"The server", "Project:"},
 		},
 		{
 			name:     "no server coordinates, no footer",
 			out:      PushOutput{BlocksPushed: 2, WordCount: 4, FilesScanned: 1},
 			contains: []string{"Pushed 2 blocks"},
-			absent:   []string{"Convergence:", "Project:", "Review:"},
+			absent:   []string{"The server", "Project:", "Review:"},
 		},
 	}
 
@@ -222,6 +227,31 @@ func TestPushOutput_FormatText_VoiceLine(t *testing.T) {
 			contains: []string{"Terms: 1 term waits for review in change-set cs-9: banword"},
 		},
 		{
+			// The part that carries the context log can be empty: a term the
+			// terms part sent is named too.
+			name: "edits saved as suggestions, and the term that is why",
+			out: PushOutput{
+				BlocksPushed: 1, ConceptsApplied: 2, TermsSuggested: 1,
+				Context: &connector.ContextExchange{OutsideRegion: []string{"boat"}},
+			},
+			contains: []string{
+				"Terms: applied 2 concept edit(s) and 0 relation edit(s) directly",
+				"Terms: saved 1 edit(s) as suggestions. A reviewer decides them",
+				"1 term is outside the region you manage: boat.",
+			},
+		},
+		{
+			name: "a term that nobody else could approve",
+			out: PushOutput{
+				BlocksPushed: 1, ContextObjects: 1, ContextOperations: 2,
+				Context: &connector.ContextExchange{InEffect: []string{"boat"}},
+			},
+			contains: []string{
+				"Context: stored 2 recorded operation(s) in 1 object(s)\nIn effect: boat. You own the workspace",
+			},
+			absent: []string{"waits for review"},
+		},
+		{
 			name:   "nothing undeclared, no line",
 			out:    PushOutput{BlocksPushed: 1},
 			absent: []string{"no longer declares"},
@@ -287,6 +317,16 @@ func TestPushOutput_FormatText_RefusedVerdicts(t *testing.T) {
 			absent:   []string{"not accepted"},
 		},
 		{
+			name: "a rejection the platform put on one more text",
+			out: PushOutput{BlocksPushed: 3, RejectionsRepeated: []venue.RepeatedRejections{
+				{ItemName: "guide.md", Variant: "nb", Count: 1}, {ItemName: "guide.md", Variant: "de", Count: 2}}},
+			contains: []string{
+				"1 rejection in guide.md (nb) also holds back another text with the same words",
+				"2 rejections in guide.md (de) also hold back other texts with the same words",
+			},
+			absent: []string{"not accepted"},
+		},
+		{
 			name: "a push the platform accepted whole says nothing about it",
 			out:  PushOutput{BlocksPushed: 47},
 			absent: []string{
@@ -315,6 +355,32 @@ func TestPushOutput_FormatText_RefusedVerdicts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A push that the server has not confirmed says so with its id, and one that
+// landed says nothing of it. The JSON carries the state and the id of both.
+func TestPushOutput_SaysWhenAPushIsNotKnownToHaveLanded(t *testing.T) {
+	for state, want := range map[string]string{
+		"applied": "",
+		"queued":  "The server is still applying push p1, and kapi has stopped waiting for it. `kapi status` shows what became of it",
+		"unknown": "The server took push p1 and could not be asked whether it has been applied. `kapi status` asks again",
+	} {
+		out := PushOutput{Ingest: state, PushID: "p1", BlocksPushed: 1}
+		var b bytes.Buffer
+		if err := out.FormatText(&b); err != nil {
+			t.Fatal(err)
+		}
+		if want == "" && strings.Contains(b.String(), "p1") || !strings.Contains(b.String(), want) {
+			t.Errorf("%s: %q", state, b.String())
+		}
+		raw, err := json.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(raw); !strings.Contains(got, `"ingest":"`+state+`"`) || !strings.Contains(got, `"push_id":"p1"`) {
+			t.Errorf("%s: %s", state, got)
+		}
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 )
 
@@ -55,15 +56,7 @@ func SpellingKey(form string) string {
 func Sentence(s optypes.Subject) string {
 	switch s.Kind {
 	case optypes.SubjectTerm:
-		rule, ok := s.Rule()
-		if !ok {
-			return ""
-		}
-		avoid := OrList(append([]string{rule.Term}, rule.Forms...))
-		if rule.Replacement == "" {
-			return "Avoid " + avoid + "."
-		}
-		return "Write " + rule.Replacement + ", not " + avoid + "."
+		return termSentence(s)
 	case optypes.SubjectMemory:
 		if s.Memory == nil {
 			return ""
@@ -73,6 +66,33 @@ func Sentence(s optypes.Subject) string {
 		return s.Text
 	}
 	return ""
+}
+
+// termSentence states a term rule as a sentence, with the standing and the
+// language of its term when they are not the usual ones.
+func termSentence(s optypes.Subject) string {
+	rule, _ := s.Rule()
+	status, avoid := s.TermStatus(), OrList(rule.AllForms())
+	var said string
+	switch {
+	case avoid == "" && rule.Replacement == "":
+		return ""
+	case rule.Replacement == "":
+		said = "avoid " + avoid
+	case avoid != "":
+		said = "write " + rule.Replacement + ", not " + avoid
+	case status == model.TermAdmitted:
+		said = "accept " + rule.Replacement
+	default:
+		said = "write " + rule.Replacement
+	}
+	if status == model.TermDeprecated {
+		said += ", which is deprecated"
+	}
+	if language := s.Language(); language != "" {
+		return "In " + string(language) + ", " + said + "."
+	}
+	return strings.ToUpper(said[:1]) + said[1:] + "."
 }
 
 // OrList joins forms the way a sentence lists alternatives: "a", "a or b",
@@ -198,11 +218,12 @@ func withPreferred(rule profile.TermRule, form string) profile.TermRule {
 		} else {
 			avoided = slices.Delete(avoided, i, i+1)
 		}
+		rule.Term, rule.Forms = "", nil
 		if len(avoided) > 0 {
-			rule.Term, rule.Forms = avoided[0], slices.Clip(avoided[1:])
-			if len(rule.Forms) == 0 {
-				rule.Forms = nil
-			}
+			rule.Term = avoided[0]
+		}
+		if len(avoided) > 1 {
+			rule.Forms = slices.Clip(avoided[1:])
 		}
 	}
 	rule.Replacement = form

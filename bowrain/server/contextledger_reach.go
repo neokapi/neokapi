@@ -10,6 +10,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -45,16 +46,7 @@ type LedgerMember struct {
 func (m LedgerMember) without(perm platauth.Permission) LedgerMember {
 	m.Permissions &^= perm
 	if m.Principal != nil {
-		p := *m.Principal
-		p.Project &^= perm
-		p.Workspace &^= perm
-		if p.Elsewhere != nil {
-			elsewhere := make(map[string]platauth.Permission, len(p.Elsewhere))
-			for id, held := range p.Elsewhere {
-				elsewhere[id] = held &^ perm
-			}
-			p.Elsewhere = elsewhere
-		}
+		p := m.Principal.Without(perm)
 		m.Principal = &p
 	}
 	return m
@@ -97,6 +89,22 @@ func (s *Server) ledgerMemberOf(c *echo.Context) LedgerMember {
 		m.Principal = &p
 	}
 	return m
+}
+
+// memberEverywhere is member, who sent the request, with what they hold on each
+// project of the workspace. An answer to a suggested voice lands in all of them,
+// and an answer to a suggestion that a change waits to settle decides that change
+// too, wherever it applies. A non-nil error means the answer has been written.
+func (s *Server) memberEverywhere(c *echo.Context, member LedgerMember) (LedgerMember, error) {
+	if member.Principal == nil {
+		return member, nil
+	}
+	p, err := s.withLogProjects(c, *member.Principal)
+	if err != nil {
+		return member, err
+	}
+	member.Principal = &p
+	return member, nil
 }
 
 // ErrOutsideReach reports a context operation that governs a point the
@@ -143,7 +151,7 @@ func governingPermission(kind optypes.SubjectKind) platauth.Permission {
 
 // governingPermissions is every permission a governing operation can need. A
 // member holding all of them over an unbounded reach may record any decision.
-const governingPermissions = platauth.PermManageTerms | platauth.PermManageVoice | platauth.PermManageMemory
+const governingPermissions = admission.DecidingPermissions
 
 // checkPushObjects refuses a blob or a checkpoint from a pusher without
 // PermManageTerms, by the rule checkPushContent states.

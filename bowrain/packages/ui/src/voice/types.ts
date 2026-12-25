@@ -5,7 +5,7 @@ import type { Anchor } from "@neokapi/contract-types";
 export type { Anchor };
 
 export interface ToneProfile {
-  personality: string[];
+  personality: string[] | null;
   formality: "casual" | "neutral" | "formal" | "technical";
   emotion: "warm" | "neutral" | "authoritative";
   humor: "none" | "light" | "frequent";
@@ -28,6 +28,8 @@ export interface StyleRules {
   contractions: "always" | "sometimes" | "never";
   prohibited_patterns?: Pattern[];
   required_patterns?: Pattern[];
+  /** The rules for comments in code, which a checkout sets and the web keeps. */
+  comments?: Record<string, unknown>;
 }
 
 /**
@@ -86,7 +88,7 @@ export interface VoiceProfile {
   description?: string;
   tone: ToneProfile;
   style: StyleRules;
-  examples: VoiceExample[];
+  examples: VoiceExample[] | null;
   locales?: Record<string, LocaleOverride>;
   channels?: Record<string, ChannelOverride>;
   personas?: Record<string, PersonaOverride>;
@@ -98,7 +100,7 @@ export interface VoiceProfile {
    */
   min_score?: number;
   version: number;
-  /** Replaced on every write; an update names the revision it was based on. */
+  /** Replaced on every write; a delete names the revision it was based on. */
   revision?: string;
   created_at: string;
   updated_at: string;
@@ -198,23 +200,36 @@ export interface VoiceComplianceScore {
   profile_id: string;
 }
 
-export interface StoredScore {
-  id: string;
-  project_id: string;
+/** What a stream's present translations score against the voice where each sits. */
+export interface VoiceSummary {
   stream: string;
-  block_id: string;
-  profile_id: string;
-  locale: string;
-  score: number;
-  dimensions: DimensionScore[];
-  findings: VoiceFinding[];
-  checked_at: string;
+  /** The mean score; null while no translation has one. */
+  overall: number | null;
+  /** The translations with a score, and the ones still waiting for theirs. */
+  texts: number;
+  waiting: number;
+  dimensions?: DimensionScore[];
+  languages: VoiceLanguageSummary[];
 }
 
+/** The part of a summary one voice has in one language. */
+export interface VoiceLanguageSummary {
+  locale: string;
+  profile_id: string;
+  overall: number | null;
+  texts: number;
+  waiting: number;
+  issues: number;
+}
+
+/** What the translations a project held at the end of one day scored on average. */
 export interface ScoreTrend {
+  /** YYYY-MM-DD, in UTC. */
   date: string;
   avg_score: number;
   count: number;
+  /** Translations the pass had not reached yet: the average leaves them out. */
+  waiting: number;
 }
 
 export interface CreateVoiceProfileRequest {
@@ -222,7 +237,7 @@ export interface CreateVoiceProfileRequest {
   description?: string;
   tone: ToneProfile;
   style: StyleRules;
-  examples: VoiceExample[];
+  examples: VoiceExample[] | null;
   personas?: Record<string, PersonaOverride>;
   /**
    * The profile's own compliance bar (0–100); omitted or 0 means the default
@@ -233,34 +248,7 @@ export interface CreateVoiceProfileRequest {
   min_score?: number;
 }
 
-export interface UpdateVoiceProfileRequest extends CreateVoiceProfileRequest {
-  id: string;
-  /** The revision of the profile the edit was made on; the server refuses an update without one. */
-  base_revision?: string;
-}
-
 // ── Correction-learning loop (AD-019) ──────────────────────────────────────
-
-/** A word rule derived from repeated corrections. */
-export interface SuggestedRule {
-  term: string;
-  replacement: string;
-  correction_count: number;
-  dimension: Dimension;
-  /** The concept the phrasing already denotes in the workspace's terms, when it denotes one. */
-  concept_id?: string;
-}
-
-export type RuleDecisionStatus = "pending" | "approved" | "rejected" | "promoted";
-
-/** A suggested rule paired with the team's decision about it. */
-export interface CandidateRule extends SuggestedRule {
-  status: RuleDecisionStatus;
-  promoted_version?: number;
-  auto?: boolean;
-  decided_by?: string;
-  decided_at?: string;
-}
 
 /** Outcome of a voice compliance drift analysis. */
 export interface DriftResult {
@@ -285,13 +273,18 @@ export interface VoiceRollupEntry {
   /** Effective bound profile (resolution ladder); absent when nothing is bound. */
   profile_id?: string;
   profile_name?: string;
-  /** Rounded mean of stored block scores; null when the project was never scored. */
+  /**
+   * Why the row names no profile although one is bound: it could not be read
+   * just now, or nothing can be held to it. Absent when none is bound.
+   */
+  voice_state?: "unread" | "unusable";
+  /** What its translations scored on average when last recorded; null when none had a score. */
   overall: number | null;
   dimensions?: DimensionScore[];
   trend: VoiceTrend;
   drift?: DriftResult;
   scored_blocks: number;
-  /** ISO timestamp of the most recent check; null when never scored. */
+  /** When that was recorded; null when never. */
   last_scored_at: string | null;
 }
 

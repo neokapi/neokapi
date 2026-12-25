@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -111,10 +112,14 @@ func ActsOnHeld(batch []workspace.Op) bool {
 
 // Pushed is the change a push makes: what admission decided about the batch it
 // carried, and the binding when the push bound the project's context to its
-// key. The change is attributed to the actors its operations record.
+// key. The change is attributed to the actors its operations record, and says so
+// when some of it took effect because nobody else could approve it.
 func Pushed(judged contextop.Judged, batch []workspace.Op, subjects Subjects, bound bool) event.ContextChange {
 	change := build(counted(judged, batch), subjects)
 	change.Source = SourcePush
+	if len(judged.Alone) > 0 {
+		change.ReviewBasis = string(contextop.BasisSoloOwner)
+	}
 	if bound {
 		change.Counts.Add(event.ContextItemBinding, event.ContextOpAdd, 1)
 	}
@@ -210,6 +215,10 @@ func verbOf(op workspace.Op) (event.ContextOperation, bool) {
 	if !ok {
 		return "", false
 	}
+	if contextop.IsArrival(op) {
+		// A note that a pull brought terms from here decides nothing.
+		return "", false
+	}
 	verb, ok := verbs[contextop.Kind(name)]
 	return verb, ok
 }
@@ -283,7 +292,11 @@ func itemOf(b body, subject optypes.Subject) event.ContextItemKind {
 func sampleOf(subject optypes.Subject, verb event.ContextOperation) event.ContextSample {
 	switch subject.Kind {
 	case optypes.SubjectTerm:
-		if rule, ok := subject.Rule(); ok {
+		if rule, ok := subject.Rule(); ok && subject.Entry != nil {
+			// The fields of a term sample have no place for a standing or a
+			// language. A note's text does, and every client shows it.
+			return event.ContextSample{Kind: event.ContextItemNote, Operation: verb, Text: rulesview.Sentence(subject)}
+		} else if ok {
 			return event.ContextSample{
 				Kind: event.ContextItemTermRule, Operation: verb,
 				Term: rule.Term, Replacement: rule.Replacement,

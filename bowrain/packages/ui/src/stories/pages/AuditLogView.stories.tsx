@@ -47,6 +47,7 @@ const sampleEntries: AuditEntry[] = [
     actor: "alice@example.com",
     source: "web",
     data: JSON.stringify({ item_name: "locales/en.json", stream: "main", format: "json" }),
+    at: { stream: "main", doc: "locales/en.json" },
     created_at: ago(4),
   },
   {
@@ -57,7 +58,19 @@ const sampleEntries: AuditEntry[] = [
     event_type: "block.updated",
     actor: "bob@example.com",
     source: "editor",
-    data: JSON.stringify({ block_id: "abc12345-def6-7890", item_name: "locales/en.json" }),
+    data: JSON.stringify({ block_id: "abc12345-def6-7890", locale: "nb" }),
+    at: { stream: "main", doc: "locales/en.json", block: "greeting", edition: "nb" },
+    created_at: ago(3),
+  },
+  {
+    id: 6,
+    chain_key: "ws-1",
+    workspace_id: "ws-1",
+    project_id: "proj-1",
+    event_type: "block.updated",
+    actor: "alice@example.com",
+    source: "store",
+    data: JSON.stringify({ block_ids: "a,b,c", block_count: "3", item_name: "locales/en.json" }),
     created_at: ago(3),
   },
   {
@@ -87,7 +100,10 @@ const sampleEntries: AuditEntry[] = [
 const meta: Meta<typeof AuditLogView> = {
   title: "Pages/Audit/AuditLogView",
   component: AuditLogView,
-  args: { title: "Northsea · Audit log" },
+  args: {
+    title: "Northsea · Audit log",
+    link: ({ doc, block }, _project, props) => <a href={`#${doc}:${block ?? ""}`} {...props} />,
+  },
   tags: ["autodocs"],
   decorators: [
     withProviders,

@@ -20,7 +20,7 @@ node samples/audience-context/run.mjs --binary bin/kapi --output /tmp/audience-r
 ```
 
 The runner copies the sample to a temporary directory, reads its `context/`
-files into the store with `kapi store import ./context` (the recipe binds the
+files into the store with `kapi store import ./context` (`kapi.yaml` binds the
 voice by the name that import stores it under, `harbor-help`), disables project
 and plugin discovery outside that fixture, and uses throwaway configuration and
 cache directories. It records the binary and source hashes, context answer,
@@ -29,7 +29,7 @@ violation disappears in any audience.
 
 The JSON artifact uses `schema: neokapi-audience-coverage/v1`. Top-level fields
 identify the source commit and dirty state, source diff, binary version and hash,
-and profile and recipe hashes. Each `results` entry contains:
+and profile and `kapi.yaml` hashes. Each `results` entry contains:
 
 - `id`, `audience`, `file`, the full `input` object and its SHA-256.
 - Expected and actual constraint finding counts, `expectedExit` and `passed`.

@@ -158,3 +158,29 @@ func TestProcessSyncPush_AStreamMadeMeanwhileKeepsItsKind(t *testing.T) {
 	assert.Equal(t, 1, streams)
 	assert.Zero(t, blocks)
 }
+
+// The content model of a push is recorded with its content, on a new stream as
+// on one that exists.
+func TestProcessSyncPush_RecordsTheContentModel(t *testing.T) {
+	deps, cs, _ := streamPushes(t)
+	push := func(id, stream string, extra map[string]any) error {
+		job := uploadPush(t, deps, id, "p", []*pb.SyncBlock{{Id: "b1", ItemName: "en.json", SourceText: "Hello " + id, Translatable: true}},
+			with(map[string]any{"stream": stream}, extra))
+		return ProcessSyncPushJobForTest(t.Context(), deps, job.ID)
+	}
+	held := func(stream string) int {
+		st, err := cs.GetStream(t.Context(), "p", stream)
+		require.NoError(t, err)
+		return st.ContentModel()
+	}
+
+	require.NoError(t, push("job-1", "main", map[string]any{"content_model_epoch": 2}))
+	assert.Equal(t, 2, held("main"))
+	require.NoError(t, push("job-2", "main", nil), "an older kapi with --force")
+	assert.Equal(t, 2, held("main"))
+
+	require.NoError(t, push("job-3", "later", map[string]any{"content_model_epoch": 3}))
+	assert.Equal(t, 3, held("later"), "the first push to a stream")
+	assert.Equal(t, 2, held("main"))
+	assert.Zero(t, held("feature"))
+}

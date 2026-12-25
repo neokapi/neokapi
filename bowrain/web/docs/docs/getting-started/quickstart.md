@@ -3,7 +3,7 @@ sidebar_position: 3
 title: Quick start
 slug: /quickstart
 description: Get content into a Bowrain workspace, from the systems where it is already stored, from a repository with no pipeline, or from a developer's checkout.
-keywords: [quick start, bowrain, connectors, workspace, context scan, review, publish, kapi]
+keywords: [quick start, bowrain, connectors, workspace, context scan, review, kapi]
 ---
 
 # Quick start
@@ -33,7 +33,7 @@ in. Bowrain creates a personal workspace on your first login.
    approve what is right. The workspace learns more as you work.
 2. **Create a project** and bring content in. Upload files directly in the web
    app, or connect the systems that store your content (WordPress, HubSpot,
-   Figma) to import source and publish results back. See
+   Figma) to read it from there. See
    [First login and first project](/server/getting-started) and
    [Connectors](/server/connectors).
 3. **Review the context.** In the project's [review plan](/reviewing-a-large-project),
@@ -42,13 +42,13 @@ in. Bowrain creates a personal workspace on your first login.
 4. **Check the article.** A [run](/server/staying-up-to-date) may already have drafted it.
    Read the findings against the terms you chose. Check a sentence in each
    language you review.
-5. **Review and publish.** In the project's [review](/server/review),
-   approve what is right. A correction that keeps coming back can
-   [become a rule](/server/context-voice). Then export, or publish back
-   through the connector.
+5. **Review.** In the project's [review](/server/review), approve what is right.
+   A correction that keeps coming back can
+   [become a rule](/server/context-voice).
 
-The end-to-end path for this route is
-[Publish on brand](/server/publish-on-brand).
+The translations stay in Bowrain, and a script or a build of your own takes them
+from there. See
+[Taking translations to a website or a design](/server/connectors#taking-translations-out).
 
 ## From a repository {#from-a-repository}
 
@@ -69,7 +69,7 @@ See the [GitHub / GitLab connector](/server/connectors/github) for setup, and
 
 [Connect the checkout with kapi](/connect#set-it-up) when
 the writer needs the result back in a working tree. Connect the checkout
-to the intended workspace and check the languages and files in the recipe.
+to the intended workspace and check the languages and files in `kapi.yaml`.
 Send the source to Bowrain. Use the same [review plan](/reviewing-a-large-project)
 to decide on terms and on what fails a check. The writer can then pull the
 results and inspect the changed files before committing them.
@@ -79,6 +79,5 @@ results and inspect the changed files before committing them.
 - [Connectors](/server/connectors): every route into a workspace, side by side
 - [The loop](/the-loop): one sentence, from the first draft to the next
 - [How content stays up to date](/server/staying-up-to-date): what a run does and who starts it
-- [Publish on brand](/server/publish-on-brand): the content route, end to end
 - [Continuous integration](/connect/ci): pipelines and the ship gate
 - [Connect a repository](/connect): every step, with a video

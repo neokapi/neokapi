@@ -17,7 +17,7 @@ func (a *App) SaveProjectFlow(tabID, name string, spec *flow.StepsSpec) error {
 		return fmt.Errorf("tab %q not found", tabID)
 	}
 	if op.Project == nil {
-		return errors.New("the tab has no project recipe")
+		return errors.New("the tab has no kapi.yaml")
 	}
 	if name == "" {
 		return errors.New("a flow needs a name")
@@ -45,7 +45,7 @@ func (a *App) SetDefaultFlow(tabID, name string) error {
 		return fmt.Errorf("tab %q not found", tabID)
 	}
 	if op.Project == nil {
-		return errors.New("the tab has no project recipe")
+		return errors.New("the tab has no kapi.yaml")
 	}
 	if name != "" {
 		if _, ok := op.Project.Flows[name]; !ok {
@@ -70,7 +70,7 @@ func (a *App) RenameProjectFlow(tabID, oldName, newName string) error {
 		return fmt.Errorf("tab %q not found", tabID)
 	}
 	if op.Project == nil {
-		return errors.New("the tab has no project recipe")
+		return errors.New("the tab has no kapi.yaml")
 	}
 	if newName == "" {
 		return errors.New("a flow needs a name")

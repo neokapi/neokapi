@@ -185,12 +185,12 @@ You can select the engine at three levels, each narrower than the last:
 - **A flow step** sets the engine in its config. This is the normal case:
   segmentation is an ordinary annotation stage placed before recycling and
   translation.
-- **A project** sets per-tool defaults under `defaults.tools`. A recipe can then
+- **A project** sets per-tool defaults under `defaults.tools`. A `kapi.yaml` can then
   fix the engine and its parameters once for every flow in the project.
 - **A single invocation** overrides both: `kapi exec segmentation <file>
   --engine srx --rules-path .kapi/rules.srx`.
 
-`defaults.segmentation` in the recipe is a different setting. It is the
+`defaults.segmentation` in `kapi.yaml` is a different setting. It is the
 **extract-side toggle** and does not select an engine. `source` turns the opt-in
 segmentation overlay on for `kapi extract`, and `srx` can point at a ruleset
 file ([Bilingual format interop](bilingual-interop.md)).
@@ -274,7 +274,7 @@ and what the self-check reports:
 - [Model and translation providers](../engine/model-providers.md): the registry pattern the engine registry mirrors
 - [Bilingual format interop](bilingual-interop.md): how spans project into a bilingual file and back
 - [Content memory](../context/content-memory.md): per-segment lookup, the reason segmentation exists
-- [Segmentation](/framework/segmentation): the configuration guide, with flags and worked recipes
+- [Segmentation](/framework/segmentation): the configuration guide, with flags and worked examples
 
 ## Implementation notes {#implementation-notes}
 

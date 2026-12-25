@@ -354,6 +354,35 @@ func TestOrchestrator_DriveParks(t *testing.T) {
 	assert.Equal(t, 1, toConvergenceRunView(got).FailingChecks)
 }
 
+// A run's record says what all its passes came to. The second pass here finds
+// what the first one drafted, and drafts nothing.
+func TestOrchestrator_RecordAddsThePassesUp(t *testing.T) {
+	s, runStore := newOrchestratorHarness(t)
+	ctx := t.Context()
+	run := &bstore.ConvergenceRun{ProjectID: "proj-1", Trigger: "push", State: bstore.ConvergenceRunRunning}
+	require.NoError(t, runStore.CreateRun(ctx, run))
+
+	state := convergence.PassState{UnitTotals: map[string]int{"de": 10}, Pending: []string{"de"}}
+	passes := []convergence.PassProduction{
+		{Done: 10, ViaAI: 7, ViaDraft: 3},
+		{Done: 10, ViaDraft: 10},
+	}
+	s.convergence.driveWith(ctx, run, convergence.LoopFuncs{
+		Derive: func(context.Context) (convergence.PassState, error) { return state, nil },
+		Produce: func(_ context.Context, _ string, pass int, _ *convergence.Emitter) (convergence.PassProduction, error) {
+			state.Produced, state.FailingChecks, state.FailingByLocale = 9, 1, map[string]int{"de": 1}
+			return passes[pass-1], nil
+		},
+	})
+
+	got, err := runStore.GetRun(ctx, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, 2, got.Passes)
+	assert.Equal(t, []convergence.LocaleStanding{{
+		Locale: "de", State: convergence.LocaleParked, Units: 10, Produced: 10, ViaAI: 7, ViaDraft: 3, FailingChecks: 1,
+	}}, got.Standing)
+}
+
 func TestOrchestrator_SSEReplayAndLive(t *testing.T) {
 	s, runStore := newOrchestratorHarness(t)
 	ctx := context.Background()
@@ -488,7 +517,7 @@ func TestCountFailingBlocks(t *testing.T) {
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main",
 		[]*model.Block{dropped, clean, nonTranslatable}))
 
-	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr}, nil, nil, nil, nil)
+	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr}, nil, nil, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, failing.byLocale[fr])
 }
@@ -509,7 +538,7 @@ func TestCountFailingBlocks_AllLocalesInOneWalk(t *testing.T) {
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main", []*model.Block{b}))
 
-	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de}, nil, nil, nil, nil)
+	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de}, nil, nil, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, failing.byLocale[fr], "French dropped the placeholder")
 	assert.Zero(t, failing.byLocale[de], "German kept it")
@@ -541,12 +570,12 @@ func TestCountFailingBlocks_ChangedProtectedTextBelowFullCoverage(t *testing.T) 
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
 	require.NoError(t, cs.StoreBlocksForItem(t.Context(), "p1", "main", "docs/install.md", []*model.Block{b}))
 
-	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", nil, []model.LocaleID{fr}, nil, nil, nil)
+	failing, err := countFailingBlocks(t.Context(), cs, "p1", "main", nil, []model.LocaleID{fr}, nil, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, failing.byItem[fr]["docs/install.md"], "the item is owed a new draft")
 	assert.Zero(t, failing.byLocale[fr], "the locale's count is the checks' alone")
 
-	checked, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr}, nil, nil, nil, nil)
+	checked, err := countFailingBlocks(t.Context(), cs, "p1", "main", []model.LocaleID{fr}, nil, nil, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, checked.byLocale[fr], "at full coverage the checks fail it")
 }
@@ -558,17 +587,18 @@ func TestBlockCoverage_CountsTranslatablesPerLocale(t *testing.T) {
 	translated.SetEdition(model.Variant(fr), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Oui"}}}})
 	untranslated := model.NewBlock("b2", "No")
 	nonTranslatable := &model.Block{ID: "b3", Translatable: false}
+	emptyOriginal := model.NewBlock("b4", "")
 
 	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "coverage.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main",
-		[]*model.Block{translated, untranslated, nonTranslatable}))
+		[]*model.Block{translated, untranslated, nonTranslatable, emptyOriginal}))
 
 	cov, err := blockCoverage(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de})
 	require.NoError(t, err)
-	assert.Equal(t, 2, cov[fr].total, "the non-translatable block is not a unit")
+	assert.Equal(t, 2, cov[fr].total, "neither the non-translatable block nor the empty original is a unit")
 	assert.Equal(t, 1, cov[fr].translated)
 	assert.Equal(t, 2, cov[de].total)
 	assert.Zero(t, cov[de].translated, "nothing is translated into German")
@@ -581,7 +611,7 @@ func TestBlockCoverage_NoLocalesReadsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, cov)
 
-	failing, err := countFailingBlocks(t.Context(), nil, "p1", "main", nil, nil, nil, nil, nil)
+	failing, err := countFailingBlocks(t.Context(), nil, "p1", "main", nil, nil, nil, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, failing.byLocale)
 	assert.Empty(t, failing.byItem)

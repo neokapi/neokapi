@@ -1,6 +1,7 @@
 ---
 sidebar_position: 1
 title: Architecture
+sidebar_label: Overview
 description: "An overview of the neokapi framework architecture: the streaming pipeline, content model, format readers and writers, composable tools, and the multi-module Go structure."
 keywords: [neokapi, architecture, streaming pipeline, content model, content engine, multilingual content, go modules]
 ---
@@ -79,7 +80,7 @@ neokapi/
 │   ├── registry/                    # FormatRegistry, ToolRegistry
 │   ├── ai/                          # LLM-backed tools and prompt assembly
 │   ├── check/                       # Report and Finding
-│   ├── project/                     # kapi.yaml recipe, context axes, gates
+│   ├── project/                     # kapi.yaml, context axes, gates
 │   ├── profile/                     # Voice profiles and term rules
 │   ├── kbf/                         # Content bundle (.kbf.json) and its validator
 │   ├── plugin/                      # Plugin manifests and the gRPC protocol

@@ -8,9 +8,25 @@ import (
 	"strings"
 
 	"github.com/mattn/go-isatty"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/output"
 )
+
+// setAsideCounts counts what the warnings of a plan leave out: files no
+// installed reader opens, and targets a run does not write
+// (unsafeTargetWarnings).
+func setAsideCounts(warnings []check.Warning) (unread, left int) {
+	for _, w := range warnings {
+		if w.Code == check.WarningFormatNoReader {
+			unread++
+		} else {
+			left++
+		}
+	}
+	return unread, left
+}
 
 // formatPlanLine compresses the up-plan into the one-line header a run prints
 // before executing, cost visibility before any tokens burn.
@@ -22,20 +38,23 @@ func formatPlanLine(plan UpPlanOutput) string {
 	if plan.NoTargets {
 		return "plan: no collection has a target path, reconciling the source only"
 	}
-	if plan.readNothing && len(plan.Warnings) > 0 {
+	unread, left := setAsideCounts(plan.Warnings)
+	if plan.readNothing && unread > 0 {
 		return fmt.Sprintf("plan: nothing priced: no installed reader opens this project's content (%d file(s) set aside)",
-			len(plan.Warnings))
+			unread)
 	}
-	// Content set aside for want of a reader is named on every other line, so a
-	// plan over part of the project never reads as a plan over all of it.
+	// What the run leaves out is named on every other line, so a plan over part
+	// of the project never reads as a plan over all of it.
 	aside := ""
-	if n := len(plan.Warnings); n > 0 {
-		aside = fmt.Sprintf(" · %d file(s) set aside: no reader installed", n)
+	if unread > 0 {
+		aside = fmt.Sprintf(" · %d file(s) set aside: no reader installed", unread)
 	}
-	if t.MissingTarget == 0 && t.Stale == 0 && t.Unanswered == 0 {
+	if left > 0 {
+		aside += fmt.Sprintf(" · %d translated file(s) left as they are, named at the end", left)
+	}
+	if t.MissingTarget == 0 && t.Stale == 0 && t.Unanswered == 0 && t.OutdatedFiles == 0 {
 		if t.UnreadTargets > 0 {
-			return fmt.Sprintf("plan: %d produced block(s) not priced: the store has not read their committed "+
-				"translations yet, so this run drafts what the record declines", t.UnreadTargets) + aside
+			return "plan: " + unpriced(t.UnreadTargets) + aside
 		}
 		if plan.upToDate {
 			return "plan: every language is up to date, so this run drafts nothing and verifies gates" + aside
@@ -46,20 +65,33 @@ func formatPlanLine(plan UpPlanOutput) string {
 		return "plan: every block has a committed target the content memory answers, so this run verifies gates"
 	}
 	// The kinds of work the run will do, then what it costs. Each kind is named
-	// on its own. A stale unit is one a person had decided, and the run spends
-	// a provider call replacing that decision's subject. An unanswered unit
-	// holds a translation the record does not stand behind, and the draft
-	// replaces it. The leverage and token figures cover all of them, because
-	// the run treats them alike.
+	// on its own. A stale unit holds a translation of an earlier source, and
+	// the run spends a provider call replacing it. An unanswered unit holds a
+	// translation the record does not stand behind, and the draft replaces it.
+	// The leverage and token figures cover all of them, because the run treats
+	// them alike.
 	var work []string
 	if t.MissingTarget > 0 {
 		work = append(work, fmt.Sprintf("%d block(s) missing", t.MissingTarget))
 	}
 	if t.Stale > 0 {
-		work = append(work, fmt.Sprintf("re-drafting %d stale block(s): their source changed since the translation was decided", t.Stale))
+		// A run whose flow drafts nothing leaves the ones the content memory
+		// does not answer as they are.
+		doing := "re-drafting "
+		if !plan.FlowDrafts {
+			doing = ""
+		}
+		work = append(work, fmt.Sprintf("%s%d stale block(s): their source reads differently now than when the translation was made", doing, t.Stale))
+	}
+	if t.OutdatedFiles > 0 {
+		work = append(work, fmt.Sprintf("writing %d translated file(s) again: their source lost a text or has its texts in another order", t.OutdatedFiles))
 	}
 	if t.Unanswered > 0 {
-		work = append(work, fmt.Sprintf("drafting %d block(s) the content memory does not answer", t.Unanswered))
+		doing := "drafting "
+		if !plan.FlowDrafts {
+			doing = ""
+		}
+		work = append(work, fmt.Sprintf("%s%d block(s) the content memory does not answer", doing, t.Unanswered))
 	}
 	// Stored AI translations are named the way the run's own per-locale line
 	// names them, and only when there are any: a run that serves nothing from
@@ -70,6 +102,12 @@ func formatPlanLine(plan UpPlanOutput) string {
 	}
 	line := fmt.Sprintf("plan: %s · %d recycled%s · %d AI · ≈%s tokens%s",
 		strings.Join(work, " · "), t.MemoryExact, drafts, t.AIRemaining, compactTokens(t.TokenEstimate), olderPromptNote(plan))
+	if t.UnreadTargets > 0 {
+		line += " · " + unpriced(t.UnreadTargets)
+	}
+	if t.OutOfReach > 0 {
+		line += fmt.Sprintf(" · %d left as they are: this run drafts nothing", t.OutOfReach)
+	}
 	if plan.Provider != "" {
 		if plan.Subscription {
 			line += fmt.Sprintf(" · %s (your subscription)", plan.Provider)
@@ -78,6 +116,11 @@ func formatPlanLine(plan UpPlanOutput) string {
 		}
 	}
 	return line + aside
+}
+
+// unpriced names the blocks a plan cannot price (UpPlanScope.UnreadTargets).
+func unpriced(n int) string {
+	return fmt.Sprintf("%d block(s) not priced: this checkout has no project store yet", n)
 }
 
 // compactTokens renders a token estimate at header scale (61k, 1.2M).
@@ -97,7 +140,7 @@ func compactTokens(n int) string {
 // same local surface and delegates to ExecuteUp for the local venue.
 func AddUpFlags(cmd Command) {
 	cmd.Flags().Int("passes", 0, "maximum reconciliation passes (0 = loop until up to date or waiting for review, capped at 5; 1 = single pass)")
-	cmd.Flags().Int("jobs", 0, "how many languages to catch up concurrently per pass (0 = the recipe's defaults.jobs, else 4)")
+	cmd.Flags().Int("jobs", 0, "how many languages to catch up concurrently per pass (0 = defaults.jobs in kapi.yaml, else 4)")
 	cmd.Flags().Bool("no-extract", false, "skip the pre-pass source-drift check and block-store re-extraction")
 	cmd.Flags().Bool("no-checks", false, "skip the bound checks in the loop (produced blocks count as translated even when failing guardrails)")
 	cmd.Flags().Bool("recycle-only", false, "fill only the targets the content memory answers exactly, in one pass, with no provider calls")
@@ -172,6 +215,17 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	if recycleOnly {
 		untilGate, maxPasses = false, 1
 	}
+	if a.printOps == nil {
+		// The run writes to the project store. Created before the run is priced,
+		// the plan knows which languages the run passes over.
+		layout, err := project.LayoutFor(projectPath)
+		if err != nil {
+			return err
+		}
+		if _, err := a.ProjectDB(cmd.Context(), layout.Root); err != nil {
+			return fmt.Errorf("open the project store: %w", err)
+		}
+	}
 	tty := a.DefaultAISetupIO(cmd).IsTTY()
 	needsSetup := tty && preReview && proj.DeclaresTargetLanguages() && proj.WritesTargets()
 	if !preReview && !recycleOnly {
@@ -224,6 +278,7 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	// agents and CI; otherwise a renderer paints per-locale progress
 	// on stderr, in place on a TTY, line-per-event on plain streams.
 	// --quiet keeps today's summary-only behavior.
+	planned := plannedUp(cmd)
 	jsonOut := BoolFlag(cmd, "json") && !printing
 	var onEvent func(convergence.Event)
 	var stream *output.NDJSONStream
@@ -243,7 +298,7 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 		// preamble silently vanishing looks identical to a build where it was
 		// never printed, and the usual cause (a memory store that will not open)
 		// is the same fault that would make the plan's leverage figure wrong.
-		if plan, perr := a.computeProjectPlan(cmd.Context(), proj, projectPath, planRun{cmd: cmd, noChecks: BoolFlag(cmd, "no-checks")}); perr != nil {
+		if plan, perr := a.computeProjectPlan(cmd.Context(), proj, projectPath, planned); perr != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: up: cannot show the plan preamble: %v (the run continues)\n", perr)
 		} else {
 			if !decided {
@@ -264,7 +319,7 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	var olderOutcome *OlderPromptOutcome
 	var olderPlan UpPlanOutput
 	if (jsonOut || a.Quiet) && !printing {
-		if plan, perr := a.computeProjectPlan(cmd.Context(), proj, projectPath, planRun{cmd: cmd, noChecks: BoolFlag(cmd, "no-checks")}); perr != nil {
+		if plan, perr := a.computeProjectPlan(cmd.Context(), proj, projectPath, planned); perr != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: up: cannot count the AI translations made with an older prompt: %v (the run continues)\n", perr)
 		} else {
 			olderPlan = planUnder(plan, a.olderPrompt)
@@ -296,7 +351,8 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	}
 	if printing {
 		// The change set is the run's output (WithPrintedOps).
-		return nil
+		writeSetAside(cmd.ErrOrStderr(), result.Warnings)
+		return leftOutError(result.leftOut())
 	}
 	result.OlderPrompt = olderOutcome
 	if olderOutcome != nil && a.Quiet && !jsonOut {
@@ -309,7 +365,10 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 		}
 		result.PreReview = pre
 	}
-	return PrintUpResultStream(cmd, stream, result)
+	if err := PrintUpResultStream(cmd, stream, result); err != nil {
+		return err
+	}
+	return leftOutError(result.leftOut())
 }
 
 // PrintUpResult renders a convergence result the way `kapi up` does. Callers that

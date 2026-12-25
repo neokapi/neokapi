@@ -30,7 +30,7 @@ you may decide.
 | Filter | What it lists |
 | --- | --- |
 | **Changes** | [Changes to the terms](/server/context#changes) that a second person approves |
-| **Suggestions** | Rules and terms somebody suggested, or that [your corrections suggest](/server/context-voice#where-it-shows-up) |
+| **Suggestions** | [Terms and their translations](/server/terminology#review-a-term), and rules somebody suggested or that [your corrections suggest](/server/context-voice#where-it-shows-up) |
 | **Conflicts** | Source text that changed in Bowrain and in its file, for [you to choose from](#conflicts) |
 | **Source text** | Fixes to the source that a colleague proposed |
 | **Translations** | Translations nobody has approved yet. Choose a language to see only that one |
@@ -76,12 +76,12 @@ the checks found, the rules that apply there and how the translation was written
 | You choose | What it does |
 | --- | --- |
 | **Approve** | Approves the translation for that language. It needs the `review` permission for the language, which the **Reviewer** role includes |
-| **Reject** | Sends it back for a new draft |
+| **Reject** | Sends it back for a new draft. You can pick what is wrong and add a note, and the next draft is written with them. It needs the `review` permission too |
 | **Edit** | Opens the source and the translation side by side, and you fix the draft. When people keep making the same fix, Bowrain [suggests a rule](/server/context-voice) |
 
 Each language is decided on its own. Approving the French text changes nothing
-in German, and a French reviewer can approve only French. A translator can edit
-and reject, and cannot approve. One approval is enough, unless your workspace's
+in German, and a French reviewer can approve only French. A translator can edit,
+and cannot approve or reject. One approval is enough, unless your workspace's
 policy asks for more.
 
 To review one file, open it under **Content** and choose **Review**. With a project
@@ -100,6 +100,9 @@ A decision applies to the wording you read. If the translation changed after you
 opened it, Bowrain records nothing, shows you the current one, and asks again. If
 it was removed, you are told.
 
+The same applies to the original beside it. If the original changed, nothing is
+decided, and you see the new one. Read the translation against it, and then decide.
+
 A correction gets the same test, and the project's checks run on it. If they find
 a problem in your wording, you can change it or save it anyway.
 
@@ -116,16 +119,18 @@ Sometimes the draft is right and the problem is elsewhere. Under the document:
 
 | Action | What happens |
 | --- | --- |
-| **Mark as term** | Select a word in the source first. Records that it is a term, and its status. Making it preferred or forbidden [waits for a second person](/server/context#tiered-governance) |
+| **Add a term** | Select words in the source first. Adds them to the terms with their translation. **Do not translate** and **Do not use** [wait for a second person](/server/context#tiered-governance) |
 | **Propose a source change** | Sends your fix to someone who may edit the source. They see how many languages it affects. Once accepted, every language is drafted again. The fix keeps the formatting and the variables of the text: to remove one, change the file. A text with plural forms is also changed in its file |
 | **Suggest a rule** | Suggests a rule for the voice that applies to this text, from the words you selected. It [waits under **Suggestions**](/server/context-voice#where-it-shows-up) |
 
 ### Approve many at once {#bulk-approval}
 
 With a project picked, **Approve all that pass** approves every translation in the
-list that has no failing check and whose voice score meets the bar you set. It
-first says how many that is, and why the rest stay for you to read. In a workspace that blocks self-approval, that includes the ones
-you wrote yourself.
+list that has no failing check and whose voice score meets the bar you set. The
+score is for the words as they are now, against the voice that applies where the
+text sits. It first says how many that is, and why the rest stay for you to read.
+In a workspace that blocks self-approval, that includes the ones you wrote
+yourself.
 
 ### Approving your own work {#machine-authorship}
 
@@ -166,8 +171,11 @@ Each approval writes two records:
 
 ### Notices {#notifying-reviewers}
 
-When a run leaves text for review, Bowrain creates a review task, sends an email,
-and shows the number waiting in the app, with the languages.
+When a run leaves text for review, Bowrain tells the reviewers of each language in
+which something waits, and shows the number waiting in the app. They hear of that
+language again when new text waits after everything was decided. A change to the
+rules or terms that waits for your approval also reaches you by email, unless you
+[turn that email off](/server/workspaces#emails).
 
 ### After the last approval {#after-the-last-approval}
 
@@ -208,22 +216,24 @@ writing stays in the editor.
 An unclear source makes unclear translations, and you pay for each one. A
 project can therefore hold its translations until the source has been
 [written or approved](/server/staying-up-to-date#source-first). The setting is
-`translate_after` in the recipe, and [every push sends it](/connect#settings-a-push-carries).
+`translate_after` in `kapi.yaml`, and [every push sends it](/connect#settings-a-push-carries).
 
 When a run finds source that is not ready:
 
-- it stops for that text and says how much waits. **Runs** shows **Source not
-  ready**. The run does not count as failed.
-- it creates a source review task for someone who may edit the source. Work
-  through its terms, placeholders and words that must not be translated.
+- it stops for that text. **Drafting waits for the source text**, under **Needs
+  you** on **Home**, names the documents. The run does not count as failed.
+- it tells the people who may edit the source, once. Work through the terms, the
+  placeholders and the words that must not be translated.
 
-The next run translates what you approved. To translate without waiting, set
-`translate_after: none`.
+When you edit or approve the source text in Bowrain, or push it again, the next
+run looks at that text again and translates what is ready. In a project that
+runs on every push, that run starts by itself. A lower `translate_after` starts
+one too. To translate without waiting, set `translate_after: none`.
 
 ## What a language can ship as {#ship-states}
 
-Bowrain works out one state per language, for each project and each collection. In
-**Content**, **Languages** shows them:
+Bowrain works out one state per language. **Languages** on the project's **Home**
+shows them:
 
 | State | In the app | Meaning |
 | --- | --- | --- |
@@ -232,10 +242,25 @@ Bowrain works out one state per language, for each project and each collection. 
 | `pending` | **Pending** | Something is missing, fails a check, was rejected, or was decided for a source that has since changed |
 
 A translation with a forbidden word, or without a required one, fails a check,
-unless the rule only advises. That covers your terms and the `term_rules:` in the
-recipe. Where terms apply, a text without a result for them also keeps the
+unless the rule only advises. That covers your terms and the `term_rules:` in
+`kapi.yaml`. Where terms apply, a text without a result for them also keeps the
 language at `pending`. A low voice score does not change the state. It only keeps
 the text out of **Approve all that pass**.
+
+A translation that is the same text as its source fails a check as well, because
+nobody may have translated it. A name can be right as it is: approve the
+translation, or keep the word as a term that stays the same in every language. A
+text that is only a number, an address, a placeholder or code passes.
+
+A rejected translation keeps the language at `pending` until the text has another
+translation or somebody approves this one. Bowrain stops making drafts of a text
+whose drafts you keep rejecting. A person then writes the translation, and the
+language waits for it.
+
+When a term or a voice changes, Bowrain checks the translations again. The page
+shows how many are **not checked yet**, and the language stays at `pending` until
+they are done. If the voice profile you bound was deleted or can't be used, its
+texts have no result. Bind another one to let the language ship.
 
 The state is the same on every screen, in `kapi check --ship`, and in the
 manifest your site can read to hide a language that is not ready:
@@ -243,14 +268,19 @@ manifest your site can read to hide a language that is not ready:
 - from the server, at `GET /api/v1/projects/:id/ship.json`;
 - from a build, with `kapi status --ship --emit ship.json`.
 
+While Bowrain checks translations again, the server's manifest keeps the last
+finished answer for that language for up to a day, so your site doesn't lose it.
+A language with a failing check is withheld at once. A text that is the same as
+its source is the exception: your visitors read the same words either way, so the
+server's manifest goes on listing the language.
+
 In the manifest, `"not_governed": ["terms"]` marks a language that no terms apply
 to.
 
 Choose the bar that suits the content. A legal notice needs a person
 (`established`). A help article may ship when its checks pass (`translated`). The
-recipe's
-[`ship_gate`](https://neokapi.github.io/reference/project-file#ship-gates) keeps
-that choice, for the project or for one part of it.
+[`ship_gate`](https://neokapi.github.io/reference/project-file#ship-gates) in
+`kapi.yaml` keeps that choice, for the project or for one part of it.
 
 ## Read the text where it ships {#review-in-place}
 

@@ -12,7 +12,6 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/blockstore"
-	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/occurrence"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -107,14 +106,6 @@ type ContextLivesResult struct {
 	Notes       []string               `json:"notes"`
 }
 
-// ContextBlessingDTO contains a unit approval and its source basis.
-type ContextBlessingDTO struct {
-	Unit       string `json:"unit"`
-	Variant    string `json:"variant,omitempty"`
-	Status     string `json:"status,omitempty"`
-	TargetHash string `json:"target_hash,omitempty"`
-}
-
 // ContextRelatesResult answers "how it relates", at project reach.
 //
 // Reach is stated rather than implied: a local project holds its own subgraph
@@ -126,12 +117,11 @@ type ContextBlessingDTO struct {
 // the same concept, so the desktop and the platform answer "how often" from
 // the same edges.
 type ContextRelatesResult struct {
-	Subject          string               `json:"subject"`
-	Reach            string               `json:"reach"`
-	Occurrences      []host.ContextUse    `json:"occurrences"`
-	OccurrencesTotal int                  `json:"occurrences_total"`
-	Blessings        []ContextBlessingDTO `json:"blessings"`
-	Notes            []string             `json:"notes"`
+	Subject          string            `json:"subject"`
+	Reach            string            `json:"reach"`
+	Occurrences      []host.ContextUse `json:"occurrences"`
+	OccurrencesTotal int               `json:"occurrences_total"`
+	Notes            []string          `json:"notes"`
 }
 
 // ContextSearchResult is the grouped by-content answer plus the content group
@@ -190,7 +180,7 @@ func ignoredAt(op *openProject, relPath string) bool {
 // whatever an upward walk from the process's working directory would find.
 func (a *App) contextCommand(ctx context.Context, op *openProject) (host.Command, error) {
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("the tab has no project recipe on disk")
+		return nil, errors.New("the tab has no kapi.yaml on disk")
 	}
 	cmd := host.NewEnvCommand(ctx, "context-explorer")
 	host.AddProjectFlag(cmd)
@@ -247,7 +237,7 @@ func (a *App) ContextAt(tabID, relPath, locale string, limit int) (*host.Context
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("the tab has no project recipe on disk")
+		return nil, errors.New("the tab has no kapi.yaml on disk")
 	}
 	if relPath == "" {
 		return nil, errors.New("no path")
@@ -392,7 +382,7 @@ func (a *App) ContextLives(tabID, collection, relPath string, limit int) (*Conte
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil {
-		return nil, errors.New("the tab has no project recipe on disk")
+		return nil, errors.New("the tab has no kapi.yaml on disk")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), contextExplorerTimeout)
 	defer cancel()
@@ -519,12 +509,11 @@ func documentMatches(document, point string) bool {
 	return document == point || strings.HasPrefix(document, point+"/")
 }
 
-// ContextRelates returns graph relationships for a term, concept or block.
-// Term and concept queries read uses_term edges, which extraction writes and
-// a read after a terms change rebuilds (host.App.RefreshContextGraph). Usage
-// counts therefore match the search pane and the platform's counts.
-// Block queries return decisions associated with the block's content key.
-func (a *App) ContextRelates(tabID, kind, subject string, limit int) (*ContextRelatesResult, error) {
+// ContextRelates returns where a term, or a concept by its id, is used. It
+// reads the uses_term edges, which extraction writes and a read after a terms
+// change rebuilds (host.App.RefreshContextGraph). Usage counts therefore match
+// the search pane and the platform's counts.
+func (a *App) ContextRelates(tabID, subject string, limit int) (*ContextRelatesResult, error) {
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
@@ -539,21 +528,10 @@ func (a *App) ContextRelates(tabID, kind, subject string, limit int) (*ContextRe
 		Subject:     subject,
 		Reach:       "project",
 		Occurrences: []host.ContextUse{},
-		Blessings:   []ContextBlessingDTO{},
 		Notes:       []string{},
 	}
 	if limit <= 0 {
 		limit = host.DefaultContextSearchLimit
-	}
-
-	if kind == "block" {
-		blessings, berr := a.contextBlessings(ctx, op, subject)
-		if berr != nil {
-			out.Notes = append(out.Notes, berr.Error())
-			return out, nil
-		}
-		out.Blessings = blessings
-		return out, nil
 	}
 
 	src, cleanup, err := a.contextExplorerSources(ctx, op)
@@ -580,30 +558,6 @@ func (a *App) ContextRelates(tabID, kind, subject string, limit int) (*ContextRe
 	out.Occurrences = res.Uses
 	out.OccurrencesTotal = res.Total
 	out.Notes = append(out.Notes, res.Notes...)
-	return out, nil
-}
-
-// contextBlessings reads a block's decisions from the project's context subgraph.
-func (a *App) contextBlessings(ctx context.Context, op *openProject, contentKey string) ([]ContextBlessingDTO, error) {
-	root := filepath.Dir(op.Path)
-	g, err := a.hostEngine().ProjectGraph(ctx, root)
-	if err != nil {
-		return nil, fmt.Errorf("open project graph: %w", err)
-	}
-	scope := host.ProjectScope(op.Project)
-	found, err := contextgraph.BlessingsOfBlock(ctx, g, scope, contentKey)
-	if err != nil {
-		return nil, fmt.Errorf("read decisions: %w", err)
-	}
-	out := make([]ContextBlessingDTO, 0, len(found))
-	for _, b := range found {
-		out = append(out, ContextBlessingDTO{
-			Unit:       b.Unit,
-			Variant:    b.Variant,
-			Status:     b.Status,
-			TargetHash: b.TargetHash,
-		})
-	}
 	return out, nil
 }
 

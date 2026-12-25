@@ -17,7 +17,7 @@ import type {
   Shelf,
 } from "../types";
 import { NoteStrip, PaneError, PaneSkeleton } from "../atoms";
-import { BlockFocus, type DocumentPlace } from "./BlockFocus";
+import { BlockFocus } from "./BlockFocus";
 import { DockedSlice } from "./DockedSlice";
 import { ExploreMap } from "./ExploreMap";
 import { DecisionFocus } from "./DecisionFocus";
@@ -31,6 +31,7 @@ import { TermFocus } from "./TermFocus";
 import { VoiceFocus } from "./VoiceFocus";
 import { trailOf } from "./model";
 import type { SliceState } from "./slice";
+import { OpenInDocument, type TextLink } from "../textLink";
 import { useMap, useNeighbours, useShelfPager } from "./useNav";
 
 export interface FocusPageProps {
@@ -51,10 +52,8 @@ export interface FocusPageProps {
   onSendBack?: (decision: NavItem) => void;
   /** Draft a decision's translation again under the context now. */
   onRedraft?: (decision: NavItem) => Promise<RedraftResult | void> | void;
-  /** Open a block's document at the block, from the block's page. */
-  onViewInDocument?: (place: DocumentPlace) => void;
-  /** Open a block's document as soon as its page loads. */
-  openDocument?: boolean;
+  /** Draws the link to a text in its document. */
+  link: TextLink;
   /** The slice of the project map the docked map keeps, on a source that answers slices. */
   slice?: SliceState;
   /** Go to the Map view at a slice, from a tile of the docked map. */
@@ -112,17 +111,25 @@ function NodeFocus({
   onOpen,
   pager,
   actions,
+  link,
 }: {
   answer: NeighboursAnswer;
   onOpen: (ref: RelationSubject) => void;
   pager?: (relation: string) => (offset: number) => Promise<Shelf>;
   actions?: ReactNode;
+  link: TextLink;
 }) {
+  const { ref } = answer.subject;
   return (
     <div className="flex flex-col gap-4">
       <NodeCard
         subject={answer.subject}
-        actions={actions}
+        actions={
+          <>
+            {ref.kind === "document" && <OpenInDocument place={{ doc: ref.id }} link={link} />}
+            {actions}
+          </>
+        }
         stats={
           answer.subject.weight
             ? [{ id: "blocks", value: answer.subject.weight, label: t("blocks") }]
@@ -154,8 +161,7 @@ export function FocusPage({
   aside,
   onSendBack,
   onRedraft,
-  onViewInDocument,
-  openDocument,
+  link,
   slice,
   onSlice,
   className,
@@ -221,8 +227,7 @@ export function FocusPage({
             onOpen={open}
             pager={pager}
             actions={subjectActions}
-            onViewInDocument={onViewInDocument}
-            openDocument={openDocument}
+            link={link}
           />
         );
         break;
@@ -235,6 +240,7 @@ export function FocusPage({
             onOpen={open}
             pager={pager}
             actions={subjectActions}
+            link={link}
           />
         );
         break;
@@ -262,11 +268,20 @@ export function FocusPage({
             actions={subjectActions}
             onSendBack={onSendBack ? () => onSendBack(data.subject) : undefined}
             onRedraft={onRedraft ? () => onRedraft(data.subject) : undefined}
+            link={link}
           />
         );
         break;
       default:
-        body = <NodeFocus answer={data} onOpen={open} pager={pager} actions={subjectActions} />;
+        body = (
+          <NodeFocus
+            answer={data}
+            onOpen={open}
+            pager={pager}
+            actions={subjectActions}
+            link={link}
+          />
+        );
     }
   }
 

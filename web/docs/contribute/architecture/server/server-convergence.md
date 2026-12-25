@@ -42,8 +42,8 @@ while it waits. The other is a stream state it can read at any time.
 
 `host.App.ResolveUpVenue` decides whether `kapi up` runs locally or remotely,
 once, for every surface that offers the verb. The loop runs on the server when
-the recipe binds a server, and locally when it binds none. The server half comes from an
-installed plugin that reads the recipe's server block. When no installed plugin
+`kapi.yaml` binds a server, and locally when it binds none. The server half comes from an
+installed plugin that reads the project manifest's server block. When no installed plugin
 does, the run fails. The error names the plugin and the version to install. A
 local run in its place would spend the developer's provider and leave the
 server without the results. `kapi push` and `kapi pull` fail the same way, and
@@ -54,6 +54,10 @@ pushes, so the server's copy is current. Without a plugin that serves the
 project, `--local` still runs the loop, and a warning says that nothing is
 pushed. `--server` fails in a project that binds no server. A plan (`--plan`) never dispatches. The local plan over the working
 tree previews the server's actions.
+
+Both a server run and a `--local` one push, so `kapi up` fails before the first
+request in a connected project that enables a redaction policy
+([Redaction and clearance](../context/redaction.md#the-policy-and-its-readers)).
 
 On a server, `kapi up` is a push, a run, and a pull:
 
@@ -68,12 +72,15 @@ On a server, `kapi up` is a push, a run, and a pull:
    output and does not change the exit code
    ([Shared context](push-and-pull.md#shared-context)).
 
-The recipe's [`converge:` policy](server-protocol.md#the-recipe-binding)
+The project manifest's [`converge:` policy](server-protocol.md#the-recipe-binding)
 controls whether a push that stores content triggers a run. With `on-push`
 it does. With `manual` the push stores the content and records the items it
 changed as owed work, and the client can request a run separately. That run
-derives the recorded items rather than the whole stream. Both policies allow
-the server to resume held work.
+derives the recorded items rather than the whole stream. The policy applies the
+same way to content that reaches the server without a push, as an uploaded file
+or a connector's fetch. Only an item whose texts changed is recorded, so content
+that arrives again unchanged starts nothing. Both policies allow the server to
+resume held work.
 
 ### Server loop {#the-loop}
 
@@ -99,13 +106,15 @@ resolves it
 A run brings one stream up to date. A client starts a run with a **trigger** (`cli`
 from kapi), optional languages, and a **scope**. The scope is `all`,
 `ready-only` (translate only content that passes the source gate), or `none`
-(start nothing). The server can also start runs itself, after a push, for a
+(start nothing). The server can also start runs itself, for new content, for a
 recheck, or for work it released.
 
 Before a run, a client can request an **estimate**. An estimate starts nothing
-and calls no AI provider. It splits the source into ready and held content. For
-each language, it lists the work content memory would recycle and the work AI
-would draft, with a token and cost estimate and the workspace's balance.
+and calls no AI provider. It splits the source into ready and held content as
+the run will: text that no run has read yet is checked for the estimate as the
+run checks it. For each language, it lists the work content memory would recycle
+and the work AI would draft, with a token and cost estimate and the workspace's
+balance.
 
 A run reports its state, its completed passes, a status for each language, and
 its current loop phase. It ends in one of four states:
@@ -140,6 +149,14 @@ materialized, log lines, and exactly one `done` with the final state and stall
 reason. `kapi up --json` prints the same events as NDJSON, and the desktop app
 reads the same shape. Every surface therefore renders a run the same way,
 wherever the run executes.
+
+The counts of an event are those of its pass. A language's own standing in the
+run (`convergence.Standing`) adds the passes up: how many of its texts have a
+translation, how many of those the run drafted with AI or recycled, how many an
+earlier run had drafted, and how many fail a check after the last pass. A text
+that a later pass drafts again counts once. A server stores that standing in the
+run's record, so a client that reads the record and one that followed the events
+report the same numbers.
 
 A server sends a run's events as server-sent events, each with an id. A client
 that loses the connection reconnects with the last id it received, and the
@@ -226,6 +243,35 @@ item, nothing is held and the run continues.
 A held stream never fails a build. Its languages with outstanding work lag, and
 a pull writes the translations the server has.
 
+### What governs a draft {#governing-a-draft}
+
+A draft is written under the voice, the terms and the constraints in force where
+its item sits. A job drafts one item in one language, and reads them once, before
+it asks a model, into one value. The prompt, the wording taken from content
+memory, the check of the draft and the fingerprint recorded on it all come from
+that value, so none of them names a context that another did not have. A change
+to a term or a voice while a job drafts takes effect with the next job.
+
+The value is complete, or the draft is not made:
+
+- **There is nothing to read.** A project without terms, an item in no
+  collection and a point with no voice are answers. The draft is made without
+  them.
+- **It could not be read.** The job stops before a model is asked, waits, and
+  is tried again a bounded number of times. After the last attempt it says what
+  could not be read, and for which project. The translations already written
+  stay. A person who asks for a translation in the editor reads the same
+  sentence at once.
+- **It is bound and cannot be used.** The workspace no longer holds the voice, a
+  rule in it is invalid, or a point of the project manifest does not resolve.
+  Another attempt would answer the same, so the draft is made without that part.
+  The run says so once, in a log line that names the part and what puts it right,
+  however many files and languages it drafts. The checks name a voice that is
+  missing as well.
+
+Whoever shows or judges a translation keeps the last two apart as well: a voice
+that could not be read never counts as no voice.
+
 ### Rechecks {#rechecks}
 
 A change to terms, a voice profile or a decision can change the check results
@@ -240,7 +286,9 @@ point. A translation that fails and that a model wrote is drafted once more,
 and the draft is told which check failed and what it found. A translation a
 person, an agent or the content memory wrote is never drafted again: it stays
 failing until a person reviews it. A check that only binding the voice again
-can fix is no reason to draft.
+can fix is no reason to draft. Neither is a translation that is its source's
+text: a model that returned the source once mostly returns it again, and a name
+or a number is its own translation.
 
 Each translation gets one redraft per revision of its source. The server
 records the redraft, by item, unit, language and source revision, before it

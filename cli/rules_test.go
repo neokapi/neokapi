@@ -214,7 +214,7 @@ func TestRulesDecidesByFlag(t *testing.T) {
 
 	// The two rules are the kept name and "editor": dropping the editor rule
 	// took "redactor" out of the terms store and left the concept's preferred
-	// term standing, as a retraction does (host.retractTerm).
+	// term standing, as a retraction does (projector.WithoutRule).
 	empty := mustRules(t, a, "rules", "-p", recipe)
 	assert.Equal(t, "No suggestions to decide. 2 rules · 0 suggested · 0 narrowed.\nFind some in the files with: kapi context suggest\n", empty)
 }

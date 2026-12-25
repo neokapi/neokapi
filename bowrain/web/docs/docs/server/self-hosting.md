@@ -1,12 +1,12 @@
 ---
-title: Self-Hosting
+title: Self-hosting
 sidebar_position: 12
 description: Run your own Bowrain instance with Docker, the cooperating services a self-hosted deployment needs and how they fit together.
 ---
 
 import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
-# Self-Hosting
+# Self-hosting
 
 Run your own Bowrain instance with Docker, on infrastructure you control. A
 deployment is a set of cooperating services:
@@ -63,7 +63,7 @@ POSTGRES_PASSWORD=...                          # database password
 BOWRAIN_JWT_SECRET=$(openssl rand -base64 32)  # JWT signing secret
 BOWRAIN_OIDC_ISSUER_URL=...                    # your realm's issuer URL
 BOWRAIN_OIDC_CLIENT_SECRET=...                 # the bowrain client's secret
-BOWRAIN_APP_PUBLIC_URL=https://bowrain.example # the URL browsers use to reach Bowrain
+BOWRAIN_APP_PUBLIC_URL=https://bowrain.example # the URL browsers use to reach Bowrain; links in emails start with it
 # Drafting runs in the worker; configure an upstream AI provider:
 BOWRAIN_PLATFORM_PROVIDER=gemini               # or bedrock / openai / anthropic / ollama
 BOWRAIN_PLATFORM_API_KEY=...                   # provider API key
@@ -71,6 +71,11 @@ BOWRAIN_PLATFORM_API_KEY=...                   # provider API key
 
 Once up, the web UI is served through the proxy on port 80; new users self-register
 through your OIDC provider.
+
+Bowrain sends no emails until you name a mail server. Set `BOWRAIN_SMTP_HOST` and
+`BOWRAIN_SMTP_FROM`, with a username and password if your mail server asks for
+them. Until then an invitation is a link you copy from **People** in
+**Settings**. See [Email](/server/configuration#email).
 
 :::tip
 For a one-command local stack that also bundles Keycloak, an S3-compatible gateway and Mailpit,
@@ -88,7 +93,7 @@ with no OIDC setup and an offline AI provider by default, see the
 | `BOWRAIN_JWT_SECRET`         |           | JWT signing secret, required for auth                            |
 | `BOWRAIN_OIDC_ISSUER_URL`    |           | OIDC issuer URL (internal, reachable from the server)            |
 | `BOWRAIN_OIDC_PUBLIC_URL`    |           | Browser-facing URL of the identity provider, if it differs from the issuer URL |
-| `BOWRAIN_APP_PUBLIC_URL`     |           | The URL browsers use to reach Bowrain; sets the CORS and WebSocket origin allowlists |
+| `BOWRAIN_APP_PUBLIC_URL`     |           | The URL browsers use to reach Bowrain; sets the CORS and WebSocket origin allowlists, and links in emails start with it. Without it, no emails that need a link are sent |
 | `BOWRAIN_FORCE_SECURE_COOKIES` | `true`  | Marks session cookies `Secure` regardless of the request scheme  |
 | `BOWRAIN_OIDC_CLIENT_ID`     | `bowrain` | OIDC client ID                                                   |
 | `BOWRAIN_OIDC_CLIENT_SECRET` |           | OIDC client secret                                               |
@@ -266,58 +271,15 @@ docker pull ghcr.io/neokapi/bowrain-worker:0.5.0
 docker pull ghcr.io/neokapi/bowrain-web:0.5.0
 ```
 
-## Upgrading from 1.4.0 {#upgrading-from-1-4-0}
+## Updating {#updating}
 
-:::warning
-Release 1.5.0 removes the terms and the voice profiles that 1.4.0 stored on the
-server. Bowrain now keeps a record of every change to them and removes an entry
-that has none, and 1.4.0 kept no such record. Expect to lose them all at the
-first start. Content, translations and content memory stay.
-:::
-
-Save the terms before you upgrade, and add them again afterwards. The steps need
-an [API token](/server/members-and-roles#api-tokens) with full access, created
-by an owner of the workspace.
-
-1. **Back up the database.** Release 1.4.0 doesn't start on a database that
-   1.5.0 has opened, so [the backup](#backup) is the only way back.
-
-2. **Save the terms of each workspace** while 1.4.0 still runs. The file holds the
-   concepts and their terms, but not the relations between concepts. For a
-   workspace whose address is `acme`:
-
-   ```bash
-   curl -fsS -H "Authorization: Bearer $TOKEN" -o acme-terms.json \
-     https://bowrain.example.com/api/v1/acme/concepts/export/json
-   ```
-
-3. **Note your voice profiles.** Write down which projects and collections each
-   one is bound to. If no checkout holds a profile, copy its text too.
-
-4. **Upgrade the server, the worker and the web app together.** Set the tag of all
-   three images to `1.5.0` and start the stack again.
-
-5. **Add the terms again.** The workspace needs at least one project. The command
-   removes the `revisions` field from the file first. With that field left in, the
-   import reports every concept as deleted and adds none.
-
-   ```bash
-   jq 'del(.revisions) | {json_content: tojson}' acme-terms.json |
-     curl -fsS -H "Authorization: Bearer $TOKEN" \
-       -H "Content-Type: application/json" --data-binary @- \
-       https://bowrain.example.com/api/v1/acme/concepts/import/json
-   ```
-
-   The answer counts the concepts in `imported` and lists the ones it left out in
-   `conflicts`.
-
-6. **Add the voice profiles again.** Push from a checkout that holds the profile,
-   or enter it again under **Context**. Then bind it to the projects and
-   collections you noted. A profile's id is now made from its name, so a
-   script that uses the old id needs the new one.
-
-The [release notes](https://github.com/neokapi/neokapi/releases) list what else
-changes for the people and the scripts that use your server.
+1. **[Back up the database](#backup).** The new server changes the database when
+   it starts, and an [older version](#running-an-older-version) can't use it
+   afterwards.
+2. **Read what breaks** in the
+   [release notes](https://github.com/neokapi/neokapi/releases).
+3. **Change the tag of all three images** to the same version, and start the
+   stack again.
 
 ## Running an older version {#running-an-older-version}
 

@@ -13,14 +13,14 @@ aspects:
   - Step order
   - The default flow
 outro:
-  line: Click Bring up to date, and the app runs your flow.
+  line: Click Translate, and the app runs your flow.
 
 # Cue word the walk waits for: reorder (drag).
 narration:
   - id: title
     kind: title
     text: >-
-      A flow is the list of steps that run when you click Bring up to date.
+      A flow is the list of steps that run when you translate a project.
       You'll add a step that reuses earlier translations.
 
   - id: open-flow
@@ -28,8 +28,8 @@ narration:
     beat: open-flow
     caption: Translate, then check.
     text: >-
-      In Project Settings, open the Flows tab and click translate-and-qa. Its
-      two steps are Translate, then Quality Check.
+      In Settings, open the Flows tab and click translate-and-qa. Its two steps
+      are Translate, then Quality Check.
 
   - id: add-step
     kind: desktop
@@ -52,9 +52,10 @@ narration:
     highlight: { selector: '[data-testid="flow-default-badge"]' }
     caption: Use this flow by default.
     text: >-
-      Turn on Default flow. Bring up to date now uses this flow.
+      Turn on Default flow. The Translate button on the Languages page now uses
+      this flow.
 
   - id: outro
     kind: outro
     text: >-
-      Add the steps you need. Bring up to date runs them in order.
+      Add the steps you need. The app runs them in order.

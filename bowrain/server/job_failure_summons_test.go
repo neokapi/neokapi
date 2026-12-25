@@ -15,8 +15,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/mailer"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
-	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
-	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 )
 
 // These tests pin the other half of the summons: a job that fails must reach
@@ -24,9 +24,9 @@ import (
 // leaves a row with status='failed' and tells no one — indistinguishable, from
 // outside, from a job that is still running.
 
-// jobFailureHarness wires everything the summons touches — a SQLite
-// notification and preference store, a scripted auth store, a recording mail
-// sender — with no Postgres, no bus, and no network.
+// jobFailureHarness wires everything the summons touches: the notifications and
+// email choices on PostgreSQL, a scripted auth store and a recording mail
+// sender, with no network.
 type jobFailureHarness struct {
 	srv   *Server
 	sends *recordingSender
@@ -35,14 +35,13 @@ type jobFailureHarness struct {
 
 func newJobFailureHarness(t *testing.T) *jobFailureHarness {
 	t.Helper()
-	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "jobfail.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = cs.Close() })
+	db := pgtest.NewTestDB(t)
+	storekeytest.Workspace(t, db, summonsWSID, summonsWSSlug)
 
 	srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
 	srv.Config.AppPublicURL = "https://app.example.test"
-	srv.NotificationStore = bstore.NewNotificationStore(cs.DB())
-	srv.PreferenceStore = bstore.NewPreferenceStore(cs.DB())
+	srv.NotificationStore = bstore.NewNotificationStore(db.DB)
+	srv.PreferenceStore = bstore.NewPreferenceStore(db.DB)
 
 	as := &summonsAuthStore{
 		workspace: &platauth.Workspace{ID: summonsWSID, Slug: summonsWSSlug, Name: "Acme"},
@@ -145,7 +144,7 @@ func TestJobFailureSummonsTheInitiator(t *testing.T) {
 	// waiting on the work reads what it means for them.
 	assert.Contains(t, told[0].Body, resilience.ReasonAIRejected)
 	assert.NotContains(t, told[0].Body, "maximum context length")
-	assert.Equal(t, "/acme/runs?project=proj-1", told[0].LinkURL)
+	assert.Equal(t, "/acme?project=proj-1", told[0].LinkURL)
 
 	assert.Empty(t, notificationsFor(t, h, "owner"), "the owners are the fallback, not an addition")
 
@@ -155,7 +154,7 @@ func TestJobFailureSummonsTheInitiator(t *testing.T) {
 	msg := h.sends.messages()[0]
 	assert.Equal(t, "t@acme.test", msg.to)
 	assert.Contains(t, msg.subject, "translation job did not finish")
-	assert.Contains(t, msg.body, "https://app.example.test/acme/runs?project=proj-1")
+	assert.Contains(t, msg.body, "https://app.example.test/acme?project=proj-1")
 	assert.Contains(t, msg.body, resilience.ReasonAIRejected)
 	assert.NotContains(t, msg.body, "maximum context length")
 }
@@ -179,22 +178,39 @@ func TestJobFailureFallsBackToWorkspaceOwners(t *testing.T) {
 	assert.ElementsMatch(t, []string{"owner@acme.test", "admin@acme.test"}, to)
 }
 
-// Notify-only: turning the automation category's email channel off leaves the
-// in-app notification and stops the mail. It is the escape hatch the
-// "email by default" rule is paired with.
+// Turning the automation category's emails off leaves the notification in the
+// app and stops the email, for one failed job and for many. It is on until the
+// person turns it off, and the email holds the link to the switch.
 func TestJobFailureEmailHonoursThePreference(t *testing.T) {
-	h := newJobFailureHarness(t)
-	require.NoError(t, h.srv.PreferenceStore.BulkUpsert(t.Context(), []bstore.NotificationPreference{{
-		UserID: "translator", WorkspaceID: summonsWSSlug,
-		Category: bstore.CategoryAutomation,
-		Web:      true, Email: false,
-	}}))
+	for name, failures := range map[string][]platev.Event{
+		"one job":   {failureEvent("translator")},
+		"many jobs": burst(3, "q", "translator", contextTooLong),
+	} {
+		for _, on := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, emails on %t", name, on), func(t *testing.T) {
+				h := newJobFailureHarness(t)
+				if !on {
+					require.NoError(t, h.srv.PreferenceStore.BulkUpsert(t.Context(), []bstore.NotificationPreference{{
+						UserID: "translator", WorkspaceID: summonsWSID,
+						Category: bstore.CategoryAutomation,
+						Web:      true, Email: false,
+					}}))
+				}
+				for _, ev := range failures {
+					h.srv.summonOnJobFailure(t.Context(), ev)
+				}
+				h.settle(t)
 
-	h.srv.summonOnJobFailure(t.Context(), failureEvent("translator"))
-	h.settle(t)
-
-	assert.Len(t, notificationsFor(t, h, "translator"), 1, "the badge still lights")
-	assert.Empty(t, h.sends.messages(), "and no mail goes out")
+				assert.Len(t, notificationsFor(t, h, "translator"), 1, "the badge lights either way")
+				if !on {
+					assert.Empty(t, h.sends.messages())
+					return
+				}
+				require.Len(t, h.sends.messages(), 1)
+				assert.Contains(t, h.sends.messages()[0].body, `href="https://app.example.test/acme/user-settings?show=emails"`)
+			})
+		}
+	}
 }
 
 // A deployment that has not been told its own origin cannot build a link an

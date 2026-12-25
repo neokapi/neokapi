@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -66,7 +68,14 @@ func (s *Server) HandleGetEditorProject(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
-	s.annotateProjectOrigin(ctx, wsID, info)
+	projectSourced, err := s.projectHasSourceConnector(ctx, wsID, pid)
+	if err != nil {
+		return ownerUnavailable(c, err)
+	}
+	annotateProjectOrigin(info, projectSourced)
+	if info.SettingsOwner, err = s.projectSettingsOwner(ctx, pid); err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -89,8 +98,9 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		DefaultStream       *string           `json:"default_stream,omitempty"`
 		DashboardVisibility string            `json:"dashboard_visibility,omitempty"`
 		Properties          map[string]string `json:"properties,omitempty"`
-		// ConvergePolicy is what a push starts: "on-push" imports and runs,
-		// "manual" imports only. The same setting the GitHub setup page offers.
+		// ConvergePolicy is what new content starts, whether a push, an
+		// upload or a fetch brings it: "on-push" stores it and starts a run,
+		// "manual" stores it. The same setting the GitHub setup page offers.
 		ConvergePolicy *string `json:"converge_policy,omitempty"`
 	}
 	if err := c.Bind(&req); err != nil {
@@ -118,6 +128,15 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		if !allowed {
 			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "personal workspaces cannot expose projects publicly"})
 		}
+	}
+	// Read before anything is written, so that a failed read changes nothing.
+	projectSourced, err := s.projectHasSourceConnector(ctx, wsID, pid)
+	if err != nil {
+		return ownerUnavailable(c, err)
+	}
+	settingsOwner, err := s.projectSettingsOwner(ctx, pid)
+	if err != nil {
+		return serverErr(c, err)
 	}
 	if err := s.refuseRecipeOwnedProperties(ctx, pid, wsID, req.Properties); err != nil {
 		return s.recipeOwnedError(c, err)
@@ -203,45 +222,9 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, projectSourced)
+	info.SettingsOwner = settingsOwner
 	return c.JSON(http.StatusOK, info)
-}
-
-// HandleUpdateStreamName renames a stream's description.
-func (s *Server) HandleUpdateStreamName(c *echo.Context) error {
-	if s.ContentStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
-	}
-
-	projectID := c.Param("id")
-	streamName := c.Param("stream")
-	ctx := c.Request().Context()
-
-	stream, err := s.ContentStore.GetStream(ctx, projectID, streamName)
-	if err != nil {
-		return notFoundOr(c, err, "stream")
-	}
-
-	var req struct {
-		Description string `json:"description"`
-		Visibility  string `json:"visibility"`
-	}
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-
-	if req.Description != "" {
-		stream.Description = req.Description
-	}
-	if req.Visibility != "" {
-		stream.Visibility = store.StreamVisibility(req.Visibility)
-	}
-
-	if err := s.ContentStore.UpdateStream(ctx, stream); err != nil {
-		return serverErr(c, err)
-	}
-
-	return c.JSON(http.StatusOK, stream)
 }
 
 // HandleDeleteEditorProject archives a project (soft delete).
@@ -261,6 +244,8 @@ func (s *Server) HandleDeleteEditorProject(c *echo.Context) error {
 	if proj, err := s.ContentStore.GetProject(c.Request().Context(), pid); err == nil {
 		// An archived project does not publish (delivery.go).
 		s.requestContentRevoke(c, proj.WorkspaceID, pid, "archived")
+		by, _ := c.Get("user_id").(string)
+		s.settleTasks(context.WithoutCancel(c.Request().Context()), proj, by)
 	}
 
 	// Archiving is the delete a person performs; permanent deletion empties the
@@ -363,6 +348,7 @@ func (s *Server) HandlePermanentlyDeleteProject(c *echo.Context) error {
 	if err := s.ContentStore.DeleteProject(ctx, pid); err != nil {
 		return serverErr(c, err)
 	}
+	s.invalidateDashboardCache(proj.WorkspaceID, pid)
 	// Archiving requested a revocation already; this one finds the project
 	// gone, and covers one archived before revocation existed.
 	s.requestContentRevoke(c, proj.WorkspaceID, pid, "deleted")
@@ -388,7 +374,10 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 	// upload would be overwritten on the next sync. A source connector makes the
 	// whole project read-only; otherwise a project-level upload lands in the
 	// default collection, so gate on that collection's origin.
-	defColl, _ := s.ContentStore.GetDefaultCollection(ctx, pid)
+	defColl, err := s.ContentStore.GetDefaultCollection(ctx, pid)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return ownerUnavailable(c, err)
+	}
 	if refused, rerr := s.guardSourceMutation(c, pid, defColl); refused {
 		return rerr
 	}
@@ -404,15 +393,14 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 	}
 
 	gate := uploadGate(c)
-	info, err := editorAddFiles(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
+	info, changed, err := editorAddFiles(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
+	wsID, _ := c.Get("workspace_id").(string)
+	s.contentArrived(ctx, triggerUpload, wsID, pid, streamParam(c), changed)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	info.NotTaken = gate.Kept()
-
-	wsID, _ := c.Get("workspace_id").(string)
-	s.shipInputsChanged(c.Request().Context(), wsID, pid, streamParam(c))
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -435,7 +423,10 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 	// synced file here only reappears on the next sync. Gate on the item's own
 	// collection (covers a connector-backed collection) plus the project-level
 	// source-connector signal.
-	itemColl := s.collectionForItem(ctx, pid, stream, fname)
+	itemColl, err := s.collectionForItem(ctx, pid, stream, fname)
+	if err != nil {
+		return ownerUnavailable(c, err)
+	}
 	if refused, rerr := s.guardSourceMutation(c, pid, itemColl); refused {
 		return rerr
 	}
@@ -450,7 +441,7 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	s.shipInputsChanged(c.Request().Context(), wsID, pid, streamParam(c))
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -517,7 +508,15 @@ func (s *Server) HandleGetFileBlocks(c *echo.Context) error {
 	// sync block endpoint does.
 	query.Limit, query.Offset = pageParams(c, store.DefaultBlockLimit, store.DefaultBlockLimit)
 
-	blocks, err := editorQueryBlocks(ctx, s.ContentStore, query, targetLocales)
+	keyed := false
+	if query.ItemName != "" {
+		item, err := s.ContentStore.GetItem(ctx, pid, query.Stream, query.ItemName)
+		if err != nil && !noSuch(err) {
+			return serverErr(c, err)
+		}
+		keyed = item != nil && s.namesBlocksByKey(item.Format)
+	}
+	blocks, err := editorQueryBlocks(ctx, s.ContentStore, query, targetLocales, keyed)
 	if err != nil {
 		return notFoundOr(c, err, "block")
 	}
@@ -758,9 +757,10 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		return err
 	}
 
-	// Bind the project's standing brand context from the server's own stores,
-	// the same instances the voice and terminology surfaces use. Everything in
-	// it is optional: missing stores mean a bare translation, never an error.
+	// Bind the project's standing context from the server's own stores, the
+	// same instances the voice and terminology surfaces use. A store the server
+	// does not have means a bare translation, and one that cannot be read is
+	// answered as such.
 	voiceCtx := s.editorVoiceContext()
 
 	commit, err := s.requestCommit(c, pid)
@@ -892,26 +892,6 @@ func (s *Server) HandleGetWordCount(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
-// HandleExportTranslatedFile answers the editor's export request.
-//
-// Server-side merged-file export is not available and will not become
-// available: source bytes stopped being stored in the Item model in #136, so
-// there is nothing to merge into. `kapi pull` is the export path.
-//
-// That refusal is permanent and expected, so it travels as a 501 rather than a
-// 500. A 500 renders "the server hit an unexpected error", buries the sentence
-// naming the alternative in the server log, and pages the on-call for a working
-// endpoint. A 501 states the condition and puts the sentence in the body, where
-// the caller reads it.
-func (s *Server) HandleExportTranslatedFile(c *echo.Context) error {
-	if s.ContentStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
-	}
-	return c.JSON(http.StatusNotImplemented, ErrorResponse{
-		Error: "server-side file export is not available: use 'kapi pull' to export translated files",
-	})
-}
-
 // HandleLookupMemoryForBlock looks up content-memory matches for a specific block.
 func (s *Server) HandleLookupMemoryForBlock(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -1009,7 +989,10 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	var total int
 	if stream != "" && stream != "main" && s.ContentStore != nil {
 		pid := c.QueryParam("project_id")
-		chain := buildStreamChain(ctx, s.ContentStore, pid, stream)
+		chain, cerr := buildStreamChain(ctx, s.ContentStore, pid, stream)
+		if cerr != nil {
+			return streamUnavailable(c, cerr)
+		}
 		entries, total, err = tm.SearchEntriesForStream(ctx, memory.SearchParams{
 			Query:         query,
 			AnyLocale:     sourceLocale,
@@ -1584,12 +1567,17 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 	if _, err := prov.Chat(c.Request().Context(), []aiprovider.Message{
 		aiprovider.TextMessage("user", "Hello, respond with OK."),
 	}); err != nil {
-		// A circuit-broken provider is not a bad credential: the test never ran.
-		// Reporting it as a 400 would tell the user their key is wrong.
+		// What the provider refuses is the result of the test, and the caller
+		// owns the account it is about. A provider that does not answer says
+		// nothing of the key.
+		if status := resilience.ProviderStatus(err); status >= 400 && status < 500 {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("connection test failed: %s", err)})
+		}
 		if resp, ok := unavailableErr(c, err); ok {
 			return resp
 		}
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("connection test failed: %s", err)})
+		slog.WarnContext(c.Request().Context(), "AI provider test: no answer", "provider", req.ProviderType, "error", err)
+		return apiErr(c, http.StatusBadGateway, "the provider did not answer the connection test; try again")
 	}
 
 	return c.NoContent(http.StatusNoContent)
@@ -1708,27 +1696,12 @@ func (s *Server) HandleGetTranslationDashboard(c *echo.Context) error {
 		return notFoundOr(c, err, "project")
 	}
 
-	stats, err := editorGetDashboardStats(ctx, s.ContentStore, proj, stream)
+	// The cached result carries the ship states and compliance rates of every
+	// scope, and each request slices its own page from it.
+	stats, err := s.shipDashboardStats(ctx, proj, stream, wsID)
 	if err != nil {
-		return serverErr(c, err)
+		return gateErr(c, err)
 	}
-
-	// Derive per-locale + per-collection ship states and compliance rates
-	// (bounded check pass + deterministic term compliance + persisted voice scores)
-	// so the cached result carries them for every paged slice. The term gate
-	// resolves the workspace terms snapshot + per-locale voice profile once
-	// (never per block), a nil gate (no terms, no voice store) is a no-op.
-	gate := s.resolveTermGate(ctx, proj, stream, wsID)
-	if err := applyShipStates(ctx, s.ContentStore, s.voiceIn(proj.WorkspaceID), proj.ID, stream, gate, stats); err != nil {
-		return serverErr(c, err)
-	}
-
-	// Cache the full result; each request slices its own page from it.
-	s.dashboardCache.Store(cacheKey, &dashboardCacheEntry{
-		stats:     stats,
-		expiresAt: time.Now().Add(dashboardCacheTTL),
-	})
-
 	return c.JSON(http.StatusOK, pageDashboardStats(stats, window))
 }
 

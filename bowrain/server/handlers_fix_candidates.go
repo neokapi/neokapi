@@ -13,9 +13,11 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/id"
@@ -43,8 +45,9 @@ type fixCandidatesResponse struct {
 
 // HandleGetFixCandidates answers the ready-made corrections for one block's
 // translation (reviewdeck.FixCandidates). They are the term fix from the
-// workspace's word rules for the language and the content memory's
-// alternatives. With ai=true they include a rewrite for the reason given,
+// workspace's word rules for the language, and what the content memory holds
+// approved for the same words or for this text before it changed. With
+// ai=true they include a rewrite for the reason given,
 // drafted by the workspace's AI provider under the governance a translation
 // of the block is drafted under.
 //
@@ -85,8 +88,8 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 	ws := c.Param("ws")
 	wsID, _ := c.Get("workspace_id").(string)
 	sb, err := s.ContentStore.GetBlock(ctx, pid, stream, c.Param("bid"))
-	if err != nil || sb == nil || sb.Block == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "block not found"})
+	if err != nil {
+		return notFoundOr(c, err, "block")
 	}
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
@@ -106,11 +109,15 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 		Target:          target,
 		Reason:          reason,
 		MemoryProjectID: proj.ID,
+		Note:            func(kind reviewdeck.FixKind, err error) string { return fixNote(ctx, proj.ID, kind, err) },
 	}
 	var notes []string
-	profile := s.fixVoiceProfile(ctx, proj, stream, target)
+	profile, perr := s.fixVoiceProfile(ctx, proj, stream, sb.ItemName, target)
+	if perr != nil {
+		notes = append(notes, unreadNote(ctx, "the voice", perr, "project", proj.ID))
+	}
 	if rules, rerr := s.workspaceWordRules(ctx, ws, proj.ID, target); rerr != nil {
-		notes = append(notes, "the word rules could not be read: "+rerr.Error())
+		notes = append(notes, unreadNote(ctx, "the word rules", rerr, "project", proj.ID))
 	} else {
 		req.TermRules = append(voicescope.WordRuleSets(rules), coreprofile.CarriedRuleSets(profile)...)
 	}
@@ -118,7 +125,7 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 		if tm, merr := s.wsStores.getMemory(ctx, ws); merr == nil {
 			req.Memory = tm
 		} else if !errors.Is(merr, errNoPgDB) {
-			notes = append(notes, "the content memory could not be read: "+merr.Error())
+			notes = append(notes, unreadNote(ctx, "the content memory", merr, "project", proj.ID))
 		}
 	}
 
@@ -158,24 +165,43 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 	})
 }
 
-// fixVoiceProfile is the voice profile bound at the block's point, the ladder
-// the worker translates under, or nil where none is bound or it cannot be
-// read.
-func (s *Server) fixVoiceProfile(ctx context.Context, proj *store.Project, stream string, loc model.LocaleID) *coreprofile.VoiceProfile {
+// fixNote words why a kind of candidate is missing. A refusal and a model that
+// answered with nothing say so themselves, and a provider's failure gets the
+// reason a failed job gets.
+func fixNote(ctx context.Context, projectID string, kind reviewdeck.FixKind, err error) string {
+	if kind == reviewdeck.FixMemory {
+		return unreadNote(ctx, "the content memory", err, "project", projectID)
+	}
+	if why, ok := refusal.Of(err); ok {
+		return "no AI rewrite: " + why.Error()
+	}
+	if errors.Is(err, reviewdeck.ErrEmptyRewrite) {
+		return "no AI rewrite: " + reviewdeck.ErrEmptyRewrite.Error()
+	}
+	if class := resilience.ClassifyFailure(err, true); class != resilience.FailureOwn {
+		slog.WarnContext(ctx, "fix candidates: the AI provider made no rewrite", "project", projectID, "error", err)
+		return "no AI rewrite: " + resilience.PublicReason(class, "")
+	}
+	slog.ErrorContext(ctx, "fix candidates: no AI rewrite was made", "project", projectID, "error", err)
+	return "no AI rewrite could be made; try again"
+}
+
+// fixVoiceProfile is the voice in force where the block's item sits, the one
+// the ship gate holds the fixed translation to. It is nil where none is bound.
+func (s *Server) fixVoiceProfile(ctx context.Context, proj *store.Project, stream, item string, loc model.LocaleID) (*coreprofile.VoiceProfile, error) {
 	if s.VoiceStore == nil {
-		return nil
+		return nil, nil
 	}
-	var wd voicescope.WorkspaceDefault
-	if s.AuthStore != nil {
-		wd = &mcpWorkspaceDefaultAdapter{auth: s.AuthStore}
-	}
-	p, err := voicescope.Resolve(ctx, s.ContentStore, wd, s.VoiceStore, voicescope.Scope{
-		WorkspaceID: proj.WorkspaceID, ProjectID: proj.ID, Stream: stream, Locale: loc,
-	})
+	noWords := func(model.LocaleID) []coreprofile.TermRule { return nil }
+	voices, err := s.readGateVoices(ctx, proj, stream, proj.WorkspaceID, []model.LocaleID{loc}, noWords)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return p
+	at := voices.in(voices.collection(item), loc)
+	if at.unusable {
+		return nil, refusal.New(at.why)
+	}
+	return at.profile, nil
 }
 
 // fixAIChain builds the one-block translate an AI fix candidate is drafted
@@ -189,10 +215,13 @@ func (s *Server) fixAIChain(ctx context.Context, proj *store.Project, stream, it
 			return nil, nil, err
 		}
 		if prov == nil {
-			return nil, nil, errors.New("no AI provider is configured for this workspace")
+			return nil, nil, refusal.New("no AI provider is configured for this workspace")
 		}
-		cfg := editorTranslateConfig(ctx, s.ContentStore, s.editorVoiceContext(), proj, proj.ID, stream, itemName, wsID, ws,
+		cfg, err := editorTranslateConfig(ctx, s.ContentStore, s.editorVoiceContext(), proj, proj.ID, stream, itemName, wsID, ws,
 			TranslateRequest{TargetLocale: string(target), BatchSize: 1}, nil)
+		if err != nil {
+			return nil, nil, err
+		}
 		cfg.Instruction = instruction
 		cfg.SourceLocale = proj.DefaultSourceLanguage
 		cfg.TargetLocale = target
@@ -210,7 +239,7 @@ func (s *Server) meterFixAI(ctx context.Context, wsID, ws, projectID, loc string
 	}
 	if s.QuotaStore != nil {
 		if err := s.QuotaStore.RecordUsage(ctx, jobs.AIUsageRecord{
-			WorkspaceSlug: ws, WorkspaceID: wsID, ProjectID: projectID, Operation: "fix",
+			WorkspaceID: wsID, ProjectID: projectID, Operation: "fix",
 			PromptTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, TotalTokens: usage.TotalTokens(),
 		}); err != nil {
 			slog.WarnContext(ctx, "fix candidates: record AI usage failed", "workspace", ws, "error", err)

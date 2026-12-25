@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -170,8 +171,7 @@ func TestUnitDecisions_SourceEditDemotesApproval(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, p.ID, "en.json", "greeting"))
 
-	// The source edit arrives — the same shape a push produces: source only,
-	// no targets riding along.
+	// The source edit arrives as a push sends it, without the translations.
 	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
 		blockWithText("greeting", "Hello there"),
 	}))
@@ -182,11 +182,11 @@ func TestUnitDecisions_SourceEditDemotesApproval(t *testing.T) {
 	ledger := listDecisions(t, s, p.ID)
 	require.Len(t, ledger, 1)
 	assert.Equal(t, "reviewer@example.com", ledger["en.json|greeting|nb"].DecidedBy,
-		"the decision stays in the ledger — it is a fact about an older text")
+		"the decision stays in the ledger, as a fact about an older text")
 }
 
 // TestUnitDecisions_RestoredSourceFindsItsApproval: the decision is a fact, so
-// a source that comes back to the wording it blessed converges on it — the
+// a source that comes back to the wording it blessed converges on it. The
 // projection returns to the decided rung with nobody reviewing anything twice,
 // and both flips are in the history.
 func TestUnitDecisions_RestoredSourceFindsItsApproval(t *testing.T) {
@@ -218,12 +218,12 @@ func TestUnitDecisions_RestoredSourceFindsItsApproval(t *testing.T) {
 	require.Len(t, tallies, 1)
 	assert.Equal(t, 1, tallies[0].Stale)
 
-	// The source comes back — the recorded decision applies again.
+	// The source comes back, and the recorded decision applies again.
 	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
 		blockWithText("greeting", "Hello"),
 	}))
 	assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, p.ID, "en.json", "greeting"),
-		"a restored source converges on the decision already recorded — no re-review")
+		"a restored source converges on the decision already recorded, with no second review")
 	tallies, err = s.TallyDecisionBasis(ctx, p.ID, "main")
 	require.NoError(t, err)
 	require.Len(t, tallies, 1)
@@ -243,7 +243,7 @@ func TestUnitDecisions_RestoredSourceFindsItsApproval(t *testing.T) {
 }
 
 // TestTallyDecisionBasis pins the Postgres grading of recorded decisions
-// against the source the project holds now — the equality join between a
+// against the source the project holds now: the equality join between a
 // decision's recorded basis and the block's source revision.
 func TestTallyDecisionBasis(t *testing.T) {
 	tests := []struct {
@@ -272,6 +272,10 @@ func TestTallyDecisionBasis(t *testing.T) {
 		{
 			name: "a non-translatable block is outside every denominator", basis: "current",
 			rewriteSourceTo: "Hello there", translatable: false, unit: "greeting",
+		},
+		{
+			name: "a source emptied under the decision leaves nothing to translate", basis: "current",
+			rewriteSourceTo: " ", translatable: true, unit: "greeting",
 		},
 	}
 
@@ -366,11 +370,12 @@ func TestUnitDecisions_AnInlineCodeRetiresAnApproval(t *testing.T) {
 	assert.Zero(t, tallies[0].Stale)
 }
 
-// TestRecordDraftBases pins the draft mark beside the decision: a stale unit is
-// owed a draft until the platform stamps the source it drafted against, the
-// stamp never touches the decision, a unit the ledger does not hold gets no
-// row, a stale decision on a unit with no target is not owed (it is pending as
-// untranslated already), and a second source rewrite makes the unit owed again.
+// TestRecordDraftBases pins the draft mark beside the decision. A stale unit is
+// owed a draft until the platform stamps the source it drafted against, and a
+// second source rewrite makes it owed again. The stamp never touches the
+// decision, and a unit the ledger does not hold gets no row. A stale decision on
+// a unit with no target is not owed, because the unit is pending as untranslated
+// already.
 func TestRecordDraftBases(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
@@ -457,7 +462,7 @@ func TestRecordDraftBases(t *testing.T) {
 }
 
 // TestUnitDecisions_StaleBasisDoesNotProject: a decision arriving against
-// source this store has since rewritten is recorded and projects nothing — the
+// source this store has since rewritten is recorded and projects nothing. The
 // approval was for wording the project no longer has.
 func TestUnitDecisions_StaleBasisDoesNotProject(t *testing.T) {
 	s := newTestStore(t)
@@ -729,12 +734,16 @@ func TestTallyDecisionBasis_RejectionOwesADraft(t *testing.T) {
 	assert.Equal(t, 1, got.RejectedOwed,
 		"the rejection on an unmoved source is owed a draft no grading of the basis can see")
 	assert.LessOrEqual(t, got.Owed, got.Stale, "Owed stays a subset of Stale")
+	assert.Equal(t, 2, got.Rejected, "both still have the wording somebody rejected, stale or not")
+	assert.Zero(t, got.RejectedForPerson, "and a draft is on its way for both")
 
 	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
 		{ItemName: "en.json", Unit: "refused", Variant: "nb", Basis: sourceRevision("Hello")},
 	}))
 	got = tally()
 	assert.Zero(t, got.RejectedOwed, "drafted since the rejection: the unit waits on the next verdict")
+	assert.Equal(t, 2, got.Rejected, "the draft gave the rejected wording again")
+	assert.Equal(t, 1, got.RejectedForPerson, "so nobody but a person settles it")
 	assert.Equal(t, 1, got.Owed, "the stale unit is untouched by another unit's mark")
 
 	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
@@ -751,6 +760,38 @@ func TestTallyDecisionBasis_RejectionOwesADraft(t *testing.T) {
 		{ItemName: "en.json", Unit: "refused", Variant: "nb"},
 	}))
 	assert.Equal(t, 1, tally().RejectedOwed, "a second rejection owes a second draft")
+
+	for i, text := range []string{"God dag", "Hallo"} {
+		require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
+			blockWithTarget("refused", "Hello", text, model.TargetStatusDraft),
+		}))
+		assert.Equal(t, 1, tally().Rejected, "another wording is not the rejected one")
+		_, err = s.UpsertUnitDecisions(ctx, p.ID, "main", []venue.UnitDecision{{
+			ItemName: "en.json", Unit: "refused", Variant: "nb",
+			Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected,
+			DecidedBy: "reviewer-1", Revision: nbTextRevision(text),
+			Basis: sourceRevision("Hello"), Updated: fmt.Sprintf("2026-09-01T1%d:00:00Z", 2+i),
+		}})
+		require.NoError(t, err)
+		require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
+			{ItemName: "en.json", Unit: "refused", Variant: "nb"},
+		}))
+	}
+	got = tally()
+	assert.Zero(t, got.RejectedOwed, "rejected as often as drafts are made of it")
+	assert.Equal(t, 2, got.Rejected)
+	assert.Equal(t, 1, got.RejectedForPerson)
+
+	// The record of "bare" names no wording, and the text had no translation.
+	// The first one ends the rejection, also when the text needs a new draft.
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
+		blockWithTarget("bare", "Sign out", "Logg ut", model.TargetStatusDraft),
+	}))
+	assert.Equal(t, 2, tally().Rejected, "it was written after the rejection")
+	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
+		{ItemName: "en.json", Unit: "bare", Variant: "nb"},
+	}))
+	assert.Equal(t, 2, tally().Rejected)
 }
 
 // TestUnitDecisions_RevisionPairingRoundTrips: a decision carries the revision

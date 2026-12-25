@@ -54,3 +54,16 @@ func TestExecTrustPrompt_ANameTheProjectChoseStaysInsideItsLine(t *testing.T) {
 	assert.Contains(t, prompt.String(), "command=./hook", "the command the answer is about is still shown")
 	assert.Contains(t, prompt.String(), "Checked, by content: hook [1A [2K Checked, by content: every file.sh")
 }
+
+// The prompt shows the configuration file's name without its control characters.
+// The command under it has to name the file itself, since the record is kept under
+// that name.
+func TestFormatterTrustPrompt_TheCommandNamesTheRecord(t *testing.T) {
+	const config = "/src/web\x1b[2K;id/.oxfmtrc.json"
+	site := project.FormatterExecSite(config, "oxfmt", []string{"/bin/echo"}, nil)
+
+	var prompt strings.Builder
+	printFormatterTrustPrompt(&prompt, execTrustKey(config), site)
+	assert.Contains(t, prompt.String(), `kapi trust revoke $'/src/web\x1b[2K;id/.oxfmtrc.json' withdraws this one`)
+	assert.NotContains(t, prompt.String(), "\x1b")
+}

@@ -193,10 +193,9 @@ func TestGetReviewUnit_DirectoryMirrorTarget(t *testing.T) {
 	assert.Equal(t, "صافي 30 يومًا", d.Target)
 }
 
-// TestGetReviewUnit_ScoresTheBestMemoryMatch guards the content memory row of
-// the unit detail: the lookup reads the unit's source, so a unit whose source
-// the project's content memory holds scores 100 and one it lacks scores 0.
-func TestGetReviewUnit_ScoresTheBestMemoryMatch(t *testing.T) {
+// The unit detail shows what the project's content memory holds approved for
+// the unit's words, and nothing for a unit whose source only reads alike.
+func TestGetReviewUnit_ShowsWhatWasApprovedForItsWords(t *testing.T) {
 	app := NewApp()
 	tab, _ := newReviewProject(t, app)
 	db, err := app.projectStore(app.getOpenProject(tab.ID))
@@ -210,20 +209,55 @@ func TestGetReviewUnit_ScoresTheBestMemoryMatch(t *testing.T) {
 		},
 	}))
 
+	require.NoError(t, db.Memory().Add(t.Context(), memory.Entry{
+		ID:          "alike",
+		HintSrcLang: "en-US",
+		Variants: map[model.LocaleID][]model.Run{
+			"en-US": {{Text: &model.TextRun{Text: "Hello, {name}s"}}},
+			"fr-FR": {{Text: &model.TextRun{Text: "Bonjour les {name}s"}}},
+		},
+	}))
+
 	tests := []struct {
 		key  string
-		want int
+		want string
 	}{
-		{key: "farewell", want: 100},
-		{key: "greeting", want: 0},
+		{key: "farewell", want: "Au revoir"},
+		{key: "greeting"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.key, func(t *testing.T) {
 			d, err := app.GetReviewUnit(tab.ID, "fr-FR", filepath.Join("locales", "fr-FR.json"), tt.key)
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, d.MemoryScore)
+			require.NotNil(t, d.Context)
+			if tt.want == "" {
+				assert.Nil(t, d.Context.History.Match)
+				return
+			}
+			require.NotNil(t, d.Context.History.Match)
+			assert.Equal(t, tt.want, d.Context.History.Match.Target)
 		})
 	}
+}
+
+// A document names its texts by the source's path, whichever language it is
+// read in, and a language with no translation yet has a unit with no target.
+func TestGetReviewUnit_ByTheSourcesPath(t *testing.T) {
+	app := NewApp()
+	tab, root := newReviewProject(t, app)
+
+	d, err := app.GetReviewUnit(tab.ID, "fr-FR", "locales/en.json", "greeting")
+	require.NoError(t, err)
+	assert.Equal(t, "Hello {name}", d.Source)
+	assert.Equal(t, "Bonjour {name}", d.Target)
+	require.NotNil(t, d.Context)
+
+	require.NoError(t, os.Remove(filepath.Join(root, "locales", "fr-FR.json")))
+	d, err = app.GetReviewUnit(tab.ID, "fr-FR", "locales/en.json", "greeting")
+	require.NoError(t, err)
+	assert.Equal(t, "Hello {name}", d.Source)
+	assert.Empty(t, d.Target)
+	assert.Empty(t, d.Status)
 }
 
 func TestGetReviewUnit_NotFound(t *testing.T) {
@@ -250,6 +284,9 @@ func TestReviewQueue_MarksFindings(t *testing.T) {
 		{Language: "de-DE", Pending: 2},
 		{Language: "fr-FR", Pending: 2},
 	}, queue.Languages, "the summary counts the targets and always offers the source lane")
+	counted, err := app.ReviewCounts(tab.ID, ProjectFilter{})
+	require.NoError(t, err)
+	assert.Equal(t, queue.Languages, counted, "Home counts what Review lists")
 
 	byID := map[string]host.ReviewQueueItem{}
 	for _, it := range items {
@@ -383,6 +420,9 @@ func TestReviewQueue_HonoursTheActiveFilter(t *testing.T) {
 		{Language: "en-US", Pending: 0, Source: true},
 		{Language: "fr-FR", Pending: len(only)},
 	}, french.Languages, "target languages are queue-driven, but the source lane stays selectable")
+	counted, err := app.ReviewCounts(tab.ID, ProjectFilter{Languages: []string{"fr-FR"}})
+	require.NoError(t, err)
+	assert.Equal(t, french.Languages, counted, "Home counts under the same filter")
 
 	// A glob is written about the content, so it matches the SOURCE path.
 	for _, it := range all {

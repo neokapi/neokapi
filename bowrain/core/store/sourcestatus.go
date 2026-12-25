@@ -1,9 +1,12 @@
 package store
 
 import (
+	"context"
 	"maps"
 
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // PropSourceStatus is the reserved block-property key that carries a Block's
@@ -28,6 +31,67 @@ const PropSettledRevision = "__source_settled_revision"
 // stored block, as opposed to one a producer reads from a document.
 func VenueOwnedProperty(key string) bool {
 	return key == PropSourceStatus || key == PropSettledRevision
+}
+
+// SettleSource gives a block the source status its current source earns. It
+// runs the provider-free source checks the local converge's translate-after
+// stage runs (check.SettleSourceStatus), so the server and the CLI hold a block
+// on the same findings, and stamps the revision it judged. A status stamped
+// against another revision goes back to the authored baseline first, a person's
+// approval included, because it describes a source the block no longer holds.
+//
+// It changes sb and writes nothing. A run settles a stream this way and
+// persists what moved; an estimate settles what it reads and drops it.
+func SettleSource(ctx context.Context, sb *venue.StoredBlock) {
+	b := sb.Block
+	if sourceChangedSinceSettle(b, sb.SourceRevision) {
+		b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusNew))
+	}
+	check.SettleSourceStatus(ctx, b)
+	StampSettledRevision(b, sb.SourceRevision)
+}
+
+// SourceSettled reports whether the source status of sb was stamped against
+// the source it holds now.
+func SourceSettled(sb *venue.StoredBlock) bool {
+	return sb.SourceRevision != "" && SettledRevision(sb.Block) == sb.SourceRevision
+}
+
+// sourceChangedSinceSettle reports whether the revision of a block's current
+// source differs from the revision its source status was last stamped
+// against. A block with no committed status (New) has nothing stale to reset.
+// A block with a committed status but no recorded revision is a status that
+// has not yet been through a settle pass, e.g. an approval pushed from the
+// wire (core/venue carries __source_status but not the settled revision). It
+// reads as unchanged, so the first settle verifies the approval instead of
+// dropping it, and records the revision that shows any later change.
+func sourceChangedSinceSettle(b *model.Block, currentRevision string) bool {
+	if src, _ := b.Edition(b.Authoritative(model.AuthorityPolicy{})); src.Status == model.Status(model.SourceStatusNew) {
+		return false
+	}
+	prev := SettledRevision(b)
+	if prev == "" || currentRevision == "" {
+		return false
+	}
+	return prev != currentRevision
+}
+
+// SettledRevision reads the source revision a block's source status was last
+// stamped against (empty when never settled).
+func SettledRevision(b *model.Block) string {
+	return b.Properties[PropSettledRevision]
+}
+
+// StampSettledRevision records the source revision a block's source status was
+// judged against, so the next settle can detect a source change.
+func StampSettledRevision(b *model.Block, currentRevision string) {
+	if currentRevision == "" {
+		return
+	}
+	if b.Properties == nil {
+		b.Properties = map[string]string{}
+	}
+	b.Properties[PropSettledRevision] = currentRevision
 }
 
 // DropSourceStatusProperty takes PropSourceStatus off the properties of blocks

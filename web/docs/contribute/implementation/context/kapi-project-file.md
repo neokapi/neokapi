@@ -1,22 +1,22 @@
 ---
 sidebar_position: 1
-title: kapi.yaml Project File Format
-description: The KapiProject YAML schema, the Collection, ContentItem, Profile and Defaults struct layouts, how extension extras are decoded, and how the kapi.yaml recipe is loaded, validated, and saved.
+title: The kapi.yaml Project Manifest
+description: The KapiProject YAML schema, the Collection, ContentItem, Profile and Defaults struct layouts, how extension extras are decoded, and how the kapi.yaml is loaded, validated, and saved.
 architecture:
   - ../../architecture/context/project-model.md
   - ../../architecture/context/coordinates-and-governance.md
-keywords: [kapi project file, kapi.yaml, KapiProject, YAML schema, Collection, ContentItem, Defaults, Profile, coordinates, project model, implementation note]
+keywords: [project manifest, kapi.yaml, KapiProject, YAML schema, Collection, ContentItem, Defaults, Profile, coordinates, project model, implementation note]
 ---
 
-# kapi.yaml Project File Format
+# The kapi.yaml Project Manifest
 
 Implements [the project model](../../architecture/context/project-model.md) and [Coordinates and governance](../../architecture/context/coordinates-and-governance.md).
 
-This note describes how kapi parses, validates and saves the `kapi.yaml` project file. The [project file reference](/reference/project-file) lists every key with its type.
+This note describes how kapi parses, validates and saves the project manifest, `kapi.yaml`. The [project manifest reference](/reference/project-manifest) lists every key with its type.
 
 ## Schema {#schema}
 
-The `kapi.yaml` recipe is a YAML document parsed by `core/project.KapiProject`:
+`kapi.yaml` is a YAML document parsed by `core/project.KapiProject`:
 
 ```go
 type KapiProject struct {
@@ -28,7 +28,7 @@ type KapiProject struct {
     Collections []Collection               `yaml:"collections,omitempty"`
     Preset      string                     `yaml:"preset,omitempty"`
     Flows       map[string]*flow.StepsSpec `yaml:"flows,omitempty"`
-    FlowsDir    string                     `yaml:"flows_dir,omitempty"` // one YAML file per flow, relative to the recipe
+    FlowsDir    string                     `yaml:"flows_dir,omitempty"` // one YAML file per flow, relative to kapi.yaml
     Profiles    map[string]Profile         `yaml:"profiles,omitempty"` // profile name → governance (see The context space)
     Places      map[string]place.Place     `yaml:"places,omitempty"`   // place id → a place the project declares (core/place)
     Axes        map[string]axis.Spec       `yaml:"axes,omitempty"`     // axis name → how a declared axis compares values
@@ -119,7 +119,7 @@ type Profile struct {
 // store (surface.write operations); a host attaches them with
 // KapiProject.UseContextAssets before resolving.
 
-// Constraint is what one slot's text is held to (core/constraint). A recipe
+// Constraint is what one slot's text is held to (core/constraint). A kapi.yaml
 // writes Kind, MaxChars and MaxLines on a content item; resolution fills
 // Allowance and Profile from the context store and Surface and Modality from
 // the channel.
@@ -167,8 +167,8 @@ against the fixed prefix of the joined pattern. As a result, `base:` sets a
 *location*, and does not add a second relativization root.
 
 A target, joined onto its base, must be inside the project. kapi rejects a
-recipe whose target is absolute or leaves the project with `..` when it loads
-the recipe. So `kapi status` and every run report it before any work starts.
+`kapi.yaml` whose target is absolute or leaves the project with `..` when it loads
+`kapi.yaml`. So `kapi status` and every run report it before any work starts.
 The error gives the key (`collections[0].target`) and the target. The file
 home rejects a target that a symbolic link inside the project points outside
 of, when it writes the file. A destination that a person gives with `-o` is
@@ -230,7 +230,7 @@ override in the profile is not an error. The base voice applies, which is
 correct for a voice that reads the same everywhere.
 
 A voice profile's own `constraints:` list (statements about wording, with
-scopes and exceptions) belongs to the voice and not to the recipe. See
+scopes and exceptions) belongs to the voice and not to `kapi.yaml`. See
 [Voice profiles](/contribute/architecture/context/voice-profiles). The surface
 profiles and slot limits that [Coordinates and governance](../../architecture/context/coordinates-and-governance.md) binds at points are a separate kind of
 governance ([Surface profiles](/contribute/architecture/context/surface-profiles)).
@@ -288,34 +288,34 @@ An empty `type` is `territory` for a place with `of:` and `area` for one with
 `within:`.
 
 `KapiProject.Gazetteer()` returns the built-in places plus the declared ones.
-The gazetteer is built when the recipe is validated. `KapiProject.AxisSpace()`
+The gazetteer is built when `kapi.yaml` is validated. `KapiProject.AxisSpace()`
 returns `axis.NewSpace(p.Axes, p.Gazetteer())` and is nil-safe. Every scope
 match calls `Space.Contains(axis, outer, inner)`. So a rule scoped to
 `market: nordics` applies at `market: no`, and a rule scoped to `market: no`
-applies at a city that the recipe declares within `no-03`.
-`KapiProject.DeclaredAxisNames()` lists every declared axis in the recipe,
+applies at a city that `kapi.yaml` declares within `no-03`.
+`KapiProject.DeclaredAxisNames()` lists every declared axis in `kapi.yaml`,
 whether `axes:` types it or a coordinate uses it, including an item's
 coordinates.
 
 `KapiProject.ResolveGovernance(collection)` resolves a collection name into a
 `ResolvedGovernance`. This contains the channel, the voice binding,
-`TermStore`, the profile's name, and the recipe key of the voice. It falls back
+`TermStore`, the profile's name, and the `kapi.yaml` key of the voice. It falls back
 to the project defaults for an empty or unknown collection name, and for a
 collection that binds no channel. `ItemForPath(relPath)` returns the content
-item that claims a file: the first item in recipe order whose pattern matches
+item that claims a file: the first item in `kapi.yaml` whose pattern matches
 it. `CollectionForPath(relPath)` returns the collection of that item.
-`ProjectContext.ResolveContent` applies the same rule when it expands the
-recipe into files. So a file resolves to one item from either direction. The
+`ProjectContext.ResolveContent` applies the same rule when it expands
+`kapi.yaml` into files. So a file resolves to one item from either direction. The
 name is kept distinct from `profile.ResolveContext`, which is a different
 function in a package used together with this one: it is the input to profile
-resolution, and not the recipe's result.
+resolution, and not the project manifest's result.
 
-This is the recipe part, and it is an **authoring** part. The host loads the
-voice that the recipe binds. It passes the voice to
+This is the `kapi.yaml` part, and it is an **authoring** part. The host loads the
+voice that `kapi.yaml` binds. It passes the voice to
 `profile.ResolveProfileFromContext` as `CollectionProfile`, the collection tier
 of the framework's single precedence chain
 ([Voice profiles](/contribute/architecture/context/voice-profiles)). So an
-explicit per-call profile still takes precedence over the recipe, and a project
+explicit per-call profile still takes precedence over `kapi.yaml`, and a project
 governed from a server orders its bindings in the same way. The point's channel
 is passed next to it as `CollectionConfig[PropertyChannel]`, and
 `ResolveProfile` applies the override.
@@ -330,7 +330,7 @@ same content.
 
 A profile's `termstore:` is not sent. It refers to a store on this machine, and
 a local store has no meaning for a server that manages terminology from a
-shared vocabulary. If a recipe binds a terms store per profile
+shared vocabulary. If a `kapi.yaml` binds a terms store per profile
 (`KapiProject.BindsTermsByProfile`) and also binds a server, kapi prints a
 warning at run time (`host.WarnUnsyncedCoordinates`, called by `kapi run`,
 `kapi up` and `RunFlowAllLocales`). The warning says that the binding applies
@@ -362,7 +362,7 @@ type ResolvedGovernance struct {
     Channel    string
     Voice      *VoiceBinding       // the matched profile's, else defaults.voice
     TermStore  string              // a standalone terms store bound by the profile
-    VoiceField string              // the recipe key Voice came from, for error messages
+    VoiceField string              // the kapi.yaml key Voice came from, for error messages
     Profile    string              // the profile's own key, a voice-store name
     Validity   *graph.Validity
     // The constraints layered along the point's path, and the keys they came from.
@@ -380,8 +380,8 @@ type ResolvedGovernance struct {
 `ProfileWindows()` lists the profiles that bound anything. Surfaces use it to
 report which governance applies, and until when.
 
-**Which item claims a path.** kapi matches a path against every item in recipe
-order. Each layer of the file resolves at the first item that claims it
+**Which item claims a path.** kapi matches a path against every item in the
+order of `kapi.yaml`. Each layer of the file resolves at the first item that claims it
 (`fileClaims`). This is the same walk that assigns a file to its collection.
 An item claims only a file's comments in two cases: it declares
 `comments: {only: true}`, or it declares the comments of a file that no reader
@@ -402,7 +402,7 @@ A run resolves per FILE, and executes once per distinct resolution.
 Each group gets its own bindings and its own tool chain. The chain is built
 before kapi reads any content, so the partition enables per-file governance.
 Grouping uses the result of resolving each point, and not the point itself. So
-two collections governed by one profile share a group. A recipe where nothing
+two collections governed by one profile share a group. A `kapi.yaml` where nothing
 binds a channel produces exactly one group: the single, unsplit run.
 
 The instant is fixed once per run (`App.GovernanceInstant`, shared by every
@@ -425,10 +425,10 @@ translate the content in a wrong voice that looks plausible.
 Bare entries cannot have a channel at all. Resolution is by collection name,
 so a point on an unnamed entry could never be read.
 
-You can write the recipe's coordinates through a `recipe` operation in
+You can write the project manifest's coordinates through a `recipe` operation in
 `kapi apply`. `defaults.coordinates.<axis>` (one axis per operation; an empty
 value withdraws it) and `collections.<name>.channel` go through
-`project.SetField`. It applies the same rejections and preserves the recipe's
+`project.SetField`. It applies the same rejections and preserves the project manifest's
 formatting.
 
 `KapiProject.IterateContent` walks both shapes in the same way. It yields each
@@ -458,7 +458,7 @@ settings shown above:
   concurrently; `up --jobs` overrides per run.
 - `translate_after` (`written` | `established` | `none`): the source status a
   block must reach before its translations are produced. `written` is the
-  default when the key is unset. Any other value fails the load. A recipe with
+  default when the key is unset. Any other value fails the load. A `kapi.yaml` with
   `defaults.source_gate` fails to load, and the error points to
   `defaults.translate_after`. The top-level `source_gate` coverage bar is a
   separate key.
@@ -470,7 +470,7 @@ settings shown above:
   [Bilingual format interop](/contribute/architecture/multilingual/bilingual-interop).
 - `memory` (`MemoryDefaults`) accepts no keys. `kapi extract` pre-fills a
   target from an exact match or a cosmetic edit of an approved source, as every
-  automatic fill does. A recipe with the retired `fuzzy_threshold` fails to
+  automatic fill does. A `kapi.yaml` with the retired `fuzzy_threshold` fails to
   load.
 - `segmentation` (`SegmentationDefaults`): opt-in SRX sentence segmentation
   overlay on extract (`source`, optional `srx` rules file).
@@ -497,7 +497,7 @@ settings shown above:
   import command that reads the file.
   [`kapi store import`](/reference/commands/store-import) reads a layout's
   `terms.json`, its `memory/` bundles and its voice profiles into the stores.
-  If the recipe binds no voice under `defaults.voice`, the import binds the
+  If `kapi.yaml` binds no voice under `defaults.voice`, the import binds the
   imported voice there (`project.BindVoice`). This is a text insertion that
   leaves the rest of the file unchanged.
 
@@ -584,16 +584,16 @@ The framework does not interpret a plugin's keys. Unknown YAML keys go into
 `Extras map[string]yaml.Node` (with `yaml:",inline"`) on `KapiProject`,
 `Defaults`, `Collection`, and `ContentItem`. A plugin decodes its own typed
 schema from these maps with `GetExtra`, and encodes it again with `SetExtra`.
-A round trip of a recipe through the framework alone preserves the keys
+A round trip of a `kapi.yaml` through the framework alone preserves the keys
 exactly.
 
-A recipe with no such extension is a pure local project. The kapi CLI accepts
+A `kapi.yaml` with no such extension is a pure local project. The kapi CLI accepts
 unknown blocks and ignores them. The plugin that owns a block decodes it from
 `Extras`. `KapiProject.KeyWarnings` reports an unknown key that is one edit
 away from a known field of the same struct, together with that field. So a
 typo such as `source:` for `source_language:` cannot silently load as a
 monolingual project. `requires:` (a map of plugin name to semver constraint)
-controls loading. A recipe with `requires: { myplugin: "^1.0" }` fails to load
+controls loading. A `kapi.yaml` with `requires: { myplugin: "^1.0" }` fails to load
 in a binary that has not registered the `myplugin` extension.
 
 One of those keys may bind the project to a **remote server**. This is a server
@@ -605,8 +605,8 @@ with `Venue: true` takes that role. A plugin manifest declares it as
 `"venue": true` on a schema extension.
 
 - `KapiProject.Venue()` returns the `VenueBinding{Key, URL, Converge}` of the
-  first registered server extension in the recipe.
-- `VenueKey()` returns the registered server key without a recipe. So a message
+  first registered server extension in `kapi.yaml`.
+- `VenueKey()` returns the registered server key without a `kapi.yaml`. So a message
   about a missing block can still give the block to add.
 - `IsVenueKey(name)` tests one key.
 
@@ -618,14 +618,14 @@ already registered. Without any registration, `KapiProject.Venue()`
 reports no remote server for that key.
 
 Context sync uses a separate lookup. `project.RecipeVenue` reads
-`server.url` and `server.stream` directly from the recipe. The project URL
+`server.url` and `server.stream` directly from `kapi.yaml`. The project URL
 identifies the shared context across all streams. This lookup works
 independently of plugin discovery. See
 [backend resolution](workspace-storage.md#sharing-through-a-remote).
 
 ## Validation Rules {#validation-rules}
 
-- `version` is required, and must be `"v1"`. A top-level key that the recipe
+- `version` is required, and must be `"v1"`. A top-level key that `kapi.yaml`
   schema does not define (`content:`, `coordinates:`) is rejected by name. The
   error points to the key for that purpose. The key is not captured as an
   unknown extension.
@@ -635,7 +635,7 @@ independently of plugin discovery. See
   contain no cycle. `type` is a declarable type, and `names` are keyed by
   locale. Each entry in `refs` is `scheme:value`, with a known scheme and a
   value in that scheme's format. `centroid` is a valid latitude and longitude.
-  `shape` is a `.geojson` or `.json` path relative to the recipe, stays inside
+  `shape` is a `.geojson` or `.json` path relative to `kapi.yaml`, stays inside
   the project, and points to an existing file. Each error gives the key:
   `places.oslo.within: "no-3" is not a place. Did you mean no-31
   (Østfold, Norway), ...`.
@@ -701,7 +701,7 @@ Note: `name` is optional (`yaml:"name,omitempty"`). `KapiProject.Identity()`
 reads `id` first, and falls back to `name`. Every project-scoped key is derived
 from this value, starting with the context graph's scope (`host.ProjectScope`).
 `project.SetField(proj, "id", …)` is the only writer. It rejects an empty
-value, and does not replace an existing id in the recipe. So an applied change
+value, and does not replace an existing id in `kapi.yaml`. So an applied change
 set cannot change a project's key.
 
 ## File Paths {#file-paths}
@@ -720,7 +720,7 @@ set cannot change a project's key.
   file given by path is at the project's default point and in no collection,
   for `kapi check`, `kapi context`, a run's bindings and the desktop context
   panes
-- Patterns are resolved relative to the project root (the recipe's parent
+- Patterns are resolved relative to the project root (the project manifest's parent
   directory)
 - `target` is expanded per source file and target language by
   `core/project.ResolveTargetPath(itemPath, base, target, source, lang)`:
@@ -742,7 +742,7 @@ set cannot change a project's key.
 
 ## Credential Resolution {#credential-resolution}
 
-The `kapi.yaml` recipe references AI providers by type (e.g., `provider: anthropic`), not by key. API keys are resolved at runtime:
+`kapi.yaml` references AI providers by type (e.g., `provider: anthropic`), not by key. API keys are resolved at runtime:
 
 1. OS keychain through `host/credentials.Store` (non-secret config at
    `providers.json` under the user config directory: `~/.config/kapi` on Linux,
@@ -750,7 +750,7 @@ The `kapi.yaml` recipe references AI providers by type (e.g., `provider: anthrop
    resolved location. Keys are under the keychain service `"kapi"`)
 2. Environment variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) or the
    `--api-key` flag
-3. The `--provider` and `--model` CLI flags override the recipe's tool
+3. The `--provider` and `--model` CLI flags override the project manifest's tool
    presets and the configured default for every step that does not set its
    own value. A step's own `config:` takes precedence over a flag. See
    [Model and translation providers](../../architecture/engine/model-providers.md#default-provider-resolution)
@@ -762,23 +762,23 @@ The `kapi.yaml` recipe references AI providers by type (e.g., `provider: anthrop
 # One-shot (no project)
 kapi translate -i file.json --target-lang fr
 
-# With project file: run a built-in flow with project defaults
+# With a kapi.yaml: run a built-in flow with project defaults
 kapi run translate-qa -p kapi.yaml --target-lang de
 
-# Or run a flow defined in the recipe's flows: map (here named "translate")
+# Or run a flow defined in the project manifest's flows: map (here named "translate")
 kapi run translate -p kapi.yaml
 ```
 
 Built-in flows are registered in `host/flowdef.BuiltInFlows`; the
-[`kapi run` reference](/reference/commands/run) lists them. A recipe's `flows:`
-map adds flows, and a recipe flow runs in place of a built-in flow of the same
+[`kapi run` reference](/reference/commands/run) lists them. A project manifest's `flows:`
+map adds flows, and a `kapi.yaml` flow runs in place of a built-in flow of the same
 name. The porcelain verbs (`kapi translate`, `kapi pseudo-translate`) always run
 the built-in they are named for.
 
 With `-p`:
 
 - The flow name is looked up in the project's `flows` map first, then as
-  `<flows_dir>/<name>.yaml` when the recipe sets a `flows_dir`
+  `<flows_dir>/<name>.yaml` when `kapi.yaml` sets a `flows_dir`
   (`core/project.LoadDirFlow`), then among the built-in flows
   (`host.ResolveProjectFlow`, which `kapi up` resolves `defaults.flow` through
   as well)
@@ -820,13 +820,13 @@ For [the project model](../../architecture/context/project-model.md):
 
 | Concept | Code |
 | --- | --- |
-| The recipe and its validation | `core/project.KapiProject`, `KapiProject.Validate()` |
+| `kapi.yaml` and its validation | `core/project.KapiProject`, `KapiProject.Validate()` |
 | Discovery by upward walk | `core/project.ResolveLayout` |
 | Collections proposed by `kapi init` | `host.ProposeCollections` |
 | Shared reader filters setting | `core/projectdb.SettingSavedFilters` |
 | The single locked save | `project.Edit`, `project.SetField` (through `core/yamledit`); a stale read returns `project.ErrRecipeChanged` |
 | Minting an id | `core/project.NewID`, from `crypto/rand` |
-| The identity everything is keyed on | `KapiProject.Identity()`, the workspace's `ProjectKey`, the scope tuple `host.ProjectScope`; a recipe with neither id nor name is keyed by `workspace.KeyForCheckout` |
+| The identity everything is keyed on | `KapiProject.Identity()`, the workspace's `ProjectKey`, the scope tuple `host.ProjectScope`; a `kapi.yaml` with neither id nor name is keyed by `workspace.KeyForCheckout` |
 | Adopting a server's key | `host.App.AdoptProjectID`; a rejected adoption returns `host.IdentityConflictError` |
 | Target path expansion | `core/project.ResolveTargetPath` |
 | Unknown-key capture | the inline `Extras` map on `KapiProject`, `Defaults`, `Collection` and `ContentItem` |
@@ -853,7 +853,7 @@ For [Coordinates and governance](../../architecture/context/coordinates-and-gove
 | Layered coordinates | `KapiProject.CoordinatesAt(pt, rc)` over `project.MergeCoordinates` |
 | Slot constraints | `core/constraint.Constraint`; `constraint.FromBlock` reads `DisplayHint.MaxLength`, `maxwidth` and `DisplayHint.ContentType`; `Constraint.Over` layers, `Slot.Over` layers a context file's facts, `constraint.Resolve` joins the block's facts, `constraint.Strictest` combines several points |
 | Context files | `core/project.ContextFile`, read by `KapiProject.LoadContextFiles` into `KapiProject.ContextFiles` (contextfile.go) |
-| Surface profiles and allowance on the recipe | `KapiProject.UseContextAssets` |
+| Surface profiles and allowance on `kapi.yaml` | `KapiProject.UseContextAssets` |
 | Length checks and review counts | `check.LengthLimits`, `review.Length` |
 | Surfaces folded from the log | `projector.SurfacesAsOf` |
 | Validity windows | `graph.Validity` |

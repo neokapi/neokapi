@@ -97,7 +97,8 @@ and is not in force. `projector.WaitingVoice` reads the writes that wait, and
 profile id, because a store may have named the profile by an id of its own.
 `contextop.MergeVoice` applies the fields the edit changed to the profile as it
 is now. Accepting the edit records a `keep` of it and a `voice.write` of the
-merged profile, which settles the one that waited. An edit that arrived without
+merged profile, which settles the one that waited. In each project's log, that
+write names the fields it changes there. An edit that arrived without
 its `voice.write` shows its changes and cannot be accepted, because a record
 shortens long values.
 
@@ -253,7 +254,7 @@ resolves to (`basisAt` in `host/contextops.go`). These inputs can narrow it:
 `context_note`, and `ContextObserveRequest.Point` or
 `ContextCorrectRequest.Point`. For each given axis:
 
-- the value must be valid for the axis type in the recipe;
+- the value must be valid for the axis type in `kapi.yaml`;
 - if the evidence's point sets the axis, the new value must be within it;
 - if it does not, the axis is added;
 - kapi rejects `product` and `channel`, because the evidence's file sets
@@ -266,8 +267,8 @@ point's value is within the scope's value (`axis.Space.Contains`). An untyped
 axis compares by equality. `Scope.Covers(point)` is `CoversIn(nil, point)`.
 `Ledger.WithAxes` gives the fold the space of each project, and overlap uses
 `axis.Space.Overlaps`. `App.contextLedger` builds every ledger. It takes the
-axis types of a project from the recipe of a checkout that the workspace
-registry lists on this machine. It caches the types by the recipe's
+axis types of a project from the `kapi.yaml` of a checkout that the workspace
+registry lists on this machine. It caches the types by the project manifest's
 modification time.
 
 ### Windows {#windows}
@@ -354,6 +355,95 @@ admission fails the test.
 The id of a governance write must sort after its base. Its instant may be at
 most ten minutes after the server's clock. Admission rejects a later id with
 `contextop.RefusedOrder`.
+
+### What a governance write has taken in {#governance-taken}
+
+`governanceNotTaken` (`host/governancechange.go`) compares three governance
+documents: the one the checkout last agreed with, the head and the one in
+`kapi.yaml`. It descends into objects, and into a list whose entries each have
+a name of their own. A field the head changed and `kapi.yaml` holds otherwise
+is a conflict. The project settings beside the document are compared the same
+way, under the `kapi.yaml` field each comes from. A checkout whose log lacks
+the write it last agreed with cannot compare, and keeps the conflict.
+
+A list is compared by what the head did to it (`project.ListChange`): an entry
+the head added must be in `kapi.yaml`, and one it removed must not. When the
+head only changed the order, `kapi.yaml` must have that order. An entry only
+`kapi.yaml` has is no conflict. This holds for a list of plain values, such as
+the target languages, and for the names of a list with named entries, such as
+the collections. A list that repeats an entry, or whose entries are objects
+without names, is compared as a whole.
+
+A pull writes a change of the target languages by the same rule
+(`takeLanguages` in `host/venue/source`): it applies what turned `was` into
+`value` to the list in `kapi.yaml`. Without `was`, a list with a language of
+its own is left as it is and reported.
+
+### Store writes of an answer {#store-writes-of-an-answer}
+
+This section gives the detail for
+[Answers given on a server](../../architecture/context/context-operations.md#an-answer-takes-effect-where-it-is-given).
+
+`projector.WithRule` returns the change that puts a rule in a project's terms,
+and `projector.WithoutRule` the change that takes it out. Both read the rule and
+the concepts, and write nothing. `terms.Place` finds the concept that a word
+joins, or opens one at the rule's point. The id of a new concept is derived from
+its words, so a checkout and a server that keep the same rule write the same
+concept. The checkout calls them from `contextOpsSession.landAt`, and the server
+from the carrier in `admission/carryout.go`.
+
+On the server, `AdmitAnswer` and the release of an approved push read which rules
+stand before and after the operations. The carrier adds a `terms.write` for each
+difference that the terms do not show yet, or a `rules.write` for a rule of the
+whole workspace. For a release it compares after all released operations, so a
+write that the push brought counts, even if it comes after the keep.
+
+A rule that an agent wrote with `kapi apply` is refused by the gate and waits as a
+suggestion. `ProjectLog.ledger` reads such an operation only once an admitted one
+names it, for example its keep. A correction that still waits is therefore no
+evidence for any rule.
+
+The operations and the writes are admitted as one answer. The writer name of
+their segment is the server's own, and a push under that name is refused. So the
+cause that such a write names can be trusted. When a member wrote a term in a
+checkout, the write counts as settled by its rule only if the same member's
+answer was admitted and the term reads as the rule gives it.
+
+`admission.CarryOutPast` handles the answers of older logs. The server calls it
+for each project whose `rules_carried_at` is empty, in one transaction per
+project, which also sets the column. The first run begins ten minutes after the
+start, so that a rolling deployment has ended. A project that fails is tried
+again an hour later, and the others go on. Servers that run side by side take
+turns at a project's lock, and the second one finds the column set. The server
+logs how many rules of a project it put in force, took out and left waiting.
+
+For a decision that a push brought, the carrier also reads who wrote its words
+(`sentWords`). A write that somebody made after the decision stays if the terms
+still do what the rule says, with the same word to write instead. A rule that records no status takes the one its push gave the word
+to write, so a word entered as `approved` does not become `preferred`. Everything
+else is written as the rule says, and the difference shows it.
+
+What waits is decided on the governed rules (`admission.InForce`). What a reviewer
+is shown (`admission.Changes`) holds each term with its whole standing instead
+(`InForce.withStandings`): its status, forms, note, period, kind of text and point.
+`markStated` sets `Difference.Stated` on a term that a ledger rule of the same
+change states. It renders the terms that `projector.WithRule` writes for the rule
+where the project has none, and compares the whole of both, so a new field of a
+term counts as a difference until a rule can say it. A form of the word to avoid
+that the rule names is no difference.
+
+A `log.release` with `terms: true` lists what its operations change together with
+the store writes that its approval adds. One without the field comes from a server
+that listed governed terms alone and added no writes. `termspush.ReleaseNow`
+compares either list with what the operations change now. For a release without the
+field it reads the differences as that server listed them
+(`admission.EarlierRule`), and a term that is not in the list counts as shown if it
+is `Stated`, by a rule that then has to be in the list itself.
+
+An operation of the change-set about terms alone repeats what the release does.
+The merge checks it after the release (`knowledge.Engine.written`), and not
+against the term as it was when the operation was written: the digest already
+binds the approval to what the term is now.
 
 ### Co-authorship filters {#co-authorship-filters}
 
@@ -444,7 +534,14 @@ There are two agent tools:
 
 `context_note` rejects a term rule or a change without a `path` or a `quote`.
 
-`RecordContextObservation` and `RecordContextCorrection` find the block of each
+`RecordContextObservation` and `RecordContextCorrection` record the file of each
+piece of evidence by its path in the project (`evidencePath`). An absolute path
+is compared with symbolic links resolved. A relative one is read from the working
+directory when a file is there, and from the project's root otherwise. The
+evidence of a change set follows the same rule when an operation records it
+(`setEvidenceInProject`). kapi refuses a file outside the project.
+
+Both also find the block of each
 quote (`withBlocks`) and set `Evidence.Unit` to its key. `kapi context suggest`
 sets it from the block it counted in. An operation recorded without a block is
 read by its quote: `rulesview` looks for the one block of the file that holds it.

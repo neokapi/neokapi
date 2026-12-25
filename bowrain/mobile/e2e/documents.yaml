@@ -1,0 +1,29 @@
+# The Content tab lists a project's files. Before a project is open it asks for
+# one; a file then opens in the source, and its nb chip reads the translation.
+#
+#   -e PROJECT=<project id> -e LOCALE=nb
+appId: cloud.bowrain.app
+---
+- runFlow: sign-in.yaml
+- tapOn:
+    id: tab-content
+- extendedWaitUntil:
+    visible: "Open a project first"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: pick-${PROJECT}
+    timeout: 30000
+- tapOn:
+    id: pick-${PROJECT}
+- extendedWaitUntil:
+    visible:
+      id: document-.*
+    timeout: 30000
+- tapOn: "strings.json"
+- extendedWaitUntil:
+    visible:
+      id: explore-document-source
+    timeout: 20000
+- tapOn:
+    id: explore-document-locale-${LOCALE}

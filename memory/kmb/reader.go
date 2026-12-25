@@ -132,6 +132,10 @@ func originToModel(o *Origin) memory.Origin {
 		ContextFingerprint: o.ContextFP,
 		TargetKind:         o.TargetKind,
 		ItemPath:           o.ItemPath,
+		Locale:             model.LocaleID(o.Locale),
+		ProjectID:          o.ProjectID,
+		Point:              o.Point,
+		Unit:               o.Unit,
 	}
 }
 

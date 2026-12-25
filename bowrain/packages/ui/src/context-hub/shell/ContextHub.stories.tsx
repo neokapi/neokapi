@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button } from "@neokapi/ui-primitives";
 import { Plus } from "../../components/icons";
 import { ContextHub } from "./ContextHub";
-import { TermStatusBadge, ChangeSetStatusBadge, RelationBadge, EmptyState } from "./atoms";
+import { TermStatusBadge, RelationBadge, EmptyState } from "./atoms";
 
 const meta: Meta<typeof ContextHub> = {
   title: "Context/Shell/ContextHub",
@@ -46,8 +46,6 @@ export const WithAtoms: Story = {
         <TermStatusBadge status="preferred" />
         <TermStatusBadge status="forbidden" />
         <TermStatusBadge status="proposed" />
-        <ChangeSetStatusBadge status="in_review" />
-        <ChangeSetStatusBadge status="merged" />
         <RelationBadge type="REPLACED_BY" />
         <RelationBadge type="COMPETITOR" />
       </div>

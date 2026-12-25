@@ -16,7 +16,7 @@ effect, it shows you what that change does to the content you already have.
 
 | Page | What you do there |
 | --- | --- |
-| Explore | See your content, its terms and its rules on a map |
+| Explore | See your content, its terms and its rules on a map, and open a text in its document |
 | [Terms](#concepts) | Read and edit the terms, in every language |
 | [Rules](/server/project-overview#rules) | See a project's rules, and who kept each one |
 | Voice | Edit [the voice](/server/context-voice). See [where it applies](#profiles), and [how closely your content keeps to it](#the-dashboard-and-the-decision-inbox) |
@@ -71,13 +71,13 @@ When you approve it, the next `kapi pull` writes it to `kapi.yaml`, under
 `defaults.coordinates`, for you to review and commit. A new product or channel
 is written to the collection you approved it for.
 
-Bowrain accepts content for it once the changed recipe has been pushed.
+Bowrain accepts content for it once the changed `kapi.yaml` has been pushed.
 
 ### One channel under two names {#channel-names}
 
 Two projects may call the same channel by different names. Bowrain points out
 likely pairs. Answer **One channel** or **Two channels**, and it does not ask
-about that pair again. Your recipes keep the names they have.
+about that pair again. The projects keep the names they have.
 
 ## Terms {#concepts}
 
@@ -188,8 +188,10 @@ and approving a proposed term. These need a second person:
 - making a term preferred or forbidden, lifting a ban, or removing a preferred or
   forbidden term;
 - marking a term do-not-translate, or clearing that;
+- changing where a preferred, forbidden or do-not-translate term applies, such as
+  limiting it to one brand, or lifting that limit;
 - keeping a suggested word rule in a repository;
-- saying that one concept replaces another;
+- saying that one concept replaces another, or taking that back;
 - deleting a concept.
 
 <SwimlaneDiagram
@@ -209,7 +211,23 @@ and approving a proposed term. These need a second person:
 />
 
 Everyone who added an edit to a change counts as an author, so none of them can
-approve it. A workspace owner who is its only reviewer can.
+approve it. Whoever approves or rejects a change manages every term in it, in
+each project the term applies in and in
+[their part of the content](/server/members-and-roles#project-level-members).
+The page of a change says who that is. Until the change is applied, the person
+who wrote it can withdraw it.
+
+If you own the workspace and nobody else can approve any edit of a change you
+wrote, it applies when you send it. The activity and the audit log say that you
+approved it alone. Review doesn't ask you about it again, unless an agent or
+somebody else changes it. When another member can approve some of the edits but
+not all, the page names their terms, and you send those edits as a separate
+change.
+
+A change takes no more edits once it is sent for review. If its reviewer can no
+longer approve it when it is applied, for example because they left the workspace
+or a term moved to another brand, nothing is applied and the change waits for
+approval again.
 
 Bowrain checks each edit again when the change is applied. Suppose you ask to
 remove a German term, and a colleague forbids that term in the meantime. Applying
@@ -227,19 +245,17 @@ prevent you from approving wording you wrote yourself.
 
 ## How closely your content keeps to its voice {#the-dashboard-and-the-decision-inbox}
 
-Open **Voice**, then select **Compliance**. The page counts your projects, terms,
-suggestions, voice profiles and open changes, and what needs you.
+Open **Voice**, then select **Compliance**. Each project has a row: its voice
+profile, the average score of its translations, the trend, and when that was
+recorded. A score below the bar you set in the profile has a colour of its own.
 
-**What's new** lists what needs a decision first: a change that waits, with who
-asked, for how long and its effect, and a voice profile whose corrections suggest
-rules. Each row has a button that opens the decision.
+**Score** shows one project: the average, each dimension, and the trend by day.
+Every translation counts with the words it has now. The trend starts on the first
+day the project has a score for every translation, and a day on which some still
+waited is left out.
 
-Below it, each project has one row: its voice profile, its latest score against
-the bar you set, the trend, and when it was last checked.
-
-**Activity** on that page opens the record of everyone's work on the context. It
-groups what one person did in one go, with the time and each step. Narrow it to
-changes, concepts, evidence or comments, and select a step to open what it touched.
+**What changed** on **Home** has what people did to the context. Open **Filter** and
+choose **Context** to see only that.
 
 ## In the desktop app, a repository and an agent {#the-hub-in-the-desktop-app-ci-and-assistants}
 

@@ -11,10 +11,8 @@ import {
   type Workspace,
 } from "@neokapi/ui";
 import { PlatformProvider, webPlatform } from "../../platform";
-import { ActivitiesRoute } from "./activities";
 import { ContextVoiceProfilesRoute } from "./context-voice-profiles";
 import { SettingsBillingRoute } from "./settings-billing";
-import { TasksRoute } from "./tasks";
 
 const activeWorkspace = { id: "w1", slug: "acme", name: "Acme", role: "viewer" } as Workspace;
 
@@ -56,13 +54,6 @@ const refused = answering(403, {
 
 describe("a page whose read is refused", () => {
   it.each([
-    ["Tasks", TasksRoute, "The tasks could not be read", "No tasks in the projects you can view"],
-    [
-      "Activity",
-      ActivitiesRoute,
-      "The activity could not be read",
-      "No activity in the projects you can view",
-    ],
     [
       "Voice",
       ContextVoiceProfilesRoute,

@@ -1,8 +1,21 @@
 import { Image as ImageIcon } from "lucide-react";
 import React from "react";
-import { CODE_KIND_WORDS, codeKind, humanCodeName } from "@neokapi/kapi-format";
+import { t } from "@neokapi/i18n-react/runtime";
+import {
+  CODE_KIND_WORDS,
+  codeKind,
+  cutByLook,
+  drawLook,
+  groundOf,
+  humanCodeName,
+  placeLooks,
+  textLook,
+  type ThemedColor,
+} from "@neokapi/kapi-format";
 import { cn } from "../../lib/utils";
+import styles from "./FormatPreview.module.css";
 import { directionAttrs } from "../../lib/text-direction";
+import { lookProps, type LookProps } from "./look";
 import { headingLevel, inlineSegments, type InlineSeg } from "./projectionRender";
 import { INLINE_TAG } from "./inlineStyle";
 import { linkAddress } from "./linkAddress";
@@ -71,21 +84,26 @@ export default function RenderedDocument({
         {...directionAttrs(locale)}
         className={cn("kapi-rendered space-y-2 text-sm leading-relaxed", className)}
       >
-        {renderNode(node, "n", blocks)}
+        {renderNode(node, "n", { blocks })}
       </div>
     </ResolveImageContext.Provider>
   );
 }
 
-type Blocks = RenderedBlocks | undefined;
+/** What a part of the document is drawn with. */
+interface Drawing {
+  blocks?: RenderedBlocks;
+  /** The colour behind it, where it stands in a cell that has one. */
+  behind?: ThemedColor;
+}
 
-function renderChildren(node: RenderNode, keyBase: string, blocks: Blocks): React.ReactNode {
+function renderChildren(node: RenderNode, keyBase: string, on: Drawing): React.ReactNode {
   const out: React.ReactNode[] = [];
   const children = node.children ?? [];
   for (let i = 0; i < children.length; i++) {
     const key = `${keyBase}.${i}`;
     if (children[i].role !== "list-item") {
-      out.push(renderNode(children[i], key, blocks));
+      out.push(renderNode(children[i], key, on));
       continue;
     }
     // Items a format records with no list around them, such as a Word
@@ -93,7 +111,7 @@ function renderChildren(node: RenderNode, keyBase: string, blocks: Blocks): Reac
     const items: React.ReactNode[] = [];
     let end = i;
     for (; children[end]?.role === "list-item"; end++) {
-      items.push(listItem(children[end], `${keyBase}.${end}`, blocks));
+      items.push(listItem(children[end], `${keyBase}.${end}`, on));
     }
     out.push(
       <ul key={key} className="list-disc pl-6">
@@ -105,30 +123,50 @@ function renderChildren(node: RenderNode, keyBase: string, blocks: Blocks): Reac
   return out;
 }
 
-function listItem(node: RenderNode, key: string, blocks: Blocks): React.ReactNode {
+function listItem(node: RenderNode, key: string, on: Drawing): React.ReactNode {
   return (
-    <li key={key} {...leafProps(node, blocks)}>
-      {renderInline(node, blocks)}
-      {renderChildren(node, key, blocks)}
+    <li key={key} {...leafProps(node, on)}>
+      {renderInline(node, on)}
+      {renderChildren(node, key, on)}
     </li>
   );
 }
 
-/** The props of a leaf's element, with the class of its own drawing. */
-function leafProps(node: RenderNode, blocks: Blocks, className?: string): BlockElementProps {
-  const own = node.blockId ? blocks?.propsFor(node.blockId) : undefined;
+/** The props of a block's element: its identity, with the class of its drawing. */
+function blockProps(node: RenderNode, on: Drawing, className?: string): BlockElementProps {
+  const own = node.blockId ? on.blocks?.propsFor(node.blockId) : undefined;
   return { ...own, className: cn(className, own?.className) || undefined };
 }
 
-function renderNode(node: RenderNode, key: string, blocks: Blocks): React.ReactNode {
+/** The props of a leaf's element: those of its block, and its look. */
+function leafProps(node: RenderNode, on: Drawing, className?: string): BlockElementProps {
+  const { className: own, ...look } = textProps(node, on);
+  return { ...blockProps(node, on, cn(className, own)), ...look };
+}
+
+/** How the document shows the text of a leaf. */
+function textProps(node: RenderNode, on: Drawing): LookProps {
+  const look = textLook(node.appearance, headingLevel(node) !== null, on.behind);
+  const { className, ...drawn } = lookProps(look);
+  return { className: cn(className, look.background && styles.groundText) || undefined, ...drawn };
+}
+
+/** The text of a cell, whose look is its own and not the cell's. */
+function cellText(cell: RenderNode, on: Drawing): React.ReactNode {
+  const text = renderInline(cell, on);
+  const look = textProps(cell, on);
+  return text !== null && look.style ? <div {...look}>{text}</div> : text;
+}
+
+function renderNode(node: RenderNode, key: string, on: Drawing): React.ReactNode {
   const role = node.role ?? "";
 
   // Structural containers.
   if (role === "document")
-    return <React.Fragment key={key}>{renderChildren(node, key, blocks)}</React.Fragment>;
-  if (role === "table") return <TableNode key={key} node={node} keyBase={key} blocks={blocks} />;
+    return <React.Fragment key={key}>{renderChildren(node, key, on)}</React.Fragment>;
+  if (role === "table") return <TableNode key={key} node={node} keyBase={key} on={on} />;
   if (role === "list") {
-    const items = (node.children ?? []).map((c, i) => listItem(c, `${key}.${i}`, blocks));
+    const items = (node.children ?? []).map((c, i) => listItem(c, `${key}.${i}`, on));
     return node.ordered ? (
       <ol key={key} className="list-decimal pl-6">
         {items}
@@ -145,27 +183,28 @@ function renderNode(node: RenderNode, key: string, blocks: Blocks): React.ReactN
   if (hl !== null) {
     const Tag = `h${Math.min(Math.max(hl, 1), 6)}` as keyof React.JSX.IntrinsicElements;
     return (
-      <Tag key={key} {...leafProps(node, blocks, "font-semibold")}>
-        {renderInline(node, blocks)}
+      <Tag key={key} {...leafProps(node, on, "font-semibold")}>
+        {renderInline(node, on)}
       </Tag>
     );
   }
 
   // Code block.
   if (role === "code") {
+    const { appearance: _, ...plain } = node;
     return (
-      <pre key={key} {...leafProps(node, blocks, "rounded bg-muted p-2 font-mono text-xs")}>
+      <pre key={key} {...leafProps(plain, on, "rounded bg-muted p-2 font-mono text-xs")}>
         <code>{node.runs?.map((r) => r.text ?? "").join("")}</code>
       </pre>
     );
   }
 
   // Other leaves (paragraph, caption, …): render inline runs, then any children.
-  const inline = renderInline(node, blocks);
-  const kids = (node.children ?? []).length > 0 ? renderChildren(node, key, blocks) : null;
+  const inline = renderInline(node, on);
+  const kids = (node.children ?? []).length > 0 ? renderChildren(node, key, on) : null;
   if (inline === null && kids === null) return null;
   return (
-    <p key={key} {...leafProps(node, blocks, "whitespace-pre-wrap")}>
+    <p key={key} {...leafProps(node, on, "whitespace-pre-wrap")}>
       {inline}
       {kids}
     </p>
@@ -175,37 +214,64 @@ function renderNode(node: RenderNode, key: string, blocks: Blocks): React.ReactN
 function TableNode({
   node,
   keyBase,
-  blocks,
+  on,
 }: {
   node: RenderNode;
   keyBase: string;
-  blocks: Blocks;
+  on: Drawing;
 }): React.ReactElement {
   return (
-    <table className="border-collapse border border-border text-sm">
-      <tbody>
-        {(node.children ?? []).map((row, ri) => (
-          <tr key={`${keyBase}.r${ri}`}>
-            {(row.children ?? []).map((cell, ci) => {
-              const isHeader = cell.header === true || cell.role === "table-header";
-              const Tag = isHeader ? "th" : "td";
-              return (
-                <Tag
-                  key={`${keyBase}.r${ri}.c${ci}`}
-                  {...leafProps(cell, blocks, "border border-border px-2 py-1 text-left align-top")}
-                  colSpan={cell.colSpan && cell.colSpan > 1 ? cell.colSpan : undefined}
-                  rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
-                >
-                  {renderInline(cell, blocks)}
-                </Tag>
-              );
-            })}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div
+      className={cn(styles.docTableBox, "mb-4")}
+      role="region"
+      aria-label={t("Table")}
+      data-scroll-box="true"
+      tabIndex={0}
+    >
+      <table className={styles.docTable}>
+        <tbody>
+          {(node.children ?? []).map((row, ri) => {
+            const cells = row.children ?? [];
+            const heads = cells.some(isHead) && cells.every((c) => isHead(c) || isBlank(c));
+            return (
+              <tr key={`${keyBase}.r${ri}`}>
+                {cells.map((cell, ci) => {
+                  const key = `${keyBase}.r${ri}.c${ci}`;
+                  const Tag = isHead(cell) ? "th" : "td";
+                  const color = cell.appearance?.cellBackground;
+                  const ground = lookProps(drawLook({ background: color }));
+                  const inside = { ...on, behind: groundOf(color) };
+                  const look = cn(
+                    styles.docCell,
+                    heads && isBlank(cell) && styles.docCellAmongHeads,
+                    ground.className,
+                  );
+                  return (
+                    <Tag
+                      key={key}
+                      {...ground}
+                      {...blockProps(cell, on, look)}
+                      colSpan={cell.colSpan && cell.colSpan > 1 ? cell.colSpan : undefined}
+                      rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
+                    >
+                      {cellText(cell, inside)}
+                      {renderChildren(cell, key, inside)}
+                    </Tag>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
+
+const isHead = (cell: RenderNode) => cell.header === true || cell.role === "table-header";
+
+/** A cell of the document with nothing in it. */
+const isBlank = (cell: RenderNode) => !cell.runs?.length && !cell.children?.length;
 
 // renderInline turns a leaf's run sequence into nested React inline elements,
 // driving the shared inlineSegments decoder through a small open/close stack so
@@ -213,11 +279,15 @@ function TableNode({
 // <img>/labelled spans. A mark over the leaf's text is drawn in each stretch of
 // text it covers, so one that crosses a bold word keeps the word bold. A mark on
 // a code goes around what the code draws. Returns null for empty content.
-function renderInline(node: RenderNode, blocks: Blocks): React.ReactNode {
+function renderInline(node: RenderNode, on: Drawing): React.ReactNode {
   const segs = inlineSegments(node.runs);
   if (segs.length === 0) return null;
+  const { blocks } = on;
   const marks = blocks?.marksFor(node) ?? [];
   const marked = marks.length > 0 ? segmentText(textOf(segs), [...marks]) : [];
+  const behind = groundOf(node.appearance?.background) ?? on.behind;
+  const looks = placeLooks(node.runs, node.looks, headingLevel(node) !== null, behind);
+  const nextLook = { index: 0 };
 
   interface Frame {
     type: string;
@@ -248,16 +318,22 @@ function renderInline(node: RenderNode, blocks: Blocks): React.ReactNode {
         for (const piece of marks.length > 0
           ? piecesBetween(marked, at, at + seg.text.length)
           : [seg]) {
-          const key = k++;
-          top().children.push(
-            draw(
-              "overlay" in piece ? piece.overlay : undefined,
-              <React.Fragment key={key}>{piece.text}</React.Fragment>,
-              key,
-            ),
-          );
+          const mark = "overlay" in piece ? piece.overlay : undefined;
+          for (const { text, look } of cutByLook(piece.text, at, looks, nextLook)) {
+            const key = k++;
+            const read = draw(mark, <React.Fragment key={key}>{text}</React.Fragment>, key);
+            top().children.push(
+              look ? (
+                <span key={`l${key}`} {...lookProps(look)}>
+                  {read}
+                </span>
+              ) : (
+                read
+              ),
+            );
+          }
+          at += piece.text.length;
         }
-        at += seg.text.length;
         break;
       case "open":
         stack.push({ type: seg.type, attrs: seg.attrs, mark: markOn(seg.id), children: [] });

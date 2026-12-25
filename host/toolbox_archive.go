@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/neokapi/neokapi/core/container"
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -32,7 +33,7 @@ func (a *App) streamEntryBlocks(ctx context.Context, loc entryLocator, fn func(i
 		Encoding:     a.InputEncoding(),
 		Reader:       io.NopCloser(bytes.NewReader(content)),
 	}
-	if err := reader.Open(ctx, doc); err != nil {
+	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		return fmtName, fmt.Errorf("open %s!%s: %w", loc.Archive, loc.Entry, err)
 	}
 	index := 0

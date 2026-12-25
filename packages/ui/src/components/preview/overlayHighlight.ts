@@ -77,6 +77,10 @@ const OVERLAY_STYLES: Record<string, OverlayStyle> = {
   role: { className: SPAN_FACT_CLASS, label: "Role" },
 };
 
+/** The overlay that says how words look in their document. The view draws the
+ * words that way, and puts no mark on them. */
+const APPEARANCE = "appearance";
+
 const DEFAULT_STYLE: OverlayStyle = {
   className: "bg-emerald-500/20 text-inherit",
   label: "Annotation",
@@ -229,7 +233,7 @@ export function resolveOverlaySpans(
     if (ov.side !== side) continue;
     // "tm" is a line-level marker (content-memory leverage), not a span highlight — the
     // renderer reads it off the line directly and styles the whole line.
-    if (ov.type === "tm") continue;
+    if (ov.type === "tm" || ov.type === APPEARANCE) continue;
     if (filter && !filter.has(ov.type)) continue;
     for (const span of ov.spans) {
       if (span.ignorable) continue;
@@ -300,7 +304,7 @@ export function overlayTypes(overlays: OverlayView[] | undefined): string[] {
   const seen = new Set<string>();
   const order: string[] = [];
   for (const ov of overlays) {
-    if (!seen.has(ov.type)) {
+    if (ov.type !== APPEARANCE && !seen.has(ov.type)) {
       seen.add(ov.type);
       order.push(ov.type);
     }

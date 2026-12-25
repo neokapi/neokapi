@@ -26,19 +26,25 @@ func TestSharedReads_OneReadForTheSameKey(t *testing.T) {
 			return int(n), nil
 		}
 		var all sync.WaitGroup
+		var joining atomic.Int32
 		for range 5 {
 			all.Go(func() {
-				if got, err := reads.do(t.Context(), "a", read); assert.NoError(t, err) {
+				if got, joined, err := reads.do(t.Context(), "a", read); assert.NoError(t, err) {
 					assert.Equal(t, 1, got)
+					if joined {
+						joining.Add(1)
+					}
 				}
 			})
 		}
 		synctest.Wait()
 		close(finish)
 		all.Wait()
-		got, err := reads.do(t.Context(), "a", read)
+		assert.EqualValues(t, 4, joining.Load(), "everybody but the one who began it")
+		got, joined, err := reads.do(t.Context(), "a", read)
 		require.NoError(t, err)
 		assert.Equal(t, 2, got)
+		assert.False(t, joined)
 	})
 }
 
@@ -51,7 +57,7 @@ func TestSharedReads_TwoAtATime(t *testing.T) {
 		var all sync.WaitGroup
 		for i := range 6 {
 			all.Go(func() {
-				_, err := reads.do(t.Context(), strconv.Itoa(i), func(context.Context) (int, error) {
+				_, _, err := reads.do(t.Context(), strconv.Itoa(i), func(context.Context) (int, error) {
 					most.Store(max(most.Load(), running.Add(1)))
 					<-next
 					running.Add(-1)
@@ -91,7 +97,7 @@ func TestSharedReads_TheLastToLeaveCancels(t *testing.T) {
 			done := make(chan struct{})
 			var got string
 			var err error
-			go func() { defer close(done); got, err = reads.do(ctx, key, read) }()
+			go func() { defer close(done); got, _, err = reads.do(ctx, key, read) }()
 			synctest.Wait()
 			return cancel, func() (string, error) { <-done; return got, err }
 		}
@@ -133,11 +139,11 @@ func TestSharedReads_TheLastToLeaveCancels(t *testing.T) {
 func TestSharedReads_AFailedRead(t *testing.T) {
 	var reads sharedReads[int]
 	failed := errors.New("no database")
-	_, err := reads.do(t.Context(), "a", func(context.Context) (int, error) { return 0, failed })
+	_, _, err := reads.do(t.Context(), "a", func(context.Context) (int, error) { return 0, failed })
 	require.ErrorIs(t, err, failed)
-	_, err = reads.do(t.Context(), "a", func(context.Context) (int, error) { panic("a bug") })
+	_, _, err = reads.do(t.Context(), "a", func(context.Context) (int, error) { panic("a bug") })
 	require.ErrorContains(t, err, "a bug")
-	got, err := reads.do(t.Context(), "a", func(context.Context) (int, error) { return 3, nil })
+	got, _, err := reads.do(t.Context(), "a", func(context.Context) (int, error) { return 3, nil })
 	require.NoError(t, err)
 	assert.Equal(t, 3, got)
 }

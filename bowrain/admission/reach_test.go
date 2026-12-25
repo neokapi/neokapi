@@ -12,10 +12,12 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms"
@@ -245,6 +247,120 @@ func TestAdmit_AnOperationBuildsOnEarlierOnesOfItsBatch(t *testing.T) {
 					}
 				})
 			}
+		})
+	}
+}
+
+// A rule widened to the whole workspace takes effect in every project, so its
+// author's grants have to reach the point it governs in each of them.
+func TestAdmit_AWideningReachesEveryProjectItLandsIn(t *testing.T) {
+	acme := map[string]string{"brand": "acme"}
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			own, other := sharedWorkspace(t, s)
+			for _, tc := range []struct {
+				name  string
+				reach platauth.CoordinateReach
+				point map[string]string
+				want  contextop.Outcome
+			}{
+				{"no limit", nil, nil, contextop.Admitted},
+				{"a limit in the other project", platauth.CoordinateReach{acme}, nil, contextop.Suggested},
+				{"a rule of the region they hold there", platauth.CoordinateReach{acme}, acme, contextop.Admitted},
+				{"a rule of another region", platauth.CoordinateReach{acme}, map[string]string{"brand": "globex"}, contextop.Suggested},
+			} {
+				ada := person(own.ID, manage)
+				ada.Elsewhere = map[string]principal.Standing{other: {Permissions: manage, Coordinates: tc.reach}}
+				scope := map[string]any{"coordinates": tc.point}
+				seen := ledgerOp(t, "ada", contextop.KindObserve, map[string]any{"scope": scope, "subject": map[string]any{
+					"kind": "term", "term": profile.TermRule{Term: "boat " + tc.name, Replacement: "vessel"},
+				}})
+				widen := ledgerOp(t, "ada", contextop.KindWiden, map[string]any{"scope": scope, "target": seen.ID})
+				judged, err := admit(t, s, ada, own, admission.Batch{Ops: []workspace.Op{seen, widen}, Pushed: true})
+				require.NoError(t, err, tc.name)
+				assert.Equal(t, tc.want, judged.Ops[1].Outcome, "%s: %s", tc.name, judged.Ops[1].Why)
+			}
+		})
+	}
+}
+
+// A removal or a narrowing that somebody suggested took nothing out of force,
+// so a concept still applies where it did. A member who manages terms in one
+// project alone then changes no term of another, and the suggested removal
+// itself can be kept.
+func TestAdmit_ASuggestedRemovalLeavesWhereAConceptApplies(t *testing.T) {
+	origin := projector.Origin{By: "test"}
+	write := func(t *testing.T, op workspace.Op, err error) workspace.Op {
+		t.Helper()
+		require.NoError(t, err)
+		at = at.Add(time.Second)
+		op.ID, op.At = workspace.NewOpID(at, ""), at
+		return op
+	}
+	change := func(t *testing.T, k workspace.ProjectKey, change projector.TermsChange) workspace.Op {
+		t.Helper()
+		op, err := projector.TermsWrite(k, at, origin, change)
+		return write(t, op, err)
+	}
+	put := projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-1"}, {ID: "c-2"}}}
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			setup := func(t *testing.T) (s store, own, other admission.Project, outcome func(principal.Principal, admission.Project, workspace.Op) contextop.Outcome) {
+				s = open(t)
+				own, otherID := sharedWorkspace(t, s)
+				return s, own, admission.Project{ID: otherID, Key: otherKey}, func(p principal.Principal, proj admission.Project, op workspace.Op) contextop.Outcome {
+					t.Helper()
+					judged, err := admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{op}})
+					require.NoError(t, err)
+					got, _ := judged.Outcome(op.ID)
+					return got
+				}
+			}
+			// in is a member who may manage terms in one project alone, and
+			// suggests in it one who may not.
+			in := func(p admission.Project, perms platauth.Permission) principal.Principal {
+				who := person(p.ID, perms)
+				who.Workspace = platauth.PermViewContent | platauth.PermTranslate
+				return who
+			}
+			const suggests = platauth.PermViewContent | platauth.PermTranslate
+
+			t.Run("a removal suggested in another project", func(t *testing.T) {
+				_, own, other, outcome := setup(t)
+				link := termtypes.ConceptRelation{ID: "r-1", SourceID: "c-1", TargetID: "c-2"}
+				theirs := put
+				theirs.PutRelations = []termtypes.ConceptRelation{link}
+				require.Equal(t, contextop.Admitted, outcome(person(other.ID, manage), other, change(t, otherKey, theirs)))
+				require.Equal(t, contextop.Suggested, outcome(in(other, suggests), other,
+					change(t, otherKey, projector.TermsChange{DeleteConcepts: []string{"c-1"}, DeleteRelations: []string{"r-1"}})))
+				for what, c := range map[string]projector.TermsChange{
+					"the concept":  {PutConcepts: put.PutConcepts[:1]},
+					"the relation": {PutRelations: []termtypes.ConceptRelation{{ID: "r-1", SourceID: "c-own", TargetID: "c-own"}}},
+				} {
+					assert.Equal(t, contextop.Suggested, outcome(in(own, manage), own, change(t, key, c)),
+						"%s applies in the other project, where this member manages nothing", what)
+				}
+			})
+			t.Run("a narrowing suggested here", func(t *testing.T) {
+				_, own, _, outcome := setup(t)
+				admin := person(own.ID, manage)
+				require.Equal(t, contextop.Admitted, outcome(admin, own, change(t, key, put)))
+				widen, err := projector.WidenConcept(key, at, origin, "c-1")
+				require.Equal(t, contextop.Admitted, outcome(admin, own, write(t, widen, err)))
+				narrow, err := projector.NarrowConcept(key, at, origin, "c-1")
+				require.Equal(t, contextop.Suggested, outcome(in(own, manage), own, write(t, narrow, err)))
+				assert.Equal(t, contextop.Suggested, outcome(in(own, manage), own, change(t, key, projector.TermsChange{PutConcepts: put.PutConcepts[:1]})),
+					"the concept applies in every project")
+			})
+			t.Run("a suggested removal is kept", func(t *testing.T) {
+				s, own, _, outcome := setup(t)
+				require.Equal(t, contextop.Admitted, outcome(in(own, manage), own, change(t, key, put)))
+				removal := change(t, key, projector.TermsChange{DeleteConcepts: []string{"c-1"}})
+				require.Equal(t, contextop.Suggested, outcome(in(own, suggests), own, removal))
+				keep, err := projector.KeepSuggestion(t.Context(), admission.ObjectBlobs{R: s, ProjectID: own.ID}, removal, at)
+				assert.Equal(t, contextop.Admitted, outcome(in(own, manage), own, write(t, keep, err)))
+			})
 		})
 	}
 }

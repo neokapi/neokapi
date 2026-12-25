@@ -2,6 +2,7 @@ package rulesview
 
 import (
 	"iter"
+	"reflect"
 	"slices"
 	"strings"
 	"unicode"
@@ -107,6 +108,20 @@ func (s *Source) Add(b Block) {
 
 // Len is how many blocks are kept.
 func (s *Source) Len() int { return len(s.blocks) }
+
+// Size is about how many bytes the kept blocks take.
+func (s *Source) Size() int {
+	size := cap(s.blocks) * int(reflect.TypeFor[Block]().Size())
+	for _, b := range s.blocks {
+		size += len(b.Text) + len(b.Doc) + len(b.Key) + len(b.Name)
+	}
+	for _, places := range []map[string][]int{s.files, s.holds} {
+		for name, at := range places {
+			size += len(name) + cap(at)*int(reflect.TypeFor[int]().Size())
+		}
+	}
+	return size
+}
 
 // inFile yields the blocks of a file in Wanted.Files, in reading order.
 func (s *Source) inFile(path string) iter.Seq[Block] { return s.at(s.files[path]) }

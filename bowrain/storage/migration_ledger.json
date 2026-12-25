@@ -21,6 +21,11 @@
       "description": "linked forge accounts",
       "identity": "1a94fdfdb3e54a5ef428182c99517306",
       "names": ["linked forge accounts"]
+    },
+    "14": {
+      "description": "the key of a workspace's rows",
+      "identity": "5f843e1627b5ffd30e7c18ce13dd69e5",
+      "names": ["the key of a workspace's rows"]
     }
   },
   "billing_schema_migrations": {
@@ -35,6 +40,11 @@
       "description": "context scan jobs baseline (folds 1) + the rename off the former name",
       "identity": "273f8c19015e8e508fa9143f03ffc896",
       "names": ["context scan jobs baseline (folds 1) + the rename off the former name"]
+    },
+    "4": {
+      "description": "list a workspace's scans by its id",
+      "identity": "f393484bb4cc8f5f045b68caf73e6a85",
+      "names": ["list a workspace's scans by its id"]
     }
   },
   "extraction_schema_migrations": {
@@ -134,6 +144,21 @@
       "description": "whether a job only recycles from content memory",
       "identity": "d5032386fed49a90de17c4201a1f4d31",
       "names": ["whether a job only recycles from content memory"]
+    },
+    "25": {
+      "description": "the access state a re-draft was permitted at",
+      "identity": "a6e8f28cfd646a61e2a731e2ab0ad26b",
+      "names": ["the access state a re-draft was permitted at"]
+    },
+    "26": {
+      "description": "list a workspace's jobs by its id",
+      "identity": "fd193a2a2087f3924d59bb4c21d7637e",
+      "names": ["list a workspace's jobs by its id"]
+    },
+    "27": {
+      "description": "what a job's drafts are written without",
+      "identity": "e66f669079fce38ec67591e1e5a82582",
+      "names": ["what a job's drafts are written without"]
     }
   },
   "knowledge_schema_migrations": {
@@ -494,6 +519,21 @@
       "identity": "8f4a756c4dad3c54dbb9eac5d732bd68",
       "names": ["the version of a block its file last pushed, and the conflicts a push leaves"]
     },
+    "74": {
+      "description": "how the last delivery to a repository went",
+      "identity": "ea4fe26747fabb6cdf0607832d3705d3",
+      "names": ["how the last delivery to a repository went"]
+    },
+    "75": {
+      "description": "the decisions a check mark answers",
+      "identity": "cf0be323eadd464d375e6e7a732f0ae7",
+      "names": ["the decisions a check mark answers"]
+    },
+    "76": {
+      "description": "the texts and the rules a check tally was counted under",
+      "identity": "1762d964dfe886e15f3a0e3f08a57729",
+      "names": ["the texts and the rules a check tally was counted under"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -570,6 +610,68 @@
       "description": "the version of a block its file last pushed, and the conflicts a push leaves",
       "identity": "653b1020c0cb9dab3d0b81a861a16184",
       "names": ["the version of a block its file last pushed, and the conflicts a push leaves"]
+    },
+    "113": {
+      "description": "the ship gate's verdict records the translation's voice standing",
+      "identity": "e7c68bdaad4e2cc54eb7150b9ae817ac",
+      "names": ["the ship gate's verdict records the translation's voice standing"]
+    },
+    "114": {
+      "description": "the last finished answer of the public ship manifest",
+      "identity": "5306a9ca01351cf65585b68121ce6b26",
+      "names": ["the last finished answer of the public ship manifest"]
+    },
+    "115": {
+      "description": "rejections by a reviewer, the draft mark of a rejected translation somebody has written since, and blocks by item and unit",
+      "identity": "4b4083bfe0279c00daeebd9a0edbf6c5",
+      "names": [
+        "rejections by a reviewer, the draft mark of a rejected translation somebody has written since, and blocks by item and unit"
+      ]
+    },
+    "116": {
+      "description": "the voice's averages are counted from the ship verdicts, one state per day",
+      "identity": "6318dd799472bea2538aa973b1e3ccfb",
+      "names": ["the voice's averages are counted from the ship verdicts, one state per day"]
+    },
+    "117": {
+      "description": "how the last delivery to a repository went",
+      "identity": "63971ed024b54a6357bba9326375ef68",
+      "names": ["how the last delivery to a repository went"]
+    },
+    "118": {
+      "description": "stored verdicts name the wording they judged",
+      "identity": "f0686522b945b270eadb7b733fa0b8fd",
+      "names": ["stored verdicts name the wording they judged"]
+    },
+    "119": {
+      "description": "what a kapi.yaml field held before a change waiting for the working tree",
+      "identity": "1082ef81da028960c7f09fafdbc28a6a",
+      "names": ["what a kapi.yaml field held before a change waiting for the working tree"]
+    },
+    "120": {
+      "description": "what a ship verdict was made with and why it fails",
+      "identity": "a380be41c819be6c1a1fd3b08697ac8d",
+      "names": ["what a ship verdict was made with and why it fails"]
+    },
+    "121": {
+      "description": "the texts a feed entry about review or editing counts",
+      "identity": "95da878d806eba5708336e2e9d9fcba1",
+      "names": ["the texts a feed entry about review or editing counts"]
+    },
+    "122": {
+      "description": "what a decision led to, and the translations that fail a check",
+      "identity": "8edf9c34a8a5e47137d4d420e79e0336",
+      "names": ["what a decision led to, and the translations that fail a check"]
+    },
+    "123": {
+      "description": "the texts and the rules a check tally was counted under",
+      "identity": "ee26d640c75f8f6bd53dd4232643803f",
+      "names": ["the texts and the rules a check tally was counted under"]
+    },
+    "124": {
+      "description": "which projects' earlier answers about rules changed the terms",
+      "identity": "c22c4504150be9916cd490a46f081b5e",
+      "names": ["which projects' earlier answers about rules changed the terms"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
@@ -1021,6 +1123,13 @@
       "names": ["the revision of each workspace's terms"]
     }
   },
+  "term_proposal_schema_migrations": {
+    "1": {
+      "description": "the target terms the server proposes for a concept",
+      "identity": "663a7c834ad8ae13ccaccabdeaabb7ed",
+      "names": ["the target terms the server proposes for a concept"]
+    }
+  },
   "tm_schema_migrations": {
     "10": {
       "description": "a not-null check on tm_entries revisions, not yet validated",
@@ -1051,6 +1160,11 @@
       "description": "the review history of each content memory pair",
       "identity": "cbbca348c6e675663553dd93e82e274d",
       "names": ["the review history of each content memory pair"]
+    },
+    "16": {
+      "description": "the language, the project, the point and the text an origin stands for",
+      "identity": "531f8bce764619dff4adfc38805b58ee",
+      "names": ["the language, the project, the point and the text an origin stands for"]
     },
     "6": {
       "description": "content memory baseline (folds 4-5; 1-3 retired earlier)",

@@ -21,6 +21,15 @@
   background: var(--doc-bg);
   font-size: 0.82rem;
   line-height: 1.45;
+  /* A page is light. It is dark where its surface below is. */
+  color-scheme: light;
+  /* The ink of the page, for what is drawn over a colour of the document's. */
+  --page-ink: var(--doc-fg);
+}
+
+:global([data-theme="dark"]) .root,
+:global(.dark) .app {
+  color-scheme: dark;
 }
 
 /* The document on the surface of the app around it: the app's ink, card and
@@ -491,6 +500,7 @@ td.selected:hover {
      stays in view. Each cell draws its own two edges instead. */
   border-collapse: separate;
   border-spacing: 0;
+  --cell-border: var(--doc-border);
   /* A site's own rule for tables makes them blocks, which breaks the grid. */
   display: table;
   margin: 0;
@@ -500,7 +510,7 @@ td.selected:hover {
   min-width: 7rem;
   max-width: 24rem;
   padding: 0.35rem 0.65rem;
-  border: 0 solid var(--doc-border);
+  border: 0 solid var(--cell-border);
   border-block-end-width: 1px;
   border-inline-end-width: 1px;
   text-align: start;
@@ -513,6 +523,18 @@ td.selected:hover {
 th.docCell {
   background: var(--doc-subtle);
   font-weight: 600;
+}
+
+/* An empty cell is as high as a line. What gives it the height is no text:
+   nobody selects or hears it. */
+.docCell:empty::before {
+  content: "\200b";
+}
+
+/* An empty cell in a row of headings, such as the corner over the names of the
+   rows. */
+.docCell.docCellAmongHeads {
+  background: var(--doc-subtle);
 }
 
 .docTable tr:last-child > .docCell {
@@ -692,5 +714,168 @@ th.docCellStays {
   .app .entryKey {
     flex-basis: auto;
     white-space: normal;
+  }
+}
+
+/* ── Pictures of a document ──────────────────────────────────────────────── */
+/* A picture has the size the document gives it, as far as the page has room, and
+   keeps its proportions. */
+.picture {
+  --most-width: 100cqi;
+  --most-height: 24rem;
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: text-bottom;
+}
+.picture[data-sized] {
+  width: min(
+    var(--picture-width),
+    var(--most-width),
+    calc(var(--most-height) * var(--picture-ratio))
+  );
+  aspect-ratio: var(--picture-ratio);
+}
+.docCell .picture {
+  --most-width: min(14rem, 70cqi);
+  --most-height: 10rem;
+}
+.picture img {
+  display: block;
+  max-width: 100%;
+  max-height: var(--most-height);
+  margin: 0;
+}
+.picture[data-sized] img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+}
+/* A document is drawn on white paper, and so is what shows through a picture. */
+:global([data-theme="dark"]) .picture img,
+:global(.dark) .picture img {
+  background: #fff;
+}
+.figure {
+  margin: 0 0 0.6rem;
+}
+.figure figcaption {
+  margin-bottom: 0.25rem;
+  color: var(--doc-muted);
+  font-size: 0.75rem;
+}
+
+/* The frame of a picture that is not here. */
+.pictureFrame {
+  display: flex;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 4.5rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--doc-border);
+  border-radius: 0.375rem;
+  background: var(--doc-subtle);
+  color: var(--doc-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+}
+.pictureFrame svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.pictureWords {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--doc-fg);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.pictureWhy {
+  max-width: 100%;
+}
+/* A small one has no room for words inside, so its frame is as wide as they are. */
+.picture.pictureChip {
+  width: auto;
+  aspect-ratio: auto;
+}
+.pictureChip .pictureFrame {
+  height: auto;
+  min-height: 0;
+  flex-direction: row;
+  padding: 0.0625rem 0.375rem;
+}
+
+/* ── What a document says about its colours ──────────────────────────────── */
+/* Each colour is given for a light and a dark page (look.ts). These rules come
+   last: what the document says goes over the colours above. A browser that does
+   not know light-dark(), such as a WebKit before Safari 17.5, draws the document
+   in the colours above: with half of these rules a line under a mark would be
+   gone. */
+@supports (color: light-dark(#000, #fff)) {
+  .ink {
+    color: var(--look-ink);
+  }
+
+  /* What is drawn on a background of the document's takes the ink that can be read
+     there: a chip, a line under a mark, the ring of the text in focus. */
+  .ground {
+    --foreground: var(--look-ink);
+    --muted-foreground: var(--look-ink);
+    --destructive: var(--look-ink);
+    --warning-ink: var(--look-ink);
+    --ring: var(--look-ink);
+    --border: color-mix(in srgb, var(--look-ink) 45%, transparent);
+    --muted: transparent;
+    --doc-fg: var(--look-ink);
+    --doc-muted: var(--look-ink);
+    --doc-border: var(--border);
+    --doc-subtle: transparent;
+    background: var(--look-ground);
+  }
+
+  .ground :is(a, code) {
+    color: inherit;
+  }
+
+  .ground code {
+    background: transparent;
+  }
+
+  /* A paragraph's background goes a little past its words, which stay in line with
+     the text above and below. */
+  .groundText {
+    margin-inline: -0.4rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+  }
+
+  /* The colour of the cell in its document, with a line that is seen between two
+     cells of one colour. */
+  .docCell.ground {
+    --cell-border: color-mix(in srgb, var(--look-ink, currentColor) 28%, var(--look-ground));
+    background: var(--look-ground);
+  }
+
+  /* On a background of the document's, the selection is a line in its ink. */
+  .ground.selected,
+  .ground.selected:hover {
+    background: var(--look-ground);
+    outline: 2px solid var(--look-ink);
+    outline-offset: -3px;
+  }
+
+  /* A changed word stays the clearest thing on a colour of the document's. */
+  :is(.ink, .ground) .changed {
+    background: color-mix(in srgb, var(--doc-accent) 24%, var(--doc-bg));
+    color: var(--page-ink);
   }
 }

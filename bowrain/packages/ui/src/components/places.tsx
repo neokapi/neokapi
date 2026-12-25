@@ -31,12 +31,7 @@ export const places = (): PlaceItem[] => [
     id: "home",
     label: t("Home"),
     icon: <Home />,
-    tabs: [
-      { id: "overview", label: t("Overview") },
-      { id: "activity", label: t("Activity") },
-      { id: "tasks", label: t("Tasks") },
-      { id: "runs", label: t("Runs") },
-    ],
+    tabs: [{ id: "overview", label: t("Home") }],
   },
   {
     id: "review",
@@ -48,10 +43,7 @@ export const places = (): PlaceItem[] => [
     id: "content",
     label: t("Content"),
     icon: <FileText />,
-    tabs: [
-      { id: "documents", label: t("Documents") },
-      { id: "languages", label: t("Languages") },
-    ],
+    tabs: [{ id: "documents", label: t("Documents") }],
   },
   {
     id: "context",

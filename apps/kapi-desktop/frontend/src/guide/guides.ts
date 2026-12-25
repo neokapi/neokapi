@@ -5,6 +5,7 @@
 
 import { t } from "@neokapi/i18n-react/runtime";
 import type { Guide } from "@neokapi/ui-primitives";
+import type { Place } from "../lib/places";
 
 /** The tour ids, for the places that start one. */
 export const GUIDE_IDS = {
@@ -17,7 +18,7 @@ export const GUIDE_IDS = {
 
 /** What a tour can do in the app around it. */
 export interface GuideNavigation {
-  /** Open a view, as the rail and the tabs do ("map", "context:rules", …). */
+  /** Open a page of the project in front, by its address ("home:overview", "review", …). */
   navigate: (view: string) => void;
   /** A project tab is open. */
   hasProject: () => boolean;
@@ -26,15 +27,15 @@ export interface GuideNavigation {
 /** A selector for one data-slot. */
 export const slot = (name: string) => `[data-slot="${name}"]`;
 
-/** A selector for the rail's entry for one view. */
-export const railItem = (view: string) => `[data-slot="sidebar-item"][data-view="${view}"]`;
+/** A selector for the rail's entry for one place. */
+export const railItem = (place: Place) => `[data-slot="sidebar-item"][data-view="${place}"]`;
 
 /** How long a step waits for a page that reads from the backend, in ms. */
 const PAGE_WAIT = 8000;
 
-/** Open the first file on the Overview in the Reader, unless the Reader is already open. */
+/** Open the first of the listed documents, unless one is already open. */
 function openFirstFile(): void {
-  if (document.querySelector(slot("reader"))) return;
+  if (document.querySelector(slot("document-page"))) return;
   document.querySelector<HTMLElement>(slot("overview-file-open"))?.click();
 }
 
@@ -52,23 +53,20 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
     {
       id: GUIDE_IDS.project,
       title: t("Find your way around a project", "a guided tour"),
-      summary: t(
-        "The Overview, its counts and lists, and the places on the left.",
-        "a guided tour",
-      ),
+      summary: t("What needs you, what changed, and the places on the left.", "a guided tour"),
       available: needsProject,
       topic: "overview",
       steps: [
         {
-          id: "counts",
-          target: slot("overview-counts"),
+          id: "needs-you",
+          target: slot("needs-you"),
           // A sample that was just created takes a moment to open.
           waitFor: 20000,
-          before: () => navigate("map"),
+          before: () => navigate("home:overview"),
           placement: "bottom",
-          title: t("Four counts", "tour step title"),
+          title: t("What needs you", "tour step title"),
           body: t(
-            "A project opens on its Overview. The counts at the top are its files, blocks, rules and findings. Click a count to see what it counts.",
+            "A project opens on **Home**. **Needs you** counts what waits for your decision, such as suggested rules and translations. Click a row to open it in Review.",
             "tour step",
           ),
         },
@@ -83,32 +81,22 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           ),
         },
         {
-          id: "suggestions",
-          target: slot("overview-suggestions"),
+          id: "changed",
+          target: slot("what-changed"),
           placement: "top",
-          title: t("Suggestions", "tour step title"),
+          title: t("What changed", "tour step title"),
           body: t(
-            "Your assistants' suggestions wait here until you decide on them. **Decide** on a row opens its question.",
+            "**What changed** lists the newest work of your assistants and of the people on the project, with the rules it touched. Click an entry to open it.",
             "tour step",
           ),
         },
         {
-          id: "files",
-          target: slot("overview-files"),
-          placement: "top",
-          title: t("Files", "tour step title"),
+          id: "counts",
+          target: slot("overview-counts"),
+          placement: "left",
+          title: t("Files and findings", "tour step title"),
           body: t(
-            "Each content file has a row, with the files that have the most findings first. Click a row to read the file in the Reader.",
-            "tour step",
-          ),
-        },
-        {
-          id: "context",
-          target: railItem("context"),
-          placement: "right",
-          title: t("Context", "tour step title"),
-          body: t(
-            "**Context** holds Decide, the voice profile, the terms and the content memory of this project.",
+            "These numbers are the project's files and what the last check found in them. Click a number to see its list.",
             "tour step",
           ),
         },
@@ -118,17 +106,37 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "right",
           title: t("Review", "tour step title"),
           body: t(
-            "**Review** lists translated blocks one language at a time, for you to approve or reject.",
+            "**Review** is where you answer what waits for you: the suggestions, and the translations to approve.",
+            "tour step",
+          ),
+        },
+        {
+          id: "content",
+          target: railItem("content"),
+          placement: "right",
+          title: t("Content", "tour step title"),
+          body: t(
+            "**Content** lists the project's documents and what the checks found in them. It also shows what is left to translate.",
+            "tour step",
+          ),
+        },
+        {
+          id: "context",
+          target: railItem("context"),
+          placement: "right",
+          title: t("Context", "tour step title"),
+          body: t(
+            "**Context** holds what the project knows: its terms, its rules, its voice and its content memory.",
             "tour step",
           ),
         },
         {
           id: "settings",
-          target: railItem("project-settings"),
+          target: railItem("settings"),
           placement: "right",
-          title: t("Project Settings", "tour step title"),
+          title: t("Settings", "tour step title"),
           body: t(
-            "**Project Settings** holds the languages, the content collections, the flows, the assistants and sharing.",
+            "**Settings** holds the languages, the files, the assistants, the flows and sharing. **App settings** opens the settings of Kapi itself.",
             "tour step",
           ),
         },
@@ -153,9 +161,9 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
       steps: [
         {
           id: "list",
-          target: slot("decide-item"),
+          target: slot("review-item"),
           waitFor: PAGE_WAIT,
-          before: () => navigate("context:rules"),
+          before: () => navigate("review:suggestions"),
           placement: "right",
           title: t("One row per suggestion", "tour step title"),
           body: t(
@@ -200,7 +208,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "top",
           title: t("Keep or Not a rule", "tour step title"),
           body: t(
-            "**Keep** (`k`) makes it a rule of the project. **Not a rule** (`n`) sets it aside, and **Later** (`l`) leaves it for another time. The next question opens after you answer.",
+            "**Keep** (`a`) makes it a rule of the project. **Not a rule** (`r`) sets it aside, and **Later** (`l`) leaves it for another time. The next question opens after you answer.",
             "tour step",
           ),
         },
@@ -209,7 +217,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
     {
       id: GUIDE_IDS.check,
       title: t("Check the files and fix a finding", "a guided tour"),
-      summary: t("Run the checks, open a file in the Reader and fix what failed.", "a guided tour"),
+      summary: t("Run the checks, open a document and fix what failed.", "a guided tour"),
       available: needsProject,
       topic: "checks",
       steps: [
@@ -217,18 +225,18 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           id: "run",
           target: slot("overview-run"),
           waitFor: PAGE_WAIT,
-          before: () => navigate("map"),
+          before: () => navigate("home:overview"),
           placement: "bottom",
           title: t("Run on everything", "tour step title"),
           body: t(
-            "**Run on everything** checks every file against the project's rules. The counts refresh when it finishes.",
+            "**Run on everything** checks every file against the project's rules. The numbers on this page refresh when it finishes.",
             "tour step",
           ),
         },
         {
           id: "findings",
           target: `${slot("overview-counts")} > ${slot("stat")}:last-child`,
-          placement: "bottom",
+          placement: "left",
           title: t("Findings", "tour step title"),
           body: t(
             "This count is what the last check found. Click it to see every finding in one list.",
@@ -238,33 +246,39 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
         {
           id: "open-file",
           target: slot("overview-file-open"),
-          placement: "top",
+          waitFor: PAGE_WAIT,
+          before: () => navigate("content:documents"),
+          placement: "bottom",
           advanceOn: "target",
           title: t("Open a file", "tour step title"),
-          body: t("Click a file to open it in the Reader. Next opens the first file.", "tour step"),
+          body: t(
+            "**Content** lists the documents, those with the most findings first. Click one to read it. Next opens the first.",
+            "tour step",
+          ),
         },
         {
           id: "finding",
-          target: slot("reader-finding"),
+          // Every mark in an original is a finding, of whichever kind of rule.
+          target: `${slot("document-page")} [data-passage-mark]`,
           optional: true,
           waitFor: PAGE_WAIT,
           before: openFirstFile,
           placement: "bottom",
           title: t("A finding", "tour step title"),
           body: t(
-            "The Reader shows the file's blocks in order. A finding is marked on its words, with a row under the block that shows what failed.",
+            "This is the document, in the order it is read. A finding is underlined on its words. Click it to see what failed.",
             "tour step",
           ),
         },
         {
           id: "fix",
-          target: slot("reader-fix"),
+          target: `${slot("document-page")} [data-passage-fix="open"] button`,
           optional: true,
           waitFor: 1500,
           placement: "left",
           title: t("Fix", "tour step title"),
           body: t(
-            "**Fix** appears when the rule has a replacement. Click it to write the replacement into the file. The Reader then shows the file as it is now.",
+            "**Fix** appears when the rule has a replacement. Click it to write the replacement into the file. The page then shows the text as it is now.",
             "tour step",
           ),
         },
@@ -281,7 +295,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           id: "translate-into",
           target: slot("languages-section"),
           waitFor: PAGE_WAIT,
-          before: () => navigate("project-settings"),
+          before: () => navigate("settings:general"),
           placement: "bottom",
           title: t("Translate into", "tour step title"),
           body: t(
@@ -293,11 +307,11 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           id: "standing",
           target: slot("language-standing"),
           waitFor: PAGE_WAIT,
-          before: () => navigate("map"),
+          before: () => navigate("content:languages"),
           placement: "bottom",
-          title: t("Each language on the Overview", "tour step title"),
+          title: t("What is left to translate", "tour step title"),
           body: t(
-            "Once the project translates into a language, the Overview shows how far each language has caught up.",
+            "**Languages** counts the blocks to translate and the translations that wait for review, across every language you added.",
             "tour step",
           ),
         },
@@ -307,7 +321,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("Plan…", "tour step title"),
           body: t(
-            "**Plan…** shows the pending work for each language before anything runs. Nothing is written and no provider is called.",
+            "**Plan…** shows what will be translated in each language. Nothing is written until you click **Translate**.",
             "tour step",
           ),
         },
@@ -339,7 +353,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           id: "hosts",
           target: slot("assistants-hosts"),
           waitFor: PAGE_WAIT,
-          before: () => navigate("project-settings:assistants"),
+          before: () => navigate("settings:assistants"),
           placement: "bottom",
           title: t("Assistants", "tour step title"),
           body: t(
@@ -373,7 +387,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "top",
           title: t("Sessions", "tour step title"),
           body: t(
-            "Each session you or an assistant worked in has a row. What an assistant suggested waits for you on the Overview and in **Decide**.",
+            "Each session you or an assistant worked in has a row. What an assistant suggested waits for you in **Review**.",
             "tour step",
           ),
         },

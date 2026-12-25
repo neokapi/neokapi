@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
@@ -25,7 +26,7 @@ func TestAPushRecordsThePusherOnTheDecisionHistory(t *testing.T) {
 	deps := newTestWorkerDeps(t)
 	deps.ReviewAuthority = pushAuthority{review: map[string]bool{"fr": true}}
 	ctx := t.Context()
-	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-recorder")
+	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-recorder"))
 	require.NoError(t, err)
 	deps.MemoryResolver = MemoryResolverFunc(func(string) (fwmemory.Store, error) { return tm, nil })
 
@@ -74,7 +75,7 @@ func newRecorderFixture(t *testing.T) *recorderFixture {
 	t.Helper()
 	deps := newTestWorkerDeps(t)
 	deps.ReviewAuthority = pushAuthority{review: map[string]bool{"fr": true}}
-	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-recorder")
+	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-recorder"))
 	require.NoError(t, err)
 	deps.MemoryResolver = MemoryResolverFunc(func(string) (fwmemory.Store, error) { return tm, nil })
 	f := &recorderFixture{deps: deps, tm: tm, projectID: "recorder-project"}

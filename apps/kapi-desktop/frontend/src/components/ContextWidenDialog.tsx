@@ -58,7 +58,7 @@ export function widenRuleOfEntry(entry: ContextFeedEntry): ContextWidenRule {
   return {
     project_key: entry.project_key,
     id: entry.id,
-    term: entry.subject.term ?? "",
+    term: entry.subject.term || entry.subject.replacement || "",
     scope: entry.scope.describe,
   };
 }
@@ -68,7 +68,7 @@ export function widenRuleOfDigestItem(project: string, item: DigestItem): Contex
   return {
     project_key: project,
     id: item.id,
-    term: item.subject.term?.term ?? "",
+    term: item.subject.term?.term || item.subject.term?.replacement || "",
     scope: item.scope,
   };
 }
@@ -209,8 +209,8 @@ function PointReach({ preview, rule }: { preview: ContextWidenPreview; rule: Con
     return (
       <p className="text-xs text-muted-foreground" data-slot="widen-points">
         {preview.to === "workspace"
-          ? "No recipe on this machine declares another point the rule would newly answer at."
-          : "The recipe declares no other point that differs only in this axis, so the rule answers where it already does."}
+          ? "No project on this machine declares another point the rule would newly answer at."
+          : "This project declares no other point that differs only in this axis, so the rule answers where it already does."}
       </p>
     );
   }

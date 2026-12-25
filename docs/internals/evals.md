@@ -165,13 +165,13 @@ When adding a scenario:
 - **Define a completion gate.** Scenarios without one receive `no gate` and
   are counted separately from passes.
 - **Pass `-p .` to project commands in gates.** The isolation contract sets
-  `KAPI_NO_PROJECT=1`, disabling automatic recipe discovery.
+  `KAPI_NO_PROJECT=1`, disabling automatic project manifest discovery.
 
 Run each gate against both incomplete and completed workspaces.
 `TestAGateIsRedBeforeTheAgentRuns` verifies that every gate fails against its
 initial fixture. Use `kapi voice validate` to assess whether a profile is
 usable: a check alone can report no findings for an empty profile.
-`TestEveryFixtureRecipeLoads` verifies fixture recipes through kapi's loader.
+`TestEveryFixtureRecipeLoads` verifies fixture project manifests through kapi's loader.
 
 ### The session is kept, not summarised
 
@@ -236,9 +236,9 @@ repetition, then the four arms within each block, from the manifest's seed.
 | Arm | kapi surface in the cell | Project |
 | --- | --- | --- |
 | `baseline` | none: no skill, no MCP server, no kapi name on PATH | none |
-| `skill-cli` | the shipped kapi skill; `kapi` on PATH | the fixture's recipe, bound through `KAPI_PROJECT` |
-| `mcp` | the kapi MCP server (its default writing set); `kapi` on PATH; no skill | the fixture's recipe, bound with `-p` |
-| `project-free` | `kapi-files`, the same binary under a multi-call name (`cli.BusyboxRoot`) exposing `inspect`, `apply`, `formats` and the toolbox with discovery off, and a skill with the shipped skill's edit and toolbox guidance | none: the cell holds no recipe, no `STYLE.md` and no `.kapi` |
+| `skill-cli` | the shipped kapi skill; `kapi` on PATH | the fixture's project manifest, bound through `KAPI_PROJECT` |
+| `mcp` | the kapi MCP server (its default writing set); `kapi` on PATH; no skill | the fixture's project manifest, bound with `-p` |
+| `project-free` | `kapi-files`, the same binary under a multi-call name (`cli.BusyboxRoot`) exposing `inspect`, `apply`, `formats` and the toolbox with discovery off, and a skill with the shipped skill's edit and toolbox guidance | none: the cell holds no `kapi.yaml`, no `STYLE.md` and no `.kapi` |
 | `kapi-no-project` | the shipped kapi skill; `kapi` on PATH with `KAPI_NO_PROJECT=1` and no `KAPI_PROJECT` | none, as for `project-free` |
 
 Every arm keeps the host's ordinary shell and file tools. A cell of
@@ -526,7 +526,7 @@ reruns approved, when they are needed.
 
 The cells live in the study directory, so it sits outside the checkout: the
 runner refuses a directory with a checkout, an instruction file, host
-configuration or a kapi recipe above it, which an agent in a cell would find.
+configuration or a `kapi.yaml` above it, which an agent in a cell would find.
 A directory in the home folder survives a restart, which `/tmp` does not.
 
 When the study starts it copies `bin/kapi` and the shipped skill into
@@ -1110,7 +1110,7 @@ the contract.
 
 **What the arm also showed.** At the run the alias's help described kapi's
 surface rather than its own: `kapi-files apply --help` read "Apply a change
-set: content edits, review decisions, terms and recipe fields"
+set: content edits, review decisions, terms and `kapi.yaml` fields"
 (`add-json-key-codex-project-free-02`).
 `kapi-files --help` says "no check at commit", and a dropped `%d` was
 refused `gate_failed` (probe). Every JSON catalog's own edition was taken to
@@ -1127,7 +1127,7 @@ operation refused `unsupported` ("has nowhere to live") with no next step;
 
 **Not measured.** kapi's own CLI outside a project was not an arm of the
 study, and no cell lacked a project; `kapi-no-project` and the project-free
-cells without a recipe are the rerun's answer. Whether the shipped skill's project habits would run there,
+cells without a `kapi.yaml` are the rerun's answer. Whether the shipped skill's project habits would run there,
 and what they would cost, is unknown. The MCP comparison rests on Claude alone.
 
 #### Embedders
@@ -1184,7 +1184,7 @@ No separate artifact, and no second name in 1.3.0.
   commit result that says the check ran and what it found, together with skill
   text and an `apply_edits` description that stop asking for a second check of
   what the commit already checked; a diff-scoped check that names, for a PO
-  catalog and a recipe target file it cannot place, the command that checks
+  catalog and a `kapi.yaml` target file it cannot place, the command that checks
   the file whole, in place of the fallback call ten attempts worked out; and
   `translate.md` putting the edition route ahead of extract and merge, which
   removes the detour behind the largest gap on both hosts.
@@ -1326,7 +1326,7 @@ locally the way it does on a push. The condition was a cost under 10% of read
 time.
 
 The harness reads the repository's documentation (`web/docs`: 408 files and
-13,703 blocks, with the mdx reader the dogfood recipe uses), gives every block a
+13,703 blocks, with the mdx reader the dogfood project's `kapi.yaml` uses), gives every block a
 recorded change in `block_history`, and times each part over five passes.
 Measured on 2 October 2026 on an M-series laptop; three runs agreed within a
 percentage point.
@@ -1397,7 +1397,7 @@ repository's own documentation: every Markdown and MDX file under `web/docs`,
 to each block they name:
 
 - **paragraph**: one block;
-- **document**: every block of the largest document, `reference/project-file.mdx`
+- **document**: every block of the largest document, `reference/project-manifest.mdx`
   (510 blocks);
 - **translations**: the Norwegian translation of each of those 510 blocks;
 - **docs sweep**: every block of every document.
@@ -1429,7 +1429,7 @@ noise:
 
 Two costs add up:
 
-- **Resolution, once per change set.** The check loads the recipe once,
+- **Resolution, once per change set.** The check loads `kapi.yaml` once,
   opens the project's stores, resolves the voice and the terms at each point,
   reads the context log for suggested and widened rules, and resolves the
   governance fingerprint. On a one-paragraph edit that is most of the cost. It
@@ -1469,7 +1469,7 @@ the repository:
   language, a flow of `pseudo-translate` alone;
 - **docs**: a copy of `web/docs` (Markdown read as MDX, and MDX) and every
   `harness/demos/*/demo.yaml`, 444 files and 15,628 blocks, into `nb` with the
-  same flow, under a recipe written for it;
+  same flow, under a `kapi.yaml` written for it;
 - **KapiMart**: `samples/mart/src`, two source files into three languages.
 
 Each project runs a first pass, a steady pass, a pass after a source edit on
@@ -1629,5 +1629,5 @@ so a call while nobody writes the terms costs 0.36 ms
 (`TestTermSnapshotCache_ReadsPostgresTermsOncePerRevision` logs both). The
 migration that adds the revision gives every workspace already holding terms a
 first one, so a deployed server keeps their snapshots from the first call. A
-server keeps snapshots for at most 32 workspaces and drops the one used least
-recently.
+server keeps one snapshot per project, within a limit in bytes, and drops the one
+used least recently.

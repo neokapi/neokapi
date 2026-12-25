@@ -15,53 +15,65 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
-// Concurrent edits of one profile from the version they all read: one lands,
-// the rest are told the profile changed, and the version the edit replaced is
-// archived. Before the revision, every edit landed under the same version
-// number, and the archive kept only one of the versions they replaced.
-func TestConcurrentVoiceEditsLandOnceAndArchiveWhatTheyReplace(t *testing.T) {
-	s, wsID, _, _ := voiceWriteHarness(t)
-	ctx := t.Context()
-	profile := &coreprofile.VoiceProfile{ID: "docs", Scope: wsID, Name: "Docs", Version: 1}
-	createVoiceProfile(t, s, profile)
-	base := voiceRevisionOf(t, s, wsID, profile.ID)
+// Members who change different settings of one profile at the same moment all
+// keep their work. Of those who change the same setting one lands, and the rest
+// are told what it holds now. Every version a save replaced is archived.
+func TestConcurrentVoiceEdits(t *testing.T) {
+	fields := []string{"description", "tone.formality", "tone.humor", "tone.emotion", "tone.guidelines", "style.person_pov", "style.contractions", "style.sentence_length"}
+	for _, tt := range []struct {
+		name  string
+		field func(int) string
+		land  int
+	}{
+		{"of different settings", func(i int) string { return fields[i] }, len(fields)},
+		{"of the same setting", func(int) string { return "description" }, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, wsID, _, _ := voiceWriteHarness(t)
+			ctx := t.Context()
+			profile := &coreprofile.VoiceProfile{ID: "docs", Scope: wsID, Name: "Docs", Version: 1}
+			createVoiceProfile(t, s, profile)
 
-	const writers = 8
-	codes := make([]int, writers)
-	var wg sync.WaitGroup
-	for i := range writers {
-		wg.Go(func() {
-			body := fmt.Sprintf(`{"name":"Docs","description":"edit %d","base_revision":%q}`, i, base)
-			c, rec := voiceRequest(s, http.MethodPut, body, wsID, "member-b", "id", profile.ID)
-			if err := s.HandleUpdateVoiceProfile(c); err != nil {
-				codes[i] = -1
-				return
+			codes, bodies := make([]int, len(fields)), make([]string, len(fields))
+			var wg sync.WaitGroup
+			for i := range fields {
+				wg.Go(func() {
+					body := fmt.Sprintf(`{"changes":[{"field":%q,"was":"","now":"edit %d"}]}`, tt.field(i), i)
+					c, rec := voiceRequest(s, http.MethodPatch, body, wsID, "member-b", "id", profile.ID)
+					if err := s.HandleUpdateVoiceProfile(c); err != nil {
+						codes[i] = -1
+						return
+					}
+					codes[i], bodies[i] = rec.Code, rec.Body.String()
+				})
 			}
-			codes[i] = rec.Code
+			wg.Wait()
+
+			landed := 0
+			for i, code := range codes {
+				if code == http.StatusOK {
+					landed++
+					continue
+				}
+				require.Equal(t, http.StatusConflict, code, "writer %d: %s", i, bodies[i])
+				assert.Contains(t, bodies[i], `"code":"both_changed"`)
+			}
+			assert.Equal(t, tt.land, landed)
+
+			stored, err := s.voiceIn(wsID).GetProfile(ctx, profile.ID)
+			require.NoError(t, err)
+			assert.Equal(t, 1+landed, stored.Version)
+			changes, err := venue.VoiceChanges(*profile, *stored)
+			require.NoError(t, err)
+			assert.Len(t, changes, landed, "the profile holds each save that landed")
+			versions, err := s.voiceIn(wsID).ListProfileVersions(ctx, profile.ID)
+			require.NoError(t, err)
+			assert.Len(t, versions, landed, "every version a save replaced is archived")
 		})
 	}
-	wg.Wait()
-
-	landed := 0
-	for i, code := range codes {
-		switch code {
-		case http.StatusOK:
-			landed++
-		case http.StatusConflict:
-		default:
-			t.Fatalf("writer %d: %d", i, code)
-		}
-	}
-	assert.Equal(t, 1, landed, "one edit lands on the version they all read")
-
-	stored, err := s.voiceIn(wsID).GetProfile(ctx, profile.ID)
-	require.NoError(t, err)
-	assert.Equal(t, 1+landed, stored.Version)
-	versions, err := s.voiceIn(wsID).ListProfileVersions(ctx, profile.ID)
-	require.NoError(t, err)
-	assert.Len(t, versions, landed, "every version an edit replaced is archived")
 }
 
 // A delete names the revision of the profile the person saw: one that names
@@ -72,7 +84,7 @@ func TestVoiceDeleteIsBasedOnARevision(t *testing.T) {
 	profile := &coreprofile.VoiceProfile{ID: "docs", Scope: wsID, Name: "Docs", Version: 1}
 	createVoiceProfile(t, s, profile)
 	read := voiceRevisionOf(t, s, wsID, profile.ID)
-	c, rec := voiceRequest(s, http.MethodPut, `{"name":"Docs","description":"edited"}`, wsID, "member-b", "id", profile.ID)
+	c, rec := voiceRequest(s, http.MethodPatch, `{"name":"Docs","description":"edited"}`, wsID, "member-b", "id", profile.ID)
 	require.NoError(t, s.HandleUpdateVoiceProfile(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
@@ -94,43 +106,53 @@ func TestVoiceDeleteIsBasedOnARevision(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, del("/?base_revision="+voiceRevisionOf(t, s, wsID, profile.ID)))
 }
 
-// An update based on a revision a later edit replaced is refused, with the
-// profile as it now stands, and writes nothing.
-func TestVoiceUpdateOnAnOlderRevisionIsRefused(t *testing.T) {
+// A save of a setting somebody changed meanwhile writes nothing, the settings it
+// alone changes included, and the answer has both versions.
+func TestVoiceSaveOfASettingBothChangedIsRefused(t *testing.T) {
 	s, wsID, _, _ := voiceWriteHarness(t)
 	ctx := t.Context()
-	profile := &coreprofile.VoiceProfile{ID: "docs", Scope: wsID, Name: "Docs", Version: 1}
-	createVoiceProfile(t, s, profile)
-	read := voiceRevisionOf(t, s, wsID, profile.ID)
-
-	put := func(body string) *httptest.ResponseRecorder {
-		c, rec := voiceRequest(s, http.MethodPut, body, wsID, "member-b", "id", profile.ID)
+	createVoiceProfile(t, s, &coreprofile.VoiceProfile{ID: "docs", Scope: wsID, Name: "Docs", Version: 1})
+	save := func(body string) *httptest.ResponseRecorder {
+		c, rec := voiceRequest(s, http.MethodPatch, body, wsID, "member-b", "id", "docs")
 		require.NoError(t, s.HandleUpdateVoiceProfile(c))
 		return rec
 	}
-	require.Equal(t, http.StatusOK, put(fmt.Sprintf(`{"name":"Docs","description":"first","base_revision":%q}`, read)).Code)
-	rec := put(fmt.Sprintf(`{"name":"Docs","description":"second","base_revision":%q}`, read))
+	require.Equal(t, http.StatusOK, save(`{"changes":[{"field":"description","was":"","now":"first"}]}`).Code)
+	rec := save(`{"changes":[{"field":"tone.humor","was":"","now":"light"},{"field":"description","was":"","now":"second"}]}`)
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), "voice_profile_changed")
+	var refused struct {
+		venue.BothChanged
+		Current VoiceProfileResponse `json:"current"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused))
+	assert.Equal(t, "both_changed", refused.Code)
+	require.Len(t, refused.Fields, 1)
+	assert.Equal(t, "description", refused.Fields[0].Change.Field)
+	assert.Equal(t, `"first"`, string(refused.Fields[0].Theirs))
+	assert.Equal(t, `"second"`, string(refused.Fields[0].Change.Now))
+	assert.Equal(t, "first", refused.Current.Description)
+	assert.Equal(t, voiceRevisionOf(t, s, wsID, "docs"), refused.Current.Revision)
 
-	stored, err := s.voiceIn(wsID).GetProfile(ctx, profile.ID)
+	stored, err := s.voiceIn(wsID).GetProfile(ctx, "docs")
 	require.NoError(t, err)
-	assert.Equal(t, "first", stored.Description, "a refused update writes nothing")
+	assert.Equal(t, "first", stored.Description)
+	assert.Empty(t, stored.Tone.Humor, "a refused save writes none of its settings")
 }
 
-// A profile's id is its name slug, so a rename moves it to a new id. A writer
-// still holding an old id is told the profile changed (409), with the profile
-// as it now stands under its current id, after any number of renames. Once
+// A profile's id is its name slug, so a rename moves it to a new id. A save
+// under an old id lands on the profile under the id it has now, after any
+// number of renames, and names that id. A delete under an old id is told the
+// profile changed (409): the person has not seen what it is called now. Once
 // the profile is deleted, the old id is gone (404).
-func TestVoiceWriteToARenamedProfileIsStale(t *testing.T) {
+func TestVoiceWriteToARenamedProfile(t *testing.T) {
 	s, wsID, _, _ := voiceWriteHarness(t)
 	ctx := t.Context()
-	profile := &coreprofile.VoiceProfile{ID: "docs", Scope: wsID, Name: "Docs", Version: 1}
-	createVoiceProfile(t, s, profile)
+	createVoiceProfile(t, s, &coreprofile.VoiceProfile{ID: "docs", Scope: wsID, Name: "Docs", Version: 1})
 	read := voiceRevisionOf(t, s, wsID, "docs")
 
-	put := func(id, body string) *httptest.ResponseRecorder {
-		c, rec := voiceRequest(s, http.MethodPut, body, wsID, "member-b", "id", id)
+	save := func(id, field, was, now string) *httptest.ResponseRecorder {
+		body := fmt.Sprintf(`{"changes":[{"field":%q,"was":%q,"now":%q}]}`, field, was, now)
+		c, rec := voiceRequest(s, http.MethodPatch, body, wsID, "member-b", "id", id)
 		require.NoError(t, s.HandleUpdateVoiceProfile(c))
 		return rec
 	}
@@ -145,34 +167,31 @@ func TestVoiceWriteToARenamedProfileIsStale(t *testing.T) {
 		require.NoError(t, s.HandleDeleteVoiceProfile(c))
 		return rec
 	}
-	rename := func(from, name string) {
-		rec := put(from, fmt.Sprintf(`{"name":%q,"base_revision":%q}`, name, voiceRevisionOf(t, s, wsID, from)))
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	}
-	rename("docs", "Handbook")
-	rename("handbook", "Guide")
+	require.Equal(t, http.StatusOK, save("docs", "name", "Docs", "Handbook").Code)
+	require.Equal(t, http.StatusOK, save("handbook", "name", "Handbook", "Guide").Code)
 
-	current := func(rec *httptest.ResponseRecorder) string {
-		t.Helper()
-		require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-		var body struct {
-			Code    string `json:"code"`
-			Current struct {
-				ID string `json:"id"`
-			} `json:"current"`
-		}
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-		assert.Equal(t, "voice_profile_changed", body.Code)
-		return body.Current.ID
+	for id, field := range map[string]string{"docs": "description", "handbook": "tone.humor"} {
+		rec := save(id, field, "", "dry")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Equal(t, "guide", decodeJSON[VoiceProfileResponse](t, rec).ID)
 	}
-	assert.Equal(t, "guide", current(put("docs", fmt.Sprintf(`{"name":"Docs","description":"stale","base_revision":%q}`, read))))
-	assert.Equal(t, "guide", current(put("handbook", fmt.Sprintf(`{"name":"Handbook","base_revision":%q}`, read))))
-	assert.Equal(t, "guide", current(del("docs", read)))
+	assert.Equal(t, http.StatusConflict, save("docs", "name", "Docs", "Manual").Code, "the name is one somebody else changed")
 	stored, err := s.voiceIn(wsID).GetProfile(ctx, "guide")
 	require.NoError(t, err)
-	assert.Empty(t, stored.Description, "a refused write changes nothing")
+	assert.Equal(t, [3]string{"Guide", "dry", "dry"}, [3]string{stored.Name, stored.Description, stored.Tone.Humor})
+
+	stale := del("docs", read)
+	require.Equal(t, http.StatusConflict, stale.Code, stale.Body.String())
+	var body struct {
+		Code    string `json:"code"`
+		Current struct {
+			ID string `json:"id"`
+		} `json:"current"`
+	}
+	require.NoError(t, json.Unmarshal(stale.Body.Bytes(), &body))
+	assert.Equal(t, [2]string{"voice_profile_changed", "guide"}, [2]string{body.Code, body.Current.ID})
 
 	require.Equal(t, http.StatusNoContent, del("guide", voiceRevisionOf(t, s, wsID, "guide")).Code)
-	assert.Equal(t, http.StatusNotFound, put("docs", fmt.Sprintf(`{"name":"Docs","base_revision":%q}`, read)).Code)
+	assert.Equal(t, http.StatusNotFound, save("docs", "description", "dry", "").Code)
 	assert.Equal(t, http.StatusNotFound, del("handbook", read).Code)
 }

@@ -18,16 +18,26 @@ import (
 
 // uploadPush stages one push's chunk and manifest and returns the job that will
 // apply it, so a test can say what a push carries rather than how it is packed.
-func uploadPush(t *testing.T, deps *WorkerDeps, jobID, projectID string, blocks []*pb.SyncBlock, extra map[string]any) *TranslationJob {
+// more are the chunks it carries after the one with its blocks.
+func uploadPush(t *testing.T, deps *WorkerDeps, jobID, projectID string, blocks []*pb.SyncBlock, extra map[string]any, more ...*pb.SyncChunk) *TranslationJob {
 	t.Helper()
 	ctx := t.Context()
 
-	chunk := &pb.SyncChunk{ContentType: "blocks", RecordCount: int32(len(blocks)), Blocks: blocks}
-	chunkData, err := proto.Marshal(chunk)
-	require.NoError(t, err)
-	rawHash := sha256.Sum256(chunkData)
-	_, err = stageChunk(t, ctx, deps, projectID, chunkData)
-	require.NoError(t, err)
+	var chunks []map[string]any
+	for i, chunk := range append([]*pb.SyncChunk{{ContentType: "blocks", RecordCount: int32(len(blocks)), Blocks: blocks}}, more...) {
+		chunkData, err := proto.Marshal(chunk)
+		require.NoError(t, err)
+		rawHash := sha256.Sum256(chunkData)
+		_, err = stageChunk(t, ctx, deps, projectID, chunkData)
+		require.NoError(t, err)
+		chunks = append(chunks, map[string]any{
+			"index":        i,
+			"content_type": chunk.ContentType,
+			"hash":         hex.EncodeToString(rawHash[:]),
+			"record_count": chunk.RecordCount,
+			"byte_size":    len(chunkData),
+		})
+	}
 
 	items := []map[string]string{{"name": "en.json", "format": "json"}}
 	itemsJSON, _ := json.Marshal(items)
@@ -35,14 +45,8 @@ func uploadPush(t *testing.T, deps *WorkerDeps, jobID, projectID string, blocks 
 		"upload_id":  jobID,
 		"project_id": projectID,
 		"stream":     "main",
-		"chunks": []map[string]any{{
-			"index":        0,
-			"content_type": "blocks",
-			"hash":         hex.EncodeToString(rawHash[:]),
-			"record_count": len(blocks),
-			"byte_size":    len(chunkData),
-		}},
-		"items": json.RawMessage(itemsJSON),
+		"chunks":     chunks,
+		"items":      json.RawMessage(itemsJSON),
 	}
 	maps.Copy(manifest, extra)
 	manifestData, _ := json.Marshal(manifest)
@@ -83,9 +87,9 @@ func TestAFailedPushChangesNothing(t *testing.T) {
 	require.Len(t, before, 1)
 	require.Equal(t, "Original", before[0].SourceText())
 
-	// The second push edits that block, adds another, declares that the item
-	// now holds only the new one (so the first would be pruned) — and asserts a
-	// decisions ref the ledger does not match, so the whole thing must refuse.
+	// The second push edits that block, adds another and declares that the item
+	// now holds only the new one, so the first would be pruned. It names a
+	// decisions ref the ledger does not match, so it must change nothing.
 	decisions, err := json.Marshal([]map[string]any{{
 		"item": "en.json", "unit": "b1", "variant": "nb",
 		"status": "established", "reviewState": "approved", "by": "someone", "updated": "2026-08-20T00:00:00Z",
@@ -99,11 +103,13 @@ func TestAFailedPushChangesNothing(t *testing.T) {
 		"decisions":    json.RawMessage(decisions),
 		"expected_ref": map[string]string{"decisions": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
 		"item_blocks":  map[string][]string{"en.json": {"b2"}},
+
+		"content_model_epoch": 2,
 	})
 	require.Error(t, ProcessSyncPushJobForTest(ctx, deps, second.ID))
 
 	// Nothing the failed push did survives: not the edit, not the addition,
-	// not the prune, not the ledger row.
+	// not the prune, not the ledger row, not the content model.
 	after, err := deps.ContentStore.GetBlocks(ctx, store.BlockQuery{
 		ProjectID: projectID, Stream: "main", ItemName: "en.json", Limit: 100})
 	require.NoError(t, err)
@@ -114,6 +120,9 @@ func TestAFailedPushChangesNothing(t *testing.T) {
 	ledger, err := deps.ContentStore.(store.DecisionStore).ListUnitDecisions(ctx, projectID, "main")
 	require.NoError(t, err)
 	assert.Empty(t, ledger, "a refused push must not record its decisions")
+	main, err := deps.ContentStore.GetStream(ctx, projectID, "main")
+	require.NoError(t, err)
+	assert.Zero(t, main.ContentModel(), "a refused push must not close the stream to an older kapi")
 
 	j, err := deps.JobStore.GetJob(ctx, second.ID)
 	require.NoError(t, err)

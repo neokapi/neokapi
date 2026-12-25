@@ -107,6 +107,12 @@ func viewActivityRecord(run *bstore.ConvergenceRun, vw *viewWork, cleared []bsto
 		for _, ls := range standing.Locales() {
 			a.ViaMemory += ls.ViaMemory
 			a.ViaAI += ls.ViaAI
+			if n := ls.ViaMemory + ls.ViaAI; n > 0 {
+				if a.Produced == nil {
+					a.Produced = map[string]int{}
+				}
+				a.Produced[ls.Locale] = n
+			}
 		}
 	}
 	if vw != nil {
@@ -449,16 +455,15 @@ func (o *convergenceOrchestrator) publishActivity(ctx context.Context, proj *pla
 		o.server.trackEvent(convergenceDistinctID(wsID, projectID), analytics.EventConvergenceActivitySummarized,
 			activitySummarizedProps(sum, wsID, projectID, stream, ended, len(passed), len(behind), now))
 	}
-	locales := sum.DraftedLocales()
-	for _, l := range behind {
-		if !slices.Contains(locales, l) {
-			locales = append(locales, l)
-		}
+	locales := slices.Sorted(maps.Keys(sum.Produced))
+	if len(locales) == 0 {
+		locales = append(sum.DraftedLocales(), behind...)
+		slices.Sort(locales)
+		locales = slices.Compact(locales)
 	}
-	slices.Sort(locales)
 	publish(platev.EventConvergenceActivitySummarized, map[string]string{
 		"run_id":            sum.RunID,
-		"standing":          languageStandingJSON(passed, behind, sum.State),
+		"standing":          languageStandingJSON(passed, behind, sum),
 		"views":             strconv.Itoa(sum.Views),
 		"failed":            strconv.Itoa(sum.Failed),
 		"canceled":          strconv.Itoa(sum.Canceled),
@@ -534,20 +539,25 @@ func activitySummarizedProps(sum bstore.StreamActivity, workspaceID, projectID, 
 }
 
 // languageStandingJSON renders each language's state on a quiet stream as the
-// per-language standing the feed shows: a language that passed is
-// shippable, one behind is pending, or parked when the last view parked.
-// "" when the stream was not quiet.
-func languageStandingJSON(passed, behind []string, state string) string {
+// per-language standing the feed shows, with how many translations the views
+// produced in it: a language that passed is shippable, one behind is pending,
+// or parked when the last view parked. While the stream is busy, the languages
+// something was produced in are pending. "" is no language.
+func languageStandingJSON(passed, behind []string, sum bstore.StreamActivity) string {
 	var standing []bstore.ConvergenceLocaleStanding
-	for _, l := range passed {
-		standing = append(standing, bstore.ConvergenceLocaleStanding{Locale: l, State: "shippable"})
+	add := func(state string, languages []string) {
+		for _, l := range languages {
+			standing = append(standing, bstore.ConvergenceLocaleStanding{Locale: l, State: state, Produced: sum.Produced[l]})
+		}
 	}
-	behindState := "pending"
-	if state == bstore.ConvergenceRunParked {
-		behindState = "parked"
+	add("shippable", passed)
+	if sum.State == bstore.ConvergenceRunParked {
+		add("parked", behind)
+	} else {
+		add("pending", behind)
 	}
-	for _, l := range behind {
-		standing = append(standing, bstore.ConvergenceLocaleStanding{Locale: l, State: behindState})
+	if len(standing) == 0 {
+		add("pending", slices.Sorted(maps.Keys(sum.Produced)))
 	}
 	return standingJSON(standing)
 }

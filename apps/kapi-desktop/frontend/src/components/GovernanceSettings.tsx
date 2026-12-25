@@ -1,4 +1,4 @@
-// The governance half of Project Settings: what governs the project's content,
+// The governance half of the project's settings: what governs the project's content,
 // and where that content sits.
 //
 // Recipe keys nothing else could reach live here: `defaults.voice`,

@@ -132,6 +132,7 @@ func (s *Server) registerContextObjectRoutes(g *echo.Group) {
 	g.GET("/:id/context/objects/*", s.HandleGetContextObject)
 	g.POST("/:id/context/objects", s.HandlePutContextObjects)
 	g.GET("/:id/context/objects/read", s.HandleReadContextObjects)
+	g.GET("/:id/context/authors", s.HandleContextAuthors)
 }
 
 // contextObjects returns the store the routes read and write, and false when
@@ -221,6 +222,48 @@ func (s *Server) HandleGetContextObject(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	return c.Blob(http.StatusOK, echo.MIMEOctetStream, obj.Data)
+}
+
+// HandleContextAuthors answers GET /:ws/:id/context/authors?entries=: who sent
+// each entry the query names (apiclient.ContextAuthorList). It reads the
+// project's own log and no other, so an entry of another project has no author
+// here.
+func (s *Server) HandleContextAuthors(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+	var asked []string
+	if raw := c.QueryParam("entries"); raw != "" {
+		asked = strings.Split(raw, ",")
+	}
+	if len(asked) > apiclient.ContextAuthorsMax {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{
+			Error: fmt.Sprintf("a request names at most %d entries", apiclient.ContextAuthorsMax), Code: contextObjectInvalidCode,
+		})
+	}
+	cos, ok := s.contextObjects()
+	if !ok {
+		return contextObjectsUnavailable(c)
+	}
+	ctx, projectID := c.Request().Context(), c.Param("id")
+	_, _, pushers, err := s.contextLogs.project(projectID).readPushers(ctx, cos, projectID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	out := apiclient.ContextAuthorList{Authors: map[string]string{}}
+	names := map[string]string{}
+	for _, entry := range asked {
+		userID := pushers[entry].UserID
+		name, known := names[userID]
+		if !known {
+			name = s.personName(ctx, userID)
+			names[userID] = name
+		}
+		if name != "" {
+			out.Authors[entry] = name
+		}
+	}
+	return c.JSON(http.StatusOK, out)
 }
 
 // HandleReadContextObjects answers GET /:ws/:id/context/objects/read?names=:
@@ -332,6 +375,12 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 		key = workspace.ProjectKey(raw)
 	}
 	p, err := s.admissionPrincipal(c, projectID)
+	if err == nil {
+		// A write of terms lands in every project they apply in.
+		if p, err = s.withLogProjects(c, p); err != nil {
+			return err
+		}
+	}
 	var ops []workspace.Op
 	if err == nil {
 		ops, err = pushedOps(batch, key)
@@ -339,7 +388,7 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	var judged contextop.Judged
 	if err == nil {
 		judged, err = s.admitContext(ctx, projectID, key, p, admission.Batch{
-			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "", People: s.people(),
+			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "", People: s.people(), Others: s.otherReviewers(),
 		})
 	}
 	if answer, ok := admissionRefusal(c, err); ok {
@@ -381,34 +430,39 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	left, err := s.leftToReview(ctx, admission.Project{ID: projectID, Key: key}, judged)
+	left, inEffect, err := s.pushOutcome(ctx, admission.Project{ID: projectID, Key: key}, judged)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	if waiting != nil && len(waiting.Waiting) == 0 {
 		waiting = nil
 	}
-	if waiting != nil || len(left) > 0 {
-		return c.JSON(http.StatusOK, ContextObjectsPushResponse{Terms: waiting, LeftToReview: left})
+	outside := judged.Outside()
+	if waiting != nil || len(left) > 0 || len(outside) > 0 || len(inEffect) > 0 {
+		return c.JSON(http.StatusOK, ContextObjectsPushResponse{Terms: waiting, LeftToReview: left, OutsideRegion: outside, InEffect: inEffect})
 	}
 	return c.NoContent(http.StatusNoContent)
 }
 
-// leftToReview is termspush.LeftToReview in a transaction of its own.
-func (s *Server) leftToReview(ctx context.Context, project admission.Project, judged contextop.Judged) (left []string, err error) {
+// pushOutcome is termspush.LeftToReview and termspush.InEffect in a transaction
+// of its own.
+func (s *Server) pushOutcome(ctx context.Context, project admission.Project, judged contextop.Judged) (left, inEffect []string, err error) {
 	txs, ok := platstore.ContextTxs(s.ContentStore)
 	if !ok {
-		return nil, errNoContextTx
+		return nil, nil, errNoContextTx
 	}
 	err = txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
-		left, err = termspush.LeftToReview(ctx, tx, project, judged)
+		if left, err = termspush.LeftToReview(ctx, tx, project, judged); err != nil {
+			return err
+		}
+		inEffect, err = termspush.InEffect(ctx, tx, project, judged)
 		return err
 	})
-	return left, err
+	return left, inEffect, err
 }
 
 // ContextObjectsPushResponse answers a push of context objects that left
-// something to a reviewer.
+// something to a reviewer, or changed a governed rule without one.
 type ContextObjectsPushResponse struct {
 	// Terms names the change-set that holds the pusher's operations that wait
 	// for review, and the governed terms they change. It is null when none
@@ -418,6 +472,14 @@ type ContextObjectsPushResponse struct {
 	// suggestion, because a change somebody else sent to them waits for
 	// review.
 	LeftToReview []string `json:"left_to_review,omitempty"`
+	// OutsideRegion names the terms the push sent for a point outside the
+	// region the pusher manages terms in. Each change that holds one stands as
+	// a suggestion, whole.
+	OutsideRegion []string `json:"outside_region,omitempty"`
+	// InEffect names the terms and rules the push changed that would wait for a
+	// reviewer, and took effect because the pusher owns the workspace and
+	// nobody else could approve them.
+	InEffect []string `json:"in_effect,omitempty"`
 }
 
 // acceptedContext is what a push accepted by acceptContextBatch carries: how

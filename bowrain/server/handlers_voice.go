@@ -4,13 +4,11 @@ import (
 	"context"
 	"net/http"
 	"reflect"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -30,8 +28,7 @@ type VoiceProfileRequest struct {
 	// MinScore is the profile's own compliance bar (0–100); 0 means the default
 	// (coreprofile.DefaultMinScore). It is authored content, not server-managed
 	// metadata: the bar decides which blocks the ship gate and bulk
-	// approve-passing count as compliant, so it round-trips through every write
-	// surface: create, update, and the `kapi push` upsert.
+	// approve-passing count as compliant.
 	MinScore int `json:"min_score,omitempty"`
 	// BaseRevision is the revision of the profile an update was based on: the
 	// one the writer read. A create names none; an update of an existing
@@ -49,17 +46,6 @@ func validMinScore(minScore int) bool {
 // errMinScoreRange is the 400 a bar outside 0–100 earns, worded the way
 // coreprofile.ValidateProfile words it.
 const errMinScoreRange = "min_score must be between 0 and 100"
-
-// VoiceProfileUpsertResponse reports what HandleUpsertVoiceProfile did.
-// Action is "created", "updated", or "unchanged"; Profile is the stored
-// workspace profile after the action.
-type VoiceProfileUpsertResponse struct {
-	Action  string                `json:"action"`
-	Profile *VoiceProfileResponse `json:"profile"`
-	// Suggestion names the operation that records a write the review gate
-	// refused (Action "suggested").
-	Suggestion string `json:"suggestion,omitempty"`
-}
 
 // VoiceSuggestedResponse answers a voice profile write the review gate
 // refused: it is recorded in the projects' logs as a suggestion, and a member
@@ -166,62 +152,11 @@ func (s *Server) HandleCreateVoiceProfile(c *echo.Context) error {
 	if res.Suggested {
 		return voiceSuggested(c, res)
 	}
-	return c.JSON(http.StatusCreated, res.Profile)
-}
-
-// HandleUpsertVoiceProfile creates or updates the workspace voice profile
-// matching the request by name: the idempotent endpoint behind `kapi push`.
-// The linkage key is the profile name within the workspace (the store already
-// enforces UNIQUE(workspace_id, name)), matched case-insensitively:
-//
-//   - no workspace profile with that name → create it (version 1);
-//   - a match whose authored content equals the pushed content → no-op;
-//   - a match that differs → apply the pushed content through the store's
-//     UpdateProfile, which archives the current state as an immutable
-//     ProfileVersion before bumping the version. Server-side edits are never
-//     lost, only superseded by a new, revertible version.
-func (s *Server) HandleUpsertVoiceProfile(c *echo.Context) error {
-	if err := s.requireVoiceWrite(c); err != nil {
-		return err
-	}
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	var req VoiceProfileRequest
-	if err := c.Bind(&req); err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
-	}
-	if req.Name == "" {
-		return apiErr(c, http.StatusBadRequest, "name is required")
-	}
-	if !validMinScore(req.MinScore) {
-		return apiErr(c, http.StatusBadRequest, errMinScoreRange)
-	}
-
-	ctx := c.Request().Context()
-	wsID, _ := c.Get("workspace_id").(string)
-
-	result, err := s.upsertVoiceProfile(ctx, wsID, requestActorOf(c), req, "superseded by kapi push", "written through the voice profile upsert")
+	resp, err := s.withVoiceRevision(c.Request().Context(), res.Profile)
 	if err != nil {
-		return s.refuseVoiceWrite(c, err)
+		return serverErr(c, err)
 	}
-	switch result.Action {
-	case voiceUpsertSuggested:
-		return c.JSON(http.StatusAccepted, VoiceProfileUpsertResponse{Action: result.Action, Suggestion: result.Op})
-	case voiceUpsertCreated:
-		return c.JSON(http.StatusCreated, VoiceProfileUpsertResponse{Action: result.Action, Profile: result.Response})
-	case voiceUpsertUpdated:
-		s.emitAudit(c, auditEvent{
-			Type:         platev.EventVoiceProfileUpdated,
-			ResourceType: "voice_profile",
-			ResourceID:   result.Profile.ID,
-			Data:         voiceProfileData(c, result.Profile.ID, map[string]string{"name": result.Profile.Name, "via": "push"}),
-			Before:       map[string]string{"version": strconv.Itoa(result.BeforeVersion)},
-			After:        map[string]string{"version": strconv.Itoa(result.Profile.Version)},
-		})
-	}
-	return c.JSON(http.StatusOK, VoiceProfileUpsertResponse{Action: result.Action, Profile: result.Response})
+	return c.JSON(http.StatusCreated, resp)
 }
 
 // The three outcomes of a voice profile upsert.
@@ -235,27 +170,21 @@ const (
 )
 
 // voiceProfileUpsert is the outcome of upsertVoiceProfile: the stored profile,
-// which of the three actions produced it, and the version an update superseded
-// (zero unless Action is "updated").
+// and which of the three actions produced it.
 type voiceProfileUpsert struct {
-	Profile       *coreprofile.VoiceProfile
-	Response      *VoiceProfileResponse
-	Action        string
-	BeforeVersion int
-	// Op is the operation that records a suggested write.
-	Op string
+	Profile  *coreprofile.VoiceProfile
+	Response *VoiceProfileResponse
+	Action   string
 }
 
-// upsertVoiceProfile creates or updates the workspace profile matching req by
-// name, case-insensitively, and reports which it did. An update archives the
-// current state as an immutable version under versionNote before bumping;
+// upsertVoiceProfile stores the profile a person approved from a context scan:
+// it creates or updates the workspace profile of that name, matched
+// case-insensitively, and reports which it did. An update names the revision
+// the person saw, and archives what it replaces as an immutable version;
 // identical content is a no-op. A create or an update is recorded on the
-// ledger as userID's, with note (writeVoiceProfile).
-//
-// The caller emits any audit event: the same upsert is reached from the
-// upsert endpoint and from a context-scan approval, and those are not the
-// same act.
-func (s *Server) upsertVoiceProfile(ctx context.Context, wsID string, actor requestActor, req VoiceProfileRequest, versionNote, note string) (voiceProfileUpsert, error) {
+// ledger as actor's (writeVoiceProfile). The caller emits any audit event.
+func (s *Server) upsertVoiceProfile(ctx context.Context, wsID string, actor requestActor, req VoiceProfileRequest) (voiceProfileUpsert, error) {
+	const note = "approved from a context scan"
 	profiles, err := s.VoiceStore.ListProfiles(ctx, wsID)
 	if err != nil {
 		return voiceProfileUpsert{}, err
@@ -296,7 +225,7 @@ func (s *Server) upsertVoiceProfile(ctx context.Context, wsID string, actor requ
 			return voiceProfileUpsert{}, err
 		}
 		if res.Suggested {
-			return voiceProfileUpsert{Action: voiceUpsertSuggested, Op: res.Op}, nil
+			return voiceProfileUpsert{Action: voiceUpsertSuggested}, nil
 		}
 		resp, err := s.withVoiceRevision(ctx, res.Profile)
 		if err != nil {
@@ -326,7 +255,6 @@ func (s *Server) upsertVoiceProfile(ctx context.Context, wsID string, actor requ
 		return voiceProfileUpsert{}, voicewrite.ErrNoBase
 	}
 
-	beforeVersion := existing.Version
 	before := *existing
 	existing.Name = req.Name
 	existing.Description = req.Description
@@ -337,7 +265,7 @@ func (s *Server) upsertVoiceProfile(ctx context.Context, wsID string, actor requ
 	existing.Channels = req.Channels
 	existing.Personas = req.Personas
 	existing.MinScore = req.MinScore
-	existing.VersionNote = versionNote
+	existing.VersionNote = "superseded by a brand-scan approval"
 	existing.UpdatedAt = time.Now().UTC()
 
 	// UpdateProfile archives the current state as an immutable ProfileVersion
@@ -347,13 +275,13 @@ func (s *Server) upsertVoiceProfile(ctx context.Context, wsID string, actor requ
 		return voiceProfileUpsert{}, voiceStale(err, existing.ID)
 	}
 	if res.Suggested {
-		return voiceProfileUpsert{Action: voiceUpsertSuggested, Op: res.Op}, nil
+		return voiceProfileUpsert{Action: voiceUpsertSuggested}, nil
 	}
 	resp, err := s.withVoiceRevision(ctx, res.Profile)
 	if err != nil {
 		return voiceProfileUpsert{}, err
 	}
-	return voiceProfileUpsert{Profile: res.Profile, Response: resp, Action: voiceUpsertUpdated, BeforeVersion: beforeVersion}, nil
+	return voiceProfileUpsert{Profile: res.Profile, Response: resp, Action: voiceUpsertUpdated}, nil
 }
 
 // voiceProfileContent is the authored surface of a voice profile the push
@@ -429,80 +357,11 @@ func (s *Server) HandleGetVoiceProfile(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}
 
-	profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), c.Param("id"))
+	profile, err := s.requestProfile(c, c.Param("id"))
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
-	}
-	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
-	}
-	resp, err := s.withVoiceRevision(c.Request().Context(), profile)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	return c.JSON(http.StatusOK, resp)
-}
-
-// HandleUpdateVoiceProfile updates an existing voice profile.
-func (s *Server) HandleUpdateVoiceProfile(c *echo.Context) error {
-	if err := s.requireVoiceWrite(c); err != nil {
 		return err
 	}
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	var req VoiceProfileRequest
-	if err := c.Bind(&req); err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
-	}
-	if !validMinScore(req.MinScore) {
-		return apiErr(c, http.StatusBadRequest, errMinScoreRange)
-	}
-	ctx := c.Request().Context()
-	profile, err := s.requestVoice(c).GetProfile(ctx, c.Param("id"))
-	if err != nil {
-		return s.refuseMovedOrGone(c, c.Param("id"))
-	}
-	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
-	}
-	// Asked only of a profile the caller can see, so the answer says nothing
-	// about a profile in another workspace.
-	if req.BaseRevision == "" {
-		return refuseUnversioned(c, "voice profiles")
-	}
-	beforeVersion := strconv.Itoa(profile.Version)
-	before := *profile
-
-	profile.Name = req.Name
-	profile.Description = req.Description
-	profile.Tone = req.Tone
-	profile.Style = req.Style
-	profile.Examples = req.Examples
-	profile.Locales = req.Locales
-	profile.Channels = req.Channels
-	profile.Personas = req.Personas
-	profile.MinScore = req.MinScore
-	profile.UpdatedAt = time.Now().UTC()
-
-	res, err := s.writeVoiceProfile(ctx, profile.Scope, memberVoiceUpdate(requestActorOf(c), &before, profile, req.BaseRevision, "edited in Bowrain"))
-	if err != nil {
-		return s.refuseVoiceWrite(c, voiceStale(err, profile.ID))
-	}
-	if res.Suggested {
-		return voiceSuggested(c, res)
-	}
-	profile = res.Profile
-	s.emitAudit(c, auditEvent{
-		Type:         platev.EventVoiceProfileUpdated,
-		ResourceType: "voice_profile",
-		ResourceID:   profile.ID,
-		Data:         voiceProfileData(c, profile.ID, map[string]string{"name": profile.Name}),
-		Before:       map[string]string{"version": beforeVersion},
-		After:        map[string]string{"version": strconv.Itoa(profile.Version)},
-	})
-	resp, err := s.withVoiceRevision(ctx, profile)
+	resp, err := s.withVoiceRevision(c.Request().Context(), profile)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -526,7 +385,7 @@ func (s *Server) HandleDeleteVoiceProfile(c *echo.Context) error {
 		return s.refuseMovedOrGone(c, c.Param("id"))
 	}
 	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
+		return notFound(c, "voice profile not found")
 	}
 	// Asked only of a profile the caller can see.
 	base := c.QueryParam("base_revision")
@@ -560,13 +419,9 @@ func (s *Server) HandleCheckVoice(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, "text is required")
 	}
 
-	ctx := c.Request().Context()
-	profile, err := s.requestVoice(c).GetProfile(ctx, c.Param("id"))
+	profile, err := s.requestProfile(c, c.Param("id"))
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
-	}
-	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
+		return err
 	}
 
 	// Run the whole deterministic gate: whole-word, Unicode-aware matching of the
@@ -668,64 +523,9 @@ func (s *Server) HandleCreateFromStarter(c *echo.Context) error {
 	if res.Suggested {
 		return voiceSuggested(c, res)
 	}
-	return c.JSON(http.StatusCreated, res.Profile)
-}
-
-// HandleGetVoiceScores returns voice compliance scores for a project.
-func (s *Server) HandleGetVoiceScores(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	projectID := c.Param("id")
-	scores, err := s.VoiceStore.GetScores(c.Request().Context(), projectID, "")
+	resp, err := s.withVoiceRevision(c.Request().Context(), res.Profile)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusOK, scores)
-}
-
-// HandleGetVoiceScoresByLocale returns voice compliance scores filtered by locale.
-func (s *Server) HandleGetVoiceScoresByLocale(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	projectID := c.Param("id")
-	locale := model.LocaleID(c.Param("locale"))
-	scores, err := s.VoiceStore.GetScores(c.Request().Context(), projectID, locale)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	return c.JSON(http.StatusOK, scores)
-}
-
-// HandleGetVoiceTrends returns voice compliance score trends for a project.
-func (s *Server) HandleGetVoiceTrends(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	projectID := c.Param("id")
-	days := 30
-	if d := c.QueryParam("days"); d != "" {
-		if parsed, err := strconv.Atoi(d); err == nil && parsed > 0 {
-			days = parsed
-		}
-	}
-
-	trends, err := s.VoiceStore.GetScoreTrends(c.Request().Context(), projectID, days)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	return c.JSON(http.StatusOK, trends)
+	return c.JSON(http.StatusCreated, resp)
 }

@@ -203,15 +203,13 @@ func TestReadRobustInputsDoNotPanic(t *testing.T) {
 }
 
 // TestReadDeeplyNestedDoesNotPanic feeds a deeply nested group structure to
-// exercise the recursive emitGroup path. Go grows goroutine stacks on demand,
-// so this must complete without a stack-overflow panic.
+// exercise the recursive emitGroup path, near the limit on how deep a document
+// is nested (safeio.DefaultMaxDepth).
 //
 // Run with -race to surface any data race in the reader goroutine.
 func TestReadDeeplyNestedDoesNotPanic(t *testing.T) {
 	t.Parallel()
-	// 1000 groups plus the enclosing xliff, file, unit, segment and source
-	// elements stay inside etree's default depth limit of 1024.
-	foundError, blocks := readAll(t, nestedGroups(1000))
+	foundError, blocks := readAll(t, nestedGroups(500))
 	// The input is well-formed XLIFF, so it parses without error and yields
 	// the single innermost translatable unit.
 	assert.False(t, foundError, "well-formed deeply nested XLIFF should not error")
@@ -219,7 +217,7 @@ func TestReadDeeplyNestedDoesNotPanic(t *testing.T) {
 }
 
 // TestReadBeyondDepthLimitReportsError checks that a document nested deeper
-// than etree's depth limit fails its read with an error and no panic.
+// than the limit fails its read with an error and no panic.
 func TestReadBeyondDepthLimitReportsError(t *testing.T) {
 	t.Parallel()
 	var foundError bool
@@ -227,7 +225,7 @@ func TestReadBeyondDepthLimitReportsError(t *testing.T) {
 	require.NotPanics(t, func() {
 		foundError, blocks = readAll(t, nestedGroups(2000))
 	})
-	assert.True(t, foundError, "a tree deeper than the parser's limit is reported as an error")
+	assert.True(t, foundError, "a tree deeper than the limit is reported as an error")
 	assert.Zero(t, blocks)
 }
 

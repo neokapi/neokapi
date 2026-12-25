@@ -67,6 +67,14 @@ func (e *CheckExclusions) totalFailing() int {
 	return total
 }
 
+// failingByLocale returns the count of failing units per locale (nil when nil).
+func (e *CheckExclusions) failingByLocale() map[string]int {
+	if e == nil {
+		return nil
+	}
+	return e.ByLocale
+}
+
 // computeLoopCheckExclusions runs the project's bound target-side checks over
 // the produced units, with the engines `kapi check --ship` gates on. The
 // rule-based checkset (placeholder/tag integrity, plus the default placeholder
@@ -139,6 +147,7 @@ func (a *App) loopCheckExclusions(ctx context.Context, cmd Command, proj *projec
 		checkCfg := coretools.NewRuleCheckConfig(model.LocaleID(u.Locale))
 		checkCfg.CheckPlaceholders = true
 		checker := coretools.NewRuleCheckTool(checkCfg)
+		settled := identical.document(u.SourcePath, blocks, u.Locale)
 
 		for _, b := range blocks {
 			if !b.Translatable {
@@ -158,7 +167,7 @@ func (a *App) loopCheckExclusions(ctx context.Context, cmd Command, proj *projec
 				return nil, fmt.Errorf("check %s (%s): %w", u.DisplayPath, u.Locale, err)
 			}
 			fails := slices.ContainsFunc(check.Findings(tool.NewBlockViewWithContext(ctx, b)), func(f check.Finding) bool {
-				return !identical.suppresses(f, u.SourcePath, b, u.Locale) && checkFindingFails(f)
+				return !settled.suppresses(f, b) && checkFindingFails(f)
 			})
 			if !fails && termTool != nil {
 				if err := RunCheckTool(ctx, termTool, b); err != nil {

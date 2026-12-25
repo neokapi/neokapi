@@ -7,9 +7,16 @@ import type { ReaderFile, ReaderFinding, ReaderRule } from "../../types";
 export const BILLING_RULES: ReaderRule[] = [
   {
     kind: "tone",
-    rule: "Plain and direct. Second person, short sentences.",
+    rule: "Plain and direct, for people who run a studio.",
     status: "established",
-    from: "voice fernwell",
+    voice: {
+      name: "Fernwell",
+      about: "Plain and direct, for people who run a studio. They are not accountants.",
+      manner: "Neutral register, short sentences, second person (you).",
+      guidelines: "Name the thing on the screen and what it does.",
+      avoid: ["Hype words (such as powerful, seamless)", "Implementation vocabulary"],
+      examples: [{ before: "Utilize the export", after: "Use the export" }],
+    },
   },
   { kind: "word", rule: "Sign in, not Login", status: "established", from: "terms" },
   { kind: "name", rule: "Fernwell, not Fern Well", status: "established", from: "terms" },
@@ -191,16 +198,4 @@ export const READER_NOT_CHECKED: ReaderFile = {
   verdict: "did_not_run",
   rules: [],
   rules_total: 0,
-};
-
-/** A fix the change service refused, with its reason, under the finding it was for. */
-export const READER_REFUSED: ReaderFile = {
-  ...READER_WITH_FIXES,
-  refused: [
-    {
-      finding_id: "b2c3-1",
-      reason:
-        'the edit introduces 1 failing finding in docs/billing.md#p2, listed with the document\'s findings: Prohibited pattern: Write "use"',
-    },
-  ],
 };

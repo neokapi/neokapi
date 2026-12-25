@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vite-plus/test";
-import type { ChangeSetOp, ChangeSetOpPayload, OpType } from "../../types/brand-graph";
-import { changeLines, changeNames } from "./changeLines";
+import type {
+  ChangeSetOp,
+  ChangeSetOpPayload,
+  LogReleasePayload,
+  OpType,
+} from "../../types/brand-graph";
+import { changeLines, changeNames, changeSetLines, releaseDigests } from "./changeLines";
 
 const op = (kind: OpType, payload: ChangeSetOpPayload): ChangeSetOp => ({
   workspace_id: "ws-1",
@@ -64,6 +69,16 @@ describe("what a change does, in words", () => {
     ],
     ["relation.add", { relation }, "Write “use”, not “utilize”"],
     ["relation.remove", { relation_id: "r-1" }, "Remove a link between two terms"],
+    [
+      "relation.remove",
+      { relation_id: "r-1", relation },
+      "Stop asking for “use” in place of “utilize”",
+    ],
+    [
+      "relation.remove",
+      { relation_id: "r-1", relation: { ...relation, relation_type: "RELATED" } },
+      "Remove the link: “utilize” related to “use”",
+    ],
   ])("%s %j", (kind, payload, said) => {
     expect(text(kind, payload as ChangeSetOpPayload)).toEqual([said]);
   });
@@ -115,7 +130,14 @@ describe("what a change does, in words", () => {
         ops: ["op-1"],
         changes: [
           { kind: "ledger", id: "0wr1", text: '"teammates", not "team members"', after: "{}" },
-          { kind: "term", id: "c-1", locale: "en", text: "team members", after: "{}" },
+          {
+            kind: "term",
+            id: "c-1",
+            locale: "en",
+            text: "team members",
+            after: "{}",
+            stated: true,
+          },
           { kind: "term", id: "c-2", locale: "en", text: "banword", after: "{}" },
           { kind: "term", id: "c-2", locale: "en", text: "banword", before: "{}", after: "{ }" },
           { kind: "do_not_translate", id: "cloud", after: "{}" },
@@ -123,5 +145,251 @@ describe("what a change does, in words", () => {
         digest: "d1",
       }),
     ).toEqual(['"teammates", not "team members"', "“banword”", "“Cloud”"]);
+  });
+
+  it("leaves out only a term that the server says a pushed rule states", () => {
+    const rule = (forms?: string[]) =>
+      JSON.stringify([{ text: "utilise", status: "forbidden", forms }]);
+    const lines = (term: Partial<LogReleasePayload["changes"][number]>) =>
+      changeLines(
+        op("log.release", {
+          project_id: "p-1",
+          ops: ["op-1"],
+          changes: [
+            { kind: "ledger", id: "0wr1", text: '"use", not "utilise"', after: "{}" },
+            { kind: "term", id: "c-1", locale: "en", text: "utilise", ...term },
+          ],
+          digest: "d1",
+        }),
+        nameOf,
+      ).slice(1);
+    expect(lines({ after: rule(), stated: true })).toEqual([]);
+    expect(lines({ after: rule() })).toEqual([{ text: "Avoid “utilise”", locale: "en" }]);
+    expect(lines({ before: rule() })).toEqual([{ text: "Remove “utilise”", locale: "en" }]);
+    expect(lines({ after: rule(["utilising"]) })).toEqual([
+      { text: "Avoid “utilise”", locale: "en", detail: "Other forms: “utilising”" },
+    ]);
+  });
+
+  it("says that a pushed rule changes a status that a term has", () => {
+    const rule = (status: string) => JSON.stringify([{ text: "utilise", status }]);
+    const release = op("log.release", {
+      project_id: "p-1",
+      ops: ["op-1"],
+      changes: [
+        { kind: "ledger", id: "0wr1", text: '"use", not "utilise"', after: "{}" },
+        {
+          kind: "term",
+          id: "c-1",
+          locale: "en",
+          text: "utilise",
+          before: rule("preferred"),
+          after: rule("forbidden"),
+        },
+      ],
+      digest: "d1",
+    });
+    expect(changeLines(release, nameOf)).toEqual([
+      { text: '"use", not "utilise"', locale: undefined },
+      { text: "Avoid “utilise”", locale: "en", detail: "Status until now: preferred" },
+    ]);
+    expect(releaseDigests([release, op("concept.delete", { concept_id: "c-1" })])).toEqual(["d1"]);
+  });
+
+  it("says what a term had beside its status until now", () => {
+    const said = (note?: string) =>
+      JSON.stringify([{ text: "Utilise", status: "forbidden", note }]);
+    const detail = (before: string, after: string) =>
+      changeLines(
+        op("log.release", {
+          project_id: "p-1",
+          ops: ["op-1"],
+          changes: [{ kind: "term", id: "c-1", locale: "en", text: "utilise", before, after }],
+          digest: "d1",
+        }),
+        nameOf,
+      );
+    expect(detail(said("use: apply"), said("use: use"))).toEqual([
+      {
+        text: "Avoid “Utilise”",
+        locale: "en",
+        detail: "Written instead until now: “apply”. Write “use” instead",
+      },
+    ]);
+    expect(detail(said("Not in headings"), said())[0].detail).toBe(
+      "Note until now: Not in headings",
+    );
+  });
+
+  it("says that a term has or changes something the line does not name", () => {
+    const detail = (after: object, before?: object) => {
+      const rule = (says: object) =>
+        JSON.stringify([
+          {
+            where: { projects: ["p-1"] },
+            text: "utilise",
+            locale: "en",
+            status: "forbidden",
+            ...says,
+          },
+        ]);
+      return changeLines(
+        op("log.release", {
+          project_id: "p-1",
+          ops: ["op-1"],
+          changes: [
+            {
+              kind: "term",
+              id: "c-1",
+              locale: "en",
+              text: "utilise",
+              before: before && rule(before),
+              after: rule(after),
+            },
+          ],
+          digest: "d1",
+        }),
+        nameOf,
+      )[0].detail;
+    };
+    const has = "It also has details that aren’t shown here.";
+    const changes = "It also changes details that aren’t shown here.";
+    const validity = { valid_to: "2027-01-01T00:00:00Z" };
+    expect(detail({})).toBeUndefined();
+    expect(detail({ validity })).toBe(has);
+    expect(detail({ text_scope: "code" })).toBe(has);
+    expect(detail({ coordinates: { brand: "acme" }, validity })).toBe(
+      `Applies only to brand acme. ${has}`,
+    );
+    expect(detail({ where: { widened: true } })).toBe(has);
+    expect(detail({ where: { projects: ["p-1", "p-2"] } })).toBe(has);
+    expect(detail({ validity }, { validity })).toBeUndefined();
+    expect(detail({}, { validity })).toBe(changes);
+    expect(detail({ advisory: true }, {})).toBe(changes);
+    expect(detail({}, { forms: ["utilising"] })).toBe(changes);
+    expect(detail({ where: { projects: ["p-1", "p-2"] } }, {})).toBe(changes);
+    expect(detail({ validity }, { status: "approved" })).toBe(
+      `Status until now: approved. ${changes}`,
+    );
+  });
+
+  it("says which content a rule applies to, where a push limits or moves it", () => {
+    const acme = { coordinates: { brand: "acme" } };
+    const docs = { coordinates: { channel: "docs", brand: "acme" }, profile: "harbour" };
+    const detail = (kind: string, after: object, before?: object) => {
+      const rule = (says: object) =>
+        JSON.stringify(
+          kind === "term"
+            ? [{ text: "utilise", locale: "en", status: "forbidden", ...says }]
+            : { keeps: [{ text: "Quay", locale: "en" }], ...says },
+        );
+      return changeLines(
+        op("log.release", {
+          project_id: "p-1",
+          ops: ["op-1"],
+          changes: [
+            {
+              kind,
+              id: "c-1",
+              text: kind === "term" ? "utilise" : "",
+              before: before && rule(before),
+              after: rule(after),
+            },
+          ],
+          digest: "d1",
+        }),
+        nameOf,
+      )[0].detail;
+    };
+    for (const kind of ["term", "do_not_translate"]) {
+      expect(detail(kind, acme)).toBe("Applies only to brand acme");
+      expect(detail(kind, acme, {})).toBe("Applies only to brand acme. Until now to all content");
+      expect(detail(kind, {}, acme)).toBe(
+        "Applies to all content now. Until now only to brand acme",
+      );
+      expect(detail(kind, docs, acme)).toBe(
+        "Applies only to brand acme, channel docs, “harbour”. Until now only to brand acme",
+      );
+      expect(detail(kind, acme, acme)).toBeUndefined();
+    }
+  });
+
+  it("names a term that a push also adds, once", () => {
+    const terms = [
+      { text: "Quay", locale: "en", status: "preferred" as const },
+      { text: "Kai", locale: "nb", status: "approved" as const },
+    ];
+    const released = (status: string) =>
+      op("log.release", {
+        project_id: "p-1",
+        ops: ["op-1"],
+        changes: terms.map((term) => ({
+          kind: "term",
+          id: "c-9",
+          locale: term.locale,
+          text: term.text.toLowerCase(),
+          after: JSON.stringify([{ ...term, status }]),
+        })),
+        digest: "d1",
+      });
+    const create = op("concept.create", { concept: { id: "c-9", terms } as never });
+    const linesOf = (status: string) =>
+      changeSetLines([create, released(status)], nameOf).map(({ lines }) =>
+        lines.map((l) => l.text),
+      );
+    expect(linesOf("preferred")[0]).toEqual(["Add “Quay”", "Add “Kai”"]);
+    expect(linesOf("preferred")[1]).toEqual(["Prefer “Quay”", "Prefer “Kai”"]);
+    expect(linesOf("approved")[1]).toEqual([]);
+    expect(changeLines(released("approved"), nameOf).map((l) => l.text)).toEqual([
+      "Add “Quay”",
+      "Add “Kai”",
+    ]);
+  });
+
+  it("keeps what a pushed rule says beside a line that is there already", () => {
+    const rule = (status: string) => JSON.stringify([{ text: "utilise", status }]);
+    const status = { concept_id: "c-1", locale: "en", text: "utilise", to: "forbidden" as const };
+    const ops = [
+      op("term.status", { ...status, from: "preferred" }),
+      op("log.release", {
+        project_id: "p-1",
+        ops: ["op-1"],
+        changes: ["en", "nb"].map((locale) => ({
+          kind: "term",
+          id: "c-1",
+          locale,
+          text: "utilise",
+          before: rule("preferred"),
+          after: rule("forbidden"),
+        })),
+        digest: "d1",
+      }),
+    ];
+    const line = { text: "Avoid “utilise”", detail: "Status until now: preferred" };
+    expect(changeSetLines(ops, nameOf).map(({ lines }) => lines)).toEqual([
+      [{ ...line, locale: "en" }],
+      [{ ...line, locale: "nb" }],
+    ]);
+  });
+
+  it("says what a pushed replacement does, once", () => {
+    const pushed = (rule: { before?: string; after?: string }) =>
+      op("log.release", {
+        project_id: "p-1",
+        ops: ["op-1"],
+        changes: [{ kind: "replaced_by", id: "r-1", ...rule }],
+        digest: "d1",
+      });
+    const rule = JSON.stringify({ source: "c-1", target: "c-2", note: "Plain words." });
+    expect(changeLines(pushed({ after: rule }), nameOf)).toEqual([
+      { text: "Write “use”, not “utilize”", detail: "Plain words." },
+    ]);
+    const removed = pushed({ before: rule });
+    expect(changeLines(removed, nameOf)).toEqual([
+      { text: "Stop asking for “use” in place of “utilize”", detail: "Plain words." },
+    ]);
+
+    const ops = [op("relation.remove", { relation_id: "r-1", relation }), removed];
+    expect(changeSetLines(ops, nameOf).map(({ lines }) => lines.length)).toEqual([1, 0]);
   });
 });

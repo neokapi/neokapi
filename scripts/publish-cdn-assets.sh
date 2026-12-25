@@ -7,7 +7,7 @@
 # See web/docs/contribute/implementation/repo/cdn-assets.md.
 #
 # Families:
-#   wasm           web/static/wasm               → s3://$CDN_BUCKET/kapi/wasm/$VERSION/
+#   wasm           web/static/wasm               → s3://$CDN_BUCKET/kapi/$CDN_WASM_DIR/$VERSION/
 #   vision-models  (vision-models-v1 release, whole — no Pages size split)
 #                                                 → s3://$CDN_BUCKET/kapi/models/vision/
 #   video-kapi     web/static/video              → s3://$CDN_BUCKET/kapi/video/
@@ -27,6 +27,9 @@
 #                              `aws sso login` profile locally.
 # Optional:
 #   CDN_VERSION                wasm cache-bust path segment (default: git short sha)
+#   CDN_WASM_DIR               wasm (default), whose builds the bucket deletes after
+#                              30 days, or engine, whose builds it keeps. The
+#                              published docs site uses engine.
 #   AWS_REGION                 CDN bucket region (default: eu-north-1)
 #
 # Requires: aws CLI (preinstalled on GitHub runners; `brew install awscli` locally).
@@ -61,12 +64,20 @@ MODELS_VERSION="${DOCS_VISION_MODELS_VERSION:-$(cat web/models.version 2>/dev/nu
 case "$FAMILY" in
   wasm)
     SRC="web/static/wasm"
-    [ -d "$SRC" ] || { echo "error: $SRC missing — run 'make web-wasm-demo web-wasm-cli'"; exit 1; }
-    DST="s3://$CDN_BUCKET/kapi/wasm/$VERSION"
+    [ -d "$SRC" ] || { echo "error: $SRC missing — run 'make web-wasm-cli'"; exit 1; }
+    WASM_DIR="${CDN_WASM_DIR:-wasm}"
+    case "$WASM_DIR" in
+      wasm | engine) ;;
+      *)
+        echo "error: CDN_WASM_DIR must be wasm or engine, not '$WASM_DIR'" >&2
+        exit 2
+        ;;
+    esac
+    DST="s3://$CDN_BUCKET/kapi/$WASM_DIR/$VERSION"
     echo "→ syncing $SRC → $DST (immutable, version $VERSION)…"
     # Three passes so each object gets the right Content-Type (aws s3's guess for
     # .wasm / .wasm.gz is wrong for the browser).
-    # 1) Raw wasm binaries (kapi-cli.wasm, kapi.wasm, pdfium.wasm, sqlite3.wasm).
+    # 1) Raw wasm binaries (kapi-cli.wasm, pdfium.wasm, sqlite3.wasm).
     "${S3[@]}" sync "$SRC" "$DST" --exclude '*' --include '*.wasm' \
       --cache-control "$IMMUTABLE" --content-type "application/wasm"
     # 2) The pre-gzipped wasm (kapi-cli.wasm.gz, sqlite3.wasm.gz) — served as an OPAQUE

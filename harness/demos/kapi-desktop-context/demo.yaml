@@ -9,18 +9,18 @@ needsAi: false
 # One continuous narration read: uniform voice speed and tone across scenes.
 oneshot: true
 aspects:
-  - Suggestions on the Overview
-  - Decide
+  - Suggestions on Home
+  - Review
   - What an assistant reads
 
 # The sample comes with two assistant sessions (claude-code, then codex). The
 # walk creates it on camera and decides on its suggestions.
 #
 # Cue words the walk waits for, by beat: overview (row, decide), decide (codex,
-# claude-code), keep (places, k), word (check, k), choose (codex,
+# claude-code), keep (places, press), word (check, press), choose (codex,
 # claude-code's, keep), assistant (for, basket).
 outro:
-  line: Open Decide, and press K on the first suggestion that is right.
+  line: Open Review, and press A on the first suggestion that is right.
 
 narration:
   - id: title
@@ -32,19 +32,19 @@ narration:
   - id: overview
     kind: desktop
     beat: overview
-    caption: Suggestions wait on the Overview.
+    caption: Suggestions wait on Home.
     text: >-
-      Click Try with KapiMart to open the sample. On the Overview, the
-      Suggestions list shows one row per suggestion. The Decide button shows
-      the count.
+      Click Try with KapiMart to open the sample. On Home, the Suggestions list
+      shows one row per suggestion. The Decide button shows the count.
 
   - id: decide
     kind: desktop
     beat: decide
     caption: One question per suggestion.
     text: >-
-      Click Decide. Each suggestion appears as one question. The first is a
-      conflict: codex suggested log in, and claude-code suggested sign in.
+      Click Decide. Review opens, with one question for each suggestion. The
+      first is a conflict: codex suggested log in, and claude-code suggested
+      sign in.
 
   - id: keep
     kind: desktop
@@ -52,8 +52,8 @@ narration:
     caption: Keep the most used spelling.
     text: >-
       Select KapiMart. The first option is the spelling used most in the
-      project. The line above the buttons shows how many places a check would
-      report. Press K to keep it.
+      project. The line below the spellings shows how many places a check would
+      report. Press A to keep it.
 
   - id: word
     kind: desktop
@@ -62,7 +62,7 @@ narration:
     text: >-
       Next, select basket. Cart appears throughout the store's text, so
       claude-code suggested a rule against basket. The line shows what a check would
-      report. Press K to keep it.
+      report. Press A to keep it.
 
   - id: choose
     kind: desktop
@@ -70,7 +70,7 @@ narration:
     caption: Pick one side, and keep it.
     text: >-
       Now the conflict. codex suggested log in. claude-code's suggestion, sign
-      in, comes from an edit a person made. Pick sign in, and press K to keep
+      in, comes from an edit a person made. Pick sign in, and press A to keep
       it.
 
   - id: assistant
@@ -78,11 +78,11 @@ narration:
     beat: assistant
     caption: What an assistant reads for a file.
     text: >-
-      Open Assistants and pick a file, for example the store's interface file.
-      This is what an assistant reads before it edits that file, and basket is
-      now listed as a word to avoid.
+      In Settings, open Assistants and pick a file, for example the store's
+      interface file. This is what an assistant reads before it edits that
+      file, and basket is now listed as a word to avoid.
 
   - id: outro
     kind: outro
     text: >-
-      Open Decide and press K on each suggestion you want as a rule.
+      Open Review and press A on each suggestion you want as a rule.

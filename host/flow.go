@@ -438,6 +438,13 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 	// Materializing the localized files is then a separate `kapi merge`. An
 	// explicit -o (or no project) keeps the file-writing path below.
 	processOnly := a.ProjectContext != nil && projStore != nil && !cmd.Flags().Changed("output") && !a.convergeWriteFiles
+	if processOnly {
+		// A merge writes nothing into a target in another language, so
+		// nothing is drafted for it.
+		if _, _, err := a.projectItemTargetPath(inputPath, a.TargetLang); isLeftOut(err) {
+			return err
+		}
+	}
 	if processOnly && a.printOps != nil {
 		// Such a run writes no file, so it has no change set to print, and a
 		// run that prints writes nothing into the store either.
@@ -528,6 +535,7 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 		PartCache:       runnerCache,
 		PartCacheKey:    runnerCacheKey,
 		FormatProducer:  a.parseProducer,
+		TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(a.TargetLang)),
 		Home:            home,
 		Documents:       docs,
 	})
@@ -1135,6 +1143,12 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 	// writing batch inside a project doubles its own content every time.
 	processOnly := a.ProjectContext != nil && projStore != nil &&
 		!cmd.Flags().Changed("output") && !a.convergeWriteFiles
+	if processOnly {
+		// As in RunSingleFile.
+		if _, _, err := a.projectItemTargetPath(inputPath, a.TargetLang); isLeftOut(err) {
+			return nil, err
+		}
+	}
 	if processOnly && a.printOps != nil {
 		// As in RunSingleFile: nothing to print, and nothing written.
 		a.notePrintsNoFile(inputPath)
@@ -1172,6 +1186,8 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 		SeedBlockState: a.keepAsWrittenIn(projRoot),
 		Home:           home,
 		Documents:      docs,
+
+		TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(a.TargetLang)),
 	})
 
 	if processOnly {
@@ -1198,9 +1214,8 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 
 	// Writer format defaults to the reader's format but a different output
 	// extension selects a different writer. See registry.WriterFormatFor,
-	// shared with the bowrain pull so both venues project cross-format
-	// targets identically.
-	writerFormatName := string(a.FormatReg.WriterFormatFor(registry.FormatID(registryName), outputPath))
+	// shared with the pull so both project cross-format targets identically.
+	writerFormatName := string(a.FormatReg.WriterFormatFor(registry.FormatID(registryName), inputPath, outputPath))
 	// Reader is pre-created and pre-configured by processFlowFile.
 	// Pass it via RunFileWithReaderWriter since format detection already happened.
 	writer, err := a.FormatReg.NewWriter(registry.FormatID(writerFormatName))
@@ -1414,7 +1429,8 @@ func unnamedTarget(err error) error {
 // claiming item declares no target: a file listed under a source-only item
 // before a targeted glob is source-only, and the glob's target is never
 // borrowed for it. A target that is a link out of the project is refused with
-// a *project.TargetOutsideError.
+// a *project.TargetOutsideError, and one in another language with a
+// *targetLanguageError.
 func (a *App) projectItemTargetPath(inputPath, lang string) (string, bool, error) {
 	item := a.projectItemFor(inputPath)
 	if item == nil || item.Target == "" {
@@ -1422,7 +1438,7 @@ func (a *App) projectItemTargetPath(inputPath, lang string) (string, bool, error
 	}
 	root := a.ProjectContext.ProjectDir
 	relSlash, _ := projectRelPath(root, inputPath)
-	out, err := project.ResolveTargetPath(item.Path, item.Base, item.Target, relSlash, lang)
+	out, err := project.ResolveTargetPathIn(item.Path, item.Base, item.Target, relSlash, lang, a.ProjectContext.Project.Defaults.LocaleFormat)
 	if err != nil {
 		return "", false, fmt.Errorf("%s: %w", relSlash, err)
 	}
@@ -1431,6 +1447,9 @@ func (a *App) projectItemTargetPath(inputPath, lang string) (string, bool, error
 	}
 	if err := project.CheckTargetInside(root, out); err != nil {
 		return "", false, fmt.Errorf("%s: %w", relSlash, err)
+	}
+	if err := a.CheckTargetLanguage(a.ProjectContext, item, relSlash, out, model.LocaleID(lang)); err != nil {
+		return "", false, err
 	}
 	return out, true, nil
 }
@@ -1583,6 +1602,12 @@ func (a *App) buildFlowTools(flowName, inputPath string, cmd ...Command) ([]tool
 		builtTools = append(builtTools, t...)
 		if toolCleanup != nil {
 			cleanups = append(cleanups, toolCleanup)
+		}
+		for i := range t {
+			if err := refuseTypedInstruction(flowName, t[i], cmd...); err != nil {
+				cleanup()
+				return nil, nil, err
+			}
 		}
 	}
 
@@ -2002,6 +2027,9 @@ func (a *App) openTerms(cmd ...Command) (sqlterms.Store, func(), error) {
 // Returns (nil, noop, nil) when no content memory is in scope. This mirrors
 // openTerms and shares the project resolution with the `kapi memory`
 // subcommands (ResolveMemoryStore).
+//
+// In a project, what a text said before comes from the project's record of it
+// (recordedMemory), whichever memory holds the words.
 func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 	noop := func() {}
 	if cmd == nil {
@@ -2028,7 +2056,7 @@ func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 		if tm == nil {
 			return nil, noop, nil
 		}
-		return leverage.NewProvider(tm), noop, nil
+		return a.recorded(cmd, tm), noop, nil
 	case strings.ContainsAny(memoryValue, "/\\") || strings.HasSuffix(memoryValue, ".db"):
 		// Explicit file path.
 		memoryPath = memoryValue
@@ -2045,7 +2073,17 @@ func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("open content memory %q: %w", memoryPath, err)
 	}
-	return leverage.NewProvider(tm), func() { tm.Close() }, nil
+	return a.recorded(cmd, tm), func() { tm.Close() }, nil
+}
+
+// recorded is the memory tm for a run of cmd.
+func (a *App) recorded(cmd Command, tm sqlmemory.ContentMemory) corememory.Provider {
+	p := leverage.NewProvider(tm)
+	recipe, err := ResolveProjectPath(cmd)
+	if err != nil || recipe == "" {
+		return p
+	}
+	return recordedMemory{Provider: p, versions: a.newTextVersions(recipe, tm)}
 }
 
 // ProjectBindings holds the standing voice + terminology context resolved
@@ -2149,7 +2187,7 @@ func (b *ProjectBindings) unresolved(what string, err error) {
 	if w == nil {
 		w = os.Stderr
 	}
-	fmt.Fprintf(w, "Warning: this run goes ahead without the recipe's %s: %v\n", what, err)
+	fmt.Fprintf(w, "Warning: this run goes ahead without the project's %s: %v\n", what, err)
 }
 
 // resolveProjectBindings resolves the standing voice + terminology context
@@ -2216,7 +2254,7 @@ func (a *App) resolveBindingParts(cmd Command, proj *project.KapiProject, projec
 	if err != nil {
 		return nil, err
 	}
-	at := sqlmemory.NewPoint(gov.Profile, gov.Channel, "")
+	at := fillPoint(gov)
 
 	// A selector of the content item may place some of its blocks at points of
 	// their own, each resolved as the item's point with the selector's channel.
@@ -2380,9 +2418,9 @@ func requireNamedTermsStore(cmd Command, sel StoreSelection) error {
 // as the caller gave it, with the command that creates it.
 func missingTermsStore(given string) error {
 	if strings.ContainsAny(given, "/\\") || strings.HasSuffix(given, ".db") {
-		return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --file %s`", given, given)
+		return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --file %s`", given, termtext.ShellArg(given))
 	}
-	return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --name %s`, or list the named stores with `kapi terms list`", given, given)
+	return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --name %s`, or list the named stores with `kapi terms list`", given, termtext.ShellArg(given))
 }
 
 // governedTermsPath returns the file behind the terms store a resolved
@@ -2647,6 +2685,11 @@ func (a *App) runProjectStepsOver(ctx context.Context, cmd Command, flowName str
 	}
 	defer cleanup()
 	defer reportFailedDrafts(cmd, projectTools)
+	defer func() {
+		for _, line := range leftOutLines(projectTools...) {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", line)
+		}
+	}()
 
 	// A convergence worker appends its progress tap as a trailing read-only
 	// step: it observes blocks leaving the pipeline and feeds the run's live
@@ -2683,7 +2726,7 @@ func refuseProjectFlowOverKpz(inputPaths []string) error {
 		if IsKpzPath(p) {
 			//nolint:staticcheck // ST1005: two sentences a person reads, the second ending in a full stop.
 			return WithExitCode(ExitUsage, fmt.Errorf("%s is a package, and a project flow runs over the project's files. "+
-				"Run `kapi exec <tool> %s` to run one tool on the package, or `kapi merge %s` to bring it into the project first.", p, p, p))
+				"Run `kapi exec <tool> %s` to run one tool on the package, or `kapi merge %s` to bring it into the project first.", p, termtext.ShellArg(p), termtext.ShellArg(p)))
 		}
 	}
 	return nil
@@ -2905,12 +2948,12 @@ func (a *App) resolveRunBindings(inputPath string, cmd ...Command) *ProjectBindi
 
 	projectPath, rerr := ResolveProjectPath(c)
 	if rerr != nil {
-		fmt.Fprintf(c.ErrOrStderr(), "Warning: this run applies no recipe: %v\n", rerr)
+		fmt.Fprintf(c.ErrOrStderr(), "Warning: this run applies no kapi.yaml: %v\n", rerr)
 	}
 	if rerr == nil && projectPath != "" {
 		proj, err := project.Load(projectPath)
 		if err != nil {
-			fmt.Fprintf(c.ErrOrStderr(), "Warning: the recipe %s does not load, so this run applies none of it: %v\n", projectPath, err)
+			fmt.Fprintf(c.ErrOrStderr(), "Warning: %s does not load, so this run applies none of it: %v\n", projectPath, err)
 		} else {
 			point := a.GovernancePointFor("", "")
 			if inputPath != "" {
@@ -2930,7 +2973,7 @@ func (a *App) resolveRunBindings(inputPath string, cmd ...Command) *ProjectBindi
 			// pseudo-translation, has nothing to say about one.
 			b, err := a.resolveBindingParts(c, proj, projectPath, point, a.TargetLang)
 			if err != nil {
-				fmt.Fprintf(c.ErrOrStderr(), "Warning: this run applies the recipe's tool settings without its voice and terms: %v\n", err)
+				fmt.Fprintf(c.ErrOrStderr(), "Warning: this run applies the tool settings in kapi.yaml without its voice and terms: %v\n", err)
 				return recipePresets(proj)
 			}
 			if b != nil {
@@ -2986,6 +3029,25 @@ func (a *App) applyBindings(b *ProjectBindings, toolName string, s *schema.Compo
 	return a.applyBindingsFor(b, toolName, s, config, a.TargetLang)
 }
 
+// withToolPresets is config under the project's preset for the tool and the preset
+// of the current target language, as a step of the tool gets it.
+func (a *App) withToolPresets(toolName string, config map[string]any) map[string]any {
+	if a.ProjectBindings == nil {
+		return config
+	}
+	return a.ProjectBindings.withToolPresets(toolName, config, a.TargetLang)
+}
+
+// withToolPresets merges the presets for a tool under config. The step wins over the
+// preset of the language, and that one over the project's.
+func (b *ProjectBindings) withToolPresets(toolName string, config map[string]any, targetLang string) map[string]any {
+	preset := b.ToolPresets[toolName]
+	if lp, ok := b.localePresets[targetLang]; ok && len(lp.Tools) > 0 {
+		preset = MergeToolPreset(preset, lp.Tools[toolName])
+	}
+	return MergeToolPreset(preset, config)
+}
+
 // applyBindingsFor is applyBindings for a named target locale rather than the
 // App's current one, so the per-locale tool preset resolves for the locale the
 // caller is asking about.
@@ -2994,14 +3056,7 @@ func (a *App) applyBindingsFor(b *ProjectBindings, toolName string, s *schema.Co
 		return config
 	}
 
-	// Project preset, then the per-locale preset for the current target locale
-	// on top (per-locale wins), then the step's own config on top of both (the
-	// step still wins): step > locale > project.
-	preset := b.ToolPresets[toolName]
-	if lp, ok := b.localePresets[targetLang]; ok && len(lp.Tools) > 0 {
-		preset = MergeToolPreset(preset, lp.Tools[toolName])
-	}
-	config = MergeToolPreset(preset, config)
+	config = b.withToolPresets(toolName, config, targetLang)
 
 	clone := func() {
 		next := make(map[string]any, len(config)+1)
@@ -3249,7 +3304,7 @@ func reportFailedDrafts(cmd Command, tools []tool.Tool) {
 			continue
 		}
 		for _, f := range r.FailedDrafts() {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was refused (%s)\n", f.UnitKey, f.Reason)
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was refused (%s)\n", f.Label(), f.Reason)
 		}
 	}
 }

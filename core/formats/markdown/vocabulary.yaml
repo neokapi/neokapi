@@ -115,3 +115,21 @@ constructs:
       notes: >-
         Heading markers (# / underline) round-trip via the block skeleton /
         captured Data, not re-authored from the block kind.
+
+  # How a document looks (core/model/appearance.go).
+
+  - construct: appearance.align
+    expressible: true
+    read:
+      status: lossy
+      kinds: {Markdown: lossy}
+      evidence: [markdown.TestTable_Alignment]
+      notes: >-
+        The columns of a table. What the attributes and styles of HTML inside
+        Markdown say is not read, and neither is a colour they give.
+    write:
+      status: lossless
+      evidence: ["core/formats.TestConvert_KeepsTheSidesOfTableColumns", "core/formats.TestConvert_SidesOfATable"]
+      notes: >-
+        The delimiter row of a table from another format. A column whose texts do
+        not all stand on one side has none.

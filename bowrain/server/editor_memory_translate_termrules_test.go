@@ -7,6 +7,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
@@ -61,7 +62,7 @@ func TestEditorMemoryTranslate_TermRules(t *testing.T) {
 		}
 
 		wsStores := newWorkspaceStores()
-		wsStores.memoryFactory = func(string) memory.Store { return tm }
+		wsStores.memoryFactory = func(storekey.Key) memory.Store { return tm }
 		tb := terms.NewInMemoryStore()
 		if governed {
 			require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{

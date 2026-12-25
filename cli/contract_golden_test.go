@@ -70,7 +70,7 @@ func TestCLIJSONContract(t *testing.T) {
 			name: "merge",
 			data: output.MergeOutput{
 				Files: []output.MergeFileOutput{
-					{Input: "out/app.en-to-fr.xliff", Applied: 8, Stale: 1, MemoryNew: 6, MemoryUpdated: 2},
+					{Input: "out/app.json.en-to-fr.xliff", Applied: 8, Stale: 1, MemoryNew: 6, MemoryUpdated: 2},
 					{Input: "out/bad.xliff", Error: "no extraction batch note found"},
 				},
 				Applied: 8, Stale: 1, MemoryNew: 6, MemoryUpdated: 2,
@@ -204,7 +204,7 @@ func TestCLIContractText(t *testing.T) {
 
 	mres := output.MergeOutput{
 		Files: []output.MergeFileOutput{
-			{Input: "out/app.en-to-fr.xliff", Applied: 8, Stale: 1, MemoryNew: 6, MemoryUpdated: 2},
+			{Input: "out/app.json.en-to-fr.xliff", Applied: 8, Stale: 1, MemoryNew: 6, MemoryUpdated: 2},
 		},
 		Applied: 8, Stale: 1, MemoryNew: 6, MemoryUpdated: 2,
 		ConflictPolicy: "prefer-incoming",
@@ -212,8 +212,8 @@ func TestCLIContractText(t *testing.T) {
 	buf.Reset()
 	require.NoError(t, mres.FormatText(&buf))
 	assert.Equal(t,
-		"  FILE                    APPLIED  STALE  SKIPPED  MEMORY NEW  MEMORY UPDATED\n"+
-			"  out/app.en-to-fr.xliff  8        1      0        6           2\n"+
+		"  FILE                         APPLIED  STALE  SKIPPED  MEMORY NEW  MEMORY UPDATED\n"+
+			"  out/app.json.en-to-fr.xliff  8        1      0        6           2\n"+
 			"\nMerge complete. applied=8 stale=1 skipped=0 memory_new=6 memory_updated=2 (conflict_policy=prefer-incoming)\n",
 		buf.String())
 

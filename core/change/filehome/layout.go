@@ -56,9 +56,10 @@ type Doc struct {
 	// file of its own. Nil, or a false answer, leaves the edition with no
 	// home unless the format holds it in the document.
 	EditionFile func(k model.EditionKey) (EditionFile, bool)
-	// NoEditionFile says, for a refusal, why an edition EditionFile names no
-	// file for has no home; empty gives the service's general reason.
-	NoEditionFile string
+	// NoEditionFile says, for a refusal, why edition k, which EditionFile names
+	// no file for, has no home. Nil, or an empty answer, gives the service's
+	// general reason.
+	NoEditionFile func(k model.EditionKey) string
 	// Derived lists the editions whose own files exist.
 	Derived []model.EditionKey
 	// LanguageNamed says SourceLocale is the language the document's path
@@ -80,10 +81,33 @@ type EditionFile struct {
 	// edition's language, and a unit with no translation holds no edition.
 	// Otherwise the file is a document in the edition's language.
 	Bilingual bool
+	// Multilingual says that a bilingual file holds every language, as TMX and
+	// an Xcode string catalog do, so other editions can live in it too. They
+	// stay when the file is written from the document again.
+	Multilingual bool
 	// Kept, when set, keeps the edition until a delivery writes its file:
 	// the file is not written, and the edition's text lives in the keeper
 	// (keep.go).
 	Kept Keeper
+	// Pairs, when set, says which block of the document each block of the file
+	// translates. A layout sets it where it knows more than the names the two
+	// files give their blocks, which decide when it is nil (reconcile.Place).
+	Pairs func(ctx context.Context, doc, file []*model.Block) Pairs
+}
+
+// Pairs joins the blocks of an edition's file to the blocks of the document.
+type Pairs struct {
+	// At is, for each block of the file, the index of the document's block it
+	// translates, or reconcile.Lost.
+	At []int
+	// Guess marks the blocks nothing is known of, where the file holds more or
+	// fewer blocks than the document. Such a pair is good enough to read. A
+	// change to it is refused, because it can land on the translation of another
+	// text.
+	Guess []bool
+	// Rebuild says that the file can be written again from the document, which
+	// a change to a block the file has no place for needs.
+	Rebuild bool
 }
 
 // Binding opens a format's reader and writer, each configured for one
@@ -198,7 +222,7 @@ func (l DirLayout) Locate(_ context.Context, doc string) (Doc, error) {
 	}
 	d := Doc{Ref: ref, Path: path, Entry: entry, Format: RegistryBinding(l.Formats, name, l.Encoding),
 		SourceLocale: l.SourceLocale, Encoding: l.Encoding, Editions: change.EditionsPerFile}
-	if info := l.Formats.FormatInfo(registry.FormatID(name)); info != nil && info.Interchange {
+	if info := l.Formats.FormatInfo(registry.FormatID(name)); info != nil && info.HoldsTranslations() {
 		d.Editions = change.EditionsInFile
 		d.TargetLocale = l.TargetLocale
 	}
@@ -338,8 +362,9 @@ func (f Formats) Facts(name string) (change.FormatFacts, bool) {
 	return change.FormatFacts{
 		Name:              string(info.Name),
 		Editable:          info.HasReader && info.HasWriter,
-		Interchange:       info.Interchange,
+		Interchange:       info.HoldsTranslations(),
 		RoundTrip:         info.RoundTrip,
+		NamesBlocksByKey:  f.Registry.NamesBlocksByKey(info.Name),
 		InlineAnnotations: info.InlineAnnotations,
 		Edit:              info.EditCapabilities,
 	}, true

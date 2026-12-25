@@ -157,8 +157,17 @@ SURFACES = [
     Surface("bowrain", "bowrain/apps/*/build/config.yml", "comments", yaml_text("comments")),
     Surface("bowrain", "bowrain/apps/*/build/windows/info.json", "Comments", json_at("info", "*", "Comments")),
     Surface("bowrain", "bowrain/apps/*/build/darwin/Info*.plist", "CFBundleGetInfoString", info_plist),
+    # Bowrain's front page: the browser tab and the title of a shared link.
+    Surface("bowrain", "bowrain/web/landing/index.html", "title", TITLE),
+    Surface(
+        "bowrain",
+        "bowrain/web/landing/index.html",
+        "og:title",
+        pattern(r'property="og:title"\s+content="([^"]*)"'),
+    ),
     Surface("bowrain", "bowrain/apps/*/build/linux/nfpm/nfpm.yaml", "description", yaml_text("description")),
     Surface("bowrain", "bowrain/apps/*/build/linux/Taskfile.yml", "COMMENT", yaml_text("COMMENT")),
+    Surface("bowrain", ".github/workflows/release-bowrain.yml", "cask desc", CASK_DESC),
     # The header of every email.
     Surface(
         "bowrain", "bowrain/emails/src/*.tsx", "header tagline", pattern(r"<Text style=\{tagline\}>(.*?)</Text>")

@@ -16,6 +16,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -182,19 +183,34 @@ func (s *SQLiteStore) EditProject(ctx context.Context, id string, edit platstore
 }
 
 func (s *SQLiteStore) DeleteProject(ctx context.Context, id string) error {
+	deleted, err := s.deleteProject(ctx, id, `DELETE FROM projects WHERE id=?`)
+	if err == nil && !deleted {
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
+	}
+	return err
+}
+
+// DeleteUnclaimedProject implements store.ProjectStore.
+func (s *SQLiteStore) DeleteUnclaimedProject(ctx context.Context, id string) (bool, error) {
+	return s.deleteProject(ctx, id, `DELETE FROM projects WHERE id=? AND workspace_id=''`)
+}
+
+// deleteProject deletes project id with the statement del, and with it what the
+// project's foreign key does not reach. It reports false when del deletes
+// nothing.
+func (s *SQLiteStore) deleteProject(ctx context.Context, id, del string) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return false, fmt.Errorf("begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=?`, id)
+	res, err := tx.ExecContext(ctx, del, id)
 	if err != nil {
-		return fmt.Errorf("delete project: %w", err)
+		return false, fmt.Errorf("delete project: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
 	}
 
 	// Most of the project's content goes with it on the projects foreign key.
@@ -204,11 +220,14 @@ func (s *SQLiteStore) DeleteProject(ctx context.Context, id string) error {
 	for _, table := range storeutil.ProjectScopedTablesWithoutCascade() {
 		//nolint:gosec // table is a fixed literal from storeutil, never user input
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE project_id=?`, id); err != nil {
-			return fmt.Errorf("delete %s for project %s: %w", table, id, err)
+			return false, fmt.Errorf("delete %s for project %s: %w", table, id, err)
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("delete project: %w", err)
+	}
+	return true, nil
 }
 
 func (s *SQLiteStore) ArchiveProject(ctx context.Context, id string) error {
@@ -300,8 +319,9 @@ func (s *SQLiteStore) GetCollection(ctx context.Context, projectID, collectionID
 func (s *SQLiteStore) GetCollectionByName(ctx context.Context, projectID, name, stream string) (*platstore.Collection, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, project_id, name, kind, item_label, is_default, stream, connector_config, context, owner, context_hash, preview_kind, preview_url, created_at, updated_at
-		 FROM collections WHERE project_id=? AND name=? AND (stream='' OR stream=?)`,
-		projectID, name, stream)
+		 FROM collections WHERE project_id=? AND name=? AND (stream IN ('', 'main') OR stream=?)
+		 ORDER BY stream=? DESC LIMIT 1`,
+		projectID, name, stream, stream)
 	return scanCollection(row)
 }
 
@@ -315,7 +335,7 @@ func (s *SQLiteStore) GetDefaultCollection(ctx context.Context, projectID string
 func (s *SQLiteStore) ListCollections(ctx context.Context, projectID, stream string) ([]*platstore.Collection, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, project_id, name, kind, item_label, is_default, stream, connector_config, context, owner, context_hash, preview_kind, preview_url, created_at, updated_at
-		 FROM collections WHERE project_id=? AND (stream='' OR stream=?)
+		 FROM collections WHERE project_id=? AND (stream IN ('', 'main') OR stream=?)
 		 ORDER BY is_default DESC, name`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list collections: %w", err)
@@ -474,15 +494,35 @@ func (s *SQLiteStore) StoreItem(ctx context.Context, projectID, stream string, i
 func (s *SQLiteStore) GetItem(ctx context.Context, projectID, stream, itemName string) (*platstore.Item, error) {
 	stream = storeutil.DefaultStream(stream)
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=? AND stream=? AND name=?`, projectID, stream, itemName)
 	return scanItem(row)
+}
+
+// ItemPreview implements platstore.ItemStore.
+func (s *SQLiteStore) ItemPreview(ctx context.Context, projectID, stream, itemName string) (platstore.ItemPreview, error) {
+	var p platstore.ItemPreview
+	err := s.db.QueryRowContext(ctx, `SELECT preview_html, block_index FROM items WHERE project_id=? AND stream=? AND name=?`,
+		projectID, storeutil.DefaultStream(stream), itemName).Scan(&p.HTML, &p.BlockIndex)
+	if err != nil {
+		return p, fmt.Errorf("read the preview of item %q: %w", itemName, err)
+	}
+	return p, nil
+}
+
+// FormatPreview implements platstore.ItemStore.
+func (s *SQLiteStore) FormatPreview(ctx context.Context, projectID, stream, itemName string) (string, error) {
+	p, err := s.ItemPreview(ctx, projectID, stream, itemName)
+	if err != nil || strings.Contains(p.HTML, editor.GenericPreviewMark) {
+		return "", err
+	}
+	return p.HTML, nil
 }
 
 func (s *SQLiteStore) ListItems(ctx context.Context, projectID, stream string) ([]*platstore.Item, error) {
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=? AND stream=? ORDER BY name`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)
@@ -552,7 +592,7 @@ func (s *SQLiteStore) DeleteItem(ctx context.Context, projectID, stream, itemNam
 func (s *SQLiteStore) GetItemByID(ctx context.Context, projectID, stream, itemID string) (*platstore.Item, error) {
 	stream = storeutil.DefaultStream(stream)
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=? AND stream=? AND id=?`, projectID, stream, itemID)
 	return scanItem(row)
 }
@@ -561,7 +601,7 @@ func scanItem(row scanner) (*platstore.Item, error) {
 	var item platstore.Item
 	var propsJSON, createdStr, updatedStr string
 	err := row.Scan(&item.ID, &item.ProjectID, &item.Name, &item.Format, &item.ItemType,
-		&item.BlockIndex, &item.PreviewHTML, &propsJSON, &item.CollectionID, &createdStr, &updatedStr)
+		&propsJSON, &item.CollectionID, &createdStr, &updatedStr)
 	if err != nil {
 		return nil, fmt.Errorf("scan item: %w", err)
 	}
@@ -1097,6 +1137,11 @@ func (s *SQLiteStore) storeBlocksTx(ctx context.Context, tx *sql.Tx, projectID, 
 		if err := bstore.SyncBlockOverlays(ctx, tx, "sqlite", projectID, stream, internalID, b, nowTime); err != nil {
 			return err
 		}
+		if !isNew {
+			if err := markWritten(ctx, tx, projectID, stream, internalID, oldTargets, b); err != nil {
+				return err
+			}
+		}
 
 		// Append to change log.
 		if isNew {
@@ -1319,6 +1364,9 @@ func sqliteBlockFilter(query platstore.BlockQuery, withStatus bool) blockFilterS
 	if withStatus && query.Status != "" && join != "" {
 		where = append(where, sqliteStatusBucket+" = ?")
 		whereArgs = append(whereArgs, query.Status)
+		if query.Status == platstore.BlockStatusNotStarted {
+			where = append(where, storeutil.SQLiteAsksForTranslation)
+		}
 	}
 
 	return blockFilterSQLite{join: join, where: strings.Join(where, " AND "), args: append(joinArgs, whereArgs...)}
@@ -1443,7 +1491,7 @@ func (s *SQLiteStore) CountBlocks(ctx context.Context, query platstore.BlockQuer
 			SUM(CASE WHEN x.translatable AND x.bucket = 'draft' THEN 1 ELSE 0 END),
 			SUM(CASE WHEN x.translatable AND x.bucket = 'translated' THEN 1 ELSE 0 END),
 			SUM(CASE WHEN x.translatable AND x.bucket = 'established' THEN 1 ELSE 0 END)
-		 FROM (SELECT b.translatable, %s AS bucket FROM blocks b %s WHERE %s) x`
+		 FROM (SELECT ` + storeutil.SQLiteAsksForTranslation + ` AS translatable, %s AS bucket FROM blocks b %s WHERE %s) x`
 
 	// SUM over no rows is NULL, so every bucket scans through a nullable int.
 	var total int
@@ -1473,17 +1521,19 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 		limit = 200
 	}
 	// The SQLite twin of the Postgres predicate: below-established status is
-	// pending, empty status included, and the LEFT JOIN on items carries each
-	// block's collection without dropping a block whose item has no row for the
-	// stream. Positional placeholders bind in string order: the two JOINs'
-	// streams come before the WHERE's project.
-	const skeleton = `SELECT %s FROM blocks b JOIN translations t
+	// pending, empty status included and a rejected translation left out, and
+	// the LEFT JOIN on items carries each block's collection without dropping a
+	// block whose item has no row for the stream. Positional placeholders bind
+	// in string order: the two JOINs' streams come before the WHERE's project,
+	// and the rejected set's project and stream after it.
+	skeleton := `SELECT %s FROM blocks b JOIN translations t
 		ON t.project_id = b.project_id AND t.block_id = b.id AND t.stream = ?
 		LEFT JOIN items i
 		ON i.project_id = b.project_id AND i.stream = ? AND i.name = b.item_name
 		WHERE b.project_id = ? AND b.stream = ? AND b.translatable AND t.text <> ''
-		AND COALESCE(json_extract(t.target_json, '$.status'), '') <> 'established'%s`
-	args := []any{stream, stream, q.ProjectID, stream}
+		AND COALESCE(json_extract(t.target_json, '$.status'), '') <> 'established'
+		AND (b.id, t.locale) NOT IN (` + rejectedRefs + `)%s`
+	args := []any{stream, stream, q.ProjectID, stream, q.ProjectID, stream}
 	scope := ""
 	if len(q.Locales) > 0 {
 		scope = fmt.Sprintf(` AND t.locale IN (?%s)`, strings.Repeat(",?", len(q.Locales)-1))
@@ -1576,10 +1626,10 @@ func (s *SQLiteStore) GetBlockStats(ctx context.Context, projectID, stream strin
 	// the column, and only those rows pay the source_json decode, as in the
 	// Postgres store.
 	q := fmt.Sprintf(
-		`SELECT id, item_name, translatable,
+		`SELECT id, item_name, `+storeutil.SQLiteAsksForTranslation+`,
 			CASE WHEN word_count IS NULL THEN source_json ELSE '' END,
 			COALESCE(word_count, -1)
-		 FROM blocks WHERE project_id = ? AND stream = ? AND item_name IN (%s)
+		 FROM blocks b WHERE project_id = ? AND stream = ? AND item_name IN (%s)
 		 ORDER BY item_name, id`,
 		strings.Join(placeholders, ","))
 
@@ -1685,9 +1735,10 @@ func (s *SQLiteStore) ListBlockHashes(ctx context.Context, projectID, stream str
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision,
+			CASE WHEN json_valid(b.properties) THEN COALESCE(json_extract(b.properties, '$."`+platstore.PropLayoutHash+`"'), '') ELSE '' END, b.translatable, b.position
 		 FROM blocks b WHERE b.project_id = ? AND b.stream = ?
-		 ORDER BY b.item_name, `+bstore.BlockIDOrder, projectID, stream)
+		 ORDER BY `+bstore.BlockListOrder, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list block hashes: %w", err)
 	}
@@ -1695,7 +1746,7 @@ func (s *SQLiteStore) ListBlockHashes(ctx context.Context, projectID, stream str
 	var out []platstore.BlockHashRow
 	for rows.Next() {
 		var r platstore.BlockHashRow
-		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable); err != nil {
+		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.LayoutHash, &r.Translatable, &r.Position); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
 		out = append(out, r)

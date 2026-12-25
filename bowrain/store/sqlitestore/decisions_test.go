@@ -1,6 +1,7 @@
 package sqlitestore
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -23,9 +24,8 @@ func sourceRevision(text string) string {
 	return venue.SourceRevision(model.NewBlock("", text), model.LocaleEnglish)
 }
 
-// The SQLite ledger honors the same contract the Postgres store's
-// decisions_test.go pins — one contract, two backends. Compact rather than
-// exhaustive: the shared semantics (idempotency, last-writer-wins, freshness,
+// The SQLite ledger honors the contract the Postgres store's decisions_test.go
+// pins. This test is compact: the shared semantics (idempotency, last-writer-wins, freshness,
 // the use-case-2 demotion) are asserted once here to catch backend drift.
 func TestUnitDecisions_SQLiteContract(t *testing.T) {
 	s := newTestStore(t)
@@ -89,7 +89,7 @@ func TestUnitDecisions_SQLiteContract(t *testing.T) {
 }
 
 // TestUnitDecisions_RestoredSourceFindsItsApproval_SQLite: a source that comes
-// back to the wording a decision blessed converges on that decision — the
+// back to the wording a decision blessed converges on that decision. The
 // projection returns to the decided rung with no second review.
 func TestUnitDecisions_RestoredSourceFindsItsApproval_SQLite(t *testing.T) {
 	s := newTestStore(t)
@@ -331,7 +331,7 @@ func TestRecordDraftBases_SQLite(t *testing.T) {
 
 // TestUpsertUnitDecisions_StaleBasisDoesNotProject_SQLite: a decision arriving
 // against source this store has since rewritten is recorded in the ledger and
-// projects nothing — the approval was for wording the project no longer has.
+// projects nothing. The approval was for wording the project no longer has.
 func TestUpsertUnitDecisions_StaleBasisDoesNotProject_SQLite(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
@@ -607,16 +607,53 @@ func TestTallyDecisionBasis_RejectionOwesADraft_SQLite(t *testing.T) {
 	assert.Equal(t, 1, got.Stale)
 	assert.Equal(t, 1, got.Owed)
 	assert.Equal(t, 1, got.RejectedOwed, "the rejection on an unmoved source is owed a draft")
+	assert.Equal(t, 1, got.Rejected, "the wording somebody rejected is still there")
+	assert.Zero(t, got.RejectedForPerson)
 
 	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
 		{ItemName: "en.json", Unit: "refused", Variant: "nb", Basis: sourceRevision("Hello")},
 	}))
-	assert.Zero(t, tally().RejectedOwed, "drafted since the rejection")
+	got = tally()
+	assert.Zero(t, got.RejectedOwed, "drafted since the rejection")
+	assert.Equal(t, 1, got.Rejected, "the draft gave the rejected wording again")
+	assert.Equal(t, 1, got.RejectedForPerson)
 
 	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
 		{ItemName: "en.json", Unit: "refused", Variant: "nb"},
 	}))
 	assert.Equal(t, 1, tally().RejectedOwed, "a second rejection owes a second draft")
+
+	for i, text := range []string{"God dag", "Hallo"} {
+		require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
+			block("refused", "Hello", text),
+		}))
+		assert.Zero(t, tally().Rejected, "another wording is not the rejected one")
+		_, err = s.UpsertUnitDecisions(ctx, p.ID, "main", []venue.UnitDecision{{
+			ItemName: "en.json", Unit: "refused", Variant: "nb",
+			Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected,
+			DecidedBy: "reviewer-1", Revision: nbTextRevision(text),
+			Basis: sourceRevision("Hello"), Updated: fmt.Sprintf("2026-09-01T1%d:00:00Z", 2+i),
+		}})
+		require.NoError(t, err)
+		require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
+			{ItemName: "en.json", Unit: "refused", Variant: "nb"},
+		}))
+	}
+	got = tally()
+	assert.Zero(t, got.RejectedOwed, "rejected as often as drafts are made of it")
+	assert.Equal(t, 1, got.Rejected)
+	assert.Equal(t, 1, got.RejectedForPerson)
+
+	// The record of "bare" names no wording, and the text had no translation.
+	// The first one ends the rejection, also when the text needs a new draft.
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
+		block("bare", "Sign out", "Logg ut"),
+	}))
+	assert.Equal(t, 1, tally().Rejected, "it was written after the rejection")
+	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
+		{ItemName: "en.json", Unit: "bare", Variant: "nb"},
+	}))
+	assert.Equal(t, 1, tally().Rejected)
 }
 
 // TestUnitDecisions_RevisionPairingRoundTrips_SQLite: the revision pairing a

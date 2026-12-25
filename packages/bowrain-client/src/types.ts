@@ -8,6 +8,7 @@ import {
   PERSON_REASONS,
   type DecisionReason,
   type OverlayView,
+  type PassageAddress,
   type PersonReason,
   type ReviewContext,
 } from "@neokapi/contract-types";
@@ -170,9 +171,21 @@ export interface ContextAuthor {
 /**
  * Why a card offers no keep to this reader (contextDeckCard.KeepRefused):
  * they wrote it, nobody is recorded as writing it, they may not decide it,
- * or people disagree about it. The server decides; a client shows it.
+ * they suggested a wording for it already, people disagree about it, it also
+ * applies where they manage no terms, it would replace a term of another
+ * project, the terms say already what it would write, or the terms cannot hold
+ * its dates. The server decides; a client shows it.
  */
-export type ContextKeepRefused = "own_work" | "unknown_author" | "no_permission" | "contested";
+export type ContextKeepRefused =
+  | "own_work"
+  | "unknown_author"
+  | "no_permission"
+  | "suggested"
+  | "contested"
+  | "elsewhere"
+  | "other_project"
+  | "no_change"
+  | "dates";
 
 /** An earlier attestation of an older revision of the item. */
 export interface ContextReview {
@@ -248,9 +261,14 @@ export interface ContextCard {
   kind: ContextCardKind;
   revision: string;
   /**
-   * A concept card's revision in the terms store. A decision that writes the
-   * concept (keeping or dropping a candidate, retiring a concept) sends it
-   * back as `base_revision`, and the server refuses one without it.
+   * Names what the card showed. On a concept card it covers the whole
+   * concept. On the card of a proposed target term it covers the concept
+   * without its terms in further languages, and on the card of a term that
+   * somebody suggested every concept and link the suggestion writes. A
+   * decision that writes the terms (keeping a suggestion or a proposed target
+   * term, keeping or dropping a candidate, retiring a concept) sends it back
+   * as `base_revision`. The server refuses one without it, and refuses it as
+   * stale once they changed.
    */
   base_revision?: string;
   /**
@@ -263,7 +281,20 @@ export interface ContextCard {
   approval?: ContextApproval;
   status?: "suggested" | "established" | "contested";
   term?: { term: string; replacement?: string; forms?: string[] };
-  terms?: { text: string; locale: string; status?: string }[];
+  terms?: ContextTerm[];
+  /**
+   * What a term that somebody suggested would leave of each concept it
+   * writes, and how many concepts it writes when it lists no more of them.
+   * `terms` and `text` are the first one's. A proposed target term writes its
+   * one concept, whose terms in further languages are not listed.
+   */
+  writes?: ContextWrite[];
+  write_count?: number;
+  /** The concepts it would remove, listed and counted the same way. */
+  removed?: ContextRemoval[];
+  removed_count?: number;
+  /** How many links between concepts it would add, change and remove. */
+  links?: { added?: number; changed?: number; removed?: number };
   pattern?: {
     list: "prohibited" | "required";
     regex: string;
@@ -279,6 +310,8 @@ export interface ContextCard {
   where: {
     level: "project" | "workspace";
     coordinates?: Record<string, string>;
+    /** The part of the project that an item with coordinates applies to. */
+    in?: RuleWhere;
     valid_from?: string;
     valid_to?: string;
   };
@@ -290,6 +323,15 @@ export interface ContextCard {
   actions: ContextAction[];
   /** Why the card offers no keep, when it offers none. */
   keep_refused?: ContextKeepRefused;
+  /**
+   * The rule was kept once and waits for an answer again: who had kept it, and
+   * whether they may no longer decide about it (`rights`), the API token they
+   * used may not (`token`), the terms say to write the word it avoids
+   * (`terms`), or they cannot hold its dates (`dates`).
+   */
+  lapsed?: { by?: string; why: "rights" | "token" | "terms" | "dates" };
+  /** A keep stands as the reader's suggestion: somebody else decides the item. */
+  suggests?: boolean;
   /** The bulk operation that brought the item in, when one did. */
   origin?: ContextOrigin;
   /**
@@ -308,18 +350,116 @@ export interface ContextCard {
   /** How many blocks use a candidate term, in all and per collection. */
   reach?: ContextReach;
   /**
-   * The target term a `term_translation` card proposes for a concept. Keep
-   * adds it, or the reviewer's wording in `ContextDecision.text`, as the
-   * concept's preferred term in `locale`; reject turns it down for good.
+   * The target term a `term_translation` card proposes for a concept, with
+   * its other forms. Keep adds both, or the reviewer's wording in
+   * `ContextDecision.text` and `forms`, as the concept's preferred term in
+   * `locale`; reject turns the term down for good.
    */
   translation?: ContextTranslation;
 }
 
-/** A proposed target term: the source term, the term proposed and its language. */
+/** One term of a concept. */
+export interface ContextTerm {
+  text: string;
+  locale: string;
+  status?: string;
+  /** A rival's name. */
+  competitor?: boolean;
+  /** Other forms that count as the term. */
+  forms?: string[];
+  /** When the term holds, and the coordinates it holds at. */
+  validity?: { valid_from?: string; valid_to?: string; tags?: Record<string, string> };
+}
+
+/**
+ * Where a concept applies: in the project, in it and others, or in every
+ * project of the workspace.
+ */
+export type ContextApplies = "project" | "projects" | "workspace";
+
+/**
+ * Where in a project a rule applies (Go rulesview.Where). `part` is the
+ * collections and files its groups name, and `nowhere` is no file of the
+ * project.
+ */
+export interface RuleWhere {
+  kind: "workspace" | "project" | "part" | "nowhere";
+  groups?: RuleWhereGroup[];
+}
+
+/** A collection a rule applies to, or a folder for files in no collection. */
+export interface RuleWhereGroup {
+  /** The collection or the folder, "." for the project's root folder. */
+  name: string;
+  /** Some of the files, where the rule does not apply to all of the group. */
+  files?: string[];
+  /** How many files the names leave out. */
+  more_files?: number;
+}
+
+/** Where a concept applies, on a card. */
+export interface ContextPlace {
+  applies?: ContextApplies;
+  /**
+   * The names of the projects, where they are not this one alone or all of the
+   * workspace. Only a reader who manages terms in each gets them.
+   */
+  projects?: string[];
+  /** How many projects the names leave out. */
+  more_projects?: number;
+}
+
+/** A concept as a suggested write would leave it, the source language first. */
+export interface ContextWrite extends ContextPlace {
+  definition?: string;
+  do_not_translate?: boolean;
+  /** Its rules report and fail no check. */
+  advisory?: boolean;
+  terms: ContextTerm[];
+  /** The concept as it is now. One that the write adds has none. */
+  was?: ContextWrite;
+  /** The write also changes something of the concept that is not listed here. */
+  more_details?: boolean;
+  /**
+   * The concept belongs to another project and the write would replace it. What
+   * it says now is not sent.
+   */
+  other_project?: boolean;
+}
+
+/** A concept that a suggested write would remove from the project. */
+export interface ContextRemoval extends ContextPlace {
+  text: string;
+  locale?: string;
+  /** It still applies in other projects. */
+  stays?: boolean;
+}
+
+/**
+ * A proposed target term: the source term, the term proposed, the other forms
+ * it takes in text, such as its plural, and its language.
+ */
 export interface ContextTranslation {
   term: string;
   proposed: string;
+  forms?: string[];
   locale: string;
+  /**
+   * What members who may not decide the proposal suggest for it, oldest first:
+   * all of it to a reader who may decide it, and their own to anybody else.
+   */
+  suggested?: ContextTermSuggestion[];
+}
+
+/** The wording one member suggests for a proposed target term. */
+export interface ContextTermSuggestion {
+  /** The member's name, empty for one whose account has none. */
+  by: string;
+  /** The reader suggested it. */
+  mine?: boolean;
+  text: string;
+  forms?: string[];
+  at: string;
 }
 
 /**
@@ -473,13 +613,20 @@ export interface ContextDecision {
    * replacement.
    */
   text?: string;
+  /**
+   * The other forms to keep a proposed target term with. Left out, the
+   * proposed term keeps the proposed forms, and a term of the reviewer's own
+   * has none.
+   */
+  forms?: string[];
 }
 
 /** What a context decision did. */
 export interface ContextDecisionResult {
   /**
-   * `suggested`: the reviewer's own wording waits for a second person
-   * (separation of duties). `waiting`: a teammate's change to the rule still
+   * `suggested`: another person decides it, because the wording is the
+   * reviewer's own (separation of duties) or the card said the keep is a
+   * suggestion (`ContextCard.suggests`). `waiting`: a teammate's change to the rule still
    * waits for a reviewer, so the reject is saved as a suggestion.
    */
   outcome:
@@ -550,42 +697,41 @@ export interface BlockInfo {
   targets_runs?: Record<string, Run[]>;
   properties?: Record<string, string>;
   target_revisions?: Record<string, string>;
-  /** The revision of the source edition, once the server serves it. */
+  /** The revision of the source edition. */
   source_revision?: string;
-  /** How the block reads in its document: heading, paragraph, list_item, code, ... */
-  role?: string;
-  /** A heading's level, 1 to 6. */
-  level?: number;
-  /** "markdown" when the block's text is written in Markdown. */
-  markup?: string;
   translatable?: boolean;
 }
 
-/**
- * One block of a document, in document order, as a page drawing the whole
- * document reads it.
- */
-export interface DocumentBlock {
+/** One file of a project, as a list of the project's files shows it. */
+export interface ProjectDocument {
   id: string;
-  /** The key the document marks the block with, the block page's `unit`. */
-  unit: string;
-  /** A data file's key path for the value (`errors.timeout`); absent in prose. */
-  key?: string;
-  /** heading, paragraph, list_item, code, cell, caption, button, label, link or text. */
-  role: string;
-  /** A heading's level, 1 to 6. */
-  level?: number;
-  /** "markdown" when the text is written in Markdown. */
-  markup?: string;
-  source: Run[];
-  /** The translation in the language asked for; absent when it has none. */
-  target?: Run[];
-  translatable: boolean;
+  /** The name the server knows the file by, which the calls that read it take. */
+  item: string;
+  /** The path to show: the file the text was extracted from, when the item is a catalog of it. */
+  path: string;
+  /** The collection the file is in; absent when it is in none. */
+  collection?: string;
+  /** The languages at least one of the file's blocks is translated into. */
+  locales: string[];
 }
 
-/** One page of a document's blocks. */
-export interface DocumentPage {
-  blocks: DocumentBlock[];
+/** A collection a project's files can be narrowed to. */
+export interface DocumentCollection {
+  /** Empty for the files in no collection. */
+  id: string;
+  name: string;
+  documents: number;
+}
+
+/** One page of a project's files, by name. */
+export interface DocumentList {
+  documents: ProjectDocument[];
+  /** How many files there are over every page. */
+  total: number;
+  /** The folder every file shares, with a slash at its end; empty when they share none. */
+  base: string;
+  /** Every collection of the project, whichever one the page is narrowed to. */
+  collections: DocumentCollection[];
   /** Where the next page starts; absent after the last. */
   nextOffset?: number;
 }
@@ -626,6 +772,19 @@ export interface PendingReviewPage {
  */
 export type DeckGroup = "fast" | "closer" | "desk" | "unsorted";
 
+/**
+ * Where in its document a text stands, in words a reader of the document knows.
+ * A text the document says nothing about has none.
+ */
+export interface TextPlace {
+  /** The component, the heading of the section, or the sheet. */
+  title?: string;
+  /** The name of its cell in a worksheet, such as `B4`. */
+  cell?: string;
+  /** Its key path, in a format that names its texts by key: `errors.timeout`. */
+  key?: string;
+}
+
 /** One card of the review deck: one block's translation in one language. */
 export interface DeckCard {
   /** Stable key: the block and the locale. */
@@ -635,8 +794,11 @@ export interface DeckCard {
   item: string;
   locale: string;
   collectionId: string;
-  /** The block's key in its item, such as `errors.network.timeout`. */
-  name?: string;
+  /**
+   * Where the text stands in its document. A held decision keeps its card
+   * across updates of the app, and an older one has no place.
+   */
+  place?: TextPlace;
   /** The block's content key: `block:<contentKey>` opens its navigation page and its Why. */
   contentKey?: string;
   source: Run[];
@@ -690,8 +852,7 @@ export interface DeckCard {
 export interface DeckCopy {
   blockId: string;
   item: string;
-  /** The block's key in its item. */
-  name?: string;
+  place?: TextPlace;
   collectionId: string;
   targetRevision: string;
   sourceRevision?: string;
@@ -769,8 +930,13 @@ export interface FixCandidate {
   diff?: FixDiff;
   /** The reasons this fix addresses. */
   reasons?: string[];
-  /** A score from 0 to 100, for a content-memory match. */
+  /**
+   * How closely the words an approved translation was found for match this
+   * text's, from 0 to 100. Only capitals, spacing and punctuation can differ.
+   */
   score?: number;
+  /** The source text the translation was approved for, when it has changed since. */
+  source?: string;
 }
 
 /** One span of the server's word diff. */
@@ -904,13 +1070,97 @@ export interface FeedEntry {
   samples?: FeedSample[];
   /** Who proposed what the actor approved, when that was someone else. */
   proposed_by?: FeedMember[];
+  /** The actor approved work of their own, which no other member could approve. */
+  approved_alone?: boolean;
   /** A run's result per language. */
   standing?: FeedStanding[];
   /** A change set's name. */
   name?: string;
+  /**
+   * The project the entry is filed under. Absent in the feed of one project, and
+   * on an entry about what the workspace shares.
+   */
+  project?: FeedProject;
+  /**
+   * The last few texts somebody reviewed or edited, or the first few a push wrote,
+   * the changed ones before the new ones. `counts` holds the full numbers.
+   */
+  texts?: FeedText[];
+  /**
+   * How many different texts the entry is about. `counts` holds each decision, and
+   * a text can be changed and then approved.
+   */
+  text_count?: number;
+  /** What a change set changes, for a reader who may read it. */
+  change?: FeedChange;
   /** What a stream's convergence activity did over its period (FeedStreamActivity). */
   activity?: FeedStreamActivity;
+  /** What a decision about the terms or the voice led to, once its check has finished. */
+  led_to?: FeedLedTo;
   link: FeedLink;
+}
+
+/**
+ * What a decision led to, counted in translations (store.LedTo): how many were
+ * checked for it, how many of those were drafted again, and how many wait for
+ * the reader's review.
+ */
+export interface FeedLedTo {
+  checked: number;
+  drafted?: number;
+  waiting?: number;
+  /** They were checked with later decisions, which have the numbers. */
+  uncounted?: boolean;
+}
+
+/** The project of a feed entry (FeedProject). */
+export interface FeedProject {
+  id: string;
+  name: string;
+}
+
+/** A text somebody worked on, with its address in its document (FeedText). */
+export interface FeedText {
+  place: PassageAddress;
+  /** The language they worked in: the source language for the source text. */
+  locale: string;
+  source: Run[];
+  /** The translation as their work left it. Absent for the source text. */
+  text?: Run[];
+  /** What the text said before, when they changed it. */
+  was?: Run[];
+}
+
+/** The numbers of a decision, each with a list of its translations. */
+export const FEED_LED_SHOWS = [
+  "checked",
+  "drafted",
+  "waiting",
+] as const satisfies readonly (keyof FeedLedTo)[];
+export type FeedLedShow = (typeof FEED_LED_SHOWS)[number];
+
+/** A translation behind a number of a decision, as it reads now (FeedLedText). */
+export interface FeedLedText extends FeedText {
+  project: FeedProject;
+  stream: string;
+}
+
+/** A page of the translations behind a number (GET /:ws/feed/:entry/led-to). */
+export interface FeedLedToPage {
+  /** The numbers of the decision now. */
+  led_to: FeedLedTo;
+  /** How many there are. The server lists the ones checked up to a bound. */
+  total: number;
+  items: FeedLedText[];
+}
+
+/** The first of what a change set changes (FeedChange). */
+export interface FeedChange {
+  ops: { op: string; payload: unknown }[];
+  /** It changes more than `ops` holds. */
+  more?: boolean;
+  /** The concepts the operations name, by id. */
+  concept_names?: Record<string, string>;
 }
 
 /**
@@ -934,7 +1184,9 @@ export interface FeedSample {
   /** term_rule, note or voice_rule. */
   kind: string;
   operation?: string;
+  /** The word a term rule avoids. */
   term?: string;
+  /** The word a term rule writes. */
   replacement?: string;
   text?: string;
 }
@@ -982,8 +1234,10 @@ export interface FeedDecisions {
   bulkApproved: number;
 }
 
-/** The feed's filters (the query parameters of GET /:ws/:id/feed). */
+/** The feed's filters (the query parameters of GET /:ws/:id/feed and GET /:ws/feed). */
 export interface FeedQuery {
+  /** Narrows the feed of a workspace to one project. */
+  project?: string;
   kinds?: FeedKind[];
   locale?: string;
   /** Axis values the entries sit at, such as `{ product: "kapi" }`. */

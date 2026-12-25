@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 
+	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/bowrain/forge"
 )
 
@@ -60,7 +61,10 @@ type FileDeliverer interface {
 	DeliverFiles(ctx context.Context, d FileDelivery) (DeliveryResult, error)
 }
 
-var _ FileDeliverer = (*ForgeConnector)(nil)
+var (
+	_ FileDeliverer      = (*ForgeConnector)(nil)
+	_ platconn.Publisher = (*ForgeConnector)(nil)
+)
 
 // ErrDeliveryRefused marks a delivery refused for what it asked, before
 // anything reached the forge.

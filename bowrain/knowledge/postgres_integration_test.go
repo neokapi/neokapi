@@ -11,7 +11,9 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
@@ -242,6 +244,50 @@ func TestOrdinaryChangeSetOps(t *testing.T) {
 	require.Len(t, ops, 2)
 	assert.Equal(t, int64(1), ops[0].Seq)
 	assert.Equal(t, int64(3), ops[1].Seq)
+
+	// Once it is sent for review, neither adds or removes one.
+	for _, status := range []ChangeSetStatus{ChangeSetInReview, ChangeSetApproved} {
+		require.NoError(t, store.SetChangeSetStatus(ctx, testWS, cs.ID, status))
+		_, refused := refusal.Of(store.AppendOp(ctx, &ChangeSetOp{WorkspaceID: testWS, ChangesetID: cs.ID, Op: OpTermAdd, Payload: ops[0].Payload}))
+		assert.True(t, refused, status)
+		_, refused = refusal.Of(store.RemoveOp(ctx, testWS, cs.ID, 1))
+		assert.True(t, refused, status)
+	}
+	still, err := store.ListOps(ctx, testWS, cs.ID)
+	require.NoError(t, err)
+	assert.Len(t, still, 2)
+}
+
+// The approval a change-set rests on is the latest one.
+func TestStandingApproval(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	cs := &ChangeSet{WorkspaceID: testWS, Name: "terms", CreatedBy: "alice"}
+	require.NoError(t, store.CreateChangeSet(ctx, cs))
+	standing := func() string {
+		t.Helper()
+		reviews, err := store.ListReviews(ctx, testWS, cs.ID)
+		require.NoError(t, err)
+		if approval := StandingApproval(reviews); approval != nil {
+			return approval.Reviewer
+		}
+		return ""
+	}
+	verdict := func(reviewer string, v ReviewVerdict) {
+		t.Helper()
+		require.NoError(t, store.AddReview(ctx, &ChangeSetReview{WorkspaceID: testWS, ChangesetID: cs.ID, Reviewer: reviewer, Verdict: v}))
+	}
+	assert.Empty(t, standing())
+	verdict("bob", VerdictReject)
+	assert.Empty(t, standing())
+	verdict("bob", VerdictApprove)
+	verdict("carol", VerdictApprove)
+	assert.Equal(t, "carol", standing())
+	verdict("carol", VerdictReject)
+	assert.Equal(t, "bob", standing())
+	verdict("carol", VerdictApprove)
+	verdict("bob", VerdictApprove)
+	assert.Equal(t, "bob", standing(), "who approved last, however often they reviewed")
 }
 
 // TestRevisionsMonotonic checks auto-assigned and caller-supplied revisions.
@@ -284,6 +330,10 @@ func TestRevisionsMonotonic(t *testing.T) {
 	assert.Equal(t, int64(3), byConcept["c1"].Rev)
 	assert.Equal(t, "carol", byConcept["c1"].Actor)
 	assert.Equal(t, int64(1), byConcept["c2"].Rev)
+
+	listed, err := store.RevisionsOf(ctx, testWS, []string{"c1", "c9", "none"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]*ConceptRevision{"c1": revs}, listed, "a concept's revisions as ListRevisions has them")
 }
 
 // TestMarketsLocalesRoundtrip covers market CRUD and the JSONB locales array.
@@ -446,7 +496,7 @@ func TestListChangeSetsStatusFilter(t *testing.T) {
 
 func TestPostgresPilotProjectsSharingAStream(t *testing.T) {
 	kg := newTestStore(t)
-	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "workspace-slug"))
 	require.NoError(t, err)
 	testPilotProjectsSharingAStream(t, tb, kg)
 }
@@ -454,7 +504,7 @@ func TestPostgresPilotProjectsSharingAStream(t *testing.T) {
 func TestPostgresPilotRollbackAndRetry(t *testing.T) {
 	ctx := t.Context()
 	kg := newTestStore(t)
-	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "workspace-slug"))
 	require.NoError(t, err)
 	cs := ChangeSet{ID: "cs", WorkspaceID: testWS, Name: "Pilot", CreatedBy: "alice"}
 	require.NoError(t, kg.CreateChangeSet(ctx, &cs))
@@ -523,7 +573,7 @@ func TestPostgresStartPilotWaitsForChangeSetRetirement(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			ctx := t.Context()
 			kg := newTestStore(t)
-			tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+			tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "workspace-slug"))
 			require.NoError(t, err)
 			engine := NewEngine(nil, tb, kg)
 			cs := ChangeSet{ID: "draft", WorkspaceID: testWS, Name: "Pilot", CreatedBy: "alice"}
@@ -587,7 +637,7 @@ func TestPostgresStartPilotWaitsForChangeSetRetirement(t *testing.T) {
 func TestPostgresSubmissionRollsBackPilotRetirement(t *testing.T) {
 	ctx := t.Context()
 	kg := newTestStore(t)
-	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "tenant")
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "tenant"))
 	require.NoError(t, err)
 	engine := NewEngine(nil, tb, kg)
 	prior := ChangeSet{ID: "previous", WorkspaceID: testWS, Origin: "terms-push"}
@@ -633,7 +683,7 @@ func TestPostgresSubmissionRollsBackPilotRetirement(t *testing.T) {
 func TestPostgresTermRemovalReview(t *testing.T) {
 	ctx := t.Context()
 	kg := newTestStore(t)
-	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "workspace-slug"))
 	require.NoError(t, err)
 	engine := NewEngine(nil, tb, kg)
 	for _, status := range []model.TermStatus{model.TermPreferred, model.TermForbidden, model.TermApproved} {
@@ -644,16 +694,9 @@ func TestPostgresTermRemovalReview(t *testing.T) {
 			cs := ChangeSet{WorkspaceID: testWS, Name: "Remove translation", CreatedBy: "alice"}
 			require.NoError(t, kg.CreateChangeSet(ctx, &cs))
 			appendOp(t, kg, testWS, cs.ID, 0, OpTermRemove, TermRemovePayload{ConceptID: id, Locale: "de", Text: "Warnung", From: status})
-			if status != model.TermApproved {
-				_, err = engine.MergeChangeSet(ctx, testWS, kg, cs)
-				require.ErrorContains(t, err, "must be approved before merge")
-				driveToApproved(t, kg, testWS, cs.ID)
-				require.NoError(t, kg.AddReview(ctx, &ChangeSetReview{WorkspaceID: testWS, ChangesetID: cs.ID, Reviewer: "bob", Verdict: VerdictApprove}))
-				approved, err := kg.GetChangeSet(ctx, testWS, cs.ID)
-				require.NoError(t, err)
-				cs = *approved
-			}
 			_, err = engine.MergeChangeSet(ctx, testWS, kg, cs)
+			require.ErrorContains(t, err, "must be approved before merge")
+			_, err = engine.MergeChangeSet(ctx, testWS, kg, approvedByAnother(t, kg, cs))
 			require.NoError(t, err)
 			c, held, err := tb.GetConcept(ctx, id)
 			require.NoError(t, err)
@@ -667,7 +710,7 @@ func TestPostgresTermRemovalReview(t *testing.T) {
 func TestPostgresRefusesTermEditsBeforeWriting(t *testing.T) {
 	ctx := t.Context()
 	kg := newTestStore(t)
-	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "workspace-slug"))
 	require.NoError(t, err)
 	_, err = tb.CreateConcept(ctx, concept("c1", term("warning", "en", model.TermForbidden)), "")
 	require.NoError(t, err)
@@ -685,7 +728,7 @@ func TestPostgresRefusesTermEditsBeforeWriting(t *testing.T) {
 			require.NoError(t, kg.CreateChangeSet(ctx, &cs))
 			appendOp(t, kg, testWS, cs.ID, 0, OpConceptCreate, ConceptCreatePayload{Concept: concept("c2", term("note", "en", model.TermApproved))})
 			appendOp(t, kg, testWS, cs.ID, 0, tc.kind, tc.payload)
-			res, err := NewEngine(nil, tb, kg).MergeChangeSet(ctx, testWS, kg, cs)
+			res, err := NewEngine(nil, tb, kg).MergeChangeSet(ctx, testWS, kg, approvedByAnother(t, kg, cs))
 			require.ErrorIs(t, err, ErrMergeConflict)
 			require.Len(t, res.Conflicts, 1)
 			assert.Contains(t, res.Conflicts[0].Reason, "forbidden")

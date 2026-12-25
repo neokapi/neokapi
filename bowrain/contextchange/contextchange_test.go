@@ -11,6 +11,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -56,7 +57,23 @@ func TestPushed_CountsWhatAdmissionDecided(t *testing.T) {
 	drop := ledgerOp(t, "o3", contextop.KindDrop, on("o1"))
 	signal := ledgerOp(t, "o4", contextop.KindSignal, on("o1"))
 	write := workspace.Op{ID: "o5", Kind: "terms.write"}
-	ops := []workspace.Op{observe, keep, drop, signal, write}
+	// noted is a note with what its writer put beside it as an import.
+	noted := func(id, text string, a optypes.Actor) workspace.Op {
+		return ledgerOp(t, id, contextop.KindObserve, by(map[string]any{
+			"subject": optypes.Subject{Kind: optypes.SubjectNote, Text: text},
+			"import":  contextop.ImportSource{Source: contextop.ImportTerms, Count: 12},
+		}, a))
+	}
+	pull := optypes.Actor{Kind: optypes.ActorTool, Name: "acme"}
+	arrival := noted("o6", contextop.ArrivalNote("acme", 12), pull)
+	ops := []workspace.Op{observe, keep, drop, signal, write, arrival}
+	// The writer of an operation fills in its payload, so a rule counts
+	// whatever it carries beside the rule.
+	beside := func(id string, source any) workspace.Op {
+		body := rule("cart", "basket")
+		body["import"] = source
+		return ledgerOp(t, id, contextop.KindObserve, body)
+	}
 
 	term := platev.ContextItemTermRule
 	tests := []struct {
@@ -99,6 +116,25 @@ func TestPushed_CountsWhatAdmissionDecided(t *testing.T) {
 			judged: contextop.Judged{Held: []string{"o2"}, Reinstated: []string{"o2"}},
 			want:   platev.ContextCounts{term: {platev.ContextOpKeep: 1}},
 			item:   "o1",
+		},
+		{
+			name: "a rule beside an import that names nothing, or something",
+			judged: as(contextop.Suggested,
+				beside("o7", nil), beside("o8", map[string]any{}),
+				beside("o9", contextop.ImportSource{Source: contextop.ImportTerms, Count: 12})),
+			want: platev.ContextCounts{term: {platev.ContextOpPropose: 3}},
+		},
+		{
+			name: "a note beside an import, in words no pull writes or from a person",
+			judged: as(contextop.Suggested,
+				noted("o10", "Always write studio.", pull),
+				noted("o11", contextop.ArrivalNote("acme", 12), optypes.Actor{Kind: optypes.ActorPerson, Name: "Ada"})),
+			want: platev.ContextCounts{platev.ContextItemNote: {platev.ContextOpPropose: 2}},
+		},
+		{
+			name:   "a note of what a pull brought",
+			judged: as(contextop.Suggested, arrival),
+			want:   platev.ContextCounts{},
 		},
 		{
 			name:  "the binding",
@@ -182,4 +218,23 @@ func TestActsOnHeld(t *testing.T) {
 	unknown := Pushed(as(contextop.Admitted, keep), []workspace.Op{keep}, SubjectsIn(), false)
 	assert.Equal(t, platev.ContextCounts{platev.ContextItemDecision: {platev.ContextOpKeep: 1}}, unknown.Counts)
 	assert.Empty(t, unknown.Samples)
+}
+
+// A sample of a term rule says what the rule says: the word to write or to
+// avoid, and in a sentence a standing or a language that is not the usual one.
+func TestPushed_SamplesATermRuleWhole(t *testing.T) {
+	stated := func(rule profile.TermRule, entry *optypes.TermEntry) map[string]any {
+		return map[string]any{"subject": optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule, Entry: entry}}
+	}
+	ops := []workspace.Op{
+		ledgerOp(t, "o1", contextop.KindEdit, stated(profile.TermRule{Replacement: "sign in"}, nil)),
+		ledgerOp(t, "o2", contextop.KindEdit, stated(profile.TermRule{Term: "widgetron"}, nil)),
+		ledgerOp(t, "o3", contextop.KindEdit, stated(profile.TermRule{Replacement: "logg på"}, &optypes.TermEntry{Status: model.TermAdmitted, Locale: "nb"})),
+	}
+	change := Decided(as(contextop.Admitted, ops...), ops, SubjectsIn(ops))
+	var said []string
+	for _, s := range change.Samples {
+		said = append(said, string(s.Kind)+": "+s.Replacement+"|"+s.Term+"|"+s.Text)
+	}
+	assert.Equal(t, []string{"term_rule: sign in||", "term_rule: |widgetron|", "note: ||In nb, accept logg på."}, said)
 }

@@ -87,20 +87,10 @@ type recordedOp struct {
 // while governed edits travelled through a change-set.
 type conceptSyncRecorder struct {
 	mu         sync.Mutex
-	updates    map[string]map[string]any // concept id → PUT body
 	creates    []map[string]any
 	changesets []string
 	ops        []recordedOp
 	submits    []string
-}
-
-func (r *conceptSyncRecorder) recordUpdate(cid string, body map[string]any) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.updates == nil {
-		r.updates = map[string]map[string]any{}
-	}
-	r.updates[cid] = body
 }
 
 // conceptSyncServer serves the read + write knowledge-graph surface a concept
@@ -158,11 +148,6 @@ func conceptSyncServer(t *testing.T) (*httptest.Server, *conceptSyncRecorder) {
 	})
 
 	// Writes: recorded, not applied.
-	mux.HandleFunc("PUT /api/v1/{ws}/concepts/{cid}", func(w http.ResponseWriter, r *http.Request) {
-		body := decodeBody(r)
-		rec.recordUpdate(r.PathValue("cid"), body)
-		w.WriteHeader(http.StatusNoContent)
-	})
 	mux.HandleFunc("POST /api/v1/{ws}/concepts", func(w http.ResponseWriter, r *http.Request) {
 		body := decodeBody(r)
 		rec.mu.Lock()
@@ -237,7 +222,7 @@ func pullInto(t *testing.T, srv *httptest.Server) (*terms.SQLiteStore, *bproject
 	t.Helper()
 	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	tb := newProjectTerms(t)
-	res, baseline, err := PullConcepts(context.Background(), client, tb, false)
+	res, baseline, err := PullConcepts(context.Background(), client, tb, nil, false)
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	require.NotNil(t, baseline)
@@ -260,7 +245,7 @@ func TestPullConceptsWritesTermsAndBaseline(t *testing.T) {
 	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	tb := newProjectTerms(t)
 
-	res, baseline, err := PullConcepts(context.Background(), client, tb, false)
+	res, baseline, err := PullConcepts(context.Background(), client, tb, nil, false)
 	require.NoError(t, err)
 	assert.Equal(t, 2, res.Concepts)
 	assert.Equal(t, 3, res.Terms)
@@ -296,7 +281,7 @@ func TestPullConceptsDryRunWritesNothing(t *testing.T) {
 	client := apiclient.NewWorkspaceClient(srv.URL, "acme", "proj1", "tok")
 	tb := newProjectTerms(t)
 
-	res, baseline, err := PullConcepts(context.Background(), client, tb, true)
+	res, baseline, err := PullConcepts(context.Background(), client, tb, nil, true)
 	require.NoError(t, err)
 	assert.Equal(t, 2, res.Concepts)
 	require.NotNil(t, baseline)
@@ -348,7 +333,7 @@ func TestPlanConceptsOrdinaryEditAppliesDirectly(t *testing.T) {
 	// applies them in the push's transaction.
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	assert.Empty(t, rec.updates)
+	assert.Empty(t, rec.creates)
 	assert.Empty(t, rec.changesets)
 }
 

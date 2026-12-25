@@ -251,6 +251,8 @@ export function CredentialsPage({
     ? providerTypes.find((pt) => pt.name === editing.provider_type)
     : undefined;
   const editingLabel = editingType?.label ?? editing?.provider_type ?? "";
+  // The example in the Model field: the model this provider uses when none is named.
+  const editingModel = models.find((m) => m.provider === editing?.provider_type)?.model;
   const editingIsLocal = !!(editingType?.keyless ?? editingType?.local);
 
   return (
@@ -471,7 +473,7 @@ export function CredentialsPage({
                     type="text"
                     value={editing.model ?? ""}
                     onChange={(e) => setEditing({ ...editing, model: e.target.value })}
-                    placeholder="claude-sonnet-4-5-20241022"
+                    placeholder={editingModel}
                   />
                 </div>
               </div>

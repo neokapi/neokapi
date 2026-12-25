@@ -5,6 +5,8 @@ import {
   CONTEXT_OPERATIONS,
   contextChangeLead,
   contextSamples,
+  settingChanges,
+  statesWordRule,
   targetChanges,
   type FeedEntry,
 } from "@neokapi/bowrain-client";
@@ -33,7 +35,7 @@ function PushPreview({ entry }: PreviewProps) {
           {entry.stream}
         </Chip>
       ) : null}
-      {c.collections ? (
+      {c.collections && !c.pushes ? (
         <Chip>
           {t(
             "{count, plural, one {{count, number} collection} other {{count, number} collections}}",
@@ -41,7 +43,7 @@ function PushPreview({ entry }: PreviewProps) {
           )}
         </Chip>
       ) : null}
-      {c.files !== undefined ? (
+      {c.files !== undefined && !c.pushes ? (
         <Chip>
           {t("{count, plural, one {{count, number} file} other {{count, number} files}}", {
             count: c.files,
@@ -50,7 +52,7 @@ function PushPreview({ entry }: PreviewProps) {
       ) : null}
       {c.blocks !== undefined ? (
         <Chip tone="accent">
-          {t("{count, plural, one {{count, number} block} other {{count, number} blocks}}", {
+          {t("{count, plural, one {{count, number} text} other {{count, number} texts}}", {
             count: c.blocks,
           })}
         </Chip>
@@ -135,7 +137,7 @@ function ReviewPreview({ entry, onOpenLanguage }: PreviewProps) {
             colour: "bg-primary",
             label: t("Approved"),
           },
-          { key: "fixed", value: c.fixed ?? 0, colour: "bg-prism-3", label: t("Fixed") },
+          { key: "edited", value: c.edited ?? 0, colour: "bg-prism-3", label: t("Changed") },
           {
             key: "rejected",
             value: c.rejected ?? 0,
@@ -207,7 +209,7 @@ function RecipePreview({ entry, onOpenLanguage }: PreviewProps) {
       {collections.length > COLLECTION_CHIPS ? (
         <Chip>{t("+{count, number} more", { count: collections.length - COLLECTION_CHIPS })}</Chip>
       ) : null}
-      {(entry.diff?.settings ?? []).map((s) => (
+      {settingChanges(entry).map((s) => (
         <Chip key={`s-${s.name}`}>{`${s.name}: ${s.after || "–"}`}</Chip>
       ))}
     </ChipRow>
@@ -238,12 +240,12 @@ function ContextPreview({ entry }: PreviewProps) {
           <View key={`t-${i}`} className="flex-row">
             <View className="bg-chip shrink rounded-xl px-3 py-2">
               <Text className="text-chip-foreground text-[14px]">
-                <Text className="font-semibold">{s.replacement || s.term}</Text>
-                {s.replacement ? (
-                  <>
-                    {"  ←  "}
-                    <Text className="line-through opacity-80">{s.term}</Text>
-                  </>
+                {s.replacement ? <Text className="font-semibold">{s.replacement}</Text> : null}
+                {s.replacement && s.term ? "  ←  " : null}
+                {s.term ? (
+                  <Text className={statesWordRule(s) ? "line-through opacity-80" : "font-semibold"}>
+                    {s.term}
+                  </Text>
                 ) : null}
               </Text>
             </View>

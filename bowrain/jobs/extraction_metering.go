@@ -30,11 +30,7 @@ var errExtractionQuotaExceeded = errors.New("workspace monthly AI quota exceeded
 // extractionAccountant meters what one extraction job spends on the platform's
 // AI key, through the two ledgers every other AI path writes to: the ai_usage
 // abuse cap, which must see every call, and the credit ledger, which is what a
-// customer spends.
-//
-// It is bound to the job it accounts for, because the abuse cap is keyed on the
-// workspace slug the job carries while the credit ledger is keyed on the
-// workspace id.
+// customer spends. It is bound to the job it accounts for.
 type extractionAccountant struct {
 	deps *ExtractionWorkerDeps
 	job  *ExtractionJob
@@ -70,7 +66,7 @@ func (a extractionAccountant) Admit(ctx context.Context, workspaceID string, sou
 	if a.deps.QuotaStore == nil || a.job.WorkspaceSlug == "" {
 		return nil
 	}
-	remaining, err := a.deps.QuotaStore.CheckQuota(ctx, a.job.WorkspaceSlug)
+	remaining, err := a.deps.QuotaStore.CheckQuota(ctx, workspaceID)
 	if err != nil {
 		slog.WarnContext(ctx, "extraction: quota check failed",
 			"workspace", a.job.WorkspaceSlug, "error", err)
@@ -96,15 +92,14 @@ func (a extractionAccountant) Record(ctx context.Context, spend service.AISpend)
 	if a.deps.QuotaStore != nil {
 		for _, op := range spend.ByOperation {
 			if err := a.deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
-				WorkspaceSlug: a.job.WorkspaceSlug,
-				WorkspaceID:   spend.WorkspaceID,
-				ProjectID:     spend.ProjectID,
-				JobID:         a.job.ID,
-				Model:         op.Model,
-				Operation:     op.Operation,
-				PromptTokens:  op.Usage.InputTokens,
-				OutputTokens:  op.Usage.OutputTokens,
-				TotalTokens:   op.Usage.TotalTokens(),
+				WorkspaceID:  spend.WorkspaceID,
+				ProjectID:    spend.ProjectID,
+				JobID:        a.job.ID,
+				Model:        op.Model,
+				Operation:    op.Operation,
+				PromptTokens: op.Usage.InputTokens,
+				OutputTokens: op.Usage.OutputTokens,
+				TotalTokens:  op.Usage.TotalTokens(),
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(op.Usage.TotalTokens()), err,
 					"operation", op.Operation, "job_id", a.job.ID,

@@ -9,7 +9,7 @@ description: The complete reference for configuring bowrain-server and bowrain-w
 Every setting for **bowrain-server** and **bowrain-worker**, as environment
 variables and command-line flags. For the service topology (PostgreSQL, job
 queue, worker and blob storage) and a production walkthrough, see
-[Self-Hosting](/server/self-hosting).
+[Self-hosting](/server/self-hosting).
 
 ## Precedence {#precedence}
 
@@ -96,7 +96,7 @@ cookies are marked `Secure`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `BOWRAIN_APP_PUBLIC_URL` | _(empty)_ | This application's browser-facing origin (for example `https://app.bowrain.cloud`). The server builds the CORS and WebSocket origin allowlists from it |
+| `BOWRAIN_APP_PUBLIC_URL` | _(empty)_ | This application's browser-facing origin (for example `https://app.bowrain.cloud`). The server builds the CORS and WebSocket origin allowlists from it, and every link in its emails starts with it |
 | `BOWRAIN_PUBLIC_SITE_URL` | _(empty)_ | Marketing landing origin, allowed one credentialed cross-origin read (`GET /api/v1/auth/whoami`) so the landing can render a signed-in link |
 | `BOWRAIN_FORCE_SECURE_COOKIES` | `true`, or `false` in development | Marks session cookies `Secure` regardless of the request scheme |
 | `BOWRAIN_ALLOW_INSECURE_DEV` | `false` | Marks the process a development instance. Also relaxes startup configuration checks and enables direct device approval |
@@ -141,6 +141,15 @@ worker. The backend defaults to `local`; setting `S3_BLOB_BUCKET` selects `s3`.
 | `S3_FORCE_PATH_STYLE` | _(empty)_ | `true` for path-style addressing (MinIO) |
 
 ### Email {#email}
+
+Emails need two settings: a sender, and `BOWRAIN_APP_PUBLIC_URL`, the address
+their links start with. Without that address the server sends no emails that
+need a link: no invitations, claim links or welcome emails, no requests to
+approve a change, and none about tasks, failed quality gates or work that
+stopped. Nobody can change their email address either. The log names the setting
+for each email that was not sent. An invitation still works: copy its link from
+**People** in **Settings**. A development instance with no address set uses the
+one the request came to.
 
 Set `BOWRAIN_SMTP_HOST` + `BOWRAIN_SMTP_FROM` for an unauthenticated relay
 (local dev / Mailpit), add username/password for authenticated SMTP, or set
@@ -227,13 +236,11 @@ job held back by the share stays queued and starts again a few seconds later.
 It loses no retry.
 
 Bowrain redacts nothing itself: draft jobs and editor translations send block
-content and reviewers' notes to this provider as the platform stores them. To
-keep a value from the provider, declare a
-[redaction policy](https://neokapi.github.io/framework/redaction#recipe-configuration)
-in the project's kapi recipe. `kapi push` then sends that value as a
-placeholder and keeps the original on the developer's machine. That covers
-content kapi pushes. It doesn't cover content from other connectors, or what a
-reviewer types into a note.
+content and reviewers' notes to this provider as the platform stores them. A
+project whose `kapi.yaml` declares a
+[redaction policy](https://neokapi.github.io/framework/redaction#redaction-and-a-connected-project)
+can't be pushed: kapi stops before it sends anything. The policy doesn't cover
+content from other connectors, or what a reviewer types into a note.
 
 :::note Blob directory env var differs by service
 The server reads `BLOB_STORAGE_LOCAL_DIR`; the worker reads `LOCAL_BLOB_DIR`.
@@ -273,5 +280,5 @@ bowrain-server \
 ## Next steps {#next-steps}
 
 - [Installation](/server/installation): quick start and native binaries.
-- [Self-Hosting](/server/self-hosting): production deployment, OIDC, backups.
+- [Self-hosting](/server/self-hosting): production deployment, OIDC, backups.
 - [Getting Started](/server/getting-started): first login, workspaces, invitations.

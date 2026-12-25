@@ -92,7 +92,7 @@ func manifestChecks() []registryEntry {
 			Title:    "every referenced JSON Schema resolves inside the plugin directory and is valid JSON",
 			Mode:     ModeAny,
 			Required: true,
-			Why:      "an unreadable schema degrades recipe validation to a structural-only check, so bad config reaches the plugin.",
+			Why:      "an unreadable schema degrades the validation of kapi.yaml to a structural-only check, so bad config reaches the plugin.",
 			run:      checkManifestSchemaFiles,
 		},
 		{

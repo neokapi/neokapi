@@ -36,7 +36,7 @@ func TestPilots_NeedManageTermsOnTheProject(t *testing.T) {
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "admin-pilot",
 		ProjectID: "p-closed", DeniedPerms: platauth.PermManageTerms,
-	}))
+	}, nil))
 
 	cs := &knowledge.ChangeSet{WorkspaceID: "test-ws", Name: "pilot", CreatedBy: "test-user"}
 	require.NoError(t, ks.CreateChangeSet(ctx, cs))

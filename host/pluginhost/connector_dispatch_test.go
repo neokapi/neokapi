@@ -45,6 +45,9 @@ type loggedConnectorCall struct {
 	Stream string `json:"stream,omitempty"`
 	// Collections are the collections a pull was limited to.
 	Collections []string `json:"collections,omitempty"`
+	// ReplaceSettings is whether a push writes its settings over the
+	// server's.
+	ReplaceSettings bool `json:"replace_settings,omitempty"`
 }
 
 // connectorRoute is a Mode-C plugin with the generic source-connector
@@ -133,6 +136,9 @@ func TestSourceConnectorDispatch(t *testing.T) {
 	proj := writeConnectorProject(t, filepath.Join(base, "proj"))
 	other := writeConnectorProject(t, filepath.Join(base, "other"))
 	missing := filepath.Join(base, "missing")
+	redacted := writeConnectorProject(t, filepath.Join(base, "redacted"))
+	require.NoError(t, os.WriteFile(filepath.Join(redacted, project.RecipeFileName),
+		[]byte("version: v1\nname: redacted\ndefaults:\n  redaction: {enabled: true, rules: no-such-file.yaml}\n"), 0o644))
 
 	for _, tc := range []struct {
 		name string
@@ -152,6 +158,19 @@ func TestSourceConnectorDispatch(t *testing.T) {
 			name: "a push runs with its paths and flags",
 			cwd:  other, op: "push", args: []string{"-p", proj, "--force", "docs/a.md"},
 			want: &loggedConnectorCall{RPC: "Push", Root: proj, Paths: []string{"docs/a.md"}, Force: true},
+		},
+		{
+			name: "must fail: a push of a project with a redaction rule",
+			cwd:  other, op: "push", args: []string{"-p", redacted}, wantErr: "nothing was sent",
+		},
+		{
+			name: "must fail: a dry run of one file of it",
+			cwd:  redacted, op: "push", args: []string{"--dry-run", "docs/a.md"}, wantErr: "defaults.redaction",
+		},
+		{
+			name: "a pull into it runs",
+			cwd:  other, op: "pull", args: []string{"-p", redacted},
+			want: &loggedConnectorCall{RPC: "Pull", Root: redacted, ListsUnwritten: true},
 		},
 		{
 			name: "a pull runs with its locales",
@@ -561,7 +580,7 @@ func TestPushRoutePrintsJSON(t *testing.T) {
 		{"the report", `{"blocks_pushed":1,"items_retired":1,"retired_items":["gone.json"]}`,
 			`{"blocks_pushed":1,"items_retired":1,"retired_items":["gone.json"]}`},
 		{"a daemon without one", "",
-			`{"blocks_pushed":0,"blocks_uploaded":0,"word_count":0,"files_scanned":0,"ingest":"","stream":"main"}`},
+			`{"blocks_pushed":0,"blocks_uploaded":0,"word_count":0,"files_scanned":0,"ingest":"","push_id":"","stream":"main"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("KAPI_NO_PROJECT", "")
@@ -574,6 +593,29 @@ func TestPushRoutePrintsJSON(t *testing.T) {
 			assert.JSONEq(t, tc.want, out)
 		})
 	}
+}
+
+// A push the server took and did not apply fails with its sentence alone.
+// Under --json the report that names it is printed too.
+func TestPushRouteReportsAPushTheServerDidNotApply(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	t.Setenv("KAPI_NO_PROJECT", "")
+	t.Setenv("KAPI_PROJECT", "")
+	const why = "push p1 was not applied: the settings in kapi.yaml were changed on the server. Nothing of it was stored"
+	const report = `{"ingest":"failed","push_id":"p1","reason":"the settings in kapi.yaml were changed on the server"}`
+	t.Setenv("FAKE_DAEMON_PUSH_REFUSED", why)
+	t.Setenv("FAKE_DAEMON_PUSH_JSON", report)
+	r := newConnectorRoute(t)
+
+	var err error
+	out := stdoutOf(t, func() { err = r.dispatch(t, "push", "-p", proj, "--json") })
+	require.EqualError(t, err, why)
+	assert.JSONEq(t, report, out)
+
+	out = stdoutOf(t, func() { err = r.dispatch(t, "push", "-p", proj) })
+	require.EqualError(t, err, why)
+	assert.Empty(t, out)
 }
 
 // TestPullRouteLimitsThePullToCollections pins `kapi pull --collection`: the
@@ -607,6 +649,24 @@ func TestPullRouteLimitsThePullToCollections(t *testing.T) {
 		calls := r.calls(t)
 		require.NotEmpty(t, calls)
 		assert.Equal(t, []string{"docs", "site"}, calls[len(calls)-1].Collections)
+	})
+
+	t.Run("a push that replaces the settings asks the daemon to", func(t *testing.T) {
+		r := newConnectorRoute(t)
+		stdoutOf(t, func() { require.NoError(t, r.dispatch(t, "push", "-p", proj, "--replace-settings")) })
+		calls := r.calls(t)
+		require.NotEmpty(t, calls)
+		assert.True(t, calls[len(calls)-1].ReplaceSettings)
+	})
+
+	t.Run("an old daemon is refused before it pushes the content alone", func(t *testing.T) {
+		t.Setenv("FAKE_DAEMON_FEATURES", "push.preview.origin")
+		r := newConnectorRoute(t)
+		require.ErrorContains(t, r.dispatch(t, "push", "-p", proj, "--replace-settings"), "the plugin serving it predates --replace-settings")
+		require.ErrorIs(t, r.dispatch(t, "push", "-p", proj, "--replace-settings", "--preview", "--stream", "try"), ErrPreviewCarriesNoSettings)
+		for _, c := range r.calls(t) {
+			assert.NotEqual(t, "Push", c.RPC, "the daemon was asked to push")
+		}
 	})
 
 	t.Run("an old daemon is refused before it pulls", func(t *testing.T) {

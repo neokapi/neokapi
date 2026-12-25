@@ -213,7 +213,7 @@ export const PROJECT_SAMPLES: ProjectSample[] = [
   {
     id: "json",
     label: "JSON catalog project",
-    description: "A kapi.yaml recipe over a JSON catalog with a seeded en→fr content memory.",
+    description: "A kapi.yaml over a JSON catalog with a seeded en→fr content memory.",
     recipeName: "kapi.yaml",
     contentName: "messages.json",
     binary: false,
@@ -233,7 +233,7 @@ export const PROJECT_SAMPLES: ProjectSample[] = [
   {
     id: "docx",
     label: "Word document project",
-    description: "A kapi.yaml recipe over a Word (.docx) file with a seeded en→fr content memory.",
+    description: "A kapi.yaml over a Word (.docx) file with a seeded en→fr content memory.",
     recipeName: "kapi.yaml",
     contentName: "welcome.docx",
     binary: true,

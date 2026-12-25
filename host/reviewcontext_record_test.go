@@ -52,7 +52,7 @@ func TestReviewContext_ProvenanceReadsTheBlockHistory(t *testing.T) {
 		return &state.UnitState{Unit: p.Ref.Block, Variant: model.Variant("fr"), Status: model.TargetStatusEstablished,
 			Origin:     model.Origin{Kind: model.OriginAI, Engine: "claude", Timestamp: "2026-09-01T10:00:00Z"},
 			TargetHash: state.TargetHash(text),
-			Decision:   state.Decision{ReviewState: "approved", By: "ada"}}
+			Decision:   state.Decision{ReviewState: "approved", By: "ada", Reasons: []string{"review_policy"}}}
 	}
 
 	edit(t, change.Actor{Kind: change.ActorPerson, Name: "asgeir"}, model.AbsentRevision, "Nous utilisons le gadget chaque jour.")
@@ -81,6 +81,7 @@ func TestReviewContext_ProvenanceReadsTheBlockHistory(t *testing.T) {
 			assert.Equal(t, tc.wantEngine, rc.Provenance.Origin.Engine)
 			assert.NotEmpty(t, rc.Provenance.Origin.Timestamp)
 			assert.Equal(t, tc.wantState, rc.Provenance.ReviewState)
+			assert.Equal(t, tc.wantState == "", len(rc.Provenance.Reasons) == 0, "the reasons are the decision's")
 		})
 	}
 

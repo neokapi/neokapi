@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -82,6 +81,9 @@ func (c *FileConnector) resolve(rel string) (string, error) {
 	if filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") || filepath.VolumeName(rel) != "" {
 		return "", fmt.Errorf("path %q is not connector-relative", rel)
 	}
+	if inGitDir(rel) {
+		return "", fmt.Errorf("path %q: %w", rel, errNotContent)
+	}
 
 	base, err := filepath.Abs(c.basePath)
 	if err != nil {
@@ -92,6 +94,62 @@ func (c *FileConnector) resolve(rel string) (string, error) {
 		return "", fmt.Errorf("path %q resolves outside the connector root", rel)
 	}
 	return p, nil
+}
+
+// errNotContent refuses what git keeps for itself in a checkout.
+var errNotContent = errors.New("not content of the repository")
+
+// inGitDir reports whether a path relative to the root names .git or lies
+// beneath one, in any case: the name is one directory on some file systems.
+func inGitDir(rel string) bool {
+	for part := range strings.FieldsFuncSeq(rel, func(r rune) bool { return r == '/' || r == filepath.Separator }) {
+		if strings.EqualFold(part, ".git") {
+			return true
+		}
+	}
+	return false
+}
+
+// contentFile resolves the regular file that path leads to. A link is followed
+// to another file of the content. One that leads out of the root is refused,
+// and so is one that leads to what git keeps for itself.
+func (c *FileConnector) contentFile(path string) (string, error) {
+	real, err := rootpath.CheckRegular(c.basePath, path)
+	if err != nil {
+		return "", err
+	}
+	base, err := filepath.EvalSymlinks(c.basePath)
+	if err != nil {
+		return "", err
+	}
+	if rel, ok := rootpath.Beneath(base, real); !ok || inGitDir(rel) {
+		return "", fmt.Errorf("%s: %w", filepath.Base(path), errNotContent)
+	}
+	return real, nil
+}
+
+// openContent opens the file contentFile resolves path to. The open follows no
+// link, so one put in place since is refused.
+func (c *FileConnector) openContent(path string) (*os.File, error) {
+	real, err := c.contentFile(path)
+	if err != nil {
+		return nil, err
+	}
+	base, err := filepath.EvalSymlinks(c.basePath)
+	if err != nil {
+		return nil, err
+	}
+	return rootpath.OpenRegularNoLink(base, real)
+}
+
+// publishFile writes a file and the directories on the way to it, so a first
+// delivery to values-fr/ or locales/fr/ finds its place. It writes through no
+// link: a target that is one, or a directory on the way that is one, is refused
+// with a *rootpath.LinkError, wherever the link leads. The file is replaced by a
+// rename, never cut in place, so a target that is a hard link to a file
+// elsewhere leaves that file alone.
+func (c *FileConnector) publishFile(path string, content []byte) error {
+	return atomicfile.ReplaceWithinNoLink(c.basePath, path, content)
 }
 
 func (c *FileConnector) Configure(config map[string]string) error {
@@ -137,10 +195,10 @@ func (c *FileConnector) Fetch(ctx context.Context, opts platconn.FetchOptions) (
 }
 
 func (c *FileConnector) fetchFile(ctx context.Context, path string) (*platconn.ContentItem, error) {
-	// Only a regular file that resolves inside the root is read: a symbolic
-	// link that leads out of it, a device or a FIFO is refused before the
-	// format is detected from its content.
-	if _, err := rootpath.CheckRegular(c.basePath, path); err != nil {
+	// Only a regular file of the content is read: a symbolic link that leads
+	// out of it, a device or a FIFO is refused before the format is detected
+	// from what the file holds.
+	if _, err := c.contentFile(path); err != nil {
 		return nil, err
 	}
 	formatID, err := c.formatRegistry.Detect(path, registry.DetectOptions{})
@@ -154,12 +212,12 @@ func (c *FileConnector) fetchFile(ctx context.Context, path string) (*platconn.C
 		return nil, fmt.Errorf("create reader for %s: %w", formatName, err)
 	}
 	defer reader.Close()
-	// Delivery splices targets onto a skeleton read of the source by block id
-	// (reparseSourceSkeleton), so this read wires a skeleton too and gives the
-	// ids that read gives.
+	// A delivery reads the document again with a skeleton (render), and finds
+	// each text by what identifies it here, so this read wires one too: some
+	// readers model a document differently with one.
 	coreproj.WireReadSkeleton(c.formatRegistry, formatName, reader)
 
-	f, err := rootpath.OpenRegular(c.basePath, path)
+	f, err := c.openContent(path)
 	if err != nil {
 		return nil, err
 	}
@@ -206,221 +264,9 @@ func (c *FileConnector) fetchFile(ctx context.Context, path string) (*platconn.C
 		Format:      formatName,
 		Blocks:      blocks,
 		LastChanged: lastChanged,
+
+		NamesBlocksByKey: c.formatRegistry.NamesBlocksByKey(registry.FormatID(formatName)),
 	}, nil
-}
-
-// Publish writes translated content items back to the filesystem.
-func (c *FileConnector) Publish(ctx context.Context, items []*platconn.ContentItem, opts platconn.PublishOptions) error {
-	for _, item := range items {
-		if err := c.publishFile(ctx, item, opts); err != nil {
-			return fmt.Errorf("publish %s: %w", item.Path, err)
-		}
-	}
-	return nil
-}
-
-func (c *FileConnector) publishFile(ctx context.Context, item *platconn.ContentItem, opts platconn.PublishOptions) error {
-	// item.Path is content the connector is delivering, not a location the
-	// connector chose, so it decides the write target only within the root.
-	path, err := c.resolve(item.Path)
-	if err != nil {
-		return err
-	}
-
-	writer, err := c.formatRegistry.NewWriter(registry.FormatID(item.Format))
-	if err != nil {
-		return fmt.Errorf("create writer for %s: %w", item.Format, err)
-	}
-
-	// Delivering to a new locale directory (values-fr/, locales/fr/, …) must not
-	// fail because the directory does not exist yet: the staging creates it
-	// on commit, as the local merge path (host/merge.go) does. Every operation
-	// goes through an os.Root opened on the connector root
-	// (atomicfile.StageWithin), so a target, or a directory on the way to it,
-	// that a symbolic link leads outside the root is refused. The file is
-	// replaced by a rename, never cut in place, so a target that is a hard
-	// link to a file elsewhere leaves that file alone.
-	staged, err := atomicfile.StageWithin(c.basePath, path, func(out io.Writer) error {
-		if err := writer.SetOutputWriter(out); err != nil {
-			return fmt.Errorf("set output %s: %w", item.Path, err)
-		}
-		werr := c.writeItem(ctx, writer, item)
-		return errors.Join(werr, writer.Close())
-	})
-	if err != nil {
-		return fmt.Errorf("write %s: %w", item.Path, err)
-	}
-	if err := staged.Commit(); err != nil {
-		return fmt.Errorf("write %s: %w", item.Path, err)
-	}
-	return nil
-}
-
-// writeItem drives writer over the item's blocks, spliced onto the source's
-// skeleton when the format keeps one.
-func (c *FileConnector) writeItem(ctx context.Context, writer format.DataFormatWriter, item *platconn.ContentItem) error {
-	// Re-read the source document to capture the skeleton required by formats
-	// such as Android XML, HTML and XML. Stored blocks alone cannot preserve
-	// comments, attribute order or non-translatable structure. Reviewed targets
-	// are merged into this source skeleton, as in kapi merge.
-	//
-	// Forge/git delivery supplies a tracked-branch checkout; the file connector
-	// uses its configured root. Formats fully determined by their blocks produce
-	// the same output through either path.
-	if consumer, ok := writer.(format.SkeletonStoreConsumer); ok && item.Locale != "" {
-		if blocks, store, ok := c.reparseSourceSkeleton(ctx, item); ok {
-			defer store.Close()
-			writer.SetLocale(item.Locale)
-			consumer.SetSkeletonStore(store)
-			return writeBlockParts(ctx, writer, blocks)
-		}
-	}
-
-	// Default: reconstruct from the delivered blocks (target already promoted to
-	// the source position by the caller). Used for pure-structure formats and
-	// whenever no co-located source is available.
-	return writeBlockParts(ctx, writer, item.Blocks)
-}
-
-// writeBlockParts feeds a block slice through a writer's Part channel.
-func writeBlockParts(ctx context.Context, writer format.DataFormatWriter, blocks []*model.Block) error {
-	ch := make(chan *model.Part, len(blocks))
-	for _, b := range blocks {
-		ch <- &model.Part{Type: model.PartBlock, Resource: b}
-	}
-	close(ch)
-	return writer.Write(ctx, ch)
-}
-
-// reparseSourceSkeleton re-reads the delivery item's co-located source document
-// and returns the source blocks, with the item's reviewed targets spliced onto
-// them by block id, plus the source-captured skeleton store, ready to hand to a
-// skeleton-consuming writer. Every source block is returned (not just the
-// reviewed subset), so an untranslated entry delivers its original source text
-// rather than an empty element, matching the local merge.
-//
-// It returns ok=false (caller falls back to the from-blocks path) when there is
-// no co-located source, the format's reader emits no skeleton, or the source
-// cannot be read, so a missing source never fails a delivery, it just degrades
-// to the previous behaviour.
-func (c *FileConnector) reparseSourceSkeleton(ctx context.Context, item *platconn.ContentItem) ([]*model.Block, *format.SkeletonStore, bool) {
-	sourcePath := c.resolveSourcePath(item)
-	if sourcePath == "" {
-		return nil, nil, false
-	}
-
-	reader, err := c.formatRegistry.NewReader(registry.FormatID(item.Format))
-	if err != nil {
-		return nil, nil, false
-	}
-	defer reader.Close()
-	emitter, ok := reader.(format.SkeletonStoreEmitter)
-	if !ok {
-		return nil, nil, false
-	}
-
-	f, err := rootpath.OpenRegular(c.basePath, sourcePath)
-	if err != nil {
-		return nil, nil, false
-	}
-	defer f.Close()
-
-	store := format.NewMemorySkeletonStore()
-	emitter.SetSkeletonStore(store)
-
-	doc := &model.RawDocument{
-		URI:          sourcePath,
-		FormatID:     item.Format,
-		Reader:       f,
-		ReaderAt:     f,
-		TargetLocale: item.Locale,
-	}
-	if err := format.OpenDocument(ctx, reader, doc); err != nil {
-		return nil, nil, false
-	}
-	var sourceBlocks []*model.Block
-	for pr := range reader.Read(ctx) {
-		if pr.Error != nil {
-			return nil, nil, false
-		}
-		if pr.Part != nil && pr.Part.Type == model.PartBlock {
-			if b, ok := pr.Part.Resource.(*model.Block); ok {
-				sourceBlocks = append(sourceBlocks, b)
-			}
-		}
-	}
-	if err := store.Flush(); err != nil {
-		return nil, nil, false
-	}
-	// A reader that registered as an emitter but wrote no skeleton (a stub, or a
-	// document with no reconstructable frame) offers nothing over the from-blocks
-	// path, fall back rather than emit an empty document.
-	if store.EntriesWritten() == 0 {
-		return nil, nil, false
-	}
-
-	// Splice the reviewed targets onto the re-read source blocks by block id. The
-	// delivered blocks carry the source-reader id (restored by the delivery
-	// materializer), which matches the ids the freshly-parsed source assigns and
-	// the skeleton refs, so the writer resolves each ref to the reviewed target.
-	reviewed := make(map[string][]model.Run, len(item.Blocks))
-	for _, rb := range item.Blocks {
-		if runs := deliveredRuns(rb, item.Locale); len(runs) > 0 {
-			reviewed[rb.ID] = runs
-		}
-	}
-	matched := 0
-	for _, sb := range sourceBlocks {
-		if runs, ok := reviewed[sb.ID]; ok {
-			sb.SetTargetRuns(item.Locale, runs)
-			matched++
-		}
-	}
-	// If there are reviewed targets but none bound to the re-parsed source (the
-	// source-reader ids are absent or have drifted), fall back to the from-blocks
-	// path: a faithful frame full of untranslated source text is a worse delivery
-	// than the translated-but-lossy output. A genuinely untranslated locale
-	// (reviewed empty) still delivers the faithful frame with source text, correct.
-	if len(reviewed) > 0 && matched == 0 {
-		store.Close()
-		return nil, nil, false
-	}
-	return sourceBlocks, store, true
-}
-
-// resolveSourcePath locates the untranslated source within the connector root.
-// It uses source_path metadata, falling back to the stored item name. item.Path
-// is the delivery target and is never used as the source.
-//
-// Both candidates must be connector-relative. Reject absolute paths and paths
-// that escape the root so item metadata cannot expose unrelated host files.
-func (c *FileConnector) resolveSourcePath(item *platconn.ContentItem) string {
-	candidate := item.Metadata["source_path"]
-	if candidate == "" {
-		candidate = item.Name
-	}
-	if candidate == "" {
-		return ""
-	}
-	abs, err := c.resolve(candidate)
-	if err != nil {
-		return ""
-	}
-	if _, err := rootpath.CheckRegular(c.basePath, abs); err != nil {
-		return ""
-	}
-	return abs
-}
-
-// deliveredRuns returns the reviewed target runs a delivery block carries for the
-// locale: the committed target when present, else the block's source runs (the
-// delivery materializer promotes the reviewed target into the source position,
-// so a promoted block's source already holds the reviewed text).
-func deliveredRuns(b *model.Block, locale model.LocaleID) []model.Run {
-	if t, ok := b.TargetEdition(locale); ok && len(t.Runs) > 0 {
-		return t.Runs
-	}
-	return b.SourceRuns()
 }
 
 // List scans the base directory for files whose extensions match known formats.
@@ -437,8 +283,14 @@ func (c *FileConnector) List(ctx context.Context) ([]*platconn.ContentItem, erro
 	}
 	defer r.Close()
 	err = fs.WalkDir(r.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			if inGitDir(d.Name()) {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		if !d.Type().IsRegular() {
 			return nil

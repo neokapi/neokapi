@@ -64,7 +64,7 @@ I/O sits outside the flow. That leaves three concepts, each with one job:
   Part stream: `Annotate`, `Produce`, or `Transform`
   ([the tool system](tool-system.md)). A tool can run on its own, without a flow.
 - **Flow**: a named, reusable **composition** of tools. A flow contains the
-  order and the per-tool configuration, and nothing else. It is *the recipe*.
+  order and the per-tool configuration, and nothing else. It is *`kapi.yaml`*.
 - **Binding**: the endpoints. Where content enters (source) and where results
   leave (sink). A binding is part of neither the tool nor the flow. The
   invocation and the project supply it.
@@ -73,7 +73,7 @@ To run a single tool, call it directly as a tool command. To combine tools, use
 a flow. `kapi flows` lists these compositions. A flow provides:
 
 - **Configuration**: a flow fixes each tool's settings, so it is a *configured*
-  recipe (`recycle{fuzzy:75}` → `translate{provider:anthropic}` → `qa`). It is
+  project manifest (`recycle{fuzzy:75}` → `translate{provider:anthropic}` → `qa`). It is
   more than an ordered list of tool names.
 - **Order**: a flow runs as a linear chain of tools, and each tool feeds the
   next. Its definition is stored as nodes and edges, and the steps parser
@@ -82,24 +82,24 @@ a flow. `kapi flows` lists these compositions. A flow provides:
   ([the processing engine](processing-engine.md#flow-definitions)).
 - **Identity and reuse**: a flow has a name and a source (built-in, user,
   project). A project's `flows:` block lists its named operations. It is
-  versioned with the recipe and shared like any other artifact. A project with
+  versioned with `kapi.yaml` and shared like any other artifact. A project with
   many flows keeps each one in its own YAML file, named after the flow, in a
-  committed directory that the recipe sets with `flows_dir:`. There is no
+  committed directory that `kapi.yaml` sets with `flows_dir:`. There is no
   default directory. kapi resolves a name to the most specific definition, with
   one rule on every surface (`kapi run`, `kapi up`'s `defaults.flow`,
   `kapi flows`, the MCP `list_flows` and `run_flow` tools, Kapi Desktop's flows
   page and runner; `host.ResolveProjectFlow`, with `host.FlowList` as the one
-  listing). The order is: the recipe's inline flow, then the file with that
+  listing). The order is: the project manifest's inline flow, then the file with that
   name, then the built-in flow with that name. A plugin contributes the tools
   and formats that a flow's steps use, and no flows of its own. If a project
   declares `translate`, kapi runs the project's version, and `kapi flows` lists
   it in place of the built-in. The porcelain verbs (`kapi translate`,
   `kapi pseudo-translate`) belong to kapi, so they always run the built-in flow
-  with the same name. Keep `flows_dir` relative to the recipe and outside
+  with the same name. Keep `flows_dir` relative to `kapi.yaml` and outside
   `.kapi/`, which is reserved for project context. kapi rejects a directory
   under `.kapi/` and warns about unused files under `.kapi/flows/`.
   The loader returns a steps specification for either an inline flow or
-  a file. A snapshot can embed the recipe, subject to the
+  a file. A snapshot can embed `kapi.yaml`, subject to the
   [package policy](../multilingual/content-packages.md). Keep separate
   flow files with the project in version control.
 
@@ -304,7 +304,7 @@ and a whole-container edit streams the repacked archive to stdout
 ([Toolbox utilities](../surfaces/toolbox.md)).
 
 **Per-entry configuration.** Each entry is an ordinary `file` run, so the
-recipe's existing per-format config and presets apply to inner content in the
+project manifest's existing per-format config and presets apply to inner content in the
 same way as to loose files. There is no separate configuration language for
 entries.
 

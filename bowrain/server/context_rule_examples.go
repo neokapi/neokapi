@@ -57,13 +57,16 @@ func (s *Server) HandleContextRuleExamples(c *echo.Context) error {
 		return serverErr(c, errors.New("content store not configured"))
 	}
 	ctx := c.Request().Context()
-	project, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || project == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	project, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	src := deckSource{wsID: wsID, wsSlug: c.Param("ws"), project: project}
-	rule, ok := s.boundPatternRule(ctx, src, c.QueryParam("profile"), c.QueryParam("id"))
+	rule, ok, err := s.boundPatternRule(ctx, src, c.QueryParam("profile"), c.QueryParam("id"))
+	if err != nil {
+		return serverErr(c, err)
+	}
 	if !ok {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no bound voice profile of this project has that rule"})
 	}
@@ -76,11 +79,15 @@ func (s *Server) HandleContextRuleExamples(c *echo.Context) error {
 
 // boundPatternRule is the pattern rule id of the bound voice profile named
 // profileID, as patternIdentity names it.
-func (s *Server) boundPatternRule(ctx context.Context, src deckSource, profileID, id string) (coreprofile.Pattern, bool) {
+func (s *Server) boundPatternRule(ctx context.Context, src deckSource, profileID, id string) (coreprofile.Pattern, bool, error) {
 	if profileID == "" || id == "" {
-		return coreprofile.Pattern{}, false
+		return coreprofile.Pattern{}, false, nil
 	}
-	for _, profile := range s.boundVoiceProfiles(ctx, src) {
+	profiles, err := s.boundVoiceProfiles(ctx, src)
+	if err != nil {
+		return coreprofile.Pattern{}, false, err
+	}
+	for _, profile := range profiles {
 		if profile.ID != profileID {
 			continue
 		}
@@ -90,12 +97,12 @@ func (s *Server) boundPatternRule(ctx context.Context, src deckSource, profileID
 		} {
 			for _, p := range patterns {
 				if pid, _ := patternIdentity(list, p); pid == id {
-					return p, true
+					return p, true, nil
 				}
 			}
 		}
 	}
-	return coreprofile.Pattern{}, false
+	return coreprofile.Pattern{}, false, nil
 }
 
 // ruleExamples walks the project's source blocks for places rule matches.

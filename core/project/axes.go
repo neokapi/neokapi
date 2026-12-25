@@ -184,7 +184,7 @@ func (p *KapiProject) checkPlaceShapes(dir string) error {
 		case errors.Is(err, rootpath.ErrNotRegular):
 			return fmt.Errorf("%s: %s is not a regular file, so not a GeoJSON file", field, shape)
 		case err != nil:
-			return fmt.Errorf("%s: %s: no such file beside the recipe", field, shape)
+			return fmt.Errorf("%s: %s: no such file beside kapi.yaml", field, shape)
 		}
 	}
 	return nil

@@ -111,7 +111,7 @@ func pushResolvedBlocks(t *testing.T, srv *Server, e *echo.Echo, authHeader, pid
 	}
 	uploadID := initResp["upload_id"].(string)
 
-	held := fetchVenueTree(t, e, authHeader, pid).Tree().Records()
+	held := fetchVenueTree(t, e, authHeader, pid).Tree().Holds()
 
 	type chunkRefJSON struct {
 		Index       int    `json:"index"`
@@ -128,7 +128,7 @@ func pushResolvedBlocks(t *testing.T, srv *Server, e *echo.Echo, authHeader, pid
 		itemMeta = append(itemMeta, map[string]string{"name": itemName, "format": format})
 		var syncBlocks []*pb.SyncBlock
 		for _, b := range blocks {
-			if _, have := held[venue.RecordHash(b, "en")]; have {
+			if held(convergence.BlockKey(b), venue.RecordHash(b, "en")) {
 				continue
 			}
 			syncBlocks = append(syncBlocks, venue.BlockToProto(b, itemName))
@@ -225,7 +225,7 @@ func TestEditorUpload_AfterAPushOfTheSameFileKeepsThePushedRowsAndTranslations(t
 	require.NoError(t, err)
 
 	// The same file, uploaded through the editor.
-	info, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
+	info, _, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
 	require.NoError(t, err)
 	require.Empty(t, info.Skipped)
 
@@ -256,7 +256,7 @@ func TestEditorUpload_APushAfterAnUploadOfTheSameFileKeepsTheUploadedRows(t *tes
 	proj, err := srv.ContentStore.GetProject(ctx, pid)
 	require.NoError(t, err)
 
-	info, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
+	info, _, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
 	require.NoError(t, err)
 	require.Empty(t, info.Skipped)
 	uploaded := itemRows(t, srv, pid, name)

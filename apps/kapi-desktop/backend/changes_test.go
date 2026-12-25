@@ -1,9 +1,11 @@
 package backend
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -183,10 +185,10 @@ func decideOp(ref change.Ref, rev string, outcome change.Outcome) change.Op {
 	return change.Op{Kind: change.KindDecide, At: ref, IfMatch: rev, Body: &change.Decide{Outcome: outcome}}
 }
 
-// A translation is edited from its own file, as the review pane reads it: the
-// reference resolves to the edition of the source, the file keeps every unit
-// the edit did not touch, the history names the person and the desktop, and
-// the review model reads the edit as a person's with no decision on it.
+// A translation is edited from its own file, as the review pane reads it. The
+// reference resolves to the edition of the source, and the file keeps every
+// unit the edit did not touch. The history names the person and the desktop,
+// and the review model reads the edit as a person's with no decision on it.
 func TestApply_EditsATranslationThroughItsFile(t *testing.T) {
 	app := NewApp()
 	tab, root := newReviewProject(t, app)
@@ -345,6 +347,95 @@ func TestApply_AStaleEditCarriesTheCurrentText(t *testing.T) {
 	assert.Contains(t, string(data), `"Hello"`)
 }
 
+// Review opens a translation of a page that gained a paragraph at the top since
+// the translation was written. The unit shows the translation of its own text,
+// and an edit to it leaves every other translation of the page alone.
+func TestApply_AnEditOfAnOutdatedPageStaysWithItsText(t *testing.T) {
+	app := NewApp()
+	const source, target = "docs/harbor.md", "i18n/fr/harbor.md"
+	tab, root := changeProject(t, app, map[string]string{
+		source: "Moor the boat.\n\nUnload the crates.\n\nSign the list.\n",
+	}, []string{"docs/*.md"}, "i18n/{lang}/*.md")
+	var ops []change.Op
+	for _, b := range readVia(t, app, tab, change.ReadRequest{Doc: source}).Blocks {
+		at := b.Ref
+		at.Edition = model.Variant("fr")
+		ops = append(ops, setText(at, model.AbsentRevision, map[string]string{
+			"Moor the boat.": "Amarrez le bateau.", "Unload the crates.": "Déchargez les caisses.", "Sign the list.": "Signez la liste.",
+		}[b.Text]))
+	}
+	require.Equal(t, change.SetApplied, applyVia(t, app, tab, change.Set{Ops: ops}).Status)
+	opened := blockVia(t, app, tab, target, "p#2")
+	require.Equal(t, "Déchargez les caisses.", opened.Text)
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(source)),
+		[]byte("Wear a vest.\n\nMoor the boat.\n\nUnload the crates.\n\nSign the list.\n"), 0o644))
+
+	// The unit was open when the page changed: the edit names a text that has
+	// another key now, and is refused.
+	res := applyVia(t, app, tab, change.Set{Ops: []change.Op{setText(opened.Ref, opened.Rev, "Déchargez tout.")}})
+	require.Equal(t, change.SetRefused, res.Status)
+	assert.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+	assert.Contains(t, res.Ops[0].Error.Message, "p#3 holds the text you read as p#2")
+	assert.Nil(t, res.Ops[0].Current, "Review offers no other text to save the edit over")
+
+	unit, err := app.GetReviewUnit(tab, "fr", filepath.FromSlash(target), "p#3")
+	require.NoError(t, err)
+	assert.Equal(t, "Unload the crates.", unit.Source)
+	assert.Equal(t, "Déchargez les caisses.", unit.Target)
+
+	at := opened.Ref
+	at.Block = "p#3"
+	res = applyVia(t, app, tab, change.Set{Ops: []change.Op{setText(at, opened.Rev, "Déchargez tout.")}})
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(target)))
+	require.NoError(t, err)
+	assert.Equal(t, "Amarrez le bateau.\n\nDéchargez tout.\n\nSignez la liste.\n", string(data))
+}
+
+// A translation written in the app, which nobody has reviewed, is outdated when
+// its source changes: the app says so, and the exact matches it fills when the
+// files change leave the translation as it is.
+func TestApply_ATypedTranslationIsOutdatedWhenItsSourceChanges(t *testing.T) {
+	app := NewApp()
+	const source, target = "docs/harbor.md", "i18n/fr/harbor.md"
+	tab, root := changeProject(t, app, map[string]string{
+		source: "Moor the boat.\n\nUnload the crates.\n",
+	}, []string{"docs/*.md"}, "i18n/{lang}/*.md")
+	french := map[string]string{"Moor the boat.": "Amarrez le bateau.", "Unload the crates.": "Déchargez les caisses."}
+	var ops []change.Op
+	for _, b := range readVia(t, app, tab, change.ReadRequest{Doc: source}).Blocks {
+		at := b.Ref
+		at.Edition = model.Variant("fr")
+		ops = append(ops, setText(at, model.AbsentRevision, french[b.Text]))
+	}
+	require.Equal(t, change.SetApplied, applyVia(t, app, tab, change.Set{Ops: ops}).Status)
+	// The page of the translated file writes it again.
+	opened := blockVia(t, app, tab, target, "p#2")
+	require.Equal(t, change.SetApplied, applyVia(t, app, tab, change.Set{Ops: []change.Op{setText(opened.Ref, opened.Rev, "Déchargez tout.")}}).Status)
+	op, err := app.readerProject(tab)
+	require.NoError(t, err)
+	_, err = app.recycleExactMatches(op)
+	require.NoError(t, err)
+	outdated := func() int {
+		rep, err := app.GetConvergence(tab)
+		require.NoError(t, err)
+		require.Len(t, rep.Locales, 1)
+		return rep.Locales[0].StaleAwaitingDraft
+	}
+	require.Zero(t, outdated())
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(source)),
+		[]byte("Moor the boat.\n\nUnload the heavy crates before noon.\n"), 0o644))
+	assert.Equal(t, 1, outdated())
+	_, err = app.recycleExactMatches(op)
+	require.NoError(t, err)
+	assert.Equal(t, 1, outdated())
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(target)))
+	require.NoError(t, err)
+	assert.Equal(t, "Amarrez le bateau.\n\nDéchargez tout.\n", string(data))
+}
+
 // A formatted paragraph is edited in placeholder form, so its inline codes
 // survive the edit: the plain-text rewrite the desktop once had refused it.
 func TestApply_AFormattedParagraphKeepsItsCodes(t *testing.T) {
@@ -368,6 +459,70 @@ func TestApply_AFormattedParagraphKeepsItsCodes(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(root, "page.html"))
 	require.NoError(t, err)
 	assert.Contains(t, string(data), `<p>Please <b>use</b> the <a href="https://a.example/">guide</a>.</p>`)
+}
+
+// wordFile returns a Word file with the given paragraphs, and parts beside them,
+// each a name and what it holds.
+func wordFile(t *testing.T, body string, parts ...[2]string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	for _, part := range append([][2]string{
+		{"[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`},
+		{"_rels/.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`},
+		{"word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` + body + `</w:body></w:document>`},
+	}, parts...) {
+		w, err := z.Create(part[0])
+		require.NoError(t, err)
+		_, err = w.Write([]byte(part[1]))
+		require.NoError(t, err)
+	}
+	require.NoError(t, z.Close())
+	return buf.String()
+}
+
+func wordBody(t *testing.T, path string) string {
+	t.Helper()
+	z, err := zip.OpenReader(path)
+	require.NoError(t, err)
+	defer z.Close()
+	f, err := z.Open("word/document.xml")
+	require.NoError(t, err)
+	data, err := io.ReadAll(f)
+	require.NoError(t, err)
+	_, body, _ := strings.Cut(string(data), "<w:body>")
+	body, _, _ = strings.Cut(body, "</w:body>")
+	return body
+}
+
+// An edit of a Word paragraph leaves the colors around it, also when it names
+// words that stay. One that would move a word out of its bold is refused with
+// the reason.
+func TestApply_AWordEditKeepsTheFormattingAroundIt(t *testing.T) {
+	app := NewApp()
+	const body = `<w:p><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">Press </w:t></w:r>` +
+		`<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Save </w:t></w:r><w:r><w:t>now.</w:t></w:r></w:p>`
+	tab, root := changeProject(t, app, map[string]string{"guide.docx": wordFile(t, body)}, []string{"guide.docx"}, "")
+	page := readVia(t, app, tab, change.ReadRequest{Doc: "guide.docx"})
+	require.Len(t, page.Blocks, 1)
+	block := page.Blocks[0]
+	replace := func(find, text string) change.Result {
+		return applyVia(t, app, tab, change.Set{Ops: []change.Op{{
+			Kind: change.KindReplaceText, At: block.Ref, IfMatch: block.Rev,
+			Body: &change.ReplaceText{Edits: []change.TextEdit{{Find: &find, Text: text}}},
+		}}})
+	}
+
+	res := replace("Press Save", "Save this")
+	require.Len(t, res.Ops, 1)
+	require.NotNil(t, res.Ops[0].Error)
+	assert.Equal(t, change.CodeUnsupported, res.Ops[0].Error.Code)
+	assert.Contains(t, res.Ops[0].Error.Message, "the edit adds, moves or removes formatting")
+	assert.Equal(t, body, wordBody(t, filepath.Join(root, "guide.docx")))
+
+	res = replace("Save now", "Save at once")
+	require.Nil(t, res.Ops[0].Error)
+	assert.Equal(t, strings.Replace(body, "now", "at once", 1), wordBody(t, filepath.Join(root, "guide.docx")))
 }
 
 // pluralCatalog is a KBF catalog holding one block whose source is an ICU

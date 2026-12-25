@@ -11,7 +11,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
-	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -258,6 +258,71 @@ func (s *SQLiteStore) ListUnitDecisions(ctx context.Context, projectID, stream s
 	return out, rows.Err()
 }
 
+// ListItemLedger implements platstore.DecisionStore, as the Postgres store
+// does.
+func (s *SQLiteStore) ListItemLedger(ctx context.Context, projectID, stream, itemName string, locale model.LocaleID) ([]platstore.LedgerRow, error) {
+	stream = storeutil.DefaultStream(stream)
+	tones := string(locale) + ";"
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT item_name, unit, variant, status, revision, basis, review_state,
+			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at,
+			draft_basis, rejection_basis, rejection_count
+		 FROM unit_decisions
+		 WHERE project_id=? AND stream=? AND item_name=?
+		   AND item_id IN (COALESCE((SELECT id FROM items WHERE project_id=? AND stream=? AND name=?), ''), '')
+		   AND (variant = ? OR substr(variant, 1, length(?)) = ?)
+		 ORDER BY unit, variant`,
+		projectID, stream, itemName, projectID, stream, itemName, string(locale), tones, tones)
+	if err != nil {
+		return nil, fmt.Errorf("list the decisions of %q in %s: %w", itemName, locale, err)
+	}
+	defer rows.Close()
+
+	var out []platstore.LedgerRow
+	for rows.Next() {
+		var r platstore.LedgerRow
+		var tally platstore.RejectionTally
+		d := &r.UnitDecision
+		var parked int
+		var verdictAt sql.NullString
+		if err := rows.Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
+			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &parked,
+			&d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt,
+			&r.DraftBasis, &tally.Basis, &tally.Count); err != nil {
+			return nil, fmt.Errorf("scan decision: %w", err)
+		}
+		d.ProjectID, d.Stream, d.Parked, d.VerdictAt = projectID, stream, parked != 0, verdictAt.String
+		if tally.Count > 0 {
+			tally.ItemName, tally.Unit, tally.Variant = d.ItemName, d.Unit, d.Variant
+			r.Rejections = tally
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ListVerdicts implements platstore.VerdictReader.
+func (s *SQLiteStore) ListVerdicts(ctx context.Context, projectID, stream string) ([]platstore.UnitVerdict, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT item_name, unit, variant, review_state FROM unit_decisions
+		 WHERE project_id=? AND stream=? AND review_state <> ''
+		 ORDER BY item_name, unit, variant`,
+		projectID, storeutil.DefaultStream(stream))
+	if err != nil {
+		return nil, fmt.Errorf("list verdicts: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.UnitVerdict
+	for rows.Next() {
+		var v platstore.UnitVerdict
+		if err := rows.Scan(&v.ItemName, &v.Unit, &v.Variant, &v.ReviewState); err != nil {
+			return nil, fmt.Errorf("scan verdict: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 // ListRejectedDecisions implements platstore.RejectionReader.
 func (s *SQLiteStore) ListRejectedDecisions(ctx context.Context, projectID, stream, variant string) ([]venue.UnitDecision, error) {
 	stream = storeutil.DefaultStream(stream)
@@ -319,7 +384,7 @@ func (s *SQLiteStore) GetUnitDecision(ctx context.Context, projectID, stream, it
 // of the block's current source, and its draft basis beside it for the two
 // owed counts. The rejected count reads the verdict as well, for the units a
 // reviewer turned down on a source nothing has changed, which the stale
-// grading cannot see.
+// grading cannot see, and bstore.TallyRejected compares their wording.
 func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream string) ([]platstore.DecisionBasisTally, error) {
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
@@ -332,10 +397,8 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 					WHERE t.project_id = b.project_id AND t.stream = b.stream
 					AND t.block_id = b.id AND t.locale = d.variant)
 				THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN d.review_state = ?
+			COALESCE(SUM(CASE WHEN `+owesDraft+`
 				AND NOT `+basisStale+`
-				AND NOT `+draftCurrent+`
-				AND NOT `+rejectionHeld+`
 				AND EXISTS (SELECT 1 FROM translations t
 					WHERE t.project_id = b.project_id AND t.stream = b.stream
 					AND t.block_id = b.id AND t.locale = d.variant)
@@ -345,10 +408,10 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 			AND b.stream = d.stream
 			AND b.item_id = d.item_id
 			AND b.source_id = d.unit
-		 WHERE d.project_id=? AND d.stream=? AND b.translatable
+		 WHERE d.project_id=? AND d.stream=? AND `+storeutil.SQLiteAsksForTranslation+`
 		 GROUP BY d.item_name, d.variant
 		 ORDER BY d.item_name, d.variant`,
-		venue.ReviewStateRejected, tool.MaxRejections, projectID, stream)
+		projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("tally decision basis: %w", err)
 	}
@@ -369,7 +432,7 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 		 FROM translations t
 		 JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
 		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.id = b.item_id
-		 WHERE t.project_id=? AND t.stream=? AND b.translatable
+		 WHERE t.project_id=? AND t.stream=? AND `+storeutil.SQLiteAsksForTranslation+`
 		   AND `+derivedStale+`
 		   AND NOT EXISTS (SELECT 1 FROM unit_decisions d
 			WHERE d.project_id = b.project_id AND d.stream = b.stream
@@ -387,7 +450,14 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 		}
 		out = platstore.AddDerivedStale(out, item, variant, n)
 	}
-	return out, derived.Err()
+	if err := derived.Err(); err != nil {
+		return nil, err
+	}
+	rejected, err := s.db.QueryContext(ctx, rejectedTargets, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("tally the rejected translations: %w", err)
+	}
+	return bstore.TallyRejected(out, rejected)
 }
 
 // TallyGoverningBases implements platstore.GoverningTallier: the SQLite mirror
@@ -537,10 +607,6 @@ const derivedStale = `(COALESCE(json_extract(t.target_json, '$.derived.rev'), ''
 	AND instr(COALESCE(json_extract(t.target_json, '$.derived.from'), ''), ';') = 0)`
 
 const draftCurrent = `(d.draft_basis <> '' AND d.draft_basis = b.source_revision)`
-
-// rejectionHeld is the SQL twin of platstore.RejectionTally.Holds, as the
-// Postgres store's pgRejectionHeld, with the stop bound as the next parameter.
-const rejectionHeld = `(d.rejection_basis <> '' AND d.rejection_basis = b.source_revision AND d.rejection_count >= ?)`
 
 // settleDecisionProjections re-derives the projected statuses of every target
 // of a block whose SOURCE just changed, against the decision ledger: the

@@ -53,15 +53,27 @@ func containerOf(st *Stretch) (c Container, from, to int) {
 		}, from, to
 	}
 
+	// What is on no page of the document follows it, and is in no section of it.
+	first, end := at, at+1
+	for first > 0 && (Outside(blocks[first-1].Block) || !Outside(blocks[first].Block)) {
+		first--
+	}
+	for end < len(blocks) && (Outside(blocks[end-1].Block) || !Outside(blocks[end].Block)) {
+		end++
+	}
+
 	// The section runs from the heading at or above the block to the next
 	// heading of the same or a higher level.
 	for i, b := range slices.Backward(blocks[:at+1]) {
+		if i < first {
+			break
+		}
 		role, level := RoleOf(b.Block)
 		if role != RoleHeading {
 			continue
 		}
-		from, to = i, len(blocks)
-		for j := at + 1; j < len(blocks); j++ {
+		from, to = i, end
+		for j := at + 1; j < end; j++ {
 			if r, l := RoleOf(blocks[j].Block); r == RoleHeading && l <= level {
 				to = j
 				break
@@ -72,20 +84,26 @@ func containerOf(st *Stretch) (c Container, from, to int) {
 			MoreAfter: to == len(blocks) && st.MoreAfter,
 		}
 		if to-from == 1 {
-			if to < len(blocks) {
+			if to < end {
 				to++
-			} else if from > 0 {
+			} else if from > first {
 				from--
 			}
 		}
 		return c, from, to
 	}
 
-	from, to = max(0, at-Window), min(len(blocks), at+1+Window)
+	from, to = max(first, at-Window), min(end, at+1+Window)
 	return Container{
 		Kind: ContainerWindow, Title: st.Document.Title,
 		MoreBefore: from > 0 || st.MoreBefore, MoreAfter: to < len(blocks) || st.MoreAfter,
 	}, from, to
+}
+
+// Outside reports whether b is on no page of its document, such as a property of
+// the file. The notes of a slide stand with their slide.
+func Outside(b *model.Block) bool {
+	return b.LayoutLayer() == model.LayerMetadata && b.Visibility() != model.VisibilityScreenOnly
 }
 
 // RoleOf reads what a block is in its document from what its reader recorded:
@@ -97,8 +115,19 @@ func RoleOf(b *model.Block) (Role, int) {
 	if b == nil {
 		return RoleText, 0
 	}
+	return RoleIn(b, false)
+}
+
+// RoleIn is RoleOf in a document whose format names its blocks by a key of the
+// file when keyed is set. What such a block is beyond its key is then left open:
+// its role is RoleText.
+func RoleIn(b *model.Block, keyed bool) (Role, int) {
+	fallback := RoleParagraph
+	if keyed {
+		fallback = RoleText
+	}
 	role, level := recordedRole(b)
-	return cmp.Or(role, RoleParagraph), level
+	return cmp.Or(role, fallback), level
 }
 
 // recordedRole is RoleOf without its fallback: the role is empty where the
@@ -119,6 +148,11 @@ func recordedRole(b *model.Block) (Role, int) {
 		case model.RoleParagraph:
 			return RoleParagraph, 0
 		}
+	}
+	if b.Properties["element"] == "drawing-name" {
+		// "Picture 1": the name an application gave a picture or a shape, which the
+		// document keeps and does not show. It stands with its picture.
+		return RoleCaption, 0
 	}
 	if role, level := roleOfName(strings.ToLower(b.Type)); role != "" {
 		if role == RoleHeading && level == 0 {
@@ -156,6 +190,8 @@ func recordedRole(b *model.Block) (Role, int) {
 // names none.
 func roleOfName(name string) (Role, int) {
 	switch name {
+	case "property":
+		return RoleParagraph, 0
 	case "heading", "title":
 		return RoleHeading, 0
 	case "h1", "h2", "h3", "h4", "h5", "h6":

@@ -24,8 +24,8 @@ decide about it when it suits you. A suggestion you keep becomes a **rule**.
   caption="A note is added as a suggestion that checks report at once. It becomes a rule when a person keeps it."
 />
 
-In Kapi Desktop you decide on the **Decide** page and go back to an earlier
-state from **Sessions**, under Assistants in Project Settings. On the command line, the commands are these:
+In Kapi Desktop you decide in **Review** and go back to an earlier state from
+**Activity**, which **All activity** on **Home** opens. On the command line, the commands are these:
 
 | Command | Does |
 | --- | --- |
@@ -61,7 +61,8 @@ the name's own slug; name it in `--instead-of` when the project avoids it too.
 
 A note applies only where the assistant found it: in the part of the project
 the file in `--seen-in` belongs to. Applying it more widely is a person's decision
-in review.
+in review. You can give the file by any path, and kapi records its path in the
+project. It refuses a file outside the project.
 
 Everything one assistant run records belongs to its **session**. An assistant
 that recorded something ends its report with the session's id and the command
@@ -81,7 +82,7 @@ kapi context note --withdraw 0n794e2gk7 --why "recorded the wrong way round"
 
 ## Suggestions from your files {#what-kapi-sees-in-the-files}
 
-`kapi context suggest` reads the files the recipe declares and records the
+`kapi context suggest` reads the files `kapi.yaml` declares and records the
 patterns it finds in them, with no AI model:
 
 | It finds | It suggests |
@@ -117,7 +118,7 @@ applied before the model reads anything. With no AI provider configured, or
 no key for the one configured, the command fails before it records anything;
 `kapi models setup` connects one. `--dry-run` with `--ai`
 still calls the model and records nothing. In Kapi Desktop, **Deeper look with
-AI** on the Overview does the same.
+AI** on the project's **Home** does the same.
 
 ## A suggestion never stops your work {#a-suggestion-never-stops-your-work}
 
@@ -257,7 +258,7 @@ Reviewing moves your "since you last looked" marker, which kapi stores on this
 machine and never in the project. `--peek` leaves it where it is, `--since`
 reads from a date instead, and an assistant reading the list never moves it.
 `--json` prints the same sections for a program. Kapi Desktop shows the same
-list when you open a project's Context.
+list in a project's **Review**, under **Suggestions**.
 
 ## Keeping a rule {#keeping-is-what-makes-a-rule-bind}
 
@@ -348,13 +349,42 @@ applies. When you change wording against a rule yourself, the rule is contested:
 it reports instead of failing, so your own edit never fails your build. Keep
 the rule again, or drop it, to settle it.
 
+## When you and a colleague change the same term {#both-changed}
+
+In a project that shares its context through a server, a colleague can change a
+term or a voice while you change it too. When you changed different parts, such
+as the definition and the domain, both changes stay.
+
+When you changed the same part, you choose. `kapi push` and `kapi context sync`
+send nothing and exit `1`, and they show both versions:
+
+```text
+You and Maria Schmidt both changed the term "sign in".
+  definition
+    yours   0wtqynsve9  Starting to work in your account.
+    theirs  0wtqyna7sf  Opening your account with your password.
+  Keep yours:   kapi context review --choose 0wtqynsve9
+  Keep theirs:  kapi context review --choose 0wtqyna7sf
+```
+
+Keep one with its command, or change the part again to write a third version.
+Then push. Your colleague gets the result and isn't asked again.
+
+`kapi pull` and `kapi context review` show the same two versions, and
+`kapi status` names what is open. Until you choose, your checkout works with the
+later version.
+
 ## Where a rule applies {#where-a-rule-holds}
 
 A rule applies where its evidence was found: a term found in one product's
 reference pages applies to that product, and not to another product's
 tutorials. Evidence alone never widens a rule, and an assistant's note applies
-only where the assistant found it until a person applies it more widely. The [Context](/kapi/context#the-context-space) page explains how the
-recipe divides a project.
+only where the assistant found it until a person applies it more widely. The [Context](/kapi/context#the-context-space) page explains how
+`kapi.yaml` divides a project.
+
+A file can have a place of its own inside its collection. A rule found there
+applies to that file and not to the rest of the collection. `kapi rules` and Kapi
+Desktop then name the file, for example `error-messages.properties in Online Store`.
 
 Apply a rule more widely as you keep it, or later, by giving the id of an
 established rule:
@@ -401,9 +431,10 @@ decide again in review.
 ## Who may do what {#who-may-do-what}
 
 People and assistants both record notes. Only a person keeps, drops or chooses
-a suggestion, changes somebody else's suggestion, applies a rule more widely,
-imports into the project's store, or resets. kapi rejects these from an
-assistant, and the error message instructs the assistant to have you run
+a suggestion, chooses between two versions of a term or a voice, changes
+somebody else's suggestion, applies a rule more widely, imports into the
+project's store, or resets. kapi rejects these from an assistant, and the error
+message instructs the assistant to have you run
 `kapi context review`. The evidence of a merge, and
 the rules it settles, are recorded as kapi acting for the merge, never as an
 assistant.
@@ -413,22 +444,24 @@ them.
 
 ## Who recorded a note {#how-kapi-knows-who-recorded-a-note}
 
-The MCP server identifies the caller as an assistant, uses the client's name,
+The MCP server records everything as the assistant's, uses the client's name,
 and groups its notes under one session. For shell commands, kapi recognises
-supported agent hosts from their environment and assigns an assistant identity
-and session automatically. Three variables cover the rest:
+Claude Code and Codex from their environment. In any other tool that runs `kapi`
+for an assistant, set `KAPI_ACTOR=agent`: without it, kapi records what the
+assistant does as your own decision.
 
 | Variable | Sets |
 | --- | --- |
-| `KAPI_ACTOR` | `agent` or `person`, for a shell kapi would otherwise read the other way |
-| `KAPI_AGENT_NAME` | what the assistant is called, for a host kapi does not recognise |
+| `KAPI_ACTOR` | who runs the command: `agent` or `person` |
+| `KAPI_AGENT_NAME` | what the assistant is called, in a tool that kapi does not recognise |
 | `KAPI_AGENT_SESSION` | the id that groups this run, for the same case |
+
+Setting the name or the session is enough to say that an assistant is at work.
 
 When the host provides no session id, kapi derives one from the process tree,
 so the commands of one run share a session. On Windows, where that information
 is unavailable, each command is its own session unless `KAPI_AGENT_SESSION` is
-set. When kapi cannot identify the caller, it treats the caller as an assistant, so what it
-records stays a suggestion for you to review.
+set.
 
 ## `kapi apply` writes the same history {#kapi-apply-writes-the-same-history}
 
@@ -441,7 +474,7 @@ same context, and appear in `kapi context log` beside the rest:
 ```
 
 A person's changes apply at once. An assistant's term, content-memory
-and recipe changes are rejected, through the MCP `apply_edits` tool and through
+and `kapi.yaml` changes are rejected, through the MCP `apply_edits` tool and through
 `kapi apply` from its shell alike, because writing a rule directly is a
 person's decision. The assistant records the rule with
 `kapi context note` instead, and you keep it. `kapi store import` also adds

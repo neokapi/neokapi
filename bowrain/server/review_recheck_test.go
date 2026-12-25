@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/id"
@@ -46,6 +47,8 @@ func newRecheckHarness(t *testing.T) (*Server, string, string) {
 	require.NoError(t, err)
 	bs, err := voice.NewPostgresVoiceStore(db)
 	require.NoError(t, err)
+	proposals, err := termproposal.NewStore(t.Context(), db)
+	require.NoError(t, err)
 
 	reg := platconn.NewRegistry()
 	formatReg := registry.NewFormatRegistry()
@@ -60,6 +63,7 @@ func newRecheckHarness(t *testing.T) (*Server, string, string) {
 		ContentStore:        cs,
 		AuthStore:           as,
 		VoiceStore:          bs,
+		TermProposals:       proposals,
 		EventBus:            bus,
 		TaskStore:           bstore.NewTaskStore(db.DB),
 		ConvergenceRunStore: bstore.NewConvergenceRunStore(db.DB),
@@ -67,7 +71,8 @@ func newRecheckHarness(t *testing.T) (*Server, string, string) {
 		Services:            service.NewServices(cs, reg, formatReg, toolReg),
 		wsStores:            newWorkspaceStores(),
 	}
-	// In-memory workspace terms (no PgDB wired on wsStores), shared per slug.
+	s.wsStores.workspaceAt = s.workspaceAt
+	// In-memory workspace terms (no PgDB wired on wsStores), one per workspace.
 	s.wsStores.termsFactory = func() terms.Store {
 		return &testTermStore{terms.NewInMemoryStore()}
 	}
@@ -212,7 +217,7 @@ func frPendingCount(t *testing.T, s *Server, projID string) int {
 	require.NoError(t, err)
 	n := 0
 	for _, sb := range blocks {
-		if targetPendingReview(sb.Block, "fr") {
+		if targetPendingReview(sb.Block, "fr", nil) {
 			n++
 		}
 	}

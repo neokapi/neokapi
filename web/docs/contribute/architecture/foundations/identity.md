@@ -37,6 +37,7 @@ belongs to and whether its text or inline codes have changed.
 | Change “Save” to “Save draft” in place | Content hash and source revision | Context hash and reconciled key |
 | Change only a link destination in an inline code | Source revision and record hash | Both block hashes and reconciled key |
 | A reader marks the block not translatable | Record hash | Both block hashes, source revision and reconciled key |
+| Give the text another colour, or add a row to its table | Record hash | Both block hashes, source revision and reconciled key |
 | Move the file without changing its contents | File namespace in the store | Document and block keys after a rename match |
 
 This separates the question of which block to follow from the question of
@@ -87,7 +88,10 @@ A third value is derived and not stored beside the pair.
 source (`model.RunsRevision`, which covers the inline codes with their data and
 attributes). For a block that is not translatable it folds one more part; a
 translatable block folds none, so its record hash is the same with or without
-the flag. It controls **transfer**: it shows whether the other side already
+the flag. For a block that stands in a table, has a look of its own or is not
+shown on a page, it folds a short hash of these facts (`model.ComputeLayoutHash`).
+The rest of the blocks fold none.
+It controls **transfer**: it shows whether the other side already
 has the current state of a block. A revision covers the key it is computed
 under, so both sides of a transfer compute it under the project's source
 language (`venue.RecordHash`).
@@ -96,10 +100,10 @@ For example, if a reader starts recording a new identifying property, the
 context hash changes even when the text stays the same. If the destination
 of an inline link changes, the source revision captures that change even
 when both block hashes stay the same. If a reader starts marking a value as not
-translatable, only the record hash changes. Each of these changes makes the
-record eligible for transfer. A shift in a derived locator alone leaves the record hash intact.
+translatable, or a person colours a cell, only the record hash changes. Each of
+these changes makes the record eligible for transfer. A shift in a derived locator alone leaves the record hash intact.
 
-A field outside all three inputs cannot trigger a transfer on its own.
+A field outside these inputs cannot trigger a transfer on its own.
 Readers should reserve the advisory prefix for metadata that can tolerate
 that behavior.
 
@@ -165,10 +169,11 @@ that starts to record something new needs no coordination.
 
 **Structure is versioned, and a downgrade is rejected.** Segmentation, the run
 model, overlays and block naming cannot be merged in part. So the framework
-defines a **content-model epoch**. The stream records the highest epoch it has
-received. A push from a lower epoch is rejected at init, before it uploads
-anything. `kapi push --force` overrides the check, because a deliberate
-downgrade is legitimate and an accidental one is not. The epoch changes only when
+defines a **content-model epoch**. The stream records the highest epoch of the
+content it holds, whether a push brought it or the server read the file itself.
+A push from a lower epoch is rejected at init, before it uploads anything.
+`kapi push --force` overrides the check, because a deliberate downgrade is
+legitimate and an accidental one is not. The epoch changes only when
 produced content gains fidelity that an older kapi cannot reproduce from the same
 file. A new block property never changes it.
 
@@ -215,8 +220,18 @@ match for all of them at once. If the search were project-wide first, each block
 would take the first unmatched prior with the same words, often from another
 document. The translation and review attached to that prior would then move to a
 different file. When the block's own document is searched first, the block keeps
-its own key. Repeated text inside one document keeps its keys in document order,
-which is the order a server returns priors in.
+its own key.
+
+**Repeated text keeps its keys in document order.** When a paragraph is added
+above two equal texts, the second one can get the name the first one had. The
+name and the words then match the wrong prior. Equal texts are therefore matched
+first, by their order between the texts that occur once. A caller supplies the
+place of each prior in its document, which a server records with every push and
+every file it reads. When the number of equal texts in one place changes,
+nothing says which one was added or deleted. They keep their keys only when the
+same was decided about all of them. Otherwise each gets a new key, so no decision
+moves to another text. A format that names its blocks by keys of its own needs
+none of this, except for the items of a list.
 
 **Content is graded before context.** This resolves the ambiguous case. Suppose
 a paragraph is deleted and the one below moves into its place. Its words match

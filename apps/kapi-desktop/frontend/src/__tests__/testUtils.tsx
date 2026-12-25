@@ -9,6 +9,8 @@
  */
 
 import {
+  act,
+  fireEvent,
   render as rtlRender,
   renderHook as rtlRenderHook,
   type RenderOptions,
@@ -47,4 +49,21 @@ export function deferred<T>() {
     resolve = accept;
   });
   return { promise, resolve };
+}
+
+/**
+ * Starts a press of a key now, and returns what brings it to the window. A
+ * browser can draw a page between the two, when the key that opens the page is
+ * one of the page's own. jsdom stamps an event with another clock than a
+ * browser.
+ */
+export function startPress(key: string): () => Promise<void> {
+  const press = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  Object.defineProperty(press, "timeStamp", { value: performance.now() });
+  return () => act(async () => void document.body.dispatchEvent(press));
+}
+
+/** The browser's repeats of a key that is held, once per call. */
+export function holdKey(key: string): Promise<void> {
+  return act(async () => void fireEvent.keyDown(document.body, { key, repeat: true }));
 }

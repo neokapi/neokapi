@@ -4,10 +4,9 @@
 // its previous versions, what sits next to it in its file, and where it is
 // shown.
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
-import { Badge, Button, SectionHeading, When, cn } from "@neokapi/ui-primitives";
-import { FileText } from "lucide-react";
+import { Badge, SectionHeading, When, cn } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { Run } from "@neokapi/kapi-format";
 import type { ContextDataSource } from "../source";
@@ -21,17 +20,12 @@ import type {
   SimilarMode,
 } from "../types";
 import { PaneError, PaneSkeleton } from "../atoms";
+import { OpenInDocument, type TextLink } from "../textLink";
 import { EditionRuns } from "./EditionRuns";
 import { NodeCard } from "./NodeCard";
 import { ShelfCard } from "./ShelfCard";
 import { shelfOf } from "./model";
 import { useSimilar } from "./useNav";
-
-/** Where a block sits in its document: the file, and the key it is marked by there. */
-export interface DocumentPlace {
-  document: string;
-  unit?: string;
-}
 
 export interface BlockFocusProps {
   source: ContextDataSource;
@@ -39,10 +33,8 @@ export interface BlockFocusProps {
   onOpen: (ref: RelationSubject) => void;
   pager?: (relation: string) => (offset: number) => Promise<Shelf>;
   actions?: ReactNode;
-  /** Open the block's document at the block. Unset, the page offers no link. */
-  onViewInDocument?: (place: DocumentPlace) => void;
-  /** Open the document as soon as the page has the block, as a link may ask. */
-  openDocument?: boolean;
+  /** Draws the link to a text in its document. */
+  link: TextLink;
 }
 
 const MODES: SimilarMode[] = ["point", "wording", "terms"];
@@ -163,7 +155,15 @@ function EditionText({
 }
 
 /** The block's text in its source and each translation it holds. */
-function TextShelf({ content, onView }: { content: BlockContent; onView?: () => void }) {
+function TextShelf({
+  content,
+  document,
+  link,
+}: {
+  content: BlockContent;
+  document?: string;
+  link: TextLink;
+}) {
   const markdown = content.markup === "markdown";
   return (
     <section
@@ -172,17 +172,11 @@ function TextShelf({ content, onView }: { content: BlockContent; onView?: () => 
     >
       <div className="flex items-center justify-between gap-2">
         <SectionHeading count={content.targets.length}>{t("Text and translations")}</SectionHeading>
-        {onView && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 gap-1.5 text-xs"
-            onClick={onView}
-            data-testid="block-view-in-document"
-          >
-            <FileText className="size-3.5" aria-hidden />
-            {t("View in document")}
-          </Button>
+        {document && (
+          <OpenInDocument
+            place={{ doc: document, ...(content.unit && { block: content.unit }) }}
+            link={link}
+          />
         )}
       </div>
       <EditionText {...content.source} cap={content.cap} markdown={markdown} source />
@@ -320,27 +314,8 @@ function VersionsShelf({
   );
 }
 
-export function BlockFocus({
-  source,
-  answer,
-  onOpen,
-  pager,
-  actions,
-  onViewInDocument,
-  openDocument,
-}: BlockFocusProps) {
+export function BlockFocus({ source, answer, onOpen, pager, actions, link }: BlockFocusProps) {
   const subject: NavItem = answer.subject;
-  const viewDocument =
-    onViewInDocument && subject.document
-      ? () => onViewInDocument({ document: subject.document!, unit: answer.content?.unit })
-      : undefined;
-  // A link that asks for the document opens it once, when the block arrives.
-  const opened = useRef(false);
-  useEffect(() => {
-    if (!openDocument || opened.current || !viewDocument) return;
-    opened.current = true;
-    viewDocument();
-  }, [openDocument, viewDocument]);
   const terms = shelfOf(answer.shelves, "uses_term");
   const decided = shelfOf(answer.shelves, "blessed_by");
   const versions = shelfOf(answer.shelves, "previous_versions");
@@ -373,7 +348,9 @@ export function BlockFocus({
       <NodeCard subject={subject} stats={stats} actions={actions} />
       {(answer.content || (answer.limits?.length ?? 0) > 0) && (
         <div className="grid items-start gap-3 @3xl:grid-cols-2">
-          {answer.content && <TextShelf content={answer.content} onView={viewDocument} />}
+          {answer.content && (
+            <TextShelf content={answer.content} document={subject.document} link={link} />
+          )}
           {answer.limits && answer.limits.length > 0 && <LimitsShelf limits={answer.limits} />}
         </div>
       )}

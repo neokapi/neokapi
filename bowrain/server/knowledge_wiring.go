@@ -27,10 +27,9 @@ var errKnowledgeUnavailable = errors.New("brand knowledge graph not configured")
 // needed. An engine holds only pointers, so building a fresh one per request is
 // cheap; the workspace terms it carries is cached by workspaceStores.
 //
-// wsSlug is the workspace slug (c.Param("ws")), which keys the workspace
-// terms; the read-side walk methods (EvaluateChangeSet, ConceptUsage) take
-// the workspace ID separately so they can filter stored projects by
-// Project.WorkspaceID.
+// wsSlug is the address of the workspace (c.Param("ws")). The read-side walk
+// methods (EvaluateChangeSet, ConceptUsage) take the workspace ID separately so
+// they can filter stored projects by Project.WorkspaceID.
 func (s *Server) knowledgeEngineFor(ctx context.Context, wsSlug string) (*knowledge.Engine, error) {
 	if s.KnowledgeStore == nil || s.ContentStore == nil || s.wsStores == nil {
 		return nil, errKnowledgeUnavailable
@@ -56,13 +55,14 @@ func (s *Server) publishKnowledgeEvents(c *echo.Context, events []knowledge.Merg
 }
 
 // publishKnowledgeEventsIn is publishKnowledgeEvents for a caller outside a
-// request: the workspace slug the events are keyed by, and the actor an event
+// request: the address of the workspace, and the actor an event
 // that names none is attributed to.
 func (s *Server) publishKnowledgeEventsIn(ctx context.Context, wsSlug, fallbackActor string, events []knowledge.MergeEvent) {
 	if s.EventBus == nil || len(events) == 0 {
 		return
 	}
 	now := time.Now().UTC()
+	knowledge.OneDecision(events)
 	for _, ev := range events {
 		var summary *knowledge.ChangeSetDigest
 		if strings.HasPrefix(string(ev.Type), "changeset.") {

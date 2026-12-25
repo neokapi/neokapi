@@ -84,7 +84,6 @@ webhook delivery live in `bowrain/event`.
 | `flow.completed`             | Declared; no execution path emits it, so no automation trigger fires on a flow finishing |
 | `extraction.completed`       | Term extraction completes                      |
 | `quality.gate.pass` / `quality.gate.fail` | A language's ship-gate result changes |
-| `source.review.completed`    | A source review task is completed              |
 | `review.completed`           | A project's review queue is emptied            |
 | `review.decided`             | One block's target is approved, rejected, or un-reviewed |
 | `review.bulk_approved`       | An approve-passing pass promotes a language's passing targets |
@@ -166,17 +165,27 @@ Automation chains are tracked via `CausationID`. If a chain exceeds the maximum 
 ## Quality gate events {#quality-gate-events}
 
 The server publishes `quality.gate.fail` and `quality.gate.pass` from the ship
-gate (`bowrain/server/shipgate_events.go`). Each time it derives a project's
-ship states, on a dashboard or ship-feed read and when a run ends,
-it compares each language's gates (`store.ShipGateResults`) with the failures
-it has already announced, which the content store keeps in `ship_gate_failures`:
+gate (`bowrain/server/shipgate_events.go`). After a write that changes what a
+project's ship states are derived from, and when a run or a background pass
+over its translations ends, it compares each language's gates
+(`store.ShipGateResults`) with the failures it has already announced, which the
+content store keeps in `ship_gate_failures`. Reading a page or the ship feed
+publishes nothing.
 
 - An unmet gate with no announced failure, or whose `not_checked` value
   changed, publishes `quality.gate.fail` and is recorded.
 - An announced failure whose gate is met again publishes `quality.gate.pass`
   and is cleared.
+- Translations that fail because the server's checks changed publish nothing.
+  A verdict names the revision of the checks that made it (`shipGateAlgorithm`).
+  When a translation passed another revision and was not written since, its
+  verdict is marked `found_by_new_checks` until the translation passes. A
+  `checks` gate that is unmet only because of marked translations opens no
+  failure.
 - Any other result publishes nothing. A gate the derivation did not evaluate,
-  such as the checks below full coverage, opens and clears nothing.
+  such as the checks below full coverage, opens and clears nothing. The `checks`
+  and `terms` gates of a language with translations that still wait to be judged
+  are announced when the pass over them ends.
 
 The gates are `translated`, `checks`, `terms`, `stale` and `rejected`. Each
 event contains the project in `ProjectID` and this data:
@@ -201,7 +210,8 @@ and the pass for the same gate marks it read. The events block no operation.
 Every notification stores the address of the page it is about in `link_url`: a
 path of the web app, or the full address of another site such as a pull
 request. The web app opens the path, and an email puts `BOWRAIN_APP_PUBLIC_URL`
-in front of it. On a server without that setting, the email has no button.
+in front of it. A server without that setting emails no notifications, because
+every one of those emails holds the link to the settings that turn it off.
 `bowrain/applink` builds the paths, one function for each page, and its test
 compares them with the web app's routes.
 

@@ -94,10 +94,38 @@ var projectionTypes = []emitType{
 		"The normalized generative-projection render AST built in Go\n(core/projection), shipped on ContentTree.render.\nMirrors core/projection.RenderNode."},
 	{"GeometryAnnotation", reflect.TypeFor[model.GeometryAnnotation](),
 		"Block-scoped page geometry (RenderNode.geometry).\nMirrors model.GeometryAnnotation."},
+	{"Color", reflect.TypeFor[model.Color](),
+		"A colour a document gives: its value, `#rrggbb` in lower case, and what it is\nin the document's theme. Mirrors model.Color."},
+	{"AppearanceAnnotation", reflect.TypeFor[model.AppearanceAnnotation](),
+		"How a document shows a text, or a cell. Mirrors model.AppearanceAnnotation."},
+	{"TextLook", reflect.TypeFor[model.TextLook](),
+		"How a part of a text looks, where it differs from the rest.\nMirrors model.TextLook."},
+	{"BlankFill", reflect.TypeFor[model.BlankFill](),
+		"The colour of empty cells side by side in a row of a table.\nMirrors model.BlankFill."},
+	{"Crop", reflect.TypeFor[model.Crop](),
+		"The share of a picture its document leaves out on each side, from 0 to 1.\nMirrors model.Crop."},
 	{"Rect", reflect.TypeFor[model.Rect](),
 		"An axis-aligned bounding box. Mirrors model.Rect."},
 	{"GlyphBox", reflect.TypeFor[model.GlyphBox](),
 		"One character's text and bounding box (GeometryAnnotation.glyphs).\nMirrors model.GlyphBox."},
+}
+
+// stringUnionTypes are the string types that render as the union emitContent
+// writes for them.
+var stringUnionTypes = map[reflect.Type]string{
+	reflect.TypeFor[model.Align]():        "Align",
+	reflect.TypeFor[model.TextSize]():     "TextSize",
+	reflect.TypeFor[model.ThemeColor]():   "ThemeColor",
+	reflect.TypeFor[model.PicturePlace](): "PicturePlace",
+}
+
+// spelled is a list of named strings as plain ones.
+func spelled[T ~string](values []T) []string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = string(v)
+	}
+	return out
 }
 
 // emitContent renders content.gen.ts as a string.
@@ -128,6 +156,14 @@ func emitContent() (string, error) {
 	b.WriteString("\n// ── Projection shapes (model.Run JSON + core/editor ContentTree) ────────────\n")
 	b.WriteString(emitModelRun())
 	b.WriteString(emitRunPathStep())
+	b.WriteString(emitStringUnion("PicturePlace",
+		"Where a picture stands to a text of its document. Mirrors model.PicturePlace.", spelled(model.PicturePlaces), "PICTURE_PLACES"))
+	b.WriteString(emitStringUnion("Align",
+		"The alignment of a text, by the direction it runs in. Mirrors model.Align.", spelled(model.Aligns), "ALIGNS"))
+	b.WriteString(emitStringUnion("TextSize",
+		"The size of a text against the body text of its document.\nMirrors model.TextSize.", spelled(model.TextSizes), "TEXT_SIZES"))
+	b.WriteString(emitStringUnion("ThemeColor",
+		"What a colour is in the theme of its document. Mirrors model.ThemeColor.", spelled(model.ThemeColors), "THEME_COLORS"))
 	for _, e := range projectionTypes {
 		iface, err := renderInterface(e)
 		if err != nil {

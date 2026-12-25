@@ -395,7 +395,7 @@ func TestContextRelatesAnswersAtProjectReach(t *testing.T) {
 	_, err := app.RunExtract(tab.ID)
 	require.NoError(t, err)
 
-	res, err := app.ContextRelates(tab.ID, "concept", "sign in", 20)
+	res, err := app.ContextRelates(tab.ID, "sign in", 20)
 	require.NoError(t, err)
 	assert.Equal(t, "project", res.Reach, "a local project holds its own subgraph only")
 	require.NotEmpty(t, res.Occurrences)
@@ -440,7 +440,7 @@ func TestRunExtractRebuildsTheContextGraph(t *testing.T) {
 	assert.NotContains(t, notes, "term usage", "a counted answer carries no usage caveat")
 
 	// The relations pane reads the same edges, so it agrees with the search.
-	rel, err := app.ContextRelates(tab.ID, "concept", "sign in", 20)
+	rel, err := app.ContextRelates(tab.ID, "sign in", 20)
 	require.NoError(t, err)
 	assert.Equal(t, 2, rel.OccurrencesTotal)
 	require.Len(t, rel.Occurrences, 2)
@@ -456,7 +456,7 @@ func TestContextRelatesSaysWhenTheSubjectIsUnknown(t *testing.T) {
 	tab, _ := newContextProject(t, app)
 	seedConcept(t, app, tab)
 
-	res, err := app.ContextRelates(tab.ID, "concept", "nothing-by-that-name", 20)
+	res, err := app.ContextRelates(tab.ID, "nothing-by-that-name", 20)
 	require.NoError(t, err)
 	assert.Empty(t, res.Occurrences)
 	require.NotEmpty(t, res.Notes, "an unknown subject is reported, not answered as empty")
@@ -500,7 +500,7 @@ func TestContextExplorerRejectsAnUnknownTab(t *testing.T) {
 	require.Error(t, err)
 	_, err = app.ContextLives("nope", "", "", 0)
 	require.Error(t, err)
-	_, err = app.ContextRelates("nope", "concept", "x", 0)
+	_, err = app.ContextRelates("nope", "x", 0)
 	require.Error(t, err)
 	_, err = app.ContextSearch("nope", "x", "", 0)
 	require.Error(t, err)

@@ -27,6 +27,7 @@ import {
   link,
   footer,
   footerText,
+  turnOff,
 } from "./theme";
 
 interface JobFailuresEmailProps {
@@ -38,8 +39,10 @@ interface JobFailuresEmailProps {
   count: string;
   /** The one-line reason the jobs share, as the worker recorded it. */
   reason: string;
-  /** Deep link to where the failures can be inspected and re-run. */
+  /** Link to the project, where the work can be started again. */
   jobURL: string;
+  /** Page where the reader turns this email off, for the workspace it is about. */
+  settingsURL: string;
 }
 
 /**
@@ -60,6 +63,7 @@ export const JobFailuresEmail = ({
   count,
   reason,
   jobURL,
+  settingsURL,
 }: JobFailuresEmailProps) => (
   <Html lang="en" dir="ltr">
     <Head />
@@ -96,7 +100,7 @@ export const JobFailuresEmail = ({
 
           <Section style={btnWrapper}>
             <Button href={jobURL} style={btn}>
-              Open the run history
+              Open the project
             </Button>
           </Section>
 
@@ -114,8 +118,8 @@ export const JobFailuresEmail = ({
         <Section style={footer}>
           <Text style={footerText}>© Bowrain. All rights reserved.</Text>
           <Text style={footerText}>
-            You received this because work you are responsible for did not finish. Turn it off in
-            notification preferences.
+            You received this because work you are responsible for did not finish.{" "}
+            <Link {...turnOff(settingsURL)}>Turn off emails like this one</Link>
           </Text>
         </Section>
       </Container>

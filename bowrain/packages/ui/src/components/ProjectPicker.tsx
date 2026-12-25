@@ -15,7 +15,8 @@ import type { ProjectInfo } from "../types/api";
 import { ChevronDown, FolderOpen } from "./icons";
 
 export interface ProjectPickerProps {
-  projects: Pick<ProjectInfo, "id" | "name">[];
+  /** Absent while they are read. */
+  projects?: Pick<ProjectInfo, "id" | "name">[];
   /** The picked project. Absent means all projects. */
   projectId?: string;
   /** Called with the project picked, or undefined for all projects. */
@@ -33,9 +34,10 @@ const byName = (value: string, search: string, keywords?: string[]) =>
 export function ProjectPicker({ projects, projectId, onPick }: ProjectPickerProps) {
   const [open, setOpen] = useState(false);
   const all = t("All projects");
-  // A project the list does not hold yet is named by its id, so the picker
-  // never says "All projects" while the page shows one.
-  const current = projectId ? (projects.find((p) => p.id === projectId)?.name ?? projectId) : all;
+  // A project the list does not hold is named by its id, so the picker never
+  // says "All projects" while the page shows one.
+  const nameOf = (id: string) => (projects ? (projects.find((p) => p.id === id)?.name ?? id) : "…");
+  const current = projectId ? nameOf(projectId) : all;
 
   const pick = (id: string | undefined) => {
     setOpen(false);
@@ -72,7 +74,7 @@ export function ProjectPicker({ projects, projectId, onPick }: ProjectPickerProp
               >
                 {all}
               </CommandItem>
-              {projects.map((p) => (
+              {projects?.map((p) => (
                 <CommandItem
                   key={p.id}
                   // Two projects can share a name, so the row's value is the id.

@@ -54,6 +54,8 @@ function TooltipContent({
           className,
         )}
         {...props}
+        // Drawn outside the page, which marks its own content for a session recording.
+        data-sensitive=""
       >
         {children}
         <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground" />

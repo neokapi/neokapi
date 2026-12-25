@@ -10,14 +10,16 @@
 appId: cloud.bowrain.app
 ---
 - runFlow: sign-in.yaml
-- tapOn: "Review"
-# The tab opens on context changes; the languages are on the Content path.
+- tapOn:
+    id: tab-review
+# The tab opens on suggestions while one waits; the languages are under
+# Translations.
 - extendedWaitUntil:
     visible:
-      id: review-path-content
+      id: review-part-translations
     timeout: 20000
 - tapOn:
-    id: review-path-content
+    id: review-part-translations
 - extendedWaitUntil:
     visible:
       id: inbox-list

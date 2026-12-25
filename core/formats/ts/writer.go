@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,6 +22,7 @@ type Writer struct {
 	headerProps   map[string]string
 	groups        []*contextGroup
 	currentCtx    *contextGroup
+	nameAs        model.LocaleID // the language NameLanguage names
 	allBlocks     []*model.Block // all blocks in order, for skeleton lookup
 }
 
@@ -47,6 +49,21 @@ func NewWriter() *Writer {
 		FormatName:  "ts",
 		headerProps: make(map[string]string),
 	}
+}
+
+var _ format.LanguageNamer = (*Writer)(nil)
+
+// NameLanguage makes the file name the language SetLocale tells the writer in
+// its <TS> element (format.LanguageNamer).
+func (w *Writer) NameLanguage(spelled model.LocaleID) { w.nameAs = spelled }
+
+// inLanguage is the message as the writer writes it: with the translation into
+// its language alone where the file names that language.
+func (w *Writer) inLanguage(b *model.Block) *model.Block {
+	if w.nameAs.IsEmpty() {
+		return b
+	}
+	return format.OnlyTranslation(b, w.Locale)
 }
 
 // SetSkeletonStore sets the skeleton store for byte-exact output.
@@ -109,7 +126,7 @@ func (w *Writer) streamWrite(ctx context.Context, parts <-chan *model.Part) erro
 					}
 				case model.PartBlock:
 					if b, ok := p.Resource.(*model.Block); ok {
-						pulled[count] = b
+						pulled[count] = w.inLanguage(b)
 						count++
 						return
 					}
@@ -159,6 +176,7 @@ func (w *Writer) collectPart(part *model.Part) {
 		w.currentCtx = nil
 	case model.PartBlock:
 		if block, ok := part.Resource.(*model.Block); ok {
+			block = w.inLanguage(block)
 			w.allBlocks = append(w.allBlocks, block)
 			if w.currentCtx != nil {
 				w.currentCtx.blocks = append(w.currentCtx.blocks, block)
@@ -265,6 +283,10 @@ func (w *Writer) replaySkeleton(blockAt func(int) *model.Block) error {
 				// reference engine instead of preserving the source's
 				// original prologue verbatim.
 				data = normalizeTSPrologue(data, w.EffectiveOutputOptions().Encoding)
+				if start, end, ok := format.XMLRootTag(data); !w.nameAs.IsEmpty() && ok {
+					tag, _ := format.SetXMLLanguage(data[start:end], "language", w.nameAs)
+					data = slices.Concat(data[:start], tag, data[end:])
+				}
 				firstText = false
 			}
 			pendingText = append(pendingText[:0], data...)
@@ -302,7 +324,7 @@ func (w *Writer) replaySkeleton(blockAt func(int) *model.Block) error {
 			// holds the source's `<translation …>` tag and we may need to
 			// flip its type when downstream content was modified.
 			if (elemType == "translation" || elemType == "numerus_translation") &&
-				shouldEmitUnfinished(block) {
+				(shouldEmitUnfinished(block) || (!w.nameAs.IsEmpty() && !block.HasTarget(targetLocale))) {
 				pendingText = forceTranslationUnfinished(pendingText)
 			}
 			if err := flushPending(); err != nil {
@@ -543,6 +565,9 @@ func (w *Writer) flush() error {
 		version = "2.1"
 	}
 	language := w.headerProps["language"]
+	if !w.nameAs.IsEmpty() {
+		language = string(w.nameAs)
+	}
 	srcLanguage := w.headerProps["sourcelanguage"]
 
 	// Determine target locale from writer setting or header
@@ -561,6 +586,10 @@ func (w *Writer) flush() error {
 			return err
 		}
 		if tsTag, ok := w.headerProps["ts-tag"]; ok && tsTag != "" {
+			if !w.nameAs.IsEmpty() {
+				tag, _ := format.SetXMLLanguage([]byte(tsTag), "language", w.nameAs)
+				tsTag = string(tag)
+			}
 			if _, err := io.WriteString(w.Output, tsTag); err != nil {
 				return err
 			}
@@ -690,6 +719,11 @@ func (w *Writer) writeMessage(block *model.Block, targetLocale model.LocaleID) e
 		formRuns, err := numerusForms(block, targetLocale)
 		if err != nil {
 			return err
+		}
+		if len(formRuns) == 0 {
+			// A message with no translation keeps the forms it was read with,
+			// each empty.
+			formRuns = make([][]model.Run, numerusLayoutOf(block).count())
 		}
 		if len(formRuns) > 0 {
 			for _, runs := range formRuns {

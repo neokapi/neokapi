@@ -19,15 +19,16 @@ data and callbacks. The `*Screen` components in `screens.tsx` read through
 
 | Host | Entry point | Data source |
 | --- | --- | --- |
-| Local desktop tab | `OverviewPage`, `ReaderPage`, `DecidePage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the view. |
-| Desktop preview | `VenuePreviewSheet` | `frontend/src/lib/previewPort.ts` supplies a read-only port for the tab or server. |
-| Web application | `OverviewScreen`, `DocumentChecks`, `DecideScreen` | The application's port resolves the current project and stream, calls its API and converts replies to screen data. |
+| Local desktop tab | `OverviewPage`, `DocumentPage`, `ReviewPage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the parts it draws, such as `NeedsYou` and `FilesList`. The questions in Review go through the port of `frontend/src/lib/questions.ts`. |
+| Desktop preview | `VenuePreviewSheet` | `frontend/src/lib/previewPort.ts` supplies a read-only `OverviewPort` for the tab or server. |
+| Web application | `NeedsYou`, `DocumentChecks`, `DecideScreen` | The application's port resolves the current project and stream, calls its API and converts replies to screen data. |
 | Documentation example | `web/src/components/home/OverviewPreviewInner.tsx` | A prepared summary goes directly to `OverviewView`. |
 
 The desktop paths above start in `apps/kapi-desktop/`. The API module
 loads the generated Wails bindings. For example, a local file read reaches
-`App.ReaderFile` in `backend/reader.go`. The Reader gets ordered blocks,
-findings on blocks, findings about the whole file, and the rules in scope.
+`App.ReaderFile` in `backend/reader.go`. It answers with ordered blocks,
+findings on blocks, findings about the whole file, and the rules for its
+original. `App.ReaderRules` reads the rules for a translation.
 `host/screens/readerbuild.go` places findings and computes their keys.
 The verdict can be `passed`, `failed` or `did_not_run`.
 
@@ -39,13 +40,17 @@ Neither port exposes a fix or a rule decision.
 
 The remote port calls `App.VenuePreview` in `backend/venue_preview.go`.
 `host/venue/client/screens.go` reads the [server routes](../server/server-wire.md#read-views).
-The Overview file rows pair a relative path with the server's item name.
-When a Reader opens first, the port requests the Overview to learn the
-mapping. It falls back to the path for an unknown item. A passage is the
+The port names a document by its path. The server finds the item of that name,
+or the item whose content came from that file. A passage is the
 fifth part of `VenuePreview`: its item is the request as JSON, and its answer
 is what the `Passage` binding returns. A refused server
 read becomes a `PreviewRefusalError`. The port does not replace that
 answer with a local file.
+
+A document opens in the sheet as `DocumentView` with `DocumentChecks` in its
+panel. It has no `fixes` and no `renderPlace`, so nothing on it writes. A refusal
+that names an `action` takes the place of the document.
+The view reports any other failed read where it stands, and offers to try again.
 
 ### Show the queue of decisions {#queue}
 
@@ -72,15 +77,14 @@ is counted before its questions are shown.
 ## Keep reads and actions in scope {#scope}
 
 Keep a port stable while it represents the same data source. `PortScope`
-remounts its children when the host replaces the port. The Reader also
+remounts its children when the host replaces the port. `DocumentChecks` also
 keys its content by path. `usePortRead` numbers requests, ignores older
 answers and unsubscribes on cleanup. An optional `subscribe` callback
 signals a new Overview, Reader or Decide read. The kept rules view
 listens for Decide changes.
 
-`ReaderScreen` reads and applies no change. The desktop's `ReaderPage` passes
-`onFix` and `onFixAll` to `ReaderView` itself, and replaces its `ReaderFile` with
-the answer.
+The desktop's own page of a document is described in
+[Kapi Desktop](kapi-desktop.md#document-page).
 
 The web application opens the target `reader` on its document page, which draws
 `DocumentView`. Its panel has two tabs: `TextContext`, what is known about the
@@ -117,7 +121,8 @@ words alone.
 The words of an address are content. The web application sends them in the body
 of a request and never in an address, because servers, analytics and error reports
 record addresses. `data-sensitive` on the view marks the text that a session
-recording masks.
+recording masks. The shared dialog, sheet, popover, tooltip, menu and select
+carry the mark themselves, because the browser draws them outside the view.
 
 ## Change an answer {#change-an-answer}
 
@@ -149,6 +154,6 @@ Several other packages render project data. Each has its own input.
 | `concept-ui` | A `ConceptDataSource` in `src/adapter.ts` lists concepts and reads a concept and its relations. Optional operations and explicit capability overrides control editing. The desktop adapter is `localConceptSource.ts`. |
 | `context-explorer` | A `ContextDataSource` in `src/source.ts` answers `governs` for a scope. Search, maps and impact queries are optional. See `localContextSource.ts` in the desktop. |
 | `context-atlas` | [Atlas data](../context/context-atlas.md) for comparing records by place, time and other dimensions. |
-| `editor` and `editor-grid` | The [visual editor](visual-editor.md) consumes editing and preview data. The desktop review page uses `VirtualList` from `editor-grid` for the queue. |
+| `editor` and `editor-grid` | The [visual editor](visual-editor.md) consumes editing and preview data. |
 | `flow-editor` | Flow definitions and tool descriptions. `defAdapter.ts` converts between a definition and the editor's specification. The host runs the flow. |
 | `status-views` | The host supplies run events to `reduceRun` and passes the resulting model to `ConvergenceRunView`. The desktop does this in `frontend/src/lib/convergeRun.ts` and its run view. |

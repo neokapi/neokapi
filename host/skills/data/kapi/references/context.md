@@ -39,18 +39,18 @@ structured shape instead of markdown.
 
 An axis with `kind: geo` under `axes:` (often `market`) takes **place ids**:
 `world`, a UN M49 region (`northern-europe`), an ISO 3166-1 country in lower
-case (`no`), an ISO 3166-2 subdivision (`no-03`), or a place the recipe
+case (`no`), an ISO 3166-2 subdivision (`no-03`), or a place `kapi.yaml`
 declares under `places:` (`oslo`, `nordics`). Look an id up before you write
 it:
 
 ```bash
 kapi context places oslo            # matches by id or name, with each path
 kapi context places --within no     # the places directly inside Norway
-kapi context places                 # the places the recipe declares
+kapi context places                 # the places kapi.yaml declares
 ```
 
 A rule at a place holds at every place inside it. A rule for `no` applies at
-`oslo` when the recipe declares Oslo within `no-03`. A note holds where its
+`oslo` when `kapi.yaml` declares Oslo within `no-03`. A note holds where its
 evidence sits. Use `--point` to narrow it to a place inside that one:
 
 ```bash

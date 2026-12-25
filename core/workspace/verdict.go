@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -49,7 +50,56 @@ type gateVerdictPayload struct {
 	// ReviewBy is the member whose push sent the operations Review names:
 	// who decided them, pending another member's approval.
 	ReviewBy string `json:"review_by,omitempty"`
+	// Lapsed says, by operation, why one of Demoted that took effect until now
+	// does so no more.
+	Lapsed map[string]Lapse `json:"lapsed,omitempty"`
+	// Alone names operations that took effect at once although each changes a
+	// governed rule, because nobody but AloneBy, who sent them and owns the
+	// workspace, could approve them then.
+	Alone   []string `json:"alone,omitempty"`
+	AloneBy string   `json:"alone_by,omitempty"`
 }
+
+// Verdict is what a venue decided about the operations of one push.
+type Verdict struct {
+	// Demoted stand as suggestions, and Review are those of them that wait for
+	// another member's approval.
+	Demoted, Review []string
+	// Reinstated were demoted before, and take effect now.
+	Reinstated []string
+	// Alone took effect without another member's approval, because no other
+	// member could give it.
+	Alone []string
+	// By is the member whose push it was.
+	By string
+}
+
+// Empty reports a verdict that says nothing.
+func (v Verdict) Empty() bool { return len(v.Demoted)+len(v.Reinstated)+len(v.Alone) == 0 }
+
+// Lapse says why an operation that took effect does so no more.
+type Lapse struct {
+	// By is the member who put the operation in force, empty where the log
+	// names none.
+	By string `json:"by,omitempty"`
+	// Why is one of the Lapse constants.
+	Why string `json:"why"`
+}
+
+const (
+	// LapseRights is why an operation lapses whose member may no longer make
+	// it.
+	LapseRights = "rights"
+	// LapseToken is the same for an operation that an API token of the member
+	// made: the token is gone, has expired, or may not make it.
+	LapseToken = "token"
+	// LapseTerms is why a decision about a rule lapses that the project's terms
+	// say the opposite of.
+	LapseTerms = "terms"
+	// LapseDates is why a decision about a rule lapses whose dates the
+	// project's terms cannot hold.
+	LapseDates = "dates"
+)
 
 // GateVerdict returns the verdict of project key that demotes the operations
 // named, as recorded at at. The caller assigns its id.
@@ -70,22 +120,7 @@ func GateVerdictOf(key ProjectKey, at time.Time, demoted, reinstated []string) (
 // GateVerdictBy is GateVerdictOf naming the member by whose push reinstated
 // the operations reinstated names.
 func GateVerdictBy(key ProjectKey, at time.Time, demoted, reinstated []string, by string) (Op, error) {
-	if len(demoted) == 0 && len(reinstated) == 0 {
-		return Op{}, errors.New("workspace: a verdict names the operations it demotes or reinstates")
-	}
-	sorted := func(ids []string) []string {
-		out := slices.Clone(ids)
-		slices.Sort(out)
-		return slices.Compact(out)
-	}
-	if len(reinstated) == 0 {
-		by = ""
-	}
-	body, err := json.Marshal(gateVerdictPayload{Demoted: sorted(demoted), Reinstated: sorted(reinstated), ReinstatedBy: by})
-	if err != nil {
-		return Op{}, fmt.Errorf("workspace: encode a verdict: %w", err)
-	}
-	return Op{Project: key, Kind: OpGateVerdict, Payload: body, At: at.UTC()}, nil
+	return GateVerdictOn(key, at, Verdict{Demoted: demoted, Reinstated: reinstated, By: by})
 }
 
 // VerdictDemotes reads the operations a verdict demotes, nil when op is not
@@ -96,26 +131,45 @@ func VerdictDemotes(op Op) []string { return verdictPayload(op).Demoted }
 // not a verdict or reinstates none.
 func VerdictReinstates(op Op) []string { return verdictPayload(op).Reinstated }
 
-// GateVerdictReview is GateVerdictBy naming, among demoted, the operations
-// review that wait for review, sent by the member by.
-func GateVerdictReview(key ProjectKey, at time.Time, demoted, review, reinstated []string, by string) (Op, error) {
-	op, err := GateVerdictBy(key, at, demoted, reinstated, by)
-	if err != nil || len(review) == 0 {
-		return op, err
+// GateVerdictOn returns v as a verdict of project key, recorded at at. The
+// caller assigns its id.
+func GateVerdictOn(key ProjectKey, at time.Time, v Verdict) (Op, error) {
+	if v.Empty() {
+		return Op{}, errors.New("workspace: a verdict names the operations it is about")
 	}
-	body := verdictPayload(op)
-	for _, id := range review {
+	sorted := func(ids []string) []string { return slices.Compact(slices.Sorted(slices.Values(ids))) }
+	body := gateVerdictPayload{Demoted: sorted(v.Demoted), Reinstated: sorted(v.Reinstated), Review: sorted(v.Review), Alone: sorted(v.Alone)}
+	for _, id := range body.Review {
 		if !slices.Contains(body.Demoted, id) {
 			return Op{}, fmt.Errorf("workspace: a verdict names %s as waiting for review without demoting it", id)
 		}
 	}
-	ids := slices.Clone(review)
-	slices.Sort(ids)
-	body.Review, body.ReviewBy = slices.Compact(ids), by
-	if op.Payload, err = json.Marshal(body); err != nil {
+	for _, id := range body.Alone {
+		if slices.Contains(body.Demoted, id) || v.By == "" {
+			return Op{}, fmt.Errorf("workspace: a verdict names %s as decided alone, and it demotes it or names nobody", id)
+		}
+	}
+	if len(body.Reinstated) > 0 {
+		body.ReinstatedBy = v.By
+	}
+	if len(body.Review) > 0 {
+		body.ReviewBy = v.By
+	}
+	if len(body.Alone) > 0 {
+		body.AloneBy = v.By
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
 		return Op{}, fmt.Errorf("workspace: encode a verdict: %w", err)
 	}
-	return op, nil
+	return Op{Project: key, Kind: OpGateVerdict, Payload: raw, At: at.UTC()}, nil
+}
+
+// VerdictAlone reads the operations a verdict records as decided by one member
+// alone, and that member.
+func VerdictAlone(op Op) (ids []string, by string) {
+	body := verdictPayload(op)
+	return body.Alone, body.AloneBy
 }
 
 // Waiting reports, by id, the operations the verdicts among ops leave
@@ -180,6 +234,25 @@ func VerdictReview(op Op) (ids []string, by string) {
 	return body.Review, body.ReviewBy
 }
 
+// GateLapse is the verdict that demotes operations which were in force, each
+// with why.
+func GateLapse(key ProjectKey, at time.Time, lapsed map[string]Lapse) (Op, error) {
+	op, err := GateVerdictBy(key, at, slices.Collect(maps.Keys(lapsed)), nil, "")
+	if err != nil {
+		return op, err
+	}
+	body := verdictPayload(op)
+	body.Lapsed = lapsed
+	if op.Payload, err = json.Marshal(body); err != nil {
+		return Op{}, fmt.Errorf("workspace: encode a verdict: %w", err)
+	}
+	return op, nil
+}
+
+// VerdictLapsed reads the operations a verdict took out of force, with why
+// (GateLapse).
+func VerdictLapsed(op Op) map[string]Lapse { return verdictPayload(op).Lapsed }
+
 // VerdictApprovedBy reads the member a verdict names as having approved the
 // operations it reinstates, empty when it names none.
 func VerdictApprovedBy(op Op) string { return verdictPayload(op).ApprovedBy }
@@ -216,6 +289,31 @@ func Demoted(ops []Op) map[string]bool {
 		}
 		for _, id := range body.Reinstated {
 			delete(out, id)
+		}
+	}
+	return out
+}
+
+// HeldBack reports, by id, the operations that a verdict received after local
+// position after demotes, and that no verdict before it had demoted: what a
+// pull took out of force. An operation a verdict reinstated again is not among
+// them. verdicts are the log's verdicts, in any order.
+func HeldBack(verdicts []Op, after int64) map[string]bool {
+	var older []Op
+	for _, op := range verdicts {
+		if op.Seq <= after {
+			older = append(older, op)
+		}
+	}
+	now, before, out := Demoted(verdicts), Demoted(older), map[string]bool{}
+	for _, op := range verdicts {
+		if op.Seq <= after {
+			continue
+		}
+		for _, id := range VerdictDemotes(op) {
+			if now[id] && !before[id] {
+				out[id] = true
+			}
 		}
 	}
 	return out

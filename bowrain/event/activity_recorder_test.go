@@ -36,9 +36,9 @@ func TestActivityRecorder_MapsEvents(t *testing.T) {
 		ProjectID: "proj-1",
 		Actor:     "user-1",
 		Data: map[string]string{
-			"actor_name":     "Alice",
-			"name":           "Test Project",
-			"workspace_slug": "ws-1",
+			"actor_name":   "Alice",
+			"name":         "Test Project",
+			"workspace_id": "ws-1",
 		},
 	})
 	recorder.Close()
@@ -65,7 +65,7 @@ func TestActivityRecorder_SkipsUnmappedEvents(t *testing.T) {
 	bus.Publish(platev.Event{
 		Type:      platev.EventBlockCreated,
 		ProjectID: "proj-1",
-		Data:      map[string]string{"workspace_slug": "ws-1"},
+		Data:      map[string]string{"workspace_id": "ws-1"},
 	})
 	recorder.Close()
 
@@ -82,9 +82,9 @@ func TestActivityRecorder_MultipleEventTypes(t *testing.T) {
 	recorder := NewActivityRecorder(store, bus)
 
 	events := []platev.Event{
-		{Type: platev.EventStreamCreated, ProjectID: "proj-1", Data: map[string]string{"workspace_slug": "ws-1", "stream": "feature/x"}},
-		{Type: platev.EventFlowCompleted, ProjectID: "proj-1", Data: map[string]string{"workspace_slug": "ws-1"}},
-		{Type: platev.EventQualityGateFail, ProjectID: "proj-1", Data: map[string]string{"workspace_slug": "ws-1"}},
+		{Type: platev.EventStreamCreated, ProjectID: "proj-1", Data: map[string]string{"workspace_id": "ws-1", "stream": "feature/x"}},
+		{Type: platev.EventFlowCompleted, ProjectID: "proj-1", Data: map[string]string{"workspace_id": "ws-1"}},
+		{Type: platev.EventQualityGateFail, ProjectID: "proj-1", Data: map[string]string{"workspace_id": "ws-1"}},
 	}
 	for _, ev := range events {
 		bus.Publish(ev)
@@ -109,7 +109,7 @@ func TestActivityRecorder_Close(t *testing.T) {
 	// nobody to deliver this event to.
 	bus.Publish(platev.Event{
 		Type: platev.EventProjectCreated,
-		Data: map[string]string{"workspace_slug": "ws-1"},
+		Data: map[string]string{"workspace_id": "ws-1"},
 	})
 
 	result, err := store.List(t.Context(), bstore.ActivityQuery{WorkspaceID: "ws-1"})
@@ -128,7 +128,7 @@ func TestActivityRecorder_QualityGateEventsSayWhatWasFound(t *testing.T) {
 
 	data := func() map[string]string {
 		return map[string]string{
-			"workspace_slug": "ws-1", "stream": "main", "locale": "nb",
+			"workspace_id": "ws-1", "stream": "main", "locale": "nb",
 			"gate_name": "translated", "actual": "1", "required": "2", "not_checked": "false",
 		}
 	}
@@ -152,7 +152,7 @@ func TestQualityGateSummary(t *testing.T) {
 		"checks":     "found no French translation that fails a check",
 		"terms":      "found every French translation checked for its terms",
 		"stale":      "found no French decision on source text that has changed",
-		"rejected":   "found no rejected French translation waiting for a new draft",
+		"rejected":   "found no rejected French translation",
 		"other":      "found the other gate met for French",
 	}
 	for gate, want := range met {
@@ -167,7 +167,7 @@ func TestQualityGateSummary(t *testing.T) {
 		{"checks", "2", "0", "false", "found 2 French translations that fail a check"},
 		{"terms", "4", "0", "true", "found 4 French translations whose terms are not checked"},
 		{"stale", "1", "0", "false", "found 1 French decision on source text that has changed"},
-		{"rejected", "2", "0", "false", "found 2 rejected French translations waiting for a new draft"},
+		{"rejected", "2", "0", "false", "found 2 rejected French translations"},
 		{"other", "2", "0", "false", "found the other gate not met for French"},
 	} {
 		assert.Equal(t, tc.want, qualityGateSummary(map[string]string{
@@ -210,7 +210,8 @@ func TestActivityRecorder_LinesNameTheLanguage(t *testing.T) {
 		{platev.EventWorkOlderPromptDecided, map[string]string{"decision": "retranslate", "count": "1"}, "asked for 1 AI translation made with an older prompt to be translated again"},
 		{platev.EventWorkOlderPromptDecided, map[string]string{"decision": "keep", "count": "4"}, "kept 4 AI translations made with an older prompt"},
 		{platev.EventReviewDecided, map[string]string{"locale": "nb", "decision": "approved"}, "reviewed translations in Norwegian Bokmål"},
-		{platev.EventReviewDecided, map[string]string{"locale": "qps", "decision": "approved"}, "reviewed translations in Test language"},
+		{platev.EventReviewDecided, map[string]string{"locale": "qps", "decision": "approved"}, "reviewed translations in a test language"},
+		{platev.EventWorkRechecked, map[string]string{"locale": "qps"}, "asked for the Test language translations to be checked again"},
 	} {
 		a := (&ActivityRecorder{}).mapEventToActivity(platev.Event{Type: tc.event, Data: tc.data})
 		if assert.NotNil(t, a) {
@@ -235,7 +236,7 @@ func TestActivityRecorder_APushSentForReviewIsAPushEntry(t *testing.T) {
 		Data: map[string]string{
 			"stream":          "main",
 			"push_id":         "push-1",
-			"workspace_slug":  "ws-1",
+			"workspace_id":    "ws-1",
 			"source_proposed": "2",
 		},
 	})

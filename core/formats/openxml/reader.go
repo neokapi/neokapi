@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -41,6 +42,8 @@ type Reader struct {
 	cfg           *Config
 	skeletonStore *format.SkeletonStore
 	tmpFile       string // path to temp file if we had to copy from stream
+	// tables passes the parts on to the stream (emit).
+	tables *format.TableSizes
 }
 
 var _ format.SkeletonStoreEmitter = (*Reader)(nil)
@@ -90,7 +93,9 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 // Read returns a channel of PartResults.
 func (r *Reader) Read(ctx context.Context) <-chan model.PartResult {
 	return format.StreamParts(ctx, func(ctx context.Context, ch chan<- model.PartResult) error {
+		r.tables = format.NewTableSizes(ctx, ch)
 		r.readContent(ctx, ch)
+		r.tables.Flush()
 		return nil
 	})
 }
@@ -119,14 +124,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		return
 	}
 
-	// For XLSX, pre-parse the shared string table and the sheet names.
 	if info.docType == docTypeXLSX {
-		info.sharedStrings, err = parseSharedStrings(zr, info.related(info.mainDocumentPart, relTypeSharedStrings))
-		if err != nil {
-			ch <- model.PartResult{Error: fmt.Errorf("openxml: parsing shared strings: %w", err)}
-			return
-		}
-		info.sheetNames, info.hiddenSheets = parseSheetNames(zr, info)
 		info.cellStyles = parseCellStyles(zr, info)
 	}
 
@@ -151,6 +149,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	blockCounter := 0
 	dataCounter := 0
+	var pictures *pictureParts
+	if r.cfg.ExtractNonTranslatableContent() {
+		pictures = &pictureParts{emit: func(part *model.Part) { r.emit(ctx, ch, part) }}
+	}
 	// ids separates the ids the archive's parts repeat; see core/model/blockid.go.
 	// One per document, like the counter beside it: an id has to be an identity
 	// across the whole archive, because that is the unit the block store keys on.
@@ -170,30 +172,50 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		}
 	}
 
-	// Native is faithful: source rPr is preserved inline and the writer
-	// does no style synthesis (Word Style Optimisation was removed). The
-	// reader therefore does NOT resolve the style chain to subtract
-	// style-inherited formatting: every run's direct rPr travels through
-	// to the writer via the per-run rPr sidecar. styles stays nil; the
-	// wmlParser handles a nil styleMap (no subtraction). The styleMap /
-	// parseStyles machinery is retained for the parity comparator's
-	// effective-rPr resolution and unit tests.
-	var styles *styleMap
-
-	// Build the paragraph-style → semantic-role map from word/styles.xml
-	// (WS2). This is additive stand-off metadata used by semantic export
-	// (e.g. DOCX → clean Markdown) and the visual editor; it is NEVER
-	// serialized back, so byte-faithful round-trip is unaffected. It is
-	// deliberately kept separate from the rPr `styles` map (which stays nil
-	// so the faithful writer does no style subtraction). Absent/unreadable
-	// styles.xml leaves the map nil; roleForParaStyle's built-in styleId
-	// heuristic still resolves headings.
+	// Build the paragraph-style → semantic-role map from word/styles.xml, and
+	// what the styles and the theme say about how the text looks. Both are
+	// additive stand-off metadata, used by semantic export (e.g. DOCX → clean
+	// Markdown) and the document view; neither is written back, so byte-faithful
+	// round-trip is unaffected. The properties a run states itself go through to
+	// the writer, and what a style adds is left to the style.
+	// Absent/unreadable styles.xml leaves the map nil; roleForParaStyle's
+	// built-in styleId heuristic still resolves headings.
 	var roleStyles styleRoleMap
-	if info.docType == docTypeDOCX {
-		if zf := zipFileByName(zr, info.related(info.mainDocumentPart, relTypeStyles)); zf != nil {
-			if data, err := readZipFile(zf); err == nil {
-				roleStyles = buildStyleRoleMap(data)
+	var looks *wmlLooks
+	var deck *deckLooks
+	openPart := func(part string) []byte {
+		zf := zipFileByName(zr, part)
+		if zf == nil {
+			return nil
+		}
+		data, err := readZipFile(zf)
+		if err != nil {
+			return nil
+		}
+		return data
+	}
+	switch info.docType {
+	case docTypePPTX:
+		deck = readDeckLooks(info, openPart)
+	case docTypeDOCX:
+		related := func(relType string) []byte { return openPart(info.related(info.mainDocumentPart, relType)) }
+		styles := related(relTypeStyles)
+		if styles != nil {
+			roleStyles = buildStyleRoleMap(styles)
+		}
+		looks = readWMLLooks(styles, parseTheme(related(relTypeTheme)))
+	}
+
+	var shared *sharedTexts
+	var scans map[string]*sheetScan
+	if info.docType == docTypeXLSX && r.cfg.ExtractNonTranslatableContent() {
+		shared, scans, err = r.readSharedTexts(ctx, zr, info, &smlParser{ns: ns, cfg: r.cfg, blockCounter: &blockCounter})
+		if err != nil {
+			select {
+			case ch <- model.PartResult{Error: err}:
+			case <-ctx.Done():
 			}
+			return
 		}
 	}
 
@@ -233,7 +255,9 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 		// Emit skeleton part-boundary marker so the writer knows
 		// which ZIP entry each skeleton segment belongs to.
-		r.skelPartStart(partPath)
+		if shared == nil || partPath != shared.part {
+			r.skelPartStart(partPath)
+		}
 
 		// Build relationship map for this part
 		relsMap := relsByID(info, partRelsPath(partPath))
@@ -263,6 +287,13 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				Name:       name,
 				Properties: props,
 			}})
+		}
+
+		// What no cell shows, after the sheets. The part itself has been read.
+		if shared != nil && partPath == shared.part {
+			(&smlParser{shared: shared}).emitUnshown(emitBlock)
+			r.emit(ctx, ch, &model.Part{Type: model.PartLayerEnd, Resource: childLayer})
+			continue
 		}
 
 		// The core properties are format-independent
@@ -310,8 +341,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				skeletonStore: r.skeletonStore,
 				rels:          relsMap,
 				codeFinder:    cf,
-				styles:        styles,
 				roleStyles:    roleStyles,
+				looks:         looks,
 				// Detect Strict OOXML conformance by searching the
 				// part bytes for the strict WPML namespace URI.
 				// Every WPML XML part declares the prefix binding on
@@ -325,9 +356,14 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				// Surface table topology (w:tbl/w:tr → Groups, cells → RoleTableCell)
 				// so cross-format writers and core/projection rebuild the grid.
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },
+				sizes:    r.tables,
+				pictures: pictures,
 			}
 			parser.partPlane, parser.partRole = docxPartStructure(info.partTypes[partPath])
-			err = parser.parsePart(partData, partPath, emitBlock, func() {})
+			err = parser.parsePart(partData, partPath, func(block *model.Block) {
+				emitBlock(block)
+				parser.sendPicturesOf(block)
+			}, func() {})
 			if err != nil {
 				ch <- model.PartResult{Error: err}
 				return
@@ -345,15 +381,24 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				slideNum:      pptxSlideNum(partPath),
 				placeholders:  info.placeholders,
 				hiddenSlide:   info.hiddenParts[partPath],
+				look:          deck.slide(partPath, partData),
+				sizes:         r.tables,
 				// Surface slide-table topology (a:tbl/a:tr → Groups, cells →
 				// RoleTableCell), as the Word parser does for w:tbl.
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },
 			}
-			err = parser.parsePart(partData, partPath, emitBlock)
+			if slide := slices.Index(info.slideOrder, partPath); slide >= 0 && pictures != nil {
+				parser.pictures = &slidePictures{to: pictures, slide: slide + 1}
+			}
+			err = parser.parsePart(partData, partPath, func(block *model.Block) {
+				emitBlock(block)
+				parser.pictures.text()
+			})
 			if err != nil {
 				ch <- model.PartResult{Error: err}
 				return
 			}
+			parser.pictures.rest()
 			parser.skelFlush()
 			// Surface PowerPoint comment bodies (<p:text>) as informational
 			// Data parts (#928). The comment part itself round-trips verbatim
@@ -369,7 +414,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				blockCounter:  &blockCounter,
 				ids:           &ids,
 				skeletonStore: r.skeletonStore,
-				sharedStrings: info.sharedStrings,
+				shared:        shared,
 				sheetNames:    info.sheetNames,
 				hiddenSheet:   info.hiddenSheets[partPath],
 				styles:        info.cellStyles,
@@ -379,11 +424,14 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },
 			}
 			if streamSheet {
-				err = parser.parseWorksheetStream(
-					func() (io.ReadCloser, error) { return safeio.DefaultZipLimits.OpenEntry(zf) },
-					partPath, emitBlock)
+				shown := readSheetPictures(info, partPath, openPart, pictures)
+				err = parser.parseWorksheetStream(ctx, zipOpener(zf), scans[partPath], partPath, func(block *model.Block) {
+					shown.before(block)
+					emitBlock(block)
+				})
+				shown.rest()
 			} else {
-				err = parser.parsePart(partData, partPath, info.partTypes[partPath], emitBlock)
+				err = parser.parsePart(ctx, partData, partPath, info.partTypes[partPath], emitBlock)
 			}
 			if err != nil {
 				ch <- model.PartResult{Error: err}
@@ -417,6 +465,48 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	// End root layer
 	r.emit(ctx, ch, &model.Part{Type: model.PartLayerEnd, Resource: rootLayer})
+}
+
+// readSharedTexts reads the shared string table of a workbook ahead of its
+// sheets, and scans the sheets for how many cells show each text. p reads the
+// table: where its texts are translated it numbers their blocks and writes the
+// part's skeleton, as for any other part. It returns nil for a workbook without a
+// table.
+func (r *Reader) readSharedTexts(ctx context.Context, zr *zip.Reader, info *containerInfo, p *smlParser) (*sharedTexts, map[string]*sheetScan, error) {
+	part := info.related(info.mainDocumentPart, relTypeSharedStrings)
+	zf := zipFileByName(zr, part)
+	if zf == nil {
+		return nil, nil, nil
+	}
+	data, err := readZipFile(zf)
+	if err != nil {
+		return nil, nil, fmt.Errorf("openxml: reading %s: %w", part, err)
+	}
+	p.shared = &sharedTexts{part: part, translated: slices.Contains(info.translatableParts, part)}
+	if p.shared.translated {
+		p.skeletonStore = r.skeletonStore
+		r.skelPartStart(part)
+	}
+	if err := p.parseSharedStringsPart(data, part, nil); err != nil {
+		return nil, nil, err
+	}
+	p.skelFlush()
+	if p.shared.translated {
+		r.skelPartEnd(part)
+	}
+	scans := map[string]*sheetScan{}
+	for _, sheet := range info.translatableParts {
+		if info.partTypes[sheet] != relTypeWorksheet {
+			continue
+		}
+		if zf := zipFileByName(zr, sheet); zf != nil {
+			p.hiddenSheet = info.hiddenSheets[sheet]
+			if scans[sheet], err = p.scanSheet(ctx, zipOpener(zf)); err != nil {
+				return nil, nil, fmt.Errorf("openxml: reading %s: %w", sheet, err)
+			}
+		}
+	}
+	return p.shared, scans, nil
 }
 
 // emitSettingsLangSkeleton emits a skeleton segment for a WordprocessingML
@@ -490,13 +580,8 @@ func (r *Reader) skelPartEnd(partPath string) {
 	}
 }
 
-func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *model.Part) bool {
-	select {
-	case ch <- model.PartResult{Part: part}:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+func (r *Reader) emit(ctx context.Context, _ chan<- model.PartResult, part *model.Part) bool {
+	return r.tables.Emit(part) && ctx.Err() == nil
 }
 
 // emitMediaParts scans the ZIP for embedded media files (word/media/*, ppt/media/*)
@@ -582,11 +667,15 @@ func detectMediaMIME(filename string) string {
 	switch ext {
 	case ".png":
 		return "image/png"
-	case ".jpg", ".jpeg":
+	case ".jpg", ".jpeg", ".jpe", ".jfif":
 		return "image/jpeg"
 	case ".gif":
 		return "image/gif"
-	case ".bmp":
+	case ".webp":
+		return "image/webp"
+	case ".wdp", ".jxr":
+		return "image/vnd.ms-photo"
+	case ".bmp", ".dib":
 		return "image/bmp"
 	case ".tiff", ".tif":
 		return "image/tiff"
@@ -596,6 +685,42 @@ func detectMediaMIME(filename string) string {
 		return "image/x-emf"
 	case ".wmf":
 		return "image/x-wmf"
+	case ".mp4", ".m4v":
+		return "video/mp4"
+	case ".mov", ".qt":
+		return "video/quicktime"
+	case ".wmv", ".asf":
+		return "video/x-ms-wmv"
+	case ".avi":
+		return "video/x-msvideo"
+	case ".mpg", ".mpeg", ".mpe":
+		return "video/mpeg"
+	case ".webm":
+		return "video/webm"
+	case ".mkv":
+		return "video/x-matroska"
+	case ".ogv":
+		return "video/ogg"
+	case ".mp3":
+		return "audio/mpeg"
+	case ".m4a", ".mp4a":
+		return "audio/mp4"
+	case ".wav":
+		return "audio/wav"
+	case ".wma":
+		return "audio/x-ms-wma"
+	case ".aac", ".adts":
+		return "audio/aac"
+	case ".ogg", ".oga":
+		return "audio/ogg"
+	case ".aif", ".aiff", ".aifc":
+		return "audio/aiff"
+	case ".au", ".snd":
+		return "audio/basic"
+	case ".mid", ".midi", ".rmi":
+		return "audio/midi"
+	case ".flac":
+		return "audio/flac"
 	default:
 		return "application/octet-stream"
 	}
@@ -613,11 +738,11 @@ func (r *Reader) Close() error {
 	return nil
 }
 
-// readZipFile reads the contents of a ZIP file entry, bounded by the shared
-// safeio zip limits (per-entry uncompressed size + inflate-ratio zip-bomb
-// guard, enforced on the actual decompressed stream).
+// readZipFile reads an XML part of the package, bounded by the shared safeio
+// limits: its uncompressed size and inflate ratio, enforced on the actual
+// decompressed stream, and how deep its elements are nested.
 func readZipFile(f *zip.File) ([]byte, error) {
-	return safeio.DefaultZipLimits.ReadEntry(f)
+	return safeio.DefaultZipLimits.ReadXML(f)
 }
 
 // corePropsParser parses docProps/core.xml with skeleton support.
@@ -732,6 +857,7 @@ func parseCoreProperties(data []byte, partPath string, blockCounter *int, emitBl
 					block.Type = "property"
 					block.Properties["partPath"] = partPath
 					block.Properties["element"] = currentElement
+					block.SetLayoutLayer(model.LayerMetadata)
 					emitBlock(block)
 				} else {
 					// Nothing was extracted, so the element goes back as

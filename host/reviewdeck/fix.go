@@ -1,6 +1,7 @@
 package reviewdeck
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,14 +13,15 @@ import (
 	editdiff "github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/review"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/memory"
 )
 
 // Fix candidates are the ready-made corrections a reviewer picks from for one
-// translation: the draft with the term rules applied, the content memory's
-// alternatives for the source, and on request an AI rewrite for a reason the
-// reviewer gives. Each is a run sequence a set_content sends as it stands,
+// translation: the draft with the term rules applied, what the content memory
+// holds approved for the same words or for this text before it changed, and on
+// request an AI rewrite for a reason the reviewer gives. Each is a run sequence a set_content sends as it stands,
 // with a word diff against the draft. Kapi Desktop, the CLI and the Bowrain
 // server compute them here, so every surface offers the same fixes.
 
@@ -29,7 +31,8 @@ type FixKind string
 const (
 	// FixTerm is the draft with the replacements its term rules name.
 	FixTerm FixKind = "term"
-	// FixMemory is a content-memory translation of the same source.
+	// FixMemory is a translation from the content memory: one approved for the
+	// same words, or the one approved for this text before it changed.
 	FixMemory FixKind = "memory"
 	// FixAI is a model's rewrite of the draft for a given reason.
 	FixAI FixKind = "ai"
@@ -103,8 +106,13 @@ type FixCandidate struct {
 	Reasons []FixReason `json:"reasons"`
 	// Changes are the substitutions of a term fix.
 	Changes []FixChange `json:"changes,omitempty"`
-	// Score is a content-memory match's score, from 0 to 100.
+	// Score is how closely the words an approved translation was found for
+	// match this text's, from 0 to 100. Only capitals, spacing and
+	// punctuation can differ.
 	Score *int `json:"score,omitempty"`
+	// Source is the wording a translation was approved for, when this text
+	// has changed since, written as Text is.
+	Source string `json:"source,omitempty"`
 }
 
 // DroppedFix is a candidate that was computed and not offered, with the
@@ -132,13 +140,14 @@ type FixCandidatesRequest struct {
 	// TermRules are the word rules in force for the target language at the
 	// unit's point. Their replacements make the term fix.
 	TermRules []profile.TermRuleSet
-	// Memory is the content memory alternatives are looked up in. Nil offers
-	// none.
+	// Memory is the content memory approved translations are read from. Nil
+	// offers none.
 	Memory memory.ContentMemory
-	// MemoryProjectID boosts matches from the unit's own project.
+	// MemoryProjectID is the unit's project where several share the memory:
+	// its answers come first, and the unit's history is read in it.
 	MemoryProjectID string
-	// MemoryProjects are the projects whose entries offer an alternative. Nil
-	// takes every entry.
+	// MemoryProjects are the projects whose answers for the same words are
+	// offered. Nil takes every project's.
 	MemoryProjects *memory.ProjectAllowList
 	// AI, when set, asks for an AI rewrite through the chain it builds.
 	AI FixAIChain
@@ -147,7 +156,24 @@ type FixCandidatesRequest struct {
 	Findings []string
 	// Instruction is extra guidance for the AI rewrite.
 	Instruction string
+	// Note words the note for a kind of candidate that err keeps away. Nil
+	// shows err as it is, which suits a reader on the machine it happened on.
+	Note func(kind FixKind, err error) string
 }
+
+// note is the line that says why a kind of candidate is missing.
+func (r FixCandidatesRequest) note(kind FixKind, err error) string {
+	switch {
+	case r.Note != nil:
+		return r.Note(kind, err)
+	case kind == FixMemory:
+		return "the content memory could not be read: " + err.Error()
+	}
+	return "no AI rewrite: " + err.Error()
+}
+
+// ErrEmptyRewrite is a model's answer that holds no translation.
+var ErrEmptyRewrite = errors.New("the model returned an empty translation. Try a more specific instruction")
 
 // FixCandidatesResult is what FixCandidates offers.
 type FixCandidatesResult struct {
@@ -157,15 +183,20 @@ type FixCandidatesResult struct {
 	Notes []string `json:"notes"`
 }
 
-// memoryAlternatives is how many content-memory matches FixCandidates offers.
+// memoryAlternatives is how many approved translations of the same words
+// FixCandidates offers.
 const memoryAlternatives = 3
 
 // FixCandidates computes the corrections for one translation: the term fix
-// (FixTerm), the content memory's alternatives (FixMemory) and, when req.AI
-// is set, an AI rewrite (FixAI). A candidate identical to the draft, or to a
-// candidate before it, is left out. Every candidate passes the inline-code
+// (FixTerm), what the content memory holds approved for it (FixMemory) and,
+// when req.AI is set, an AI rewrite (FixAI). A fix is one tap, so the memory
+// offers only what was approved for the same words (review.ApprovedAnswers)
+// and what was approved for this text before it changed
+// (review.EarlierAnswer), never the translation of a text that reads alike. A
+// candidate identical to the draft, or to a candidate before it, is left out. Every candidate passes the inline-code
 // guard a set_content of it meets in the change service; one that does not
-// is listed under Dropped. The candidates are ordered by req.Reason.
+// is listed under Dropped. The candidates are ordered by req.Reason, with the
+// translation of words that have changed since last.
 func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidatesResult, error) {
 	if req.Block == nil {
 		return nil, errors.New("fix candidates: no block")
@@ -199,36 +230,27 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 		}
 	}
 
-	if req.Memory != nil {
-		lookup := &model.Block{ID: "fix-lookup", Translatable: true, SourceLocale: req.Source}
-		lookup.SetSourceRuns(req.Block.SourceRuns())
-		opts := memory.DefaultLookupOptions()
-		// One more than offered, since a match identical to the draft is left out.
-		opts.MaxResults = memoryAlternatives + 1
-		opts.ProjectID = req.MemoryProjectID
-		opts.AllowProjects = req.MemoryProjects
-		matches, err := req.Memory.Lookup(ctx, lookup, req.Source, req.Target, opts)
-		if err != nil {
-			out.Notes = append(out.Notes, "the content memory could not be read: "+err.Error())
+	approved, err := approvedFixes(ctx, req)
+	if err != nil {
+		out.Notes = append(out.Notes, req.note(FixMemory, err))
+	}
+	sameWords, unfit := 0, map[string]bool{}
+	for _, c := range approved {
+		if c.Source == "" && sameWords == memoryAlternatives {
+			continue
 		}
-		offered := 0
-		for _, m := range matches {
-			runs := model.CloneRuns(m.Entry.Variant(req.Target))
-			if len(runs) == 0 || offered == memoryAlternatives {
-				continue
+		if len(c.Runs) == 0 {
+			// The memory can hold many of one kind, and one line says it for all.
+			if !unfit[c.Label] {
+				out.Dropped = append(out.Dropped, DroppedFix{Kind: c.Kind, Label: c.Label, Why: "its links, formatting or placeholders are not those of this text"})
 			}
-			score := int(m.Score*100 + 0.5)
-			label := fmt.Sprintf("Content memory, %d%% match", score)
-			if !model.DiffRunCodes(req.Block.SourceRuns(), runs).Balanced() {
-				out.Dropped = append(out.Dropped, DroppedFix{Kind: FixMemory, Label: label, Why: "it drops or adds a placeholder the source holds"})
-				continue
-			}
-			before := len(out.Candidates)
-			offer(FixCandidate{Kind: FixMemory, Label: label, Runs: runs, Score: &score,
-				Reasons: []FixReason{FixReasonWrongTerm, FixReasonMeaning, FixReasonPlaceholder}})
-			if len(out.Candidates) > before {
-				offered++
-			}
+			unfit[c.Label] = true
+			continue
+		}
+		before := len(out.Candidates)
+		offer(c)
+		if c.Source == "" {
+			sameWords += len(out.Candidates) - before
 		}
 	}
 
@@ -236,13 +258,13 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 		instruction := FixInstruction(model.RenderRunsWithData(draft), req.Reason, req.Findings, req.Instruction)
 		chain, release, err := req.AI(ctx, instruction)
 		if err != nil {
-			out.Notes = append(out.Notes, "no AI rewrite: "+err.Error())
+			out.Notes = append(out.Notes, req.note(FixAI, err))
 		} else {
 			runs, perr := ProposeRewrite(ctx, chain, req.Block, req.Target)
 			release()
 			switch {
 			case perr != nil:
-				out.Notes = append(out.Notes, "no AI rewrite: "+perr.Error())
+				out.Notes = append(out.Notes, req.note(FixAI, perr))
 			default:
 				reasons := []FixReason{}
 				label := "AI rewrite"
@@ -260,11 +282,60 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 	}
 
 	order := fixOrder(req.Reason)
-	slices.SortStableFunc(out.Candidates, func(a, b FixCandidate) int {
-		return slices.Index(order, a.Kind) - slices.Index(order, b.Kind)
-	})
+	rank := func(c FixCandidate) int {
+		if c.Source != "" {
+			return len(order)
+		}
+		return slices.Index(order, c.Kind)
+	}
+	slices.SortStableFunc(out.Candidates, func(a, b FixCandidate) int { return rank(a) - rank(b) })
 	return out, nil
 }
+
+// approvedFixes are the translations the content memory holds approved for the
+// unit: every one of its words, the best first, and then the one approved for
+// the unit before its text changed. Each is written with the unit's own links
+// and images (memory.ReuseFor), and has no runs where it cannot be. What was
+// read comes back beside an error.
+func approvedFixes(ctx context.Context, req FixCandidatesRequest) ([]FixCandidate, error) {
+	if req.Memory == nil {
+		return nil, nil
+	}
+	own := req.Block.SourceRuns()
+	fix := func(e memory.Entry, label string) FixCandidate {
+		c := FixCandidate{Kind: FixMemory, Label: label, Reasons: []FixReason{FixReasonWrongTerm, FixReasonMeaning, FixReasonPlaceholder}}
+		if r, ok := memory.ReuseFor([]memory.Match{{Entry: e}}, own, req.Source, req.Target); ok {
+			c.Runs = r.Target
+		}
+		return c
+	}
+	var out []FixCandidate
+	matches, err := review.ApprovedAnswers(ctx, req.Memory, req.Block, req.Source, req.Target, req.MemoryProjectID, req.MemoryProjects)
+	for _, m := range matches {
+		c := fix(m.Entry, labelSameWords)
+		score := int(m.Score*100 + 0.5)
+		c.Score = &score
+		out = append(out, c)
+	}
+	vr, ok := req.Memory.(memory.VersionReader)
+	if !ok {
+		return out, err
+	}
+	earlier, eerr := review.EarlierAnswer(ctx, vr, req.MemoryProjectID, req.Block, req.Source, req.Target)
+	if earlier == nil {
+		return out, cmp.Or(err, eerr)
+	}
+	was := earlier.Entry.Variant(req.Source)
+	if model.RenderRunsWithData(was) == model.RenderRunsWithData(own) {
+		return append(out, fix(earlier.Entry, labelSameWords)), err
+	}
+	c := fix(earlier.Entry, "Approved before the source changed")
+	c.Source = model.RenderRunsWithData(was)
+	return append(out, c), err
+}
+
+// labelSameWords names a translation approved for the words the text has now.
+const labelSameWords = "Approved before for the same words"
 
 // fixOrder is the order candidate kinds are offered in for a reason.
 func fixOrder(r FixReason) []FixKind {
@@ -414,7 +485,7 @@ func ProposeRewrite(ctx context.Context, chain []tool.Tool, b *model.Block, targ
 	}
 	runs := work.TargetRuns(target)
 	if strings.TrimSpace(model.RunsText(runs)) == "" && !model.RunsHaveInlineCodes(runs) {
-		return nil, errors.New("the model returned an empty translation. Try a more specific instruction")
+		return nil, ErrEmptyRewrite
 	}
 	return runs, nil
 }

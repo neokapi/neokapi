@@ -68,12 +68,12 @@ bulk of the corpus, and no person reviews it block by block.
 
 ### Level 1: coordinates
 
-The axes the recipe declares: `profiles` (products) and their `channels`,
+The axes `kapi.yaml` declares: `profiles` (products) and their `channels`,
 `defaults.coordinates` (brand and any declared axis), `target_languages`, and
 the voice each profile binds. A context scan proposes axes for a project that
 declares none (`InferAxes`). The decisions are few and each one moves
 everything under it, so they come first and they are confirmed explicitly,
-even when the recipe already states them: a recipe written by an agent is a
+even when `kapi.yaml` already states them: a `kapi.yaml` written by an agent is a
 proposal until a person keeps it.
 
 ### Level 2: context
@@ -218,7 +218,7 @@ on a project of this size, and it is the setting where the founder's attention
 has the most reach.
 
 Involvement is a Bowrain project setting, set by a manager on the project's
-languages screen. It is never a recipe key: team settings live on the Bowrain
+languages screen. It is never a `kapi.yaml` key: team settings live on the Bowrain
 project.
 
 ### Involvement per coordinate
@@ -438,9 +438,36 @@ stream (consumer group `term-proposals-auto`,
 `bowrain/server/review_plan_autopropose.go`). The triggers for one project
 are coalesced: the job starts once they have been quiet for 30 seconds. It
 starts the whole-project proposal job when a concept of the project with a
-source term has no proposal and no usable term in a target language
-(`termcandidate.NeedsTranslation`).
+source term has no usable term in a target language
+(`termcandidate.NeedsTranslation`), no proposal waits for it, and the AI has
+not been asked for it before.
 
+- A proposal is a row of `term_proposals` (`bowrain/termproposal`), by
+  workspace, concept and language: the term, its other forms, the terms a
+  reviewer turned down, and a digest of the question last asked with the job
+  that asked it. It is no part of the concept, so filing or rejecting one
+  writes nothing to the terms and moves no revision. The row goes with its
+  concept and with its workspace.
+- The job asks for the terms and then for their forms, through
+  `terms/expand`, the code behind `kapi terms expand`. It records the
+  question before it calls the AI: where the row cannot be written, nothing is
+  asked and nothing is paid. The same question is not asked twice on its own.
+  A changed term or definition is another question, and `POST
+  /:ws/:id/context/term-proposals` asks again.
+- A proposal is dropped when the concept gets a term in that language in
+  another way.
+- A person decides it, as they decide a candidate: a tool's token is offered
+  neither. The decision holds in every project the concept applies in, so a
+  keep and a reject both take `manage_terms` in each of them. `termDecider`
+  (`bowrain/server/term_decision.go`) answers that for the card, the queue, the
+  inbox, the plan and the decision.
+- Somebody who manages terms in this project but not in all of those suggests a
+  wording: the keep answers `suggested`, and the wording waits in the
+  proposal's row, one for each member. The card shows it to whoever may decide.
+  It goes with the proposal, whichever way that is decided. A candidate has no
+  wording to suggest, so such a reader decides nothing about it.
+- A rejection and a suggestion are published as `context.recorded` events that
+  name who made them.
 - The job is the platform's, on behalf of the project. It records no person;
   its proposals carry the identity `tool/term-proposal`, and the reviewer who
   keeps one is the person the keep is credited to.
@@ -454,14 +481,9 @@ source term has no proposal and no usable term in a target language
   same as `steps[].proposals`: `queued` or `processing` while the job runs,
   or the reason it waits.
 
-Keeping a proposed target term starts a term-forms job
-(`jobs.TermFormsRequest`) for that concept and language, under the same
-guard. The worker asks the platform AI for the forms through
-`terms/expand`, the code behind `kapi terms expand`, bills the
-tokens like a scan phase, and writes the forms onto the term as read when
-the answer arrives. A term that declares forms already is not asked about.
-The concept's revision time stays as the keep left it, so the context deck
-does not deal the concept again.
+A keep writes the term with its forms, both as the card showed them or as the
+reviewer left them. A term in the reviewer's own wording is kept with the
+forms the reviewer gives it; `kapi terms expand` adds others.
 
 ### The settle pass runs after a stream drafts
 
@@ -560,16 +582,13 @@ The founder accepted each recommendation on 2026-11-19:
    and the plan's context step shows its state. AI-proposed
    translations of kept terms: built. Keeping a candidate starts a job that
    proposes the term in each target language (prompt `term.translate`, with
-   the definition and up to three source blocks that use the term); the
-   proposal sits on the concept as the property `term_proposal.<locale>`
-   until a reviewer keeps it, edits it or turns it down
-   (`term_proposal_rejected.<locale>`), and the deck deals it right after
-   the source-term card, in the reviewer's languages.
+   the definition and up to three source blocks that use the term), with
+   its other forms. The proposal waits in a table of its own until a
+   reviewer keeps it, edits it or turns it down, and the deck deals it right
+   after the source-term card, in the reviewer's languages.
    `POST /:ws/:id/context/term-proposals` runs the same job for the whole
    project, and the server runs it on its own (see "Target terms are
-   proposed on their own"). Keeping a proposal, as filed or in the
-   reviewer's wording, starts a job that writes the kept term's forms through
-   the code behind `kapi terms expand` (`terms/expand`).
+   proposed on their own").
 4. Context deck ordered by reach. Built for candidate terms; the rest of the
    deck keeps its order by kind. Sessions over the deck: built (see
    [Context sessions](#context-sessions)).
@@ -627,7 +646,7 @@ The founder accepted each recommendation on 2026-11-19:
     plan route's own code from the plan's snapshot, once per project with
     work waiting or a saved list, and not for the rest. A person with `manage_project` turns a target language on or off
     through `POST /:ws/:id/review/languages/project`, which files a pending
-    recipe change on `defaults.target_languages` and a `recipe.changed` feed
+    change to `kapi.yaml` on `defaults.target_languages` and a `recipe.changed` feed
     entry; the project's languages change when the next pull applies it. On
     the phone the Review tab shows, per project, the step it is on ("step 2
     of 5"), one Next card with the step's title, one fact and one button, the

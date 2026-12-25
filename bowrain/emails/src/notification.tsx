@@ -26,6 +26,7 @@ import {
   link,
   footer,
   footerText,
+  turnOff,
 } from "./theme";
 
 interface NotificationEmailProps {
@@ -44,13 +45,15 @@ interface NotificationEmailProps {
   actionURL?: string;
   /** Label for the button. */
   actionLabel?: string;
+  /** Page where the reader turns this email off, for the workspace it is about. */
+  settingsURL: string;
 }
 
 /**
  * Branded immediate notification email for Bowrain.
  *
  * Sent for urgent/high-priority notifications that need immediate attention
- * (e.g. quality gate failures, deadline approaching, flow failures).
+ * (e.g. quality gate failures, flow failures).
  */
 export const NotificationEmail = ({
   title,
@@ -59,6 +62,7 @@ export const NotificationEmail = ({
   priority,
   actionURL,
   actionLabel,
+  settingsURL,
 }: NotificationEmailProps) => {
   const isHigh = priority === "high";
 
@@ -114,7 +118,8 @@ export const NotificationEmail = ({
           <Section style={footer}>
             <Text style={footerText}>© Bowrain. All rights reserved.</Text>
             <Text style={footerText}>
-              You received this because you have email notifications enabled for this category.
+              You received this because it could not wait for the next digest.{" "}
+              <Link {...turnOff(settingsURL)}>Turn off emails like this one</Link>
             </Text>
           </Section>
         </Container>

@@ -18,7 +18,8 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// FigmaConnector integrates with the Figma API to fetch text content.
+// FigmaConnector reads the text of a Figma file. Figma's REST API has no
+// endpoint that writes text into a design.
 type FigmaConnector struct {
 	id       string
 	connName string
@@ -97,24 +98,12 @@ func (c *FigmaConnector) Fetch(ctx context.Context, opts platconn.FetchOptions) 
 	c.extractTextNodes(&file.Document, nil, &blocks)
 
 	return []*platconn.ContentItem{{
-		ID:       c.fileKey,
-		Name:     file.Name,
-		Path:     c.fileKey,
-		Format:   "figma",
-		Blocks:   blocks,
-		Metadata: map[string]string{"file_key": c.fileKey},
+		ID:     c.fileKey,
+		Name:   file.Name,
+		Path:   c.fileKey,
+		Format: "figma",
+		Blocks: blocks,
 	}}, nil
-}
-
-func (c *FigmaConnector) Publish(ctx context.Context, items []*platconn.ContentItem, opts platconn.PublishOptions) error {
-	// Figma is fetch-only: the public REST API can read a file's text but has no
-	// endpoint to write text back into design nodes — that is only possible from
-	// inside Figma via the Plugin/Variables API, which cannot be driven from a
-	// server. This is a platform limitation, not an unfinished feature, so we
-	// return a clear, stable error rather than silently no-op'ing a publish.
-	return errors.New(
-		"figma is a read-only source: the Figma REST API cannot write translations back into a design. " +
-			"Apply them inside Figma (e.g. a Figma plugin using the Variables API)")
 }
 
 func (c *FigmaConnector) List(ctx context.Context) ([]*platconn.ContentItem, error) {

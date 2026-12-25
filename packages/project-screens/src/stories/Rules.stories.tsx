@@ -165,7 +165,7 @@ export const CouldNotCount: Story = {
   },
 };
 
-/** Nothing waits: the rules count and the way back to the Map. */
+/** Nothing waits: the rules count and the way back to the Overview. */
 export const NothingToDecide: Story = {
   args: { view: EMPTY_DECIDE_VIEW },
   play: async ({ canvasElement, args }) => {
@@ -226,7 +226,6 @@ export const AssignedToMe: Story = {
 
 /** A port with the reads alone. */
 const READ_ONLY: ProjectScreensPort = {
-  overviewSummary: async () => MAP_PENDING,
   readerFile: async () => READER_WITH_FIXES,
   decideView: async () => DECIDE_VIEW,
   passage: readKapiMart,

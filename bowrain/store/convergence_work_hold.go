@@ -187,6 +187,58 @@ func (s *ConvergenceRunStore) WorkspaceHeldStreams(ctx context.Context, workspac
 	return out, rows.Err()
 }
 
+// StoppedWork is work of a stream that no run takes up by itself: held for
+// Reason, or left to a person when Reason is empty.
+type StoppedWork struct {
+	ProjectID string
+	Stream    string
+	Reason    string
+	// Rows are its first items, each in every language it waits in. A row for a
+	// whole stream has no item.
+	Rows [][2]string
+	// Items is how many items it is in all.
+	Items int
+}
+
+// StoppedWork returns what is held or left to a person in the projects, by
+// project, stream and reason, with the rows of the first per items of each.
+func (s *ConvergenceRunStore) StoppedWork(ctx context.Context, projectIDs []string, per int) ([]StoppedWork, error) {
+	if len(projectIDs) == 0 {
+		return nil, nil
+	}
+	match := "project_id = ANY($1)"
+	if !s.pg {
+		match = "project_id IN (SELECT value FROM json_each($1))"
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT project_id, stream, hold_reason, item, locale, place + from_last - 1 FROM (
+			SELECT project_id, stream, hold_reason, item, locale,
+				DENSE_RANK() OVER (PARTITION BY project_id, stream, state, hold_reason ORDER BY item) AS place,
+				DENSE_RANK() OVER (PARTITION BY project_id, stream, state, hold_reason ORDER BY item DESC) AS from_last
+			FROM convergence_work WHERE state IN ($2, $3) AND `+match+`
+		 ) w WHERE place <= $4
+		 ORDER BY project_id, CASE WHEN stream = 'main' THEN 0 ELSE 1 END, stream, hold_reason, item, locale`,
+		s.listArg(projectIDs), WorkHeld, WorkNeedsPerson, max(per, 1))
+	if err != nil {
+		return nil, fmt.Errorf("stopped work: %w", err)
+	}
+	defer rows.Close()
+	var out []StoppedWork
+	for rows.Next() {
+		var w StoppedWork
+		var row [2]string
+		if err := rows.Scan(&w.ProjectID, &w.Stream, &w.Reason, &row[0], &row[1], &w.Items); err != nil {
+			return nil, fmt.Errorf("stopped work: %w", err)
+		}
+		if n := len(out); n == 0 || out[n-1].ProjectID != w.ProjectID || out[n-1].Stream != w.Stream || out[n-1].Reason != w.Reason {
+			out = append(out, w)
+		}
+		last := &out[len(out)-1]
+		last.Rows = append(last.Rows, row)
+	}
+	return out, rows.Err()
+}
+
 // StreamHoldReason returns the reason the project's stream holds work for,
 // or "" when it holds none. Of several reasons it returns the one held
 // longest.

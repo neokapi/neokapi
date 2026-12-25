@@ -251,7 +251,7 @@ var ExecSurfaceSources = []string{"Flows", "FlowsDir", "Defaults", "Collections"
 // ExecSurfaceNonSources names the recipe fields that declare no step, preset
 // or format, so the walk passes them over.
 var ExecSurfaceNonSources = map[string]string{
-	"Version":          "the recipe format version",
+	"Version":          "the format version of kapi.yaml",
 	"ID":               "the project's identity",
 	"Name":             "a label",
 	"Plugins":          "which installed plugins the project needs; a plugin is installed code, decided at install",
@@ -267,9 +267,9 @@ var ExecSurfaceNonSources = map[string]string{
 	"EstablishedGate":  "a check gate over findings",
 	"EstablishedGates": "check gates over findings",
 	"SourceGate":       "a check gate over findings",
-	"Requires":         "the kapi and plugin versions the recipe needs",
+	"Requires":         "the kapi and plugin versions kapi.yaml needs",
 	"Context":          "where the context is kept, decided by the context-store approval",
-	"Extras":           "keys a registered recipe extension decodes, such as a venue's settings; an extension is installed code",
+	"Extras":           "keys a registered extension decodes, such as a venue's settings; an extension is installed code",
 }
 
 // ExecSurfaceDefaultsSources names the `defaults:` fields ExecSurface reads:

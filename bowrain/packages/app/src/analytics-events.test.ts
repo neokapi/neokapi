@@ -6,12 +6,9 @@ describe("featureFromRoutePattern", () => {
     featureFromRoutePattern(`/$workspace/${path}`, projectPicked);
 
   it("keeps the event value a page had at its former address", () => {
-    expect(page("tasks")).toBe("tasks");
-    expect(page("runs")).toBe("runs");
+    expect(page("runs/$run")).toBe("runs");
     expect(page("activity/$entry")).toBe("feed");
-    expect(page("activity/context")).toBe("context_activity");
     expect(page("content")).toBe("project_source");
-    expect(page("content/languages")).toBe("project_overview");
     expect(page("context/explorer")).toBe("context_explorer");
     expect(page("context/explorer/pinned")).toBe("pinned");
     expect(page("context/terms")).toBe("context_concepts");
@@ -34,8 +31,6 @@ describe("featureFromRoutePattern", () => {
   it("tells one project's page from every project's", () => {
     expect(page("", true)).toBe("map");
     expect(page("")).toBe("dashboard");
-    expect(page("activity", true)).toBe("feed");
-    expect(page("activity")).toBe("activities");
     expect(page("review", true)).toBe("review");
     expect(page("review")).toBe("review_inbox");
     expect(page("settings/", true)).toBe("project_settings");

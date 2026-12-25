@@ -40,7 +40,7 @@ func TestDamagedScopeRowFailsTheRead(t *testing.T) {
 			}))
 			g := &platauth.Group{WorkspaceID: "ws-1", Name: "reviewers"}
 			require.NoError(t, s.CreateGroup(ctx, g))
-			require.NoError(t, s.AddGroupMember(ctx, g.ID, "grouped"))
+			require.NoError(t, s.AddGroupMember(ctx, g.ID, "grouped", nil))
 			require.NoError(t, s.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
 				GroupID: g.ID, WorkspaceID: "ws-1", ProjectID: "proj-1", RoleID: roleID,
 				Languages:   []string{"fr"},

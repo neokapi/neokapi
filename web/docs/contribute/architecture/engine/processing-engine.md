@@ -197,6 +197,12 @@ be edited in place (`format.CheckEdit`,
 refuses, the run fails for that file with the writer's reason, and the file
 keeps its bytes.
 
+A run into a language reads which language the destination names before it
+reads the document. A destination in another language keeps its bytes, and the
+run fails for that file ([the format system](format-system.md)). A run that
+writes a draft first is checked against the file the draft is delivered to
+(`Documents.Destination`).
+
 A caller that records what a run changed follows each document through
 `FileRunnerConfig.Documents`. It receives every block as the block leaves the
 reader and as it goes to the writer, and it commits the staged document itself.
@@ -301,7 +307,7 @@ disk, grouped by source:
 - `built-in`: ships with neokapi, immutable
 - `user`: created by the user, stored in the user's config directory
 
-A project declares its own named flows in the `flows:` block of its recipe.
+A project declares its own named flows in the `flows:` block of its `kapi.yaml`.
 They are not stored as files ([Flows and I/O binding](flows-and-io-binding.md)).
 
 ### Steps-based YAML format {#steps-based-yaml-format}
@@ -356,7 +362,7 @@ Each tool instance has its own `goja.Runtime`. This is safe because
 `ToolFactory` gives one instance per goroutine. The JS API exposes `part`,
 `emit()`, `skip()`, and `log()` for filtering and transforming parts. You can
 write small custom transformations without Go code. `script` is in the **exec
-class**, so a recipe cannot enable it without a person's approval
+class**, so a `kapi.yaml` cannot enable it without a person's approval
 ([Execution trust](execution-trust.md)).
 
 ### Terminology: Okapi → neokapi {#terminology-okapi--neokapi}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -49,7 +50,11 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	if !platauth.ValidRoles[role] {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role"})
 	}
-	if err := s.requireOwnerToGrantOwner(c, role); err != nil {
+	may, err := s.rolesWithinCaller(c)
+	if err != nil {
+		return err
+	}
+	if err := s.requireRoleToGive(c, may, role); err != nil {
 		return err
 	}
 
@@ -78,10 +83,10 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 
 	// Send invite email asynchronously if email is provided and mailer is configured.
 	if inv.Email != "" && s.Mailer != nil {
-		baseURL := requestBaseURL(c)
+		origin := s.mailOrigin(c)
 		wsSlug := c.Param("ws")
 		s.goContained(context.WithoutCancel(ctx), "invite email", func(ctx context.Context) {
-			s.sendInviteEmail(ctx, inv, baseURL, wsSlug)
+			s.sendInviteEmail(ctx, inv, origin, wsSlug)
 		})
 	}
 
@@ -91,8 +96,11 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 // sendInviteEmail renders and sends a branded invite email. When the invited
 // address already belongs to a Bowrain user, the email is rendered in that
 // user's locale; unknown recipients get English.
-func (s *Server) sendInviteEmail(ctx context.Context, inv *platauth.Invite, baseURL, workspaceName string) {
-	joinURL := baseURL + "/join/" + inv.Code
+func (s *Server) sendInviteEmail(ctx context.Context, inv *platauth.Invite, origin mailOrigin, workspaceName string) {
+	joinURL := origin.linkFor(ctx, "invite email", applink.Join(inv.Code), "invite", inv.ID)
+	if joinURL == "" {
+		return
+	}
 
 	data := mailer.InviteData{
 		WorkspaceName: workspaceName,
@@ -180,7 +188,7 @@ func (s *Server) HandleAcceptInvite(c *echo.Context) error {
 	ctx := c.Request().Context()
 	accepted, err := s.Services.Auth.AcceptInvite(ctx, code, userID)
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 	// The route names no workspace, so the event takes the invitation's. The
 	// invitation is recorded by its id: the code is what admits a member.

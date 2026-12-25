@@ -18,6 +18,13 @@ appId: cloud.bowrain.app
     timeout: 20000
 - tapOn:
     id: project-${PROJECT}
+# The project's page leads to its languages in the Content tab.
+- extendedWaitUntil:
+    visible:
+      id: project-languages
+    timeout: 20000
+- tapOn:
+    id: project-languages
 - extendedWaitUntil:
     visible:
       id: language-${LOCALE}

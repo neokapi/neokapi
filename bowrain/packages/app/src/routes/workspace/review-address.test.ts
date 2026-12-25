@@ -6,7 +6,6 @@ import {
   itemAddress,
   questionAddress,
   reviewSearch,
-  sourceAddress,
 } from "./review-address";
 
 const place = { project: "p1", stream: "main", line: "" };
@@ -33,6 +32,15 @@ describe("the address of an item of the queue", () => {
         id: "c-1/de",
         kind: "suggestion",
         term: { item: { kind: "term_proposal", id: "c-1/de" }, text: "" },
+      },
+    ],
+    [
+      "suggested:0op1",
+      {
+        ...place,
+        id: "0op1",
+        kind: "suggestion",
+        term: { item: { kind: "op", id: "0op1" }, text: "" },
       },
     ],
     [
@@ -71,7 +79,6 @@ describe("the address of an item of the queue", () => {
 
   it("is the one other pages link to", () => {
     expect(changeAddress("cs-1")).toBe("change:cs-1");
-    expect(sourceAddress("s-1")).toBe("source:s-1");
     expect(questionAddress("suggested:op-1")).toBe("question:op-1");
     expect(questionAddress("conflict:op-1")).toBe("question:op-1");
   });

@@ -38,7 +38,8 @@ The front page opens a visitor's file in an engine of its own
 (`web/src/components/open-file/pageEngine.ts`). It runs in memory and stops
 when the visitor leaves the page, so the file is never in the browser's
 storage. `web/scripts/assert-opened-file-stays.mjs` checks this on a
-production build. The labs and the playground share the engine described here.
+production build, and CI runs it for every pull request that builds the site.
+The labs and the playground share the engine described here.
 
 The front page also offers a finding's replacement and the changed file as a
 download. `inspectAnnotated` with `fix: true` gives the finding a change
@@ -81,7 +82,7 @@ in the learning package.
 lesson. The transcript and file pane reflect one session.
 
 1. The player boots the engine and requests a reset of `/learn`. Two
-   labs using the same recipe name can share project context even if
+   labs using the same `kapi.yaml` name can share project context even if
    their directories differ. Resetting the learning tree clears that
    state. If reset fails the player logs a warning and continues, so
    earlier decisions can still affect the result.

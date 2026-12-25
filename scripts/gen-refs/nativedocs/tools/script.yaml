@@ -14,14 +14,14 @@ overview: |
   script neither emits nor skips, the part passes through with any in-place
   text edits applied. The script is provided inline or read from a `.js` file.
 
-  **This tool runs code the recipe chooses, so it is gated.** It is exec-class:
-  the script is recipe-supplied, `file` reads a path the recipe names, and a
-  recipe is bound by entering a directory. kapi therefore asks once per project,
+  **This tool runs code the project chooses, so it is gated.** It is exec-class:
+  the project supplies the script, `file` reads a path it names, and a
+  project is bound by entering a directory. kapi therefore asks once per project,
   before anything else happens with it, and remembers the answer; an unattended
   run with nobody to ask refuses rather than assumes. `KAPI_TRUST_EXEC=1` grants
   it where the pipeline author decides, rather than the repository being
   processed. The same classification withholds this tool from the agent surface,
-  from the engine API, and from any recipe arriving inside a `.kpz`. See
+  from the engine API, and from any project arriving inside a `.kpz`. See
   [Execution trust](/contribute/architecture/engine/execution-trust).
 parameters:
   source:
@@ -42,7 +42,7 @@ parameters:
     description: Path to a JavaScript file.
     help: |
       Path to a `.js` file to load and run, used when `source` is `file`.
-      Required in that mode. In a recipe, a relative path is read from the
+      Required in that mode. In a project, a relative path is read from the
       project root, the directory that holds `kapi.yaml`, wherever kapi was
       started; with `kapi exec script` it is read from the current directory.
     values: "file path"

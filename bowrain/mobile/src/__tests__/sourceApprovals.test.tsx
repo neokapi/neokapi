@@ -9,14 +9,10 @@ import ReviewInbox from "../app/(tabs)/review/index";
 import { waitingSummary } from "../components/home/HomeCards";
 import { anyWaiting, projectKey, summarize } from "../lib/home";
 import { sourceApprovalsUrl } from "../lib/reviewNav";
+import { startAt } from "./routerMock";
 import { withTestProviders } from "./testProviders";
 
-jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
-  Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({}),
-  useFocusEffect: () => undefined,
-}));
+jest.mock("expo-router", () => jest.requireActual("./routerMock").expoRouter);
 
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }));
 
@@ -46,6 +42,7 @@ const source = {
 const home: ReviewHome = { context: [], languages: [], sources: [source], projects: [] };
 
 beforeEach(() => {
+  startAt();
   mockHome.mockReset();
   (WebBrowser.openBrowserAsync as jest.Mock).mockReset();
 });
@@ -68,8 +65,7 @@ describe("source approvals in the inbox", () => {
   it("are a row in the Review tab that opens the project's review on the web", async () => {
     mockHome.mockResolvedValue(home);
     await render(withTestProviders(<ReviewInbox />));
-    // Source approvals are content: they sit on the Content path.
-    await fireEvent.press(await screen.findByTestId("review-path-content"));
+    // They sit with the translations, and nothing else waits, so the tab opens there.
     const row = await screen.findByTestId("inbox-source-p1");
     expect(screen.getByText("Source: 2 approvals to decide")).toBeTruthy();
     expect(

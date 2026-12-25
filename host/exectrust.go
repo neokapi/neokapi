@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // Execution trust: a recipe that names an exec-class step runs code its author
@@ -235,7 +236,7 @@ func (a *App) ensureExecTrust(ctx context.Context, recipePath string, proj *proj
 		return nil
 	case found && decision == execTrustDeny:
 		return fmt.Errorf("%w: %s was declined (run kapi trust revoke %s to answer again)",
-			ErrExecNotTrusted, recipePath, recipePath)
+			ErrExecNotTrusted, recipePath, termtext.ShellArg(recipePath))
 	}
 
 	out := opts.Out
@@ -281,7 +282,7 @@ func (a *App) ensureExecTrust(ctx context.Context, recipePath string, proj *proj
 // with what they run, what an answer would check, and the approving command.
 func execNotTrustedError(recipePath string, surface execSurface, why string) error {
 	return fmt.Errorf("%w: %s\n%s\n%s%s. Approve it from a terminal with kapi trust allow -p %s, or set %s=1 if this project is trusted by whoever configured this environment",
-		ErrExecNotTrusted, recipePath, formatExecSites(surface.Sites), formatExecCoverage(surface, execTrustKey(recipePath)), why, recipePath, execTrustEnvVar)
+		ErrExecNotTrusted, recipePath, formatExecSites(surface.Sites), formatExecCoverage(surface, execTrustKey(recipePath)), why, termtext.ShellArg(recipePath), execTrustEnvVar)
 }
 
 // printExecTrustPrompt states the facts the answer depends on: which recipe,

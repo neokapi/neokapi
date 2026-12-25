@@ -86,8 +86,25 @@ A request (`passage.Request`) names an address and an **extent**:
 
 `marks` limits which kinds of mark are gathered. An empty list asks for none.
 
-The address can hold words from the content. Over HTTP, a request therefore
-travels in the body and never in the URL, which servers and proxies log.
+`only` narrows a document to some of its units (`passage.Only`), and a
+container is always read whole:
+
+- `text` keeps the units that say these words, in the document's own edition or
+  in the one asked for. The words match as a reader sees them on a page
+  (`passage.Says`): in upper or lower case, with any white space between two
+  words, and with a character reference as its characters. Any other inline code
+  has no text, so words match across it. Each form of a plural or a select is
+  searched.
+- `standing` keeps the units whose translation is `untranslated`, `waiting` or
+  `rejected`, as the answer's own editions say it, or `failing` a check, by the
+  verdict its holder keeps of it.
+
+The block the address names stays in the answer, so a reader who approves a text
+keeps it on the page. The cursors go from one unit that was kept to the next.
+
+The address and `only` can hold words from the content. Over HTTP, a request
+therefore travels in the body and never in the URL, which servers and proxies
+log. A refusal never quotes them.
 
 ### The answer {#the-answer}
 
@@ -99,28 +116,80 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
 - **The document**: its name, title, format, language and collection. When its
   own edition is written elsewhere, the `owner` says where: a `repository` or a
   `connector`, and its name where the holder knows one. The holder then takes no
-  edit of that edition, and a surface offers none. Translations stay open to
-  edits.
+  edit of that edition, and a surface offers none. An owner of kind `unread`
+  says that the holder could not read who owns the text. It takes no edit until
+  it can. Translations stay open to edits.
 - **The container**: its kind (component, section, window or document), its
   title, and whether it goes on past the units on either side.
+- **What the document was narrowed to**, as `only`, and `counts`: how many units
+  of the whole document are untranslated, waiting, rejected and failing, of all
+  those that say the words. The holder counts them in one reading, when a
+  document is read from a place. A holder that keeps no verdicts, such as a
+  checkout, counts none as failing. A page that continues it has none. A holder that narrows
+  no document gives no `counts` and refuses `only` with `unsupported`, so a
+  surface offers the choice where it has the `counts`, and no answer passes for
+  part of a document when it is the whole.
 - **The units**, one per block, in reading order. A unit has its address, its
   role and heading level, the document's own edition, and the edition asked
   for. Each edition holds its runs, the revision an operation sends back, and
-  its status. A translation is `waiting` until somebody approves it, and `stale`
+  its status. A translation is `waiting` until a reviewer decides it, and `stale`
   once the text it was made from has changed. An approval says that the
   translation holds for the text as it is now, so it ends both. A rejection ends
-  neither. Text that stays the same in every language, such as a code
-  sample, is a unit too, because a reader sees it.
+  the wait, and the translation is `rejected` until a new draft or an edit
+  replaces its wording. It is `rejected` and `waiting` when the new draft says
+  the same again, because a person has to decide then. An edition that not
+  everybody who may write its language may change carries its `access`: the
+  state, `restricted` or `published`, and `yours` when this reader may change it
+  all the same. A surface then offers a new wording or a draft only where it is
+  `yours`. Deciding changes no wording, so `access` does not limit it. An
+  edition without `access` is open. Text that stays the same in every language,
+  such as a code sample, is a unit too, because a reader sees it.
 - **The position in a table**, on a unit that sits in one: the table, the row,
   the column, and how many rows and columns a merged cell covers. Rows and
   columns are counted from the start of the table, so a passage that begins in
   the middle of one gives the same numbers. An empty cell is no unit, and it
   keeps its number. The numbers are safe to lay out: a merged cell never covers
-  more than the table's cells in the answer reach, and a unit whose position no
-  table can have has none. The table is named by a key of its first block. A client
-  that has a cell without its column heading asks for the document at that key.
-  The reader of the format records the position, and a unit whose reader
-  records none has none.
+  more than the table has, and a unit whose position no table can have has none.
+  The table is named by a key of its first block. A client that has a cell without
+  its column heading asks for the document at that key. The reader of the format
+  records the position, and a unit whose reader records none has none. A cell of a
+  worksheet also has the `name` it has in its sheet, such as `B4`.
+- **The size of a table**, because no unit stands for what is empty. Each unit of
+  a table says how many columns it has. The first unit is marked, so the rows
+  above it are empty ones, and the last says how many rows there are when empty
+  ones follow it. A table with no text at all stands with its size on the unit
+  before it, or after it at the start of a document. A worksheet and a delimited
+  file state no size, and end at their last text. **A surface draws an empty cell
+  as a cell**, with its border and no text, no count and no mark. The size is the
+  document's own claim, so a surface draws no more empty cells than the units
+  account for, and joins those that stand beside one another beyond that.
+- **A text that stands in several cells.** A workbook holds such a text once,
+  however many cells show it, and so does the project. The text is the unit of the
+  first cell that is not hidden, in the order of the sheets, and of the first of all
+  where each is hidden. `others` on its position counts the other cells. Each of
+  those is a unit that `repeats` the text: it names the text's block and has its
+  words in both editions, also where a hidden cell comes before the text. Marks,
+  edits and decisions belong to the text. A surface that is asked for one of them at
+  a cell that repeats the text goes to the cell of the text. The name of the repeated text comes from whoever sent the
+  document, so the holder looks it up in that document and nowhere else. A cell
+  that names no text of the document shows its own words.
+- **What the document does not show.** A unit is `hidden` when it is in a hidden
+  sheet, row or column. For a text that several cells show, that means that none of
+  them is visible. A unit is `outside` when it is on no page, such as a
+  property of the file or a text of a workbook that no cell shows. Units that are
+  outside come after the pages and are in no section of them. A surface draws both
+  and says which they are, because their words are translated and written to the
+  file like all others.
+- **What the document looks like**, on a unit and on parts of its own edition:
+  alignment, colours and relative size, by the names of the
+  [content model](../foundations/content-model.md#appearance). The colour of a
+  table cell stands with its position, and the colours of empty cells with the
+  position of the text they stand beside. A part of a text has a look only in the
+  edition the document was read in. A translation shows what holds for its whole
+  text and its cell. A surface keeps every text readable on the background it
+  draws, and draws the marks over the document's colours.
+- **The pictures of the document**, on the unit each one stands by, described
+  below.
 - **The ladder**, described below.
 - **The marks**, described below.
 - **The link**, when the project is connected to a server.
@@ -135,6 +204,57 @@ an answer is a title only when its role is `heading`. A block whose reader
 recorded no role is a `paragraph`. In a format that names its blocks by a key of
 the file, such as JSON or gettext, it is a `text`: a string that a surface shows
 under its `name`.
+
+**A surface names a text by its place, in words a reader of the document knows.**
+Only a unit of a format that names its texts by key has a `name`. Other formats
+name a text by where a program finds it, such as an entry of a workbook's list of
+strings. That name stays in the address, and no surface shows it. A list that
+shows a text without its document, such as a review card, gives its
+`passage.Place`:
+
+| Field | What it says |
+| --- | --- |
+| `title` | the component, the nearest heading above the text, or the sheet. A heading has none |
+| `cell` | the name of its cell in a worksheet |
+| `key` | its key, in a format that names its texts by key |
+
+A cell reads as "Prices, B4". A text with none of the three has no place, and the
+surface shows the name of its document alone.
+
+#### Pictures {#pictures}
+
+A picture holds no text of its own, so no unit stands for it. It is listed on the
+unit it stands by, as `pictures`, and an answer holds what a surface needs to
+leave room for it:
+
+| Field | What it says |
+| --- | --- |
+| `at` | where it stands: `above` the unit, `below` it, or `in_text` at the inline code that `code` names |
+| `row`, `column` | its cell in a worksheet, in the table of its unit |
+| `slide` | the number of its slide, when that slide has no text at all |
+| `text` | what it shows, in words, in the language of the document |
+| `captioned` | the same words also stand in the document as a unit of their own |
+| `width`, `height` | the size the document gives it, in CSS pixels |
+| `crop` | the parts of each side that the document leaves out |
+| `id` | the name to ask for the picture by |
+| `linked` | the picture is at an address and not in the document |
+
+- **An answer holds no picture and no address of one.** A surface asks the holder
+  of the content for a picture by the document and the `id`, when a reader comes
+  near it. The holder decides that request as it decides one for the text beside
+  the picture.
+- **A linked picture is requested by nobody.** Its author would learn that
+  somebody opened the document. It has no `id`.
+- **The holder decides what a picture is by its first bytes**, and never by what
+  the document says of it. It gives pictures of a kind that can't run a script,
+  and refuses others as `unsupported`. One over the limits of `core/picture`,
+  in bytes or in pixels, is refused as `budget_exceeded`, before anything
+  decodes it.
+- **Every picture has a trace on the page.** A surface draws a frame of the
+  picture's size, with its words or the word "Picture", where it has no picture to
+  draw: a linked one, one that was refused, and every picture when nobody can open
+  the document. The frame says why, when the surface knows.
+- **A holder that keeps no pictures lists none.** A server is one.
 
 #### How it can be drawn {#the-ladder}
 
@@ -205,8 +325,8 @@ It never searches the text for the words again
 
 A passage never reads a whole project, and an answer never holds a whole
 document to show a part of one. A store reads only the blocks an answer can
-hold. A file can only be parsed from its start, so a checkout parses the one
-document.
+hold, and counts without reading them. A file can only be parsed from its start,
+so a checkout parses the one document.
 
 - A container has a fixed reach on either side of the block. When the
   container goes on past it, the answer says so.
@@ -254,7 +374,7 @@ one set of codes.
 | Situation | Answer |
 | --- | --- |
 | The document does not exist, or the caller may not see it | `not_found` on `doc`. The two cases read the same |
-| The document exists and the block has gone | `not_found` on `block`. A surface can still open the document |
+| The document exists and the block has gone | `not_found` on `block`. A surface opens the document from its start, and says that the text is no longer in it |
 | The project does not write the edition's language | `not_found` on `edition`, with the editions it does write |
 | The edition has not been written for a unit | an answer. The unit's edition has the revision `absent` and no runs |
 | The edition no longer says the words | an answer, with `words.found` false. The block is still the place |

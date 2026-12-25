@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T09:52:21Z",
+  "generatedAt": "2026-12-25T21:36:27Z",
   "commands": [
     {
       "id": "add",
@@ -348,8 +348,8 @@
         "kapi config unset ai.model",
         "kapi config list",
         "kapi config set bowrain.server.url https://bowrain.example  # plugin namespace",
-        "kapi config name                     # recipe: print the project name",
-        "kapi config name \"My Project\"        # recipe: set the project name",
+        "kapi config name                     # kapi.yaml: print the project name",
+        "kapi config name \"My Project\"        # kapi.yaml: set the project name",
         "kapi config server.url https://bowrain.example/acme/app"
       ],
       "offlineCapable": true,
@@ -1295,6 +1295,11 @@
         {
           "name": "note",
           "usage": "hvorfor",
+          "type": "string"
+        },
+        {
+          "name": "of",
+          "usage": "with --choose: only this term or voice, by id, where the version changed several",
           "type": "string"
         },
         {
@@ -3977,7 +3982,7 @@
         {
           "name": "target-same-as-source-with-numbers",
           "usage": "Ta med segmenter som bare består av tall, i sammenligningen med kildeteksten",
-          "default": "true",
+          "default": "false",
           "type": "bool"
         },
         {
@@ -7737,7 +7742,7 @@
       ],
       "examples": [
         "kapi merge                     # materialize target-language files from the project store",
-        "kapi merge -i out/app.en-to-fr.xliff",
+        "kapi merge -i out/app.json.en-to-fr.xliff",
         "kapi merge -i file1.xliff -i file2.xliff",
         "kapi merge -i vendor-return/ --no-memory-update",
         "kapi merge work.kpz -o out/    # emit target-language files from a .kpz workspace"
@@ -9559,6 +9564,7 @@
       ],
       "use": "import [file]",
       "short": "Importer termer fra CSV, JSON, TBX eller en .terms.json-pakke i kapi-format",
+      "long": "Import terms from CSV, JSON, TBX, or a native .terms.json bundle.\n\nAn import adds to the terms store and removes nothing. A CSV row adds its\ntranslation to the concept with the same source term, so a list for each\nlanguage can be imported in turn. A term the store has already is changed where\nthe file says something else about it. A term you take out of a file stays in the\nstore: give it another status there to retire it.",
       "flags": [
         {
           "name": "advisory",
@@ -10518,8 +10524,8 @@
         "kapi up --recycle-only # fill exact content-memory matches only, with no provider",
         "kapi up --pre-review   # then have the AI model score the translations awaiting review",
         "kapi up --materialize  # also write target-language files for the shippable locales",
-        "kapi up --local        # connected project: run the loop on this machine, then push the results",
-        "kapi up -p kapi.yaml   # bring an explicit project recipe up to date"
+        "kapi up --local        # connected project: do the work on this machine, then push the results",
+        "kapi up -p kapi.yaml   # bring the project of this kapi.yaml up to date"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

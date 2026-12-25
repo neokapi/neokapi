@@ -6,33 +6,28 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 )
 
 // defaultUnclaimedPurgeInterval is how often the purge job runs by default.
 const defaultUnclaimedPurgeInterval = time.Hour
 
-// UnclaimedAuthPurger purges expired unclaimed (anonymous) auth records.
-// Satisfied by bowrain/auth.AuthStore.
-type UnclaimedAuthPurger interface {
-	PurgeExpiredUnclaimed(ctx context.Context) (int, error)
+// UnclaimedRecords holds the claim record of each anonymous project. Satisfied
+// by bowrain/auth.AuthStore.
+type UnclaimedRecords interface {
+	DeleteUnclaimed(ctx context.Context, projectID string) error
 }
 
 // ExpiredUnclaimedLister lists the project IDs of anonymous projects whose
-// claim window has expired. bowrain/auth owns the unclaimed_projects table and
-// its PurgeExpiredUnclaimed returns only a row count; the purge job needs the
-// IDs to clean the matching content-store projects, so it reads them from the
-// shared database (see PgUnclaimedLister).
+// claim window has expired (see PgUnclaimedLister).
 type ExpiredUnclaimedLister interface {
 	ListExpiredUnclaimedProjectIDs(ctx context.Context) ([]string, error)
 }
 
-// OrphanProjectStore is the slice of the content store the purge job needs to
-// delete orphaned anonymous projects. Satisfied by store.ContentStore.
-type OrphanProjectStore interface {
-	GetProject(ctx context.Context, id string) (*store.Project, error)
-	DeleteProject(ctx context.Context, id string) error
+// UnclaimedProjects deletes a project that is in no workspace. Satisfied by
+// store.ContentStore.
+type UnclaimedProjects interface {
+	DeleteUnclaimedProject(ctx context.Context, id string) (deleted bool, err error)
 }
 
 // PgUnclaimedLister reads expired unclaimed project IDs directly from the
@@ -70,17 +65,13 @@ func (l *PgUnclaimedLister) ListExpiredUnclaimedProjectIDs(ctx context.Context) 
 // UnclaimedPurgeConfig configures the periodic purge job.
 type UnclaimedPurgeConfig struct {
 	Lister   ExpiredUnclaimedLister
-	Auth     UnclaimedAuthPurger
-	Projects OrphanProjectStore
+	Records  UnclaimedRecords
+	Projects UnclaimedProjects
 	Interval time.Duration
 }
 
-// UnclaimedProjectPurger periodically removes expired anonymous projects: it
-// purges the expired unclaimed auth records (auth.PurgeExpiredUnclaimed, which
-// nothing else calls) and deletes the orphaned content-store projects the
-// anonymous-create flow leaves behind (server/handlers_claim.go creates them
-// but claims are the only thing that ever cleaned them). It guards claimed
-// projects by refusing to delete any content project whose WorkspaceID is set.
+// UnclaimedProjectPurger periodically removes expired anonymous projects: the
+// project, unless a workspace holds it, and its claim record.
 type UnclaimedProjectPurger struct {
 	cfg  UnclaimedPurgeConfig
 	done chan struct{}
@@ -114,57 +105,38 @@ func (p *UnclaimedProjectPurger) loop() {
 				slog.Warn("unclaimed-purge: error", "error", err)
 			} else if purged > 0 || deleted > 0 {
 				slog.Info("unclaimed-purge: cleaned expired anonymous projects",
-					"auth_records", purged, "content_projects", deleted)
+					"claim_records", purged, "projects", deleted)
 			}
 		}
 	}
 }
 
-// purgeOnce runs a single purge cycle. It (1) reads the expired unclaimed
-// project IDs, (2) purges the expired unclaimed auth records, then (3) deletes
-// the orphaned content-store projects — skipping any that have since been
-// claimed. Ordering matters: the IDs are read before the auth purge deletes the
-// records, and the WorkspaceID re-check makes a concurrent claim safe (a claim
-// sets WorkspaceID and deletes the auth row, so a racing purge sees the claimed
-// project and leaves it). It returns the count of purged auth records and
-// deleted content projects.
-func (p *UnclaimedProjectPurger) purgeOnce(ctx context.Context) (purgedAuth, deletedProjects int, err error) {
-	var ids []string
-	if p.cfg.Lister != nil {
-		ids, err = p.cfg.Lister.ListExpiredUnclaimedProjectIDs(ctx)
+// purgeOnce runs a single purge cycle over the expired claim records. The
+// record names the project, so it goes last: when a project could not be
+// deleted its record stays, and the next cycle finds the project again. A
+// project a workspace holds was claimed, and only its record goes. A project
+// that fails does not stop the others.
+func (p *UnclaimedProjectPurger) purgeOnce(ctx context.Context) (records, projects int, err error) {
+	ids, err := p.cfg.Lister.ListExpiredUnclaimedProjectIDs(ctx)
+	if err != nil {
+		return 0, 0, fmt.Errorf("list expired unclaimed: %w", err)
+	}
+	for _, id := range ids {
+		deleted, err := p.cfg.Projects.DeleteUnclaimedProject(ctx, id)
 		if err != nil {
-			return 0, 0, fmt.Errorf("list expired unclaimed: %w", err)
+			slog.WarnContext(ctx, "unclaimed-purge: the project could not be deleted, the next cycle tries again",
+				"project_id", id, "error", err)
+			continue
 		}
-	}
-
-	if p.cfg.Auth != nil {
-		purgedAuth, err = p.cfg.Auth.PurgeExpiredUnclaimed(ctx)
-		if err != nil {
-			return 0, 0, fmt.Errorf("purge unclaimed auth records: %w", err)
+		if deleted {
+			projects++
 		}
-	}
-
-	if p.cfg.Projects != nil {
-		for _, id := range ids {
-			proj, gerr := p.cfg.Projects.GetProject(ctx, id)
-			if gerr != nil {
-				// Already deleted, or a transient store error — skip; the next
-				// cycle retries anything that still exists.
-				continue
-			}
-			if proj.WorkspaceID != "" {
-				// Claimed between the ID read and now: never delete a claimed
-				// project. (Content projects created by non-anonymous paths are
-				// never in `ids` — those come only from unclaimed auth records.)
-				continue
-			}
-			if derr := p.cfg.Projects.DeleteProject(ctx, id); derr != nil {
-				slog.Warn("unclaimed-purge: delete orphaned project failed",
-					"project_id", id, "error", derr)
-				continue
-			}
-			deletedProjects++
+		if err := p.cfg.Records.DeleteUnclaimed(ctx, id); err != nil {
+			slog.WarnContext(ctx, "unclaimed-purge: the claim record could not be deleted, the next cycle tries again",
+				"project_id", id, "error", err)
+			continue
 		}
+		records++
 	}
-	return purgedAuth, deletedProjects, nil
+	return records, projects, nil
 }

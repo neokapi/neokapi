@@ -1,11 +1,11 @@
-// The shapes the Overview, the Reader and Decide render. The desktop backend and
+// The shapes the project screens render. The desktop backend and
 // the Bowrain server each produce them; the views read nothing else.
 
 import type { Anchor, PassageAddress, ReplaceTextOp, Run } from "@neokapi/contract-types";
 
-// --- The Reader (matches backend ReaderFileDTO, backend/reader.go) ---
+// --- A document (matches backend ReaderFileDTO, backend/reader.go) ---
 
-/** One content file as the Reader draws it. */
+/** One content file, with its findings and the rules that hold at it. */
 export interface ReaderFile {
   /** Project-relative and slash-separated. */
   path: string;
@@ -21,6 +21,7 @@ export interface ReaderFile {
   /** The context answer for the file, in the order `kapi context <path>` prints it. */
   rules: ReaderRule[];
   rules_total: number;
+  /** What could not be read, so that `rules` may not be all of them. */
   attention: string[];
   /** The fixes the change service refused in the last fix, with its reasons. */
   refused: ReaderRefusal[];
@@ -61,13 +62,33 @@ export interface ReaderFinding {
 export interface ReaderRule {
   /** tone, name, word, keep or note. */
   kind: string;
+  /** The rule as one line. */
   rule: string;
   status: string;
-  /** Where the rule is held: terms, a pack, the workspace, the voice profile. */
+  /** Where the rule is held: terms, a pack, the workspace. */
   from?: string;
   /** Who recorded the rule, and when (RFC 3339), when the answer carries them. */
   by?: string;
   at?: string;
+  /** What the voice asks for, on the tone rule alone. */
+  voice?: VoiceBrief;
+}
+
+/** A voice in the parts a writer reads (core/profile VoiceBrief). A part it does not set is absent. */
+export interface VoiceBrief {
+  name: string;
+  /** What the voice is for. */
+  about?: string;
+  /** Its tone and style as one sentence. */
+  manner?: string;
+  guidelines?: string;
+  avoid?: string[];
+  requires?: string[];
+  /** The limits of code comments. */
+  comments?: string;
+  examples?: { before: string; after: string }[];
+  /** The rules it shares with other voices. */
+  constraints?: string[];
 }
 
 /** One fix the change service refused, with its reason. */
@@ -99,6 +120,7 @@ export interface ContextEvidence {
 
 /** A term rule as the operation log holds it. */
 export interface DigestTermRule {
+  /** The word the rule avoids. A rule without one says a word to write. */
   term?: string;
   replacement?: string;
   forms?: string[];
@@ -109,6 +131,8 @@ export interface DigestTermRule {
 export interface DigestSubject {
   kind?: string;
   term?: DigestTermRule;
+  /** A standing or a language that is not the usual one. The item's sentence says it. */
+  entry?: { status?: string; locale?: string };
   memory?: { source: string; target: string; target_locale: string; source_locale?: string };
   text?: string;
 }
@@ -210,7 +234,7 @@ export interface OverviewFileRow {
   findings: number;
 }
 
-/** One item awaiting a decision on the Map. */
+/** One item awaiting a decision on the Overview. */
 export interface MapSuggestionRow {
   /** "conflict" (the item is the disagreement's first side) or "suggested". */
   group: "conflict" | "suggested";

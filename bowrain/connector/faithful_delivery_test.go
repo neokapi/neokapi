@@ -1,24 +1,21 @@
 package connector
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
-	"github.com/neokapi/neokapi/core/formats"
-	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/registry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	"github.com/neokapi/neokapi/core/edit"
+	"github.com/neokapi/neokapi/core/model"
 )
 
-// androidSource is a strings.xml whose non-translatable frame — the XML prolog,
-// a comment, element order, and a translatable="false" entry — must survive
-// delivery. Reconstructing from stored blocks alone loses all of it; re-parsing
-// the co-located source at delivery preserves it.
+// androidSource is a strings.xml whose frame no text of it holds: the XML
+// prolog, a comment, the order of the entries, and one that is not translated.
 const androidSource = `<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Greetings section -->
@@ -28,219 +25,115 @@ const androidSource = `<?xml version="1.0" encoding="utf-8"?>
 </resources>
 `
 
-// readSourceBlocks parses a source document through the registry reader, exactly
-// as bowrain's connector ingest does, so the block ids match a delivery-time
-// re-parse.
-func readSourceBlocks(t *testing.T, reg *registry.FormatRegistry, formatName, path string) []*model.Block {
-	t.Helper()
-	reader, err := reg.NewReader(registry.FormatID(formatName))
+func TestPublishKeepsTheDocumentAroundTheTexts(t *testing.T) {
+	base := t.TempDir()
+	c := setupFileConnector(t, base)
+	writeFile(t, base, "values/strings.xml", androidSource)
+	writeFile(t, base, "locales/en.json", "{\n  \"greeting\": \"Hello\",\n  \"farewell\": \"Goodbye\"\n}\n")
+	fr := map[string]string{"Hello": "Bonjour", "Goodbye": "Au revoir"}
+
+	docs := []platconn.DocumentTranslation{
+		translated(t, c, "values/strings.xml", "values-fr/strings.xml", fr),
+		translated(t, c, "locales/en.json", "locales/fr.json", fr),
+	}
+	report, err := c.Publish(t.Context(), docs, platconn.PublishOptions{})
 	require.NoError(t, err)
-	defer reader.Close()
-	f, err := os.Open(path)
+	assert.Equal(t, platconn.PublishReport{Outcome: platconn.PublishUpdated, Files: 2}, report)
+	inFrench := strings.NewReplacer("Hello", "Bonjour", "Goodbye", "Au revoir")
+	assert.Equal(t, inFrench.Replace(androidSource), readFile(t, base, "values-fr/strings.xml"))
+	assert.Equal(t, "{\n  \"greeting\": \"Bonjour\",\n  \"farewell\": \"Au revoir\"\n}\n", readFile(t, base, "locales/fr.json"))
+
+	report, err = c.Publish(t.Context(), docs, platconn.PublishOptions{})
 	require.NoError(t, err)
-	defer f.Close()
-	require.NoError(t, reader.Open(context.Background(), &model.RawDocument{URI: path, FormatID: formatName, Reader: f}))
-	var blocks []*model.Block
-	for pr := range reader.Read(context.Background()) {
-		require.NoError(t, pr.Error)
-		if pr.Part != nil && pr.Part.Type == model.PartBlock {
-			if b, ok := pr.Part.Resource.(*model.Block); ok {
-				blocks = append(blocks, b)
-			}
+	assert.Equal(t, platconn.PublishReport{Outcome: platconn.PublishUnchanged}, report, "the files are there")
+}
+
+// A document that takes none of the translations is left out and named. It
+// gives neither a file in the source language nor one built from the texts.
+func TestPublishLeavesOutWhatDoesNotFit(t *testing.T) {
+	base := t.TempDir()
+	c := setupFileConnector(t, base)
+	writeFile(t, base, "values/strings.xml", androidSource)
+	writeFile(t, base, "locales/en.json", "{\"greeting\": \"Hello\"}\n")
+	fr := map[string]string{"Hello": "Bonjour", "Goodbye": "Au revoir"}
+	entries := translated(t, c, "values/strings.xml", "values-fr/strings.xml", fr)
+	catalog := translated(t, c, "locales/en.json", "locales/fr.json", fr)
+	unknown := catalog
+	unknown.Format, unknown.Path = "no-such-format", "locales/fr2.json"
+	writeFile(t, base, "values/strings.xml", strings.NewReplacer("Hello", "Welcome", "Goodbye", "So long").Replace(androidSource))
+	writeFile(t, base, "locales/en.json", "{\"greeting\": \"Hello\"\n")
+
+	report, err := c.Publish(t.Context(), []platconn.DocumentTranslation{entries, catalog, unknown}, platconn.PublishOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, platconn.PublishReport{
+		Outcome: platconn.PublishUnchanged,
+		LeftOut: []platconn.LeftOut{
+			{Path: "locales/fr.json", Reason: platconn.LeftOutUnreadable},
+			{Path: "locales/fr2.json", Reason: platconn.LeftOutUnreadable},
+			{Path: "values-fr/strings.xml", Reason: platconn.LeftOutOtherText},
+		},
+	}, report)
+	for _, path := range []string{"locales/fr.json", "locales/fr2.json", "values-fr"} {
+		_, err := os.Lstat(filepath.Join(base, filepath.FromSlash(path)))
+		assert.ErrorIs(t, err, os.ErrNotExist, path)
+	}
+}
+
+// A text is translated in the document as it was when it was translated: one
+// that holds another number of its codes would lose one.
+func TestPublishLeavesATextWhoseCodesDiffer(t *testing.T) {
+	base := t.TempDir()
+	c := setupFileConnector(t, base)
+	writeFile(t, base, "page.md", "Hello\n\nGoodbye\n")
+	doc := translated(t, c, "page.md", "page.fr.md", map[string]string{"Hello": "Bonjour", "Goodbye": "Au revoir"})
+	doc.Texts[0].Codes = []model.Run{
+		model.PcOpenR(model.PcOpenRun{ID: "1", Type: "fmt:bold", Data: "**"}), model.PcCloseR(model.PcCloseRun{ID: "1", Type: "fmt:bold", Data: "**"}),
+	}
+
+	_, err := c.Publish(t.Context(), []platconn.DocumentTranslation{doc}, platconn.PublishOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, "Hello\n\nAu revoir\n", readFile(t, base, "page.fr.md"))
+}
+
+// An entry that names its source text has the codes of that text, and the
+// translation of its key takes them over. An entry of any other catalog holds
+// the earlier translation, whose codes say nothing about the present text.
+func TestATranslationByKeyTakesTheCodesOfTheEntrysText(t *testing.T) {
+	linked := func(before, words, address string) []model.Run {
+		link := `<a href="` + address + `">`
+		return []model.Run{
+			model.TextR(before),
+			model.PcOpenR(model.PcOpenRun{ID: "1", Type: "link:hyperlink", Data: link, Attrs: map[string]string{model.AttrHref: address}}),
+			model.TextR(words), model.PcCloseR(model.PcCloseRun{ID: "1", Type: "link:hyperlink", Data: "</a>"}),
 		}
 	}
-	return blocks
-}
-
-// TestFaithfulDelivery_AndroidXML is the end-to-end proof that delivering a
-// skeleton-dependent format through the file connector (the shared write path
-// for the file/git/forge connectors) preserves the non-translatable frame when
-// the source is co-located on disk — lossy from-blocks today, faithful after.
-func TestFaithfulDelivery_AndroidXML(t *testing.T) {
-	reg := registry.NewFormatRegistry()
-	formats.RegisterAll(reg)
-
-	base := t.TempDir()
-	// Source lives at values/strings.xml; the delivery target derives from it.
-	srcRel := filepath.Join("values", "strings.xml")
-	srcAbs := filepath.Join(base, srcRel)
-	require.NoError(t, os.MkdirAll(filepath.Dir(srcAbs), 0o755))
-	require.NoError(t, os.WriteFile(srcAbs, []byte(androidSource), 0o644))
-
-	c, err := NewFileConnector(reg, map[string]string{"path": base})
-	require.NoError(t, err)
-
-	// Build the reviewed delivery blocks the way materializeDelivery does: the
-	// reviewed target both committed (the fr edition) and promoted into the
-	// source position, carrying the source-reader id. app_name is translatable="false",
-	// so it gets no target and must deliver verbatim.
-	trans := map[string]string{"Hello": "Bonjour", "Goodbye": "Au revoir"}
-	var delivered []*model.Block
-	for _, sb := range readSourceBlocks(t, reg, "androidxml", srcAbs) {
-		delivered = append(delivered, deliveryCopy(sb, trans[sb.SourceText()]))
+	made := linked("Read ", "the guide", "/v1")
+	doc := platconn.DocumentTranslation{Locale: "fr", Texts: []platconn.TranslatedText{{
+		Name: "guide", ContentHash: model.ComputeContentHash("Read the guide"), Codes: edit.CodesOnly(made),
+		Translation: linked("Lisez ", "le guide", "/v1"), Current: true,
+	}}}
+	entry := func(runs []model.Run) *model.Block {
+		b := model.NewRunsBlock("b1", runs)
+		b.Name = "guide"
+		return b
 	}
 
-	// FAITHFUL: source_path points at the co-located source, so publishFile
-	// re-parses it, captures the skeleton, and splices the reviewed targets in.
-	faithfulItem := &platconn.ContentItem{
-		Name:     srcRel,
-		Path:     filepath.Join("values-fr", "strings.xml"),
-		Format:   "androidxml",
-		Locale:   "fr",
-		Blocks:   delivered,
-		Metadata: map[string]string{"source_path": srcRel},
+	for _, tc := range []struct {
+		name      string
+		entry     []model.Run
+		bilingual bool
+		want      []model.Run
+	}{
+		{"the text leads elsewhere", linked("Read ", "the guide", "/v2"), true, linked("Lisez ", "le guide", "/v2")},
+		{"the text has no link", []model.Run{model.TextR("Read the guide")}, true, nil},
+		{"the entry holds the earlier translation", linked("Lire ", "le guide", "/v0"), false, linked("Lisez ", "le guide", "/v1")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := entry(tc.entry)
+			written, missed := translateByKey(doc, []*model.Block{b}, tc.bilingual)
+			assert.Equal(t, 1, written+missed)
+			assert.Equal(t, tc.want != nil, written == 1)
+			assert.Equal(t, tc.want, b.TargetRuns("fr"))
+		})
 	}
-	require.NoError(t, c.Publish(context.Background(), []*platconn.ContentItem{faithfulItem}, platconn.PublishOptions{}))
-	faithful, err := os.ReadFile(filepath.Join(base, "values-fr", "strings.xml"))
-	require.NoError(t, err)
-	faithfulStr := string(faithful)
-	t.Logf("FAITHFUL (re-parse) delivery:\n%s", faithfulStr)
-
-	// LOSSY (today's behaviour): no co-located source → the writer reconstructs
-	// from blocks alone. Same reviewed content, delivered without a source.
-	lossyItem := &platconn.ContentItem{
-		Name:   "", // nothing resolvable on disk → from-blocks path
-		Path:   filepath.Join("values-lossy", "strings.xml"),
-		Format: "androidxml",
-		Locale: "fr",
-		Blocks: delivered,
-	}
-	require.NoError(t, c.Publish(context.Background(), []*platconn.ContentItem{lossyItem}, platconn.PublishOptions{}))
-	lossy, err := os.ReadFile(filepath.Join(base, "values-lossy", "strings.xml"))
-	require.NoError(t, err)
-	lossyStr := string(lossy)
-	t.Logf("LOSSY (from-blocks) delivery:\n%s", lossyStr)
-
-	// The translations land in both paths.
-	assert.Contains(t, faithfulStr, "Bonjour", "faithful delivery must carry the translation")
-	assert.Contains(t, faithfulStr, "Au revoir")
-
-	// The FAITHFUL frame: comment, prolog, and non-translatable entry preserved.
-	assert.Contains(t, faithfulStr, "<!-- Greetings section -->",
-		"faithful delivery must preserve the source comment")
-	assert.Contains(t, faithfulStr, `translatable="false"`,
-		"faithful delivery must preserve the non-translatable attribute")
-	assert.Contains(t, faithfulStr, "MyApp",
-		"faithful delivery must preserve the non-translatable entry verbatim")
-	// Element order preserved (hello before bye before app_name).
-	assert.Less(t, strings.Index(faithfulStr, "hello"), strings.Index(faithfulStr, "bye"))
-	assert.Less(t, strings.Index(faithfulStr, "bye"), strings.Index(faithfulStr, "app_name"))
-
-	// The before/after contrast: the lossy path drops the non-translatable frame.
-	assert.NotContains(t, lossyStr, "<!-- Greetings section -->",
-		"baseline from-blocks delivery loses the comment (the gap this fixes)")
-	assert.NotEqual(t, lossyStr, faithfulStr,
-		"faithful and lossy deliveries must differ — that difference is the fix")
-}
-
-// TestFaithfulDelivery_BindingFailure_FallsBackTranslated proves the safety
-// guard: if the re-parsed source ids do not bind to any reviewed target (the
-// source-reader ids are missing or have drifted), delivery must NOT ship a
-// faithful frame full of untranslated source text — it degrades to the
-// from-blocks path, which is lossy but carries the translations. Shipping a
-// French PR full of English strings is the failure this prevents.
-func TestFaithfulDelivery_BindingFailure_FallsBackTranslated(t *testing.T) {
-	reg := registry.NewFormatRegistry()
-	formats.RegisterAll(reg)
-
-	base := t.TempDir()
-	srcRel := filepath.Join("values", "strings.xml")
-	srcAbs := filepath.Join(base, srcRel)
-	require.NoError(t, os.MkdirAll(filepath.Dir(srcAbs), 0o755))
-	require.NoError(t, os.WriteFile(srcAbs, []byte(androidSource), 0o644))
-
-	c, err := NewFileConnector(reg, map[string]string{"path": base})
-	require.NoError(t, err)
-
-	// Reviewed blocks whose ids deliberately do NOT match the re-parse ids
-	// (tu1/tu2/…) — simulating an empty/drifted SourceID. Targets are present.
-	trans := map[string]string{"Hello": "Bonjour", "Goodbye": "Au revoir"}
-	var delivered []*model.Block
-	for _, sb := range readSourceBlocks(t, reg, "androidxml", srcAbs) {
-		cp := deliveryCopy(sb, trans[sb.SourceText()])
-		cp.ID = "mismatch-" + sb.ID // break the binding
-		delivered = append(delivered, cp)
-	}
-
-	require.NoError(t, c.Publish(context.Background(), []*platconn.ContentItem{{
-		Name: srcRel, Path: filepath.Join("values-fr", "strings.xml"), Format: "androidxml",
-		Locale: "fr", Blocks: delivered, Metadata: map[string]string{"source_path": srcRel},
-	}}, platconn.PublishOptions{}))
-	out, err := os.ReadFile(filepath.Join(base, "values-fr", "strings.xml"))
-	require.NoError(t, err)
-	got := string(out)
-	t.Logf("binding-failure delivery:\n%s", got)
-
-	// The translations are delivered (from-blocks fallback), never the source text.
-	assert.Contains(t, got, "Bonjour", "fallback must still deliver the translation")
-	assert.Contains(t, got, "Au revoir")
-	assert.NotContains(t, got, ">Hello<", "must never ship untranslated source text as the value")
-	assert.NotContains(t, got, ">Goodbye<")
-	// It took the lossy from-blocks path, not the faithful one (no source frame).
-	assert.NotContains(t, got, "<!-- Greetings section -->",
-		"binding failure degrades to from-blocks (lossy), not a faithful-but-untranslated frame")
-}
-
-// TestFaithfulDelivery_JSON_NoRegression proves a pure-structure format is
-// unaffected: its block set fully determines the file, so re-parse delivery and
-// from-blocks delivery produce byte-identical output. json/yaml/arb/po stay on
-// their current behaviour even though the re-parse path also handles them.
-func TestFaithfulDelivery_JSON_NoRegression(t *testing.T) {
-	reg := registry.NewFormatRegistry()
-	formats.RegisterAll(reg)
-
-	base := t.TempDir()
-	srcRel := filepath.Join("locales", "en.json")
-	srcAbs := filepath.Join(base, srcRel)
-	require.NoError(t, os.MkdirAll(filepath.Dir(srcAbs), 0o755))
-	src := "{\n  \"greeting\": \"Hello\",\n  \"farewell\": \"Goodbye\"\n}\n"
-	require.NoError(t, os.WriteFile(srcAbs, []byte(src), 0o644))
-
-	c, err := NewFileConnector(reg, map[string]string{"path": base})
-	require.NoError(t, err)
-
-	trans := map[string]string{"Hello": "Bonjour", "Goodbye": "Au revoir"}
-	var delivered []*model.Block
-	for _, sb := range readSourceBlocks(t, reg, "json", srcAbs) {
-		delivered = append(delivered, deliveryCopy(sb, trans[sb.SourceText()]))
-	}
-
-	// Faithful (re-parse) delivery, run twice: it must be byte-identical to
-	// itself. The re-parse path walks the source skeleton, so key order follows
-	// the source deterministically. (The from-blocks path — used only when no
-	// source is co-located — reconstructs from a map and is order-nondeterministic;
-	// that is precisely why the co-located re-parse path is preferable even for
-	// pure-structure formats: stable output, no spurious delivery churn.)
-	deliver := func(rel string) string {
-		require.NoError(t, c.Publish(context.Background(), []*platconn.ContentItem{{
-			Name: srcRel, Path: rel, Format: "json", Locale: "fr",
-			Blocks: delivered, Metadata: map[string]string{"source_path": srcRel},
-		}}, platconn.PublishOptions{}))
-		out, err := os.ReadFile(filepath.Join(base, rel))
-		require.NoError(t, err)
-		return string(out)
-	}
-	first := deliver(filepath.Join("locales", "fr.json"))
-	second := deliver(filepath.Join("locales", "fr2.json"))
-
-	assert.Contains(t, first, "Bonjour")
-	assert.Contains(t, first, "Au revoir")
-	assert.Equal(t, first, second, "re-parse delivery must be deterministic across runs")
-	assert.Less(t, strings.Index(first, "greeting"), strings.Index(first, "farewell"),
-		"re-parse delivery must preserve source key order")
-}
-
-// deliveryCopy builds a delivery block the way materializeDelivery does: the
-// stored block holds the reviewed French translation, and a copy of it carries
-// that translation in the source position. A block with no translation is
-// delivered as read.
-func deliveryCopy(sb *model.Block, fr string) *model.Block {
-	if fr != "" {
-		sb.SetEdition(model.Variant("fr"), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: fr}}}})
-	}
-	cp := sb.CopyEditionSet()
-	if fr != "" {
-		cp.SetSourceRuns(sb.TargetRuns("fr"))
-	}
-	return cp
 }

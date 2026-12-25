@@ -3,10 +3,12 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -50,17 +52,15 @@ func runCounts(t *testing.T, out string) (viaMemory, viaDraft, viaAI int) {
 }
 
 // TestUpPlan_PricesWhatTheRunDrafts is the whole verb over the three-locale
-// project: once the store has read the committed translations, the plan header
-// and the run agree on how many provider calls the run makes, including after a
-// source rewrite that only one locale holds a decision for. On the clone's
-// first run the header says which units it has no corpus to judge yet.
+// project: the plan header and the run agree on how many provider calls the run
+// makes, on the clone's first run as after a source rewrite that only one locale
+// holds a decision for.
 func TestUpPlan_PricesWhatTheRunDrafts(t *testing.T) {
 	root := writeThreeLocaleProject(t)
 	proj := filepath.Join(root, "kapi.yaml")
 
-	// A fresh clone. The store has read none of the committed translations, so
-	// the header names the units it declines to price and why, rather than
-	// quoting a zero it cannot stand behind. Every locale's "Apple" is
+	// A fresh clone. The store has read none of the committed translations, and
+	// the header reads them as the run is about to. Every locale's "Apple" is
 	// recycled, and "Compass" is identical in all four
 	// languages with no approval behind it, so the record declines the pairing
 	// and the pass drafts it.
@@ -69,9 +69,9 @@ func TestUpPlan_PricesWhatTheRunDrafts(t *testing.T) {
 	require.NoError(t, err, out)
 	_, _, ai := runCounts(t, out)
 	assert.Equal(t, 3, ai, "one draft per locale for the unit the record declines: %s", out)
-	assert.Contains(t, out, "6 produced block(s) not priced",
-		"the header says what it cannot price yet: %s", out)
-	assert.Contains(t, out, "this run drafts what the record declines")
+	assert.Contains(t, out, "plan: drafting 3 block(s) the content memory does not answer · 0 recycled · 3 AI",
+		"the header says so before the tokens burn: %s", out)
+	assert.NotContains(t, out, "not priced")
 
 	// One locale's translation is approved, and then the source sentence it was
 	// written against is rewritten. The key survives, so every locale's old
@@ -94,10 +94,114 @@ func TestUpPlan_PricesWhatTheRunDrafts(t *testing.T) {
 		"drift is named as drift, not as a pairing the corpus happens not to hold")
 }
 
+// TestUpPlan_WithNoStoreSaysWhatItCannotPrice: with every text translated and no
+// gate declared, whether a run works on a language follows from the checks,
+// which read the project store. A dry run on a clone without one counts the
+// texts the content memory does not answer and prices none.
+func TestUpPlan_WithNoStoreSaysWhatItCannotPrice(t *testing.T) {
+	root := writeThreeLocaleProject(t)
+	proj := filepath.Join(root, "kapi.yaml")
+	recipe, err := os.ReadFile(proj)
+	require.NoError(t, err)
+	ungated := strings.Replace(string(recipe), "ship_gate: { translated: 100, established: 50 }\n", "", 1)
+	require.NotEqual(t, string(recipe), ungated)
+	require.NoError(t, os.WriteFile(proj, []byte(ungated), 0o644))
+
+	out, err := runUp(t, demoProviderApp(t), proj, "--plan")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "3 block(s) not priced: the content memory does not answer them")
+	assert.NotContains(t, out, "Nothing to do")
+
+	// The run creates the store first, so its own line leaves nothing open.
+	out, err = runUp(t, demoProviderApp(t), proj)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, " · 3 AI · ", "the run prices them: %s", out)
+	assert.NotContains(t, out, "not priced")
+}
+
+// TestUpPlan_FirstRunPricesWhatTheRecordDeclines: on a project's first run the
+// header counts every committed translation the run declines to reuse, whatever
+// the reason, beside the work a missing translation makes. Each project here
+// holds one kind, so a kind the plan and the run judge differently is named.
+func TestUpPlan_FirstRunPricesWhatTheRecordDeclines(t *testing.T) {
+	const one = `
+collections:
+  - path: en.%[1]s
+    target: "{lang}.%[1]s"
+`
+	for _, tc := range []struct {
+		name, content string
+		files         map[string]string
+		ai            int
+	}{
+		{"nothing is wrong", fmt.Sprintf(one, "json"), map[string]string{
+			"en.json": `{"a":"Apple","b":"Pear","c":"Plum"}`,
+			"nb.json": `{"a":"Eple","b":"Pære"}`,
+		}, 1},
+		{"identical to its source", fmt.Sprintf(one, "json"), map[string]string{
+			"en.json": `{"a":"Apple","b":"Pear","c":"Compass"}`,
+			"nb.json": `{"a":"Eple","b":"Pear"}`,
+		}, 2},
+		{"a lost placeholder", fmt.Sprintf(one, "json"), map[string]string{
+			"en.json": `{"a":"Apple","b":"Hello {name}","c":"Plum"}`,
+			"nb.json": `{"a":"Eple","b":"Hei"}`,
+		}, 2},
+		{"a file with more texts than its source", fmt.Sprintf(one, "md"), map[string]string{
+			"en.md": "# Fruit\n\nAn apple a day.\n\nA pear at night.\n",
+			"nb.md": "# Frukt\n\nEt eple om dagen.\n\nTo epler.\n\nEn pære om natten.\n",
+		}, 3},
+		{"a text of codes alone", fmt.Sprintf(one, "md"), map[string]string{
+			"en.md": "An apple a day.\n\n![](a.png)\n\nA pear at night.\n",
+			"nb.md": "Et eple om dagen.\n\n![](a.png)\n\nA pear at night.\n",
+		}, 1},
+		{"one text answered in two ways", fmt.Sprintf(one, "json"), map[string]string{
+			"en.json": `{"a":"Apple","b":"Apple","c":"Plum"}`,
+			"nb.json": `{"a":"Eple","b":"Eplet"}`,
+		}, 1},
+		{"one text answered in two collections", `
+profiles:
+  neokapi: { channels: [{ id: cli }, { id: engine }] }
+collections:
+  - { name: cli, channel: neokapi/cli, path: cli/en.json, target: "cli/{lang}.json" }
+  - { name: engine, channel: neokapi/engine, path: engine/en.json, target: "engine/{lang}.json" }
+`, map[string]string{
+			"cli/en.json":    `{"a":"Recycle","b":"Plum"}`,
+			"cli/nb.json":    `{"a":"Gjenbruk"}`,
+			"engine/en.json": `{"a":"Recycle"}`,
+			"engine/nb.json": `{"a":"Bruk om igjen"}`,
+		}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := writeThreeLocaleProject(t)
+			for _, old := range []string{"en.json", "nb.json", "de.json", "nl.json"} {
+				require.NoError(t, os.Remove(filepath.Join(root, old)))
+			}
+			recipe := "version: v1\nname: first\ndefaults:\n  source_language: en\n  target_languages: [nb]\n" +
+				"ship_gate: { translated: 100, established: 50 }\n" + tc.content
+			tc.files["kapi.yaml"] = recipe
+			for rel, body := range tc.files {
+				path := filepath.Join(root, rel)
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+				require.NoError(t, os.WriteFile(path, []byte(body), 0o644))
+			}
+
+			out, err := runUp(t, demoProviderApp(t), filepath.Join(root, "kapi.yaml"))
+			require.NoError(t, err, out)
+			header := planHeader.FindStringSubmatch(out)
+			require.NotNil(t, header, "the run prints what it plans: %s", out)
+			_, _, ai := runCounts(t, out)
+			assert.Equal(t, strconv.Itoa(ai), header[1], "the plan and the run count the same drafts: %s", out)
+			assert.Equal(t, tc.ai, ai, out)
+		})
+	}
+}
+
+// planHeader reads the drafts a run's own plan line counts.
+var planHeader = regexp.MustCompile(`(?m)^plan: .* · (\d+) AI`)
+
 // TestUpPlan_DryRunPricesTheRunThatFollows: `kapi up --plan` counts the same
 // units on its own, so the dry run and the run it describes are about the same
-// work. On a project whose store has never read the committed translations it
-// says that, rather than quoting a zero it cannot stand behind.
+// work, on a clone no run has worked in as on one that has.
 //
 // Once the store holds the first run's drafts, the plan asks the drafting step's
 // own reuse question of each unit and counts the ones it answers as stored
@@ -117,22 +221,21 @@ func TestUpPlan_DryRunPricesTheRunThatFollows(t *testing.T) {
 		return plan
 	}
 
-	// A dry run on a fresh clone must not create the project store, so it has no
-	// corpus to judge a produced unit against. It declines to price them and says
-	// why: quoting zero here promised a free run that then spent three provider
-	// calls, and quoting the units would have billed for translations the run
-	// recycles.
+	// A dry run on a fresh clone creates no project store. It reads the committed
+	// translations as the run is about to and gives the run's own count: the run
+	// recycles "Apple", and drafts "Compass" in each language.
 	fresh := planJSON(t)
-	assert.Empty(t, fresh.Scopes)
-	assert.Equal(t, 6, fresh.Totals.UnreadTargets, "two units in three locales, none of them read yet")
-	assert.Zero(t, fresh.Totals.AIRemaining)
+	assert.Equal(t, 3, fresh.Totals.Unanswered, "one unit in each of three locales")
+	assert.Equal(t, 3, fresh.Totals.AIRemaining)
+	assert.Zero(t, fresh.Totals.UnreadTargets, "every language is short of its gate, so the run passes over it")
 
 	first := demoProviderApp(t)
 	out, err := runUp(t, first, proj)
 	require.NoError(t, err, out)
+	_, _, firstAI := runCounts(t, out)
+	assert.Equal(t, fresh.Totals.AIRemaining, firstAI, "the run drafts what the dry run priced: %s", out)
 
-	// The record has been read now, so the plan judges every produced unit. The
-	// units the record declined to pair are the ones the next run drafts, and
+	// The units the record declined to pair are the ones the next run drafts, and
 	// the store already holds the first run's answer for each, made from this
 	// source under the configuration the run would send now: they are stored
 	// drafts, and none of them is provider work.

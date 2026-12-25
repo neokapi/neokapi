@@ -4,21 +4,30 @@
 export {
   applyOrThrow,
   ChangeRefused,
+  changeSet,
   decideOp,
   docPath,
   editionContent,
   gateFindings,
   invalidatedEditions,
+  originalMoved,
   readBlock,
   rebaseOps,
   refusalMessage,
   refusals,
   sameEdits,
   setContentOps,
+  shownText,
   staleRefusal,
   wordsInPlainText,
 } from "./protocol";
-export type { ChangePort, EditionContent, EditionEdit } from "./protocol";
+export type {
+  ChangePort,
+  ChangeSetOptions,
+  EditionContent,
+  EditionEdit,
+  ShownText,
+} from "./protocol";
 
 export {
   ABSENT_REVISION,
@@ -42,13 +51,7 @@ export {
   translationRef,
   translationRuns,
 } from "./content";
-export type {
-  ChangeOutcome,
-  ChangeResult,
-  ChangeSetOptions,
-  ContentChangeSet,
-  MarkedEntity,
-} from "./content";
+export type { ChangeOutcome, ChangeResult, ContentChangeSet, MarkedEntity } from "./content";
 
 export { codeEntries, runsEdition } from "./edition";
 
@@ -58,5 +61,5 @@ export type { SavedTranslation } from "./saved";
 export { placeholderTextRuns, pluralEdit, selectEdit } from "./structure";
 export { structuresOf } from "./structures";
 
-export { setTranslation, toChangeRuns } from "./translation";
+export { earlierWording, setTranslation, toChangeRuns } from "./translation";
 export type { TranslationContent } from "./translation";

@@ -61,7 +61,7 @@ type ConnectorConfig struct {
 	Config    map[string]string
 	CreatedAt time.Time
 	UpdatedAt time.Time
-	// LastSyncAt is the timestamp of the last successful fetch/publish through
+	// LastSyncAt is the timestamp of the last successful fetch or delivery through
 	// this connector, recorded server-side (TouchLastSync). Zero when the
 	// connector has never synced: the status path reports it as "never synced"
 	// instead of the connector's own fabricated wall-clock time.
@@ -72,6 +72,28 @@ type ConnectorConfig struct {
 	// fetch after a GitHub App bind, on the status path instead of leaving a
 	// silently empty project.
 	LastError string
+	// LastDelivery is how the last delivery of a project's translations through
+	// this connector went (SetLastDelivery), or nil before the first.
+	LastDelivery *ConnectorLastDelivery
+}
+
+// ConnectorLastDelivery is how a delivery of a project's translations to a
+// repository went. It holds counts and the paths of the project's own files,
+// and no text of a document.
+type ConnectorLastDelivery struct {
+	// ProjectID is the project the translations are of. A connector can be
+	// bound to another one afterwards, whose members then see nothing of it.
+	ProjectID string    `json:"project_id"`
+	At        time.Time `json:"at"`
+	// Outcome is what the delivery did to the repository, one of the publish
+	// outcomes of core/connector, or DeliveryFailed.
+	Outcome string `json:"outcome"`
+	// Files is how many files the delivery added or changed.
+	Files int `json:"files"`
+	// LeftOut is how many files were not written, or not with every
+	// translation, and LeftOutPaths names the first of them.
+	LeftOut      int      `json:"left_out"`
+	LeftOutPaths []string `json:"left_out_paths"`
 }
 
 // ConnectorConfigStore persists connector configurations, sealing secret fields
@@ -278,7 +300,7 @@ func (s *ConnectorConfigStore) Get(ctx context.Context, workspaceID, configID st
 		fn(&o)
 	}
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error
+		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery
 		 FROM connector_configs WHERE workspace_id=$1 AND id=$2`, workspaceID, configID)
 	return s.scan(row, o.redact)
 }
@@ -287,7 +309,7 @@ func (s *ConnectorConfigStore) Get(ctx context.Context, workspaceID, configID st
 // REDACTED, the read that backs the connectors listing. Never returns secrets.
 func (s *ConnectorConfigStore) List(ctx context.Context, workspaceID string) ([]ConnectorConfig, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error
+		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery
 		 FROM connector_configs WHERE workspace_id=$1 ORDER BY name, id`, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list connector configs: %w", err)
@@ -300,7 +322,7 @@ func (s *ConnectorConfigStore) List(ctx context.Context, workspaceID string) ([]
 // server re-instantiates each connector; it is never exposed to a client.
 func (s *ConnectorConfigStore) ListAll(ctx context.Context) ([]ConnectorConfig, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error
+		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery
 		 FROM connector_configs ORDER BY workspace_id, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list all connector configs: %w", err)
@@ -310,7 +332,7 @@ func (s *ConnectorConfigStore) ListAll(ctx context.Context) ([]ConnectorConfig, 
 
 // TouchLastSync stamps a connector's last successful sync time, scoped to the
 // workspace, and clears any recorded last error, which a successful sync
-// supersedes. Called after a successful fetch/publish so the status
+// supersedes. Called after a successful fetch or delivery so the status
 // path can report a real timestamp instead of the connector's fabricated
 // wall-clock time. A no-op (nil) when nothing matched: a missing row is not
 // worth failing a sync.
@@ -336,6 +358,23 @@ func (s *ConnectorConfigStore) SetLastError(ctx context.Context, workspaceID, co
 		msg, workspaceID, configID)
 	if err != nil {
 		return fmt.Errorf("set connector last_error: %w", err)
+	}
+	return nil
+}
+
+// SetLastDelivery records how a delivery of a project's translations went,
+// scoped to the workspace. It replaces what the delivery before it recorded.
+// Like TouchLastSync, a no-op (nil) when nothing matched.
+func (s *ConnectorConfigStore) SetLastDelivery(ctx context.Context, workspaceID, configID string, d ConnectorLastDelivery) error {
+	recorded, err := json.Marshal(d)
+	if err != nil {
+		return fmt.Errorf("marshal connector last_delivery: %w", err)
+	}
+	_, err = s.db.ExecContext(ctx,
+		`UPDATE connector_configs SET last_delivery=$1 WHERE workspace_id=$2 AND id=$3`,
+		string(recorded), workspaceID, configID)
+	if err != nil {
+		return fmt.Errorf("set connector last_delivery: %w", err)
 	}
 	return nil
 }
@@ -393,8 +432,8 @@ func (s *ConnectorConfigStore) scanRows(rows *sql.Rows, redact bool) ([]Connecto
 // or decrypted (secrets in plaintext), per redact.
 func (s *ConnectorConfigStore) scan(sc storage.Scanner, redact bool) (ConnectorConfig, error) {
 	var cfg ConnectorConfig
-	var configJSON, createdStr, updatedStr, lastSyncStr string
-	err := sc.Scan(&cfg.ID, &cfg.WorkspaceID, &cfg.Type, &cfg.Name, &configJSON, &createdStr, &updatedStr, &lastSyncStr, &cfg.LastError)
+	var configJSON, createdStr, updatedStr, lastSyncStr, lastDelivery string
+	err := sc.Scan(&cfg.ID, &cfg.WorkspaceID, &cfg.Type, &cfg.Name, &configJSON, &createdStr, &updatedStr, &lastSyncStr, &cfg.LastError, &lastDelivery)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ConnectorConfig{}, ErrConnectorConfigNotFound
 	}
@@ -416,6 +455,11 @@ func (s *ConnectorConfigStore) scan(sc storage.Scanner, redact bool) (ConnectorC
 	if lastSyncStr != "" {
 		if cfg.LastSyncAt, perr = time.Parse(time.RFC3339, lastSyncStr); perr != nil {
 			return ConnectorConfig{}, fmt.Errorf("connector config %s: parse last_sync_at: %w", cfg.ID, perr)
+		}
+	}
+	if lastDelivery != "" {
+		if err := json.Unmarshal([]byte(lastDelivery), &cfg.LastDelivery); err != nil {
+			return ConnectorConfig{}, fmt.Errorf("connector config %s: unmarshal last_delivery: %w", cfg.ID, err)
 		}
 	}
 

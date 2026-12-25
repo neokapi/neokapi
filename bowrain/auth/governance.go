@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"time"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -65,35 +66,107 @@ func (s *PostgresAuthStore) ListGroups(ctx context.Context, workspaceID string) 
 }
 
 // DeleteGroup removes a group (cascades members + bindings).
-func (s *PostgresAuthStore) DeleteGroup(ctx context.Context, workspaceID, groupID string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM groups WHERE id = $1 AND workspace_id = $2`, groupID, workspaceID)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
+func (s *PostgresAuthStore) DeleteGroup(ctx context.Context, workspaceID, groupID string, after StandingJudge) error {
+	n, err := s.take(ctx, after, `DELETE FROM groups WHERE id = $1 AND workspace_id = $2`, groupID, workspaceID)
+	if err == nil && n == 0 {
 		return fmt.Errorf("group %s not found: %w", groupID, sql.ErrNoRows)
 	}
-	return nil
-}
-
-// AddGroupMember adds a user to a group (idempotent).
-func (s *PostgresAuthStore) AddGroupMember(ctx context.Context, groupID, userID string) error {
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-		groupID, userID)
 	return err
 }
 
+// take runs a statement that takes something from somebody, and commits it once
+// after has judged what is left. It returns how many rows the statement changed.
+func (s *PostgresAuthStore) take(ctx context.Context, after StandingJudge, stmt string, args ...any) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, stmt, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return 0, err
+	}
+	if err := s.judgeStanding(ctx, tx, after); err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
+}
+
+// AddGroupMember adds a user to a group (idempotent).
+func (s *PostgresAuthStore) AddGroupMember(ctx context.Context, groupID, userID string, may []platauth.Role) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("add group member: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := bindsWithin(ctx, tx, may, groupID,
+		`SELECT m.role FROM groups g JOIN workspace_members m ON m.workspace_id = g.workspace_id AND m.user_id = $2
+		 WHERE g.id = $1 AND EXISTS (SELECT 1 FROM deny_rules d
+			WHERE d.workspace_id = g.workspace_id AND d.subject_type = 'group' AND d.subject_id = g.id)`,
+		groupID, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+		groupID, userID); err != nil {
+		return fmt.Errorf("add group member: %w", err)
+	}
+	return tx.Commit()
+}
+
+// bindsWithin refuses to bind somebody to a deny rule when their workspace role
+// is not among may: ErrOwnerOnly for an owner, ErrRoleBeyond for another. A nil
+// may judges nothing. roles selects the workspace roles of the people it binds.
+// It locks the group first, when there is one, so that a rule on a group and a
+// person added to it are not made side by side.
+func bindsWithin(ctx context.Context, tx *sql.Tx, may []platauth.Role, groupID, roles string, args ...any) error {
+	if may == nil {
+		return nil
+	}
+	if groupID != "" {
+		if _, err := tx.ExecContext(ctx, `SELECT id FROM groups WHERE id = $1 FOR UPDATE`, groupID); err != nil {
+			return fmt.Errorf("lock the group: %w", err)
+		}
+	}
+	rows, err := tx.QueryContext(ctx, roles, args...)
+	if err != nil {
+		return fmt.Errorf("read who a deny rule binds: %w", err)
+	}
+	defer rows.Close()
+	var beyond error
+	for rows.Next() {
+		var role platauth.Role
+		if err := rows.Scan(&role); err != nil {
+			return fmt.Errorf("read who a deny rule binds: %w", err)
+		}
+		if slices.Contains(may, role) {
+			continue
+		}
+		if role == platauth.RoleOwner {
+			return ErrOwnerOnly
+		}
+		beyond = ErrRoleBeyond
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read who a deny rule binds: %w", err)
+	}
+	return beyond
+}
+
 // RemoveGroupMember removes a user from a group.
-func (s *PostgresAuthStore) RemoveGroupMember(ctx context.Context, groupID, userID string) error {
-	_, err := s.db.ExecContext(ctx,
+func (s *PostgresAuthStore) RemoveGroupMember(ctx context.Context, groupID, userID string, after StandingJudge) error {
+	_, err := s.take(ctx, after,
 		`DELETE FROM group_members WHERE group_id = $1 AND user_id = $2`, groupID, userID)
 	return err
 }
 
 // ListGroupMembers returns the user IDs in a group.
 func (s *PostgresAuthStore) ListGroupMembers(ctx context.Context, groupID string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT user_id FROM group_members WHERE group_id = $1`, groupID)
+	rows, err := s.reads().QueryContext(ctx, `SELECT user_id FROM group_members WHERE group_id = $1`, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -121,12 +194,19 @@ func (s *PostgresAuthStore) AddGroupRoleBinding(ctx context.Context, b *platauth
 	if len(b.Languages) > 0 {
 		langs = marshalLanguages(b.Languages)
 	}
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO group_role_bindings (id, group_id, workspace_id, project_id, role_id, languages, coordinates, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		 SELECT $1, $2, workspace_id, $4, id, $6, $7, $8::timestamptz
+		 FROM role_templates WHERE workspace_id = $3 AND id = $5 FOR KEY SHARE`,
 		b.ID, b.GroupID, b.WorkspaceID, b.ProjectID, b.RoleID, langs,
 		platauth.MarshalCoordinates(b.Coordinates), b.CreatedAt)
-	return err
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrRoleGone
+	}
+	return nil
 }
 
 // ListGroupRoleBindings returns the bindings for a group.
@@ -162,16 +242,13 @@ func (s *PostgresAuthStore) ListGroupRoleBindings(ctx context.Context, groupID s
 
 // RemoveGroupRoleBinding deletes a binding, scoped to the workspace so a binding
 // in another workspace cannot be removed by ID.
-func (s *PostgresAuthStore) RemoveGroupRoleBinding(ctx context.Context, workspaceID, bindingID string) error {
-	res, err := s.db.ExecContext(ctx,
+func (s *PostgresAuthStore) RemoveGroupRoleBinding(ctx context.Context, workspaceID, bindingID string, after StandingJudge) error {
+	n, err := s.take(ctx, after,
 		`DELETE FROM group_role_bindings WHERE id = $1 AND workspace_id = $2`, bindingID, workspaceID)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if err == nil && n == 0 {
 		return fmt.Errorf("binding %s not found: %w", bindingID, sql.ErrNoRows)
 	}
-	return nil
+	return err
 }
 
 // ---------------------------------------------------------------------------
@@ -179,18 +256,37 @@ func (s *PostgresAuthStore) RemoveGroupRoleBinding(ctx context.Context, workspac
 // ---------------------------------------------------------------------------
 
 // CreateDenyRule inserts a deny rule.
-func (s *PostgresAuthStore) CreateDenyRule(ctx context.Context, r *platauth.DenyRule) error {
+func (s *PostgresAuthStore) CreateDenyRule(ctx context.Context, r *platauth.DenyRule, may []platauth.Role) error {
 	if r.ID == "" {
 		r.ID = id.New()
 	}
 	if r.CreatedAt.IsZero() {
 		r.CreatedAt = time.Now().UTC()
 	}
-	_, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("create deny rule: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	group, roles, args := "", `SELECT $1::text`, []any{r.SubjectID}
+	switch r.SubjectType {
+	case platauth.DenySubjectUser:
+		roles, args = `SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, []any{r.WorkspaceID, r.SubjectID}
+	case platauth.DenySubjectGroup:
+		group, args = r.SubjectID, []any{r.WorkspaceID, r.SubjectID}
+		roles = `SELECT DISTINCT m.role FROM group_members gm
+			JOIN workspace_members m ON m.workspace_id = $1 AND m.user_id = gm.user_id WHERE gm.group_id = $2`
+	}
+	if err := bindsWithin(ctx, tx, may, group, roles, args...); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO deny_rules (id, workspace_id, subject_type, subject_id, project_id, denied_perms, reason, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		r.ID, r.WorkspaceID, string(r.SubjectType), r.SubjectID, r.ProjectID, int64(r.DeniedPerms), r.Reason, r.CreatedAt)
-	return err
+		r.ID, r.WorkspaceID, string(r.SubjectType), r.SubjectID, r.ProjectID, int64(r.DeniedPerms), r.Reason, r.CreatedAt); err != nil {
+		return fmt.Errorf("create deny rule: %w", err)
+	}
+	return tx.Commit()
 }
 
 // ListDenyRules returns all deny rules for a workspace.
@@ -218,12 +314,12 @@ func (s *PostgresAuthStore) ListDenyRules(ctx context.Context, workspaceID strin
 }
 
 // DeleteDenyRule removes a deny rule.
-func (s *PostgresAuthStore) DeleteDenyRule(ctx context.Context, workspaceID, ruleID string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM deny_rules WHERE id = $1 AND workspace_id = $2`, ruleID, workspaceID)
+func (s *PostgresAuthStore) DeleteDenyRule(ctx context.Context, workspaceID, ruleID string, after StandingJudge) error {
+	n, err := s.take(ctx, after, `DELETE FROM deny_rules WHERE id = $1 AND workspace_id = $2`, ruleID, workspaceID)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return fmt.Errorf("deny rule %s not found: %w", ruleID, sql.ErrNoRows)
 	}
 	return nil
@@ -300,6 +396,13 @@ func (s *PostgresAuthStore) SetWorkspaceRoleOverride(ctx context.Context, worksp
 		 VALUES ($1, $2, $3)
 		 ON CONFLICT (workspace_id, role) DO UPDATE SET permissions = EXCLUDED.permissions`,
 		workspaceID, string(role), int64(perms))
+	return err
+}
+
+// ClearWorkspaceRoleOverride gives the role its built-in permissions again.
+func (s *PostgresAuthStore) ClearWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) error {
+	_, err := s.db.ExecContext(ctx,
+		`DELETE FROM workspace_role_overrides WHERE workspace_id = $1 AND role = $2`, workspaceID, string(role))
 	return err
 }
 

@@ -65,7 +65,7 @@ make up the [content model](/framework/content-model).
 | **Finding** | A single issue a check reports, anchored to where it occurs and marked as failing the check or as report-only. Findings travel with the content as overlays. | [Checks](/framework/checks) |
 
 :::note Project vocabulary
-The recipe (`kapi.yaml`) and its model are framework code (`core/project`), as
+The project manifest (`kapi.yaml`) and its model are framework code (`core/project`), as
 are the context, gate and unit-state packages beside it; the verbs that drive a
 project (`up`, `status`, `apply`) are kapi commands. Ad-hoc and project modes,
 bindings, and the `.kpz`/`.kbf.json` formats are defined under

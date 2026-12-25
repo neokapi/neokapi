@@ -14,7 +14,7 @@ import {
   directionAttrs,
 } from "@neokapi/ui-primitives";
 import { PassageAt } from "@neokapi/ui-primitives/passage";
-import { DecisionBar, type DecisionAction } from "@neokapi/project-screens";
+import { DecisionBar, type DecisionAction, type Why } from "@neokapi/project-screens";
 import {
   CollapsedTargetCell,
   FormattedSourceDisplay,
@@ -23,7 +23,6 @@ import {
   entityLabel,
   getTargetText,
   isSelfReviewed,
-  renderedRevision,
   revisionAfter,
   savedTranslation,
   sourceRuns,
@@ -42,13 +41,13 @@ import { ErrorNotice } from "../../errors";
 import type { BlockInfo, PendingReviewEntry, ProjectInfo } from "../../types/api";
 import { blockToContentNode } from "../../preview/toContentTree";
 import { blockEdition } from "../blockAdapter";
+import { AddTermDialog } from "../AddTermDialog";
 import { ChangePrompts } from "../editor/ChangePrompts";
 import { useWritten } from "../../hooks/useWritten";
 import { AlertTriangle, CircleCheck, FileText, Info, RefreshCw, Tag, Wand2 } from "../icons";
 import { TargetEditor, type TargetSaveResult } from "../TargetEditor";
 import { chosenText, type ChosenText } from "./chosenText";
 import { DocumentName, LanguageName, type EntryDetailProps } from "./entryDetail";
-import { MarkSourceTermDialog } from "./MarkSourceTermDialog";
 import { ProposeSourceChangeDialog } from "./ProposeSourceChangeDialog";
 import {
   AnchoredTarget,
@@ -218,7 +217,6 @@ function Waiting({
   read,
   onOpenDocument,
   onAnswered,
-  onOpenChange,
   onReadAgain,
 }: WaitingProps) {
   const { block, item_name: itemName, locale } = waiting;
@@ -249,10 +247,14 @@ function Waiting({
   useEffect(() => {
     if (answers) answer.current?.scrollIntoView?.({ block: "nearest" });
   }, [answers]);
-  const { readPlace, placeRead, onPlaceRead } = usePlace(
+  const { readPlace, readPlaceAgain, placeRead, shown, onPlaceRead } = usePlace(
     read,
     block.target_revisions?.[locale] ?? "",
   );
+  // The document is read apart from the translation and can be older or newer,
+  // so a decision there names the texts the document shows, once it shows them.
+  const inDocument = !!entry.place && placeRead !== "failed";
+  const unread = inDocument && !shown;
 
   // What is known about a translation is known about one wording of it.
   const ref = [...queryKey.slice(1), block.target_revisions?.[locale] ?? ""];
@@ -296,7 +298,8 @@ function Waiting({
   );
 
   const decide = useCallback(
-    async (approve: boolean) => {
+    async (approve: boolean, why?: Why) => {
+      if (unread) return;
       setBusy(true);
       setFailure(null);
       const outcome = decisionOutcome(approve, approve ? undefined : "draft");
@@ -309,15 +312,29 @@ function Waiting({
         } else setFailure(error);
       };
       try {
-        // The decision names the wording the reviewer read. A translation
-        // someone changed since is held for the prompt before anything is
-        // recorded.
+        // The decision names the wording the reviewer read and the original
+        // beside it. When either changed since, it is held for the prompt
+        // before anything is recorded.
         await sender.send(
-          [decideTranslation(itemName, block, locale, outcome, renderedRevision(block, locale))],
+          [
+            decideTranslation(
+              itemName,
+              block,
+              locale,
+              outcome,
+              inDocument ? shown : undefined,
+              why?.reasons,
+            ),
+          ],
           {
+            note: why?.note,
             context: { action: outcome, locale },
             onApplied: () => onAnswered({ outcome: "decided" }),
             onKept: onReadAgain,
+            onReadAgain: () => {
+              readPlaceAgain();
+              onReadAgain();
+            },
             onRefused: refused,
           },
         );
@@ -327,7 +344,18 @@ function Waiting({
         setBusy(false);
       }
     },
-    [sender, itemName, block, locale, onAnswered, onReadAgain],
+    [
+      sender,
+      itemName,
+      block,
+      locale,
+      inDocument,
+      unread,
+      shown,
+      onAnswered,
+      onReadAgain,
+      readPlaceAgain,
+    ],
   );
 
   const save = useCallback(
@@ -391,24 +419,30 @@ function Waiting({
     ],
   );
 
-  const mayApprove = can("review", locale);
+  const mayDecide = can("review", locale);
   const actions: DecisionAction[] = [
     {
       id: "review-approve",
       label: t("Approve"),
       role: "confirm",
       shortcut: "a",
-      disabled: !mayApprove,
-      title: mayApprove ? undefined : t("Approving needs the review permission for this language"),
+      disabled: !mayDecide || unread,
+      title: mayDecide ? undefined : t("Approving needs the review permission for this language"),
       onAct: () => void decide(true),
     },
-    {
-      id: "review-reject",
-      label: t("Reject"),
-      role: "refuse",
-      shortcut: "r",
-      onAct: () => void decide(false),
-    },
+    ...(mayDecide
+      ? [
+          {
+            id: "review-reject",
+            label: t("Reject"),
+            role: "refuse" as const,
+            shortcut: "r",
+            disabled: unread,
+            asksWhy: true,
+            onAct: (why?: Why) => void decide(false, why),
+          },
+        ]
+      : []),
     {
       id: "review-edit",
       label: t("Edit"),
@@ -429,7 +463,10 @@ function Waiting({
     issues.length + voiceFindings.length + (context.data?.judgement.ai_findings?.length ?? 0);
   const { getDisplayName } = useLocales();
   const sourceName = getDisplayName(sourceLocale);
-  const VerdictIcon = VERDICT[verdict].icon;
+  // The green mark is for a translation nothing is said about.
+  const look = VERDICT[verdict === "passing" && found > 0 ? "not_checked" : verdict];
+  const VerdictIcon = look.icon;
+  const checked = !!checks.data && !context.isPending;
   const match = context.data?.history.match;
   const entities = block.entities ?? [];
 
@@ -446,19 +483,21 @@ function Waiting({
           actions={editing ? [] : actions}
           meta={
             <>
-              {checks.isFetching && !checks.data && <span>{t("Checking…")}</span>}
-              {checks.data && (
+              {!checked && (checks.isFetching || context.isFetching) && (
+                <span>{t("Checking…")}</span>
+              )}
+              {checked && (
                 <span
                   data-slot="review-verdict"
                   data-verdict={verdict}
                   title={verdictDetail(judged)}
-                  className={cn("inline-flex items-center gap-1", VERDICT[verdict].className)}
+                  className={cn("inline-flex items-center gap-1", look.className)}
                 >
                   <VerdictIcon aria-hidden className="size-3" />
-                  {verdictLabel(judged)}
+                  {verdictLabel(judged, found)}
                 </span>
               )}
-              {checks.data &&
+              {checked &&
                 uncheckedReasons(judged).map((why) => (
                   <span key={why} data-slot="review-unchecked">
                     {why}
@@ -611,7 +650,7 @@ function Waiting({
             onClick={() => chosen && setOpen({ dialog: "term", text: chosen.words })}
           >
             <Tag aria-hidden />
-            Mark as term
+            {t("Add a term")}
           </Button>
           {voiceProfileId && (
             <Button
@@ -704,15 +743,20 @@ function Waiting({
         />
       </div>
 
-      <MarkSourceTermDialog
-        open={open?.dialog === "term"}
-        onOpenChange={(o) => !o && setOpen(undefined)}
-        projectId={project.id}
-        sourceLocale={sourceLocale}
-        initialTerm={open?.dialog === "term" ? open.text : ""}
-        onDone={setDone}
-        onOpenChangeset={onOpenChange}
-      />
+      {open?.dialog === "term" && (
+        <AddTermDialog
+          projectId={project.id}
+          words={open.text}
+          sourceLocale={sourceLocale}
+          locale={locale}
+          known={context.data ? termHitViews(context.data.terms) : undefined}
+          onClose={() => setOpen(undefined)}
+          onAdded={(message) => {
+            setDone(message);
+            void context.refetch();
+          }}
+        />
+      )}
       {voiceProfileId && (
         <SuggestVoiceRuleDialog
           open={open?.dialog === "rule"}

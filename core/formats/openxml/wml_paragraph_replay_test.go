@@ -139,9 +139,8 @@ func TestParagraphReplay_TextNeedingSpacePreserveIsRepaired(t *testing.T) {
 	body := `<w:p><w:r><w:t>Trailing </w:t></w:r><w:r><w:t>space</w:t></w:r></w:p>`
 	pkg := replayDocx(t, body)
 	got := string(zipPartBytes(t, skeletonRoundtripBytes(t, pkg, "space.docx"), "word/document.xml"))
-	assert.NotContains(t, got, body)
-	assert.Contains(t, got, `<w:t xml:space="preserve">Trailing space</w:t>`,
-		"a <w:t> whose whitespace a consumer may drop is rendered with the attribute, as SpreadsheetML does")
+	assert.Contains(t, got, `<w:p><w:r><w:t xml:space="preserve">Trailing </w:t></w:r><w:r><w:t>space</w:t></w:r></w:p>`,
+		"a <w:t> whose white space a consumer may drop takes the attribute, and the rest of the paragraph stays")
 }
 
 func TestParagraphReplay_NarrowNoBreakSpaceIsNotXMLWhitespace(t *testing.T) {
@@ -282,10 +281,10 @@ func roundtripWithConfig(t *testing.T, original []byte, uri string, configure fu
 const (
 	replayExcludedRevision = "revision markup is accepted on write (AutomaticallyAcceptRevisions is on), " +
 		"so a paragraph holding it is rendered rather than replayed and the accepted document differs from the source"
-	replayExcludedDrawingML = "a DrawingML paragraph in a chart or diagram part is rebuilt from the model, " +
-		"and a DOCX package takes Okapi's StrippableAttributes.DrawingRunProperties strip on write"
+	replayExcludedDrawingML = "a DrawingML paragraph in a chart or diagram part is rebuilt around its text, " +
+		"and an empty <a:pPr/> in it is left out"
 	replayExcludedSpace = "a <w:t> with edge whitespace and no xml:space=\"preserve\": the writer adds the attribute " +
-		"rather than replaying a spelling that invites a consumer to drop the space (wmlTextIsSpaceSafe)"
+		"rather than replaying a spelling that invites a consumer to drop the space (declareWMLTextSpace)"
 )
 
 // docxReplayExclusions names the fixtures whose untranslated round trip is
@@ -324,9 +323,7 @@ var docxReplayExclusions = map[string]string{
 	"table_truncation.docx":            replayExcludedRevision,
 	"table-grid-revisions.docx":        replayExcludedRevision,
 	// DrawingML paragraphs in chart and diagram parts.
-	"chartAmpersand.docx": replayExcludedDrawingML,
-	"simple_chart.docx":   replayExcludedDrawingML,
-	"smart_art.docx":      replayExcludedDrawingML,
+	"simple_chart.docx": replayExcludedDrawingML,
 	// The xml:space repair.
 	"952-1.docx": replayExcludedSpace,
 }

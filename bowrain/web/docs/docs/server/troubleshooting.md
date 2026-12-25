@@ -32,6 +32,10 @@ rebuilt, `kapi push --force` re-uploads every block and `kapi pull --force`
 re-downloads everything, unchanged blocks included. Use these only when you
 want to skip the content-hash comparison, because they do more work.
 
+A push that says `kapi.yaml` was changed on the server needs that change in your
+file first. See
+[When `kapi.yaml` changed on both sides](/connect/push-and-pull#when-kapi-yaml-changed-on-both-sides).
+
 See [Commands](/connect/commands) for every option.
 
 ## AI operations are blocked ("out of credits") {#ai-operations-are-blocked-out-of-credits}
@@ -39,8 +43,8 @@ See [Commands](/connect/commands) for every option.
 Hosted workspaces meter AI work in credits: paid plans have a monthly
 allowance, and every workspace receives a one-time grant of trial credits at
 creation. When the spendable balance is used up, only **AI operations** are
-blocked. The run shows **Out of credits** and keeps the remaining work
-[on hold](/server/runs#held-work) until credits are available.
+blocked. **Home** says **AI drafting is paused**, and the remaining texts
+[wait](/server/runs#held-work) until credits are available.
 An AI action you start yourself, such as
 an AI quality check, returns an error that says the credits are used up.
 Everything that does not call an AI provider keeps working: browsing content,
@@ -61,16 +65,16 @@ runs go to your own provider account), and a **self-hosted deployment** (which
 runs without the billing pipeline and imposes no credit limit). See
 [Security and privacy](/server/security-and-privacy#bring-your-own-ai-keys).
 
-## Files need a person {#files-need-a-person}
+## AI could not draft some documents {#files-need-a-person}
 
-When three drafts of a file in one language still leave work owed, the runs
-stop drafting that file in that language. The run parks with **Needs a
-person**, and the rest of the stream keeps catching up. A change to the file's
-source, or a translation a person writes, returns the file to the runs.
+When three drafts of a file in one language still leave texts open, the runs
+stop drafting that file in that language, and the others go on. **AI could not
+draft some documents** under **Needs you** on **Home** names it. A change to the
+file's source, or a translation a person writes, returns the file to the runs.
 
 The cause can also be on the platform's side, such as a drafting fault that a
 later release fixes. Once it is fixed, a member who manages the project
-selects **Try again** on the run's banner. The files go back to drafting and
+selects **Try again** beside it. The files go back to drafting and
 a run starts. A file that a person has translated in since the drafts stopped
 stays with that person. The action is recorded in the audit log and the
 activity feed under the member's name.
@@ -86,10 +90,12 @@ the run that drafts them.
 A change to the terms, the voice or the decisions has the runs check every
 translation it reaches again. A fault elsewhere, such as a drafting fault that
 a later release fixes, leaves failing drafts that nothing checks again. A
-member who manages the project selects **Recheck** on the run's banner. A run
+member who manages the project selects **Check translations again** on
+[the page of a run](/server/runs#a-runs-state). A run
 starts and checks the stream's translations with no AI. Each failing
 translation that a model wrote is drafted again. A failing translation that a
-person wrote stays as it is, for a person to review. The action is recorded
+person wrote stays as it is, for a person to review, and so does a translation
+that is the same text as its source. The action is recorded
 in the audit log and the activity feed under the member's name.
 
 With the API, send
@@ -112,6 +118,20 @@ access to the source, then start the sync again. Re-running a sync is safe:
 like push and pull, it compares content and moves only what changed.
 
 See [Connectors](/server/connectors).
+
+## A translation is missing from the pull request {#a-translation-is-missing-from-the-pull-request}
+
+Open the project's **Home** and look at **Delivery**. It shows the last delivery to
+each repository and how many files were left out. The pull request gives the reason
+for each file. The usual ones are a source file that isn't on the tracked branch,
+and a source file whose text has changed since Bowrain last read it. A push
+to the branch makes Bowrain read it again, and so does **Fetch now** on the
+connector.
+
+**The last delivery failed** means that Bowrain couldn't finish it. The cause is
+in the server's log, under `forge delivery`. The next run tries again.
+
+See [What a delivery writes](/server/connectors/github#what-a-delivery-writes).
 
 ## The desktop app cannot reach the server {#the-desktop-app-cannot-reach-the-server}
 

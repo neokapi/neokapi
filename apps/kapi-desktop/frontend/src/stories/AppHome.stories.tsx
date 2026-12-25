@@ -2,8 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { AppHome } from "../components/AppHome";
 import { documentConflict } from "./fixtures/keptConflicts";
+import { EMPTY_FEED } from "./fixtures/contextFeed";
+import { HOME_FEED } from "./fixtures/home";
 import {
   LOCATION,
+  NEWER_ROW,
   ONE_PROJECT_ROWS,
   SEVERAL_ROWS,
   WORKSPACE_RULES,
@@ -21,16 +24,17 @@ const meta: Meta<typeof AppHome> = {
   tags: ["autodocs"],
   args: {
     workspaceRules: [],
+    feed: HOME_FEED,
     startHereDismissed: false,
     hasOpenProject: false,
     onDismissStartHere: fn(),
-    onOpenWhatsNew: fn(),
+    onOpenReview: fn(),
+    onOpenActivity: fn(),
     onOpenCheckout: fn(),
     onOpenContext: fn(),
     onForgetProject: fn(),
     onNewProject: fn(),
     onOpenProject: fn(),
-    onNavigate: fn(),
     onCreateSampleProject: fn(),
   },
   parameters: {
@@ -43,32 +47,24 @@ type Story = StoryObj<typeof AppHome>;
 
 const dark = { theme: "dark" };
 
-/**
- * The first run: nothing has registered, nothing is recorded, and Get started
- * carries the screen. The counts wait until there is a project to count.
- */
+/** The first run: no project yet, so Get started carries the page. */
 export const FirstRun: Story = {
   args: { workspace: workspace([]) },
 };
 export const FirstRunDark: Story = { args: FirstRun.args, globals: dark };
 
-/**
- * One project with four new items while claude-code is working in it: the row
- * carries claude-code's mark and a working chip, and Get started comes last.
- */
-export const OneProjectWorking: Story = {
+/** One project with four suggestions, what changed in it, and Get started last. */
+export const OneProject: Story = {
   args: {
     workspace: workspaceOf(ONE_PROJECT_ROWS),
     hasOpenProject: true,
   },
 };
-export const OneProjectWorkingDark: Story = { args: OneProjectWorking.args, globals: dark };
+export const OneProjectDark: Story = { args: OneProject.args, globals: dark };
 
 /**
- * Several projects, newest session first. KapiMart holds a disagreement, so
- * its row carries a "1 needs you" chip and reads Decide, and "needs you" is
- * the one count in the warning ink. Field Guide is quiet and has no row under
- * What's new.
+ * Several projects: a row for each one something waits in, with the number its
+ * Review shows. Nothing waits in Field Guide, so it stands in the list alone.
  */
 export const SeveralProjects: Story = {
   args: {
@@ -77,6 +73,23 @@ export const SeveralProjects: Story = {
   },
 };
 export const SeveralProjectsDark: Story = { args: SeveralProjects.args, globals: dark };
+
+/** A newer version of kapi wrote the data of one project. The others are listed as ever. */
+export const ProjectMadeByNewerKapi: Story = {
+  args: {
+    workspace: workspaceOf([...ONE_PROJECT_ROWS, NEWER_ROW]),
+    startHereDismissed: true,
+  },
+};
+
+/** Projects in which nothing waits and nothing has changed. */
+export const NothingWaits: Story = {
+  args: {
+    workspace: workspaceOf(SEVERAL_ROWS.filter((p) => p.name === "Field Guide")),
+    feed: EMPTY_FEED,
+    startHereDismissed: true,
+  },
+};
 
 /** Two rules hold in every project: one kept in a review, one merged. */
 export const WithWorkspaceRules: Story = {

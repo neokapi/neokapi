@@ -33,7 +33,7 @@ func TestCreateTranslationJob_JudgesTheJobsProject(t *testing.T) {
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: wsID, ProjectID: withheld, SubjectType: platauth.DenySubjectUser, SubjectID: owner.ID,
 		DeniedPerms: platauth.PermTranslate, Reason: "withheld on this project",
-	}))
+	}, nil))
 
 	viewer := &platauth.User{Email: "job-viewer@example.com", Name: "Viewer"}
 	require.NoError(t, srv.AuthStore.CreateUser(ctx, viewer))
@@ -65,7 +65,7 @@ func TestCreateTranslationJob_JudgesTheJobsProject(t *testing.T) {
 	}
 	queued := func(t *testing.T) int {
 		t.Helper()
-		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, nil, 100)
+		jobs, err := srv.JobStore.ListJobs(ctx, wsID, nil, 100)
 		require.NoError(t, err)
 		return len(jobs)
 	}
@@ -105,13 +105,13 @@ func TestJob_JudgesTheJobsProject(t *testing.T) {
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: wsID, ProjectID: withheld, SubjectType: platauth.DenySubjectUser, SubjectID: viewer.ID,
 		DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	viewerJWT, err := platauth.GenerateToken(viewer, srv.Config.JWTSecret, time.Hour)
 	require.NoError(t, err)
 
 	route := func(project string) string {
 		job := &jobs.TranslationJob{
-			ID: id.New(), WorkspaceSlug: wsSlug, ProjectID: project, ItemName: "en.json",
+			ID: id.New(), WorkspaceID: wsID, WorkspaceSlug: wsSlug, ProjectID: project, ItemName: "en.json",
 			TargetLocale: "fr", Status: jobs.StatusQueued,
 		}
 		require.NoError(t, srv.JobStore.CreateJob(ctx, job))
@@ -177,7 +177,7 @@ func TestCreateProjectTranslationJob_NeedsTheTranslatePermission(t *testing.T) {
 	}
 	queued := func(t *testing.T) int {
 		t.Helper()
-		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, nil, 100)
+		jobs, err := srv.JobStore.ListJobs(ctx, wsID, nil, 100)
 		require.NoError(t, err)
 		return len(jobs)
 	}

@@ -13,7 +13,7 @@ import {
   session,
 } from "./fixtures/assistants";
 
-/** The page at the hub's reading width, once in each theme. */
+/** The page at its reading width, once in each theme. */
 const BothThemes: Decorator = (Story) => (
   <div className="grid gap-4 p-6">
     {[false, true].map((dark) => (

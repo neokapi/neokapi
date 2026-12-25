@@ -24,12 +24,11 @@ const (
 	EventMemberJoined     = "member_joined"
 
 	// Domain events (service layer).
-	EventFlowRunCompleted   = "flow_run_completed"
-	EventContentPushed      = "content_pushed"
-	EventContentPulled      = "content_pulled"
-	EventReviewApproved     = "review_approved"
-	EventReviewRejected     = "review_rejected"
-	EventConnectorPublished = "connector_published"
+	EventFlowRunCompleted = "flow_run_completed"
+	EventContentPushed    = "content_pushed"
+	EventContentPulled    = "content_pulled"
+	EventReviewApproved   = "review_approved"
+	EventReviewRejected   = "review_rejected"
 
 	// Convergence runs (strategy 2026-07-dogfood doc 06, theme D3). A run is
 	// correlatable end-to-end by run_id; completed carries the outcome and the

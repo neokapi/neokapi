@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, within, waitFor } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, it, expect, vi } from "vite-plus/test";
-import { OverviewView } from "@neokapi/project-screens";
 import {
   MAP_EMPTY,
   MAP_PENDING,
@@ -12,17 +11,13 @@ import {
   DeeperLookRow,
   OverviewPage,
   type DeeperLookState,
+  type GivenOverview,
+  type OverviewPageProps,
 } from "../components/OverviewPage";
 import { api } from "../hooks/useApi";
 import { DesktopGuide } from "../guide/DesktopGuide";
-import type { DeeperLookResult, OverviewSummary } from "../types/api";
-
-// The preview inspects the file through the backend, which no test runtime
-// provides; the Overview's job is to open it on the right file.
-vi.mock("../components/FilePreview", () => ({
-  FilePreview: ({ filePath, filename }: { filePath: string | null; filename: string }) =>
-    filePath ? <div data-testid="file-preview">{filename}</div> : null,
-}));
+import { HOME_FEED, NOTHING_WAITING, WAITING, convergenceRead } from "../stories/fixtures/home";
+import type { DeeperLookResult } from "../types/api";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -38,150 +33,258 @@ const LOOKED: DeeperLookResult = {
   tokens: 1200,
 };
 
-/** The Overview as drawn, with the deeper look's row in a given state. */
-function renderView(summary: OverviewSummary, over: { deeperLook: DeeperLookState }) {
+const slot = (name: string) => document.querySelector<HTMLElement>(`[data-slot="${name}"]`);
+const slots = (name: string) =>
+  Array.from(document.querySelectorAll<HTMLElement>(`[data-slot="${name}"]`));
+
+/** A project's Home over answers already read. */
+function renderHome(given: Partial<GivenOverview> = {}, over: Partial<OverviewPageProps> = {}) {
+  const onNavigate = vi.fn();
+  const onOpenReview = vi.fn();
   render(
-    <OverviewView
+    <OverviewPage
+      tabID="t-home"
       projectName="Fernwell"
-      summary={summary}
-      navigate={vi.fn()}
-      deeperLook={
-        <DeeperLookRow state={over.deeperLook} disabled={summary.files === 0} onRun={vi.fn()} />
-      }
+      languages
+      given={{
+        summary: MAP_PENDING,
+        waiting: WAITING,
+        feed: HOME_FEED,
+        convergence: convergenceRead(),
+        ...given,
+      }}
+      deeperLookModel={{ connected: true, provider: "demo", model: "demo-stub" }}
+      onNavigate={onNavigate}
+      onOpenReview={onOpenReview}
+      {...over}
     />,
   );
+  return { onNavigate, onOpenReview };
 }
 
-describe("OverviewPage", () => {
-  it("adds files through the backend from the empty files list", async () => {
-    const add = vi.spyOn(api, "addFilesDialog").mockResolvedValue([]);
+describe("a project's Home", () => {
+  it("shows what needs the person, then what changed, with the numbers at the side", () => {
+    renderHome({ summary: { ...MAP_PENDING, steps: [{ id: "decide", done: false, count: 5 }] } });
+    const order = [
+      "overview-steps",
+      "needs-you",
+      "what-changed",
+      "home-languages",
+      "overview-counts",
+    ].map(slot);
+    expect(order.map(Boolean)).toEqual([true, true, true, true, true]);
+    for (let i = 1; i < order.length; i++) {
+      expect(
+        order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("opens Review on the row and on the language a person clicks", async () => {
+    const { onOpenReview } = renderHome();
+    const rows = slots("needs-you-row");
+    expect(rows).toHaveLength(2);
+    await userEvent.click(
+      within(rows[0]).getByRole("button", { name: "Suggested rules and terms" }),
+    );
+    expect(onOpenReview).toHaveBeenLastCalledWith({ kind: "suggestion" });
+    await userEvent.click(within(rows[1]).getByRole("button", { name: /de\s*1,040/ }));
+    expect(onOpenReview).toHaveBeenLastCalledWith({ kind: "translation", locale: "de" });
+  });
+
+  it("names the work that stands still until a person acts", async () => {
+    const { onNavigate } = renderHome({
+      waiting: NOTHING_WAITING,
+      convergence: convergenceRead({
+        lastRunError: { kind: "failed", message: "the provider refused" } as never,
+        plan: { plan: { no_targets: true } } as never,
+      }),
+    });
+    expect(
+      slots("needs-you-paused").map((row) => row.firstChild?.nextSibling?.textContent),
+    ).toEqual(["The last run failed", "No target folder set"]);
+    await userEvent.click(screen.getByRole("button", { name: "Set target folder" }));
+    expect(onNavigate).toHaveBeenLastCalledWith("settings:files");
+  });
+
+  it("says nothing of a run a person stopped", () => {
+    renderHome({
+      convergence: convergenceRead({ lastRunError: { kind: "canceled" } as never }),
+    });
+    expect(slots("needs-you-paused")).toHaveLength(0);
+  });
+
+  it("leads to the pages of the other places", async () => {
+    const { onNavigate } = renderHome();
+    for (const [name, view] of [
+      ["4 findings", "content:checks"],
+      [`${MAP_PENDING.files} files`, "content:documents"],
+      ["German", "content:languages"],
+      ["All activity", "home:activity"],
+      [/Ada/, "home:activity:day"],
+    ] as const) {
+      await userEvent.click(screen.getByRole("button", { name }));
+      expect(onNavigate, String(name)).toHaveBeenLastCalledWith(view);
+    }
+  });
+
+  it("counts no rules: the number stands on the page that lists them", () => {
+    renderHome();
+    expect(slot("overview")).not.toHaveTextContent(/\d+\s*rules/);
+    expect(slot("overview")).not.toHaveTextContent(/\d+\s*blocks/);
+  });
+
+  it("has no languages in a project without any", () => {
+    renderHome({}, { languages: false });
+    expect(slot("home-languages")).toBeNull();
+  });
+
+  it("shows the project's name while it reads", () => {
+    vi.spyOn(api, "overviewSummary").mockReturnValue(new Promise(() => {}));
     render(
       <OverviewPage
-        tabID="t-empty"
-        projectName="Untitled"
-        summary={MAP_EMPTY}
-        onDecide={vi.fn()}
+        tabID="t-reading"
+        projectName="Fernwell"
+        languages
         onNavigate={vi.fn()}
+        onOpenReview={vi.fn()}
       />,
     );
-    const empty = document.querySelector('[data-slot="overview-files-empty"]') as HTMLElement;
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Fernwell");
+  });
+
+  it("counts what waits from the same reads as Review, without the texts' findings", async () => {
+    vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_PENDING);
+    vi.spyOn(api, "runChecks").mockResolvedValue(null);
+    vi.spyOn(api, "rulesDecideView").mockResolvedValue({ decisions: [{}, {}] } as never);
+    const counts = vi.spyOn(api, "reviewCounts").mockResolvedValue([
+      { language: "en", pending: 3, source: true },
+      { language: "de", pending: 1040 },
+      { language: "nb", pending: 200 },
+    ]);
+    const queue = vi.spyOn(api, "reviewQueue");
+    render(
+      <OverviewPage
+        tabID="t-counts"
+        projectName="Fernwell"
+        languages
+        onNavigate={vi.fn()}
+        onOpenReview={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(slots("needs-you-row")).toHaveLength(3));
+    expect(
+      slots("needs-you-row").map((row) => [row.dataset.kind, row.firstChild?.textContent]),
+    ).toEqual([
+      ["suggestion", "2"],
+      ["source", "3"],
+      ["translation", "1,240"],
+    ]);
+    expect(counts).toHaveBeenCalledWith("t-counts", { id: "", name: "" });
+    expect(queue).not.toHaveBeenCalled();
+  });
+
+  it("adds files through the backend from the empty files list", async () => {
+    const add = vi.spyOn(api, "addFilesDialog").mockResolvedValue([]);
+    renderHome({ summary: MAP_EMPTY }, { tabID: "t-empty", languages: false });
+    const empty = slot("overview-files-empty")!;
     await userEvent.click(within(empty).getByRole("button", { name: "Add files" }));
     expect(add).toHaveBeenCalledWith("t-empty", "");
   });
 
-  it("maps each place the Overview leads to onto the tab's views", async () => {
-    const onDecide = vi.fn();
-    const onNavigate = vi.fn();
-    const onOpenReader = vi.fn();
-    render(
-      <OverviewPage
-        tabID="t-nav"
-        projectName="Fernwell"
-        summary={MAP_PENDING}
-        onDecide={onDecide}
-        onNavigate={onNavigate}
-        onOpenReader={onOpenReader}
-      />,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "4 findings" }));
-    expect(onNavigate).toHaveBeenCalledWith("checks");
-    await userEvent.click(screen.getByRole("button", { name: "23 rules" }));
-    expect(onNavigate).toHaveBeenCalledWith("context:atlas");
-    await userEvent.click(screen.getByRole("button", { name: "251 blocks" }));
-    expect(onNavigate).toHaveBeenCalledWith("context:explorer");
-    await userEvent.click(screen.getByRole("button", { name: "Decide 5" }));
-    expect(onDecide).toHaveBeenLastCalledWith(undefined);
-    const row = document.querySelector('[data-path="docs/billing.md"]') as HTMLElement;
-    await userEvent.click(row.querySelector('[data-slot="overview-file-open"]') as HTMLElement);
-    expect(onOpenReader).toHaveBeenCalledWith("docs/billing.md");
+  it("leaves the files to Content, which their count opens", () => {
+    renderHome();
+    expect(slot("overview-files")).toBeNull();
   });
 
-  it("opens a file's preview from its row", async () => {
-    render(
-      <OverviewPage
-        tabID="t1"
-        projectName="Fernwell"
-        summary={MAP_PENDING}
-        onDecide={vi.fn()}
-        onNavigate={vi.fn()}
-      />,
-    );
-    const row = document.querySelector('[data-path="docs/account.md"]') as HTMLElement;
-    await userEvent.click(row.querySelector('[data-slot="overview-file-open"]') as HTMLElement);
-    expect(screen.getByTestId("file-preview")).toHaveTextContent("docs/account.md");
-  });
-
-  it("checks every file once for a tab with no findings yet, in the recipe's languages", async () => {
+  it("checks every file once for a tab with no findings yet, in the project's languages", async () => {
     vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_SOURCE_ONLY_UNCHECKED);
     const run = vi.spyOn(api, "runChecks").mockResolvedValue(null);
-    render(
-      <OverviewPage
-        tabID="t-auto"
-        projectName="Fernwell"
-        onDecide={vi.fn()}
-        onNavigate={vi.fn()}
-      />,
-    );
+    renderHome({}, { tabID: "t-auto", languages: false, given: undefined });
     await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     expect(run).toHaveBeenCalledWith("t-auto", { id: "", name: "", languages: [] });
   });
 
-  it("runs the checks in the recipe's target languages", async () => {
+  it("still knows of a running check, and of a failed one, when the person comes back", async () => {
+    vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_SOURCE_ONLY_UNCHECKED);
+    let fail!: (why: Error) => void;
+    const run = vi.spyOn(api, "runChecks").mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    const home = (
+      <OverviewPage
+        tabID="t-back"
+        projectName="Fernwell"
+        languages={false}
+        onNavigate={vi.fn()}
+        onOpenReview={vi.fn()}
+      />
+    );
+    const { rerender } = render(home);
+    await waitFor(() => expect(slot("overview-unchecked")).toHaveTextContent("Checking"));
+
+    rerender(<p>Content</p>);
+    rerender(home);
+    expect(await screen.findByRole("button", { name: "Checking" })).toBeDisabled();
+
+    rerender(<p>Content</p>);
+    await act(async () => fail(new Error("the voice profile is not on this machine")));
+    rerender(home);
+    expect(await screen.findByText("The checks did not run")).toBeInTheDocument();
+    expect(slot("overview-unchecked")).toHaveTextContent("Not checked yet");
+    expect(screen.queryByRole("button", { name: /findings/ })).toBeNull();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs the checks in the project's target languages", async () => {
     vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_PENDING);
     const run = vi.spyOn(api, "runChecks").mockResolvedValue(null);
-    render(
-      <OverviewPage tabID="t-run" projectName="Fernwell" onDecide={vi.fn()} onNavigate={vi.fn()} />,
-    );
+    renderHome({}, { tabID: "t-run", given: undefined });
     await userEvent.click(await screen.findByRole("button", { name: "Run on everything" }));
     expect(run).toHaveBeenCalledWith("t-run", { id: "", name: "", languages: ["de", "nb"] });
   });
 });
 
 describe("the deeper look on the Overview", () => {
-  it("offers one button with one line under Suggestions", () => {
-    renderView(MAP_PENDING, { deeperLook: { model: "demo-stub" } });
-    const row = document.querySelector('[data-slot="overview-deeper-look"]') as HTMLElement;
-    expect(row.closest('[data-slot="overview-suggestions"]')).not.toBeNull();
-    expect(within(row).getByRole("button", { name: "Deeper look with AI" })).toBeEnabled();
-    expect(row).toHaveTextContent("Reads your files with the connected model and suggests rules.");
+  const row = (state: DeeperLookState) =>
+    render(<DeeperLookRow state={state} onRun={vi.fn()} />).container;
+
+  it("offers one button with one line under what needs the person", () => {
+    renderHome();
+    const look = slot("overview-deeper-look")!;
+    expect(
+      slot("needs-you")!.compareDocumentPosition(look) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(look).getByRole("button", { name: "Deeper look with AI" })).toBeEnabled();
+    expect(look).toHaveTextContent("Reads your files with the connected model and suggests rules.");
   });
 
   it("has nothing to read in a project with no files", () => {
-    renderView(MAP_EMPTY, { deeperLook: { model: "demo-stub" } });
+    renderHome({ summary: MAP_EMPTY });
     expect(screen.getByRole("button", { name: "Deeper look with AI" })).toBeDisabled();
   });
 
   it("shows the quiet progress state with the model's name while it runs", () => {
-    renderView(MAP_PENDING, { deeperLook: { model: "demo-stub", running: true } });
+    row({ model: "demo-stub", running: true });
     expect(screen.getByRole("button", { name: "Reading with demo-stub" })).toBeDisabled();
-    expect(document.querySelector('[data-slot="overview-deeper-look-line"]')).toBeNull();
+    expect(slot("overview-deeper-look-line")).toBeNull();
   });
 
   it("says what the run filed, and that there was nothing more", () => {
-    renderView(MAP_PENDING, { deeperLook: { model: "demo-stub", result: LOOKED } });
-    expect(document.querySelector('[data-slot="overview-deeper-look-line"]')).toHaveTextContent(
+    expect(row({ model: "demo-stub", result: LOOKED })).toHaveTextContent(
       "3 new suggestions from demo-stub",
     );
-    renderView(MAP_PENDING, {
-      deeperLook: { model: "demo-stub", result: { ...LOOKED, filed: 0 } },
-    });
-    const lines = document.querySelectorAll('[data-slot="overview-deeper-look-line"]');
-    expect(lines[1]).toHaveTextContent("Nothing more to suggest");
+    expect(row({ model: "demo-stub", result: { ...LOOKED, filed: 0 } })).toHaveTextContent(
+      "Nothing more to suggest",
+    );
   });
 
   it("opens the Connect your AI card when no model is connected, and runs nothing", async () => {
     vi.spyOn(api, "detectAIProviders").mockResolvedValue({ detected: [], configured: false });
     const look = vi.spyOn(api, "deeperLook").mockResolvedValue(LOOKED);
-    render(
-      <OverviewPage
-        tabID="t-nomodel"
-        projectName="Fernwell"
-        summary={MAP_PENDING}
-        deeperLookModel={{ connected: false }}
-        onDecide={vi.fn()}
-        onNavigate={vi.fn()}
-      />,
-    );
+    renderHome({}, { tabID: "t-nomodel", deeperLookModel: { connected: false } });
     await userEvent.click(screen.getByRole("button", { name: "Deeper look with AI" }));
     expect(await screen.findByText("Connect your AI")).toBeInTheDocument();
     expect(screen.getByTestId("connect-ai-card")).toHaveTextContent(
@@ -199,9 +302,10 @@ describe("the deeper look on the Overview", () => {
       <OverviewPage
         tabID="t-look"
         projectName="Fernwell"
+        languages={false}
         deeperLookModel={{ connected: true, provider: "demo", model: "demo-stub" }}
-        onDecide={vi.fn()}
         onNavigate={vi.fn()}
+        onOpenReview={vi.fn()}
       />,
     );
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -225,15 +329,7 @@ describe("the deeper look on the Overview", () => {
   it("waits, and runs nothing, until it knows whether a model is connected", async () => {
     vi.spyOn(api, "deeperLookModel").mockReturnValue(new Promise(() => {}));
     const look = vi.spyOn(api, "deeperLook").mockResolvedValue(LOOKED);
-    render(
-      <OverviewPage
-        tabID="t-pending"
-        projectName="Fernwell"
-        summary={MAP_PENDING}
-        onDecide={vi.fn()}
-        onNavigate={vi.fn()}
-      />,
-    );
+    renderHome({}, { tabID: "t-pending", deeperLookModel: undefined });
     const button = screen.getByRole("button", { name: "Deeper look with AI" });
     expect(button).toBeDisabled();
     fireEvent.click(button);
@@ -243,15 +339,12 @@ describe("the deeper look on the Overview", () => {
 
   it("shows why the run failed", async () => {
     vi.spyOn(api, "deeperLook").mockRejectedValue(new Error("anthropic: API error 401"));
-    render(
-      <OverviewPage
-        tabID="t-fail"
-        projectName="Fernwell"
-        summary={MAP_PENDING}
-        deeperLookModel={{ connected: true, provider: "anthropic", model: "claude-sonnet-4-5" }}
-        onDecide={vi.fn()}
-        onNavigate={vi.fn()}
-      />,
+    renderHome(
+      {},
+      {
+        tabID: "t-fail",
+        deeperLookModel: { connected: true, provider: "anthropic", model: "claude-sonnet-4-5" },
+      },
     );
     await userEvent.click(screen.getByRole("button", { name: "Deeper look with AI" }));
     expect(await screen.findByText("The deeper look did not run")).toBeInTheDocument();
@@ -265,10 +358,15 @@ describe("the deeper look on the Overview", () => {
         <OverviewPage
           tabID="t-guide"
           projectName="Fernwell"
-          summary={{ ...MAP_PENDING, steps: [{ id: "decide", done: false, count: 1 }] }}
+          languages={false}
+          given={{
+            summary: { ...MAP_PENDING, steps: [{ id: "decide", done: false, count: 1 }] },
+            waiting: WAITING,
+            feed: HOME_FEED,
+          }}
           deeperLookModel={{ connected: false }}
-          onDecide={vi.fn()}
           onNavigate={vi.fn()}
+          onOpenReview={vi.fn()}
         />
       </DesktopGuide>,
     );
@@ -277,7 +375,7 @@ describe("the deeper look on the Overview", () => {
     await waitFor(() =>
       expect(document.querySelector('[data-slot="guide-bubble"]')).not.toBeNull(),
     );
-    expect(navigate).toHaveBeenCalledWith("map");
+    expect(navigate).toHaveBeenCalledWith("home:overview");
     expect(onOpenUrl).not.toHaveBeenCalled();
   });
 });

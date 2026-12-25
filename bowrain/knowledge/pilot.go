@@ -18,7 +18,7 @@ var (
 )
 
 func checkPilotStatus(status ChangeSetStatus) error {
-	if len(allowedChangeSetTransitions[status]) == 0 {
+	if !status.Open() {
 		return fmt.Errorf("%w: %s", ErrPilotChangeSetClosed, status)
 	}
 	return nil
@@ -49,7 +49,7 @@ func (e *Engine) StartPilot(ctx context.Context, workspaceID string, store Store
 		if err := checkPilotStatus(status); err != nil {
 			return err
 		}
-		ops, err := engine.loadOps(ctx, store, workspaceID, cs.ID)
+		ops, err := engine.loadOps(ctx, store, workspaceID, cs)
 		if err != nil {
 			return err
 		}

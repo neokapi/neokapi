@@ -5,9 +5,13 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
+	"strconv"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -64,17 +68,31 @@ func NormalizeConvergePolicy(v string) string {
 
 // Item represents a file or data object within a project.
 type Item struct {
-	ID           string            `json:"id"`
-	ProjectID    string            `json:"project_id"`
-	Name         string            `json:"name"`
-	Format       string            `json:"format"`
-	ItemType     string            `json:"item_type"`
-	CollectionID string            `json:"collection_id,omitempty"`
-	BlockIndex   string            `json:"block_index"`
-	PreviewHTML  string            `json:"preview_html,omitempty"`
-	Properties   map[string]string `json:"properties,omitempty"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	ID           string `json:"id"`
+	ProjectID    string `json:"project_id"`
+	Name         string `json:"name"`
+	Format       string `json:"format"`
+	ItemType     string `json:"item_type"`
+	CollectionID string `json:"collection_id,omitempty"`
+	// BlockIndex and PreviewHTML are for StoreItem. A read of the item leaves
+	// them empty (ItemStore.ItemPreview).
+	BlockIndex  string            `json:"block_index"`
+	PreviewHTML string            `json:"preview_html,omitempty"`
+	Properties  map[string]string `json:"properties,omitempty"`
+	CreatedAt   time.Time         `json:"created_at"`
+	UpdatedAt   time.Time         `json:"updated_at"`
+
+	// NamesBlocksByKey says of a fresh read that each block's name is a key of
+	// the file, as in a JSON catalog, and not its place (ReplaceItem). It is not
+	// stored.
+	NamesBlocksByKey bool `json:"-"`
+}
+
+// ItemPreview is how an item was drawn when it was stored.
+type ItemPreview struct {
+	// HTML is the document as a page, and BlockIndex its blocks as JSON, for an
+	// item stored without a page.
+	HTML, BlockIndex string
 }
 
 // Item.Properties keys this server assigns meaning to. Everything else in the
@@ -319,10 +337,10 @@ const (
 
 // BlockChange describes a single block change between versions.
 type BlockChange struct {
-	BlockID    string
-	ChangeType ChangeType
-	OldHash    string // Empty for added blocks
-	NewHash    string // Empty for removed blocks
+	BlockID    string     `json:"block_id"`
+	ChangeType ChangeType `json:"change_type"`
+	OldHash    string     `json:"old_hash,omitempty"` // Empty for added blocks
+	NewHash    string     `json:"new_hash,omitempty"` // Empty for removed blocks
 }
 
 // ---------------------------------------------------------------------------
@@ -420,18 +438,10 @@ func (c *Collection) SourceOnly() bool {
 // Streams
 // ---------------------------------------------------------------------------
 
-// StreamVisibility controls who can see and access a stream.
-type StreamVisibility string
-
-const (
-	StreamPublic  StreamVisibility = "public"  // visible to all workspace members
-	StreamPrivate StreamVisibility = "private" // visible only to creator
-	StreamShared  StreamVisibility = "shared"  // visible to creator + explicit members
-)
-
 // Stream represents a named branch of content within a project.
-// Every project has an implicit "main" stream. Additional streams branch
+// Every project has a "main" stream. Additional streams branch
 // from a parent stream at a specific cursor position (copy-on-write).
+// Everyone who can open the project can see each of its streams.
 type Stream struct {
 	ProjectID   string            `json:"project_id"`
 	Name        string            `json:"name"`           // "main", "v2.0", "feature/new-ui"
@@ -439,15 +449,16 @@ type Stream struct {
 	Parent      string            `json:"parent"`         // parent stream name; empty for "main"
 	BaseCursor  int64             `json:"base_cursor"`    // cursor in parent at branch point
 	Archived    bool              `json:"archived"`
-	Locked      bool              `json:"locked"`                // when true, no further content changes are allowed
-	LockedBy    string            `json:"locked_by,omitempty"`   // user who locked the stream
-	LockedAt    *time.Time        `json:"locked_at,omitempty"`   // when the stream was locked
-	Visibility  StreamVisibility  `json:"visibility"`            // "public", "private", "shared"
-	Description string            `json:"description"`           // human-readable purpose
-	SharedWith  []string          `json:"shared_with,omitempty"` // user IDs (only for "shared" visibility)
-	Properties  map[string]string `json:"properties,omitempty"`  // extensible metadata (voice bindings, etc.)
+	Locked      bool              `json:"locked"`               // when true, no further content changes are allowed
+	LockedBy    string            `json:"locked_by,omitempty"`  // user who locked the stream
+	LockedAt    *time.Time        `json:"locked_at,omitempty"`  // when the stream was locked
+	Description string            `json:"description"`          // human-readable purpose
+	Properties  map[string]string `json:"properties,omitempty"` // extensible metadata (voice bindings, etc.)
 	CreatedAt   time.Time         `json:"created_at"`
 	CreatedBy   string            `json:"created_by"`
+	// CopiedState says which state of its parent a branch copied. A merge
+	// compares the parent with it. Only the store reads and writes it.
+	CopiedState string `json:"-"`
 }
 
 // StreamRetired is the reserved stream value that holds the content of retired
@@ -462,7 +473,7 @@ type Stream struct {
 const StreamRetired = "~retired"
 
 // ErrReservedStream answers a request that names StreamRetired as a stream.
-var ErrReservedStream = errors.New("the stream name \"" + StreamRetired + "\" is reserved")
+var ErrReservedStream = refusal.New("the stream name \"" + StreamRetired + "\" is reserved")
 
 // ReservedStream reports whether name is a value no stream may have.
 func ReservedStream(name string) bool { return name == StreamRetired }
@@ -486,6 +497,10 @@ const (
 	StreamPropertyOriginRef  = StreamPropertyOverlayPrefix + "origin_ref"
 )
 
+// StreamPropertyBranchedAt is the stream property the store keeps
+// Stream.CopiedState in. The stream API refuses to set it.
+const StreamPropertyBranchedAt = "branched_at"
+
 // StreamPropertyOverlayPrefix begins every stream property the server keeps
 // for an overlay. The stream API refuses to set one.
 const StreamPropertyOverlayPrefix = "overlay_"
@@ -508,6 +523,19 @@ func (s *Stream) SetOrigin(o venue.OverlayOrigin) {
 	if o.Ref != "" {
 		s.Properties[StreamPropertyOriginRef] = o.Ref
 	}
+}
+
+// ContentModel returns the highest content model (core/venue.ContentModelEpoch)
+// a push stored in the stream, and 0 for a stream that records none.
+func (s *Stream) ContentModel() int {
+	if s == nil {
+		return 0
+	}
+	n, err := strconv.Atoi(s.Properties[venue.ContentModelEpochProperty])
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // ---------------------------------------------------------------------------
@@ -560,11 +588,35 @@ type MergeResult struct {
 	Changes        []BlockChange `json:"changes,omitempty"`
 }
 
-// StreamDiff describes the differences between a stream and its parent.
+// StreamDiff is how a stream and its parent differ, as both are now.
 type StreamDiff struct {
-	StreamName string        `json:"stream_name"`
-	ParentName string        `json:"parent_name"`
-	Changes    []BlockChange `json:"changes"`
+	StreamName string `json:"stream_name"`
+	ParentName string `json:"parent_name"`
+	// Added, Modified and Removed count every difference, and Changes lists some
+	// of them: by document, in reading order, a text before its translations.
+	Added    int            `json:"added"`
+	Modified int            `json:"modified"`
+	Removed  int            `json:"removed"`
+	Changes  []StreamChange `json:"changes"`
+}
+
+// StreamChange is a text or a translation that reads differently in a stream and
+// its parent. ChangeAdded is one that only the stream has, and ChangeRemoved one
+// that only the parent has. A text that one of them lacks is one change, whatever
+// translations it has.
+type StreamChange struct {
+	ChangeType ChangeType `json:"change_type"`
+	// Place is the address in the stream, and in the parent for what the stream
+	// does not have.
+	Place passage.Address `json:"place"`
+	// Locale is the language of a translation, empty for the text itself.
+	Locale string `json:"locale,omitempty"`
+	// Source is the text, and Text the translation when the change is about one:
+	// both as the stream has them, or as the parent does when only that has them.
+	Source []model.Run `json:"source"`
+	Text   []model.Run `json:"text,omitempty"`
+	// Was is what the parent says where the two differ.
+	Was []model.Run `json:"was,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -649,7 +701,13 @@ type BlockHashRow struct {
 	ContentHash    string
 	ContextHash    string
 	SourceRevision string
-	Translatable   bool
+	// LayoutHash is the PropLayoutHash property: the file's, whichever source
+	// the row holds.
+	LayoutHash   string
+	Translatable bool
+	// Position is the block's place in its document, counted from 1, and zero
+	// for a block no push or upload has placed (BlockStore.SetBlockOrder).
+	Position int
 	// Pushed is the version the block's file held in the last push that read
 	// it, nil when no push recorded one. It differs from the fields above
 	// once somebody changed the block's source on the server.
@@ -663,7 +721,7 @@ type BlockHashRow struct {
 func (r BlockHashRow) Stored() BlockVersion {
 	return BlockVersion{
 		ContentHash: r.ContentHash, ContextHash: r.ContextHash,
-		SourceRevision: r.SourceRevision, Translatable: r.Translatable,
+		SourceRevision: r.SourceRevision, LayoutHash: r.LayoutHash, Translatable: r.Translatable,
 	}
 }
 
@@ -726,6 +784,14 @@ type LocaleTranslationStats struct {
 	// some scope (checks cannot promote an under-covered locale, so the expensive
 	// pass is skipped below the coverage gate).
 	FailingChecks int `json:"failing_checks"`
+	// SameTextBlocks counts the FailingChecks whose only failure is that the
+	// translation is its source's text. The public ship manifest reads it, and
+	// it is not serialized.
+	SameTextBlocks int `json:"-"`
+	// FoundByNewChecks counts the FailingChecks that began to fail when the
+	// checks changed and have not passed since. The gate events leave them out,
+	// and it is not serialized.
+	FoundByNewChecks int `json:"-"`
 	// TermsNotCheckedBlocks counts translated blocks in a locale terms govern that
 	// have no terminology result, such as a target whose only run is an inline
 	// code. Like FailingChecks it withholds the scope from shipping, and it is
@@ -756,6 +822,11 @@ type LocaleTranslationStats struct {
 	// split rather than folded into it. Additive: producers that do not read
 	// the ledger's verdicts leave it 0.
 	RejectedAwaitingDraftBlocks int `json:"rejected_awaiting_draft_blocks,omitempty"`
+	// RejectedAwaitingPersonBlocks counts pairs that still have the wording a
+	// reviewer turned down and that the loop drafts no more
+	// (DecisionBasisTally.RejectedForPerson). A person writes the translation,
+	// or approves it after all. Additive, like the count above.
+	RejectedAwaitingPersonBlocks int `json:"rejected_awaiting_person_blocks,omitempty"`
 	// BasisUnknownBlocks counts records that name no source they were made
 	// from: a translation written outside kapi, which a push records with no
 	// basis. These retain their existing lifecycle state and remain eligible
@@ -778,10 +849,16 @@ type LocaleTranslationStats struct {
 	CompliantBlocks int `json:"compliant_blocks,omitempty"`
 	// NotCheckedBlocks counts translated blocks no bar failed that lack a result
 	// for a dimension governing their locale: terms govern it and the target had
-	// nothing to check, or a voice profile governs it and the block has no
-	// score. They count toward neither side of ComplianceRate. Additive:
-	// producers that do not derive the rate leave it 0 (omitted from JSON).
+	// nothing to check, a voice governs it that could not score the block, or
+	// the block waits to be judged (CheckPendingBlocks). They count toward
+	// neither side of ComplianceRate. Additive: producers that do not derive the
+	// rate leave it 0 (omitted from JSON).
 	NotCheckedBlocks int `json:"not_checked_blocks,omitempty"`
+	// CheckPendingBlocks counts the NotCheckedBlocks nothing has judged yet: the
+	// words or the rules changed and the pass that judges them is under way. A
+	// surface says "not checked yet" for them and reads again. Additive: omitted
+	// from JSON when none waits.
+	CheckPendingBlocks int `json:"check_pending_blocks,omitempty"`
 	// NotGovernedBlocks counts translated blocks no bar failed in a locale that
 	// neither terms nor a voice profile govern. Only the rule-based checks apply
 	// to them, so they count toward neither side of ComplianceRate. Additive:
@@ -879,20 +956,23 @@ const (
 // VoiceCompliance is one target's standing against the voice bar, as a review
 // surface receives it per (block, locale). It separates the same states
 // TermCompliance does: a locale no voice profile governs, a block a profile
-// governs but nothing has scored, and a scored block.
+// governs that has no score, and a scored block. A score is of the target's
+// present words under the voice in force where the block sits: its collection's
+// voice where the collection binds one.
 type VoiceCompliance string
 
 const (
-	// VoiceComplianceUnchecked means a voice profile governs the locale and the
-	// block has no score. The server will not auto-approve it.
+	// VoiceComplianceUnchecked means a voice governs the block and could not
+	// score it: the target holds no text, or the voice bound there is gone or
+	// invalid. The server will not auto-approve it.
 	VoiceComplianceUnchecked VoiceCompliance = ""
 	// VoiceComplianceNotGoverned means no voice profile applies at the block's
 	// point, so no voice bar applies to it.
 	VoiceComplianceNotGoverned VoiceCompliance = "not_governed"
-	// VoiceCompliancePassing: the block's latest score meets the bar.
+	// VoiceCompliancePassing: the target's score meets the bar.
 	VoiceCompliancePassing VoiceCompliance = "passing"
-	// VoiceComplianceBelowBar: the block's latest score is under the bar. The
-	// server will not auto-approve it.
+	// VoiceComplianceBelowBar: the target's score is under the bar. The server
+	// will not auto-approve it.
 	VoiceComplianceBelowBar VoiceCompliance = "below_bar"
 )
 
@@ -983,6 +1063,22 @@ type DecisionStore interface {
 	RecordDraftBases(ctx context.Context, projectID, stream string, drafts []DraftBasis) error
 	// ListDraftBases returns every stamped draft basis on the stream.
 	ListDraftBases(ctx context.Context, projectID, stream string) ([]DraftBasis, error)
+	// ListItemLedger returns the ledger rows of one item in one language, in
+	// every tone and channel, ordered by unit and variant. A translation job
+	// drafts one item into one language, and a worker runs many jobs at once,
+	// so its read is sized by the item and never by the stream.
+	ListItemLedger(ctx context.Context, projectID, stream, itemName string, locale model.LocaleID) ([]LedgerRow, error)
+}
+
+// LedgerRow is one decision with the platform's own marks on its row.
+type LedgerRow struct {
+	venue.UnitDecision
+	// DraftBasis is the revision of the source the platform last drafted the
+	// unit from (DraftBasis.Basis). Empty for a unit it has not drafted.
+	DraftBasis string
+	// Rejections counts the drafts of one source a reviewer turned down. The
+	// zero tally for a unit that has none.
+	Rejections RejectionTally
 }
 
 // GoverningTallier is the optional capability of a decision store that grades
@@ -1013,6 +1109,64 @@ type UnitDecisionReader interface {
 	// nil with no error when the ledger holds none: a unit awaiting its first
 	// decision is the ordinary case, not a failure.
 	GetUnitDecision(ctx context.Context, projectID, stream, itemName, unit, variant string) (*venue.UnitDecision, error)
+}
+
+// UnitVerdict is the review state on record for one unit and variant.
+type UnitVerdict struct {
+	ItemName    string
+	Unit        string
+	Variant     string
+	ReviewState string
+}
+
+// VerdictReader reads what was decided on each unit of a stream and nothing
+// else of the ledger, for a caller that asks about every unit. Both persistent
+// stores implement this optional capability (ListVerdicts).
+type VerdictReader interface {
+	// ListVerdicts returns the units with a review state, by item, unit and
+	// variant. It leaves out the units of a retired item.
+	ListVerdicts(ctx context.Context, projectID, stream string) ([]UnitVerdict, error)
+}
+
+// ListVerdicts reads the verdicts of a stream from cs, from its whole ledger
+// where cs is no VerdictReader, and none where cs keeps no decisions.
+func ListVerdicts(ctx context.Context, cs any, projectID, stream string) ([]UnitVerdict, error) {
+	if vr, ok := cs.(VerdictReader); ok {
+		return vr.ListVerdicts(ctx, projectID, stream)
+	}
+	ds, ok := cs.(DecisionStore)
+	if !ok {
+		return nil, nil
+	}
+	decisions, err := ds.ListUnitDecisions(ctx, projectID, stream)
+	if err != nil {
+		return nil, err
+	}
+	var out []UnitVerdict
+	for _, d := range decisions {
+		if d.ReviewState != "" {
+			out = append(out, UnitVerdict{ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant, ReviewState: d.ReviewState})
+		}
+	}
+	return out, nil
+}
+
+// UntranslatedUnit is a text that asks for a translation, with the languages
+// it has none in.
+type UntranslatedUnit struct {
+	ItemName string
+	// Unit is the block's durable key (BlockHashRow.Key).
+	Unit      string
+	Languages []string
+}
+
+// UntranslatedReader reads which texts of a stream have no translation. It is
+// an optional capability of a server's store.
+type UntranslatedReader interface {
+	// ListUntranslated returns the texts that ask for a translation and have
+	// none in one or more of languages. A translation somebody emptied is
+	// still one.
+	ListUntranslated(ctx context.Context, projectID, stream string, languages []string) ([]UntranslatedUnit, error)
 }
 
 // DecisionBasisTally is one (item, variant) scope's standing of recorded
@@ -1054,6 +1208,32 @@ type DecisionBasisTally struct {
 	// the produced count and the number the worker's own predicate
 	// (jobs.decisionLedger.needsDraft) partitions out.
 	RejectedOwed int
+	// Rejected counts the translations whose latest decision rejects the
+	// wording they have (RejectsTranslation), stale or not, and whether or
+	// not a draft is owed. A delivery leaves each of them out, and the ship
+	// state withholds the scope for as long as one is left.
+	Rejected int
+	// RejectedForPerson is the part of Rejected that no pass drafts again: the
+	// unit reached the stop (RejectionTally.Holds), or its last draft gave the
+	// rejected wording once more. Like RejectedOwed it leaves out what Stale
+	// holds.
+	RejectedForPerson int
+}
+
+// AddRejected adds one translation of (item, variant) to Rejected, and to
+// RejectedForPerson where forPerson is set. It returns tallies with the
+// scope's counts raised, adding the scope when it is new.
+func AddRejected(tallies []DecisionBasisTally, item, variant string, forPerson bool) []DecisionBasisTally {
+	i := slices.IndexFunc(tallies, func(t DecisionBasisTally) bool { return t.ItemName == item && t.Variant == variant })
+	if i < 0 {
+		tallies = append(tallies, DecisionBasisTally{ItemName: item, Variant: variant})
+		i = len(tallies) - 1
+	}
+	tallies[i].Rejected++
+	if forPerson {
+		tallies[i].RejectedForPerson++
+	}
+	return tallies
 }
 
 // AddDerivedStale adds n translations of (item, variant) that no decision
@@ -1176,9 +1356,18 @@ type BlockAccessStore interface {
 	// GetBlockAccess returns a block's access state and owner; a missing
 	// block reports open/empty.
 	GetBlockAccess(ctx context.Context, projectID, stream, blockID string) (access, ownerID string, err error)
+	// LimitedBlocks reads the access state and owner of those of blockIDs that
+	// are not open, by id.
+	LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]BlockAccess, error)
 	// SetBlockAccess updates a block's access state and (when non-empty) its
 	// owner.
 	SetBlockAccess(ctx context.Context, projectID, stream, blockID, access, ownerID string) error
+}
+
+// BlockAccess is a block's access state and the member who owns it, if any.
+type BlockAccess struct {
+	State   string
+	OwnerID string
 }
 
 // TargetRef names one block's target in one locale.

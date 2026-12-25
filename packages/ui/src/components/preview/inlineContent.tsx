@@ -25,7 +25,7 @@ import {
   referenceCharacters,
   semanticTooltip,
 } from "../editor/tagSemantics";
-import { isPresentationalCode, presentationalTag } from "./inlineStyle";
+import { isLookElement, isPresentationalCode, presentationalTag } from "./inlineStyle";
 import type { InlineCode } from "./renderDoc";
 import type { ResolvedSpan, TextSegment } from "./overlayHighlight";
 import styles from "./FormatPreview.module.css";
@@ -56,7 +56,11 @@ export function InlineCodeChip({
 }): React.ReactElement {
   const characters = referenceCharacters(code.span);
   if (characters !== undefined) {
-    return <span data-inline-code={code.span.span_type}>{characters}</span>;
+    return (
+      <span data-inline-code={code.span.span_type} data-characters="true">
+        {characters}
+      </span>
+    );
   }
   const isBreak = isLineBreakCode(code.span);
   const pill = (
@@ -163,6 +167,22 @@ function closesLater(codes: readonly InlineCode[], i: number): boolean {
 }
 
 /**
+ * Whether the code at `i` shows as the style of the text it is around. An
+ * element with nothing in it has no text to show, so it stays a chip.
+ */
+function isStyle(codes: readonly InlineCode[], i: number): boolean {
+  const { span } = codes[i];
+  if (!isPresentationalCode(span)) return false;
+  if (!isLookElement(span)) return true;
+  const next = codes[span.span_type === "opening" ? i + 1 : i - 1];
+  const empty =
+    next?.offset === codes[i].offset &&
+    next.span.span_type !== span.span_type &&
+    samePair(codes[i], next);
+  return !empty;
+}
+
+/**
  * Weave a line's inline codes back into its overlay segments, in reading order,
  * rendering presentational codes as their real inline element.
  *
@@ -217,11 +237,12 @@ export function weaveInline<S extends { text: string } = TextSegment>(
     const span = code.span;
     // A presentational pair opens a frame and closes it into its real element;
     // everything in between (text, marks, other codes) nests inside.
-    if (span.span_type === "opening" && isPresentationalCode(span)) {
+    const style = isStyle(codes, i);
+    if (span.span_type === "opening" && style) {
       stack.push({ tag: presentationalTag(span), children: [], key: `s${i}` });
       return;
     }
-    if (span.span_type === "closing" && isPresentationalCode(span)) {
+    if (span.span_type === "closing" && style) {
       if (stack.length > 1) closeFrame();
       return;
     }

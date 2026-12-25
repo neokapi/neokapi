@@ -196,6 +196,36 @@ type Reader struct {
 
 // Ensure Reader implements SkeletonStoreEmitter.
 var _ format.SkeletonStoreEmitter = (*Reader)(nil)
+var _ format.TranslationLanguages = (*Reader)(nil)
+
+// TranslationLanguages names the target-language of each <file>, and for one
+// that declares none the xml:lang of its <target> elements. A <target> in an
+// <alt-trans> is a proposal, which can be in any language.
+func (r *Reader) TranslationLanguages(in io.Reader) ([]model.LocaleID, error) {
+	declared, ended := false, false
+	return format.XMLTranslationLanguages(in, func(e xml.StartElement) (string, bool) {
+		switch e.Name.Local {
+		case "file":
+			declared, ended = false, false
+			for _, a := range e.Attr {
+				if a.Name.Local == "target-language" && a.Value != "" {
+					declared = true
+					return a.Value, true
+				}
+			}
+		case "trans-unit":
+			ended = false
+		case "alt-trans":
+			// The unit's own target comes before its proposals.
+			ended = true
+		case "target":
+			if !declared && !ended {
+				return xmlLang(e.Attr), true
+			}
+		}
+		return "", true
+	})
+}
 
 // NewReader creates a new XLIFF 1.2 reader.
 func NewReader() *Reader {
@@ -265,8 +295,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// Bound the whole-input read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
 	// across CLI/server/WASM, see core/safeio). The transcode below operates
-	// on these budget-bounded bytes, so it is bounded too.
-	raw, err := io.ReadAll(safeio.DefaultBudget().Reader(r.Doc.Reader))
+	// on these budget-bounded bytes, so it is bounded too. The nesting is counted
+	// after it, in the text the decoder reads.
+	budget := safeio.DefaultBudget()
+	raw, err := io.ReadAll(budget.Reader(r.Doc.Reader))
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("xliff: reading: %w", err)}
 		return
@@ -301,6 +333,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// sliced out of it, and the skeleton text is sliced from it too, so
 	// there is no separate `[]byte(rawText)` duplicate.
 	content := []byte(rawText)
+	if err := budget.CheckXMLDepth(content, r.Doc.URI); err != nil {
+		ch <- model.PartResult{Error: fmt.Errorf("xliff: reading: %w", err)}
+		return
+	}
 
 	decoder := xml.NewDecoder(bytes.NewReader(content))
 	decoder.Strict = false
@@ -1491,9 +1527,9 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		block.SetAnno("xliff:divergent-segsource", &DivergentSegSourceAnnotation{})
 	}
 
-	// Build target segments. Prefer the file's target-language; fall
-	// back to the <target xml:lang="..."> attribute when the file
-	// element didn't declare a language. okapi reads the existing
+	// Build target segments. Prefer the file's target-language. When the
+	// file element declares none, take the <target xml:lang="..."> attribute,
+	// and then the language the read asks for. okapi reads the existing
 	// target regardless of the <file> attribute, so storing it here
 	// lets pseudo-translate find an existing target as the base.
 	targetContent := tu.target
@@ -1501,12 +1537,19 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 	if effectiveTargetLang.IsEmpty() && tu.targetLang != "" {
 		effectiveTargetLang = model.LocaleID(tu.targetLang)
 	}
+	// Parse the target body native IR once. It feeds the body-level
+	// annotation (so the writer can reconstruct mrk wrappers and
+	// between-mrk whitespace exactly) and, in the unsegmented case,
+	// is shared with the single target segment to avoid re-decoding.
+	targetNative := parseNativeContent(targetContent)
+	effectiveTargetLang = format.TranslationLocale(r.Doc, sourceLang, effectiveTargetLang, func() bool {
+		runs := nativeToRuns(targetNative)
+		if read, ok := readSegmented(targetNative); ok {
+			runs = read.Runs
+		}
+		return format.SameText(block.SourceRuns(), runs)
+	})
 	if targetContent != "" && !effectiveTargetLang.IsEmpty() {
-		// Parse the target body native IR once. It feeds the body-level
-		// annotation (so the writer can reconstruct mrk wrappers and
-		// between-mrk whitespace exactly) and, in the unsegmented case,
-		// is shared with the single target segment to avoid re-decoding.
-		targetNative := parseNativeContent(targetContent)
 		// A target with segment markers is read as the seg-source is: one
 		// span per <mrk mtype="seg">, and an ignorable span for the content
 		// between.

@@ -3,6 +3,7 @@ package change
 import (
 	"context"
 	"errors"
+	"io"
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
@@ -135,6 +136,25 @@ type Session interface {
 	Close() error
 }
 
+// GuessingSession is a Session that reads an edition from a file which can hold
+// more or fewer texts than the document.
+type GuessingSession interface {
+	Session
+	// Guessed reports whether edition k was joined into block by its place
+	// alone, where nothing says that it translates that block. It answers for
+	// the block a Read's callback is given.
+	Guessed(block string, k model.EditionKey) bool
+}
+
+// PictureSession is a Session that gives the pictures its document holds.
+type PictureSession interface {
+	Session
+	// Picture opens the picture that model.Picture.Part names. The caller closes
+	// it. It is an *Error with CodeNotFound where the document has none by that
+	// name.
+	Picture(part string) (io.ReadCloser, error)
+}
+
 // ErrStop, returned by a Read callback, ends the read early.
 var ErrStop = errors.New("change: stop reading")
 
@@ -175,6 +195,10 @@ type Want struct {
 	// StructuralSession, whose home then runs the editor's Restructurer
 	// before each pass.
 	Structural bool
+	// Pictures is told, by a home that reads a file, of every picture the document
+	// shows and the block it stands at (model.Picture), nil for one before the
+	// first block. A picture at a block comes before the block after it.
+	Pictures func(at *model.Block, p model.Picture)
 }
 
 // StructuralSession is a session whose home can add blocks to its document

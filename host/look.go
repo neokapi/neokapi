@@ -24,6 +24,7 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/screens"
@@ -593,10 +594,13 @@ func capitalize(s string) string {
 // lookSubjectText states a suggestion's subject as the Overview's one line: the
 // form to write and the forms to avoid, or the note.
 func lookSubjectText(s optypes.Subject, sentence string) string {
-	if rule, ok := s.Rule(); ok {
-		avoid := append([]string{rule.Term}, rule.Forms...)
-		if rule.Replacement == "" {
+	if rule, ok := s.Rule(); ok && s.Entry == nil {
+		avoid := rule.AllForms()
+		switch {
+		case rule.Replacement == "":
 			return "avoid " + strings.Join(avoid, ", ")
+		case len(avoid) == 0:
+			return rule.Replacement
 		}
 		return rule.Replacement + ", not " + strings.Join(avoid, ", ")
 	}
@@ -1169,7 +1173,7 @@ func (r *LookReader) FormatText(w io.Writer) error {
 	}
 
 	fmt.Fprintln(w)
-	quoted := shellQuote(r.Path)
+	quoted := termtext.ShellArg(r.Path)
 	if r.Declared {
 		fmt.Fprintf(w, "`kapi check %s` for the report. `kapi context %s` for an assistant.\n", quoted, quoted)
 	} else {

@@ -1,11 +1,16 @@
-// The Review tab's first path: the context changes waiting for the person,
+// The Suggestions part of the Review tab: the context changes waiting for the person,
 // one project at a time. Each project shows its waiting changes as cards in
 // a pager, one card a screen wide, swiped sideways, each decided in place
 // with Drop, Edit or Keep. A decided card leaves the pager. The project's
 // header opens the full session (context.tsx) for working through the deck
 // with swipes. The server deals the cards in its order (GET …/context/deck)
 // and records each decision (POST …/context/deck/decide).
-import type { ContextCard, ContextInboxEntry, ProjectScope } from "@neokapi/bowrain-client";
+import type {
+  ContextCard,
+  ContextInboxEntry,
+  ProjectScope,
+  WordingEdit,
+} from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
@@ -84,7 +89,7 @@ export const ProjectChanges = memo(function ProjectChanges({
   const cardWidth = screen - GUTTER * 2;
 
   const decide = useCallback(
-    async (card: ContextCard, action: "keep" | "reject", text?: string) => {
+    async (card: ContextCard, action: "keep" | "reject", edit?: WordingEdit) => {
       const id = contextCardId(card);
       setBusy(id);
       setNotice(null);
@@ -93,16 +98,12 @@ export const ProjectChanges = memo(function ProjectChanges({
           client,
           entry.workspace,
           entry.project,
-          contextDecision(card, action, text),
+          contextDecision(card, action, edit),
         );
         setDecided((s) => new Set([...s, id]));
         if (result.outcome === "proposed") setNotice(t("Sent for review as a change set."));
         else if (result.outcome === "suggested")
-          setNotice(
-            t(
-              "Your wording is saved as a suggestion. This workspace asks a second person to keep it.",
-            ),
-          );
+          setNotice(t("Saved as your suggestion. Another member decides it."));
         else if (result.outcome === "waiting") setNotice(stillWaitingText(result.proposed_by));
         else if (result.outcome === "decided_by")
           setNotice(decidedByText(result.action, result.name));
@@ -220,7 +221,7 @@ export const ProjectChanges = memo(function ProjectChanges({
               scope={scope}
               width={cardWidth}
               busy={busy === contextCardId(item)}
-              onKeep={(text) => void decide(item, "keep", text)}
+              onKeep={(edit) => void decide(item, "keep", edit)}
               onDrop={() =>
                 Alert.alert(contextCopy(contextCopyKind(item)).retireTitle, undefined, [
                   { text: t("Cancel"), style: "cancel" },

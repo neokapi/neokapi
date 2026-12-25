@@ -7,6 +7,7 @@
   "job-failures": "▒ {{.Count}} {{.JobKind}} ĵöḃš ḋîḋ ñöť ḟîñîšĥ ({{.WorkspaceName}}) ▒",
   "notification": "▒ {{.Title}} (Ḃöŵŕàîñ) ▒",
   "payment-failed": "▒ Ṕàýḿéñť ḟàîĺéḋ ḟöŕ ýöüŕ šüḃšćŕîṕťîöñ ({{.WorkspaceName}}) ▒",
+  "project-claim": "▒ Ýöüŕ ṕŕöĵéćť öñ Ḃöŵŕàîñ îš ŕéàḋý ▒",
   "review-request": "▒ Ŵàîťîñĝ ḟöŕ ýöüŕ ŕéṽîéŵ: {{.ChangeSetName}} ({{.WorkspaceName}}) ▒",
   "subscription-changed": "▒ Ýöüŕ šüḃšćŕîṕťîöñ ĥàš ḃééñ üṕḋàťéḋ ({{.WorkspaceName}}) ▒",
   "task-assigned": "▒ {{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}}) ▒",

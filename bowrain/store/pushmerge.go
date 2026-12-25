@@ -41,6 +41,7 @@ func (p *pushedScan) into() []any {
 func (p *pushedScan) set(r *platstore.BlockHashRow) {
 	if p.held {
 		v := p.version
+		v.LayoutHash = r.LayoutHash
 		r.Pushed = &v
 	}
 	r.Gone = p.gone

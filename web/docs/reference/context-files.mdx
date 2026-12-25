@@ -10,8 +10,8 @@ keywords: [context file, kapictx, slot kind, max_chars, translator note, block e
 A context file states what is true of the content beside it: the kind of
 slot a text fills, an exact limit, a note for the translator, text that stays
 as written, and the point the content sits at. The [project
-file](project-file.mdx) names folders and files. A context file covers the
-parts of a file the project file never addresses.
+manifest](project-manifest.mdx) names folders and files. A context file covers the
+parts of a file the project manifest never addresses.
 
 | File                       | Applies to                                     |
 | -------------------------- | ---------------------------------------------- |
@@ -55,14 +55,14 @@ blocks:
 | `max_lines`   | int    | An exact hard line limit, source and translation alike |
 | `note`        | string | A note for the translator. The translate prompt carries it with the text |
 | `translate`   | bool   | `false` keeps the text as written in every language. The translation tools leave it alone |
-| `coordinates` | map    | The point on the recipe's declared axes, overlaid per axis on the collection's and the content item's |
-| `channel`     | string | The channel the content sits at, a qualified `profile/channel` the recipe declares |
+| `coordinates` | map    | The point on the axes `kapi.yaml` declares, overlaid per axis on the collection's and the content item's |
+| `channel`     | string | The channel the content sits at, a qualified `profile/channel` `kapi.yaml` declares |
 | `blocks`      | list   | Entries for blocks of one file. Only a file's context file holds them |
 
 A context file binds no governance. Bind a voice, a terms store or a surface
-at a point in [`kapi.yaml`](project-file.mdx#profiles-and-channels), and place
+at a point in [`kapi.yaml`](project-manifest.mdx#profiles-and-channels), and place
 content at that point with `channel:` or `coordinates:`. A context file that
-names an axis or a channel the recipe does not declare fails to load, as does
+names an axis or a channel `kapi.yaml` does not declare fails to load, as does
 an unknown key.
 
 ## Block entries {#block-entries}
@@ -140,7 +140,7 @@ entry ending in `/**` names are skipped.
 
 - The facts are part of the block's governing context. Changing a context
   file makes the translations drafted under the old facts stale.
-- `kapi push` carries the `.kapictx.yaml` files with the recipe's governance, so the
+- `kapi push` carries the `.kapictx.yaml` files with the governance in `kapi.yaml`, so the
   server holds each block to the same facts as the checkout.
 - A block with `translate: false` is not translatable. Its target keeps the
   source text, and `kapi status`, coverage and the quality checks count it as
@@ -152,7 +152,7 @@ entry ending in `/**` names are skipped.
   `context.block-entry-unmatched` for a block entry that matches no block of
   its file. Neither fails the check. The usual causes are moved content and a
   misspelt key or signal. A context file that does not parse, or names an
-  unknown key, a channel or a coordinate the recipe does not declare, is
+  unknown key, a channel or a coordinate `kapi.yaml` does not declare, is
   reported as `context.file-invalid` with the file and the key, and fails the
   check. Inside a content folder, such a file stops the project from loading.
 - [`kapi context <path>`](/reference/commands/context) shows the limits, the
@@ -164,7 +164,7 @@ at the first `kapi.yaml` it finds.
 
 ## Moving from `kapi.yaml` {#moving-from-kapi-yaml}
 
-A content item no longer takes `constraints:` or `blocks:`. A recipe that
+A content item no longer takes `constraints:` or `blocks:`. A `kapi.yaml` that
 holds either fails to load, and the error names the context file to move the
 values to:
 

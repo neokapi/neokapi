@@ -1,10 +1,10 @@
 // The monolingual test (DECISIONS R13.2), as a test rather than an eyeball.
 //
 // A project with zero target languages must read as COMPLETE: the two-axis
-// standing and the point map present on Project Settings → Content, the
-// language work (coverage, Bring up to date, Plan…) absent from the Overview
-// and Content, and nothing on either page apologising for what it lacks. A source-only project is
-// the ordinary case, not a half-configured one.
+// standing and the point map present on Settings → Files, the language work
+// (coverage, the run, Plan…) absent from Home and Files, and nothing on either
+// page apologising for what it lacks. A source-only project is the ordinary
+// case, not a half-configured one.
 
 import { render, screen } from "./testUtils";
 import { describe, it, expect, vi } from "vite-plus/test";
@@ -32,13 +32,14 @@ vi.mock("../hooks/useApi", async () => {
   };
 });
 
-import { OverviewStanding } from "../components/OverviewStanding";
+import { OverviewPage } from "../components/OverviewPage";
 import { ProjectContentPage } from "../components/ProjectContentPage";
 import { declaresTargetLanguages } from "../lib/languages";
 import { ErrorProvider } from "../components/ErrorBanner";
-import { IconSidebar } from "../components/IconSidebar";
 import { ActiveFilterProvider } from "../context/ActiveFilterContext";
 import { JobFeedProvider } from "../context/JobFeedContext";
+import { MAP_PENDING } from "@neokapi/project-screens/fixtures";
+import { WAITING, convergenceRead } from "../stories/fixtures/home";
 import type { KapiProject, ProjectStatus } from "../types/api";
 import type { ProjectPointsResult } from "../components/ProjectStanding";
 
@@ -91,10 +92,13 @@ function renderHome(project: KapiProject = monolingual, projectStatus: ProjectSt
     <ErrorProvider>
       <JobFeedProvider>
         <ActiveFilterProvider tabID="t1" enabled>
-          <OverviewStanding
+          <OverviewPage
             tabID="t1"
-            hasTargetLanguages={declaresTargetLanguages(project)}
+            projectName="Handbook"
+            languages={declaresTargetLanguages(project)}
+            given={{ summary: MAP_PENDING, waiting: WAITING, convergence: convergenceRead() }}
             onNavigate={vi.fn()}
+            onOpenReview={vi.fn()}
           />
           <ProjectContentPage
             project={project}
@@ -135,15 +139,17 @@ describe("the monolingual home", () => {
     expect(screen.queryByText("Bring up to date")).not.toBeInTheDocument();
     expect(screen.queryByText("Plan…")).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot="convergence-hero"]')).toBeNull();
+    expect(document.querySelector('[data-slot="home-languages"]')).toBeNull();
   });
 
-  it("shows the hero, Plan… and the targets once the recipe declares one", () => {
+  it("shows the languages, and the targets, once the recipe declares one", () => {
     renderHome({
       ...monolingual,
       defaults: { source_language: "en-US", target_languages: ["fr-FR"] },
     });
-    expect(document.querySelector('[data-slot="convergence-hero"]')).toBeInTheDocument();
-    expect(screen.getByText("Plan…")).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="home-languages"]')).toBeInTheDocument();
+    // The plan and the run are on Content → Languages, which a language opens.
+    expect(screen.queryByText("Plan…")).not.toBeInTheDocument();
     expect(screen.getByTestId("project-standing")).toHaveTextContent("languages");
   });
 
@@ -185,13 +191,6 @@ describe("the monolingual home", () => {
     const standing = screen.getByTestId("project-standing");
     expect(standing).not.toHaveTextContent("languages");
     expect(screen.queryByText("Coverage across collections")).not.toBeInTheDocument();
-
-    render(<IconSidebar active="home" onChange={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "Content Memory" })).not.toBeInTheDocument();
-    // The Overview, Context and the rest are fully present.
-    expect(screen.getByRole("button", { name: "Overview" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Context" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Project Settings" })).toBeInTheDocument();
   });
 
   it("apologises for nothing", () => {

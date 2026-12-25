@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -62,7 +63,7 @@ type storedLedger struct {
 
 // applyPushLedger stores the ledger objects and binds the project's context
 // on tx.
-func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor string, people admission.People, l pushLedger) (storedLedger, error) {
+func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor string, people admission.People, others admission.Others, l pushLedger) (storedLedger, error) {
 	var none storedLedger
 	if l.empty() {
 		return none, nil
@@ -123,7 +124,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	// for the request that committed the push, and records the judgement on
 	// the push's transaction.
 	judged, err := admission.Admit(ctx, tx.ContextTx(), p, admission.Project{ID: projectID, Key: key},
-		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people})
+		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people, Others: others})
 	if err != nil {
 		if exists, ok := errors.AsType[*store.ContextObjectExistsError](err); ok {
 			return none, fmt.Errorf("the project already holds context object %s with other bytes", exists.Name)
@@ -135,6 +136,10 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	}
 	if out.LeftToReview, err = termspush.LeftToReview(ctx, tx.ContextTx(), admission.Project{ID: projectID, Key: key}, judged); err != nil {
 		return none, fmt.Errorf("name what the context ledger left to a reviewer: %w", err)
+	}
+	out.OutsideRegion = judged.Outside()
+	if out.InEffect, err = termspush.InEffect(ctx, tx.ContextTx(), admission.Project{ID: projectID, Key: key}, judged); err != nil {
+		return none, fmt.Errorf("name what took effect without a reviewer: %w", err)
 	}
 	subjects := contextchange.SubjectsIn(ops)
 	if contextchange.ActsOnHeld(ops) {
@@ -189,9 +194,10 @@ func pushRelease(ctx context.Context, tx store.PushApplier, projectID, actor str
 }
 
 // carriedTerms is what the ledger's operations leave in the terms store: the
-// last version of each concept and relation they put and do not delete.
+// last version of each concept and relation they put and do not delete, and the
+// relations they remove.
 func carriedTerms(ctx context.Context, l pushLedger, ops []workspace.Op) (termspush.Carried, error) {
-	out := termspush.Carried{Concepts: map[string]termtypes.Concept{}, Relations: map[string]termtypes.ConceptRelation{}}
+	out := termspush.Carried{Concepts: map[string]termtypes.Concept{}, Relations: map[string]termtypes.ConceptRelation{}, Removed: map[string]bool{}}
 	sorted := slices.Clone(ops)
 	workspace.SortOps(sorted)
 	for _, op := range sorted {
@@ -217,12 +223,14 @@ func carriedTerms(ctx context.Context, l pushLedger, ops []workspace.Op) (termsp
 		}
 		for _, r := range change.PutRelations {
 			out.Relations[r.ID] = r
+			delete(out.Removed, r.ID)
 		}
 		for _, id := range change.DeleteConcepts {
 			delete(out.Concepts, id)
 		}
 		for _, id := range change.DeleteRelations {
 			delete(out.Relations, id)
+			out.Removed[id] = true
 		}
 	}
 	return out, nil
@@ -287,28 +295,47 @@ type pushTerms struct {
 	Actor string
 	// Carried is what the push's context ledger carries of the same edits.
 	Carried termspush.Carried
-	// Release is what of the project's log waits for the pusher's review.
-	Release *knowledge.LogReleasePayload
+	// Release reads what of the project's log waits for the pusher's review
+	// (termspush.Params.Release), nil for a push with no context ledger.
+	Release func(context.Context) (*knowledge.LogReleasePayload, error)
+	// Ledger reports that the push carried a context ledger, whose terms the
+	// workspace's store takes in before the edits.
+	Ledger bool
 }
 
-// applyPushTerms applies the terminology edits on the transition's terms and
-// knowledge stores.
-func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, projectID, stream string, t pushTerms) (*termspush.Result, error) {
-	if t.Release != nil && (st.Terms == nil || st.Knowledge == nil || slug == "") {
+// applyPushTerms brings the workspace's terms to what the push's ledger left,
+// and applies the terminology edits, on the transition's terms and knowledge
+// stores.
+func applyPushTerms(ctx context.Context, st PushStores, workspaceID, projectID, stream string, t pushTerms) (*termspush.Result, error) {
+	if t.Release != nil && (st.Terms == nil || st.Knowledge == nil || workspaceID == "") {
 		// No change-set can be proposed here: what waits is reviewed on the
 		// project's suggestions instead.
 		t.Release = nil
 	}
-	if t.Edits.Empty() && t.Release == nil {
-		return nil, nil
+	settle := func(ctx context.Context) error {
+		if !t.Ledger {
+			return nil
+		}
+		return materializePushedTerms(ctx, st, workspaceID)
+	}
+	if t.Edits.Empty() {
+		if err := settle(ctx); err != nil || t.Release == nil {
+			return nil, err
+		}
+		release, err := t.Release(ctx)
+		if err != nil || release == nil {
+			return nil, err
+		}
+		settle = nil
+		t.Release = func(context.Context) (*knowledge.LogReleasePayload, error) { return release, nil }
 	}
 	if st.Terms == nil {
 		return nil, errors.New("this worker cannot apply terminology edits in a push's transaction")
 	}
-	if slug == "" {
+	if workspaceID == "" {
 		return nil, errors.New("terminology edits need the project to be in a workspace")
 	}
-	tb, err := st.Terms(ctx, slug, workspaceID)
+	tb, err := st.Terms(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("open the workspace's terms store: %w", err)
 	}
@@ -324,17 +351,18 @@ func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, proje
 		OnBehalfOf:  t.OnBehalfOf,
 		Carried:     t.Carried,
 		Release:     t.Release,
+		Settle:      settle,
 	}, t.Edits)
 }
 
 // materializePushedTerms brings the workspace's terms rows to what its
 // projects' logs fold to, after a push stored ledger segments that may carry
 // terms operations. A deployment whose terms are not recorded does nothing.
-func materializePushedTerms(ctx context.Context, st PushStores, slug, workspaceID string) error {
-	if st.Terms == nil || slug == "" || workspaceID == "" {
+func materializePushedTerms(ctx context.Context, st PushStores, workspaceID string) error {
+	if st.Terms == nil || workspaceID == "" {
 		return nil
 	}
-	tb, err := st.Terms(ctx, slug, workspaceID)
+	tb, err := st.Terms(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("open the workspace's terms store: %w", err)
 	}
@@ -375,6 +403,12 @@ func publishPushParts(deps *WorkerDeps, projectID, workspaceID, slug, actor stri
 	}
 	now := time.Now().UTC()
 	if terms != nil {
+		// The feed tells of the terms with the context change, which is part of
+		// the same decision.
+		if decision := knowledge.OneDecision(terms.Events); decision != "" && len(contextEvent) > 0 {
+			contextEvent = maps.Clone(contextEvent)
+			contextEvent["decision_id"] = decision
+		}
 		for _, ev := range terms.Events {
 			var digest *knowledge.ChangeSetDigest
 			if terms.Submitted != nil && ev.ChangesetID == terms.Submitted.ID {

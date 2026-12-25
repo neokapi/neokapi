@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // NewRunCmd creates the "run" command for executing composed flows.
@@ -25,11 +27,11 @@ lives there; run is the escape hatch for one named pipeline, one pass.
 Built-in flows:
   translate-qa    Translate + quality check using AI/LLM
 
-Custom flows are defined inline in the kapi.yaml recipe under flows:, or one
-YAML file per flow in the directory the recipe names with flows_dir:. A
+Custom flows are defined inline in kapi.yaml under flows:, or one
+YAML file per flow in the directory kapi.yaml names with flows_dir:. A
 project's flow runs in place of a built-in flow of the same name.
 
-Use -p to run a flow from a kapi.yaml recipe:
+Use -p to name the kapi.yaml to run a flow from:
   kapi run translate -p kapi.yaml`,
 		Example: `  kapi run translate-qa -i app.xliff --target-lang fr
   kapi run translate-qa -i messages.json --target-lang de
@@ -61,7 +63,7 @@ Use -p to run a flow from a kapi.yaml recipe:
 				return a.WithPrintedOps(cmd, func() error { return a.RunFlow(cmd.Context(), cmd, flowName) })
 			}
 
-			return fmt.Errorf("unknown flow: %q\nUse \"flows\" to list available flows, or execute a tool directly (\"kapi exec %s\")", flowName, flowName)
+			return fmt.Errorf("unknown flow: %q\nUse \"flows\" to list available flows, or execute a tool directly (\"kapi exec %s\")", flowName, termtext.ShellArg(flowName))
 		},
 	}
 

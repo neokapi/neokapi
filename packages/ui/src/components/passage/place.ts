@@ -9,20 +9,29 @@
 import type {
   Anchor,
   Passage,
+  PassageCell,
   PassageMark,
   PassageRole,
   PassageText,
   PassageUnit,
+  PicturePlace,
 } from "@neokapi/contract-types";
-import { otherBranch, parseEditionKey, projectRuns, type RunSpec } from "@neokapi/kapi-format";
-import { charSpanForAnchor, type CharSpan } from "../preview/anchor";
 import {
-  runsCodes,
-  runsText,
-  type InlineCode,
-  type RenderDoc,
-  type RenderLine,
-} from "../preview/renderDoc";
+  cutByLook,
+  groundOf,
+  otherBranch,
+  parseEditionKey,
+  placeLooks,
+  projectRuns,
+  type DocumentLook,
+  type DrawnLook,
+  type PlacedLook,
+  type RunSpec,
+  type ThemedColor,
+} from "@neokapi/kapi-format";
+import { charSpanForAnchor, type CharSpan } from "../preview/anchor";
+import { runsCodes, runsText, type InlineCode } from "../preview/documentRuns";
+import type { RenderDoc, RenderLine } from "../preview/renderDoc";
 import type { Run } from "../preview/types";
 import type { PassageSide } from "./grow";
 import { headRows, linesOf } from "./tables";
@@ -56,10 +65,17 @@ export interface PlacedText {
   marks: PlacedMark[];
   /** The marks about the whole edition. */
   whole: PassageMark[];
+  /**
+   * The words that look different in the document. Only its own edition has any:
+   * nothing says which words of a translation they are.
+   */
+  looks: PlacedLook[];
   /** Where the words asked for are, when the place names some in this edition. */
   words?: CharSpan;
   status?: string;
   waiting: boolean;
+  /** A reviewer turned the wording down. */
+  rejected: boolean;
   stale: boolean;
 }
 
@@ -115,6 +131,12 @@ export function placePassage(passage: Passage): PlacedUnit[] {
       side: "source",
       text: unit.source,
       marks: own,
+      looks: placeLooks(
+        unit.source.runs as Run[],
+        unit.looks,
+        unit.role === "heading",
+        behindText(unit),
+      ),
       ...(passage.document.language
         ? { edition: passage.document.language, locale: passage.document.language }
         : {}),
@@ -145,15 +167,26 @@ export function placePassage(passage: Passage): PlacedUnit[] {
       focus,
       source,
       ...(edition ? { edition } : {}),
-      missing: asked !== undefined && !written && !unit.fixed,
+      missing: asked !== undefined && !written && !unit.fixed && hasContent(source),
     };
   });
+}
+
+/** Whether a text holds words or a code. An empty original asks for no translation. */
+function hasContent({ text, codes }: PlacedText): boolean {
+  return text.trim() !== "" || codes.length > 0;
+}
+
+/** The colour of the document's own that stands behind a unit's text. */
+function behindText({ appearance, cell }: PassageUnit): ThemedColor | undefined {
+  return groundOf(appearance?.background) ?? groundOf(cell?.background);
 }
 
 function placeText(of: {
   side: TextSide;
   text: PassageText;
   marks: PassageMark[];
+  looks?: PlacedLook[];
   edition?: string;
   locale?: string;
   words?: Anchor;
@@ -182,9 +215,11 @@ function placeText(of: {
     codes: runsCodes(runs),
     marks: assignLanes(inText),
     whole,
+    looks: of.looks ?? [],
     ...(words && words.end > words.start ? { words } : {}),
     ...(of.text.status ? { status: of.text.status } : {}),
     waiting: of.text.waiting ?? false,
+    rejected: of.text.rejected ?? false,
     stale: of.text.stale ?? false,
   };
 }
@@ -214,30 +249,38 @@ export interface TextPiece {
   ends: PlacedMark[];
   /** The stretch is among the words asked for. */
   words: boolean;
+  /** How the stretch looks in the document, where it is not as the rest. */
+  look?: DrawnLook;
 }
 
 /**
- * Cuts a text where a mark or the words asked for begin or end. A stretch
- * keeps every mark on it, so two marks on the same words are both there.
+ * Cuts a text where a mark, a look or the words asked for begin or end. A
+ * stretch keeps every mark on it, so two marks on the same words are both there.
  */
-export function textPieces(placed: Pick<PlacedText, "text" | "marks" | "words">): TextPiece[] {
-  const { text, marks, words } = placed;
+export function textPieces(
+  placed: Pick<PlacedText, "text" | "marks" | "words"> & { looks?: readonly PlacedLook[] },
+): TextPiece[] {
+  const { text, marks, words, looks = [] } = placed;
   if (text === "") return [];
   const cuts = new Set([0, text.length]);
   for (const m of marks) if (m.end > m.start) cuts.add(m.start).add(m.end);
   if (words) cuts.add(words.start).add(words.end);
   const at = [...cuts].filter((c) => c >= 0 && c <= text.length).sort((a, b) => a - b);
-  return at.slice(0, -1).map((start, i) => {
+  const next = { index: 0 };
+  return at.slice(0, -1).flatMap((start, i) => {
     const end = at[i + 1];
     const on = marks
       .filter((m) => m.start <= start && m.end >= end && m.end > m.start)
       .sort((a, b) => a.lane - b.lane);
-    return {
-      text: text.slice(start, end),
+    const among = words !== undefined && words.start <= start && words.end >= end;
+    const pieces = cutByLook(text.slice(start, end), start, looks, next);
+    return pieces.map(({ text: part, look }, n) => ({
+      text: part,
       marks: on,
-      ends: on.filter((m) => m.end === end),
-      words: words !== undefined && words.start <= start && words.end >= end,
-    };
+      ends: n === pieces.length - 1 ? on.filter((m) => m.end === end) : [],
+      words: among,
+      ...(look ? { look } : {}),
+    }));
   });
 }
 
@@ -359,6 +402,38 @@ export function nearPlace(
   return { units: kept, gaps };
 }
 
+// ── What the document does not show ─────────────────────────────────────────
+
+/** What a view says between its texts about where they stand in the document. */
+export interface Signs {
+  /**
+   * The first of the texts that are on no page, which stand together at the end
+   * of a document. The heading of a web page or of a chapter has such texts too,
+   * and what comes after them is the page.
+   */
+  others?: string;
+  /** The first of each hidden row, and the name of each hidden sheet. */
+  hidden: ReadonlySet<string>;
+}
+
+/** Where a view says that texts are on no page of the document, or hidden in it. */
+export function signs(units: readonly PlacedUnit[], passage: Passage): Signs {
+  const hidden = new Set<string>();
+  let sheet = false;
+  units.forEach(({ id, unit }, i) => {
+    const above = units[i - 1]?.unit;
+    const heading = unit.role === "heading";
+    // The name of a hidden sheet says it for all of the sheet.
+    sheet = unit.hidden === true && (heading || sheet);
+    const along = sheet || (above?.hidden && above.cell?.row === unit.cell?.row);
+    if (unit.hidden && (heading || !along)) hidden.add(id);
+  });
+  let from = units.length;
+  while (units[from - 1]?.unit.outside) from--;
+  const follows = from > 0 || passage.container.more_before || passage.before !== undefined;
+  return { hidden, ...(follows && units[from] ? { others: units[from].id } : {}) };
+}
+
 // ── The document model ───────────────────────────────────────────────────────
 
 /** How the preview kit draws each role. A new role does not compile without one. */
@@ -397,6 +472,24 @@ function readsAsKeys(units: readonly PlacedUnit[]): boolean {
   return units.length > 0 && units.every((u) => u.unit.role === "text" && !!u.unit.name);
 }
 
+/** Whether two units stand in the same cell of the same table. */
+function sameCell(a: PassageCell, b: PassageCell | undefined): boolean {
+  return a.table === b?.table && a.row === b.row && a.column === b.column;
+}
+
+/**
+ * How a unit looks in the document. The cell of the place in focus holds more
+ * than its text: what is recorded about it, and what a reader can do. Those need
+ * the app's own colours, so there the colour of the cell goes behind its text.
+ */
+export function unitLook(
+  { appearance, cell }: PassageUnit,
+  place: PassageCell | undefined,
+): DocumentLook | undefined {
+  if (!cell?.background || !sameCell(cell, place)) return appearance;
+  return { background: cell.background, ...appearance };
+}
+
 /** The units as the document the preview kit draws, each one by its role. */
 export function passageDoc(
   passage: Passage,
@@ -407,11 +500,13 @@ export function passageDoc(
   // A gettext catalog names each message by its source text, and a column of
   // the same words beside it says nothing.
   const named = keyed && units.some((u) => u.unit.name !== u.source.text);
-  const lines = units.map((u): RenderLine => {
+  const place = units.find((u) => u.focus)?.unit.cell;
+  const lines = units.flatMap((u): RenderLine[] => {
     const { unit } = u;
     const main = mainText(u, first);
     const cell = unit.cell;
-    return {
+    const look = unitLook(unit, place);
+    const line: RenderLine = {
       id: u.id,
       text: main.text,
       role: LINE_ROLES[unit.role] ?? "body",
@@ -421,6 +516,7 @@ export function passageDoc(
       ...(unit.role === "heading" ? { level: unit.level || 2 } : {}),
       ...(unit.role === "code" || BLANK_LINE.test(main.text) ? { preserveWhitespace: true } : {}),
       ...(named ? { key: unit.name } : {}),
+      ...(look ? { look } : {}),
       ...(cell
         ? {
             cell: {
@@ -430,10 +526,38 @@ export function passageDoc(
               ...(cell.header ? { header: true } : {}),
               ...(cell.row_span ? { rowSpan: cell.row_span } : {}),
               ...(cell.column_span ? { columnSpan: cell.column_span } : {}),
+              // A row that a narrowed answer leaves out is not an empty one.
+              ...(cell.columns && !passage.only ? { columns: cell.columns } : {}),
+              ...(cell.rows ? { rows: cell.rows } : {}),
+              ...(cell.first ? { first: true } : {}),
+              ...(cell.background && !sameCell(cell, place) ? { background: cell.background } : {}),
+              ...(cell.blanks && !passage.only ? { blanks: cell.blanks } : {}),
             },
           }
         : {}),
+      ...(unit.tables_before && !passage.only ? { tablesBefore: unit.tables_before } : {}),
+      ...(unit.tables_after && !passage.only ? { tablesAfter: unit.tables_after } : {}),
     };
+    const pictures = (at: PicturePlace): RenderLine[] =>
+      (unit.pictures ?? []).flatMap((given, i, all): RenderLine[] => {
+        if (given.at !== at) return [];
+        const { slide, row, column, ...rest } = given;
+        // The first picture of a slide names it for the others.
+        const named = slide === undefined || all[i - 1]?.slide === slide;
+        const picture = named ? rest : { ...rest, slide };
+        return [
+          {
+            id: `${u.id}.picture.${i}`,
+            text: "",
+            role: "picture",
+            picture,
+            // It has a cell of its own in the table its text is in.
+            ...(cell && row && column ? { cell: { table: cell.table, row, column } } : {}),
+          },
+        ];
+      });
+    // What stands after a text in the document is not after it in a narrowed one.
+    return [...pictures("above"), line, ...(passage.only ? [] : pictures("below"))];
   });
   const format = passage.document.format ?? "";
   return keyed ? { kind: "list", format, lines } : { kind: "doc", format, paragraphs: lines };

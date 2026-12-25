@@ -26,6 +26,7 @@ import {
   Switch,
   VoiceBindingSelect,
   voiceProfileOptions,
+  type ConvergePolicy,
   type ProjectFormData,
 } from "@neokapi/ui";
 import { Compass, Workflow } from "lucide-react";
@@ -74,6 +75,17 @@ export function ProjectSettingsRoute() {
     },
   });
 
+  // The change is pending until the project is read again, so the choice shows
+  // what was picked and then what the server holds.
+  const converge = useMutation({
+    mutationFn: (converge_policy: ConvergePolicy) =>
+      adapter.updateProject(ws, project.id, { converge_policy }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["project", ws, project.id] }),
+  });
+  const convergePolicy = converge.isPending
+    ? converge.variables
+    : (project.converge_policy ?? "on-push");
+
   const [archiving, setArchiving] = useState(false);
   const archive = useMutation({
     mutationFn: () => adapter.deleteProject(ws, project.id),
@@ -83,7 +95,7 @@ export function ProjectSettingsRoute() {
       void navigate({ to: "/$workspace", params: { workspace: ws }, search: allProjects });
     },
   });
-  const failed = edit.error ?? archive.error;
+  const failed = edit.error ?? converge.error ?? archive.error;
 
   const workflowEnabled = project.properties?.workflow_enabled !== "false";
 
@@ -123,16 +135,40 @@ export function ProjectSettingsRoute() {
         </Card>
       </section>
 
-      {/* What runs, and what is skipped: the translator workflow and its gate. */}
+      {/* What runs, and what is skipped. */}
       <section>
         <SectionHeading className="mb-3" icon={<Workflow size={14} />}>
           What runs, and what is skipped
         </SectionHeading>
         <Card>
           <CardContent className="p-4">
+            <div className="border-b border-border/50">
+              <SettingsRow
+                label="When new content arrives"
+                help="Covers a push, an uploaded file and a fetch from a connected site. Drafting uses AI."
+              >
+                <Select
+                  value={convergePolicy}
+                  onValueChange={(v) => converge.mutate(v as ConvergePolicy)}
+                >
+                  <SelectTrigger className="w-72 max-w-full" aria-label="When new content arrives">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="on-push">Draft translations at once</SelectItem>
+                    <SelectItem value="manual">Wait until somebody starts a run</SelectItem>
+                  </SelectContent>
+                </Select>
+                {project.settings_owner === "recipe" && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Set in kapi.yaml. The next kapi pull writes a change made here into the file.
+                  </p>
+                )}
+              </SettingsRow>
+            </div>
             <SettingsRow
               label="Translator workflow"
-              help="Create review tasks after AI translation completes. On by default; turn off to skip human review."
+              help="Ask the reviewers of a language after AI has translated it. On by default; turn off to skip human review."
             >
               <Switch
                 checked={workflowEnabled}
@@ -142,39 +178,6 @@ export function ProjectSettingsRoute() {
                 aria-label="Enable translator workflow"
               />
             </SettingsRow>
-            {workflowEnabled && (
-              <div className="border-t border-border/50">
-                <SettingsRow
-                  label="Mode"
-                  help="Review: translators verify AI translations. Translate: translators work from source."
-                >
-                  <Select
-                    value={project.properties?.workflow_mode ?? "review"}
-                    onValueChange={(v) => void setProperty("workflow_mode", v)}
-                  >
-                    <SelectTrigger className="w-32" aria-label="Workflow mode">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="review">Review</SelectItem>
-                      <SelectItem value="translate">Translate</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </SettingsRow>
-                <SettingsRow
-                  label="Source review gate"
-                  help="Require source review before translation fan-out."
-                >
-                  <Switch
-                    checked={project.properties?.workflow_source_review === "true"}
-                    onCheckedChange={(checked) =>
-                      void setProperty("workflow_source_review", checked ? "true" : "false")
-                    }
-                    aria-label="Enable source review gate"
-                  />
-                </SettingsRow>
-              </div>
-            )}
             <div className="border-t border-border/50">
               <SettingsRow
                 label="When the AI prompt changes"

@@ -2,6 +2,7 @@
  * Shared fixtures for component Storybook stories.
  */
 
+import type { Run } from "@neokapi/kapi-format";
 import type {
   User,
   Workspace,
@@ -14,8 +15,6 @@ import type {
   LocaleTranslationStats,
   ArchivedProject,
   NotificationInfo,
-  ActivityInfo,
-  TaskInfo,
   RoleTemplate,
 } from "../../types/api";
 
@@ -80,7 +79,6 @@ export const mainStream: StreamInfo = {
   base_cursor: 0,
   archived: false,
   locked: false,
-  visibility: "public",
   description: "Primary content stream",
   created_at: "2026-01-01T10:00:00Z",
   created_by: "user-1",
@@ -92,7 +90,6 @@ export const featureStream: StreamInfo = {
   base_cursor: 5,
   archived: false,
   locked: false,
-  visibility: "private",
   description: "Q1 translations",
   created_at: "2026-03-01T10:00:00Z",
   created_by: "user-1",
@@ -104,11 +101,9 @@ export const sharedStream: StreamInfo = {
   base_cursor: 3,
   archived: false,
   locked: false,
-  visibility: "shared",
   description: "Review branch",
   created_at: "2026-02-15T10:00:00Z",
   created_by: "user-2",
-  shared_with: ["user-1"],
 };
 
 export const lockedStream: StreamInfo = {
@@ -119,7 +114,6 @@ export const lockedStream: StreamInfo = {
   locked: true,
   locked_by: "user-1",
   locked_at: "2026-03-15T14:00:00Z",
-  visibility: "public",
   description: "Release v2.0 — locked for deployment",
   created_at: "2026-03-10T10:00:00Z",
   created_by: "user-1",
@@ -131,7 +125,6 @@ export const archivedStream: StreamInfo = {
   base_cursor: 1,
   archived: true,
   locked: false,
-  visibility: "public",
   description: "Archived release",
   created_at: "2025-12-01T10:00:00Z",
   created_by: "user-1",
@@ -204,20 +197,76 @@ export const sampleTags: StreamTag[] = [mergeTag, releaseTag, milestoneTag, cust
 // Stream Diff & Merge
 // ---------------------------------------------------------------------------
 
+const text = (words: string): Run[] => [{ text: words }];
+
 export const sampleDiff: StreamDiffResult = {
   stream_name: "feature/translations",
   parent_name: "main",
+  added: 2,
+  modified: 3,
+  removed: 1,
   changes: [
-    { block_id: "blk-hero", change_type: "modified", old_hash: "abc1234", new_hash: "def5678" },
-    { block_id: "blk-cta", change_type: "modified", old_hash: "111aaaa", new_hash: "222bbbb" },
-    { block_id: "blk-banner", change_type: "added", old_hash: "", new_hash: "333cccc" },
-    { block_id: "blk-footer-old", change_type: "removed", old_hash: "444dddd", new_hash: "" },
+    {
+      change_type: "modified",
+      place: { doc: "docs/tickets.md", block: "h/title" },
+      source: text("Tickets and passes"),
+      was: text("Tickets"),
+    },
+    {
+      change_type: "added",
+      place: { doc: "docs/tickets.md", block: "h/title", edition: "fr" },
+      locale: "fr",
+      source: text("Tickets and passes"),
+      text: text("Billets et abonnements"),
+    },
+    {
+      change_type: "modified",
+      place: { doc: "docs/tickets.md", block: "h/title/p", edition: "nb" },
+      locale: "nb",
+      source: text("Buy your ticket at the entrance or on our website."),
+      text: text("Kjøp billett i inngangen eller på nettsiden vår."),
+      was: text("Kjøp billetten i luka eller på nettsiden vår."),
+    },
+    {
+      change_type: "removed",
+      place: { doc: "docs/tickets.md", block: "h/title/p#2" },
+      source: text("Children under six do not need a ticket."),
+    },
+    {
+      change_type: "added",
+      place: { doc: "ui/en.json", block: "checkout.pay" },
+      source: [
+        { text: "Pay " },
+        {
+          ph: {
+            id: "1",
+            type: "code:variable",
+            data: "{amount}",
+            equiv: "{amount}",
+            disp: "{amount}",
+          },
+        },
+      ],
+    },
+    {
+      change_type: "modified",
+      place: { doc: "ui/en.json", block: "checkout.back", edition: "ar" },
+      locale: "ar",
+      source: text("Back to your basket"),
+      text: text("العودة إلى سلة التسوق"),
+      was: text("العودة إلى السلة"),
+    },
   ],
 };
+
+export const partOfADiff: StreamDiffResult = { ...sampleDiff, modified: 214 };
 
 export const emptyDiff: StreamDiffResult = {
   stream_name: "feature/translations",
   parent_name: "main",
+  added: 0,
+  modified: 0,
+  removed: 0,
   changes: [],
 };
 
@@ -536,16 +585,6 @@ export const sampleNotifications: NotificationInfo[] = [
     created_at: new Date(Date.now() - 4 * 3600000).toISOString(),
   },
   {
-    id: "notif-6",
-    user_id: "user-1",
-    type: "deadline.approaching",
-    title: "Deadline approaching",
-    body: 'Task "Review fr-FR translations" is due in 24 hours',
-    read: false,
-    priority: "high",
-    created_at: new Date(Date.now() - 15 * 60000).toISOString(),
-  },
-  {
     id: "notif-7",
     user_id: "user-1",
     type: "mention",
@@ -572,85 +611,6 @@ export const sampleNotifications: NotificationInfo[] = [
     body: "AI translation and extraction completed — content is ready for human review",
     read: false,
     created_at: new Date(Date.now() - 12 * 60000).toISOString(),
-  },
-];
-
-// ---------------------------------------------------------------------------
-// Activities
-// ---------------------------------------------------------------------------
-
-export const sampleActivities: ActivityInfo[] = [
-  {
-    id: "act-1",
-    workspace_id: "ws-1",
-    actor_id: "user-1",
-    type: "translation.completed",
-    summary: "completed translation of about.json to fr-FR",
-    actor_name: "Alice Chen",
-    created_at: new Date(Date.now() - 10 * 60000).toISOString(),
-  },
-  {
-    id: "act-2",
-    workspace_id: "ws-1",
-    actor_id: "user-2",
-    type: "review.passed",
-    summary: "approved translations for landing.html (de-DE)",
-    actor_name: "Bob Martinez",
-    created_at: new Date(Date.now() - 3600000).toISOString(),
-  },
-  {
-    id: "act-3",
-    workspace_id: "ws-1",
-    actor_id: "user-1",
-    type: "stream.created",
-    summary: "created stream feature/translations",
-    actor_name: "Alice Chen",
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-  },
-];
-
-// ---------------------------------------------------------------------------
-// Tasks
-// ---------------------------------------------------------------------------
-
-export const sampleTasks: TaskInfo[] = [
-  {
-    id: "task-1",
-    workspace_id: "ws-1",
-    project_id: "proj-1",
-    type: "review",
-    title: "Review fr-FR translations for landing.html",
-    status: "open",
-    priority: "high",
-    created_by: "user-1",
-    created_at: new Date(Date.now() - 3600000).toISOString(),
-    updated_at: new Date(Date.now() - 3600000).toISOString(),
-    due_at: new Date(Date.now() + 86400000).toISOString(),
-  },
-  {
-    id: "task-2",
-    workspace_id: "ws-1",
-    project_id: "proj-1",
-    type: "translate",
-    title: "Translate api-reference.md to ja-JP",
-    status: "in_progress",
-    priority: "normal",
-    created_by: "user-1",
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-    updated_at: new Date(Date.now() - 86400000).toISOString(),
-  },
-  {
-    id: "task-3",
-    workspace_id: "ws-1",
-    project_id: "proj-1",
-    type: "fix_quality",
-    title: "Fix terminology in about.json",
-    status: "open",
-    priority: "urgent",
-    created_by: "user-2",
-    created_at: new Date(Date.now() - 7200000).toISOString(),
-    updated_at: new Date(Date.now() - 7200000).toISOString(),
-    due_at: new Date(Date.now() - 3600000).toISOString(), // overdue
   },
 ];
 
@@ -698,7 +658,7 @@ export const sampleRoleTemplates: RoleTemplate[] = [
       "translate",
       "review",
       "manage_terms",
-      "manage_tm",
+      "manage_memory",
       "run_flows",
       "manage_files",
       "manage_streams",

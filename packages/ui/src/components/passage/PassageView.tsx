@@ -15,13 +15,16 @@ import {
   ChevronUp,
   Circle,
   CircleDashed,
+  CircleX,
   Clock,
   Component,
   Ellipsis,
+  EyeOff,
   FileText,
   History,
   Info,
   Lock,
+  Repeat,
   SearchX,
   SquareArrowOutUpRight,
   TriangleAlert,
@@ -29,7 +32,8 @@ import {
 import * as React from "react";
 import { cn } from "../../lib/utils";
 import { LoadingSpinner } from "../LoadingSpinner";
-import FormatPreview from "../preview/FormatPreview";
+import { PictureDocContext } from "../preview/DocumentPicture";
+import FormatPreview, { lineLook } from "../preview/FormatPreview";
 import { runsCodes, runsText, type RenderLine } from "../preview/renderDoc";
 import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
@@ -37,8 +41,9 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { When } from "../ui/when";
 import { CopyLink } from "./CopyLink";
 import { UnitFixes, type PassageFixes } from "./Fixes";
+import { useFoundWords } from "./found";
 import type { PassageSide } from "./grow";
-import { KeepPlace, PLACE_SELECTOR, revealPlace } from "./KeepPlace";
+import { KeepPlace, PLACE_SELECTOR, revealPlace, scrollBox } from "./KeepPlace";
 import { MarkHostContext, MarkIcon, MarkTrigger, useMaker, type MarkHost } from "./MarkPopover";
 import { PassageText } from "./PassageText";
 import type { ChosenWords } from "./selection";
@@ -50,17 +55,17 @@ import {
   passageDoc,
   placePassage,
   runForms,
+  signs,
   type Gap,
   type PlacedText,
   type PlacedUnit,
   type TextSide,
 } from "./place";
+import { isApproval, isHistory, isRejection, laidOut } from "./marks";
 import { headsApart } from "./tables";
 import {
   editionName,
-  isApproval,
-  isHistory,
-  laidOut,
+  markReasons,
   MARK_KINDS,
   missingViews,
   notRead,
@@ -100,9 +105,27 @@ export interface PlaceParts {
   editor?: React.ReactNode;
   /** Beneath the text, before the link. */
   actions?: React.ReactNode;
+  /** Beneath the original, wherever that is drawn. It takes the words the reader selects there. */
+  withOriginal?: React.ReactNode;
   /** Enter, pressed on the place. */
   onEnter?: () => void;
+  /**
+   * Goes on to the first text after the place that it fits: the page makes that
+   * text the place, and presses Enter there. It reads on in the document until
+   * there is one. Each function is followed once.
+   */
+  goOn?: FitsText;
 }
+
+/** Whether a text is one to go on to. */
+export type FitsText = (at: PlaceText) => boolean;
+
+/**
+ * Whether the page can go on from the place to a text that `fits`: there is one
+ * after it, or the document goes on past what the page holds. Never where the
+ * page has another place only when it is opened there.
+ */
+export type CanGoOn = (fits: FitsText) => boolean;
 
 export interface PassageViewProps {
   /** The place in its document, as a checkout or a server answers it. */
@@ -150,7 +173,7 @@ export interface PassageViewProps {
    */
   fixes?: PassageFixes;
   /** What the reader can do with the text at the place, for a host that takes changes. */
-  renderPlace?: (at: PlaceText) => PlaceParts | undefined;
+  renderPlace?: (at: PlaceText, canGoOn: CanGoOn) => PlaceParts | undefined;
   /** Opens the thing a mark stands for, from its details. */
   onOpenMark?: (mark: PassageMark) => void;
   /** The display name of whoever made a mark, for a host that knows people. */
@@ -235,6 +258,7 @@ export function PassageView({
   const unfold = (gap: Gap) => setUnfolded({ place, gaps: new Set([...open, gap.id]) });
   const apart = picture ? undefined : headsApart(passage.units);
   const byId = React.useMemo(() => new Map(shown.map((u) => [u.id, u])), [shown]);
+  const said = React.useMemo(() => signs(shown, passage), [shown, passage]);
   const doc = React.useMemo(() => passageDoc(passage, shown, first), [passage, shown, first]);
   const someWritten = units.some((u) => u.edition);
 
@@ -248,15 +272,19 @@ export function PassageView({
   // one who is led there from outside the text sees what is around it.
   const revealed = React.useRef("");
   const chosen = React.useRef<string | undefined>(undefined);
-  const followed = React.useRef(false);
+  // The text the keys went on to, until the focus is on it.
+  const followed = React.useRef<string | undefined>(undefined);
+  // The text a host asked to go on to, until the page is there.
+  const entered = React.useRef<string | undefined>(undefined);
   React.useEffect(() => {
     const root = keeper.current?.root.current ?? null;
     const to = chosen.current === passage.ref.block ? "nearest" : "seen";
     revealPlace(root, revealPage && (revealed.current === text ? to : "center"));
     revealed.current = text;
-    if (followed.current) {
+    // A key pressed on a page just drawn runs this for the place it leaves first.
+    if (followed.current !== undefined && followed.current === passage.ref.block) {
       root?.querySelector<HTMLElement>(PLACE_SELECTOR)?.focus({ preventScroll: true });
-      followed.current = false;
+      followed.current = undefined;
     }
     // The place decides when to scroll. Growing and re-reading do not.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -278,8 +306,54 @@ export function PassageView({
       />
     );
 
+  useFoundWords(() => keeper.current?.root.current, passage.only?.text);
+
+  const { words: _words, occurrence: _occurrence, ...here } = passage.ref;
+  const goTo = whole ? onPlace : undefined;
+  const choose = (u: PlacedUnit) => {
+    // What is recorded about a text that several cells show, and what a reader
+    // can do with it, is at one of them.
+    const { block } = u.unit.repeats ?? u.unit.ref;
+    chosen.current = block === u.unit.ref.block ? block : undefined;
+    goTo?.({ ...here, block });
+  };
   const focused = shown.find((u) => u.focus);
-  const parts = focused && renderPlace?.(placeText(passage, focused));
+  const after = (fits: FitsText) =>
+    focused && shown.slice(shown.indexOf(focused) + 1).find((u) => fits(placeText(passage, u)));
+  const rest = onShowMore && passage.after;
+  const canGoOn: CanGoOn = (fits) => !!goTo && !!focused && (!!after(fits) || !!rest);
+  const parts = focused && renderPlace?.(placeText(passage, focused), canGoOn);
+  const goOn = goTo && parts?.goOn;
+  // How far the last request to go on has come: done, or waiting for what comes
+  // after the passage it read on from.
+  const going = React.useRef<{ on?: FitsText; from?: Passage; done?: boolean }>({});
+  const readingOn = !!loadingMore?.after;
+  // A host that holds words back until they are saved lets go of them in an
+  // effect of its own, and React cleans up every effect before it runs this one.
+  React.useEffect(() => {
+    if (!goOn) return;
+    if (going.current.on !== goOn) going.current = { on: goOn };
+    const now = going.current;
+    if (now.done) return;
+    const to = after(goOn);
+    if (to) {
+      now.done = true;
+      entered.current = to.unit.ref.block;
+      choose(to);
+    } else if (!rest) {
+      now.done = true;
+    } else if (!readingOn && now.from !== passage) {
+      now.from = passage;
+      onShowMore("after", rest);
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [goOn, passage, readingOn]);
+  React.useLayoutEffect(() => {
+    if (entered.current === undefined) return;
+    if (entered.current === passage.ref.block) parts?.onEnter?.();
+    entered.current = undefined;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [place]);
   const writing = !!parts?.editor;
   const wrote = React.useRef(false);
   React.useEffect(() => {
@@ -292,12 +366,6 @@ export function PassageView({
     wrote.current = writing;
   }, [writing]);
 
-  const { words: _words, occurrence: _occurrence, ...here } = passage.ref;
-  const goTo = whole ? onPlace : undefined;
-  const choose = (u: PlacedUnit) => {
-    chosen.current = u.unit.ref.block;
-    goTo?.({ ...here, block: u.unit.ref.block });
-  };
   /** What makes a unit a text the reader can choose, and the place one to go on from. */
   const choosing = (u: PlacedUnit): React.HTMLAttributes<HTMLElement> => {
     if (!goTo) return {};
@@ -310,7 +378,7 @@ export function PassageView({
           onKeyDown: (e) => {
             if (e.target !== e.currentTarget || !["ArrowDown", "Enter"].includes(e.key)) return;
             e.preventDefault();
-            followed.current = true;
+            followed.current = (u.unit.repeats ?? u.unit.ref).block;
             choose(u);
           },
         }),
@@ -331,9 +399,12 @@ export function PassageView({
         const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
         if (!by || e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
-        const next = shown[shown.findIndex((s) => s.id === u.id) + by];
+        // A cell that repeats a text would lead back to it.
+        let to = shown.findIndex((s) => s.id === u.id) + by;
+        while (shown[to]?.unit.repeats) to += by;
+        const next = shown[to];
         if (!next) return;
-        followed.current = true;
+        followed.current = next.unit.ref.block;
         choose(next);
       },
     };
@@ -362,7 +433,7 @@ export function PassageView({
     const main = mainText(u, first);
     return (
       <>
-        <PassageText placed={main} focus={u.focus} />
+        <PassageText placed={main} focus={u.focus} pictures={u.unit.pictures} />
         {!u.focus && (
           <Aside
             unit={u}
@@ -370,6 +441,7 @@ export function PassageView({
             other={otherText(u, first)}
             {...(someWritten ? { asked } : {})}
             source={passage}
+            hidden={said.hidden.has(u.id)}
           />
         )}
       </>
@@ -381,12 +453,16 @@ export function PassageView({
     if (!u) return block;
     const main = mainText(u, first);
     const other = u.focus || reading === "both" ? otherText(u, first) : undefined;
+    // A text without a translation is its original, which the first words
+    // written for it stand in the place of.
+    const beside = other ?? (u.focus && writing && here.edition ? u.source : undefined);
     // The lines left out after the place have the button beneath the text.
     const gap = gaps.find((g) => g.side === "before" && g.after === u.id);
-    return (
+    const drawnBlock = (
       <div
         className={cn(styles.unit, u.focus ? styles.place : styles.around)}
-        data-both={reading === "both" && other ? "true" : undefined}
+        data-both={reading === "both" && beside ? "true" : undefined}
+        data-writing={(u.focus && writing) || undefined}
         data-role={u.unit.role}
         data-passage-unit={u.id}
         {...(u.focus ? { "data-passage-place": "true", "aria-current": "location" } : {})}
@@ -403,14 +479,19 @@ export function PassageView({
             </>
           )}
         </div>
-        {other && (
+        {beside && (
           <div className={styles.other}>
             {u.focus && (
-              <span className={styles.otherName}>{editionName(other.edition, uiLocale)}</span>
+              <span className={styles.otherName}>{editionName(beside.edition, uiLocale)}</span>
             )}
-            <PassageText placed={other} focus={u.focus} />
-            {u.focus && <Forms placed={other} />}
-            {fixesFor(u, other)}
+            <div {...lineLook(line)}>
+              <PassageText placed={beside} focus={u.focus} />
+            </div>
+            {u.focus && <Forms placed={beside} />}
+            {fixesFor(u, beside)}
+            {u.focus && beside.side === "source" && parts?.withOriginal && (
+              <div className={styles.actions}>{parts.withOriginal}</div>
+            )}
           </div>
         )}
         {u.focus && (
@@ -421,11 +502,13 @@ export function PassageView({
             passage={passage}
             recorded={rev}
             showStatus={showStatus}
+            {...(goTo && u.unit.repeats ? { onRepeated: () => choose(u) } : {})}
           />
         )}
         {u.focus && !parts?.editor && (parts?.actions || linkOf) && (
           <div className={styles.actions}>
             {parts?.actions}
+            {main.side === "source" && parts?.withOriginal}
             {linkOf && (
               <CopyLink
                 key={place}
@@ -439,6 +522,13 @@ export function PassageView({
         )}
         {gap && !gapInTable(gap) && <Unfold gap={gap} onUnfold={unfold} />}
       </div>
+    );
+    if (picture || said.others !== u.id) return drawnBlock;
+    return (
+      <>
+        <h2 className={styles.others}>{t("Other texts in this file")}</h2>
+        {drawnBlock}
+      </>
     );
   };
 
@@ -535,13 +625,15 @@ export function PassageView({
             </div>
           )}
           {!picture && !apart && more("before")}
-          <FormatPreview
-            doc={doc}
-            surface="app"
-            renderContent={renderContent}
-            renderBlock={renderBlock}
-            renderRowGap={renderRowGap}
-          />
+          <PictureDocContext.Provider value={passage.document.doc}>
+            <FormatPreview
+              doc={doc}
+              surface="app"
+              renderContent={renderContent}
+              renderBlock={renderBlock}
+              renderRowGap={renderRowGap}
+            />
+          </PictureDocContext.Provider>
           {!picture && more("after")}
         </KeepPlace>
 
@@ -684,13 +776,16 @@ function ShowMore({
     if (!onSight || !cursor || !button.current || typeof IntersectionObserver === "undefined") {
       return;
     }
+    // The margin counts from the box that scrolls, which on a page with a bar at
+    // the top is not the window.
+    const box = scrollBox(button.current);
     const seen = new IntersectionObserver(
       (entries) => {
         if (askedFor.current === cursor || !entries.some((e) => e.isIntersecting)) return;
         askedFor.current = cursor;
         latest.current?.();
       },
-      { rootMargin: NEAR },
+      { root: box === document.scrollingElement ? null : box, rootMargin: NEAR },
     );
     seen.observe(button.current);
     return () => seen.disconnect();
@@ -744,19 +839,28 @@ function Aside({
   other,
   asked,
   source,
+  hidden,
 }: {
   unit: PlacedUnit;
   main: PlacedText;
   other: PlacedText | undefined;
   asked?: string;
   source: Passage;
+  /** Whether to say here that the document hides the text. */
+  hidden: boolean;
 }): React.ReactElement | null {
   const untold = unit.missing && asked !== undefined && main.side === "source";
   // A note about the original is worth knowing to a reader of its translation.
   const marks = [...main.whole, ...(other?.whole ?? [])].filter((m) => !isHistory(m));
-  if (marks.length === 0 && !untold) return null;
+  if (marks.length === 0 && !untold && !hidden) return null;
   return (
     <span className={styles.aside}>
+      {hidden && (
+        <span className={styles.asideText}>
+          <EyeOff aria-hidden className={styles.asideIcon} />
+          {t("Hidden", "the document holds this text and does not show it")}
+        </span>
+      )}
       {untold && (
         <span className={styles.asideText}>{notWritten(asked, source.document.language)}</span>
       )}
@@ -819,6 +923,7 @@ function PlaceDetails({
   passage,
   recorded,
   showStatus,
+  onRepeated,
 }: {
   unit: PlacedUnit;
   main: PlacedText;
@@ -826,6 +931,8 @@ function PlaceDetails({
   passage: Passage;
   recorded: string | undefined;
   showStatus: boolean;
+  /** Goes to the text this one repeats. */
+  onRepeated?: () => void;
 }): React.ReactElement | null {
   const madeBy = useMaker();
   const { words, ref, document } = passage;
@@ -849,10 +956,38 @@ function PlaceDetails({
       </Fact>,
     );
   }
-  if (unit.unit.fixed) {
+  if (unit.unit.repeats) {
+    facts.push(
+      <Fact key="repeats" icon={Repeat}>
+        {t("The same text as in another cell")}
+        {onRepeated && (
+          <Button variant="link" size="xs" className="h-auto p-0" onClick={onRepeated}>
+            {t("Go to that cell")}
+          </Button>
+        )}
+      </Fact>,
+    );
+  } else if (unit.unit.fixed) {
     facts.push(
       <Fact key="fixed" icon={Lock}>
         {t("The same in every language")}
+      </Fact>,
+    );
+  }
+  const others = unit.unit.cell?.others ?? 0;
+  if (others > 0) {
+    facts.push(
+      <Fact key="others" icon={Repeat}>
+        {t("{count, plural, one {Also in # other cell} other {Also in # other cells}}", {
+          count: others,
+        })}
+      </Fact>,
+    );
+  }
+  if (unit.unit.hidden) {
+    facts.push(
+      <Fact key="hidden" icon={EyeOff}>
+        {t("Hidden in the document")}
       </Fact>,
     );
   }
@@ -870,9 +1005,16 @@ function PlaceDetails({
       </Fact>,
     );
   }
-  // An approval is one line wherever it comes from. Where the decision itself is
+  // A decision is one line wherever it comes from. Where the decision itself is
   // recorded, that is the line, with who made it and when.
-  const status = text.waiting || !showStatus ? undefined : text.status;
+  if (text.rejected && !whole.some(isRejection)) {
+    facts.push(
+      <Fact key="rejected" icon={CircleX}>
+        {t("Rejected")}
+      </Fact>,
+    );
+  }
+  const status = text.waiting || text.rejected || !showStatus ? undefined : text.status;
   const approved = status === "established" && !whole.some(isApproval);
   if (status && status !== "established") {
     facts.push(
@@ -914,6 +1056,7 @@ function PlaceDetails({
                 <MarkIcon mark={m} className="mt-0.5 size-3.5 shrink-0" />
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span translate="no">{m.title}</span>
+                  {markReasons(m) && <span>{markReasons(m)}</span>}
                   {(m.by || m.at) && (
                     <span className="text-[11px] text-muted-foreground" translate="no">
                       {madeBy(m)}

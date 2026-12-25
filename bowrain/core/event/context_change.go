@@ -114,7 +114,8 @@ const MaxContextSamples = 3
 const maxSampleText = 140
 
 // ContextSample is one item a context change touched, as data: a term rule's
-// term and replacement, or the start of a note.
+// term to avoid and the replacement to write, either of which may be all it
+// states, or the start of a note.
 type ContextSample struct {
 	Kind        ContextItemKind  `json:"kind"`
 	Operation   ContextOperation `json:"operation,omitempty"`
@@ -129,7 +130,7 @@ func (c *ContextChange) AddSample(s ContextSample) {
 	if len(c.Samples) >= MaxContextSamples {
 		return
 	}
-	if s.Term == "" && s.Text == "" {
+	if s.Term == "" && s.Replacement == "" && s.Text == "" {
 		return
 	}
 	if r := []rune(s.Text); len(r) > maxSampleText {
@@ -158,6 +159,9 @@ type ContextChange struct {
 	// approved, the actor left out. It holds ids alone, never names: a
 	// reader resolves them.
 	ProposedBy []string
+	// ReviewBasis is the ground of an approval the actor gave their own work
+	// ("solo_owner"), and empty for any other change.
+	ReviewBasis string
 	// ItemKind and Operation describe the change when every item shares
 	// them. Data fills them from Counts when they are empty.
 	ItemKind  ContextItemKind
@@ -174,6 +178,23 @@ type ContextChange struct {
 	// Extra carries further event-specific detail, written beside the typed
 	// fields.
 	Extra map[string]string
+}
+
+// Merge adds what another change by the same actor did. The change then names no
+// single item.
+func (c *ContextChange) Merge(o ContextChange) {
+	c.ItemKind, c.Operation, c.ItemID = "", "", ""
+	if c.Counts == nil {
+		c.Counts = ContextCounts{}
+	}
+	for kind, ops := range o.Counts {
+		for op, n := range ops {
+			c.Counts.Add(kind, op, n)
+		}
+	}
+	for _, s := range o.Samples {
+		c.AddSample(s)
+	}
 }
 
 // Data renders the change as an event's Data map.
@@ -213,6 +234,9 @@ func (c ContextChange) Data() map[string]string {
 			data["proposed_by"] = string(raw)
 		}
 	}
+	if c.ReviewBasis != "" {
+		data["review_basis"] = c.ReviewBasis
+	}
 	return data
 }
 
@@ -228,6 +252,7 @@ func ParseContextChange(data map[string]string) ContextChange {
 		ItemKind:      ContextItemKind(data["item_kind"]),
 		ItemID:        data["item_id"],
 		Operation:     ContextOperation(data["operation"]),
+		ReviewBasis:   data["review_basis"],
 		Counts:        ContextCounts{},
 	}
 	if raw := data["counts"]; raw != "" {

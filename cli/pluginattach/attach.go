@@ -7,6 +7,7 @@ package pluginattach
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -189,6 +190,9 @@ func buildCobraCommandWithDispatch(route *pluginhost.CommandRoute, opts AttachOp
 				if help, ok := errors.AsType[*pluginhost.RouteHelp](err); ok {
 					return printRouteHelp(cmd, help)
 				}
+				if err != nil {
+					setOutputFlags(cmd, args)
+				}
 				return err
 			}
 			return pluginhost.ExecPluginCommand(cmd.Context(), route, args)
@@ -203,6 +207,23 @@ func buildCobraCommandWithDispatch(route *pluginhost.CommandRoute, opts AttachOp
 		cmd.AddCommand(buildSubcommandTree(route, check, []string{c.Name}, sub))
 	}
 	return cmd
+}
+
+// setOutputFlags gives cmd the output format its arguments ask for. Cobra never
+// parsed them, and kapi prints the error of a failed route in that format.
+func setOutputFlags(cmd *cobra.Command, args []string) {
+	asked := pluginhost.KapiPersistentFlags()
+	asked.SetOutput(io.Discard)
+	asked.ParseErrorsAllowlist.UnknownFlags = true
+	if err := asked.Parse(args); err != nil {
+		return
+	}
+	cmd.InheritedFlags() // adds the root's persistent flags to cmd's
+	for _, name := range []string{"json", "jq", "text", "output-format"} {
+		if f := asked.Lookup(name); f.Changed && cmd.Flags().Lookup(name) != nil {
+			_ = cmd.Flags().Set(name, f.Value.String())
+		}
+	}
 }
 
 // printRouteHelp prints the help for a route dispatched to a daemon: the

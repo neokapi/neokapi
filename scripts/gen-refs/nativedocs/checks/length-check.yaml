@@ -61,7 +61,7 @@ parameters:
     description: Maximum characters a block may hold, overriding the declared limit.
     help: |
       Reports a block whose text is longer than this many characters. It
-      replaces the limit the recipe or the format sets, and a translation still
+      replaces the limit `kapi.yaml` or the format sets, and a translation still
       takes its language's allowance over it. Counted in runes. Left off by
       `0`, which is the default.
     values: "integer ≥ 0 (default `0`, off)"

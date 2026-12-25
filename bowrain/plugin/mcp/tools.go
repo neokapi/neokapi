@@ -13,7 +13,9 @@ package bowrainmcp
 import (
 	"context"
 	"io"
+	"log/slog"
 	"path/filepath"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/neokapi/neokapi/bowrain/plugin/commands"
@@ -24,6 +26,7 @@ import (
 	coreproj "github.com/neokapi/neokapi/core/project"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
+	hostoutput "github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/source"
 	"github.com/neokapi/neokapi/host/venue/transfer"
@@ -42,14 +45,14 @@ func registerBowrainTools(server *mcp.Server, a *cli.App) {
 	host.DeclareMCPPathArgs("project_ls", host.MCPArgProjectRelative, "paths")
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "project_status",
-		Description: "Show project sync status including pending push/pull counts and server connection",
+		Description: "Show project sync status including pending push/pull counts, server connection, and the last push while the server is still applying it or when it failed",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input MCPProjectInput) (*mcp.CallToolResult, MCPStatusOutput, error) {
 		return handleProjectStatus(ctx, a, input)
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "project_push",
-		Description: "Upload local changes to the server",
+		Description: "Upload local changes to the server. It answers within a minute: ingest says applied once the server stored the push, or queued with the push_id while the server is still applying it. A queued push may still fail: ask project_status, or run kapi status, for what became of it",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input MCPPushInput) (*mcp.CallToolResult, MCPPushOutput, error) {
 		return handleProjectPush(ctx, a, input)
 	})
@@ -73,7 +76,7 @@ func registerBowrainTools(server *mcp.Server, a *cli.App) {
 	// name.
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "project_config",
-		Description: "Read project configuration from the .kapi recipe",
+		Description: "Read project configuration from kapi.yaml",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input MCPProjectInput) (*mcp.CallToolResult, MCPConfigOutput, error) {
 		return handleProjectConfig(ctx, a, input)
 	})
@@ -110,7 +113,7 @@ func registerBowrainTools(server *mcp.Server, a *cli.App) {
 // MCPProjectInput is the input of a tool that takes nothing but the project it
 // acts on.
 type MCPProjectInput struct {
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 // loadProject loads the project a call acts on, resolved the way every kapi MCP
@@ -134,7 +137,11 @@ type MCPStatusOutput struct {
 	PendingPush int            `json:"pending_push"`
 	PendingPull int            `json:"pending_pull"`
 	UpToDate    bool           `json:"up_to_date"`
-	Errors      []string       `json:"errors,omitempty"`
+	// Push is the last push the server took and is not known to have
+	// applied: queued while it is applying it, failed with the reason when
+	// nothing of it was stored, or unknown when the server could not be asked.
+	Push   *venueconn.OpenPush `json:"push,omitempty"`
+	Errors []string            `json:"errors,omitempty"`
 }
 
 type MCPProjectInfo struct {
@@ -145,7 +152,7 @@ type MCPProjectInfo struct {
 }
 
 type MCPPushInput struct {
-	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	Paths   []string `json:"paths,omitempty" jsonschema:"Specific file paths to push (default: all)"`
 	Force   bool     `json:"force,omitempty" jsonschema:"Re-upload everything even if unchanged"`
 	DryRun  bool     `json:"dry_run,omitempty" jsonschema:"Show what would be uploaded without sending"`
@@ -158,6 +165,16 @@ type MCPPushOutput struct {
 	DryRun       bool `json:"dry_run,omitempty"`
 	UpToDate     bool `json:"up_to_date,omitempty"`
 
+	// Ingest is what the server did with the push: applied, queued while it
+	// is still applying it, or unknown when it could not be asked. PushID
+	// names the push. Both are absent when nothing was sent.
+	Ingest string `json:"ingest,omitempty"`
+	PushID string `json:"push_id,omitempty"`
+
+	// Translations is what the push did with the translations the project's
+	// files hold and the server had none of, by language.
+	Translations *venueconn.PushedTranslations `json:"translations,omitempty"`
+
 	// What became of the files the server holds and the checkout does not
 	// have, as 'kapi push --json' reports it.
 	output.PushItems
@@ -169,7 +186,7 @@ type MCPPushOutput struct {
 }
 
 type MCPPullInput struct {
-	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	Locales []string `json:"locales,omitempty" jsonschema:"Languages to download (e.g. fr or de)"`
 	Force   bool     `json:"force,omitempty" jsonschema:"Re-download everything even if unchanged"`
 	DryRun  bool     `json:"dry_run,omitempty" jsonschema:"Show what would change without writing files"`
@@ -188,7 +205,7 @@ type MCPPullOutput struct {
 }
 
 type MCPLsInput struct {
-	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	Paths   []string `json:"paths,omitempty" jsonschema:"Filter by path prefixes"`
 	Stats   bool     `json:"stats,omitempty" jsonschema:"Include block and word counts"`
 	Dirty   bool     `json:"dirty,omitempty" jsonschema:"Show only files with local changes"`
@@ -247,6 +264,10 @@ func handleProjectStatus(ctx context.Context, a *cli.App, input MCPProjectInput)
 	}
 	defer conn.Close()
 
+	push, err := conn.SettleOpenPush(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "could not record what became of the last push", "error", err)
+	}
 	status, err := conn.Status(ctx)
 	if err != nil {
 		return nil, MCPStatusOutput{}, err
@@ -261,11 +282,18 @@ func handleProjectStatus(ctx context.Context, a *cli.App, input MCPProjectInput)
 	out.PendingPull = status.PendingPull
 	out.UpToDate = status.PendingPush == 0 && status.PendingPull == 0
 	out.Errors = status.Errors
+	out.Push = push
 
 	return nil, out, nil
 }
 
+// pushAnswerAfter is how long after the call project_push answers, whether or
+// not the server has applied the push. Several MCP clients end a call after 60
+// seconds, and a call they ended never says which push the server holds.
+const pushAnswerAfter = 45 * time.Second
+
 func handleProjectPush(ctx context.Context, a *cli.App, input MCPPushInput) (*mcp.CallToolResult, MCPPushOutput, error) {
+	until := time.Now().Add(pushAnswerAfter)
 	proj, err := loadProject(ctx, a, input.Project)
 	if err != nil {
 		return nil, MCPPushOutput{}, err
@@ -288,7 +316,9 @@ func handleProjectPush(ctx context.Context, a *cli.App, input MCPPushInput) (*mc
 		Paths:  input.Paths,
 		Force:  input.Force,
 		DryRun: input.DryRun,
+		Until:  until,
 	})
+	err = hostoutput.ErrorWithItsReport(err)
 	if rep == nil {
 		return nil, MCPPushOutput{}, err
 	}
@@ -299,6 +329,9 @@ func handleProjectPush(ctx context.Context, a *cli.App, input MCPPushInput) (*mc
 		FilesScanned: rep.FilesScanned,
 		DryRun:       rep.DryRun,
 		UpToDate:     rep.UpToDate,
+		Ingest:       rep.Ingest,
+		PushID:       rep.PushID,
+		Translations: rep.Translations,
 		Context:      rep.Context,
 	}
 	return nil, out, err

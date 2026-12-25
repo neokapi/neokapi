@@ -2,13 +2,13 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
@@ -16,52 +16,52 @@ import (
 
 // registerContentTools registers project and content management MCP tools.
 func (s *MCPServer) registerContentTools() { //nolint:funlen // tool registration is inherently long
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "create_project",
 		Description: "Create a new project with source and target languages.",
 	}, s.handleCreateProject)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "update_project",
 		Description: "Update a project's name or target languages.",
 	}, s.handleUpdateProject)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "list_projects",
 		Description: "List workspace projects. Returns project IDs, names, source/target languages, and creation dates.",
 	}, s.handleListProjects)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "get_project",
 		Description: "Get detailed information about a project including languages, word counts, and settings.",
 	}, s.handleGetProject)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "list_blocks",
 		Description: "Search and filter translatable blocks within a project. Supports filtering by locale, item, translation status, and pagination.",
 	}, s.handleListBlocks)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "get_block",
 		Description: "Get a single block with its source text and all target translations.",
 	}, s.handleGetBlock)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "create_version",
 		Description: "Create a named version snapshot of the current project state.",
 	}, s.handleCreateVersion)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "list_streams",
 		Description: "List all streams (branches) in a project.",
 	}, s.handleListStreams)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "diff_streams",
-		Description: "Compare a stream against its parent to see what changed.",
+		Description: "Compare a stream with its parent: the texts and translations that read differently, or that only one of them has, each with its place in its document.",
 	}, s.handleDiffStreams)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "merge_stream",
 		Description: "Merge a stream's changes into its parent stream.",
 	}, s.handleMergeStream)
@@ -119,7 +119,7 @@ func (s *MCPServer) handleGetProject(ctx context.Context, req *mcp.CallToolReque
 	}
 	p, err := s.contentStore.GetProject(ctx, projectID)
 	if err != nil {
-		return nil, projectSummaryContent{}, fmt.Errorf("get project: %w", err)
+		return nil, projectSummaryContent{}, fmt.Errorf("get project: %w", notFoundOr(err, "project"))
 	}
 	langs := make([]string, len(p.TargetLanguages))
 	for i, l := range p.TargetLanguages {
@@ -213,7 +213,7 @@ func (s *MCPServer) handleGetBlock(ctx context.Context, req *mcp.CallToolRequest
 	}
 	b, err := s.contentStore.GetBlock(ctx, projectID, input.Stream, input.BlockID)
 	if err != nil {
-		return nil, getBlockOutput{}, fmt.Errorf("get block: %w", err)
+		return nil, getBlockOutput{}, fmt.Errorf("get block: %w", notFoundOr(err, "block"))
 	}
 	src := ""
 	if b.Block != nil {
@@ -281,9 +281,8 @@ type listStreamsOutput struct {
 	Streams []streamSummary `json:"streams"`
 }
 type streamSummary struct {
-	Name       string `json:"name"`
-	Parent     string `json:"parent"`
-	Visibility string `json:"visibility"`
+	Name   string `json:"name"`
+	Parent string `json:"parent"`
 }
 
 func (s *MCPServer) handleListStreams(ctx context.Context, req *mcp.CallToolRequest, input listStreamsInput) (*mcp.CallToolResult, listStreamsOutput, error) {
@@ -298,9 +297,8 @@ func (s *MCPServer) handleListStreams(ctx context.Context, req *mcp.CallToolRequ
 	var result []streamSummary
 	for _, st := range streams {
 		result = append(result, streamSummary{
-			Name:       st.Name,
-			Parent:     st.Parent,
-			Visibility: string(st.Visibility),
+			Name:   st.Name,
+			Parent: st.Parent,
 		})
 	}
 	return nil, listStreamsOutput{Streams: result}, nil
@@ -309,22 +307,57 @@ func (s *MCPServer) handleListStreams(ctx context.Context, req *mcp.CallToolRequ
 type diffStreamsInput struct {
 	ProjectID  string `json:"project_id" jsonschema:"the project ID"`
 	StreamName string `json:"stream_name" jsonschema:"the stream to diff against its parent"`
+	Offset     int    `json:"offset,omitempty" jsonschema:"how many changes to skip: next_offset of the answer before"`
 }
 
-func (s *MCPServer) handleDiffStreams(ctx context.Context, req *mcp.CallToolRequest, input diffStreamsInput) (*mcp.CallToolResult, store.StreamDiff, error) {
+type diffStreamsOutput struct {
+	StreamName string         `json:"stream_name"`
+	ParentName string         `json:"parent_name"`
+	Added      int            `json:"added" jsonschema:"how many only the stream has"`
+	Modified   int            `json:"modified" jsonschema:"how many read differently"`
+	Removed    int            `json:"removed" jsonschema:"how many only the parent has"`
+	Changes    []streamChange `json:"changes" jsonschema:"by document, in reading order"`
+	NextOffset int            `json:"next_offset,omitempty" jsonschema:"the offset of the changes after these"`
+}
+
+type streamChange struct {
+	ChangeType string `json:"change_type" jsonschema:"added, modified or removed"`
+	Doc        string `json:"doc" jsonschema:"the document"`
+	Block      string `json:"block" jsonschema:"the text's place in the document"`
+	Edition    string `json:"edition,omitempty" jsonschema:"the language of a translation, left out for the text itself"`
+	Source     string `json:"source"`
+	Text       string `json:"text,omitempty" jsonschema:"the translation"`
+	Was        string `json:"was,omitempty" jsonschema:"what the parent says, where the two differ"`
+}
+
+func (s *MCPServer) handleDiffStreams(ctx context.Context, req *mcp.CallToolRequest, input diffStreamsInput) (*mcp.CallToolResult, diffStreamsOutput, error) {
 	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "diff_streams"), input.ProjectID)
 	if err != nil {
-		return nil, store.StreamDiff{}, err
+		return nil, diffStreamsOutput{}, err
 	}
 	bs, ok := s.contentStore.(store.StreamBranchStore)
 	if !ok {
-		return nil, store.StreamDiff{}, fmt.Errorf("content store %T does not branch", s.contentStore)
+		return nil, diffStreamsOutput{}, fmt.Errorf("content store %T does not branch", s.contentStore)
 	}
-	diff, err := bs.DiffStream(ctx, projectID, input.StreamName)
+	diff, err := bs.DiffStream(ctx, projectID, input.StreamName, input.Offset)
 	if err != nil {
-		return nil, store.StreamDiff{}, fmt.Errorf("diff stream: %w", err)
+		return nil, diffStreamsOutput{}, fmt.Errorf("diff stream: %w", notFoundOr(err, "stream"))
 	}
-	return nil, *diff, nil
+	out := diffStreamsOutput{
+		StreamName: diff.StreamName, ParentName: diff.ParentName,
+		Added: diff.Added, Modified: diff.Modified, Removed: diff.Removed,
+		Changes: make([]streamChange, len(diff.Changes)),
+	}
+	for i, c := range diff.Changes {
+		out.Changes[i] = streamChange{
+			ChangeType: string(c.ChangeType), Doc: c.Place.Doc, Block: c.Place.Block, Edition: c.Locale,
+			Source: model.RunsReadText(c.Source), Text: model.RunsReadText(c.Text), Was: model.RunsReadText(c.Was),
+		}
+	}
+	if next := max(input.Offset, 0) + len(diff.Changes); len(diff.Changes) > 0 && next < diff.Added+diff.Modified+diff.Removed {
+		out.NextOffset = next
+	}
+	return nil, out, nil
 }
 
 type mergeStreamInput struct {
@@ -346,7 +379,7 @@ func (s *MCPServer) handleMergeStream(ctx context.Context, req *mcp.CallToolRequ
 		DryRun: input.DryRun,
 	})
 	if err != nil {
-		return nil, store.MergeResult{}, fmt.Errorf("merge stream: %w", err)
+		return nil, store.MergeResult{}, fmt.Errorf("merge stream: %w", notFoundOr(err, "stream"))
 	}
 	return nil, *result, nil
 }
@@ -366,10 +399,10 @@ type createProjectOutput struct {
 
 func (s *MCPServer) handleCreateProject(ctx context.Context, req *mcp.CallToolRequest, input createProjectInput) (*mcp.CallToolResult, createProjectOutput, error) {
 	if input.Name == "" {
-		return nil, createProjectOutput{}, errors.New("name is required")
+		return nil, createProjectOutput{}, refusal.New("name is required")
 	}
 	if input.SourceLanguage == "" {
-		return nil, createProjectOutput{}, errors.New("source_language is required")
+		return nil, createProjectOutput{}, refusal.New("source_language is required")
 	}
 	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "create_project"), input.WorkspaceID)
 	if err != nil {
@@ -406,7 +439,7 @@ type updateProjectInput struct {
 
 func (s *MCPServer) handleUpdateProject(ctx context.Context, req *mcp.CallToolRequest, input updateProjectInput) (*mcp.CallToolResult, projectSummaryContent, error) {
 	if input.ProjectID == "" {
-		return nil, projectSummaryContent{}, errors.New("project_id is required")
+		return nil, projectSummaryContent{}, refusal.New("project_id is required")
 	}
 	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "update_project"), input.ProjectID)
 	if err != nil {
@@ -416,7 +449,7 @@ func (s *MCPServer) handleUpdateProject(ctx context.Context, req *mcp.CallToolRe
 	for _, l := range input.TargetLanguages {
 		c, err := locale.Canonical(strings.TrimSpace(l))
 		if err != nil || c == "" {
-			return nil, projectSummaryContent{}, fmt.Errorf("%q is not a language code", l)
+			return nil, projectSummaryContent{}, refusal.Newf("%q is not a language code", l)
 		}
 		if !slices.Contains(targets, c) {
 			targets = append(targets, c)
@@ -426,14 +459,14 @@ func (s *MCPServer) handleUpdateProject(ctx context.Context, req *mcp.CallToolRe
 	if len(targets) > 0 && s.setTargets != nil {
 		current, err := s.contentStore.GetProject(ctx, projectID)
 		if err != nil {
-			return nil, projectSummaryContent{}, fmt.Errorf("update project: %w", err)
+			return nil, projectSummaryContent{}, fmt.Errorf("update project: %w", notFoundOr(err, "project"))
 		}
 		names := make([]string, len(targets))
 		for i, l := range targets {
 			names[i] = string(l)
 		}
 		if governed, err = s.setTargets(ctx, current, names); err != nil {
-			return nil, projectSummaryContent{}, fmt.Errorf("update project: %w", err)
+			return nil, projectSummaryContent{}, fmt.Errorf("update project: %w", notFoundOr(err, "project"))
 		}
 	}
 	p, _, err := s.contentStore.EditProject(ctx, projectID, func(p *store.Project) (bool, error) {
@@ -446,7 +479,7 @@ func (s *MCPServer) handleUpdateProject(ctx context.Context, req *mcp.CallToolRe
 		return true, nil
 	})
 	if err != nil {
-		return nil, projectSummaryContent{}, fmt.Errorf("update project: %w", err)
+		return nil, projectSummaryContent{}, fmt.Errorf("update project: %w", notFoundOr(err, "project"))
 	}
 	langs := make([]string, len(p.TargetLanguages))
 	for i, l := range p.TargetLanguages {

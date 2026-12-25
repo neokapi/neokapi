@@ -15,7 +15,7 @@ The pages fetch them at runtime and do not need them to render:
 
 | Family | Approx. size | Where it's used |
 |---|---|---|
-| Playground WASM (`kapi-cli.wasm` + `.gz`, `kapi.wasm`, `pdfium.wasm`, `wasm_exec.js`) | ~125 MB | The labs, the KBF anatomy page and the structure and layout lab |
+| Playground WASM (`kapi-cli.wasm` + `.gz`, `pdfium.wasm`, `sqlite3.wasm` + `.gz`, `wasm_exec.js`) | ~140 MB | The labs, the KBF anatomy page and the structure and layout lab |
 | Vision ONNX models (PP-OCRv5 + PP-DocLayoutV3) | ~155 MB | The vision lab |
 | Walkthrough videos (`.webm` light/dark + `.jpg` posters) | ~85 MB kapi / ~55 MB bowrain | `ThemedVideo` embeds |
 
@@ -53,7 +53,8 @@ new deploy never serves a stale binary.
 ```
 <bucket>/
   kapi/
-    wasm/<git-sha>/{kapi-cli.wasm, kapi-cli.wasm.gz, kapi.wasm, pdfium.wasm, wasm_exec.js}
+    wasm/<git-sha>/{kapi-cli.wasm, kapi-cli.wasm.gz, pdfium.wasm, sqlite3.wasm, sqlite3.wasm.gz, wasm_exec.js}
+    engine/<git-sha>/...  # the same files, for the published site
     models/vision/<version>/{ppocrv5_det.onnx, ppocrv5_rec.onnx, ppocrv5_dict.txt, ppdoclayoutv3.onnx}
     icu/<icu-version>/icu_capi.wasm    # ICU4X (segmentation lab), served application/wasm
     img/...              # screenshots referenced by ThemedImage
@@ -64,6 +65,12 @@ new deploy never serves a stale binary.
 ```
 
 Served URLs: `${DOCS_CDN_URL}/kapi/wasm/<sha>/kapi-cli.wasm`, etc.
+
+The bucket deletes every build under `kapi/wasm/` after 30 days. The published
+site can stay up longer than that, so its engine goes to `kapi/engine/<sha>/`,
+which no rule deletes. `CDN_WASM_DIR` names the directory for the publish script
+and `DOCS_CDN_WASM_DIR` for the site build. `docs-kapi.yml` sets both from the
+channel.
 
 ## Credentials {#credentials}
 

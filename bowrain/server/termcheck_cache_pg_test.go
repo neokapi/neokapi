@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/graph"
@@ -26,9 +27,9 @@ import (
 func TestPostgresTerms_EveryWriteMovesTheRevision(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	ctx := t.Context()
-	tb, err := sqlterms.NewPostgresStoreFromDB(db, "ws-revision")
+	tb, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws-revision"))
 	require.NoError(t, err)
-	other, err := sqlterms.NewPostgresStoreFromDB(db, "ws-other")
+	other, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws-other"))
 	require.NoError(t, err)
 
 	rev, err := tb.Revision(ctx)
@@ -96,7 +97,7 @@ func (c *countingPostgresTerms) Concepts(ctx context.Context) ([]termtypes.Conce
 func TestTermSnapshotCache_ReadsPostgresTermsOncePerRevision(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	ctx := t.Context()
-	pg, err := sqlterms.NewPostgresStoreFromDB(db, "ws-cache")
+	pg, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws-cache"))
 	require.NoError(t, err)
 	for i := range 1000 {
 		require.NoError(t, pg.AddConcept(ctx, termtypes.Concept{ID: fmt.Sprintf("c-%04d", i), Source: termtypes.TermSourceTerminology,
@@ -118,21 +119,23 @@ func TestTermSnapshotCache_ReadsPostgresTermsOncePerRevision(t *testing.T) {
 		}
 		return best
 	}
-	whole := timed(func() { _, _ = snapshotTerms(ctx, tb) })
+	whole := timed(func() { _, _ = readTermSnapshot(ctx, tb) })
 	tb.reads = 0
 
-	snap, fp := c.snapshot(ctx, termSnapshotKey("ws-cache", "p"), tb)
-	require.NotNil(t, snap)
+	snap, err := c.snapshot(ctx, termSnapshotKey("ws-cache", "p"), tb)
+	require.NoError(t, err)
+	require.NotNil(t, snap.terms)
 	cached := timed(func() { _, _ = c.snapshot(ctx, termSnapshotKey("ws-cache", "p"), tb) })
 	assert.Equal(t, 1, tb.reads, "the terms are read once while nothing writes them")
 	t.Logf("a call reading 1,000 concepts whole: %s; through the cache at an unchanged revision: %s", whole, cached)
 	assert.Less(t, cached, whole, "a call at an unchanged revision reads only the revision")
 
 	require.NoError(t, pg.AddConcept(ctx, termConcept("c-new", "fresh")))
-	snap2, fp2 := c.snapshot(ctx, termSnapshotKey("ws-cache", "p"), tb)
+	snap2, err := c.snapshot(ctx, termSnapshotKey("ws-cache", "p"), tb)
+	require.NoError(t, err)
 	assert.Equal(t, 2, tb.reads, "a write moves the revision, so the next call reads again")
-	assert.NotEqual(t, fp, fp2)
-	got, err := snap2.Concepts(ctx)
+	assert.NotEqual(t, snap.fp, snap2.fp)
+	got, err := snap2.terms.Concepts(ctx)
 	require.NoError(t, err)
 	assert.Len(t, got, 1001, "and the snapshot holds the write")
 }
@@ -146,7 +149,7 @@ func TestTermSnapshotCache_ReadsPostgresTermsOncePerRevision(t *testing.T) {
 func TestTermSnapshotCache_TermsWrittenBeforeTheRevisionAreKept(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	ctx := t.Context()
-	pg, err := sqlterms.NewPostgresStoreFromDB(db, "ws-before")
+	pg, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws-before"))
 	require.NoError(t, err)
 	require.NoError(t, pg.AddConcept(ctx, termConcept("c-kapi", "kapi")))
 	require.NoError(t, pg.AddConcept(ctx, termConcept("c-shop", "shop")))
@@ -158,12 +161,12 @@ func TestTermSnapshotCache_TermsWrittenBeforeTheRevisionAreKept(t *testing.T) {
 	_, err = db.ExecContext(ctx, `DELETE FROM tb_schema_migrations WHERE version >= 9`)
 	require.NoError(t, err)
 
-	pg, err = sqlterms.NewPostgresStoreFromDB(db, "ws-before")
+	pg, err = sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws-before"))
 	require.NoError(t, err)
 	rev, err := pg.Revision(ctx)
 	require.NoError(t, err)
 	assert.NotEmpty(t, rev, "the migration gives terms written before it a revision")
-	empty, err := sqlterms.NewPostgresStoreFromDB(db, "ws-empty")
+	empty, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws-empty"))
 	require.NoError(t, err)
 	none, err := empty.Revision(ctx)
 	require.NoError(t, err)
@@ -171,9 +174,11 @@ func TestTermSnapshotCache_TermsWrittenBeforeTheRevisionAreKept(t *testing.T) {
 
 	tb := &countingPostgresTerms{PostgresStore: pg}
 	var c termSnapshotCache
-	snap, _ := c.snapshot(ctx, termSnapshotKey("ws-before", "p"), tb)
-	require.NotNil(t, snap)
-	c.snapshot(ctx, termSnapshotKey("ws-before", "p"), tb)
+	snap, err := c.snapshot(ctx, termSnapshotKey("ws-before", "p"), tb)
+	require.NoError(t, err)
+	require.NotNil(t, snap.terms)
+	_, err = c.snapshot(ctx, termSnapshotKey("ws-before", "p"), tb)
+	require.NoError(t, err)
 	assert.Equal(t, 1, tb.reads, "the snapshot is kept from the first call")
 
 	require.NoError(t, pg.AddConcept(ctx, termConcept("c-new", "fresh")))

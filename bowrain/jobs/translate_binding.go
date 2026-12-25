@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,7 +12,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/core/ai/tools"
-	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/governing"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
@@ -40,10 +40,10 @@ type TranslateScopeStore interface {
 // from the queue carry the same content under the same governance, so both read
 // it from here.
 //
-// Every field is optional. A zero binding produces a bare config, and a store
-// that cannot answer leaves its field unset rather than failing the
-// translation: the governing context is advisory, and the checks still report
-// what the model got wrong.
+// Every field is optional. A zero binding governs nothing and produces a bare
+// config. A store that is wired in and cannot answer is an error (Resolve): a
+// translation made without the voice or the terms that hold for it would carry a
+// stamp of a context that never applied to it.
 type TranslateBinding struct {
 	// Store reads the project, stream, collection and item.
 	Store TranslateScopeStore
@@ -81,31 +81,199 @@ type TranslateBinding struct {
 	Blocks []*venue.StoredBlock
 }
 
-// BuildTranslateConfig configures server-side translation with:
-//   - the voice profile resolved by collection, stream, project or workspace;
-//   - per-locale term rules from workspace terms;
+// GoverningContext is what governs the translation of one item into one
+// language: the voice, the term rules and the constraints at the item's point,
+// the points some of its blocks are placed at, and where the content sits.
+//
+// A translation resolves it once (TranslateBinding.Resolve), before it recycles
+// or drafts anything. The rules recycling answers to, the prompt and the stamp of
+// a draft are all taken from that one value, so none of them names a context
+// another did not have. A change of the voice or the terms while the
+// translation runs does not matter: it finishes under the value it began with,
+// and its drafts are stamped with that one.
+type GoverningContext struct {
+	coreprofile.Governance
+	Source model.LocaleID
+	Target model.LocaleID
+	// Placements are the points the block entries of the file's context file
+	// place some of the item's blocks at, each with its own governance.
+	Placements []coreprofile.Placement
+	// Place is where the content sits, as the content memory records it
+	// (CollectionPoint).
+	Place string
+	// LeftOut names each thing that is bound here and does not govern the
+	// translation, with the reason and what puts it right: a voice the workspace
+	// does not hold or whose own rule cannot be used, or the rules at a point of
+	// kapi.yaml that does not resolve. Empty means that everything bound here is
+	// in the value.
+	LeftOut []string
+}
+
+// Stamps is the stamp of each block of the item: the governance at the item's
+// point, and for a block a context file's block entry places at a point of its
+// own, the governance there (coreprofile.PlacedAt). A draft BuildTranslateConfig
+// configures is stamped with it, and a decision records it, so the two name one
+// context per block.
+func (g GoverningContext) Stamps() *coreprofile.PlacedStamps {
+	return coreprofile.NewPlacedStamps(g.Governance, g.Placements, string(g.Target))
+}
+
+// Fingerprint identifies the voice, the term rules and the constraints at the
+// item's point (coreprofile.GovernanceContext), with extra term rules after the
+// ones in force. An impact question asks it with a proposed rule as extra and
+// discards the answer, so the fingerprint it predicts is the one an approval
+// would record once the rule is in force.
+func (g GoverningContext) Fingerprint(extra ...coreprofile.TermRule) string {
+	_, _, fingerprint := coreprofile.GovernanceContext(g.Profile, slices.Concat(g.TermRules, extra), g.Constraints.For(string(g.Target)))
+	return fingerprint
+}
+
+// ContextUnreadError reports a part of the governing context that could not be
+// read. Its text names the part and the project and never carries what the store
+// answered, which Unwrap has.
+type ContextUnreadError struct {
+	// Part is what could not be read, as a sentence names it: "the terms", "the
+	// voice profile \"formal\" bound at the project".
+	Part string
+	// Project is the project's name.
+	Project string
+	Err     error
+}
+
+func (e *ContextUnreadError) Error() string {
+	return fmt.Sprintf("%s could not be read for the project %q", e.Part, e.Project)
+}
+
+func (e *ContextUnreadError) Unwrap() error { return e.Err }
+
+// ContextUnread returns the part of the governing context err says could not be
+// read, or nil when err is about something else.
+func ContextUnread(err error) *ContextUnreadError {
+	unread, _ := errors.AsType[*ContextUnreadError](err)
+	return unread
+}
+
+// unread is the error for a part of the governing context that could not be
+// read. The log has what the store answered.
+func (b TranslateBinding) unread(ctx context.Context, part string, err error) error {
+	name := b.ProjectID
+	if b.Project != nil && b.Project.Name != "" {
+		name = b.Project.Name
+	}
+	slog.WarnContext(ctx, "governing context not read",
+		"project_id", b.ProjectID, "stream", b.stream(), "item", b.ItemName, "part", part, "error", err)
+	return &ContextUnreadError{Part: part, Project: name, Err: err}
+}
+
+// TermsUnread is the error of a binding whose terms could not be opened.
+func (b TranslateBinding) TermsUnread(ctx context.Context, err error) error {
+	return b.unread(ctx, "the terms", err)
+}
+
+// Resolve reads what governs the translation of the item into the target
+// language. The answer is complete, or an error (ContextUnreadError). A project
+// without terms, an item in no collection, a stream without a row of its own
+// and a point with no voice are answers: there is nothing to read there.
+func (b TranslateBinding) Resolve(ctx context.Context) (GoverningContext, error) {
+	col, err := b.Collection(ctx)
+	if err != nil {
+		return GoverningContext{}, err
+	}
+	return b.ResolveAt(ctx, col)
+}
+
+// ResolveAt is Resolve for content in a collection the caller already holds.
+func (b TranslateBinding) ResolveAt(ctx context.Context, col *store.Collection) (GoverningContext, error) {
+	g := GoverningContext{Target: b.TargetLocale, Place: CollectionPoint(col)}
+	if b.Project != nil {
+		g.Source = b.Project.DefaultSourceLanguage
+	}
+	voice, why, err := b.voice(ctx, col)
+	if err != nil {
+		return GoverningContext{}, err
+	}
+	g.Profile = voice
+	leftOut := []string{why}
+	if g.TermRules, err = b.termRules(ctx, g.Source); err != nil {
+		return GoverningContext{}, err
+	}
+	doc, err := store.ItemGovernance(ctx, b.Store, b.ProjectID, b.stream())
+	if err != nil {
+		return GoverningContext{}, b.unread(ctx, "the kapi.yaml of the stream", err)
+	}
+	collection := ""
+	if col != nil {
+		collection = col.Name
+	}
+	if doc != nil {
+		point := coreproject.GovernancePoint{Collection: collection, Path: b.ItemName, At: time.Now().UTC()}
+		unresolved, err := b.rulesAt(ctx, &g, doc, point)
+		if err != nil {
+			return GoverningContext{}, err
+		}
+		leftOut = append(leftOut, unresolved...)
+	}
+	leftOut = slices.DeleteFunc(leftOut, func(why string) bool { return why == "" })
+	slices.Sort(leftOut)
+	g.LeftOut = slices.Compact(leftOut)
+	return g, nil
+}
+
+// rulesAt puts into g what doc, the stream's kapi.yaml, binds at the item's
+// point: the constraints there, and the governance of each point the block
+// entries of the file's context file place some of its blocks at. leftOut says
+// what is bound and not in g. Reading a stored kapi.yaml checks every reference
+// in it, so a point that does not resolve is a defect: g goes without its rules
+// and leftOut names the point.
+func (b TranslateBinding) rulesAt(ctx context.Context, g *GoverningContext, doc *coreproject.KapiProject, point coreproject.GovernancePoint) (leftOut []string, err error) {
+	unresolved := func(whose string, err error) {
+		leftOut = append(leftOut, fmt.Sprintf("%s cannot be resolved (%v); correct kapi.yaml and push it", whose, err))
+	}
+	if rc, err := doc.ResolveGovernanceFor(point); err != nil {
+		unresolved("the limits for this file", err)
+	} else {
+		g.Constraints = rc.Constraints
+	}
+	if b.ItemName == "" {
+		return leftOut, nil
+	}
+	for _, place := range doc.BlockPlacements(point) {
+		rc, err := doc.ResolveGovernanceFor(place.At(point))
+		if err != nil {
+			unresolved(fmt.Sprintf("the rules for the texts named under %q", place.Field), err)
+			continue
+		}
+		voice, why, err := b.voiceAt(ctx, rc)
+		if err != nil {
+			return nil, err
+		}
+		leftOut = append(leftOut, why)
+		g.Placements = append(g.Placements, coreprofile.Placement{Rules: place.Rules,
+			Profile: voice, TermRules: g.TermRules, Constraints: rc.Constraints, Point: place.Channel})
+	}
+	return leftOut, nil
+}
+
+// BuildTranslateConfig configures a server-side translation of the item from
+// the context that governs it, with:
+//   - the voice, the term rules and the constraints in force there, and the
+//     governance of the blocks placed at a point of their own;
 //   - do-not-translate terms protected by masking;
 //   - content memory scoped to the block's context;
 //   - surrounding blocks to help disambiguate short text;
 //   - the reviewers' feedback on each rejected unit among b.Blocks.
-func BuildTranslateConfig(ctx context.Context, b TranslateBinding) tools.AITranslateConfig {
-	var source model.LocaleID
-	if b.Project != nil {
-		source = b.Project.DefaultSourceLanguage
-	}
-	col := b.Collection(ctx)
-
+func BuildTranslateConfig(ctx context.Context, b TranslateBinding, g GoverningContext) tools.AITranslateConfig {
 	cfg := tools.AITranslateConfig{
-		SourceLocale:     source,
-		TargetLocale:     b.TargetLocale,
+		SourceLocale:     g.Source,
+		TargetLocale:     g.Target,
 		BatchSize:        b.BatchSize,
 		BatchConcurrency: b.BatchConcurrency,
-		Profile:          b.VoiceProfile(ctx, col),
-		TermRules:        b.termRules(ctx, source),
+		Profile:          g.Profile,
+		TermRules:        g.TermRules,
 		DNT:              ProjectDNTTerms(b.Project),
 		// Where this content sits, so the block's history is read from its own
 		// place. A wording approved for one collection must not steer another.
-		Point: CollectionPoint(col),
+		Point: g.Place,
 		// The block's own previously approved translation, when the corpus
 		// holds one and the rules it was approved under still hold.
 		Reuse: tools.ReusePrior,
@@ -117,11 +285,10 @@ func BuildTranslateConfig(ctx context.Context, b TranslateBinding) tools.AITrans
 		ReviewFeedback: b.reviewFeedback(ctx),
 		// The constraints the recipe declares at the collection's point, as the
 		// push carried them, so a hosted draft fits the limit a local one does.
-		Constraints: b.constraints(ctx, col),
-		// The points the block entries of the file's context file place some
-		// of the item's blocks at, so each such block is drafted and stamped under its own point's
+		Constraints: g.Constraints,
+		// Each placed block is drafted and stamped under its own point's
 		// governance (coreprofile.PlacedAt), as a checkout drafts it.
-		Placements: b.placements(ctx, col, source),
+		Placements: g.Placements,
 	}
 	if provider := b.memoryProvider(); provider != nil {
 		cfg.Memory = provider
@@ -129,109 +296,31 @@ func BuildTranslateConfig(ctx context.Context, b TranslateBinding) tools.AITrans
 	return cfg
 }
 
-// GoverningFingerprint identifies the resolved voice profile and per-locale
-// term rules using coreprofile.GovernanceContext. Producers and reviewers record
-// this value so staleness checks use the same context definition.
-//
-// The value is empty when no voice or terms apply. Resolution is best-effort:
-// unavailable stores are omitted without failing the decision.
-func (b TranslateBinding) GoverningFingerprint(ctx context.Context) string {
-	return b.GoverningFingerprintAt(ctx, b.Collection(ctx), nil)
-}
-
-// GoverningFingerprintAt is GoverningFingerprint for content in a collection
-// the caller already holds, with extra term rules after the ones in force. An
-// impact question asks it with a proposed rule as extra and discards the
-// answer, so the fingerprint it predicts is the one an approval would record
-// once the rule is in force.
-func (b TranslateBinding) GoverningFingerprintAt(ctx context.Context, col *store.Collection, extra []coreprofile.TermRule) string {
-	var source model.LocaleID
-	if b.Project != nil {
-		source = b.Project.DefaultSourceLanguage
-	}
-	rules := b.termRules(ctx, source)
-	if len(extra) > 0 {
-		rules = append(slices.Clone(rules), extra...)
-	}
-	_, _, fingerprint := coreprofile.GovernanceContext(b.VoiceProfile(ctx, col), rules, b.constraints(ctx, col).For(string(b.TargetLocale)))
-	return fingerprint
-}
-
-// Stamps is the stamp of each block of the item for the target language:
-// the governance at the item's point, and for a block a context file's block entry
-// places at a point of its own, the governance there (coreprofile.PlacedAt).
-// A draft BuildTranslateConfig configures is stamped with it, and a decision
-// records it, so the two name one context per block.
-func (b TranslateBinding) Stamps(ctx context.Context) *coreprofile.PlacedStamps {
-	var source model.LocaleID
-	if b.Project != nil {
-		source = b.Project.DefaultSourceLanguage
-	}
-	col := b.Collection(ctx)
-	own := coreprofile.Governance{Profile: b.VoiceProfile(ctx, col), TermRules: b.termRules(ctx, source), Constraints: b.constraints(ctx, col)}
-	return coreprofile.NewPlacedStamps(own, b.placements(ctx, col, source), string(b.TargetLocale))
-}
-
-// placements resolves the points the block entries of the file's context file
-// place blocks at, in the stream's governance document
-// (project.BlockPlacements): at each, the voice the recipe binds there, the
-// term rules of the translation, and the constraint at the point. A document
-// whose item places nothing, or a stream with no governance document, has
-// none. Resolution is best-effort, like the rest of the binding: a placement
-// whose voice cannot be read is drafted without one, and logged.
-func (b TranslateBinding) placements(ctx context.Context, col *store.Collection, source model.LocaleID) []coreprofile.Placement {
-	if b.Store == nil || b.ProjectID == "" || b.ItemName == "" {
-		return nil
-	}
-	doc, err := store.GovernanceProject(ctx, b.Store, b.ProjectID, b.stream())
-	if err != nil || doc == nil {
-		return nil
-	}
-	if withAssets, err := store.WithProjectContextAssets(ctx, b.Store, b.ProjectID, doc); err == nil {
-		doc = withAssets
-	}
-	point := coreproject.GovernancePoint{Path: b.ItemName, At: time.Now().UTC()}
-	if col != nil {
-		point.Collection = col.Name
-	}
-	places := doc.BlockPlacements(point)
-	if len(places) == 0 {
-		return nil
-	}
-	rules := b.termRules(ctx, source)
-	out := make([]coreprofile.Placement, 0, len(places))
-	for _, place := range places {
-		rc, err := doc.ResolveGovernanceFor(place.At(point))
-		if err != nil || rc == nil {
-			continue
-		}
-		out = append(out, coreprofile.Placement{Rules: place.Rules,
-			Profile: b.voiceAt(ctx, rc), TermRules: rules, Constraints: rc.Constraints, Point: place.Channel})
-	}
-	return out
-}
-
 // voiceAt is the voice the recipe binds at a resolved point, read from the
-// binding's voice store as a checkout reads it (governing.LoadVoice), or nil
-// when none is bound or it cannot be read.
-func (b TranslateBinding) voiceAt(ctx context.Context, rc *coreproject.ResolvedGovernance) *coreprofile.VoiceProfile {
+// binding's voice store as a checkout reads it (governing.LoadVoice), nil when
+// none is bound. leftOut says why a bound one cannot be used.
+func (b TranslateBinding) voiceAt(ctx context.Context, rc *coreproject.ResolvedGovernance) (voice *coreprofile.VoiceProfile, leftOut string, err error) {
 	if b.Voice == nil {
-		return nil
+		return nil, "", nil
 	}
-	voice, _, found, err := governing.LoadVoice(ctx, b.Voice, rc, governing.VoiceOptions{})
-	if err != nil {
-		slog.WarnContext(ctx, "voice profile at a placed point not read; drafting it without voice",
-			"project_id", b.ProjectID, "channel", rc.Channel, "error", err)
-		return nil
+	voices := voicescope.InWorkspace(b.Voice, b.WorkspaceID)
+	bound, _, found, err := governing.LoadVoice(ctx, voices, rc, governing.VoiceOptions{})
+	place := "a point of its own"
+	if rc.Channel != "" {
+		place = fmt.Sprintf("the channel %q", rc.Channel)
 	}
-	if !found {
-		return nil
+	switch {
+	case errors.Is(err, governing.ErrVoiceProfileNotFound):
+		return nil, "a voice profile bound at " + place + " is not held in this workspace; the next push from the project's kapi.yaml sends it again", nil
+	case err != nil:
+		return nil, "", b.unread(ctx, "the voice profile bound at "+place, err)
+	case !found:
+		return nil, "", nil
 	}
-	composed, err := governing.ComposeVoice(ctx, voice, rc, "", "", "")
-	if err != nil {
-		return nil
+	if voice, err = governing.ComposeVoice(ctx, bound, rc, "", "", ""); err != nil {
+		return nil, fmt.Sprintf("the voice profile %q bound at %s holds a rule that cannot be used; correct the voice (%v)", bound.Name, place, err), nil
 	}
-	return composed
+	return voice, "", nil
 }
 
 // CollectionPoint renders where a collection's content sits, as the content
@@ -257,12 +346,6 @@ func CollectionPoint(col *store.Collection) string {
 	return memory.NewPoint(col.Context[coreproject.ProductAxis], channel, col.Name)
 }
 
-// constraints is the constraint the stream's governance document binds at the
-// item's point (store.ItemConstraints).
-func (b TranslateBinding) constraints(ctx context.Context, col *store.Collection) constraint.Constraint {
-	return store.ItemConstraints(ctx, b.Store, b.ProjectID, b.stream(), col, b.ItemName)
-}
-
 // stream is the stream this binding reads, defaulting to main.
 func (b TranslateBinding) stream() string {
 	if b.Stream == "" {
@@ -272,95 +355,78 @@ func (b TranslateBinding) stream() string {
 }
 
 // Collection returns the collection the item belongs to, or nil when the item
-// names none, is not stored, or cannot be read. A translation never fails
-// because its place could not be resolved: it runs at the project's default
-// point instead.
-func (b TranslateBinding) Collection(ctx context.Context) *store.Collection {
+// names none or is not stored. One that cannot be read is an error: the content
+// sits somewhere, and the project's default point would answer with another
+// place's voice, rules and history.
+func (b TranslateBinding) Collection(ctx context.Context) (*store.Collection, error) {
 	if b.Store == nil || b.ProjectID == "" || b.ItemName == "" {
-		return nil
+		return nil, nil
 	}
 	item, err := b.Store.GetItem(ctx, b.ProjectID, b.stream(), b.ItemName)
-	if err != nil || item == nil || item.CollectionID == "" {
-		return nil
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, b.unread(ctx, fmt.Sprintf("the collection of %q", b.ItemName), err)
+	case item == nil || item.CollectionID == "":
+		return nil, nil
 	}
 	col, err := b.Store.GetCollection(ctx, b.ProjectID, item.CollectionID)
-	if err != nil {
-		return nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, b.unread(ctx, fmt.Sprintf("the collection of %q", b.ItemName), err)
 	}
-	return col
+	return col, nil
 }
 
-// VoiceProfile resolves the voice profile this translation carries, through the
+// voice resolves the voice profile this translation carries, through the
 // platform's hierarchical ladder scoped to the item's own collection and the
 // request's stream. The target locale selects the profile's locale override, so
-// a per-locale formality adjustment reaches the prompt.
-//
-// Returns nil (and logs) on any resolution failure: voice must never fail a
-// translation.
-func (b TranslateBinding) VoiceProfile(ctx context.Context, col *store.Collection) *coreprofile.VoiceProfile {
+// a per-locale formality adjustment reaches the prompt. It is nil when nothing
+// is bound. leftOut says why a bound one cannot be used (voicescope.LeftOut): the
+// translation then runs without a voice.
+func (b TranslateBinding) voice(ctx context.Context, col *store.Collection) (voice *coreprofile.VoiceProfile, leftOut string, err error) {
 	if b.Voice == nil {
-		return nil
+		return nil, "", nil
 	}
 	scope := voicescope.Scope{
 		WorkspaceID: b.WorkspaceID,
 		ProjectID:   b.ProjectID,
+		Project:     b.Project,
 		Stream:      b.stream(),
+		Collection:  col,
 		Locale:      b.TargetLocale,
 	}
+	collection := ""
 	if col != nil {
-		scope.CollectionID = col.ID
+		scope.CollectionID, collection = col.ID, col.Name
 	}
-	profile, err := voicescope.Resolve(ctx, b.Store, b.WorkspaceDefault, b.Voice, scope)
-	if err != nil {
-		slog.WarnContext(ctx, "voice profile resolution failed; translating without voice",
-			"project_id", b.ProjectID, "error", err)
-		return nil
+	voice, err = voicescope.Resolve(ctx, b.Store, b.WorkspaceDefault, b.Voice, scope)
+	if err == nil {
+		return voice, "", nil
 	}
-	return profile
-}
-
-// VoiceUnresolved says why the voice bound for this translation is left out:
-// a binding names a profile the workspace does not hold. It is empty when the
-// voice resolves, when nothing is bound, and when resolution failed for
-// another reason, which VoiceProfile logs.
-func (b TranslateBinding) VoiceUnresolved(ctx context.Context) string {
-	if b.Voice == nil {
-		return ""
+	if why := voicescope.LeftOut(err, collection); why != "" {
+		return nil, why + "; " + voicescope.Remedy(err, collection), nil
 	}
-	scope := voicescope.Scope{WorkspaceID: b.WorkspaceID, ProjectID: b.ProjectID, Stream: b.stream(), Locale: b.TargetLocale}
-	if col := b.Collection(ctx); col != nil {
-		scope.CollectionID = col.ID
-	}
-	_, err := voicescope.Resolve(ctx, b.Store, b.WorkspaceDefault, b.Voice, scope)
-	var unresolved *coreprofile.UnresolvedBindingError
-	if !errors.As(err, &unresolved) {
-		return ""
-	}
-	return fmt.Sprintf("the voice profile %q bound at the %s is not held in this workspace", unresolved.ID, unresolved.Tier)
+	return nil, "", b.unread(ctx, voicescope.Named(err, collection), err)
 }
 
 // termRules builds the terminology governing this translation from the bound
 // terms, via the derivation every server-side surface shares, and the term
 // rules the project's recipe declares for the target locale, which the ship
 // gate holds the translation to as well (store.RecipeTermRulesOf).
-//
-// A terms read that fails is logged and leaves the recipe's rules alone:
-// terminology must never fail a translation.
-func (b TranslateBinding) termRules(ctx context.Context, source model.LocaleID) []coreprofile.TermRule {
+func (b TranslateBinding) termRules(ctx context.Context, source model.LocaleID) ([]coreprofile.TermRule, error) {
 	if source == "" || b.TargetLocale == "" {
-		return nil
+		return nil, nil
 	}
 	declared := store.RecipeTermRulesOf(b.Project).For(string(b.TargetLocale))
 	if b.Terms == nil {
-		return declared
+		return declared, nil
 	}
 	rules, err := TermRulesFromConcepts(ctx, b.Terms, b.ProjectID, source, b.TargetLocale)
 	if err != nil {
-		slog.WarnContext(ctx, "terms read failed; translating without terminology",
-			"project_id", b.ProjectID, "error", err)
-		return declared
+		return nil, b.unread(ctx, "the terms", err)
 	}
-	return coreprofile.WithDeclaredTermRules(rules, declared)
+	return coreprofile.WithDeclaredTermRules(rules, declared), nil
 }
 
 // memoryProvider wraps the content memory as the provider the framework's
@@ -369,5 +435,5 @@ func (b TranslateBinding) memoryProvider() corememory.Provider {
 	if b.Memory == nil {
 		return nil
 	}
-	return leverage.NewProvider(b.Memory)
+	return leverage.NewProvider(b.Memory).ForProject(b.ProjectID)
 }

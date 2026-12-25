@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/bowrain/termspush"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -116,6 +117,11 @@ type syncPushManifest struct {
 	// out.
 	WholeRecipe bool `json:"whole_recipe,omitempty"`
 
+	// ContentModelEpoch is the content model this push wrote
+	// (core/venue.ContentModelEpoch), recorded on the stream with its content.
+	// 0 when the producer states none.
+	ContentModelEpoch int `json:"content_model_epoch"`
+
 	// Terms is the terminology part (host/venue/client.TermsEdits), applied
 	// after the content inside the transition. TermsAuthor and
 	// TermsOnBehalfOf are who the commit handler attributed the edits to.
@@ -155,6 +161,16 @@ func markJobFailed(ctx context.Context, deps *WorkerDeps, jobID, reason string) 
 	}
 }
 
+// pushFailure is why a push's transition failed, as `kapi push` shows it to
+// the person who pushed. A kapi.yaml that another push changed first says
+// what to do on its own, so it stands without the steps that led to it.
+func pushFailure(err error) string {
+	if ae, ok := errors.AsType[*contextop.AdmitError](err); ok && ae.Reason == contextop.RefusedStale {
+		return ae.Error()
+	}
+	return err.Error()
+}
+
 // pushStream returns the stream a push lands on. It creates a stream the project
 // does not have, as an overlay of the push's origin for a preview, and reads it
 // back: a push beside this one may have created it first, with another kind.
@@ -164,10 +180,9 @@ func pushStream(ctx context.Context, cs store.ContentStore, bs store.StreamBranc
 		return existing, err
 	}
 	created := &store.Stream{
-		ProjectID:  projectID,
-		Name:       name,
-		Parent:     "main",
-		Visibility: store.StreamPublic,
+		ProjectID: projectID,
+		Name:      name,
+		Parent:    "main",
 	}
 	if created.BaseCursor, err = cs.LatestCursor(ctx, projectID, "main"); err != nil {
 		return nil, fmt.Errorf("read the cursor of main: %w", err)
@@ -190,6 +205,13 @@ func pushStream(ctx context.Context, cs store.ContentStore, bs store.StreamBranc
 // It reads the manifest, downloads chunks, deserializes protobuf,
 // and stores content via the full model.
 func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64) error {
+	// A push of a large file is applied in one transaction that can outlast the
+	// stale-job sweeper's threshold. Renewing the hold keeps the sweeper from
+	// handing the job to a second worker, which would wait for the first, and
+	// from marking it failed while it runs.
+	stopHeartbeat := startLeaseHeartbeatEvery(ctx, deps.JobStore, job.ID, epoch, cmp.Or(deps.HeartbeatInterval, jobHeartbeatInterval))
+	defer stopHeartbeat()
+
 	manifestKey := job.Model
 	projectID := job.ProjectID
 	pushID := job.PushID
@@ -345,11 +367,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	var seedMemory memory.Store
 	var sourceLocale model.LocaleID
 	if deps.MemoryResolver != nil {
-		slug := manifest.WorkspaceSlug
-		if slug == "" {
-			slug = "_anon"
-		}
-		if tm, terr := deps.MemoryResolver.GetMemory(slug); terr == nil {
+		if tm, terr := deps.MemoryResolver.GetMemory(workspaceID); terr == nil {
 			seedMemory = tm
 		}
 		sourceLocale = projectRow.DefaultSourceLanguage
@@ -378,7 +396,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 	}
 
-	staged, err := stagePush(ctx, deps, job, &manifest, projectID, stream, itemMetaMap, chunkKey)
+	staged, translations, err := stagePush(ctx, deps, job, &manifest, projectID, stream, itemMetaMap, chunkKey)
 	if err != nil {
 		return err
 	}
@@ -436,9 +454,10 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// A preview carries content only. The commit refuses one that carries
 	// decisions or writes; the worker refuses it again, so no decision record
 	// a client names, decider included, reaches an overlay through a push.
-	if manifest.Preview && (len(decisions) > 0 || len(writes) > 0) {
+	// Main's translations stand under an overlay, so a preview brings none.
+	if manifest.Preview && (len(decisions) > 0 || len(writes) > 0 || len(translations) > 0) {
 		markJobFailed(ctx, deps, job.ID, "a preview push carries content only")
-		return fmt.Errorf("preview push to %q carries decisions or writes", stream)
+		return fmt.Errorf("preview push to %q carries decisions, writes or translations", stream)
 	}
 
 	// The platform is authoritative for review governance. The workspace
@@ -446,7 +465,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// names are looked up here, before the transition opens. The rest of what
 	// the gate needs is read in the transition, once the push has moved and
 	// returned its files (pushGovernor.judge).
-	gov := preparePushGovernor(ctx, deps, projectID, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions)
+	gov := preparePushGovernor(ctx, deps, projectID, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions, languagesOf(translations))
 
 	// 3. Apply the whole transition on one transaction. Blocks, items, the
 	// prune and the decisions ledger land together or not at all; a worker that
@@ -499,13 +518,13 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		var aerr error
 		outcome, aerr = applyStagedPush(ctx, tx, deps, job, projectID, stream,
-			staged, plan, manifest.Tree, decisions, writes, manifest.ExpectedRef, gov)
+			staged, translations, plan, manifest.Tree, decisions, writes, manifest.ExpectedRef, gov)
 		if aerr != nil {
 			return aerr
 		}
 		// The context ledger and the terminology after the content, on the
 		// same transaction: either failing rolls the content back with it.
-		stored, aerr := applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger)
+		stored, aerr := applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, deps.Others, ledger)
 		if aerr != nil {
 			return fmt.Errorf("context ledger: %w", aerr)
 		}
@@ -518,28 +537,21 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		// What of the project's log waits for this pusher's review travels in
 		// the change-set the push proposes.
-		var release *knowledge.LogReleasePayload
+		var release func(context.Context) (*knowledge.LogReleasePayload, error)
 		if !ledger.empty() {
-			if release, aerr = pushRelease(ctx, tx, projectID, manifest.ActorID); aerr != nil {
-				return fmt.Errorf("context ledger: %w", aerr)
+			release = func(ctx context.Context) (*knowledge.LogReleasePayload, error) {
+				return pushRelease(ctx, tx, projectID, manifest.ActorID)
 			}
 		}
-		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, projectID, stream, pushTerms{
+		termsResult, aerr = applyPushTerms(ctx, st, workspaceID, projectID, stream, pushTerms{
 			Edits: termsEdits, Author: cmp.Or(manifest.TermsAuthor, manifest.ActorID), OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
-			Carried: stored.Carried, Release: release,
+			Carried: stored.Carried, Release: release, Ledger: !ledger.empty(),
 		})
 		if aerr != nil {
 			return fmt.Errorf("terms: %w", aerr)
 		}
 		if termsResult != nil {
 			parts.Terms = termsResult.Outcome
-		}
-		// The terms operations the ledger carried reach the workspace's terms
-		// through the review gate, on the same transaction.
-		if !ledger.empty() {
-			if err := materializePushedTerms(ctx, st, manifest.WorkspaceSlug, workspaceID); err != nil {
-				return fmt.Errorf("terms: %w", err)
-			}
 		}
 		// The voice operations the push carried reach the workspace's voice
 		// profiles through the review gate, on the same transaction.
@@ -551,6 +563,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		parts.VoiceLeft = contextResult.VoiceLeft
 		parts.Retired, parts.Returned = outcome.Retired, outcome.Returned
 		parts.Merges = outcome.Merges
+		parts.Translations = outcome.Translations
 		if manifest.WholeRecipe {
 			parts.Outside = plan.Outside
 		}
@@ -569,6 +582,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		record, merr := json.Marshal(applied)
 		if merr != nil {
 			return fmt.Errorf("record the push apply: %w", merr)
+		}
+		// With the content and never before it: a push that is not applied
+		// must not close a stream to producers whose content it never held.
+		if err := tx.RaiseContentModel(ctx, projectID, stream, manifest.ContentModelEpoch); err != nil {
+			return err
 		}
 		return tx.RecordPushApply(ctx, job.ID, record)
 	}
@@ -603,7 +621,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		return finishReplayedPush(ctx, deps, job, &manifest, stream, manifestKey, raw)
 	}
 	if aerr != nil {
-		markJobFailed(ctx, deps, job.ID, aerr.Error())
+		markJobFailed(ctx, deps, job.ID, pushFailure(aerr))
 		return aerr
 	}
 	recordPushParts(ctx, deps, job.ID, parts)
@@ -666,6 +684,10 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		emitLog(deps, job.StepID, "info",
 			fmt.Sprintf("Brought back %d file(s) with their translations: %s",
 				len(outcome.Returned), strings.Join(outcome.Returned, ", ")), nil)
+	}
+	if t := outcome.Translations; !t.Empty() {
+		emitLog(deps, job.StepID, "info",
+			fmt.Sprintf("Stored %d translation(s) the project's files already had; %d refused", venue.CountTranslations(t.Taken), venue.CountTranslations(t.Refused)), nil)
 	}
 	if summary := mergeSummary(outcome.Merges); summary != "" {
 		emitLog(deps, job.StepID, "info", summary, nil)

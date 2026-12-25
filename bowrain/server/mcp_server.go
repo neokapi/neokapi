@@ -3,10 +3,11 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 
+	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	mcpserver "github.com/neokapi/neokapi/bowrain/server/mcp"
@@ -62,12 +63,23 @@ func (s *Server) newMCPServer() (*mcpserver.MCPServer, error) {
 		mcpOpts = append(mcpOpts, mcpserver.WithChangeService(s.mcpChangeService))
 		if s.Services != nil {
 			mcpOpts = append(mcpOpts, mcpserver.WithProjectCreator(func(ctx context.Context, p *store.Project) error {
-				return s.createProjectAs(ctx, platev.ActorFromContext(ctx), p)
+				return createRefusal(s.createProjectAs(ctx, platev.ActorFromContext(ctx), p))
 			}))
 			mcpOpts = append(mcpOpts, mcpserver.WithTargetLanguagesEditor(s.mcpSetTargetLanguages))
 		}
 	}
 	return mcpserver.NewMCPServerWithStore(s.VoiceStore, s.ContentStore, mcpCfg, mcpOpts...)
+}
+
+// createRefusal is err as a refusal when it says why the project cannot be made.
+func createRefusal(err error) error {
+	if limit, ok := errors.AsType[*projectLimitError](err); ok {
+		return refusal.New(apierror.MessageFor("project_limit_reached", map[string]any{"current": limit.Current, "limit": limit.Limit}))
+	}
+	if errors.Is(err, principal.ErrNoMember) || errors.Is(err, principal.ErrNotPermitted) {
+		return refusal.New("your role in this workspace does not include making a project")
+	}
+	return err
 }
 
 // mcpFlowRunner runs a flow an MCP caller asked for, holding each write the
@@ -79,7 +91,7 @@ func (r *mcpFlowRunner) RunFlow(ctx context.Context, run service.FlowRun) (servi
 	if r.s.AuthStore != nil {
 		p, ok := principal.FromContext(ctx)
 		if !ok {
-			return service.FlowRunResult{}, errors.New("the caller's permissions are unknown, so the flow may write nothing")
+			return service.FlowRunResult{}, refusal.New("the caller's permissions are unknown, so the flow may write nothing")
 		}
 		proj, err := r.s.ContentStore.GetProject(ctx, run.ProjectID)
 		if err != nil {
@@ -110,12 +122,15 @@ func (s *Server) mcpSetTargetLanguages(ctx context.Context, proj *store.Project,
 		p, ok = unguardedPrincipal(requestActor{Kind: actorKindPerson, UserID: platev.ActorFromContext(ctx)}, proj.ID), true
 	}
 	if !ok {
-		return false, errors.New("the caller's permissions are unknown, so the project is left as it is")
+		return false, refusal.New("the caller's permissions are unknown, so the project is left as it is")
 	}
 	member := LedgerMember{UserID: p.UserID, Permissions: p.Project, Reach: p.Coordinates, Tool: p.Tool, TokenID: p.TokenID, Principal: &p}
 	_, governed, err := s.editRecipeOwned(ctx, proj, member, p.UserID, "mcp", p.UserID, targets, nil)
-	if r, ok := errors.AsType[*recipeOwnedRefusal](err); ok && r.code != "" {
-		return governed, fmt.Errorf("%s: %s", r.code, r.msg)
+	if r, ok := errors.AsType[*recipeOwnedRefusal](err); ok {
+		if r.code != "" {
+			return governed, refusal.Newf("%s: %s", r.code, r.msg)
+		}
+		return governed, refusal.New(r.msg)
 	}
 	return governed, err
 }

@@ -7,6 +7,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/safeio"
 )
 
 // A block's Name is its structural address in the DOM: the element path from
@@ -40,6 +41,7 @@ const textStepName = "text()"
 // ordinalStep renders one path step, suffixing the ordinal only past the first
 // occurrence.
 func ordinalStep(name string, ordinal int) string {
+	name = model.SharedStep(name)
 	if ordinal > 1 {
 		return name + model.NameOrdinalSeparator + strconv.Itoa(ordinal)
 	}
@@ -49,7 +51,7 @@ func ordinalStep(name string, ordinal int) string {
 // idStep renders the step for an element carrying an id. The `-id` suffix marks
 // the step as a natural key rather than a tag name, and keeps a page whose
 // element is `<p id="p">` from naming it the same as a bare second `<p>`.
-func idStep(id string) string { return id + "-id" }
+func idStep(id string) string { return model.SharedStep(id) + "-id" }
 
 // domNamer names the nodes of one parsed document. A node's ordinal depends on
 // every preceding sibling. Counting them on each call makes naming every child
@@ -165,13 +167,24 @@ func (d *domNamer) attributePath(n *html.Node, attrKey string) string {
 // pathFrame is one open element on the tokenizer path. The tokenizer has no DOM
 // to climb, so the path is kept as elements open and close.
 type pathFrame struct {
-	tag  string
-	a    atom.Atom
-	id   string
-	step string
+	tag string
+	// interactive is the element or the nearest one around it that a link may not
+	// go inside, "" for none.
+	interactive string
+	// path is the steps down to the element from the nearest id anchor or the root,
+	// the same composition domNamer.path performs on the DOM side, and steps is how
+	// many they are.
+	path  string
+	steps int
 	// childOrdinals counts this element's children by name. The counts live
-	// on the parent, which is exactly what scopes an ordinal to it.
+	// on the parent, which is exactly what scopes an ordinal to it. counts is
+	// where on pathStack that is: the element itself, or for one that takes no
+	// step in a path, the element around it, -1 for the document.
 	childOrdinals map[string]int
+	counts        int
+	// excluded says that the texts in the element are not for translation, and
+	// preserveWS that the white space directly in it is kept.
+	excluded, preserveWS bool
 }
 
 func (f *pathFrame) reserveOrdinal(name string) int {
@@ -182,44 +195,90 @@ func (f *pathFrame) reserveOrdinal(name string) int {
 	return f.childOrdinals[name]
 }
 
-// pushPath records an element that stays open: a container whose end tag the
-// main loop will see. An element consumed whole (a leaf block, a script body) is
+// pushPath records an element that stays open: a container whose end the main
+// loop will see. An element consumed whole (a leaf block, a script body) is
 // never an ancestor of anything and must not be pushed.
-func (s *tokenReaderState) pushPath(tag string, a atom.Atom, id, step string) {
-	s.pathStack = append(s.pathStack, pathFrame{tag: tag, a: a, id: id, step: step})
+//
+// An element that nothing on the page ends, such as `<b>`, stays open here until
+// the element around it ends. A path has at most as many steps as a page can be
+// deep, and an element further in has the path of the one around it.
+func (s *tokenReaderState) pushPath(tag string, a atom.Atom, id, step string, excluded, preserveWS bool) {
+	f := pathFrame{}
+	if n := len(s.pathStack); n > 0 {
+		f = s.pathStack[n-1]
+	}
+	f.tag, f.childOrdinals, f.counts, f.excluded, f.preserveWS = tag, nil, len(s.pathStack), excluded, preserveWS
+	if interactiveTag(a) {
+		f.interactive = a.String()
+	}
+	switch {
+	case id != "":
+		f.path, f.steps = model.StructuralPath(step), 1
+	case !implicitStructureTags[a] && f.steps < safeio.DefaultMaxDepth:
+		f.path, f.steps = joinPath(f.path, step), f.steps+1
+	}
+	s.pathStack = append(s.pathStack, f)
+	s.open = append(s.open, elementOf[a])
 }
 
-// popPath closes the innermost open element when it is the one ending. A
-// mismatch means the source left an element unclosed; the frame is left in
-// place rather than popping somebody else's.
-func (s *tokenReaderState) popPath(tag string) {
-	if n := len(s.pathStack); n > 0 && s.pathStack[n-1].tag == tag {
-		s.pathStack = s.pathStack[:n-1]
+// pushInLeaf records a leaf block that is being read, or an element that opens in
+// it. It takes no step in a path. Such an element stays open past the leaf only
+// where a block stands in an inline element, as in `<div><a><h3>`: the heading is
+// a block of its own, named as if the `<div>` had ended before it.
+func (s *tokenReaderState) pushInLeaf(tag string, a atom.Atom, preserveWS bool) {
+	f := pathFrame{counts: -1}
+	if n := len(s.pathStack); n > 0 {
+		f = s.pathStack[n-1]
+	}
+	f.tag, f.childOrdinals, f.excluded, f.preserveWS = tag, nil, false, preserveWS
+	s.pathStack = append(s.pathStack, f)
+	s.open = append(s.open, elementOf[a])
+}
+
+// popPath takes the end tag of an element. The end tag of a block ends what is
+// open in it too. Any other one ends only the innermost element, and closes
+// nothing when that is another one.
+func (s *tokenReaderState) popPath(tag string, a atom.Atom) {
+	if s.endsBlock(tag, a) {
+		s.popTo(s.open.endedByEnd(a))
+	} else if n := len(s.pathStack); n > 0 && s.pathStack[n-1].tag == tag {
+		s.popTo(n - 1)
 	}
 }
 
-// ancestorPath renders the open elements as path steps, dropping the implicit
-// html/head/body wrappers and stopping at the nearest id anchor, the same
-// composition domNamer.path performs on the DOM side.
-func (s *tokenReaderState) ancestorPath() []string {
-	var steps []string
-	for i := len(s.pathStack) - 1; i >= 0; i-- {
-		f := &s.pathStack[i]
-		if f.id == "" && implicitStructureTags[f.a] {
-			continue
-		}
-		steps = append(steps, f.step)
-		if f.id != "" {
-			break
-		}
+// popTo closes the open elements from at on. -1 closes none.
+func (s *tokenReaderState) popTo(at int) {
+	if at >= 0 && at < len(s.pathStack) {
+		s.pathStack, s.open = s.pathStack[:at], s.open[:at]
 	}
-	reverse(steps)
-	return steps
 }
 
-// structuralName composes the open-element path with one more step.
+// endsBlock reports whether the end tag also ends what is open in its element.
+func (s *tokenReaderState) endsBlock(tag string, a atom.Atom) bool {
+	return elementOf[a]&blockEnds != 0 && !s.rules.inline(tag)
+}
+
+// excluded reports whether the innermost open element is not for translation.
+func (s *tokenReaderState) excluded() bool {
+	n := len(s.pathStack)
+	return n > 0 && s.pathStack[n-1].excluded
+}
+
+// structuralName composes the path of the innermost open element with more steps.
 func (s *tokenReaderState) structuralName(step ...string) string {
-	return model.StructuralPath(append(s.ancestorPath(), step...)...)
+	if n := len(s.pathStack); n > 0 {
+		return joinPath(s.pathStack[n-1].path, step...)
+	}
+	return model.StructuralPath(step...)
+}
+
+// joinPath adds steps to a path.
+func joinPath(path string, step ...string) string {
+	rest := model.StructuralPath(step...)
+	if path == "" || rest == "" {
+		return path + rest
+	}
+	return path + model.PathSeparator + rest
 }
 
 // reserveStep assigns tag's sibling ordinal under the innermost open element
@@ -237,7 +296,9 @@ func (s *tokenReaderState) reserveStep(tag, id string) string {
 // element, or at document level when nothing is open.
 func (s *tokenReaderState) reserveOrdinal(name string) int {
 	if n := len(s.pathStack); n > 0 {
-		return s.pathStack[n-1].reserveOrdinal(name)
+		if at := s.pathStack[n-1].counts; at >= 0 {
+			return s.pathStack[at].reserveOrdinal(name)
+		}
 	}
 	if s.rootOrdinals == nil {
 		s.rootOrdinals = map[string]int{}

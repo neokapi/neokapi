@@ -59,7 +59,7 @@ export { detectLang, tokenize } from "./highlight";
 export type { Lang, Token, TokenType } from "./highlight";
 export { FileIcon, fileType, extOf } from "./fileTypes";
 export type { FileTypeInfo, FileGroup, FileIconProps } from "./fileTypes";
-export { downloadBytes, downloadText, formatBytes } from "./download";
+export { downloadBlob, downloadBytes, downloadText, formatBytes } from "./download";
 export {
   treeToRenderDoc,
   runsText,
@@ -80,6 +80,7 @@ export type {
   RenderCell,
   RenderPage,
   RenderSection,
+  RenderTableSize,
   StructureRule,
 } from "./renderDoc";
 export {

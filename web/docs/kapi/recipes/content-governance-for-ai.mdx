@@ -18,7 +18,7 @@ import { PhaseFlow } from "@neokapi/docs-shared";
 |---|---|---|---|
 | **Voice profile** | tone, style measures, pattern rules | the project's voice store | the `voice.rules` analyzer in every check |
 | **Terms store** | approved terms per language, and every word to avoid (forbidden, competitor, retired) | the project's terms store | the `terms` analyzer in every check, `term-check` and the terminology gate |
-| **Checkset** | length budgets, required/forbidden patterns, hygiene | the recipe, in git | `kapi check`, in the loop and in CI |
+| **Checkset** | length budgets, required/forbidden patterns, hygiene | `kapi.yaml`, in git | `kapi check`, in the loop and in CI |
 
 The first two live in your [workspace](/kapi/project-store), one set per project, shared by every checkout. [`kapi context sync`](/kapi/context-portability#sharing-context-through-a-backend) shares them with the rest of the team, and `kapi store export` backs them up.
 
@@ -38,8 +38,8 @@ The agent loads `AGENTS.md` and `CLAUDE.md` without a tool call. The checks read
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-1. **Bind the artifacts.** In **Project Settings**, bind the voice profile; the approved terms the recipe binds show under **Context → Terms**. From then on the project enforces both everywhere.
-2. **Watch the gates.** The **findings** count on the project's **Overview** shows standing against the rules; the ship-gate cells fold the voice and terminology gates into each locale's release bar.
+1. **Bind the artifacts.** In **Settings → General**, bind the voice profile; the approved terms `kapi.yaml` binds show under **Context → Terms**. From then on the project enforces both everywhere.
+2. **Watch the gates.** The **findings** count on the project's **Home** shows how the content stands against the rules. Under **Content → Languages**, the languages held back include those that fail the voice or terminology gate.
 3. **Review the exceptions.** Blocks that fail a rule surface findings-first in the [Review queue](/kapi/recipes/review-and-approve); a person reads what the rules flagged, not every block.
 
 </TabItem>
@@ -47,7 +47,7 @@ The agent loads `AGENTS.md` and `CLAUDE.md` without a tool call. The checks read
 
 With the rules bound in the project, governance is automatic: the agent reads the rules kapi writes into `CLAUDE.md` and `AGENTS.md` before writing, runs `kapi context <path>` only for a file those rules do not cover, and runs the gate after. Two prompts to bootstrap the artifacts themselves:
 
-> Draft a voice profile from our README and landing copy, and bind it in the recipe.
+> Draft a voice profile from our README and landing copy, and bind it in `kapi.yaml`.
 
 > Extract candidate terms from `docs/` and add the ones I approve to our terms store.
 
@@ -66,7 +66,7 @@ kapi check docs/*.md                                       # the loop's gate
 kapi check --ship                                          # the release bar, in CI
 ```
 
-Bind in the recipe so no invocation needs flags. The import prints the id it
+Bind in `kapi.yaml` so no invocation needs flags. The import prints the id it
 filed the profile under, and `defaults.voice.profile` names that id:
 
 ```yaml title="kapi.yaml"

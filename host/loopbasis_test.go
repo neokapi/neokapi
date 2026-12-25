@@ -90,6 +90,15 @@ func TestReviewedIndex_GradeBasis(t *testing.T) {
 			wantApplies: true,
 		},
 		{
+			// Somebody approved a translation of this source, and nothing says
+			// that it was this one.
+			name:      "a decision that names no translation applies to none",
+			rec:       state.UnitState{Status: model.TargetStatusEstablished, Decision: decision, ContentHash: state.SourceHash(source)},
+			source:    source,
+			target:    target,
+			wantBasis: basisCurrent,
+		},
+		{
 			// The whole point of the loop's own record: the same rewrite, under
 			// a translation nobody has decided, reads the same way.
 			name: "a basis the loop recorded, source moved, is stale",
@@ -148,7 +157,7 @@ func TestReviewedIndex_GradeBasis(t *testing.T) {
 				loadStateInto(idx, rec)
 			}
 			b := gradeBlock(tc.source, tc.target)
-			e, basis, applies := idx.grade(scope, b, "nb")
+			e, basis, applies := idx.document(scope, []*model.Block{b}, "nb").grade(b)
 			assert.Equal(t, tc.wantBasis, basis)
 			assert.Equal(t, tc.wantApplies, applies)
 			if !tc.wantApplies {
@@ -191,11 +200,12 @@ func TestReviewedIndex_ApplyIgnoresARecordedBasis(t *testing.T) {
 	})
 	b := gradeBlock("Apple", "Eple")
 
-	read := idx.apply(string(model.TargetStatusTranslated), "d-doc", b, "nb")
+	doc := idx.document("d-doc", []*model.Block{b}, "nb")
+	read := doc.apply(string(model.TargetStatusTranslated), b)
 	assert.Equal(t, string(model.TargetStatusTranslated), read.state)
 	assert.Equal(t, basisCurrent, read.basis)
 	assert.False(t, read.rejectedOwed, "a basis the loop recorded is no verdict")
-	assert.False(t, idx.decided("d-doc", b, "nb"), "the loop deciding its own output is what this forbids")
+	assert.False(t, doc.decided(b), "the loop deciding its own output is what this forbids")
 }
 
 // recordFlowWrite records, through the project's edit recorder, that a flow

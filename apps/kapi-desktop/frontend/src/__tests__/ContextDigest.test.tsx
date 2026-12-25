@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, fireEvent, screen, within } from "./testUtils";
+import { render, fireEvent, holdKey, screen, startPress, within } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 
 import { ContextDigestView } from "../components/ContextDigest";
@@ -126,7 +126,7 @@ describe("Decide as a list", () => {
     const themes = all("digest-theme").map((h) => h.textContent);
     expect(themes).toEqual([
       "Names and spellings10",
-      "Words to avoid10",
+      "Words10",
       "How the project writes10",
       "Wording in other languages10",
     ]);
@@ -173,6 +173,16 @@ describe("the selection", () => {
     await userEvent.click(row(SAMPLE_IDS.cart));
     expect(selectedRow()).toHaveAttribute("data-id", SAMPLE_IDS.cart);
     expect(toolbar()).toHaveTextContent("Write cart, not basket");
+  });
+
+  it("decides nothing with the press that opened the page, or while a is held", async () => {
+    const arrive = startPress("a");
+    const h = renderDigest();
+    await arrive();
+    await holdKey("a");
+    expect(h.onChoose).not.toHaveBeenCalled();
+    key("a");
+    expect(h.onChoose).toHaveBeenCalledTimes(1);
   });
 
   it("leaves the keys alone while they are off", () => {

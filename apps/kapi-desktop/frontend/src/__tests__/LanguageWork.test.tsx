@@ -1,12 +1,11 @@
 // Languages are the second act. A project whose recipe declares no target
-// language shows no language work: Review opens the add-a-language settings
-// under one line, and the Overview carries no language standing. Once the
-// saved recipe on the tab declares a target, the Overview shows its language
-// standing, with its run action, and Review holds the queue. The runner's
-// Catch up view reads the same answer. A saved session's retired
-// "languages" and "project-home" views open the Overview.
+// language shows no language work: Content → Languages offers the first
+// language in place, and Review lists the suggestions alone. Once the saved
+// recipe on the tab declares a target, Languages shows its standing, with its
+// run action, and the list gains the translations. The runner's Catch up view
+// reads the same answer.
 
-import { render, screen, waitFor } from "./testUtils";
+import { render, screen, waitFor, within } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vite-plus/test";
 
@@ -19,7 +18,7 @@ vi.mock("../hooks/useApi", async () => {
       getSampleInfo: vi.fn().mockResolvedValue(null),
       getProjectStatus: vi.fn().mockResolvedValue(null),
       getConvergence: vi.fn().mockResolvedValue({ locales: [], review: [] }),
-      // Three blocks to draft, so the Overview offers its run action.
+      // Three blocks to draft, so Languages offers its run action.
       getConvergePlan: vi.fn().mockResolvedValue({
         plan: {
           scopes: [],
@@ -41,21 +40,22 @@ vi.mock("../hooks/useApi", async () => {
       syncProjectStore: vi.fn().mockResolvedValue(null),
       checkAISetup: vi.fn().mockResolvedValue({ kind: "" }),
       bringUpToDate: vi.fn().mockResolvedValue(undefined),
+      overviewSummary: vi.fn().mockResolvedValue(null),
+      rulesDecideView: vi.fn().mockResolvedValue(null),
+      reviewQueue: vi.fn().mockResolvedValue({
+        pending: [
+          { locale: "fr-FR", file: "docs/a.md", key: "p1", source: "Hello", has_findings: false },
+        ],
+      }),
     },
     call: vi.fn().mockResolvedValue(null),
   };
 });
 
-// The Overview's own reads are OverviewPage's tests; here it draws what the route
-// hands it to draw under its counts.
-vi.mock("../components/OverviewPage", () => ({
-  OverviewPage: ({ standing }: { standing?: React.ReactNode }) => (
-    <div data-testid="overview">{standing}</div>
-  ),
-}));
-
+import { DECIDE_VIEW } from "@neokapi/project-screens/fixtures";
 import { ViewSwitch } from "../components/ViewSwitch";
 import { ErrorProvider } from "../components/ErrorBanner";
+import { api } from "../hooks/useApi";
 import { ActiveFilterProvider } from "../context/ActiveFilterContext";
 import { JobFeedProvider } from "../context/JobFeedContext";
 import { declaresTargetLanguages, resolvedTargetLanguages } from "../lib/languages";
@@ -80,7 +80,7 @@ function tabOf(project: KapiProject): TabState {
     info: { id: "t1", name: "Handbook", path: "/p/handbook/kapi.yaml", recipe_written: true },
     project,
     pluginsResolved: true,
-    view: "map",
+    view: "home:overview",
   };
 }
 
@@ -105,6 +105,7 @@ function view(effectiveView: string, project: KapiProject, navigate = vi.fn()) {
         <ActiveFilterProvider tabID="t1" enabled>
           <ViewSwitch
             effectiveView={effectiveView}
+            allProjects={false}
             activeTab={tabOf(project)}
             history={historyOf(project)}
             updateProject={vi.fn()}
@@ -115,7 +116,7 @@ function view(effectiveView: string, project: KapiProject, navigate = vi.fn()) {
             onDismissStartHere={vi.fn()}
             onRestoreStartHere={vi.fn()}
             hasOpenProject
-            onOpenWhatsNew={vi.fn()}
+            onOpenProjectOn={vi.fn()}
             onOpenCheckout={vi.fn()}
             onOpenContext={vi.fn()}
             onForgetProject={vi.fn()}
@@ -133,51 +134,49 @@ function view(effectiveView: string, project: KapiProject, navigate = vi.fn()) {
 }
 
 const LINE =
-  "Add a language to translate into. Translations to review appear here, with content memory and coverage.";
+  "Add a language to translate into. The page then shows what is left to translate, and the translations wait in Review.";
 
 describe("language work", () => {
-  it("opens the add-a-language settings on Review while there is nothing to review", () => {
-    render(view("review", sourceOnly));
-    expect(screen.getByRole("heading", { name: "Review" })).toBeInTheDocument();
+  it("offers the first language on Languages, and the standing once there is one", () => {
+    const { rerender } = render(view("content:languages", sourceOnly));
+    expect(screen.getByRole("heading", { name: "Languages" })).toBeInTheDocument();
     expect(screen.getByText(LINE)).toBeInTheDocument();
     expect(screen.getByText("Translate into")).toBeInTheDocument();
-  });
-
-  it("keeps the Overview free of language work until the recipe declares a target", () => {
-    const { rerender } = render(view("map", sourceOnly));
-    expect(screen.getByTestId("overview")).toBeInTheDocument();
     expect(screen.queryByText("Plan…")).not.toBeInTheDocument();
 
     // A saved recipe that gains a target updates the tab's project; the
-    // route follows without the tab being reopened.
-    rerender(view("map", withFrench));
+    // page follows without the tab being reopened.
+    rerender(view("content:languages", withFrench));
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
     expect(screen.getByText("Plan…")).toBeInTheDocument();
   });
 
-  it.each(["languages", "project-home", "content"])(
-    "opens the Overview for a saved %s view",
-    (saved) => {
-      render(view(saved, withFrench));
-      expect(screen.getByTestId("overview")).toBeInTheDocument();
-    },
-  );
+  it("gives Review the translations once there is a language", async () => {
+    vi.mocked(api.rulesDecideView).mockResolvedValue(DECIDE_VIEW);
+    const { rerender } = render(view("review", sourceOnly));
+    const kinds = await screen.findByRole("group", { name: "Show" });
+    expect(within(kinds).queryByRole("button", { name: /^Translations/ })).toBeNull();
+    expect(api.reviewQueue).not.toHaveBeenCalled();
+    rerender(view("review", withFrench));
+    expect(await screen.findByRole("button", { name: /^Translations ?1$/ })).toBeInTheDocument();
+  });
 });
 
 describe("Catch up in the runner", () => {
   it("opens the Catch up view only while the saved recipe declares a target", async () => {
     const navigate = vi.fn();
-    const { rerender } = render(view("map", withFrench, navigate));
+    const { rerender } = render(view("content:languages", withFrench, navigate));
     const run = await screen.findByRole("button", { name: "Translate 3 blocks" });
     await waitFor(() => expect(run).toBeEnabled());
     await userEvent.click(run);
-    await waitFor(() => expect(navigate).toHaveBeenLastCalledWith("runner"));
+    await waitFor(() => expect(navigate).toHaveBeenLastCalledWith("content:run"));
 
-    rerender(view("runner", withFrench, navigate));
+    rerender(view("content:run", withFrench, navigate));
     expect(screen.getByRole("heading", { name: "Catch up" })).toBeInTheDocument();
 
     // The saved recipe loses its last target: the route shows the run it
     // launched as the selected job, with no Catch up view.
-    rerender(view("runner", sourceOnly, navigate));
+    rerender(view("content:run", sourceOnly, navigate));
     expect(screen.queryByRole("heading", { name: "Catch up" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Run: up" })).toBeInTheDocument();
   });

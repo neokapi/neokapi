@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/output"
 )
@@ -24,7 +25,7 @@ project's context store.
 A surface profile describes one rendering environment: its form factor, its
 modality (screen, notification or speech), and for each slot kind (button,
 tab, label, heading, title, toast, notification-title, body) how much text
-such a slot typically holds. A channel in the recipe names a profile with
+such a slot typically holds. A channel in kapi.yaml names a profile with
 'surface: <id>'. A text over a profile's guidance is reported, and fails only
 where the slot is marked 'fails: true'.
 
@@ -70,7 +71,7 @@ lengths your design holds, then 'kapi context surface import' it.`,
 			if err := os.WriteFile(out, []byte(host.SurfaceTemplate), 0o644); err != nil {
 				return fmt.Errorf("write %s: %w", out, err)
 			}
-			fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s. Fill it in, then: kapi context surface import %s\n", out, out)
+			fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s. Fill it in, then: kapi context surface import %s\n", out, termtext.ShellArg(out))
 			return nil
 		},
 	}
@@ -158,7 +159,7 @@ Nothing is stored until you import it.`,
 				return fmt.Errorf("write %s: %w", out, err)
 			}
 			fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s with %d numbers from %s. Review them, then: kapi context surface import %s\n",
-				out, len(res.Sources), args[0], out)
+				out, len(res.Sources), args[0], termtext.ShellArg(out))
 			return nil
 		},
 	}
@@ -302,7 +303,7 @@ allowance tightens the limit. --remove clears the language's entry.`,
 			if len(args) == 2 {
 				percent = args[1]
 			} else if !remove {
-				return fmt.Errorf("give the percentage (kapi context surface allowance %s 15%%), or --remove", args[0])
+				return fmt.Errorf("give the percentage (kapi context surface allowance %s 15%%), or --remove", termtext.ShellArg(args[0]))
 			}
 			res, err := a.SetAllowance(cmd, args[0], percent, remove)
 			if err != nil {

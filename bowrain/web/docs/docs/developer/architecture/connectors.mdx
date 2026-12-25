@@ -17,8 +17,9 @@ This page covers how Bowrain's connectors are built.
 Content reaches Bowrain from two kinds of system:
 
 - **Systems Bowrain reaches into**, such as a content platform, a design tool
-  or a repository it watches. Bowrain fetches their content and publishes
-  results back to them, on a schedule, a webhook or a person's action.
+  or a repository it watches. Bowrain fetches their content on a webhook or a
+  person's action. It writes to a repository only, as a pull request. A content
+  platform and a design tool are read and never written.
 - **Systems that push to Bowrain**, such as kapi in a checkout or CI. They
   push source and pull results, and Bowrain never calls them.
 
@@ -28,11 +29,57 @@ Bowrain defines the integration interface for systems that it contacts
 itself. The server registry creates those integrations. A checkout
 initiates its own connection and never registers there.
 
+The integration interface lists and fetches. Taking files is a contract of its
+own, which the connector to a repository implements. The server delivers through
+that contract and refuses a connector that lacks it.
+
+A delivery hands over translations, each with the identity of the text it was
+made for and without that text. The connector finds the document in the
+repository, reads it as it stands and writes the translations into it. The
+contract carries nothing a file could be built from, so a repository gets no
+file its own branch gives no document for. Where only the translation is on the
+branch, the connector updates its entries by key, with the translations recorded
+as made or approved for the present text. A file the repository keeps as a link
+is not written: the write would change the file the link leads to.
+
+A file of a bilingual format holds translations into one language, which it
+names. A delivery into a file that spells the language in its own way keeps the
+spelling. A file in another language, or one that can't be read for its
+language, stays as it is.
+
+A delivery leaves out a translation recorded as made for other words, and one in
+the wording a reviewer rejected. The project keeps such a one until a new draft
+or a person replaces it. A translation with no words in it, and one of a text that
+isn't for translation, stay behind as well.
+
+A link, an image or another inline code belongs to the document and not to the
+words, so a delivered translation holds those of the document on the branch. The
+contract carries the codes a translation was made with, without the words of the
+text. Where the document has the same ones, the translation is written as it is,
+with what a person changed in them for the language. Where its codes no longer
+pair up with those of the translation, the text stays in the language of the
+document.
+
+The connector reports what it left out and why, in the pull request and to the
+server. The server keeps the outcome of the last delivery on the connector, in
+counts and paths, and shows it to the members of the project it was made for.
+
+A document that a person uploaded has no repository to go back to, and the server
+keeps no file of it. A member who wants the translated file gives the original
+again, and the server writes the translations into that one, by the rules of a
+delivery: the same translations leave, and each finds its text in the same way. A
+file with other texts than the document is refused with the counts, and the person
+decides whether to go on with the texts that match. The server stores neither file,
+and no log line, error report or answer quotes one.
+
 ## Where connectors run {#where-connectors-run}
 
 A connector is configured per workspace and bound to a project. Its
 credentials are encrypted at rest. The content a connector brings in is
-stored like a push, and the same runs bring it up to date.
+stored like a push, and the same runs bring it up to date. Storing an item says
+whether one of its texts changed, and a fetch owes work for those items alone.
+A fetch that fails partway still names the items it changed, because the next
+one finds them unchanged.
 
 Translations in fetched content follow the review rules of a push. A status
 in the content is never a verdict, so a translation marked as reviewed is

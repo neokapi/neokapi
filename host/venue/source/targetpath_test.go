@@ -7,7 +7,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/neokapi/neokapi/core/formats"
 	coreproj "github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/registry"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 )
 
@@ -46,11 +48,17 @@ collections:
     content:
       - path: "same/*.md"
         target: "same/{filename}"
+      - path: "same/*.xcstrings"
+        target: "same/{filename}"
+      - path: "same/*.po"
+        target: "same/{filename}"
 `
 	var p coreproj.KapiProject
 	require.NoError(t, yaml.Unmarshal([]byte(recipe), &p))
 	require.NoError(t, p.Validate())
-	c := &Connector{project: &bproject.Project{Recipe: &bproject.Recipe{KapiProject: p}}}
+	reg := registry.NewFormatRegistry()
+	formats.RegisterAll(reg)
+	c := &Connector{project: &bproject.Project{Recipe: &bproject.Recipe{KapiProject: p}}, formatReg: reg}
 
 	tests := []struct{ item, want string }{
 		// The corruption shape: {dir} expands; the target is the sidecar,
@@ -80,4 +88,14 @@ collections:
 	// still never writes in place.
 	got := c.resolveTargetPath("same/a.md", "nb")
 	assert.NotEqual(t, "same/a.md", got)
+
+	// The path spells the language as every other command does.
+	c.project.Recipe.Defaults.LocaleFormat = "posix"
+	assert.Equal(t, "host/i18n/catalogs/pt_BR.json", c.resolveTargetPath("host/i18n/commands.json", "pt-BR"))
+	c.project.Recipe.Defaults.LocaleFormat = ""
+
+	// A file that holds its translations beside its text is its own target.
+	for _, item := range []string{"same/App.xcstrings", "same/app.po"} {
+		assert.Equal(t, item, c.resolveTargetPath(item, "nb"))
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -67,6 +68,9 @@ type refServer struct {
 	// treeUnavailable fails the tree route, so a push cannot learn what the
 	// venue holds and says so rather than assuming.
 	treeUnavailable bool
+	// tree is what the venue holds of the project's source. It holds nothing
+	// when no test says otherwise.
+	tree venue.Tree
 	// pulled are the decision records a pull answers with: the venue's
 	// ledger, each under the key the venue files its unit by.
 	pulled []venue.UnitDecision
@@ -144,8 +148,12 @@ func newRefServer(t *testing.T, projectID string, published ref.Ref) *refServer 
 				return
 			}
 			current := rs.streamRef(stream)
+			items := []venue.TreeItem{}
+			for _, item := range rs.tree {
+				items = append(items, item)
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"ref": current, "root_hash": "", "items": []any{},
+				"ref": current, "root_hash": "", "items": items,
 			})
 		})
 		mux.HandleFunc(sync+"/push/chunks/", func(w http.ResponseWriter, _ *http.Request) {
@@ -416,6 +424,7 @@ func TestPush_ClaimsNothingWhenTheIngestIsUnconfirmed(t *testing.T) {
 	srv.statusUnavailable = true
 
 	conn := newRefConnector(t, srv.Server, "proj1")
+	conn.ingestWait = ingestWait{apply: time.Minute, first: time.Millisecond}
 	conn.ObserveTermsRef("trm-pulled")
 	conn.SetPushContext(apiclient.NewPushContext(nil))
 

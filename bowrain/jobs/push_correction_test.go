@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -36,6 +37,17 @@ type checkout struct {
 	// version.
 	decorate func(*model.Block)
 	pushes   int
+	// files is what the translated files of guide.md hold: for each
+	// language, the wording of each paragraph, empty for none.
+	files map[string][]string
+	// stated is the status the translated files give each translation.
+	stated model.Status
+	// sent is how many blocks the last push sent, and sentTranslations how many
+	// translations of the translated files.
+	sent             int
+	sentTranslations int
+	// parts is what the last push reported.
+	parts venue.PushParts
 }
 
 const guide = "guide.md"
@@ -97,34 +109,76 @@ func (c *checkout) pushFiles(files map[string][]*model.Block, extra map[string]a
 	ctx := c.t.Context()
 	served := c.tree()
 	host.ResolveIdentity(files, host.Priors{Documents: served.Units(), Units: served.Priors()})
-	held := served.Records()
+	held := served.Holds()
 	var send []*pb.SyncBlock
 	items := []map[string]string{}
 	for name, blocks := range files {
 		items = append(items, map[string]string{"name": name, "format": "markdown"})
 		for _, b := range blocks {
-			if _, have := held[venue.RecordHash(b, "en")]; !have || c.force {
+			if !held(convergence.BlockKey(b), venue.RecordHash(b, "en")) || c.force {
 				send = append(send, venue.BlockToProto(b, name))
 			}
 		}
 	}
+	more := c.fileTranslations(served, files[guide])
 	c.pushes++
+	c.sent = len(send)
 	manifest := map[string]any{
 		"stream": c.stream, "tree": venue.TreeFromBlocks(files), "scope": []string{"*.md"}, "items": items,
 	}
 	maps.Copy(manifest, extra)
-	job := uploadPush(c.t, c.deps, fmt.Sprintf("%s-%s-%d", c.pid, id.New(), c.pushes), c.pid, send, manifest)
+	job := uploadPush(c.t, c.deps, fmt.Sprintf("%s-%s-%d", c.pid, id.New(), c.pushes), c.pid, send, manifest, more...)
 	require.NoError(c.t, ProcessSyncPushJobForTest(ctx, c.deps, job.ID))
 	raw, err := c.deps.JobStore.PushParts(ctx, job.PushID)
 	require.NoError(c.t, err)
-	var parts venue.PushParts
+	c.parts = venue.PushParts{}
 	if raw != "" {
-		require.NoError(c.t, json.Unmarshal([]byte(raw), &parts))
+		require.NoError(c.t, json.Unmarshal([]byte(raw), &c.parts))
 	}
-	if parts.Merges == nil {
+	if c.parts.Merges == nil {
 		return venue.PushMerges{}
 	}
-	return *parts.Merges
+	return *c.parts.Merges
+}
+
+// fileTranslations are the chunks of what the translated files hold for
+// blocks and the server says it lacks, as a push sends them.
+func (c *checkout) fileTranslations(served venue.Tree, blocks []*model.Block) []*pb.SyncChunk {
+	c.t.Helper()
+	c.sentTranslations = 0
+	if len(c.files) == 0 {
+		return nil
+	}
+	languages := slices.Sorted(maps.Keys(c.files))
+	said, err := bowsync.NewDiffEngine(c.deps.ContentStore, nil).MarkLacking(c.t.Context(), c.pid, c.stream, served, languages)
+	require.NoError(c.t, err)
+	require.True(c.t, said)
+	lacking := served.Lacking()
+	var chunks []*pb.SyncChunk
+	for _, language := range languages {
+		chunk := &pb.SyncChunk{ContentType: venue.TranslationsChunk}
+		for i, text := range c.files[language] {
+			if text == "" || i >= len(blocks) || !lacking(guide, convergence.BlockKey(blocks[i]), language) {
+				continue
+			}
+			st, err := venue.TranslationToProto(venue.FileTranslation{
+				Item: guide, Unit: convergence.BlockKey(blocks[i]), Key: model.Variant(model.LocaleID(language)),
+				Edition: model.Edition{
+					Runs:    []model.Run{{Text: &model.TextRun{Text: text}}},
+					Status:  c.stated,
+					Derived: &model.Derivation{Rev: venue.SourceRevision(blocks[i], "en")},
+				},
+			})
+			require.NoError(c.t, err)
+			chunk.Translations = append(chunk.Translations, st)
+		}
+		chunk.RecordCount = int32(len(chunk.Translations))
+		c.sentTranslations += len(chunk.Translations)
+		if len(chunk.Translations) > 0 {
+			chunks = append(chunks, chunk)
+		}
+	}
+	return chunks
 }
 
 func (c *checkout) rows() []*venue.StoredBlock {

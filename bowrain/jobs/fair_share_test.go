@@ -156,6 +156,48 @@ func TestClaimWithinShare_OnlyAIJobsTakeAShare(t *testing.T) {
 	assert.True(t, held)
 }
 
+// Loops that come free together claim at once, and the workspace with the
+// longer backlog has most of the messages. Its share still holds: each claim
+// counts the jobs the others started.
+func TestClaimWithinShare_ClaimsAtOnceKeepTheShare(t *testing.T) {
+	const loops = 8
+	f := newShareFixture(t)
+	ctx := t.Context()
+	for round := range 10 {
+		f.queue("beta")
+		start := make(chan struct{})
+		type answer struct {
+			got ShareClaim
+			err error
+		}
+		answers := make(chan answer, loops)
+		for range loops {
+			id := f.queue("alpha")
+			go func() {
+				<-start
+				got, err := f.store.ClaimJobWithinShare(ctx, id, 0.5)
+				answers <- answer{got, err}
+			}()
+		}
+		close(start)
+		claimed, held := 0, 0
+		for range loops {
+			a := <-answers
+			require.NoError(t, a.err)
+			if a.got.Claimed {
+				claimed++
+			}
+			if a.got.Held {
+				held++
+			}
+		}
+		assert.Equal(t, 1, claimed, "round %d: beta waits, so alpha starts one job and no more", round)
+		assert.Equal(t, loops-1, held, "round %d", round)
+		_, err := f.store.(*jobStore).db.ExecContext(ctx, `DELETE FROM translation_jobs`)
+		require.NoError(t, err)
+	}
+}
+
 // A share of 1 holds nothing.
 func TestClaimWithinShare_ShareOfOneIsOff(t *testing.T) {
 	f := newShareFixture(t)

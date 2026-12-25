@@ -165,7 +165,7 @@ Read it before reviewing a pull request, your own included.
 
 ## Dogfooding kapi: the in-repo isolation contract
 
-This repo dogfoods kapi. A `kapi.yaml` recipe at the repo root is driven by the
+This repo dogfoods kapi. A `kapi.yaml` at the repo root is driven by the
 **system-installed** kapi + plugins (real `kapi-bowrain`, real keychain auth,
 real server), and it is auto-discovered by a git-style **upward walk** from any
 cwd inside the tree (`core/project.ResolveLayout` → `host.ResolveProjectPath`,
@@ -182,16 +182,18 @@ the kapi process environment:
   they refuse to run. They also refuse a flag they do not take, and `--help`
   prints their help without starting a daemon.
 - `KAPI_CONFIG_DIR`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` → throwaway dirs, so kapi
-  can't read the developer's `~/.config/kapi`, plugins, or caches.
-- `KAPI_SERVER_CONFIG_DIR` → a throwaway dir. It holds the server sign-in
-  (`auth.json`), which `KAPI_CONFIG_DIR` does **not** move, so an in-repo kapi
-  without it signs in to the server as the developer.
+  can't read the developer's `~/.config/kapi`, plugins, or caches. A set
+  `KAPI_CONFIG_DIR` is the whole configuration: the server sign-in lies beneath
+  it, no other settings file is read, and provider keys and server tokens get a
+  keychain name of their own (`core/keychain`), so an isolated `kapi auth login`
+  or `logout` leaves the developer's sign-in alone.
+- `KAPI_SERVER_CONFIG_DIR` → a throwaway dir. It names the place of the server
+  sign-in (`auth.json`) and **wins over `KAPI_CONFIG_DIR`**, so a developer's
+  exported value would otherwise stay in force.
 - `KAPI_SERVER_TOKEN=` and `KAPI_SERVER_URL=` (empty). An exported token signs in
   before any file is read. `make import-dogfood-context` is the one target that
   needs a sign-in, the developer's own or a CI job's token, so it leaves the
-  `KAPI_SERVER_*` settings out of the isolation. The tokens stay in the OS
-  keychain, one entry per server for the whole machine, so never run `kapi auth
-  login` or `logout` in an isolated run against a server the developer uses.
+  `KAPI_SERVER_*` settings and `KAPI_CONFIG_DIR` out of the isolation.
 - `KAPI_DATA_DIR` → a throwaway dir. It names the data root outright and **wins
   over `XDG_DATA_HOME`**, so setting only the latter leaves a developer's
   exported `KAPI_DATA_DIR` in force. The root holds the **workspace**
@@ -312,7 +314,7 @@ driven against real infrastructure, screencast, TTS-narrated, rendered with
 Remotion into light + dark `.webm`. Two things are easy to get wrong:
 
 - **Narration sidecars are loop output.** `demo.<lang>.yaml` files are written by
-  `kapi up` on the dogfood recipe (`make l10n`) — never edited by hand, and never
+  `kapi up` on the dogfood project (`make l10n`) — never edited by hand, and never
   hand-translated inline. A wording fix is a decision: correct it where it is
   reviewed and let the next convergence materialize it, rather than editing the
   content memory the loop reads as an input. A sidecar identical to its
@@ -359,15 +361,17 @@ that bite most often:
   *localize*. *Translate*, *locale*, *language* and *parity* are real words and
   stay. `grep -niE 'localiz|localis|l10n|termbase|glossar|translation memor'`
   before you commit prose — inflections are what a noun-only search misses.
+  `kapi.yaml` is the **project manifest**, or just `kapi.yaml`. *Recipe* names a
+  how-to guide.
   **The identifiers now match the concepts.** The retired spellings were swept
-  out of recipe keys (`memory:`/`terms:`), state filenames (`memory.db`,
+  out of `kapi.yaml` keys (`memory:`/`terms:`), state filenames (`memory.db`,
   `terms.db`), CLI flags (`--memory` for the content memory, `--termstore` for
   the terms store) and the package tree (`core/profile`), finishing what #1462
   and #1504 began. Do not reintroduce `tm`/`termbase` as an identifier — if you
   find one, it is a leftover.
 
   **Voice is the mechanism; brand is one use of it.** The context type is the
-  **voice profile**: the recipe key is `defaults.voice`, the command family is
+  **voice profile**: the `kapi.yaml` key is `defaults.voice`, the command family is
   `kapi voice`, the check gate is `--voice`, the tools are `voice-vocab-check` /
   `voice-check` / `voice-infer`, the annotation type is `voice`, the store
   packages are `voice/` and `bowrain/voice`, the permission is `manage_voice`,
@@ -379,7 +383,7 @@ that bite most often:
   leftover.
 
   **Brand is a coordinate, not a subsystem.** `core/project.BrandAxis` sits
-  beside `ProductAxis` and `ChannelAxis`; a recipe declares it under
+  beside `ProductAxis` and `ChannelAxis`; a `kapi.yaml` declares it under
   `defaults.coordinates` — inherited by every collection — or on a collection
   that sits elsewhere. Content sits AT a brand the way it sits at a product;
   what governs it there (a voice profile, terms, gates) is bound at the point
@@ -394,7 +398,7 @@ that bite most often:
   `kapi/e2e` drifted: #1462 rewrote the flag inside a suite no PR runs, and the
   nightly said so for a fortnight with nobody listening.
 
-  **A store is never called `terms`.** The recipe key followed the flag:
+  **A store is never called `terms`.** The `kapi.yaml` key followed the flag:
   a profile binds one with `profiles.<n>.termstore`. `terms` names the
   *contents* — the concepts, and dnt-check's list of strings.
 
@@ -469,8 +473,8 @@ has shipped most of them. Check for these before committing prose:
 - **Negation reveals.** "It does not write it back", "this is not X, it's Y".
   State the positive: "It reads these files and never writes them."
 - **Abstract subjects doing human things.** "The collection names no target",
-  "the recipe decides", "the check wants". Name the actor, or rewrite around the
-  behaviour: "a collection with no `target:` is source-only".
+  "the project manifest decides", "the check wants". Name the actor, or rewrite
+  around the behaviour: "a collection with no `target:` is source-only".
 - **Aphorism endings.** A paragraph that closes on a quotable turn ("naming no
   target is the whole statement") is building toward a phrase rather than
   finishing a thought. Cut the flourish.

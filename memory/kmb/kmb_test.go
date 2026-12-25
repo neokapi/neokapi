@@ -7,6 +7,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
+	"github.com/neokapi/neokapi/memory/memorytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -165,13 +166,7 @@ func TestBundleCarriesPointUnitAndGovernance(t *testing.T) {
 			"en": {{Text: &model.TextRun{Text: "Get started"}}},
 			"nb": {{Text: &model.TextRun{Text: "Kom i gang"}}},
 		},
-		Origins: []memory.Origin{{
-			Source:             "tool",
-			AddedAt:            at,
-			ContextFingerprint: "fp-now",
-			TargetKind:         "ai",
-			ItemPath:           "locales/en.json",
-		}},
+		Origins: []memory.Origin{memorytest.FullOrigin(t)},
 		Decisions: []memory.Decision{
 			{Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "ana", DecidedAt: at, Unit: "u-1", PairHash: "pair-1"},
 			{
@@ -192,9 +187,6 @@ func TestBundleCarriesPointUnitAndGovernance(t *testing.T) {
 
 	assert.Equal(t, in.Point, out[0].Point, "the point an answer was approved at")
 	assert.Equal(t, in.Unit, out[0].Unit, "the block it was approved for")
-	require.Len(t, out[0].Origins, 1)
-	assert.Equal(t, "fp-now", out[0].Origins[0].ContextFingerprint, "what governed it")
-	assert.Equal(t, "ai", out[0].Origins[0].TargetKind, "how the target was made")
-	assert.Equal(t, "locales/en.json", out[0].Origins[0].ItemPath, "the file the block sat in")
+	assert.Equal(t, in.Origins, out[0].Origins, "everything recorded about where the answer came from")
 	assert.Equal(t, in.Decisions, out[0].Decisions, "the review history")
 }

@@ -2,15 +2,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vite-plus/test";
-import {
-  DecideScreen,
-  KeptRulesScreen,
-  OverviewScreen,
-  QuestionScreen,
-  ReaderScreen,
-} from "../screens";
+import { DecideScreen, KeptRulesScreen, OverviewScreen, QuestionScreen } from "../screens";
 import { GROUP_ABOVE } from "../KeptRulesView";
-import type { ProjectScreensPort } from "../port";
+import type { OverviewPort, ProjectScreensPort } from "../port";
 import type { RuleDecideResult, RulesDecideView } from "../types";
 import {
   DECIDE_IDS,
@@ -26,7 +20,7 @@ import {
 } from "../stories/fixtures";
 
 /** A port with the reads and no action: a read-only preview. */
-function readOnly(over: Partial<ProjectScreensPort> = {}): ProjectScreensPort {
+function readOnly(over: Partial<OverviewPort> = {}): OverviewPort {
   return {
     overviewSummary: async () => MAP_PENDING,
     readerFile: async () => READER_WITH_FIXES,
@@ -41,12 +35,6 @@ describe("the screens over a read-only port", () => {
     render(<OverviewScreen port={readOnly()} projectName="Fernwell" navigate={vi.fn()} />);
     expect(await screen.findByRole("heading", { name: "Fernwell" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Run on everything" })).toBeNull();
-  });
-
-  it("draw the Reader with no Fix", async () => {
-    render(<ReaderScreen port={readOnly()} path="docs/billing.md" navigate={vi.fn()} />);
-    expect(await screen.findByRole("heading", { name: "docs/billing.md" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Fix/ })).toBeNull();
   });
 
   it("draw Decide with no Keep, Not a rule or Later", async () => {
@@ -199,7 +187,12 @@ describe("the counts of the questions, read apart", () => {
       decide: vi.fn(),
       ...over,
     });
-    return { port, asked, passage };
+    /** The nth count asked for. The page asks after it has drawn the question. */
+    const count = async (n: number) => {
+      await waitFor(() => expect(asked.length).toBeGreaterThan(n));
+      return asked[n];
+    };
+    return { port, asked, count, passage };
   }
   // The place it was seen in is the first of those a check reports.
   const counted: RulesDecideView = {
@@ -215,7 +208,7 @@ describe("the counts of the questions, read apart", () => {
   );
 
   it("shows the question and its document first, and leaves the document where it is", async () => {
-    const { port, asked, passage } = counting();
+    const { port, asked, count, passage } = counting();
     render(question(port, DECIDE_IDS.quickcast));
     expect(await screen.findByText("Which spelling should the project use?")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Where it was seen" })).toBeInTheDocument();
@@ -224,7 +217,8 @@ describe("the counts of the questions, read apart", () => {
     await act(async () => {});
     const reads = passage.mock.calls.length;
 
-    await act(async () => asked[0].answer(counted));
+    const first = await count(0);
+    await act(async () => first.answer(counted));
     expect(screen.queryByText("Counting the texts this changes…")).toBeNull();
     expect(screen.getByText("12 blocks · 5 files")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "What becomes a finding" })).toBeInTheDocument();
@@ -233,7 +227,7 @@ describe("the counts of the questions, read apart", () => {
   });
 
   it("picks the side the files use most once it is counted, and leaves a picked one", async () => {
-    const { port, asked } = counting();
+    const { port, count } = counting();
     const most = {
       ...counted,
       decisions: counted.decisions.map((d) =>
@@ -245,7 +239,8 @@ describe("the counts of the questions, read apart", () => {
     await screen.findByText("Which one holds?");
     expect(checked()).toEqual([false, false]);
     expect(screen.getByRole("button", { name: /^Keep/ })).toBeDisabled();
-    await act(async () => asked[0].answer(most));
+    const first = await count(0);
+    await act(async () => first.answer(most));
     expect(checked()).toEqual([false, true]);
     expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
     unmount();
@@ -253,20 +248,22 @@ describe("the counts of the questions, read apart", () => {
     render(question(port, DECIDE_IDS.store));
     await screen.findByText("Which one holds?");
     fireEvent.keyDown(document.body, { key: "1" });
-    await act(async () => asked[1].answer(most));
+    const second = await count(1);
+    await act(async () => second.answer(most));
     expect(checked()).toEqual([true, false]);
   });
 
   it("says when the count did not come, and counts again when asked", async () => {
-    const { port, asked } = counting();
+    const { port, count } = counting();
     render(question(port, DECIDE_IDS.business));
     await screen.findByText("Counting the texts this changes…");
-    await act(async () => asked[0].fail(new Error("no answer")));
+    const first = await count(0);
+    await act(async () => first.fail(new Error("no answer")));
     expect(screen.getByText(/number of texts is unknown/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Count again" }));
-    await waitFor(() => expect(asked).toHaveLength(2));
-    await act(async () => asked[1].answer(counted));
+    const second = await count(1);
+    await act(async () => second.answer(counted));
     expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
   });
 
@@ -287,7 +284,7 @@ describe("the counts of the questions, read apart", () => {
           answered = () => resolve({ answer: "keep", kept: 1, dropped: 0, later: 0 });
         }),
     );
-    const { port, asked } = counting({ decide });
+    const { port, asked, count } = counting({ decide });
     render(
       <DecideScreen
         port={port}
@@ -302,7 +299,8 @@ describe("the counts of the questions, read apart", () => {
     const left = DECIDE_VIEW.decisions.length - 1;
     expect(rows()).toHaveLength(left);
     // The counts come while the answer is being recorded: it stays answered.
-    await act(async () => asked[0].answer(counted));
+    const first = await count(0);
+    await act(async () => first.answer(counted));
     expect(rows()).toHaveLength(left);
     expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
     await act(async () => answered());
@@ -323,49 +321,7 @@ describe("the counts of the questions, read apart", () => {
   });
 });
 
-describe("Reader scope", () => {
-  it("ignores earlier reads after a newer refresh or a switch to another port", async () => {
-    const pending: ((file: typeof READER_WITH_FIXES) => void)[] = [];
-    let refresh!: (scope: "reader") => void;
-    const port = readOnly({
-      readerFile: () => new Promise((resolve) => pending.push(resolve)),
-      subscribe: (listener) => {
-        refresh = listener;
-        return () => {};
-      },
-    });
-    const reader = (current: ProjectScreensPort) => (
-      <ReaderScreen port={current} path="same.md" navigate={vi.fn()} />
-    );
-    const { rerender } = render(reader(port));
-    act(() => refresh("reader"));
-    await act(async () => pending[1]({ ...READER_WITH_FIXES, path: "fresh.md" }));
-    await act(async () => pending[0]({ ...READER_WITH_FIXES, path: "stale.md" }));
-    expect(screen.getByRole("heading", { name: "fresh.md" })).toBeInTheDocument();
-    act(() => refresh("reader"));
-    rerender(reader(readOnly({ readerFile: () => new Promise(() => {}) })));
-    expect(screen.queryByRole("heading", { name: "fresh.md" })).toBeNull();
-    await act(async () => pending[2](READER_WITH_FIXES));
-    expect(screen.queryByRole("heading", { name: READER_WITH_FIXES.path })).toBeNull();
-  });
-});
-
 describe("the screens over a port that acts", () => {
-  it("run the checks and read the Overview again", async () => {
-    const overviewSummary = vi.fn(async () => MAP_PENDING);
-    const runChecks = vi.fn(async () => {});
-    render(
-      <OverviewScreen
-        port={readOnly({ overviewSummary, runChecks })}
-        projectName="Fernwell"
-        navigate={vi.fn()}
-      />,
-    );
-    await userEvent.click(await screen.findByRole("button", { name: "Run on everything" }));
-    expect(runChecks).toHaveBeenCalled();
-    await waitFor(() => expect(overviewSummary).toHaveBeenCalledTimes(2));
-  });
-
   it("record an answer with the id and the form a kept name writes", async () => {
     const decide = vi.fn(async () => ({ answer: "keep" as const, kept: 1, dropped: 0, later: 0 }));
     render(

@@ -40,6 +40,7 @@ import type {
   DeeperLookModel,
   DeeperLookResult,
   ReaderFile,
+  ReaderRules,
   RulesDecideView,
   KeptRule,
   VenuePreviewAnswer,
@@ -52,6 +53,7 @@ import type {
   RunError,
   ProjectServer,
   ReviewContext,
+  ReviewLanguage,
   ReviewQueue,
   ReviewUnitDetail,
   ReviewAIActionResult,
@@ -68,7 +70,6 @@ import type {
   ContextDigest,
   ContextFeed,
   ContextFeedEntry,
-  ContextNews,
   ContextDecisionRequest,
   ContextResetRequest,
   ContextResetSummary,
@@ -190,6 +191,8 @@ export const api = {
   // A place in its document (kapi.passage/v1), as JSON both ways;
   // src/lib/passages.ts parses it.
   passage: (tabID: string, request: string) => call<string>("Passage", tabID, request),
+  documentPicture: (tabID: string, doc: string, id: string) =>
+    call<string>("DocumentPicture", tabID, doc, id),
   // The conflicts kapi status lists, with both wordings; a decision is a
   // change set sent through applyChanges, and a translation whose file holds
   // the decided wording has the workspace's copy released.
@@ -213,6 +216,9 @@ export const api = {
    *  count per language. */
   reviewQueue: (tabID: string, filter: ProjectFilter) =>
     call<ReviewQueue>("ReviewQueue", tabID, filter),
+  /** How many units reviewQueue lists, per language, without reading their findings. */
+  reviewCounts: (tabID: string, filter: ProjectFilter) =>
+    call<ReviewLanguage[]>("ReviewCounts", tabID, filter),
   getReviewUnit: (tabID: string, locale: string, file: string, key: string) =>
     call<ReviewUnitDetail>("GetReviewUnit", tabID, locale, file, key),
   /** Per-unit AI action (fix-findings | retranslate | explain). Explicit
@@ -291,11 +297,12 @@ export const api = {
   /** The last checks run over every file and target language, the Overview's findings. */
   lastProjectChecks: (tabID: string) => call<CheckRunResult>("LastProjectChecks", tabID),
 
-  // The Reader: one file's blocks, the findings on them and the rules that
-  // hold there; a fix goes through the change service. See backend/reader.go.
+  // One file's blocks, the findings on them in every language and the rules for
+  // its original, the rules alone for text in a language, and every fix at once.
+  // See backend/reader.go.
   readerFile: (tabID: string, relPath: string) => call<ReaderFile>("ReaderFile", tabID, relPath),
-  fixFinding: (tabID: string, relPath: string, findingID: string) =>
-    call<ReaderFile>("FixFinding", tabID, relPath, findingID),
+  readerRules: (tabID: string, relPath: string, language: string) =>
+    call<ReaderRules>("ReaderRules", tabID, relPath, language),
   fixFile: (tabID: string, relPath: string) => call<ReaderFile>("FixFile", tabID, relPath),
 
   // Runner (scoped to tab)
@@ -560,7 +567,6 @@ export const api = {
   contextFeed: (projectKey: string, limit: number) =>
     call<ContextFeed>("ContextFeed", projectKey, limit),
   /** What each project's digest holds that the person has not seen. */
-  contextNews: () => call<ContextNews[]>("ContextNews"),
   /** Make a candidate binding, with whatever edit and widening was asked for. */
   keepContextSuggestion: (req: ContextDecisionRequest) =>
     call<ContextFeedEntry>("KeepContextSuggestion", req),

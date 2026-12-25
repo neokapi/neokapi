@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"html"
 	"strings"
+
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // Attribute values that run code where a document is read. A value an
@@ -222,6 +224,13 @@ func attrRunsCode(name, value string, others map[string]string, nameField, value
 		}
 	}
 	return nil
+}
+
+// RunsCodeURL reports whether url, in any reading of it (urlReadings), runs
+// code where a document is read. No operation writes such a URL to a link or an
+// image, and neither does a reused translation (core/edit.WithCodesOf).
+func RunsCodeURL(url string) bool {
+	return checkURLValue(model.AttrHref, url, oneURL, "") != nil
 }
 
 // checkURLValue refuses a value of a URL-valued attribute holding a URL that,

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -282,6 +283,10 @@ type ContextTx interface {
 	ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]ObjectVersion, error)
 	GetContextObject(ctx context.Context, projectID, name string) (*ContextObject, error)
 	ContextKey(ctx context.Context, projectID string) (string, error)
+	// VersionsIn reads the versions of the objects of several projects under
+	// several directories, by project, all at once. A project that holds none
+	// has no entry.
+	VersionsIn(ctx context.Context, projectIDs, dirs []string) (map[string]map[string]ObjectVersion, error)
 	// BindContextKey binds as ContextObjectStore.BindContextKey does, on the
 	// transaction, so a refused write binds nothing.
 	BindContextKey(ctx context.Context, projectID, key string) (string, error)
@@ -308,6 +313,8 @@ type ContextTx interface {
 type ContextProject struct {
 	ID  string
 	Key string
+	// Language is the one the project's source texts are written in.
+	Language model.LocaleID
 }
 
 // ContextTxStore runs work on one transaction of its context objects. The

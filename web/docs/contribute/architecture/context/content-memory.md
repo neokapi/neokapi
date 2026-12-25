@@ -66,6 +66,14 @@ the target was made (the target's origin kind: `human`, `agent`, `memory`,
 `mt` or `ai`) and the path of the file the block sat in. An approval records
 both, so the memory keeps them after the block itself is deleted.
 
+An entry can hold several languages, and texts approved with the same pair share
+its entry, in several projects or in one. So an origin says what it stands for:
+the language, the project, the text and its point. Each language keeps the
+governing context it was approved under when another one is approved again. Each
+text keeps its own approval when the pair is rejected on another, and the entry
+goes with the last approval. An origin that names no language, no project or no
+text counts only where one alone can have written it.
+
 An entry also has a review history: every approval and rejection of the pair,
 with who decided, when, the note and the reason codes, the block and its file.
 The history is filed under the entry id and is never removed with the entry, so a
@@ -76,7 +84,7 @@ records a decision as its own; a decision carried in by a bundle or a push is
 kept marked as imported, with the decider it claims, and one that names
 another pair than the one written is dropped. A decision delivered
 twice is recorded once. The server records a verdict as its decision ledger
-holds it: the time is the one the venue stamped on the verdict, and a push
+holds it: the time is the one the server stamped on the verdict, and a push
 that sends again a verdict the ledger already holds changes none of the
 ledger's attribution (decider, time, note, reasons, agent host, governing
 context) and adds no history. Reading one entry, or every entry for an
@@ -136,6 +144,27 @@ predicts it. For each pending block, it uses the first of these that applies:
    the previous translation. Without the reference, a fresh translation would
    differ even where the previous one was settled.
 
+A fill takes the words of the approved translation, and every inline code (a
+link, an image, a reference) from the text it is written into. One thing is kept
+from the translation: where the text holds the same codes as the source the
+approval was for, an address or a description the translation changed on purpose
+stays as approved. An address is carried over only when every format can write it
+as it is. When a code holds something else than at the approval, the
+fill is a changed text, and the approval does not count for it. A sentence
+repeated with other links is reviewed once for each of them.
+
+A stored translation is written into a file under the same rule. The file is
+read again when a translation is written into it, so its codes may have changed
+since the translation was made: a link was corrected, or an Office file was
+saved again with other numbers for its links. The words are the translation's
+and the codes are the file's.
+
+An entry pairs each source with a translation that has the same links, except
+one a person changed for the language. A project's memory holds one entry for a
+source text at a point, with the links of one of the texts that say it. The
+server's memory holds one entry for each pair a person approved, and two pairs
+with the same words and other links are two entries.
+
 Three guards apply to every fill. A target whose inline codes do not balance
 against the source is recorded as a candidate and is not written. A target
 whose placeholder-shaped text differs from the source's is rejected. A target
@@ -185,21 +214,40 @@ once per binding group, so a recycle lookup uses its group's point
 ### Version chains and the prior version {#version-chains-and-governed-reuse}
 
 When a block's source is rewritten, a new entry is written beside the old one,
-because the key is the text. The entry's unit records that the two entries
-are successive translations of one block. The unit's value is the block's
-history key, which stays the same when an edit rewrites the source or a
-reorder moves it. A version chain is therefore a query over the store, with no
-separate storage. It returns a block's prior translations, newest first, at
-one point or across every point where the block has been.
+because the key is the text. What says that the two entries are successive
+translations of one block depends on what a block is known by:
+
+- **In a project on disk**, a block has a name in its file. Another file has a
+  block of the same name, and in many formats a text takes another name when one
+  is added above it. So the project's own record says what a text said before:
+  the decision on a translation, or the write that left it. Each names the
+  document and the source the translation was made from. The memory has the words.
+  An entry counts only when it holds the source and the translation that the
+  record names. A new text has no prior version, and a text that moves keeps its
+  own. Where the record cannot say which of several texts a translation belonged
+  to, there is none.
+- **On a server**, a block has a history key, which stays the same when an edit
+  rewrites the source or a reorder moves it. The entry's unit holds that key.
+
+By the history key, a version chain is a query over the store, with no separate
+storage. It returns a block's prior translations, newest first, at
+one point or across every point where the block has been. Where several
+projects share a memory, a chain is one project's: two projects that hold the
+same file can give its blocks the same history key, and what the one approved is
+no history of the other. A match can come from any project. An earlier version
+comes from the block's own. A text approved with a pair another text brought in
+finds that pair in its own chain, at its own point. A chain can also be asked for one language. Its
+newest version is then the newest one in that language, whatever another
+language approved after it.
 
 A chain is not a matcher. A lookup ranks candidates. A chain returns the
 block's earlier text and has no score.
 
-`PriorVersionFor` returns the last translation approved for a block, with the
-source it was approved for. It returns it only when that translation's context
-fingerprint equals the current one. An empty fingerprint on either side
-returns nothing. The check is inside the lookup, because callers can forget a
-check that each of them must apply. That failure is silent: wording approved
+The provider returns the last translation of a block in the target language,
+with the source it was made from. It returns it only when
+that translation's context fingerprint equals the current one. An empty
+fingerprint on either side returns nothing. The check is inside the lookup,
+because callers can forget a check that each of them must apply. That failure is silent: wording approved
 under superseded rules steers a translation that looks fresh. The source and
 target are returned as a pair, because a target without its source cannot be
 read as an edit.
@@ -221,10 +269,11 @@ moves no wording into the memory. The memory follows the decisions record as
 it stands after the write, and an approval promotes only for the source it
 was given for: one re-sent after the source changed promotes nothing. Each
 edition's approval holds its own origin on the pair, so rejecting one edition
-of a language leaves another edition's approval of the same wording in place. The
-`.kmb` bundle contains `point`, `unit` and each origin's fingerprint, target
-kind and item path, and the entry's review history, so a seed keeps its chain
-and its provenance on a round trip. A server approval or rejection whose
+of a language leaves another edition's approval of the same wording in place, and
+rejecting a pair in one project leaves another project's approval of it. The
+`.kmb` bundle contains `point`, `unit`, everything each origin records, and the
+entry's review history, so a seed keeps its chain and its provenance on a round
+trip. A server approval or rejection whose
 revision matches the stored translation appends to the history. Entries approved
 before chains existed belong to no chain.
 
@@ -270,6 +319,12 @@ is adapted only where the stored target contains it unambiguously: as its
 placeholder run, or as the single whole-word occurrence of its value. The
 recycle step applies the adaptations, so the filled target contains the
 block's own values.
+
+An answer that would still name what the other text names is no answer: it
+fills no target. This holds where the stored target gives a name in an
+inflected form, gives it more than once in its text, or belongs to an entry
+that records no names. Review and the ready-made fixes are stricter. They
+offer a stored translation only when both texts name the same things.
 
 ### Memory as state {#the-memory-is-state-not-source}
 

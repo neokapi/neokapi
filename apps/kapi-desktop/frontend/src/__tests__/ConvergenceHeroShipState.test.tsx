@@ -1,4 +1,5 @@
 import { render, screen } from "./testUtils";
+import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vite-plus/test";
 import { ConvergenceHero } from "../components/ConvergenceHero";
 import type { ConvergePlan, ConvergenceReport } from "../types/api";
@@ -88,5 +89,102 @@ describe("ConvergenceHero ship states", () => {
     expect(screen.queryByText("Up to date")).not.toBeInTheDocument();
     expect(screen.getByText("Waiting for a person")).toBeInTheDocument();
     expect(screen.getByText("language held back")).toBeInTheDocument();
+  });
+
+  // An approved translation and one nobody reviewed read alike here: the reason
+  // names no approval.
+  it("names the translations of an earlier source as a reason", async () => {
+    const report: ConvergenceReport = {
+      locales: [
+        {
+          locale: "nb",
+          collection: "docs",
+          total: 40,
+          pct: { translated: 98 },
+          gated: false,
+          shippable: false,
+          ship_state: "withheld",
+          stale_awaiting_draft: 1,
+        },
+      ],
+      review: [],
+    };
+    render(
+      <ConvergenceHero
+        tabID="t1"
+        onBringUpToDate={vi.fn()}
+        convergence={report}
+        plan={convergedPlan}
+        lastRunError={null}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /language held back/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "1 translated from an earlier source",
+    );
+  });
+
+  it("has work for a run while a translated file has the shape of an earlier source", async () => {
+    const report: ConvergenceReport = {
+      locales: [
+        {
+          locale: "nb",
+          collection: "docs",
+          total: 40,
+          pct: { translated: 100 },
+          gated: false,
+          shippable: false,
+          ship_state: "withheld",
+          outdated_files: 1,
+        },
+      ],
+      review: [],
+    };
+    render(
+      <ConvergenceHero
+        tabID="t1"
+        onBringUpToDate={vi.fn()}
+        convergence={report}
+        plan={convergedPlan}
+        lastRunError={null}
+      />,
+    );
+    expect(screen.getByText("Not up to date")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Catch up" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: /language held back/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "1 file to write again: its source lost or moved a text",
+    );
+  });
+
+  it("names a translated file whose texts it cannot pair with the source", async () => {
+    const report: ConvergenceReport = {
+      locales: [
+        {
+          locale: "nb",
+          collection: "docs",
+          total: 40,
+          pct: { translated: 90 },
+          gated: true,
+          shippable: false,
+          ship_state: "withheld",
+          unpaired_files: ["docs/nb/harbor.md"],
+        },
+      ],
+      review: [],
+    };
+    render(
+      <ConvergenceHero
+        tabID="t1"
+        onBringUpToDate={vi.fn()}
+        convergence={report}
+        plan={convergedPlan}
+        lastRunError={null}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /language held back/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "docs/nb/harbor.md: which text each translation belongs to is not known",
+    );
   });
 });

@@ -81,8 +81,8 @@ const context: ReviewContext = {
     match: {
       source: "Reset your password",
       target: "Réinitialisez votre mot de passe",
-      score: 92,
-      kind: "fuzzy",
+      score: 100,
+      kind: "exact",
     },
   },
   judgement: { findings },

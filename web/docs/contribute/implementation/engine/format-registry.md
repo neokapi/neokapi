@@ -1,7 +1,7 @@
 ---
 sidebar_position: 15
 id: format-registry
-title: "Note: The format registry, output chain and KBF editions"
+title: "The format registry, output chain and KBF editions"
 description: The FormatRegistry methods, the layout of a built-in format package, how the base writer applies the output options, and how the KBF bundle stores a block's editions.
 keywords: [FormatRegistry, format package, output options, SplitOutputConfig, KBF, editions, implementation note]
 architecture: ../../architecture/engine/format-system.md
@@ -48,7 +48,7 @@ control the style of the *output*. They are writer configuration, and they are
 not a pipeline stage.
 
 You set them under the reserved `output` key of the ordinary per-format config
-(`defaults.formats[<id>].config` in a `kapi.yaml` recipe).
+(`defaults.formats[<id>].config` in a `kapi.yaml`).
 `format.SplitOutputConfig` removes that key before the per-format reader and
 writer config is applied. The base writer wraps its output stream with the
 post-encode chain (newline conversion → BOM policy → charset encoding). Every
