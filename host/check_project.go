@@ -200,9 +200,28 @@ func (p *projectPass) unreadable(file string, d check.Diagnostic) {
 	p.result.Files = append(p.result.Files, ProjectCheckFile{Path: file, Findings: []check.Diagnostic{d}})
 }
 
+// next is the place the next file the check read gets in the result.
+func (p *projectPass) next() int {
+	if p == nil {
+		return 0
+	}
+	return len(p.result.Files)
+}
+
+// add records d as a finding on a translation of a file already in the result.
+func (p *projectPass) add(file, target int, d check.Diagnostic) {
+	if p == nil {
+		return
+	}
+	t := &p.result.Files[file].Targets[target]
+	t.Findings = append(t.Findings, d)
+}
+
 // checkFile records r, one source file the check read, and checks the
 // translations kept in files of their own, returning the findings on those.
-func (p *projectPass) checkFile(ctx context.Context, a *App, cmd Command, file string, r checkedFile, vocab *checkTerms) ([]check.Diagnostic, error) {
+// The links of a translation go to links, whose findings addLink adds to the
+// translation with that place among the file's.
+func (p *projectPass) checkFile(ctx context.Context, a *App, cmd Command, file string, r checkedFile, vocab *checkTerms, links *linkCheck, addLink func(target int) func(check.Diagnostic)) ([]check.Diagnostic, error) {
 	opts := r.opts
 	pf := ProjectCheckFile{Path: file, Blocks: r.blocks, Findings: r.diags, Targets: r.carried}
 	var all []check.Diagnostic
@@ -248,6 +267,7 @@ func (p *projectPass) checkFile(ctx context.Context, a *App, cmd Command, file s
 		if err != nil {
 			return nil, err
 		}
+		links.translation(file, file, model.LocaleID(t.Locale), tblocks, linkDiagnostics(file, topts, addLink(len(pf.Targets))))
 		pf.Targets = append(pf.Targets, ProjectCheckTarget{Locale: t.Locale, Path: t.Path, Blocks: tblocks, Findings: diags})
 		all = append(all, diags...)
 	}

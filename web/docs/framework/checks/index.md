@@ -467,6 +467,15 @@ against its source):
 - **Target terms**: the `terms.target` analyzer checks a translation against the
   renderings the project [terms store](/framework/terminology) requires, through
   the `term-check` tool.
+- **Link targets**: the `links.target` analyzer compares where the links and
+  pictures of a translation lead with the ones of the source. A translation of
+  one page that was used again on another page with the same words can still lead
+  to the first page. That is a `links.wrong-address` finding, which names the
+  right address and the file the other text stands in. It reports and never
+  fails. The other texts are those in the files of the run and those the
+  [project store](/kapi/project-store) holds, so a check of one file reads no
+  other file. An address that no text with the same words has, such as a page in
+  the translation's language, is not reported.
 
 The full rule-based family (whitespace, inline-code integrity, cross-block
 consistency, optional LLM review) is documented under
