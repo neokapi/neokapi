@@ -4,8 +4,6 @@ _Changes since [`bowrain-v1.4.0`](https://github.com/neokapi/neokapi/releases/ta
 
 Bowrain 1.5.0 shows your team its content and the decisions behind it, on the web and on the phone. You can see why a rule applies and what a change would affect before you make it. A pull request gets a report of the content it changes and a preview of its translations. Work that has to wait says what it waits for, and resumes on its own when it can.
 
-If you host Bowrain yourself, read [Before you upgrade a server](#before-you-upgrade-a-server) first: the upgrade removes the terms and voice profiles that 1.4.0 stored.
-
 ## What your team can do now
 
 ### Find your work in four places
@@ -16,6 +14,8 @@ The web app has four places, **Home**, **Review**, **Content** and **Context**, 
 
 **Content** lists the documents of a project, with a column for each language that shows how much of a document is translated and how many of its texts wait for approval. Pick a collection, a language, or only the documents that are not translated, wait for approval or were rejected. A click on a cell opens the document in that language. With **All projects** picked, you see a table of your projects first. ([#5187](https://github.com/neokapi/neokapi/pull/5187))
 
+A file you upload, and what **Fetch now** brings in from a website or a design, is drafted at once. Under **Settings → General**, the choice **When new content arrives** lets a project wait until somebody starts a run. ([#5186](https://github.com/neokapi/neokapi/pull/5186))
+
 The activity list says what happened in sentences, in the language of your interface, and names the project of each row: "2 German translations fail a check". 1.4.0 showed an English line from the server, such as "quality gate checks failed for de". ([#5122](https://github.com/neokapi/neokapi/pull/5122))
 
 A bell shows what is new for you, such as a task, a review request or a mention, and each item opens the page it is about. ([#5015](https://github.com/neokapi/neokapi/pull/5015))
@@ -23,6 +23,8 @@ A bell shows what is new for you, such as a task, a review request or a mention,
 ### Decide everything on one page
 
 **Review** lists all that waits for you, with a filter for each kind: changes to terms, suggestions, source text and translations. An item opens in its document with the buttons above it, and **Later** goes on to the next one. A suggestion opens at once, and the texts it changes are counted after it. ([#5091](https://github.com/neokapi/neokapi/pull/5091), [#5045](https://github.com/neokapi/neokapi/pull/5045), [#5126](https://github.com/neokapi/neokapi/pull/5126), [#5138](https://github.com/neokapi/neokapi/pull/5138))
+
+A term that somebody suggests waits there too, with what it would add, change or remove. **Keep** does what the card shows. If the term has changed in between, you see the card again as it is now. ([#5201](https://github.com/neokapi/neokapi/pull/5201))
 
 ### Keep a source text corrected in Bowrain
 
@@ -45,7 +47,9 @@ A document opens as a page with the whole text, in the original or in any of its
 - Edit a text where it stands, approve or reject its translation, and leave a note about it. The page shows the buttons your role allows.
 - **Save and next** saves your text and opens the next one for writing, and so do Ctrl+Enter and Cmd+Enter. Under the field you see which codes of the original your text still lacks, such as bold or a link. A click puts one in. ([#5175](https://github.com/neokapi/neokapi/pull/5175))
 - **Reject** asks what is wrong, and the next draft is written with your answer. **Draft again** asks for a new draft at once, for a rejected translation or one whose original has changed. The page follows the draft to its end: it shows the new text, or says why there is none. ([#5156](https://github.com/neokapi/neokapi/pull/5156), [#5162](https://github.com/neokapi/neokapi/pull/5162))
-- Beside the text you see the recycled translation, the terms and the voice that apply, and how the translation was written.
+- Beside the text you see the recycled translation, the terms and the voice that apply, and how the translation was written. While you write a translation, a click on a term puts its translation in at the cursor. ([#5193](https://github.com/neokapi/neokapi/pull/5193), [#5209](https://github.com/neokapi/neokapi/pull/5209))
+- **Earlier versions** lists each wording the translation had, with who wrote it, when, and the last decision on it. **Restore** writes one back, and it waits for approval again. **Other languages** shows the text in each language it is written in. ([#5193](https://github.com/neokapi/neokapi/pull/5193))
+- Select words of the original to **Add a term**: give its translation, or choose **Do not translate** for a name or **Do not use**. ([#5209](https://github.com/neokapi/neokapi/pull/5209))
 - Words with a finding are underlined, and beneath the text you see the new words. **Fix** writes them. **Suggest this change** sends them to somebody who may edit.
 - An original that comes from a repository or a connector is edited there, and the page names the place. You edit and approve its translations here.
 - Approving a translation whose original has changed counts for the original as it is now. Before, the translation stayed marked.
@@ -63,6 +67,8 @@ The phone app has the same places as the web app: **Home**, **Review**, **Conten
 ### Choose which emails you get
 
 Your user settings have a switch for each kind of email that Bowrain sends at once: changes to approve and tasks, quality gates, and work that stopped. Each of these emails links to its switch. The switches belong to one workspace. A change that you can approve still waits in **Review** when its email is off. ([#5184](https://github.com/neokapi/neokapi/pull/5184))
+
+The email digest is off until you choose it. It goes out once a day or once a week, holds what you haven't read in one workspace, and names that workspace. ([#5189](https://github.com/neokapi/neokapi/pull/5189))
 
 The email that welcomes a new person says what to do first: bring in content, answer a question in **Review**, and read it in its document. ([#5173](https://github.com/neokapi/neokapi/pull/5173))
 
@@ -98,41 +104,31 @@ A frozen language is still published and pulled, and no longer drafted. ([#4794]
 
 ### Change terms with review
 
-A term marked in review or edited under **Context → Terms** becomes a change. **Send for review** puts it under **Changes** in Review, where another member sees each text it affects before deciding. ([#5007](https://github.com/neokapi/neokapi/pull/5007), [#5091](https://github.com/neokapi/neokapi/pull/5091))
+A term edited under **Context → Terms**, or marked **Do not translate** or **Do not use** on a document's page, becomes a change. **Send for review** puts it under **Changes** in Review, where another member sees each text it affects before deciding. A term added with its translation applies at once when you may manage terms, and is a suggestion when you may not. ([#5007](https://github.com/neokapi/neokapi/pull/5007), [#5091](https://github.com/neokapi/neokapi/pull/5091), [#5209](https://github.com/neokapi/neokapi/pull/5209))
+
+### Change your handle
+
+**Change handle** in the user settings changes the address of your personal workspace. The workspace keeps its terms, content memory, usage and email choices, and the old address stays reserved for you for 30 days. The `server.url` in the `kapi.yaml` of a connected repository names the address, so change it there too. Connections to GitHub, GitLab and websites, and API tokens, need nothing. ([#5200](https://github.com/neokapi/neokapi/pull/5200))
 
 ## What breaks, and what to do
 
-### Before you upgrade a server
+### A server of your own
 
-**1.5.0 removes the terms and the voice profiles that 1.4.0 stored on the server.** Bowrain now keeps a record of every change to them, and removes an entry that has none. 1.4.0 kept no such record, so expect to lose them all at the first start. Content, translations and content memory stay. ([#4126](https://github.com/neokapi/neokapi/pull/4126), [#4201](https://github.com/neokapi/neokapi/pull/4201))
+The server stops at start when it can't open or update its database. ([#4563](https://github.com/neokapi/neokapi/pull/4563))
 
-1. Back up the database. 1.4.0 doesn't start on a database that 1.5.0 has opened, so the backup is the only way back.
-2. Save the terms of each workspace while 1.4.0 runs: `GET /api/v1/<workspace>/concepts/export/json`. The file holds the concepts and their terms, and not the relations between concepts.
-3. Note which collections and projects each voice profile is bound to.
-4. Upgrade the server and the worker together.
-5. Remove the `revisions` field from the saved file and import it: `POST /api/v1/<workspace>/concepts/import/json`, with the file's text in `json_content`. With `revisions` left in, the import reports every concept as deleted and adds none. The workspace needs at least one project.
-6. Push from a checkout that holds the voice profile, or enter the profile again under **Context → Voice**, and bind it again. A profile's id is now made from its name. ([#4104](https://github.com/neokapi/neokapi/pull/4104))
+Emails need `BOWRAIN_APP_PUBLIC_URL`, the address people open in a browser. Every link in an email starts with it. Without it, the server doesn't send the emails that hold a link, such as invitations, the digest and the ones about a change to approve, and its log names the setting. The reference `compose.yaml` stops with a message while it is empty. That file also takes the `BOWRAIN_SMTP_*` settings of your mail server, and Bowrain sends no emails until they are set. ([#5179](https://github.com/neokapi/neokapi/pull/5179), [#5184](https://github.com/neokapi/neokapi/pull/5184), [#5189](https://github.com/neokapi/neokapi/pull/5189))
 
-The server stops at start when it can't open or update its database. 1.4.0 logged a warning and started without it. ([#4563](https://github.com/neokapi/neokapi/pull/4563))
+### kapi reads new names
 
-Emails need `BOWRAIN_APP_PUBLIC_URL`, the address people open in a browser. Every link in an email starts with it. Without it, the server doesn't send the emails that hold a link, such as invitations and the ones about a change to approve, and its log names the setting. The reference `compose.yaml` stops with a message while it is empty. That file also takes the `BOWRAIN_SMTP_*` settings of your mail server now, and Bowrain sends no emails until they are set. ([#5179](https://github.com/neokapi/neokapi/pull/5179), [#5184](https://github.com/neokapi/neokapi/pull/5184))
-
-### Upgrade kapi and the plugin together
-
-The recipe key `bowrain:` is now `server:`, and everyone signs in again. The variables that kapi and the plugin read have new names, such as `KAPI_SERVER_TOKEN` for `BOWRAIN_AUTH_TOKEN`, and the old ones are ignored without a message. The server's own `BOWRAIN_*` settings keep their names. The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0) have the full table and the changes to pull, push, target languages and the recipe's `automations:`. kapi 1.5.0 refuses the 1.4.0 plugin in a connected project. ([#4608](https://github.com/neokapi/neokapi/pull/4608), [#4679](https://github.com/neokapi/neokapi/pull/4679))
-
-### Old bookmarks to the web app
-
-The pages have new addresses, and most old ones no longer open. The links in emails, in stored notifications and in what `kapi push` prints still do. Open the page from the menu and save it again. ([#5021](https://github.com/neokapi/neokapi/pull/5021))
+The key `bowrain:` in `kapi.yaml` is now `server:`. The variables that kapi and the plugin read have new names, such as `KAPI_SERVER_TOKEN` for `BOWRAIN_AUTH_TOKEN`, and the old ones are ignored without a message. The server's own `BOWRAIN_*` settings keep their names. The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0) have the full table and the changes to pull, push, target languages and `automations:`. ([#4608](https://github.com/neokapi/neokapi/pull/4608))
 
 ### Translations go into the files your repository holds
 
-For a repository connected to a project, a pull request with translations now changes the texts in each file and leaves the rest of the file as it is. Since 1.2.0, Bowrain had built these files again from the texts it stores. A page lost its texts without a translation, and a PO or XLIFF file held the translation in the place of the original. ([#5178](https://github.com/neokapi/neokapi/pull/5178))
+For a repository connected to a project, a pull request with translations changes the texts in each file and leaves the rest of the file as it is. ([#5178](https://github.com/neokapi/neokapi/pull/5178))
 
-- **An open pull request from before the upgrade.** The next delivery makes its branch again. If the next delivery has nothing to write, close the pull request.
-- **A merged one.** The next delivery writes the translated files again from their originals. A project with two repositories got the files of both in each of them, so delete the ones that belong to the other.
-- **What is left out.** The pull request lists each file that isn't delivered, with the reason. A file needs its original on the tracked branch, unless its format has keys, such as JSON or PO, and the translated file is there already. Formats that can't be written back, such as MO, images, audio and video, aren't delivered.
-- On a server of your own, delete `neokapi-forge` and `neokapi-git-*` in its temporary directory after the upgrade, if that directory is kept.
+- **Links and images are the file's own.** When somebody corrects a link on the branch, the translated file gets the corrected one. ([#5194](https://github.com/neokapi/neokapi/pull/5194))
+- **A text without a translation of its own stays in the source language.** This is so for a sentence that changed until its new draft is there, and for a translation that a reviewer rejected until there is another. ([#5194](https://github.com/neokapi/neokapi/pull/5194), [#5198](https://github.com/neokapi/neokapi/pull/5198))
+- **What is left out.** The pull request lists each file that isn't delivered, with the reason. A file needs its original on the tracked branch, unless its format has keys, such as JSON or PO, and the translated file is there already. Formats that can't be written back, such as MO, images, audio and video, aren't delivered. ([#5178](https://github.com/neokapi/neokapi/pull/5178))
 
 ### Preferred and forbidden terms wait for review
 
@@ -144,28 +140,27 @@ A word that people correct often enough becomes a suggestion for review and no l
 
 A reviewer's rejection now ends the wait for review: the translation leaves Review and its counts until a new draft or an edit replaces it. So rejecting takes the permission to review its language, in the web app, on the phone and in a push, and so does taking back a reviewer's decision. A member who may only translate can edit the text or leave a note. ([#5156](https://github.com/neokapi/neokapi/pull/5156))
 
-- Translations rejected before the upgrade stay in Review and are still drafted again. A reviewer takes one out by rejecting it.
 - A push that carries such a rejection from somebody who may not review keeps the text, reports the decision it didn't take, and the text waits for a reviewer.
+- A language with a rejected text isn't ready to ship. It counts as `pending`, and as `withheld` in `ship.json`, until the text has another translation or somebody approves the rejected one. ([#5204](https://github.com/neokapi/neokapi/pull/5204))
 
 ### Voice scores count for the present words only
 
-A voice score counts when it belongs to the words as they are now and to the voice that applies where the text sits. 1.4.0 took the newest score, also after an edit or a change of the voice. Right after the upgrade fewer texts count as on brand, and **Approve all that pass** approves fewer, until the server has judged them again. The page shows how many are "not checked yet". ([#5147](https://github.com/neokapi/neokapi/pull/5147))
+A voice score counts when it belongs to the words as they are now and to the voice that applies where the text sits. After an edit or a change of the voice, **Approve all that pass** leaves a text out until the server has judged it again. The page shows how many are "not checked yet". ([#5147](https://github.com/neokapi/neokapi/pull/5147))
 
 - A language whose voice was deleted, or holds an invalid rule, isn't published until you bind a voice that works.
 - The on-brand rate shows 100% only when every judged text passes.
-- The averages count each translation once, as it is now. 1.4.0 counted every draft, so a text drafted three times counted three times. After the upgrade the server scores each translation once more, and the page says how many still wait. ([#5160](https://github.com/neokapi/neokapi/pull/5160))
-- The trend starts again on the day of the upgrade. The older numbers don't say what a project looked like on a day, so they aren't carried over. ([#5160](https://github.com/neokapi/neokapi/pull/5160))
+- The averages count each translation once, as it is now. 1.4.0 counted every draft, so a text drafted three times counted three times. ([#5160](https://github.com/neokapi/neokapi/pull/5160))
 
 ### Features that are gone
 
 - **@bravo.** The chat assistant, its API under `/api/v1/<workspace>/bravo`, its `BOWRAIN_AGENT_*` variables and the MCP tool `execute_script` are removed. Your own agent can work through the MCP server. ([#4991](https://github.com/neokapi/neokapi/pull/4991))
-- **Experiments.** The what-if and pilot screens are removed, and their API routes stay. A pilot that is running ends when its change is merged or abandoned. ([#5007](https://github.com/neokapi/neokapi/pull/5007))
-- **Public, Shared and Private for a stream.** If you set a stream to Private or Shared, the app no longer shows that. The stream was open to everyone who can open the project before this change too. ([#5132](https://github.com/neokapi/neokapi/pull/5132))
+- **Experiments.** The what-if and pilot screens are removed, and their API routes stay. ([#5007](https://github.com/neokapi/neokapi/pull/5007))
+- **Public, Shared and Private for a stream.** A stream is open to everyone who can open the project, as it was before. ([#5132](https://github.com/neokapi/neokapi/pull/5132))
 - **Selecting several translations of a file to review.** **Approve all that pass** takes its place, for one document, collection or language. ([#5091](https://github.com/neokapi/neokapi/pull/5091))
 - **The summary above a project's files.** The chart of completion by language, and the format and number of blocks of each file, are gone. The list under **Content** shows each document's share per language. ([#5187](https://github.com/neokapi/neokapi/pull/5187))
-- **Locale demand** is removed. A stored PostHog configuration stays until you delete it with `DELETE /api/v1/<workspace>/<project>/collections/main/<collection>`. ([#5010](https://github.com/neokapi/neokapi/pull/5010))
+- **Locale demand** is removed. ([#5010](https://github.com/neokapi/neokapi/pull/5010))
 - **The Pulse status app** and `BOWRAIN_PULSE_ENABLED` are removed. ([#4926](https://github.com/neokapi/neokapi/pull/4926), [#4944](https://github.com/neokapi/neokapi/pull/4944))
-- **Offline editing in Bowrain Desktop.** The desktop app now shows the same workspace as the browser and needs a connection. Before you upgrade, go online and let 1.4.0 send its offline edits, because 1.5.0 doesn't read them. ([#4353](https://github.com/neokapi/neokapi/pull/4353), [#4369](https://github.com/neokapi/neokapi/pull/4369))
+- **Offline editing in Bowrain Desktop.** The desktop app now shows the same workspace as the browser and needs a connection. ([#4353](https://github.com/neokapi/neokapi/pull/4353), [#4369](https://github.com/neokapi/neokapi/pull/4369))
 - **Publish for a connector.** The button, the route `POST /api/v1/<workspace>/connectors/<id>/publish`, the gRPC call `PushContent` and the MCP tool `connector_push` are removed. They sent the source text back and never a translation. Bowrain reads WordPress, HubSpot and Figma, and [a script can take the translations from Bowrain](https://bowrain.cloud/docs/server/connectors#taking-translations-out). A repository still gets its translations as a pull request. ([#5155](https://github.com/neokapi/neokapi/pull/5155))
 - **The `auto_translate_new_locale` automation.** An added language is drafted without it. ([#4543](https://github.com/neokapi/neokapi/pull/4543))
 
@@ -179,7 +174,7 @@ The GitHub setup refuses a repository that another project of the workspace has 
 
 ### More translations fail a check
 
-A run fails a translation that breaks a term rule of the recipe, unless the rule is marked `advisory: true`, and one that drops or changes a code span. A project that was up to date can have failing translations after the upgrade. ([#4863](https://github.com/neokapi/neokapi/pull/4863), [#4786](https://github.com/neokapi/neokapi/pull/4786))
+A run fails a translation that breaks a term rule in `kapi.yaml`, unless the rule is marked `advisory: true`, and one that drops or changes a code span. ([#4863](https://github.com/neokapi/neokapi/pull/4863), [#4786](https://github.com/neokapi/neokapi/pull/4786))
 
 ### Roles and tokens
 
@@ -194,21 +189,26 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 
 ### API clients
 
-- `PUT /api/v1/<workspace>/<project>` records a change of target languages as a change to the recipe, which the next pull writes to `kapi.yaml`. It answers 409 for properties the recipe owns, and 403 `tool_token_refused` for an agent session's token. ([#4929](https://github.com/neokapi/neokapi/pull/4929))
+- `PUT /api/v1/<workspace>/<project>` records a change of target languages as a change to the project settings, which the next pull writes to `kapi.yaml`. It answers 409 for properties that `kapi.yaml` sets, and 403 `tool_token_refused` for an agent session's token. ([#4929](https://github.com/neokapi/neokapi/pull/4929))
 - Restoring a project to a point in time is now `POST /api/v1/<workspace>/<project>/restore-to-point`. `restore` unarchives a project. ([#4800](https://github.com/neokapi/neokapi/pull/4800))
 - gRPC `CreateProject` needs `workspace_id` and no longer takes `properties`. gRPC calls apply the permissions of the REST routes. ([#4698](https://github.com/neokapi/neokapi/pull/4698))
 - The MCP voice tools, prompts and resources need the workspace. A term or voice change in a workspace with no project answers 409. ([#4104](https://github.com/neokapi/neokapi/pull/4104), [#4209](https://github.com/neokapi/neokapi/pull/4209))
 - The MCP server's tools need the permission to view content, and refuse a client signed in without it. A token limited to one project works on that project, and the tools that act on the whole workspace refuse it. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
-- The MCP tools `tm_search` and `tm_import` use the workspace's content memory. Entries imported with `tm_import` before the upgrade went to a separate one that the web app and `kapi push` don't read, so import them again. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
+- The MCP tools `tm_search` and `tm_import` use the workspace's content memory. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
 - Creating or removing a rule from corrections (`promote-rule`, `demote-rule`) needs permission to manage both terms and voice. ([#4126](https://github.com/neokapi/neokapi/pull/4126))
 - `PUT /api/v1/<workspace>/<project>/members/<user>` answers 400 without a `role_id`. Deleting the binding of another group answers 404, and deleting a role in use 409 with the code `role_in_use`. ([#5152](https://github.com/neokapi/neokapi/pull/5152), [#5159](https://github.com/neokapi/neokapi/pull/5159))
-- Roles, role overrides and deny rules answer 400 for a permission the server doesn't know, and name it. Before, they dropped it. `manage_tm` is one of them: send `manage_memory`. A deny rule names at least one permission. `PUT /api/v1/<workspace>/role-overrides/owner` answers 400 without `manage_members`, and an empty list of permissions brings back the built-in ones of any role. ([#5171](https://github.com/neokapi/neokapi/pull/5171))
-- `POST /api/v1/workspaces` answers 400 for an address that is in use, has a wrong format, or is one of Bowrain's own, such as `settings`. It answered 500 for one in use, or made a workspace that the web app couldn't open. `GET /api/v1/auth/check-slug` has the new reason `not_allowed` for Bowrain's own addresses. ([#5183](https://github.com/neokapi/neokapi/pull/5183))
+- Roles, role overrides and deny rules answer 400 for a permission the server doesn't know, and name it. Before, they dropped it. The old name `manage_tm` is refused too: send `manage_memory`. A deny rule names at least one permission. `PUT /api/v1/<workspace>/role-overrides/owner` answers 400 without `manage_members`, and an empty list of permissions brings back the built-in ones of any role. ([#5171](https://github.com/neokapi/neokapi/pull/5171))
+- `POST /api/v1/workspaces` answers 409 for an address that is in use or reserved, and 400 for one that has a wrong format or is one of Bowrain's own, such as `settings`. `PATCH /api/v1/<workspace>` answers the same for a new `slug`. `GET /api/v1/auth/check-slug` has the new reason `not_allowed` for Bowrain's own addresses. ([#5183](https://github.com/neokapi/neokapi/pull/5183), [#5195](https://github.com/neokapi/neokapi/pull/5195), [#5200](https://github.com/neokapi/neokapi/pull/5200))
+- The `data` of an activity no longer holds `workspace_slug`. ([#5200](https://github.com/neokapi/neokapi/pull/5200))
+- `GET /api/v1/<workspace>/digest-settings` answers `"frequency": "off"` for a person who has not chosen. It answered `daily`. ([#5189](https://github.com/neokapi/neokapi/pull/5189))
+- An upload and a connector's fetch start a run, unless the project waits for a person (`converge: manual`). They use AI like any other run. `trigger` on a run has the new values `upload` and `fetch`. ([#5186](https://github.com/neokapi/neokapi/pull/5186))
+- `POST /api/v1/<workspace>/<project>/context/deck/decide` needs the card's `base_revision` to keep a suggested term or a translation the server proposes for one. It answers 428 without it, and 409 `stale` with the present card when the term has changed. ([#5201](https://github.com/neokapi/neokapi/pull/5201), [#5205](https://github.com/neokapi/neokapi/pull/5205))
+- Only a person keeps or rejects what the server proposes: a translation of a term, or a term from a scan. A tool's token gets 403. ([#5205](https://github.com/neokapi/neokapi/pull/5205))
 - `GET /api/v1/<workspace>/notification-preferences` answers `category`, `channels` with `web`, `email`, `push` and `desktop`, and `sends_email`. The fields `channel_web`, `channel_email`, `channel_push`, `channel_desktop`, `user_id` and `workspace_id` are gone. `PUT` answers with the preferences, and with 400 for a category that doesn't exist. ([#5184](https://github.com/neokapi/neokapi/pull/5184))
 - `POST /api/v1/<workspace>/<project>/blocks/<stream>/bulk-apply-memory` is removed. It dropped links and formatting. Use `POST /api/v1/<workspace>/<project>/actions/<stream>/tm-translate` with a file as `item` and a language as `target_locale`. It works on the whole file. ([#5180](https://github.com/neokapi/neokapi/pull/5180))
 - An MCP tool or a gRPC call that fails answers with a sentence and a reference to the log, and no longer with the text of the database. A call with an API token that the server can't look up at the moment answers 500 over MCP, 503 over REST and `UNAVAILABLE` over gRPC. It answered 401, so treat only a 401 as a token that no longer works. ([#5188](https://github.com/neokapi/neokapi/pull/5188))
 - Merging a stream that has no parent, or whose parent has moved on, answers 409 with the reason. It answered 500. ([#5188](https://github.com/neokapi/neokapi/pull/5188))
-- `GET /api/v1/projects/<project>/ship.json` answers 404 for a stream the project doesn't have. It can answer 503 with `Retry-After` while the server judges a project for the first time after the upgrade. ([#5147](https://github.com/neokapi/neokapi/pull/5147))
+- `GET /api/v1/projects/<project>/ship.json` answers 404 for a stream the project doesn't have. It can answer 503 with `Retry-After` while the server judges a project for the first time. ([#5147](https://github.com/neokapi/neokapi/pull/5147))
 - `POST /api/v1/<workspace>/<project>/context/redraft` answers 409 where no draft would be made, 403 for a restricted or published text the caller may not change, and 503 where that can't be read. ([#5156](https://github.com/neokapi/neokapi/pull/5156))
 - `GET /api/v1/<workspace>/<project>/voice/<stream>/scores` and `/scores/<language>` are removed. `GET …/voice/<stream>/summary` gives the scores by language and voice, and how many translations wait for one. ([#5160](https://github.com/neokapi/neokapi/pull/5160))
 - The server keeps the `X-Request-ID` of a request when it has 1 to 64 letters, digits, `.`, `_` or `-`. It replaces any other with an id of its own, which the answer names. ([#5162](https://github.com/neokapi/neokapi/pull/5162))
@@ -218,6 +218,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - A task can be given only to a member who may view its project. Creating, changing or assigning one for anybody else answers 422. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - `author` in the history of a text is empty where it held an email address. `authorName` is unchanged. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - `POST /api/v1/<workspace>/<project>/reader/<stream>/fix` and `/fix-file` are removed. Use `POST /api/v1/<workspace>/projects/<project>/streams/<stream>/changes/propose`, which takes the same change set as `/changes` and needs permission to review. A finding of `GET …/reader/<stream>` now holds the change to send as `fix`. ([#5081](https://github.com/neokapi/neokapi/pull/5081))
+- The voice among the rules of `GET …/reader/<stream>` has its parts in a field `voice`, and no field `from`. ([#5193](https://github.com/neokapi/neokapi/pull/5193))
 - An address that names a project answers 503 while the server can't look the project up. It answered 404. ([#5120](https://github.com/neokapi/neokapi/pull/5120))
 - Reading a project, its collections or its files in the Reader, changing its settings, uploading and deleting answer 503 with the code `source_owner_lookup_failed` while the server can't read where the project's source is edited. The `owner` of a passage has the new kind `unread` for the same case. ([#5139](https://github.com/neokapi/neokapi/pull/5139))
 - A read or a write that fails on the server answers 500, or 503 while the store is unavailable, with a reference to the log. 1.4.0 often answered 404, 400 or 409, with the text of the database. You can try a 5xx again, and a 4xx is final. ([#5165](https://github.com/neokapi/neokapi/pull/5165))
@@ -226,9 +227,8 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - A push whose stream can't be read answers 503 with the code `stream_lookup_failed`, and nothing of it is stored. Send the push again. Reading the sync tree, or the content memory entries and terms of one stream, answers the same, and so does making a tag. ([#5128](https://github.com/neokapi/neokapi/pull/5128), [#5139](https://github.com/neokapi/neokapi/pull/5139), [#5143](https://github.com/neokapi/neokapi/pull/5143))
 - `POST /api/v1/projects/claim` can answer 503 with the code `project_claim_failed` and 409 with `project_claimed_by_another`. After a 503, make the same claim again. ([#5143](https://github.com/neokapi/neokapi/pull/5143))
 - The lists of a project's streams always include `main`, also in `kapi stream list` and the MCP tool `list_streams`. `PATCH` on a stream answers 400 for the property `content_model_epoch`, which only the server sets. ([#5135](https://github.com/neokapi/neokapi/pull/5135))
-- A kapi older than 1.2.0 can't make the first push to a new stream when the project holds newer content. The refusal says what to do. ([#5135](https://github.com/neokapi/neokapi/pull/5135))
 - The socket of an open document, `GET /api/v1/<workspace>/<project>/collab/<document>`, passes on who is there and the text each person selected. It drops document messages and what else a client says about itself. ([#5129](https://github.com/neokapi/neokapi/pull/5129))
-- Asset uploads need the content's SHA-256. An older kapi or plugin gets 426 with the request to upgrade. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
+- Asset uploads need the content's SHA-256. A request without it gets 426. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
 - A source proposal can have the status `settled`: somebody wrote the wording it asked for. Deciding on it answers 409, as it does for one that is already approved or rejected. ([#5090](https://github.com/neokapi/neokapi/pull/5090))
 - The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
 - `GET /api/v1/<workspace>/<project>/preview/<item>` with a `locale` returns that language, and 404 for a language the project doesn't write. ([#5025](https://github.com/neokapi/neokapi/pull/5025))
@@ -255,6 +255,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - A wording you suggest for a source text keeps the formatting and the variables of the text. ([#5104](https://github.com/neokapi/neokapi/pull/5104))
 - A key that you hold down on a suggestion decides that one, and no longer the next ones too. ([#5133](https://github.com/neokapi/neokapi/pull/5133))
 - The card of a suggested term names the member who wrote it, whether the term came from the app, the API or a push. ([#5182](https://github.com/neokapi/neokapi/pull/5182))
+- The card of a translation that Bowrain proposes for a term shows its other forms too, such as the plural. Change or remove them before you keep it. When you keep a wording of your own, add its forms yourself. If you don't manage the terms of every project the term is used in, the button says **Suggest**, and your wording goes to somebody who does. ([#5205](https://github.com/neokapi/neokapi/pull/5205))
 - What the same assistant suggests in several sessions is one question, and one answer settles it. Bowrain no longer asks about terms that arrived with a pull. ([#5082](https://github.com/neokapi/neokapi/pull/5082))
 
 **Reading a text**
@@ -263,9 +264,10 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - An item in Review opens faster in a large project. With 150,000 texts, the server read the rules and the history of one text in over 8 seconds, and now in 16 milliseconds. ([#5157](https://github.com/neokapi/neokapi/pull/5157))
 - The earlier version shown for a text comes from its own project and its own language. A text whose only earlier version was from another project shows none. ([#5149](https://github.com/neokapi/neokapi/pull/5149), [#5154](https://github.com/neokapi/neokapi/pull/5154))
 - A rejection takes back the approval of that text in that project. When another project has approved the same pair, its approval stays. ([#5161](https://github.com/neokapi/neokapi/pull/5161))
-- A recycled translation has the links, images and other codes of the text it goes into. In 1.4.0, a sentence that occurs again with another link got the first one's address. Such a translation now waits for review. ([#5181](https://github.com/neokapi/neokapi/pull/5181))
+- A recycled translation has the links, images and other codes of the text it goes into, and waits for review when they differ. The content memory keeps one entry for each link of a sentence that occurs with several. ([#5181](https://github.com/neokapi/neokapi/pull/5181), [#5192](https://github.com/neokapi/neokapi/pull/5192))
 - **Fix** and an edit by an agent change only the words that differ, so the other words keep their bold, links and marks. ([#5163](https://github.com/neokapi/neokapi/pull/5163))
 - The Voice page opens when a voice states no personality. In 1.4.0 one such voice closed the page for the whole workspace. ([#5164](https://github.com/neokapi/neokapi/pull/5164))
+- A table shows its empty cells, so every text stands under its own heading. ([#5217](https://github.com/neokapi/neokapi/pull/5217))
 - The strings of a JSON, YAML, properties or gettext file are shown under their keys. ([#5099](https://github.com/neokapi/neokapi/pull/5099))
 - Review leaves out test languages, such as `qps`, unless you follow one. ([#5106](https://github.com/neokapi/neokapi/pull/5106))
 - A character reference in a file, such as `&mdash;`, is shown as its character in Review, in the editor and on the phone. 1.4.0 showed "styled text" in its place. ([#5111](https://github.com/neokapi/neokapi/pull/5111))
@@ -296,10 +298,8 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 
 **Hosting**
 
-- People can see a high count of unread notifications at first, because the server stored them before the web app showed any. **Mark all read** clears it. ([#5015](https://github.com/neokapi/neokapi/pull/5015))
 - The GitHub App needs `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`. Without them nobody can connect it. ([#4327](https://github.com/neokapi/neokapi/pull/4327))
 - New settings for the worker: `BOWRAIN_TRANSLATION_CONCURRENCY` (16 by default) and `BOWRAIN_WORKSPACE_SHARE` (0.5). ([#4521](https://github.com/neokapi/neokapi/pull/4521), [#4536](https://github.com/neokapi/neokapi/pull/4536))
-- With `BOWRAIN_AUDIT_RETENTION_DAYS` set, unset it before the upgrade and until each project has been pushed once. That push reads the audit log to tell a source text corrected in Bowrain from an older text of the file. A correction the log no longer holds is replaced by the file's text. ([#5096](https://github.com/neokapi/neokapi/pull/5096))
 - The server keeps the terms of its projects in memory up to 64 MB in all and 32 MB for one project. The terms of a larger project are read from the database for every check, and the log says so once. ([#5168](https://github.com/neokapi/neokapi/pull/5168))
 - The server's log leaves out the values in an address, such as search words and one-time codes. `request.query` holds the names only. ([#5046](https://github.com/neokapi/neokapi/pull/5046))
 - A canceled request stops its query in PostgreSQL. ([#4552](https://github.com/neokapi/neokapi/pull/4552))
