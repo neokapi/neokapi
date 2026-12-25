@@ -285,16 +285,17 @@ func TestGetConvergePlan_AfterARunPricesWhatTheNextPassDrafts(t *testing.T) {
 	assert.Zero(t, plan.ChangedFiles, "sources unchanged since the run's extract")
 
 	// A new string puts both languages short of their gate, so the next run
-	// passes over them: the plan prices the new unit in each, and discloses the
-	// produced units whose translations the run reads into the store before it
-	// judges them.
+	// passes over them: the plan prices the new unit in each. It reads the
+	// translations the last run wrote as the next one will, so it knows that the
+	// pass reuses those.
 	require.NoError(t, os.WriteFile(filepath.Join(root, "locales", "en.json"),
 		[]byte(`{"greeting":"Hello","farewell":"Goodbye","thanks":"Thank you"}`), 0o644))
 	plan, err = app.GetConvergePlan(tab.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 2, plan.Plan.Totals.MissingTarget, "the new unit in both languages")
 	assert.Equal(t, 2, plan.Plan.Totals.AIRemaining, "each drafted by the flow")
-	assert.Equal(t, 4, plan.Plan.Totals.UnreadTargets, "2 units × 2 locales the run reads in first")
+	assert.Zero(t, plan.Plan.Totals.Unanswered, "the 2 units of each language are reused")
+	assert.Zero(t, plan.Plan.Totals.UnreadTargets, "and none is left unpriced")
 	assert.Len(t, plan.Plan.Scopes, 2)
 }
 

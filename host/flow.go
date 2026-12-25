@@ -2229,7 +2229,7 @@ func (a *App) resolveBindingParts(cmd Command, proj *project.KapiProject, projec
 	if err != nil {
 		return nil, err
 	}
-	at := sqlmemory.NewPoint(gov.Profile, gov.Channel, "")
+	at := fillPoint(gov)
 
 	// A selector of the content item may place some of its blocks at points of
 	// their own, each resolved as the item's point with the selector's channel.
