@@ -95,20 +95,27 @@ type ContextFeedEntry struct {
 	ProjectKey  string `json:"project_key"`
 	ProjectName string `json:"project_name,omitempty"`
 	// Kind is "observe", "correct", "import", "edit", "keep", "drop",
-	// "withdraw", "reset", "widen", "signal" or "establish".
+	// "withdraw", "reset", "widen", "signal", "establish" or "attest".
 	Kind string `json:"kind"`
+	// Signal is where a signal's evidence came from: "merge", "usage" or
+	// "applied".
+	Signal string `json:"signal,omitempty"`
 	// Status is "suggested", "established", "contested", "withdrawn",
 	// "dropped" or "reset". It is empty for a record of terms that arrived,
 	// which states nothing to decide.
 	Status string `json:"status"`
 	// ContestedBy names the operations on the other side of a disagreement,
 	// for a contested entry.
-	ContestedBy []string                         `json:"contested_by"`
-	Actor       screentypes.ContextActorDTO      `json:"actor"`
-	Subject     ContextSubjectDTO                `json:"subject"`
-	Correction  *ContextCorrectionDTO            `json:"correction,omitempty"`
-	Evidence    []screentypes.ContextEvidenceDTO `json:"evidence"`
-	Scope       ContextScopeDTO                  `json:"scope"`
+	ContestedBy []string                    `json:"contested_by"`
+	Actor       screentypes.ContextActorDTO `json:"actor"`
+	Subject     ContextSubjectDTO           `json:"subject"`
+	// About is the subject of the operation this one acts on: the rule a keep
+	// kept, or the first one a reset set aside. It is empty for an operation
+	// with a subject of its own, and where the log holds no such operation.
+	About      *ContextSubjectDTO               `json:"about,omitempty"`
+	Correction *ContextCorrectionDTO            `json:"correction,omitempty"`
+	Evidence   []screentypes.ContextEvidenceDTO `json:"evidence"`
+	Scope      ContextScopeDTO                  `json:"scope"`
 	// Target is the operation this one acts on, and Before the first
 	// operation a reset set aside.
 	Target string `json:"target,omitempty"`
@@ -435,48 +442,43 @@ func (a *App) contextFeed(ctx context.Context, key workspace.ProjectKey, limit i
 	if err != nil {
 		return nil, err
 	}
-	// One more than the limit, so a cut feed says so. Check runs are read
+	// The log is read once and whole, and cut here: an entry the feed shows can
+	// act on an operation older than the last one shown. Check runs are taken
 	// apart: one is recorded for every turn an assistant ends, and they are
 	// counted into their session rather than listed.
 	log, err := a.hostEngine().ContextOperations(ctx, host.ContextLogRequest{
 		Project:     string(key),
 		AllProjects: key == "",
-		Kinds:       feedKinds(),
-		Limit:       limit + 1,
+		Kinds:       append(feedKinds(), contextop.KindCheck),
 	})
 	if err != nil {
 		return nil, err
 	}
-	runs, err := a.hostEngine().ContextOperations(ctx, host.ContextLogRequest{
-		Project:     string(key),
-		AllProjects: key == "",
-		Kinds:       []contextop.Kind{contextop.KindCheck},
-	})
-	if err != nil {
-		return nil, err
-	}
+	subjects := subjectsOf(log.Operations)
 
 	out := &ContextFeed{
 		ProjectKey: string(key),
 		Groups:     []ContextFeedGroup{},
 		ReadOnly:   ws.Describe().ReadOnly,
 	}
-	shown := make([]contextop.Record, 0, len(log.Operations))
-	for _, op := range log.Operations {
-		shown = append(shown, op.Record)
-	}
 	// A cut feed shows the operations from its oldest entry on, and a
 	// session that only ran checks before then is cut with them.
-	var since time.Time
-	if len(shown) > limit {
-		shown, out.Truncated = shown[:limit], true
-		since = shown[len(shown)-1].At
+	var (
+		shown, checks []contextop.Record
+		since         time.Time
+	)
+	for i := range log.Operations {
+		switch r := &log.Operations[i].Record; {
+		case r.Kind == contextop.KindCheck:
+			checks = append(checks, *r)
+		case len(shown) < limit:
+			shown = append(shown, *r)
+		case !out.Truncated:
+			out.Truncated = true
+			since = shown[len(shown)-1].At
+		}
 	}
-	checks := make([]contextop.Record, 0, len(runs.Operations))
-	for _, op := range runs.Operations {
-		checks = append(checks, op.Record)
-	}
-	out.Groups = groupContextFeed(shown, checks, registry, a.hostEngine().GovernanceInstant(), since)
+	out.Groups = groupContextFeed(shown, checks, subjects, registry, a.hostEngine().GovernanceInstant(), since)
 	return out, nil
 }
 
@@ -717,6 +719,46 @@ func widenPreviewDTO(preview host.ContextWidenPreview) *ContextWidenPreview {
 	return out
 }
 
+// feedSubjects finds the operation an entry acts on in the log the feed was
+// read from.
+type feedSubjects struct {
+	ops []host.ContextOperation
+	at  map[string]int
+}
+
+func subjectsOf(ops []host.ContextOperation) feedSubjects {
+	at := make(map[string]int, len(ops))
+	for i := range ops {
+		at[ops[i].ID] = i
+	}
+	return feedSubjects{ops: ops, at: at}
+}
+
+// about is the subject of the operation r acts on, followed to the one that
+// states it: a widening names the rule, and so does a keep of a keep. A reset
+// names the first operation it set aside.
+func (s feedSubjects) about(r *contextop.Record) *ContextSubjectDTO {
+	for range len(s.ops) {
+		if r.Kind.Bears() {
+			return nil
+		}
+		on := r.Target
+		if r.Kind == contextop.KindReset {
+			on = r.Before
+		}
+		i, ok := s.at[on]
+		if !ok {
+			return nil
+		}
+		r = &s.ops[i].Record
+		if r.Kind.Bears() {
+			dto := subjectDTO(r.Subject)
+			return &dto
+		}
+	}
+	return nil
+}
+
 // decidedEntry renders the operation a decision recorded, named and placed
 // the way the feed shows it.
 func (a *App) decidedEntry(ctx context.Context, written host.ContextOperation, key string) (*ContextFeedEntry, error) {
@@ -816,7 +858,7 @@ func decidable(r contextop.Record) bool {
 // entries and the span of its runs, unless its last run is older than since:
 // a feed the limit cut short shows nothing before its oldest entry. A zero
 // since admits every session.
-func groupContextFeed(records, checks []contextop.Record, registry *contextProjectIndex, now, since time.Time) []ContextFeedGroup {
+func groupContextFeed(records, checks []contextop.Record, subjects feedSubjects, registry *contextProjectIndex, now, since time.Time) []ContextFeedGroup {
 	order := []string{}
 	groups := map[string]*ContextFeedGroup{}
 	for _, r := range records {
@@ -840,7 +882,9 @@ func groupContextFeed(records, checks []contextop.Record, registry *contextProje
 			// A session that worked in more than one project names none.
 			group.ProjectKey, group.ProjectName, group.Recipe = "", "", ""
 		}
-		group.Entries = append(group.Entries, contextFeedEntry(r, registry.name(r.Project), registry.recipe(r.Project)))
+		entry := contextFeedEntry(r, registry.name(r.Project), registry.recipe(r.Project))
+		entry.About = subjects.about(&r)
+		group.Entries = append(group.Entries, entry)
 		countInto(group, r)
 	}
 
@@ -1115,6 +1159,9 @@ func contextFeedEntry(r contextop.Record, projectName, recipe string) ContextFee
 	if r.Arrival() {
 		// A record of what arrived has no standing: nobody decides about it.
 		out.Status = ""
+	}
+	if r.Signal != nil {
+		out.Signal = string(r.Signal.Source)
 	}
 	if r.Correction != nil {
 		out.Correction = &ContextCorrectionDTO{From: r.Correction.From, To: r.Correction.To}

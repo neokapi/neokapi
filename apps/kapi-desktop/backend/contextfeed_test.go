@@ -207,6 +207,49 @@ func TestDroppingStopsASuggestionAnswering(t *testing.T) {
 	assert.Equal(t, "dropped", findFeedEntry(t, feed, proposal.ID).Status)
 }
 
+// TestAnEntryNamesTheRuleItActsOn: a decision and a reset state nothing
+// themselves, so each carries what it is about, also when the rule is older
+// than the last entry shown.
+func TestAnEntryNamesTheRuleItActsOn(t *testing.T) {
+	app := newWorkspaceApp(t)
+	recipe, key := openFeedProject(t, app, "KapiMart")
+	engine := agentProcess(t, app)
+
+	kept := agentSuggest(t, engine, recipe, "sess-1", "utilise", "use", "docs/b.md", "Utilise this.")
+	_, err := app.KeepContextSuggestion(ContextDecisionRequest{Project: key, ID: kept.ID})
+	require.NoError(t, err)
+
+	newest := func(limit int) ContextFeedEntry {
+		t.Helper()
+		feed, ferr := app.ContextFeed(key, limit)
+		require.NoError(t, ferr)
+		var at ContextFeedEntry
+		for _, group := range feed.Groups {
+			for _, entry := range group.Entries {
+				if entry.ID > at.ID {
+					at = entry
+				}
+			}
+		}
+		return at
+	}
+	for _, limit := range []int{0, 1} {
+		keep := newest(limit)
+		require.Equal(t, "keep", keep.Kind)
+		assert.Empty(t, keep.Subject.Kind)
+		require.NotNil(t, keep.About, "limit %d", limit)
+		assert.Equal(t, "utilise", keep.About.Term)
+		assert.Equal(t, "use", keep.About.Replacement)
+	}
+
+	_, err = app.ResetContext(ContextResetRequest{Project: key, Before: "sess-1"})
+	require.NoError(t, err)
+	reset := newest(1)
+	require.Equal(t, "reset", reset.Kind)
+	require.NotNil(t, reset.About)
+	assert.Equal(t, "utilise", reset.About.Term)
+}
+
 // TestResettingToBeforeASessionNamesWhatItSetsAside: the confirmation is read
 // before anything moves, the reset sets aside every suggestion and rule the
 // session recorded, and a later reset to before it brings them back.

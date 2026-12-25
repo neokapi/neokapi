@@ -634,3 +634,47 @@ describe("taking a reset back", () => {
     expect(entry(RESET.id).querySelector("[data-slot='operation-mark']")).not.toBeNull();
   });
 });
+
+describe("what a row says", () => {
+  const RULE = IN_FORCE.subject;
+  const row = (over: Partial<ContextFeed["groups"][number]["entries"][number]>) => {
+    const acted = feedEntry({ id: "row", status: "", at: "2026-09-22T11:00:00Z", ...over });
+    renderFeed({
+      groups: [feedGroup({ id: "session:sess-9", entries: [acted] })],
+      truncated: false,
+      read_only: false,
+    });
+    return entry("row").textContent!;
+  };
+
+  it.each([
+    ["keep", undefined, "kept"],
+    ["drop", undefined, "dropped"],
+    ["withdraw", undefined, "withdrawn"],
+    ["widen", undefined, "widened"],
+    ["establish", undefined, "in force from now on"],
+    ["attest", undefined, "read and left as it is"],
+    ["signal", "merge", "merged into the main branch"],
+    ["signal", "usage", "counted in the files"],
+    ["signal", "applied", "used in an assistant's edit"],
+    ["a kind of a later version", undefined, "changed"],
+  ])("names the rule it acts on: %s %s", (kind, signal, does) => {
+    const text = row({ kind, signal, about: RULE, target: "9", status: "established" });
+    expect(text).toContain("utilise");
+    expect(text).toContain(does);
+    expect(text).not.toMatch(/operation|#/);
+    // The rule's own row says whether the rule is in force.
+    expect(text).not.toContain("In force");
+  });
+
+  it("says what a reset went back to", () => {
+    expect(row({ kind: "reset", about: RULE, before: "9" })).toMatch(/^Back to before utilise/);
+  });
+
+  it.each([
+    ["reset", "Back to an earlier state"],
+    ["keep", "A change to the project's context"],
+  ])("has a sentence for a rule the log does not hold: %s", (kind, says) => {
+    expect(row({ kind, target: "gone", before: "gone" })).toContain(says);
+  });
+});
