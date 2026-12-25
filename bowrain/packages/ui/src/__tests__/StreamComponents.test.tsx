@@ -24,7 +24,6 @@ function makeStream(overrides: Partial<StreamInfo> = {}): StreamInfo {
     base_cursor: 0,
     archived: false,
     locked: false,
-    visibility: "private",
     description: "A test stream",
     created_at: "2025-01-01T00:00:00Z",
     created_by: "user1",
@@ -134,8 +133,8 @@ describe("StreamDiffView", () => {
 // ---------------------------------------------------------------------------
 
 describe("StreamCreateDialog", () => {
-  const mainStream = makeStream({ name: "main", visibility: "public" });
-  const devStream = makeStream({ name: "dev", visibility: "private" });
+  const mainStream = makeStream({ name: "main" });
+  const devStream = makeStream({ name: "dev" });
 
   it("renders form fields", () => {
     render(
@@ -215,7 +214,6 @@ describe("StreamEditDialog", () => {
   const stream = makeStream({
     name: "feature/edit-me",
     description: "Original description",
-    visibility: "shared",
   });
 
   it("renders with existing stream data", () => {
@@ -321,9 +319,9 @@ describe("StreamMergeDialog", () => {
 // ---------------------------------------------------------------------------
 
 describe("StreamSelector", () => {
-  const mainStream = makeStream({ name: "main", visibility: "public" });
-  const devStream = makeStream({ name: "dev", visibility: "private" });
-  const sharedStream = makeStream({ name: "shared-work", visibility: "shared" });
+  const mainStream = makeStream({ name: "main" });
+  const devStream = makeStream({ name: "dev" });
+  const sharedStream = makeStream({ name: "shared-work" });
 
   it("renders active stream name", () => {
     render(

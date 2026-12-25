@@ -924,7 +924,6 @@ func (p PresetsValidateOutput) FormatText(w io.Writer) error {
 type StreamEntry struct {
 	Name        string `json:"name"`
 	Parent      string `json:"parent,omitempty"`
-	Visibility  string `json:"visibility"`
 	Description string `json:"description,omitempty"`
 	Archived    bool   `json:"archived,omitempty"`
 	Active      bool   `json:"active,omitempty"`
@@ -942,7 +941,7 @@ func (o StreamListOutput) FormatText(w io.Writer) error {
 	}
 
 	// The leading column carries the active-stream marker, as `git branch` does.
-	t := NewTable(w).Accent(1).Headers("", "NAME", "PARENT", "VISIBILITY", "STATE", "DESCRIPTION")
+	t := NewTable(w).Accent(1).Headers("", "NAME", "PARENT", "STATE", "DESCRIPTION")
 	s := t.Styles()
 
 	for _, st := range o.Streams {
@@ -954,7 +953,7 @@ func (o StreamListOutput) FormatText(w io.Writer) error {
 		if st.Archived {
 			state = s.Warn.Render("archived")
 		}
-		t.Row(marker, st.Name, s.Dim(st.Parent), s.Dim(st.Visibility), state, s.Text(st.Description))
+		t.Row(marker, st.Name, s.Dim(st.Parent), state, s.Text(st.Description))
 	}
 	t.Render()
 
@@ -967,12 +966,11 @@ func (o StreamListOutput) FormatText(w io.Writer) error {
 type StreamCreateOutput struct {
 	Name        string `json:"name"`
 	Parent      string `json:"parent"`
-	Visibility  string `json:"visibility"`
 	Description string `json:"description,omitempty"`
 }
 
 func (o StreamCreateOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Created stream %q (parent: %s, visibility: %s)\n", o.Name, o.Parent, o.Visibility)
+	fmt.Fprintf(w, "Created stream %q (parent: %s)\n", o.Name, o.Parent)
 	if o.Description != "" {
 		fmt.Fprintf(w, "Description: %s\n", o.Description)
 	}
@@ -1101,7 +1099,6 @@ func (o StreamArchiveOutput) FormatText(w io.Writer) error {
 type StreamStatusOutput struct {
 	Stream      string `json:"stream"`
 	Parent      string `json:"parent,omitempty"`
-	Visibility  string `json:"visibility,omitempty"`
 	Description string `json:"description,omitempty"`
 	Archived    bool   `json:"archived,omitempty"`
 	Active      bool   `json:"active"`
@@ -1144,9 +1141,6 @@ func (o StreamStatusOutput) FormatText(w io.Writer) error {
 			state = "archived"
 		}
 		fmt.Fprintf(w, "State:  %s\n", state)
-		if o.Visibility != "" {
-			fmt.Fprintf(w, "Visibility: %s\n", o.Visibility)
-		}
 		if o.Description != "" {
 			fmt.Fprintf(w, "Description: %s\n", o.Description)
 		}

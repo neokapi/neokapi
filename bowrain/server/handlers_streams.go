@@ -54,7 +54,6 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 		Name        string            `json:"name"`
 		Parent      string            `json:"parent"`
 		Description string            `json:"description"`
-		Visibility  string            `json:"visibility"`
 		Properties  map[string]string `json:"properties,omitempty"`
 	}
 	if err := c.Bind(&req); err != nil {
@@ -73,11 +72,6 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 		req.Parent = "main"
 	}
 
-	visibility := store.StreamPublic
-	if req.Visibility != "" {
-		visibility = store.StreamVisibility(req.Visibility)
-	}
-
 	createdBy := ""
 	if claims, ok := c.Get("user_claims").(map[string]any); ok {
 		if sub, ok := claims["sub"].(string); ok {
@@ -89,7 +83,6 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 		ProjectID:   projectID,
 		Name:        req.Name,
 		Parent:      req.Parent,
-		Visibility:  visibility,
 		Description: req.Description,
 		CreatedBy:   createdBy,
 		// Properties carry extensible metadata such as the stream-level
@@ -151,7 +144,6 @@ func (s *Server) HandleUpdateStream(c *echo.Context) error {
 
 	var req struct {
 		Description *string           `json:"description"`
-		Visibility  *string           `json:"visibility"`
 		Properties  map[string]string `json:"properties,omitempty"`
 	}
 	if err := c.Bind(&req); err != nil {
@@ -163,9 +155,6 @@ func (s *Server) HandleUpdateStream(c *echo.Context) error {
 
 	if req.Description != nil {
 		st.Description = *req.Description
-	}
-	if req.Visibility != nil {
-		st.Visibility = store.StreamVisibility(*req.Visibility)
 	}
 	// Properties carry extensible metadata such as the stream-level voice
 	// binding (voice_profile_id). Merge so a single-key update never drops

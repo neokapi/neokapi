@@ -23,7 +23,6 @@ func TestStreamCRUD(t *testing.T) {
 			Name:        "feature/x",
 			Parent:      "main",
 			Description: "test stream",
-			Visibility:  platstore.StreamPublic,
 			CreatedBy:   "user-1",
 		}
 		require.NoError(t, s.CreateStream(ctx, st))

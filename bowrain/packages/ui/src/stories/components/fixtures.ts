@@ -80,7 +80,6 @@ export const mainStream: StreamInfo = {
   base_cursor: 0,
   archived: false,
   locked: false,
-  visibility: "public",
   description: "Primary content stream",
   created_at: "2026-01-01T10:00:00Z",
   created_by: "user-1",
@@ -92,7 +91,6 @@ export const featureStream: StreamInfo = {
   base_cursor: 5,
   archived: false,
   locked: false,
-  visibility: "private",
   description: "Q1 translations",
   created_at: "2026-03-01T10:00:00Z",
   created_by: "user-1",
@@ -104,11 +102,9 @@ export const sharedStream: StreamInfo = {
   base_cursor: 3,
   archived: false,
   locked: false,
-  visibility: "shared",
   description: "Review branch",
   created_at: "2026-02-15T10:00:00Z",
   created_by: "user-2",
-  shared_with: ["user-1"],
 };
 
 export const lockedStream: StreamInfo = {
@@ -119,7 +115,6 @@ export const lockedStream: StreamInfo = {
   locked: true,
   locked_by: "user-1",
   locked_at: "2026-03-15T14:00:00Z",
-  visibility: "public",
   description: "Release v2.0 — locked for deployment",
   created_at: "2026-03-10T10:00:00Z",
   created_by: "user-1",
@@ -131,7 +126,6 @@ export const archivedStream: StreamInfo = {
   base_cursor: 1,
   archived: true,
   locked: false,
-  visibility: "public",
   description: "Archived release",
   created_at: "2025-12-01T10:00:00Z",
   created_by: "user-1",
