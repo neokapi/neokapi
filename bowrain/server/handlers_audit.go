@@ -27,11 +27,11 @@ func (s *Server) HandleListAuditLog(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	if entries == nil {
-		entries = []bevent.AuditEntry{}
+	rows, err := s.auditRows(c.Request().Context(), entries)
+	if err != nil {
+		return serverErr(c, err)
 	}
-
-	return c.JSON(http.StatusOK, entries)
+	return c.JSON(http.StatusOK, rows)
 }
 
 // HandleListWorkspaceAuditLog returns audit log entries across all projects in a workspace.
@@ -64,11 +64,11 @@ func (s *Server) HandleListWorkspaceAuditLog(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	if entries == nil {
-		entries = []bevent.AuditEntry{}
+	rows, err := s.auditRows(c.Request().Context(), entries)
+	if err != nil {
+		return serverErr(c, err)
 	}
-
-	return c.JSON(http.StatusOK, entries)
+	return c.JSON(http.StatusOK, rows)
 }
 
 // HandleVerifyWorkspaceAuditChain verifies the tamper-evidence of the

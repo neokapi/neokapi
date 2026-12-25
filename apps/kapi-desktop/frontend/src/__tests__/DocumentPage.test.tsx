@@ -157,6 +157,7 @@ describe("the way back", () => {
     ["content:checks", "Back to Checks"],
     ["review:suggestions:suggested:01J", "Back to Review"],
     ["review:translations", "Back to Review"],
+    ["context:explore", "Back to Explore"],
     [undefined, "Back to Documents"],
   ])("from a document opened on %s says %s", async (back, label) => {
     const went = open(documentView({ doc: DOC, block: "p2" }, back));

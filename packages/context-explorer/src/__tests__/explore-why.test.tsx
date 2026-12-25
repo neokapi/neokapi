@@ -6,6 +6,7 @@ import { FocusPage } from "../explore/FocusPage";
 import { ImpactPreview } from "../explore/ImpactPreview";
 import { WhyPanel } from "../explore/WhyPanel";
 import { makeExploreSource } from "../stories/explore-fixtures";
+import { linkTo } from "../stories/fixtures";
 
 const DECISION = { kind: "decision" as const, id: "web/en/faq.md|u-faq|fr" };
 const scope = { project: "kapimart" };
@@ -32,6 +33,7 @@ describe("WhyPanel", () => {
   it("docks beside a block's page", async () => {
     render(
       <FocusPage
+        link={linkTo}
         source={makeExploreSource()}
         node={{ kind: "block", id: "faq" }}
         project="KapiMart"
@@ -47,6 +49,7 @@ describe("Decided under", () => {
   it("reads every rule as not available where the venue cannot reconstruct", async () => {
     render(
       <FocusPage
+        link={linkTo}
         source={makeExploreSource()}
         node={DECISION}
         project="KapiMart"
@@ -67,6 +70,7 @@ describe("Decided under", () => {
     const onSendBack = vi.fn();
     render(
       <FocusPage
+        link={linkTo}
         source={makeExploreSource({ venue: "local" })}
         node={DECISION}
         project="KapiMart"

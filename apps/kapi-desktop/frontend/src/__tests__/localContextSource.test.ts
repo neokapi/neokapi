@@ -51,8 +51,20 @@ function fakeBackend(over: Partial<ContextBackend> = {}): ContextBackend {
         { locale: "de-DE", units: 2, covered: 0 },
       ],
       items: [
-        { hash: "h1", document: "docs/help/billing.json", locale: "", text: "Sign in" },
-        { hash: "h1", document: "docs/help/billing.json", locale: "nb-NO", text: "Logg inn" },
+        {
+          hash: "h1",
+          block_id: "intro",
+          document: "docs/help/billing.json",
+          locale: "",
+          text: "Sign in",
+        },
+        {
+          hash: "h1",
+          block_id: "intro",
+          document: "docs/help/billing.json",
+          locale: "nb-NO",
+          text: "Logg inn",
+        },
       ],
       items_total: 2,
       notes: [],
@@ -66,12 +78,12 @@ function fakeBackend(over: Partial<ContextBackend> = {}): ContextBackend {
           term: "sign in",
           locale: "en-US",
           document: "docs/help/billing.json",
+          block_id: "intro",
           matched: "Sign in",
           snippet: "Sign in to see your invoices.",
         },
       ],
       occurrences_total: 1,
-      blessings: [{ unit: "docs/help/billing.json#intro", variant: "nb-NO", status: "approved" }],
       notes: [],
     }),
     search: vi.fn().mockResolvedValue({
@@ -165,11 +177,12 @@ describe("createLocalContextSource", () => {
 
     const nb = await source.lives!({ scope: { ...SCOPE, locale: "nb-NO" } });
     expect(nb.coverage.map((row) => row.locale)).toEqual(["nb-NO"]);
-    expect(nb.items.map((item) => item.locale)).toEqual(["nb-NO"]);
+    expect(nb.items.map((item) => [item.block_id, item.locale])).toEqual([["intro", "nb-NO"]]);
   });
 
   it("reports project reach and lists no projects", async () => {
-    const source = createLocalContextSource(TAB, fakeBackend());
+    const backend = fakeBackend();
+    const source = createLocalContextSource(TAB, backend);
     const answer = await source.relates!(
       { kind: "concept", id: "c-signin", label: "sign in" },
       { scope: SCOPE },
@@ -177,7 +190,11 @@ describe("createLocalContextSource", () => {
     expect(answer.reach).toBe("project");
     expect(answer.projects).toEqual([]);
     expect(answer.occurrences).toHaveLength(1);
-    expect(answer.blessings).toHaveLength(1);
+    expect(answer.occurrences[0]).toMatchObject({
+      document: "docs/help/billing.json",
+      block_id: "intro",
+    });
+    expect(backend.relates).toHaveBeenCalledWith(TAB, "sign in", 25);
   });
 
   it("groups search results by kind and never merges them", async () => {

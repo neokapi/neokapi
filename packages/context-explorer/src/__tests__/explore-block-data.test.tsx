@@ -7,6 +7,7 @@ import { FocusPage } from "../explore/FocusPage";
 import { makeExploreSource } from "../stories/explore-fixtures";
 import type { ContextDataSource } from "../source";
 import type { NeighboursAnswer, RelationSubject } from "../types";
+import { linkTo } from "../stories/fixtures";
 
 const scope = { project: "kapimart" };
 const DECISION = { kind: "decision" as const, id: "web/en/faq.md|u-faq|fr" };
@@ -59,6 +60,7 @@ describe("Block page data", () => {
   it("shows each edition's text, marks a cut one, and judges each limit", async () => {
     render(
       <FocusPage
+        link={linkTo}
         source={withBlockData()}
         node={{ kind: "block", id: "faq" }}
         project="KapiMart"
@@ -110,16 +112,15 @@ function withRuns(): ContextDataSource {
 }
 
 describe("Block page runs", () => {
-  it("draws Markdown as the document reads, keeps placeholders, and opens the document at the block", async () => {
-    const onView = vi.fn();
+  it("draws Markdown as the document reads, keeps placeholders, and links to the block in the document", async () => {
     render(
       <FocusPage
+        link={linkTo}
         source={withRuns()}
         node={{ kind: "block", id: "faq" }}
         project="KapiMart"
         scope={scope}
         onOpen={() => {}}
-        onViewInDocument={onView}
       />,
     );
     const text = await screen.findByTestId("block-text");
@@ -129,11 +130,10 @@ describe("Block page runs", () => {
     // The wrapped line is joined, and the placeholder reads as its name.
     expect(source).toHaveTextContent("style.comments in the profile, for count files.");
     expect(within(source).getByTestId("run-chip")).toHaveTextContent("count");
-    await userEvent.click(within(text).getByTestId("block-view-in-document"));
-    expect(onView).toHaveBeenCalledWith({
-      document: "checks/comment-style.yaml",
-      unit: "overview",
-    });
+    expect(within(text).getByTestId("open-in-document")).toHaveAttribute(
+      "href",
+      "#doc=checks%2Fcomment-style.yaml&block=overview",
+    );
   });
 });
 
@@ -148,6 +148,7 @@ describe("Re-draft", () => {
     }));
     render(
       <FocusPage
+        link={linkTo}
         source={makeExploreSource({ venue: "local" })}
         node={DECISION}
         project="KapiMart"

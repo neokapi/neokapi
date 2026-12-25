@@ -11,7 +11,7 @@
 // The same components run in Kapi Desktop against one project on disk; the
 // only difference is which dimensions the mount pins. Here it pins the
 // workspace and nothing else.
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ContextExplorer,
@@ -29,12 +29,12 @@ import {
 import type {
   ContextDataSource,
   Dimension,
-  DocumentPlace,
   NavItem,
   PeriodLink,
   RelationSubject,
   ScopeTuple,
   SliceState,
+  TextLink,
 } from "@neokapi/context-explorer";
 import { Button, EmptyState, ToggleGroup, ToggleGroupItem } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -42,7 +42,6 @@ import { Activity, Focus, Map as MapIcon, Pin } from "lucide-react";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { ContextHub } from "../context-hub/shell/ContextHub";
-import { FilePreview } from "../components/FilePreview";
 import { PinButton } from "./PinButton";
 import { ShareButton } from "./ShareButton";
 import { createRestContextSource, withProjectNavigation } from "./restContextSource";
@@ -72,8 +71,6 @@ export interface ExplorerPlace {
   period?: string;
   /** The term an impact preview starts from. */
   term?: string;
-  /** A block's Focus page opens its document at the block. */
-  doc?: boolean;
 }
 
 export interface ExplorerSectionProps {
@@ -95,6 +92,8 @@ export interface ExplorerSectionProps {
   onOpenPinned?: () => void;
   /** What a workspace with no project shows instead: the ways to fill it. */
   onboarding?: ReactNode;
+  /** Draws the link to a text in its document. The place always names its project. */
+  link: TextLink;
   /** Injected in tests and stories; production reads the workspace API. */
   source?: ContextDataSource;
 }
@@ -109,6 +108,7 @@ export function ExplorerSection({
   onOpenFeed,
   onOpenPinned,
   onboarding,
+  link,
   source,
 }: ExplorerSectionProps) {
   const api = useApi();
@@ -143,8 +143,11 @@ export function ExplorerSection({
     [place.group, place.where, place.lens, place.period],
   );
   const projectLabel = project?.name ?? scope?.project ?? "";
-  // The document a block's page opened, read in the preview the review uses.
-  const [docAt, setDocAt] = useState<DocumentPlace | null>(null);
+  // A row that names no project sits in the one the page is about.
+  const textLink: TextLink = (at, props) => {
+    const inside = { project: project?.id, stream, ...at };
+    return inside.project ? link(inside, props) : <span {...props} />;
+  };
 
   const go = (next: ExplorerPlace, nextScope?: ScopeTuple) => onPlaceChange?.(next, nextScope);
   // The slice travels with the reader between the views, so a Focus page's
@@ -274,27 +277,13 @@ export function ExplorerSection({
             }
             slice={slice}
             onSlice={toSlice}
-            onViewInDocument={project && !source ? setDocAt : undefined}
-            openDocument={place.doc}
+            link={textLink}
           />
         ) : (
           <ChooseProject
             projects={projects.data ?? []}
             loading={projects.isLoading}
             onChoose={(id) => go({ view: "focus" }, { ...scope, project: id })}
-          />
-        )}
-        {project && docAt && (
-          <FilePreview
-            projectId={project.id}
-            itemName={docAt.document}
-            focusBlock={docAt.unit}
-            targetLocales={project.target_languages}
-            sourceLocale={project.default_source_language}
-            onClose={() => {
-              setDocAt(null);
-              if (place.doc) go({ ...place, doc: undefined });
-            }}
           />
         )}
       </ContextHub>
@@ -326,7 +315,7 @@ export function ExplorerSection({
           scope={at}
           onScopeChange={onScopeChange}
         >
-          <ContextExplorer />
+          <ContextExplorer link={textLink} />
         </ScopeProvider>
       </div>
     </ContextHub>

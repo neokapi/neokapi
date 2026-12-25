@@ -231,7 +231,6 @@ const RELATES: RelationsAnswer = {
     },
   ],
   projects: [],
-  blessings: [],
   notes: [],
 };
 

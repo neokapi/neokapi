@@ -91,7 +91,6 @@ function backend(): ContextBackend {
       reach: "project",
       occurrences: [],
       occurrences_total: 0,
-      blessings: [],
       notes: [],
     }),
     search: vi
@@ -106,6 +105,7 @@ describe("ContextExplorerView", () => {
   it("pins the project and stream to the open tab", async () => {
     render(
       <ContextExplorerView
+        onOpenText={vi.fn()}
         tabID="tab-1"
         projectName="Northsea"
         source={createLocalContextSource("tab-1", backend())}
@@ -127,6 +127,7 @@ describe("ContextExplorerView", () => {
     const be = backend();
     render(
       <ContextExplorerView
+        onOpenText={vi.fn()}
         tabID="tab-1"
         projectName="Northsea"
         source={createLocalContextSource("tab-1", be)}
@@ -157,6 +158,7 @@ describe("ContextExplorerView", () => {
     const be = backend();
     render(
       <ContextExplorerView
+        onOpenText={vi.fn()}
         tabID="tab-1"
         projectName="Northsea"
         source={createLocalContextSource("tab-1", be)}
@@ -178,6 +180,7 @@ describe("ContextExplorerView", () => {
   it("renders the three panes over the project's own answer", async () => {
     render(
       <ContextExplorerView
+        onOpenText={vi.fn()}
         tabID="tab-1"
         projectName="Northsea"
         source={createLocalContextSource("tab-1", backend())}
@@ -190,9 +193,63 @@ describe("ContextExplorerView", () => {
     expect(screen.getByTestId("relates-pane")).toHaveAttribute("data-reach", "project");
   });
 
+  it("opens a text and a use of a term in their document", async () => {
+    const be = backend();
+    const lives = await be.lives("tab-1", "", "", 25);
+    be.lives = vi.fn().mockResolvedValue({
+      ...lives,
+      items: [{ hash: "h1", block_id: "intro", document: "a.md", locale: "nb", text: "Logg inn" }],
+      items_total: 1,
+    });
+    be.search = vi.fn().mockResolvedValue({
+      answer: {
+        query: "sign in",
+        scope: "project",
+        terms: [{ concept_id: "c-signin", term: "sign in", discouraged: false }],
+        notes: [],
+      },
+      content: [],
+    });
+    be.relates = vi.fn().mockResolvedValue({
+      subject: "sign in",
+      reach: "project",
+      occurrences: [
+        {
+          concept_id: "c-signin",
+          term: "sign in",
+          content_key: "k",
+          block_id: "lead",
+          document: "b.md",
+          occurrences: 1,
+          snippet: "Sign in first.",
+        },
+      ],
+      occurrences_total: 1,
+      notes: [],
+    });
+    const onOpenText = vi.fn();
+    render(
+      <ContextExplorerView
+        onOpenText={onOpenText}
+        tabID="tab-1"
+        projectName="Northsea"
+        source={createLocalContextSource("tab-1", be)}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Logg inn" }));
+    expect(onOpenText).toHaveBeenLastCalledWith({ doc: "a.md", block: "intro", edition: "nb" });
+
+    await userEvent.type(screen.getByTestId("search-input"), "sign in");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    await userEvent.click((await screen.findAllByTestId("search-hit"))[0]!);
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in first." }));
+    expect(onOpenText).toHaveBeenLastCalledWith({ doc: "b.md", block: "lead", edition: undefined });
+  });
+
   it("stands on the stream the project names, not a literal", () => {
     render(
       <ContextExplorerView
+        onOpenText={vi.fn()}
         tabID="tab-1"
         projectName="Northsea"
         stream="release-2"
@@ -207,6 +264,7 @@ describe("ContextExplorerView", () => {
   it("says which finding pinned it, and stands at that point", () => {
     render(
       <ContextExplorerView
+        onOpenText={vi.fn()}
         tabID="tab-1"
         projectName="Northsea"
         stream="main"
@@ -222,6 +280,7 @@ describe("ContextExplorerView", () => {
   it("shows no pin strip when the reader arrived on their own", () => {
     render(
       <ContextExplorerView
+        onOpenText={vi.fn()}
         tabID="tab-1"
         projectName="Northsea"
         stream="main"

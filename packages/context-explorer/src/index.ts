@@ -16,6 +16,7 @@
 // ── The shell ──
 export { ContextExplorer } from "./ContextExplorer";
 export type { ContextExplorerProps } from "./ContextExplorer";
+export type { TextLink, TextLinkProps, TextPlace } from "./textLink";
 
 // ── Scope: the provider, the ladder, the filter bar ──
 export { ScopeProvider, useScope } from "./ScopeProvider";
@@ -71,7 +72,6 @@ export type { Dimension, LadderRung, ScopeTuple } from "./scope";
 export { SEARCH_GROUP_ORDER } from "./types";
 export type {
   AnswerScope,
-  BlessingRow,
   CollectionAtPoint,
   ContentAnswer,
   ContentItem,
@@ -143,7 +143,6 @@ export type {
 export { ExploreMap } from "./explore/ExploreMap";
 export type { ExploreMapProps } from "./explore/ExploreMap";
 export { FocusPage } from "./explore/FocusPage";
-export type { DocumentPlace } from "./explore/BlockFocus";
 export { DockedSlice, placeFilters } from "./explore/DockedSlice";
 export type { DockedSliceProps } from "./explore/DockedSlice";
 export type { FocusPageProps } from "./explore/FocusPage";

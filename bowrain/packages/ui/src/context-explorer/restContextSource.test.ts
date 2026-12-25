@@ -343,6 +343,7 @@ describe("createRestContextSource", () => {
     expect(answer.projects.map((p) => p.project_name)).toEqual(["Northsea site", "Northsea app"]);
     expect(answer.occurrences_total).toBe(49);
     expect(answer.occurrences[0].project).toBe("Northsea site");
+    expect(answer.occurrences[0].project_id).toBe("p-site");
     expect(answer.occurrences[0].snippet).toBe("Log in to see your invoices.");
   });
 

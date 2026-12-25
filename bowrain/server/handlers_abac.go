@@ -138,7 +138,7 @@ func (s *Server) HandleSetBlockAccess(c *echo.Context) error {
 		return notFoundOr(c, err, "block")
 	}
 
-	data := map[string]string{}
+	data := map[string]string{"stream": bstore.RunStream(stream)}
 	if req.Reason != "" {
 		data["reason"] = req.Reason
 	}

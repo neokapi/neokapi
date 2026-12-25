@@ -1,6 +1,7 @@
 package event
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 
@@ -21,7 +22,7 @@ const blockEventBatch = 1000
 // An event for a single block also names it in block_id, the field the
 // one-block events (UpdateBlock) carry, so a consumer reading block_id keeps
 // working for those.
-func blockUpdatedEvents(projectID, itemName string, ids []string) []platev.Event {
+func blockUpdatedEvents(projectID, stream, itemName string, ids []string) []platev.Event {
 	evs := make([]platev.Event, 0, (len(ids)+blockEventBatch-1)/blockEventBatch)
 	for start := 0; start < len(ids); start += blockEventBatch {
 		chunk := ids[start:min(start+blockEventBatch, len(ids))]
@@ -35,14 +36,16 @@ func blockUpdatedEvents(projectID, itemName string, ids []string) []platev.Event
 		if itemName != "" {
 			data["item_name"] = itemName
 		}
-		evs = append(evs, platev.Event{
-			Type:      platev.EventBlockUpdated,
-			Source:    "store",
-			ProjectID: projectID,
-			Data:      data,
-		})
+		evs = append(evs, blockEvent(platev.EventBlockUpdated, projectID, stream, data))
 	}
 	return evs
+}
+
+// blockEvent is an event about blocks of a stream. It names the stream, because
+// another one can hold a block with the same id.
+func blockEvent(typ platev.EventType, projectID, stream string, data map[string]string) platev.Event {
+	data["stream"] = cmp.Or(stream, "main")
+	return platev.Event{Type: typ, Source: "store", ProjectID: projectID, Data: data}
 }
 
 // blockIDs lists the ids of blocks, skipping nil entries.

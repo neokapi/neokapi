@@ -917,3 +917,23 @@ func (s *EventEmittingStore) VoiceDays(ctx context.Context, streams map[string]s
 	}
 	return c.VoiceDays(ctx, streams, days)
 }
+
+var _ store.TextPlaceReader = (*EventEmittingStore)(nil)
+
+// BlockPlaces forwards the optional TextPlaceReader capability.
+func (s *EventEmittingStore) BlockPlaces(ctx context.Context, projectID string, blockIDs []string) ([]store.TextPlace, error) {
+	c, err := capability[store.TextPlaceReader](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.BlockPlaces(ctx, projectID, blockIDs)
+}
+
+// ItemPlaces forwards the optional TextPlaceReader capability.
+func (s *EventEmittingStore) ItemPlaces(ctx context.Context, projectID string, names []string) ([]store.TextPlace, error) {
+	c, err := capability[store.TextPlaceReader](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.ItemPlaces(ctx, projectID, names)
+}

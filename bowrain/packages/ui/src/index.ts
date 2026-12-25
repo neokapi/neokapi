@@ -369,7 +369,7 @@ export type { ConnectorsPanelProps } from "./components/ConnectorsPanel";
 export { ProjectFormDialog } from "./components/ProjectFormDialog";
 export type { ProjectFormDialogProps, ProjectFormData } from "./components/ProjectFormDialog";
 export { AuditLogView } from "./components/AuditLogView";
-export type { AuditLogViewProps } from "./components/AuditLogView";
+export type { AuditLinkProps, AuditLogViewProps } from "./components/AuditLogView";
 export { GovernanceSettings } from "./components/GovernanceSettings";
 export { ArchivedProjectsView } from "./components/ArchivedProjectsView";
 export type { ArchivedProjectsViewProps } from "./components/ArchivedProjectsView";
@@ -623,6 +623,7 @@ export type {
   CollectionKind,
   CreateCollectionRequest,
   AuditEntry,
+  AuditPlace,
   AuditQuery,
   AuditChainVerification,
   BlockWorkflowStatus,

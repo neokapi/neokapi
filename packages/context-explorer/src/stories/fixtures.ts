@@ -5,8 +5,10 @@
 // standing in for a Bowrain workspace. The fixtures differ in reach and in which
 // optional methods they implement — not in the shape of any answer.
 
+import { createElement } from "react";
 import type { ContextDataSource } from "../source";
 import type { Dimension, ScopeTuple } from "../scope";
+import type { TextLink } from "../textLink";
 import type { ContentAnswer, GovernanceAnswer, RelationsAnswer, SearchAnswer } from "../types";
 
 export const pinnedScope: ScopeTuple = {
@@ -96,6 +98,7 @@ const contentAtPoint: ContentAnswer = {
   items: [
     {
       id: "b-1",
+      block_id: "b-1",
       document: "help/billing.md",
       collection: "docs",
       locale: "en",
@@ -104,6 +107,7 @@ const contentAtPoint: ContentAnswer = {
     },
     {
       id: "b-2",
+      block_id: "b-2",
       document: "help/billing.md",
       collection: "docs",
       locale: "nb",
@@ -137,7 +141,6 @@ const relationsInProject: RelationsAnswer = {
   ],
   occurrences_total: 42,
   projects: [],
-  blessings: [{ unit: "help/billing.md#b-1", variant: "nb", status: "approved", stale: true }],
   notes: [],
 };
 
@@ -151,6 +154,7 @@ const relationsAcrossWorkspace: RelationsAnswer = {
       term: "sign in",
       locale: "en",
       project: "app",
+      project_id: "p-app",
       collection: "strings",
       document: "en.json",
       matched: "Sign in",
@@ -292,3 +296,7 @@ function makeSource(opts: FixtureOptions & { free: Dimension[] }): ContextDataSo
 /** The one note the freshness layer stamps when the graph moved under a reader. */
 export const STALENESS_NOTE =
   "terms moved since this was last read here — re-read the project's context before continuing";
+
+/** A link that shows the place it opens in its address. */
+export const linkTo: TextLink = (place, props) =>
+  createElement("a", { href: `#${new URLSearchParams({ ...place })}`, ...props });

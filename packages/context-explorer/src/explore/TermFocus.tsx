@@ -8,6 +8,7 @@ import { useResource } from "@neokapi/concept-ui";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { ContextDataSource } from "../source";
 import type { ScopeTuple } from "../scope";
+import { RowText, type TextLink } from "../textLink";
 import type {
   NeighboursAnswer,
   OccurrenceRow,
@@ -28,6 +29,8 @@ export interface TermFocusProps {
   onOpen: (ref: RelationSubject) => void;
   pager?: (relation: string) => (offset: number) => Promise<Shelf>;
   actions?: ReactNode;
+  /** Draws the link to a text in its document. */
+  link: TextLink;
 }
 
 /** "Where it's used": one bar per surface, as long as its share of the uses. */
@@ -85,12 +88,12 @@ function BreaksTheTerm({
   source,
   subject,
   scope,
-  onOpen,
+  link,
 }: {
   source: ContextDataSource;
   subject: RelationSubject;
   scope: ScopeTuple;
-  onOpen: (ref: RelationSubject) => void;
+  link: TextLink;
 }) {
   const { data, loading, error } = useResource<RelationsAnswer | null>(
     () => (source.relates ? source.relates(subject, { scope, limit: 50 }) : null),
@@ -99,7 +102,7 @@ function BreaksTheTerm({
   const breaks: OccurrenceRow[] = (data?.occurrences ?? []).filter((o) => o.discouraged);
   const shelf: Shelf = { relation: "breaks", kind: "block", total: breaks.length, items: [] };
   return (
-    <ShelfCard shelf={shelf} subject="concept" title={t("Breaks the term")} onOpen={onOpen}>
+    <ShelfCard shelf={shelf} subject="concept" title={t("Breaks the term")} onOpen={() => {}}>
       {loading ? (
         <PaneSkeleton rows={2} />
       ) : error ? (
@@ -112,11 +115,11 @@ function BreaksTheTerm({
         <ul className="-mx-1 flex flex-col">
           {breaks.slice(0, 8).map((o, i) => (
             <li key={`${o.block_id}:${o.locale}:${i}`}>
-              <button
-                type="button"
-                disabled={!o.document}
-                onClick={() => o.document && onOpen({ kind: "document", id: o.document })}
+              <RowText
+                row={o}
+                link={link}
                 className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 text-left hover:bg-muted"
+                data-testid="breaks-the-term"
               >
                 <span className="truncate text-sm">{o.snippet || o.matched}</span>
                 <span className="truncate text-[11px] text-muted-foreground">
@@ -124,7 +127,7 @@ function BreaksTheTerm({
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
-              </button>
+              </RowText>
             </li>
           ))}
         </ul>
@@ -171,7 +174,7 @@ function DecidedBy({ shelf, onOpen }: { shelf: Shelf; onOpen: (ref: RelationSubj
   );
 }
 
-export function TermFocus({ source, answer, scope, onOpen, pager, actions }: TermFocusProps) {
+export function TermFocus({ source, answer, scope, onOpen, pager, actions, link }: TermFocusProps) {
   const subject = answer.subject;
   const where = shelfOf(answer.shelves, "sits_at");
   const withIt = shelfOf(answer.shelves, "used_with");
@@ -189,7 +192,7 @@ export function TermFocus({ source, answer, scope, onOpen, pager, actions }: Ter
       <div className="grid items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
         {where && <WhereUsed shelf={where} onOpen={onOpen} />}
         {source.relates && (
-          <BreaksTheTerm source={source} subject={subject.ref} scope={scope} onOpen={onOpen} />
+          <BreaksTheTerm source={source} subject={subject.ref} scope={scope} link={link} />
         )}
         {withIt && (
           <ShelfCard
