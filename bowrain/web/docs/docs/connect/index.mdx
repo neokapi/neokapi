@@ -142,8 +142,10 @@ assets:
 For a single entry under `content`, `assets: false` sends none, and
 `asset_max_size` sets a lower limit than the project's.
 
-These settings apply to the next push. What an earlier push sent stays on the
-server. A push stops with a message when it cannot read a size or a pattern.
+The media go along with the texts of a push. A push with no change in the texts
+sends no media, also after you change these settings. What an earlier push sent
+stays on the server. A push stops with a message when it cannot read a size or a
+pattern.
 
 ## What to commit {#what-to-commit}
 
