@@ -132,6 +132,13 @@ preserve its status. A status change names both ends of the transition,
 and a removal names the status the author saw. The application checks
 that starting status again before applying the operation. A mismatch
 requires a fresh proposal.
+
+A change set holds a rule-changing operation until somebody else approves it. A
+new or removed rival's name and a change to where or when a term applies are such
+operations. An operation that updates or removes a term, or removes a relation,
+does not hold what it replaces. It can lift a rule, so it always waits for
+approval. A change set of ordinary operations can be merged by its author.
+
 A proposed concept, term or relation that the store meanwhile holds with other
 content is a conflict too, so a second proposal never replaces what a first one
 put in place. A proposal that changes a stored relation names the content it
