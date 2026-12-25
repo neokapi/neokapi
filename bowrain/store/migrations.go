@@ -3604,7 +3604,7 @@ var Migrations = []storage.Migration{
 		`,
 	},
 	{
-		Version:     122,
+		Version:     123,
 		Description: "which projects' earlier answers about rules changed the terms",
 		SQL: `
 			-- An answer about a term rule changes the project's terms with it.
