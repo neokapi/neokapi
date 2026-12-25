@@ -210,7 +210,8 @@ func TestActivityRecorder_LinesNameTheLanguage(t *testing.T) {
 		{platev.EventWorkOlderPromptDecided, map[string]string{"decision": "retranslate", "count": "1"}, "asked for 1 AI translation made with an older prompt to be translated again"},
 		{platev.EventWorkOlderPromptDecided, map[string]string{"decision": "keep", "count": "4"}, "kept 4 AI translations made with an older prompt"},
 		{platev.EventReviewDecided, map[string]string{"locale": "nb", "decision": "approved"}, "reviewed translations in Norwegian Bokmål"},
-		{platev.EventReviewDecided, map[string]string{"locale": "qps", "decision": "approved"}, "reviewed translations in Test language"},
+		{platev.EventReviewDecided, map[string]string{"locale": "qps", "decision": "approved"}, "reviewed translations in a test language"},
+		{platev.EventWorkRechecked, map[string]string{"locale": "qps"}, "asked for the Test language translations to be checked again"},
 	} {
 		a := (&ActivityRecorder{}).mapEventToActivity(platev.Event{Type: tc.event, Data: tc.data})
 		if assert.NotNil(t, a) {

@@ -177,6 +177,11 @@ export function languageName(code: string, locale: string): string {
   }
 }
 
+/** A language inside a sentence, after "in" or "into" or as one of a list. */
+export function languageInSentence(code: string, locale: string): string {
+  return TEST_LANGUAGE.test(code) ? t("a test language") : languageName(code, locale);
+}
+
 /**
  * Whether an agent co-authored the entry for a member. As in git, the member
  * is then the entry's author and the agent a co-author.
@@ -465,7 +470,7 @@ function runSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   if (e.state === "canceled") return tx("{actor} stopped drafting", { actor });
   const produced = c.produced ?? 0;
   const n = e.locales?.length ?? c.locales ?? 0;
-  const language = n === 1 && e.locales ? languageName(e.locales[0], locale) : undefined;
+  const language = n === 1 && e.locales ? languageInSentence(e.locales[0], locale) : undefined;
   if (e.state === "parked") return parkedSentence(e.stall_reason, actor, produced, n, language);
   if (produced === 0) return tx("{actor} had nothing to draft", { actor });
   if (language) {
@@ -525,7 +530,7 @@ function reviewSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   const accepted = c.source_accepted ?? 0;
   const declined = c.source_declined ?? 0;
   const sources = accepted + declined;
-  const language = e.locales?.[0] ? languageName(e.locales[0], locale) : "";
+  const language = e.locales?.[0] ? languageInSentence(e.locales[0], locale) : "";
 
   if (!language) {
     return count
@@ -585,7 +590,7 @@ function recipeSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   }
   const names = (codes: string[]) =>
     listOf(
-      codes.map((l) => languageName(l, locale)),
+      codes.map((l) => languageInSentence(l, locale)),
       locale,
     );
   if (added.length) return tx("{actor} added {languages}", { actor, languages: names(added) });

@@ -225,9 +225,15 @@ describe("the sentence of an activity", () => {
   it("calls a test language that, and never by its code", () => {
     for (const locale of ["qps", "qaa", "qtz", "qps-ploc"]) {
       expect(said({ type: "gate.passed", data: { gate_name: "translated", locale } })).toBe(
-        "All content is translated into Test language",
+        "All content is translated into a test language",
       );
     }
+    expect(said({ type: "work.tried_again", data: { locale: "qps", reopened_count: "1" } })).toBe(
+      "Ada sent 1 file that needed a person back to drafting in a test language",
+    );
+    expect(said({ type: "gate.passed", data: { gate_name: "checks", locale: "qps" } })).toBe(
+      "No Test language translation fails a check",
+    );
     expect(said({ type: "gate.passed", data: { gate_name: "translated", locale: "qu" } })).toBe(
       "All content is translated into Quechua",
     );

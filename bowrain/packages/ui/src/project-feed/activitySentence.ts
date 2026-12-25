@@ -6,7 +6,13 @@ import { t, tx, type TxParamValue } from "@neokapi/i18n-react/runtime";
 import type { ReactNode } from "react";
 import { contextChangeLead, type FeedEntry, type FeedKind } from "@neokapi/bowrain-client";
 import type { ActivityInfo } from "../types/api";
-import { RUN_ACTOR, approvedAlone, entrySentence, languageName } from "./labels";
+import {
+  RUN_ACTOR,
+  approvedAlone,
+  entrySentence,
+  languageInSentence,
+  languageName,
+} from "./labels";
 
 /** Who a row is by: a run of Bowrain's own, a named person or tool, or the system. */
 export function activityActor(a: ActivityInfo): string {
@@ -65,13 +71,15 @@ function gateSentence(met: boolean, data: Record<string, string>, locale: string
   const language = languageName(data.locale, locale);
   switch (data.gate_name) {
     case "translated": {
-      if (met) return t("All content is translated into {language}", { language });
+      const into = languageInSentence(data.locale, locale);
+      if (met) return t("All content is translated into {language}", { language: into });
       const total = countIn(data, "required");
       if (total === undefined) return undefined;
-      if (total === 0) return t("There is nothing to translate into {language}", { language });
+      if (total === 0)
+        return t("There is nothing to translate into {language}", { language: into });
       return t(
         "{total, plural, one {{count, number} of # block is translated into {language}} other {{count, number} of # blocks are translated into {language}}}",
-        { total, count, language },
+        { total, count, language: into },
       );
     }
     case "checks":
@@ -123,7 +131,7 @@ function failedJob(data: Record<string, string>, locale: string): string | undef
     case "model-sweep":
       return t("A model evaluation could not be finished");
     case "translation": {
-      const language = data.target_locale ? languageName(data.target_locale, locale) : "";
+      const language = data.target_locale ? languageInSentence(data.target_locale, locale) : "";
       if (data.item && language) {
         return t("{item} could not be translated into {language}", { item: data.item, language });
       }
@@ -179,7 +187,7 @@ function rowSentence(a: ActivityInfo, locale: string, actor: TxParamValue): Reac
       return language
         ? tx(
             "{count, plural, one {{actor} sent # file that needed a person back to drafting in {language}} other {{actor} sent # files that needed a person back to drafting in {language}}}",
-            { actor, count, language },
+            { actor, count, language: languageInSentence(data.locale, locale) },
           )
         : tx(
             "{count, plural, one {{actor} sent # file that needed a person back to drafting} other {{actor} sent # files that needed a person back to drafting}}",
