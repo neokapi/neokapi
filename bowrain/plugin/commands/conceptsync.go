@@ -138,7 +138,7 @@ type PullConceptsResult struct {
 
 // PushConceptsResult holds what a push's terminology part applied directly
 // versus proposed through a change-set. ConceptsApplied/RelationsApplied are
-// the ordinary edits; ConceptsProposed is the number of governed ops bundled
+// the ordinary edits that took effect; ConceptsProposed is the number of governed ops bundled
 // into ChangesetID (with ChangesetURL a best-effort link to review it). DryRun
 // reports a dry-run plan rather than executed work, and Pending edits the
 // server has not yet confirmed applying.
@@ -152,6 +152,8 @@ type PushConceptsResult struct {
 	// already in review, so ChangesetID names that one and nothing new was
 	// created.
 	ChangesetUnchanged bool
+	// Suggested counts the direct edits the server saved as suggestions.
+	Suggested int
 	// Waiting names the governed terms whose change waits for review in
 	// the change-set: it takes effect when the change-set merges.
 	Waiting []string
@@ -1139,6 +1141,7 @@ func conceptResult(proj *bproject.Project, outcome *venue.PushTermsOutcome, dryR
 		ConceptsProposed:   outcome.ConceptsProposed,
 		ChangesetID:        outcome.ChangesetID,
 		ChangesetUnchanged: outcome.ChangesetUnchanged,
+		Suggested:          len(outcome.Suggested),
 		Waiting:            outcome.Waiting,
 		DryRun:             dryRun,
 		Pending:            pending && !dryRun,

@@ -299,6 +299,21 @@ describe("Sync now", () => {
     );
   });
 
+  it("names the terms outside the region the person manages", async () => {
+    vi.spyOn(api, "syncProjectContext").mockResolvedValue({
+      ...SYNC_RESULT,
+      push: { ...SYNC_RESULT.push!, outside_region: ["boat", "ship"] },
+    });
+    render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
+    await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    await waitFor(() =>
+      expect(slot("share-sync-outside-region")?.textContent).toBe(
+        "Saved as a suggestion, because these terms are outside the region you manage: boat; ship",
+      ),
+    );
+    expect(slot("share-sync-left-to-review")).toBeNull();
+  });
+
   it("names what the pull passed over", async () => {
     vi.spyOn(api, "syncProjectContext").mockResolvedValue({
       ...SYNC_RESULT,
