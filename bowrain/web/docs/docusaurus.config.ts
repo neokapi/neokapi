@@ -1,5 +1,6 @@
 import { themes as prismThemes } from "prism-react-renderer";
-import type { Config } from "@docusaurus/types";
+import type { AllContent, Config, PluginContentLoadedActions } from "@docusaurus/types";
+import type { LoadedContent } from "@docusaurus/plugin-content-docs";
 import type * as Preset from "@docusaurus/preset-classic";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -347,6 +348,32 @@ const config: Config = {
         ],
       },
     ],
+    // The name and the address of every page, by its id, for the overview
+    // (src/pages/index.tsx). A name is the one the menu shows, in the language
+    // of the build.
+    function pageNames() {
+      return {
+        name: "page-names",
+        allContentLoaded({
+          allContent,
+          actions,
+        }: {
+          allContent: AllContent;
+          actions: PluginContentLoadedActions;
+        }) {
+          const { loadedVersions } = allContent["docusaurus-plugin-content-docs"]
+            .default as LoadedContent;
+          actions.setGlobalData(
+            Object.fromEntries(
+              loadedVersions[0].docs.map((doc) => [
+                doc.id,
+                { label: doc.frontMatter.sidebar_label ?? doc.title, path: doc.permalink },
+              ]),
+            ),
+          );
+        },
+      };
+    },
     // @neokapi/docs-shared ships raw TS (main: src/index.ts). In this standalone
     // (non-workspace) docs build it resolves under node_modules/.pnpm, which
     // Docusaurus's babel-loader excludes by default — so its `export type {…}`
@@ -393,17 +420,17 @@ const config: Config = {
         alt: "Bowrain",
         src: "img/logo.png",
         // The logo navigates back out to the Bowrain marketing landing page
-        // (one level up from the docs), not to the docs root — the "Home" item
-        // below covers the docs landing page. target _self keeps it in-tab.
+        // (one level up from the docs), not to the docs root, which the "Overview"
+        // item below opens. target _self keeps it in-tab.
         href: BOWRAIN_WEB_SITE,
         target: "_self",
       },
       items: [
         {
-          // Docs landing page (src/pages/index.tsx). Added because the logo now
-          // leaves the docs site for the marketing landing page.
+          // The overview of the docs (src/pages/index.tsx), which the logo does
+          // not lead to.
           to: "/",
-          label: "Home",
+          label: "Overview",
           position: "left",
         },
         {
@@ -468,7 +495,7 @@ const config: Config = {
         {
           title: "Bowrain",
           items: [
-            { label: "Getting Started", to: "/" },
+            { label: "Overview", to: "/" },
             { label: "Using Bowrain", to: "/server/web-overview" },
             { label: "Connectors", to: "/server/connectors" },
             { label: "Connector maturity", to: "/connector-maturity" },

@@ -752,7 +752,7 @@ port** as the REST API using h2c (cleartext HTTP/2): requests carrying
 `Content-Type: application/grpc` are routed to the gRPC handler, everything else
 to the REST handler. There is no separate gRPC port or TLS flag; the server
 runs behind a TLS-terminating reverse proxy in production (see
-[Self-Hosting](/server/self-hosting#reverse-proxy)), which routes `/neokapi.*`
+[Self-hosting](/server/self-hosting#reverse-proxy)), which routes `/neokapi.*`
 to the server.
 
 ### Service Definition {#service-definition}
