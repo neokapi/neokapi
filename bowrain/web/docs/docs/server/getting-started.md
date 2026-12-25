@@ -133,6 +133,8 @@ the run that delivers the results. In **Content**, **Languages** shows the
 ## Where the translations go {#where-the-translations-go}
 
 - A [connected repository](/server/connectors/github) gets them as a pull request.
+- A file you uploaded comes back from its page, with
+  [**Download translation**](/server/project-overview#download-the-translation).
 - In a [connected folder](/connect) that holds the original files, `kapi pull`
   writes the translated ones.
 - A script or a build of your own reads them

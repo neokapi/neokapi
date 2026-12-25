@@ -9,7 +9,7 @@ export { PortalThemeProvider, usePortalThemeClass } from "./lib/portal-theme";
 // growing its own; see lib/when.ts and preview/download.ts.
 export { relativeTime } from "./lib/when";
 export { formatSize } from "./components/resource-browser/utils";
-export { formatBytes } from "./components/preview/download";
+export { downloadBlob, formatBytes } from "./components/preview/download";
 
 // Hooks
 export { useIsMobile } from "./hooks/use-mobile";

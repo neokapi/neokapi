@@ -37,7 +37,6 @@ export const WithExportHandler: Story = {
     project: sampleProject,
     fileName: "messages.json",
     onBack: fn(),
-    onExport: fn(),
   },
 };
 

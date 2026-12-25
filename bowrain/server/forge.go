@@ -560,13 +560,9 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 		}
 	}
 
-	rows, err := s.ContentStore.ListBlockHashes(ctx, proj.ID, stream)
+	unplaced, err := s.unplacedItems(ctx, proj.ID, stream)
 	if err != nil {
-		return nil, fmt.Errorf("list the places of the texts: %w", err)
-	}
-	unplaced := map[string]bool{}
-	for _, row := range rows {
-		unplaced[row.ItemName] = unplaced[row.ItemName] || row.Position == 0 && !row.Gone
+		return nil, err
 	}
 
 	var out []platconn.DocumentTranslation
@@ -574,60 +570,91 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 		if translations[item.Name] {
 			continue
 		}
-		blocks, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
-			ProjectID: proj.ID, Stream: stream, ItemName: item.Name, Order: platstore.BlockOrderDocument,
-		})
+		texts, err := s.readItemTexts(ctx, proj, stream, item)
 		if err != nil {
-			return nil, fmt.Errorf("get blocks for %s: %w", item.Name, err)
-		}
-		blocks = slices.DeleteFunc(blocks, func(sb *venue.StoredBlock) bool { return sb.Block == nil })
-		texts := make([]platconn.TranslatedText, len(blocks))
-		for i, sb := range blocks {
-			texts[i] = platconn.TranslatedText{
-				Key:         platstore.ItemBlockPrior(item.ID, sb.SourceID, sb.Block.ID, "", "").Key,
-				ContentHash: sb.ContentHash,
-				ContextHash: sb.ContextHash,
-				Codes:       edit.CodesOnly(sb.Block.SourceRuns()),
-				Name:        sb.Block.Name,
-			}
-		}
-		decisions, err := decisionsWithoutBasis(ctx, s.ContentStore, proj, stream, item.Name, blocks)
-		if err != nil {
-			return nil, fmt.Errorf("read the decisions on %s: %w", item.Name, err)
+			return nil, err
 		}
 		for _, locale := range proj.TargetLanguages {
-			doc := platconn.DocumentTranslation{
-				Source:       item.Name,
-				Path:         targetPathFor(item.Name, sourceLang, string(locale)),
-				Format:       item.Format,
-				Locale:       locale,
-				SourceLocale: proj.DefaultSourceLanguage,
-				Texts:        slices.Clone(texts),
-				Ordered:      !unplaced[item.Name],
-			}
-			if doc.Path == doc.Source {
-				continue
-			}
-			translated := false
-			for i, sb := range blocks {
-				if !sb.Block.HasTarget(locale) || governed && !targetApproved(sb.Block, locale) {
-					continue
-				}
-				if turnedDown.reject(item.Name, sb, locale) {
-					continue
-				}
-				decision := decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(model.Variant(locale))}]
-				if runs, current := translationOf(sb, locale, proj.DefaultSourceLanguage, decision); len(runs) > 0 {
-					doc.Texts[i].Translation, doc.Texts[i].Current = runs, current
-					translated = true
-				}
-			}
-			if translated {
+			doc, translated := texts.into(locale, governed, turnedDown)
+			doc.Ordered = !unplaced[item.Name]
+			if doc.Path != doc.Source && translated > 0 {
 				out = append(out, doc)
 			}
 		}
 	}
 	return out, nil
+}
+
+// unplacedItems are the items of a stream with a text whose place in its
+// document the project never recorded.
+func (s *Server) unplacedItems(ctx context.Context, projectID, stream string) (map[string]bool, error) {
+	rows, err := s.ContentStore.ListBlockHashes(ctx, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("list the places of the texts: %w", err)
+	}
+	out := map[string]bool{}
+	for _, row := range rows {
+		out[row.ItemName] = out[row.ItemName] || row.Position == 0 && !row.Gone
+	}
+	return out, nil
+}
+
+// itemTexts are the texts of one item in the order its document reads, with
+// what tells which translations of them may leave the project.
+type itemTexts struct {
+	proj      *platstore.Project
+	item      *platstore.Item
+	blocks    []*venue.StoredBlock
+	decisions map[decisionOn]venue.UnitDecision
+}
+
+func (s *Server) readItemTexts(ctx context.Context, proj *platstore.Project, stream string, item *platstore.Item) (itemTexts, error) {
+	blocks, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
+		ProjectID: proj.ID, Stream: stream, ItemName: item.Name, Order: platstore.BlockOrderDocument,
+	})
+	if err != nil {
+		return itemTexts{}, fmt.Errorf("get blocks for %s: %w", item.Name, err)
+	}
+	t := itemTexts{proj: proj, item: item, blocks: slices.DeleteFunc(blocks, func(sb *venue.StoredBlock) bool { return sb.Block == nil })}
+	if t.decisions, err = decisionsWithoutBasis(ctx, s.ContentStore, proj, stream, item.Name, t.blocks); err != nil {
+		return itemTexts{}, fmt.Errorf("read the decisions on %s: %w", item.Name, err)
+	}
+	return t, nil
+}
+
+// into is the item in one language, with the translations that may leave the
+// project, by the rule of materializeDelivery, and how many those are. governed
+// is workflowReviewEnabled of the project. A translation without words, and one
+// of a text that isn't for translation, stays here: it would take the text of
+// the document away. The caller says whether the texts are Ordered.
+func (t itemTexts) into(locale model.LocaleID, governed bool, turnedDown rejections) (doc platconn.DocumentTranslation, translated int) {
+	doc = platconn.DocumentTranslation{
+		Source:       t.item.Name,
+		Path:         targetPathFor(t.item.Name, string(t.proj.DefaultSourceLanguage), string(locale)),
+		Format:       t.item.Format,
+		Locale:       locale,
+		SourceLocale: t.proj.DefaultSourceLanguage,
+		Texts:        make([]platconn.TranslatedText, len(t.blocks)),
+	}
+	for i, sb := range t.blocks {
+		text := platconn.TranslatedText{
+			Key:         platstore.ItemBlockPrior(t.item.ID, sb.SourceID, sb.Block.ID, "", "").Key,
+			ContentHash: sb.ContentHash,
+			ContextHash: sb.ContextHash,
+			Codes:       edit.CodesOnly(sb.Block.SourceRuns()),
+			Name:        sb.Block.Name,
+		}
+		leaves := sb.Block.Translatable && model.RunsHaveContent(sb.Block.TargetRuns(locale)) && (!governed || targetApproved(sb.Block, locale)) && !turnedDown.reject(t.item.Name, sb, locale)
+		if leaves {
+			decision := t.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(model.Variant(locale))}]
+			if runs, current := translationOf(sb, locale, t.proj.DefaultSourceLanguage, decision); len(runs) > 0 {
+				text.Translation, text.Current = runs, current
+				translated++
+			}
+		}
+		doc.Texts[i] = text
+	}
+	return doc, translated
 }
 
 // decisionsWithoutBasis reads the decisions on the translations of an item that

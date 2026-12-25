@@ -890,26 +890,6 @@ func (s *Server) HandleGetWordCount(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
-// HandleExportTranslatedFile answers the editor's export request.
-//
-// Server-side merged-file export is not available and will not become
-// available: source bytes stopped being stored in the Item model in #136, so
-// there is nothing to merge into. `kapi pull` is the export path.
-//
-// That refusal is permanent and expected, so it travels as a 501 rather than a
-// 500. A 500 renders "the server hit an unexpected error", buries the sentence
-// naming the alternative in the server log, and pages the on-call for a working
-// endpoint. A 501 states the condition and puts the sentence in the body, where
-// the caller reads it.
-func (s *Server) HandleExportTranslatedFile(c *echo.Context) error {
-	if s.ContentStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
-	}
-	return c.JSON(http.StatusNotImplemented, ErrorResponse{
-		Error: "server-side file export is not available: use 'kapi pull' to export translated files",
-	})
-}
-
 // HandleLookupMemoryForBlock looks up content-memory matches for a specific block.
 func (s *Server) HandleLookupMemoryForBlock(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {

@@ -32,6 +32,7 @@ async function injectAuthCookie(page: Page, authToken: string) {
 
 interface ServedBlock {
   id: string;
+  source?: string;
   targets?: Record<string, { text?: string; status?: string }>;
   target_revisions?: Record<string, string>;
 }
@@ -61,7 +62,7 @@ const FRENCH_TEXT = "Tableau de bord Acme";
  *   upload (incl. a bogus-extension file → per-file skip message, task 5)
  *   → the upload's run drafts the file → open the editor → edit a draft
  *   → approve it (review button, tasks 1-3)
- *   → RELOAD → review state persisted per locale → export the merged file.
+ *   → RELOAD → review state persisted per locale → download the translated file.
  *
  * Flake hardening: single worker, web-first assertions only (no fixed
  * sleeps), and the approve step waits for the decision's change set to be
@@ -87,8 +88,8 @@ test.describe("Editor happy path", () => {
     projectId = proj.id;
   });
 
-  test("upload → draft → edit → approve → reload persists review → export", async ({ page }) => {
-    // The full loop crosses upload, editor, review round-trip, and export;
+  test("upload → draft → edit → approve → reload persists review → download", async ({ page }) => {
+    // The full loop crosses upload, editor, review round-trip, and download;
     // give it headroom over the default 60s without ever sleeping.
     test.setTimeout(120_000);
 
@@ -208,18 +209,26 @@ test.describe("Editor happy path", () => {
       page.getByTestId("visual-editor-card").getByText("Approved", { exact: true }),
     ).toBeVisible();
 
-    // ── 6. Export ────────────────────────────────────────────────────────────
-    // Server-side merged-file export is deliberately unimplemented (the
-    // server stores no source bytes; `kapi pull` is the export
-    // path — the Export button works in the desktop app, which has the local
-    // file). The web contract is an EXPLICIT notice, never a silent no-op.
-    await page.getByTestId("export-btn").click();
-    await expect(page.getByText("Couldn't export the file")).toBeVisible();
-    await expect(page.getByText(/kapi pull/)).toBeVisible();
+    // ── 6. Download ──────────────────────────────────────────────────────────
+    // The server keeps no file, so the person gives the original again. The
+    // approved text is written into it, and the drafts stay out.
+    const before = (await servedBlocks()).find((b) => b.targets?.fr?.text === FRENCH_TEXT);
+    await page.getByRole("button", { name: "Download translation" }).click();
+    await expect(page.getByText(/^1 of \d+ texts translated$/)).toBeVisible();
+    const downloading = page.waitForEvent("download");
+    await page.locator('[data-slot="original-file"]').setInputFiles(seedFile);
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe("app-strings.fr.json");
+    const original = fs.readFileSync(seedFile, "utf8");
+    expect(before?.source).toBeTruthy();
+    expect(fs.readFileSync(await download.path(), "utf8")).toBe(
+      original.replace(JSON.stringify(before?.source), JSON.stringify(FRENCH_TEXT)),
+    );
+    await page.getByRole("button", { name: "Done" }).click();
 
-    // Assert the merged content through the served API instead: the block
-    // carries the edited fr target with per-locale established status, and the
-    // OTHER target locale (de) is untouched by the fr review (task 3).
+    // The served block carries the edited fr target with per-locale established
+    // status, and the OTHER target locale (de) is untouched by the fr review
+    // (task 3).
     const edited = (await servedBlocks()).find((b) => b.targets?.fr?.text === FRENCH_TEXT);
     expect(edited, "the edited block must be in the merged payload").toBeTruthy();
     expect(edited?.targets?.fr?.status).toBe("established");

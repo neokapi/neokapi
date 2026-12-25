@@ -38,6 +38,9 @@ import type {
   AITranslateFileRequest,
   TranslationStats,
   WordCountResult,
+  FileTranslation,
+  TranslatedFile,
+  TranslatedFileRequest,
   ProviderConfig,
   ProviderConfigWithKey,
   MemoryEntryInfo,
@@ -744,13 +747,24 @@ export interface ApiAdapter {
     fileName: string,
     stream?: string,
   ): Promise<WordCountResult>;
-  exportTranslatedFile(
+  /** What an item's file would get in a language, before anybody looks for the file. */
+  getFileTranslation(
     workspaceSlug: string,
     projectId: string,
-    fileName: string,
-    targetLocale: string,
-    stream?: string,
-  ): Promise<Blob>;
+    request: TranslatedFileRequest,
+  ): Promise<FileTranslation>;
+  /**
+   * The file an item was uploaded from, given again, with the item's translation
+   * written into it. A file with other texts is refused with `file_differs` and
+   * the counts; `partial` writes the texts that are the same.
+   */
+  translateFile(
+    workspaceSlug: string,
+    projectId: string,
+    request: TranslatedFileRequest,
+    original: File,
+    partial?: boolean,
+  ): Promise<TranslatedFile>;
   getTranslationDashboard(
     workspaceSlug: string,
     projectId: string,

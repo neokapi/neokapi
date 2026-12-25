@@ -2063,6 +2063,11 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/:id/items/:ref/one", s.HandleGetItem) // ?item=path/to/file
 	g.POST("/:id/items/:ref", s.HandleUploadFiles)
 	g.DELETE("/:id/items/:ref", s.HandleRemoveFile) // ?item=path/to/file
+	// The document in another language, written into the file a person gives
+	// again. Reading and writing that file is throttled as a synchronous
+	// translation is.
+	g.GET("/:id/items/:ref/translated", s.HandleGetFileTranslation) // ?item=&locale=
+	g.POST("/:id/items/:ref/translated", s.HandleTranslateFile, aiLimit)
 
 	// Blocks, Bowrain AD-011: /:ws/:id/blocks/:ref
 	g.GET("/:id/blocks/:ref", s.HandleGetFileBlocks) // ?item=&locale=&status=&q=&translatable=
@@ -2115,7 +2120,6 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// A per-IP AI throttle (003) still fronts it so a client cannot burst spend.
 	g.POST("/:id/actions/:ref/ai-translate", s.HandleAITranslate, aiLimit)
 	g.POST("/:id/actions/:ref/tm-translate", s.HandleMemoryTranslate)
-	g.POST("/:id/actions/:ref/export", s.HandleExportTranslatedFile)
 	g.POST("/:id/actions/:ref/qa-check", s.HandleCheckFile)
 	g.POST("/:id/actions/:ref/qa-check-block", s.HandleCheckBlock)
 	g.POST("/:id/actions/:ref/term-enforce", s.HandleTermEnforce)
