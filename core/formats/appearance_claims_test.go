@@ -9,8 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats"
+	"github.com/neokapi/neokapi/core/formats/html"
 	"github.com/neokapi/neokapi/core/formats/openxml"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/registry"
 )
 
 // A document can claim any chain of styles, any part of a table and any number
@@ -147,9 +150,136 @@ var claimedLooks = []struct {
 			return slideFile(t, `<p:sp><p:txBody><a:p><a:r><a:rPr><a:solidFill><a:srgbClr val="FF0000">`+strings.Repeat(`<a:lumMod val="90000"/>`, n)+`</a:srgbClr></a:solidFill></a:rPr><a:t>x</a:t></a:r></a:p></p:txBody></p:sp>`)
 		},
 	},
+	{
+		// Each element has to be compared with each rule to know which hold.
+		name: "many rules for many elements", few: fewCells, read: pageReader, looks: model.AppearanceAnnotation{Color: model.RGB(255, 0, 0)},
+		file: func(t *testing.T, n int) string {
+			var page strings.Builder
+			page.WriteString("<style>" + strings.Repeat("p{color:red}", n) + "</style>")
+			for i := range n {
+				fmt.Fprintf(&page, `<p id="p%d">x</p>`, i)
+			}
+			return page.String() + words
+		},
+	},
+	{
+		name: "elements with many classes, and rules for all of them", few: 500, read: pageReader,
+		file: func(t *testing.T, n int) string {
+			var page strings.Builder
+			page.WriteString("<style>")
+			for i := range n {
+				fmt.Fprintf(&page, `.c%d{color:red}`, i)
+			}
+			page.WriteString("</style>")
+			var classes strings.Builder
+			for i := range 100 {
+				fmt.Fprintf(&classes, "c%d ", i+n)
+			}
+			for i := range n {
+				fmt.Fprintf(&page, `<p id="p%d" class="%s">x</p>`, i, classes.String())
+			}
+			return page.String() + words
+		},
+	},
+	{
+		// Each class is looked up in each sheet, and no rule holds. What the elements
+		// state themselves still does.
+		name: "elements with many classes in a page of many style sheets", few: fewCells, read: pageReader, looks: model.AppearanceAnnotation{Color: model.RGB(255, 0, 0)},
+		file: func(t *testing.T, n int) string {
+			var page, classes strings.Builder
+			for i := range 100 {
+				fmt.Fprintf(&page, "<style>.s%d{color:blue}</style>", i)
+				fmt.Fprintf(&classes, "c%d ", i)
+			}
+			for i := range n {
+				fmt.Fprintf(&page, `<p id="p%d" class="%s" style="color:red">x</p>`, i, classes.String())
+			}
+			return page.String() + words
+		},
+	},
+	{
+		name: "tags that nobody closes", few: 5000, read: pageReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter, CellBackground: model.RGB(255, 0, 0)},
+		file: func(t *testing.T, n int) string {
+			return strings.Repeat(`<table><tr><td bgcolor="red"><p align="center"><li>`, 100) + "x" + strings.Repeat(`</table>`, 100) + strings.Repeat(`<p><li></div>x`, n) + words
+		},
+	},
+	{
+		name: "a rule with a very long value, and a style in every element", few: fewCells, read: pageReader,
+		file: func(t *testing.T, n int) string {
+			long := strings.Repeat("x", 50*n)
+			return "<style>p{color:" + long + ";background:url(" + long + ")}</style>" + strings.Repeat(`<p style="color:`+strings.Repeat("(", 50)+`">x</p>`, n) + words
+		},
+	},
+	{
+		// A cell that is empty has its colour in each of the rows it covers.
+		name: "empty cells that reach down for ever", few: 500, read: pageReader, spans: func(int) int { return 0 },
+		file: func(t *testing.T, n int) string {
+			return "<table><tr><td>x</td>" + strings.Repeat(`<td rowspan="65534" bgcolor="red"></td><td></td>`, n) + "</tr>" + strings.Repeat("<tr><td>x</td></tr>", n) + "</table>"
+		},
+	},
+	{
+		name: "many colours on a page", few: fewCells, read: pageReader, spans: func(n int) int { return n },
+		file: func(t *testing.T, n int) string {
+			return "<p>" + strings.Repeat(`<b style="color:red">x</b><b style="color:lime">x</b>`, n/2) + "</p>" + words
+		},
+	},
+	{
+		// The chapters share one style sheet, which is read once, and what matching
+		// its rules may cost counts for the book.
+		name: "many chapters with one large style sheet", few: 100, read: bookReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter},
+		file: func(t *testing.T, n int) string {
+			return bookFile(t, n, n, strings.Repeat("p{text-align:center}", 20*n), `<link rel="stylesheet" href="a.css"/><p>x</p>`)
+		},
+	},
+	{
+		// The sheets are as long as a sheet may be, and a book has one budget for all
+		// of them. The first chapter is in the first one.
+		name: "many chapters with a large style sheet each", few: 50, read: bookReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter},
+		file: func(t *testing.T, n int) string {
+			return bookFile(t, n, n, "", "<style>"+strings.Repeat("p{text-align:center}", 15_000)+"</style><p>x</p>")
+		},
+	},
+	{
+		name: "a book that names one chapter many times", few: fewCells, read: bookReader,
+		file: func(t *testing.T, n int) string { return bookFile(t, 1, n, "", strings.Repeat("<p>x</p>", 20*n)) },
+	},
 }
 
 func officeReader() format.DataFormatReader { return openxml.NewReader() }
+
+func pageReader() format.DataFormatReader { return html.NewReader() }
+
+func bookReader() format.DataFormatReader {
+	reg := registry.NewFormatRegistry()
+	formats.RegisterAll(reg)
+	r, err := reg.NewReader("epub")
+	if err != nil {
+		panic(err)
+	}
+	return r
+}
+
+// words is so much plain text that it is what most of a page looks like.
+var words = "<h1>" + strings.Repeat("words ", 10_000) + "</h1>"
+
+// bookFile is a book of some chapters that are all the same, with a style sheet
+// beside them, whose order names a chapter named times.
+func bookFile(t *testing.T, chapters, named int, sheet, body string) string {
+	files := map[string]string{
+		"META-INF/container.xml": `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="a.opf"/></rootfiles></container>`,
+		"a.css":                  sheet,
+	}
+	var manifest, spine strings.Builder
+	for i := range chapters {
+		fmt.Fprintf(&manifest, `<item id="c%d" href="c%d.xhtml"/>`, i, i)
+		files[fmt.Sprintf("c%d.xhtml", i)] = `<html xmlns="http://www.w3.org/1999/xhtml"><body>` + body + `</body></html>`
+	}
+	for i := range named {
+		fmt.Fprintf(&spine, `<itemref idref="c%d"/>`, i%chapters)
+	}
+	files["a.opf"] = `<package xmlns="http://www.idpf.org/2007/opf"><manifest>` + manifest.String() + `</manifest><spine>` + spine.String() + `</spine></package>`
+	return zipOf(t, files)
+}
 
 func wordFile(t *testing.T, styles, body string) string {
 	const ns = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"`
