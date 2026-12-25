@@ -59,12 +59,10 @@ When you own a workspace and nobody else in it may approve, you decide once: you
 - A draft that fails a check is written once more with the finding in the prompt. If it fails again, it waits for a person. ([#4909](https://github.com/neokapi/neokapi/pull/4909))
 - A task closes by itself when nothing waits any more. ([#5374](https://github.com/neokapi/neokapi/pull/5374))
 
-<!-- KEEP IF #5420 -->
 ### Find a word to avoid before anybody translates it
 
 A source text that has a forbidden word or fails a rule of the voice isn't translated until somebody corrects the text or the rule. Home names the documents under **Drafting waits for the source text**, with a link to each. Then the next run translates the text. The word counts once, on the source text, and no longer fails each translation of it. ([#5420](https://github.com/neokapi/neokapi/pull/5420))
 
-<!-- /KEEP -->
 ### Keep a source text corrected in Bowrain
 
 When somebody corrects a source text in Bowrain, a push of the older text from the file no longer replaces it. When the file has changed too, Review shows both texts, and a person picks one or writes another. ([#5096](https://github.com/neokapi/neokapi/pull/5096), [#5110](https://github.com/neokapi/neokapi/pull/5110))
@@ -93,10 +91,7 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 
 ## Known limits
 
-- `kapi push` doesn't send a correction somebody made in a file to a translation that Bowrain already has. Make the correction in Bowrain.
-<!-- KEEP IF #5415 -->
-Until then, `kapi pull` leaves the correction in the file. ([#5415](https://github.com/neokapi/neokapi/pull/5415))
-<!-- /KEEP -->
+- `kapi push` doesn't send a correction somebody made in a file to a translation that Bowrain already has. Make the correction in Bowrain. Until then, `kapi pull` leaves the correction in the file. ([#5415](https://github.com/neokapi/neokapi/pull/5415))
 - A file you uploaded in the web app that went through a stream before this update can show its texts in the wrong order. Upload it again.
 
 ## What breaks, and what to do
@@ -115,9 +110,7 @@ Until then, `kapi pull` leaves the correction in the file. ([#5415](https://gith
 
 ### Checks decide more
 
-<!-- KEEP IF #5420 -->
 - **A source text that fails a rule isn't translated.** A project with many such texts drafts less after the update, until the texts or the rules are corrected. The translations it has stay. A rule that is only suggested or advisory holds nothing back, and neither does `translate_after: none`. ([#5420](https://github.com/neokapi/neokapi/pull/5420))
-<!-- /KEEP -->
 - **Bowrain fails what `kapi check` fails**: a translation that lost a placeholder, breaks a term rule or a required pattern, or repeats its source. After the upgrade it checks every translation again, and a language can go from Translated to Pending for texts nobody touched. Approve a name that is right as it is, or keep it as a term that stays the same in every language. ([#4863](https://github.com/neokapi/neokapi/pull/4863), [#4786](https://github.com/neokapi/neokapi/pull/4786), [#5249](https://github.com/neokapi/neokapi/pull/5249), [#5337](https://github.com/neokapi/neokapi/pull/5337))
 - **Source texts are checked against the terms in every project**, also without a voice. Where a word is to be avoided, the browser refuses an edit that brings it in. ([#5398](https://github.com/neokapi/neokapi/pull/5398))
 - **A published bundle leaves out a translation that fails a check**, and the site shows the original text there. Correct the translation, and the next bundle has it. ([#5359](https://github.com/neokapi/neokapi/pull/5359))
@@ -129,7 +122,7 @@ Until then, `kapi pull` leaves the correction in the file. ([#5415](https://gith
 ### Who may decide
 
 - **A word to prefer or to avoid waits for another member**, also when its author manages terms. So does taking away such a rule. ([#4750](https://github.com/neokapi/neokapi/pull/4750), [#4642](https://github.com/neokapi/neokapi/pull/4642), [#4666](https://github.com/neokapi/neokapi/pull/4666), [#5258](https://github.com/neokapi/neokapi/pull/5258))
-- **Where a rule applies is part of the review.** Limiting a rule to one brand or channel, or lifting such a limit, waits for another member. The page of the change says where it applies now and before. ([#5412](https://github.com/neokapi/neokapi/pull/5412))
+- **Where a rule applies is part of the review.** Limiting a rule to one brand or channel, or lifting such a limit, waits for another member. The page of the change says where it applies now and before. ([#5412](https://github.com/neokapi/neokapi/pull/5412)) The same review covers every form of a forbidden word, a rival's name or a name that stays untranslated: adding, changing or removing one waits. Writing such a word, or a preferred term, in another case waits, too. ([#5424](https://github.com/neokapi/neokapi/pull/5424))
 - **Keeping a rule** takes the right to review, and to change the term in every project that has it. Without both, your answer is a suggestion. ([#5349](https://github.com/neokapi/neokapi/pull/5349))
 - **Rejecting a translation** takes the permission to review its language. A member who may only translate edits the text or leaves a note. ([#5156](https://github.com/neokapi/neokapi/pull/5156), [#5204](https://github.com/neokapi/neokapi/pull/5204))
 - **Changing a voice** takes the permission `manage_voice` in the whole workspace. Anybody else's change is a suggestion. ([#5281](https://github.com/neokapi/neokapi/pull/5281))
@@ -224,17 +217,18 @@ Until then, `kapi pull` leaves the correction in the file. ([#5415](https://gith
 
 ## How to upgrade
 
-**On bowrain.cloud** the server is up to date already. Reload the web app. On each machine and in CI, update kapi and the plugin, for example with `brew upgrade kapi-cli bowrain-cli`. Then rename the settings that the kapi 1.5.0 notes list.
+**On bowrain.cloud** the server is up to date already. Reload the web app. On each machine and in CI, update kapi and the plugin, for example with `brew upgrade kapi-cli bowrain-cli`. Then rename the settings that the kapi 1.5.0 notes list. kapi for Windows follows in a few days. On Windows, update kapi first and the plugin after it, because an older kapi doesn't open a project that the new plugin has opened.
 
 **On a server of your own:**
 
 1. Back up the PostgreSQL database.
 2. Set `BOWRAIN_APP_PUBLIC_URL`, the address people open in a browser. Without it, the server sends no email that holds a link. The reference `compose.yaml` stops with a message while it is empty, and takes the `BOWRAIN_SMTP_*` settings of your mail server. ([#5179](https://github.com/neokapi/neokapi/pull/5179), [#5184](https://github.com/neokapi/neokapi/pull/5184), [#5189](https://github.com/neokapi/neokapi/pull/5189))
 3. For the GitHub App, set `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`. ([#4327](https://github.com/neokapi/neokapi/pull/4327))
-4. Update the server and the worker together. The server updates its database when it starts, and stops when it can't. ([#4563](https://github.com/neokapi/neokapi/pull/4563), [#5372](https://github.com/neokapi/neokapi/pull/5372))
-5. Bowrain then checks the source texts and the translations of each project once. ([#5249](https://github.com/neokapi/neokapi/pull/5249), [#5372](https://github.com/neokapi/neokapi/pull/5372))
-6. Ask everybody to update kapi and its plugin. A project refuses a push from an older kapi once kapi 1.5.0 has pushed to it, or somebody uploaded a file. ([#5397](https://github.com/neokapi/neokapi/pull/5397))
-7. If you use `BOWRAIN_AUDIT_RETENTION_DAYS`, push every project once before you set or shorten it. The first push reads the log to find corrections made on the server.
+4. Copy the text of each voice that exists only on the server, and write it again after the update. The list of voices starts empty then. A person who may manage voices pushes each project, and the push brings its voices back. The server keeps the old ones in the table `voice_profiles_legacy`.
+5. Update the server and the worker together. The server updates its database when it starts, and stops when it can't. ([#4563](https://github.com/neokapi/neokapi/pull/4563), [#5372](https://github.com/neokapi/neokapi/pull/5372))
+6. Bowrain then checks the source texts and the translations of each project once. ([#5249](https://github.com/neokapi/neokapi/pull/5249), [#5372](https://github.com/neokapi/neokapi/pull/5372))
+7. Ask everybody to update kapi and its plugin. A project refuses a push from an older kapi once kapi 1.5.0 has pushed to it, or somebody uploaded a file. ([#5397](https://github.com/neokapi/neokapi/pull/5397))
+8. If you use `BOWRAIN_AUDIT_RETENTION_DAYS`, push every project once before you set or shorten it. The first push reads the log to find corrections made on the server.
 
 The server's own `BOWRAIN_*` settings keep their names. The variables that kapi reads have new ones, such as `KAPI_SERVER_TOKEN`. The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0) have the table, under **Settings and variables have new names**.
 
@@ -282,6 +276,7 @@ The server's own `BOWRAIN_*` settings keep their names. The variables that kapi 
 - The strings of a JSON, YAML, properties or gettext file are shown under their keys. ([#5099](https://github.com/neokapi/neokapi/pull/5099))
 - Review leaves out test languages, such as `qps`, unless you follow one. ([#5106](https://github.com/neokapi/neokapi/pull/5106))
 - A character reference in a file, such as `&mdash;`, is shown as its character in Review, in the editor and on the phone. 1.4.0 showed "styled text" in its place. ([#5111](https://github.com/neokapi/neokapi/pull/5111))
+- In a Word document, a figure number, a page number or a reference such as "see Figure 1" reads as Word shows it. Before, "styled text" stood in its place. A footnote, an equation and a symbol are named, and a line break at the end of a text shows nothing. ([#5423](https://github.com/neokapi/neokapi/pull/5423))
 
 </details>
 
