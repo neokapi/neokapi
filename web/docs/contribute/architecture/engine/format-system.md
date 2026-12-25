@@ -167,8 +167,8 @@ formats apart:
    `formats` capability in each plugin's `manifest.json`. It reads the manifest
    from disk during discovery and does not launch a subprocess. The manifest
    provides the format's metadata: name, extensions, MIME types, the
-   `generative` and `interchange` capabilities, and the attributes and code
-   types its writer writes. The reader and writer factories connect to the
+   `generative`, `interchange` and `multilingual` capabilities, and the
+   attributes and code types its writer writes. The reader and writer factories connect to the
    plugin's Mode-C daemon on demand ([the plugin system](plugin-system.md)). A
    plugin format with the same name as a built-in overrides it, because
    installing a plugin for a format is an explicit signal to prefer it. If two
@@ -364,6 +364,25 @@ cached manifest's `generative` / `interchange` capabilities. Conversion, the
 authoritative source **without loading any plugin**. Neither value is derived
 from `SkeletonStoreConsumer`, because nearly every writer consumes a skeleton if
 it gets one, so that bit does not identify a target. Neither is probed by trial.
+
+A third declared capability says where translations go. In a **multilingual**
+format, one file holds each text in every language. TMX and an Xcode string
+catalog are multilingual. The writer declares it through
+`MultilingualWriter.IsMultilingual()`, or a plugin in its manifest, and the
+registry records it on `FormatInfo.Multilingual`. It is separate from
+`interchange`: TMX has both, and a string catalog is a source file of an app, so
+it has only this one. Three rules hold for every surface that writes a
+translation to the file its project names, whether that file is the document
+itself or a file of its own:
+
+- Several languages can go to one file, and each write adds its language to those
+  the file has.
+- A write into one language leaves the wording of every other language as it is,
+  including languages the project does not name.
+- Writing the same translations again gives the same bytes.
+
+`FormatInfo.HoldsTranslations()` is true for a format that is `interchange` or
+`multilingual`: its file holds translations beside the text.
 
 There are also two derived flags. `FormatInfo.RoundTrip` is probed from
 `SkeletonStoreConsumer`. It means the writer rebuilds from a skeleton, so an edit

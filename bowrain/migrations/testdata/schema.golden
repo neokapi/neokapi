@@ -947,6 +947,7 @@ pending_recipe_changes.path text NOT NULL
 pending_recipe_changes.project_id text NOT NULL
 pending_recipe_changes.status text NOT NULL DEFAULT 'pending'::text
 pending_recipe_changes.value text NOT NULL
+pending_recipe_changes.was text NOT NULL DEFAULT ''::text
 pending_recipe_changes.workspace_id text NOT NULL
 pg_stat_statements.blk_read_time double precision NULL
 pg_stat_statements.blk_write_time double precision NULL

@@ -2,11 +2,14 @@ package commands
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"syscall"
 	"testing"
 
+	"github.com/neokapi/neokapi/host/venue/source"
 	"github.com/neokapi/neokapi/host/venue/transfer"
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
@@ -56,6 +59,45 @@ func TestReportPushGovernance_TextMatchesPushFooter(t *testing.T) {
 		SourceApprovalsProposed: pr.Governance.Proposed,
 	}.FormatText(&push))
 	assert.Contains(t, push.String(), refusedPushLines, "kapi push prints the same lines")
+}
+
+// The push of a run says what the server did with it: under --json as one
+// record of type "push", in text only when it is not known to have landed.
+func TestReportPushIngest(t *testing.T) {
+	automationApp(t)
+	landed := &transfer.PushResult{PushID: "p1", Ingest: "applied"}
+	late := &transfer.PushResult{PushID: "p1", Ingest: "queued"}
+
+	cmd, stdout, stderr := voiceReportCmd()
+	require.NoError(t, reportPushIngest(cmd, nil, landed, false))
+	assert.Empty(t, stderr.String())
+	require.NoError(t, reportPushIngest(cmd, nil, late, false))
+	assert.Equal(t, output.IngestLine("queued", "p1")+"\n", stderr.String())
+	assert.Empty(t, stdout.String())
+
+	cmd, stdout, stderr = voiceReportCmd()
+	require.NoError(t, reportPushIngest(cmd, nil, landed, true))
+	assert.JSONEq(t, `{"type":"push","push_id":"p1","ingest":"applied"}`, stdout.String())
+	assert.Empty(t, stderr.String())
+
+	cmd, stdout, _ = voiceReportCmd()
+	require.NoError(t, reportPushIngest(cmd, nil, &transfer.PushResult{UpToDate: true}, true))
+	assert.Empty(t, stdout.String(), "a run that sent nothing has no push to report")
+}
+
+// A run whose push the server did not apply ends with that failure, and under
+// --json its record says so.
+func TestPushFailed(t *testing.T) {
+	refused := fmt.Errorf("push: %w", &source.PushNotAppliedError{ID: "p1", Reason: "kapi.yaml was changed"})
+	cmd, stdout, _ := voiceReportCmd()
+	require.ErrorIs(t, pushFailed(cmd, nil, refused, true), refused)
+	assert.JSONEq(t, `{"type":"push","push_id":"p1","ingest":"failed","reason":"kapi.yaml was changed"}`, stdout.String())
+
+	cmd, stdout, _ = voiceReportCmd()
+	require.ErrorIs(t, pushFailed(cmd, nil, refused, false), refused)
+	other := errors.New("offline")
+	require.ErrorIs(t, pushFailed(cmd, nil, other, true), other)
+	assert.Empty(t, stdout.String())
 }
 
 // TestReportPushGovernance_JSONLine asserts the --json venue carries the report

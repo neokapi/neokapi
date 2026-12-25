@@ -16,7 +16,7 @@ type BaseFormatWriter struct {
 	Locale     model.LocaleID
 	Encoding   string
 	// RequiresSkeleton declares that this writer can only serialize by injecting
-	// translated text back into the *original* file's skeleton — it cannot
+	// translated text back into the *original* file's skeleton: it cannot
 	// reconstruct a whole document from the content model alone. Packaged /
 	// binary formats (OpenXML, ODF, IDML, ICML, MIF, EPUB, image) set this true;
 	// they are same-format / merge writers and never a cross-format conversion
@@ -25,11 +25,14 @@ type BaseFormatWriter struct {
 	RequiresSkeleton bool
 	// Interchange declares that this is a bilingual translation-interchange
 	// format (XLIFF, PO, TMX, …). These belong to the extract→translate→merge
-	// loop — `kapi extract` captures the source skeleton so `kapi merge` can
-	// round-trip translations back into the original format — so they are NOT
-	// offered as `convert` targets (a converted interchange file carries no
-	// skeleton and cannot be merged back). See AD-005 "Writer output modes".
+	// loop: `kapi extract` captures the source skeleton so `kapi merge` can
+	// round-trip translations back into the original format. They are NOT
+	// offered as `convert` targets, because a converted interchange file carries
+	// no skeleton and cannot be merged back.
 	Interchange bool
+	// Multilingual declares that one file of the format holds a text in every
+	// language, and that this writer adds a language beside the others.
+	Multilingual bool
 	// Binary declares that the writer emits bytes that are not text in a
 	// charset: a ZIP container, an image, a compiled catalog, or bytes another
 	// process already encoded. The run's encoding is recorded on such a writer
@@ -67,6 +70,10 @@ func (b *BaseFormatWriter) Generative() bool { return !b.RequiresSkeleton }
 // IsInterchange reports whether this is a bilingual translation-interchange
 // format (the extract/merge workflow), which is excluded from `convert` targets.
 func (b *BaseFormatWriter) IsInterchange() bool { return b.Interchange }
+
+// IsMultilingual reports whether one file of the format holds a text in every
+// language.
+func (b *BaseFormatWriter) IsMultilingual() bool { return b.Multilingual }
 
 // SetOutput configures the output destination by file path.
 func (b *BaseFormatWriter) SetOutput(path string) error {

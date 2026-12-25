@@ -687,13 +687,22 @@ func (s *Server) changeSection(c *echo.Context, f queueFilter, projects []*queue
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
+	decider := s.termDeciderOf(c, wsID)
 	sec := heldRows(queueChange, nil, func(ctx context.Context) ([]queueRow, error) {
 		open, err := changes(ctx)
 		if err != nil {
 			return nil, err
 		}
-		// Asked once, and only when a change of the caller's own is in review.
-		sole, asked := false, false
+		wrote := make(map[string]bool, len(open.list))
+		for _, ch := range open.list {
+			if wrote[ch.ID], err = s.wroteChange(ctx, ch, open.ops[ch.ID], userID); err != nil {
+				return nil, err
+			}
+		}
+		may, alone, err := s.changeApprovals(ctx, decider, wsID, userID, open, wrote)
+		if err != nil {
+			return nil, err
+		}
 		var rows []queueRow
 		for _, ch := range open.list {
 			from, _, _, pushed := knowledge.PushOriginOf(ch.Origin)
@@ -704,10 +713,7 @@ func (s *Server) changeSection(c *echo.Context, f queueFilter, projects []*queue
 			if !views && at < 0 {
 				continue
 			}
-			mine, err := s.wroteChange(ctx, ch, open.ops[ch.ID], userID)
-			if err != nil {
-				return nil, err
-			}
+			mine := wrote[ch.ID]
 			if !views && !mine {
 				continue
 			}
@@ -722,11 +728,8 @@ func (s *Server) changeSection(c *echo.Context, f queueFilter, projects []*queue
 					continue
 				}
 			default:
-				if mine && !asked {
-					sole, asked = s.soleReviewer(ctx, wsID, userID), true
-				}
-				own = mine && !sole
-				if !own && !approves {
+				own = mine && !alone[ch.ID]
+				if !own && (!approves || !mine && !may[ch.ID]) {
 					continue
 				}
 			}

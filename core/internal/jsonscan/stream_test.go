@@ -31,6 +31,7 @@ func TestStreamScannerParity(t *testing.T) {
 		`{"emoji":"café 😀 end","arr":[1,"x",false]}`,
 		`{"@@locale":"en","msg":"{count, plural, one {# item} other {# items}}"}`,
 		`{"pair":"\ud83d\ude00","lone":"\u00e9"}`,
+		"{\"broken\xea\":\"\xf0\x9f\x98\",\"cut\":\"\xe2\x82\",\"stray\":\"\x82a\"}",
 	}
 	for _, in := range inputs {
 		want, werr := jsonscan.New([]byte(in), "test scanner").Scan()

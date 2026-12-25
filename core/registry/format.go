@@ -20,9 +20,9 @@ import (
 //
 // It is a sentinel because the answer is not always "the recipe is wrong". A
 // format can be supplied by a plugin, so the same recipe reads on a machine
-// that has the plugin and does not on one that doesn't — and a project-wide
-// walk should say which collection it could not open rather than abort over a
-// missing optional dependency. Callers that need to tell "unknown format" from
+// that has the plugin and does not on one that doesn't. A project-wide
+// walk should then say which collection it could not open rather than abort over
+// a missing optional dependency. Callers that need to tell "unknown format" from
 // "the file is broken" match this with errors.Is; nothing should match the
 // message text.
 var ErrUnknownFormat = errors.New("unknown format")
@@ -108,7 +108,7 @@ type FormatInfo struct {
 	// document without knowing any format ids.
 	Family FormatFamily `json:"family,omitempty"`
 	// Generative reports that the writer can serialize a complete document from
-	// the content model alone (no source skeleton) — so the format is a valid
+	// the content model alone (no source skeleton), so the format is a valid
 	// cross-format conversion target. Declarative: for built-ins it is probed
 	// once from the writer's GenerativeWriter capability at registration; for
 	// plugin formats it comes from the cached manifest ("generative" capability),
@@ -118,8 +118,12 @@ type FormatInfo struct {
 	// TMX, …). These belong to the extract→translate→merge loop and are excluded
 	// as `convert` targets. Declarative, like Generative.
 	Interchange bool `json:"interchange,omitempty"`
+	// Multilingual reports that one file of the format holds a text in every
+	// language (TMX, an Xcode string catalog), and that its writer adds a
+	// language beside the others. Declarative, like Generative.
+	Multilingual bool `json:"multilingual,omitempty"`
 	// Editable reports that kapi can faithfully write this format back after an
-	// edit — it has both a reader and a writer and is not a bilingual interchange
+	// edit: it has both a reader and a writer and is not a bilingual interchange
 	// format. This is the set of formats a caller-supplied content edit
 	// (`kapi apply` / `kapi rewrite --edits`) can target, INCLUDING binary
 	// (DOCX/PPTX/…) whose round-trip is what makes editing them safe. Derived from
@@ -157,6 +161,10 @@ func (f *FormatInfo) computeEditable() {
 	f.Editable = f.HasReader && f.HasWriter && !f.Interchange
 }
 
+// HoldsTranslations reports whether a file of the format holds translations
+// beside its text: into one language, or into every language.
+func (f *FormatInfo) HoldsTranslations() bool { return f.Interchange || f.Multilingual }
+
 // FormatRegistry manages available DataFormats and their configurations.
 type FormatRegistry struct {
 	mu       sync.RWMutex
@@ -174,8 +182,8 @@ type FormatRegistry struct {
 	// onMissMu serializes triggerOnMiss so that concurrent callers block until
 	// the in-flight callback completes (the callback typically registers
 	// formats, so it must run without holding mu to avoid self-deadlock). The
-	// onMiss func itself is read under mu. onMissLoaded — guarded by onMissMu —
-	// records whether the current callback has already fired; SetOnMiss resets
+	// onMiss func itself is read under mu. onMissLoaded, guarded by onMissMu,
+	// records whether the current callback has already fired. SetOnMiss resets
 	// it under both locks so a freshly registered callback may fire once.
 	onMiss       func()
 	onMissMu     sync.Mutex
@@ -220,9 +228,9 @@ func (r *FormatRegistry) SetOnMiss(fn func()) {
 // and a retry is worthwhile.
 //
 // onMissMu serializes the whole operation, so concurrent callers block until
-// any in-flight callback completes — guaranteeing lazy-loaded formats are
-// available before a caller retries the lookup, and that the callback fires at
-// most once per registered callback. The callback itself runs without holding
+// any in-flight callback completes. Lazy-loaded formats are then available
+// before a caller retries the lookup, and each registered callback fires at
+// most once. The callback itself runs without holding
 // mu, because it typically calls back into RegisterReader/RegisterWriter (which
 // take mu) to register the newly loaded formats.
 func (r *FormatRegistry) triggerOnMiss() bool {
@@ -244,8 +252,8 @@ func (r *FormatRegistry) triggerOnMiss() bool {
 }
 
 // RegisterReader registers a DataFormatReader factory with static metadata.
-// The signature and display name are provided directly — no reader instance
-// is created during registration, keeping startup fast.
+// The signature and display name are provided directly. No reader instance
+// is created during registration, which keeps startup fast.
 func (r *FormatRegistry) RegisterReader(name FormatID, factory FormatReaderFactory, sig format.FormatSignature, displayName string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -278,12 +286,10 @@ func (r *FormatRegistry) RegisterWriter(name FormatID, factory FormatWriterFacto
 	info := r.getOrCreateInfo(name)
 	info.HasWriter = true
 
-	// Probe the writer's declared Generative capability — but ONLY for built-in
-	// formats. Constructing a built-in writer is cheap and side-effect-free;
-	// for plugin formats the factory dispatches to a daemon, and the capability
-	// is already set declaratively from the cached manifest (RegisterFormatInfo),
-	// so we never instantiate a plugin writer here. This keeps capability
-	// resolution plugin-load-free (AD-005 "Writer output modes").
+	// Probe the capabilities the writer declares, for a built-in format only.
+	// Its writer is cheap to construct and has no side effects. A plugin
+	// format's factory dispatches to a daemon, and its capabilities come from
+	// the cached manifest (RegisterFormatInfo), so no plugin is loaded here.
 	if info.Source == "" || info.Source == SourceBuiltIn {
 		w := factory()
 		if gw, ok := w.(format.GenerativeWriter); ok {
@@ -292,9 +298,12 @@ func (r *FormatRegistry) RegisterWriter(name FormatID, factory FormatWriterFacto
 		if iw, ok := w.(format.InterchangeWriter); ok {
 			info.Interchange = iw.IsInterchange()
 		}
+		if mw, ok := w.(format.MultilingualWriter); ok {
+			info.Multilingual = mw.IsMultilingual()
+		}
 		// A writer that consumes a skeleton store reconstructs the document
-		// byte-for-byte around the edited text — the faithful round-trip that
-		// makes editing binary formats (DOCX/PPTX/…) safe.
+		// byte-for-byte around the edited text, which makes it safe to edit a
+		// binary format (DOCX, PPTX).
 		if _, ok := w.(format.SkeletonStoreConsumer); ok {
 			info.RoundTrip = true
 		}
@@ -409,7 +418,7 @@ func (r *FormatRegistry) RegisterFormatInfo(name FormatID, info FormatInfo) {
 	if info.HasWriter {
 		existing.HasWriter = true
 	}
-	// Generative / Interchange are declared by plugins in the cached manifest;
+	// Generative / Interchange / Multilingual are declared by plugins in the cached manifest;
 	// carry them onto the seeded info so the conversion-target query needs no
 	// plugin load.
 	if info.Generative {
@@ -417,6 +426,9 @@ func (r *FormatRegistry) RegisterFormatInfo(name FormatID, info FormatInfo) {
 	}
 	if info.Interchange {
 		existing.Interchange = true
+	}
+	if info.Multilingual {
+		existing.Multilingual = true
 	}
 	if info.Family != "" {
 		existing.Family = info.Family
@@ -533,6 +545,16 @@ func (r *FormatRegistry) NamesBlocksByKey(name FormatID) bool {
 	return ok && info.Family == FamilyCatalogKeyValue
 }
 
+// HoldsEveryLanguage reports whether one file of a format holds a text in every
+// language (FormatInfo.Multilingual).
+func (r *FormatRegistry) HoldsEveryLanguage(name FormatID) bool {
+	name = r.resolveAlias(name)
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	info, ok := r.infos[name]
+	return ok && info.Multilingual
+}
+
 // getOrCreateInfo returns the FormatInfo for the given name, creating it if needed.
 // Caller must hold the write lock.
 func (r *FormatRegistry) getOrCreateInfo(name FormatID) *FormatInfo {
@@ -560,12 +582,11 @@ type DetectOptions struct {
 	AllowedSources []string
 
 	// PriorityOverrides maps a format name to a priority that takes
-	// precedence over the registry's stored priority for this detection only
-	// — used by project-scoped detection so a recipe's
-	// `defaults.formats[name].priority` can pick the preferred format for an
-	// extension claimed by several formats of one engine (e.g. okf_vtt over
-	// okf_regex for .srt) without mutating global registry state (which would
-	// race across open projects). A priority never moves a format across
+	// precedence over the registry's stored priority for this detection only.
+	// A recipe's `defaults.formats[name].priority` picks the preferred format
+	// this way for an extension that several formats of one engine claim (e.g.
+	// okf_vtt over okf_regex for .srt). The registry's own state, which every
+	// open project shares, stays as it is. A priority never moves a format across
 	// engines: the engine order decides the engine first.
 	PriorityOverrides map[string]int
 
@@ -593,7 +614,7 @@ type DetectOptions struct {
 
 	// ExtensionOnly skips content sniffing: detection resolves purely on the
 	// path's extension (plus the engine and priority options). Use it when
-	// the path does not name a readable file — an output path that doesn't
+	// the path does not name a readable file: an output path that doesn't
 	// exist yet, or a bare extension like ".json" passed as the path.
 	ExtensionOnly bool
 
@@ -845,7 +866,7 @@ func (r *FormatRegistry) CollectNativeSchemas(schemaReg *schema.SchemaRegistry) 
 	defer r.mu.RUnlock()
 
 	for name, factory := range r.readers {
-		// Skip versioned entries — only collect from bare names.
+		// Skip versioned entries: only collect from bare names.
 		if strings.Contains(string(name), "@") {
 			continue
 		}

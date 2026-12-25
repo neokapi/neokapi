@@ -2065,6 +2065,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       reviews: [],
       pilots: [],
       solo_review: false,
+      may_withdraw: true,
     }),
     createChangeset: async (_ws, req) => ({
       ...mockChangeset("cs-new", "draft"),

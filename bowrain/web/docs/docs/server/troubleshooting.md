@@ -32,6 +32,10 @@ rebuilt, `kapi push --force` re-uploads every block and `kapi pull --force`
 re-downloads everything, unchanged blocks included. Use these only when you
 want to skip the content-hash comparison, because they do more work.
 
+A push that says `kapi.yaml` was changed on the server needs that change in your
+file first. See
+[When `kapi.yaml` changed on both sides](/connect/push-and-pull#when-kapi-yaml-changed-on-both-sides).
+
 See [Commands](/connect/commands) for every option.
 
 ## AI operations are blocked ("out of credits") {#ai-operations-are-blocked-out-of-credits}

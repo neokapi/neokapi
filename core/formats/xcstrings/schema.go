@@ -39,13 +39,13 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Type:        "string",
 				Title:       "State for new translations",
 				Default:     "translated",
-				Description: "The stringUnit state value written for a localization populated for the first time. Existing states are preserved verbatim on round-trip.",
+				Description: "The state of a translation that is added to the catalog, in a language that has none for the string or in an empty value. A translation the catalog holds keeps its state.",
 			}),
 			"extract_non_translatable_content": schema.Prop(coreschema.PropertySchema{
 				Type:        "boolean",
 				Title:       "Surface non-translatable content",
 				Default:     true,
-				Description: "Surface an entry's developer comment via a non-translatable fallback block when the entry has no translatable leaf (no localizations, an empty localizations object, or a stale entry skipped because extract_stale is off). When off, the part stream is byte-identical to the prior behavior.",
+				Description: "Read the strings marked as not to translate (\"shouldTranslate\" : false), and the developer comment of a stale entry that extract_stale leaves out, as blocks that are not translatable.",
 			}),
 		},
 	}

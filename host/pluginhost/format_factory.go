@@ -16,15 +16,13 @@ import (
 // is registered when the format declares "write" (Process is driven in
 // read-write mode and the daemon writes the output).
 //
-// When pool is nil, this is a no-op — daemons can't be spawned without
+// When pool is nil, this is a no-op: daemons can't be spawned without
 // a pool, so registering the factories would just produce errors at
 // runtime. Callers should wire the App's lazy DaemonPool() before
 // calling.
 //
-// Conflicts (a plugin format with the same name as a built-in or as
-// another plugin's format) are silently skipped: the FormatRegistry
-// prefers the first registration; we don't overwrite. A future caller
-// can use FormatRoute precedence to make this explicit.
+// A plugin format replaces a built-in of the same name. Of two plugins
+// with a format of the same name, the first one keeps it.
 func RegisterModeCFormats(host *Host, pool *DaemonPool, reg *registry.FormatRegistry) {
 	if host == nil || pool == nil || reg == nil {
 		return
@@ -40,7 +38,7 @@ func RegisterModeCFormats(host *Host, pool *DaemonPool, reg *registry.FormatRegi
 		}
 
 		// Precedence (AD-007): an installed plugin's format reader/writer
-		// overrides a built-in of the same name — installing a plugin for a
+		// overrides a built-in of the same name. Installing a plugin for a
 		// format is an explicit signal to prefer it (e.g. kapi-pdfium replaces
 		// the core hand-rolled PDF reader). Two plugins keep first-registered-
 		// wins. Capture the prior source BEFORE re-seeding the info below.
@@ -48,19 +46,20 @@ func RegisterModeCFormats(host *Host, pool *DaemonPool, reg *registry.FormatRegi
 		overridable := prior == nil || prior.Source == "" || prior.Source == registry.SourceBuiltIn
 
 		// Always seed format metadata (so `kapi formats list` shows it
-		// and detection by extension/MIME works) — even when no factory
+		// and detection by extension/MIME works), even when no factory
 		// is registered yet.
 		reg.RegisterFormatInfo(formatID, registry.FormatInfo{
-			Name:        formatID,
-			DisplayName: f.DisplayName,
-			MimeTypes:   sig.MIMETypes,
-			Extensions:  sig.Extensions,
-			Source:      plugin.Name(),
-			HasReader:   f.HasCapability("read"),
-			HasWriter:   f.HasCapability("write"),
-			Generative:  f.HasCapability("generative"),
-			Interchange: f.HasCapability("interchange"),
-			Family:      pluginFamily(f.Family),
+			Name:         formatID,
+			DisplayName:  f.DisplayName,
+			MimeTypes:    sig.MIMETypes,
+			Extensions:   sig.Extensions,
+			Source:       plugin.Name(),
+			HasReader:    f.HasCapability("read"),
+			HasWriter:    f.HasCapability("write"),
+			Generative:   f.HasCapability("generative"),
+			Interchange:  f.HasCapability("interchange"),
+			Multilingual: f.HasCapability("multilingual"),
+			Family:       pluginFamily(f.Family),
 		})
 		reg.SetFormatSource(formatID, plugin.Name())
 
@@ -108,8 +107,8 @@ func pluginFamily(declared string) registry.FormatFamily {
 
 // formatRoutes returns every FormatRoute the host knows about. Unlike
 // the public CommandRoutes / MCPRoutes, format routes don't yet need a
-// stable public listing API — but the format-factory code needs one, so
-// we expose it here as a package-private helper.
+// stable public listing API. The format-factory code needs one, so it is
+// a package-private helper here.
 func (h *Host) formatRoutes() []*FormatRoute {
 	h.mu.RLock()
 	defer h.mu.RUnlock()

@@ -3557,6 +3557,17 @@ var Migrations = []storage.Migration{
 	},
 	{
 		Version:     119,
+		Description: "what a kapi.yaml field held before a change waiting for the working tree",
+		SQL: `
+			-- The JSON value the field had before the change, so that a pull
+			-- can bring the change into a kapi.yaml that was edited as well
+			-- (PendingRecipeChange.Was). '' where nobody recorded it.
+			ALTER TABLE pending_recipe_changes
+				ADD COLUMN IF NOT EXISTS was TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     120,
 		Description: "what a ship verdict was made with and why it fails",
 		SQL: `
 			-- same_text marks a verdict whose only failure is that the

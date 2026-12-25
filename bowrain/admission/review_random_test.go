@@ -447,8 +447,9 @@ func (w *world) approve() {
 	before := w.rules()
 	steers, _ := w.steers()
 	var released Released
+	ben := principal.Principal{Kind: principal.Person, UserID: "ben", Project: platauth.PermAll, Workspace: platauth.PermAll}
 	err := w.s.InContextTx(w.t.Context(), func(ctx context.Context, tx platstore.ContextTx) (err error) {
-		released, err = Release(ctx, tx, pr.project, "ben", pr.ids, ChangeDigest(pr.shown))
+		released, err = Release(ctx, tx, pr.project, ben, pr.ids, ChangeDigest(pr.shown))
 		return err
 	})
 	w.note("approve %v in %s: %v", pr.ids, pr.project.ID, err)

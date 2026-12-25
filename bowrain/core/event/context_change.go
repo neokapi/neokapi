@@ -158,6 +158,9 @@ type ContextChange struct {
 	// approved, the actor left out. It holds ids alone, never names: a
 	// reader resolves them.
 	ProposedBy []string
+	// ReviewBasis is the ground of an approval the actor gave their own work
+	// ("solo_owner"), and empty for any other change.
+	ReviewBasis string
 	// ItemKind and Operation describe the change when every item shares
 	// them. Data fills them from Counts when they are empty.
 	ItemKind  ContextItemKind
@@ -213,6 +216,9 @@ func (c ContextChange) Data() map[string]string {
 			data["proposed_by"] = string(raw)
 		}
 	}
+	if c.ReviewBasis != "" {
+		data["review_basis"] = c.ReviewBasis
+	}
 	return data
 }
 
@@ -228,6 +234,7 @@ func ParseContextChange(data map[string]string) ContextChange {
 		ItemKind:      ContextItemKind(data["item_kind"]),
 		ItemID:        data["item_id"],
 		Operation:     ContextOperation(data["operation"]),
+		ReviewBasis:   data["review_basis"],
 		Counts:        ContextCounts{},
 	}
 	if raw := data["counts"]; raw != "" {

@@ -18,7 +18,7 @@ var (
 )
 
 func checkPilotStatus(status ChangeSetStatus) error {
-	if len(allowedChangeSetTransitions[status]) == 0 {
+	if !status.Open() {
 		return fmt.Errorf("%w: %s", ErrPilotChangeSetClosed, status)
 	}
 	return nil

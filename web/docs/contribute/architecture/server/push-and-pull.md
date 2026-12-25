@@ -105,7 +105,7 @@ has no cache, and a push from another machine makes the cache wrong.
     { from: 0, to: 1, label: "status (push id)" },
     { from: 1, to: 0, label: "applied · governance · parts" },
   ]}
-  caption="One push: negotiate, upload the missing chunks, commit one manifest, confirm the ingest."
+  caption="One push: negotiate, upload the missing chunks, commit one manifest, wait until it is applied."
 />
 
 **Init** negotiates the push. The checkout sends its item hashes, its context
@@ -132,16 +132,23 @@ commit.
 **Commit** sends one manifest. It lists the chunks, the metadata for each
 item, and every part in the next section. The server returns 202 with a push
 id and applies the manifest in one transaction. The checkout then polls the
-push's **status** until the ingest is applied or a short time limit passes:
+push's **status** until the push has been applied or refused:
 
 - **applied**: the server stored the push. The checkout records what it sent
   only at this point, so the next push compares against the server's actual
   state.
-- **queued** or **unknown**: the server accepted the push but did not confirm
-  it within the time limit, or the status request failed. This is not a
-  failure. The checkout records nothing, and the next push checks again.
-- **failed**: the push is an error. The checkout records nothing, so the next
-  push sends the same content again.
+- **failed**: the command ends as an error, with the server's reason. The
+  checkout records nothing as sent, so the next push sends the same content
+  again.
+- **queued** or **unknown**: the wait has a limit, for a server that is still
+  applying the push at the end of it, and a shorter one for a server that
+  cannot be asked. The command succeeds and says that the push is not
+  confirmed.
+
+A checkout keeps the push it sent on record until it has seen it applied, with
+the content it carried. An interrupted command leaves that record too.
+`kapi status` asks the server about it: a push that landed since counts its
+content as sent, and any other is named with its state and its reason.
 
 ### Push contents {#what-a-push-carries}
 
@@ -739,7 +746,9 @@ surface. A plugin that exchanges context declares the manifest feature
 - A file deleted by mistake, or on a branch merged too early, costs no
   translation. Restoring the file and pushing brings the translations back.
 - A retried push sends at most the chunks that never arrived. If the server did
-  not confirm an ingest, the next push sends the content again.
+  not confirm a push, the next push sends the content again.
+- A push takes as long as the server needs to apply it. A build that pushes
+  fails when the server refuses its push, and not at a later run.
 - During a server outage, a build uses the last known translations and does
   not fail.
 - An edit made on the server and one made in a checkout to the same block both

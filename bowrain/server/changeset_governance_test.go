@@ -186,14 +186,16 @@ func TestSoloReviewOverride(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
 			srv.AuthStore = tc.store()
-			assert.Equal(t, tc.want, srv.soloReviewOverride(t.Context(), ws, tc.actor, tc.cs, nil))
+			alone, _ := srv.soloReviewOverride(t.Context(), ws, tc.actor, tc.cs, nil)
+			assert.Equal(t, tc.want, alone)
 		})
 	}
 
 	t.Run("no auth store fails closed", func(t *testing.T) {
 		srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
 		srv.AuthStore = nil
-		assert.False(t, srv.soloReviewOverride(t.Context(), ws, author, cs, nil))
+		alone, _ := srv.soloReviewOverride(t.Context(), ws, author, cs, nil)
+		assert.False(t, alone)
 	})
 }
 

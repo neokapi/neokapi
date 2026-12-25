@@ -6,7 +6,7 @@ import { t, tx, type TxParamValue } from "@neokapi/i18n-react/runtime";
 import type { ReactNode } from "react";
 import { contextChangeLead, type FeedEntry, type FeedKind } from "@neokapi/bowrain-client";
 import type { ActivityInfo } from "../types/api";
-import { RUN_ACTOR, entrySentence, languageName } from "./labels";
+import { RUN_ACTOR, approvedAlone, entrySentence, languageName } from "./labels";
 
 /** Who a row is by: a run of Bowrain's own, a named person or tool, or the system. */
 export function activityActor(a: ActivityInfo): string {
@@ -42,8 +42,14 @@ function entryOf(a: ActivityInfo): FeedEntry {
     state: data.state,
     stall_reason: data.stall_reason,
     diff: recipeDiff(data.recipe_diff),
+    approved_alone: data.review_basis === "solo_owner",
     link: { screen: "stream" },
   };
+}
+
+/** What a row says beside its sentence: that the owner approved their own work alone. */
+export function activityNote(a: ActivityInfo): string | undefined {
+  return entryOf(a).approved_alone ? approvedAlone() : undefined;
 }
 
 /** A count the event stored, or undefined where it holds none. */

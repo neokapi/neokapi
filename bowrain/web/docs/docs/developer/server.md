@@ -372,7 +372,8 @@ operation. It holds the governance document (`kapi.yaml` minus flows, plugins,
 gates and platform keys) and the settings that `kapi.yaml` owns: `converge_policy`,
 `translate_after` and `term_rules`. Each write names the write it replaces.
 The server applies one only when it names the project's current governance
-write, and refuses a stale one with `409 governance_moved`. A write from a
+write, and refuses a stale one with `409 governance_moved`. A pushed write that
+holds what the current one holds is never stale. A write from a
 caller without `manage_project` is kept as a suggestion and changes nothing.
 The server refuses a write whose document it cannot read, or whose settings
 fall outside the schema of `kapi.yaml`. When the server applies a write, it replaces

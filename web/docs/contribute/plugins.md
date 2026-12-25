@@ -53,7 +53,9 @@ connectors (the Mode-C transport, below).
 
 A `formats` entry names the format (`name`, `display_name`, `extensions`,
 `mime_types`, `family`) and lists its `capabilities` (`read`, `write`,
-`generative`, `interchange`). A writer that can write a changed attribute of an
+`generative`, `interchange`, `multilingual`). Declare `multilingual` when one file
+of the format holds each text in every language and the writer adds a language
+beside the others. A writer that can write a changed attribute of an
 inline code declares `writable_attrs`, a code type (`link:hyperlink`, or `*`)
 mapped to the attributes it writes; one that can write a new paired code declares
 `synthesizes`, the vocabulary types it writes. The change applier applies

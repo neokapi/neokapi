@@ -80,6 +80,10 @@ type EditionFile struct {
 	// edition's language, and a unit with no translation holds no edition.
 	// Otherwise the file is a document in the edition's language.
 	Bilingual bool
+	// Multilingual says that a bilingual file holds every language, as TMX and
+	// an Xcode string catalog do, so other editions can live in it too. They
+	// stay when the file is written from the document again.
+	Multilingual bool
 	// Kept, when set, keeps the edition until a delivery writes its file:
 	// the file is not written, and the edition's text lives in the keeper
 	// (keep.go).
@@ -217,7 +221,7 @@ func (l DirLayout) Locate(_ context.Context, doc string) (Doc, error) {
 	}
 	d := Doc{Ref: ref, Path: path, Entry: entry, Format: RegistryBinding(l.Formats, name, l.Encoding),
 		SourceLocale: l.SourceLocale, Encoding: l.Encoding, Editions: change.EditionsPerFile}
-	if info := l.Formats.FormatInfo(registry.FormatID(name)); info != nil && info.Interchange {
+	if info := l.Formats.FormatInfo(registry.FormatID(name)); info != nil && info.HoldsTranslations() {
 		d.Editions = change.EditionsInFile
 		d.TargetLocale = l.TargetLocale
 	}
@@ -357,7 +361,7 @@ func (f Formats) Facts(name string) (change.FormatFacts, bool) {
 	return change.FormatFacts{
 		Name:              string(info.Name),
 		Editable:          info.HasReader && info.HasWriter,
-		Interchange:       info.Interchange,
+		Interchange:       info.HoldsTranslations(),
 		RoundTrip:         info.RoundTrip,
 		NamesBlocksByKey:  f.Registry.NamesBlocksByKey(info.Name),
 		InlineAnnotations: info.InlineAnnotations,
