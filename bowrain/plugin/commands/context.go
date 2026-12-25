@@ -86,6 +86,9 @@ func joinExchanges(opening, closing *connector.ContextExchange) *connector.Conte
 // another member. It refuses with a *connector.BothChangedError while somebody
 // has to choose between two versions.
 func planPush(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdits, *bproject.TermsProposal, *connector.ContextExchange, error) {
+	if err := proj.Recipe.RefuseRedactedPush(); err != nil {
+		return nil, nil, nil, err
+	}
 	report, err := readContextToSend(ctx, proj)
 	if err != nil {
 		return nil, nil, nil, err

@@ -133,6 +133,9 @@ func TestSourceConnectorDispatch(t *testing.T) {
 	proj := writeConnectorProject(t, filepath.Join(base, "proj"))
 	other := writeConnectorProject(t, filepath.Join(base, "other"))
 	missing := filepath.Join(base, "missing")
+	redacted := writeConnectorProject(t, filepath.Join(base, "redacted"))
+	require.NoError(t, os.WriteFile(filepath.Join(redacted, project.RecipeFileName),
+		[]byte("version: v1\nname: redacted\ndefaults:\n  redaction: {enabled: true, rules: no-such-file.yaml}\n"), 0o644))
 
 	for _, tc := range []struct {
 		name string
@@ -152,6 +155,19 @@ func TestSourceConnectorDispatch(t *testing.T) {
 			name: "a push runs with its paths and flags",
 			cwd:  other, op: "push", args: []string{"-p", proj, "--force", "docs/a.md"},
 			want: &loggedConnectorCall{RPC: "Push", Root: proj, Paths: []string{"docs/a.md"}, Force: true},
+		},
+		{
+			name: "must fail: a push of a project with a redaction rule",
+			cwd:  other, op: "push", args: []string{"-p", redacted}, wantErr: "nothing was sent",
+		},
+		{
+			name: "must fail: a dry run of one file of it",
+			cwd:  redacted, op: "push", args: []string{"--dry-run", "docs/a.md"}, wantErr: "defaults.redaction",
+		},
+		{
+			name: "a pull into it runs",
+			cwd:  other, op: "pull", args: []string{"-p", redacted},
+			want: &loggedConnectorCall{RPC: "Pull", Root: redacted, ListsUnwritten: true},
 		},
 		{
 			name: "a pull runs with its locales",

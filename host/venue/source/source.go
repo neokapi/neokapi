@@ -818,8 +818,12 @@ func (c *Connector) RecordGovernanceAgreement(ctx context.Context, a host.Govern
 	return c.saveSyncState(ctx)
 }
 
-// Push sends source content from local files to Bowrain.
+// Push sends source content from local files to Bowrain. A project that
+// declares a redaction policy sends nothing (RefuseRedactedPush).
 func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venueconn.PushResult, error) {
+	if err := c.project.Recipe.RefuseRedactedPush(); err != nil {
+		return nil, err
+	}
 	// Scan local files and extract blocks and media grouped by item. A file
 	// the scan cannot read stops the push before anything is sent (scanLocal).
 	scan, err := c.scanLocal(ctx, opts.Paths)

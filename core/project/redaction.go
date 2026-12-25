@@ -87,3 +87,30 @@ func resolvedRedaction(spec *RedactionSpec, at string) ResolvedRedaction {
 	cp.Detectors = append([]string(nil), spec.Detectors...)
 	return ResolvedRedaction{Spec: &cp, At: at}
 }
+
+// RedactedPushError refuses to send a project's content or context to a
+// server while kapi.yaml turns a redaction policy on.
+type RedactedPushError struct {
+	// At is the recipe key of the first policy that is on.
+	At string
+}
+
+func (e *RedactedPushError) Error() string {
+	return "nothing was sent. " + RecipeFileName + " withholds values with a redaction rule (" + e.At + "), and kapi can't keep them out of everything it sends to a server yet. " +
+		"If the server may hold them, turn the rule off. If not, take the `server:` block out of " + RecipeFileName + " and work on this machine"
+}
+
+// RefuseRedactedPush returns a *RedactedPushError when any declaration in the
+// recipe turns a redaction policy on, and nil otherwise. Everything that sends
+// a project's content or context to a server asks it before the first request.
+//
+// One policy anywhere refuses the whole push, for named files too: beside the
+// files, a push carries the project's decisions and context, which name content
+// of every collection. The rules file is not read, so a policy whose rules
+// cannot be read refuses as well.
+func (p *KapiProject) RefuseRedactedPush() error {
+	if declared := p.DeclaredRedactions(); len(declared) > 0 {
+		return &RedactedPushError{At: declared[0].At}
+	}
+	return nil
+}

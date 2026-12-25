@@ -120,11 +120,23 @@ redacted text. On `kapi merge`, the incoming source is always restored, so
 per-block staleness compares original with original. The target is restored
 unless `--no-restore` is set.
 
-### Ingest {#ingest}
+### Sending to a server {#ingest}
 
-Ingest to a server (`host/venue/source`) resolves each file's policy with
-`host.RedactionFor` and applies it with `host.RedactAtIngest`. The originals
-go into the project vault.
+`KapiProject.RefuseRedactedPush` returns a `RedactedPushError` that names the
+first declaration that enables redaction. Each sender asks it before it opens a
+connection:
+
+- `source.Connector.Push` and the `transfer` package's pushes (`host/venue`);
+- `pluginhost.SourceConnectorDispatch.Prepare` for the `push` operation, and
+  `App.ResolveUpVenue`, so kapi refuses before it starts a plugin;
+- the plugin's own `push`, `server-up` and daemon routes;
+- `App.PushProjectContext`, `App.StageVenueContextPush`,
+  `App.SyncProjectContext` without `NoPush`, and `App.SyncProjectContextWith`
+  when it pushes.
+
+The connector's scan still resolves each file's policy with
+`host.RedactionFor` and applies it with `host.RedactAtIngest`. The originals go
+into the project vault. `kapi status` and `kapi pull` use that scan.
 
 ### Flows {#flows}
 
