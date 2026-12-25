@@ -26,6 +26,13 @@ language that needs machine work:
 - A mark for a changed source starts an item's draft attempts again and frees it
   when it waits for a person. An item that arrives unchanged is therefore never
   marked.
+- A mark made by a decision about the terms or the voice names it
+  (`decisions`). `decision_checks` holds one row per stream such a decision asks
+  to check, with the terms it changed. The view that reads the marks counts for
+  the decision over the derives it makes anyway (`convergence_decisions.go`), and
+  closes the row with how many translations it checked and the first thousand of
+  them. `decision_texts` holds the translations that failed for a decision, one
+  row each, and the worker sets `drafted` on the ones it drafts again.
 - A mark is a **draft** mark (the source changed, a language was added, a
   target was turned down) or a **check** mark (the context changed, a review
   decided). A draft mark wins over a check mark on the same row. A recheck

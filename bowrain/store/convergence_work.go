@@ -58,13 +58,15 @@ const MaxDraftAttempts = 3
 // accepted source proposal): it resets the draft attempts
 // of every row it covers, and returns a needs_person row to needs_work. Read
 // writes the mark as read: it opens no view of its own, and the stream's next
-// view derives it.
+// view derives it. Decisions are the ids of the decisions that ask for a check
+// mark, comma-separated (Decision.ID).
 type WorkMark struct {
-	Item   string
-	Locale string
-	Kind   string
-	Source bool
-	Read   bool
+	Item      string
+	Locale    string
+	Kind      string
+	Source    bool
+	Read      bool
+	Decisions string
 }
 
 // MarkWork marks each row as needing work on the project's stream, in one
@@ -97,8 +99,8 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 			}
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation, marked_at, updated_at)
-			 VALUES ($1, $2, $3, $4, $5, 1, CASE WHEN $9 THEN 1 ELSE 0 END, $6, $6)
+			`INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation, marked_at, updated_at, decisions)
+			 VALUES ($1, $2, $3, $4, $5, 1, CASE WHEN $9 THEN 1 ELSE 0 END, $6, $6, $10)
 			 ON CONFLICT (project_id, stream, item, locale) DO UPDATE SET
 				generation = convergence_work.generation + 1,
 				read_generation = CASE WHEN $9 AND convergence_work.read_generation = convergence_work.generation
@@ -107,8 +109,11 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 				state = CASE WHEN convergence_work.state = $7 THEN $8 ELSE convergence_work.state END,
 				hold_reason = '',
 				marked_at = excluded.marked_at,
-				updated_at = excluded.updated_at`,
-			projectID, stream, m.Item, m.Locale, kind, now, WorkHeld, WorkNeedsWork, m.Read); err != nil {
+				updated_at = excluded.updated_at,
+				decisions = CASE WHEN excluded.decisions = '' THEN convergence_work.decisions
+					WHEN convergence_work.decisions = '' THEN excluded.decisions
+					ELSE convergence_work.decisions || ',' || excluded.decisions END`,
+			projectID, stream, m.Item, m.Locale, kind, now, WorkHeld, WorkNeedsWork, m.Read, m.Decisions); err != nil {
 			return fmt.Errorf("mark work: %w", err)
 		}
 	}
@@ -129,6 +134,9 @@ type WorkRow struct {
 	// CheckFailed says a recheck found the item's targets in the language
 	// failing the checks at their point (MarkCheckFailed).
 	CheckFailed bool
+	// Decisions are the decisions that asked for the check since the row was
+	// written, comma-separated. One can be listed twice.
+	Decisions string
 }
 
 // ReadWork records that a view is about to derive the project's stream, so
@@ -145,7 +153,7 @@ func (s *ConvergenceRunStore) ReadWork(ctx context.Context, projectID, stream st
 		return nil, false, fmt.Errorf("read work: %w", err)
 	}
 	q, err := s.db.QueryContext(ctx,
-		`SELECT item, locale, kind, state, generation, check_failed FROM convergence_work
+		`SELECT item, locale, kind, state, generation, check_failed, decisions FROM convergence_work
 		 WHERE project_id = $1 AND stream = $2 AND state IN ($3, $4)
 		 ORDER BY item, locale LIMIT $5`,
 		projectID, stream, WorkNeedsWork, WorkNeedsPerson, limit+1)
@@ -155,7 +163,7 @@ func (s *ConvergenceRunStore) ReadWork(ctx context.Context, projectID, stream st
 	defer q.Close()
 	for q.Next() {
 		var r WorkRow
-		if err := q.Scan(&r.Item, &r.Locale, &r.Kind, &r.State, &r.Generation, &r.CheckFailed); err != nil {
+		if err := q.Scan(&r.Item, &r.Locale, &r.Kind, &r.State, &r.Generation, &r.CheckFailed, &r.Decisions); err != nil {
 			return nil, false, fmt.Errorf("read work: %w", err)
 		}
 		rows = append(rows, r)

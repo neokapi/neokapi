@@ -8,6 +8,21 @@ import { refString } from "@neokapi/context-explorer";
 import type { RelationSubject } from "@neokapi/context-explorer";
 import { inProject, useProjectScope } from "../project-scope";
 
+/** An entry of the feed already loaded, when the reader arrived from it. */
+export function useLoadedEntry(ws: string, entryId: string): FeedEntry | undefined {
+  const queryClient = useQueryClient();
+  return useMemo(() => {
+    const cached = queryClient.getQueriesData<InfiniteData<FeedPage>>({ queryKey: feedKey(ws) });
+    for (const [, data] of cached) {
+      for (const page of data?.pages ?? []) {
+        const hit = page.entries.find((e) => e.id === entryId);
+        if (hit) return hit;
+      }
+    }
+    return undefined;
+  }, [queryClient, ws, entryId]);
+}
+
 /**
  * One feed entry's own feed: what a push wrote, a review decided on, or a
  * context change touched. The entry's card comes from the feed already
@@ -18,25 +33,12 @@ export function ProjectFeedEntryRoute() {
   const { projectId = "", stream } = useProjectScope();
   const { activeWorkspace } = useWorkspace();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const ws = activeWorkspace?.slug ?? "";
+  const entry = useLoadedEntry(ws, entryId);
 
   useEffect(() => {
     if (activeWorkspace) document.title = `Activity · ${activeWorkspace.name} · Bowrain`;
   }, [activeWorkspace]);
-
-  const entry = useMemo(() => {
-    const cached = queryClient.getQueriesData<InfiniteData<FeedPage>>({
-      queryKey: feedKey(ws),
-    });
-    for (const [, data] of cached) {
-      for (const page of data?.pages ?? []) {
-        const hit = page.entries.find((e: FeedEntry) => e.id === entryId);
-        if (hit) return hit;
-      }
-    }
-    return undefined;
-  }, [queryClient, ws, entryId]);
 
   const onOpenNode = useCallback(
     (ref: RelationSubject) =>

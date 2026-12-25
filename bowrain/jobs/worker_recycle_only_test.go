@@ -32,6 +32,10 @@ func (c *countingDraftWork) RecordDraftAttempt(context.Context, string, string, 
 	return "", nil
 }
 
+func (c *countingDraftWork) RecordDraftedAgain(context.Context, string, string, string, []string) error {
+	return nil
+}
+
 // A recycle-only job recycles what content memory holds and goes no further:
 // its provider is never called, it counts no draft attempt, and the block
 // memory does not cover stays untranslated. The same job without the flag

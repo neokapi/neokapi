@@ -15,6 +15,42 @@ type ReachedItem struct {
 	Item      string
 }
 
+// ConceptUses returns the texts of a project's stream that use one of the
+// concepts, by content key, with the languages whose translation uses it. "" is
+// the source text, whose use every translation answers for. Blocks of one text
+// share a key.
+func (s *SQLGraphStore) ConceptUses(ctx context.Context, workspaceID, projectID, stream string, conceptIDs []string) (map[string][]string, error) {
+	scope := contextgraph.Scope{Workspace: workspaceID, Project: projectID, Stream: stream}
+	targets := make([]string, 0, len(conceptIDs))
+	for _, id := range conceptIDs {
+		targets = append(targets, contextgraph.ConceptNodeID(scope, id))
+	}
+	rows, err := s.pool.Query(ctx, `
+SELECT source, array_agg(DISTINCT COALESCE(properties->>'locale', ''))
+  FROM graph_edges
+ WHERE label = $1 AND properties @> $2 AND target = ANY($3)
+ GROUP BY 1`, contextgraph.EdgeUsesTerm, sqlPropsJSON(scope.Properties()), targets)
+	if err != nil {
+		return nil, fmt.Errorf("concept uses: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var source string
+		var locales []string
+		if err := rows.Scan(&source, &locales); err != nil {
+			return nil, fmt.Errorf("concept uses: %w", err)
+		}
+		if n, ok := contextgraph.ParseNodeID(source); ok {
+			out[n.Local] = locales
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("concept uses: %w", err)
+	}
+	return out, nil
+}
+
 // ConceptReach returns the items of the workspace whose blocks use one of the
 // concepts, through the uses_term edges, each item once and in a stable
 // order. A use in a block's source and a use in one of its translations both

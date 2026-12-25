@@ -1,5 +1,6 @@
 import type {
   PassageCounts,
+  PassageMark,
   PassageOnly,
   PassageStanding,
   PassageText,
@@ -10,8 +11,12 @@ import { cn } from "../../lib/utils";
 import { CountToggle } from "../ui/count-toggle";
 import { FindField } from "../ui/find-field";
 
-/** Whether a translation stands so, as the answer the reader sees says it. */
-export function standsSo(edition: PassageText | undefined, standing: PassageStanding): boolean {
+/** Whether a translation stands so, as the answer the reader sees says it, with what is marked on the text. */
+export function standsSo(
+  edition: PassageText | undefined,
+  standing: PassageStanding,
+  marks: readonly PassageMark[],
+): boolean {
   switch (standing) {
     case "untranslated":
       return !edition || edition.runs.length === 0 || edition.status === "untranslated";
@@ -19,6 +24,9 @@ export function standsSo(edition: PassageText | undefined, standing: PassageStan
       return edition?.waiting ?? false;
     case "rejected":
       return edition?.rejected ?? false;
+    case "failing":
+      // A term the translation misses is marked on the words that ask for it.
+      return marks.some((m) => m.fails && (m.ref.edition || m.state === "missed"));
   }
 }
 
@@ -78,6 +86,7 @@ export function StandingToggles({
       {toggle("untranslated", t("Not translated"))}
       {toggle("waiting", t("Waiting for approval"))}
       {(!!counts?.rejected || standing === "rejected") && toggle("rejected", t("Rejected"))}
+      {(!!counts?.failing || standing === "failing") && toggle("failing", t("Fails a check"))}
     </div>
   );
 }
@@ -138,6 +147,8 @@ export function nothingFound({ text, standing }: PassageOnly): string {
       return t("No text waits for approval.");
     case "rejected":
       return t("No text is rejected.");
+    case "failing":
+      return t("No text fails a check.");
     default:
       return t("Every text is translated.");
   }

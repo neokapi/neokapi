@@ -36,8 +36,8 @@ function StandingBar({ approved, translated, total }: Share) {
 
 export interface LanguageStandingProps {
   languages: LocaleTranslationStats[];
-  /** Draws a link to the documents in a language. */
-  link: (locale: string, props: StandingLinkProps) => ReactElement;
+  /** Draws a link to the documents in a language, or to those with a text that fails a check. */
+  link: (to: { locale: string; failing?: boolean }, props: StandingLinkProps) => ReactElement;
   /** Stands under the languages: how the drafting goes. */
   children?: ReactNode;
 }
@@ -52,10 +52,13 @@ export function LanguageStanding({ languages, link, children }: LanguageStanding
         return (
           <li key={l.locale} className={ROW}>
             <span className="flex items-center justify-between gap-2">
-              {link(l.locale, {
-                className: COVER,
-                children: <LocaleLabel locale={l.locale} displayName={l.display_name} hideCode />,
-              })}
+              {link(
+                { locale: l.locale },
+                {
+                  className: COVER,
+                  children: <LocaleLabel locale={l.locale} displayName={l.display_name} hideCode />,
+                },
+              )}
               {l.ship_state && (
                 <span className="relative z-1">
                   <ShipStateBadge
@@ -87,9 +90,16 @@ export function LanguageStanding({ languages, link, children }: LanguageStanding
               {failing > 0 && (
                 <>
                   {" · "}
-                  {t("{count, plural, one {# fails a check} other {# fail a check}}", {
-                    count: failing,
-                  })}
+                  {link(
+                    { locale: l.locale, failing: true },
+                    {
+                      className:
+                        "relative z-1 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+                      children: t("{count, plural, one {# fails a check} other {# fail a check}}", {
+                        count: failing,
+                      }),
+                    },
+                  )}
                 </>
               )}
             </span>

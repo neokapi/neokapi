@@ -22,6 +22,9 @@ type ItemNarrowing struct {
 	// Empty is the item's own text, which stands nowhere.
 	Locale string
 	Only   passage.Only
+	// Gate is what a verdict of the item's checks was judged under, for it to
+	// hold (ShipGateQuery.GateFor). Empty is none.
+	Gate string
 	// Block is the id of the block to read around, and empty to read from the
 	// start of the item. Before and After are the most ids to name on either
 	// side of it, of the blocks Only keeps.

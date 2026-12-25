@@ -45,7 +45,7 @@ function Host(over: Partial<DocumentsViewProps>) {
       base="content/"
       languages={LANGUAGES}
       columns={LANGUAGES.map((l) => l.locale)}
-      counts={{ all: 184, untranslated: 0, waiting: 41, rejected: 3 }}
+      counts={{ all: 184, untranslated: 0, waiting: 41, rejected: 3, failing: 6 }}
       onShowAll={() => setFilter({})}
       link={(_, props) => <a href="#document" {...props} />}
       onUpload={() => {}}

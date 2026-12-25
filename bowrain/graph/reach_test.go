@@ -12,7 +12,8 @@ import (
 
 // TestConceptReach: a concept reaches the items whose blocks use it, in the
 // source or a translation, in every project and stream of its workspace and
-// no other. No concept named reaches every item that uses any concept of the
+// no other. In one stream the uses are told by block, with the languages of the
+// translations and "" for the source. No concept named reaches every item that uses any concept of the
 // workspace, and the limit says when there are more.
 func TestConceptReach(t *testing.T) {
 	store := newSQLTestStore(t)
@@ -53,6 +54,10 @@ func TestConceptReach(t *testing.T) {
 		{ProjectID: "p1", Stream: "main", Item: "a.json"},
 		{ProjectID: "p2", Stream: "main", Item: "c.json"},
 	}, got)
+
+	uses, err := store.ConceptUses(ctx, "ws1", "p1", "main", []string{"c-cloud", "c-unused"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"k1": {""}, "k2": {"fr"}}, uses)
 
 	got, _, err = store.ConceptReach(ctx, "ws1", nil, 100)
 	require.NoError(t, err)

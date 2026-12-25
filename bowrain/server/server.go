@@ -1885,6 +1885,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 
 	// What changed in the workspace, or in one project: /:ws/feed.
 	g.GET("/feed", s.HandleFeed)
+	g.GET("/feed/:entry/led-to", s.HandleFeedLedTo)
 
 	// Where AI drafting stands still, and why: /:ws/drafting.
 	g.GET("/drafting", s.HandleStoppedDrafting)

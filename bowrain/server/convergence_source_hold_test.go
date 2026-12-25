@@ -31,7 +31,7 @@ func TestSourceHold_AViewParksWhileItsStreamHoldsWork(t *testing.T) {
 
 	// A change reaches a.json alone: its view passes, and parks on the
 	// stream's held work.
-	h.s.convergence.markReach(ctx, []platgraph.ReachedItem{{ProjectID: p, Stream: "main", Item: "a.json"}}, false)
+	h.s.convergence.markReach(ctx, []platgraph.ReachedItem{{ProjectID: p, Stream: "main", Item: "a.json"}}, false, nil)
 	view := h.awaitView(p, first.ID)
 	assert.Equal(t, triggerReconcile, view.Trigger)
 	assert.Equal(t, bstore.ConvergenceRunParked, view.State, "the stream holds work the view did not see")

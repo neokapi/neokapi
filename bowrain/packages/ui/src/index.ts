@@ -668,6 +668,10 @@ export type {
   FeedActor,
   FeedActorKind,
   FeedEntry,
+  FeedLedShow,
+  FeedLedText,
+  FeedLedTo,
+  FeedLedToPage,
   FeedKind,
   FeedLink,
   FeedMember,
@@ -1170,5 +1174,7 @@ export { FeedCard, FeedAvatar } from "./project-feed/FeedCard";
 export type { FeedLinkProps, FeedLinkTo, FeedTarget } from "./project-feed/FeedCard";
 export type { FeedViewProps } from "./project-feed/FeedView";
 export { activitySentence } from "./project-feed/activitySentence";
+export { FeedLedToView } from "./project-feed/FeedLedToView";
+export type { FeedLedToViewProps } from "./project-feed/FeedLedToView";
 export { FeedTouchedView, TOUCHING_KINDS } from "./project-feed/FeedTouchedView";
 export type { FeedTouchedViewProps } from "./project-feed/FeedTouchedView";

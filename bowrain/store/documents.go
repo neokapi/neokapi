@@ -44,22 +44,31 @@ func (s *PostgresStore) ListDocuments(ctx context.Context, q platstore.DocumentQ
 		texts += ` AND f.collection_id <> ALL(` + bind(q.SourceOnly) + `)`
 	}
 
-	stands, kept := `SELECT ''::text AS name, 0 AS texts, 0 AS untranslated, 0 AS waiting, 0 AS rejected WHERE FALSE`, "TRUE"
+	stands, kept := `SELECT ''::text AS name, 0 AS texts, 0 AS untranslated, 0 AS waiting, 0 AS rejected, 0 AS failing WHERE FALSE`, "TRUE"
 	if q.Locale != "" {
 		rejectedNow, err := s.pgRejectedNow(ctx, bind, q.ProjectID, q.Stream, []string{q.Locale}, nil)
 		if err != nil {
 			return none, err
 		}
+		locale, failing, verdicts := bind(q.Locale), "FALSE", ""
+		if v := q.Verdicts; v != nil {
+			own, err := json.Marshal(v.CollectionGates)
+			if err != nil {
+				return none, fmt.Errorf("name the gate of each collection: %w", err)
+			}
+			verdicts, failing = pgFailing(locale), pgFails(`COALESCE(`+bind(string(own))+`::jsonb->>f.collection_id, `+bind(v.Gate)+`)`)
+		}
 		stands = `SELECT f.name, count(*) FILTER (WHERE ` + storeutil.PgAsksForTranslation + `) AS texts,
 				count(*) FILTER (WHERE ` + storeutil.PgAsksForTranslation + ` AND ` + pgUnwritten + `) AS untranslated,
-				count(*) FILTER (WHERE ` + pgAwaits + `) AS waiting, count(*) FILTER (WHERE ` + rejectedNow + `) AS rejected
+				count(*) FILTER (WHERE ` + pgAwaits + `) AS waiting, count(*) FILTER (WHERE ` + rejectedNow + `) AS rejected,
+				count(*) FILTER (WHERE ` + failing + `) AS failing
 			` + texts + `
-			LEFT JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.locale = ` + bind(q.Locale) + `
+			LEFT JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.locale = ` + locale + verdicts + `
 			GROUP BY f.name`
 	}
 	switch q.Standing {
 	case "":
-	case passage.StandingUntranslated, passage.StandingWaiting, passage.StandingRejected:
+	case passage.StandingUntranslated, passage.StandingWaiting, passage.StandingRejected, passage.StandingFailing:
 		if q.Locale == "" {
 			return none, fmt.Errorf("a document stands %s in a language, and none is named", q.Standing)
 		}
@@ -77,7 +86,8 @@ func (s *PostgresStore) ListDocuments(ctx context.Context, q platstore.DocumentQ
 			(SELECT COALESCE(min(path COLLATE "C"), '') FROM kept), (SELECT COALESCE(max(path COLLATE "C"), '') FROM kept),
 			(SELECT COALESCE(json_object_agg(locale, n), '{}')::text FROM waits),
 			(SELECT json_build_object('all', COALESCE(sum(texts), 0), 'untranslated', COALESCE(sum(untranslated), 0),
-				'waiting', COALESCE(sum(waiting), 0), 'rejected', COALESCE(sum(rejected), 0))::text FROM stands),
+				'waiting', COALESCE(sum(waiting), 0), 'rejected', COALESCE(sum(rejected), 0),
+				'failing', COALESCE(sum(failing), 0))::text FROM stands),
 			(SELECT COALESCE(json_agg(p), '[]')::text FROM (
 				SELECT * FROM kept ORDER BY lower(path) COLLATE "C", name LIMIT ` + bind(q.Limit) + ` OFFSET ` + bind(q.Offset) + `) p)`
 

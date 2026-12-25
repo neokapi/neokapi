@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -10,10 +12,14 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
+	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // A change to the context marks the items it reaches with a check mark. The
@@ -25,19 +31,35 @@ func TestRecheck_OnlyTheFailingItemRedrafts(t *testing.T) {
 		h.s.convergence.markReach(ctx, []platgraph.ReachedItem{
 			{ProjectID: p, Stream: "main", Item: "a.json"},
 			{ProjectID: p, Stream: "main", Item: "b.json"},
-		}, false)
+		}, false, nil)
 	})
 }
 
 // A change to the voice or a decision marks every stream of the workspace's
 // on-push projects. The whole-stream derive rechecks every item with no AI,
-// and only the target that fails is drafted again.
+// and only the target that fails is drafted again. The decision then says how many
+// translations were checked for it, and which one was drafted again and waits.
 func TestRecheck_AVoiceChangeRechecksTheWholeStream(t *testing.T) {
-	recheckOnlyTheFailingItem(t, "voice-recheck", func(ctx context.Context, h *outageHarness, p string) {
+	h, p := recheckOnlyTheFailingItem(t, "voice-recheck", func(ctx context.Context, h *outageHarness, p string) {
 		proj, err := h.cs.GetProject(ctx, p)
 		require.NoError(t, err)
-		h.s.convergence.markWorkspaceStreams(ctx, proj.WorkspaceID, "test")
+		h.s.convergence.markWorkspaceStreams(ctx, proj.WorkspaceID, "test", bstore.Decision{ID: "the-voice", Everything: true, At: time.Now()})
 	})
+	ctx := t.Context()
+	scope := []bstore.LedToScope{{ProjectID: p, Stream: "main", Reviews: []string{"fr"}}}
+	led, err := h.s.ConvergenceRunStore.WhatDecisionsLedTo(ctx, scope, []string{"the-voice"})
+	require.NoError(t, err)
+	blocks, err := h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p, Stream: "main"})
+	require.NoError(t, err)
+	assert.Equal(t, bstore.LedTo{Checked: len(blocks), Drafted: 1, Waiting: 1}, led["the-voice"])
+	texts, _, err := h.s.ConvergenceRunStore.TextsOfDecision(ctx, scope, "the-voice", bstore.LedToDrafted, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, texts, 1)
+	for _, sb := range blocks {
+		if sb.Block.ID == texts[0].BlockID {
+			assert.Equal(t, "Bravo sentence number 1", sb.Block.SourceText())
+		}
+	}
 }
 
 // A change to a project's voice binding through its properties names the
@@ -58,7 +80,7 @@ func TestRecheck_AVoiceBindingChangeRechecksTheProject(t *testing.T) {
 	})
 }
 
-func recheckOnlyTheFailingItem(t *testing.T, name string, change func(ctx context.Context, h *outageHarness, p string)) {
+func recheckOnlyTheFailingItem(t *testing.T, name string, change func(ctx context.Context, h *outageHarness, p string)) (*outageHarness, string) {
 	t.Helper()
 	h := newOutageHarness(t)
 	ctx := context.Background()
@@ -118,6 +140,83 @@ func recheckOnlyTheFailingItem(t *testing.T, name string, change func(ctx contex
 	for _, sb := range blocks {
 		assert.Contains(t, sb.Block.TargetText(model.LocaleFrench), "Bravo", "every translation keeps the term")
 	}
+	return h, p
+}
+
+// A change set publishes each term it changed and then that it merged. The burst is
+// one decision, about the terms it changed. An edit of its own is another, and one
+// that names no term is about every text.
+func TestTermsChange_NamesTheDecisionsBehindIt(t *testing.T) {
+	s, _ := newTestServer(t)
+	r := &termsGraphRefresher{s: s, wake: make(chan struct{}, 1), workspaces: map[string]string{}, concepts: map[string]map[string]bool{},
+		slugs: map[string]struct{}{}, decisions: map[string]map[string]*bstore.Decision{}}
+	at := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	for _, ev := range []platev.Event{
+		{ID: "e1", Type: knowledge.EventConceptUpdated, Data: map[string]string{"concept_id": "use", "changeset_id": "cs1"}},
+		{ID: "e2", Type: knowledge.EventConceptUpdated, Data: map[string]string{"concept_id": "cart", "changeset_id": "cs1"}},
+		{ID: "e3", Type: knowledge.EventChangeSetMerged, Data: map[string]string{"changeset_id": "cs1", "ops": "2"}},
+		{ID: "e4", Type: knowledge.EventConceptUpdated, Data: map[string]string{"concept_id": "use"}},
+		{ID: "e5", Type: knowledge.EventChangeSetMerged, Data: map[string]string{"changeset_id": "cs2", "ops": "1"}},
+	} {
+		ev.WorkspaceID, ev.Timestamp = "ws1", at
+		require.NoError(t, r.hear(ev))
+	}
+	told := make(chan platev.Event, 1)
+	s.EventBus.Subscribe(platev.EventTermsChanged, func(ev platev.Event) { told <- ev })
+	s.publishTermsChanged("ws1", "", r.concepts["ws1"], r.decisions["ws1"])
+	var got []bstore.Decision
+	require.NoError(t, json.Unmarshal([]byte((<-told).Data["decisions"]), &got))
+	assert.ElementsMatch(t, []bstore.Decision{
+		{ID: "cs1", Concepts: []string{"use", "cart"}, At: at}, {ID: "e4", Concepts: []string{"use"}, At: at}, {ID: "cs2", Everything: true, At: at},
+	}, got)
+}
+
+// A view counts a checked translation for each decision it answers, and one that
+// fails for the last decision that made it fail. A decision about terms answers
+// for the texts that use them, and one about the voice for every text it marks.
+func TestViewDecisions_Note(t *testing.T) {
+	text := func(item, id, key string) *venue.StoredBlock {
+		b := model.NewBlock(id, "Send the web hook")
+		b.SetTargetText("fr", "Envoyer")
+		return &venue.StoredBlock{Block: b, ItemName: item, ContentHash: key}
+	}
+	decision := func(id string, at int64, items string, uses map[string][]string, concepts ...string) *viewDecision {
+		return &viewDecision{ID: id, At: time.Unix(at, 0), Concepts: concepts, Everything: len(concepts) == 0,
+			items: map[string]bool{items: true}, uses: uses, counted: map[workKey]bool{}, now: map[workKey]bool{}, run: bstore.DecisionRun{Decision: id}}
+	}
+	voice := decision("voice", 1, "a.md", nil)
+	hook := decision("hook", 2, "a.md", map[string][]string{"k1": {""}, "k2": {"fr"}, "k3": {"de"}}, "c-hook")
+	again := decision("again", 3, "", map[string][]string{"k1": {""}}, "c-hook", "c-other")
+	led := &viewDecisions{}
+	led.add([]*viewDecision{hook, voice, again})
+
+	broken := jobs.PointVerdict{Failing: "Terminology", TermRule: platstore.RuleTally{ConceptID: "c-hook"}}
+	worded := jobs.PointVerdict{Failing: "Voice", Findings: []check.Finding{{Fails: true, Metadata: map[string]string{"concept_id": "c-hook"}}}}
+	other := jobs.PointVerdict{Failing: "Placeholders"}
+	led.note(text("a.md", "one", "k1"), "fr", broken, true)
+	led.note(text("a.md", "two", "k2"), "fr", worded, false)
+	led.note(text("a.md", "three", "k3"), "fr", other, false)
+	led.note(text("a.md", "four", "k3"), "fr", other, true)
+	led.note(text("b.md", "five", "k1"), "fr", jobs.PointVerdict{}, false)
+	led.note(text("a.md", "six", "k1"), "de", broken, true)
+
+	failed := func(d *viewDecision) (ids []string) {
+		for _, r := range d.failed {
+			ids = append(ids, r.BlockID)
+		}
+		return ids
+	}
+	assert.Equal(t, 2, again.run.Checked, "one and five")
+	assert.Equal(t, 3, hook.run.Checked, "one, two and five")
+	assert.Equal(t, 4, voice.run.Checked, "every text of a.md; one with no translation is not checked")
+	assert.Equal(t, []string{"one"}, failed(again), "the last decision about the term has it")
+	assert.Equal(t, []string{"two"}, failed(hook))
+	assert.Equal(t, []string{"four"}, failed(voice), "a voice answers for what is drafted again")
+
+	// The next derive of the view does not count the same document twice.
+	led.endDerive()
+	led.note(text("a.md", "one", "k1"), "fr", jobs.PointVerdict{}, false)
+	assert.Equal(t, 2, again.run.Checked)
 }
 
 // The rows a recheck that fails turns into draft marks.

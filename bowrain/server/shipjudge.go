@@ -135,6 +135,31 @@ func shipGateQuery(projectID, stream string, gate *termGate, locales []string) s
 	}
 }
 
+// verdictsHeld asks for the verdicts that hold for a stream's translations now, the
+// ones shipStats counts, and returns the gate they are judged under. It counts no
+// text. sourceOnly are the collections with no target language. Nil is none: the
+// store keeps no verdicts, or nothing is translated.
+func (s *Server) verdictsHeld(ctx context.Context, proj *store.Project, stream string, sourceOnly []string) (*store.ShipGateQuery, *termGate, error) {
+	vs, ok := store.ShipVerdicts(s.ContentStore)
+	if !ok {
+		return nil, nil, nil
+	}
+	languages := make([]string, len(proj.TargetLanguages))
+	for i, l := range proj.TargetLanguages {
+		languages[i] = string(l)
+	}
+	locales, err := vs.RatedLanguages(ctx, proj.ID, stream, languages, sourceOnly)
+	if err != nil || len(locales) == 0 {
+		return nil, nil, err
+	}
+	gate, err := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID, localeIDs(locales))
+	if err != nil {
+		return nil, nil, err
+	}
+	q := shipGateQuery(proj.ID, stream, gate, locales)
+	return &q, gate, nil
+}
+
 // ratedLocales are the locales the pass judges: every one with a translated
 // block, sorted, because they take part in the gate's fingerprint.
 func ratedLocales(stats *store.TranslationDashboardStats) []string {

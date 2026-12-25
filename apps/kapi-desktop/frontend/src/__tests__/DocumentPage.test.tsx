@@ -218,7 +218,7 @@ describe("the texts of a document", () => {
       const { only, ...q } = JSON.parse(body) as PassageRequest;
       asked.push({ ...q, ...(only && { only }) });
       const passage = await read(q);
-      const counts = { all: 9, untranslated: 0, waiting: 4, rejected: 0 };
+      const counts = { all: 9, untranslated: 0, waiting: 4, rejected: 0, failing: 0 };
       return JSON.stringify({ passage: { ...passage, marks: [], counts, ...(only && { only }) } });
     });
     open(documentView({ doc: DOC, block: "p2", edition: "fr" }));

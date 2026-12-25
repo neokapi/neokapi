@@ -66,7 +66,7 @@ func assertOneVerdict(ctx context.Context, t *testing.T, srv *Server, proj *plat
 		require.Len(t, stored, 1)
 		b := stored[0].Block
 
-		derived := derive.fails(ctx, item, b, loc)
+		derived := derive.verdict(ctx, item, b, loc).Failing != ""
 		entry := platstore.ReviewDeckEntry{BlockID: b.ID, ItemName: item, Locale: string(loc)}
 		facts := deckFactsFor(ctx, stored[0], entry, loc, deck.checks(ctx, item, loc), gate, nil, policy, deckPolicyKey(policy))
 

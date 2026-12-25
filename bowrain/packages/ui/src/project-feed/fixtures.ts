@@ -76,6 +76,7 @@ export const feedEveryKind: FeedEntry[] = [
     samples: [
       { kind: "term_rule", operation: "keep", term: "home screen", replacement: "dashboard" },
     ],
+    led_to: { checked: 42, drafted: 9, waiting: 3 },
     link: { screen: "context_deck", mode: "replay", items: ["r-1"] },
   },
   {

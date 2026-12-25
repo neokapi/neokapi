@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"strings"
 
@@ -48,16 +49,23 @@ func (s *Server) markTermsReach(ev platev.Event) error {
 		slog.Warn("convergence: reading a terms change's reach failed", "workspace", ev.WorkspaceID, "error", err)
 		return nil
 	}
+	var decisions []bstore.Decision
+	if raw := ev.Data["decisions"]; raw != "" {
+		if err := json.Unmarshal([]byte(raw), &decisions); err != nil {
+			slog.Warn("convergence: a terms change names its decisions in no way known", "workspace", ev.WorkspaceID, "error", err)
+		}
+	}
 	return s.actOnce(convergeOnPushGroup, ev, func() error {
-		s.convergence.markReach(ctx, items, more)
+		s.convergence.markReach(ctx, items, more, decisions)
 		return nil
 	})
 }
 
 // markReach marks each reached item of a project that converges on push with
 // a check mark in every language. When the reach was cut at its limit, each
-// stream it reached is marked whole.
-func (o *convergenceOrchestrator) markReach(ctx context.Context, items []platgraph.ReachedItem, cut bool) {
+// stream it reached is marked whole. decisions are the ones that ask for it.
+func (o *convergenceOrchestrator) markReach(ctx context.Context, items []platgraph.ReachedItem, cut bool, decisions []bstore.Decision) {
+	asked := decisionIDs(decisions)
 	marks := map[streamKey][]bstore.WorkMark{}
 	var order []streamKey
 	onPush := map[string]bool{}
@@ -77,12 +85,13 @@ func (o *convergenceOrchestrator) markReach(ctx context.Context, items []platgra
 			order = append(order, key)
 		}
 		if cut {
-			marks[key] = []bstore.WorkMark{{Kind: bstore.WorkCheck}}
+			marks[key] = []bstore.WorkMark{{Kind: bstore.WorkCheck, Decisions: asked}}
 			continue
 		}
-		marks[key] = append(marks[key], bstore.WorkMark{Item: it.Item, Kind: bstore.WorkCheck})
+		marks[key] = append(marks[key], bstore.WorkMark{Item: it.Item, Kind: bstore.WorkCheck, Decisions: asked})
 	}
 	for _, key := range order {
+		o.askForDecisions(ctx, key.projectID, key.stream, decisions)
 		o.markWork(ctx, key.projectID, key.stream, marks[key]...)
 		slog.InfoContext(ctx, "convergence: a terms change marked items for a recheck",
 			"project", key.projectID, "stream", key.stream, "items", len(marks[key]), "whole_stream", cut)

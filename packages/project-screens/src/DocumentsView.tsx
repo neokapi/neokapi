@@ -320,6 +320,8 @@ function nothingLeft({ text, standing }: DocumentsFilter): string {
         return t("No document waits for approval.");
       case "rejected":
         return t("No document has a rejected text.");
+      case "failing":
+        return t("No document has a text that fails a check.");
       case "untranslated":
         return t("Every document is translated.");
     }

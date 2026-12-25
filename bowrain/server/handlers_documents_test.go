@@ -13,6 +13,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 )
@@ -122,6 +123,72 @@ func TestReadDocuments(t *testing.T) {
 	blind := languagesCall(t, s, s.HandleReadDocuments, http.MethodPost, wsID, projID, "u-eve", 0, nil, `{}`)
 	assert.NotEqual(t, http.StatusOK, blind.Code)
 	assert.NotContains(t, blind.Body.String(), "guide")
+}
+
+// The documents and the texts of "fails a check" are the ones the language's
+// number of failing translations counts, by the verdicts that hold now.
+func TestReadDocuments_ListsTheTextsThatFailACheck(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, _ := seedGovernedProject(t, s, wsID, []*model.Block{
+		pendingFrBlock("one", "Hello one", "Bonjour un"), pendingFrBlock("two", "Hello two", "Hello two"), pendingFrBlock("three", "Hello three", "Hello three"),
+	})
+	setTargets(t, s, projID, "fr", "de")
+	cs := s.ContentStore.(*bstore.PostgresStore)
+	require.NoError(t, cs.CreateCollection(t.Context(), &platstore.Collection{ID: "notes", ProjectID: projID, Name: "notes", Kind: platstore.CollectionUploaded,
+		ConnectorConfig: map[string]string{platstore.CollectionConfigSourceOnly: "true"}}))
+	require.NoError(t, cs.StoreItem(t.Context(), projID, "main", &platstore.Item{Name: "notes.txt", Format: "txt", CollectionID: "notes"}))
+	note := model.NewBlock("note", "A note")
+	note.SetTargetText("de", "Eine Notiz")
+	require.NoError(t, cs.StoreBlocksForItem(t.Context(), projID, "main", "notes.txt", []*model.Block{note}))
+	proj, err := cs.GetProject(t.Context(), projID)
+	require.NoError(t, err)
+	failing := func() (counted int) {
+		t.Helper()
+		stats, err := s.shipStats(t.Context(), proj, "main", wsID)
+		require.NoError(t, err)
+		rated, err := cs.RatedLanguages(t.Context(), projID, "main", []string{"fr", "de"}, []string{"notes"})
+		require.NoError(t, err)
+		assert.Equal(t, ratedLocales(stats), rated, "the gate names the languages the verdicts were judged for")
+		return localeByCode(t, stats.LocaleStats, "fr").FailingChecks
+	}
+	listed := func() (documents int, texts []string) {
+		t.Helper()
+		rec := languagesCall(t, s, s.HandleReadDocuments, http.MethodPost, wsID, projID, "u-ada", platauth.PermViewContent, nil, `{"locale":"fr","standing":"failing"}`)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		page := decodeJSON[documentsResponse](t, rec)
+		p := readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf("greetings.txt", "", "fr"), Extent: passage.ExtentDocument,
+			Marks: []passage.MarkKind{}, Only: &passage.Only{Standing: passage.StandingFailing}})
+		assert.Equal(t, page.Counts, p.Counts)
+		texts = passageTexts(p)
+		assert.Len(t, texts, page.Counts.Failing)
+		return page.Total, texts
+	}
+
+	require.Equal(t, 2, failing())
+	documents, texts := listed()
+	assert.Equal(t, 1, documents)
+	assert.ElementsMatch(t, []string{"Hello two", "Hello three"}, texts)
+
+	rows, err := cs.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: projID, Stream: "main", ItemName: "greetings.txt"})
+	require.NoError(t, err)
+	for _, sb := range rows {
+		if sb.Block.SourceText() == "Hello two" {
+			changeTargetText(t, cs, projID, sb.Block.ID, "fr", "Bonjour deux")
+		}
+	}
+	_, texts = listed()
+	assert.Equal(t, []string{"Hello three"}, texts, "a verdict on an earlier wording says nothing")
+	assert.Equal(t, 1, failing())
+
+	// Once a language more has a translation, the verdicts are judged again.
+	for _, sb := range rows {
+		changeTargetText(t, cs, projID, sb.Block.ID, "de", "Hallo "+sb.Block.ID)
+	}
+	documents, _ = listed()
+	assert.Zero(t, documents)
+	assert.Equal(t, 1, failing())
+	_, texts = listed()
+	assert.Equal(t, []string{"Hello three"}, texts)
 }
 
 func TestReadDocuments_ThroughTheRouter(t *testing.T) {

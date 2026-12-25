@@ -165,6 +165,13 @@ A rejection counts only for the wording it was made on, so the revision of each
 rejected translation is worked out again. A store without `ItemNarrower` gives no
 `counts`.
 
+A translation fails a check when a kept verdict says so and still holds: it was
+judged for the present wording, under the present checks. The server names those
+checks by a fingerprint that covers every language with a translation, so it
+first reads which languages have one (`RatedLanguages`). The list of documents
+asks the same question (`ListDocuments`), and the number that a language shows
+as failing counts the same verdicts.
+
 A translation is `stale` when the revision it was derived from is not the one its
 source has now. An approval of the same wording at the source's present revision
 overrides that, and a translation with no derivation is judged by its decision
