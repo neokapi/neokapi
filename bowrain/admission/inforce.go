@@ -179,6 +179,16 @@ func (f InForce) addRelation(r WorkspaceRelation) error {
 	}{r.Relation.SourceID, r.Relation.TargetID, r.Relation.Note, r.Stream, sqlterms.StoredValidity(r.Relation.Validity)})
 }
 
+// ReplacementEnds is the concepts a RuleReplacedBy joins, read from the content
+// a Difference holds: the one replaced, then its successor.
+func ReplacementEnds(rule string) []string {
+	var r struct{ Source, Target string }
+	if json.Unmarshal([]byte(rule), &r) != nil {
+		return nil
+	}
+	return []string{r.Source, r.Target}
+}
+
 func (f InForce) put(k RuleKey, content any) error {
 	data, err := json.Marshal(content)
 	if err != nil {

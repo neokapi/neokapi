@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -164,6 +165,9 @@ func (s *Server) changeConceptNames(ctx context.Context, wsSlug string, ops []*k
 		for _, ch := range on.Changes {
 			if ch.Text == "" {
 				ids = append(ids, ch.ID)
+			}
+			if ch.Kind == string(admission.RuleReplacedBy) {
+				ids = append(ids, admission.ReplacementEnds(cmp.Or(ch.After, ch.Before))...)
 			}
 		}
 	}

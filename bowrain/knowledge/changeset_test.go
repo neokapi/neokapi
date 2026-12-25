@@ -82,6 +82,8 @@ func TestValidateOp(t *testing.T) {
 		// relation.remove
 		{"relation.remove valid", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{RelationID: "r1"}), false},
 		{"relation.remove missing id", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{}), true},
+		{"relation.remove names its relation", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{RelationID: "r1", Relation: &termtypes.ConceptRelation{ID: "r1"}}), false},
+		{"relation.remove names another relation", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{RelationID: "r1", Relation: &termtypes.ConceptRelation{ID: "r2"}}), true},
 
 		// retired: word rules are terms
 		{"voice.rule.add retired", mustOp(t, 1, OpType("voice.rule.add"), map[string]any{"profile_id": "p1", "list": "forbidden", "rule": map[string]string{"term": "synergy"}}), true},

@@ -32,7 +32,7 @@ import type {
   OpConflict,
 } from "../../types/brand-graph";
 import { Trash2 } from "../icons";
-import { changeLines, changeNames } from "./changeLines";
+import { changeSetLines, changeNames } from "./changeLines";
 import { Fact, Facts, LanguageName, NoPlace, type EntryDetailProps } from "./entryDetail";
 
 export interface ChangeDetailProps extends Omit<EntryDetailProps, "read" | "onOpenDocument"> {
@@ -289,8 +289,8 @@ function WhatItDoes({ change, editable }: { change: ChangeSetDetail; editable: b
         <ErrorNotice error={remove.error} title={t("The edit was not removed")} variant="inline" />
       )}
       <ul className="divide-y divide-border rounded-md border border-border empty:hidden">
-        {change.ops.flatMap((op) =>
-          changeLines(op, nameOf).map((line, i) => (
+        {changeSetLines(change.ops, nameOf).flatMap(({ op, lines }) =>
+          lines.map((line, i) => (
             <li
               key={`${op.seq}.${i}`}
               data-slot="review-change-line"

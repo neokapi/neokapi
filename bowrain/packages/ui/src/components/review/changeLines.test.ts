@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { ChangeSetOp, ChangeSetOpPayload, OpType } from "../../types/brand-graph";
-import { changeLines, changeNames } from "./changeLines";
+import { changeLines, changeNames, changeSetLines } from "./changeLines";
 
 const op = (kind: OpType, payload: ChangeSetOpPayload): ChangeSetOp => ({
   workspace_id: "ws-1",
@@ -64,6 +64,16 @@ describe("what a change does, in words", () => {
     ],
     ["relation.add", { relation }, "Write “use”, not “utilize”"],
     ["relation.remove", { relation_id: "r-1" }, "Remove a link between two terms"],
+    [
+      "relation.remove",
+      { relation_id: "r-1", relation },
+      "Stop asking for “use” in place of “utilize”",
+    ],
+    [
+      "relation.remove",
+      { relation_id: "r-1", relation: { ...relation, relation_type: "RELATED" } },
+      "Remove the link: “utilize” related to “use”",
+    ],
   ])("%s %j", (kind, payload, said) => {
     expect(text(kind, payload as ChangeSetOpPayload)).toEqual([said]);
   });
@@ -123,5 +133,26 @@ describe("what a change does, in words", () => {
         digest: "d1",
       }),
     ).toEqual(['"teammates", not "team members"', "“banword”", "“Cloud”"]);
+  });
+
+  it("says what a pushed replacement does, once", () => {
+    const pushed = (rule: { before?: string; after?: string }) =>
+      op("log.release", {
+        project_id: "p-1",
+        ops: ["op-1"],
+        changes: [{ kind: "replaced_by", id: "r-1", ...rule }],
+        digest: "d1",
+      });
+    const rule = JSON.stringify({ source: "c-1", target: "c-2", note: "Plain words." });
+    expect(changeLines(pushed({ after: rule }), nameOf)).toEqual([
+      { text: "Write “use”, not “utilize”", detail: "Plain words." },
+    ]);
+    const removed = pushed({ before: rule });
+    expect(changeLines(removed, nameOf)).toEqual([
+      { text: "Stop asking for “use” in place of “utilize”", detail: "Plain words." },
+    ]);
+
+    const ops = [op("relation.remove", { relation_id: "r-1", relation }), removed];
+    expect(changeSetLines(ops, nameOf).map(({ lines }) => lines.length)).toEqual([1, 0]);
   });
 });

@@ -385,7 +385,8 @@ func (a *applier) relations(ctx context.Context, adds []apiclient.RelationEdit) 
 // removes takes out the relations a push removes. The push's context ledger can
 // have removed one already, and so can somebody else. One the ledger removes
 // and the workspace still holds stands as a suggestion there, or waits for
-// review.
+// review. Removing a REPLACED_BY relation takes a rule out of force, so a push
+// proposes it.
 func (a *applier) removes(ctx context.Context, removes []apiclient.RelationRemoval) error {
 	if len(removes) == 0 {
 		return nil
@@ -395,17 +396,22 @@ func (a *applier) removes(ctx context.Context, removes []apiclient.RelationRemov
 		return errNoRelationRead
 	}
 	for _, r := range removes {
-		_, found, err := store.GetRelation(ctx, r.RelationID)
+		held, found, err := store.GetRelation(ctx, r.RelationID)
 		if err != nil {
 			return fmt.Errorf("read relation %s: %w", r.RelationID, err)
 		}
+		governed := found && held.RelationType == graph.LabelReplacedBy
 		switch carried := a.p.Carried.Removed[r.RelationID]; {
 		case carried && !found:
 		case !found:
 			continue
 		case carried:
-			a.out.Suggested = append(a.out.Suggested, r.RelationID)
+			if !governed {
+				a.out.Suggested = append(a.out.Suggested, r.RelationID)
+			}
 			continue
+		case governed:
+			return fmt.Errorf("%w: relation %s is a REPLACED_BY relation; pull, then push again", ErrGoverned, r.RelationID)
 		default:
 			if applied, err := a.write(ctx, r.RelationID, func(ctx context.Context) error {
 				return a.st.DeleteRelation(ctx, r.RelationID)
