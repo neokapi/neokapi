@@ -62,12 +62,21 @@ const TWO_PASSES: RunEvent[] = [
     pass: 1,
     produced: 178,
     produced_delta: 178,
-    failing_checks: 9,
+    failing_checks: 2,
+    failing_by_locale: { "ja-JP": 2 },
     pending: ["ja-JP"],
   }),
   ce({ type: "pass_start", pass: 2, max_passes: 6, pending: ["ja-JP"] }),
   ce({ type: "locale_start", pass: 2, locale: "ja-JP", units: 42 }),
-  ce({ type: "unit_progress", pass: 2, locale: "ja-JP", done: 27, via_memory: 4, via_ai: 23 }),
+  ce({
+    type: "unit_progress",
+    pass: 2,
+    locale: "ja-JP",
+    done: 27,
+    via_memory: 4,
+    via_ai: 1,
+    via_drafts: 22,
+  }),
 ];
 
 /** Mid-run: a live pass with per-locale progress bars streaming in. */
@@ -92,7 +101,8 @@ export const Converged: Story = {
         units: 42,
         done: 42,
         via_memory: 8,
-        via_ai: 34,
+        via_ai: 4,
+        via_drafts: 30,
       }),
       ce({
         type: "pass_done",
@@ -136,7 +146,8 @@ export const WaitingForReview: Story = {
         units: 42,
         done: 40,
         via_memory: 8,
-        via_ai: 32,
+        via_ai: 2,
+        via_drafts: 30,
       }),
       ce({
         type: "pass_done",
@@ -144,6 +155,7 @@ export const WaitingForReview: Story = {
         produced: 200,
         produced_delta: 22,
         failing_checks: 2,
+        failing_by_locale: { "ja-JP": 2 },
         pending: ["ja-JP"],
       }),
       ce({ type: "done", state: "parked" }),
@@ -166,5 +178,6 @@ export const WaitingForReview: Story = {
       },
     ],
     onOpenReview: () => {},
+    onOpenChecks: () => {},
   },
 };

@@ -9,8 +9,9 @@ import (
 // produced for it, and the ship verdict that follows.
 //
 // ViaMemory and ViaAI add up over the passes of the run, and ViaDraft is what
-// the run found drafted by an earlier one. A unit drafted again in a later
-// pass counts once, so the three never come to more than Produced.
+// the run found drafted by an earlier one. A unit drafted again counts once,
+// as one of ViaAI, so the three never come to more than Produced. The events do
+// not say which draft it replaced, so it is taken from ViaDraft while that lasts.
 type LocaleStanding struct {
 	Locale    string `json:"locale"`
 	State     string `json:"state"` // shippable | parked | pending
@@ -140,17 +141,25 @@ func (s *Standing) Observe(ev Event) {
 // count takes a pass's counters for a locale into cur, on top of what the
 // passes before it came to. Callers hold s.mu.
 func (s *Standing) count(cur *LocaleStanding, ev Event) {
-	cur.Produced, cur.ViaMemory, cur.ViaAI, cur.ViaDraft = ev.Done, ev.ViaMemory, ev.ViaAI, ev.ViaDraft
 	before, again := s.before[ev.Locale]
 	if !again {
+		cur.Produced, cur.ViaMemory, cur.ViaAI, cur.ViaDraft = ev.Done, ev.ViaMemory, ev.ViaAI, ev.ViaDraft
 		return
 	}
-	if ev.Type == EventUnitProgress {
-		// The pass counts its units from zero, and what an earlier pass
-		// produced still stands.
-		cur.Produced = max(cur.Produced, before.Produced)
+	if ev.Done < before.Produced {
+		// The pass counts its units from zero, or had nothing to do. What an
+		// earlier pass produced still stands.
+		return
 	}
-	cur.ViaMemory = min(before.ViaMemory+ev.ViaMemory, cur.Produced)
+	cur.Produced = ev.Done
+	// A local run recycles every unit again in each pass. A server counts the
+	// units an earlier pass recycled as drafts it found, so there are more of
+	// those than were drafted.
+	cur.ViaMemory = max(before.ViaMemory, ev.ViaMemory)
+	if ev.ViaDraft > before.ViaAI+before.ViaDraft {
+		cur.ViaMemory = before.ViaMemory + ev.ViaMemory
+	}
+	cur.ViaMemory = min(cur.ViaMemory, cur.Produced)
 	cur.ViaAI = min(before.ViaAI+ev.ViaAI, cur.Produced-cur.ViaMemory)
 	cur.ViaDraft = min(before.ViaDraft, cur.Produced-cur.ViaMemory-cur.ViaAI)
 }

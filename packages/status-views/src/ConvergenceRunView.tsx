@@ -48,7 +48,8 @@ export interface ConvergenceRunViewProps {
 /**
  * A run of the drafting: one row per language with how far it is now, how many
  * of its translations fail a check and where they came from. The row moves
- * while the run works. The passes and the log stand behind Details.
+ * while the run works. The passes of a run that needed several, and its log,
+ * stand behind Details.
  */
 export function ConvergenceRunView({
   model,
@@ -60,6 +61,12 @@ export function ConvergenceRunView({
   link,
 }: ConvergenceRunViewProps) {
   const locales = runLocales(model.passes);
+  // A run recorded without its counts by language still says how many fail.
+  const failing =
+    model.passes.reduce((last, p) => p.failingChecks ?? last, 0) -
+    locales.reduce((sum, l) => sum + l.failing, 0);
+  // One pass says no more than the rows do.
+  const passes = model.passes.length > 1 ? model.passes : [];
   const logs = model.logs ?? [];
   const files = model.materializedFiles ?? 0;
 
@@ -82,6 +89,7 @@ export function ConvergenceRunView({
             ))}
           </ul>
         )}
+        {failing > 0 && <p className="text-sm text-warning-ink">{failingLabel(failing)}</p>}
 
         {canceled && (
           <p
@@ -100,16 +108,18 @@ export function ConvergenceRunView({
           files > 0 && <p className="text-xs text-muted-foreground">{filesWritten(files)}</p>
         )}
 
-        {(model.passes.length > 0 || logs.length > 0) && (
+        {passes.length + logs.length > 0 && (
           <details className="text-xs" data-slot="converge-details">
             <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {t("Details")}
             </summary>
-            <ol className="mt-2 space-y-2">
-              {model.passes.map((pass, i) => (
-                <PassDetails key={pass.pass || i} pass={pass} />
-              ))}
-            </ol>
+            {passes.length > 0 && (
+              <ol className="mt-2 space-y-2">
+                {passes.map((pass, i) => (
+                  <PassDetails key={pass.pass || i} pass={pass} />
+                ))}
+              </ol>
+            )}
             {logs.length > 0 && (
               <div
                 className="mt-2 max-h-40 space-y-0.5 overflow-y-auto rounded-md bg-muted/50 p-2 font-mono text-[11px]"
@@ -234,7 +244,7 @@ function LocaleStateIcon({ row, running }: { row: ConvergenceRunLocale; running?
   }
   if (row.units > 0 && row.done >= row.units) {
     return (
-      <CheckCircle2 size={14} className="shrink-0 text-green-600 dark:text-green-500" aria-hidden />
+      <CheckCircle2 size={14} className="shrink-0 text-success" aria-hidden />
     );
   }
   return <PauseCircle size={14} className="shrink-0 text-muted-foreground" aria-hidden />;
@@ -297,7 +307,7 @@ function ConvergeOutcomeBlock({
         </div>
       )}
       {stillRunning ? null : result.converged ? (
-        <p className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-500">
+        <p className="flex items-center gap-1.5 text-xs text-success">
           <CheckCircle2 size={13} />
           {upToDateLine(result)}
         </p>

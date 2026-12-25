@@ -90,18 +90,38 @@ describe("ConvergenceRunView: one row per language", () => {
     );
   });
 
+  it("says how many fail a check where the run does not say in which language", () => {
+    const [pass] = liveModel.passes;
+    const model = { passes: [{ ...pass, failing: {}, failingChecks: 3 }] };
+    render(<ConvergenceRunView model={model} link={(_, props) => <a href="/x" {...props} />} />);
+    expect(screen.getByText("3 fail a check")).toBeInTheDocument();
+    expect(row("fr-FR").queryByText(/fail/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("keeps the passes and the log behind Details, closed", () => {
-    render(<ConvergenceRunView model={{ ...liveModel, logs: ["Extracted 128 blocks"] }} />);
+    const [pass] = liveModel.passes;
+    const passes = [pass, { ...pass, pass: 2 }];
+    const { rerender } = render(<ConvergenceRunView model={{ passes }} />);
     const details = document.querySelector<HTMLDetailsElement>('[data-slot="converge-details"]')!;
     expect(details.open).toBe(false);
     expect(within(details).getByText("Pass 1 of at most 6")).toBeInTheDocument();
+    expect(within(details).getByText("Pass 2 of at most 6")).toBeInTheDocument();
+
+    rerender(<ConvergenceRunView model={{ ...liveModel, logs: ["Extracted 128 blocks"] }} />);
     expect(within(details).getByText("Extracted 128 blocks")).toBeInTheDocument();
+    // One pass says no more than the rows do.
+    expect(within(details).queryByText(/Pass 1/)).not.toBeInTheDocument();
   });
 
-  it("says that it looks for work before the first pass, and draws no Details", () => {
+  it("draws no Details where there are none", () => {
+    render(<ConvergenceRunView model={liveModel} />);
+    expect(document.querySelector('[data-slot="converge-details"]')).toBeNull();
+  });
+
+  it("says that it looks for work before the first pass", () => {
     render(<ConvergenceRunView model={{ passes: [] }} running />);
     expect(screen.getByText("Looking for what there is to draft…")).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="converge-details"]')).toBeNull();
   });
 });
 

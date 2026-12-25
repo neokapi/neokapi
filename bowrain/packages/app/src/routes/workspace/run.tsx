@@ -81,7 +81,17 @@ function recorded(run: ConvergenceRun): ConvergenceRunModel {
   }));
   const failing = Object.fromEntries(locales.map((l) => [l.locale, l.failing_checks ?? 0]));
   return {
-    passes: rows.length ? [{ pass: Math.max(run.passes, 1), maxPasses: 0, rows, failing }] : [],
+    passes: rows.length
+      ? [
+          {
+            pass: Math.max(run.passes, 1),
+            maxPasses: 0,
+            rows,
+            failingChecks: run.failing_checks,
+            failing,
+          },
+        ]
+      : [],
     done,
   };
 }

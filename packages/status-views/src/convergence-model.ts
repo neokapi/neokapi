@@ -28,10 +28,9 @@ export interface ConvergencePassView {
   /** Cap on passes (0 when unknown). */
   maxPasses: number;
   rows: ConvergenceLocaleRow[];
-  /**
-   * How many translations fail a check, by locale, without the locales where
-   * none does. Absent until the pass is checked.
-   */
+  /** How many translations fail a check. Absent until the pass is checked. */
+  failingChecks?: number;
+  /** `failingChecks` by locale, without the locales where nothing fails. */
   failing?: Record<string, number>;
 }
 
@@ -53,37 +52,47 @@ export interface ConvergenceRunLocale extends ConvergenceLocaleRow {
 
 /**
  * Where each locale of a run stands now, in the order the run took them up. It
- * is the browser's half of convergence.Standing in core/convergence: what was
- * recycled and drafted adds up over the passes, a text drafted again counts
- * once, and what the first pass found drafted is from before the run.
+ * counts the way convergence.Standing in core/convergence does: what the passes
+ * recycled and drafted adds up, a text drafted again counts once, and what the
+ * first pass found drafted is from before the run, as long as no pass drafted it
+ * again.
  */
 export function runLocales(passes: readonly ConvergencePassView[]): ConvergenceRunLocale[] {
   const now = new Map<string, ConvergenceRunLocale>();
   for (const { rows, failing } of passes) {
     for (const row of rows) {
       const before = now.get(row.locale);
-      if (!before) {
-        now.set(row.locale, { ...row, failing: 0 });
-        continue;
-      }
-      // A pass counts its texts from zero, and what an earlier pass drafted
-      // still stands.
-      const done = row.state === "done" ? row.done : Math.max(row.done, before.done);
-      const viaMemory = Math.min(before.viaMemory + row.viaMemory, done);
-      const viaAI = Math.min(before.viaAI + row.viaAI, done - viaMemory);
-      now.set(row.locale, {
-        ...before,
-        units: row.units || before.units,
-        done,
-        viaMemory,
-        viaAI,
-        viaDraft: Math.min(before.viaDraft, done - viaMemory - viaAI),
-        state: row.state,
-      });
+      now.set(row.locale, before ? addPass(before, row) : { ...row, failing: 0 });
     }
     if (failing) for (const l of now.values()) l.failing = failing[l.locale] ?? 0;
   }
   return [...now.values()];
+}
+
+/** A locale after one more pass. */
+function addPass(before: ConvergenceRunLocale, row: ConvergenceLocaleRow): ConvergenceRunLocale {
+  // The pass counts its texts from zero, or had nothing to do. What an earlier
+  // pass drafted still stands.
+  if (row.done < before.done) return { ...before, state: row.state };
+  const { done } = row;
+  // A local run recycles every text again in each pass. A server counts the
+  // texts an earlier pass recycled as drafts it found, so there are more of
+  // those than were drafted.
+  const recycled =
+    row.viaDraft > before.viaAI + before.viaDraft
+      ? before.viaMemory + row.viaMemory
+      : Math.max(before.viaMemory, row.viaMemory);
+  const viaMemory = Math.min(recycled, done);
+  const viaAI = Math.min(before.viaAI + row.viaAI, done - viaMemory);
+  return {
+    ...before,
+    units: row.units || before.units,
+    done,
+    viaMemory,
+    viaAI,
+    viaDraft: Math.min(before.viaDraft, done - viaMemory - viaAI),
+    state: row.state,
+  };
 }
 
 /** A parked (locale, collection) scope — a deep-link target into review. */

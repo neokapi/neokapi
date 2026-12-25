@@ -167,7 +167,10 @@ export function applyEvent(model: ConvergenceRunModel, ev: ConvergenceEvent): Co
     }
     case "pass_done": {
       const pass = currentPass();
-      if (pass) pass.failing = ev.failing_by_locale ?? {};
+      if (pass) {
+        pass.failingChecks = ev.failing_checks ?? 0;
+        pass.failing = ev.failing_by_locale ?? {};
+      }
       break;
     }
     case "materialized":

@@ -354,6 +354,35 @@ func TestOrchestrator_DriveParks(t *testing.T) {
 	assert.Equal(t, 1, toConvergenceRunView(got).FailingChecks)
 }
 
+// A run's record says what all its passes came to. The second pass here finds
+// what the first one drafted, and drafts nothing.
+func TestOrchestrator_RecordAddsThePassesUp(t *testing.T) {
+	s, runStore := newOrchestratorHarness(t)
+	ctx := t.Context()
+	run := &bstore.ConvergenceRun{ProjectID: "proj-1", Trigger: "push", State: bstore.ConvergenceRunRunning}
+	require.NoError(t, runStore.CreateRun(ctx, run))
+
+	state := convergence.PassState{UnitTotals: map[string]int{"de": 10}, Pending: []string{"de"}}
+	passes := []convergence.PassProduction{
+		{Done: 10, ViaAI: 7, ViaDraft: 3},
+		{Done: 10, ViaDraft: 10},
+	}
+	s.convergence.driveWith(ctx, run, convergence.LoopFuncs{
+		Derive: func(context.Context) (convergence.PassState, error) { return state, nil },
+		Produce: func(_ context.Context, _ string, pass int, _ *convergence.Emitter) (convergence.PassProduction, error) {
+			state.Produced, state.FailingChecks, state.FailingByLocale = 9, 1, map[string]int{"de": 1}
+			return passes[pass-1], nil
+		},
+	})
+
+	got, err := runStore.GetRun(ctx, run.ID)
+	require.NoError(t, err)
+	require.Equal(t, 2, got.Passes)
+	assert.Equal(t, []convergence.LocaleStanding{{
+		Locale: "de", State: convergence.LocaleParked, Units: 10, Produced: 10, ViaAI: 7, ViaDraft: 3, FailingChecks: 1,
+	}}, got.Standing)
+}
+
 func TestOrchestrator_SSEReplayAndLive(t *testing.T) {
 	s, runStore := newOrchestratorHarness(t)
 	ctx := context.Background()

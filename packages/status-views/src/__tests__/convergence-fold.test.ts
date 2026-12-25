@@ -106,6 +106,7 @@ describe("reduceRun", () => {
     ]);
 
     expect(m.passes[0].failing).toEqual({ "ja-JP": 3 });
+    expect(m.passes[0].failingChecks).toBe(3);
     expect(m.passes[0].rows[0].done).toBe(5);
   });
 
@@ -195,82 +196,63 @@ describe("reduceRun", () => {
 });
 
 describe("runLocales", () => {
-  // The same run as TestStanding_PassesAddUp in core/convergence, so the page
-  // of a run says the same from its events and from its record.
-  const first: ConvergenceEvent[] = [
-    { type: "pass_start", pass: 1, max_passes: 5, pending: ["de", "fr"] },
-    { type: "locale_start", pass: 1, locale: "de", units: 10 },
-    {
-      type: "locale_done",
-      pass: 1,
-      locale: "de",
-      units: 10,
-      done: 9,
-      via_memory: 2,
-      via_ai: 4,
-      via_drafts: 3,
-    },
-    { type: "locale_done", pass: 1, locale: "fr", units: 10, done: 10, via_ai: 10 },
-    { type: "pass_done", pass: 1, failing_checks: 3, failing_by_locale: { de: 1, fr: 2 } },
+  /** A pass over German: drafted, recycled, with AI, found drafted. */
+  const pass = (
+    n: number,
+    [done, memory, ai, drafts]: number[],
+    type: "locale_done" | "unit_progress" = "locale_done",
+  ): ConvergenceEvent[] => [
+    { type: "pass_start", pass: n, pending: ["de"] },
+    { type: "locale_start", pass: n, locale: "de", units: 40 },
+    { type, pass: n, locale: "de", done, via_memory: memory, via_ai: ai, via_drafts: drafts },
   ];
-  const begun: ConvergenceEvent[] = [
-    { type: "pass_start", pass: 2, max_passes: 5, pending: ["de", "fr"] },
-    { type: "locale_start", pass: 2, locale: "de", units: 10 },
-    { type: "unit_progress", pass: 2, locale: "de", done: 5, via_drafts: 5 },
-  ];
-  const now = (events: ConvergenceEvent[]) => runLocales(reduceRun(events).passes);
+  const first = pass(1, [35, 20, 10, 5]);
 
-  it("takes nothing back when another pass begins", () => {
-    const de = { units: 10, done: 9, viaMemory: 2, viaAI: 4, viaDraft: 3, failing: 1 };
-    expect(now(first)[0]).toMatchObject({ ...de, state: "done" });
-    expect(now([...first, ...begun])[0]).toMatchObject({ ...de, state: "running" });
+  // The same runs as TestStanding_PassesAddUp in core/convergence, so the page
+  // of a run says the same from its events and from its record.
+  it.each<[string, ConvergenceEvent[], number[]]>([
+    ["one pass", [], [35, 20, 10, 5]],
+    ["a pass that has only begun", pass(2, [5, 0, 0, 5], "unit_progress"), [35, 20, 10, 5]],
+    ["a pass with nothing to do", pass(2, [0, 0, 0, 0]), [35, 20, 10, 5]],
+    ["three drafted again, server", pass(2, [35, 0, 3, 32]), [35, 20, 13, 2]],
+    ["three drafted again, local", pass(2, [35, 20, 3, 12]), [35, 20, 13, 2]],
+    ["nine drafted again", pass(2, [35, 0, 9, 26]), [35, 20, 15, 0]],
+    ["two more drafted, server", pass(2, [37, 0, 2, 35]), [37, 20, 12, 5]],
+    ["two more drafted, local", pass(2, [37, 20, 2, 15]), [37, 20, 12, 5]],
+    ["four more recycled, server", pass(2, [39, 4, 0, 35]), [39, 24, 10, 5]],
+    ["four more recycled, local", pass(2, [39, 24, 0, 15]), [39, 24, 10, 5]],
+    ["one drafted again from memory", pass(2, [35, 1, 0, 34]), [35, 21, 10, 4]],
+    ["four recycled and three drafted again", pass(2, [39, 4, 3, 32]), [39, 24, 13, 2]],
+    ["more drafted again than were recycled", pass(2, [35, 0, 15, 20]), [35, 20, 15, 0]],
+    ["three passes", [...pass(2, [37, 0, 2, 35]), ...pass(3, [40, 1, 2, 37])], [40, 21, 14, 5]],
+  ])("adds the passes up: %s", (_, later, expected) => {
+    const [de, ...others] = runLocales(reduceRun([...first, ...later]).passes);
+    expect(others).toEqual([]);
+    expect([de.done, de.viaMemory, de.viaAI, de.viaDraft]).toEqual(expected);
+    expect(de.units).toBe(40);
   });
 
-  it("adds the passes up, and counts a text drafted again once", () => {
-    const ended = now([
-      ...first,
-      ...begun,
-      {
-        type: "locale_done",
-        pass: 2,
-        locale: "de",
-        units: 10,
-        done: 10,
-        via_ai: 2,
-        via_drafts: 8,
-      },
-      {
-        type: "locale_done",
-        pass: 2,
-        locale: "fr",
-        units: 10,
-        done: 10,
-        via_ai: 2,
-        via_drafts: 8,
-      },
-      { type: "pass_done", pass: 2, failing_checks: 1, failing_by_locale: { fr: 1 } },
+  it("is working while a later pass is", () => {
+    const begun = [...first, ...pass(2, [5, 0, 0, 5], "unit_progress")];
+    expect(runLocales(reduceRun(first).passes)[0].state).toBe("done");
+    expect(runLocales(reduceRun(begun).passes)[0].state).toBe("running");
+  });
+
+  it("counts the texts that fail a check as the last pass found them", () => {
+    const events: ConvergenceEvent[] = [
+      { type: "pass_start", pass: 1, pending: ["de", "fr"] },
+      { type: "pass_done", pass: 1, failing_by_locale: { de: 1, fr: 2 } },
+      { type: "pass_start", pass: 2, pending: ["fr"] },
+    ];
+    const failing = (all: ConvergenceEvent[]) =>
+      runLocales(reduceRun(all).passes).map((l) => [l.locale, l.failing]);
+    expect(failing(events)).toEqual([
+      ["de", 1],
+      ["fr", 2],
     ]);
-    expect(ended).toEqual([
-      {
-        locale: "de",
-        units: 10,
-        done: 10,
-        viaMemory: 2,
-        viaAI: 6,
-        viaDraft: 2,
-        failing: 0,
-        state: "done",
-      },
-      {
-        locale: "fr",
-        units: 10,
-        done: 10,
-        viaMemory: 0,
-        viaAI: 10,
-        viaDraft: 0,
-        failing: 1,
-        state: "done",
-      },
+    expect(failing([...events, { type: "pass_done", pass: 2, failing_checks: 0 }])).toEqual([
+      ["de", 0],
+      ["fr", 0],
     ]);
   });
 });

@@ -1409,6 +1409,15 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		if err != nil {
 			return convergence.PassProduction{}, fmt.Errorf("load project: %w", err)
 		}
+		// What the locale has already, for a pass that drafts nothing there: a
+		// run held before its first draft says how far the locale is.
+		stands := passSplit(o.localeTranslatedBlocks(ctx, proj, stream, locale), 0, 0)
+		if stands.Done > 0 {
+			emit.Emit(convergence.Event{
+				Type: convergence.EventUnitProgress, Pass: pass, Locale: locale,
+				Done: stands.Done, ViaDraft: stands.ViaDraft,
+			})
+		}
 		items, err := s.ContentStore.ListItems(ctx, projectID, runStream(stream))
 		if err != nil {
 			return convergence.PassProduction{}, fmt.Errorf("list items: %w", err)
@@ -1432,7 +1441,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			})
 		}
 		if len(itemNames) == 0 {
-			return convergence.PassProduction{}, nil
+			return stands, nil
 		}
 
 		// Source-first convergence: before spawning translation jobs, drop
@@ -1455,7 +1464,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			if len(blocked) > 0 {
 				return convergence.PassProduction{}, errStallSourceNotReady
 			}
-			return convergence.PassProduction{}, nil // nothing to do (already covered), not a hold
+			return stands, nil // nothing to do (already covered), not a hold
 		}
 		itemNames = producible
 
@@ -1503,7 +1512,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			return convergence.PassProduction{}, err
 		}
 		if len(jobIDs) == 0 {
-			return convergence.PassProduction{}, nil
+			return stands, nil
 		}
 		// Recycling is no draft: an overlay's jobs name no provider, count no
 		// attempt and ask for no review.

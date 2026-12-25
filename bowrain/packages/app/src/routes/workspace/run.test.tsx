@@ -98,11 +98,18 @@ describe("a run of the drafting", () => {
     open({});
     expect(await screen.findByRole("heading", { name: "Drafting" })).toBeInTheDocument();
     expect(screen.getByText(/After a push/)).toBeInTheDocument();
-    expect(screen.getByText("12/12")).toBeInTheDocument();
+    expect(screen.getByText("12 of 12 drafted")).toBeInTheDocument();
+    expect(screen.getByText("4 with AI, 8 recycled")).toBeInTheDocument();
     expect(screen.getByText("What it drafted waits for a person")).toBeInTheDocument();
     expect(href(screen.getByRole("link", { name: "Review" }))).toBe(
       "/acme/review?project=p1&stream=spring&kind=translation",
     );
+  });
+
+  it("leads to the texts of a language that fail a check", async () => {
+    open({ locales: [{ ...RUN.locales![0], failing_checks: 2 }] });
+    const link = await screen.findByRole("link", { name: "2 fail a check" });
+    expect(href(link)).toBe("/acme/content?project=p1&stream=spring&locale=de&show=failing");
   });
 
   it.each([
