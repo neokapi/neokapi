@@ -106,6 +106,9 @@ func (a *App) RunApply(cmd Command, path string, opts ApplyOptions) error {
 	if err != nil {
 		return err
 	}
+	if set, err = setEvidenceInProject(recipe, set); err != nil {
+		return a.refuseChangeSet(cmd, opts, err)
+	}
 	if opts.Out != "" && recipe != "" {
 		return WithExitCode(ExitUsage, errors.New("--out: inside a project the recipe's target names the file of each edition; "+
 			"send the edition at its document ({\"doc\": SOURCE, \"edition\": LANG}) and kapi writes it there"))

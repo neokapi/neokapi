@@ -381,6 +381,9 @@ func (a *App) RecordContextObservation(ctx context.Context, req ContextObserveRe
 	if err := webEvidence(req.Evidence); err != nil {
 		return ContextOperation{}, err
 	}
+	if req.Evidence, err = s.evidenceInProject(req.Evidence); err != nil {
+		return ContextOperation{}, err
+	}
 	subject, err := observedSubject(req)
 	if err != nil {
 		return ContextOperation{}, err
@@ -740,6 +743,9 @@ func (a *App) RecordContextCorrection(ctx context.Context, req ContextCorrectReq
 		return ContextOperation{}, errors.New("a correction needs the wording that was there and the wording that replaced it")
 	}
 	if err := webEvidence(req.Evidence); err != nil {
+		return ContextOperation{}, err
+	}
+	if req.Evidence, err = s.evidenceInProject(req.Evidence); err != nil {
 		return ContextOperation{}, err
 	}
 	actor, note, err := s.actorFor(ctx, req.Actor, req.Note)
