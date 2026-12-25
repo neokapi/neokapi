@@ -8,8 +8,8 @@ import { ErrorProvider } from "../components/ErrorBanner";
 import { TypedTextProvider } from "../context/TypedTextContext";
 import { api } from "../hooks/useApi";
 import type { ReviewContext, ReviewItem, ReviewUnitDetail } from "../types/api";
-import { queueChanges } from "./memoryChanges";
-import { memoryPassages, memoryRev, memoryUnit, type MemoryDocument } from "./memoryPassages";
+import { queueChanges, textRev } from "./memoryChanges";
+import { memoryPassages, memoryUnit, type MemoryDocument } from "./memoryPassages";
 
 /** A date placeholder, the kind a concatenating run walk deletes silently. */
 const DATE_PH = { id: "1", type: "var", data: "{date}", equiv: "date" };
@@ -40,9 +40,11 @@ function documentsIn(edition?: string): MemoryDocument[] {
       .filter((it) => it.relative === doc)
       .map((it) => {
         const target = QUEUE.find((q) => q.key === it.key && q.locale === edition)?.target;
-        const runs = target ? [{ text: target }] : [];
         return memoryUnit(doc, it.key, "paragraph", it.source, {
-          edition: target ? { rev: memoryRev(runs), runs, status: "translated" } : undefined,
+          source: { rev: textRev(it.source), runs: [{ text: it.source }] },
+          edition: target
+            ? { rev: textRev(target), runs: [{ text: target }], status: "translated" }
+            : undefined,
         });
       }),
   }));

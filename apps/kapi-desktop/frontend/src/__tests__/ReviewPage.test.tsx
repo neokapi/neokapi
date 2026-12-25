@@ -9,7 +9,8 @@ import { ErrorProvider } from "../components/ErrorBanner";
 import { TypedTextProvider } from "../context/TypedTextContext";
 import type { PreReviewResult, ReviewContext, ReviewItem, ReviewUnitDetail } from "../types/api";
 import { EMPTY_DECIDE_VIEW, readKapiMart } from "@neokapi/project-screens/fixtures";
-import { decisionsSent, queueChanges, type MemoryChanges } from "../stories/memoryChanges";
+import { decisionsSent, queueChanges, textRev, type MemoryChanges } from "../stories/memoryChanges";
+import { memoryPassages, memoryUnit } from "../stories/memoryPassages";
 
 /** A date placeholder, the kind a concatenating run walk deletes silently. */
 const DATE_PH = {
@@ -1098,6 +1099,95 @@ describe("ReviewPage review model", () => {
     );
     expect(document.querySelector("[data-slot='review-target']")?.textContent).toBe("Hallo");
     await act("approve");
+  });
+});
+
+// The document, the text and what the checks say of it are read apart, and any
+// of them can be older than another when a file changes on disk.
+describe("ReviewPage: a decision is about the words on screen", () => {
+  const OLD = { source: "Hello {name}", target: "Hallo" };
+  const NEW = "Hallo Leute";
+
+  /** A document that is read as it was before the text changed. */
+  function documentFromBefore() {
+    vi.spyOn(api, "passage").mockImplementation(async (_tab, body) => {
+      const request = JSON.parse(body);
+      const passage = await memoryPassages([
+        {
+          doc: "locales/en-US.json",
+          title: "en-US.json",
+          format: "json",
+          units: [
+            memoryUnit("locales/en-US.json", "greeting", "paragraph", OLD.source, {
+              source: { rev: textRev(OLD.source), runs: [{ text: OLD.source }] },
+              edition: { rev: textRev(OLD.target), runs: [{ text: OLD.target }] },
+            }),
+          ],
+        },
+      ])(request);
+      return JSON.stringify({ passage });
+    });
+  }
+
+  /** The revision each decision sent was about. */
+  const boundTo = (changes: MemoryChanges) =>
+    changes.sets.flatMap(({ ops }) => ops.map((op) => ("if_match" in op ? op.if_match : "")));
+
+  it("asks before approving a translation the document shows as it was", async () => {
+    documentFromBefore();
+    const item = { ...ITEMS[0], relative: "locales/en-US.json" };
+    const changes = queueChanges([item]);
+    changes.touch(item.file, item.key, NEW);
+    renderPage({ items: [item] }, changes);
+    const place = await screen.findByRole("region", { name: "In the document" });
+    expect(await within(place).findByText(OLD.target)).toBeInTheDocument();
+    expect(screen.queryByText(NEW)).toBeNull();
+
+    await userEvent.click(await act("approve"));
+    await screen.findByText("This translation changed since you opened it");
+    expect(screen.getByText(NEW)).toBeInTheDocument();
+    expect(boundTo(changes)).toEqual([textRev(OLD.target)]);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("asks before approving an original the document shows as it was", async () => {
+    documentFromBefore();
+    const changes = queueChanges([SOURCE_ROW]);
+    changes.touch(SOURCE_ROW.file, SOURCE_ROW.key, "Welcome {name}");
+    renderPage({ items: [SOURCE_ROW], kind: "source" }, changes);
+    const place = await screen.findByRole("region", { name: "In the document" });
+    expect(await within(place).findByText(OLD.source)).toBeInTheDocument();
+
+    await userEvent.click(await act("approve"));
+    await screen.findByText("Changed since you opened it");
+    expect(boundTo(changes)).toEqual([textRev(OLD.source)]);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("offers no decision before the words are on screen", async () => {
+    vi.spyOn(api, "passage").mockReturnValue(new Promise(() => {}));
+    const item = { ...ITEMS[0], relative: "locales/en-US.json" };
+    const { changes } = renderPage({ items: [item] });
+    await waitFor(() => expect(document.querySelector("[data-slot='review-edit']")).toBeEnabled());
+    expect(document.querySelector("[data-slot='review-approve']")).toBeDisabled();
+    expect(document.querySelector("[data-slot='review-reject']")).toBeDisabled();
+    fireEvent.keyDown(window, { key: "a" });
+    expect(changes.sets).toHaveLength(0);
+  });
+
+  // The row, and what the checks say of the text, are older than the text.
+  it.each([
+    ["a translation", ITEMS[0], NEW],
+    ["an original", SOURCE_ROW, "Welcome {name}"],
+  ])("decides %s as it was read, and shows that, without its document", async (_, item, now) => {
+    const changes = queueChanges([item]);
+    changes.touch(item.file, item.key, now);
+    renderPage({ items: [item], kind: item.is_source ? "source" : "translation" }, changes);
+    const approve = await act("approve");
+    expect(document.querySelector("[data-slot='review-target']")?.textContent).toBe(now);
+    await userEvent.click(approve);
+    await waitFor(() => expect(rows()).toHaveLength(0));
+    expect(boundTo(changes)).toEqual([textRev(now)]);
   });
 });
 

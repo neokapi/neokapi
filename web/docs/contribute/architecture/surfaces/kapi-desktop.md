@@ -592,6 +592,9 @@ and keys in both.
   language, the translations with findings, and one collection. An address can
   name a kind (`review:suggestions`, `review:translations`), and a ship-gate cell
   or a run opens the list on its collection and language.
+- **A decision is about the words on screen.** Approve and Reject name the
+  revision of the text as the pane shows it. When the file holds another by then,
+  nothing is recorded. The pane shows the text as it stands and asks again.
 - **After an answer the next item is open.** Later records nothing. The item
   comes back when the person opens Review again.
 - **The way back is kept.** The filters and the item stay while the app runs, so

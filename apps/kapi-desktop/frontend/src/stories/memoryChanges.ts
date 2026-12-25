@@ -76,6 +76,9 @@ function revOf(content: string): string {
   return `r:${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
 }
 
+/** The revision an edition with this wording and no plurals has here. */
+export const textRev = (text: string): string => revOf(JSON.stringify({ text, structures: [] }));
+
 const DEFAULT_OPS: ChangeOpKind[] = ["set_content", "replace_text", "annotate", "unannotate"];
 
 function sameRef(a: ChangeRef, b: { doc: string; block?: string; edition?: string }): boolean {

@@ -1,7 +1,8 @@
 // One text that waits, in its document, with what decides it: a translation to
 // approve, or the original its translations wait for. Every edit and decision
-// is a change set that names the revision the pane read, so a text that
-// changed meanwhile is shown as it stands and asked about, never overwritten.
+// is a change set that names the revision of the words on screen, so a text
+// that changed meanwhile is shown as it stands and asked about, never
+// overwritten or approved unread.
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -9,11 +10,13 @@ import { CheckCircle2, CircleAlert } from "lucide-react";
 import type {
   ChangeResult,
   CodeRead,
+  Passage,
   PassageAddress,
   ReviewContext,
 } from "@neokapi/contract-types";
 import {
   EditionEditPanel,
+  EditionText,
   GatePrompt,
   StalePrompt,
   decideOp,
@@ -25,6 +28,7 @@ import {
   useChangeSender,
   type ChangePort,
   type ChangeSender,
+  type EditionContent,
 } from "@neokapi/editor";
 import type { Run } from "@neokapi/kapi-format";
 import { DecisionBar, type DecisionAction, type Why } from "@neokapi/project-screens";
@@ -97,6 +101,12 @@ function usePlaceRead(read: PassageRead) {
   return { readPlace, failed };
 }
 
+/** The revision of the text a passage was read for, as it shows it. */
+function shownRevision({ ref, units }: Passage): string | undefined {
+  const unit = units.find((u) => u.ref.block === ref.block);
+  return (ref.edition ? unit?.edition : unit?.source)?.rev;
+}
+
 export function TextPane({
   tabID,
   item,
@@ -113,8 +123,8 @@ export function TextPane({
   const isSource = !!item.is_source;
   const queryKey = qk.reviewUnit(tabID, item.locale, item.file, item.key);
   const [editing, setEditing] = useState(false);
-  // What every edit and decision binds to: the text's address and revision. The
-  // editor keeps the text it opened on, so nothing reads it again meanwhile.
+  // The text with its address, as the editor opens on it. The editor keeps the
+  // text it opened on, so nothing reads it again meanwhile.
   const readQuery = useQuery({
     queryKey: [...queryKey, "read"],
     queryFn: async () => (await readBlock(changes, item.file, item.key)) ?? null,
@@ -207,12 +217,29 @@ export function TextPane({
   }, [read, codes, sourceLocale]);
   const canWrite = !!read?.ops.includes("set_content");
 
+  const { readPlace, failed } = usePlaceRead(passages.read);
+  const at = read?.ref ?? (item.relative ? { doc: item.relative, block: item.key } : undefined);
+  const place: PassageAddress | undefined = at && {
+    doc: at.doc,
+    block: at.block,
+    ...(!isSource && { edition: read?.ref.edition ?? item.locale }),
+  };
+  const inDocument = !!place && !failed;
+  // The document is read apart from the text and can be older or newer than
+  // `read`, so what a person does here names the revision they are looking at.
+  const [shownRev, setShownRev] = useState<string>();
+  const rev = inDocument ? shownRev : read?.rev;
+  const onScreen = useMemo(() => (read && rev ? { ...read, rev } : undefined), [read, rev]);
+
   const decide = async (outcome: "establish" | "reject", why?: Why) => {
-    if (!read) return;
-    const res = await decisions.send([decideOp(read.ref, read.rev, outcome, why?.reasons)], {
-      note: why?.note,
-      context: { action: outcome, locale: item.locale, codes },
-    });
+    if (!onScreen) return;
+    const res = await decisions.send(
+      [decideOp(onScreen.ref, onScreen.rev, outcome, why?.reasons)],
+      {
+        note: why?.note,
+        context: { action: outcome, locale: item.locale, codes },
+      },
+    );
     if (res?.status === "applied") onDecided();
   };
   const decideAgain = async () => {
@@ -226,7 +253,7 @@ export function TextPane({
       label: isSource ? t("Approve source") : t("Approve"),
       role: "confirm",
       shortcut: "a",
-      disabled: !read,
+      disabled: !onScreen,
       title: isSource ? t("Approves this wording. A later edit waits here again.") : undefined,
       onAct: () => void decide("establish"),
     },
@@ -238,7 +265,7 @@ export function TextPane({
             label: t("Reject"),
             role: "refuse" as const,
             shortcut: "r",
-            disabled: !read,
+            disabled: !onScreen,
             asksWhy: true,
             onAct: (why?: Why) => void decide("reject", why),
           },
@@ -261,14 +288,6 @@ export function TextPane({
     },
   ];
 
-  const { readPlace, failed } = usePlaceRead(passages.read);
-  const at = read?.ref ?? (item.relative ? { doc: item.relative, block: item.key } : undefined);
-  const place: PassageAddress | undefined = at && {
-    doc: at.doc,
-    block: at.block,
-    ...(!isSource && { edition: read?.ref.edition ?? item.locale }),
-  };
-  const inDocument = !!place && !failed;
   const findings = unit?.findings ?? [];
   const aiScore = model?.judgement.ai_score ?? unit?.ai_review_score;
   const judged = findings.length > 0 || aiScore !== undefined;
@@ -404,7 +423,12 @@ export function TextPane({
                 translate="no"
                 {...directionAttrs(isSource ? sourceLocale : item.locale)}
               >
-                <TextNow item={item} unit={unit} />
+                <TextNow
+                  item={item}
+                  unit={unit}
+                  content={content}
+                  locale={isSource ? sourceLocale : item.locale}
+                />
               </div>
             )}
           </Side>
@@ -417,6 +441,7 @@ export function TextPane({
             read={readPlace}
             textFirst
             titled={false}
+            onRead={(passage) => setShownRev(shownRevision(passage))}
             onOpenDocument={onOpenDocument}
           />
         </section>
@@ -426,7 +451,7 @@ export function TextPane({
         <AIHelp
           tabID={tabID}
           item={item}
-          read={read}
+          read={onScreen}
           unit={unit}
           codes={codes}
           sender={edits}
@@ -468,8 +493,13 @@ export function TextPane({
             sourceLocale={sourceLocale}
             locale={item.locale}
             onUseMatch={
-              held && content && canWrite && !editing && !inUse
-                ? () => void edits.send(setContentOps(content, [{ runs: toChangeRuns(held) }]))
+              held && content && onScreen && canWrite && !editing && !inUse
+                ? () =>
+                    void edits.send(
+                      setContentOps({ ...content, rev: onScreen.rev }, [
+                        { runs: toChangeRuns(held) },
+                      ]),
+                    )
                 : undefined
             }
           />
@@ -536,8 +566,31 @@ function Answers({
   );
 }
 
-/** The text as it reads now, codes and all where they are read. */
-function TextNow({ item, unit }: { item: ReviewItem; unit?: ReviewUnitDetail }) {
+/**
+ * The text a decision is about, and what the row and the checks hold of it until
+ * it is read. It cannot be decided before that.
+ */
+function TextNow({
+  item,
+  unit,
+  content,
+  locale,
+}: {
+  item: ReviewItem;
+  unit?: ReviewUnitDetail;
+  content: EditionContent | null;
+  locale: string;
+}) {
+  if (content) {
+    return (
+      <EditionText
+        text={content.text}
+        structures={content.structures}
+        codes={content.codes}
+        locale={locale}
+      />
+    );
+  }
   if (item.is_source) return <>{item.source}</>;
   if (unit?.target_runs?.length) return <RunText runs={unit.target_runs} />;
   return <>{unit?.target ?? item.target ?? ""}</>;
