@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/memory"
+	"github.com/neokapi/neokapi/terms/termtypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,6 +79,25 @@ func TestServiceShutdown_ReleasesTheProjectStores(t *testing.T) {
 
 	require.NoError(t, app.ServiceShutdown())
 	assert.Nil(t, db.Raw(), "the store's pool is released on the way out")
+}
+
+// A project gets its first term while its tab is open, when a person keeps a
+// suggestion. The next read of the handles finds it, and later reads keep it.
+func TestGetProjectHandles_FindsTheFirstTermOfAnOpenProject(t *testing.T) {
+	app := NewApp()
+	tab, _ := storeProject(t, app)
+	db, err := app.projectStore(app.getOpenProject(tab.ID))
+	require.NoError(t, err)
+	require.Empty(t, app.GetProjectHandles(tab.ID).TermsHandle)
+
+	require.NoError(t, db.Terms().AddConcept(t.Context(), termtypes.Concept{
+		ID: "sign-in", Terms: []termtypes.Term{{Text: "sign in", Locale: "en", Status: model.TermPreferred}},
+	}))
+	h := app.GetProjectHandles(tab.ID)
+	require.NotEmpty(t, h.TermsHandle)
+	assert.Empty(t, h.MemoryHandle)
+	assert.Equal(t, 1, app.SearchTerms(h.TermsHandle, "", "", "", 0, 10).TotalCount)
+	assert.Equal(t, h, app.GetProjectHandles(tab.ID))
 }
 
 // A borrowed handle is forgotten on Close, not closed: a project's content
