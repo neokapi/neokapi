@@ -132,6 +132,7 @@ func (s *Server) registerContextObjectRoutes(g *echo.Group) {
 	g.GET("/:id/context/objects/*", s.HandleGetContextObject)
 	g.POST("/:id/context/objects", s.HandlePutContextObjects)
 	g.GET("/:id/context/objects/read", s.HandleReadContextObjects)
+	g.GET("/:id/context/authors", s.HandleContextAuthors)
 }
 
 // contextObjects returns the store the routes read and write, and false when
@@ -221,6 +222,48 @@ func (s *Server) HandleGetContextObject(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	return c.Blob(http.StatusOK, echo.MIMEOctetStream, obj.Data)
+}
+
+// HandleContextAuthors answers GET /:ws/:id/context/authors?entries=: who sent
+// each entry the query names (apiclient.ContextAuthorList). It reads the
+// project's own log and no other, so an entry of another project has no author
+// here.
+func (s *Server) HandleContextAuthors(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+	var asked []string
+	if raw := c.QueryParam("entries"); raw != "" {
+		asked = strings.Split(raw, ",")
+	}
+	if len(asked) > apiclient.ContextAuthorsMax {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{
+			Error: fmt.Sprintf("a request names at most %d entries", apiclient.ContextAuthorsMax), Code: contextObjectInvalidCode,
+		})
+	}
+	cos, ok := s.contextObjects()
+	if !ok {
+		return contextObjectsUnavailable(c)
+	}
+	ctx, projectID := c.Request().Context(), c.Param("id")
+	_, _, pushers, err := s.contextLogs.project(projectID).readPushers(ctx, cos, projectID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	out := apiclient.ContextAuthorList{Authors: map[string]string{}}
+	names := map[string]string{}
+	for _, entry := range asked {
+		userID := pushers[entry].UserID
+		name, known := names[userID]
+		if !known {
+			name = s.personName(ctx, userID)
+			names[userID] = name
+		}
+		if name != "" {
+			out.Authors[entry] = name
+		}
+	}
+	return c.JSON(http.StatusOK, out)
 }
 
 // HandleReadContextObjects answers GET /:ws/:id/context/objects/read?names=:

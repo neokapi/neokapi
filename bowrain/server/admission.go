@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -178,6 +179,10 @@ func admissionRefusal(c *echo.Context, err error) (error, bool) {
 	}
 	status, code := http.StatusForbidden, contextOutsideReachCode
 	switch ae.Reason {
+	case contextop.RefusedBothChanged:
+		if both, ok := errors.AsType[*admission.BothChangedError](err); ok {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: both.Message(), Code: venue.CodeBothChanged}), true
+		}
 	case contextop.RefusedRouted:
 		code = contextPinnedNamespaceCode
 	case contextop.RefusedConflict:

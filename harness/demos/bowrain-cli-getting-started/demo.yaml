@@ -74,8 +74,8 @@ narration:
     caption: The venue first, then the work.
     hold: 20
     text: >-
-      kapi up runs the loop, and it prints its venue first: server, because the
-      recipe declares one. The work happens on the Bowrain server with the
+      kapi up runs the loop, and it prints its venue first: server, because
+      kapi.yaml names one. The work happens on the Bowrain server with the
       team's keys, shared memory and gates, in the order memory, then AI, then
       checks, and the progress streams back into your terminal.
 

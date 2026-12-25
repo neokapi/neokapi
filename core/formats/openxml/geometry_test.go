@@ -423,12 +423,13 @@ func TestNative_XLSXCellGeometry(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, model.Rect{X: 2, Y: 2, W: 1, H: 1}, g.BBox)
 
-	// The shared string is deduplicated in sharedStrings.xml: one block backs
-	// potentially many cells, so it carries no single position.
+	// A shared text stands at the first cell that shows it.
 	shared := blockByText(blocks, "Shared label")
 	require.NotNil(t, shared, "expected the shared-string block")
-	_, ok = shared.Geometry()
-	assert.False(t, ok, "shared-string cell has no single position → no geometry")
+	g, ok = shared.Geometry()
+	require.True(t, ok)
+	assert.Equal(t, model.Rect{X: 1, Y: 0, W: 1, H: 1}, g.BBox)
+	assert.Equal(t, "cell-grid", g.Origin)
 }
 
 // --- End-to-end: derived PPTX geometry → DocLang <location> export -----------

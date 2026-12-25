@@ -223,9 +223,21 @@ type Unit struct {
 	// Markup is the markup language the text is written in, such as markdown,
 	// and empty for plain text.
 	Markup string `json:"markup,omitempty"`
-	// Fixed marks a block that stays as it is in every language, such as a
-	// code sample.
+	// Fixed marks a block nobody translates here: one that stays as it is in
+	// every language, such as a code sample, and one that repeats a text of the
+	// document.
 	Fixed bool `json:"fixed,omitempty"`
+	// Repeats is the text the unit shows again. A workbook holds a text once
+	// however many cells show it, and it stands at the first of them that is not
+	// hidden. The unit has the text's words in both editions, and marks and changes
+	// are the text's.
+	Repeats *change.Ref `json:"repeats,omitempty"`
+	// Hidden marks a unit the document holds and does not show: a cell of a
+	// hidden sheet, row or column.
+	Hidden bool `json:"hidden,omitempty"`
+	// Outside marks a text that is on no page of the document: a property of the
+	// file, a comment, a text of a workbook that no cell shows.
+	Outside bool `json:"outside,omitempty"`
 	// Appearance is how the text looks in the document, in every edition. Looks
 	// are the parts of the source text that look different; nothing says which
 	// words of a translation they are.
@@ -277,6 +289,8 @@ type Cell struct {
 	ColumnSpan int `json:"column_span,omitempty"`
 	// Header marks a cell that heads its column or row.
 	Header bool `json:"header,omitempty"`
+	// Others is how many other cells of the document show the same text (Repeats).
+	Others int `json:"others,omitempty"`
 	// Background is the colour of the cell, and Blanks are the colours of empty
 	// cells of the table, which have no unit.
 	Background model.Color       `json:"background,omitzero"`

@@ -1,0 +1,494 @@
+package admission
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/core/contextop"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms/termtypes"
+)
+
+// A term that applies in several projects, and every voice, is in the log of
+// each of them. A save in Bowrain writes all of those logs. A push writes the
+// log of its own project, so admission brings what it changed to the others
+// (bring), and each checkout receives it with its next pull.
+//
+// Before it takes a push in, admission asks what kapi asked before it sent it:
+// whether somebody else changed one of the same fields (bothChanged). Another
+// member can have saved in between.
+
+// BothChangedError says which terms and voices a push and another member both
+// changed. Error names none of them, since a term's text belongs in no log.
+type BothChangedError struct{ Open []projector.OpenChoice }
+
+func (e *BothChangedError) Error() string {
+	return "it changes a term or a voice that somebody changed since this checkout last pulled; pull, then choose a version"
+}
+
+// Message is the answer to the member who pushed. A kapi that doesn't say what
+// it changed can't ask that member either, so it is told to update.
+func (e *BothChangedError) Message() string {
+	kinds := map[string]string{projector.KindTerms: "term", projector.KindVoice: "voice"}
+	var names []string
+	unsaid := false
+	for _, c := range e.Open {
+		names = append(names, fmt.Sprintf("the %s %q", kinds[c.Log], c.Name))
+		unsaid = unsaid || slices.ContainsFunc(c.Fields, func(f projector.ChoiceField) bool { return f.Unsaid })
+	}
+	what := strings.Join(names[:min(len(names), namedConflicts)], ", ")
+	if more := len(names) - namedConflicts; more > 0 {
+		what += fmt.Sprintf(" and %d more", more)
+	}
+	if unsaid {
+		return "This kapi is too old to change " + what + ". Update kapi, then push again."
+	}
+	return "Nothing was sent. You and another member both changed " + what + ". Run kapi pull to see both versions and choose one, then push again."
+}
+
+// namedConflicts is how many terms and voices a message names.
+const namedConflicts = 3
+
+// bothChanged refuses a push that changes a field somebody else changed too,
+// neither having seen what the other wrote (projector.OpenChoices).
+func (l *logTx) bothChanged(ctx context.Context, adm contextop.Admission) error {
+	ops := l.storeWrites(adm)
+	if len(ops) == 0 {
+		return nil
+	}
+	logs, err := readLogs(ctx, l.tx, []Project{l.project})
+	if err != nil {
+		return err
+	}
+	mine := make(map[string]bool, len(ops))
+	for _, op := range ops {
+		mine[op.ID] = true
+	}
+	own := logs[0].admitted(batchBlobs{l}).with(ops)
+	open, err := projector.OpenChoices(ctx, GatedReader(own.Blobs, l.project.ID, own.Entries), l.project.Key, func(op workspace.Op) bool { return mine[op.ID] })
+	if err != nil || len(open) == 0 {
+		return err
+	}
+	return &contextop.AdmitError{Reason: contextop.RefusedBothChanged, Kind: open[0].Log, Err: &BothChangedError{Open: open}}
+}
+
+// storeWrites are the writes of terms and voices that a push puts in force.
+func (l *logTx) storeWrites(adm contextop.Admission) []workspace.Op {
+	if !l.batch.Pushed {
+		return nil
+	}
+	var out []workspace.Op
+	for _, op := range l.batch.Ops {
+		if (op.Kind == projector.KindTerms || op.Kind == projector.KindVoice) &&
+			(slices.Contains(adm.Admitted, op.ID) || slices.Contains(adm.Reinstated, op.ID)) {
+			out = append(out, op)
+		}
+	}
+	return out
+}
+
+// Shared is the terms and the voices of a workspace as the log of each of its
+// projects holds them.
+type Shared struct {
+	projects []sharedIn
+	terms    WorkspaceTerms
+	// Latest is the newest operation id the logs hold.
+	Latest string
+}
+
+// sharedIn is Shared for one project.
+type sharedIn struct {
+	project  Project
+	entries  map[string]Entry
+	concepts map[string]termtypes.Concept
+	terms    *projector.TermsFold
+	voices   *projector.VoiceFold
+}
+
+// beforeWrites is what the logs hold before the writes of terms and voices of a
+// push are stored: nil for a push that has none, and in a workspace with no
+// other log to bring them to.
+func (l *logTx) beforeWrites(ctx context.Context, writes []workspace.Op) (*Shared, error) {
+	if len(writes) == 0 {
+		return nil, nil
+	}
+	listed, err := l.tx.WorkspaceProjects(ctx, l.project.ID)
+	if err != nil || len(boundProjects(listed)) < 2 {
+		return nil, err
+	}
+	return ReadShared(ctx, l.tx, l.project.ID)
+}
+
+// ReadShared reads Shared for the workspace projectID belongs to. A caller that
+// writes from it holds the workspace's lock (ContextTx.LockWorkspace) first.
+func ReadShared(ctx context.Context, tx platstore.ContextTx, projectID string) (*Shared, error) {
+	listed, err := tx.WorkspaceProjects(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	logs, err := readLogs(ctx, tx, boundProjects(listed))
+	if err != nil {
+		return nil, err
+	}
+	out := &Shared{}
+	folds := make([]ProjectTerms, 0, len(logs))
+	for _, read := range logs {
+		for _, e := range read.entries {
+			out.Latest = max(out.Latest, e.Op.ID)
+		}
+		l := read.admitted(tx)
+		reader := GatedReader(tx, l.Project.ID, l.Entries)
+		in := sharedIn{project: l.Project, entries: make(map[string]Entry, len(l.Entries)), concepts: map[string]termtypes.Concept{}}
+		if in.terms, err = projector.FoldTerms(ctx, reader, l.Project.Key, time.Time{}, nil); err != nil {
+			return nil, err
+		}
+		if in.voices, err = projector.FoldVoice(ctx, reader, l.Project.Key, time.Time{}); err != nil {
+			return nil, err
+		}
+		WarnUnread(ctx, l.Project.ID, append(slices.Clip(in.terms.Unread), in.voices.Unread...))
+		for _, e := range l.Entries {
+			in.entries[e.Op.ID] = e
+		}
+		for _, c := range in.terms.Concepts {
+			in.concepts[c.ID] = c
+		}
+		out.projects = append(out.projects, in)
+		folds = append(folds, TermsOf(l.Project.ID, in.terms, l.Entries))
+	}
+	out.terms = MergeTerms(folds)
+	return out, nil
+}
+
+func (s *Shared) in(projectID string) *sharedIn {
+	if at := slices.IndexFunc(s.projects, func(p sharedIn) bool { return p.project.ID == projectID }); at >= 0 {
+		return &s.projects[at]
+	}
+	return nil
+}
+
+// Concepts are the concepts a project's log has in force, by id.
+func (s *Shared) Concepts(projectID string) map[string]termtypes.Concept {
+	if in := s.in(projectID); in != nil {
+		return in.concepts
+	}
+	return map[string]termtypes.Concept{}
+}
+
+// Voices are the voice profiles a project's log has in force, by id.
+func (s *Shared) Voices(projectID string) map[string]*coreprofile.VoiceProfile {
+	if in := s.in(projectID); in != nil {
+		return in.voices.Profiles
+	}
+	return map[string]*coreprofile.VoiceProfile{}
+}
+
+// NextID is an id for an operation recorded at at, newer than every operation
+// of the logs. A log is read in the order of its ids, and a checkout whose clock
+// runs ahead can have written one that is newer than the time.
+func (s *Shared) NextID(at time.Time) string { return workspace.NewOpID(at, s.Latest) }
+
+// concept is the version of a concept that stands in the workspace.
+func (s *Shared) concept(id string) *WorkspaceConcept {
+	at, held := slices.BinarySearchFunc(s.terms.Concepts, id, func(c WorkspaceConcept, id string) int { return strings.Compare(c.Concept.ID, id) })
+	if !held {
+		return nil
+	}
+	return &s.terms.Concepts[at]
+}
+
+// voice is the version of a voice that stands in the workspace, nil where the
+// last write removed it, or nobody made one.
+func (s *Shared) voice(id string) *coreprofile.VoiceProfile {
+	var out *coreprofile.VoiceProfile
+	var last Entry
+	for _, in := range s.projects {
+		prof := in.voices.Profiles[id]
+		op := in.voices.Removed[id]
+		if prof != nil {
+			history := in.voices.History[id]
+			op = history[len(history)-1].Op
+		}
+		e, ok := in.entries[op]
+		if ok && cmp.Or(cmp.Compare(e.AcceptedAt, last.AcceptedAt), cmp.Compare(e.Accepted, last.Accepted)) >= 0 {
+			out, last = prof, e
+		}
+	}
+	return out
+}
+
+// bring makes what p's push changed in one project's log in every other log
+// that holds the same term or voice. before is what the logs held until then.
+// Each log records it as a write of p's with the changes that log still lacks,
+// so all of them come to one record, and a log that has it records nothing.
+//
+// What a term is related to and where it applies stay each log's own. So does a
+// term or a voice that the push makes under an id another project has already:
+// neither changes the other, and the version accepted last is the workspace's.
+func bring(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, pushed []workspace.Op, before *Shared) error {
+	if before == nil || before.in(project.ID) == nil {
+		return nil
+	}
+	if err := bringAnswers(ctx, tx, p, project, pushed); err != nil {
+		return err
+	}
+	after, err := ReadShared(ctx, tx, project.ID)
+	if err != nil {
+		return err
+	}
+	at := time.Now().UTC()
+	origin := projector.Origin{By: Writer, Cause: pushed[len(pushed)-1].ID}
+	written, err := writtenBy(ctx, GatedReader(tx, project.ID, nil), pushed)
+	if err != nil {
+		return err
+	}
+	puts, err := changedConcepts(before, after, project.ID, written)
+	if err != nil {
+		return err
+	}
+	voices, removed, err := changedVoices(before, after, project.ID, written)
+	if err != nil {
+		return err
+	}
+	var parts []Part
+	for _, in := range after.projects {
+		id := after.NextID(at)
+		var ops []workspace.Op
+		record := func(op workspace.Op) {
+			op.ID = id
+			id = workspace.NewOpID(at, id)
+			ops = append(ops, op)
+		}
+		for _, stream := range slices.Sorted(maps.Keys(puts)) {
+			change := projector.TermsChange{Stream: stream}
+			for _, c := range puts[stream] {
+				if held, ok := in.concepts[c.ID]; ok {
+					change.PutConcepts = append(change.PutConcepts, PlacedAs(c, held))
+				}
+			}
+			change, err := change.Over(in.concepts)
+			if err != nil {
+				return err
+			}
+			if change.Empty() {
+				continue
+			}
+			op, err := projector.TermsWrite(in.project.Key, at, origin, change)
+			if err != nil {
+				return err
+			}
+			record(op)
+		}
+		gone := slices.DeleteFunc(slices.Clone(removed), func(id string) bool { return in.voices.Profiles[id] == nil })
+		op, writes, err := projector.VoiceWriteOver(in.project.Key, at, origin, in.voices.Profiles, voices, gone)
+		if err != nil {
+			return err
+		}
+		if writes {
+			record(op)
+		}
+		if len(ops) > 0 {
+			parts = append(parts, Part{Project: in.project, Batch: Batch{Ops: ops, brings: true}})
+		}
+	}
+	_, err = AdmitAnswer(ctx, tx, p, parts)
+	return err
+}
+
+// PlacedAs is c applying where held does.
+func PlacedAs(c, held termtypes.Concept) termtypes.Concept {
+	c.ProjectID = held.ProjectID
+	c.Properties = maps.Clone(c.Properties)
+	delete(c.Properties, platstore.ProjectsProperty)
+	if at, ok := held.Properties[platstore.ProjectsProperty]; ok {
+		if c.Properties == nil {
+			c.Properties = map[string]string{}
+		}
+		c.Properties[platstore.ProjectsProperty] = at
+	}
+	return c
+}
+
+// recordIDs name concepts and voices.
+type recordIDs struct{ concepts, voices map[string]bool }
+
+// writtenBy names what writes of terms and voices put or remove. The other
+// operations of a push can change a term too, such as a reset, which takes one
+// log back. Admission judged that for the log it is in, so it stays there.
+func writtenBy(ctx context.Context, log projector.LogReader, ops []workspace.Op) (recordIDs, error) {
+	out := recordIDs{concepts: map[string]bool{}, voices: map[string]bool{}}
+	for _, op := range ops {
+		switch op.Kind {
+		case projector.KindTerms:
+			change, err := projector.TermsChangeOf(ctx, log, op)
+			if err != nil {
+				return out, err
+			}
+			for _, c := range change.PutConcepts {
+				out.concepts[c.ID] = true
+			}
+		case projector.KindVoice:
+			change, err := projector.VoiceChangeOf(ctx, log, op)
+			if err != nil {
+				return out, err
+			}
+			for _, prof := range change.Put {
+				out.voices[prof.ID] = true
+			}
+			for _, id := range change.Remove {
+				out.voices[id] = true
+			}
+		}
+	}
+	return out, nil
+}
+
+// changedConcepts are the concepts among written that one project's log changed
+// between two readings, as the workspace has them with those changes, by the
+// stream they were put on.
+func changedConcepts(before, after *Shared, projectID string, written recordIDs) (map[string][]termtypes.Concept, error) {
+	was, is := before.in(projectID), after.in(projectID)
+	out := map[string][]termtypes.Concept{}
+	for _, now := range is.terms.Concepts {
+		had, held := was.concepts[now.ID]
+		if !held || !written.concepts[now.ID] {
+			continue
+		}
+		changes, err := venue.ConceptChanges(had, now)
+		if err != nil {
+			return nil, err
+		}
+		if len(changes) == 0 {
+			continue
+		}
+		c, err := venue.ReplayConcept(before.concept(now.ID).Concept, changes)
+		if err != nil {
+			return nil, err
+		}
+		c.UpdatedAt = now.UpdatedAt
+		stream := is.terms.Streams[now.ID]
+		out[stream] = append(out[stream], c)
+	}
+	return out, nil
+}
+
+// changedVoices is changedConcepts for the voices, with the ids of those it
+// removed.
+func changedVoices(before, after *Shared, projectID string, written recordIDs) (put []*coreprofile.VoiceProfile, removed []string, err error) {
+	was, is := before.in(projectID).voices, after.in(projectID).voices
+	for _, id := range slices.Sorted(maps.Keys(is.Profiles)) {
+		if !written.voices[id] {
+			continue
+		}
+		now, had, stands := is.Profiles[id], was.Profiles[id], before.voice(id)
+		if had == nil {
+			if stands == nil {
+				put = append(put, now)
+			}
+			continue
+		}
+		changes, err := venue.VoiceChanges(*had, *now)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(changes) == 0 || stands == nil {
+			continue
+		}
+		prof, err := venue.ReplayVoice(*stands, changes)
+		if err != nil {
+			return nil, nil, err
+		}
+		prof.UpdatedAt, prof.UpdatedBy, prof.VersionNote = now.UpdatedAt, now.UpdatedBy, now.VersionNote
+		put = append(put, &prof)
+	}
+	for _, id := range slices.Sorted(maps.Keys(was.Profiles)) {
+		if is.Profiles[id] == nil && written.voices[id] {
+			removed = append(removed, id)
+		}
+	}
+	return put, removed, nil
+}
+
+// bringAnswers records each keep and drop of a suggestion among pushed in every
+// other log that holds the same suggestion open. An answer settles a suggestion
+// in the log it is recorded in.
+func bringAnswers(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, pushed []workspace.Op) error {
+	if !slices.ContainsFunc(pushed, func(op workspace.Op) bool { _, answers := resolves(op); return answers }) {
+		return nil
+	}
+	r, err := ReadWorkspace(ctx, tx, project)
+	if err != nil {
+		return err
+	}
+	own := r.read[r.at(project.ID)].entries
+	answers := map[string]*Part{}
+	var parts []*Part
+	last := ""
+	for _, op := range pushed {
+		cause, answered := resolves(op)
+		at := slices.IndexFunc(own, func(e Entry) bool { return e.Op.ID == cause })
+		if !answered || at < 0 {
+			continue
+		}
+		var copies []Copy
+		for _, l := range r.logs {
+			if i := slices.IndexFunc(l.Suggestions, func(o workspace.Op) bool { return sameWrite(o, own[at].Op) }); i >= 0 && l.Project.ID != project.ID {
+				copies = append(copies, Copy{Project: l.Project, Op: l.Suggestions[i]})
+			}
+		}
+		origin, err := projector.OriginOf(op)
+		if err != nil {
+			return err
+		}
+		each, err := r.Answers(ctx, copies, origin.By)
+		if err != nil {
+			return err
+		}
+		for _, part := range each {
+			answer := part.Batch.Ops[0]
+			if answer.ID <= last {
+				answer.ID = workspace.NewOpID(answer.At, last)
+			}
+			last = answer.ID
+			into := answers[part.Project.ID]
+			if into == nil {
+				into = &Part{Project: part.Project, Batch: Batch{brings: true}}
+				answers[part.Project.ID] = into
+				parts = append(parts, into)
+			}
+			into.Batch.Ops = append(into.Batch.Ops, answer)
+		}
+	}
+	out := make([]Part, len(parts))
+	for i, part := range parts {
+		out[i] = *part
+	}
+	_, err = AdmitAnswer(ctx, tx, p, out)
+	return err
+}
+
+// AdmitOver admits one answer that build makes of what the logs of projectID's
+// workspace hold, under the workspace's lock (AdmitAnswer).
+func AdmitOver(ctx context.Context, tx platstore.ContextTx, p principal.Principal, projectID string, build func(*Shared) ([]Part, error)) ([]contextop.Judged, error) {
+	if err := tx.LockWorkspace(ctx, projectID); err != nil {
+		return nil, err
+	}
+	logs, err := ReadShared(ctx, tx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	parts, err := build(logs)
+	if err != nil {
+		return nil, err
+	}
+	return AdmitAnswer(ctx, tx, p, parts)
+}

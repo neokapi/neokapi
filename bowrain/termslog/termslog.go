@@ -30,7 +30,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"strings"
@@ -47,6 +49,7 @@ import (
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // Writer is the writer id the server's segments are named under
@@ -295,9 +298,11 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 		if !c.Widened {
 			scope = strings.Join(c.Projects, ",")
 		}
-		out.Concepts = append(out.Concepts, sqlterms.ProjectedConcept{
-			Concept: concept, Stream: c.Stream, Revision: revision(c.Op, scope),
-		})
+		rev, err := revision(c.Op, scope, concept)
+		if err != nil {
+			return nil, err
+		}
+		out.Concepts = append(out.Concepts, sqlterms.ProjectedConcept{Concept: concept, Stream: c.Stream, Revision: rev})
 	}
 	for _, r := range merged.Relations {
 		out.Relations = append(out.Relations, sqlterms.ProjectedRelation{Relation: r.Relation, Stream: r.Stream})
@@ -312,9 +317,14 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 	return out, nil
 }
 
-// revision names the version of a concept a fold writes: the operation that
-// put it, and the scope it applies in.
-func revision(op, scope string) string {
-	sum := sha256.Sum256([]byte(partjoin.NUL(op, scope)))
-	return hex.EncodeToString(sum[:12])
+// revision names the version of a concept a fold writes: the last operation
+// that put it, the scope it applies in, and what it says. An entry a push adds
+// can be older than the last one and change another field.
+func revision(op, scope string, c termtypes.Concept) (string, error) {
+	said, err := json.Marshal(c)
+	if err != nil {
+		return "", fmt.Errorf("termslog: read concept %s: %w", c.ID, err)
+	}
+	sum := sha256.Sum256([]byte(partjoin.NUL(op, scope, string(said))))
+	return hex.EncodeToString(sum[:12]), nil
 }

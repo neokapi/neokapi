@@ -13,23 +13,21 @@ import {
   Label,
   serverOrigin,
   useApi,
-  useWorkspace,
-  type Workspace,
 } from "@neokapi/ui";
 import { useDebounced } from "@neokapi/ui-primitives";
-import { workspacesQueryOptions } from "../queries";
+import { currentUserQueryOptions, workspacesQueryOptions } from "../queries";
 
 const HANDLE = /^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/;
 
 /** The address of the person's own workspace, and the form that changes it. */
 export function ProfileHandleCard() {
   const api = useApi();
-  const { workspaces } = useWorkspace();
-  const { data: live } = useQuery(workspacesQueryOptions(api));
+  const { data: user } = useQuery(currentUserQueryOptions(api));
   const [editing, setEditing] = useState(false);
-  const all: Workspace[] = live ?? workspaces ?? [];
-  const personal = all.find((w) => w.type === "personal");
-  if (!personal) return null;
+  // The list of workspaces can hold somebody else's personal workspace. The
+  // server says which one is this person's own.
+  const handle = user?.handle;
+  if (!handle) return null;
 
   return (
     <Card>
@@ -44,9 +42,9 @@ export function ProfileHandleCard() {
       <CardContent className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="text-sm" translate="no">
-            <div className="font-medium">{personal.slug}</div>
+            <div className="font-medium">{handle}</div>
             <code className="text-xs text-muted-foreground">
-              {new URL(serverOrigin()).host}/{personal.slug}
+              {new URL(serverOrigin()).host}/{handle}
             </code>
           </div>
           {!editing && (
@@ -55,7 +53,7 @@ export function ProfileHandleCard() {
             </Button>
           )}
         </div>
-        {editing && <HandleForm slug={personal.slug} onClose={() => setEditing(false)} />}
+        {editing && <HandleForm slug={handle} onClose={() => setEditing(false)} />}
       </CardContent>
     </Card>
   );
@@ -89,7 +87,12 @@ function HandleForm({ slug, onClose }: { slug: string; onClose: () => void }) {
       queryClient.setQueryData(workspacesQueryOptions(api).queryKey, (all) =>
         all?.map((w) => (w.id === updated.id ? { ...w, slug: updated.slug } : w)),
       );
+      queryClient.setQueryData(
+        currentUserQueryOptions(api).queryKey,
+        (me) => me && { ...me, handle: updated.slug },
+      );
       void queryClient.invalidateQueries({ queryKey: ["workspaces"] });
+      void queryClient.invalidateQueries({ queryKey: ["currentUser"] });
       onClose();
       if (open === slug)
         void navigate({

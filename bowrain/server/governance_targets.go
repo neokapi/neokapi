@@ -152,21 +152,29 @@ func (s *Server) projectSettingsOwner(ctx context.Context, projectID string) (st
 }
 
 // proposeRecipeOwned files ch as pending recipe changes, one per field it
-// sets, which the next pull writes into kapi.yaml.
-func (s *Server) proposeRecipeOwned(ctx context.Context, workspaceID, projectID, createdBy string, ch recipeOwnedChange) error {
+// sets, which the next pull writes into kapi.yaml. A list goes with what it
+// held before, so the pull brings the change into a list edited there too.
+func (s *Server) proposeRecipeOwned(ctx context.Context, workspaceID, projectID, createdBy string, ch recipeOwnedEdit) error {
 	if s.RecipeChangeStore == nil {
 		return nil
 	}
-	propose := func(path string, value any) error {
+	propose := func(path string, value any, was []string) error {
 		raw, err := json.Marshal(value)
 		if err != nil {
 			return fmt.Errorf("encode %s: %w", path, err)
+		}
+		var before json.RawMessage
+		if was != nil {
+			if before, err = json.Marshal(was); err != nil {
+				return fmt.Errorf("encode %s: %w", path, err)
+			}
 		}
 		if err := s.RecipeChangeStore.ProposeRecipeChange(ctx, &bstore.PendingRecipeChange{
 			WorkspaceID: workspaceID,
 			ProjectID:   projectID,
 			Path:        path,
 			Value:       raw,
+			Was:         before,
 			CreatedBy:   createdBy,
 		}); err != nil {
 			return fmt.Errorf("propose kapi.yaml change %s: %w", path, err)
@@ -174,12 +182,12 @@ func (s *Server) proposeRecipeOwned(ctx context.Context, workspaceID, projectID,
 		return nil
 	}
 	if ch.Targets != nil {
-		if err := propose(recipePathTargetLanguages, ch.Targets); err != nil {
+		if err := propose(recipePathTargetLanguages, ch.Targets, ch.before); err != nil {
 			return err
 		}
 	}
 	if ch.Converge != nil {
-		if err := propose(recipePathConverge, *ch.Converge); err != nil {
+		if err := propose(recipePathConverge, *ch.Converge, nil); err != nil {
 			return err
 		}
 	}
@@ -321,7 +329,7 @@ func (s *Server) applyRecipeOwnedEdit(c *echo.Context, pid, wsID string, targets
 // alone. For a project with no head it changes nothing and the caller writes
 // the columns. A refusal is a *recipeOwnedRefusal.
 func (s *Server) editRecipeOwned(ctx context.Context, proj *platstore.Project, member LedgerMember, actor, by, createdBy string, targets []string, converge *string) (recipeOwnedEdit, bool, error) {
-	var out recipeOwnedEdit
+	out := recipeOwnedEdit{before: []string{}}
 	for _, l := range proj.TargetLanguages {
 		out.before = append(out.before, string(l))
 	}
@@ -350,7 +358,7 @@ func (s *Server) editRecipeOwned(ctx context.Context, proj *platstore.Project, m
 	if err != nil || !written {
 		return out, false, err
 	}
-	if err := s.proposeRecipeOwned(ctx, proj.WorkspaceID, proj.ID, createdBy, out.recipeOwnedChange); err != nil {
+	if err := s.proposeRecipeOwned(ctx, proj.WorkspaceID, proj.ID, createdBy, out); err != nil {
 		return out, true, err
 	}
 	return out, true, nil

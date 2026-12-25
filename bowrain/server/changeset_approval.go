@@ -42,9 +42,14 @@ var errChangeSetEdited = errors.New("this change was edited while you read it; o
 // longer approve it.
 var errApprovalLapsed = errors.New("the member who approved this change may no longer approve it, so it waits for approval again")
 
-// Codes of the two refusals above, and of the two that say who approves.
+// errChangeSetUnread refuses a verdict on a change-set with an edit that cannot
+// be read, or whose type is unknown here (knowledge.Edit.Unread).
+var errChangeSetUnread = errors.New("this change has an edit that this server cannot read, so nobody can decide it; its author can withdraw it")
+
+// Codes of the refusals above, and of the two that say who approves.
 const (
 	codeChangeSetEdited = "change_edited"
+	codeChangeSetUnread = "change_unread"
 	codeApprovalLapsed  = "approval_lapsed"
 	codeApprovesOther   = "approves_other_member"
 	codeSplitChange     = "split_change"
@@ -95,9 +100,10 @@ func (s *Server) releasedLogs(ctx context.Context, wsID string, sets ...[]knowle
 // mayMake answers for each edit of each change-set whether d's reader may make
 // it themselves: a waiting change that it releases, or an edit of concepts, as
 // they stand and as the edit leaves them. A concept whose place cannot be found
-// counts as the whole workspace. tx reads the logs in the caller's transaction;
-// without it they are read in one of their own. Beside the logs it reads what d
-// has not read yet (termDecider.readAll).
+// counts as the whole workspace, and nobody may make an edit that cannot be
+// read. tx reads the logs in the caller's transaction; without it they are read
+// in one of their own. Beside the logs it reads what d has not read yet
+// (termDecider.readAll).
 func (s *Server) mayMake(ctx context.Context, tx platstore.ContextTx, d *termDecider, edits changeEdits) ([][]admission.Approval, error) {
 	sets := edits.sets
 	out := make([][]admission.Approval, len(sets))
@@ -110,6 +116,9 @@ func (s *Server) mayMake(ctx context.Context, tx platstore.ContextTx, d *termDec
 		out[i] = make([]admission.Approval, len(set))
 		for j, edit := range set {
 			answer := &out[i][j]
+			if edit.Unread {
+				continue
+			}
 			answer.May = true
 			if edit.Waiting != "" {
 				w := released[edit.Project]
@@ -186,11 +195,14 @@ func (s *Server) editsNow(ctx context.Context, wsID string, sets ...[]knowledge.
 }
 
 // mayMakeIn is mayMake for the whole of one change-set, on the terms tb and the
-// logs tx.
+// logs tx. A change-set with an edit that cannot be read is errChangeSetUnread.
 func (s *Server) mayMakeIn(ctx context.Context, tx platstore.ContextTx, tb knowledge.ConceptStore, logs releasedLogs, d *termDecider, ops []*knowledge.ChangeSetOp) (admission.Approval, error) {
 	sets, err := knowledge.NewEngine(nil, tb, nil).EditsOf(ctx, changeSetOpValues(ops))
 	if err != nil {
 		return admission.Approval{}, err
+	}
+	if slices.ContainsFunc(sets[0], func(edit knowledge.Edit) bool { return edit.Unread }) {
+		return admission.Approval{}, errChangeSetUnread
 	}
 	may, err := s.mayMake(ctx, tx, d, changeEdits{sets: sets, logs: logs})
 	if err != nil {
@@ -707,6 +719,8 @@ func (s *Server) verdictRefusal(c *echo.Context, wsID string, err error) error {
 	switch {
 	case errors.Is(err, errChangeSetEdited):
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error(), Code: codeChangeSetEdited})
+	case errors.Is(err, errChangeSetUnread):
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error(), Code: codeChangeSetUnread})
 	case noSuch(err):
 		return notFoundOr(c, err, "change-set")
 	}

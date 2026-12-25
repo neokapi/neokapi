@@ -37,7 +37,8 @@ export interface User {
   name?: string;
   /** GET /auth/me only: the name to show, the set name else the handle. */
   shown_name?: string;
-  /** GET /auth/me only: the slug of the personal workspace. */
+  /** GET /auth/me only: the slug of the person's own personal workspace, absent
+   * when they have none. They may be a member, or an owner, of somebody else's. */
   handle?: string;
   avatar_url: string;
   /** Set once the user has completed onboarding. Null/undefined = needs /welcome. */

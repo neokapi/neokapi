@@ -683,6 +683,17 @@ export interface BlockInfo {
   looks?: TextLook[];
   /** The colour of the table cell the block stands in. */
   cell_background?: Color;
+  /**
+   * The name of the text this block shows again: another cell of the same
+   * workbook. The block has the words of that text in every language.
+   */
+  repeats?: string;
+  /** How many cells show the text of this one again. */
+  others?: number;
+  /** The document holds the block and does not show it. */
+  hidden?: boolean;
+  /** The block is on no page of the document, such as a property of the file. */
+  outside?: boolean;
   translatable?: boolean;
 }
 
@@ -696,6 +707,14 @@ export interface DocumentBlock {
   unit: string;
   /** A data file's key path for the value (`errors.timeout`); absent in prose. */
   key?: string;
+  /** The name of the text this block shows again. The block has its words. */
+  repeats?: string;
+  /** How many cells show the text of this one again. */
+  others?: number;
+  /** The document holds the block and does not show it: a cell of a hidden row. */
+  hidden?: boolean;
+  /** The block is on no page of the document, such as a property of the file. */
+  outside?: boolean;
   /** heading, paragraph, list_item, code, cell, caption, button, label, link or text. */
   role: string;
   /** A heading's level, 1 to 6. */

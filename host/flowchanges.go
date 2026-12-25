@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/flow"
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 )
@@ -152,7 +153,7 @@ func (fc *flowChanges) Open(ctx context.Context, d flow.Document) (flow.Document
 		// the drafts are the run's, and the destination keeps what it held.
 		// Delivery commits the draft only while the destination still holds
 		// it, whether or not the run follows the document.
-		dd, err := fc.app.convergeDeliveries.first(fc.home, dest)
+		dd, err := fc.app.convergeDeliveries.first(fc.home, dest, d.TargetLocale)
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", dest, err)
 		}
@@ -197,6 +198,11 @@ func (fc *flowChanges) Open(ctx context.Context, d flow.Document) (flow.Document
 				fc.print.leaveOut(fc.displayPath(doc.dest), ref, doc.edition)
 			}
 			return doc, nil
+		}
+		if !samePath(doc.dest, d.InputPath) {
+			if doc.languages, err = fc.languages(ctx, ref, doc.edition); err != nil {
+				return nil, fmt.Errorf("read %s: %w", doc.dest, err)
+			}
 		}
 	}
 	doc.track = true
@@ -267,6 +273,18 @@ func (fc *flowChanges) editionLivesAt(ctx context.Context, ref string, k model.E
 	return ok && samePath(f.Path, path)
 }
 
+// languages returns what the file of edition k holds in every language, by block
+// key, when its format has all of them in one file.
+func (fc *flowChanges) languages(ctx context.Context, ref string, k model.EditionKey) (map[string]*model.Block, error) {
+	fc.mu.Lock()
+	cs := fc.changes.project
+	if cs == nil {
+		cs = fc.changes.dir
+	}
+	fc.mu.Unlock()
+	return filehome.New(cs.home.layout, filehome.Options{Root: fc.root}).Languages(ctx, ref, k)
+}
+
 // flowDoc follows one document through a flow run.
 type flowDoc struct {
 	fc *flowChanges
@@ -297,6 +315,9 @@ type flowDoc struct {
 	// its translations is a guess. unsettled says that the run has no
 	// translation for a text the guesses are about.
 	exists, guesses, unsettled bool
+	// languages are the blocks of a dest that holds every language, by block
+	// key: the run writes the file again and keeps the others.
+	languages map[string]*model.Block
 	// sources is a draft's document as the pass that drafted it read it,
 	// for the source each translation was made from.
 	sources revisions
@@ -308,6 +329,10 @@ type flowDoc struct {
 	left    map[string]*leftBlock
 	order   []string
 	entered map[string]*model.Block
+	// given are the translations into other languages than the run's that the
+	// reader gave with each block, by block id, for a run over the file it
+	// reads.
+	given map[string]map[model.EditionKey][]model.Run
 	// producers are the stamps the run's tools left on each derived edition
 	// it wrote, by block key and edition text, for the record.
 	producers map[[2]string]model.Origin
@@ -505,16 +530,61 @@ func (doc *flowDoc) readDocument(ctx context.Context, keep bool) (revisions, *re
 	return out, blocks, nil
 }
 
-// Enter keeps a copy of the block as the reader gave it, for the operations
-// --print-ops prints.
+// Enter keeps what the reader gave with the block: its translations into other
+// languages than the run's, and, for the operations --print-ops prints, a copy
+// of the block.
 func (doc *flowDoc) Enter(b *model.Block) {
-	if !doc.track || doc.entered == nil {
+	if !doc.track {
 		return
 	}
-	c := snapshotBlock(b)
+	given := doc.otherLanguages(b)
+	var c *model.Block
+	if doc.entered != nil {
+		c = snapshotBlock(b)
+	}
+	if given == nil && c == nil {
+		return
+	}
 	doc.mu.Lock()
-	doc.entered[b.ID] = c
-	doc.mu.Unlock()
+	defer doc.mu.Unlock()
+	if given != nil {
+		if doc.given == nil {
+			doc.given = map[string]map[model.EditionKey][]model.Run{}
+		}
+		doc.given[b.ID] = given
+	}
+	if c != nil {
+		doc.entered[b.ID] = c
+	}
+}
+
+// otherLanguages copies the translations b holds into other languages than the
+// run's, for a run over the file it reads.
+func (doc *flowDoc) otherLanguages(b *model.Block) map[model.EditionKey][]model.Run {
+	if !doc.inPlace || doc.d.TargetLocale == "" {
+		return nil
+	}
+	var out map[model.EditionKey][]model.Run
+	own := model.NormalizeLocale(doc.d.TargetLocale)
+	for k, ed := range b.EachTargetEdition {
+		if model.NormalizeLocale(k.Locale) == own {
+			continue
+		}
+		if out == nil {
+			out = map[model.EditionKey][]model.Run{}
+		}
+		out[k.Canonical()] = model.CloneRuns(ed.Runs)
+	}
+	return out
+}
+
+// passedThrough reports whether the run left edition k of b, at revision rev,
+// as the reader gave it. Another run can write its own language to the file
+// after the service read it and before this run did. The translation is then
+// new to the service, and none of this run's work.
+func passedThrough(given map[model.EditionKey][]model.Run, b *model.Block, k model.EditionKey, rev string) bool {
+	runs, ok := given[k.Canonical()]
+	return ok && model.RunsRevision(b.EditionKeyOf(k), runs) == rev
 }
 
 // Leave keeps each tracked edition of the block the run changed from what the
@@ -525,6 +595,13 @@ func (doc *flowDoc) Leave(b *model.Block) {
 	}
 	key := change.BlockKey(b)
 	doc.keepHeld(key, b)
+	if held := doc.languages[key]; held != nil {
+		format.KeepTranslations(b, held, doc.edition.Locale)
+	}
+	doc.mu.Lock()
+	given := doc.given[b.ID]
+	delete(doc.given, b.ID)
+	doc.mu.Unlock()
 	lb := &leftBlock{editions: map[string]leftEdition{}, id: b.ID, source: b.SourceText()}
 	before := doc.before[key]
 	for _, k := range doc.tracked(b) {
@@ -538,7 +615,7 @@ func (doc *flowDoc) Leave(b *model.Block) {
 			doc.mu.Unlock()
 		}
 		rev := doc.flowRevision(before, b, k)
-		if was, _ := before.revision(text); rev == was {
+		if was, _ := before.revision(text); rev == was || passedThrough(given, b, k, rev) {
 			continue
 		}
 		if rev == model.AbsentRevision && !doc.inPlace {

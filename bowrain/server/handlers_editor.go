@@ -506,7 +506,15 @@ func (s *Server) HandleGetFileBlocks(c *echo.Context) error {
 	// sync block endpoint does.
 	query.Limit, query.Offset = pageParams(c, store.DefaultBlockLimit, store.DefaultBlockLimit)
 
-	blocks, err := editorQueryBlocks(ctx, s.ContentStore, query, targetLocales)
+	keyed := false
+	if query.ItemName != "" {
+		item, err := s.ContentStore.GetItem(ctx, pid, query.Stream, query.ItemName)
+		if err != nil && !noSuch(err) {
+			return serverErr(c, err)
+		}
+		keyed = item != nil && s.namesBlocksByKey(item.Format)
+	}
+	blocks, err := editorQueryBlocks(ctx, s.ContentStore, query, targetLocales, keyed)
 	if err != nil {
 		return notFoundOr(c, err, "block")
 	}

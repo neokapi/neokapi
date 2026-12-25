@@ -820,9 +820,10 @@ const ReviewPermission = platauth.PermManageVoice
 // governed rule in force and p does not hold the review permission. A pushed
 // change to a governed rule waits for review (waitForReview); one the server
 // records for a member, such as the keep of a suggestion, takes effect when
-// it is admitted, so only a member who may review it may record it.
+// it is admitted, so only a member who may review it may record it. What a push
+// put in force and admission brings to another log was judged with the push.
 func (l *logTx) reviewedAnswer(ctx context.Context, p principal.Principal, adm contextop.Admission) error {
-	if l.batch.Pushed || p.Kind == principal.System || p.At(l.project.ID).Has(ReviewPermission) {
+	if l.batch.Pushed || l.batch.brings || p.Kind == principal.System || p.At(l.project.ID).Has(ReviewPermission) {
 		return nil
 	}
 	effective := map[string]bool{}

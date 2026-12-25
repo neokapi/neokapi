@@ -21,6 +21,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -71,6 +72,10 @@ type Digest struct {
 	// Conflicts need a person: two rules disagree, or the evidence turned
 	// against a rule.
 	Conflicts []Conflict `json:"conflicts"`
+	// BothChanged are the terms and the voices that a checkout and another
+	// member both changed. A push waits until somebody chooses. The digest of a
+	// venue holds none.
+	BothChanged []connector.ContextConflict `json:"both_changed,omitempty"`
 	// Established are the rules that came into force, newest first: every one
 	// since the marker, then a few from before it.
 	Established []Item `json:"established"`

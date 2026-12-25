@@ -3,6 +3,8 @@ package output
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"testing"
 
@@ -252,4 +254,40 @@ func TestColorizeEnv(t *testing.T) {
 			assert.Equal(t, tt.want, Colorize(cmd, &bytes.Buffer{}))
 		})
 	}
+}
+
+// twoVersions is an error that has more to say than its message.
+type twoVersions struct{}
+
+func (twoVersions) Error() string           { return "nothing was sent" }
+func (twoVersions) WriteReport(w io.Writer) { _, _ = io.WriteString(w, "yours: a\ntheirs: b\n") }
+func (twoVersions) ErrorFields() any        { return map[string]any{"code": "both_changed", "records": 1} }
+
+type errorsTo struct {
+	fakeCommand
+	w io.Writer
+}
+
+func (c errorsTo) ErrOrStderr() io.Writer { return c.w }
+
+func TestAnErrorWithAReport(t *testing.T) {
+	refused := fmt.Errorf("push: %w", twoVersions{})
+
+	var text bytes.Buffer
+	PrintErrorText(&text, refused)
+	assert.Equal(t, "yours: a\ntheirs: b\nError: push: nothing was sent\n", text.String())
+
+	whole := ErrorWithItsReport(refused)
+	assert.Equal(t, "yours: a\ntheirs: b\npush: nothing was sent", whole.Error())
+	require.ErrorIs(t, whole, twoVersions{})
+	plain := errors.New("no route")
+	assert.Equal(t, plain, ErrorWithItsReport(plain))
+
+	flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+	AddFlags(flags)
+	require.NoError(t, flags.Set("json", "true"))
+	var out bytes.Buffer
+	PrintError(errorsTo{fakeCommand{flags: flags}, &out}, refused, "EGENERIC")
+	assert.JSONEq(t, `{"error": "push: nothing was sent", "code": "both_changed", "records": 1}`, out.String(),
+		"a script reads the same facts, and the error keeps a code of its own")
 }

@@ -1239,19 +1239,19 @@ func sameRuns(a, b []model.Run) bool {
 // do not count, since a writer takes them from the file or does not write
 // them. How the text between two codes is split into runs does not count
 // either: no file records it. Where a do-not-translate span starts and ends
-// does count; sameFileContent leaves that out too.
+// does count; SameFileContent leaves that out too.
 func sameContent(a, b []model.Run) bool {
 	return bytes.Equal(model.CanonicalRunsJSON(contentOnly(a)), model.CanonicalRunsJSON(contentOnly(b)))
 }
 
-// sameFileContent reports whether two run sequences hold the same content
+// SameFileContent reports whether two run sequences hold the same content
 // once written to a file, for the check that a change reached the file.
 // Beside what sameContent leaves out, it ignores where a do-not-translate
 // span starts and ends. A reader marks a span such as an inline code in prose
 // as its own run, and a writer writes the same characters whether it is marked
 // or not. So a translation pulled as one run reads back from its file as
 // several.
-func sameFileContent(a, b []model.Run) bool {
+func SameFileContent(a, b []model.Run) bool {
 	return sameContent(withoutNoTranslate(a), withoutNoTranslate(b))
 }
 

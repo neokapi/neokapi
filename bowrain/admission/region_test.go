@@ -3,6 +3,7 @@ package admission_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -104,6 +105,44 @@ func (w regionWorld) push(t *testing.T, p principal.Principal, want contextop.Ou
 	return judged
 }
 
+// said is ops as a checkout records them: each write says what it changes in the
+// terms the log has in force, with the writes before it. One that would change
+// nothing defines the term.
+func (w regionWorld) said(t *testing.T, ops ...workspace.Op) []workspace.Op {
+	t.Helper()
+	log := gated(t, w.s, w.own).Reader
+	fold, err := projector.FoldTerms(t.Context(), log, w.own.Key, time.Time{}, nil)
+	require.NoError(t, err)
+	held := map[string]termtypes.Concept{}
+	for _, c := range fold.Concepts {
+		held[c.ID] = c
+	}
+	out := slices.Clone(ops)
+	for i, op := range ops {
+		origin, err := projector.OriginOf(op)
+		require.NoError(t, err)
+		if op.Kind != projector.KindTerms || origin.By != "test" {
+			continue
+		}
+		change, err := projector.TermsChangeOf(t.Context(), log, op)
+		require.NoError(t, err)
+		for n, put := range change.PutConcepts {
+			if at, ok := held[put.ID]; ok && maps.Equal(at.Coordinates(), put.Coordinates()) {
+				change.PutConcepts[n].Definition = "Defined by the test."
+			}
+		}
+		change, err = change.Over(held)
+		require.NoError(t, err)
+		written, err := projector.TermsWrite(op.Project, op.At, origin, change)
+		require.NoError(t, err)
+		out[i].Payload = written.Payload
+		for _, put := range change.PutConcepts {
+			held[put.ID] = put
+		}
+	}
+	return out
+}
+
 // A member whose rights reach one region writes the terms of that region, and
 // suggests every other change: to a term elsewhere or in no region, to one that
 // enters or leaves theirs, and to a link that ends outside it. Where a term is
@@ -189,7 +228,7 @@ func TestAdmit_AWriteOfTermsIsJudgedAtItsPoints(t *testing.T) {
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					w := newRegionWorld(t, open(t))
-					ops := tc.ops(t)
+					ops := w.said(t, tc.ops(t)...)
 					judged := w.push(t, limitedTo(acmeOnly, w.own.ID, w.other), tc.want, ops...)
 					assert.Equal(t, tc.outside, judged.Ops[len(ops)-1].Outside)
 					if tc.want == beyond {
@@ -242,17 +281,17 @@ func TestAdmit_AnAnswerIsJudgedWhereTheSuggestionLands(t *testing.T) {
 					t.Run(tc.name+"/"+by, func(t *testing.T) {
 						w := newRegionWorld(t, open(t))
 						anybody := limitedTo(nil, w.own.ID, w.other)
-						suggestion := changeOp(t, tc.suggest)
+						suggestion := w.said(t, changeOp(t, tc.suggest))[0]
 						waits := func() bool {
 							return slices.ContainsFunc(gated(t, w.s, w.own).Suggestions, func(op workspace.Op) bool { return op.ID == suggestion.ID })
 						}
 						w.push(t, person(w.own.ID, platauth.PermViewContent|platauth.PermTranslate), contextop.Suggested, suggestion)
 						if tc.since != nil {
-							w.push(t, anybody, contextop.Admitted, changeOp(t, *tc.since))
+							w.push(t, anybody, contextop.Admitted, w.said(t, changeOp(t, *tc.since))...)
 						}
 						var push []workspace.Op
 						if tc.beside != nil {
-							push = append(push, changeOp(t, *tc.beside))
+							push = w.said(t, changeOp(t, *tc.beside))
 						}
 						w.push(t, limitedTo(acmeOnly, w.own.ID, w.other), tc.want, append(push, answerOp(t, by, suggestion))...)
 						require.Equal(t, tc.want == contextop.Suggested, waits(), "the suggestion waits until an answer takes effect")
@@ -394,8 +433,9 @@ func voiceOp(t *testing.T, id string) workspace.Op {
 }
 
 // A voice belongs to the workspace and holds wherever a project binds it, so a
-// member with a limit in any of its projects suggests a change to one, and an
-// answer to a suggested one is theirs no more than the change is.
+// member with a limit in any of its projects suggests a change to one, which
+// changes no project's log, and an answer to a suggested one is theirs no more
+// than the change is.
 func TestAdmit_AWriteOfAVoiceGovernsEveryPlace(t *testing.T) {
 	for name, open := range backends(t) {
 		t.Run(name, func(t *testing.T) {
@@ -413,6 +453,15 @@ func TestAdmit_AWriteOfAVoiceGovernsEveryPlace(t *testing.T) {
 					p := limitedTo(tc.reach, w.own.ID)
 					p.Elsewhere[w.other] = principal.Standing{Permissions: platauth.PermAll, Coordinates: tc.there}
 					w.push(t, p, tc.want, voiceOp(t, "house"))
+					// What stands as a suggestion reaches no other project's log.
+					var logs *admission.Shared
+					require.NoError(t, w.s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) (err error) {
+						logs, err = admission.ReadShared(ctx, tx, w.own.ID)
+						return err
+					}))
+					for _, project := range []string{w.own.ID, w.other} {
+						assert.Equal(t, tc.want == contextop.Admitted, logs.Voices(project)["house"] != nil, project)
+					}
 
 					waits := voiceOp(t, "docs")
 					w.push(t, person(w.own.ID, platauth.PermAll&^platauth.PermManageVoice), contextop.Suggested, waits)
@@ -426,11 +475,16 @@ func TestAdmit_AWriteOfAVoiceGovernsEveryPlace(t *testing.T) {
 // A write whose content neither the push nor the log holds, or that does not
 // decode, is refused with its id, whoever sends it.
 func TestAdmit_AWriteWithoutItsContentIsRefused(t *testing.T) {
-	content := []byte(`[{"create_profiles":[{"id":"house","name":"House"}]}]`)
-	digest := workspace.BlobAddress(content)
+	contents := map[string]string{
+		projector.KindTerms: `[{"put_concepts":[{"id":"c1","terms":[{"text":"utilize","locale":"en","status":"deprecated"}]}]}]`,
+		projector.KindVoice: `[{"create_profiles":[{"id":"house","name":"House"}]}]`,
+		projector.KindRules: `[]`,
+	}
 	for name, open := range backends(t) {
 		t.Run(name, func(t *testing.T) {
-			for _, kind := range []string{projector.KindTerms, projector.KindVoice, projector.KindRules} {
+			for kind, text := range contents {
+				content := []byte(text)
+				digest := workspace.BlobAddress(content)
 				for why, tc := range map[string]struct {
 					payload string
 					blob    []byte

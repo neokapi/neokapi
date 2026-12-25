@@ -243,6 +243,9 @@ func sourceConnectorProjectRoot(op, explicit string) (string, error) {
 // that message stands alone.
 func daemonError(op string, err error) error {
 	if st, ok := status.FromError(err); ok && st.Code() == codes.FailedPrecondition {
+		if both := bothChangedIn(st); both != nil {
+			return both
+		}
 		return errors.New(st.Message())
 	}
 	return fmt.Errorf("daemon %s: %w", op, err)
@@ -319,6 +322,11 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			OverlayHead:       call.Head,
 		})
 		if err != nil {
+			if refused := refusedPushReport(err); refused != nil && call.JSON {
+				if perr := printPushJSON(os.Stdout, os.Stderr, refused); perr != nil {
+					return errors.Join(daemonError("Push", err), perr)
+				}
+			}
 			return daemonError("Push", err)
 		}
 		if err := streamHonoured("push", call.Stream, resp.GetStream()); err != nil {
@@ -599,10 +607,7 @@ func contextExchange(c *pb.ContextExchange) *connector.ContextExchange {
 	out := &connector.ContextExchange{
 		Read: int(c.GetRead()), Sent: int(c.GetSent()), Skipped: c.GetSkipped(), NotRead: c.GetNotRead(),
 		SendError: c.GetSendError(), RulesFilesError: c.GetRulesFilesError(), LeftToReview: c.GetLeftToReview(),
-		OutsideRegion: c.GetOutsideRegion(),
-	}
-	for _, x := range c.GetConflicts() {
-		out.Conflicts = append(out.Conflicts, connector.ContextConflict{Concept: x.GetConcept(), Kept: x.GetKept()})
+		OutsideRegion: c.GetOutsideRegion(), Conflicts: conflictsIn(c.GetConflicts()),
 	}
 	for _, f := range c.GetRulesFiles() {
 		out.RulesFiles = append(out.RulesFiles, connector.RulesFileChange{Path: f.GetPath(), Action: f.GetAction()})
@@ -616,6 +621,21 @@ func nonNil(list []connector.UnwrittenEdition) []connector.UnwrittenEdition {
 		return []connector.UnwrittenEdition{}
 	}
 	return list
+}
+
+// refusedPushReport is the report of a push the server took and did not
+// apply, which the daemon sends with the failure. Nil for another failure.
+func refusedPushReport(err error) *pb.PushResponse {
+	st, ok := status.FromError(err)
+	if !ok {
+		return nil
+	}
+	for _, d := range st.Details() {
+		if resp, ok := d.(*pb.PushResponse); ok {
+			return resp
+		}
+	}
+	return nil
 }
 
 // printPushJSON writes a push's result to w as one JSON object. What the
@@ -635,6 +655,7 @@ func printPushJSON(w, errw io.Writer, resp *pb.PushResponse) error {
 			"word_count":      resp.GetWordCount(),
 			"files_scanned":   resp.GetFilesScanned(),
 			"ingest":          resp.GetIngest(),
+			"push_id":         resp.GetPushId(),
 			"stream":          resp.GetStream(),
 		}); err != nil {
 			return fmt.Errorf("render the push report: %w", err)
@@ -664,11 +685,8 @@ func printPushExtras(resp *pb.PushResponse) {
 			fmt.Fprintf(os.Stderr, "  %s\n", e)
 		}
 	}
-	switch resp.GetIngest() {
-	case "queued":
-		fmt.Println("the server accepted this push and is still applying it. `kapi status` shows when it lands")
-	case "unknown":
-		fmt.Println("the server accepted this push; it could not be asked whether it has been applied yet")
+	if in := resp.GetIngest(); in == connector.IngestQueued || in == connector.IngestUnknown {
+		fmt.Println("the server has not said yet that it applied this push. `kapi status` shows what became of it")
 	}
 	if a, r := resp.GetConceptsApplied(), resp.GetConceptRelationsApplied(); a > 0 || r > 0 {
 		fmt.Printf("applied %d concept edit(s) and %d relation edit(s) directly\n", a, r)

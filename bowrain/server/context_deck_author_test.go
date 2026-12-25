@@ -495,7 +495,7 @@ func TestContextDeck_ScanFilingIsTheScans(t *testing.T) {
 	// A member's write that puts the second candidate again.
 	cp, _, err := tb.GetConcept(t.Context(), res.Filed[1])
 	require.NoError(t, err)
-	op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "push"}, projector.TermsChange{PutConcepts: []termtypes.Concept{cp}})
+	op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "push"}, env.over(t, f, projector.TermsChange{PutConcepts: []termtypes.Concept{cp}}))
 	require.NoError(t, err)
 	op.ID = workspace.NewOpID(time.Now(), "")
 	d := newDesktop(t, f.KeyA)

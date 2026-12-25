@@ -157,13 +157,18 @@ func (s *Server) recordVoiceAnswer(ctx context.Context, st *decideState, plan []
 		}
 		a := voiceAnswer{plan: plan, answer: answer, q: q, accept: accept, by: optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name}}
 		a.asked = a.settles(own)
+		ctxTx := cs.Bind(tx).ContextTx()
+		logs, err := admission.ReadShared(ctx, ctxTx, st.project.ID)
+		if err != nil {
+			return err
+		}
 		var parts []admission.Part
 		for _, p := range projects {
 			entries, err := termslog.ReadProjectLog(ctx, reads, p.ID, p.Key)
 			if err != nil {
 				return err
 			}
-			ops, err := a.opsIn(ctx, p, a.heldIn(entries))
+			ops, err := a.opsIn(ctx, p, a.heldIn(entries), logs)
 			if err != nil {
 				return err
 			}
@@ -183,7 +188,7 @@ func (s *Server) recordVoiceAnswer(ctx context.Context, st *decideState, plan []
 				},
 			})
 		}
-		judged, err := admission.AdmitAnswer(ctx, cs.Bind(tx).ContextTx(), st.member.admissionPrincipal(st.project.ID), parts)
+		judged, err := admission.AdmitAnswer(ctx, ctxTx, st.member.admissionPrincipal(st.project.ID), parts)
 		if err != nil {
 			return err
 		}
@@ -315,12 +320,13 @@ func (a voiceAnswer) heldIn(entries []admission.Entry) map[string]bool {
 }
 
 // opsIn returns the operations the answer records in the log of a project that
-// holds the suggestions held, by id: their keeps and drops, the write an
-// accepted edit makes, and a drop of each suggested write it settles. It is
-// empty for a project that knows nothing of a suggestion a person set aside.
-func (a voiceAnswer) opsIn(ctx context.Context, p voicewrite.Project, held map[string]bool) ([]workspace.Op, error) {
+// holds the suggestions held, by id: their keeps and drops, the write of what
+// an accepted edit changes there (logs), and a drop of each other suggested
+// write it settles. It is empty for a project that knows nothing of a
+// suggestion a person set aside.
+func (a voiceAnswer) opsIn(ctx context.Context, p voicewrite.Project, held map[string]bool, logs *admission.Shared) ([]workspace.Op, error) {
 	var ops []workspace.Op
-	last := ""
+	last := logs.Latest
 	add := func(op workspace.Op) {
 		if op.ID == "" {
 			op.ID = workspace.NewOpID(op.At, last)
@@ -357,14 +363,16 @@ func (a voiceAnswer) opsIn(ctx context.Context, p voicewrite.Project, held map[s
 		origin := projector.Origin{By: voicewrite.Writer, Cause: accepted}
 		if len(writes) > 0 {
 			origin = projector.Origin{By: projector.OriginKeep, Cause: writes[0]}
-			writes = writes[1:]
 		}
 		put, remove := voicewrite.StoreWrite(a.q.Held, a.q.After)
-		op, err := projector.VoiceWrite(p.Key, now, origin, put, remove)
+		op, changes, err := projector.VoiceWriteOver(p.Key, now, origin, logs.Voices(p.ID), put, remove)
 		if err != nil {
 			return nil, err
 		}
-		add(op)
+		if changes {
+			add(op)
+			writes = writes[min(len(writes), 1):]
+		}
 	}
 	for _, id := range writes {
 		op, err := projector.DropSuggestion(workspace.Op{ID: id, Project: p.Key, Kind: projector.KindVoice}, now)

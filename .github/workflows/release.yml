@@ -846,7 +846,7 @@ jobs:
             org.opencontainers.image.description=neokapi on your machine: the kapi command line with the Bowrain plugin installed, for CI
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.setup.outputs.version }}
-            org.opencontainers.image.licenses=Apache-2.0 AND AGPL-3.0
+            org.opencontainers.image.licenses=Apache-2.0
 
       - name: Install cosign
         if: steps.stage.outputs.has_plugin == 'true'

@@ -102,7 +102,8 @@ A template is assembled from individual permissions grouped by area:
   a change to your access within 30 seconds, and end within 30 seconds of a
   sign-out. The content memory belongs to the workspace as a whole: a run that
   drafts a project can reuse a translation from any project of the workspace,
-  including one you may not view.
+  including one you may not view. A project whose wording has to stay with its own
+  members needs a [workspace of its own](/server/translation-memory#one-memory).
 - **Knowledge**: manage terms (`manage_terms`), content memory
   (`manage_memory`), voice profiles (`manage_voice`), and assets.
 - **Operations**: run flows, manage files, manage streams, manage connectors,
@@ -228,13 +229,16 @@ Select **Edit governance** under **People** in **Settings**:
   person, and a term from a repository counts as written by whoever pushed it.
   See [who can keep a term](/server/terminology#who-can-keep-a-term).
 - **Teams**: group members so they can be granted project roles in bulk.
-- **Deny rules**: negative permissions that always override grants. A rule binds
-  the people it names, and not the people they add to the workspace. A rule
-  targets a user, a workspace role, or a team, and removes specific permissions
-  from them, in one project or in the whole workspace. An owner or admin makes a
-  rule for people whose role they could change, and removes one when the people it
-  binds then hold no more than they do. Only an owner makes a rule that binds an
-  owner, or adds an owner to a team that has a rule.
+- **Deny rules**: a rule takes permissions away from a user, a workspace role or a
+  team, in one project or in the whole workspace, and always overrides what they
+  were given. It binds the people it names and nobody else. An admin who may not
+  translate in one project can still invite somebody to the workspace who may. When
+  the rule holds in the whole workspace, that admin gives no role that may translate.
+  To stop an admin from adding people at all, take `manage_members` from them in the
+  whole workspace. An owner or admin makes a rule for people whose role they could
+  change, and removes one when the people it binds then hold no more than they do.
+  Only an owner makes a rule that binds an owner, or adds an owner to a team that has
+  a rule.
 - **Workspace role overrides**: tune the default permissions of a workspace
   role when the built-in defaults do not fit. You change a role that holds no more
   than you do, before and after the change. Only an owner changes the owner's

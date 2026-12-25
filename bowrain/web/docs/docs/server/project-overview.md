@@ -232,6 +232,9 @@ see the questions about that project.
 An assistant can suggest the same thing in several sessions. That is one
 question, and one answer settles it.
 
+The list also holds suggested terms and their translations. See
+[Review a term in each language](/server/terminology#review-a-term).
+
 **Accept** takes the change as the question shows it. If the voice changes while
 you read, you are asked to read the question again. A question shows a voice's
 present values to members who may read the voice.

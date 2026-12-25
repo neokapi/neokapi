@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -99,39 +100,45 @@ func TestSimpleModeling(t *testing.T) {
 	parts, _ := readParts(t, filepath.Join("testdata", "simple.xcstrings"))
 	blocks := testutil.FilterBlocks(parts)
 
-	// Cancel/de, Cancel/fr, Hello/de, Hello/fr. Settings has no localizations.
-	require.Len(t, blocks, 4)
+	// Cancel and Hello, each in German and French, and Settings in no language.
+	require.Len(t, blocks, 3)
 
 	byName := make(map[string]*model.Block)
 	for _, b := range blocks {
 		byName[b.Name] = b
 	}
 
-	cancelDe := byName["Cancel/de"]
-	require.NotNil(t, cancelDe)
-	assert.Equal(t, "Abbrechen", model.RenderRunsWithData(cancelDe.TargetRuns("de")))
-	assert.Equal(t, "Cancel", model.RenderRunsWithData(cancelDe.SourceRuns()))
-	assert.Equal(t, "translated", cancelDe.Properties["state"])
-	notes := cancelDe.Notes()
+	require.NotNil(t, byName["Settings/en"])
+	assert.Empty(t, byName["Settings/en"].TargetLocales())
+
+	cancel := byName["Cancel/en"]
+	require.NotNil(t, cancel)
+	assert.Equal(t, "Cancel", model.RenderRunsWithData(cancel.SourceRuns()))
+	assert.Equal(t, "Abbrechen", model.RenderRunsWithData(cancel.TargetRuns("de")))
+	assert.Equal(t, "Annuler", model.RenderRunsWithData(cancel.TargetRuns("fr")))
+	assert.Equal(t, []model.EditionKey{{Locale: "en"}, model.Variant("de"), model.Variant("fr")}, cancel.NativeEditions())
+	assert.Equal(t, "translated", cancel.Properties["@xcstrings.state.de"])
+	assert.NotContains(t, cancel.Properties, "state", "the file has no English value")
+	notes := cancel.Notes()
 	require.Len(t, notes, 1)
 	note := notes[0]
 	assert.Equal(t, "Button title to dismiss the sheet", note.Text)
 	assert.Equal(t, "developer", note.From)
 
 	// Placeholder %@ must be preserved as an inline code, not flattened text.
-	helloFr := byName["Hello, %@!/fr"]
-	require.NotNil(t, helloFr)
-	assert.Equal(t, "Bonjour, %@ !", model.RenderRunsWithData(helloFr.TargetRuns("fr")))
+	hello := byName["Hello, %@!/en"]
+	require.NotNil(t, hello)
+	assert.Equal(t, "Bonjour, %@ !", model.RenderRunsWithData(hello.TargetRuns("fr")))
 	// The %@ specifier should be a placeholder run in the source.
 	hasPh := false
-	for _, run := range helloFr.SourceRuns() {
+	for _, run := range hello.SourceRuns() {
 		if run.Ph != nil {
 			hasPh = true
 			assert.Equal(t, "%@", run.Ph.Data)
 		}
 	}
 	assert.True(t, hasPh, "expected a placeholder run for %%@")
-	assert.Equal(t, "manual", helloFr.Properties["xcstrings.extractionState"])
+	assert.Equal(t, "manual", hello.Properties["xcstrings.extractionState"])
 }
 
 // TestPluralModeling verifies plural-category leaves become distinct blocks.
@@ -144,16 +151,20 @@ func TestPluralModeling(t *testing.T) {
 		byName[b.Name] = b
 	}
 
-	// English source variations (one/other) + Russian (few/many/one/other).
-	enOther := byName["%lld items selected/en/other"]
-	require.NotNil(t, enOther)
-	assert.Equal(t, "%lld items selected", model.RenderRunsWithData(enOther.SourceRuns()))
+	// English has one and other, Russian few and many too. A form English lacks
+	// has the English text for the rest as its source.
+	require.Len(t, blocks, 4)
+	other := byName["%lld items selected/en/other"]
+	require.NotNil(t, other)
+	assert.Equal(t, "%lld items selected", model.RenderRunsWithData(other.SourceRuns()))
+	assert.True(t, other.HasTarget("ru"))
 
-	ruMany := byName["%lld items selected/ru/many"]
-	require.NotNil(t, ruMany)
-	assert.Equal(t, "Выбрано %lld элементов", model.RenderRunsWithData(ruMany.TargetRuns("ru")))
-	assert.Equal(t, "plural", ruMany.Properties["xcstrings.kind"])
-	assert.Equal(t, "many", ruMany.Properties["xcstrings.category"])
+	many := byName["%lld items selected/en/many"]
+	require.NotNil(t, many)
+	assert.Equal(t, "%lld items selected", model.RenderRunsWithData(many.SourceRuns()))
+	assert.Equal(t, "Выбрано %lld элементов", model.RenderRunsWithData(many.TargetRuns("ru")))
+	assert.Equal(t, "plural", many.Properties["xcstrings.kind"])
+	assert.Equal(t, "many", many.Properties["xcstrings.category"])
 }
 
 // TestDeviceModeling verifies device-class variations.
@@ -166,11 +177,13 @@ func TestDeviceModeling(t *testing.T) {
 		byName[b.Name] = b
 	}
 
-	frMac := byName["Tap to continue/fr/mac"]
-	require.NotNil(t, frMac)
-	assert.Equal(t, "Cliquez pour continuer", frMac.TargetText("fr"))
-	assert.Equal(t, "device", frMac.Properties["xcstrings.kind"])
-	assert.Equal(t, "mac", frMac.Properties["xcstrings.category"])
+	mac := byName["Tap to continue/en/mac"]
+	require.NotNil(t, mac)
+	assert.Equal(t, "Click to continue", mac.SourceText())
+	assert.Equal(t, "Cliquez pour continuer", mac.TargetText("fr"))
+	assert.Equal(t, "device", mac.Properties["xcstrings.kind"])
+	assert.Equal(t, "mac", mac.Properties["xcstrings.category"])
+	assert.False(t, byName["Tap to continue/en/appletv"].HasTarget("fr"))
 }
 
 // TestSubstitutionModeling verifies substitution plural leaves.
@@ -183,13 +196,16 @@ func TestSubstitutionModeling(t *testing.T) {
 		byName[b.Name] = b
 	}
 
-	require.Len(t, blocks, 2) // one + other under photo_count
+	require.Len(t, blocks, 3) // the string, and one + other of photo_count
+	whole := byName["%1$@ has %2$lld photos in %3$@/en"]
+	require.NotNil(t, whole)
+	assert.Equal(t, "%1$@ has %#@photo_count@ in %3$@", model.RenderRunsWithData(whole.SourceRuns()))
 	one := byName["%1$@ has %2$lld photos in %3$@/en/photo_count/one"]
 	require.NotNil(t, one)
 	assert.Equal(t, "subPlural", one.Properties["xcstrings.kind"])
 	assert.Equal(t, "photo_count", one.Properties["xcstrings.sub"])
 	assert.Equal(t, "one", one.Properties["xcstrings.category"])
-	assert.Equal(t, "%1$@ has %arg photo in %3$@", model.RenderRunsWithData(one.SourceRuns()))
+	assert.Equal(t, "%arg photo", model.RenderRunsWithData(one.SourceRuns()))
 }
 
 // TestUntranslatedModeling verifies empty localizations and new/needs_review
@@ -203,20 +219,22 @@ func TestUntranslatedModeling(t *testing.T) {
 		byName[b.Name] = b
 	}
 
-	// Done/es (state new, empty value) and Welcome/es (needs_review).
-	doneEs := byName["Done/es"]
-	require.NotNil(t, doneEs)
-	assert.Equal(t, "new", doneEs.Properties["state"])
-	assert.Empty(t, doneEs.TargetText("es"))
+	// Done has an empty Spanish value in state new, Welcome one to review.
+	done := byName["Done/en"]
+	require.NotNil(t, done)
+	assert.Equal(t, "new", done.Properties["@xcstrings.state.es"])
+	assert.False(t, done.HasTarget("es"))
 
-	welcome := byName["Welcome to %@/es"]
+	welcome := byName["Welcome to %@/en"]
 	require.NotNil(t, welcome)
-	assert.Equal(t, "needs_review", welcome.Properties["state"])
+	assert.Equal(t, "needs_review", welcome.Properties["@xcstrings.state.es"])
 	assert.Equal(t, "Bienvenido a %@", model.RenderRunsWithData(welcome.TargetRuns("es")))
 
-	// "About" has empty localizations object → no blocks, but must round-trip.
-	_, ok := byName["About/es"]
-	assert.False(t, ok)
+	// No language has a value for "About". Its key is its text.
+	about := byName["About/en"]
+	require.NotNil(t, about)
+	assert.Equal(t, "About", about.SourceText())
+	assert.True(t, about.Translatable)
 
 	out := writeParts(t, parts, "")
 	assert.Equal(t, string(original), string(out))
@@ -233,7 +251,7 @@ func TestTranslationUpdate(t *testing.T) {
 			continue
 		}
 		b := p.Resource.(*model.Block)
-		if b.Name == "Cancel/de" {
+		if b.Name == "Cancel/en" {
 			b.SetTargetText("de", "Abbruch")
 		}
 	}
@@ -261,14 +279,15 @@ func TestStateUpdate(t *testing.T) {
 			continue
 		}
 		b := p.Resource.(*model.Block)
-		if b.Name == "Done/es" {
-			b.SetTargetText("es", "Listo")
-			b.Properties["state"] = "translated"
+		if b.Name == "Welcome to %@/en" {
+			b.SetTargetText("es", "Le damos la bienvenida")
+			b.Properties["@xcstrings.state.es"] = "translated"
 		}
 	}
-	out := writeParts(t, parts, "es")
-	assert.Contains(t, string(out), "Listo")
-	assert.Contains(t, string(out), `"state" : "translated"`)
+	out := string(writeParts(t, parts, "es"))
+	assert.Contains(t, out, "Le damos la bienvenida")
+	assert.NotContains(t, out, "needs_review")
+	assert.Equal(t, 1, strings.Count(out, `"state" : "translated"`))
 }
 
 // TestArgTokenSingleRun ensures %arg is treated as a single opaque placeholder
@@ -276,22 +295,12 @@ func TestStateUpdate(t *testing.T) {
 func TestArgTokenSingleRun(t *testing.T) {
 	parts, _ := readParts(t, filepath.Join("testdata", "substitutions.xcstrings"))
 	blocks := testutil.FilterBlocks(parts)
-	var one *model.Block
+	phs := map[string][]string{}
 	for _, b := range blocks {
-		if b.Properties["xcstrings.category"] == "one" {
-			one = b
-		}
+		phs[b.Properties["xcstrings.category"]] = phOf(b.SourceRuns())
 	}
-	require.NotNil(t, one)
-	var phData []string
-	for _, run := range one.SourceRuns() {
-		if run.Ph != nil {
-			phData = append(phData, run.Ph.Data)
-		}
-	}
-	assert.Contains(t, phData, "%arg")
-	assert.Contains(t, phData, "%1$@")
-	assert.Contains(t, phData, "%3$@")
+	assert.Equal(t, []string{"%arg"}, phs["one"])
+	assert.Equal(t, []string{"%1$@", "%#@photo_count@", "%3$@"}, phs[""])
 }
 
 // TestWriteFromScratch verifies that the writer can emit a valid catalog when

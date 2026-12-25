@@ -25,9 +25,12 @@ type PendingRecipeChange struct {
 	ProjectID   string          `json:"project_id"`
 	Path        string          `json:"path"`
 	Value       json.RawMessage `json:"value"`
-	Status      string          `json:"status"`
-	CreatedBy   string          `json:"created_by,omitempty"`
-	CreatedAt   time.Time       `json:"created_at"`
+	// Was is what the field held before the change, empty where the venue does
+	// not say.
+	Was       json.RawMessage `json:"was,omitempty"`
+	Status    string          `json:"status"`
+	CreatedBy string          `json:"created_by,omitempty"`
+	CreatedAt time.Time       `json:"created_at"`
 }
 
 // PendingRecipeChanges lists what this project's working tree has not yet taken,

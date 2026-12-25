@@ -495,6 +495,7 @@ func (s *session) ownPass(fn func(*model.Block) error) pass {
 	if s.doc.Editions == change.EditionsInFile {
 		p.target = s.doc.TargetLocale
 		p.writeLocale = s.doc.TargetLocale
+		p.declared = true
 	}
 	return p
 }

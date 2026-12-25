@@ -444,22 +444,39 @@ func (p *proposedOn) suggestedEverywhere(t *testing.T, by principalKind) string 
 	return open[0]
 }
 
+// A checkout of one project answers for every project whose log holds the
+// suggestion.
+func TestSuggestedTerm_APushedAnswerSettlesEveryLog(t *testing.T) {
+	p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
+	op := p.suggestedEverywhere(t, pTranslator)
+	require.Less(t, p.commitOps(t, pAdmin, p.f, p.f.A, "mxanswers", p.dropOf(t, op)), 300)
+	for _, project := range []string{p.f.A, p.f.B, ""} {
+		assert.Empty(t, p.suggestedAcross(t, pAdmin, project), project)
+	}
+	assert.Empty(t, p.openIn(t, p.f.A))
+	assert.Empty(t, p.openIn(t, p.f.B))
+}
+
 // The log of one project can hold an answer alone: a server that recorded one
-// per suggestion wrote it so, and so does a push. It settles the suggestion in
-// that log. The others stay open, for whoever may answer in all of theirs.
+// per suggestion wrote it so. It settles the suggestion in that log. The others
+// stay open, for whoever may answer in all of theirs.
 func TestSuggestedTerm_AnAnswerInOneLogLeavesTheOthersOpen(t *testing.T) {
 	for name, tc := range map[string]struct {
-		by      principalKind
+		answer  func(t *testing.T, p *proposedOn, drop workspace.Op)
 		settles bool
 	}{
-		"by who manages both": {pAdmin, true},
+		"recorded there alone": {func(t *testing.T, p *proposedOn, drop workspace.Op) {
+			p.logWrite(t, p.f, platstore.Pusher{UserID: matrixAdmin}, drop)
+		}, true},
 		// The answer of a member who may not give it waits beside it.
-		"by who manages that one": {pManager, false},
+		"pushed by who manages that one": {func(t *testing.T, p *proposedOn, drop workspace.Op) {
+			require.Less(t, p.commitOps(t, pManager, p.f, p.f.A, "mxanswers", drop), 300)
+		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
 			op := p.suggestedEverywhere(t, pTranslator)
-			require.Less(t, p.commitOps(t, tc.by, p.f, p.f.A, "mxanswers", p.dropOf(t, op)), 300)
+			tc.answer(t, p, p.dropOf(t, op))
 
 			inA := []string{op}
 			if tc.settles {
@@ -754,7 +771,7 @@ func TestSuggestedTerm_TheCardShowsWhatAKeepDoesInEveryProject(t *testing.T) {
 	ops, _, err := env.s.projectSuggestions(t.Context(), f.B)
 	require.NoError(t, err)
 	require.Len(t, ops, 1)
-	require.Less(t, env.commitOps(t, pAdmin, f, f.B, "mxanswers", newOp(t)(projector.DropSuggestion(ops[0], time.Now()))), 300)
+	env.logWriteIn(t, f.B, platstore.Member(matrixAdmin), newOp(t)(projector.DropSuggestion(ops[0], time.Now())))
 	fresh := refusedDecision(t, env, f, pAdmin, answerTo(card, deckActionKeep), http.StatusConflict, deckCodeStale)
 	require.Len(t, fresh.Writes, 1)
 	assert.Equal(t, appliesInProject, fresh.Writes[0].Applies)

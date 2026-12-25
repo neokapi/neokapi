@@ -260,7 +260,8 @@ message. The toolbox uses it to report "no match" as a status without an
 error line ([Toolbox utilities](toolbox.md)).
 
 Under `--json`, a failure is a structured envelope instead of a line of text.
-The code symbol matches the exit code:
+The code symbol matches the exit code, unless the error names a code of its own
+(`output.ErrorWithFields`):
 
 ```json
 {
@@ -268,6 +269,11 @@ The code symbol matches the exit code:
   "code": "unreachable"
 }
 ```
+
+An error that a person has to act on can print a report above its line
+(`output.ErrorWithReport`). A push that two members' changes stop does both: it
+shows the two versions as text, and under `--json` it returns them as `records`
+with the code `both_changed`.
 
 Long-running verbs can also stream progress to stderr as NDJSON with
 `--progress=jsonl`. Stdout stays reserved for the result. The full machine

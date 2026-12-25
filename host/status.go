@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/output"
 )
@@ -63,6 +64,9 @@ type StatusOutput struct {
 	// other is wording a person or an agent wrote into a draft whose file has
 	// appeared since without it, which kapi merge writes into the file.
 	Conflicts []StatusConflict `json:"conflicts,omitempty"`
+	// BothChanged lists the terms and the voices that this checkout and
+	// another member both changed. A push waits until somebody chooses.
+	BothChanged []connector.ContextConflict `json:"both_changed,omitempty"`
 	// Warnings name the source files the coverage left out because their name
 	// cannot fill their collection's target template safely
 	// (check.WarningUnsafeTargetName): each has no target to count.
@@ -117,12 +121,15 @@ type StatusVenue struct {
 // `kapi status`: ahead/behind transport counts plus any in-flight convergence
 // runs. It mirrors the JSON the kapi-bowrain `server-status` command emits.
 type StatusServerSection struct {
-	ServerURL   string            `json:"server_url,omitempty"`
-	Project     string            `json:"project,omitempty"`
-	PendingPush int               `json:"pending_push"`
-	PendingPull int               `json:"pending_pull"`
-	LastSync    string            `json:"last_sync,omitempty"`
-	ActiveRuns  []StatusActiveRun `json:"active_runs,omitempty"`
+	ServerURL   string `json:"server_url,omitempty"`
+	Project     string `json:"project,omitempty"`
+	PendingPush int    `json:"pending_push"`
+	PendingPull int    `json:"pending_pull"`
+	LastSync    string `json:"last_sync,omitempty"`
+	// Push is this checkout's last push when it is not known to have landed.
+	// What it sent counts under PendingPush.
+	Push       *connector.OpenPush `json:"push,omitempty"`
+	ActiveRuns []StatusActiveRun   `json:"active_runs,omitempty"`
 	// Stream is the state of this checkout's stream on the server. Absent
 	// from a server that predates stream state.
 	Stream      *ServerStream      `json:"stream,omitempty"`
@@ -248,6 +255,9 @@ func (o StatusOutput) FormatText(w io.Writer) error {
 	}
 	if o.HistoryNotPulled {
 		fmt.Fprintln(w, HistoryNotPulledNote+".")
+	}
+	if len(o.BothChanged) > 0 {
+		fmt.Fprintln(w, connector.ConflictsLine(o.BothChanged))
 	}
 	conflicts := o.Conflicts
 	if output.Summarized(o.limit, len(conflicts)) {
@@ -599,6 +609,7 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 		fmt.Fprint(w, " · ", line)
 	}
 	fmt.Fprintln(w)
+	writeOpenPushLine(w, s.Push)
 	governance := s.Governance
 	if governance != nil && s.MovedTo != "" {
 		g := *governance
@@ -607,6 +618,24 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 	}
 	writeGovernanceLine(w, governance)
 	writeTermsLine(w, s.Terminology)
+}
+
+// writeOpenPushLine says what became of the last push, when it is not known to
+// have landed.
+func writeOpenPushLine(w io.Writer, p *connector.OpenPush) {
+	if p == nil {
+		return
+	}
+	statusLabel(w, "")
+	id := termtext.Plain(p.ID, runTextLimit)
+	switch p.State {
+	case connector.IngestQueued:
+		fmt.Fprintf(w, "the server is still applying push %s, sent %s\n", id, p.SentAt)
+	case connector.IngestFailed:
+		fmt.Fprintf(w, "push %s was not applied: %s\n", id, termtext.Plain(p.Reason, unreachedTextLimit))
+	default:
+		fmt.Fprintf(w, "the server could not be asked whether it applied push %s, sent %s\n", id, p.SentAt)
+	}
 }
 
 // unreachedTextLimit is the longest the reason a server was not reached is
@@ -1008,6 +1037,9 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		}
 		out.HistoryNotPulled = a.historyNotPulled(CmdContext(cmd), root, units)
 		out.Conflicts = a.statusConflicts(CmdContext(cmd), projectPath)
+		if out.BothChanged, err = a.ContextConflicts(CmdContext(cmd), root); err != nil {
+			return err
+		}
 		out.Warnings = a.unsafeTargetWarnings(proj, root, localeFilter)
 		a.WarnInertRecipeFields(cmd, proj)
 		a.WarnStoreLocaleDrift(cmd, projectPath)

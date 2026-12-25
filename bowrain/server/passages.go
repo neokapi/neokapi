@@ -119,6 +119,10 @@ func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage
 	if err != nil {
 		return nil, err
 	}
+	repeated, err := repeatedTexts(ctx, p.s.ContentStore, p.proj.ID, p.stream, item.Name, rows)
+	if err != nil {
+		return nil, err
+	}
 	st.Blocks = make([]passage.Block, 0, len(rows))
 	p.rows = make(map[string]*venue.StoredBlock, len(rows))
 	for _, sb := range rows {
@@ -132,9 +136,42 @@ func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage
 			Rejected: awaits[sb.Block.ID] || p.rejected(sb, q.Edition), AwaitsDraft: awaits[sb.Block.ID],
 			Access:       p.access(limited[sb.Block.ID], q.Edition.Locale),
 			SourceAccess: p.access(limited[sb.Block.ID], p.proj.DefaultSourceLanguage),
+			Shows:        repeated[sb.Block.RepeatedText()],
 		})
 	}
 	return st, nil
+}
+
+// repeatedTexts is the texts that rows of an item show again
+// (model.Block.RepeatedText), by name. The names come from whoever pushed the
+// document, so they are looked up in the same item of the same stream, and one that
+// names no text there is left out.
+func repeatedTexts(ctx context.Context, cs store.ContentStore, projectID, stream, item string, rows []*venue.StoredBlock) (map[string]*model.Block, error) {
+	texts := map[string]*model.Block{}
+	add := func(rows []*venue.StoredBlock) {
+		for _, sb := range rows {
+			if sb != nil && sb.Block != nil && sb.Block.Name != "" && sb.Block.Translatable && texts[sb.Block.Name] == nil {
+				texts[sb.Block.Name] = sb.Block
+			}
+		}
+	}
+	add(rows)
+	var names []string
+	for _, sb := range rows {
+		if name := sb.Block.RepeatedText(); name != "" && texts[name] == nil && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	keyed, ok := cs.(store.BlockWriteStore)
+	if len(names) == 0 || !ok {
+		return texts, nil
+	}
+	found, err := keyed.ItemBlocks(ctx, projectID, stream, item, names)
+	if err != nil {
+		return nil, err
+	}
+	add(found)
+	return texts, nil
 }
 
 // limited reads which of rows not everybody may change.

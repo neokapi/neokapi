@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -416,6 +417,7 @@ func TestPush_ClaimsNothingWhenTheIngestIsUnconfirmed(t *testing.T) {
 	srv.statusUnavailable = true
 
 	conn := newRefConnector(t, srv.Server, "proj1")
+	conn.ingestWait = ingestWait{apply: time.Minute, first: time.Millisecond}
 	conn.ObserveTermsRef("trm-pulled")
 	conn.SetPushContext(apiclient.NewPushContext(nil))
 

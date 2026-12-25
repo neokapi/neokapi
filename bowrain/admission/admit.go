@@ -10,9 +10,11 @@
 package admission
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 
@@ -53,6 +55,9 @@ type Batch struct {
 	// write the server records. A push carries many answers and leaves it
 	// false.
 	Answer bool
+	// brings reports that the operations make what a push put in force hold in
+	// another log (bring). That was judged with the push.
+	brings bool
 	// People answers whether a name a pushed operation records is an
 	// account on the server (boundActor). A pushed batch with no People
 	// accepts no recorded name but its pusher's.
@@ -160,6 +165,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			}
 			judgedAs.Authority = authority{p: p, project: project.ID, system: true}
 		}
+		if err := lt.settleRepeat(ctx); err != nil {
+			return nil, err
+		}
 		j, adm, err := contextop.Judge(ctx, lt, judgedAs, contextop.AdmitProject{
 			Key:          project.Key,
 			Pushed:       batch.Pushed,
@@ -168,10 +176,14 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			Base:         lt.base,
 			Answer:       batch.Answer,
 			Recorded:     lt.recorded,
-		}, batch.Ops)
+		}, lt.batch.Ops)
 		if err != nil {
 			return nil, err
 		}
+		if err := lt.checkWrites(ctx); err != nil {
+			return nil, err
+		}
+		j.Held = append(j.Held, lt.repeated...)
 		if err := lt.checkAnswers(adm.Ops); err != nil {
 			return nil, err
 		}
@@ -179,6 +191,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			return nil, err
 		}
 		if j, adm, err = lt.leaveToReview(ctx, p, j, adm); err != nil {
+			return nil, err
+		}
+		if err := lt.bothChanged(ctx, adm); err != nil {
 			return nil, err
 		}
 		answer = answer || batch.Answer
@@ -193,7 +208,15 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		if err := jp.lt.reviewedAnswer(ctx, p, jp.adm); err != nil {
 			return nil, err
 		}
+		writes := jp.lt.storeWrites(jp.adm)
+		before, err := jp.lt.beforeWrites(ctx, writes)
+		if err != nil {
+			return nil, err
+		}
 		if err := jp.lt.Put(ctx, jp.adm); err != nil {
+			return nil, err
+		}
+		if err := bring(ctx, tx, p, jp.lt.project, writes, before); err != nil {
 			return nil, err
 		}
 		judged[i] = jp.j
@@ -280,6 +303,34 @@ func checkSystemBatch(ctx context.Context, p principal.Principal, lt *logTx, bat
 	return nil
 }
 
+// checkWrites refuses a push with a write of terms or voices that a later read
+// of the log could not make (projector.CheckWrite), also where the write would
+// stand as a suggestion: reads take suggestions in too. What the write says it
+// changed is then in the record it puts, which is what the checks of the
+// content (termsinput), a reviewer and the review policy look at.
+func (l *logTx) checkWrites(ctx context.Context) error {
+	if !l.batch.Pushed {
+		return nil
+	}
+	for _, op := range l.batch.Ops {
+		if op.Kind != projector.KindTerms && op.Kind != projector.KindVoice {
+			continue
+		}
+		if err := projector.CheckWrite(ctx, l.reader(), op); err != nil {
+			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind, Err: err}
+		}
+	}
+	return nil
+}
+
+// WarnUnread names the operations of a project's log that a read of it could
+// not read, or could read in part (projector.TermsFold.Unread).
+func WarnUnread(ctx context.Context, projectID string, ops []string) {
+	for _, op := range ops {
+		slog.WarnContext(ctx, "admission: an operation of the log cannot be read in full; the read goes on", "project", projectID, "op", op)
+	}
+}
+
 // recorded refuses a pushed operation whose recorded actor names another
 // account than its pusher's: a person actor's name, or the member an agent
 // or a tool ran for (contextop.AdmitProject.Recorded). The server's readers
@@ -342,6 +393,11 @@ type logTx struct {
 	// review are the operations of the append that wait for review
 	// (waitForReview).
 	review []string
+	// over names the head a pushed governance write that repeats it counts
+	// as written over, by the write's id, and repeated lists those left out
+	// of the append (settleRepeat).
+	over     map[string]string
+	repeated []string
 }
 
 // Select implements contextop.LogTx.
@@ -440,7 +496,8 @@ func (l *logTx) settingNames(ctx context.Context, op workspace.Op) ([]string, er
 }
 
 // base reads the governance write a governance write was written over, and
-// refuses one the venue could not project (store.CheckGovernanceWrite).
+// refuses one the venue could not project (store.CheckGovernanceWrite). One
+// that repeats the head counts as written over it (settleRepeat).
 func (l *logTx) base(ctx context.Context, op workspace.Op) (string, error) {
 	g, err := projector.GovernanceOf(ctx, l.reader(), op)
 	if err != nil {
@@ -449,7 +506,7 @@ func (l *logTx) base(ctx context.Context, op workspace.Op) (string, error) {
 	if err := platstore.CheckGovernanceWrite(g.Document, g.Settings); err != nil {
 		return "", err
 	}
-	return g.Base, nil
+	return cmp.Or(l.over[op.ID], g.Base), nil
 }
 
 // landing works out where an operation's effect lands. A workspace write

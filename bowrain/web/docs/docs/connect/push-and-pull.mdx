@@ -54,6 +54,36 @@ accepted.
 
 `kapi push --dry-run` shows what would be sent.
 
+### When a push is finished {#when-a-push-is-finished}
+
+`kapi push` ends when the server has stored your push. When it ends before
+that, `kapi status` asks the server again and shows the push until it is stored:
+
+| What happened | `kapi push` | `kapi status` |
+| --- | --- | --- |
+| The server refused the push | Prints the reason and exits `1` | Shows the reason. Your changes still count as unsent |
+| The server is still busy after 15 minutes | Says so and exits `0` | Shows whether the push has been stored since |
+| You stopped the command, or the connection broke | | The same. The server finishes a push it has received |
+
+### When `kapi.yaml` changed on both sides {#when-kapi-yaml-changed-on-both-sides}
+
+You changed `kapi.yaml`, and somebody else's change to it reached the server
+first. The push sends nothing and names what the server has:
+
+```text
+kapi.yaml was changed here and on the server, and your kapi.yaml does not hold the server's change yet: on the server defaults.target_languages has "fr". Run `kapi pull` for a change made in Bowrain, or edit kapi.yaml, then push again
+```
+
+Bring that change into your `kapi.yaml` and push again. `kapi pull` writes a
+change made in Bowrain into the file. For a change that came from another
+checkout, merge its commit in git. The message names the commit.
+
+A list takes both changes. When you add Spanish and somebody adds French in
+Bowrain, `kapi pull` adds French to your list and keeps Spanish. The next push
+sends both. A language somebody turned off in Bowrain leaves your list too.
+
+Two checkouts that push the same `kapi.yaml` do not get in each other's way.
+
 ### Files you deleted or moved {#files-you-deleted-or-moved}
 
 - **Deleted.** After a push to `main`, the file leaves the project's lists,

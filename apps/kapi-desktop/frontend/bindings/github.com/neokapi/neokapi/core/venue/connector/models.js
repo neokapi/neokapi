@@ -6,8 +6,124 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as json$0 from "../../../../../../encoding/json/models.js";
+
 /**
- * ContextConflict is a concept two members changed at the same time.
+ * ConflictField is one field of a conflict, with both versions of it.
+ */
+export class ConflictField {
+    /**
+     * Creates a new ConflictField instance.
+     * @param {Partial<ConflictField>} [$$source = {}] - The source object to create the ConflictField.
+     */
+    constructor($$source = {}) {
+        if (!("field" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["field"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Key names an entry of a field that holds its entries by name: the
+             * language of a voice's override.
+             * @member
+             * @type {string | undefined}
+             */
+            this["key"] = undefined;
+        }
+        if (!("yours" in $$source)) {
+            /**
+             * @member
+             * @type {ConflictVersion}
+             */
+            this["yours"] = (new ConflictVersion());
+        }
+        if (!("theirs" in $$source)) {
+            /**
+             * @member
+             * @type {ConflictVersion}
+             */
+            this["theirs"] = (new ConflictVersion());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ConflictField instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ConflictField}
+     */
+    static createFrom($$source = {}) {
+        const $$createField2_0 = $$createType0;
+        const $$createField3_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("yours" in $$parsedSource) {
+            $$parsedSource["yours"] = $$createField2_0($$parsedSource["yours"]);
+        }
+        if ("theirs" in $$parsedSource) {
+            $$parsedSource["theirs"] = $$createField3_0($$parsedSource["theirs"]);
+        }
+        return new ConflictField(/** @type {Partial<ConflictField>} */($$parsedSource));
+    }
+}
+
+/**
+ * ConflictVersion is what one side holds in a field.
+ */
+export class ConflictVersion {
+    /**
+     * Creates a new ConflictVersion instance.
+     * @param {Partial<ConflictVersion>} [$$source = {}] - The source object to create the ConflictVersion.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * Entry is the entry of the project's log that wrote it.
+             * @member
+             * @type {string | undefined}
+             */
+            this["entry"] = undefined;
+        }
+        if (!("value" in $$source)) {
+            /**
+             * Value is null where the side holds nothing there.
+             * @member
+             * @type {json$0.RawMessage}
+             */
+            this["value"] = null;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * By names who wrote it, empty when nobody could say.
+             * @member
+             * @type {string | undefined}
+             */
+            this["by"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ConflictVersion instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ConflictVersion}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ConflictVersion(/** @type {Partial<ConflictVersion>} */($$parsedSource));
+    }
+}
+
+/**
+ * ContextConflict is a term or a voice in which this checkout and another
+ * member changed the same field, neither having seen the other's change. A
+ * person chooses one version, and a push waits until then.
  */
 export class ContextConflict {
     /**
@@ -15,21 +131,43 @@ export class ContextConflict {
      * @param {Partial<ContextConflict>} [$$source = {}] - The source object to create the ContextConflict.
      */
     constructor($$source = {}) {
-        if (!("concept" in $$source)) {
+        if (!("kind" in $$source)) {
             /**
-             * Concept names the concept: a term of it, or its id.
+             * Kind is ConflictTerm or ConflictVoice.
              * @member
              * @type {string}
              */
-            this["concept"] = "";
+            this["kind"] = "";
         }
-        if (!("kept" in $$source)) {
+        if (!("id" in $$source)) {
             /**
-             * Kept is the change that stands, the later one: "yours" or "theirs".
              * @member
              * @type {string}
              */
-            this["kept"] = "";
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Removed is the side that removed the term or the voice while the other
+             * one changed it: "yours", "theirs", or empty.
+             * @member
+             * @type {string | undefined}
+             */
+            this["removed"] = undefined;
+        }
+        if (!("fields" in $$source)) {
+            /**
+             * @member
+             * @type {ConflictField[]}
+             */
+            this["fields"] = [];
         }
 
         Object.assign(this, $$source);
@@ -41,7 +179,11 @@ export class ContextConflict {
      * @returns {ContextConflict}
      */
     static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("fields" in $$parsedSource) {
+            $$parsedSource["fields"] = $$createField4_0($$parsedSource["fields"]);
+        }
         return new ContextConflict(/** @type {Partial<ContextConflict>} */($$parsedSource));
     }
 }
@@ -124,8 +266,8 @@ export class ContextExchange {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Conflicts lists the concepts this checkout and another member both
-             * changed, neither having seen the other's change.
+             * Conflicts lists what this checkout and another member both changed,
+             * for somebody to choose.
              * @member
              * @type {ContextConflict[] | undefined}
              */
@@ -158,10 +300,10 @@ export class ContextExchange {
      * @returns {ContextExchange}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType0;
-        const $$createField3_0 = $$createType0;
-        const $$createField7_0 = $$createType2;
-        const $$createField8_0 = $$createType4;
+        const $$createField2_0 = $$createType3;
+        const $$createField3_0 = $$createType3;
+        const $$createField7_0 = $$createType5;
+        const $$createField8_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("left_to_review" in $$parsedSource) {
             $$parsedSource["left_to_review"] = $$createField2_0($$parsedSource["left_to_review"]);
@@ -285,8 +427,11 @@ export class UnwrittenEdition {
 }
 
 // Private type creation functions
-const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = ContextConflict.createFrom;
+const $$createType0 = ConflictVersion.createFrom;
+const $$createType1 = ConflictField.createFrom;
 const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = RulesFileChange.createFrom;
-const $$createType4 = $Create.Array($$createType3);
+const $$createType3 = $Create.Array($Create.Any);
+const $$createType4 = ContextConflict.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = RulesFileChange.createFrom;
+const $$createType7 = $Create.Array($$createType6);

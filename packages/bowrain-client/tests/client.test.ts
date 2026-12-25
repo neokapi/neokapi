@@ -1336,8 +1336,18 @@ describe("documentBlocks", () => {
         source: "Timed out",
         source_runs: [{ text: "Timed out" }],
         targets: { nb: { text: "Tidsavbrudd" } },
-        role: "paragraph",
+        role: "text",
         translatable: true,
+      },
+      {
+        id: "r3",
+        name: "xl/worksheets/sheet1.xml/D5",
+        source: "18400",
+        targets: {},
+        role: "cell",
+        properties: { "cell.display": "18,400.00" },
+        hidden: true,
+        translatable: false,
       },
     ];
     const client = createBowrainClient({
@@ -1351,10 +1361,10 @@ describe("documentBlocks", () => {
     const page = await client.documentBlocks({ workspace: "acme", project: "p1" }, "docs/a b.md", {
       locale: "nb",
       offset: 200,
-      limit: 2,
+      limit: 3,
     });
     expect(urls[0]).toBe(
-      "http://server/api/v1/acme/p1/blocks/main?item=docs%2Fa%20b.md&locale=nb&limit=2&offset=200",
+      "http://server/api/v1/acme/p1/blocks/main?item=docs%2Fa%20b.md&locale=nb&limit=3&offset=200",
     );
     expect(page.blocks).toEqual([
       {
@@ -1380,15 +1390,25 @@ describe("documentBlocks", () => {
         id: "r2",
         unit: "r2",
         key: "errors.timeout",
-        role: "paragraph",
+        role: "text",
         level: undefined,
         markup: undefined,
         source: [{ text: "Timed out" }],
         target: [{ text: "Tidsavbrudd" }],
         translatable: true,
       },
+      {
+        id: "r3",
+        unit: "r3",
+        // The name of a text on a page is no key.
+        key: undefined,
+        role: "cell",
+        hidden: true,
+        source: [{ text: "18,400.00" }],
+        translatable: false,
+      },
     ]);
-    expect(page.nextOffset, "a full page has another after it").toBe(202);
+    expect(page.nextOffset, "a full page has another after it").toBe(203);
 
     const last = await client.documentBlocks({ workspace: "acme", project: "p1" }, "docs/a.md", {
       limit: 5,

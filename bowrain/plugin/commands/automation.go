@@ -87,7 +87,7 @@ func executeLocalAction(cmd *cobra.Command, action project.ActionConfig, proj *p
 			if conn != nil {
 				conn.Close()
 			}
-			return withConflicts(err, exchange)
+			return err
 		}
 		// As kapi push does: the baseline and the proposal record are saved
 		// when the connector closes.

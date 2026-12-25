@@ -23,7 +23,10 @@
 //
 // Each step carries the rows as they are written, with every timestamp filled
 // in from the operation's own, so replaying the log writes the same rows the
-// first application wrote ([Projector.Rebuild]).
+// first application wrote ([Projector.Rebuild]). A step that puts a concept or a
+// voice profile also says which fields it changed. Applying it changes those
+// fields and leaves the others as the operations before it did, so the changes
+// two people made to one record both stand.
 //
 // # Writers
 //
@@ -140,6 +143,9 @@ type Projector struct {
 	st     Stores
 	origin Origin
 	lock   *sync.Mutex
+	// open are the choices somebody has to make in the project's log, as
+	// openChoices last read them.
+	open *openCache
 }
 
 // Stores are the projections one projector writes, bound to one context
@@ -232,7 +238,7 @@ func New(log Log, key workspace.ProjectKey, st Stores) (*Projector, error) {
 		held, _ := locks.LoadOrStore(st.Raw, mu)
 		mu = held.(*sync.Mutex)
 	}
-	return &Projector{log: log, key: key, st: st, lock: mu}, nil
+	return &Projector{log: log, key: key, st: st, lock: mu, open: &openCache{}}, nil
 }
 
 // ForProject binds a projector to a project store.
@@ -327,14 +333,17 @@ func (p *Projector) commit(ctx context.Context, writes []pending) error {
 		parts []pending
 	)
 	for _, w := range todo {
-		for _, part := range split(w) {
-			op, err := p.encode(ctx, part, now)
-			if err != nil {
-				return err
-			}
-			ops = append(ops, op)
-			parts = append(parts, part)
+		parts = append(parts, split(w)...)
+	}
+	if err := p.noteChanges(ctx, parts); err != nil {
+		return err
+	}
+	for _, part := range parts {
+		op, err := p.encode(ctx, part, now)
+		if err != nil {
+			return err
 		}
+		ops = append(ops, op)
 	}
 	written, err := p.log.Record(ctx, ops...)
 	if err != nil {
@@ -343,6 +352,9 @@ func (p *Projector) commit(ctx context.Context, writes []pending) error {
 	mine := make(map[string]pending, len(written))
 	for i, op := range written {
 		mine[op.ID] = parts[i]
+		if op.Seq == p.open.head+1 {
+			p.open.head = op.Seq
+		}
 	}
 	return p.catchUpLocked(ctx, mine)
 }
@@ -424,26 +436,56 @@ func (p *Projector) decode(ctx context.Context, op workspace.Op) ([]step, Origin
 }
 
 // decodeSteps reads the steps an operation carries, from its payload or from
-// the blob it names in log.
+// the blob it names in log. What a step says it changed is left out where
+// nobody can read it (step.readable).
 func decodeSteps(ctx context.Context, log LogReader, op workspace.Op) ([]step, Origin, error) {
+	steps, origin, err := readSteps(ctx, log, op)
+	for i := range steps {
+		if !steps[i].readable() {
+			steps[i].unread = true
+		}
+	}
+	return steps, origin, err
+}
+
+// readSteps is decodeSteps with what each step says it changed as it stands. A
+// step that lists no profile where a profile belongs is read without it, and
+// counts as unread.
+func readSteps(ctx context.Context, log LogReader, op workspace.Op) ([]step, Origin, error) {
 	var body payload
 	if len(op.Payload) > 0 {
 		if err := json.Unmarshal(op.Payload, &body); err != nil {
-			return nil, Origin{}, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
+			return nil, Origin{}, unreadable(op, err)
 		}
 	}
-	if body.Blob == "" {
-		return body.Steps, body.Origin, nil
+	steps := body.Steps
+	if body.Blob != "" {
+		data, err := log.Blob(ctx, body.Blob)
+		if err != nil {
+			return nil, body.Origin, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
+		}
+		if err := json.Unmarshal(data, &steps); err != nil {
+			return nil, body.Origin, unreadable(op, err)
+		}
 	}
-	data, err := log.Blob(ctx, body.Blob)
-	if err != nil {
-		return nil, body.Origin, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
-	}
-	var steps []step
-	if err := json.Unmarshal(data, &steps); err != nil {
-		return nil, body.Origin, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
+	for i := range steps {
+		steps[i].dropMissing()
 	}
 	return steps, body.Origin, nil
+}
+
+// errUnreadable is an operation whose content is not what its kind writes.
+var errUnreadable = errors.New("its content cannot be read")
+
+func unreadable(op workspace.Op, err error) error {
+	return fmt.Errorf("projector: read %s %s: %w: %w", op.Kind, workspace.ShortOpID(op.ID), errUnreadable, err)
+}
+
+// Unreadable reports an error that every read of the operation meets: its
+// content is not what its kind writes, or the log does not hold it. A read of a
+// whole log leaves the operation out and goes on.
+func Unreadable(err error) bool {
+	return errors.Is(err, errUnreadable) || errors.Is(err, workspace.ErrNoBlob)
 }
 
 // CatchUp applies every operation the store has not yet seen: writes another

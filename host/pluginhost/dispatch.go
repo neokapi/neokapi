@@ -125,6 +125,7 @@ func DispatchViaDaemon(ctx context.Context, pool *DaemonPool, plugin *Plugin, op
 	if err != nil {
 		return fmt.Errorf("acquire daemon for %q: %w", plugin.Name(), err)
 	}
+	defer client.use()()
 	if err := d.Dispatch(ctx, client, call); err != nil {
 		return err
 	}

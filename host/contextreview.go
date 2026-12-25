@@ -40,8 +40,12 @@ type ContextReviewRequest struct {
 	// Drop names the suggestions and rules to set aside.
 	Drop []string
 	// Choose names one side of a contested pair: the other side is dropped and
-	// this one kept.
+	// this one kept. It can also name an entry of a term or a voice that two
+	// people changed, whose version is then the one that stands.
 	Choose string
+	// Of is the id of a term or a voice. With Choose it settles that one and
+	// leaves the others the entry changed.
+	Of string
 	// Session narrows a ContextReviewAll keep to one agent session.
 	Session string
 	// WidenTo applies what Keep names more widely: "project", "workspace", or
@@ -71,12 +75,20 @@ type ContextReviewResult struct {
 	Widened []ContextOperation   `json:"widened"`
 	Dropped []ContextOperation   `json:"dropped"`
 	Chosen  *ContextChooseResult `json:"chosen,omitempty"`
+	// Settled are the terms and the voices two people changed that the
+	// choice settled.
+	Settled []ContextSettled `json:"settled,omitempty"`
 	// Skipped are the suggestions a session keep left alone, with the reason.
 	Skipped []ContextKeepSkip `json:"skipped,omitempty"`
 }
 
 // FormatText renders the decisions, one line each.
 func (r ContextReviewResult) FormatText(w io.Writer) error {
+	for _, s := range r.Settled {
+		if _, err := fmt.Fprintln(w, s.line()); err != nil {
+			return err
+		}
+	}
 	if r.Chosen != nil {
 		if err := r.Chosen.FormatText(w); err != nil {
 			return err
@@ -133,6 +145,15 @@ func (a *App) DecideContextReview(ctx context.Context, req ContextReviewRequest)
 	// One round of decisions writes the rules files once, at its end.
 	release := a.holdRulesFiles()
 	defer release(ctx)
+	if req.Choose != "" && req.Replacement == "" {
+		settled, err := a.chooseVersion(ctx, req)
+		if err != nil {
+			return out, err
+		}
+		if out.Settled = settled; len(settled) > 0 {
+			req.Choose = ""
+		}
+	}
 	if req.Choose != "" {
 		chosen, err := a.ChooseContextSide(ctx, ContextChooseRequest{
 			Actor: req.Actor, Project: req.Project, ID: req.Choose, Replacement: req.Replacement, Note: req.Note,
@@ -199,6 +220,17 @@ func (a *App) DecideContextReview(ctx context.Context, req ContextReviewRequest)
 		out.Kept = append(out.Kept, kept.Kept...)
 	}
 	return out, nil
+}
+
+// chooseVersion settles what two people changed, where the id a review chooses
+// names an entry of theirs. It returns none for any other id.
+func (a *App) chooseVersion(ctx context.Context, req ContextReviewRequest) ([]ContextSettled, error) {
+	s, err := a.contextOps(ctx, req.Project)
+	if err != nil {
+		return nil, err
+	}
+	defer s.refreshRulesFiles(ctx)
+	return s.chooseOpen(ctx, req.Actor, req.Choose, req.Of)
 }
 
 // ContextSubject reads the suggestion or rule an id names, as the log folds it

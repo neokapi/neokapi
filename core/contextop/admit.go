@@ -246,6 +246,10 @@ const (
 	// accept from its author (AdmitProject.Recorded): one that names another
 	// account than the one that sent it.
 	RefusedActor RefusalReason = "actor"
+	// RefusedBothChanged is a pushed write of a field that another member
+	// changed too, when neither had seen what the other wrote. Err says which
+	// term or voice it is about.
+	RefusedBothChanged RefusalReason = "both_changed"
 )
 
 // AdmitError refuses an append, naming the operation and why. Nothing of the
@@ -263,7 +267,16 @@ type AdmitError struct {
 	Err  error
 }
 
+// staleWrite says why a write of a chained kind was refused (RefusedStale).
+// governance.write is the one kind with a chain, and the person who pushed it
+// knows it as kapi.yaml.
+const staleWrite = "the settings in kapi.yaml were changed on the server after this checkout read them. " +
+	"Bring that change into your kapi.yaml, then push again"
+
 func (e *AdmitError) Error() string {
+	if e.Reason == RefusedStale {
+		return staleWrite
+	}
 	var b strings.Builder
 	if e.Op != "" {
 		fmt.Fprintf(&b, "operation %s (%s): ", workspace.ShortOpID(e.Op), e.Kind)
@@ -279,16 +292,12 @@ func (e *AdmitError) Error() string {
 		b.WriteString("only the venue records an operation of this kind")
 	case RefusedConflict:
 		b.WriteString("the project holds an operation with this id and other content")
-	case RefusedStale:
-		if e.Head == "" {
-			b.WriteString("it was written over an operation that is not the head of its kind; the project holds none")
-		} else {
-			fmt.Fprintf(&b, "it was written over an operation that is not the head of its kind; the head is %s", workspace.ShortOpID(e.Head))
-		}
 	case RefusedOrder:
 		b.WriteString("its id does not follow the head of its kind, or names an instant ahead of the venue's clock")
 	case RefusedActor:
 		b.WriteString("it is recorded as another account's work")
+	case RefusedBothChanged:
+		b.WriteString("another member changed the same field")
 	case RefusedRouted:
 		fmt.Fprintf(&b, "the setting %s changes only through the venue's own routes", e.Setting)
 	case RefusedPermission:

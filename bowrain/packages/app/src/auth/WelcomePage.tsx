@@ -139,7 +139,9 @@ export function WelcomePage({ onComplete }: WelcomePageProps) {
         workspace,
       ]);
       queryClient.setQueryData<User>(["currentUser"], (prev) =>
-        prev && !prev.onboarded_at ? { ...prev, onboarded_at: new Date().toISOString() } : prev,
+        prev && !prev.onboarded_at
+          ? { ...prev, handle: workspace.slug, onboarded_at: new Date().toISOString() }
+          : prev,
       );
       onComplete(workspace.slug);
     } catch (err: unknown) {

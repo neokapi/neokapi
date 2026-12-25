@@ -252,7 +252,10 @@ case does a daemon start. kapi's persistent flags are parsed there and are not
 passed on. The project resolves the same way as for every kapi command: `-p`,
 then `KAPI_NO_PROJECT`, `KAPI_PROJECT` and the upward walk from the working
 directory. The daemon receives the project's absolute root in `ProjectRef`.
-With `KAPI_NO_PROJECT` set and no `-p`, the route does not run.
+With `KAPI_NO_PROJECT` set and no `-p`, the route does not run. A route that
+fails under `--json` prints
+[the error envelope](../surfaces/kapi-cli.md#exit-codes-and-the-error-envelope),
+as kapi's own commands do.
 
 ### Lifecycle commands {#lifecycle-commands}
 

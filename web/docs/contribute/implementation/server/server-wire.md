@@ -206,6 +206,13 @@ under the ids the push named, except those listed in `suggested`. The push id
 `unchanged` identifies a
 push that ended at negotiation. It has no status to query.
 
+kapi asks every second, and every five seconds after the first minute. It
+stops after 15 minutes, after one minute without an answer, and after a few
+seconds when the server lists no job for the push. An answer that a repeated
+question cannot change, such as 403, ends the wait at once. The push it still
+waits for is `open_push` in the sync cache. The MCP tool `project_push` stops 45
+seconds after it was called, because several agents end a call after 60.
+
 Three more fields report the [retired items](../../architecture/server/push-and-pull.md#retired-items).
 `retired` and `returned` list item paths in path order. `outside_recipe` is
 `{count, items}` for a `whole_recipe` push, where `items` holds the first 20
@@ -227,7 +234,7 @@ This section implements
 | Column | Meaning |
 | --- | --- |
 | `source_revision` | the source runs with their codes (`venue.SourceRevision`), under the project's source language |
-| `content_hash`, `context_hash`, `translatable` | the rest of what the block's record hash covers, so the server can compute the record a file that holds the base would send. The hash of the place in a table and of the look is the `@layout` property of the stored block. |
+| `content_hash`, `context_hash`, `translatable` | the rest of what the block's record hash covers, so the server can compute the record a file that holds the base would send. The hash of the place in a table, of the look and of what is not shown is the `@layout` property of the stored block. |
 | `gone` | the file no longer holds the block, and the server keeps it because of a change made there |
 
 Two source texts are the same text when their `source_revision` is. The digest
@@ -430,8 +437,13 @@ Changes to `kapi.yaml` approved on the server:
 
 | Route | Method | Response |
 | --- | --- | --- |
-| `/api/v1/<ws>/projects/<project>/recipe-changes` | GET | `[{id, path, value, status, created_by, created_at}]`, oldest first; 404 means none |
+| `/api/v1/<ws>/projects/<project>/recipe-changes` | GET | `[{id, path, value, was, status, created_by, created_at}]`, oldest first; 404 means none |
 | `/api/v1/<ws>/projects/<project>/recipe-changes/<id>/applied` | POST | 200 or 204; marking twice is harmless |
+
+`was` is what the field held before the change, or before the first of several
+that no pull took in between. It is absent where nobody recorded it. Once a
+push has written the project's governance, a change to `kapi.yaml` that the
+project no longer runs by is left out of the list.
 
 ## Assets {#assets}
 
@@ -501,6 +513,7 @@ stores the context layout's objects at `/api/v1/<ws>/<project>/context/objects`:
 | `…/context/objects?dir=<dir>&since=<position>` | GET | `{names: [...], position, changes}` |
 | `…/context/objects/<name>` | GET | the object's bytes |
 | `…/context/objects/read?names=<a,b,…>` | GET | framed objects, `Content-Type: application/vnd.kapi.context-objects` |
+| `…/context/authors?entries=<id,id,…>` | GET | `{authors: {<id>: <display name>}}`, for at most 200 entries of the project's log |
 | `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review, outside_region}` when the batch left something to a reviewer |
 
 A list with `since`, empty or not, returns the `position` to send next time.
@@ -541,8 +554,14 @@ response. A name that does not exist in the project has no frame.
 Rejections contain a `code`: `object_exists` (409, the name exists with other bytes),
 `no_object` (404), `invalid_name` (400), `no_project` (404),
 `project_key_mismatch` (409), `checkout_key` (422), `outside_reach` (403),
-`invalid_segment` (400), `operation_conflict` (409) and `governance_moved`
-(409).
+`invalid_segment` (400), `operation_conflict` (409), `governance_moved`
+(409) and `both_changed` (409, somebody else changed a field that the push
+changes too).
+
+The authors route names who pushed an entry, so that a checkout can say who
+wrote the other version of a field. It needs the permission to view the project's
+content, leaves out an entry the project's log does not hold, and never returns
+an email address.
 
 ## Read views {#read-views}
 

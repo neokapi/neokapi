@@ -180,15 +180,62 @@ func TestPullWritesTheServersRecordOverASentEdit(t *testing.T) {
 	assert.Nil(t, c.edits(t))
 }
 
-// The server's version stands in a field both changed.
+// A field both changed is a question, and until somebody answers it the
+// checkout works with the later version: what the pull brought.
 func TestPullOfAFieldBothChanged(t *testing.T) {
-	c, ws, _ := onePulledCheckout(t)
+	c, ws, shared := onePulledCheckout(t)
+	c.exchange(t, shared, true)
 	c.mutate(t, "c-save", func(con *termtypes.Concept) { con.Domain, con.Definition = "office", "Mine." })
 	ws.define("c-save", "Theirs.")
 	c.pull(t)
 	got := c.concepts(t)["c-save"]
 	assert.Equal(t, "Theirs.", got.Definition)
 	assert.Equal(t, "office", got.Domain, "the field only the checkout changed")
+	assert.Equal(t, []string{`c-save definition: "Mine." / "Theirs."`}, c.open(t))
+	c.choose(t, connector.SideYours)
+	c.pull(t)
+	assert.Equal(t, "Mine.", c.concepts(t)["c-save"].Definition, "the next pull keeps the choice")
+	assert.Empty(t, c.open(t))
+	require.Len(t, c.edits(t).Updates, 1)
+	assert.Equal(t, "Mine.", c.edits(t).Updates[0].Concept.Definition)
+}
+
+// Two checkouts of a project on one machine share its log, and each has a
+// baseline of its own. An edit made in one of them is sent by whichever pushes
+// first, also when a pull in the other one has copied a colleague's change over
+// it.
+func TestPushFromEitherOfTwoCheckouts(t *testing.T) {
+	setUp := func(t *testing.T) (edited, other termsCheckout) {
+		edited, ws, _ := onePulledCheckout(t)
+		other = termsCheckout{app: edited.app}
+		other.proj, _ = newReturnLegProject(t, edited.proj.Recipe.Server.ServerURL())
+		other.pull(t)
+		require.Nil(t, other.edits(t))
+
+		edited.mutate(t, "c-save", func(con *termtypes.Concept) { con.Domain = "office" })
+		ws.define("c-save", "Theirs.")
+		return edited, other
+	}
+	sent := func(t *testing.T, c termsCheckout) {
+		t.Helper()
+		edits := c.edits(t)
+		require.NotNil(t, edits)
+		require.Len(t, edits.Updates, 1)
+		assert.Equal(t, "office", edits.Updates[0].Concept.Domain)
+		assert.Equal(t, "Theirs.", edits.Updates[0].Concept.Definition)
+	}
+	t.Run("the pull was in the checkout with the edit", func(t *testing.T) {
+		edited, other := setUp(t)
+		edited.pull(t)
+		sent(t, other)
+		sent(t, edited)
+	})
+	t.Run("the pull was in the other one", func(t *testing.T) {
+		edited, other := setUp(t)
+		other.pull(t)
+		sent(t, edited)
+		sent(t, other)
+	})
 }
 
 func TestPullKeepsAnUnsentRemoval(t *testing.T) {
@@ -252,9 +299,9 @@ func TestPullKeepsAnUnsentRemoval(t *testing.T) {
 }
 
 // A colleague's write reaches the checkout through the shared context first, and
-// the later of the two stands there whole. The pull of the terminology that
-// follows keeps the parts only one of them changed, whichever came later. It is
-// a conflict only where both changed the same part, and there the later stands.
+// the pull of the terminology follows. The parts only one of them changed stand,
+// whichever came later. Where both changed the same part the later one stands
+// until somebody chooses.
 func TestPullOfAConceptAColleagueChangedToo(t *testing.T) {
 	theirs := func(c *termtypes.Concept) { c.Definition = "Theirs." }
 	tests := []struct {
@@ -262,7 +309,7 @@ func TestPullOfAConceptAColleagueChangedToo(t *testing.T) {
 		mine      func(c *termtypes.Concept)
 		mineLater bool
 		want      termtypes.Concept
-		conflicts []connector.ContextConflict
+		open      []string
 	}{
 		{
 			name: "another part, mine first", mine: func(c *termtypes.Concept) { c.Domain = "office" },
@@ -274,13 +321,13 @@ func TestPullOfAConceptAColleagueChangedToo(t *testing.T) {
 		},
 		{
 			name: "the same part, mine first", mine: func(c *termtypes.Concept) { c.Domain, c.Definition = "office", "Mine." },
-			want:      termtypes.Concept{Domain: "office", Definition: "Theirs."},
-			conflicts: []connector.ContextConflict{{Concept: "save", ConceptID: "c-save", Kept: connector.KeptTheirs}},
+			want: termtypes.Concept{Domain: "office", Definition: "Theirs."},
+			open: []string{`c-save definition: "Mine." / "Theirs."`},
 		},
 		{
 			name: "the same part, mine later", mine: func(c *termtypes.Concept) { c.Domain, c.Definition = "office", "Mine." }, mineLater: true,
-			want:      termtypes.Concept{Domain: "office", Definition: "Mine."},
-			conflicts: []connector.ContextConflict{{Concept: "save", ConceptID: "c-save", Kept: connector.KeptYours}},
+			want: termtypes.Concept{Domain: "office", Definition: "Mine."},
+			open: []string{`c-save definition: "Mine." / "Theirs."`},
 		},
 	}
 	for _, tt := range tests {
@@ -289,40 +336,23 @@ func TestPullOfAConceptAColleagueChangedToo(t *testing.T) {
 			c.exchange(t, shared, true)
 			other := pulledCheckout(t, c.proj.Recipe.Server.ServerURL())
 			other.exchange(t, shared, true)
-
-			// The ids of two logs are in order once their clocks have moved on.
-			after := func(late, early termsCheckout, edit func(*termtypes.Concept)) {
-				late.mutate(t, "c-save", edit)
-				for late.newestOp(t) < early.newestOp(t) {
-					late.mutate(t, "c-save", func(c *termtypes.Concept) { c.Terms[0].Note += "." })
-					late.mutate(t, "c-save", func(c *termtypes.Concept) { c.Terms[0].Note = "" })
-				}
-			}
 			if tt.mineLater {
 				other.mutate(t, "c-save", theirs)
-				after(c, other, tt.mine)
+				c.later(t, other, "c-save", tt.mine)
 			} else {
 				c.mutate(t, "c-save", tt.mine)
-				after(other, c, theirs)
+				other.later(t, c, "c-save", theirs)
 			}
 			other.exchange(t, shared, true)
 			ws.define("c-save", "Theirs.")
-
-			c.use()
-			before, err := logPosition(t.Context())
-			require.NoError(t, err)
 			c.exchange(t, shared, false)
-			exchange := &connector.ContextExchange{}
-			exchange.Conflicts, err = contextConflicts(t.Context(), c.proj, before)
-			require.NoError(t, err)
-			require.Len(t, exchange.Conflicts, 1, "both wrote the concept")
 
 			for range 2 {
-				withoutKept(exchange, c.pull(t))
 				got := c.concepts(t)["c-save"]
 				assert.Equal(t, tt.want.Domain, got.Domain)
 				assert.Equal(t, tt.want.Definition, got.Definition)
-				assert.ElementsMatch(t, tt.conflicts, exchange.Conflicts)
+				assert.Equal(t, tt.open, c.open(t))
+				c.pull(t)
 			}
 		})
 	}

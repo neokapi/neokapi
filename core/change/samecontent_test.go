@@ -47,24 +47,24 @@ func TestSameFileContent_IgnoresNoTranslateBoundaries(t *testing.T) {
 		model.TextR(" is a pass"),
 	}
 	pulled := []model.Run{model.TextR("Exit `0` is a pass")}
-	assert.True(t, sameFileContent(read, pulled))
-	assert.True(t, sameFileContent(pulled, read))
+	assert.True(t, SameFileContent(read, pulled))
+	assert.True(t, SameFileContent(pulled, read))
 	assert.False(t, sameContent(read, pulled), "an edit that marks a span is still a change")
 
 	// The same boundary with other characters on either side is a change.
-	assert.False(t, sameFileContent(read, []model.Run{model.TextR("Exit `1` is a pass")}))
-	assert.False(t, sameFileContent(read, []model.Run{model.TextR("Exit `0` is a fail")}))
+	assert.False(t, SameFileContent(read, []model.Run{model.TextR("Exit `1` is a pass")}))
+	assert.False(t, SameFileContent(read, []model.Run{model.TextR("Exit `0` is a fail")}))
 
 	// A code between the texts still keeps them apart.
 	coded := []model.Run{model.TextR("Exit "), {Ph: &model.PlaceholderRun{ID: "1"}}, model.TextR("`0` is a pass")}
-	assert.False(t, sameFileContent(coded, pulled))
+	assert.False(t, SameFileContent(coded, pulled))
 
 	// Inside a plural form too.
 	plural := func(runs ...model.Run) []model.Run {
 		return []model.Run{{Plural: &model.PluralRun{Pivot: "n", Forms: map[model.PluralForm][]model.Run{model.PluralOther: runs}}}}
 	}
-	assert.True(t, sameFileContent(plural(read...), plural(pulled...)))
-	assert.False(t, sameFileContent(plural(read...), plural(model.TextR("Exit `1` is a pass"))))
+	assert.True(t, SameFileContent(plural(read...), plural(pulled...)))
+	assert.False(t, SameFileContent(plural(read...), plural(model.TextR("Exit `1` is a pass"))))
 
 	// The runs given are left as they were.
 	assert.True(t, read[1].Text.NoTranslate)

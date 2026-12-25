@@ -71,10 +71,13 @@ func (r *txReach) load(ctx context.Context) error {
 		if storeWrites(admitted) != storeWrites(l.entries) {
 			logs = append(logs, GatedReader(blobs, p.ID, admitted))
 		}
-		for _, log := range logs {
+		for n, log := range logs {
 			fold, err := projector.FoldTerms(ctx, log, p.Key, time.Time{}, nil)
 			if err != nil {
 				return err
+			}
+			if n == 0 {
+				WarnUnread(ctx, p.ID, fold.Unread)
 			}
 			for _, c := range fold.Concepts {
 				r.concepts[c.ID] = appendNew(r.concepts[c.ID], p.ID)
