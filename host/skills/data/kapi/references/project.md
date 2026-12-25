@@ -81,6 +81,14 @@ the kapi-bowrain plugin), which writes the `server:` block. After that,
 and `kapi context sync` exchanges it alone. `kapi.yaml` takes no `context:`
 block: one fails to load, and the fix is to remove it.
 
+A push can stop because the user and a colleague changed the same part of a term
+or a voice. It sends nothing, exits 1 and prints both versions, each with the
+command that keeps it (`kapi context review --choose <entry>`). With `--json` the
+error has `"code": "both_changed"` and the versions under `records`. Show the user
+both versions and let them run the command: a person decides this, and kapi
+refuses `--choose` from an agent. Then run the push again. `kapi pull` prints the
+same versions and exits 0. Changes to different parts need no choice.
+
 `kapi init` also writes the project's rules where agents load them without a
 tool call: `.kapi/rules.md` for the rules that hold everywhere, loaded by the
 line `@.kapi/rules.md` that `kapi init` adds to the root `AGENTS.md` and

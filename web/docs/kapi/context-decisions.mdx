@@ -349,6 +349,31 @@ applies. When you change wording against a rule yourself, the rule is contested:
 it reports instead of failing, so your own edit never fails your build. Keep
 the rule again, or drop it, to settle it.
 
+## When you and a colleague change the same term {#both-changed}
+
+In a project that shares its context through a server, a colleague can change a
+term or a voice while you change it too. When you changed different parts, such
+as the definition and the domain, both changes stay.
+
+When you changed the same part, you choose. `kapi push` and `kapi context sync`
+send nothing and exit `1`, and they show both versions:
+
+```text
+You and Maria Schmidt both changed the term "sign in".
+  definition
+    yours   0wtqynsve9  Starting to work in your account.
+    theirs  0wtqyna7sf  Opening your account with your password.
+  Keep yours:   kapi context review --choose 0wtqynsve9
+  Keep theirs:  kapi context review --choose 0wtqyna7sf
+```
+
+Keep one with its command, or change the part again to write a third version.
+Then push. Your colleague gets the result and isn't asked again.
+
+`kapi pull` and `kapi context review` show the same two versions, and
+`kapi status` names what is open. Until you choose, your checkout works with the
+later version.
+
 ## Where a rule applies {#where-a-rule-holds}
 
 A rule applies where its evidence was found: a term found in one product's
@@ -402,9 +427,10 @@ decide again in review.
 ## Who may do what {#who-may-do-what}
 
 People and assistants both record notes. Only a person keeps, drops or chooses
-a suggestion, changes somebody else's suggestion, applies a rule more widely,
-imports into the project's store, or resets. kapi rejects these from an
-assistant, and the error message instructs the assistant to have you run
+a suggestion, chooses between two versions of a term or a voice, changes
+somebody else's suggestion, applies a rule more widely, imports into the
+project's store, or resets. kapi rejects these from an assistant, and the error
+message instructs the assistant to have you run
 `kapi context review`. The evidence of a merge, and
 the rules it settles, are recorded as kapi acting for the merge, never as an
 assistant.
