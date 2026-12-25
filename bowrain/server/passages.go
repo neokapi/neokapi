@@ -817,10 +817,12 @@ func (m *decisionMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]pass
 }
 
 // onAnotherWording reports whether d was made on another wording than b's
-// edition k has now, so that it is no decision on this one.
+// edition k has now, so that it is no decision on this one. A decision can
+// arrive from a checkout without the text it was made on, and there is no
+// other wording while b holds none.
 func onAnotherWording(d venue.UnitDecision, b *model.Block, k model.EditionKey) bool {
-	e, _ := b.Edition(k)
-	return d.Revision != "" && d.Revision != model.RunsRevision(k, e.Runs)
+	e, held := b.Edition(k)
+	return held && d.Revision != "" && d.Revision != model.RunsRevision(k, e.Runs)
 }
 
 // decisionTitle is a decision in a word or two; moved says that the text has
