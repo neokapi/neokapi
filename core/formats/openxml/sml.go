@@ -712,6 +712,7 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, scan *sheetScan, partPath 
 							block.SetGeometry(g)
 						}
 						p.markGridCell(block, cellRef)
+						p.styles.mark(block, cellStyle, text, smlStretches(inlineRuns))
 						emitCell(block)
 					} else {
 						// Nothing in the cell is translated, so it goes back
@@ -729,12 +730,12 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, scan *sheetScan, partPath 
 								// after the sheets.
 								if p.shared != nil && !covered {
 									openRow()
-									p.emitSharedCell(text, cellRef, partPath, hidden, merges, emitCell)
+									p.emitSharedCell(text, cellRef, cellStyle, partPath, hidden, merges, emitCell)
 								}
 							case strings.TrimSpace(text) != "":
 								openRow()
 								display, code := p.cellDisplay(text, cellType, cellStyle)
-								p.emitLiteralCellAnchor(text, display, code, cellRef, partPath, merges, emitCell)
+								p.emitLiteralCellAnchor(text, display, code, cellRef, cellStyle, partPath, merges, emitCell)
 							}
 						}
 					}
@@ -906,11 +907,12 @@ func (p *smlParser) cellDisplay(text, cellType, styleIdx string) (display, code 
 // the block's identity rests on; the value as the sheet displays it travels
 // beside it as PropCellDisplay, with the number-format code that produced it as
 // PropCellFormat.
-func (p *smlParser) emitLiteralCellAnchor(text, display, code, cellRef, partPath string, merges mergedRanges, emitBlock func(*model.Block)) {
+func (p *smlParser) emitLiteralCellAnchor(text, display, code, cellRef, style, partPath string, merges mergedRanges, emitBlock func(*model.Block)) {
 	block := newCellBlock(text, cellRef, partPath)
 	block.Properties[model.PropCellDisplay] = display
 	block.Properties[model.PropCellFormat] = code
 	p.placeCell(block, cellRef, partPath, merges)
+	p.styles.markWhole(block, style, text, nil)
 	emitBlock(block)
 }
 

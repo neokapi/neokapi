@@ -36,7 +36,7 @@ func TestCellStylesResolveFormatCodes(t *testing.T) {
 	s := &cellStyles{numFmts: map[int]string{}}
 	s.parseStylesheet(strings.NewReader(stylesheetFixture))
 
-	require.Len(t, s.xfNumFmt, 6, "only cellXfs entries are indexed, never cellStyleXfs")
+	require.Len(t, s.xfs, 6, "only cellXfs entries are indexed, never cellStyleXfs")
 	assert.Equal(t, map[int]string{164: "0.0%", 14: "yyyy-mm-dd", 165: `"$"#,##0.00`}, s.numFmts)
 
 	cases := []struct {
@@ -72,7 +72,7 @@ func TestCellStylesNilResolvesGeneral(t *testing.T) {
 func TestCellStylesMalformedKeepsWhatWasRead(t *testing.T) {
 	s := &cellStyles{numFmts: map[int]string{}}
 	s.parseStylesheet(strings.NewReader(`<styleSheet><cellXfs><xf numFmtId="9"/><xf numFmtId="14"/><xf numFmtId=`))
-	assert.Equal(t, []int{9, 14}, s.xfNumFmt)
+	assert.Equal(t, []cellXf{{numFmt: 9}, {numFmt: 14}}, s.xfs)
 }
 
 // zipWithWorkbook builds a zip holding one xl/workbook.xml with the given
