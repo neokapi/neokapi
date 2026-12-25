@@ -12,23 +12,17 @@ import (
 )
 
 // TestClientServerSyncContract runs the real bowrain HTTP client
-// (host/venue/client) against a real in-process server — the full echo router,
-// real handlers, real auth — with NO mocking of routes.
-//
-// This is the contract test the codebase was missing. The CLI's
-// CreateAuthenticatedProject once POSTed to a flat /api/v1/projects route the
-// server never exposed; its unit test *mocked that flat route*, so it stayed
-// green while `kapi init --server` 404'd against a live server. Exercising the
-// client against srv.GetEcho() makes that class of drift fail here instead of in
-// production: every client call below hits an actual registered route, so a
-// route rename/removal on either side breaks this test.
+// (host/venue/client) against a real server in this process, with its own
+// router, handlers and auth, and no mocked route. A unit test that mocks a route
+// stays green when the server has no such route. Every client call below hits a
+// registered one, so a route renamed or removed on either side fails here.
 func TestClientServerSyncContract(t *testing.T) {
 	srv, token := newTestServer(t) // creates user + "test" workspace + JWT
 	ts := httptest.NewServer(srv.GetEcho())
 	defer ts.Close()
 	ctx := context.Background()
 
-	// 1. ListWorkspaces — GET /api/v1/workspaces.
+	// 1. ListWorkspaces: GET /api/v1/workspaces.
 	wss, err := client.ListWorkspaces(ctx, ts.URL, token)
 	require.NoError(t, err, "ListWorkspaces must hit a real route")
 	require.NotEmpty(t, wss, "the test user owns one workspace")
@@ -40,9 +34,8 @@ func TestClientServerSyncContract(t *testing.T) {
 	}
 	assert.True(t, haveTestWS, "expected the 'test' workspace from newTestServer")
 
-	// 2. CreateAuthenticatedProject — resolves the workspace, then POSTs the
-	//    workspace-scoped /api/v1/:ws/projects (AD-011). PRE-FIX this 404'd
-	//    because the client used the non-existent flat /api/v1/projects.
+	// 2. CreateAuthenticatedProject: resolves the workspace, then POSTs the
+	//    workspace-scoped /api/v1/:ws/projects.
 	created, err := client.CreateAuthenticatedProject(
 		ctx, ts.URL, token, client.NewProject{Name: "Integration Project", SourceLocale: "en", TargetLocales: []string{"fr", "de"}}, "")
 	projectID, wsSlug := created.ID, created.WorkspaceSlug
@@ -52,7 +45,7 @@ func TestClientServerSyncContract(t *testing.T) {
 	// (The explicit-workspace create path is covered by the client unit test;
 	// the test workspace plan caps at one project, so we don't create a second.)
 
-	// 3. Push — workspace-scoped sync route /api/v1/:ws/:pid/sync/:ref/...
+	// 3. Push: the workspace-scoped sync route /api/v1/:ws/:pid/sync/:ref/...
 	c := client.NewWorkspaceClient(ts.URL, "test", projectID, token)
 	block := model.NewBlock("b1", "Hello, world")
 	block.Name = "greeting"
@@ -67,12 +60,12 @@ func TestClientServerSyncContract(t *testing.T) {
 	// (Block-storage/Merkle-diff counting is exercised by push_chunking_test.go /
 	// push_merkle_test.go; here we assert the route + auth contract holds.)
 
-	// 4. Pull — same workspace-scoped sync route.
+	// 4. Pull: the same workspace-scoped sync route.
 	pullResp, err := c.Pull(ctx, 0, []string{"fr"}, 100)
 	require.NoError(t, err, "pull must hit the real sync route")
 	require.NotNil(t, pullResp)
 
-	// 5. PushStatus — sync status route /api/v1/:ws/:pid/sync/:ref/status.
+	// 5. PushStatus: the sync status route /api/v1/:ws/:pid/sync/:ref/status.
 	if pushResp.PushID != "" {
 		st, err := c.PushStatus(ctx, pushResp.PushID)
 		require.NoError(t, err, "push-status must hit the real sync route")
@@ -105,6 +98,7 @@ func TestClientServerRouteSurface(t *testing.T) {
 		"GET /api/v1/:ws/:id/sync/:ref/pull",
 		"GET /api/v1/:ws/:id/sync/:ref/tree",
 		"POST /api/v1/:ws/:id/sync/:ref/tree",
+		"POST /api/v1/:ws/:id/sync/:ref/wordings",
 		"GET /api/v1/:ws/:id/sync/:ref/status",
 		"GET /api/v1/:ws/:id/sync/:ref/blocks",
 		"POST /api/v1/:ws/:id/sync/:ref/push/init",
@@ -122,7 +116,7 @@ func TestClientServerRouteSurface(t *testing.T) {
 // (a project with no server: block) returns a clear error instead of a
 // nil-pointer panic in projectPrefix/streamPrefix.
 func TestPushNilClientGuard(t *testing.T) {
-	var c *client.Client // nil — never connected
+	var c *client.Client // nil: never connected
 	_, err := c.Push(context.Background(),
 		map[string][]*model.Block{"x": {model.NewBlock("b1", "hi")}},
 		[]client.ItemMeta{{Name: "x", Format: "json"}},

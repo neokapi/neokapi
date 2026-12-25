@@ -32,6 +32,8 @@ type pullGateFor struct {
 	locale model.LocaleID
 	served map[string][]model.Run
 	blocks map[string]string
+	// units names each block as the server does.
+	units map[string]string
 	// words finds a served block with no name by its words, for find.
 	words map[string]string
 	held  []refusedEdition
@@ -44,11 +46,12 @@ type pullGateFor struct {
 // newPullGateFor is the gate for the translations into locale of the blocks
 // the server sent for one item.
 func newPullGateFor(blocks []apiclient.SyncBlock, locale string) *pullGateFor {
-	g := &pullGateFor{locale: model.LocaleID(locale), served: map[string][]model.Run{}, blocks: map[string]string{}, words: map[string]string{}}
+	g := &pullGateFor{locale: model.LocaleID(locale), served: map[string][]model.Run{}, blocks: map[string]string{}, units: map[string]string{}, words: map[string]string{}}
 	for _, sb := range blocks {
 		match := syncMatchKey(sb)
 		g.served[match] = apiclient.SyncBlockToBlock(sb).SourceRuns()
 		g.blocks[match] = cmp.Or(sb.Name, sb.ID)
+		g.units[match] = cmp.Or(sb.Unit, sb.ID)
 		if sb.Name == "" {
 			g.words[sb.SourceText] = match
 		}

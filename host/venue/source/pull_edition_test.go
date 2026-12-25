@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -226,6 +227,11 @@ func TestPull_ABlockScalarTranslationKeepsItsEnding(t *testing.T) {
 // pulling is a project whose server answers every pull with the blocks in
 // served, at cursor 42.
 type pulling struct {
+	// wordings answers the question which wordings the server never had. The
+	// server is one from before that question where it is nil.
+	wordings http.HandlerFunc
+	// down makes every pull fail before it reads anything.
+	down   atomic.Bool
 	root   string
 	conn   *Connector
 	served []apiclient.SyncBlock
@@ -252,7 +258,18 @@ func newPulling(t *testing.T, target model.LocaleID, item coreproj.Collection, f
 		_ = json.NewEncoder(w).Encode(apiclient.ProjectMetadata{ID: "proj123", DefaultSourceLanguage: "en", TargetLanguages: []string{string(target)}})
 	})
 	mux.HandleFunc(metaPath+"/sync/main/pull", func(w http.ResponseWriter, r *http.Request) {
+		if p.down.Load() {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(apiclient.RichPullResponse{Cursor: 42, Blocks: p.served})
+	})
+	mux.HandleFunc("POST "+metaPath+"/sync/main/wordings", func(w http.ResponseWriter, r *http.Request) {
+		if p.wordings == nil {
+			http.NotFound(w, r)
+			return
+		}
+		p.wordings(w, r)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)

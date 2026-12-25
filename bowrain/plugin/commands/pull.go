@@ -81,6 +81,11 @@ A translation somebody approved stays in its file when the server has only a
 machine's other one. Pull counts these too (rule "approved"). It writes the
 server's once somebody approves it or edits it there, or the source changes.
 
+So does a translation the server never had, such as one written in the file by
+hand (rule "unsent"). Pull asks the server about a hash of the wording. Enter
+the wording on the server to keep it, or remove it from the file and pull again
+to get the server's.
+
 When the server cannot be reached, or answers with a 5xx error, pull writes
 the translations of the last pull that reached it, through the same checks.
 With none recorded it writes nothing and every file keeps what it held. Pull
@@ -213,7 +218,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 func init() {
 	addProjectFlag(pullCmd)
 	pullCmd.Flags().StringSliceVar(&pullLocales, "locale", nil, "languages to download (e.g. fr,de)")
-	pullCmd.Flags().BoolVar(&pullAll, "all", false, "list each translation held back because its source changed, a reviewer rejected it or the file has an approved one; by default text output counts them, and --json is always complete")
+	pullCmd.Flags().BoolVar(&pullAll, "all", false, "list each translation held back because its source changed, a reviewer rejected it, or the file has an approved one or one the server never had; by default text output counts them, and --json is always complete")
 	pullCmd.Flags().BoolVar(&pullForce, "force", false, "Re-download everything, even unchanged content")
 	pullCmd.Flags().BoolVar(&pullDryRun, "dry-run", false, "Show what would change without writing files")
 	pullCmd.Flags().StringVar(&pullStream, "stream", "", "Source stream (default: auto-detect from git/CI)")

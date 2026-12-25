@@ -464,6 +464,21 @@ then asks for the whole ledger on its next pull.
 
 `GET <P>/sync/<ref>/blocks?item_name=<path>` reads one item's blocks.
 
+`POST <P>/sync/<ref>/wordings` says which wordings the server never had, for the
+[pull gate](../../architecture/server/push-and-pull.md#the-pull-gate).
+
+| Part | Shape |
+| --- | --- |
+| Request | `{language, wordings: [{item, unit, hash}]}`, at most `venue.MaxAskedWordings` wordings |
+| Response | `{never: [<position>, ...]}`, positions in the request, from zero |
+
+`hash` is `venue.WordingHash`: the SHA-256 of the text with every run of spaces as
+one space. The client takes the text with its character references read as
+characters, and the server compares it with both readings. The PostgreSQL store
+answers from `block_history`, first for the named text and then for the project,
+on every stream. It answers that it had a wording when the text has a translation
+the history does not show.
+
 Changes to `kapi.yaml` approved on the server:
 
 | Route | Method | Response |
@@ -710,6 +725,7 @@ mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 | returns no `parts` at init | rejects a push that contains terms or context objects |
 | omits `keeps_ids` for the terms it applied | sends the new concepts and relations again until a pull |
 | returns 404 or 405 to `…/context/objects/read` | reads objects one at a time |
+| returns 404, 405 or 501 to `POST …/wordings` | pulls without the `unsent` rule |
 | returns no `position` for a list with `since` | compares the whole list on every pull |
 | returns 404 to `…/recipe-changes` | treats it as nothing pending |
 | returns 404 to `…/convergence/streams/<s>` | reads the run list instead |

@@ -1,0 +1,71 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/neokapi/neokapi/core/venue"
+)
+
+// NeverHad reports, for each of asked, whether the venue never had that wording
+// as a translation into language. known is false for a server that cannot say,
+// such as one from before the route.
+func (c *Client) NeverHad(ctx context.Context, language string, asked []venue.AskedWording) (never []bool, known bool, err error) {
+	if c == nil {
+		return nil, false, errNotConnected()
+	}
+	never = make([]bool, len(asked))
+	for from := 0; from < len(asked); from += venue.MaxAskedWordings {
+		to := min(from+venue.MaxAskedWordings, len(asked))
+		at, err := c.neverHad(ctx, language, asked[from:to])
+		if se, ok := errors.AsType[*StatusError](err); ok {
+			switch se.StatusCode {
+			case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
+				return nil, false, nil
+			}
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		for _, i := range at {
+			if i < 0 || i >= to-from {
+				return nil, false, fmt.Errorf("the server answered for a wording it was not asked about (%d of %d)", i, to-from)
+			}
+			never[from+i] = true
+		}
+	}
+	return never, true, nil
+}
+
+func (c *Client) neverHad(ctx context.Context, language string, asked []venue.AskedWording) ([]int, error) {
+	body, err := json.Marshal(map[string]any{"language": language, "wordings": asked})
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.streamPrefix()+"/wordings", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return nil, NewStatusError("wordings", resp.StatusCode, b)
+	}
+	var answer struct {
+		Never []int `json:"never"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		return nil, fmt.Errorf("decode the answer about wordings: %w", err)
+	}
+	return answer.Never, nil
+}

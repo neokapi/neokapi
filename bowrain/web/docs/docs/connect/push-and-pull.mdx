@@ -71,8 +71,9 @@ them and [checked like every other](#which-decisions-count).
 
 A translation Bowrain already has stays as it is, so a push never replaces an
 edit somebody made in the web app. That includes a correction you make in a
-translated file later: it is not sent, and the next pull writes Bowrain's wording
-over it. Correct the translation in the web app instead.
+translated file later: it is not sent. A pull leaves it in your file and
+[reports it](#translations-that-are-not-written). Make the correction in the web
+app too, so that everybody gets it.
 
 A push leaves out these translations, and names the files or languages:
 
@@ -266,7 +267,7 @@ source first.
 
 | Reported as | Why | What happens |
 | --- | --- | --- |
-| Held | It lost or added a placeholder, a tag, a link or a plural, it was made from an earlier source, a reviewer rejected it, or your file has an approved one | Your file keeps the text it had. In a new file that is the source |
+| Held | It lost or added a placeholder, a tag, a link or a plural, it was made from an earlier source, a reviewer rejected it, or your file has an approved one or one Bowrain never had | Your file keeps the text it had. In a new file that is the source |
 | Not written | The file has no place for it, or `kapi.yaml` keeps that text out of translation | Every other translation is written |
 | Skipped | Its source file is not in this checkout | It is left out until the file is here |
 
@@ -280,6 +281,11 @@ output counts these translations, and `--all` lists them.
 A translation you approved in your checkout stays in your file. When Bowrain has
 another draft for the same sentence, the pull leaves that draft out until
 somebody approves or edits it in Bowrain.
+
+A translation you wrote in the file and nowhere else stays there too, because
+Bowrain has no copy of it. The output counts these translations, and `--all`
+lists them. Enter your wording in Bowrain to keep it. To take Bowrain's, remove
+yours from the file and pull again.
 
 A language file can have another format than its source, such as `nb.yaml` for
 `en.json`. A pull writes such a file whole, and a text with no new translation
