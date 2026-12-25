@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 
@@ -26,12 +27,9 @@ func (a *App) Passage(tabID, request string) (string, error) {
 	if err := decodeStrict(request, &q); err != nil {
 		return "", fmt.Errorf("passage request: %w", err)
 	}
-	op := a.getOpenProject(tabID)
-	if op == nil {
-		return "", fmt.Errorf("project tab %q not found", tabID)
-	}
-	if op.Project == nil || op.Path == "" {
-		return "", errors.New("project has no kapi.yaml loaded")
+	op, err := a.projectOf(tabID)
+	if err != nil {
+		return "", err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()
@@ -45,4 +43,42 @@ func (a *App) Passage(tabID, request string) (string, error) {
 		return "", err
 	}
 	return encodeChange(passageAnswer{Passage: p})
+}
+
+// projectOf is the project a tab has open.
+func (a *App) projectOf(tabID string) (*openProject, error) {
+	op := a.getOpenProject(tabID)
+	if op == nil {
+		return nil, fmt.Errorf("project tab %q not found", tabID)
+	}
+	if op.Project == nil || op.Path == "" {
+		return nil, errors.New("project has no kapi.yaml loaded")
+	}
+	return op, nil
+}
+
+// pictureAnswer is what the DocumentPicture binding returns: the picture as an
+// address that holds it, or why it is not shown.
+type pictureAnswer struct {
+	URL   string        `json:"url,omitempty"`
+	Error *change.Error `json:"error,omitempty"`
+}
+
+// DocumentPicture reads a picture that a document of the project a tab has open
+// shows, by the id a passage gives it (host.App.Picture).
+func (a *App) DocumentPicture(tabID, doc, id string) (string, error) {
+	op, err := a.projectOf(tabID)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
+	defer cancel()
+	img, err := a.newProjectEngine(op).Picture(ctx, op.Path, doc, id)
+	if err != nil {
+		if e, ok := errors.AsType[*change.Error](err); ok && e != nil {
+			return encodeChange(pictureAnswer{Error: e})
+		}
+		return "", err
+	}
+	return encodeChange(pictureAnswer{URL: "data:" + img.Type + ";base64," + base64.StdEncoding.EncodeToString(img.Data)})
 }

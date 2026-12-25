@@ -84,6 +84,8 @@ type Block struct {
 	// (model.CellPosition.Repeats). Nil is a block with words of its own, and one
 	// that names a text the document does not hold.
 	Shows *model.Block
+	// Pictures are the pictures the document shows at the block.
+	Pictures []model.Picture
 }
 
 // asShown is b with the words a reader of the document sees in it: the text it

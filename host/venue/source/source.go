@@ -2649,6 +2649,9 @@ func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName
 			}
 		case model.PartMedia:
 			if m, ok := pr.Part.Resource.(*model.Media); ok {
+				if _, placed := m.Picture(); placed {
+					continue // it says where a picture stands, and holds none
+				}
 				if merr := m.Materialize(); merr != nil {
 					continue // best-effort: skip an asset we cannot read
 				}

@@ -513,19 +513,22 @@ func (s *session) Read(ctx context.Context, want change.Want, fn func(*model.Blo
 	if head == "" {
 		return "", &change.Error{Code: change.CodeNotFound, Field: "at/doc", Message: "no document " + s.doc.Ref}
 	}
+	own := s.ownPass(fn)
+	own.pictures = want.Pictures
 	if len(want.Editions) == 0 {
-		return head, s.ownPass(fn).run(ctx)
+		return head, own.run(ctx)
 	}
 	// One pass over the document: its blocks are held while the files of the
 	// editions it joins are read and paired with them, which needs every
 	// block's key before it pairs any.
 	var blocks []*model.Block
 	ix := &blockIndex{}
-	if err := s.ownPass(func(b *model.Block) error {
+	own.fn = func(b *model.Block) error {
 		blocks = append(blocks, b)
 		ix.add(b)
 		return nil
-	}).run(ctx); err != nil {
+	}
+	if err := own.run(ctx); err != nil {
 		return "", err
 	}
 	ix.blocks = blocks
@@ -544,6 +547,68 @@ func (s *session) Read(ctx context.Context, want change.Want, fn func(*model.Blo
 		}
 	}
 	return head, nil
+}
+
+// Picture implements change.PictureSession for a document whose format keeps its
+// pictures in the file.
+func (s *session) Picture(part string) (io.ReadCloser, error) {
+	reader, err := s.doc.Format.NewReader()
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+	pictures, ok := reader.(format.PictureOpener)
+	if !ok {
+		return nil, &change.Error{Code: change.CodeUnsupported, Capability: "pictures", Message: "the " + s.doc.Format.Name + " format keeps no pictures in the file"}
+	}
+	src := s.ownSource()
+	if src.root == "" {
+		src.root = s.h.root
+	}
+	doc := &model.RawDocument{URI: src.String()}
+	var file *os.File
+	if src.data != nil || src.entry != "" {
+		data, err := src.entryBytes()
+		if err != nil {
+			return nil, err
+		}
+		setBytes(doc, data)
+	} else {
+		if file, err = src.open(); err != nil {
+			return nil, err
+		}
+		info, err := file.Stat()
+		if err != nil {
+			file.Close()
+			return nil, err
+		}
+		doc.ReaderAt, doc.Size = file, info.Size()
+	}
+	r, err := pictures.OpenPicture(doc, part)
+	if err != nil {
+		if file != nil {
+			file.Close()
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, &change.Error{Code: change.CodeNotFound, Field: "picture", Message: s.doc.Ref + " holds no such picture"}
+		}
+		return nil, err
+	}
+	return pictureFile{r, file}, nil
+}
+
+// pictureFile is a picture that is read out of a file, which closes with it.
+type pictureFile struct {
+	io.ReadCloser
+	file *os.File
+}
+
+func (p pictureFile) Close() error {
+	err := p.ReadCloser.Close()
+	if p.file != nil {
+		err = errors.Join(err, p.file.Close())
+	}
+	return err
 }
 
 // guessedEdition names an edition of a block that was joined by guess.

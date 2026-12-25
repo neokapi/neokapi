@@ -78,6 +78,8 @@ func (d *Documents) pass(ctx context.Context, q Query) (st *Stretch, own model.E
 	after := 0
 	var language model.LocaleID
 	var texts model.CellTexts
+	pictures := map[*model.Block][]model.Picture{}
+	req.Pictures = func(at *model.Block, p model.Picture) { pictures[at] = append(pictures[at], p) }
 	page, err := d.Service.ReadEach(ctx, req, func(b *model.Block, r change.BlockRead) error {
 		if !r.Ref.Edition.IsZero() && !b.IsSourceEdition(r.Ref.Edition) {
 			own = r.Ref.Edition
@@ -135,9 +137,16 @@ func (d *Documents) pass(ctx context.Context, q Query) (st *Stretch, own model.E
 		return st, own, nil
 	}
 	for i := range st.Blocks {
+		st.Blocks[i].Pictures = pictures[st.Blocks[i].Block]
 		if t := texts.Of(st.Blocks[i].Block); t != st.Blocks[i].Block {
 			st.Blocks[i].Shows = t
 		}
+	}
+	if first := pictures[nil]; len(first) > 0 && len(st.Blocks) > 0 && !st.MoreBefore && q.Only == nil {
+		for i := range first {
+			first[i].At = model.PictureAbove
+		}
+		st.Blocks[0].Pictures = slices.Concat(first, st.Blocks[0].Pictures)
 	}
 	if q.Block != "" && st.At < 0 {
 		return nil, own, NoBlock(page.Doc, q.Block)

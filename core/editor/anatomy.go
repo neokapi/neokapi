@@ -2,6 +2,7 @@ package editor
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"sort"
 
@@ -634,6 +635,12 @@ func mediaView(m *model.Media) *MediaView {
 
 // mediaSummary produces a short label for a Media leaf.
 func mediaSummary(m *model.Media) string {
+	if p, ok := m.Picture(); ok {
+		if p.Part == "" {
+			return "linked picture"
+		}
+		return path.Base(p.Part)
+	}
 	switch {
 	case m.Filename != "":
 		return m.Filename

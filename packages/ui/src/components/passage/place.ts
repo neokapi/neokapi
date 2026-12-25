@@ -14,6 +14,7 @@ import type {
   PassageRole,
   PassageText,
   PassageUnit,
+  PicturePlace,
 } from "@neokapi/contract-types";
 import {
   cutByLook,
@@ -500,12 +501,12 @@ export function passageDoc(
   // the same words beside it says nothing.
   const named = keyed && units.some((u) => u.unit.name !== u.source.text);
   const place = units.find((u) => u.focus)?.unit.cell;
-  const lines = units.map((u): RenderLine => {
+  const lines = units.flatMap((u): RenderLine[] => {
     const { unit } = u;
     const main = mainText(u, first);
     const cell = unit.cell;
     const look = unitLook(unit, place);
-    return {
+    const line: RenderLine = {
       id: u.id,
       text: main.text,
       role: LINE_ROLES[unit.role] ?? "body",
@@ -537,6 +538,26 @@ export function passageDoc(
       ...(unit.tables_before && !passage.only ? { tablesBefore: unit.tables_before } : {}),
       ...(unit.tables_after && !passage.only ? { tablesAfter: unit.tables_after } : {}),
     };
+    const pictures = (at: PicturePlace): RenderLine[] =>
+      (unit.pictures ?? []).flatMap((given, i, all): RenderLine[] => {
+        if (given.at !== at) return [];
+        const { slide, row, column, ...rest } = given;
+        // The first picture of a slide names it for the others.
+        const named = slide === undefined || all[i - 1]?.slide === slide;
+        const picture = named ? rest : { ...rest, slide };
+        return [
+          {
+            id: `${u.id}.picture.${i}`,
+            text: "",
+            role: "picture",
+            picture,
+            // It has a cell of its own in the table its text is in.
+            ...(cell && row && column ? { cell: { table: cell.table, row, column } } : {}),
+          },
+        ];
+      });
+    // What stands after a text in the document is not after it in a narrowed one.
+    return [...pictures("above"), line, ...(passage.only ? [] : pictures("below"))];
   });
   const format = passage.document.format ?? "";
   return keyed ? { kind: "list", format, lines } : { kind: "doc", format, paragraphs: lines };

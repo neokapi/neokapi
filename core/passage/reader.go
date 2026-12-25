@@ -273,6 +273,7 @@ func unitOf(doc Document, b Block, edition model.EditionKey, keyed bool) Unit {
 		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status), Access: b.SourceAccess},
 	}
 	u.TablesBefore, u.TablesAfter = emptyTables(b.Block)
+	u.Pictures = picturesOf(b, u.Cell)
 	u.Appearance = AppearanceOf(b.Block)
 	if u.Cell != nil {
 		u.Cell.Background = b.Appearance().CellBackground
@@ -357,6 +358,33 @@ func emptyTables(b *model.Block) (before, after []TableSize) {
 		return out
 	}
 	return sizes(s.TablesBefore), sizes(s.TablesAfter)
+}
+
+// mostPictures is how many pictures of one place an answer names. A file can put
+// any number of them there, and every one is drawn.
+const mostPictures = 100
+
+// picturesOf are the pictures at b, which is in cell where it is in a table.
+func picturesOf(b Block, cell *Cell) []Picture {
+	in := b.Pictures[:min(len(b.Pictures), mostPictures)]
+	out := make([]Picture, 0, len(in))
+	for _, p := range in {
+		pic := Picture{
+			ID: p.Part, At: p.At, Code: p.Code, Slide: p.Slide, Text: p.Text, Captioned: p.Captioned,
+			Width: p.Width, Height: p.Height, Crop: p.Crop, Linked: p.Part == "",
+		}
+		if cell != nil && p.At == model.PictureBelow && p.Row > 0 && p.Column > 0 {
+			at := model.LimitPlace(p.Row, p.Column, 1, 1)
+			if at.Row > 0 && at.Column > 0 {
+				pic.Row, pic.Column = at.Row, at.Column
+			}
+		}
+		out = append(out, pic)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // boundSpans holds every merged cell to its table: none reaches past the size

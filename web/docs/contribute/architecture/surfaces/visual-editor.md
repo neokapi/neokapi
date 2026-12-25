@@ -70,7 +70,8 @@ The **`ContentTree`** (`core/editor/anatomy.go`) connects the engine to every
 preview surface. It is a hierarchical, JSON-serializable view of a document's
 `Part` stream. `BuildContentTree` walks the stream with a container stack. It
 attaches each part to the innermost open container and produces nodes of kind
-`layer`, `group`, `block`, `data`, or `media`.
+`layer`, `group`, `block`, `data`, or `media`. A `media` node is a media file, or
+the place where a document shows a picture.
 
 A block node keeps everything the model stores: the **run sequences** for the
 source and each target, per-target metadata, the stand-off **overlay views**

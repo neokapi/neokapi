@@ -149,6 +149,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	blockCounter := 0
 	dataCounter := 0
+	var pictures *pictureParts
+	if r.cfg.ExtractNonTranslatableContent() {
+		pictures = &pictureParts{emit: func(part *model.Part) { r.emit(ctx, ch, part) }}
+	}
 	// ids separates the ids the archive's parts repeat; see core/model/blockid.go.
 	// One per document, like the counter beside it: an id has to be an identity
 	// across the whole archive, because that is the unit the block store keys on.
@@ -353,9 +357,13 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				// so cross-format writers and core/projection rebuild the grid.
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },
 				sizes:    r.tables,
+				pictures: pictures,
 			}
 			parser.partPlane, parser.partRole = docxPartStructure(info.partTypes[partPath])
-			err = parser.parsePart(partData, partPath, emitBlock, func() {})
+			err = parser.parsePart(partData, partPath, func(block *model.Block) {
+				emitBlock(block)
+				parser.sendPicturesOf(block)
+			}, func() {})
 			if err != nil {
 				ch <- model.PartResult{Error: err}
 				return
@@ -379,11 +387,18 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				// RoleTableCell), as the Word parser does for w:tbl.
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },
 			}
-			err = parser.parsePart(partData, partPath, emitBlock)
+			if slide := slices.Index(info.slideOrder, partPath); slide >= 0 && pictures != nil {
+				parser.pictures = &slidePictures{to: pictures, slide: slide + 1}
+			}
+			err = parser.parsePart(partData, partPath, func(block *model.Block) {
+				emitBlock(block)
+				parser.pictures.text()
+			})
 			if err != nil {
 				ch <- model.PartResult{Error: err}
 				return
 			}
+			parser.pictures.rest()
 			parser.skelFlush()
 			// Surface PowerPoint comment bodies (<p:text>) as informational
 			// Data parts (#928). The comment part itself round-trips verbatim
@@ -409,8 +424,12 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },
 			}
 			if streamSheet {
-				err = parser.parseWorksheetStream(
-					ctx, zipOpener(zf), scans[partPath], partPath, emitBlock)
+				shown := readSheetPictures(info, partPath, openPart, pictures)
+				err = parser.parseWorksheetStream(ctx, zipOpener(zf), scans[partPath], partPath, func(block *model.Block) {
+					shown.before(block)
+					emitBlock(block)
+				})
+				shown.rest()
 			} else {
 				err = parser.parsePart(ctx, partData, partPath, info.partTypes[partPath], emitBlock)
 			}

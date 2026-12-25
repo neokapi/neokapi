@@ -1,7 +1,11 @@
 package backend
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,4 +131,57 @@ func TestPassage_OfAPlaceThatWent(t *testing.T) {
 	require.NotNil(t, got.Error)
 	assert.Equal(t, change.CodeNotFound, got.Error.Code)
 	assert.Equal(t, "doc", got.Error.Field)
+}
+
+// pictureBody is a paragraph with a picture in it, which the relationship r1 names.
+const pictureBody = `<w:p><w:r><w:t xml:space="preserve">See </w:t></w:r><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">` +
+	`<wp:extent cx="952500" cy="476250"/><wp:docPr id="1" name="" descr="The pier"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData>` +
+	`<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="r1"/></pic:blipFill></pic:pic>` +
+	`</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+
+// TestDocumentPicture: the page of a document gets its pictures out of the file,
+// by the ids a passage gives them, and nothing else.
+func TestDocumentPicture(t *testing.T) {
+	var pier bytes.Buffer
+	require.NoError(t, png.Encode(&pier, image.NewGray(image.Rect(0, 0, 4, 2))))
+	app := NewApp()
+	tab, root := changeProject(t, app, map[string]string{"guide.docx": wordFile(t, pictureBody,
+		[2]string{"word/_rels/document.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/pier.png"/></Relationships>`},
+		[2]string{"word/media/pier.png", pier.String()},
+		[2]string{"word/media/page.png", "<!doctype html><script>alert(1)</script>"},
+	)}, []string{"guide.docx"}, "")
+	require.NoError(t, os.WriteFile(filepath.Join(root, "beside.png"), pier.Bytes(), 0o600))
+
+	raw, err := app.Passage(tab, `{"ref":{"doc":"guide.docx"},"extent":"document"}`)
+	require.NoError(t, err)
+	var got passageAnswer
+	require.NoError(t, json.Unmarshal([]byte(raw), &got))
+	var shown []passage.Picture
+	for _, u := range got.Passage.Units {
+		shown = append(shown, u.Pictures...)
+	}
+	require.Len(t, shown, 1)
+	assert.Equal(t, "The pier", shown[0].Text)
+
+	read := func(doc, id string) (a pictureAnswer) {
+		raw, err := app.DocumentPicture(tab, doc, id)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal([]byte(raw), &a))
+		return a
+	}
+	assert.Equal(t, pictureAnswer{URL: "data:image/png;base64," + base64.StdEncoding.EncodeToString(pier.Bytes())}, read("guide.docx", shown[0].ID))
+	for id, why := range map[string]change.Code{
+		"word/media/page.png": change.CodeUnsupported,
+		"word/document.xml":   change.CodeUnsupported,
+		"word/media/none.png": change.CodeNotFound,
+		"beside.png":          change.CodeNotFound,
+		"../beside.png":       change.CodeNotFound,
+		"":                    change.CodeNotFound,
+	} {
+		a := read("guide.docx", id)
+		require.NotNil(t, a.Error, id)
+		assert.Equal(t, why, a.Error.Code, id)
+		assert.Empty(t, a.URL, id)
+	}
+	assert.NotNil(t, read("beside.png", "").Error, "a file that is no document of the project")
 }

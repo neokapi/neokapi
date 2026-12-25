@@ -380,6 +380,12 @@ export type Run =
 export type RunPathStep = number | { plural: string } | { select: string };
 
 /**
+ * Where a picture stands to a text of its document. Mirrors model.PicturePlace.
+ */
+export type PicturePlace = "in_text" | "above" | "below";
+export const PICTURE_PLACES: readonly PicturePlace[] = ["in_text", "above", "below"];
+
+/**
  * The alignment of a text, by the direction it runs in. Mirrors model.Align.
  */
 export type Align = "start" | "center" | "end" | "justify";
@@ -771,6 +777,17 @@ export interface BlankFill {
   column: number;
   columns?: number;
   background: Color;
+}
+
+/**
+ * The share of a picture its document leaves out on each side, from 0 to 1.
+ * Mirrors model.Crop.
+ */
+export interface Crop {
+  left?: number;
+  top?: number;
+  right?: number;
+  bottom?: number;
 }
 
 /**

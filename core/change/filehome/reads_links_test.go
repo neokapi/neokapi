@@ -17,6 +17,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/filehome"
+	"github.com/neokapi/neokapi/core/internal/testutil"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/rootpath"
 )
@@ -101,4 +102,38 @@ func TestArchiveMemberReadRefusesALinkSwappedIn(t *testing.T) {
 	})
 	require.ErrorContains(t, err, "leads outside the root")
 	assert.Empty(t, texts)
+}
+
+// A picture is read from the document the root holds: a document replaced by a
+// link out of the root gives none.
+func TestPictureReadRefusesALinkSwappedIn(t *testing.T) {
+	root, outside, _ := linkProject(t)
+	doc := filepath.Join(root, "locales", "deck.pptx")
+	require.NoError(t, os.WriteFile(doc, testutil.BuildDeck(t, "Harbour !pier"), 0o600))
+	home := filehome.New(filehome.DirLayout{Root: root, Formats: newRegistry(), SourceLocale: model.LocaleID("en")},
+		filehome.Options{Root: root})
+	svc := change.NewService(filehome.Formats{Registry: newRegistry()}, change.OneHome(home))
+	var part string
+	_, err := svc.ReadEach(t.Context(), change.ReadRequest{Doc: "locales/deck.pptx", Pictures: func(_ *model.Block, p model.Picture) { part = p.Part }},
+		func(*model.Block, change.BlockRead) error { return nil })
+	require.NoError(t, err)
+	require.NotEmpty(t, part)
+	got, err := svc.Picture(t.Context(), "locales/deck.pptx", part)
+	require.NoError(t, err)
+	assert.Equal(t, "image/png", got.Type)
+
+	other := filepath.Join(outside, "deck.pptx")
+	require.NoError(t, os.Rename(doc, other))
+	require.NoError(t, os.Symlink(other, doc))
+	_, err = svc.Picture(t.Context(), "locales/deck.pptx", part)
+	require.ErrorContains(t, err, "leads outside the root")
+}
+
+// A format that keeps its pictures beside the file gives none.
+func TestPictureOfAFormatWithoutAny(t *testing.T) {
+	f := newTargetFixture(t, map[string]string{"guide.md": "# Pier\n\n![The pier](pier.png)\n", "pier.png": "\x89PNG"})
+	_, err := f.svc.Picture(t.Context(), "guide.md", "pier.png")
+	var refused *change.Error
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, change.CodeUnsupported, refused.Code)
 }

@@ -1,12 +1,14 @@
 import React, { useMemo } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { drawLook, groundOf, textLook } from "@neokapi/kapi-format";
+import type { PassagePicture } from "@neokapi/contract-types";
 import { cn } from "../../lib/utils";
 import { DirectionalText, type TextDirection } from "../../lib/text-direction";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { InlineCodeChip, codeMarkFor, weaveInline } from "./inlineContent";
 import { highlightSpansByBlock, type PreviewHighlights } from "./highlights";
 import { useBlockElementProps, type BlockAttrs, type BlockElementProps } from "./blockElement";
+import { DocumentPicture } from "./DocumentPicture";
 import DataPreview, { type DataCodeSource } from "./DataPreview";
 import { isKeyedFormat } from "./formatFamily";
 import { lookProps, type LookProps } from "./look";
@@ -805,7 +807,20 @@ function lineBlock(
 }
 
 function lineEl(p: RenderLine, index = 0): React.ReactElement {
+  if (p.picture) return <PictureLine key={p.id} picture={p.picture} />;
   return <Line key={p.id} line={p} index={index} />;
+}
+
+/** A picture with a line of its own, among the texts of its document. */
+function PictureLine({ picture }: { picture: PassagePicture }): React.ReactElement {
+  return (
+    <figure className={styles.figure}>
+      {picture.slide !== undefined && (
+        <figcaption>{t("Slide {number}, which has no text", { number: picture.slide })}</figcaption>
+      )}
+      <DocumentPicture picture={picture} />
+    </figure>
+  );
 }
 
 function Doc({ paragraphs }: { paragraphs: RenderLine[] }): React.ReactElement {

@@ -87,6 +87,8 @@ type pass struct {
 	// fn sees every block, in document order. Returning change.ErrStop ends a
 	// read early.
 	fn func(*model.Block) error
+	// pictures is change.Want.Pictures, for a read.
+	pictures func(at *model.Block, p model.Picture)
 	// out receives the document as the writer writes it; nil reads only.
 	out io.Writer
 	// writeLocale is the locale the writer writes: empty for the document's
@@ -260,14 +262,24 @@ func (p pass) read(ctx context.Context, reader format.DataFormatReader, writer f
 	defer cancel()
 	results := reader.Read(rctx)
 	defer drain(results, cancel)
+	var last *model.Block
 	for res := range results {
 		if res.Error != nil {
 			return res.Error
+		}
+		if p.pictures != nil && res.Part != nil {
+			if m, ok := res.Part.Resource.(*model.Media); ok {
+				if pic, ok := m.Picture(); ok {
+					p.pictures(last, pic)
+				}
+				continue
+			}
 		}
 		b := blockOf(res.Part)
 		if b == nil || p.fn == nil {
 			continue
 		}
+		last = b
 		if err := p.visit(b); err != nil {
 			if errors.Is(err, change.ErrStop) {
 				return nil

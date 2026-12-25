@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/core/picture"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/registry"
@@ -48,6 +49,18 @@ func (a *App) Passage(ctx context.Context, recipe string, q passage.Request) (*p
 		Keyed:   func(format string) bool { return a.FormatReg.NamesBlocksByKey(registry.FormatID(format)) },
 	}
 	return r.Read(ctx, q)
+}
+
+// Picture reads a picture that a document of the project at recipe shows, by the id
+// a passage gives it (passage.Picture.ID). It is read from the document's own file,
+// and nothing is loaded from anywhere else. A picture that is not drawn is refused
+// with a *change.Error.
+func (a *App) Picture(ctx context.Context, recipe, doc, id string) (*picture.Image, error) {
+	svc, err := a.ChangeService(ctx, ChangeServiceOptions{Project: recipe, Origin: "passage", Unchecked: true})
+	if err != nil {
+		return nil, err
+	}
+	return svc.Picture(ctx, doc, id)
 }
 
 // describe says what the recipe knows of the document at ref: the collection

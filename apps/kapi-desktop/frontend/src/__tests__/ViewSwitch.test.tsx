@@ -177,6 +177,7 @@ vi.mock("../components/DocumentPage", () => ({
     onNavigate: (view: string) => void;
   }) => {
     const [opened] = useState(at.block);
+    const loadPicture = use(LoadPictureContext);
     return (
       <div>
         document {at.doc} at {at.block}, opened at {opened}
@@ -187,6 +188,7 @@ vi.mock("../components/DocumentPage", () => ({
           other document
         </button>
         <button onClick={() => onNavigate(back!)}>back</button>
+        <button onClick={() => void loadPicture?.(at.doc, "media/a.png")}>picture</button>
       </div>
     );
   },
@@ -217,8 +219,9 @@ vi.mock("../analytics", async () => ({
   capturePageview: vi.fn(),
 }));
 
-import { useState } from "react";
+import { use, useState } from "react";
 import type { PassageAddress } from "@neokapi/contract-types";
+import { LoadPictureContext } from "@neokapi/ui-primitives/passage";
 import { documentView } from "../lib/screenTargets";
 import { ViewSwitch } from "../components/ViewSwitch";
 import { ErrorProvider } from "../components/ErrorBanner";
@@ -463,6 +466,13 @@ describe("a project's pages", () => {
     expect(screen.getByText(/document docs\/b\.md at b9, opened at b1/)).toBeInTheDocument();
     await click("other document");
     expect(screen.getByText(/document docs\/c\.md at c1, opened at c1/)).toBeInTheDocument();
+  });
+
+  it("gives a page the pictures of its project's files", async () => {
+    vi.spyOn(api, "documentPicture").mockResolvedValue(JSON.stringify({ url: "data:," }));
+    render(<App start={documentView({ doc: "docs/b.docx" })} />);
+    await click("picture");
+    expect(api.documentPicture).toHaveBeenCalledWith("t1", "docs/b.docx", "media/a.png");
   });
 
   it("leads from the project's settings to the app's", async () => {

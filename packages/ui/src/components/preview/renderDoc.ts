@@ -30,7 +30,7 @@
 // renderer can switch source↔target, highlight annotations, and animate
 // transitions without re-walking the tree.
 
-import type { BlankFill } from "@neokapi/contract-types";
+import type { BlankFill, PassagePicture } from "@neokapi/contract-types";
 import type { DocumentLook } from "@neokapi/kapi-format";
 import { localeOfVariant } from "../../lib/text-direction";
 import { runsCodes, runsText, type InlineCode } from "./documentRuns";
@@ -63,7 +63,7 @@ export interface RenderLine {
   /** The block's source locale, so the renderer can set `dir`/`lang` on it. */
   sourceLocale?: string;
   /**
-   * Render role, used for typography. The last five are roles a host states on
+   * Render role, used for typography. The last six are roles a host states on
    * a line it built itself, such as a string of an interface component; the
    * tree extraction below produces the others.
    */
@@ -78,7 +78,10 @@ export interface RenderLine {
     | "cell"
     | "button"
     | "label"
-    | "link";
+    | "link"
+    | "picture";
+  /** The picture a line of that role stands for. It has no text of its own. */
+  picture?: PassagePicture;
   /** A heading's level, 1 to 6. Set, the heading is announced as one. */
   level?: number;
   /** Where the line sits in a table, when it is in one and its place is known. */

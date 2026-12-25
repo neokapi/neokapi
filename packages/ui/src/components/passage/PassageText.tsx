@@ -1,8 +1,10 @@
+import type { PassagePicture } from "@neokapi/contract-types";
 import { codeKind, type CodeKind } from "@neokapi/kapi-format";
 import * as React from "react";
 import { DirectionalText } from "../../lib/text-direction";
 import { cn } from "../../lib/utils";
 import { semanticCategory } from "../editor/tagSemantics";
+import { DocumentPicture } from "../preview/DocumentPicture";
 import { InlineCodeChip, weaveInline, type WrapPair } from "../preview/inlineContent";
 import { lookProps } from "../preview/look";
 import type { InlineCode } from "../preview/renderDoc";
@@ -69,6 +71,8 @@ export interface PassageTextProps {
    * icon of its kind there, which the quieter text around it leaves out.
    */
   focus?: boolean;
+  /** The pictures of the unit. Each one in the text is drawn where its code is. */
+  pictures?: readonly PassagePicture[];
   className?: string;
 }
 
@@ -80,6 +84,7 @@ export interface PassageTextProps {
 export function PassageText({
   placed,
   focus = false,
+  pictures,
   className,
 }: PassageTextProps): React.ReactElement {
   const pieces = React.useMemo(() => textPieces(placed), [placed]);
@@ -139,7 +144,13 @@ export function PassageText({
       const on = placed.marks.filter(
         (m) => m.end === m.start && m.code === c.span.id && m.start === c.offset,
       );
-      const chip = <InlineCodeChip code={c} plain />;
+      const drawn = pictures?.filter((p) => p.code === c.span.id) ?? [];
+      const chip =
+        drawn.length > 0 ? (
+          drawn.map((p, i) => <DocumentPicture key={i} picture={p} />)
+        ) : (
+          <InlineCodeChip code={c} plain />
+        );
       if (on.length === 0) return <React.Fragment key={key}>{chip}</React.Fragment>;
       return (
         <MarkTrigger
@@ -158,7 +169,7 @@ export function PassageText({
     };
 
     return weaveInline(pieces, placed.codes, placed.text.length, text, code, drawPair);
-  }, [pieces, placed, focus]);
+  }, [pieces, placed, focus, pictures]);
 
   return (
     <DirectionalText

@@ -12,6 +12,8 @@ import type {
   Anchor,
   BlankFill,
   Color,
+  Crop,
+  PicturePlace,
   Run,
   TextLook,
   TextSize,
@@ -482,6 +484,56 @@ export interface PassageAppearance {
 }
 
 /**
+ * Picture is a picture the document shows at a unit. An answer never holds the
+ * picture itself: a surface asks the holder for it by the document and the id.
+ *
+ * Mirrors core/passage.Picture.
+ */
+export interface PassagePicture {
+  /**
+   * ID names what the document holds of the picture, for whoever loads it. No
+   * surface shows it. Two places can show the same picture. It is empty for a
+   * picture the document only links to: nobody loads one of those on the
+   * document's word.
+   */
+  id?: string;
+  /** At is where it stands to the unit. */
+  at: PicturePlace;
+  /**
+   * Code is the id of the inline code it stands for, for one in the text. The
+   * code is in the unit's source text, and in a translation that kept it.
+   */
+  code?: string;
+  /**
+   * Row and Column are the cell it begins in, in the table the unit is in, and
+   * 0 for one in no table.
+   */
+  row?: number;
+  column?: number;
+  /**
+   * Slide is the number of the slide it is on, where that slide has no text and
+   * so no unit. Any other picture leaves it out.
+   */
+  slide?: number;
+  /**
+   * Text is its alternative text in the document's language, and Captioned says
+   * that a unit of the document holds that text as well.
+   */
+  text?: string;
+  captioned?: boolean;
+  /**
+   * Width and Height are the size the document shows it at, in pixels of 1/96
+   * inch. Both are left out where the document does not say.
+   */
+  width?: number;
+  height?: number;
+  /** Crop is how much of the picture the document leaves out on each side. */
+  crop?: Crop;
+  /** Linked marks a picture that is outside the document. */
+  linked?: boolean;
+}
+
+/**
  * Unit is one block of a passage.
  *
  * Mirrors core/passage.Unit.
@@ -518,6 +570,11 @@ export interface PassageUnit {
    */
   tables_before?: PassageTableSize[];
   tables_after?: PassageTableSize[];
+  /**
+   * Pictures are the pictures the document shows at the unit, in its order. A
+   * picture has no unit of its own.
+   */
+  pictures?: PassagePicture[];
   /**
    * Markup is the markup language the text is written in, such as markdown, and
    * empty for plain text.

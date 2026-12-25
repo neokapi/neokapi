@@ -372,6 +372,12 @@ that the change still applies with those locks held), commit and release. A
 home that reads a document whole streams every block through the editor. A
 home that stores rows looks up only the blocks the change addresses.
 
+A home that keeps whole files can also tell a read which pictures the document
+shows, and at which block (`Want.Pictures`), and open one of them
+(`change.PictureSession`). A picture is no part of a block, so it changes no
+revision and no operation addresses it. `Service.Picture` checks its kind and its
+size before it returns it ([Passages](../surfaces/passages.md#pictures)).
+
 The service takes the locks of every document in a change set in one order,
 sorted by key. Two change sets therefore take their shared locks in the same
 order and wait for each other without deadlock. The service rejects as

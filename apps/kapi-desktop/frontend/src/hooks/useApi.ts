@@ -191,6 +191,8 @@ export const api = {
   // A place in its document (kapi.passage/v1), as JSON both ways;
   // src/lib/passages.ts parses it.
   passage: (tabID: string, request: string) => call<string>("Passage", tabID, request),
+  documentPicture: (tabID: string, doc: string, id: string) =>
+    call<string>("DocumentPicture", tabID, doc, id),
   // The conflicts kapi status lists, with both wordings; a decision is a
   // change set sent through applyChanges, and a translation whose file holds
   // the decided wording has the workspace's copy released.

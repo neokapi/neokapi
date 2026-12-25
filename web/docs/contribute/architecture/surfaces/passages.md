@@ -188,6 +188,8 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   edition the document was read in. A translation shows what holds for its whole
   text and its cell. A surface keeps every text readable on the background it
   draws, and draws the marks over the document's colours.
+- **The pictures of the document**, on the unit each one stands by, described
+  below.
 - **The ladder**, described below.
 - **The marks**, described below.
 - **The link**, when the project is connected to a server.
@@ -218,6 +220,41 @@ shows a text without its document, such as a review card, gives its
 
 A cell reads as "Prices, B4". A text with none of the three has no place, and the
 surface shows the name of its document alone.
+
+#### Pictures {#pictures}
+
+A picture holds no text of its own, so no unit stands for it. It is listed on the
+unit it stands by, as `pictures`, and an answer holds what a surface needs to
+leave room for it:
+
+| Field | What it says |
+| --- | --- |
+| `at` | where it stands: `above` the unit, `below` it, or `in_text` at the inline code that `code` names |
+| `row`, `column` | its cell in a worksheet, in the table of its unit |
+| `slide` | the number of its slide, when that slide has no text at all |
+| `text` | what it shows, in words, in the language of the document |
+| `captioned` | the same words also stand in the document as a unit of their own |
+| `width`, `height` | the size the document gives it, in CSS pixels |
+| `crop` | the parts of each side that the document leaves out |
+| `id` | the name to ask for the picture by |
+| `linked` | the picture is at an address and not in the document |
+
+- **An answer holds no picture and no address of one.** A surface asks the holder
+  of the content for a picture by the document and the `id`, when a reader comes
+  near it. The holder decides that request as it decides one for the text beside
+  the picture.
+- **A linked picture is requested by nobody.** Its author would learn that
+  somebody opened the document. It has no `id`.
+- **The holder decides what a picture is by its first bytes**, and never by what
+  the document says of it. It gives pictures of a kind that can't run a script,
+  and refuses others as `unsupported`. One over the limits of `core/picture`,
+  in bytes or in pixels, is refused as `budget_exceeded`, before anything
+  decodes it.
+- **Every picture has a trace on the page.** A surface draws a frame of the
+  picture's size, with its words or the word "Picture", where it has no picture to
+  draw: a linked one, one that was refused, and every picture when nobody can open
+  the document. The frame says why, when the surface knows.
+- **A holder that keeps no pictures lists none.** A server is one.
 
 #### How it can be drawn {#the-ladder}
 

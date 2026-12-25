@@ -2098,7 +2098,7 @@
         },
         "extract_non_translatable_content": {
           "title": "Extract non-translatable content",
-          "description": "If true (default), non-translatable contextual content is surfaced: image/shape alt-text (descr/title on docPr/cNvPr) as content blocks (visible to ingestion/LLM consumers, skipped by machine translation), and PowerPoint/Excel comment text as data parts, instead of being hidden in opaque skeleton. Disable to keep it opaque."
+          "description": "If true (default), non-translatable contextual content is surfaced: image/shape alt-text (descr/title on docPr/cNvPr) as content blocks (visible to ingestion/LLM consumers, skipped by machine translation), PowerPoint/Excel comment text as data parts, and the place of each picture, instead of being hidden in opaque skeleton. Disable to keep it opaque."
         },
         "extract_run_fonts_info": {
           "title": "Extract run fonts info",
