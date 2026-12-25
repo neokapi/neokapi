@@ -20,13 +20,19 @@ package venue
 // After a stream receives the new epoch, older producers must upgrade or force
 // a downgrade. Record the compatibility reason for each increment below.
 //
-// Only a push states an epoch. Content that the server reads itself, from an
-// upload or from a repository it ingests, leaves the stream's epoch as it is.
-// The change that increments the epoch makes those two raise it too.
+// A push states the epoch of its producer. Content that a server reads itself,
+// from an upload or from a repository it ingests, has the epoch of that server.
 //
 // Epoch 1 introduces this check. Producers that omit the epoch are treated as
 // epoch 0 and cannot replace content received from an epoch-1 producer.
-const ContentModelEpoch = 1
+//
+// Epoch 2 is the model of kapi 1.5. Its readers find text that an epoch-1
+// producer leaves out: the text boxes, drawings and content controls of an
+// Office file, words an HTML page holds outside its blocks, and the empty cells
+// of a table. They read a string catalog as one text per string, name the texts
+// of a page by its elements, and keep icons, symbols and character references as
+// inline codes.
+const ContentModelEpoch = 2
 
 // ContentModelEpochProperty is the stream property recording the highest epoch
 // a stream's content has received.
