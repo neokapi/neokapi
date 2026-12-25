@@ -151,7 +151,7 @@ func TestCheckoutDecisionJoinsTheBlockItsFirstPushFiled(t *testing.T) {
 	require.NotNil(t, d, "the review reads the approval on the block it judges")
 	assert.Equal(t, venue.ReviewStateApproved, d.ReviewState)
 	assert.Equal(t, approval.Revision, d.Revision)
-	assert.False(t, reviewProvenanceOf(d, sb, "fr").Stale, "the approval's source is the one the server holds")
+	assert.False(t, reviewProvenanceOf(d, sb, "fr", nil).Stale, "the approval's source is the one the server holds")
 
 	fr, ok := sb.Block.Edition(model.Variant("fr"))
 	require.True(t, ok)

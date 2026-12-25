@@ -167,9 +167,13 @@ the recorded decision again, with no new review. A stale block counts as
 `draft` and keeps its scope from shipping, whether or not a ship gate applies.
 
 A record with no basis has no information about its source. It is therefore
-**unknown** and not stale. It keeps its rung, and `kapi status` counts it. A
-record that names no translation, by revision or by hash, applies to none: it
-neither approves nor rejects the text that is there. The
+**unknown** and not stale. It keeps its rung, and `kapi status` counts it.
+
+A record can also name no translation, by revision or by hash. An approval of
+this kind approves nothing. A rejection of this kind holds back the translation
+that is there until somebody writes another one or decides again.
+
+The
 grading rules, the source revisions accepted under each reader's key and the
 three ship states are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#the-two-halves-of-the-pairing).

@@ -242,9 +242,9 @@ func (p *streamPolicy) withdraw(op change.Op, locale model.LocaleID) *change.Err
 // translation has now, as venue.ReviewStateApproved or
 // venue.ReviewStateRejected, or "" where none does. last is the ledger's latest
 // record on the translation; one about another wording no longer stands. One
-// that names no wording says nothing about this one anywhere else, and stays a
-// reviewer's to take back, as on a push (liftsRejection). An established
-// translation is approved, with or without a record.
+// that names no wording is a reviewer's to take back, as on a push
+// (liftsRejection). An established translation is approved, with or without a
+// record.
 func standingDecision(sb *venue.StoredBlock, last *venue.UnitDecision, locale model.LocaleID) string {
 	ed, held := sb.Block.TargetEdition(locale)
 	switch {

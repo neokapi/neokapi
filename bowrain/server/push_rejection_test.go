@@ -122,16 +122,22 @@ func TestSyncPush_ARejectionThatNamesNoWordingHoldsItsTranslationBack(t *testing
 	assert.True(t, ready)
 }
 
-// A verdict the ledger holds without a wording is about none, for the ship
-// state and for a delivery. Sent again it stays that way: it neither approves
-// nor rejects the translation the push finds. Given anew, it judges that one.
-func TestSyncPush_AStoredVerdictThatNamesNoWordingStaysAboutNone(t *testing.T) {
+// The ledger can hold a verdict without a wording. An approval then approves no
+// translation, and a rejection holds back the one there is until somebody writes
+// another. Sent again the record stays without one. Given anew, the verdict
+// judges the translation there is.
+func TestSyncPush_AStoredVerdictThatNamesNoWordingStaysWithoutOne(t *testing.T) {
 	given := time.Now().Add(-time.Hour)
 	for review, status := range map[string]model.TargetStatus{
 		venue.ReviewStateApproved: model.TargetStatusEstablished,
 		venue.ReviewStateRejected: model.TargetStatusDraft,
 	} {
 		t.Run(review, func(t *testing.T) {
+			rejected := review == venue.ReviewStateRejected
+			shipped := []string{"Hallo verden", "Ha det"}
+			if rejected {
+				shipped = shipped[1:]
+			}
 			p := newVerdictPush(t)
 			ledger, ok := platstore.Capability[platstore.DecisionStore](p.srv.ContentStore)
 			require.True(t, ok)
@@ -165,15 +171,24 @@ func TestSyncPush_AStoredVerdictThatNamesNoWordingStaysAboutNone(t *testing.T) {
 				assert.Empty(t, d.Basis)
 				assert.Equal(t, before, now)
 				texts, ready := p.ships()
-				assert.ElementsMatch(t, []string{"Hallo verden", "Ha det"}, texts)
-				assert.True(t, ready)
+				assert.ElementsMatch(t, shipped, texts)
+				assert.Equal(t, !rejected, ready)
 			}
+
+			p.rewrite("Hei, verden")
+			d, _ := held()
+			assert.Empty(t, d.Revision)
+			texts, ready := p.ships()
+			assert.ElementsMatch(t, []string{"Hei, verden", "Ha det"}, texts)
+			assert.True(t, ready)
 
 			p.record(greetingVerdict(review, status, time.Now()))
 			d, now := held()
-			assert.Equal(t, model.RunsRevision(model.Variant("nb"), []model.Run{model.TextR("Hallo verden")}), d.Revision)
+			assert.Equal(t, model.RunsRevision(model.Variant("nb"), []model.Run{model.TextR("Hei, verden")}), d.Revision)
 			assert.NotEmpty(t, d.Basis)
 			assert.Equal(t, status, now)
+			_, ready = p.ships()
+			assert.Equal(t, !rejected, ready)
 		})
 	}
 }

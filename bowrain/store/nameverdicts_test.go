@@ -178,7 +178,7 @@ func TestMigrations_AVerdictNamesTheWordingItJudged(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
 	p := createTestProject(t, s)
-	named, namedRejections := 0, 0
+	var named, unnamed verdictCount
 	for i, c := range cases {
 		st := stage{t: t, s: s, p: p, unit: "case-" + string(rune('a'+i))}
 		write(st, "Hello", first, c.status)
@@ -186,13 +186,15 @@ func TestMigrations_AVerdictNamesTheWordingItJudged(t *testing.T) {
 		if c.then != nil {
 			c.then(st)
 		}
+		// The last verdict counts, which then may have changed.
+		v := &unnamedVerdict{review: listDecisions(t, s, p.ID)["en.json|"+st.unit+"|nb"].ReviewState}
 		if c.revision != "" {
-			named++
-			if c.review == rejected && listDecisions(t, s, p.ID)["en.json|"+st.unit+"|nb"].ReviewState == rejected {
-				namedRejections++
-			}
+			named.add(v)
+		} else {
+			unnamed.add(v)
 		}
 	}
+	require.NotZero(t, unnamed.rejections)
 	// A record that decides nothing on a translation, the approval of a source
 	// and a verdict that names its wording are none of the migration's.
 	untouched := []venue.UnitDecision{
@@ -228,8 +230,9 @@ func TestMigrations_AVerdictNamesTheWordingItJudged(t *testing.T) {
 		assert.Equal(t, d.Revision, got[d.ItemName+"|"+d.Unit+"|"+d.Variant].Revision, d.Variant)
 	}
 	assert.Equal(t, times, decisionTimes(t, s, p.ID), "a name is no new decision")
-	assert.Equal(t, "level=INFO msg=\"named the wording of stored verdicts\" approvals="+itoa(named-namedRejections)+
-		" rejections="+itoa(namedRejections)+" left_unnamed="+itoa(len(cases)-named)+"\n", log.String())
+	left := " unnamed_approvals=" + itoa(unnamed.approvals) + " unnamed_rejections=" + itoa(unnamed.rejections) + "\n"
+	assert.Equal(t, "level=INFO msg=\"named the wording of stored verdicts\" approvals="+itoa(named.approvals)+
+		" rejections="+itoa(named.rejections)+left, log.String())
 
 	// A client that read the ledger before gets each name with the next part.
 	since, _, err := s.ListUnitDecisionsSince(ctx, p.ID, "main", position)
@@ -248,7 +251,7 @@ func TestMigrations_AVerdictNamesTheWordingItJudged(t *testing.T) {
 	log.Reset()
 	migrateFrom(t, s, 118)
 	assert.Equal(t, got, listDecisions(t, s, p.ID), "a second pass finds no more")
-	assert.Contains(t, log.String(), " approvals=0 rejections=0 left_unnamed="+itoa(len(cases)-named))
+	assert.Contains(t, log.String(), " approvals=0 rejections=0"+left)
 }
 
 func itoa(n int) string { return slog.IntValue(n).String() }

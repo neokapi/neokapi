@@ -1555,8 +1555,8 @@ func sameVerdict(a, b venue.UnitDecision) bool {
 // lands (namePairing). An approval gets that one from vetDecisions, whose gate
 // judges the record as it was sent.
 //
-// A rejection that names no wording would hold none back
-// (venue.RejectsWording), and its unit would get no new draft
+// A rejection without a wording would not hold back a translation that has a
+// draft mark (platstore.RejectsTranslation), and its unit would get no new draft
 // (rejectionsToRedraft).
 func (g *pushGovernor) nameVerdicts(held, decisions []venue.UnitDecision) []venue.UnitDecision {
 	partial := func(d venue.UnitDecision) bool {

@@ -337,8 +337,8 @@ withholds this number from the produced count, and the worker's own predicate
 selects the same set.
 
 What withholds a scope from shipping is wider: every translation that still has
-the wording its latest decision rejects (`venue.RejectsWording`). It includes a
-block that no pass drafts again, because a reviewer rejected its drafts too
+the wording its latest decision rejects (`venue.RejectsWording`, and below for a
+rejection that names no wording). It includes a block that no pass drafts again, because a reviewer rejected its drafts too
 often or because the last draft gave the rejected wording once more. Locally,
 `RejectedLeftForPerson` counts the blocks that reached the limit. On the server,
 `DecisionBasisTally.Rejected` counts every such translation, and
@@ -346,12 +346,22 @@ often or because the last draft gave the rejected wording once more. Locally,
 person settles. SQL cannot compute the revision of a translation, so
 the store reads the rejected ones and compares them in Go.
 
-**A verdict that names no translation applies to none.** A record with neither
-`revision` nor `targetHash` does not say what was approved or rejected. Coverage,
-the ship state, a delivery, a draft pass and the document page all pass over it,
-on the server and in a checkout (`state.UnitState.NamesTranslation`,
-`venue.RejectsWording`). The text then waits for review. Only a reviewer can
-take such a record back on the server.
+**A verdict can name no translation.** A record with neither `revision` nor
+`targetHash` does not say what was approved or rejected, so the two verdicts
+count differently:
+
+- An **approval** approves nothing (`state.UnitState.ApprovesUnknown`), and the
+  text waits for review.
+- A **rejection** holds back the translation that is there until somebody writes
+  another one or decides again. On the server, every new translation leaves a
+  draft mark for the current source, and the mark ends the rejection. The ship
+  state, a delivery and the document page all ask
+  `platstore.RejectsTranslation`. In a checkout, a translation that a run or a
+  person wrote there after the rejection ends it. The block history has the time
+  of that write. A pulled translation does not end it, because the checkout
+  cannot tell whether it is the rejected one.
+
+Only a reviewer can take such a record back on the server.
 
 The server's ledger had such records from pushes before a push recorded what it
 judged. Migration 118 of the content store names each of them once

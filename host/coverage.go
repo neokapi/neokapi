@@ -242,19 +242,22 @@ type reviewedEntry struct {
 // about wording somebody has since put in its place.
 func (r reviewedIndex) governingFingerprint(scope string, b *model.Block, locale string) string {
 	e, ok := r.lookup(scope, b, locale)
-	if !ok || !e.namesTarget() || !e.blessesTarget(b, model.LocaleID(locale)) {
+	if !ok || e.approvesUnknown() || !e.blessesTarget(b, model.LocaleID(locale)) {
 		return ""
 	}
 	return e.governing
 }
 
-// namesTarget reports whether the record says which translation it is about
-// (state.UnitState.NamesTranslation). A decision that does not applies to none.
-func (e reviewedEntry) namesTarget() bool { return e.revision != "" || e.targetHash != "" }
+// approvesUnknown reports whether the entry approves a translation without
+// saying which one, and so approves none (state.UnitState.ApprovesUnknown).
+func (e reviewedEntry) approvesUnknown() bool {
+	return e.status == model.TargetStatusEstablished && e.revision == "" && e.targetHash == ""
+}
 
 // blessesTarget reports whether nothing contradicts the decision's target half:
-// the translation on disk is the one it judged, or the record names none
-// (namesTarget).
+// the translation on disk is the one it judged, or the record names none. An
+// approval that names none applies to no translation all the same
+// (approvesUnknown).
 //
 // It tells apart the two ways a decision stops applying. A decision whose
 // target half still holds but whose source moved is a blessing beside a
@@ -369,10 +372,10 @@ type reviewUnit struct{ scope, unit, locale string }
 //
 // A decision applies only while both halves of the pairing it blessed hold: the
 // translation it judged and the source it judged it for. Either moving retires
-// it, and one that does not say which translation it judged never applied. The
-// basis is reported separately because a moved translation puts the
-// unit back at its presence baseline, while a moved source says the target no
-// longer translates anything the project has.
+// it. An approval that does not say which translation it judged applies to none.
+// The basis is reported separately because a moved translation puts the unit
+// back at its presence baseline, while a moved source says the target no longer
+// translates anything the project has.
 //
 // A basis the loop recorded decides nothing, so `applies` is false for it. Its
 // target half is read more strictly than a decision's. A loop-recorded basis
@@ -388,7 +391,7 @@ func (r reviewedIndex) grade(scope string, b *model.Block, locale string) (e rev
 		return reviewedEntry{}, basisUnknown, false
 	}
 	basis = e.gradeBasis(b, r.source)
-	if !blesses || !e.namesTarget() {
+	if !blesses || e.approvesUnknown() {
 		return e, basis, false // the decision is not known to be about this translation
 	}
 	return e, basis, e.decided && basis != basisStale

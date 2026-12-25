@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -14,9 +15,11 @@ import (
 )
 
 // The ledger holds verdicts that name no wording, from pushes that arrived
-// before a push named what it judged. A verdict that names no wording says
-// nothing about any. Version 118 names each of them once, where the store shows
-// which wording was judged (judgedWording), and leaves the others as they are.
+// before a push named what it judged. Version 118 names each of them once, where
+// the store shows which wording was judged (judgedWording), and leaves the
+// others as they are. An approval left so approves nothing. A rejection left so
+// holds back the translation there is until somebody writes another
+// (platstore.RejectsTranslation).
 
 const (
 	// nameVerdictsRead is how many verdicts one read takes, with their
@@ -123,10 +126,10 @@ func (v *unnamedVerdict) judgedWording() string {
 // a server that stops halfway leaves every row as it was and the next start
 // begins again.
 //
-// The log line has three numbers and no name of a project, an item or a person.
+// The log line has four numbers and no name of a project, an item or a person.
 func nameVerdicts(ctx context.Context, tx *sql.Tx) error {
 	var found []*unnamedVerdict
-	left := 0
+	var named, unnamed verdictCount
 	for after := (verdictKey{}); ; {
 		read, last, err := readUnnamedVerdicts(ctx, tx, after)
 		if err != nil {
@@ -141,25 +144,36 @@ func nameVerdicts(ctx context.Context, tx *sql.Tx) error {
 		}
 		for _, v := range read {
 			if v.judged = v.judgedWording(); v.judged == "" {
-				left++
+				unnamed.add(v)
 				continue
 			}
 			found = append(found, v)
 		}
 	}
-	approvals, rejections := 0, 0
-	for len(found) > 0 {
-		n := min(len(found), nameVerdictsWrite)
-		a, r, err := writeVerdictNames(ctx, tx, found[:n])
+	for part := range slices.Chunk(found, nameVerdictsWrite) {
+		left, err := writeVerdictNames(ctx, tx, part, &named)
 		if err != nil {
 			return err
 		}
-		approvals, rejections, left = approvals+a, rejections+r, left+n-a-r
-		found = found[n:]
+		for _, v := range left {
+			unnamed.add(v)
+		}
 	}
 	slog.InfoContext(ctx, "named the wording of stored verdicts",
-		"approvals", approvals, "rejections", rejections, "left_unnamed", left)
+		"approvals", named.approvals, "rejections", named.rejections,
+		"unnamed_approvals", unnamed.approvals, "unnamed_rejections", unnamed.rejections)
 	return nil
+}
+
+// verdictCount counts verdicts of each kind.
+type verdictCount struct{ approvals, rejections int }
+
+func (c *verdictCount) add(v *unnamedVerdict) {
+	if v.rejects() {
+		c.rejections++
+		return
+	}
+	c.approvals++
 }
 
 // readUnnamedVerdicts reads the next records after the key after that name no
@@ -249,37 +263,34 @@ func readVerdictHistories(ctx context.Context, tx *sql.Tx, verdicts []*unnamedVe
 	return rows.Err()
 }
 
-// writeVerdictNames writes the names of verdicts, and returns how many approvals
-// and rejections it named. A row that another transaction holds is tried again,
+// writeVerdictNames writes the names of verdicts, adds those it named to named
+// and returns the others. A row that another transaction holds is tried again,
 // so this never waits for a push, and a push waits for it no longer than those
 // tries take.
-func writeVerdictNames(ctx context.Context, tx *sql.Tx, verdicts []*unnamedVerdict) (approvals, rejections int, err error) {
+func writeVerdictNames(ctx context.Context, tx *sql.Tx, verdicts []*unnamedVerdict, named *verdictCount) ([]*unnamedVerdict, error) {
 	for try := 1; ; try++ {
-		named, err := writeFreeVerdictNames(ctx, tx, verdicts)
+		written, err := writeFreeVerdictNames(ctx, tx, verdicts)
 		if err != nil {
-			return 0, 0, err
+			return nil, err
 		}
 		var rest []*unnamedVerdict
 		for i, v := range verdicts {
-			switch {
-			case !named[i]:
+			if !written[i] {
 				rest = append(rest, v)
-			case v.rejects():
-				rejections++
-			default:
-				approvals++
+				continue
 			}
+			named.add(v)
 		}
 		verdicts = rest
 		if len(rest) == 0 || try == nameVerdictsTries {
-			return approvals, rejections, nil
+			return rest, nil
 		}
 		if held, err := anyVerdictHeld(ctx, tx, rest); err != nil || !held {
-			return approvals, rejections, err
+			return rest, err
 		}
 		select {
 		case <-ctx.Done():
-			return 0, 0, ctx.Err()
+			return nil, ctx.Err()
 		case <-time.After(nameVerdictsPause):
 		}
 	}

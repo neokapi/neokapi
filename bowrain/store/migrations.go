@@ -3548,8 +3548,8 @@ var Migrations = []storage.Migration{
 	{
 		Version:     118,
 		Description: "stored verdicts name the wording they judged",
-		// Fills the empty revision and basis of a verdict where the store
-		// shows which wording was judged (nameverdicts.go). It adds no column
+		// Fills the empty revision of a verdict where the store shows which
+		// wording was judged (nameverdicts.go). It adds no column
 		// and removes no row, a revision needs Go, and a server of the
 		// previous release reads the result as any other verdict.
 		Revision: "1",

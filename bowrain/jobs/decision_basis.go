@@ -174,9 +174,7 @@ func (l decisionLedger) needsDraft(sb *venue.StoredBlock, locale model.LocaleID)
 			// loop drafts it no more, and a person writes its translation.
 			continue
 		}
-		if d.ReviewState == venue.ReviewStateRejected && d.Revision != "" {
-			// A rejection that names no wording may be about an earlier one,
-			// so it asks for no draft over the one that is there.
+		if d.ReviewState == venue.ReviewStateRejected {
 			return true
 		}
 		if !store.BasisStale(d.Basis, current) {

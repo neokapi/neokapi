@@ -527,7 +527,7 @@ func (s *Server) deliverThrough(ctx context.Context, cfg bstore.ConnectorConfig,
 //
 // A project with review on (workflowReviewEnabled) ships only approved
 // translations. Any other project ships each one whose wording nobody rejected
-// (venue.RejectsWording), the rule its ship state goes by. Neither ships a
+// (platstore.RejectsTranslation), the rule its ship state goes by. Neither ships a
 // translation that was made for other words (translationOf). A text with no
 // translation to ship goes along without one, so that the others are matched
 // against the whole document.
@@ -542,12 +542,10 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 	sourceLang := string(proj.DefaultSourceLanguage)
 	governed := workflowReviewEnabled(proj)
 
-	rejected := map[model.LocaleID]map[platstore.ItemUnit]venue.UnitDecision{}
+	var turnedDown rejections
 	if !governed {
-		for _, locale := range proj.TargetLanguages {
-			if rejected[locale], err = rejections(ctx, s.ContentStore, proj.ID, stream, locale); err != nil {
-				return nil, fmt.Errorf("read the rejected translations into %s: %w", locale, err)
-			}
+		if turnedDown, err = readRejections(ctx, s.ContentStore, proj.ID, stream, proj.TargetLanguages); err != nil {
+			return nil, err
 		}
 	}
 
@@ -601,8 +599,7 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 				if !sb.Block.HasTarget(locale) || governed && !targetApproved(sb.Block, locale) {
 					continue
 				}
-				latest := rejected[locale][platstore.ItemUnit{ItemName: item.Name, Unit: sb.SourceID}]
-				if venue.RejectsWording(latest, model.Variant(locale), sb.Block.TargetRuns(locale)) {
+				if turnedDown.reject(item.Name, sb, locale) {
 					continue
 				}
 				if runs, current := translationOf(sb.Block, locale); len(runs) > 0 {

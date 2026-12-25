@@ -53,11 +53,13 @@ type streamPassages struct {
 	reader *passageReaderOf
 
 	// What the last Stretch read, for the markers and the ladder: the item,
-	// its collection, the rows by id, and the decisions on them.
+	// its collection, the rows by id, the decisions on them, and the draft
+	// marks that some of those need.
 	item       *store.Item
 	collection *store.Collection
 	rows       map[string]*venue.StoredBlock
 	decisions  map[decisionOn]venue.UnitDecision
+	marks      draftedSince
 	decided    error
 	// owner is where the source is edited, when that is not here.
 	owner *passage.Owner
@@ -344,6 +346,9 @@ func (p *streamPassages) readDecisions(ctx context.Context, item string, rows []
 		p.decided = err
 		return
 	}
+	if p.marks, p.decided = readDraftedSince(ctx, p.s.ContentStore, p.proj.ID, p.stream, found); p.decided != nil {
+		return
+	}
 	for _, d := range found {
 		p.decisions[decisionOn{d.Unit, d.Variant}] = d
 	}
@@ -375,8 +380,7 @@ func (p *streamPassages) awaitingDraft(ctx context.Context, rows []*venue.Stored
 // rejected reports whether the decision on record rejects the edition shown in
 // the wording it has.
 func (p *streamPassages) rejected(sb *venue.StoredBlock, k model.EditionKey) bool {
-	e, ok := sb.Block.Edition(k)
-	return ok && !k.IsZero() && venue.RejectsWording(p.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(k)}], k, e.Runs)
+	return !k.IsZero() && p.marks.rejects(p.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(k)}], sb, k)
 }
 
 // stale reports whether the edition shown was made from a source that has
@@ -793,10 +797,10 @@ func (m *decisionMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]pass
 		}
 		add := func(k model.EditionKey, variant string) {
 			d, ok := m.src.decisions[decisionOn{sb.SourceID, variant}]
-			if !ok || !k.IsZero() && d.Revision == "" {
-				return // no decision, or none that says which translation it is about
+			if !ok || !k.IsZero() && d.Revision == "" && d.ReviewState != venue.ReviewStateRejected {
+				return // no decision, or one on no known translation
 			}
-			title := decisionTitle(d, !k.IsZero() && !isOnWording(d, b.Block, k))
+			title := decisionTitle(d, !k.IsZero() && !m.src.marks.inForce(d, sb, k))
 			if title == "" {
 				return
 			}
@@ -817,13 +821,6 @@ func (m *decisionMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]pass
 		}
 	}
 	return out, nil
-}
-
-// isOnWording reports whether d was made on the wording b's translation k has
-// now. A record that names no wording was not.
-func isOnWording(d venue.UnitDecision, b *model.Block, k model.EditionKey) bool {
-	e, ok := b.Edition(k)
-	return ok && d.Revision == model.RunsRevision(k, e.Runs)
 }
 
 // decisionTitle is a decision in a word or two; moved says that the text has

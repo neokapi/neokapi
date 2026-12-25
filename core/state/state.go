@@ -336,16 +336,26 @@ func (s UnitState) Decides() bool {
 // neither does a decision a venue holds without knowing what it judged.
 func (s UnitState) NamesTranslation() bool { return s.Revision != "" || s.TargetHash != "" }
 
+// ApprovesUnknown reports whether the record approves a translation without
+// saying which one. Nobody is known to have approved the one that is there, so
+// the record approves none. A rejection that names none is no such case: it
+// still counts, so that a text somebody turned down is not taken for a good
+// one.
+func (s UnitState) ApprovesUnknown() bool {
+	return s.Status.Rank() >= model.TargetStatusEstablished.Rank() && !s.NamesTranslation()
+}
+
 // Stale reports whether this state was recorded against a different translation
 // than the one the reader holds: the translation changed since the decision, so
 // the decision (an approval) no longer applies and the unit drops back down
 // the ladder. A record that carries a Revision is compared by revision, so an
 // edit to an inline code alone moves it; one written before revisions is
-// compared by TargetHash. A record that names no translation is about none the
-// reader holds. A record and a reader that name it differently, or a reader
-// that holds none, have nothing to compare, which is not stale.
+// compared by TargetHash. An unset half on either side is treated as "not
+// stale" (no content to compare), with one exception: an approval that does not
+// say which translation it approved (ApprovesUnknown) approves none that the
+// reader holds.
 func (s UnitState) Stale(r Reading) bool {
-	if !s.NamesTranslation() {
+	if s.ApprovesUnknown() {
 		return r.Revision != "" || r.TargetHash != ""
 	}
 	if s.Revision != "" && r.Revision != "" {

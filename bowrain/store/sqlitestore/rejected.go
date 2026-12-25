@@ -24,7 +24,7 @@ var rejectionHeld = `(d.rejection_basis <> '' AND d.rejection_basis = b.source_r
 
 // owesDraft says the decision row d rejected a translation of block b that
 // nothing has replaced.
-var owesDraft = `(d.review_state = 'rejected' AND d.revision <> '' AND NOT ` + draftCurrent + ` AND NOT ` + rejectionHeld + `)`
+var owesDraft = `(d.review_state = 'rejected' AND NOT ` + draftCurrent + ` AND NOT ` + rejectionHeld + `)`
 
 // rejectedRefs lists the block and the language of each rejected translation
 // that waits for a new draft, binding the project and the stream.
@@ -60,7 +60,7 @@ func (s *SQLiteStore) RejectedAwaitingDraft(ctx context.Context, projectID, stre
 // rejectedTargets reads each decision that rejects a translation beside the
 // translation as it is now, for bstore.TallyRejected, binding the project and
 // the stream.
-var rejectedTargets = `SELECT d.item_name, d.variant, d.revision,
+var rejectedTargets = `SELECT d.item_name, d.variant, d.revision, ` + draftCurrent + `,
 		NOT ` + basisStale + ` AND (` + draftCurrent + ` OR ` + rejectionHeld + `),
 		(SELECT t.target_json FROM translations t
 			WHERE t.project_id = b.project_id AND t.stream = b.stream

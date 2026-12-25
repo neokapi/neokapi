@@ -1085,7 +1085,7 @@ type DecisionBasisTally struct {
 	// (jobs.decisionLedger.needsDraft) partitions out.
 	RejectedOwed int
 	// Rejected counts the translations whose latest decision rejects the
-	// wording they have (venue.RejectsWording), stale or not, and whether or
+	// wording they have (RejectsTranslation), stale or not, and whether or
 	// not a draft is owed. A delivery leaves each of them out, and the ship
 	// state withholds the scope for as long as one is left.
 	Rejected int

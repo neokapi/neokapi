@@ -604,12 +604,6 @@ func TestDecisionLedger_NeedsDraft_RejectedUnitOwesADraft(t *testing.T) {
 	ledger = loadDecisionLedger(ctx, f.cs, f.projectID, "main")
 	assert.True(t, ledger.needsDraft(stored[basisFreshSource], "fr"),
 		"a second rejection of the same source owes a second draft")
-
-	_, err = f.db.ExecContext(ctx, `UPDATE unit_decisions SET revision = '' WHERE project_id = $1 AND unit = 'fresh'`, f.projectID)
-	require.NoError(t, err)
-	ledger = loadDecisionLedger(ctx, f.cs, f.projectID, "main")
-	assert.False(t, ledger.needsDraft(stored[basisFreshSource], "fr"),
-		"a rejection that names no wording may be about another one")
 }
 
 // TestWorker_DraftsARejectedUnitOncePerVerdict drives the real worker over a

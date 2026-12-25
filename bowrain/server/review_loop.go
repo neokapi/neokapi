@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -40,31 +42,103 @@ func targetApproved(b *model.Block, loc model.LocaleID) bool {
 // draft, of the named blocks, or of the whole stream for nil. A store that
 // keeps no rejections has none.
 func rejectedAwaitingDraft(ctx context.Context, cs platstore.ContentStore, projectID, stream string, blockIDs []string) (map[platstore.TargetRef]bool, error) {
-	rejections, ok := platstore.Capability[platstore.RejectionLedger](cs)
+	ledger, ok := platstore.Capability[platstore.RejectionLedger](cs)
 	if !ok {
 		return nil, nil
 	}
-	return rejections.RejectedAwaitingDraft(ctx, projectID, stream, blockIDs)
+	return ledger.RejectedAwaitingDraft(ctx, projectID, stream, blockIDs)
 }
 
-// rejections reads the decisions of a stream that reject a translation into
-// locale, by the text they were made on. The ledger keeps the last decision on
-// a translation, so an approval or a withdrawal that came after leaves none
-// here. A store that keeps no rejections has none.
-func rejections(ctx context.Context, cs platstore.ContentStore, projectID, stream string, locale model.LocaleID) (map[platstore.ItemUnit]venue.UnitDecision, error) {
-	reader, ok := platstore.Capability[platstore.RejectionReader](cs)
-	if !ok {
+// draftedSince holds the draft marks of a stream's translations. They say whether
+// somebody has written a translation since a rejection that names no wording.
+type draftedSince map[platstore.TranslationRef]string
+
+// readDraftedSince reads the draft marks of a stream where one of decisions is a
+// rejection that names no wording. No other decision needs them.
+func readDraftedSince(ctx context.Context, cs platstore.ContentStore, projectID, stream string, decisions []venue.UnitDecision) (draftedSince, error) {
+	ledger, ok := platstore.Capability[platstore.DecisionStore](cs)
+	if !ok || !slices.ContainsFunc(decisions, func(d venue.UnitDecision) bool {
+		return d.ReviewState == venue.ReviewStateRejected && d.Revision == ""
+	}) {
 		return nil, nil
 	}
-	decisions, err := reader.ListRejectedDecisions(ctx, projectID, stream, bstore.VariantKeyText(model.Variant(locale)))
+	drafts, err := ledger.ListDraftBases(ctx, projectID, stream)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[platstore.ItemUnit]venue.UnitDecision, len(decisions))
-	for _, d := range decisions {
-		out[platstore.ItemUnit{ItemName: d.ItemName, Unit: d.Unit}] = d
+	out := make(draftedSince, len(drafts))
+	for _, d := range drafts {
+		out[platstore.TranslationRef{ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant}] = d.Basis
 	}
 	return out, nil
+}
+
+// rejects reports whether d, the latest decision on the translation k of sb,
+// rejects the wording it has now (platstore.RejectsTranslation).
+func (m draftedSince) rejects(d venue.UnitDecision, sb *venue.StoredBlock, k model.EditionKey) bool {
+	e, ok := sb.Block.Edition(k)
+	mark := m[platstore.TranslationRef{ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant}]
+	return ok && platstore.RejectsTranslation(d, k, e.Runs, platstore.BasisCurrent(mark, sb.SourceRevision))
+}
+
+// inForce reports whether d, the latest decision on the translation k of sb,
+// still counts. One made on another wording than the present one doesn't. An
+// approval that names no wording never does, and a rejection that names none
+// does until somebody writes another translation.
+//
+// A decision can arrive from a checkout without the translation it was made on.
+// There is no other wording while the server holds none.
+func (m draftedSince) inForce(d venue.UnitDecision, sb *venue.StoredBlock, k model.EditionKey) bool {
+	e, held := sb.Block.Edition(k)
+	switch {
+	case !held:
+		return d.Revision != "" || d.ReviewState == venue.ReviewStateRejected
+	case d.Revision == "":
+		return m.rejects(d, sb, k)
+	}
+	return d.Revision == model.RunsRevision(k, e.Runs)
+}
+
+// rejections are the decisions of a stream that reject a translation.
+type rejections struct {
+	decisions map[platstore.TranslationRef]venue.UnitDecision
+	marks     draftedSince
+}
+
+// readRejections reads the rejections of translations into locales. The ledger
+// keeps the last decision on a translation, so one that was approved or taken
+// back after its rejection isn't among them. A store that keeps no rejections
+// has none.
+func readRejections(ctx context.Context, cs platstore.ContentStore, projectID, stream string, locales []model.LocaleID) (rejections, error) {
+	reader, ok := platstore.Capability[platstore.RejectionReader](cs)
+	if !ok {
+		return rejections{}, nil
+	}
+	var all []venue.UnitDecision
+	for _, locale := range locales {
+		decisions, err := reader.ListRejectedDecisions(ctx, projectID, stream, bstore.VariantKeyText(model.Variant(locale)))
+		if err != nil {
+			return rejections{}, fmt.Errorf("read the rejected translations into %s: %w", locale, err)
+		}
+		all = append(all, decisions...)
+	}
+	marks, err := readDraftedSince(ctx, cs, projectID, stream, all)
+	if err != nil {
+		return rejections{}, fmt.Errorf("read what was written after a rejection: %w", err)
+	}
+	out := rejections{decisions: make(map[platstore.TranslationRef]venue.UnitDecision, len(all)), marks: marks}
+	for _, d := range all {
+		out.decisions[platstore.TranslationRef{ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant}] = d
+	}
+	return out, nil
+}
+
+// reject reports whether one of them rejects the translation into locale of sb,
+// a text of item, in the wording it has now.
+func (r rejections) reject(item string, sb *venue.StoredBlock, locale model.LocaleID) bool {
+	k := model.Variant(locale)
+	d, ok := r.decisions[platstore.TranslationRef{ItemName: item, Unit: sb.SourceID, Variant: bstore.VariantKeyText(k)}]
+	return ok && r.marks.rejects(d, sb, k)
 }
 
 // targetPendingReview reports whether a block's target for a locale is awaiting
