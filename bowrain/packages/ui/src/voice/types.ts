@@ -250,27 +250,6 @@ export interface CreateVoiceProfileRequest {
 
 // ── Correction-learning loop (AD-019) ──────────────────────────────────────
 
-/** A word rule derived from repeated corrections. */
-export interface SuggestedRule {
-  term: string;
-  replacement: string;
-  correction_count: number;
-  dimension: Dimension;
-  /** The concept the phrasing already denotes in the workspace's terms, when it denotes one. */
-  concept_id?: string;
-}
-
-export type RuleDecisionStatus = "pending" | "approved" | "rejected" | "promoted";
-
-/** A suggested rule paired with the team's decision about it. */
-export interface CandidateRule extends SuggestedRule {
-  status: RuleDecisionStatus;
-  promoted_version?: number;
-  auto?: boolean;
-  decided_by?: string;
-  decided_at?: string;
-}
-
 /** Outcome of a voice compliance drift analysis. */
 export interface DriftResult {
   drifted: boolean;

@@ -160,7 +160,7 @@ export function ExplorerRoute() {
     (projectId: string, period: PeriodLink) => {
       const at = Object.entries(period.coordinates).map(([a, v]) => `${a}:${v}`);
       void navigate({
-        to: "/$workspace/activity",
+        to: "/$workspace",
         params: { workspace: activeWorkspace?.slug ?? "" },
         search: {
           ...inProject(projectId, search.stream),

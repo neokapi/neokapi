@@ -1593,7 +1593,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     }),
     getVoiceTrends: async () => [],
     getVoiceRollup: async () => ({ projects: [], total: 0, limit: 50, offset: 0 }),
-    listVoiceCandidates: async () => [],
     promoteVoiceRule: async () => ({ promoted: true }),
     rejectVoiceRule: noop,
     getVoiceDrift: async () => ({
@@ -1707,18 +1706,12 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     refreshModelRecommendations: async () => ({ enqueued: 1, locales: ["fr"] }),
 
     // --- Activities (Bowrain AD-014) ------------------------------------------------
-    listActivities: async () => ({
-      activities: [],
-      next_cursor: "",
-      new_count: 0,
-    }),
     listFeed: async () => ({ entries: [] }),
     getFeedLedTo: async () => ({ led_to: { checked: 0 }, total: 0, items: [] }),
     listStoppedDrafting: async () => [],
 
     // --- Convergence runs (Bowrain AD-022) ------------------------------------------
     getConvergenceStream: async () => null,
-    listConvergenceRuns: async () => [],
     getConvergenceRun: async (_ws, projectId, runId) => ({
       id: runId,
       project_id: projectId,
@@ -1751,35 +1744,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     }),
     keepOlderPrompt: async () => ({ count: 0 }),
     retranslateOlderPrompt: async () => ({ count: 0 }),
-
-    // --- Tasks (Bowrain AD-014) -----------------------------------------------------
-    listTasks: async () => ({ tasks: [], next_cursor: "" }),
-    getTaskCounts: async () => ({
-      by_status: { open: 0, in_progress: 0, completed: 0, cancelled: 0 },
-      total: 0,
-    }),
-    createTask: async (_ws, task) => ({
-      id: `task-${Date.now()}`,
-      workspace_id: "ws-1",
-      project_id: task.project_id,
-      type: task.type ?? "custom",
-      status: "open" as const,
-      priority: task.priority ?? "normal",
-      title: task.title,
-      description: task.description ?? "",
-      assignee_id: task.assignee_id ?? "",
-      created_by: "user-1",
-      completed_by: "",
-      data: {},
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }),
-    getTask: notImpl,
-    updateTask: notImpl,
-    deleteTask: noop,
-    assignTask: noop,
-    completeTask: noop,
-    cancelTask: noop,
 
     // --- Notification Preferences (Bowrain AD-014) ----------------------------------
     getNotificationPreferences: async () => ({ preferences: [] }),
@@ -2066,7 +2030,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
 
     // --- Change-sets --------------------------------------------------------
     listChangesets: async () => [],
-    getChangesetCounts: async () => ({ total: 0, by_status: {} }),
     getChangeset: async (_ws, changesetId) => ({
       ...mockChangeset(changesetId, "draft"),
       governed: false,

@@ -13,7 +13,6 @@ export type {
   LocaleRowState,
   ConvergenceLocaleOutcome,
   ConvergenceOutcome,
-  ConvergenceRunHeader,
   ParkedScope,
   ServerRunRef,
   RunWatch,

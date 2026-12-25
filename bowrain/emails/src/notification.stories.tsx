@@ -50,7 +50,7 @@ export const DeadlineApproaching: Story = {
     body: 'The task "Review mobile content" for ja-JP is due in less than 24 hours. There are 42 blocks remaining to review. Please complete your review to avoid delays in the release schedule.',
     category: "Task",
     priority: "high",
-    actionURL: "https://app.bowrain.com/ws/acme/tasks/task-123",
+    actionURL: "https://app.bowrain.cloud/acme/review?project=proj_7hK2",
     actionLabel: "Open Task",
   },
 };
@@ -62,7 +62,7 @@ export const TaskAssigned: Story = {
     body: "Alice assigned you to review 24 blocks in fr-FR for the Mobile App project. The blocks are part of the new onboarding flow and include UI labels and help text.",
     category: "Task",
     priority: "normal",
-    actionURL: "https://app.bowrain.com/ws/acme/tasks/task-456",
+    actionURL: "https://app.bowrain.cloud/acme/review?project=proj_7hK2",
     actionLabel: "View Task",
   },
 };

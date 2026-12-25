@@ -74,8 +74,8 @@ beforeAll(async () => {
           workspaces={[workspace]}
           activeWorkspace={workspace}
           onSelectWorkspace={vi.fn()}
-          place="content"
-          tab="documents"
+          place="context"
+          tab="terms"
           onOpen={vi.fn()}
           breadcrumbs={[{ label: "Documents" }, { label: `${NAME}.md` }]}
         >
@@ -100,7 +100,7 @@ afterAll(async () => {
 
 describe("a session's recording", () => {
   it("shows the places, the tabs and the state of a page", () => {
-    for (const label of ["Review", "Languages"]) expect(recorded()).toContain(`"${label}"`);
+    for (const label of ["Review", "Terms"]) expect(recorded()).toContain(`"${label}"`);
     expect(valuesOf("data-state")).toContain("open");
     expect(valuesOf("aria-expanded")).toContain("true");
     expect(valuesOf("style")).toContain("background-image: none; width: 40px;");

@@ -95,7 +95,7 @@ func reportRunOlderPrompt(cmd *cobra.Command, stream *output.NDJSONStream, redra
 	switch {
 	case got == nil:
 		fmt.Fprintln(w, "Note: the server did not act on --redraft, because it predates the flag. "+
-			"A project manager can decide on the project's Runs page.")
+			"A project manager can decide on the project's Home page in Bowrain.")
 	case got.Count == 0:
 	case got.Decision == string(tool.OlderPromptRedraft):
 		fmt.Fprintf(w, "%d AI translation(s) made with an older prompt are translated again.\n", got.Count)

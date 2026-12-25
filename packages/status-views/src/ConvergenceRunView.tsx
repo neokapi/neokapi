@@ -16,7 +16,6 @@ import type {
   ConvergenceLocaleRow,
   ConvergenceOutcome,
   ConvergencePassView,
-  ConvergenceRunHeader,
   ConvergenceRunModel,
 } from "./convergence-model";
 
@@ -33,14 +32,10 @@ export interface ConvergenceRunViewProps {
   /** True while a live connection (SSE) is opening/reconnecting. */
   connecting?: boolean;
   /**
-   * Optional run metadata — when present, renders a header with the run's
-   * trigger, id, timestamp, and live/terminal badge (bowrain's Runs surface).
-   */
-  run?: ConvergenceRunHeader;
-  /**
    * Optional structured terminal outcome, when the caller holds it out-of-band
    * from the model (kapi-desktop). Renders the converged / parked-scopes block.
-   * When omitted, the view falls back to a compact done-footer from the model.
+   * When omitted, a footer counts what the model holds beyond its rows, and the
+   * host says how the run ended.
    */
   result?: ConvergenceOutcome;
   /** Open a review surface filtered to a (collection, locale) scope waiting for review. */
@@ -80,7 +75,6 @@ export function ConvergenceRunView({
   running,
   canceled,
   connecting,
-  run,
   result,
   onOpenReview,
 }: ConvergenceRunViewProps) {
@@ -89,28 +83,11 @@ export function ConvergenceRunView({
 
   return (
     <Card data-slot="converge-run-view">
-      {run && (
-        <CardHeader className="flex-row items-center justify-between gap-2 px-4">
-          <div className="min-w-0">
-            <CardTitle className="text-sm font-semibold">{triggerLabel(run.trigger)}</CardTitle>
-            <p className="text-[11px] text-muted-foreground">
-              {t("Run {id}", { id: run.id.slice(0, 8) })}
-              {run.created_at && (
-                <> · {t("started {when}", { when: new Date(run.created_at).toLocaleString() })}</>
-              )}
-            </p>
-          </div>
-          <RunStatusBadge model={model} running={running} connecting={connecting} />
-        </CardHeader>
-      )}
-
-      {!run && (
-        <CardHeader className="px-4">
-          <CardTitle className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {t("Passes")}
-          </CardTitle>
-        </CardHeader>
-      )}
+      <CardHeader className="px-4">
+        <CardTitle className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t("Passes")}
+        </CardTitle>
+      </CardHeader>
 
       <CardContent className="space-y-3 px-4">
         {model.passes.length === 0 && (
@@ -120,7 +97,9 @@ export function ConvergenceRunView({
               ? t("Connecting to the run…")
               : running
                 ? t("Deriving state and running the first pass…")
-                : t("Waiting for the first pass…")}
+                : model.done
+                  ? t("Nothing was drafted.")
+                  : t("Waiting for the first pass…")}
           </p>
         )}
 
@@ -173,66 +152,26 @@ export function ConvergenceRunView({
   );
 }
 
-/**
- * Display label for a run's terminal state. The machine value `converged`
- * (from the server/CLI) reads as the product's "up to date"; other states pass
- * through with their own casing.
- */
-function finalStateLabel(state?: string): string {
-  if (state === "converged") return t("Up to date");
-  if (state === "parked") return t("Waiting for review");
-  return state ?? t("done");
-}
-
-/** The header's live/terminal status badge (bowrain's Runs surface). */
-function RunStatusBadge({
-  model,
-  running,
-  connecting,
-}: {
-  model: ConvergenceRunModel;
-  running?: boolean;
-  connecting?: boolean;
-}) {
-  if (model.done) {
-    const converged = model.finalState === "converged";
-    return (
-      <Badge
-        className={cn(
-          "shrink-0 text-[11px]",
-          converged
-            ? "bg-green-500/10 text-green-600 dark:text-green-500"
-            : "bg-warning/10 text-warning-ink",
-        )}
-      >
-        {finalStateLabel(model.finalState)}
-      </Badge>
-    );
-  }
-  return (
-    <Badge className="shrink-0 animate-pulse text-[11px] bg-blue-500/10 text-blue-600 dark:text-blue-500">
-      {connecting ? t("connecting…") : running ? t("running") : t("waiting")}
-    </Badge>
-  );
-}
-
-/** The compact done-footer used when no structured outcome is supplied. */
+/** What the run came to beyond its rows, when no structured outcome is supplied. */
 function ConvergeDoneFooter({ model }: { model: ConvergenceRunModel }) {
   const lastPass = model.passes[model.passes.length - 1];
-  const finalFailing =
+  const failing =
     lastPass?.failingChecks ?? model.passes.reduce((n, p) => n + (p.failingChecks ?? 0), 0);
+  const files = model.materializedFiles ?? 0;
+  if (files === 0 && failing === 0) return null;
   return (
     <div
       className="flex items-center gap-3 border-t border-border pt-2 text-xs text-muted-foreground"
       data-slot="converge-done-footer"
     >
-      <span className="font-medium text-foreground">{finalStateLabel(model.finalState)}</span>
-      {model.materializedFiles != null && (
-        <span>{t("{count} files written", { count: model.materializedFiles })}</span>
+      {files > 0 && (
+        <span>
+          {t("{count, plural, one {# file written} other {# files written}}", { count: files })}
+        </span>
       )}
-      {finalFailing > 0 && (
+      {failing > 0 && (
         <span className="text-destructive">
-          {t("{count} failing checks", { count: finalFailing })}
+          {t("{count, plural, one {# failing check} other {# failing checks}}", { count: failing })}
         </span>
       )}
     </div>
@@ -547,16 +486,4 @@ function LocaleStateIcon({
     return <Loader2 size={13} className="shrink-0 animate-spin text-primary" />;
   }
   return <Circle size={13} className="shrink-0 text-muted-foreground/50" />;
-}
-
-function triggerLabel(trigger: string): string {
-  const labels: Record<string, string> = {
-    manual: t("Manual run"),
-    cli: t("kapi up (CLI)"),
-    push: t("On push"),
-    upload: t("Upload"),
-    fetch: t("Fetch"),
-    hold_released: t("Hold released"),
-  };
-  return labels[trigger] || trigger;
 }

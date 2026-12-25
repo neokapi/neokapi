@@ -7,7 +7,6 @@ import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import type { AddConceptRequest } from "../types/api";
 import type {
-  ListConceptsParams,
   RelationScope,
   AddConceptRelationRequest,
   AddObservationRequest,
@@ -23,8 +22,7 @@ function useWs() {
 
 /**
  * Every read whose answer a concept write can change: the lists, and the
- * server-side status counts and locale coverage the dashboard reads instead of
- * folding a page of concepts itself.
+ * status counts and language coverage the Terms page reads from the server.
  */
 export function invalidateConceptAggregates(
   qc: ReturnType<typeof useQueryClient>,
@@ -36,16 +34,6 @@ export function invalidateConceptAggregates(
 }
 
 // ── Concept list + single concept ──────────────────────────────────────────
-
-export function useConcepts(params?: ListConceptsParams) {
-  const { api, ws } = useWs();
-  return useQuery({
-    queryKey: ["concepts", ws, params ?? {}],
-    queryFn: () => api.listConcepts(ws, params),
-    enabled: !!ws,
-    staleTime: 15_000,
-  });
-}
 
 /**
  * The workspace vocabulary counted by term lifecycle status, over every concept

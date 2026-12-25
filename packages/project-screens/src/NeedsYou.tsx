@@ -130,7 +130,7 @@ export function NeedsYouRow({
     <li className={ROW} data-slot="needs-you-row" {...data}>
       <span className={cn(LEAD, "text-base font-semibold tabular-nums")}>{formatCount(count)}</span>
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">{children}</span>
-      <span aria-hidden className="text-xs font-medium text-primary">
+      <span aria-hidden className="justify-self-end text-xs font-medium text-primary">
         {t("Review")}
       </span>
     </li>
@@ -148,7 +148,12 @@ export function NeedsYouPaused({ title, detail, action }: Omit<PausedWork, "id">
         {title}
         {detail && <span className="text-xs text-muted-foreground">{detail}</span>}
       </span>
-      {action}
+      {/* Under the words where the page is narrow, so it takes no width from them. */}
+      {action && (
+        <span className="col-start-2 pt-1.5 sm:col-start-auto sm:justify-self-end sm:pt-0">
+          {action}
+        </span>
+      )}
     </li>
   );
 }

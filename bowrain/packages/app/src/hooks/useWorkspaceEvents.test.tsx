@@ -24,19 +24,19 @@ describe("planInvalidations → query-key mapping", () => {
     { type: "extraction.completed", expectIncludes: ["projects", "project"] },
     { type: "item.created", expectIncludes: ["project", "projects"] },
     { type: "stream.merged", expectIncludes: ["project"] },
-    { type: "task.assigned", expectIncludes: ["tasks", "myTasks"] },
+    { type: "task.assigned", expectIncludes: ["review-queue", "review-counts"] },
     { type: "member.added", expectIncludes: ["members", "project"] },
-    { type: "voice.profile.updated", expectIncludes: ["voice-candidates", "voice-profiles"] },
+    { type: "voice.profile.updated", expectIncludes: ["voice-profiles", "voice-summary"] },
     { type: "voice.drift", expectIncludes: ["voice-drift"] },
     { type: "connector.sync.completed", expectIncludes: ["connectors", "project"] },
     { type: "flow.completed", expectIncludes: ["flows", "automation-runs"] },
     {
       type: "convergence.activity.summarized",
-      expectIncludes: ["activities", "convergenceRuns", "stopped-drafting", "translationDashboard"],
+      expectIncludes: ["convergenceRuns", "stopped-drafting", "translationDashboard"],
     },
     { type: "push.automations.completed", expectIncludes: ["flows", "automation-runs"] },
     { type: "version.created", expectIncludes: ["projects", "project"] },
-    { type: "something.unknown", expectIncludes: ["activities", "auditlog"] },
+    { type: "something.unknown", expectIncludes: ["auditlog"] },
   ];
 
   for (const tc of cases) {
@@ -107,7 +107,6 @@ describe("planInvalidations → query-key mapping", () => {
       type: "convergence.activity.summarized",
       projectId: "p1",
     });
-    expect(plan.immediate).toContainEqual(["activities", "acme"]);
     expect(plan.debounced).toContainEqual(["convergenceRuns", "acme", "p1"]);
     expect(plan.debounced).toContainEqual(["stopped-drafting", "acme"]);
     expect(plan.debounced).toContainEqual(["translationDashboard", "acme", "p1"]);

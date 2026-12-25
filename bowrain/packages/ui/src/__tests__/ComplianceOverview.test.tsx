@@ -5,8 +5,8 @@ import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import type { ApiAdapter } from "../api/adapter";
 import type { ScoreTrend, VoiceSummary } from "../voice/types";
-import { ComplianceOverview } from "../context-hub/dashboard/ComplianceOverview";
-import { trendPoints } from "../context-hub/dashboard/ScoreTrendChart";
+import { ComplianceOverview } from "../context-hub/compliance/ComplianceOverview";
+import { trendPoints } from "../context-hub/compliance/ScoreTrendChart";
 
 const none: VoiceSummary = { stream: "main", overall: null, texts: 0, waiting: 0, languages: [] };
 
@@ -29,11 +29,16 @@ const day = (date: string, avg_score: number, waiting = 0): ScoreTrend => ({
   waiting,
 });
 
-function renderOverview(getVoiceSummary: () => Promise<VoiceSummary>, trend: ScoreTrend[] | Error) {
+function renderOverview(
+  getVoiceSummary: () => Promise<VoiceSummary>,
+  trend: ScoreTrend[] | Error,
+  picked?: string,
+) {
   const adapter = {
-    listProjects: vi
-      .fn()
-      .mockResolvedValue([{ id: "p-1", name: "Website", default_stream: "live" }]),
+    listProjects: vi.fn().mockResolvedValue([
+      { id: "p-1", name: "Website", default_stream: "live" },
+      { id: "p-2", name: "Shop", default_stream: "main" },
+    ]),
     listVoiceProfiles: vi.fn().mockResolvedValue([
       { id: "small", name: "Small", min_score: 50 },
       { id: "large", name: "Large", min_score: 95 },
@@ -67,7 +72,7 @@ function renderOverview(getVoiceSummary: () => Promise<VoiceSummary>, trend: Sco
             role: "owner",
           }}
         >
-          <ComplianceOverview />
+          <ComplianceOverview projectId={picked} />
         </WorkspaceProvider>
       </ApiProvider>
     </QueryClientProvider>,
@@ -88,6 +93,13 @@ describe("ComplianceOverview", () => {
     expect(adapter.getVoiceDrift).toHaveBeenCalledWith("demo", "p-1", { stream: "live" });
     expect(container.querySelector(".stroke-warning-ink")).not.toBeNull();
     expect(trendOf(container)).not.toBeNull();
+  });
+
+  it("follows the project picked for the page, and offers no choice of its own", async () => {
+    const { adapter } = renderOverview(async () => scored, [], "p-2");
+    expect(await screen.findByText("300 translations scored")).toBeInTheDocument();
+    expect(adapter.getVoiceSummary).toHaveBeenCalledExactlyOnceWith("demo", "p-2", "main");
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 
   it("says how many wait, and leaves the day a pass runs on out of the trend", async () => {

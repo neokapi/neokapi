@@ -348,11 +348,11 @@ export function ReviewRoute() {
                     setNotice(
                       <Approved
                         count={res.approved}
-                        onOpenRuns={
+                        onFollow={
                           res.review_completed
                             ? () =>
                                 void navigate({
-                                  to: "/$workspace/runs",
+                                  to: "/$workspace",
                                   params: { workspace: ws },
                                   search: inProject(projectId, stream),
                                 })
@@ -451,17 +451,17 @@ function WrittenBy({
 }
 
 /** What approving everything that passes did. */
-function Approved({ count, onOpenRuns }: { count: number; onOpenRuns?: () => void }) {
+function Approved({ count, onFollow }: { count: number; onFollow?: () => void }) {
   return (
     <>
       {t("{count, plural, one {# translation approved.} other {# translations approved.}}", {
         count,
       })}
-      {onOpenRuns && (
+      {onFollow && (
         <>
           {" "}
-          <Button size="sm" variant="link" className="h-auto p-0" onClick={onOpenRuns}>
-            Follow the run that delivers them
+          <Button size="sm" variant="link" className="h-auto p-0" onClick={onFollow}>
+            {t("See the delivery")}
           </Button>
         </>
       )}

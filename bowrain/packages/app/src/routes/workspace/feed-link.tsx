@@ -72,7 +72,14 @@ export function useFeedLink(ws: string, picked?: string): FeedLinkTo {
       }
       switch (entry.kind) {
         case "convergence_activity":
-          return <Link to="/$workspace/runs" params={params} search={search} {...props} />;
+          return entry.link.id ? (
+            <Link
+              to="/$workspace/runs/$run"
+              params={{ workspace: ws, run: entry.link.id }}
+              search={search}
+              {...props}
+            />
+          ) : null;
         case "change_set":
           return entry.link.id ? (
             <Link

@@ -33,14 +33,6 @@ function goConstValues(source: string, typeName: string): Set<string> {
   return out;
 }
 
-/** Go constant identifier → value, for the constants of one type. */
-function goConstIdents(source: string, typeName: string): Map<string, string> {
-  const re = new RegExp(`\\b(\\w+)\\s+${typeName}\\s*=\\s*"([^"]*)"`, "g");
-  const out = new Map<string, string>();
-  for (const m of source.matchAll(re)) out.set(m[1], m[2]);
-  return out;
-}
-
 /**
  * The body of the literal `marker` opens. The opening delimiter is the LAST one
  * on the marker's own line, so a type in the declaration (`struct{}{`,
@@ -170,13 +162,10 @@ const GO = {
   term: "core/model/term.go",
   storeTypes: "bowrain/core/store/types.go",
   knowledgeTypes: "bowrain/knowledge/types.go",
-  changeset: "bowrain/knowledge/changeset.go",
-  task: "bowrain/store/task.go",
   connector: "core/venue/connector/connector.go",
   publisher: "bowrain/core/connector/integration.go",
   connectorConfig: "bowrain/store/connector_config.go",
   handlersConnector: "bowrain/server/handlers_connector.go",
-  handlersActivity: "bowrain/server/handlers_activity.go",
   handlersBilling: "bowrain/server/handlers_billing.go",
   handlersCheck: "bowrain/server/handlers_check.go",
   finding: "core/check/finding.go",
@@ -189,7 +178,6 @@ const TS = {
   voiceGraph: "bowrain/packages/ui/src/types/brand-graph.ts",
   editorModel: "packages/editor/src/model.ts",
   blockStatus: "packages/editor/src/blockStatus.ts",
-  chip: "bowrain/packages/ui/src/components/ComplianceRateChip.tsx",
   atoms: "bowrain/packages/ui/src/context-hub/shell/atoms.tsx",
   restAdapter: "bowrain/packages/ui/src/api/rest-adapter.ts",
   voiceTypes: "bowrain/packages/ui/src/voice/types.ts",
@@ -201,13 +189,10 @@ const src = {
   term: readRepoFile(GO.term),
   storeTypes: readRepoFile(GO.storeTypes),
   knowledgeTypes: readRepoFile(GO.knowledgeTypes),
-  changeset: readRepoFile(GO.changeset),
-  task: readRepoFile(GO.task),
   connector: readRepoFile(GO.connector),
   publisher: readRepoFile(GO.publisher),
   connectorConfig: readRepoFile(GO.connectorConfig),
   handlersConnector: readRepoFile(GO.handlersConnector),
-  handlersActivity: readRepoFile(GO.handlersActivity),
   handlersBilling: readRepoFile(GO.handlersBilling),
   handlersCheck: readRepoFile(GO.handlersCheck),
   finding: readRepoFile(GO.finding),
@@ -217,7 +202,6 @@ const src = {
   voiceGraph: readRepoFile(TS.voiceGraph),
   editorModel: readRepoFile(TS.editorModel),
   blockStatus: readRepoFile(TS.blockStatus),
-  chip: readRepoFile(TS.chip),
   atoms: readRepoFile(TS.atoms),
   restAdapter: readRepoFile(TS.restAdapter),
   voiceTypes: readRepoFile(TS.voiceTypes),
@@ -279,14 +263,6 @@ describe("ComplianceBasis mirrors store.ComplianceBasis", () => {
       { path: TS.api, members: tsUnionMembers(src.api, "ComplianceBasis") },
     );
   });
-
-  it("has a tooltip explanation for every basis", () => {
-    expectSameMembers(
-      "ComplianceBasis explanations",
-      { path: GO.storeTypes, members },
-      { path: TS.chip, members: tsObjectKeys(src.chip, "const basisExplanations") },
-    );
-  });
 });
 
 describe("TermCompliance mirrors store.TermCompliance", () => {
@@ -325,53 +301,11 @@ describe("ChangeSetStatus mirrors knowledge.ChangeSetStatus", () => {
     );
   });
 
-  it("is badged and labelled completely by the brand hub", () => {
-    expectSameMembers(
-      "ChangeSetStatus badges",
-      { path: GO.knowledgeTypes, members },
-      { path: TS.atoms, members: tsObjectKeys(src.atoms, "const CHANGESET_STATUS_CLASS") },
-    );
+  it("is labelled completely by the context hub", () => {
     expectSameMembers(
       "ChangeSetStatus labels",
       { path: GO.knowledgeTypes, members },
       { path: TS.atoms, members: tsSwitchCases(src.atoms, "function changeSetStatusLabel(") },
-    );
-  });
-
-  it("agrees on which statuses are terminal", () => {
-    // Terminal = no outgoing edge, i.e. absent as a key of the Go transition
-    // table. Reading the table rather than a hand-list is the point: superseded
-    // became terminal without anyone editing a list of terminal statuses.
-    const idents = goConstIdents(src.knowledgeTypes, "ChangeSetStatus");
-    const table = blockAfter(src.changeset, "allowedChangeSetTransitions =");
-    const withEdges = new Set<string>();
-    for (const m of table.matchAll(/\n\t(ChangeSet\w+):\s*\{/g)) {
-      const value = idents.get(m[1]);
-      expect(value, `unknown status ${m[1]} keys the transition table`).toBeDefined();
-      withEdges.add(value!);
-    }
-    expect(withEdges.size).toBeGreaterThan(0);
-    const terminal = new Set([...members].filter((m) => !withEdges.has(m)));
-
-    expectSameMembers(
-      "TERMINAL_CHANGESET_STATUSES",
-      { path: GO.changeset, members: terminal },
-      {
-        path: TS.voiceGraph,
-        members: tsArrayMembers(src.voiceGraph, "TERMINAL_CHANGESET_STATUSES"),
-      },
-    );
-  });
-});
-
-describe("TaskStatus mirrors store.TaskStatus", () => {
-  it("enumerates every task lifecycle state", () => {
-    const members = goConstValues(src.task, "TaskStatus");
-    expect(members.size).toBeGreaterThan(1);
-    expectSameMembers(
-      "TaskStatus",
-      { path: GO.task, members },
-      { path: TS.api, members: tsUnionMembers(src.api, "TaskStatus") },
     );
   });
 });
@@ -436,29 +370,6 @@ describe("ConnectorStatusBatchResponse mirrors the batch read", () => {
         members: goStructJSONFields(src.handlersConnector, "ConnectorStatusBatchResponse"),
       },
       { path: TS.api, members: tsInterfaceFields(src.api, "ConnectorStatusBatch") },
-    );
-  });
-});
-
-describe("ActivityListResponse mirrors the activity page", () => {
-  it("declares every field the feed can receive", () => {
-    expectSameMembers(
-      "ActivityListResponse",
-      {
-        path: GO.handlersActivity,
-        members: goStructJSONFields(src.handlersActivity, "ActivityListResponse"),
-      },
-      { path: TS.api, members: tsInterfaceFields(src.api, "ActivityPage") },
-    );
-  });
-});
-
-describe("TaskResult mirrors the task page", () => {
-  it("declares every field the board can receive", () => {
-    expectSameMembers(
-      "TaskResult",
-      { path: GO.task, members: goStructJSONFields(src.task, "TaskResult") },
-      { path: TS.api, members: tsInterfaceFields(src.api, "TaskPage") },
     );
   });
 });

@@ -165,7 +165,7 @@ func TaskLink(slug string, task *bstore.Task) string {
 	case task.Data["changeset_id"] != "":
 		return applink.ChangeSet(slug, task.Data["changeset_id"])
 	case task.ProjectID == "":
-		return applink.Tasks(slug)
+		return applink.Review(slug, "", "")
 	case task.Data["proposal_id"] != "":
 		return applink.SourceProposal(slug, task.ProjectID, task.Stream, task.Data["proposal_id"])
 	case task.Type == bstore.TaskReview, task.Type == bstore.TaskReviewTerms, task.Type == bstore.TaskSourceReview:
@@ -322,7 +322,7 @@ func eventLink(ev platev.Event, slug string) string {
 	stream := ev.Data["stream"]
 	switch ev.Type {
 	case platev.EventQualityGateFail:
-		return applink.Languages(slug, ev.ProjectID, stream)
+		return applink.Language(slug, ev.ProjectID, stream, ev.Data["locale"])
 	case platev.EventVoiceDrift:
 		return applink.Voice(slug)
 	case platev.EventPushAutomationsCompleted:

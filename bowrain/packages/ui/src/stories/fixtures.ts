@@ -812,7 +812,7 @@ export const sampleAutomationRules: AutomationRule[] = [
     name: "Source review gate",
     trigger: "push.automations.completed",
     conditions: [],
-    actions: [{ Type: "create_source_review", Config: { reviewer: "user-1" } }],
+    actions: [{ Type: "create_source_review", Config: {} }],
     enabled: false,
     builtin: false,
     created_at: "2026-03-25T10:00:00Z",

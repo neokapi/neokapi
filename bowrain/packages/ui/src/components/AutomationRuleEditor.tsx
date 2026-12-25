@@ -102,7 +102,7 @@ function ConditionRow({
 // to pick rather than a leftover `mode` from a review action.
 const ACTION_DEFAULTS: Record<string, Record<string, string>> = {
   create_review_tasks: { mode: "review" },
-  create_source_review: { reviewer: "" },
+  create_source_review: {},
   run_flow: { flow: "" },
 };
 

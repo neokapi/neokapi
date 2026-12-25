@@ -603,8 +603,8 @@ const estimate = (ws: string, pid: string, token: string) =>
  * Every run settles the source first (server/convergence_orchestrator.go
  * `runSettleSource`): it stamps each block's SourceStatus and clears the
  * project's `written` gate. Until something does that, `ready` is 0, every
- * locale's pending count is 0 over the ready source, and the Run-now dialog
- * offers "Transport only" alone. Scoping the run to COLLAB_LOCALE, which the
+ * locale's pending count is 0 over the ready source, and the Run now dialog
+ * has nothing to start. Scoping the run to COLLAB_LOCALE, which the
  * pre-translate step already covered, leaves PENDING_LOCALE untouched, so the
  * settled project still owes a locale the work the walk starts on camera.
  *
@@ -664,9 +664,8 @@ async function clearPendingLocale(ws: string, pid: string, token: string): Promi
  * Leave the recording project able to start a real run: source past its gate,
  * and one target locale with pending work.
  *
- * Without both, `ConvergenceRunNowDialog` reads `pending === 0`, offers
- * "Transport only" alone, and the server answers that scope 204 and creates no
- * run, so `[data-testid="run-row"]` never arrives and the automations walk
+ * Without both, the Run now dialog has nothing to draft and its button stays
+ * off, so no run starts and the automations walk
  * times out (#2597). Both halves are checked rather than assumed: a seed that
  * leaves the project unable to run should say so here rather than in a take.
  */
@@ -684,10 +683,10 @@ async function ensureRunnableProject(ws: string, pid: string, token: string): Pr
   }
   if (!isRunnable(est)) {
     throw new Error(
-      `the Run-now dialog would offer transport only: ${describeReadiness(est)}`,
+      `the Run now dialog would have nothing to draft: ${describeReadiness(est)}`,
     );
   }
-  console.log(`  · convergence: ${describeReadiness(est)}, so "Translate all now" starts a real run`);
+  console.log(`  · convergence: ${describeReadiness(est)}, so Run now starts a real run`);
 }
 
 // ── the project behind the project-screens screenshots ───────────────────────────────

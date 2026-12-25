@@ -6,7 +6,6 @@ import {
   itemAddress,
   questionAddress,
   reviewSearch,
-  sourceAddress,
 } from "./review-address";
 
 const place = { project: "p1", stream: "main", line: "" };
@@ -80,7 +79,6 @@ describe("the address of an item of the queue", () => {
 
   it("is the one other pages link to", () => {
     expect(changeAddress("cs-1")).toBe("change:cs-1");
-    expect(sourceAddress("s-1")).toBe("source:s-1");
     expect(questionAddress("suggested:op-1")).toBe("question:op-1");
     expect(questionAddress("conflict:op-1")).toBe("question:op-1");
   });

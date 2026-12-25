@@ -5,16 +5,10 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
-import { TaskBoard } from "../components/TaskBoard";
 import { ConnectorsPanel } from "../components/ConnectorsPanel";
 import { AutomationHistory } from "../components/AutomationHistory";
 import type { ApiAdapter } from "../api/adapter";
-import type {
-  AutomationHistoryEntry,
-  ConnectorSyncStatus,
-  TaskInfo,
-  Workspace,
-} from "../types/api";
+import type { AutomationHistoryEntry, ConnectorSyncStatus, Workspace } from "../types/api";
 
 /**
  * The platform surfaces read their totals, filters and pages from the server
@@ -47,58 +41,6 @@ function renderWithProviders(ui: ReactNode, adapter: ApiAdapter) {
     </QueryClientProvider>,
   );
 }
-
-function makeTask(overrides: Partial<TaskInfo> = {}): TaskInfo {
-  return {
-    id: "task-1",
-    workspace_id: "ws-1",
-    project_id: "proj-1",
-    stream: "",
-    type: "translate",
-    status: "open",
-    priority: "normal",
-    title: "Translate homepage",
-    description: "",
-    assignee_id: "user-2",
-    created_by: "user-1",
-    completed_by: "",
-    data: {},
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    ...overrides,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// TaskBoard column headers
-// ---------------------------------------------------------------------------
-
-describe("TaskBoard column counts", () => {
-  it("wears the server's per-status totals, not the loaded page's length", async () => {
-    const user = userEvent.setup();
-    render(
-      <TaskBoard
-        tasks={[makeTask({ id: "t1", status: "open" })]}
-        statusCounts={{ open: 42, in_progress: 7, completed: 300, cancelled: 0 }}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Board" }));
-
-    expect(screen.getByText("Open (42)")).toBeInTheDocument();
-    expect(screen.getByText("In Progress (7)")).toBeInTheDocument();
-    expect(screen.getByText("Completed (300)")).toBeInTheDocument();
-  });
-
-  it("falls back to the page when the counts have not arrived", async () => {
-    const user = userEvent.setup();
-    render(<TaskBoard tasks={[makeTask({ id: "t1", status: "open" })]} />);
-
-    await user.click(screen.getByRole("button", { name: "Board" }));
-
-    expect(screen.getByText("Open (1)")).toBeInTheDocument();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Connectors panel

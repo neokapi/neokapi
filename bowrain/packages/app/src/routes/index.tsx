@@ -28,10 +28,7 @@ import {
   VoiceProfilesSkeleton,
   SettingsSkeleton,
   ExplorerSkeleton,
-  ActivityFeedSkeleton,
-  TaskBoardSkeleton,
   ErrorNotice,
-  PageContainer,
 } from "@neokapi/ui";
 import { searchInstallationId, searchSetupAction, searchSetupState } from "./installation-id";
 import {
@@ -44,6 +41,7 @@ import {
 } from "./intended-plan";
 import { stashAcquisitionSource } from "./acquisition";
 import { documentsSearch } from "./workspace/documents-address";
+import { feedSearch } from "./workspace/feed-address";
 import { changeAddress, reviewSearch } from "./workspace/review-address";
 import { passagePage, passageRouteOptions, passageSearch, signIn } from "../passage-link";
 import type { PlatformAdapter } from "../platform";
@@ -106,32 +104,6 @@ export interface WorkspaceRouteContext {
   user: User;
   workspaces: Workspace[];
   activeWorkspace: Workspace;
-}
-
-// The feed and board skeletons are content, shown inline by their components
-// too; as a route's pending state they sit in the page width of that route.
-function WideActivityFeedSkeleton() {
-  return (
-    <PageContainer width="wide">
-      <ActivityFeedSkeleton />
-    </PageContainer>
-  );
-}
-
-function FullActivityFeedSkeleton() {
-  return (
-    <PageContainer width="full" className="px-6 py-5">
-      <ActivityFeedSkeleton />
-    </PageContainer>
-  );
-}
-
-function WideTaskBoardSkeleton() {
-  return (
-    <PageContainer width="wide">
-      <TaskBoardSkeleton />
-    </PageContainer>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -505,41 +477,12 @@ const loadProject = async ({
 const homeRoute = createRoute({
   getParentRoute: () => placesRoute,
   path: "/",
+  // A period of the Explore time lens opens the feed of Home narrowed to it.
+  validateSearch: feedSearch,
   loaderDeps: projectDeps,
   loader: loadProject,
   pendingComponent: HomeSkeleton,
   component: byProject(ProjectHomeRoute, WorkspaceHomeRoute),
-});
-
-const activityRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "activity",
-  // A period of the Explore time lens opens the feed narrowed to it: `since`
-  // and `until` bound it, and each `at` is an `axis:value` the entries sit at
-  // (the feed route's `coordinate`). The explorer's `coordinate` is one point,
-  // a different value, so the name differs.
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { since?: string; until?: string; at?: string[] } => {
-    const str = (key: string) =>
-      typeof search[key] === "string" && search[key] !== "" ? (search[key] as string) : undefined;
-    const raw = search.at;
-    const at = (Array.isArray(raw) ? raw : [raw]).filter(
-      (x): x is string => typeof x === "string" && x.includes(":"),
-    );
-    return {
-      since: str("since"),
-      until: str("until"),
-      at: at.length ? at : undefined,
-    };
-  },
-  loaderDeps: projectDeps,
-  loader: loadProject,
-  pendingComponent: WideActivityFeedSkeleton,
-  component: byProject(
-    lazyRouteComponent(() => import("./workspace/project-feed"), "ProjectFeedRoute"),
-    lazyRouteComponent(() => import("./workspace/activities"), "ActivitiesRoute"),
-  ),
 });
 
 // One feed entry's own feed: the nodes a push, a review summary or a context
@@ -567,33 +510,16 @@ const activityLedToRoute = createRoute({
   component: lazyRouteComponent(() => import("./workspace/feed-led-to"), "FeedLedToRoute"),
 });
 
-// What was done to terms, rules and voice, session by session.
-const activityContextRoute = createRoute({
+// One run of the drafting: how far it is, and what it waits for.
+const runRoute = createRoute({
   getParentRoute: () => placesRoute,
-  path: "activity/context",
-  pendingComponent: FullActivityFeedSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/context-activity"),
-    "ContextActivityRoute",
-  ),
-});
-
-const tasksRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "tasks",
-  pendingComponent: WideTaskBoardSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/tasks"), "TasksRoute"),
-});
-
-const runsRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "runs",
+  path: "runs/$run",
   loaderDeps: projectDeps,
   loader: loadProject,
   pendingComponent: TablePageSkeleton,
   component: byProject(
-    lazyRouteComponent(() => import("./workspace/runs"), "RunsRoute"),
-    chooseProject(() => t("Runs")),
+    lazyRouteComponent(() => import("./workspace/run"), "RunRoute"),
+    chooseProject(() => t("Drafting")),
   ),
 });
 
@@ -635,30 +561,6 @@ const documentsRoute = createRoute({
   component: byProject(
     lazyRouteComponent(() => import("./workspace/documents"), "DocumentsRoute"),
     lazyRouteComponent(() => import("./workspace/documents-projects"), "DocumentsOfProjects"),
-  ),
-});
-
-// Whether each language can ship. What there is in one language is a filter of
-// the documents, so an address that names one opens them.
-const languagesRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "content/languages",
-  beforeLoad: ({ location, params }) => {
-    const search = location.search as Record<string, unknown>;
-    if (!documentsSearch(search).locale) return;
-    throw redirect({
-      to: "/$workspace/content",
-      params: { workspace: params.workspace },
-      search,
-      replace: true,
-    });
-  },
-  loaderDeps: projectDeps,
-  loader: loadProject,
-  pendingComponent: TablePageSkeleton,
-  component: byProject(
-    lazyRouteComponent(() => import("./workspace/languages"), "LanguagesRoute"),
-    chooseProject(() => t("Languages")),
   ),
 });
 
@@ -940,8 +842,8 @@ const contextVoiceComplianceRoute = createRoute({
   path: "compliance",
   pendingComponent: DashboardSkeleton,
   component: lazyRouteComponent(
-    () => import("./workspace/context-dashboard"),
-    "ContextDashboardRoute",
+    () => import("./workspace/context-compliance"),
+    "ContextComplianceRoute",
   ),
 });
 
@@ -1108,16 +1010,54 @@ const streamLinkRoute = createRoute({
   },
 });
 
-const runsLinkRoute = createRoute({
+// Home holds what the pages of a project's activity, runs and languages showed.
+const HOME_PAGES = ["activity", "activity/context", "runs"] as const;
+const homeLinkRoutes = HOME_PAGES.map((path) =>
+  createRoute({
+    getParentRoute: () => workspaceRoute,
+    path,
+    beforeLoad: ({ params, search }) => {
+      throw redirect({ to: "/$workspace", params, search, replace: true });
+    },
+  }),
+);
+
+const projectRunsLinkRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "p/$projectId/s/$stream/runs",
   beforeLoad: ({ params, search }) => {
     throw redirect({
-      to: "/$workspace/runs",
+      to: "/$workspace",
       params: { workspace: params.workspace },
       search: linkSearch(search, params.projectId, params.stream),
       replace: true,
     });
+  },
+});
+
+// What waits for somebody stands in Review.
+const tasksLinkRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "tasks",
+  beforeLoad: ({ params, search }) => {
+    throw redirect({ to: "/$workspace/review", params, search, replace: true });
+  },
+});
+
+/** The documents in the language an address names, or Home, which lists the languages. */
+const languagesPage = (workspace: string, search: ProjectSearch) =>
+  redirect({
+    to: documentsSearch({ ...search }).locale ? "/$workspace/content" : "/$workspace",
+    params: { workspace },
+    search,
+    replace: true,
+  });
+
+const languagesLinkRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "content/languages",
+  beforeLoad: ({ params, search }) => {
+    throw languagesPage(params.workspace, search);
   },
 });
 
@@ -1134,16 +1074,11 @@ const reviewLinkRoute = createRoute({
   },
 });
 
-const languagesLinkRoute = createRoute({
+const projectLanguagesLinkRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "p/$projectId/s/$stream/languages",
   beforeLoad: ({ params, search }) => {
-    throw redirect({
-      to: "/$workspace/content/languages",
-      params: { workspace: params.workspace },
-      search: linkSearch(search, params.projectId, params.stream),
-      replace: true,
-    });
+    throw languagesPage(params.workspace, linkSearch(search, params.projectId, params.stream));
   },
 });
 
@@ -1225,15 +1160,11 @@ const routeTree = rootRoute.addChildren([
   workspaceRoute.addChildren([
     placesRoute.addChildren([
       homeRoute,
-      activityRoute,
-      activityContextRoute,
       activityEntryRoute,
       activityLedToRoute,
-      tasksRoute,
-      runsRoute,
+      runRoute,
       reviewRoute,
       documentsRoute,
-      languagesRoute,
       contextRoute.addChildren([
         contextIndexRoute,
         contextExplorerRoute,
@@ -1271,9 +1202,12 @@ const routeTree = rootRoute.addChildren([
     userSettingsRoute,
     projectLinkRoute,
     streamLinkRoute,
-    runsLinkRoute,
+    ...homeLinkRoutes,
+    projectRunsLinkRoute,
+    tasksLinkRoute,
     reviewLinkRoute,
     languagesLinkRoute,
+    projectLanguagesLinkRoute,
     pinnedLinkRoute,
     changeLinkRoute,
     reviewChangeLinkRoute,

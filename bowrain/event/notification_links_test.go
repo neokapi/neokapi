@@ -78,7 +78,7 @@ func TestNotificationsLinkWhatTheyAreAbout(t *testing.T) {
 		send func()
 		want string
 	}{
-		{"quality gate failure", event(platev.EventQualityGateFail, map[string]string{"stream": "spring", "gate_name": "translated", "locale": "fr"}), "/acme/content/languages?project=p1&stream=spring"},
+		{"quality gate failure", event(platev.EventQualityGateFail, map[string]string{"stream": "spring", "gate_name": "translated", "locale": "fr"}), "/acme/content?project=p1&stream=spring&locale=fr"},
 		{"voice drift", event(platev.EventVoiceDrift, nil), "/acme/context/voice/compliance"},
 		{"pushed content", event(platev.EventPushCompleted, map[string]string{"stream": "pr/7"}), "/acme/content?project=p1&stream=pr%2F7"},
 		{"content ready for review", event(platev.EventPushAutomationsCompleted, nil), "/acme/review?project=p1"},
@@ -88,7 +88,7 @@ func TestNotificationsLinkWhatTheyAreAbout(t *testing.T) {
 		{"translation task", task(bstore.TaskTranslate, "p1", map[string]string{"locale": "zh-Hant"}), "/acme/content?project=p1&locale=zh-Hant&show=untranslated"},
 		{"source proposal task", task(bstore.TaskSourceReview, "p1", map[string]string{"proposal_id": "x"}), "/acme/review?project=p1&kind=source&item=source%3Ax"},
 		{"context change task", task(bstore.TaskReviewTerms, "", map[string]string{"changeset_id": "cs1"}), "/acme/review?item=change%3Acs1"},
-		{"workspace task", task(bstore.TaskReview, "", nil), "/acme/tasks"},
+		{"workspace task", task(bstore.TaskReview, "", nil), "/acme/review"},
 		{"deadline", func() {
 			d.DispatchDeadlineApproaching(t.Context(), &bstore.Task{
 				ID: "t1", WorkspaceID: "w1", ProjectID: "p1", Type: bstore.TaskTranslate, AssigneeID: "user-1", Title: "Pricing page", DueAt: &due,

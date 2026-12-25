@@ -7,8 +7,6 @@ import {
   VoiceProfilesSkeleton,
   SettingsSkeleton,
   ExplorerSkeleton,
-  ActivityFeedSkeleton,
-  TaskBoardSkeleton,
 } from "../../components/skeletons";
 
 const meta: Meta = {
@@ -52,20 +50,4 @@ export const Settings: Story = {
 
 export const Explorer: Story = {
   render: () => <ExplorerSkeleton />,
-};
-
-export const ActivityFeed: Story = {
-  render: () => (
-    <div style={{ maxWidth: 480 }}>
-      <ActivityFeedSkeleton />
-    </div>
-  ),
-};
-
-export const TaskBoard: Story = {
-  render: () => (
-    <div style={{ maxWidth: 960 }}>
-      <TaskBoardSkeleton />
-    </div>
-  ),
 };

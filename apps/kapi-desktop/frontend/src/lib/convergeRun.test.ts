@@ -93,6 +93,5 @@ describe("reduceConvergeRun (typed converge_event stream)", () => {
     ]);
     expect(model.passes.map((p) => p.pass)).toEqual([1, 2]);
     expect(model.materializedFiles).toBe(12);
-    expect(model.finalState).toBe("converged");
   });
 });

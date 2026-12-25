@@ -14,8 +14,6 @@ import type {
   LocaleTranslationStats,
   ArchivedProject,
   NotificationInfo,
-  ActivityInfo,
-  TaskInfo,
   RoleTemplate,
 } from "../../types/api";
 
@@ -566,85 +564,6 @@ export const sampleNotifications: NotificationInfo[] = [
     body: "AI translation and extraction completed — content is ready for human review",
     read: false,
     created_at: new Date(Date.now() - 12 * 60000).toISOString(),
-  },
-];
-
-// ---------------------------------------------------------------------------
-// Activities
-// ---------------------------------------------------------------------------
-
-export const sampleActivities: ActivityInfo[] = [
-  {
-    id: "act-1",
-    workspace_id: "ws-1",
-    actor_id: "user-1",
-    type: "translation.completed",
-    summary: "completed translation of about.json to fr-FR",
-    actor_name: "Alice Chen",
-    created_at: new Date(Date.now() - 10 * 60000).toISOString(),
-  },
-  {
-    id: "act-2",
-    workspace_id: "ws-1",
-    actor_id: "user-2",
-    type: "review.passed",
-    summary: "approved translations for landing.html (de-DE)",
-    actor_name: "Bob Martinez",
-    created_at: new Date(Date.now() - 3600000).toISOString(),
-  },
-  {
-    id: "act-3",
-    workspace_id: "ws-1",
-    actor_id: "user-1",
-    type: "stream.created",
-    summary: "created stream feature/translations",
-    actor_name: "Alice Chen",
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-  },
-];
-
-// ---------------------------------------------------------------------------
-// Tasks
-// ---------------------------------------------------------------------------
-
-export const sampleTasks: TaskInfo[] = [
-  {
-    id: "task-1",
-    workspace_id: "ws-1",
-    project_id: "proj-1",
-    type: "review",
-    title: "Review fr-FR translations for landing.html",
-    status: "open",
-    priority: "high",
-    created_by: "user-1",
-    created_at: new Date(Date.now() - 3600000).toISOString(),
-    updated_at: new Date(Date.now() - 3600000).toISOString(),
-    due_at: new Date(Date.now() + 86400000).toISOString(),
-  },
-  {
-    id: "task-2",
-    workspace_id: "ws-1",
-    project_id: "proj-1",
-    type: "translate",
-    title: "Translate api-reference.md to ja-JP",
-    status: "in_progress",
-    priority: "normal",
-    created_by: "user-1",
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-    updated_at: new Date(Date.now() - 86400000).toISOString(),
-  },
-  {
-    id: "task-3",
-    workspace_id: "ws-1",
-    project_id: "proj-1",
-    type: "fix_quality",
-    title: "Fix terminology in about.json",
-    status: "open",
-    priority: "urgent",
-    created_by: "user-2",
-    created_at: new Date(Date.now() - 7200000).toISOString(),
-    updated_at: new Date(Date.now() - 7200000).toISOString(),
-    due_at: new Date(Date.now() - 3600000).toISOString(), // overdue
   },
 ];
 

@@ -14,7 +14,7 @@ API transport and host adapter, and adds the screens its host needs.
 
 | Package | Path | Contains |
 | --- | --- | --- |
-| `@neokapi/ui` | `bowrain/packages/ui` | The surfaces: the app shell (the places, their tabs, the project picker and the top bar), the project dashboard and project view, the editor, the review surfaces, the context hub and explorer, the content memory and terms explorers, automations, connectors, streams, members and settings panels, and the `RestApiAdapter`. |
+| `@neokapi/ui` | `bowrain/packages/ui` | The surfaces: the app shell (the places, their tabs, the project picker and the top bar), the project languages and the feed of Home, the document page and the editor, the review surfaces, the context hub and explorer, the content memory and terms explorers, automations, connectors, streams, members and settings panels, and the `RestApiAdapter`. |
 | `@neokapi/bowrain-app` | `bowrain/packages/app` | `BowrainApp` and the router: the routes of the four places and Settings, the flows editor under a project's automations, the account pages (login, join, claim, welcome, device verification, email confirmation) and the pricing page. |
 
 A shell gives `BowrainApp` two things: an `ApiAdapter`, which sends every

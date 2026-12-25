@@ -547,14 +547,14 @@ func (s *Server) absoluteAppURL(path string) string {
 	return s.ownOrigin().link(path)
 }
 
-// jobFailureLink points at the surface where the failure can be read and the
-// work re-run: the project's run history. A job with no project, nothing
+// jobFailureLink points at the project's own page, where a run can be started
+// again. The message itself says what failed. A job with no project, nothing
 // enqueues one today, but the event shape permits it, lands on the workspace.
 func jobFailureLink(wsSlug string, ev platev.Event) string {
 	if wsSlug == "" {
 		return "/"
 	}
-	return applink.Runs(wsSlug, ev.ProjectID, ev.Data["stream"])
+	return applink.Home(wsSlug, ev.ProjectID, ev.Data["stream"])
 }
 
 // jobKindProse renders a job kind as the noun a reader would use. The wire

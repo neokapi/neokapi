@@ -39,7 +39,7 @@ interface JobFailuresEmailProps {
   count: string;
   /** The one-line reason the jobs share, as the worker recorded it. */
   reason: string;
-  /** Deep link to where the failures can be inspected and re-run. */
+  /** Link to the project, where the work can be started again. */
   jobURL: string;
   /** Page where the reader turns this email off, for the workspace it is about. */
   settingsURL: string;
@@ -100,7 +100,7 @@ export const JobFailuresEmail = ({
 
           <Section style={btnWrapper}>
             <Button href={jobURL} style={btn}>
-              Open the run history
+              Open the project
             </Button>
           </Section>
 

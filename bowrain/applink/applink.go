@@ -2,7 +2,7 @@
 // notifications, emails and pull request checks open. Each page has one
 // function here, so a page that moves changes its address in one place.
 //
-// A link is a path from the app's root, such as "/acme/runs?project=x", and the
+// A link is a path from the app's root, such as "/acme/review?project=x", and the
 // app opens it as it stands. Absolute puts the app's origin in front of it for
 // a reader who is outside the app.
 //
@@ -48,8 +48,9 @@ func ConfirmEmail(token string) string {
 	return "/account/confirm-email?token=" + url.QueryEscape(token)
 }
 
-// Tasks is the workspace's task board.
-func Tasks(ws string) string { return in(Workspace(ws), "/tasks") }
+// Home is a project's own page on a stream: what waits, what changed and how
+// far each language is. With no project it is the workspace's.
+func Home(ws, project, stream string) string { return place(ws, "", project, stream) }
 
 // ChangeSet is the review queue opened on one change to the workspace's
 // context.
@@ -68,23 +69,32 @@ func Voice(ws string) string { return in(Workspace(ws), "/context/voice/complian
 // workspace's own page.
 func Project(ws, project, stream string) string { return place(ws, "/content", project, stream) }
 
+// Language is a project's documents in one language, with how far each is. With
+// no language it is the project's own page, which lists them.
+func Language(ws, project, stream, locale string) string {
+	if ws == "" || project == "" || locale == "" {
+		return Home(ws, project, stream)
+	}
+	return Project(ws, project, stream) + "&locale=" + url.QueryEscape(locale)
+}
+
 // ToTranslate is a project's documents with a text that is not translated into
 // a language yet. With no language it is all of its documents.
 func ToTranslate(ws, project, stream, locale string) string {
-	link := Project(ws, project, stream)
 	if ws == "" || project == "" || locale == "" {
-		return link
+		return Project(ws, project, stream)
 	}
-	return link + "&locale=" + url.QueryEscape(locale) + "&show=untranslated"
+	return Language(ws, project, stream, locale) + "&show=untranslated"
 }
 
-// Languages is the state of a project's languages on a stream.
-func Languages(ws, project, stream string) string {
-	return place(ws, "/content/languages", project, stream)
+// Review is a project's review queue on a stream. With no project it is the
+// queue of every project.
+func Review(ws, project, stream string) string {
+	if project == "" {
+		return in(Workspace(ws), "/review")
+	}
+	return place(ws, "/review", project, stream)
 }
-
-// Review is a project's review queue on a stream.
-func Review(ws, project, stream string) string { return place(ws, "/review", project, stream) }
 
 // SourceProposal is the review queue opened on one proposed change to the
 // source, among the others.
@@ -94,9 +104,6 @@ func SourceProposal(ws, project, stream, id string) string {
 	}
 	return Review(ws, project, stream) + "&kind=source&item=" + url.QueryEscape("source:"+id)
 }
-
-// Runs is a project's run history on a stream.
-func Runs(ws, project, stream string) string { return place(ws, "/runs", project, stream) }
 
 // Passage is a text of a project in its document, for whoever may read it: the
 // block and the edition at names. A link is stored, mailed and written into a

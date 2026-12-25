@@ -125,14 +125,12 @@ export const WatchEndedEarly: Story = {
   },
 };
 
-/** bowrain's Runs surface: a run header, ship badges, logs, and done footer. */
-export const WithHeaderAndLogs: Story = {
+/** A run on the server: ship badges, logs, and done footer. */
+export const WithLogs: Story = {
   args: {
-    run: { id: "run-8f2a1c0e", trigger: "manual", created_at: new Date().toISOString() },
     model: {
       ...settledModel,
       done: true,
-      finalState: "parked",
       materializedFiles: 3,
       logs: ["Extracted 128 blocks from 4 files", "Transport: streamed 2 passes"],
       passes: settledModel.passes.map((p) => ({

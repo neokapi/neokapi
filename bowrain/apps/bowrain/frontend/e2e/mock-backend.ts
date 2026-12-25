@@ -454,9 +454,6 @@ export async function injectMockBackend(page: Page) {
         ],
 
         // Workspace chrome the shell polls on every page.
-        ["GET", /^\/api\/v1\/[^/]+\/activities$/, () => ({ activities: [], new_count: 0 })],
-        ["GET", /^\/api\/v1\/[^/]+\/tasks\/counts$/, () => ({ total: 0, by_status: {} })],
-        ["GET", /^\/api\/v1\/[^/]+\/tasks$/, () => ({ tasks: [], total: 0 })],
         // Home: what needs the reader, what changed, and the drafting that is paused.
         [
           "GET",
@@ -466,7 +463,6 @@ export async function injectMockBackend(page: Page) {
         ["GET", /^\/api\/v1\/[^/]+\/feed$/, () => ({ entries: [] })],
         ["GET", /^\/api\/v1\/[^/]+\/drafting$/, () => ({ stopped: [] })],
         ["GET", /^\/api\/v1\/[^/]+\/voice\/rollup$/, () => ({ projects: [] })],
-        ["GET", /^\/api\/v1\/[^/]+\/changesets\/counts$/, () => ({ total: 0, by_status: {} })],
         ["GET", /^\/api\/v1\/[^/]+\/changesets$/, () => []],
         ["GET", /^\/api\/v1\/[^/]+\/connectors$/, () => []],
         // The project's Automations tab opens on its run history.
