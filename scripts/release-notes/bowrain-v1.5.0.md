@@ -42,9 +42,7 @@ The phone app has the same places as the web app. Under **Review** you keep, edi
 - Open a text to see the voice and the terms that apply to it, where each one was set, and the decisions made about it.
 - Try a change, such as a new term rule, and see what it would affect.
 - Every text on Explore and in the audit log leads to its place in the document. ([#5400](https://github.com/neokapi/neokapi/pull/5400))
-<!-- KEEP IF #5411 -->
 - So do the decisions listed in the phone app, and each text under **What this touches**. ([#5411](https://github.com/neokapi/neokapi/pull/5411))
-<!-- /KEEP -->
 - Pin a collection to keep it at hand for the whole team. ([#4093](https://github.com/neokapi/neokapi/pull/4093), [#4226](https://github.com/neokapi/neokapi/pull/4226))
 
 ### Change terms and voices together
@@ -117,6 +115,7 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 ### Checks decide more
 
 - **Bowrain fails what `kapi check` fails**: a translation that lost a placeholder, breaks a term rule or a required pattern, or repeats its source. After the upgrade it checks every translation again, and a language can go from Translated to Pending for texts nobody touched. Approve a name that is right as it is, or keep it as a term that stays the same in every language. ([#4863](https://github.com/neokapi/neokapi/pull/4863), [#4786](https://github.com/neokapi/neokapi/pull/4786), [#5249](https://github.com/neokapi/neokapi/pull/5249), [#5337](https://github.com/neokapi/neokapi/pull/5337))
+- **Source texts are checked against the terms in every project**, also without a voice. Where a word is to be avoided, the browser refuses an edit that brings it in. ([#5398](https://github.com/neokapi/neokapi/pull/5398))
 - **A published bundle leaves out a translation that fails a check**, and the site shows the original text there. Correct the translation, and the next bundle has it. ([#5359](https://github.com/neokapi/neokapi/pull/5359))
 - **A language whose voice was deleted isn't published** until you choose a voice that works. ([#5147](https://github.com/neokapi/neokapi/pull/5147), [#5359](https://github.com/neokapi/neokapi/pull/5359))
 - **A voice score counts for the present words only.** After an edit, **Approve all that pass** leaves a text out until it has been judged again. ([#5147](https://github.com/neokapi/neokapi/pull/5147), [#5160](https://github.com/neokapi/neokapi/pull/5160))
@@ -126,9 +125,7 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 ### Who may decide
 
 - **A word to prefer or to avoid waits for another member**, also when its author manages terms. So does taking away such a rule. ([#4750](https://github.com/neokapi/neokapi/pull/4750), [#4642](https://github.com/neokapi/neokapi/pull/4642), [#4666](https://github.com/neokapi/neokapi/pull/4666), [#5258](https://github.com/neokapi/neokapi/pull/5258))
-<!-- KEEP IF #5412 -->
 - **Where a rule applies is part of the review.** Limiting a rule to one brand or channel, or lifting such a limit, waits for another member. The page of the change says where it applies now and before. ([#5412](https://github.com/neokapi/neokapi/pull/5412))
-<!-- /KEEP -->
 - **Keeping a rule** takes the right to review, and to change the term in every project that has it. Without both, your answer is a suggestion. ([#5349](https://github.com/neokapi/neokapi/pull/5349))
 - **Rejecting a translation** takes the permission to review its language. A member who may only translate edits the text or leaves a note. ([#5156](https://github.com/neokapi/neokapi/pull/5156), [#5204](https://github.com/neokapi/neokapi/pull/5204))
 - **Changing a voice** takes the permission `manage_voice` in the whole workspace. Anybody else's change is a suggestion. ([#5281](https://github.com/neokapi/neokapi/pull/5281))
@@ -139,9 +136,7 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 ### Files, repositories and streams
 
 - **Translations go into the files your repository holds.** A pull request changes the texts of each file and leaves the rest as it is. A text without a translation of its own stays in the source language, and the pull request lists each file it leaves out, with the reason. ([#5178](https://github.com/neokapi/neokapi/pull/5178), [#5194](https://github.com/neokapi/neokapi/pull/5194), [#5198](https://github.com/neokapi/neokapi/pull/5198), [#5244](https://github.com/neokapi/neokapi/pull/5244))
-<!-- KEEP IF #5409 -->
 - **A push sends the pictures, video and sound inside Word and PowerPoint files**, as before. The first push from a checkout says so now, and names the kinds. `exclude`, `max_size` and `enabled: false` under `assets:` in `kapi.yaml` keep them out. What earlier pushes sent stays on the server. ([#5409](https://github.com/neokapi/neokapi/pull/5409))
-<!-- /KEEP -->
 - **An upload is drafted at once**, and so is what a connector fetches. To choose the moment yourself, set **When new content arrives** to **Wait until somebody starts a run**, under **Settings → General** of the project. ([#5186](https://github.com/neokapi/neokapi/pull/5186))
 - **Git connectors use https.** Change an `ssh`, `git://` or `git@host:path` address. An address on a private network is refused. ([#4837](https://github.com/neokapi/neokapi/pull/4837))
 - **A repository feeds one project of a workspace** through the GitHub App. ([#5068](https://github.com/neokapi/neokapi/pull/5068))
@@ -170,7 +165,6 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 - `PUT /api/v1/<workspace>/<project>/members/<user>` answers 400 without a `role_id`. Deleting the binding of another group answers 404, and deleting a role in use 409 with the code `role_in_use`. ([#5152](https://github.com/neokapi/neokapi/pull/5152), [#5159](https://github.com/neokapi/neokapi/pull/5159))
 - Roles, role overrides and deny rules answer 400 for a permission the server doesn't know, and name it. Before, they dropped it. The old name `manage_tm` is refused too: send `manage_memory`. A deny rule names at least one permission. `PUT /api/v1/<workspace>/role-overrides/owner` answers 400 without `manage_members`, and an empty list of permissions brings back the built-in ones of any role. ([#5171](https://github.com/neokapi/neokapi/pull/5171))
 - `POST /api/v1/workspaces` answers 409 for an address that is in use or reserved, and 400 for one that has a wrong format or is one of Bowrain's own, such as `settings`. `PATCH /api/v1/<workspace>` answers the same for a new `slug`. `GET /api/v1/auth/check-slug` has the new reason `not_allowed` for Bowrain's own addresses. ([#5183](https://github.com/neokapi/neokapi/pull/5183), [#5195](https://github.com/neokapi/neokapi/pull/5195), [#5200](https://github.com/neokapi/neokapi/pull/5200))
-- The `data` of an activity no longer holds `workspace_slug`. ([#5200](https://github.com/neokapi/neokapi/pull/5200))
 - `GET /api/v1/<workspace>/digest-settings` answers `"frequency": "off"` for a person who has not chosen. It answered `daily`. ([#5189](https://github.com/neokapi/neokapi/pull/5189))
 - Translating a text in the editor answers 503 with the code `context_unread` while its voice, terms or settings can't be read. ([#5281](https://github.com/neokapi/neokapi/pull/5281))
 - `POST /api/v1/<workspace>/context-scans/<id>/approve` answers `profile: null` and `profile_action: "suggested"` for a voice that waits, and counts terms that wait in `concepts_suggested`. `GET /api/v1/<workspace>/permissions` answers with your own permissions in the workspace. ([#5281](https://github.com/neokapi/neokapi/pull/5281))
@@ -195,7 +189,6 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 - A provider configuration needs its API key again when its type or address changes, and answers 400 for an unknown type. ([#4955](https://github.com/neokapi/neokapi/pull/4955), [#4801](https://github.com/neokapi/neokapi/pull/4801))
 - `POST /api/v1/<workspace>/connectors` adds a connector and never replaces one. It answers 409 for an id in use, and when the project has connected the same repository, site, file or account. Change a connector with `PUT /api/v1/<workspace>/connectors/<id>`. ([#5068](https://github.com/neokapi/neokapi/pull/5068))
 - A connector needs its credentials again when its address moves to another scheme, host or port. ([#5062](https://github.com/neokapi/neokapi/pull/5062))
-- A task can be given only to a member who may view its project. Creating, changing or assigning one for anybody else answers 422. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - `author` in the history of a text is empty where it held an email address. `authorName` is unchanged. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - `POST /api/v1/<workspace>/<project>/reader/<stream>/fix` and `/fix-file` are removed. Use `POST /api/v1/<workspace>/projects/<project>/streams/<stream>/changes/propose`, which takes the same change set as `/changes` and needs permission to review. A finding of `GET …/reader/<stream>` now holds the change to send as `fix`. ([#5081](https://github.com/neokapi/neokapi/pull/5081))
 - The voice among the rules of `GET …/reader/<stream>` has its parts in a field `voice`, and no field `from`. ([#5193](https://github.com/neokapi/neokapi/pull/5193))
@@ -213,7 +206,7 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 - The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
 - `GET /api/v1/<workspace>/<project>/preview/<item>` with a `locale` returns that language, and 404 for a language the project doesn't write. ([#5025](https://github.com/neokapi/neokapi/pull/5025))
 - The list of a project's members needs the permission to view its content. ([#5037](https://github.com/neokapi/neokapi/pull/5037))
-- Every read needs a permission. Reading a project, or what the projects share, such as the connectors, voice profiles and activity, needs the permission to view content. Without it, an address that names the project answers 403. A job, task, connector or memory entry of that project answers 404, as one that doesn't exist does. ([#4792](https://github.com/neokapi/neokapi/pull/4792), [#5058](https://github.com/neokapi/neokapi/pull/5058))
+- Every read needs a permission. Reading a project, or what the projects share, such as the connectors, voice profiles and activity, needs the permission to view content. Without it, an address that names the project answers 403. A job, connector or memory entry of that project answers 404, as one that doesn't exist does. ([#4792](https://github.com/neokapi/neokapi/pull/4792), [#5058](https://github.com/neokapi/neokapi/pull/5058))
 - A project's extraction settings and its AI usage need the permission to manage the project. Invoices are for the workspace's owner. ([#5058](https://github.com/neokapi/neokapi/pull/5058))
 - Approving a change that came from a push needs `shown`, the digests of what the page showed, and answers 428 without it. When a term of the change was edited after the approval, a merge answers 409 and the change waits for approval again. ([#5349](https://github.com/neokapi/neokapi/pull/5349))
 - `GET /api/v1/<workspace>/activities` and `/activities/seen`, `/loop-rollup`, `/tasks` with its routes, and `/changesets/counts` are gone. Use `/feed`, `/drafting`, `/review/queue` and the status filter of `/changesets`. Nothing replaces `/activities/seen`. ([#5399](https://github.com/neokapi/neokapi/pull/5399))
@@ -251,7 +244,7 @@ The server's own `BOWRAIN_*` settings keep their names. The variables that kapi 
 - Each route, MCP tool and event stream checks what the caller may do in the project it acts on. A record of another project answers 404, as a record that doesn't exist does. ([#4760](https://github.com/neokapi/neokapi/pull/4760), [#4759](https://github.com/neokapi/neokapi/pull/4759), [#4732](https://github.com/neokapi/neokapi/pull/4732), [#4785](https://github.com/neokapi/neokapi/pull/4785), [#4735](https://github.com/neokapi/neokapi/pull/4735), [#4703](https://github.com/neokapi/neokapi/pull/4703))
 - A flow and every tool job keep approved translations. Drafting an approved translation again needs permission to review its language. ([#4775](https://github.com/neokapi/neokapi/pull/4775))
 - Under a policy that blocks approving your own work, you can't approve your wording after a push copies it to another file. ([#4772](https://github.com/neokapi/neokapi/pull/4772))
-- The lists of projects, tasks, activity, jobs and connectors, and their counts, hold the projects whose content you may view. So do the live updates of an open page, which follow a change to your access within 30 seconds. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
+- The lists of projects, activity, jobs and connectors, and their counts, hold the projects whose content you may view. So do the live updates of an open page, which follow a change to your access within 30 seconds. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - Over the MCP server and gRPC, a project whose content you may not view isn't found by id, by name or in a list. You see the change sets that concern only what you may view. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
 - An API token limited to one project, with the scope `project:<id>:*`, reads that project's lists, counts and live updates, and nothing else of the workspace. ([#5058](https://github.com/neokapi/neokapi/pull/5058), [#5074](https://github.com/neokapi/neokapi/pull/5074))
 - API tokens can call the MCP server. ([#4193](https://github.com/neokapi/neokapi/pull/4193))
@@ -359,4 +352,4 @@ The kapi CLI and Kapi Desktop are released separately, under the tag `v1.5.0`. T
 
 Server images are published as `ghcr.io/neokapi/bowrain-server:1.5.0`, `ghcr.io/neokapi/bowrain-worker:1.5.0`, `ghcr.io/neokapi/bowrain-web:1.5.0` and `ghcr.io/neokapi/bowrain-keycloak:1.5.0`. To pull them, sign in with `docker login ghcr.io`, with an account that can read the neokapi packages.
 
-Plugin archives, each with a signature bundle (`.sigstore.json`), and Bowrain Desktop for macOS and Linux are attached below. Verify a download against `checksums.txt`. The Windows installers and packages follow a few days after this release.
+Plugin archives, each with a signature bundle (`.sigstore.json`), and Bowrain Desktop for macOS and Linux are attached below. `checksums.txt` lists the plugin archives. GitHub shows the SHA-256 checksum of every file below. The Windows installers and packages follow a few days after this release.
