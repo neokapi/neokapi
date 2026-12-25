@@ -203,9 +203,8 @@ func TestPush_SendsADecisionUnderTheNameItsTextHasNow(t *testing.T) {
 
 // Two neighbors with one wording and one translation have different verdicts,
 // and a paragraph is added above, so the first takes the name the second had. A
-// push sends the second one's verdict for the second text and none for the
-// first: what the venue holds on the first stays as it is. A pull files them the
-// same way.
+// push sends each text's own verdict, with its own time, under the name the text
+// has now. A pull files them the same way.
 func TestPush_NeighborsWithDifferentVerdicts(t *testing.T) {
 	fr := model.EditionKey{Locale: "fr"}
 	for _, order := range [][]string{{venue.ReviewStateRejected, venue.ReviewStateApproved}, {venue.ReviewStateApproved, venue.ReviewStateRejected}} {
@@ -241,10 +240,12 @@ func TestPush_NeighborsWithDifferentVerdicts(t *testing.T) {
 				if how == "push" {
 					_, err = conn.Push(context.Background(), venueconn.PushOptions{})
 					require.NoError(t, err)
-					require.Len(t, srv.decisions, 1)
-					d := sentFor(t, srv, conn, "docs/harbor.md", now[3])
-					assert.Equal(t, order[1], d.ReviewState)
-					assert.Equal(t, "2026-03-02T10:00:00Z", d.DecidedAt)
+					require.Len(t, srv.decisions, 2)
+					for i, verdict := range order {
+						d := sentFor(t, srv, conn, "docs/harbor.md", now[i+2])
+						assert.Equal(t, verdict, d.ReviewState)
+						assert.Equal(t, fmt.Sprintf("2026-03-0%dT10:00:00Z", i+1), d.DecidedAt)
+					}
 				} else {
 					_, _, err = conn.recordPulled(t.Context(), []venue.UnitDecision{{
 						ItemName: "docs/harbor.md", Unit: now[1], Variant: "fr",
@@ -253,12 +254,12 @@ func TestPush_NeighborsWithDifferentVerdicts(t *testing.T) {
 					require.NoError(t, err)
 				}
 				scope := reconcile.DocumentKeyFor("docs/harbor.md")
-				_, held := st.Get(t.Context(), state.Key{Scope: scope, Unit: now[2], Variant: fr})
-				assert.False(t, held, "the first has no verdict")
-				second, held := st.Get(t.Context(), state.Key{Scope: scope, Unit: now[3], Variant: fr})
-				require.True(t, held)
-				assert.Equal(t, order[1], second.Decision.ReviewState)
-				assert.Equal(t, "2026-03-02T10:00:00Z", second.Decision.At)
+				for i, verdict := range order {
+					u, held := st.Get(t.Context(), state.Key{Scope: scope, Unit: now[i+2], Variant: fr})
+					require.True(t, held, "text %d has its verdict", i+1)
+					assert.Equal(t, verdict, u.Decision.ReviewState)
+					assert.Equal(t, fmt.Sprintf("2026-03-0%dT10:00:00Z", i+1), u.Decision.At)
+				}
 			})
 		}
 	}
