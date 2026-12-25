@@ -5,12 +5,13 @@
 // frontend imports lazily and treats a failed import as "not running under
 // Wails": every backend call then returns null and the app renders with empty
 // lists and no error. Nothing in a typecheck or a jsdom test sees that; only
-// the chunks the production build emits do. Two things are checked here:
+// the chunks the production build emits do. Three things are checked here:
 //
 //   1. No cycle among the chunks' static imports. A cycle evaluates one chunk
 //      before a binding it reads at load time has been assigned.
 //   2. The chunk that holds the bindings evaluates outside a Wails window and
 //      exposes the backend method named on the command line.
+//   3. The bundle holds the license text of every package in it.
 //
 // Usage: check-desktop-bundle.mjs <dist dir> <backend method name> [<bindings file>]
 //
@@ -18,14 +19,39 @@
 // the method's call ID, which is how the entry chunk refers to a binding that
 // the frontend imports statically.
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const [distDir, method, bindingsFile] = process.argv.slice(2);
 if (!distDir || !method) {
   console.error("usage: check-desktop-bundle.mjs <dist dir> <backend method name> [<bindings file>]");
   process.exit(2);
+}
+
+// Vite writes the license texts of the packages in the bundle to
+// licenses/packages.md, under a heading for each package. One that ships no
+// text has a heading and nothing below it: its text goes into
+// packaging/licenses/packages, from where scripts/binary-licenses.sh adds it.
+const notices = resolve(distDir, "licenses", "packages.md");
+if (!existsSync(notices)) {
+  console.error(`check-desktop-bundle: no ${notices}; vite.config.ts sets build.license`);
+  process.exit(1);
+}
+const added = resolve(dirname(fileURLToPath(import.meta.url)), "..", "packaging/licenses/packages");
+const withoutText = readFileSync(notices, "utf8")
+  .split(/^## /m)
+  .slice(1)
+  .map((section) => {
+    const [heading, ...text] = section.split("\n");
+    return { name: heading.split(" - ")[0], text: text.join("").trim() };
+  })
+  .filter(({ name, text }) => !text && !existsSync(join(added, `${name}.txt`)));
+if (withoutText.length > 0) {
+  console.error(
+    `check-desktop-bundle: no license text for ${withoutText.map((p) => p.name).join(", ")}; packaging/licenses/README.md says where one goes`,
+  );
+  process.exit(1);
 }
 
 // The ID the generated bindings pass to `$Call.ByID` for one backend method.

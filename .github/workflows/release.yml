@@ -325,7 +325,7 @@ jobs:
         run: |
           bin=out/kapi
           [ "$GOOS" != windows ] || bin=out/kapi.exe
-          bash scripts/cli-licenses.sh kapi "$GOOS" "$GOARCH" out/THIRD_PARTY_LICENSES.txt "$bin"
+          bash scripts/binary-licenses.sh kapi "$GOOS" "$GOARCH" out/THIRD_PARTY_LICENSES.txt "$bin"
 
       # ---- Sign the macOS kapi binary (quill: Developer ID + notarize) ----
       - name: Sign + notarize kapi (macOS)
@@ -1059,6 +1059,15 @@ jobs:
         shell: bash
         run: make check-kapi-desktop-bundle
 
+      # Into the directory the app embeds, before the build embeds it. Settings
+      # shows the file.
+      - name: Write the license texts into the app
+        shell: bash
+        env:
+          TARGET_OS: ${{ runner.os == 'macOS' && 'darwin' || runner.os == 'Windows' && 'windows' || 'linux' }}
+          TARGET_ARCH: ${{ matrix.build.arch }}
+        run: bash scripts/binary-licenses.sh kapi-desktop "$TARGET_OS" "$TARGET_ARCH" apps/kapi-desktop/frontend/dist/licenses/libraries.txt
+
       - name: Generate icons
         working-directory: apps/kapi-desktop/build
         run: wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico
@@ -1137,6 +1146,18 @@ jobs:
           GOOS=darwin GOARCH=arm64 go build -tags production,fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o bin/Kapi 2>&1 | tee build.log
           # Every object records the macOS minimum the app declares.
           ../../scripts/check-macho-minimum.sh --log build.log bin/Kapi "$HOME"/icu-static/lib/libicu*.a
+
+      # The app is embedded and built: a library in it that the file leaves out
+      # fails the release.
+      - name: Check the license texts against the app
+        shell: bash
+        env:
+          TARGET_OS: ${{ runner.os == 'macOS' && 'darwin' || runner.os == 'Windows' && 'windows' || 'linux' }}
+          TARGET_ARCH: ${{ matrix.build.arch }}
+        run: |
+          app=apps/kapi-desktop/bin/Kapi
+          [ "$TARGET_OS" != windows ] || app="$app.exe"
+          bash scripts/binary-licenses.sh kapi-desktop "$TARGET_OS" "$TARGET_ARCH" "$RUNNER_TEMP/libraries.txt" "$app"
 
       - name: Create macOS .app bundle
         if: runner.os == 'macOS'

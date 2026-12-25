@@ -21,6 +21,10 @@ export default defineConfig({
   ],
   build: {
     outDir: "dist",
+    // The license texts of the packages in the bundle. Settings shows them
+    // (LicensesDialog) with those of the Go libraries, which
+    // scripts/desktop-licenses.sh writes beside this file.
+    license: { fileName: "licenses/packages.md" },
   },
   // recharts is a CJS-heavy dep used by the LINKED workspace lib @neokapi/ui
   // (bowrain/packages/ui charts), not imported directly here. Vite's documented

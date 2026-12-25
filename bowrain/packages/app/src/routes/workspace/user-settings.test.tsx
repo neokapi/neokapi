@@ -55,12 +55,12 @@ function server({ save, sends = true }: { save?: () => Promise<never>; sends?: b
   return { api, calls };
 }
 
-function open(api: ApiAdapter, workspaces = [acme]) {
+function open(api: ApiAdapter, workspaces = [acme], platform = webPlatform()) {
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <PlatformProvider platform={webPlatform()}>
+      <PlatformProvider platform={platform}>
         <ApiProvider adapter={api}>
           <AuthProvider>
             <WorkspaceProvider initialWorkspace={acme} initialWorkspaces={workspaces}>
@@ -135,5 +135,20 @@ describe("the emails of a workspace", () => {
     await screen.findByRole("switch", { name: "Quality gates" });
     const heading = screen.getByRole("heading", { name: "Notifications from Acme" });
     expect(scrolled.mock.instances).toEqual([heading.closest("section")]);
+  });
+});
+
+describe("the licenses", () => {
+  it("are shown by the desktop app, which holds the texts", async () => {
+    vi.stubGlobal("fetch", async () => new Response("Bowrain\n\nits terms"));
+    open(server().api, [acme], { ...webPlatform(), kind: "desktop" });
+    await userEvent.click(screen.getByRole("button", { name: "Show licenses" }));
+    expect((await screen.findByLabelText("License texts")).textContent).toContain("its terms");
+    vi.unstubAllGlobals();
+  });
+
+  it("are not a part of the web app's settings", () => {
+    open(server().api);
+    expect(screen.queryByRole("button", { name: "Show licenses" })).toBeNull();
   });
 });

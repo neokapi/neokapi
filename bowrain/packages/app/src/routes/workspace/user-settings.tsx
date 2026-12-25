@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import {
+  Button,
   Card,
   CardContent,
   CardDescription,
@@ -9,6 +10,7 @@ import {
   CardTitle,
   EmailSwitches,
   ErrorNotice,
+  LicensesDialog,
   NotificationSettings,
   PageHeader,
   SectionHeading,
@@ -61,6 +63,27 @@ function TelemetryCard({ optOut }: { optOut: TelemetryOptOut }) {
             setEnabled(checked);
           }}
         />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The licenses a desktop app holds. The web app has none of its own to show. */
+function LicensesCard() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Licenses</CardTitle>
+        <CardDescription>
+          The license of this app, and of the open source software in it.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          Show licenses
+        </Button>
+        <LicensesDialog open={open} onOpenChange={setOpen} />
       </CardContent>
     </Card>
   );
@@ -248,6 +271,7 @@ export function UserSettingsRoute() {
           many={workspaces.length > 1}
         />
       )}
+      {platform.kind === "desktop" && <LicensesCard />}
     </PageContainer>
   );
 }

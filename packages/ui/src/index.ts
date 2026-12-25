@@ -379,6 +379,7 @@ export {
   type ConfirmDeleteButtonProps,
 } from "./components/composites/confirm-delete-button";
 export { ActionCard, type ActionCardProps } from "./components/composites/action-card";
+export { LicensesDialog, type LicensesDialogProps } from "./components/composites/licenses-dialog";
 export {
   FilterBar,
   type FilterBarProps,

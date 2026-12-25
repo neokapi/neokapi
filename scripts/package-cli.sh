@@ -30,7 +30,7 @@
 # NOTICE is the notice of the third-party source this repository holds a copy
 # of, which both binaries are built from (see THIRD_PARTY_NOTICES.md).
 # THIRD_PARTY_LICENSES.txt holds the license texts of the libraries linked into
-# the binary. The build job writes it beside the binary (scripts/cli-licenses.sh),
+# the binary. The build job writes it beside the binary (scripts/binary-licenses.sh),
 # and a binary without it is not packaged.
 #
 # The plugin manifest inside the archive is stamped with the release version.
@@ -150,7 +150,7 @@ done
 # binary.
 licenses() {
   if [ ! -s "$2" ]; then
-    echo "package-cli.sh: missing $2; scripts/cli-licenses.sh writes it after the build" >&2
+    echo "package-cli.sh: missing $2; scripts/binary-licenses.sh writes it after the build" >&2
     exit 1
   fi
   cp "$1" "$3/LICENSE"
