@@ -49,9 +49,7 @@ The phone app has the same places as the web app. Under **Review** you keep, edi
 
 A term edited under **Context → Terms** becomes a change that another member sees, with each text it affects, before deciding. When two people change different parts of a term or a voice, both changes stay. When they change the same part, the second save writes nothing, names the part and keeps what was typed. ([#5007](https://github.com/neokapi/neokapi/pull/5007), [#5209](https://github.com/neokapi/neokapi/pull/5209), [#5226](https://github.com/neokapi/neokapi/pull/5226), [#5253](https://github.com/neokapi/neokapi/pull/5253))
 
-<!-- KEEP IF #5404 -->
 When you own a workspace and nobody else in it may approve, you decide once: your own change takes effect as you send it. What an agent suggests still waits for you. As soon as another member may approve, the next change waits for them. ([#5404](https://github.com/neokapi/neokapi/pull/5404))
-<!-- /KEEP -->
 
 ### Know what a project waits for
 
@@ -61,10 +59,10 @@ When you own a workspace and nobody else in it may approve, you decide once: you
 - A draft that fails a check is written once more with the finding in the prompt. If it fails again, it waits for a person. ([#4909](https://github.com/neokapi/neokapi/pull/4909))
 - A task closes by itself when nothing waits any more. ([#5374](https://github.com/neokapi/neokapi/pull/5374))
 
-<!-- KEEP IF nav -->
+<!-- KEEP IF #5420 -->
 ### Find a word to avoid before anybody translates it
 
-A source text with a word that a rule says to avoid isn't translated until somebody corrects it. Home names the documents under **Needs you** and leads to the text, with the word marked and the rule beside it. The word counts once, on the source text, and no longer fails each translation of it. (#NAV)
+A source text that has a forbidden word or fails a rule of the voice isn't translated until somebody corrects the text or the rule. Home names the documents under **Drafting waits for the source text**, with a link to each. Then the next run translates the text. The word counts once, on the source text, and no longer fails each translation of it. ([#5420](https://github.com/neokapi/neokapi/pull/5420))
 
 <!-- /KEEP -->
 ### Keep a source text corrected in Bowrain
@@ -96,6 +94,9 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 ## Known limits
 
 - `kapi push` doesn't send a correction somebody made in a file to a translation that Bowrain already has. Make the correction in Bowrain.
+<!-- KEEP IF #5415 -->
+Until then, `kapi pull` leaves the correction in the file. ([#5415](https://github.com/neokapi/neokapi/pull/5415))
+<!-- /KEEP -->
 - A file you uploaded in the web app that went through a stream before this update can show its texts in the wrong order. Upload it again.
 
 ## What breaks, and what to do
@@ -114,6 +115,9 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 
 ### Checks decide more
 
+<!-- KEEP IF #5420 -->
+- **A source text that fails a rule isn't translated.** A project with many such texts drafts less after the update, until the texts or the rules are corrected. The translations it has stay. A rule that is only suggested or advisory holds nothing back, and neither does `translate_after: none`. ([#5420](https://github.com/neokapi/neokapi/pull/5420))
+<!-- /KEEP -->
 - **Bowrain fails what `kapi check` fails**: a translation that lost a placeholder, breaks a term rule or a required pattern, or repeats its source. After the upgrade it checks every translation again, and a language can go from Translated to Pending for texts nobody touched. Approve a name that is right as it is, or keep it as a term that stays the same in every language. ([#4863](https://github.com/neokapi/neokapi/pull/4863), [#4786](https://github.com/neokapi/neokapi/pull/4786), [#5249](https://github.com/neokapi/neokapi/pull/5249), [#5337](https://github.com/neokapi/neokapi/pull/5337))
 - **Source texts are checked against the terms in every project**, also without a voice. Where a word is to be avoided, the browser refuses an edit that brings it in. ([#5398](https://github.com/neokapi/neokapi/pull/5398))
 - **A published bundle leaves out a translation that fails a check**, and the site shows the original text there. Correct the translation, and the next bundle has it. ([#5359](https://github.com/neokapi/neokapi/pull/5359))
@@ -213,9 +217,7 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 - `source.review.completed` isn't published any more. ([#5374](https://github.com/neokapi/neokapi/pull/5374), [#5399](https://github.com/neokapi/neokapi/pull/5399))
 - `GET /api/v1/<workspace>/<project>/context/deck` has a new optional field `where.in`. ([#5390](https://github.com/neokapi/neokapi/pull/5390))
 - `GET /api/v1/<workspace>/audit-log` gives an entry about one text or one document its place in `at`. ([#5400](https://github.com/neokapi/neokapi/pull/5400))
-<!-- KEEP IF #5404 -->
 - Sending a change set can answer `merged`, and turning down a term in use `dropped`, where a workspace has nobody else who may approve. The answer to a context push has a new list `in_effect`. ([#5404](https://github.com/neokapi/neokapi/pull/5404))
-<!-- /KEEP -->
 - `GET /api/v1/<workspace>/<project>/streams/<name>/diff` answers with `change_type`, `place`, `locale`, `source`, `text` and `was` for each change, 200 at a time from `?offset=`, and without `block_id`. The MCP tool `diff_streams` answers with the same list as text. ([#5405](https://github.com/neokapi/neokapi/pull/5405))
 
 </details>
