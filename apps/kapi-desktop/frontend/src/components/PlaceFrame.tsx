@@ -57,7 +57,7 @@ export function PlaceFrame({ place, page, facts, onNavigate, actions, children }
 }
 
 /** A page's command, as an icon that names it in a tooltip and copies it. */
-function PageCommand({ command }: { command: string }) {
+export function PageCommand({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;

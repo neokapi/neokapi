@@ -10,7 +10,7 @@ needsAi: false
 oneshot: true
 aspects:
   - The review list
-  - Source and translation
+  - The translation in its place
   - What helps you judge it
   - Approve
 outro:
@@ -27,7 +27,7 @@ narration:
     beat: queue
     caption: Every translation to review.
     text: >-
-      Open Review, then Translations. The list on the left shows every
+      Open Review and click Translations. The list on the left shows every
       translation to review.
 
   - id: filters
@@ -41,24 +41,24 @@ narration:
   - id: open-unit
     kind: desktop
     beat: open-unit
-    caption: The English and the translation.
+    caption: The translation in its place.
     text: >-
-      Click a translation. The English and the translation appear side by
-      side.
-
-  - id: details
-    kind: desktop
-    beat: details
-    caption: The context for this translation.
-    text: >-
-      Below, read the text around it and the version approved last time.
+      Click a translation. You see it in its place, with the text around it.
+      Click Both to see the English beside it.
 
   - id: checks
     kind: desktop
     beat: checks
     caption: What the checks found.
     text: >-
-      Problems found by the checks appear here as well.
+      Problems found by the checks appear below the text.
+
+  - id: details
+    kind: desktop
+    beat: details
+    caption: Who changed it, and when.
+    text: >-
+      Further down, you see who changed this translation, and when.
 
   - id: decide
     kind: desktop
@@ -66,7 +66,7 @@ narration:
     caption: Approve with one key.
     text: >-
       Press A to approve it, and the next translation opens. To approve all
-      translations without problems, click Approve clean blocks.
+      translations without problems, click Approve all that pass.
 
   - id: outro
     kind: outro

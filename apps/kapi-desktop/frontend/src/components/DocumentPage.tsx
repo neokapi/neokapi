@@ -46,16 +46,9 @@ export interface DocumentPageProps {
 
 /** The name on the way back, for the page the document was opened from. */
 function backLabel(view: string): string {
-  switch (addressOf(view).page) {
-    case "checks":
-      return t("Back to Checks");
-    case "suggestions":
-      return t("Back to Suggestions");
-    case "translations":
-      return t("Back to Translations");
-    default:
-      return t("Back to Documents");
-  }
+  const { place, page } = addressOf(view);
+  if (place === "review") return t("Back to Review");
+  return page === "checks" ? t("Back to Checks") : t("Back to Documents");
 }
 
 export function DocumentPage({

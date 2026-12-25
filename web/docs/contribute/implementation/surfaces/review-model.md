@@ -25,8 +25,8 @@ Each card is built on the folding `LayerCard`. Each card takes its layer of the
 generated model as its prop.
 
 A review shell passes its layers to the cards and renders the rest itself.
-Kapi Desktop's `ReviewPage` renders the verdict bar, the AI actions and the
-source-block pane. A REST review surface (`TranslationDetail`) renders the
+Kapi Desktop's `TextPane` renders the text in its document, the buttons to
+decide, the editor and the AI actions. A REST review surface (`TranslationDetail`) renders the
 document around the block, the anchored marks on the target, the editor of the
 target, the re-check, and the term and voice-rule dialogs. They pass the platform's own rows to the cards as extra props: the
 term hits, the score against the bar, the latest block note, and the check

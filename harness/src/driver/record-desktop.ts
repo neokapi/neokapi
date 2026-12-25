@@ -1090,58 +1090,56 @@ async function flowsWalk(c: WalkCtx): Promise<void> {
 }
 
 /**
- * The Review queue, one translation in its place, and the decision (the review model AD).
+ * The translations of Review, one of them in its place, and the decision (the review model AD).
  *
- * KapiMart opens with a queue rather than an empty page: its message catalogue
+ * KapiMart opens with translations that wait rather than an empty page: its message catalogue
  * (`src/en/error-messages.properties`) ships translated into all five targets
  * with no decision row behind it, which
  * `backend/sample/embed_test.go TestScaffoldLeavesTheMessageCatalogueUnreviewed`
- * holds in place. Everything the queue reads is a committed file, so the walk
+ * holds in place. Everything the list reads is a committed file, so the walk
  * needs no server, no provider and no network.
  *
- * The Review page uses `data-slot` rather than `data-testid`, and its keyboard
- * handler ignores every key while the editor or a text field has focus or the
- * document sheet is open (ReviewPage.tsx), so the walk keeps focus on the page
- * body.
+ * The page's keys are off while a field has focus or a dialog is open, so the
+ * walk leaves the focus on the page.
  */
 async function reviewWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, cursorTo } = c;
-  // The queue, then the two controls that narrow it. They sit at opposite
-  // sides of the window, so each has its own beat and shot.
   await landOnHome(page);
   await openSample(page, "sample-kapimart");
-  // Suggestions wait in the sample too, and Review opens on them first.
-  await openPlace(page, "review", "translations");
-  await page.waitForSelector('[data-slot="review-queue-item"]', { timeout: 60_000 });
+  await humanClick(page, railPlace(page, "review"));
+  const translation = '[data-slot="review-item"][data-kind="translation"]';
+  await page.waitForSelector(translation, { timeout: 60_000 });
   await page.waitForTimeout(1200);
-  await beatEls("queue", ['[data-slot="review-queue-item"] >> nth=0', '[data-slot="review-queue-item"] >> nth=4'], async () => {
-    await cursorTo('[data-slot="review-queue-item"] >> nth=2');
+  // The list, narrowed to the translations: suggestions wait in the sample too,
+  // and come first.
+  await beatEls("queue", ['[data-slot="review-kind-translation"]', `${translation} >> nth=0`, `${translation} >> nth=4`], async () => {
+    await humanClick(page, page.locator('[data-slot="review-kind-translation"]'));
+    await page.waitForTimeout(800);
+    await cursorTo(`${translation} >> nth=2`);
     await page.waitForTimeout(1600);
   });
-  await beatEls("filters", ['[data-slot="review-language-select"]', '[data-slot="review-chips"]'], async () => {
-    await cursorTo('[data-slot="review-language-select"]');
-    await page.waitForTimeout(1200);
-    await cursorTo('[data-slot="review-chips"]');
+  // French goes first, because left-to-right text sits in the left half of the
+  // pane and the shots below frame that half. The translations with findings
+  // lead each language, so the checks card has something to show.
+  await beatEls("filters", ['[data-slot="review-language"]', '[data-slot="review-findings-filter"]'], async () => {
+    await humanClick(page, page.locator('[data-slot="review-language"]'));
+    await page.waitForTimeout(600);
+    await humanClick(page, page.getByRole("option").filter({ hasText: "French" }).first());
+    await page.waitForTimeout(800);
+    await cursorTo('[data-slot="review-findings-filter"]');
     await page.waitForTimeout(1600);
   });
-  // Open one translated unit: source, target, and the layers behind them. A
-  // French row goes first, because left-to-right text sits in the left half of
-  // each card and the shots below frame that half. A row a check flagged goes
-  // first within it, so the checks card has something to show.
-  const TEXT_BAND = { x: 0.185, w: 0.47 };
-  await beatEls("open-unit", ['[data-slot="review-source"]', '[data-slot="review-target"]', '[data-slot="review-ai-actions"]'], async () => {
-    const rows = page.locator('[data-slot="review-queue-item"]:not([data-source])');
-    const french = rows.and(page.locator('[data-language^="fr"]'));
-    const pool = (await french.count()) ? french : rows;
-    const flagged = pool.filter({ has: page.locator('[aria-label="Has findings"]') }).first();
-    const target = (await flagged.count()) ? flagged : pool.first();
-    await target.scrollIntoViewIfNeeded().catch(() => {});
-    await humanClick(page, target);
-    await page.waitForSelector('[data-slot="review-unit"]', { timeout: 20_000 });
-    await page.waitForTimeout(1800);
+  const pane = '[data-slot="review-text"]';
+  const TEXT_BAND = { x: 0.32, w: 0.6 };
+  await beatEls("open-unit", [`${pane} [data-slot="decision-meta"]`, `${pane} [data-slot="review-ai-actions"]`], async () => {
+    await humanClick(page, page.locator(translation).first());
+    await page.waitForSelector(`${pane} [data-passage-place]`, { timeout: 20_000 });
+    await page.waitForTimeout(1600);
+    await humanClick(page, page.locator(pane).getByRole("radio", { name: "Both" }));
+    await page.waitForTimeout(1600);
   }, TEXT_BAND);
-  // The text around it and the version approved before, then what the checks
-  // found: each card is opened if it is closed and the cursor passes over it.
+  // What the checks found, then the record of the text: each card is opened if
+  // it is closed, and the cursor passes over it.
   const openCard = async (slot: string) => {
     const card = page.locator(`[data-slot="${slot}"]`).first();
     if (!(await card.count())) return;
@@ -1152,31 +1150,30 @@ async function reviewWalk(c: WalkCtx): Promise<void> {
     await cursorTo(`[data-slot="${slot}"]`);
     await page.waitForTimeout(1200);
   };
-  await beatEls("details", ['[data-slot="review-neighbourhood"]', '[data-slot="review-history"]'], async () => {
-    await openCard("review-neighbourhood");
-    await openCard("review-history");
-  }, TEXT_BAND);
   await beatEls("checks", ['[data-slot="review-findings"]'], async () => {
     await openCard("review-findings");
   }, TEXT_BAND);
-  // Decide: the keystroke on this unit, then the batch that clears the units no
-  // check flagged.
+  await beatEls("details", ['[data-slot="review-history"]', '[data-slot="review-changes"]'], async () => {
+    await openCard("review-history");
+    await openCard("review-changes");
+  }, TEXT_BAND);
+  // Decide: the keystroke on this translation, then the button for all the ones
+  // no check flagged.
   //
-  // There is no source-lane beat, because the sample cannot produce one. A
-  // source unit joins this queue only when it ranks below the project's source
-  // gate, or when that gate is `established` and the unit is not
+  // There is no beat for source texts, because the sample cannot produce one. A
+  // source text waits here only when it ranks below the project's source gate,
+  // or when that gate is `established` and the text is not
   // (host/sourcereview.go computeSourceQueue). KapiMart declares no
   // defaults.translate_after, which resolves to `written`, and its source settles
   // clean, so every row here is a translation.
-  // The cursor stays on the queue, where the approved row leaves the list,
-  // rather than on the Approve button at the window's bottom edge.
-  await beatEls("decide", ['[data-slot="review-batch"]', '[data-slot="review-queue-item"] >> nth=4'], async () => {
-    await page.locator('[data-slot="review-page"]').first().click({ position: { x: 4, y: 4 } }).catch(() => {});
-    await cursorTo('[data-slot="review-queue-item"]:not([data-source])');
+  // The cursor stays on the list, where the approved row leaves, rather than on
+  // the Approve button.
+  await beatEls("decide", ['[data-slot="review-approve-passing"]', `${translation} >> nth=4`], async () => {
+    await cursorTo(translation);
     await page.waitForTimeout(800);
     await page.keyboard.press("a");
     await page.waitForTimeout(2200);
-    await cursorTo('[data-slot="review-batch-approve"]');
+    await cursorTo('[data-slot="review-approve-passing"]');
     await page.waitForTimeout(2400);
   });
 }
@@ -1235,14 +1232,14 @@ async function freshContextSample(): Promise<void> {
  * claude-code suggested names and a word and recorded a correction a person
  * made, and codex took the other side of that correction. The walk opens the
  * sample from the Open screen and reads what waits on its Home, opens Review
- * from there, settles the disagreement by picking a side and pressing `k`,
- * keeps a name in the form its files use and a word with `k`, and ends on the
+ * from there, settles the disagreement by picking a side and pressing `a`,
+ * keeps a name in the form its files use and a word with `a`, and ends on the
  * brief an assistant gets for a file.
  *
- * Suggestions is a list beside one question about the selected
- * one. The choose, keep and word beats select a row, read its question, and
- * answer it; the answered row leaves the list, so each crop is the row and
- * the question (beatSpan).
+ * Review is a list beside one question about the selected suggestion. The
+ * choose, keep and word beats select a row, read its question, and answer it;
+ * the answered row leaves the list, so each crop is the row and the question
+ * (beatSpan).
  */
 async function contextWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, beatSpan, cursorTo, cue } = c;
@@ -1250,7 +1247,9 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   const map = ['[data-slot="overview-decide"]', '[data-slot="overview-counts"]', '[data-slot="overview-suggestions"]'];
   const waiting = '[data-slot="overview-suggestions"] [data-slot="overview-suggestion"]';
   const suggestion = (text: string) =>
-    page.locator('[data-slot="decide-item"]').filter({ hasText: text }).first();
+    page.locator('[data-slot="review-item"][data-kind="suggestion"]').filter({ hasText: text }).first();
+  // The one question of the sample that has two sides.
+  const conflict = '[data-slot="review-item"][data-kind="suggestion"]:has-text("Which one holds?")';
   // The question about the selected row, and the line that says what keeping
   // the picked option does.
   const question = page.locator('[data-slot="decide-question"]');
@@ -1304,9 +1303,9 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   // as the options.
   await beatEls("decide", ['[data-slot="list-detail-list"]', '[data-slot="decide-question"]'], async () => {
     await humanClick(page, page.locator('[data-slot="overview-decide"]'));
-    await page.waitForSelector('[data-slot="decide-item"][data-kind="disagreement"]', { timeout: 60_000 });
+    await page.waitForSelector(conflict, { timeout: 60_000 });
     await page.waitForTimeout(1500);
-    await cursorTo('[data-slot="decide-item"][data-kind="disagreement"]');
+    await cursorTo(conflict);
     await cue("codex", 5.4);
     await restOn(codexSide);
     await cue("claude-code", 7.4);
@@ -1316,7 +1315,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   await settle();
 
   // The product name, in the form its files use. The options are its forms,
-  // the most used first, and the line above the actions says what keeping the
+  // the most used first, and the line below them says what keeping the
   // picked one does. One key keeps it, and the row leaves the list.
   const name = suggestion("KapiMart");
   await centre(page, name);
@@ -1326,8 +1325,8 @@ async function contextWalk(c: WalkCtx): Promise<void> {
     await mark(question);
     await cue("places", 4.2);
     await restOn(consequence);
-    await cue("k", 8.4);
-    await page.keyboard.press("k");
+    await cue("press", 8.4);
+    await page.keyboard.press("a");
     await name.waitFor({ state: "detached", timeout: 10_000 });
     await page.waitForTimeout(1200);
   });
@@ -1343,8 +1342,8 @@ async function contextWalk(c: WalkCtx): Promise<void> {
     await mark(question);
     await cue("check", 5.6);
     await follow(consequence);
-    await cue("k", 8.0);
-    await page.keyboard.press("k");
+    await cue("press", 8.0);
+    await page.keyboard.press("a");
     await word.waitFor({ state: "detached", timeout: 10_000 });
     await page.waitForTimeout(800);
   });
@@ -1354,7 +1353,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   // the two sides, codex's and claude-code's, each saying what keeping it
   // does. The walk picks claude-code's, the change a person made, by its text
   // rather than its place, and keeps it. The row leaves the list.
-  const disagreement = page.locator('[data-slot="decide-item"][data-kind="disagreement"]').first();
+  const disagreement = page.locator(conflict).first();
   await centre(page, disagreement);
   await beatSpan("choose", async (mark) => {
     await select(disagreement);
@@ -1366,7 +1365,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
     await cue("claude-code's", 6.5);
     await humanClick(page, side);
     await cue("keep", 11.1);
-    await page.keyboard.press("k");
+    await page.keyboard.press("a");
     await disagreement.waitFor({ state: "detached", timeout: 15_000 });
     await page.waitForTimeout(600);
   });

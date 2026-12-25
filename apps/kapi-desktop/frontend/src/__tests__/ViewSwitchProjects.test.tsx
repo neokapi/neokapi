@@ -5,13 +5,18 @@ import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { Events } from "@wailsio/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { act, deferred, render, screen, waitFor } from "./testUtils";
+import { act, render, screen, waitFor } from "./testUtils";
 
-vi.mock("../components/SuggestionsPage", () => ({
-  SuggestionsPage: ({ tabID }: { tabID: string }) => <div>suggestions of {tabID}</div>,
-}));
 vi.mock("../components/ReviewPage", () => ({
-  ReviewPage: ({ tabID }: { tabID: string }) => <div>translations of {tabID}</div>,
+  forgetReviewPosition: vi.fn(),
+  ReviewPage: ({ tabID }: { tabID: string }) => {
+    const [opened] = useState(tabID);
+    return (
+      <div>
+        review of {tabID}, opened for {opened}
+      </div>
+    );
+  },
 }));
 vi.mock("../components/OverviewPage", () => ({
   OverviewPage: ({ tabID }: { tabID: string }) => <div>home of {tabID}</div>,
@@ -44,9 +49,8 @@ import { ActiveFilterProvider } from "../context/ActiveFilterContext";
 import { JobFeedProvider } from "../context/JobFeedContext";
 import { capturePageview } from "../analytics";
 import { api } from "../hooks/useApi";
-import { MAP_ALL_KEPT, MAP_PENDING } from "@neokapi/project-screens/fixtures";
 import type { TabState } from "../hooks/useTabManager";
-import type { FlowSpec, KapiProject, OverviewSummary } from "../types/api";
+import type { FlowSpec, KapiProject } from "../types/api";
 
 const project = (name: string, flows: KapiProject["flows"]): KapiProject => ({
   version: "v1",
@@ -147,37 +151,18 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("Review of one project, then of another", () => {
-  it("opens each on what waits in it", async () => {
-    vi.spyOn(api, "overviewSummary").mockImplementation(async (tabID: string) =>
-      tabID === "compass" ? MAP_PENDING : MAP_ALL_KEPT,
-    );
+  it("opens anew for each, and never shows one what the other held", async () => {
     render(<App start="review" />);
-    expect(await screen.findByText("suggestions of compass")).toBeInTheDocument();
+    expect(screen.getByText("review of compass, opened for compass")).toBeInTheDocument();
     await click("pick northsea");
-    expect(await screen.findByText("translations of northsea")).toBeInTheDocument();
+    expect(screen.getByText("review of northsea, opened for northsea")).toBeInTheDocument();
     await click("pick compass");
-    expect(await screen.findByText("suggestions of compass")).toBeInTheDocument();
-  });
-
-  it("waits for the other project's own count", async () => {
-    const other = deferred<OverviewSummary>();
-    vi.spyOn(api, "overviewSummary").mockImplementation((tabID: string) =>
-      tabID === "compass" ? Promise.resolve(MAP_PENDING) : other.promise,
-    );
-    render(<App start="review" />);
-    await screen.findByText("suggestions of compass");
-    await click("pick northsea");
-    expect(screen.queryByText(/ of northsea/)).toBeNull();
-    other.resolve(MAP_ALL_KEPT);
-    expect(await screen.findByText("translations of northsea")).toBeInTheDocument();
+    expect(screen.getByText("review of compass, opened for compass")).toBeInTheDocument();
   });
 
   it("counts the page once for the two projects", async () => {
-    vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_PENDING);
     render(<App start="review" />);
-    await screen.findByText("suggestions of compass");
     await click("pick northsea");
-    await screen.findByText("suggestions of northsea");
     expect(capturePageview).toHaveBeenCalledTimes(1);
   });
 });

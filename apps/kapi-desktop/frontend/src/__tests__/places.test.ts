@@ -29,7 +29,8 @@ describe("the places", () => {
 
   it("list a project's pages", () => {
     expect(labels("home", LANGUAGES)).toEqual(["Overview", "Activity"]);
-    expect(labels("review", LANGUAGES)).toEqual(["Suggestions", "Translations"]);
+    // One list holds everything that waits.
+    expect(labels("review", LANGUAGES)).toEqual(["Review"]);
     expect(labels("content", LANGUAGES)).toEqual(["Documents", "Languages", "Checks"]);
     expect(labels("context", LANGUAGES)).toEqual([
       "Explore",
@@ -48,7 +49,7 @@ describe("the places", () => {
   });
 
   it("keep the pages about translations for a project with target languages", () => {
-    expect(labels("review", SOURCE_ONLY)).toEqual(["Suggestions"]);
+    expect(labels("review", SOURCE_ONLY)).toEqual(["Review"]);
     expect(labels("context", SOURCE_ONLY)).toEqual(["Explore", "Terms", "Rules", "Voice"]);
     // Languages stays: it is where the first one is added.
     expect(labels("content", SOURCE_ONLY)).toEqual(["Documents", "Languages", "Checks"]);
@@ -56,7 +57,7 @@ describe("the places", () => {
 
   it("leave out what reads files on a project with no folder here", () => {
     expect(labels("home", NO_FOLDER)).toEqual(["Activity"]);
-    expect(labels("review", NO_FOLDER)).toEqual(["Suggestions"]);
+    expect(labels("review", NO_FOLDER)).toEqual(["Review"]);
     expect(labels("content", NO_FOLDER)).toEqual([]);
     expect(labels("context", NO_FOLDER)).toEqual(["Explore", "Terms", "Content memory"]);
     expect(labels("settings", NO_FOLDER)).toEqual(["Assistants", "Sharing"]);
@@ -101,6 +102,9 @@ describe("an address", () => {
     expect(pageOf(addressOf("content"), NO_FOLDER)).toBeUndefined();
     expect(pageOf(addressOf("settings:credentials"), null)).toBe("credentials");
     expect(pageOf(addressOf("review"), null)).toBeUndefined();
+    // An address of translations opens the whole list where there are none.
+    expect(pageOf(addressOf("review:translations"), LANGUAGES)).toBe("translations");
+    expect(pageOf(addressOf("review:translations"), SOURCE_ONLY)).toBe("all");
   });
 
   it("marks the tab a page was reached from", () => {
@@ -176,7 +180,6 @@ describe("the pages the backend names", () => {
 
 describe("a page's command", () => {
   it("is the one that does its work in a terminal", () => {
-    expect(pageCommand("review", "suggestions", LANGUAGES)).toBe("kapi rules");
     expect(pageCommand("home", "activity", LANGUAGES)).toBe("kapi context log");
     expect(pageCommand("home", "activity", null)).toBe("kapi context log");
     expect(pageCommand("settings", "sharing", LANGUAGES)).toBe("kapi context sync");
@@ -185,7 +188,6 @@ describe("a page's command", () => {
   });
 
   it("follows what the page shows with no folder here", () => {
-    expect(pageCommand("review", "suggestions", NO_FOLDER)).toBe("kapi context review");
     expect(pageCommand("context", "explore", NO_FOLDER)).toBe("kapi context atlas");
   });
 });
@@ -193,7 +195,6 @@ describe("a page's command", () => {
 describe("the route a page view is counted under", () => {
   it.each([
     ["home", "overview", false, "projects/map"],
-    ["review", "translations", false, "projects/review"],
     ["context", "terms", false, "projects/context"],
     ["settings", "flows", false, "projects/project-settings"],
     ["home", "overview", true, "home"],
@@ -208,6 +209,9 @@ describe("the route a page view is counted under", () => {
     ["content", "document", false, "projects/content-document"],
     ["content", "languages", false, "projects/content-languages"],
     ["context", "rules", false, "projects/context-rules"],
+    ["review", "all", false, "projects/review-queue"],
+    ["review", "suggestions", false, "projects/review-queue"],
+    ["review", "translations", false, "projects/review-queue"],
     ["review", undefined, true, "all/review"],
   ] as const)("%s:%s is new and gets its own", (place, page, all, route) => {
     expect(analyticsRoute(place, page, all)).toBe(route);
