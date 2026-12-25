@@ -36,15 +36,16 @@ interface Change {
 /**
  * The sessions that changed something, newest first. A rule that was recorded
  * and then kept is one row, in the state it is in now. The evidence kapi counts
- * by itself changes no rule, so a session of nothing else is left out; Activity
- * lists it.
+ * by itself changes no rule, and neither does the note of who wrote a file it
+ * read, so a session of nothing else is left out; Activity lists it.
  */
 export function changesOf(groups: readonly ContextFeedGroup[]): Change[] {
   return groups.flatMap((group) => {
     const rules = new Set<string>();
     const rows = group.entries.filter((entry) => {
       const rule = entry.target ?? entry.short;
-      if (entry.kind === "signal" || rules.has(rule)) return false;
+      if (entry.kind === "signal" || (entry.kind === "import" && !entry.import)) return false;
+      if (rules.has(rule)) return false;
       rules.add(rule);
       return true;
     });

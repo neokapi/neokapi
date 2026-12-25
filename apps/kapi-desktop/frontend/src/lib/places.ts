@@ -51,7 +51,7 @@ interface PageSpec {
 const PROJECT_PAGES: Record<Place, Record<string, PageSpec>> = {
   home: {
     overview: { label: () => t("Overview"), needsFiles: true },
-    activity: { label: () => t("Activity"), command: "kapi context log" },
+    activity: { under: "overview", command: "kapi context log" },
     setup: { under: "overview", needsFiles: true },
   },
   // One list, which an address can narrow to a kind.
@@ -90,7 +90,7 @@ const PROJECT_PAGES: Record<Place, Record<string, PageSpec>> = {
 const ALL_PAGES: Partial<Record<Place, Record<string, PageSpec>>> = {
   home: {
     overview: { label: () => t("Overview") },
-    activity: { label: () => t("Activity"), command: "kapi context log" },
+    activity: { under: "overview", command: "kapi context log" },
   },
   settings: {
     general: { label: () => t("General") },
@@ -169,13 +169,17 @@ export function placeTabs(place: Place, facts: TabFacts | null): PlaceTab[] {
 
 /**
  * The page an address opens. A place alone, or a page this tab does not have,
- * opens the place's first page. Undefined when the place has none here.
+ * opens the place's first page: the first tab, or, where no page is a tab, the
+ * first page there is. Undefined when the place has none here.
  */
 export function pageOf({ place, page }: Address, facts: TabFacts | null): string | undefined {
   const pages = facts ? PROJECT_PAGES[place] : (ALL_PAGES[place] ?? {});
   const spec = page ? pages[page] : undefined;
   if (spec && (!facts || has(spec, facts))) return page;
-  return placeTabs(place, facts)[0]?.id;
+  return (
+    placeTabs(place, facts)[0]?.id ??
+    Object.keys(pages).find((id) => !facts || has(pages[id], facts))
+  );
 }
 
 /** The tab marked while a page is open, or undefined when none is. */

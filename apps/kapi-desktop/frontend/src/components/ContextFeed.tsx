@@ -79,6 +79,7 @@ import type {
   ContextFeed,
   ContextFeedEntry,
   ContextFeedGroup,
+  ContextImport,
 } from "../types/api";
 import { lastSegment } from "./WorkspaceProjectRow";
 
@@ -152,6 +153,28 @@ export function kindLabel({ kind, signal }: Pick<ContextFeedEntry, "kind" | "sig
       return signalLabel(signal);
     default:
       return t("changed", "context operation kind");
+  }
+}
+
+/** What an import read, and the file it read it from. */
+function importLine({ source, path = "", count = 0 }: ContextImport): string {
+  switch (source) {
+    case "terms":
+      return t("{count, plural, one {# term} other {# terms}} from {path}", { count, path });
+    case "memory":
+      return t("{count, plural, one {# translation} other {# translations}} from {path}", {
+        count,
+        path,
+      });
+    case "decisions":
+      return t("{count, plural, one {# decision} other {# decisions}} from {path}", {
+        count,
+        path,
+      });
+    case "voice":
+      return t("The voice from {path}", { path });
+    default:
+      return path;
   }
 }
 
@@ -1325,6 +1348,7 @@ export function WidenPicker({
  */
 export function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
   const { about, correction } = entry;
+  if (entry.import) return <>{importLine(entry.import)}</>;
   if (entry.kind === "reset") {
     return about ? (
       <>

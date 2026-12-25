@@ -223,7 +223,9 @@ function AllProjectsPage({
 
   const content = ((): ReactNode => {
     if (place === "home" && page === "activity") {
-      return <ActivityPage defaultSelected={address.detail} />;
+      return (
+        <ActivityPage defaultSelected={address.detail} onBack={() => navigate("home:overview")} />
+      );
     }
     if (place === "home") {
       return (
@@ -420,7 +422,13 @@ function ProjectPage({
         );
 
       case "home:activity":
-        return <ActivityPage tabID={tabID} defaultSelected={address.detail} />;
+        return (
+          <ActivityPage
+            tabID={tabID}
+            defaultSelected={address.detail}
+            onBack={contextOnly ? undefined : () => navigate("home:overview")}
+          />
+        );
 
       // Setting up an empty folder, or one that matches a preset. Home's and
       // Documents' empty file list leads here.
