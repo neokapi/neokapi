@@ -329,6 +329,9 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 			return fmt.Errorf("copy %s into the overlay: %w", c.table, err)
 		}
 	}
+	if err := fileUnderSeen(ctx, tx, projectID, overlay); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -491,7 +494,15 @@ func eraseStream(ctx context.Context, tx *sql.Tx, projectID, name string) error 
 			return fmt.Errorf("delete %s of stream %q: %w", table, name, err)
 		}
 	}
-	// Its own collections, except one that a file of another stream still names.
+	// Its own collections, except one that a file of a stream made from it still
+	// names because that stream sees no other by the name.
+	streams, err := madeFrom(ctx, tx, projectID, name)
+	if err != nil {
+		return err
+	}
+	if err := fileUnderSeen(ctx, tx, projectID, streams...); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM collections c WHERE c.project_id=$1 AND c.stream=$2 AND NOT c.is_default
 		 AND NOT EXISTS (SELECT 1 FROM items i WHERE i.project_id=$1 AND i.collection_id=c.id)`, projectID, name); err != nil {
@@ -621,7 +632,7 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 	if err := lapseMergedApprovals(ctx, tx, projectID, parentStream, now); err != nil {
 		return nil, err
 	}
-	if err := bringCollections(ctx, tx, projectID, streamName, parentStream); err != nil {
+	if err := s.bringCollections(ctx, tx, projectID, streamName, parentStream); err != nil {
 		return nil, err
 	}
 	if err := bringQuestions(ctx, tx, projectID, streamName, parentStream); err != nil {

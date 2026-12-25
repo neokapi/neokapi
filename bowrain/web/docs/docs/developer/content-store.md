@@ -165,7 +165,10 @@ A stream is stored in one of two forms:
 `project_governance` holds a document for main, and `GetProjectGovernance`
 answers with it on every stream. A collection has a `stream` column. A stream
 sees its own collections, then those of the streams it was made from, and the
-nearest of two with one name (`bowrain/store/stream_collections.go`).
+nearest of two with one name (`bowrain/store/stream_collections.go`). A file
+names a collection its stream sees: when a stream gets one of its own, when a
+preview copies a file, when a merge replaces files and when a stream is deleted,
+the files that name a hidden one go to the nearest by that name.
 
 `DeleteStream` removes the rows of the stream from the tables in
 `storeutil.StreamScopedTables` and `erasedWithAStream`, and `CreateStream` does

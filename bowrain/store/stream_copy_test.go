@@ -529,18 +529,32 @@ func TestStream_SeesTheCollectionsOfMain(t *testing.T) {
 	assert.Equal(t, []string{"c-all", "d-docs", "d-new"}, seen("deep"))
 	assert.Equal(t, []string{"c-all", "c-docs"}, seen("main"))
 	assert.Equal(t, []string{"d-docs", "c-docs"}, []string{of("draft", "a.html"), of("main", "a.html")})
+	assert.Equal(t, "d-docs", of("deep", "a.html"), "a stream made from the stream follows it")
 
 	_, err := s.MergeStream(ctx, p.ID, "draft", platstore.MergeOptions{})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"c-all", "c-docs", "d-new"}, seen("main"))
-	assert.Equal(t, []string{"c-docs", "d-new"}, []string{of("main", "a.html"), of("main", "c.html")})
+	brought := of("main", "c.html")
+	assert.NotEqual(t, "d-new", brought)
+	assert.Equal(t, []string{"c-all", "c-docs", brought}, seen("main"))
+	assert.Equal(t, "c-docs", of("main", "a.html"))
 	assert.Equal(t, []string{"c-all", "d-docs", "d-new"}, seen("draft"))
+
+	// A file copied from the parent goes to the collection the preview has by
+	// that name. Between two of one name it stays where it is.
+	collection("p-docs", "docs", "pr")
+	collection("twin-1", "twin", "")
+	collection("twin-2", "twin", "")
+	file("main", "b.html", "twin-1")
+	file("main", "t.html", "twin-2")
+	require.NoError(t, s.CopyItemsFromParent(ctx, p.ID, "pr", []string{"a.html", "b.html", "t.html"}))
+	assert.Equal(t, []string{"p-docs", "twin-1", "twin-2"}, []string{of("pr", "a.html"), of("pr", "b.html"), of("pr", "t.html")})
 
 	// A merge made by an earlier server left files of main in a collection of
 	// the stream.
 	collection("old", "old", "draft")
 	file("main", "b.html", "old")
 	require.NoError(t, s.DeleteStream(ctx, p.ID, "draft"))
+	assert.Equal(t, "c-docs", of("deep", "a.html"), "without the stream between, main's is the nearest")
 	_, err = s.GetCollection(ctx, p.ID, "d-docs")
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	_, err = s.GetCollection(ctx, p.ID, "old")

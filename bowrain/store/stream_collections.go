@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -48,41 +49,69 @@ func (s *PostgresStore) collectionByNameTx(ctx context.Context, r storage.Runner
 		 FROM collections c WHERE `+onStreams("c")+` AND c.name = $3`, projectID, streams, name))
 }
 
-// takeFilesOfHiddenCollection moves the files of a stream into the collection it
-// has just been given, from the ones of that name it saw until now.
-func takeFilesOfHiddenCollection(ctx context.Context, r storage.Runner, c *platstore.Collection) error {
-	if c.Stream == "" || c.Stream == mainStream {
-		return nil
+// madeFrom are the streams made from a stream, and from those, after the stream
+// itself.
+func madeFrom(ctx context.Context, r storage.Runner, projectID, stream string) ([]string, error) {
+	rows, err := r.QueryContext(ctx, `WITH RECURSIVE line AS (
+			SELECT $2::text AS name
+			UNION
+			SELECT s.name FROM line JOIN streams s ON s.project_id = $1 AND s.parent = line.name
+		) SELECT name FROM line`, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("read which streams were made from %q: %w", stream, err)
 	}
-	if _, err := r.ExecContext(ctx,
-		`UPDATE items i SET collection_id = $3 FROM collections hidden
-		 WHERE i.project_id = $1 AND i.stream = $2 AND hidden.project_id = $1 AND hidden.id = i.collection_id
-		   AND hidden.name = $4 AND hidden.id <> $3`, c.ProjectID, c.Stream, c.ID, c.Name); err != nil {
-		return fmt.Errorf("file the items of stream %q under its collection %q: %w", c.Stream, c.Name, err)
+	names, err := storage.ScanRows(rows, func(sc storage.Scanner) (string, error) {
+		var name string
+		err := sc.Scan(&name)
+		return name, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read which streams were made from %q: %w", stream, err)
+	}
+	return names, nil
+}
+
+// fileUnderSeen files what the streams hold under collections they see. A file
+// whose collection its stream does not see goes to the one it sees by that name.
+// Without one it keeps the collection it has.
+func fileUnderSeen(ctx context.Context, r storage.Runner, projectID string, streams ...string) error {
+	for _, stream := range streams {
+		sees, err := collectionStreams(ctx, r, projectID, stream)
+		if err != nil {
+			return err
+		}
+		if _, err := r.ExecContext(ctx,
+			`UPDATE items i SET collection_id = c.id FROM collections has, collections c
+			 WHERE i.project_id = $1 AND i.stream = ($2::text[])[1] AND has.project_id = $1 AND has.id = i.collection_id
+			   AND NOT (`+onStreams("has")+`) AND c.name = has.name AND `+onStreams("c"), projectID, sees); err != nil {
+			return fmt.Errorf("file the items of stream %q under the collections it sees: %w", stream, err)
+		}
 	}
 	return nil
 }
 
 // bringCollections files what a merge brought to the parent under collections
-// the parent sees. A collection it has none of by that name comes with the
-// files. Where it has one, that one stays as main's kapi.yaml declares it.
-func bringCollections(ctx context.Context, tx *sql.Tx, projectID, branch, parent string) error {
-	streams, err := collectionStreams(ctx, tx, projectID, parent)
+// the parent sees. Where the parent has none by the name of one the branch
+// declares, it gets a copy. Where it has one, that one stays as main's
+// kapi.yaml declares it.
+func (s *PostgresStore) bringCollections(ctx context.Context, tx *sql.Tx, projectID, branch, parent string) error {
+	declared, err := s.listCollectionsTx(ctx, tx, projectID, branch)
 	if err != nil {
 		return err
 	}
-	//nolint:gosec // onStreams is a fixed text
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE items i SET collection_id = c.id FROM collections own, collections c
-		 WHERE i.project_id = $1 AND i.stream = ($2::text[])[1] AND own.project_id = $1 AND own.id = i.collection_id AND own.stream = $3
-		   AND c.name = own.name AND `+onStreams("c"), projectID, streams, branch); err != nil {
-		return fmt.Errorf("file the items of %q under its own collections: %w", parent, err)
+	for _, c := range declared {
+		if c.Stream != branch {
+			continue
+		}
+		if _, err := s.collectionByNameTx(ctx, tx, projectID, c.Name, parent); err == nil {
+			continue
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("look for collection %q on %q: %w", c.Name, parent, err)
+		}
+		c.ID, c.Stream, c.IsDefault = "", parent, false
+		if err := s.createCollectionTx(ctx, tx, c); err != nil {
+			return fmt.Errorf("bring the collections of %q to %q: %w", branch, parent, err)
+		}
 	}
-	//nolint:gosec // onStreams is a fixed text
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE collections own SET stream = ($2::text[])[1] WHERE own.project_id = $1 AND own.stream = $3
-		 AND NOT EXISTS (SELECT 1 FROM collections c WHERE c.name = own.name AND `+onStreams("c")+`)`, projectID, streams, branch); err != nil {
-		return fmt.Errorf("bring the collections of %q to %q: %w", branch, parent, err)
-	}
-	return nil
+	return fileUnderSeen(ctx, tx, projectID, parent)
 }

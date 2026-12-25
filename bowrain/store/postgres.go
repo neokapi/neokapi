@@ -374,7 +374,14 @@ func (s *PostgresStore) createCollectionTx(ctx context.Context, r storage.Runner
 	if err != nil {
 		return fmt.Errorf("create collection: %w", err)
 	}
-	return takeFilesOfHiddenCollection(ctx, r, c)
+	if c.Stream == "" || c.Stream == mainStream {
+		return nil // it hides none
+	}
+	streams, err := madeFrom(ctx, r, c.ProjectID, c.Stream)
+	if err != nil {
+		return err
+	}
+	return fileUnderSeen(ctx, r, c.ProjectID, streams...)
 }
 
 func (s *PostgresStore) GetCollection(ctx context.Context, projectID, collectionID string) (*platstore.Collection, error) {

@@ -3,16 +3,19 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bloblocal "github.com/neokapi/neokapi/bowrain/storage/localblob"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	voicestore "github.com/neokapi/neokapi/bowrain/voice"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
+	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -207,8 +210,18 @@ func TestReconcileContext_AStreamChangesItsOwn(t *testing.T) {
 	same, _ := channel("draft")
 	assert.Equal(t, id, same)
 
+	// A change on main refuses no push to the stream. A first change on the
+	// stream refuses a push of somebody who hasn't seen it.
+	declared, err := bowsync.ContextComponentOf(ctx, deps.ContentStore, "p1", "draft")
+	require.NoError(t, err)
+	seen := ref.Ref{Context: declared}
+	push("main", docs, contextEntry("guides", nil, "", "", nil))
+	require.NoError(t, assertContextRef(ctx, deps, "p1", "draft", seen))
+
 	moved := contextEntry("docs", map[string]string{"channel": "help"}, "", "", nil)
 	assert.Equal(t, []string{"docs"}, push("draft", moved).Updated)
+	_, isConflict := errors.AsType[*ref.Conflict](assertContextRef(ctx, deps, "p1", "draft", seen))
+	assert.True(t, isConflict)
 	assert.Equal(t, []string{"docs"}, push("draft", moved).Unchanged)
 	own, now := channel("draft")
 	assert.Equal(t, "help", now)

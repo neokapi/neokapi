@@ -55,8 +55,10 @@ A ref has four components: one position and three identity hashes
   resumable transfer resumes from the position. If a response contains no
   position, the caller passes on zero. Zero means *no position in this
   response*. It never means *rewind to the beginning*.
-- **`context`** identifies the governing context: which collections exist,
-  the point of each, and the voice profile that governs it.
+- **`context`** identifies the governing context: which collections the stream
+  declares, the point of each, and the voice profile that governs it. A stream
+  made from another also sees the collections of that one. They are not part of
+  its own identity, so a change on main refuses no push to a branch.
 - **`terms`** identifies the governed terminology that applies.
 - **`decisions`** identifies the decisions this checkout has. These are all
   records with a review state, an established rung, a unit held for review,
