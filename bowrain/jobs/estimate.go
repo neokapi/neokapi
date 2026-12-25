@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
@@ -71,16 +72,17 @@ const estimateNote = "Source readiness is evaluated against defaults.translate_a
 // EstimateConvergence computes the side-effect-free pre-flight estimate for a
 // run of one stream of a project ("" is main), the stream a run started from
 // the same surface converges. It walks the stream's source blocks a batch at a
-// time (store.EachBlockBatch), settles the ones no run has settled as a run
-// would (store.SettleSource), holds them by source status against the
+// time (store.EachBlockBatch), settles each as a run would
+// (StreamChecks.SettleSource), holds them by source status against the
 // project's translate_after level, and for the ready source estimates
 // per-locale pending/content memory/AI work. Each batch is reduced to counts
 // before the next is read, so the estimate holds one batch of blocks whatever
 // the stream's size. tm may be nil (no content-memory leverage: every pending
 // unit reads as AI work). It never writes to the store and never calls an AI
 // provider. tb is the workspace terms: a match that breaks one of its rules is
-// priced as AI work, as the run drafts it. tb may be nil.
-func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.Store, tb terms.Terminology, proj *store.Project, stream string) (ConvergenceEstimate, error) {
+// priced as AI work, as the run drafts it. tb may be nil. binding is where the
+// wording rules that hold a source are read from.
+func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.Store, tb terms.Terminology, binding PointCheckBinding, proj *store.Project, stream string) (ConvergenceEstimate, error) {
 	est := ConvergenceEstimate{Note: estimateNote}
 	if proj == nil {
 		return est, nil
@@ -104,6 +106,16 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 		locales[i] = &estimateLocale{work: EstimateLocaleWork{Locale: string(loc)}, target: loc}
 	}
 
+	var rules *StreamChecks
+	if gate != model.TranslateAfterNone {
+		var err error
+		if rules, err = NewStreamChecks(ctx, binding, proj, stream); err != nil {
+			return est, fmt.Errorf("estimate: %w", err)
+		}
+		if err := rules.ReadItems(ctx); err != nil {
+			return est, fmt.Errorf("estimate: %w", err)
+		}
+	}
 	err := store.EachBlockBatch(ctx, cs, store.BlockQuery{ProjectID: proj.ID, Stream: stream}, 0, func(batch []*venue.StoredBlock) error {
 		// Partition source blocks by the gate. A disabled gate (none) admits
 		// every block, so Ready == Total and nothing is held. The estimate then
@@ -115,12 +127,12 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 			}
 			est.Source.Total++
 			// A run settles the source before it holds any of it, so a text
-			// that arrived since the last run is judged here as that run will
-			// judge it, and not reported as held because no run has read it.
-			if gate != model.TranslateAfterNone && !store.SourceSettled(sb) {
-				store.SettleSource(ctx, sb)
+			// that arrived since the last run, or whose rules changed since, is
+			// judged here as that run will judge it.
+			if gate != model.TranslateAfterNone {
+				rules.SettleSource(ctx, sb)
 			}
-			if gate.AdmitsBlock(sb.Block) {
+			if store.SourceReady(gate, sb) {
 				est.Source.Ready++
 				if !sb.Block.AsksForTranslation() {
 					continue // an empty original, where the gate holds nothing

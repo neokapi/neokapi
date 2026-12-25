@@ -72,6 +72,7 @@ func (a *App) convergeWorker(locale string, tap *convergeTap) *App {
 		convergeDraftRoot:   a.convergeDraftRoot,
 		convergeDeliveries:  a.convergeDeliveries,
 		printOps:            a.printOps,
+		sourceHold:          a.sourceHold,
 		docCache:            a.docCache,
 		parseCacheOff:       a.parseCacheOff,
 		translator:          a.translator,
@@ -193,6 +194,7 @@ var convergeWorkerFields = map[string]workerFieldPolicy{
 	"freshness":             fieldShared, // one process, one reading history
 	"freshnessOnce":         fieldOwned,  // a fresh Once that sees the pre-seeded watch
 	"projectFlowTools":      fieldOwned,  // each worker builds its own tool instances
+	"sourceHold":            fieldShared, // one per run, safe for files read at once
 	"flowFindings":          fieldOwned,  // armed per reported run; a silent worker reports none
 	"flowFindingsSink":      fieldOwned,  // scoped to one RunFromProject; a worker gates nothing
 	"convergeProgressTap":   fieldOwned,  // one tap per locale

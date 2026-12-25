@@ -83,7 +83,7 @@ func (o *convergenceOrchestrator) buildConvergenceEstimate(ctx context.Context, 
 		}
 	}
 
-	est, err := jobs.EstimateConvergence(ctx, s.ContentStore, tm, tb, proj, runStream(stream))
+	est, err := jobs.EstimateConvergence(ctx, s.ContentStore, tm, tb, s.sourceRules(proj), proj, runStream(stream))
 	if err != nil {
 		return convergenceEstimateView{}, err
 	}

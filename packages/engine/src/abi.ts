@@ -48,6 +48,19 @@ export interface RawInspectResponse {
   bytes?: number;
   /** Sent when the options ask for `fix`. */
   writable?: boolean;
+  /** Sent when the options ask for `pictures`: DocumentPictures, as JSON. */
+  pictures?: string;
+}
+
+/** Wire shape of `labPicture(path, id)` (a converted JS object). */
+export interface RawPictureResponse {
+  ok: boolean;
+  /** The media type its bytes say. */
+  type?: string;
+  data?: Uint8Array;
+  error?: string;
+  /** The change contract's code of a refusal. */
+  code?: string;
 }
 
 /** Wire shape of `labSegment(text, engine, locale)` (a converted JS object). */

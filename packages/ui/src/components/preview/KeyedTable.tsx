@@ -110,7 +110,7 @@ function RunCell({
         ),
         (code, key) => {
           const mark = codeMarkFor(marks, code);
-          const chip = <InlineCodeChip code={code} />;
+          const chip = <InlineCodeChip code={code} marked={mark !== undefined} />;
           return mark ? (
             <PlainMark key={key} overlay={mark}>
               {chip}

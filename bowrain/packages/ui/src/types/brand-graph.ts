@@ -75,6 +75,8 @@ export interface Term {
   text: string;
   locale: string;
   status: TermStatus;
+  /** The other shapes the term takes in its language, such as its plural. */
+  forms?: string[];
   part_of_speech?: string;
   gender?: string;
   note?: string;

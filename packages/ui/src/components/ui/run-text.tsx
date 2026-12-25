@@ -62,8 +62,9 @@ const ROLE_CHIP: Record<CodeDisplay["role"], string> = {
 
 /** One code of a text as its chip, for a reading that draws the words itself. */
 export function CodeMark({ display }: { display: CodeDisplay }) {
-  // A character reference is prose: the reader sees its character.
-  if (display.kind === "character") return <>{display.name}</>;
+  // The text the page shows for a code is prose, such as a reference's character.
+  // A line break keeps its chip, which says that it was added or taken away.
+  if (display.page !== undefined && display.kind !== "break") return <>{display.page}</>;
   return <>{chip(ROLE_CHIP[display.role], display, codeWord(display))}</>;
 }
 
@@ -73,10 +74,11 @@ function reviewRuns(runs: readonly Run[]): RunSpec<Run, ReactNode> {
     text: (r) => <span className="whitespace-pre-wrap">{r.text}</span>,
     ph: (r) => {
       const display = code.ph(r.ph);
-      // A character reference is prose: the reader sees its character.
-      if (display.kind === "character") {
-        return <span className="whitespace-pre-wrap">{display.name}</span>;
+      // The text the page shows for a code is prose, such as a reference's character.
+      if (display.page !== undefined) {
+        return display.page && <span className="whitespace-pre-wrap">{display.page}</span>;
       }
+      if (display.kind === "break") return <br />;
       return chip(CHIP_PH, display, "placeholder");
     },
     pcOpen: (r) => chip(CHIP_PC, code.pcOpen(r.pcOpen), "start of styled text"),

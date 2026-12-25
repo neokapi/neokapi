@@ -26,6 +26,12 @@ export type LoadPicture = (doc: string, id: string) => Promise<LoadedPicture>;
  */
 export const LoadPictureContext = React.createContext<LoadPicture | undefined>(undefined);
 
+/** Why a picture is not shown, by the code of the change contract that refuses it. */
+export function whyWithheld(code: string | undefined): PictureWithheld {
+  if (code === "unsupported") return "kind";
+  return code === "budget_exceeded" ? "size" : "failed";
+}
+
 /** The document whose pictures are drawn. */
 export const PictureDocContext = React.createContext<string | undefined>(undefined);
 
@@ -162,5 +168,17 @@ export function DocumentPicture({
         </span>
       )}
     </span>
+  );
+}
+
+/** A picture with a line of its own, among the texts of its document. */
+export function PictureLine({ picture }: { picture: PassagePicture }): React.ReactElement {
+  return (
+    <figure className={styles.figure}>
+      {picture.slide !== undefined && (
+        <figcaption>{t("Slide {number}, which has no text", { number: picture.slide })}</figcaption>
+      )}
+      <DocumentPicture picture={picture} />
+    </figure>
   );
 }

@@ -113,6 +113,62 @@ func TestSettleSource_AddsOnlyVenueOwnedProperties(t *testing.T) {
 	assert.False(t, SourceSettled(sb), "the source changed since")
 }
 
+// A source is ready when it was judged at the wording it has now and the level
+// admits the verdict.
+func TestSourceReady(t *testing.T) {
+	stored := func(status model.SourceStatus, revision, settled string, failing bool) *venue.StoredBlock {
+		b := model.NewBlock("b1", "A well-formed sentence.")
+		b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(status))
+		b.SetSourceFailing(failing)
+		StampSettledRevision(b, settled)
+		return &venue.StoredBlock{Block: b, SourceRevision: revision}
+	}
+	bare := bareRevision(model.NewBlock("b1", "A well-formed sentence."))
+	const written, established = model.SourceStatusWritten, model.SourceStatusEstablished
+	for name, tt := range map[string]struct {
+		sb   *venue.StoredBlock
+		want bool
+	}{
+		"never judged":                           {stored(model.SourceStatusNew, "r:1", "", false), false},
+		"judged at this wording":                 {stored(written, "r:1", "r:1", false), true},
+		"judged at this wording, and failed":     {stored(written, "r:1", "r:1", true), false},
+		"judged at another wording":              {stored(written, "r:2", "r:1", false), false},
+		"approved at another wording":            {stored(established, "r:2", "r:1", false), false},
+		"judged, and the wording not recorded":   {stored(written, "r:1", "", false), false},
+		"a row without a revision":               {stored(written, "", bare, false), true},
+		"a row without a revision, failed":       {stored(written, "", bare, true), false},
+		"a row without a revision, not recorded": {stored(written, "", "", false), false},
+		"the row got its revision since":         {stored(written, "r:1", bare, false), true},
+	} {
+		assert.Equal(t, tt.want, SourceReady(model.TranslateAfterWritten, tt.sb), name)
+		assert.True(t, SourceReady(model.TranslateAfterNone, tt.sb), name)
+	}
+}
+
+// A source approved on a row without a revision keeps its approval when the store
+// gives the row one, and loses it when the wording changes.
+func TestSettleSource_ARowWithoutARevisionKeepsItsApproval(t *testing.T) {
+	sb := &venue.StoredBlock{Block: model.NewBlock("b1", "A well-formed sentence.")}
+	auth := sb.Block.Authoritative(model.AuthorityPolicy{})
+	sb.Block.SetEditionStatus(auth, model.Status(model.SourceStatusEstablished))
+	SettleSource(t.Context(), sb)
+	require.True(t, SourceReady(model.TranslateAfterEstablished, sb))
+
+	sb.SourceRevision = "r:1"
+	SettleSource(t.Context(), sb)
+	assert.True(t, SourceReady(model.TranslateAfterEstablished, sb))
+	assert.Equal(t, "r:1", SettledRevision(sb.Block))
+
+	sb.SourceRevision = ""
+	sb.Block.Properties = nil
+	SettleSource(t.Context(), sb)
+	sb.Block.SetSourceText("Another sentence.")
+	assert.False(t, SourceReady(model.TranslateAfterEstablished, sb))
+	SettleSource(t.Context(), sb)
+	assert.False(t, SourceReady(model.TranslateAfterEstablished, sb), "the approval was for other words")
+	assert.True(t, SourceReady(model.TranslateAfterWritten, sb))
+}
+
 func TestTranslateAfterFor(t *testing.T) {
 	assert.Equal(t, model.TranslateAfterWritten, TranslateAfterFor(nil), "nil project → default")
 	assert.Equal(t, model.TranslateAfterWritten, TranslateAfterFor(&Project{}), "unset → default")

@@ -464,6 +464,30 @@ then asks for the whole ledger on its next pull.
 
 `GET <P>/sync/<ref>/blocks?item_name=<path>` reads one item's blocks.
 
+`POST <P>/sync/<ref>/wordings` says which wordings the server never had, for the
+[pull gate](../../architecture/server/push-and-pull.md#the-pull-gate).
+
+| Part | Shape |
+| --- | --- |
+| Request | `{language, wordings: [{item, unit, hash}]}`, at most `venue.MaxAskedWordings` wordings |
+| Response | `{never: [<position>, ...]}`, positions in the request, from zero |
+
+`hash` is `venue.WordingHash`: the SHA-256 of the text with every run of spaces as
+one space. The client takes the text with its character references read as
+characters, and the server compares it with both readings.
+
+The server first looks in the named text's own rows of `block_history`, on every
+stream, and reads them for each request. It answers that it had the wording when
+the text has a translation the history does not show. Only a wording that is not
+there is looked for in the whole project. No index leads to a wording, so the
+server reads every translation of the project into the language once and keeps the
+first 8 bytes of each hash in memory for five minutes. Requests that need the same
+read share it. A project with more than a million translations into the language is
+not searched, and the text's own history answers alone.
+
+A request that has waited 40 seconds for the read gets the code
+`wordings_pending`. The read goes on, and the client asks again up to five times.
+
 Changes to `kapi.yaml` approved on the server:
 
 | Route | Method | Response |
@@ -695,6 +719,7 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 | `claim_lookup_failed` | 503 | the server could not check the claim token of the request, which may still work; the request can be sent again |
 | `project_claim_failed` | 503 | a claim did not finish; the same token still claims the project |
 | `project_claimed_by_another` | 409 | the project of the claim token is in somebody else's workspace |
+| `wordings_pending` | 503 | the server is still reading the project's translations; the same question gets its answer later |
 | `ai_unavailable` | 503 | the AI provider is down; `Retry-After` gives the time to retry |
 | `authorization_pending`, `slow_down`, `expired_token` | 4xx | device-grant polling, as defined in RFC 8628 |
 | the context object codes | as listed | see [Context objects](#context-objects) |
@@ -715,6 +740,7 @@ mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 | returns no `parts` at init | rejects a push that contains terms or context objects |
 | omits `keeps_ids` for the terms it applied | sends the new concepts and relations again until a pull |
 | returns 404 or 405 to `…/context/objects/read` | reads objects one at a time |
+| returns 404, 405 or 501 to `POST …/wordings` | pulls without the `unsent` rule |
 | returns no `position` for a list with `since` | compares the whole list on every pull |
 | returns 404 to `…/recipe-changes` | treats it as nothing pending |
 | returns 404 to `…/convergence/streams/<s>` | reads the run list instead |

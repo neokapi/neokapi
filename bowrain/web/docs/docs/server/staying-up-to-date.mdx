@@ -97,7 +97,7 @@ fixed once, instead of once in every language.
    never translate as **protected**, so every translation keeps them unchanged.
 2. **Hold source that is not ready.** `defaults.translate_after` in the project's
    `kapi.yaml` sets the level source text must reach: `written` (the default) or
-   `established`, which means approved. Source below it is **held**: the run stops with the
+   `established`, which means approved. Source below it, or with a forbidden word, is **held**: the run stops with the
    reason `source_not_ready` and tells the people who may edit the source.
    `translate_after: none` translates without waiting.
 3. **Translate.** The run reuses matches from content memory, translates the

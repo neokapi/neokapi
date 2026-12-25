@@ -67,7 +67,10 @@ function RunChip({ run }: { run: Run }): React.ReactElement {
     return <span className="whitespace-pre-wrap">{run.text}</span>;
   }
   if (run.ph) {
-    const label = placeholderWord(run.ph);
+    // A mark of the file that no page shows is still named here.
+    const label =
+      placeholderWord(run.ph).trim() ||
+      CODE_KIND_WORDS[codeKind(run.ph.type ?? "", run.ph.subType)];
     return (
       <span className={cn(CHIP, CHIP_PH)} title={`placeholder ${run.ph.type ?? ""}`}>
         {label}

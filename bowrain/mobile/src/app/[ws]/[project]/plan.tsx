@@ -27,7 +27,7 @@ import { useAuth } from "../../../lib/auth";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { reviewPlanKey } from "../../../lib/plan";
 import { ageLabel, languageLabel } from "../../../lib/feed";
-import { planStepLabel } from "../../../lib/labels";
+import { contextPlacesAction, planStepLabel } from "../../../lib/labels";
 
 /**
  * The plan's step for a level. A server that sends no steps reads as the plan
@@ -138,7 +138,7 @@ function Action({
       onPress={onPress}
       className="bg-primary items-center rounded-xl py-2.5 active:opacity-80"
     >
-      <Text className="text-primary-foreground text-sm font-semibold">{label}</Text>
+      <Text className="text-primary-foreground text-center text-sm font-semibold">{label}</Text>
     </Pressable>
   );
 }
@@ -331,7 +331,7 @@ export default function ReviewPlanScreen() {
     let autoLine: string | null = null;
     if (auto?.skip === "no_one")
       autoLine = t(
-        "No translation is approved after a run until a manager sets the involvement or confirms the coordinates",
+        "No translation is approved after a run until a manager sets the involvement or confirms where context applies",
       );
     else if (auto?.skip === "no_permission")
       autoLine = t(
@@ -378,7 +378,7 @@ export default function ReviewPlanScreen() {
         return (
           <Action
             testID="plan-coordinates-action"
-            label="Open the map"
+            label={contextPlacesAction(stepOf(p, level).state === "attention")}
             onPress={() =>
               router.push({
                 pathname: "/[ws]/[project]/coordinates",

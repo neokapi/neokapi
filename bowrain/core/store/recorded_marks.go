@@ -95,7 +95,7 @@ func keepSourceStatus(row *venue.StoredBlock, arriving *model.Block) {
 	auth := arriving.Authoritative(model.AuthorityPolicy{})
 	brought, _ := arriving.Edition(auth)
 	if model.SourceStatus(brought.Status) == model.SourceStatusEstablished ||
-		textRevision(row.Block) != textRevision(arriving) || sourceChangedSinceSettle(row.Block, row.SourceRevision) {
+		textRevision(row.Block) != textRevision(arriving) || sourceChangedSinceSettle(row) {
 		return
 	}
 	if held, _ := row.Block.Edition(row.Block.Authoritative(model.AuthorityPolicy{})); held.Status != "" {

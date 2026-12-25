@@ -657,6 +657,7 @@ this checkout reads:
 | `stale` | the server has the checkout's source, and its record says the translation was made from an earlier one |
 | `rejected` | the latest decision on this wording is a rejection, or a rejection that does not say which wording it was made on |
 | `approved` | the file holds another wording, approved for the source as it is now, and a machine made the server's |
+| `unsent` | the file holds another wording that the server never had |
 | `codes` | it drops or changes an inline code, or the plural or select used by its source |
 | `placeholders` | it drops an interpolation placeholder |
 | `markup` | its text adds or drops a tag, link or template action that is not in the source |
@@ -691,6 +692,24 @@ or an agent working for one, is newer work on the text, and the pull writes it.
 So does a translation whose record does not say who made it. A pull of a release
 or a bundle does not ask, and neither does a target in another format than its
 source, because nobody can approve a translation there.
+
+The `unsent` rule protects a wording that only the file has, such as a correction
+somebody made in the repository. The checkout answers first: its history shows
+which wordings a pull wrote and which ones a run made, and the pull writes over
+both. For the rest it asks the server, which knows every translation the project
+has had. The question names each text and a hash of the wording, and never holds
+the wording itself. The file keeps the wording until somebody enters it on the
+server or removes it from the file. A server that cannot answer leaves the pull
+without this rule. When the question fails, the pull writes nothing to the file
+and does not move its position.
+
+The rule does not see a difference in spaces, in line breaks or in the inline
+codes alone, and it does not ask about a plural or a select. A wording that the
+server once had for another text of the project counts as one it had, because a
+text can move. The server may answer for the other texts from what it read a few
+minutes ago. The file then keeps a wording that moved until a later pull. An offline pull keeps the wordings that the last pull kept. The
+rule applies where the `approved` rule does, and also over what a person wrote on
+the server.
 
 ### Targets in another format {#targets-in-another-format}
 

@@ -126,7 +126,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "right",
           title: t("Context", "tour step title"),
           body: t(
-            "**Context** holds what the project knows: its terms, its rules, its voice and its content memory.",
+            "**Context** holds the project's terms, rules, voice and content memory.",
             "tour step",
           ),
         },

@@ -158,6 +158,8 @@ func TestBuildPushPlan_WhereATermAppliesIsNoDirectEdit(t *testing.T) {
 	rival := func(t *termtypes.Term) { t.CompetitorTerm = true }
 	noted := func(t *termtypes.Term) { t.Note = "in menus" }
 	preferred := func(t *termtypes.Term) { t.Status = model.TermPreferred }
+	forbidden := func(t *termtypes.Term) { t.Status = model.TermForbidden }
+	forms := func(forms ...string) func(*termtypes.Term) { return func(t *termtypes.Term) { t.Forms = forms } }
 	for _, tc := range []struct {
 		name          string
 		pulled, local []termtypes.Term
@@ -172,6 +174,9 @@ func TestBuildPushPlan_WhereATermAppliesIsNoDirectEdit(t *testing.T) {
 		{"a new rival's name", []termtypes.Term{term("save")}, []termtypes.Term{term("save"), term("Backup+", rival)}, []string{opTermAdd}, 0},
 		{"a rival's name out", []termtypes.Term{term("save"), term("Backup+", rival)}, []termtypes.Term{term("save")}, []string{opTermRemove}, 0},
 		{"a note on a term with a validity", []termtypes.Term{term("save", dated)}, []termtypes.Term{term("save", dated, noted)}, nil, 1},
+		{"a form of a word to avoid", []termtypes.Term{term("save", forbidden)}, []termtypes.Term{term("save", forbidden, forms("saved"))}, nil, 0},
+		{"a form out, of a word that is allowed again", []termtypes.Term{term("save", forbidden, forms("saved"))}, []termtypes.Term{term("save")}, []string{opTermStatus}, 0},
+		{"a form of a word in use", []termtypes.Term{term("save")}, []termtypes.Term{term("save", forms("saved"))}, nil, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := buildBaseline([]termtypes.Concept{{ID: "c", Terms: tc.pulled}}, nil)
@@ -182,6 +187,41 @@ func TestBuildPushPlan_WhereATermAppliesIsNoDirectEdit(t *testing.T) {
 				ops = append(ops, op.Op)
 			}
 			assert.Equal(t, tc.ops, ops)
+		})
+	}
+
+	// The flag is the concept's. The server refuses a direct edit of the forms of a
+	// name that is kept, so none is sent, and what else changes still is.
+	save, saves := term("Save"), term("Save", forms("Saves"))
+	for _, tc := range []struct {
+		name          string
+		was, is       bool
+		pulled, local []termtypes.Term
+		ops           []string
+		updates       int
+	}{
+		{"a form", true, true, []termtypes.Term{save}, []termtypes.Term{saves}, nil, 0},
+		{"a form, with the flag set", false, true, []termtypes.Term{save}, []termtypes.Term{saves}, []string{opConceptUpdate}, 0},
+		{"a form, with the flag cleared", true, false, []termtypes.Term{save}, []termtypes.Term{saves}, []string{opConceptUpdate}, 0},
+		{"the case of the word", true, true, []termtypes.Term{save}, []termtypes.Term{term("SAVE")}, nil, 0},
+		{"a note", true, true, []termtypes.Term{save}, []termtypes.Term{term("Save", noted)}, nil, 1},
+		{"a form, of a concept that keeps none", false, false, []termtypes.Term{save}, []termtypes.Term{saves}, nil, 1},
+	} {
+		t.Run("kept: "+tc.name, func(t *testing.T) {
+			base := buildBaseline([]termtypes.Concept{{ID: "c", DoNotTranslate: tc.was, Terms: tc.pulled}}, nil)
+			local := termtypes.Concept{ID: "c", DoNotTranslate: tc.is, Terms: tc.local}
+			plan := planOf(t, []termtypes.Concept{local}, nil, base)
+			assert.Len(t, plan.updates, tc.updates)
+			var ops []string
+			for _, op := range plan.governed {
+				ops = append(ops, op.Op)
+			}
+			assert.Equal(t, tc.ops, ops)
+
+			local.Definition = "a rope"
+			plan = planOf(t, []termtypes.Concept{local}, nil, base)
+			require.Len(t, plan.updates, 1)
+			assert.Len(t, plan.updates[0].changes, 1+tc.updates)
 		})
 	}
 

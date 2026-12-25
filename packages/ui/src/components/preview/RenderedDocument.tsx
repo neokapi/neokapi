@@ -3,15 +3,16 @@ import React from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   CODE_KIND_WORDS,
-  codeKind,
+  codeWord,
   cutByLook,
   drawLook,
   groundOf,
-  humanCodeName,
   placeLooks,
   textLook,
   type ThemedColor,
 } from "@neokapi/kapi-format";
+import { DocumentPicture, PictureDocContext, PictureLine } from "./DocumentPicture";
+import { placePictures, type PlacedPictures, type ShownPictures } from "./placePictures";
 import { cn } from "../../lib/utils";
 import styles from "./FormatPreview.module.css";
 import { directionAttrs } from "../../lib/text-direction";
@@ -60,6 +61,8 @@ export interface RenderedDocumentProps {
    * requested, and the picture's text is shown in its place.
    */
   resolveImage?: ResolveImage;
+  /** The pictures the document holds, and where it shows them. */
+  pictures?: ShownPictures;
   /** What to draw on each block. Absent, the document is drawn as it is. */
   blocks?: RenderedBlocks;
   className?: string;
@@ -75,17 +78,24 @@ export default function RenderedDocument({
   node,
   locale,
   resolveImage,
+  pictures,
   blocks,
   className,
 }: RenderedDocumentProps): React.ReactElement {
+  const placed = React.useMemo(() => pictures && placePictures(node, pictures), [node, pictures]);
   return (
     <ResolveImageContext.Provider value={resolveImage}>
-      <div
-        {...directionAttrs(locale)}
-        className={cn("kapi-rendered space-y-2 text-sm leading-relaxed", className)}
-      >
-        {renderNode(node, "n", { blocks })}
-      </div>
+      <PictureDocContext.Provider value={pictures?.doc}>
+        <div
+          {...directionAttrs(locale)}
+          className={cn("kapi-rendered space-y-2 text-sm leading-relaxed", className)}
+        >
+          {placed?.first.map((p, i) => (
+            <PictureLine key={`first.${i}`} picture={p} />
+          ))}
+          {renderNode(node, "n", { blocks, pictures: placed })}
+        </div>
+      </PictureDocContext.Provider>
     </ResolveImageContext.Provider>
   );
 }
@@ -93,6 +103,7 @@ export default function RenderedDocument({
 /** What a part of the document is drawn with. */
 interface Drawing {
   blocks?: RenderedBlocks;
+  pictures?: PlacedPictures;
   /** The colour behind it, where it stands in a cell that has one. */
   behind?: ThemedColor;
 }
@@ -126,10 +137,19 @@ function renderChildren(node: RenderNode, keyBase: string, on: Drawing): React.R
 function listItem(node: RenderNode, key: string, on: Drawing): React.ReactNode {
   return (
     <li key={key} {...leafProps(node, on)}>
+      {pictureLines(node, "above", on)}
       {renderInline(node, on)}
+      {pictureLines(node, "below", on)}
       {renderChildren(node, key, on)}
     </li>
   );
+}
+
+/** The pictures that stand above or below a node, each on a line of its own. */
+function pictureLines(node: RenderNode, at: "above" | "below", on: Drawing): React.ReactNode {
+  return on.pictures?.at
+    .get(node)
+    ?.[at].map((picture, i) => <PictureLine key={`${at}.${i}`} picture={picture} />);
 }
 
 /** The props of a block's element: its identity, with the class of its drawing. */
@@ -158,7 +178,20 @@ function cellText(cell: RenderNode, on: Drawing): React.ReactNode {
   return text !== null && look.style ? <div {...look}>{text}</div> : text;
 }
 
+/** A node, with the pictures that stand above and below it. */
 function renderNode(node: RenderNode, key: string, on: Drawing): React.ReactNode {
+  const drawn = drawNode(node, key, on);
+  if (!on.pictures?.at.has(node)) return drawn;
+  return (
+    <React.Fragment key={key}>
+      {pictureLines(node, "above", on)}
+      {drawn}
+      {pictureLines(node, "below", on)}
+    </React.Fragment>
+  );
+}
+
+function drawNode(node: RenderNode, key: string, on: Drawing): React.ReactNode {
   const role = node.role ?? "";
 
   // Structural containers.
@@ -254,7 +287,9 @@ function TableNode({
                       colSpan={cell.colSpan && cell.colSpan > 1 ? cell.colSpan : undefined}
                       rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
                     >
+                      {pictureLines(cell, "above", inside)}
                       {cellText(cell, inside)}
+                      {pictureLines(cell, "below", inside)}
                       {renderChildren(cell, key, inside)}
                     </Tag>
                   );
@@ -283,6 +318,7 @@ function renderInline(node: RenderNode, on: Drawing): React.ReactNode {
   const segs = inlineSegments(node.runs);
   if (segs.length === 0) return null;
   const { blocks } = on;
+  const pictures = on.pictures?.at.get(node)?.inText;
   const marks = blocks?.marksFor(node) ?? [];
   const marked = marks.length > 0 ? segmentText(textOf(segs), [...marks]) : [];
   const behind = groundOf(node.appearance?.background) ?? on.behind;
@@ -343,7 +379,11 @@ function renderInline(node: RenderNode, on: Drawing): React.ReactNode {
         break;
       case "placeholder": {
         const key = k++;
-        top().children.push(draw(markOn(seg.id), placeholderElement(seg, key), key));
+        const own = seg.id ? pictures?.filter((p) => p.code === seg.id) : undefined;
+        const drawn = own?.length
+          ? own.map((p, i) => <DocumentPicture key={`${key}.${i}`} picture={p} />)
+          : placeholderElement(seg, key);
+        top().children.push(draw(markOn(seg.id), drawn, key));
         break;
       }
     }
@@ -432,14 +472,19 @@ function placeholderElement(
       <Picture
         key={key}
         address={seg.attrs?.src}
-        alt={seg.attrs?.alt ?? humanCodeName(seg.equiv) ?? ""}
+        alt={seg.attrs?.alt ?? seg.display.name ?? ""}
         title={seg.attrs?.title}
       />
     );
   }
+  // What the page shows for it as text, such as the number a field gives.
+  if (seg.display.page !== undefined) {
+    return <React.Fragment key={key}>{seg.display.page}</React.Fragment>;
+  }
+  if (seg.display.kind === "break") return <br key={key} />;
   // A variable / control placeholder: its human name, else the word for its
   // kind. A synthesized identifier or native data is never shown.
-  const word = humanCodeName(seg.equiv) ?? CODE_KIND_WORDS[codeKind(seg.type)];
+  const word = codeWord(seg.display);
   return (
     <span key={key} className="rounded bg-amber-500/15 px-1" title={word}>
       {word}

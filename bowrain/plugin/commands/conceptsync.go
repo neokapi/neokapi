@@ -763,7 +763,8 @@ func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelat
 // transition keeps its baseline status, with ordinary metadata edits applied.
 // A governed term add is left out, since it rides a term.add op. A governed
 // term removal keeps the term, which the change-set's term.remove op removes. A
-// term whose validity or competitor mark changed stays as it was pulled.
+// term whose validity or competitor mark changed stays as it was pulled, and so
+// does one under a rule whose case or forms changed.
 func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.BaselineConcept) ([]apiclient.ChangeSetOpInput, []termtypes.Term) {
 	baseByID := make(map[termtypes.TermKey]bproject.BaselineTerm, len(base.Terms))
 	for _, bt := range base.Terms {
@@ -776,6 +777,7 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 
 	var govOps []apiclient.ChangeSetOpInput
 	ordinary := make([]termtypes.Term, 0, len(local.Terms))
+	kept := local.DoNotTranslate || base.DoNotTranslate
 
 	for _, lt := range local.Terms {
 		bt, inBase := baseByID[termIdentity(lt)]
@@ -797,10 +799,13 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 			}))
 			lt.Status = model.TermStatus(bt.Status)
 		}
-		// What is still governed is where or when the term applies, or that it
-		// is a rival's name. No direct edit changes that. The context ledger
-		// carries it, and the server judges it there.
-		if terms.GovernedEdit(termtypes.Concept{Terms: pulled}, termtypes.Concept{Terms: []termtypes.Term{lt}}) != "" {
+		// What is still governed is where or when the term applies, that it is
+		// a rival's name, or the case and the forms of a term under a rule.
+		// No direct edit changes that. The context ledger carries it, and the
+		// server judges it there.
+		// A change of the do-not-translate flag is an op of its own, so the flag
+		// stands on both sides here.
+		if terms.GovernedEdit(termtypes.Concept{DoNotTranslate: kept, Terms: pulled}, termtypes.Concept{DoNotTranslate: kept, Terms: []termtypes.Term{lt}}) != "" {
 			ordinary = append(ordinary, pulled...)
 			continue
 		}

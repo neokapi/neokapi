@@ -45,7 +45,7 @@ func TestEstimateConvergence_SkipsLookupsTheMemoryCannotAnswer(t *testing.T) {
 		HintSrcLang: "en",
 	}))
 	counting := &lookupCountingMemory{Store: other}
-	est, err := EstimateConvergence(ctx, f.cs, counting, nil, proj, "")
+	est, err := EstimateConvergence(ctx, f.cs, counting, nil, PointCheckBinding{Store: f.cs}, proj, "")
 	require.NoError(t, err)
 	require.Len(t, est.Locales, 1)
 	assert.Equal(t, 1, est.Locales[0].ViaAI)
@@ -55,7 +55,7 @@ func TestEstimateConvergence_SkipsLookupsTheMemoryCannotAnswer(t *testing.T) {
 	paired := fwmemory.NewInMemoryStore()
 	seedMemoryEntry(t, paired, basisStaleSource, "Sélecteur de couleurs")
 	counting = &lookupCountingMemory{Store: paired}
-	est, err = EstimateConvergence(ctx, f.cs, counting, nil, proj, "")
+	est, err = EstimateConvergence(ctx, f.cs, counting, nil, PointCheckBinding{Store: f.cs}, proj, "")
 	require.NoError(t, err)
 	require.Len(t, est.Locales, 1)
 	assert.Equal(t, 1, est.Locales[0].ViaMemory, "the memory holds the pair and answers the unit")
@@ -75,7 +75,7 @@ func TestEstimateConvergence_CancelledPassIsNotAnEstimate(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancelling := &cancelOnLookupMemory{Store: paired, cancel: cancel}
 
-	_, err = EstimateConvergence(ctx, f.cs, cancelling, nil, proj, "")
+	_, err = EstimateConvergence(ctx, f.cs, cancelling, nil, PointCheckBinding{Store: f.cs}, proj, "")
 	require.ErrorIs(t, err, context.Canceled)
 }
 
@@ -109,9 +109,9 @@ func TestEstimateConvergence_ReadsTheStreamItIsAskedFor(t *testing.T) {
 	branchOnly.SourceLocale = "en"
 	require.NoError(t, f.cs.StoreBlocksForItem(ctx, f.projectID, "feature", "branch.json", []*model.Block{branchOnly}))
 
-	onMain, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
+	onMain, err := EstimateConvergence(ctx, f.cs, nil, nil, PointCheckBinding{Store: f.cs}, proj, "")
 	require.NoError(t, err)
-	onBranch, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "feature")
+	onBranch, err := EstimateConvergence(ctx, f.cs, nil, nil, PointCheckBinding{Store: f.cs}, proj, "feature")
 	require.NoError(t, err)
 
 	assert.Equal(t, 3, onMain.Source.Total, "main holds the fixture's three blocks")

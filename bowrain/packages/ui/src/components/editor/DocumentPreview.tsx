@@ -12,10 +12,11 @@ import {
   CODE_KIND_WORDS,
   humanCodeName,
   otherBranch,
+  pageTexts,
   placeholderWord,
   projectRuns,
-  referenceWord,
   type ModelRunSpec,
+  type PageTexts,
   type Run,
 } from "@neokapi/kapi-format";
 import {
@@ -47,11 +48,11 @@ function isTag(data: string): boolean {
   return /^<\/?[A-Za-z][^<>]*>$/.test(data.trim());
 }
 
-/** A placeholder the preview cannot render as markup: a character as text, any other as a named chip. */
-function placeholderHTML(ph: Parameters<typeof placeholderWord>[0]): string {
-  const characters = referenceWord(ph.data);
-  if (characters !== undefined) return escapeHTML(characters);
-  return `<span class="neokapi-var">${escapeHTML(placeholderWord(ph))}</span>`;
+/** A placeholder the preview cannot render as markup: the text a page shows for it, else a named chip. */
+function placeholderHTML(ph: Parameters<typeof placeholderWord>[0], texts: PageTexts): string {
+  const page = texts(ph);
+  if (page !== undefined) return escapeHTML(page);
+  return `<span class="neokapi-var">${escapeHTML(placeholderWord(ph, texts))}</span>`;
 }
 
 /**
@@ -62,33 +63,36 @@ function placeholderHTML(ph: Parameters<typeof placeholderWord>[0]): string {
  * shows as a named chip, and a pair's content reads as plain text. Every run
  * kind is answered, so a code is never closed over.
  */
-const DISPLAY_HTML: ModelRunSpec<string> = {
+const displayHTML = (texts: PageTexts): ModelRunSpec<string> => ({
   text: (r) => escapeHTML(r.text),
-  ph: (r) => (isTag(r.ph.data) ? r.ph.data : placeholderHTML(r.ph)),
+  ph: (r) => (isTag(r.ph.data) ? r.ph.data : placeholderHTML(r.ph, texts)),
   pcOpen: (r) => (isTag(r.pcOpen.data) ? r.pcOpen.data : ""),
   pcClose: (r) => (isTag(r.pcClose.data) ? r.pcClose.data : ""),
   sub: (r) => escapeHTML(humanCodeName(r.sub.equiv) ?? CODE_KIND_WORDS.content),
   plural: (r) => runsToHTML(otherBranch(r.plural.forms as Record<string, Run[]>)),
   select: (r) => runsToHTML(otherBranch(r.select.cases)),
   fallback: () => "",
-};
+});
 
 /** The same reading with each text run pseudo-translated; the codes stay as they are. */
-const PSEUDO_HTML: ModelRunSpec<string> = {
-  ...DISPLAY_HTML,
+const pseudoHTML = (texts: PageTexts): ModelRunSpec<string> => ({
+  ...displayHTML(texts),
   text: (r) => escapeHTML(pseudoAccent(r.text)),
-  plural: (r) =>
-    projectRuns(otherBranch(r.plural.forms as Record<string, Run[]>), PSEUDO_HTML).join(""),
-  select: (r) => projectRuns(otherBranch(r.select.cases), PSEUDO_HTML).join(""),
-};
+  plural: (r) => runsToPseudoHTML(otherBranch(r.plural.forms as Record<string, Run[]>)),
+  select: (r) => runsToPseudoHTML(otherBranch(r.select.cases)),
+});
+
+function runsToPseudoHTML(runs: readonly Run[]): string {
+  return projectRuns(runs, pseudoHTML(pageTexts(runs))).join("");
+}
 
 function runsToHTML(runs: readonly Run[]): string {
-  return projectRuns(runs, DISPLAY_HTML).join("");
+  return projectRuns(runs, displayHTML(pageTexts(runs))).join("");
 }
 
 /** A block's source as pseudo-translated display HTML. */
 function pseudoBlockToHTML(block: BlockInfo): string {
-  return pseudoWrap(projectRuns(sourceRuns(block), PSEUDO_HTML).join(""));
+  return pseudoWrap(runsToPseudoHTML(sourceRuns(block)));
 }
 
 /** A block's source as display HTML. */

@@ -22,34 +22,43 @@ import (
 // (the server's blockTermCompliance). For a violation it also returns the rule
 // the target breaks first, as a rule tally of one finding: a forbidden or
 // competitor term the target holds, a voice profile rule it matches, or a
-// mandated term it lacks.
-func BlockTermVerdict(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, declared []coreprofile.TermRule) (store.TermCompliance, store.RuleTally) {
-	return BlockTermVerdictUnder(ctx, block, srcLoc, tgtLoc, tb, profile, MandatedTermRules(ctx, tb, declared, srcLoc, tgtLoc))
+// mandated term it lacks. Terms that cannot be read are an error beside an
+// unchecked verdict.
+func BlockTermVerdict(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, declared []coreprofile.TermRule) (store.TermCompliance, store.RuleTally, error) {
+	mandated, err := MandatedTermRules(ctx, tb, declared, srcLoc, tgtLoc)
+	if err != nil {
+		return store.TermComplianceUnchecked, store.RuleTally{}, err
+	}
+	return BlockTermVerdictUnder(ctx, block, srcLoc, tgtLoc, tb, profile, mandated)
 }
 
 // BlockTermVerdictUnder is BlockTermVerdict for a caller that judges many
 // translations: it derives the rules a translation must render once
 // (MandatedTermRules) and passes them with each.
-func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, mandated []coreprofile.TermRule) (store.TermCompliance, store.RuleTally) {
+func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, mandated []coreprofile.TermRule) (store.TermCompliance, store.RuleTally, error) {
 	if tb == nil && coreprofile.BlockRuleCount(profile) == 0 && len(mandated) == 0 {
-		return store.TermComplianceNotGoverned, store.RuleTally{}
+		return store.TermComplianceNotGoverned, store.RuleTally{}, nil
 	}
 	if block == nil {
-		return store.TermComplianceUnchecked, store.RuleTally{}
+		return store.TermComplianceUnchecked, store.RuleTally{}, nil
 	}
 	targetText := block.TargetText(tgtLoc)
 	if strings.TrimSpace(targetText) == "" {
-		return store.TermComplianceUnchecked, store.RuleTally{}
+		return store.TermComplianceUnchecked, store.RuleTally{}, nil
 	}
 	// PRESENCE (terms): a forbidden/competitor term appears in the target.
 	if tb != nil {
-		if m, ok := targetForbiddenTerm(ctx, tb, targetText, tgtLoc); ok {
+		m, ok, err := targetForbiddenTerm(ctx, tb, targetText, tgtLoc)
+		if err != nil {
+			return store.TermComplianceUnchecked, store.RuleTally{}, err
+		}
+		if ok {
 			// The next draft reads this, so it says the word to write as well.
 			msg := fmt.Sprintf("%q is not to be used in %s", m.Term.Text, tgtLoc)
 			if use := terms.Replacement(m.Concept, m.Term); use != "" {
 				msg += fmt.Sprintf("; use %q", use)
 			}
-			return store.TermComplianceViolation, termRuleTally(m.Term.Text, m.Concept.ID, msg)
+			return store.TermComplianceViolation, termRuleTally(m.Term.Text, m.Concept.ID, msg), nil
 		}
 	}
 	// PRESENCE (voice profile): a forbidden/competitor rule or a prohibited style
@@ -61,7 +70,7 @@ func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtL
 			if found[0].Category == string(coreprofile.DimensionVocabulary) {
 				family = "terms"
 			}
-			return store.TermComplianceViolation, FindingRuleTally(family, found[0])
+			return store.TermComplianceViolation, FindingRuleTally(family, found[0]), nil
 		}
 	}
 	// ABSENCE (terms and the recipe's rules): the source uses a concept or a
@@ -73,9 +82,9 @@ func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtL
 		if r.DoNotTranslate {
 			msg = fmt.Sprintf("%q is to be kept as it is", r.Term)
 		}
-		return store.TermComplianceViolation, termRuleTally(r.Term, r.ConceptID, msg)
+		return store.TermComplianceViolation, termRuleTally(r.Term, r.ConceptID, msg), nil
 	}
-	return store.TermComplianceCompliant, store.RuleTally{}
+	return store.TermComplianceCompliant, store.RuleTally{}, nil
 }
 
 // termRuleTally is the rule tally of one finding of a word rule.
@@ -92,31 +101,35 @@ func termRuleTally(term, conceptID, message string) store.RuleTally {
 // canonical terms LookupAll keyed on the target locale so a per-locale
 // terminology decision is matched in the language it governs: the same
 // oracle the concept blast radius and RV-E's presence direction use.
-func targetForbiddenTerm(ctx context.Context, tb terms.Terminology, targetText string, loc model.LocaleID) (terms.TermMatch, bool) {
+func targetForbiddenTerm(ctx context.Context, tb terms.Terminology, targetText string, loc model.LocaleID) (terms.TermMatch, bool, error) {
 	matches, err := tb.LookupAll(ctx, targetText, terms.LookupOptions{SourceLocale: loc})
 	if err != nil {
-		return terms.TermMatch{}, false
+		return terms.TermMatch{}, false, fmt.Errorf("look up the terms in a translation: %w", err)
 	}
 	for _, m := range matches {
 		if m.Term.Status == model.TermForbidden || m.Term.CompetitorTerm {
-			return m, true
+			return m, true, nil
 		}
 	}
-	return terms.TermMatch{}, false
+	return terms.TermMatch{}, false, nil
 }
 
 // MandatedTermRules are the rules a translation into tgtLoc must render: those
 // the concepts of tb give, joined with the ones the recipe declares for tgtLoc
 // as kapi's gate joins them. tb may be nil when the declared ones are all that
 // governs the locale.
-func MandatedTermRules(ctx context.Context, tb terms.Terminology, declared []coreprofile.TermRule, srcLoc, tgtLoc model.LocaleID) []coreprofile.TermRule {
+func MandatedTermRules(ctx context.Context, tb terms.Terminology, declared []coreprofile.TermRule, srcLoc, tgtLoc model.LocaleID) ([]coreprofile.TermRule, error) {
 	var rules []coreprofile.TermRule
 	if tb != nil {
-		if concepts, err := tb.Concepts(ctx); err == nil && len(concepts) > 0 {
+		concepts, err := tb.Concepts(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("read the terms a translation must render: %w", err)
+		}
+		if len(concepts) > 0 {
 			rules = terms.RulesFromConcepts(concepts, srcLoc, tgtLoc)
 		}
 	}
-	return coreprofile.WithDeclaredTermRules(rules, declared)
+	return coreprofile.WithDeclaredTermRules(rules, declared), nil
 }
 
 // targetMissedMandatedTerms returns the rules the target VIOLATES by ABSENCE:

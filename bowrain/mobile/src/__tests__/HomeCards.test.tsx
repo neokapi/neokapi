@@ -147,7 +147,7 @@ describe("NextUpCard", () => {
     expect(screen.queryByTestId("home-next-more")).toBeNull();
   });
 
-  it("asks for the coordinates to be confirmed", async () => {
+  it("asks the person to check where their context applies", async () => {
     await render(
       <NextUpCard
         next={{ kind: "step", project: website, step: step("coordinates"), waiting: [], more: 3 }}
@@ -156,9 +156,11 @@ describe("NextUpCard", () => {
         onMore={() => {}}
       />,
     );
-    expect(screen.getByText("Confirm the coordinates")).toBeTruthy();
+    expect(screen.getByText("Check where your context applies")).toBeTruthy();
+    // The title is the app's own words, so it wraps in full on a small phone.
+    expect(screen.getByTestId("home-next-title").props.numberOfLines).toBeUndefined();
     expect(screen.getByText("Not confirmed yet")).toBeTruthy();
-    expect(screen.getByText("Open the map")).toBeTruthy();
+    expect(screen.getByText("Take a look")).toBeTruthy();
     expect(screen.getByText("3 decks waiting")).toBeTruthy();
   });
 

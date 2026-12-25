@@ -397,7 +397,7 @@ func (a *App) ReviewQueue(ctx context.Context, projectPath, sourceLang string, o
 func (a *App) reviewQueueOf(ctx context.Context, proj *project.KapiProject, root, projectPath string, units, srcUnits []VerifyUnit, opts ReviewQueueOptions) (ReviewQueue, error) {
 	var queue ReviewQueue
 	cacheErr := a.withParseCache(root, func() error {
-		q, qerr := a.computeUnifiedReviewQueue(ctx, proj, root, units, srcUnits, opts, a.newUnreadSetFor("listed for review"), a.newFindingMarks(reviewCommand(ctx, projectPath), root, opts))
+		q, qerr := a.computeUnifiedReviewQueue(ctx, proj, projectPath, units, srcUnits, opts, a.newUnreadSetFor("listed for review"), a.newFindingMarks(reviewCommand(ctx, projectPath), root, opts))
 		queue = q
 		return qerr
 	})
@@ -426,12 +426,12 @@ func reviewCommand(ctx context.Context, projectPath string) Command {
 // A unit whose source no installed reader opens is left out of the queue and
 // recorded in unread, and the queue names it in its warnings. With unread nil
 // such a unit fails the queue.
-func (a *App) computeUnifiedReviewQueue(ctx context.Context, proj *project.KapiProject, root string, units, srcUnits []VerifyUnit, opts ReviewQueueOptions, unread *UnreadSet, marks *findingMarks) (ReviewQueue, error) {
-	targets, err := a.computeReviewQueue(ctx, proj, root, units, unread, marks)
+func (a *App) computeUnifiedReviewQueue(ctx context.Context, proj *project.KapiProject, projectPath string, units, srcUnits []VerifyUnit, opts ReviewQueueOptions, unread *UnreadSet, marks *findingMarks) (ReviewQueue, error) {
+	targets, err := a.computeReviewQueue(ctx, proj, filepath.Dir(projectPath), units, unread, marks)
 	if err != nil {
 		return ReviewQueue{}, err
 	}
-	sources, err := a.sourceQueue(ctx, proj, root, srcUnits, unread)
+	sources, err := a.sourceQueue(ctx, proj, projectPath, srcUnits, unread)
 	if err != nil {
 		return ReviewQueue{}, err
 	}

@@ -52,10 +52,16 @@ function runNodes(runs: readonly Run[], prefix: string): ReactNode[] {
     ),
     ph: ({ ph }) => {
       const display = code.ph(ph);
-      if (display.kind !== "character") return <Chip key={key()} display={display} />;
+      if (display.page === undefined) {
+        return display.kind === "break" ? (
+          <br key={key()} />
+        ) : (
+          <Chip key={key()} display={display} />
+        );
+      }
       return (
         <span key={key()} className={depth > 0 ? IN_PAIR : undefined}>
-          {display.name}
+          {display.page}
         </span>
       );
     },

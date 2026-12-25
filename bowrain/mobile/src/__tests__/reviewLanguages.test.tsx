@@ -125,7 +125,7 @@ describe("the Review tab plan card", () => {
     });
   });
 
-  it("opens the map when the coordinates changed after the team confirmed them", async () => {
+  it("offers to show what changed after the team confirmed where context applies", async () => {
     const p = project(true);
     p.plan!.next = "coordinates";
     p.plan!.steps[0] = {
@@ -140,6 +140,8 @@ describe("the Review tab plan card", () => {
     await render(withTestProviders(<ReviewInbox />));
     expect(await screen.findByText("Step 1 of 5")).toBeTruthy();
     expect(screen.getByText("1 change since the last confirmation")).toBeTruthy();
+    expect(screen.getByText("Check where your context applies")).toBeTruthy();
+    expect(screen.getByText("See what changed")).toBeTruthy();
     expect(screen.getByLabelText("Context, Not started")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("plan-card-p-next"));
     expect(router.push).toHaveBeenCalledWith({
@@ -281,7 +283,7 @@ describe("the languages screen", () => {
     });
   });
 
-  it("opens the coordinates map with the saved languages after setup", async () => {
+  it("opens where context applies with the saved languages after setup", async () => {
     startAt({ ws: "ws", project: "p", setup: "1", next: "coordinates" });
     mockLanguages.mockResolvedValue(languages());
     mockSetFollowed.mockResolvedValue(languages({ saved: true, followed: ["sv"] }));
@@ -305,6 +307,8 @@ describe("the languages screen", () => {
     expect(sv.props.value).toBe(false);
     expect(screen.getByText("After the next sync")).toBeTruthy();
     expect(screen.getByTestId("follow-coordinates")).toBeTruthy();
+    expect(screen.getByText("Products and channels")).toBeTruthy();
+    expect(screen.getByText("Where context applies")).toBeTruthy();
 
     await fireEvent(sv, "valueChange", true);
     expect(mockSetProject).toHaveBeenCalledWith("ws", "p", "sv", true);

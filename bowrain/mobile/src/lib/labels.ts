@@ -272,7 +272,7 @@ export function standingLabel(state: string): string {
 }
 
 const PLAN_STEPS: Phrases = {
-  coordinates: () => t("Coordinates"),
+  coordinates: () => t("Where context applies"),
   context: () => t("Context"),
   exceptions: () => t("Exceptions"),
   interfaces: () => t("Pages to read"),
@@ -285,7 +285,7 @@ export function planStepLabel(level: string): string {
 }
 
 const PLAN_TITLES: Phrases = {
-  coordinates: () => t("Confirm the coordinates"),
+  coordinates: () => t("Check where your context applies"),
   context: () => t("Review context"),
   exceptions: () => t("Review the exceptions"),
   interfaces: () => t("Read the pages"),
@@ -295,6 +295,11 @@ const PLAN_TITLES: Phrases = {
 /** A step of the review plan, as the next thing to do. */
 export function planStepTitle(level: string): string {
   return phrase(PLAN_TITLES, level);
+}
+
+/** The button that opens the step on where context applies. */
+export function contextPlacesAction(changed: boolean): string {
+  return changed ? t("See what changed") : t("Take a look");
 }
 
 const APPEARANCES: Phrases = {

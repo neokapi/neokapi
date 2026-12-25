@@ -1293,8 +1293,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		// Word rules are terms wherever they are held: the terms store, the
 		// rules established across the workspace, and a bound starter pack's
 		// terms. One analyzer checks them all.
-		words := append(contextop.Resolution{Binding: g.at.context.Binding}.RuleSets(), profile.CarriedRuleSets(g.at.profile)...)
-		words = append(words, g.at.keep...)
+		words := g.at.wordRules()
 		asked := g.at.voiceContext.Selection == "override"
 		if g.at.terms == nil && len(words) == 0 {
 			opts.execution.skipped("terms", file, "No terms were bound.")

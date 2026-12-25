@@ -41,7 +41,7 @@ import { routeValue } from "../../../../../lib/routeParams";
 
 /** The title of each plan level, for the project's plan card. */
 const planStepTitle = {
-  coordinates: () => t("Coordinates"),
+  coordinates: () => t("Where context applies"),
   context: () => t("Context"),
   exceptions: () => t("Exceptions"),
   interfaces: () => t("Interfaces in context"),

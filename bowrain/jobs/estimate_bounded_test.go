@@ -17,6 +17,8 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 	fwmemory "github.com/neokapi/neokapi/memory"
+	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -76,17 +78,16 @@ func seedLargeEstimateProject(t *testing.T, cs store.ContentStore, projectID str
 		var blocks []*model.Block
 		for i := start; i < min(start+perItem, n); i++ {
 			source := fmt.Sprintf("Sentence number %d about the export settings", i)
+			if i%11 == 0 {
+				source += " wizard" // a word the terms forbid (heldWord)
+			}
 			b := model.NewBlock(fmt.Sprintf("b%05d", i), source)
 			b.SourceLocale = "en"
 			// A run has settled the source, as it now reads.
 			b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusWritten))
 			store.StampSettledRevision(b, srcRevision(source))
-			switch {
-			case i%17 == 0:
-				b.Translatable = false
-			case i%11 == 0:
-				b.SetSourceFailing(true)
-			}
+			b.Translatable = i%17 != 0
+			b.SetSourceFailing(b.Translatable && i%11 == 0)
 			switch i % 5 {
 			case 0: // translated from the source the block holds now
 				b.SetTargetText("fr", "Phrase "+source)
@@ -113,6 +114,18 @@ func seedLargeEstimateProject(t *testing.T, cs store.ContentStore, projectID str
 		require.NoError(t, cs.StoreBlocksForItem(ctx, projectID, "main", item, blocks))
 	}
 	return tm
+}
+
+// heldWord is where an estimate of the project reads its wording rules: terms
+// that forbid the word its held sources use.
+func heldWord(cs store.ContentStore) PointCheckBinding {
+	return PointCheckBinding{Store: cs, Terms: func(ctx context.Context) (terms.Terminology, error) {
+		tb := terms.NewInMemoryStore()
+		err := tb.AddConcept(ctx, termtypes.Concept{ID: "c-wizard", Terms: []termtypes.Term{
+			{Text: "wizard", Locale: "en", Status: model.TermForbidden},
+		}})
+		return tb, err
+	}}
 }
 
 // wholeStreamEstimate is the estimate as it was computed from one read of the
@@ -192,7 +205,7 @@ func TestEstimateConvergence_WalksTheStreamAndKeepsTheEstimate(t *testing.T) {
 		require.NoError(t, err)
 
 		bounded := &boundedReads{ContentStore: cs}
-		got, err := EstimateConvergence(ctx, bounded, tm, nil, proj, "")
+		got, err := EstimateConvergence(ctx, bounded, tm, nil, heldWord(bounded), proj, "")
 		require.NoError(t, err)
 		assert.Equal(t, want, got)
 		assert.GreaterOrEqual(t, bounded.reads, 4, "the stream is read a batch at a time")

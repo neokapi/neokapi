@@ -99,6 +99,8 @@ type Server struct {
 	sourceReads sharedReads[*keptSource]
 	// keptSources is what those reads left for the next count.
 	keptSources keptSources
+	// projectWordings finds a wording in all translations of a project.
+	projectWordings projectWordings
 	// contextLogs keeps each project's context ledger log as last read,
 	// under the segments it was read from (ContextLedger).
 	contextLogs contextLogCache
@@ -1477,6 +1479,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			flatSyncGroup.GET("/status", s.HandleSyncPushStatus)
 			flatSyncGroup.GET("/tree", s.HandleSyncTree)
 			flatSyncGroup.POST("/tree", s.HandleSyncTree)
+			flatSyncGroup.POST("/wordings", s.HandleSyncWordings)
 			flatSyncGroup.GET("/blobs/:key", s.HandleBlobDownload)
 			flatSyncGroup.POST("/push/init", s.HandleSyncPushInit)
 			flatSyncGroup.POST("/push/uploads", s.HandleSyncPushUploads)
@@ -2128,6 +2131,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/:id/sync/:ref/status", s.HandleSyncPushStatus)
 	g.GET("/:id/sync/:ref/tree", s.HandleSyncTree)
 	g.POST("/:id/sync/:ref/tree", s.HandleSyncTree)
+	g.POST("/:id/sync/:ref/wordings", s.HandleSyncWordings)
 	g.GET("/:id/sync/:ref/blobs/:key", s.HandleBlobDownload)
 	g.POST("/:id/sync/:ref/push/init", s.HandleSyncPushInit)
 	g.POST("/:id/sync/:ref/push/uploads", s.HandleSyncPushUploads)

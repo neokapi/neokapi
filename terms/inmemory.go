@@ -34,11 +34,12 @@ type InMemoryStore struct {
 	maxConcepts int            // 0 = unlimited
 
 	// candidates holds, for each set of lookup options LookupAll has been
-	// asked under, the terms those options make eligible, in concepts. A check
-	// asks once per block under the same options. A write to the store clears it
-	// while holding mu, and candidatesMu orders the readers that fill it.
+	// asked under, the terms those options make eligible, in concepts, with
+	// their index. A check asks once per block under the same options. A write
+	// to the store clears it while holding mu, and candidatesMu orders the
+	// readers that fill it.
 	candidatesMu sync.Mutex
-	candidates   map[string][]LocaleTerm
+	candidates   map[candidatesKey]*indexedTerms
 }
 
 // InMemoryStoreOption configures an InMemoryStore instance.
@@ -316,56 +317,52 @@ func (tb *InMemoryStore) LookupAll(_ context.Context, sourceText string, opts Lo
 	defer tb.mu.RUnlock()
 
 	opts = ApplyLookupDefaults(opts)
-	return cloneMatches(LookupAllTiered(sourceText, opts, tb.lookupCandidates(opts))), nil
+	return cloneMatches(tb.lookupCandidates(opts).lookupAll(sourceText, opts)), nil
 }
 
 // lookupCandidates lists the terms opts makes eligible (lookupTerms), from the
 // cache when the store has listed them for the same options since its last
-// write. The caller holds mu for reading and does not modify the result.
-func (tb *InMemoryStore) lookupCandidates(opts LookupOptions) []LocaleTerm {
-	key, cacheable := candidatesKey(opts)
-	if cacheable {
-		tb.candidatesMu.Lock()
-		held, ok := tb.candidates[key]
-		tb.candidatesMu.Unlock()
-		if ok {
-			return held
-		}
+// write. A restriction to some concepts is left to the scan, which applies it.
+// The caller holds mu for reading and does not modify the result.
+func (tb *InMemoryStore) lookupCandidates(opts LookupOptions) *indexedTerms {
+	opts.ConceptIDs = nil
+	key := candidatesKeyOf(opts)
+	tb.candidatesMu.Lock()
+	held, ok := tb.candidates[key]
+	tb.candidatesMu.Unlock()
+	if ok {
+		return held
 	}
-	var candidates []LocaleTerm
+	var eligible []LocaleTerm
 	for c, t := range tb.lookupTerms(opts) {
-		candidates = append(candidates, LocaleTerm{Concept: c, Term: t})
+		eligible = append(eligible, LocaleTerm{Concept: c, Term: t})
 	}
-	candidates = slices.Clone(candidates) // the list is kept, and append leaves room to grow
-	if cacheable {
-		tb.candidatesMu.Lock()
-		if tb.candidates == nil {
-			tb.candidates = map[string][]LocaleTerm{}
-		}
-		tb.candidates[key] = candidates
-		tb.candidatesMu.Unlock()
+	// The list is kept, and append leaves room to grow.
+	listed := indexTerms(slices.Clone(eligible))
+	tb.candidatesMu.Lock()
+	defer tb.candidatesMu.Unlock()
+	if tb.candidates == nil {
+		tb.candidates = map[candidatesKey]*indexedTerms{}
 	}
-	return candidates
+	tb.candidates[key] = listed
+	return listed
 }
 
-// candidatesKey names the options lookupTerms reads, which decide the
-// candidates it lists. Options naming eligible concepts are not cached.
-func candidatesKey(opts LookupOptions) (string, bool) {
-	if opts.ConceptIDs != nil {
-		return "", false
+// candidatesKey names the options that decide what lookupCandidates lists.
+// filters spells the domains, statuses and sources, and is empty without any.
+type candidatesKey struct {
+	locale       model.LocaleID
+	projectScope ProjectScope
+	projectID    string
+	filters      string
+}
+
+func candidatesKeyOf(opts LookupOptions) candidatesKey {
+	key := candidatesKey{locale: opts.SourceLocale, projectScope: opts.ProjectScope, projectID: opts.ProjectID}
+	if len(opts.Domains)+len(opts.StatusFilter)+len(opts.SourceFilter) > 0 {
+		key.filters = fmt.Sprintf("%q%q%q", opts.Domains, opts.StatusFilter, opts.SourceFilter)
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%q|%d|%q|", opts.SourceLocale, opts.ProjectScope, opts.ProjectID)
-	for _, d := range opts.Domains {
-		fmt.Fprintf(&b, "d%q", d)
-	}
-	for _, st := range opts.StatusFilter {
-		fmt.Fprintf(&b, "s%q", st)
-	}
-	for _, src := range opts.SourceFilter {
-		fmt.Fprintf(&b, "f%q", src)
-	}
-	return b.String(), true
+	return key
 }
 
 // lookupTerms yields the terms opts makes eligible, each with its concept, where

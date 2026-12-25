@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // What a decision about the terms or the voice led to. The change marks the
@@ -94,6 +96,33 @@ func (s *ConvergenceRunStore) ItemsWithTexts(ctx context.Context, projectID, str
 	var out []string
 	if err := json.Unmarshal([]byte(items), &out); err != nil {
 		return nil, fmt.Errorf("read the items that hold texts: %w", err)
+	}
+	return out, nil
+}
+
+// ItemOfStream names an item of a stream of a project.
+type ItemOfStream struct {
+	ProjectID string `json:"project_id"`
+	Stream    string `json:"stream"`
+	Item      string `json:"item"`
+}
+
+// ItemsWithFailingSource returns the items of the projects that hold a source
+// text which failed its checks when it was last settled
+// (model.PropSourceFailing), at most limit of them.
+func (s *ConvergenceRunStore) ItemsWithFailingSource(ctx context.Context, projectIDs []string, limit int) ([]ItemOfStream, error) {
+	var items string
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(json_agg(x), '[]')::text FROM (
+			SELECT DISTINCT project_id, stream, item_name AS item FROM blocks
+			WHERE project_id = ANY($1::text[]) AND strpos(properties, $2) > 0
+			ORDER BY 1, 2, 3 LIMIT $3) x`,
+		projectIDs, `"`+model.PropSourceFailing+`"`, limit).Scan(&items); err != nil {
+		return nil, fmt.Errorf("list the items whose source fails: %w", err)
+	}
+	var out []ItemOfStream
+	if err := json.Unmarshal([]byte(items), &out); err != nil {
+		return nil, fmt.Errorf("read the items whose source fails: %w", err)
 	}
 	return out, nil
 }

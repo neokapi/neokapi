@@ -85,6 +85,10 @@ type MemoryLeverageConfig struct {
 	// drafted again: recycling leaves that unit to the drafting step, as it
 	// leaves a rejected one.
 	Redraft tool.ReviewFeedbackGrant `json:"-" schema:"-"`
+	// Approved is the host's grant of the approved translations the files hold
+	// (tool.ReviewFeedbackGrant.Approved). Recycling fills a unit's own before
+	// it asks the content memory.
+	Approved tool.ReviewFeedbackGrant `json:"-" schema:"-"`
 
 	// Governing context resolved once at construction from Profile + TermRules
 	// and stamped onto every filled target's Origin.
@@ -225,6 +229,7 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 	}
 	cfg.ReviewFeedback = feedback.Units
 	cfg.Redraft = tool.ReviewFeedbackGrant{Redraft: feedback.Redraft}
+	cfg.Approved = tool.ReviewFeedbackGrant{Approved: feedback.Approved}
 	if err := schema.ApplyConfig(config, cfg); err != nil {
 		return nil, fmt.Errorf("recycle config: %w", err)
 	}
@@ -284,6 +289,10 @@ func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 
 		sourceText := v.SourceText()
 		if sourceText == "" {
+			return nil
+		}
+
+		if fillApproved(conf, v) {
 			return nil
 		}
 
@@ -411,6 +420,27 @@ func fillBreaksTermRules(conf *MemoryLeverageConfig, v tool.VariantView, candida
 		TargetLocale: conf.TargetLocale,
 	}, v.SourceRuns(), candidate)
 	return len(errs) > 0
+}
+
+// fillApproved fills v with the translation its own file holds and a person
+// approved, and reports whether it did. The content memory answers for a source
+// text wherever it occurs, so a wording approved for another file could take
+// this one's place. The guards of a recycled match hold here too: a translation
+// without the source's codes, or one that breaks a term rule, is left to the
+// steps after it.
+func fillApproved(conf *MemoryLeverageConfig, v tool.VariantView) bool {
+	approved := conf.Approved.ApprovedFor(v.Context(), v.UnitKey())
+	if len(approved) == 0 || !shouldFillTarget(conf, v, edit.None) ||
+		fillWouldDropCodes(v, approved) || fillBreaksTermRules(conf, v, approved) {
+		return false
+	}
+	v.SetEdition(model.Variant(conf.TargetLocale), model.Edition{
+		Runs:   model.CloneRuns(approved),
+		Status: model.Status(model.TargetStatusDraft),
+		Origin: conf.recycleOrigin(),
+		Score:  1,
+	})
+	return true
 }
 
 // leverageBlock performs the structure-aware whole-block leverage. It returns

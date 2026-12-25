@@ -547,8 +547,9 @@ func (o *convergenceOrchestrator) awaitPushApplies(ctx context.Context, run *bst
 // below the translate_after level. It emits a settle_source stage event so a surface can show the
 // run "settling your source" and records the blocked-on-source count on the run
 // row so the UI can render "N segments need source review" without a second
-// round-trip. A settlement error is non-fatal: the run degrades to the
-// `translate_after: none` behavior rather than failing on a source-check hiccup.
+// round-trip. A settlement error does not fail the run. The hold still stands
+// (platstore.SourceReady): the run drafts the texts that were settled at the
+// wording they have now, and holds every other until a later run settles it.
 //
 // A view settles the items it derives (items), or the whole stream (all).
 func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bstore.ConvergenceRun, emit *convergence.Emitter, items []string, all bool) settleResult {
@@ -584,7 +585,12 @@ func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bsto
 			"total", res.Total, "settled", res.Settled, "blocked", res.BlockedOnSource)
 	}
 	if err != nil {
-		slog.Warn("convergence: source settlement failed; proceeding without the translate_after hold", "run", run.ID, "error", err)
+		slog.Warn("convergence: source settlement failed; the run holds every text not settled at its present wording", "run", run.ID, "error", err)
+		emit.Emit(convergence.Event{
+			Type:    convergence.EventLog,
+			Stage:   convergence.StageSettleSource,
+			Message: "The source texts could not be checked, so this run translates only the ones that were checked before and have not changed since.",
+		})
 		return settleResult{Level: model.TranslateAfterNone}
 	}
 	if res.Level == model.TranslateAfterNone {

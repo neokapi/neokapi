@@ -196,6 +196,13 @@ down that ladder. An entry with no point (a seed or an import) sits at the
 project default, which is farthest from every point that includes a profile.
 A source translated the same way everywhere stays one entry with no point.
 
+The memory answers for a text wherever it occurs, so it can't tell two files of
+one collection apart. A run therefore asks it only for a text that has no
+approved translation in its own file. An approved one stays as the file holds it,
+with its codes and plural forms, as long as its approval fits the source and the
+wording there and it breaks no term rule. A text that a reviewer rejected, or that
+a person asked to have drafted again, goes to the drafter.
+
 Two rules keep the outcome reproducible:
 
 - **The translation's own text breaks a tie.** The smallest byte sequence

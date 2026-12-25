@@ -99,7 +99,8 @@ describe("KeyedTable", () => {
 
     const target = el.querySelectorAll("tr[data-block-id] td")[1];
     expect(target.querySelectorAll("br")).toHaveLength(1);
-    expect(target.textContent).not.toContain("Première ligneDeuxième ligne");
+    // Nothing is drawn for the break itself: the line ends there.
+    expect(target.textContent).not.toMatch(/br|line break/i);
     // The two lines are still both present, in order, on either side of the break.
     const html = target.innerHTML;
     expect(html.indexOf("Première ligne")).toBeLessThan(html.indexOf("<br"));

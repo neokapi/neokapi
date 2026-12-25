@@ -2,6 +2,7 @@ package check
 
 import (
 	"context"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
@@ -14,9 +15,13 @@ import (
 // the Bowrain server's settle pass and the local converge's translate-after
 // stage, so they hold a block on identical findings.
 //
+// wording is what the word rules and the voice in force at the block's place
+// find in its source. Each venue resolves them as its own check does, so a word
+// the check fails on holds the block's translations back (Holds).
+//
 // It is provider-free: gating on deterministic checks never spends AI credits
 // on an unready corpus.
-func SettleSourceStatus(ctx context.Context, b *model.Block) {
+func SettleSourceStatus(ctx context.Context, b *model.Block, wording ...Finding) {
 	if b == nil || !b.Translatable {
 		return
 	}
@@ -40,8 +45,41 @@ func SettleSourceStatus(ctx context.Context, b *model.Block) {
 	if model.SourceStatus(src.Status) != model.SourceStatusEstablished {
 		b.SetEditionStatus(key, model.Status(model.SourceStatusWritten))
 	}
-	b.SetSourceFailing(hasFailingSourceFinding(tool.NewBlockViewWithContext(ctx, b)))
+	if seeded, ok := b.Anno(annoSourceWording); ok {
+		wording = slices.Concat(wording, seeded.(sourceWording).findings)
+		b.DelAnno(annoSourceWording)
+	}
+	b.SetSourceFailing(slices.ContainsFunc(wording, Holds) ||
+		hasFailingSourceFinding(tool.NewBlockViewWithContext(ctx, b)))
 }
+
+// annoSourceWording is where SeedSourceWording leaves its findings.
+const annoSourceWording = "source-wording"
+
+type sourceWording struct{ findings []Finding }
+
+// TypeName implements model.Payload. It is the key it is held under: the
+// findings live from the reader to the settling stage and are never stored.
+func (sourceWording) TypeName() string { return annoSourceWording }
+
+// SeedSourceWording leaves what the wording rules find in a block's source on the
+// block, for a run whose settling stage does not know the file the block comes
+// from. No findings is a verdict too: the rules were read and nothing holds. The
+// next SettleSourceStatus counts the findings and takes the verdict off.
+func SeedSourceWording(b *model.Block, wording []Finding) {
+	b.SetAnno(annoSourceWording, sourceWording{wording})
+}
+
+// SourceWordingSeeded reports whether a block carries a wording verdict that no
+// settling has taken.
+func SourceWordingSeeded(b *model.Block) bool {
+	_, ok := b.Anno(annoSourceWording)
+	return ok
+}
+
+// Holds reports whether a finding on a source text holds its translations back:
+// it fails, and a person has confirmed the rule behind it.
+func Holds(f Finding) bool { return f.Fails && !f.Suggested }
 
 // FindingLister lets annotations outside the unified quality.findings shape
 // (e.g. the voice annotation) expose their findings to the source-readiness

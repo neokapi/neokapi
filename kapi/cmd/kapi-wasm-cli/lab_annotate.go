@@ -43,7 +43,9 @@ import (
 // argument is an optional JSON object, annotateOptions, which says what to run;
 // without it the terms, the voice and the checks run. With `pack` or `words` the
 // voice findings follow the rules the page names rather than the lab's demo
-// voice. With `fix` the answer also has `writable`.
+// voice. With `fix` the answer also has `writable`, and with `pictures` it has
+// where the document shows its pictures (pagePictures), each of which labPicture
+// reads.
 func labInspectAnnotated(_ js.Value, args []js.Value) any {
 	if len(args) < 1 {
 		return errorResult("labInspectAnnotated expects a path")
@@ -90,6 +92,8 @@ type annotateOptions struct {
 	// that changes when it is only read and written back gets none (writesBack),
 	// and "writable" in the answer is false.
 	Fix bool `json:"fix"`
+	// Pictures says where the document shows each of its pictures.
+	Pictures bool `json:"pictures"`
 }
 
 // annotateWord is one word rule a page gives: the forms to use, which are
@@ -205,6 +209,13 @@ func doInspectAnnotated(path string, opts annotateOptions) (result any) {
 	}
 	if opts.Fix {
 		answer["writable"] = writable
+	}
+	if opts.Pictures {
+		pictures, err := json.Marshal(pagePictures(parts, tree.Render))
+		if err != nil {
+			return errorResult(err.Error())
+		}
+		answer["pictures"] = string(pictures)
 	}
 	return answer
 }

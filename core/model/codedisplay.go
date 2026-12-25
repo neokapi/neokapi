@@ -4,8 +4,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-
-	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // A code's native Data and its Equiv are for tools: Data is the source slice
@@ -67,9 +65,16 @@ const (
 	CodeKindItalic   CodeKind = "italic"
 	CodeKindCode     CodeKind = "code"
 	CodeKindBreak    CodeKind = "break"
+	CodeKindTab      CodeKind = "tab"
 	CodeKindImage    CodeKind = "image"
 	CodeKindVariable CodeKind = "variable"
 	CodeKindContent  CodeKind = "content"
+	CodeKindField    CodeKind = "field"
+	CodeKindBookmark CodeKind = "bookmark"
+	CodeKindComment  CodeKind = "comment"
+	CodeKindFootnote CodeKind = "footnote"
+	CodeKindEquation CodeKind = "equation"
+	CodeKindSymbol   CodeKind = "symbol"
 	CodeKindElement  CodeKind = "element"
 	CodeKindUnknown  CodeKind = "unknown"
 )
@@ -94,6 +99,20 @@ var codeTypeKinds = []struct {
 	{regexp.MustCompile(`(^|:)(italic|emphasis)$`), CodeKindItalic},
 	{regexp.MustCompile(`(^|:)(break|lb|linebreak)$`), CodeKindBreak},
 	{regexp.MustCompile(`(^|:)(image|img)$`), CodeKindImage},
+	{regexp.MustCompile(`(^|:)tab$`), CodeKindTab},
+	{regexp.MustCompile(`(^|:)bookmark$`), CodeKindBookmark},
+	{regexp.MustCompile(`(^|:)commentRange$`), CodeKindComment},
+	{regexp.MustCompile(`(^|:)footnote$`), CodeKindFootnote},
+}
+
+// codeSubTypeKinds are the kinds of codes a format keeps under a general type.
+var codeSubTypeKinds = []struct {
+	re   *regexp.Regexp
+	kind CodeKind
+}{
+	{regexp.MustCompile(`:cr$`), CodeKindBreak},
+	{regexp.MustCompile(`:oMath$`), CodeKindEquation},
+	{regexp.MustCompile(`:sym$`), CodeKindSymbol},
 }
 
 // CodeKindOf returns the kind of a code from its vocabulary type and subtype.
@@ -113,6 +132,14 @@ func CodeKindOf(typ, subType string) CodeKind {
 			return t.kind
 		}
 	}
+	for _, t := range codeSubTypeKinds {
+		if t.re.MatchString(subType) {
+			return t.kind
+		}
+	}
+	if isFieldCode(typ, subType) {
+		return CodeKindField
+	}
 	return CodeKindElement
 }
 
@@ -123,9 +150,16 @@ var CodeKindWords = map[CodeKind]string{
 	CodeKindItalic:   "italic",
 	CodeKindCode:     "code",
 	CodeKindBreak:    "line break",
+	CodeKindTab:      "tab",
 	CodeKindImage:    "image",
 	CodeKindVariable: "value",
 	CodeKindContent:  "content",
+	CodeKindField:    "field",
+	CodeKindBookmark: "bookmark",
+	CodeKindComment:  "comment",
+	CodeKindFootnote: "footnote",
+	CodeKindEquation: "equation",
+	CodeKindSymbol:   "symbol",
 	CodeKindElement:  "styled text",
 	CodeKindUnknown:  "code",
 }
@@ -145,12 +179,14 @@ func ReferenceText(p *PlaceholderRun) (string, bool) {
 }
 
 // PlaceholderWord is what a reader sees for a placeholder: the characters of a
-// character reference (`&mdash;`), its human name (from Disp, Equiv or the name
-// inside its native form), else the word for its kind. Never any other native
-// form or a synthesized identifier.
+// character reference (`&mdash;`) and any other text a page shows for it, its
+// human name (from Disp, Equiv or the name inside its native form), else the
+// word for its kind. Never any other native form or a synthesized identifier.
+// What a page shows for a part of a field depends on the parts around it, which
+// PageTexts reads.
 func PlaceholderWord(p *PlaceholderRun) string {
-	if text, ok := ReferenceText(p); ok {
-		return termtext.Shown(text)
+	if text, ok := ownPageText(p); ok {
+		return text
 	}
 	// A placeholder with no type stands for a value.
 	kind := CodeKindVariable

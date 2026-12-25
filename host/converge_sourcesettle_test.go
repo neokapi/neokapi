@@ -202,4 +202,6 @@ func TestConverge_SettleLineNamesTheHoldOverTranslatedFiles(t *testing.T) {
 func TestSettleSourceLine_EveryFileFeedsATarget(t *testing.T) {
 	assert.Equal(t, `Settled source: 3 translatable block(s), 1 held below translate_after "written".`,
 		settleSourceLine(settledSource{states: []string{"a", "b", "c"}, held: 1, heldOf: 3}, model.TranslateAfterWritten))
+	assert.Equal(t, `Settled source: 3 translatable block(s), 1 held below translate_after "written". Fix the wording of: src/en.json login (Forbidden term "account" found).`,
+		settleSourceLine(settledSource{states: []string{"a", "b", "c"}, held: 1, heldOf: 3, words: []string{`src/en.json login (Forbidden term "account" found)`}}, model.TranslateAfterWritten))
 }

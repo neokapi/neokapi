@@ -97,6 +97,8 @@ func GovernedEdit(old, next termtypes.Concept) string {
 		return "a term status transition to or from forbidden or preferred, or the removal of a rival's name"
 	case rescopedTerms(old.Terms, next.Terms):
 		return "a change to where or when a term applies, or to its competitor mark"
+	case reworded(old, next):
+		return "a change to the case or the other forms of a term under a rule"
 	case old.DoNotTranslate != next.DoNotTranslate:
 		return "setting or clearing a concept's do-not-translate flag"
 	case governs(next) && !sameReach(old, next):
@@ -164,6 +166,40 @@ func rescopedTerms(oldTerms, newTerms []termtypes.Term) bool {
 		}
 		return held || t.CompetitorTerm || !sameValidity(nil, t.Validity)
 	})
+}
+
+// reworded reports whether next writes a term of old in another case or gives it
+// other forms, where a rule holds for them before the edit or after it. The case
+// counts for every governed term. The forms count for a word to avoid, a rival's
+// name and the terms of a do-not-translate concept. Those of any other term only
+// help to find it. Terms are matched as governedTerms matches them.
+func reworded(old, next termtypes.Concept) bool {
+	kept := old.DoNotTranslate || next.DoNotTranslate
+	formsCount := func(t termtypes.Term) bool {
+		return kept || t.Status == model.TermForbidden || t.CompetitorTerm
+	}
+	return slices.ContainsFunc(next.Terms, func(t termtypes.Term) bool {
+		changed := false
+		for _, prev := range old.Terms {
+			if termtypes.TermIdentity(prev) != termtypes.TermIdentity(t) {
+				continue
+			}
+			if (prev.Text == t.Text || !kept && !IsGovernedTerm(prev) && !IsGovernedTerm(t)) &&
+				(sameForms(prev, t) || !formsCount(prev) && !formsCount(t)) {
+				return false
+			}
+			changed = true
+		}
+		return changed
+	})
+}
+
+// sameForms reports whether two terms have the same other forms, in any order.
+// Case is a difference: a rule can match its words in the case they are written
+// in (profile.TermRule.MatchesCase).
+func sameForms(a, b termtypes.Term) bool {
+	forms := func(t termtypes.Term) []string { return slices.Sorted(slices.Values(NormalizeForms(t.Text, t.Forms))) }
+	return slices.Equal(forms(a), forms(b))
 }
 
 // sameValidity reports whether two validities hold at the same points. Dates

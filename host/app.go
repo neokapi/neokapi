@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/format/schema"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/i18n"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/tool"
@@ -202,6 +203,10 @@ type App struct {
 	// buildFlowTools for project-defined flows.
 	projectFlowTools []tool.Tool
 
+	// sourceHold is what a run that holds texts back does to each text as it is
+	// read (holdSource). nil outside such a run.
+	sourceHold func(sourcePath string, b *model.Block)
+
 	// flowFindings is armed for the span of one reported flow run so the check
 	// steps of the flow have somewhere to report what they found. Non-nil only
 	// between beginFlowFindings and the run's own output.
@@ -231,10 +236,10 @@ type App struct {
 	// which stepToolConfig reads as the policy `defaults.redaction` declares.
 	flowRedaction *project.ResolvedRedaction
 
-	// flowReviewFeedback is the review feedback for the units of the files
+	// flowReviewFeedback is what reviewers decided about the units of the files
 	// the chain being built will process (host/reviewfeedback.go), handed to
-	// its drafting and recycle steps; nil when no unit carries any.
-	flowReviewFeedback tool.ReviewFeedback
+	// its drafting and recycle steps; empty when no unit carries any.
+	flowReviewFeedback tool.ReviewFeedbackGrant
 	// flowRedraft names the one unit (tool.FeedbackUnitKey) a person asked to
 	// have drafted again (host/redraft.go), handed to the chain's drafting
 	// step with the review feedback; empty for an ordinary run.

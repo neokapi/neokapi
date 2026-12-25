@@ -18,7 +18,7 @@ import type { TargetSaveResult, TargetEditorHandle } from "../TargetEditor";
 import { TermSidebar } from "./TermSidebar";
 import { ProblemsPanel } from "./ProblemsPanel";
 import { useVisualEditorKeyboard } from "./useVisualEditorKeyboard";
-import { AlertTriangle } from "../icons";
+import { AlertTriangle, Check } from "../icons";
 
 // ---------------------------------------------------------------------------
 // Props
@@ -311,6 +311,7 @@ export function VisualEditorLayout({
                   <button
                     key={locale}
                     type="button"
+                    aria-pressed={referenceLocales.includes(locale)}
                     onClick={() => toggleRefLocale(locale)}
                     className={cn(
                       "w-full text-left px-2 py-1 rounded text-xs hover:bg-muted/60 transition-colors",
@@ -319,7 +320,9 @@ export function VisualEditorLayout({
                     data-testid={`ref-locale-${locale}`}
                   >
                     {locale}
-                    {referenceLocales.includes(locale) && " ✓"}
+                    {referenceLocales.includes(locale) && (
+                      <Check className="ml-1 inline size-3" aria-hidden />
+                    )}
                   </button>
                 ))}
               </div>

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -18,9 +19,10 @@ import (
 // TestReviewDeck_FailsATranslationWhereADeriveFailsIt: the review deck and a
 // convergence derive hold a translation to the same checks, the ones at its
 // item's point. The same French target sits in two collections: the voice
-// bound on one forbids a word in it, and the voice on the other forbids
-// nothing. Each path fails the first and passes the second. A term rule the
-// recipe then declares fails the second on both paths too.
+// bound on one forbids a word in its source, and the voice on the other
+// forbids nothing. A word in the source counts against the source alone, so
+// each path passes both. A term rule the recipe then declares fails both, and
+// both paths say so.
 func TestReviewDeck_FailsATranslationWhereADeriveFailsIt(t *testing.T) {
 	ctx := t.Context()
 	srv, cs, _ := newOriginTestServer(t)
@@ -38,7 +40,15 @@ func TestReviewDeck_FailsATranslationWhereADeriveFailsIt(t *testing.T) {
 	seedCheckPoint(t, cs, proj.ID, "strict-docs", "bp-strict", "strict.txt", source)
 	seedCheckPoint(t, cs, proj.ID, "open-docs", "bp-open", "open.txt", source)
 
-	assertOneVerdict(ctx, t, srv, proj, map[string]bool{"strict.txt": true, "open.txt": false})
+	assertOneVerdict(ctx, t, srv, proj, map[string]bool{"strict.txt": false, "open.txt": false})
+	checks, err := srv.newPointChecks(ctx, proj, "main").resolve(ctx, "strict.txt", proj.DefaultSourceLanguage)
+	require.NoError(t, err)
+	b := model.NewBlock("b", source)
+	b.Translatable = true
+	onSource, err := jobs.SourceFindings(ctx, b, checks)
+	require.NoError(t, err)
+	require.Len(t, onSource, 1, "the word is a finding on the source")
+	assert.True(t, onSource[0].Fails)
 
 	declared, err := coreprofile.RecipeTermRules{All: []coreprofile.TermRule{
 		{Term: "software", Replacement: "programme"},

@@ -20,7 +20,8 @@ func (tb *InMemoryStore) Size() int {
 		size += textSize(c.ID, c.ProjectID, c.Domain, c.Definition, string(c.Source)) + tableSize(c.Properties)
 		size += cap(c.Terms) * sizeOf[termtypes.Term]()
 		for _, t := range c.Terms {
-			size += sizeOf[LocaleTerm]()
+			// Its places in the list and in the index, which holds each form.
+			size += sizeOf[LocaleTerm]() + (1+len(t.Forms))*sizeOf[[2]int32]()
 			size += textSize(t.Text, string(t.Locale), string(t.Status), t.PartOfSpeech, t.Gender, t.Note)
 			size += cap(t.Forms)*sizeOf[string]() + textSize(t.Forms...)
 			if t.Validity != nil {

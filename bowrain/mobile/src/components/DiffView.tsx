@@ -14,8 +14,10 @@ function tokenNode(t: DiffToken, key: string, className?: string) {
     </Text>
   );
   if (t.kind === "text") return text(t.text);
-  // A character reference reads as its character, like the words around it.
-  if (t.display.kind === "character") return text(t.display.name);
+  // What the page shows as text, such as the character of a reference, reads
+  // like the words around it. A line break keeps its chip, which says that it was
+  // added or taken away.
+  if (t.display.page !== undefined && t.display.kind !== "break") return text(t.display.page);
   return <CodeChip key={key} display={t.display} />;
 }
 

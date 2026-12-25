@@ -350,6 +350,7 @@ the server's tree and the changes since the client's ref.
 
 ```
 GET  /api/v1/:ws/:id/sync/:ref/tree             # The declared tree
+POST /api/v1/:ws/:id/sync/:ref/wordings         # Which wordings of a file the server never had
 GET  /api/v1/:ws/:id/sync/:ref/ref              # The server's current ref
 GET  /api/v1/:ws/:id/sync/:ref/pull             # Changes since a ref
 GET  /api/v1/:ws/:id/sync/:ref/blocks           # Blocks by id

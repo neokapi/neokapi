@@ -76,7 +76,9 @@ func (t *TranslateAfterTool) Process(ctx context.Context, in <-chan *model.Part,
 			if !ok {
 				return nil
 			}
-			t.holdOne(ctx, part)
+			if err := t.holdOne(ctx, part); err != nil {
+				return err
+			}
 			select {
 			case out <- part:
 			case <-ctx.Done():
@@ -88,13 +90,21 @@ func (t *TranslateAfterTool) Process(ctx context.Context, in <-chan *model.Part,
 
 // holdOne settles one part's block and holds it when its source is below the
 // level (a no-op for non-block or non-translatable parts, and for `none`).
-func (t *TranslateAfterTool) holdOne(ctx context.Context, part *model.Part) {
+//
+// The word rules depend on the file a block comes from, which this stage does not
+// know, so the run's reader leaves their verdict on the block
+// (check.SeedSourceWording). A block without one is an error: a run that did not
+// ask the rules must not send the text on as if they had found nothing.
+func (t *TranslateAfterTool) holdOne(ctx context.Context, part *model.Part) error {
 	if t.level == model.TranslateAfterNone {
-		return // opt-out: no settle, no hold
+		return nil // opt-out: no settle, no hold
 	}
 	b, ok := part.Resource.(*model.Block)
 	if !ok || b == nil || !b.Translatable {
-		return
+		return nil
+	}
+	if !check.SourceWordingSeeded(b) {
+		return fmt.Errorf("translate-after: the word rules were not read for text %q, so it cannot be let through. This step runs in a project's flow, where kapi reads them", b.ID)
 	}
 	t.total.Add(1)
 
@@ -103,10 +113,11 @@ func (t *TranslateAfterTool) holdOne(ctx context.Context, part *model.Part) {
 
 	if t.level.AdmitsBlock(b) {
 		b.SetSourceHeld(false) // ready: clear any stale hold from a prior pass
-		return
+		return nil
 	}
 	b.SetSourceHeld(true)
 	t.held.Add(1)
+	return nil
 }
 
 // NewTranslateAfterFromConfig builds the translate-after tool from a config map

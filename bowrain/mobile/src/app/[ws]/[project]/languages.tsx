@@ -219,12 +219,12 @@ export default function ReviewLanguagesScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {canManage ? (
-          <Section header={t("Coordinates")}>
+          <Section header={t("Products and channels")}>
             <Cell
               testID="follow-coordinates"
               icon="grid"
               tile="violet"
-              title="Products, channels and voices"
+              title="Where context applies"
               value={
                 confirmed === undefined
                   ? undefined
@@ -306,7 +306,7 @@ export default function ReviewLanguagesScreen() {
           <Section
             header={t("Involvement by product or channel")}
             footer={t(
-              "A setting here replaces the project's involvement for that content. Where two settings apply, the one that names more coordinates wins.",
+              "A setting here replaces the project's involvement for that content. Where two settings apply, the one that is more specific wins.",
             )}
           >
             {overrides.map((o) => {

@@ -20,7 +20,7 @@ func sourceStatuses(t *testing.T, a *App, recipe, root string) []string {
 	require.NoError(t, err)
 	units, err := a.UnitsFromProject(proj, root, "")
 	require.NoError(t, err)
-	states, _, _, err := a.settleSourceStates(t.Context(), root, "en", model.TranslateAfterNone, units)
+	states, _, err := a.settleSourceStates(t.Context(), root, "en", units)
 	require.NoError(t, err)
 	return states
 }
@@ -85,7 +85,7 @@ func TestComputeSourceQueue_ListsWhatNeedsEstablishing(t *testing.T) {
 	units, err := a.UnitsFromProject(proj, root, "")
 	require.NoError(t, err)
 
-	queue, err := a.computeSourceQueue(t.Context(), proj, root, units)
+	queue, err := a.computeSourceQueue(t.Context(), proj, recipe, units)
 	require.NoError(t, err)
 	require.Len(t, queue, 2, "both units clear the checks but neither is established")
 	for _, it := range queue {
@@ -100,7 +100,7 @@ func TestComputeSourceQueue_ListsWhatNeedsEstablishing(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	queue, err = a.computeSourceQueue(t.Context(), proj, root, units)
+	queue, err = a.computeSourceQueue(t.Context(), proj, recipe, units)
 	require.NoError(t, err)
 	require.Len(t, queue, 1, "the approved unit leaves the queue")
 	assert.Equal(t, "farewell", queue[0].Key)
@@ -115,7 +115,7 @@ func TestComputeSourceQueue_EmptyUnderTheWrittenGate(t *testing.T) {
 	units, err := a.UnitsFromProject(proj, root, "")
 	require.NoError(t, err)
 
-	queue, err := a.computeSourceQueue(t.Context(), proj, root, units)
+	queue, err := a.computeSourceQueue(t.Context(), proj, recipe, units)
 	require.NoError(t, err)
 	assert.Empty(t, queue)
 }

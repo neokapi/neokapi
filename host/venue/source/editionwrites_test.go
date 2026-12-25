@@ -256,7 +256,7 @@ func TestPull_RecordsTheBasisTheVenueGaveATranslation(t *testing.T) {
 				require.NoError(t, err)
 				return read
 			}
-			wrote, refused, err := conn.pullEdition(ctx, newPullServices(), "locales/en.json", "fr", pulledTargets(blocks, "fr"), gate, pulledBases(blocks, "fr", nil), nil)
+			wrote, refused, err := conn.pullEdition(ctx, newPullServices(), "locales/en.json", "fr", pulledTargets(blocks, "fr"), gate, nil, pulledBases(blocks, "fr", nil), nil)
 			require.NoError(t, err)
 			if tc.held {
 				require.False(t, wrote)
