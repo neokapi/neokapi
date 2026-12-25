@@ -610,7 +610,10 @@ func StandardTranslate(
 		}
 	}
 	ctx = prompt.WithMeta(ctx, meta)
-	msgs := MessagesFromTurns(turns)
+	msgs, err := finishMessages(ctx, MessagesFromTurns(turns))
+	if err != nil {
+		return nil, err
+	}
 
 	resp, err := chat(ctx, msgs)
 	record(ctx, name, msgs, nil, resp, err)
@@ -709,7 +712,10 @@ func StructuredTranslate(
 		}
 	}
 	ctx = prompt.WithMeta(ctx, meta)
-	msgs := MessagesFromTurns(turns)
+	msgs, err := finishMessages(ctx, MessagesFromTurns(turns))
+	if err != nil {
+		return nil, err
+	}
 	schema := SingleTranslationSchema()
 
 	resp, err := chat(ctx, msgs, schema)

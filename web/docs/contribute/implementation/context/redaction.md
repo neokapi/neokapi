@@ -66,9 +66,10 @@ and select case (`redaction.RestoreTree`). The key is the file's name in the
 package and the block ID. Extract reads the original and the redacted file, and
 rejects the file when their block IDs differ, because merge matches by block.
 The same detector then reads the redacted bytes and the text of every redacted
-block. Extract rejects the file when the detector finds a value. A value can
-remain in the markup, in a field the reader does not extract, or across an
-inline code, where `redaction.Redact` skips a match. A policy that detects
+block, the text through `redaction.Egress.Holds`, which also reads it without
+its formatting. Extract rejects the file when either finds a value. A value can
+remain in the markup, in a translation beside its text, in a field the reader
+does not extract, or with emphasis marks inside. A policy that detects
 entities is rejected before anything is read, because extract runs no
 `entity-extract` step.
 
@@ -116,9 +117,27 @@ checks every level against one shape. A declaration that sets `rules`,
 `kapi extract` resolves the policy for each source before it reads any source.
 The `--redact` and `--redact-rules` flags add to each source's policy.
 Redaction runs before memory pre-fill, so the content memory is queried with
-redacted text. On `kapi merge`, the incoming source is always restored, so
-per-block staleness compares original with original. The target is restored
-unless `--no-restore` is set.
+redacted text. The step is configured for the whole block (`WholeBlock`), so the
+translations a source file holds are redacted under tokens of their own. One
+visible token stands for one value in every edition of a block
+(`RedactOptions.Known`), because a PO entry shows the visible token alone.
+
+`host/extractwithheld.go` then renders the file through the writer of the extract
+and reads the result back: every text, attribute and note of an XLIFF file, every
+string and comment of a PO file. Each goes through `redaction.Egress.Holds` under
+the policy and the values the batch vault holds for the document. An id is read
+without its number or hash. On a hit, each unit is rendered and searched alone. A
+unit that holds a value first loses its content-memory translation, then is left
+out. The file without any unit is searched too, because it carries the path of
+the source: a hit there stops the extract of that file. The numbers of the texts
+left out are kept in the batch manifest (`ExtractionFile.LeftOut`), so a reused
+extract names them again.
+`ExtractionInputsHash` covers the policies and the bytes of their rules files, so
+an extract written under other rules is not reused.
+
+On `kapi merge`, the incoming source is always restored, so per-block staleness
+compares original with original. The target is restored unless `--no-restore` is
+set.
 
 ### Sending to a server {#ingest}
 
@@ -254,6 +273,11 @@ revisions and hashes, and the workspace home keeps no edition.
 | The neighbouring lines | the document | media-refine |
 
 The rejection reasons are phrases that kapi writes, and they are sent unchanged.
+A Markdown block's name is made of the headings above it, in their own words and
+in lower case. Under a policy the block's structural address
+(`model.Block.StructuralAddress`, `h#2/p`) is sent as its key. No draft is stored
+under a policy (see [Token sharing](#token-sharing)), so the other key makes no
+stored draft unusable.
 
 ### The egress wrapper {#the-egress-wrapper}
 
@@ -275,10 +299,33 @@ sent.
 
 The Egress matches the policy's rules. It also matches, by literal text, every
 original that the request's blocks already withhold. A value that an entity
-step found is therefore also redacted outside the block. A JSON payload (the
-translate batch) contains each string in escaped form. The Egress reads the
-unescaped text and replaces each match at its escaped span with an escaped
-token.
+step found is therefore also redacted outside the block.
+
+It matches several readings of each string (`readingsOf`): the string itself,
+the string with its JSON escapes decoded (the translate batch is a JSON payload),
+and with its character references decoded. Each of these is also read without
+tags and Markdown emphasis marks, and with a space for each mark that joins the
+words of a key or an address. A match maps back to the span of the string it was
+read from, and an escaped span gets an escaped token. The vault entry keeps the
+value as the string writes it, and in `Whole` as the rule names it. The tag of a
+token is no formatting: the text on its two sides belongs to no one value.
+
+### The last check {#the-last-check}
+
+`Egress.Redact` searches its own result and returns a `*redaction.HeldError` when
+a value remains. The wrapper also puts a finish step on the call's context
+(`redaction.WithFinish`). The two functions every provider draws a translate
+prompt through, `StandardTranslate` and `StructuredTranslate`, apply it to the
+drawn messages before the provider's client sees them. A machine-translation tool
+asks `Egress.Check` about the text it is about to hand to an engine.
+
+`HeldError` holds places (`redaction.Place`: a document and the number of the
+text in it), which the redact step records on each block. The translate tools
+collect the errors (`LeftOut`). A batch is split until the text is alone in its
+request, so the others of the batch are translated. `host/leftouttexts.go` prints
+them for `kapi up`, `kapi run`, `kapi exec` and the desktop app. The other AI
+tools return the error. A draft the draft check refuses is reported by its place
+under a policy as well, since a unit key can repeat a heading.
 
 ### Token sharing {#token-sharing}
 
@@ -327,7 +374,7 @@ receives the visible token as text, because it could translate the token.
 | Path | What is sent to the provider |
 | --- | --- |
 | Media payloads (media-refine's image crop, speech clip, video frame) | The media as recognised; the rules match text, and a crop or clip contains none |
-| Machine-translation plugin engines (`translate` with an MT provider) | The redacted block, with each withheld value as a placeholder element. The request goes through the plugin's provider, outside `aiprovider.Redacting`, so anything the plugin adds is outside the policy |
+| Machine-translation plugin engines (`translate` with an MT provider) | The redacted block, with each withheld value as a placeholder element, after the last check. The request goes through the plugin's provider, outside `aiprovider.Redacting`, so anything the plugin adds is outside the policy |
 
 ## CLI surface {#cli-surface}
 

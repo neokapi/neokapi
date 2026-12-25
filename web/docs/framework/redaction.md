@@ -65,7 +65,9 @@ project included in a request to a model:
 - the blocks the tool reads, blocks marked not translatable included, each
   translation beside the source, and every plural form;
 - the blocks before and after a block, sent to show where it sits;
-- the block's key in its document;
+- the block's key in its document. A Markdown block takes its key from the
+  headings above it, so under a policy kapi sends its position (`h#2/p`)
+  instead;
 - the block's previous version and its approved translation, read from the
   content memory;
 - the term rules: each term, its replacement, and the do-not-translate terms;
@@ -101,6 +103,43 @@ The rules cover text only, so they do not apply to the image crop or speech clip
 `media-refine` sends. A machine-translation engine from a plugin reads
 the redacted block, each withheld value as a placeholder element it keeps in
 place, and nothing else from the project.
+
+### How a rule finds a value {#how-a-rule-finds-a-value}
+
+A rule finds the text it names. In a request and in an extracted file, kapi also
+finds that text when it is written:
+
+- with formatting inside, as in `Project **Halcyon**` or
+  `Project <b>Halcyon</b>`;
+- with character references, as in `AT&amp;T`;
+- as a key, a path or an address, as in `project-halcyon` and
+  `project_halcyon`. These are often in lower case, so give the rule the
+  `ignorecase` flag.
+
+Another spelling, an inflected form or a translation of a name needs a rule of
+its own.
+
+### Texts kapi leaves out {#texts-kapi-leaves-out}
+
+Before a request goes to a model or a machine-translation engine, kapi searches
+the finished request again. If it still finds a value, it sends nothing for that
+text. The text gets no draft, the others go on, and the run names it by its file
+and its number there:
+
+```text
+warning: no draft for docs/launch.md, text 4: the request still holds a value a redaction rule withholds, so kapi did not send it
+```
+
+A check that asks a model (`kapi voice check --ai`, a quality check, a review)
+stops with that message, because a check that skips a text would report it as
+fine.
+
+### Turning a rule on or off {#turning-a-rule-on-or-off}
+
+A changed policy doesn't make kapi translate finished texts again. A project that
+is up to date stays up to date. While a policy is enabled, kapi doesn't reuse a
+stored draft: a run that drafts anything also asks the model again for texts of
+the project whose translation is a draft nobody has approved.
 
 ## What redaction doesn't cover {#what-redaction-does-not-cover}
 
@@ -227,7 +266,8 @@ with its own rules uses them.
 When a human translator or CAT tool does the translation, redact on the way out
 and restore on the way back. `kapi extract --redact` emits a bilingual file
 containing only placeholders and writes the originals to a local vault sidecar;
-`kapi merge` restores them after the translator returns the file.
+`kapi merge` restores them after the translator returns the file. The
+translations a source file already holds are redacted with its texts.
 
 ```bash
 # Emit redacted XLIFF: originals stay in vault/batches/<batch>.json, in the checkout's state directory
@@ -238,6 +278,17 @@ kapi extract --redact
 # Restore the originals into the merged target
 kapi merge -i out/app.json.en-to-fr.xliff
 ```
+
+kapi searches each text as it writes it into the file, with its notes, its
+context, and the links inside it. A text that still holds a value is left out,
+and a warning names its number in the file, also when `kapi extract` reuses an
+earlier extract. `kapi extract --json` lists every such text under `left_out`. The
+merge leaves the text as it is.
+The path of the source file is written into every extract, so kapi writes no
+extract of a file whose path holds a value.
+
+A changed rule reaches the next `kapi extract`, which then writes every file
+again.
 
 Pass `--redact-rules <path>` to point at a rules file directly, or enable
 redaction in `kapi.yaml` (below) so plain `kapi extract` redacts. Use
@@ -339,8 +390,8 @@ nothing left to read.
 Restoration matches placeholders back to originals by token where the format
 preserves inline structure (in-process pipelines and XLIFF), and by the unique
 visible token text where the format flattens placeholders to plain text (such
-as JSON). On `extract`, redaction runs before content-memory pre-fill, so
-no sensitive value can reach the emitted file through a memory match.
+as JSON). On `extract`, redaction runs before content-memory pre-fill, and a
+translation from the content memory that holds a value is left out of the file.
 
 A vault stores each original under the file it came from, the block, and the
 placeholder's token. Block IDs and tokens repeat from file to file, so two files
@@ -403,10 +454,10 @@ package in this project, so its vault is among the project's batch vaults.
 
 Extract rejects a file it cannot redact into a package: one in which the
 policy's rules still find a value once the blocks are redacted (in its markup,
-in a field kapi does not read as a block, or across an inline code), and one
-whose block IDs change once the values are withheld. It also rejects a policy
-that detects entities, since a `.kpz` extraction runs no entity-extract step.
-A project's XLIFF 2 or PO extraction contains the blocks alone.
+in a translation beside its text, in a field kapi does not read as a block, or
+with emphasis marks inside), and one whose block IDs change once the values are
+withheld. It also rejects a policy that detects entities, since a `.kpz`
+extraction runs no entity-extract step.
 
 ## Related {#related}
 

@@ -38,6 +38,11 @@ type RedactOptions struct {
 	// token that would equal one gets the next free number instead, so a
 	// restore by visible token stays unambiguous.
 	Taken []string
+	// Known are the replacements made in another edition of the block. A value
+	// one of them withheld gets the visible token it has there, and a value they
+	// do not hold gets a visible token that none of them has, so one visible
+	// token stands for one value in every edition.
+	Known []Redacted
 }
 
 func (o RedactOptions) placeholder() string {
@@ -63,23 +68,27 @@ type Redacted struct {
 	Category string
 	Disp     string
 	Original string
+	// Whole is the value Original is a piece of, when inline codes split the
+	// value and each piece has a placeholder of its own.
+	Whole string
 }
 
 // Redact rewrites a run sequence, replacing each match with a protected
 // redaction PlaceholderRun. It returns the new runs, the replacements made, and
-// the edit set applied to the flattened source text (RunEdits, in rune offsets) —
-// the latter lets callers rebase surviving run-anchored overlays onto the
-// redacted runs (see model.RemapOverlays). Each redaction replaces matched text
-// with an inline placeholder run, which contributes nothing to the text
-// flattening, so every edit has NewLen 0. Matches are taken relative to the
-// flattened text of the sequence's TextRuns (the same coordinate space as
-// [TextOf] and model.Block.SourceText), so detector offsets line up directly.
+// the edits applied to the flattened source text (RunEdits, in rune offsets), by
+// which a caller rebases surviving run-anchored overlays onto the redacted runs
+// (see model.RemapOverlays). Each redaction replaces matched text with an inline
+// placeholder run, which adds nothing to the flattened text, so every edit has
+// NewLen 0. Matches are taken relative to the flattened text of the sequence's
+// TextRuns (the coordinate space of [TextOf] and model.Block.SourceText), so
+// detector offsets line up directly.
 //
-// A match whose span crosses a non-text (inline-code) run is skipped rather
-// than risk dropping that code; in practice sensitive spans sit within plain
-// text. Matches are normalized defensively before application.
+// A match whose span crosses a non-text (inline-code) run is withheld piece by
+// piece: each stretch of text between two codes gets a placeholder of its own,
+// and the codes stay where they are. Matches are normalized defensively before
+// application.
 func Redact(runs []model.Run, matches []Match, opts RedactOptions) ([]model.Run, []Redacted, []model.RunEdit) {
-	matches = NormalizeMatches(matches)
+	matches = splitAtCodes(runs, NormalizeMatches(matches))
 	if len(runs) == 0 || len(matches) == 0 {
 		return runs, nil, nil
 	}
@@ -96,7 +105,13 @@ func Redact(runs []model.Run, matches []Match, opts RedactOptions) ([]model.Run,
 	for _, m := range matches {
 		catTotal[m.Category]++
 	}
-	rd := &redactor{tmpl: tmpl, prefix: prefix, catTotal: catTotal, catSeen: map[string]int{}, taken: map[string]bool{}}
+	rd := &redactor{tmpl: tmpl, prefix: prefix, catTotal: catTotal, catSeen: map[string]int{}, taken: map[string]bool{}, known: map[string][]string{}}
+	for _, k := range opts.Known {
+		rd.taken[k.Disp] = true
+		if !slices.Contains(rd.known[k.Original], k.Disp) {
+			rd.known[k.Original] = append(rd.known[k.Original], k.Disp)
+		}
+	}
 	for _, d := range opts.Taken {
 		rd.taken[d] = true
 	}
@@ -152,6 +167,48 @@ func Redact(runs []model.Run, matches []Match, opts RedactOptions) ([]model.Run,
 	return out, records, editsFromSpans(model.RunsText(runs), applied)
 }
 
+// splitAtCodes cuts each match at the inline codes that sit inside it. A piece
+// that is white space alone is left out, since it shows nothing of the value.
+func splitAtCodes(runs []model.Run, matches []Match) []Match {
+	var cuts []int
+	at := 0
+	for _, r := range runs {
+		if r.Text != nil {
+			at += len(r.Text.Text)
+			continue
+		}
+		if at > 0 && (len(cuts) == 0 || cuts[len(cuts)-1] != at) {
+			cuts = append(cuts, at)
+		}
+	}
+	if len(cuts) == 0 {
+		return matches
+	}
+	out := make([]Match, 0, len(matches))
+	for _, m := range matches {
+		start, split := m.Start, false
+		piece := func(end int) {
+			text := m.Original[start-m.Start : end-m.Start]
+			if strings.TrimSpace(text) != "" {
+				out = append(out, Match{Start: start, End: end, Category: m.Category, Original: text, whole: m.Original})
+			}
+			start = end
+		}
+		for _, cut := range cuts {
+			if cut > start && cut < m.End && len(m.Original) == m.End-m.Start {
+				piece(cut)
+				split = true
+			}
+		}
+		if !split {
+			out = append(out, m)
+			continue
+		}
+		piece(m.End)
+	}
+	return out
+}
+
 // editsFromSpans converts the applied matches' byte spans in the flattened text
 // into RunEdits in rune-offset coordinates. Each redacted span is replaced by an
 // inline placeholder that contributes nothing to the flattening, so NewLen is 0.
@@ -200,16 +257,16 @@ func carveGroup(text string, start int, matches []Match, rd *redactor, counter *
 		}
 		used++
 		// Skip a match that starts before the cursor (already consumed) or
-		// extends past this group (would cross an inline run boundary).
+		// extends past this group (splitAtCodes leaves none).
 		if m.Start < cursor || m.End > end {
 			continue
 		}
 		if m.Start > cursor {
 			out = append(out, textRun(text[cursor-start:m.Start-start]))
 		}
-		token, disp := rd.next(m.Category, counter)
+		token, disp := rd.next(m, counter)
 		out = append(out, redactionRun(token, m.Category, disp))
-		records = append(records, Redacted{Token: token, Category: m.Category, Disp: disp, Original: m.Original})
+		records = append(records, Redacted{Token: token, Category: m.Category, Disp: disp, Original: m.Original, Whole: m.whole})
 		applied = append(applied, [2]int{m.Start, m.End})
 		cursor = m.End
 	}
@@ -224,15 +281,21 @@ func carveGroup(text string, start int, matches []Match, rd *redactor, counter *
 type redactor struct {
 	tmpl     string
 	prefix   string
-	catTotal map[string]int  // total matches per category in the block
-	catSeen  map[string]int  // running count per category
-	taken    map[string]bool // visible tokens already in use
+	catTotal map[string]int      // total matches per category in the block
+	catSeen  map[string]int      // running count per category
+	taken    map[string]bool     // visible tokens already in use
+	known    map[string][]string // visible tokens of a value in another edition
 }
 
-func (rd *redactor) next(category string, counter *int) (token, disp string) {
+func (rd *redactor) next(m Match, counter *int) (token, disp string) {
+	category := m.Category
 	*counter++
 	token = fmt.Sprintf("%s%d", rd.prefix, *counter)
 	rd.catSeen[category]++
+	if disps := rd.known[m.Original]; len(disps) > 0 {
+		rd.known[m.Original] = disps[1:]
+		return token, disps[0]
+	}
 	disp = renderPlaceholder(rd.tmpl, category, *counter)
 	// Disambiguate repeated categories unless the template already varies by
 	// occurrence number.
@@ -252,8 +315,8 @@ func (rd *redactor) next(category string, counter *int) (token, disp string) {
 // RestoreText restores originals into a run sequence by string-replacing each
 // entry's visible placeholder (Disp) with its Original in TextRuns. This is
 // the fallback for formats that flatten the redaction PlaceholderRun to text
-// on write (e.g. JSON, and XLIFF for unknown inline types) — the structure is
-// gone, but the unique visible token survives and can be matched. It returns
+// on write (e.g. JSON, and XLIFF for unknown inline types). The structure is
+// gone, and the unique visible token survives and can be matched. It returns
 // the rewritten runs and the count of placeholders restored.
 func RestoreText(runs []model.Run, entries []RedactedValue) ([]model.Run, int) {
 	if len(runs) == 0 || len(entries) == 0 {
@@ -309,15 +372,17 @@ func Restore(runs []model.Run, get func(token string) (string, bool)) ([]model.R
 	return out, restored
 }
 
-// RestorePlan restores originals into a run sequence in one walk — by
-// placeholder ID (via get, for structure-preserving carriers) and by visible
-// token text (via entries' Disp, for carriers that flattened the placeholder
-// on write) — and returns the rewritten runs, the count restored, and the
-// structured edits applied to the flattened text (model.RunEdit, rune
-// offsets, ascending). The edits let the framework applier rebase surviving
-// run-anchored overlays across the restore (AD-006): a placeholder restore is
-// a pure insertion at the placeholder's position (it contributed nothing to
-// the flattening), a token restore replaces the token's span.
+// RestorePlan restores originals into a run sequence in one walk. It matches a
+// placeholder ID through get, for a carrier that keeps the structure, and the
+// visible token text through the Disp of entries, for a carrier that flattened
+// the placeholder on write.
+//
+// It returns the rewritten runs, the count restored, and the structured edits
+// applied to the flattened text (model.RunEdit, rune offsets, ascending). The
+// edits let the framework applier rebase surviving run-anchored overlays across
+// the restore. A placeholder restore is an insertion at the placeholder's
+// position, since it added nothing to the flattened text. A token restore
+// replaces the token's span.
 func RestorePlan(runs []model.Run, get func(token string) (string, bool), entries []RedactedValue) ([]model.Run, int, []model.RunEdit) {
 	if len(runs) == 0 {
 		return runs, 0, nil
@@ -487,8 +552,8 @@ func joinText(runs []model.Run) []model.Run {
 }
 
 // TextOf returns the flattened plain text of a run sequence using only
-// TextRun content — the coordinate space detectors and [Redact] share. It
-// mirrors model.Block.SourceText for a single run slice.
+// TextRun content, which is the coordinate space detectors and [Redact] share.
+// It mirrors model.Block.SourceText for a single run slice.
 func TextOf(runs []model.Run) string {
 	var b strings.Builder
 	for _, r := range runs {

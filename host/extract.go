@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -72,6 +73,43 @@ func resolveRedaction(cmd Command, ctx *project.ProjectContext, rootDir, relPath
 		eff.Rules = filepath.Join(rootDir, eff.Rules)
 	}
 	return &eff, nil
+}
+
+// redactionInForce describes the redaction the sources are extracted under: each
+// policy, with a hash of the rules file it names. An earlier extract is used
+// again only when this is unchanged, so a new rule reaches every file. It is nil
+// when no source is redacted.
+func redactionInForce(rootDir string, files []project.ResolvedFile, specs map[string]*project.RedactionSpec) ([]byte, error) {
+	type policy struct {
+		Spec  *project.RedactionSpec
+		Rules string
+	}
+	var in struct {
+		// Covers is what an extract looks through for a withheld value. It
+		// changes when that does, so an extract that was looked through less is
+		// written again.
+		Covers   string
+		Policies []policy
+	}
+	in.Covers = "every text of a unit"
+	for _, src := range files {
+		spec := specs[src.Relative]
+		if spec == nil {
+			continue
+		}
+		data, err := rootpath.ReadFile(rootDir, spec.Rules)
+		if err != nil {
+			return nil, fmt.Errorf("redaction: read rules %s: %w", spec.Rules, err)
+		}
+		p := policy{Spec: spec, Rules: project.HashBytes(data)}
+		if !slices.ContainsFunc(in.Policies, func(q policy) bool { return reflect.DeepEqual(p, q) }) {
+			in.Policies = append(in.Policies, p)
+		}
+	}
+	if len(in.Policies) == 0 {
+		return nil, nil
+	}
+	return json.Marshal(in)
 }
 
 // Supported extract output formats (AD-017). PO is tracked as a
@@ -233,7 +271,11 @@ func (a *App) RunExtract(cmd Command) error {
 		},
 	}
 
-	manifest.InputsHash = project.ExtractionInputsHash(layout, manifest.Options)
+	redactionInputs, err := redactionInForce(layout.Root, files, redactionSpecs)
+	if err != nil {
+		return fmt.Errorf("extract: %w", err)
+	}
+	manifest.InputsHash = project.ExtractionInputsHash(layout, manifest.Options, redactionInputs)
 
 	// Incremental: reuse the latest prior batch's result for any source whose
 	// bytes AND inputs (recipe, content memory, options) are unchanged, so a re-extract only
@@ -271,6 +313,18 @@ func (a *App) RunExtract(cmd Command) error {
 
 	prog := a.NewProgress(cmd, "extracting", totalPairs)
 	defer prog.Done()
+
+	// A reused file lacks the same texts as when it was written, so both ways
+	// to a file name them.
+	nameLeftOut := func(ef project.ExtractionFile, tgt model.LocaleID) {
+		if len(ef.LeftOut) == 0 {
+			return
+		}
+		res.LeftOut = append(res.LeftOut, output.ExtractLeftOut{
+			File: filepath.ToSlash(ef.Source), TargetLocale: string(tgt), Texts: ef.LeftOut,
+		})
+		writeWithheldWarning(os.Stderr, ef.Source, tgt, ef.LeftOut)
+	}
 
 	for _, tgt := range targets {
 		pair := project.ExtractionPair{TargetLocale: tgt}
@@ -313,6 +367,7 @@ func (a *App) RunExtract(cmd Command) error {
 					}
 					pair.Files = append(pair.Files, pe.ef)
 					manifest.Totals.Add(pe.ef.Leverage)
+					nameLeftOut(pe.ef, tgt)
 					reused++
 					emit(FlowRunEvent{
 						Type: FlowEventFileDone, Locale: string(tgt),
@@ -360,6 +415,7 @@ func (a *App) RunExtract(cmd Command) error {
 			pair.Files = append(pair.Files, ef)
 
 			manifest.Totals.Add(ef.Leverage)
+			nameLeftOut(ef, tgt)
 			emit(FlowRunEvent{
 				Type: FlowEventFileDone, Locale: string(tgt),
 				FilePath: src.Path, OutputPath: outPath,
@@ -547,8 +603,24 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 	// vault sidecar. Running before content memory keeps the redacted text out of content memory
 	// lookups (and thus out of pre-filled targets), so nothing sensitive
 	// reaches the XLIFF.
+	//
+	// The translations the source file holds go out beside the texts, so they
+	// are redacted with them. What the redaction does not reach is looked for in
+	// each unit as it is written (extractCheck).
+	var check *extractCheck
+	places := make(map[*model.Block]int, len(blocks))
 	if task.redaction != nil {
-		if err := applyRedaction(ctx, vaultDoc(task.source.Relative), blocks, task.redaction, task.layout.Root, task.redactionVault, task.ctx.SourceLocale); err != nil {
+		for i, b := range blocks {
+			places[b] = i + 1
+		}
+		doc := vaultDoc(task.source.Relative)
+		cfg := redactToolConfig(task.redaction, task.layout.Root, task.redactionVault, task.ctx.SourceLocale)
+		cfg.WholeBlock = true
+		policy, err := applyRedaction(ctx, doc, blocks, cfg)
+		if err != nil {
+			return project.ExtractionFile{}, fmt.Errorf("redaction: %w", err)
+		}
+		if check, err = newExtractCheck(policy, task.redactionVault, doc, task.format); err != nil {
 			return project.ExtractionFile{}, fmt.Errorf("redaction: %w", err)
 		}
 	}
@@ -570,7 +642,12 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 	kept := make([]*model.Block, 0, len(blocks))
 	for _, b := range blocks {
 		if holdsStructure(b) {
-			held = append(held, blockLabel(b))
+			label := blockLabel(b)
+			if check != nil {
+				// A key can hold a value a rule withholds.
+				label = fmt.Sprintf("text %d", places[b])
+			}
+			held = append(held, label)
 			continue
 		}
 		kept = append(kept, b)
@@ -581,20 +658,16 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 	// content memory pre-fill: fill block.Targets[targetLocale] from an exact match
 	// or a cosmetic edit. Leverage stats reflect one decision per block (counting the
 	// first segment's pre-fill outcome for that block).
-	leverage := project.ExtractionLeverageStats{}
+	outcomes := make(map[*model.Block]prefillOutcome, len(blocks))
+	own := map[*model.Block][]model.Run{}
 	for _, b := range blocks {
 		if !b.Translatable {
 			continue
 		}
-		outcome := applyMemoryPrefill(ctx, task.tm, b, task.ctx.SourceLocale, task.targetLocale)
-		switch outcome {
-		case prefillExact:
-			leverage.Exact++
-		case prefillCosmetic:
-			leverage.Fuzzy++
-		default:
-			leverage.New++
+		if b.HasTarget(task.targetLocale) {
+			own[b] = model.CloneRuns(b.TargetRuns(task.targetLocale))
 		}
+		outcomes[b] = applyMemoryPrefill(ctx, task.tm, b, task.ctx.SourceLocale, task.targetLocale)
 	}
 
 	// Write the bilingual output file in the requested format. Beneath the
@@ -602,7 +675,7 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 	// that directory: no directory is made, and no byte is written, through a
 	// link that leads out of it, and an existing file is replaced, never cut
 	// in place.
-	write := func(out io.Writer) error {
+	write := func(out io.Writer, blocks []*model.Block) error {
 		if task.format == extractFormatPO {
 			if err := WritePOExtract(out, task.targetLocale, task.batchID, task.source.Relative, task.sourceHash, blocks); err != nil {
 				return fmt.Errorf("po writer: %w", err)
@@ -648,13 +721,55 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 		}
 		return writer.Close()
 	}
-	if err := writeExtractOutput(ctx, task.outRoot, task.outputPath, write); err != nil {
+	render := func(blocks []*model.Block) ([]byte, error) {
+		var buf bytes.Buffer
+		err := write(&buf, blocks)
+		return buf.Bytes(), err
+	}
+	var leftOut []int
+	if check != nil {
+		kept, left, err := check.keep(ctx, blocks, render, func(b *model.Block) bool {
+			if outcomes[b] == prefillNone {
+				return false
+			}
+			b.RemoveEdition(model.Variant(task.targetLocale))
+			if runs, ok := own[b]; ok {
+				b.SetTargetRuns(task.targetLocale, runs)
+			}
+			b.SetTargetSegmentation(task.targetLocale, nil)
+			delete(b.Properties, "kapi-tm-match")
+			outcomes[b] = prefillNone
+			return true
+		})
+		if err != nil {
+			return project.ExtractionFile{}, err
+		}
+		blocks = kept
+		for _, b := range left {
+			leftOut = append(leftOut, places[b])
+		}
+	}
+	if err := writeExtractOutput(ctx, task.outRoot, task.outputPath, func(out io.Writer) error {
+		return write(out, blocks)
+	}); err != nil {
 		return project.ExtractionFile{}, err
 	}
 
 	segments := 0
+	leverage := project.ExtractionLeverageStats{}
 	for _, b := range blocks {
 		segments += b.SourceSegmentCount()
+		if !b.Translatable {
+			continue
+		}
+		switch outcomes[b] {
+		case prefillExact:
+			leverage.Exact++
+		case prefillCosmetic:
+			leverage.Fuzzy++
+		default:
+			leverage.New++
+		}
 	}
 
 	return project.ExtractionFile{
@@ -664,6 +779,7 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 		Blocks:     len(blocks),
 		Segments:   segments,
 		Leverage:   leverage,
+		LeftOut:    leftOut,
 	}, nil
 }
 
@@ -744,24 +860,23 @@ func applyMemoryPrefill(ctx context.Context, tm memory.ContentMemory, block *mod
 	return prefillCosmetic
 }
 
-// applyRedaction runs the redact tool over the source blocks in external
-// mode, writing originals to the batch vault sidecar at vaultPath under doc,
-// the document the blocks sit in ("" for content in no file). Rule paths in
-// the spec are resolved relative to rootDir.
-func applyRedaction(ctx context.Context, doc string, blocks []*model.Block, spec *project.RedactionSpec, rootDir, vaultPath string, sourceLocale model.LocaleID) error {
-	cfg := redactToolConfig(spec, rootDir, vaultPath, sourceLocale)
+// applyRedaction runs the redact tool cfg names over the blocks in external
+// mode, writing originals to the vault sidecar under doc, the document the
+// blocks sit in ("" for content in no file). It returns the policy the tool
+// applied.
+func applyRedaction(ctx context.Context, doc string, blocks []*model.Block, cfg *tools.RedactConfig) (*redaction.Policy, error) {
 	cfg.Document = doc
 	rt, err := tools.NewRedactTool(cfg)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, b := range blocks {
 		part := &model.Part{Type: model.PartBlock, Resource: b}
 		if _, err := rt.ApplyContext(ctx, part); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return rt.Flush()
+	return rt.Policy(), rt.Flush()
 }
 
 // redactToolConfig is the redact tool's configuration for a declared policy.

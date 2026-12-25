@@ -38,6 +38,11 @@ pairs:
         skeleton: skel-<source-hash>.bin
 ```
 
+`leftOut` on a file lists the numbers of the texts the output does not hold
+because each still held a withheld value
+([Redaction](../context/redaction.md#extract-and-merge)). A reused file keeps
+the list, so the next extract names the same texts.
+
 Each file is named for its source and its languages. The name is the source's path
 with a dash for each slash and with its own extension, then `<source>-to-<target>`.
 Two sources that would share a name, `docs/a.md` and `docs-a.md`, are refused before
@@ -47,7 +52,9 @@ anything is written.
 
 `project.ExtractionInputsHash` in `core/project/extraction.go` hashes
 the bytes of `kapi.yaml` and the XLIFF version, memory switch, segmentation
-switch and format. The contents of the memory store are outside the
+switch and format. For a batch under a redaction policy it also covers each
+policy in force and the bytes of its rules file, `--redact` and
+`--redact-rules` included. The contents of the memory store are outside the
 fingerprint. An unchanged file can therefore keep an earlier prefill.
 Use `kapi extract --force` to refresh it after a memory change.
 

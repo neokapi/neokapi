@@ -2679,6 +2679,11 @@ func (a *App) runProjectStepsOver(ctx context.Context, cmd Command, flowName str
 	}
 	defer cleanup()
 	defer reportFailedDrafts(cmd, projectTools)
+	defer func() {
+		for _, line := range leftOutLines(projectTools...) {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", line)
+		}
+	}()
 
 	// A convergence worker appends its progress tap as a trailing read-only
 	// step: it observes blocks leaving the pipeline and feeds the run's live
@@ -3281,7 +3286,7 @@ func reportFailedDrafts(cmd Command, tools []tool.Tool) {
 			continue
 		}
 		for _, f := range r.FailedDrafts() {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was refused (%s)\n", f.UnitKey, f.Reason)
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was refused (%s)\n", f.Label(), f.Reason)
 		}
 	}
 }

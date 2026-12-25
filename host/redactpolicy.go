@@ -105,7 +105,7 @@ func RedactFileAtIngest(
 	if err := ensureVaultDir(vaultPath); err != nil {
 		return err
 	}
-	err := applyRedaction(ctx, vaultDoc(doc), blocks, spec, rootDir, vaultPath, sourceLocale)
+	_, err := applyRedaction(ctx, vaultDoc(doc), blocks, redactToolConfig(spec, rootDir, vaultPath, sourceLocale))
 	return redaction.WithRun(err, runForProjectVault)
 }
 

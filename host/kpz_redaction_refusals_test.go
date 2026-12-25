@@ -115,16 +115,57 @@ func TestExtractRedactedWorkspaceRefusesAValueOutsideTheBlocks(t *testing.T) {
 	for name, tc := range map[string]struct{ base, content string }{
 		"beside a block that withholds it": {"app.json", `{"Alice Archer":"Hello Alice Archer"}`},
 		"only in the markup":               {"app.json", `{"Alice Archer":"Hello there","b":"Hi Bruno Black"}`},
-		"split by an inline code":          {"page.html", "<html><body><p>Hello <b>Alice</b> Archer, welcome.</p><p>Hi Bruno Black</p></body></html>\n"},
+		"in a translation beside its text": {"app.xlf", xliffWithAlice},
+		"with emphasis marks inside":       {"app.json", `{"a":"Hello Alice **Archer**","b":"Hi Bruno Black"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			work, err := adHocExtract(t, tc.base, tc.content, "Alice Archer", "Bruno Black")
 			require.Error(t, err)
-			assert.Equal(t, "extract: "+tc.base+" holds a withheld value outside any block (in markup, in a field kapi does not read, or across an inline code). kapi wrote no package. Extract XLIFF 2 or PO instead (--format xliff2 or --format po)", err.Error())
+			assert.Equal(t, "extract: "+tc.base+" holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, in a field kapi does not read, or with formatting inside). kapi wrote no package", err.Error())
 			assert.NoFileExists(t, work)
 			assert.NoFileExists(t, work+".vault")
 		})
 	}
+}
+
+const xliffWithAlice = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="app" source-language="en" target-language="fr" datatype="plaintext">
+    <body>
+      <trans-unit id="1">
+        <source>Hello Alice Archer</source>
+        <target>Bonjour Alice Archer</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>
+`
+
+// A value an inline code splits is withheld piece by piece, and the merge puts
+// it back.
+func TestExtractRedactedWorkspaceWithholdsAValueAnInlineCodeSplits(t *testing.T) {
+	work, err := adHocExtract(t, "page.html",
+		"<html><body><p>Hello <b>Alice</b> Archer, welcome.</p><p>Hi Bruno Black</p></body></html>\n", "Alice Archer", "Bruno Black")
+	require.NoError(t, err)
+	assertPackageWithholds(t, work, map[string]string{"a": "Alice", "b": "Archer", "c": "Bruno"})
+
+	returnTranslation(t, work)
+	merged := filepath.Join(filepath.Dir(work), "translated")
+	a := &App{SourceLang: "en", Quiet: true}
+	a.InitRegistries()
+	require.NoError(t, a.MergeFromKpz(t.Context(), work, merged))
+	var got string
+	require.NoError(t, filepath.WalkDir(merged, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			raw, rerr := os.ReadFile(p)
+			got += string(raw)
+			return rerr
+		}
+		return err
+	}))
+	assert.Contains(t, got, "<b>Alice</b> Archer")
+	assert.Contains(t, got, "Bruno Black")
+	assert.NotContains(t, got, "REDACTED")
 }
 
 // A content-memory match or a terms concept that names a value the policy

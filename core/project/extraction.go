@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"gopkg.in/yaml.v3"
 )
@@ -102,6 +103,9 @@ type ExtractionFile struct {
 	Segments   int                     `yaml:"segments" json:"segments"`
 	Leverage   ExtractionLeverageStats `yaml:"leverage,omitempty" json:"leverage,omitzero"`
 	Skeleton   string                  `yaml:"skeleton,omitempty" json:"skeleton,omitempty"` // filename inside the batch dir
+	// LeftOut numbers the texts of the source the extract does not hold because
+	// each still held a value a redaction rule withholds. The first text is 1.
+	LeftOut []int `yaml:"leftOut,omitempty" json:"leftOut,omitempty"`
 }
 
 // ExtractionLeverageStats summarize content memory pre-fill outcomes.
@@ -283,8 +287,10 @@ func HashBytes(b []byte) string {
 }
 
 // ExtractionInputsHash fingerprints the non-source inputs that shape a file's
-// extracted *structure*: the recipe (format config, redaction, segmentation) and
-// the output options. An incremental re-extract reuses a file only when this
+// extracted *structure*: the recipe (format config, redaction, segmentation),
+// the output options, and redaction, what the caller says of the redaction
+// rules in force (nil for none). The recipe only names the rules file, and a
+// flag can name another. An incremental re-extract reuses a file only when this
 // matches a prior batch AND the file's own SourceHash is unchanged, so editing
 // the recipe correctly forces a re-extract.
 //
@@ -294,11 +300,14 @@ func HashBytes(b []byte) string {
 // differ every time and defeat reuse. A reused file therefore keeps the prefill
 // it had when it was first extracted; `--force` re-extracts to refresh it from a
 // changed content memory.
-func ExtractionInputsHash(layout Layout, opts ExtractionOptions) string {
+func ExtractionInputsHash(layout Layout, opts ExtractionOptions, redaction []byte) string {
 	h := sha256.New()
 	if rb, err := os.ReadFile(layout.RecipePath); err == nil {
 		h.Write(rb)
 	}
 	fmt.Fprintf(h, "\x00%s\x00%v\x00%v\x00%s", opts.XLIFFVersion, opts.NoMemory, opts.Segmentation, opts.Format)
+	if len(redaction) > 0 {
+		partjoin.WriteNUL(h, "", string(redaction))
+	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }

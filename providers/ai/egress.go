@@ -19,7 +19,12 @@ import (
 //
 // The provider it wraps reads a context with the Egress cleared, so a call
 // is redacted once however many wrappers it passes through, and the
-// recording wrapper inside records the request as it is sent.
+// recording wrapper inside records the request as it is sent. A provider
+// draws the messages of a translate request itself, from the redacted fields;
+// finishMessages redacts and checks those messages before they are sent.
+//
+// A request that still holds a withheld value is not sent: the call returns a
+// redaction.HeldError.
 type redactingProvider struct {
 	LLMProvider
 }
@@ -118,6 +123,27 @@ func redactMessages(ctx context.Context, messages []Message) (context.Context, [
 	if e == nil {
 		return ctx, messages, nil
 	}
+	out, err := redactParts(ctx, e, messages)
+	if err != nil {
+		return ctx, nil, err
+	}
+	return redaction.WithEgress(ctx, nil), out, nil
+}
+
+// finishMessages redacts the messages a provider drew from a translate request
+// the wrapper redacted. They hold what the prompt adds to the request's fields,
+// so this is the text the model reads.
+func finishMessages(ctx context.Context, messages []Message) ([]Message, error) {
+	e := redaction.FinishFrom(ctx)
+	if e == nil {
+		return messages, nil
+	}
+	return redactParts(ctx, e, messages)
+}
+
+// redactParts returns messages with every text part and section redacted
+// under e.
+func redactParts(ctx context.Context, e *redaction.Egress, messages []Message) ([]Message, error) {
 	var texts []string
 	for _, m := range messages {
 		for _, p := range m.Parts {
@@ -131,7 +157,7 @@ func redactMessages(ctx context.Context, messages []Message) (context.Context, [
 	}
 	red, err := e.Redact(ctx, texts)
 	if err != nil {
-		return ctx, nil, err
+		return nil, err
 	}
 	out := make([]Message, len(messages))
 	i := 0
@@ -150,7 +176,7 @@ func redactMessages(ctx context.Context, messages []Message) (context.Context, [
 		}
 		out[k] = m
 	}
-	return redaction.WithEgress(ctx, nil), out, nil
+	return out, nil
 }
 
 // redactTranslate returns req with every field the prompt renders redacted
@@ -228,5 +254,5 @@ func redactTranslate(ctx context.Context, req TranslateRequest) (context.Context
 		bc.Rejections = rejections
 	}
 	req.BlockContext = bc
-	return redaction.WithEgress(ctx, nil), req, nil
+	return redaction.WithFinish(ctx, e), req, nil
 }

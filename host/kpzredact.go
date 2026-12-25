@@ -70,6 +70,19 @@ func (rs *redactedSource) finds(ctx context.Context, s string, tokens []string) 
 	return len(matches) > 0, nil
 }
 
+// findsIn is finds for the text of one block, read with its formatting left out
+// as well (redaction.Egress).
+func (rs *redactedSource) findsIn(ctx context.Context, s string, tokens []string) (bool, error) {
+	for _, tok := range tokens {
+		s = strings.ReplaceAll(s, tok, "")
+	}
+	held, err := redaction.NewEgress(&redaction.Policy{Detector: rs.detector, Locale: rs.locale}).Holds(ctx, s)
+	if err != nil {
+		return false, fmt.Errorf("redaction: %w", err)
+	}
+	return held, nil
+}
+
 // holds reports whether v, as JSON, holds a value the policy's rules
 // withhold, or one the vault keeps for the file. A nil rs holds nothing.
 func (rs *redactedSource) holds(ctx context.Context, v any) (bool, error) {
@@ -248,16 +261,16 @@ func (a *App) redactSourceForKpz(ctx context.Context, in redactedSourceInput) (*
 		if rv.Doc != in.doc {
 			continue
 		}
-		if rv.Original != "" && !slices.Contains(rs.withheld, rv.Original) {
-			rs.withheld = append(rs.withheld, rv.Original)
+		if value := rv.Value(); value != "" && !slices.Contains(rs.withheld, value) {
+			rs.withheld = append(rs.withheld, value)
 		}
 		if rv.Disp != "" {
 			tokens = append(tokens, rv.Disp)
 		}
 	}
 	// The redacted file must hold nothing the rules withhold: not in its
-	// markup, and not in a block, where a value split by an inline code
-	// escapes the redact step. A value that reads as part of a token
+	// markup, and not in a block, where the text can write a value with
+	// emphasis marks inside, which the redact step does not read. A value that reads as part of a token
 	// ("Person" in "[REDACTED:Person]") is not held by the token.
 	bare := data
 	for _, tok := range tokens {
@@ -277,7 +290,7 @@ func (a *App) redactSourceForKpz(ctx context.Context, in redactedSourceInput) (*
 		// ("Alice</b> Archer") reads whole, and each text run as it is.
 		texts := append(joinedTexts(b.SourceRuns()), runTexts(b.SourceRuns())...)
 		for _, text := range texts {
-			if held, err = rs.finds(ctx, text, tokens); err != nil {
+			if held, err = rs.findsIn(ctx, text, tokens); err != nil {
 				return nil, err
 			}
 			if held {
@@ -286,7 +299,7 @@ func (a *App) redactSourceForKpz(ctx context.Context, in redactedSourceInput) (*
 		}
 	}
 	if held {
-		return nil, fmt.Errorf("%s holds a withheld value outside any block (in markup, in a field kapi does not read, or across an inline code). kapi wrote no package. Extract XLIFF 2 or PO instead (--format xliff2 or --format po)", in.doc)
+		return nil, fmt.Errorf("%s holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, in a field kapi does not read, or with formatting inside). kapi wrote no package", in.doc)
 	}
 	return rs, nil
 }
