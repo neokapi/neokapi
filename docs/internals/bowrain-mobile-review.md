@@ -67,7 +67,8 @@ One block per card:
   card says so: no pre-review, a long source, a source changed since the
   approval, or a redraft after a rejection. The server sends the reason as a
   code (`reason_code`) and the app words it;
-- a footer with the file name and the key, which opens the context page;
+- a footer with the file name and where in it the text stands (its cell, the
+  heading above it, or its key), which opens the context page;
 - for a stale block, the earlier approved translation beside the new draft,
   with the changed words marked;
 - the AI pre-review score and the check findings, when there are any;
@@ -149,7 +150,7 @@ opens the deck's fix sheet for that unit.
 
 **Details** lists the data behind the card, from the block's review context
 (`GET /:ws/:id/blocks/:ref/:bid/review-context`): the collection and any other
-coordinates, the full path and key, the copies a decision covers, the strings
+coordinates, the full path and the place in it, the copies a decision covers, the strings
 either side of the text in its file (a neighbour with the same wording is
 marked *Same text*), the voice profile in force, and what was approved
 before for the same words.
@@ -670,15 +671,17 @@ button, which pins the node to one of the project's collections or starts a
 new one with it. Every collection is the team's.
 
 View in document opens the block's file in the app, at the block, which is
-marked. The page reads the file's blocks in order, a page of 200 at a time
-(`GET /:ws/:id/blocks/:ref?item=&locale=&limit=&offset=`), reading on until
-it holds the block. The server gives each block its role and its markup, so
-a heading reads as a heading, a list item carries its bullet, code sits in a
-box and Markdown reads formatted. A data file's values carry their key above
-them; prose has no keys. Chips switch between the source and each language
-the block is translated into, and a block with no translation in that
-language reads as its source, muted. Open on web in the header opens the
-web's document preview at the same block.
+marked. The document is read as passages, by the route the web reads
+(`POST /:ws/projects/:id/streams/:stream/passages/read`): first the stretch
+around the block, then more on either side as the reader asks for it. Each text
+is drawn by its role, a table as a table that scrolls sideways, and the values
+of a data file under their keys. What is recorded about a text is marked on its
+words, and a press opens it. A block that is gone opens its document from the
+start and says so. Chips switch between the source and each language the block
+is translated into, and a block with no translation in that language reads as
+its source, muted. Open on web in the header opens the web's document preview at
+the same block. See the
+[passages note](../../web/docs/contribute/implementation/surfaces/passages.md#the-phone).
 
 The deck is not in a tab. It opens over the tab bar from Review, Content or an
 activity card, because a reviewer needs the whole screen for the card and
@@ -922,7 +925,7 @@ what it kept, so only the page's blocks are read whole.
     {
       "block_id": "b-01J...",
       "item_name": "web/i18n/en.json",
-      "key": "settings.save",
+      "place": {"title": "Settings", "key": "settings.save"},
       "collection_id": "c-01J...",
       "locale": "nb",
       "source_runs": [{"text": "Save "}, {"ph": {"id": "1", "type": "var", "data": "{name}", "equiv": "name"}}],
@@ -946,7 +949,7 @@ what it kept, so only the page's blocks are read whole.
       "group": "fast",
       "reason": "no findings, pre-review score 92",
       "copies": [
-        {"block_id": "b-01K...", "item_name": "desktop/i18n/en.json", "key": "actions.save",
+        {"block_id": "b-01K...", "item_name": "desktop/rota.xlsx", "place": {"title": "Actions", "cell": "B4"},
          "collection_id": "c-01K...", "source_revision": "r:0a1b2c3d4e5f6a7b", "target_revision": "r:9c8b7a6f5e4d3c2b"}
       ]
     }
@@ -957,13 +960,17 @@ what it kept, so only the page's blocks are read whole.
 }
 ```
 
+- `place` says where in its file the text stands: `title` (the component, the
+  heading above it, or the sheet), `cell` (its cell in a worksheet) and `key`
+  (its key, in a file that names its texts by key). Each is left out when there
+  is none. The name a format gives a text for its own use is not in the answer.
 - `source_revision` and `target_revision` are the tokens a change set's
   `basis` and `if_match` take (below).
 - The deck deals one card for each source and translation. Translations
   waiting with the same source revision and the same translation text are
   dealt once, at the first in deck order, and the counts count them once.
   `copies` lists the others, across every collection the deck reads, each
-  with its `block_id`, `item_name`, `key`, `collection_id` and revisions.
+  with its `block_id`, `item_name`, `place`, `collection_id` and revisions.
   The app sends a decision as one change set with an operation for the card
   and one for each copy, and an undo withdraws each on the revision the
   decision left there. A page reads at most 500 copies; one past that stays

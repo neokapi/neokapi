@@ -196,7 +196,7 @@ func containerUnitOf(sb *venue.StoredBlock, pu passage.Unit, loc model.LocaleID)
 	u := containerUnit{
 		BlockID:        b.ID,
 		ItemName:       sb.ItemName,
-		Key:            b.Name,
+		Key:            pu.Name,
 		Role:           string(pu.Role),
 		Level:          pu.Level,
 		SourceRuns:     pu.Source.Runs,

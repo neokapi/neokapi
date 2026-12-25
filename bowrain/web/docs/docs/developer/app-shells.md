@@ -95,6 +95,12 @@ The phone app reads the link to a place in a document
 (`bowrain/mobile/src/lib/exploreLink.ts`). It opens the document at the block and
 in the language the link names, on the `main` stream only.
 
+It reads a document as
+[passages](https://neokapi.github.io/next/contribute/architecture/surfaces/passages),
+from the route the web application reads. The two draw a document with components of
+their own, and share the modules that say where each text, mark and table cell stands.
+A review card names where its text stands with the `place` the server gives it.
+
 ## Implementation pages {#implementation-pages}
 
 - [Client adapters and review sessions](/developer/clients)

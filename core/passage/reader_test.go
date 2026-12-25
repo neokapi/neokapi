@@ -492,6 +492,7 @@ func TestReadCells_ABoundOnWhatAFileClaims(t *testing.T) {
 	at := func(row, column, rowSpan, columnSpan int) *passage.Cell {
 		return &passage.Cell{Table: "t", Row: row, Column: column, RowSpan: rowSpan, ColumnSpan: columnSpan}
 	}
+	named := func(name string, c *passage.Cell) *passage.Cell { c.Name = name; return c }
 	// The table's last cell sits in row 3, column 4.
 	last := cell("last", 3, 4, nil)
 	for _, tt := range []struct {
@@ -501,8 +502,8 @@ func TestReadCells_ABoundOnWhatAFileClaims(t *testing.T) {
 	}{
 		{"a span the table holds", cell("c", 1, 2, spans(2, 3)), at(1, 2, 2, 3)},
 		{"a span of a billion", cell("c", 1, 2, spans(absurd, absurd)), at(1, 2, 3, 3)},
-		{"a merged range of a worksheet", cell("c", 2, 1, merged(1e300, 1e300)), at(2, 1, 2, 4)},
-		{"a merged range that is no number", cell("c", 2, 1, merged(math.NaN(), math.Inf(-1))), at(2, 1, 0, 0)},
+		{"a merged range of a worksheet", cell("c", 2, 1, merged(1e300, 1e300)), named("A2", at(2, 1, 2, 4))},
+		{"a merged range that is no number", cell("c", 2, 1, merged(math.NaN(), math.Inf(-1))), named("A2", at(2, 1, 0, 0))},
 		{"a span below one", cell("c", 1, 1, spans(-absurd, 0)), at(1, 1, 0, 0)},
 		{"a span in the last cell", cell("c", 3, 4, spans(2, 2)), at(3, 4, 0, 0)},
 		{"a row past every table", cell("c", absurd, 1, nil), nil},

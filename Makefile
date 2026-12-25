@@ -1628,6 +1628,7 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/RuleExamples.tsx" \
 	--src "src/components/RunEditor.tsx" \
 	--src "src/components/SwipeCard.tsx" \
+	--src "src/components/RunText.tsx" \
 	--src "src/components/TermSheet.tsx" \
 	--src "src/components/UndoSnackbar.tsx" \
 	--src "src/components/UpdateBanner.tsx" \
@@ -1650,6 +1651,8 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/explore/VoicePage.tsx" \
 	--src "src/components/explore/WhyRows.tsx" \
 	--src "src/components/explore/parts.tsx" \
+	--src "src/components/passage/MarkSheet.tsx" \
+	--src "src/components/passage/UnitText.tsx" \
 	--src "src/components/feed/FeedCard.tsx" \
 	--src "src/components/feed/FeedList.tsx" \
 	--src "src/components/feed/Preview.tsx" \
@@ -1667,7 +1670,9 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/lib/contextOrigin.ts" \
 	--src "src/lib/feed.ts" \
 	--src "src/lib/labels.ts" \
-	--src "src/lib/languages.ts"
+	--src "src/lib/languages.ts" \
+	--src "src/lib/passageWords.ts" \
+	--src "src/lib/where.ts"
 
 # A surface whose own wrapper components render translatable text carries a
 # componentMap in a neokapi-i18n.config.json, and *both* halves of the pipeline

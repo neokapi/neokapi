@@ -60,14 +60,11 @@ import {
   type PlacedUnit,
   type TextSide,
 } from "./place";
+import { isApproval, isHistory, isRejection, laidOut } from "./marks";
 import { headsApart } from "./tables";
 import {
   editionName,
-  isApproval,
-  isRejection,
   markReasons,
-  isHistory,
-  laidOut,
   MARK_KINDS,
   missingViews,
   notRead,

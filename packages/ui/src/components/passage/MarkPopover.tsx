@@ -10,15 +10,8 @@ import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { CONTENT_STATUS_LADDER, StatusBadge } from "../ui/status-badge";
 import { When } from "../ui/when";
-import {
-  MARK_KINDS,
-  markKindName,
-  markOutcome,
-  markReasons,
-  markTone,
-  wordingToShow,
-  type MarkTone,
-} from "./words";
+import { markTone, wordingToShow, type MarkTone } from "./marks";
+import { MARK_KINDS, markKindName, markOutcome, markReasons } from "./words";
 import styles from "./PassageView.module.css";
 
 /** What a mark's details need from the host. */

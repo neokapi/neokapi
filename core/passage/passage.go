@@ -206,7 +206,8 @@ type Unit struct {
 	// ID is the handle the holder's other routes take for the block, where it
 	// has one of its own.
 	ID string `json:"id,omitempty"`
-	// Name is the name the format gives the block: a catalog's key path.
+	// Name is the key path of the text, in a format that names its texts by key.
+	// Any other name its reader gave it is a program's address, and left out.
 	Name string `json:"name,omitempty"`
 	Role Role   `json:"role"`
 	// Level is a heading's level, 1 to 6.
@@ -269,6 +270,9 @@ type Cell struct {
 	// is a key of the first block read in the table, so a request for the
 	// document at that block reaches the table's first row.
 	Table string `json:"table"`
+	// Name is what a worksheet calls the cell, such as B4. A cell of any other
+	// table has no name.
+	Name string `json:"name,omitempty"`
 	// Row and Column count from 1. An empty cell is no unit, so the units of a
 	// table can skip numbers. The units of one cell share both.
 	Row    int `json:"row"`

@@ -135,6 +135,12 @@ Open **Content**, then **Documents**, for the files of a project. If the project
 collections, choose one to see its files alone. Tap a file to read it from top to bottom,
 in the source language or in a translation.
 
+A sheet or a table keeps its rows and columns. Swipe it sideways to see the rest. Words
+with a line under them have a term, a finding or a note. Tap them to read it.
+
+**View in document**, on the page of a text, opens its file at that text. **Show more
+before** reads the part above it.
+
 ## See what happened {#activity}
 
 Open **Home**, then **Activity**, for the pushes, runs, reviews and decisions in a

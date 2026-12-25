@@ -46,7 +46,7 @@ func grid(p *passage.Passage) []string {
 			}
 		}
 		if c := u.Cell; c != nil {
-			line = slices.Insert(line, 0, fmt.Sprintf("%c%d", 'A'+c.Column-1, c.Row))
+			line = slices.Insert(line, 0, c.Name)
 			say(fmt.Sprintf("+%d", c.Others), c.Others > 0)
 		}
 		say("fixed", u.Fixed && u.Repeats == nil)
@@ -155,6 +155,7 @@ func TestReadWorkbook_ANameThatLeadsNowhere(t *testing.T) {
 	cell.SetSourceRuns([]model.Run{{Text: &model.TextRun{Text: "Done"}}})
 	cell.SetStructure(&model.StructureAnnotation{Role: model.RoleTableCell,
 		Cell: &model.CellPosition{Table: "sheet/A1", Row: 2, Column: 2, Repeats: "another/document"}})
+	cell.SetGeometry(&model.GeometryAnnotation{Origin: model.OriginCellGrid, BBox: model.Rect{X: 1, Y: 1, W: 1, H: 1}})
 	assert.Equal(t, "another/document", cell.RepeatedText())
 
 	r := &passage.Reader{Source: given{cell}}

@@ -4,7 +4,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react-native
 
 import { ContextSheetBody } from "../components/ContextSheet";
 import { ReviewCard } from "../components/ReviewCard";
-import { fileName, whereParts } from "../lib/where";
+import { fileName, placeName, whereParts } from "../lib/where";
 
 const card: DeckCard = {
   key: "b1:nb",
@@ -12,7 +12,7 @@ const card: DeckCard = {
   item: "apps/kapi-desktop/build/config.yml",
   locale: "nb",
   collectionId: "c1",
-  name: "info.comments",
+  place: { key: "info.comments" },
   source: [{ text: "Kapi, the content workbench" }],
   target: [{ text: "Kapi, innholdsarbeidsbenken" }],
   targetRevision: "r:1",
@@ -46,7 +46,41 @@ describe("whereParts", () => {
   });
 });
 
+describe("placeName", () => {
+  it("names a cell by its sheet, and a text by its heading or its key", () => {
+    expect(placeName({ title: "Prices", cell: "B4" })).toEqual({ text: "Prices, B4", key: false });
+    expect(placeName({ cell: "B4" })).toEqual({ text: "B4", key: false });
+    expect(placeName({ title: "Opening hours" })).toEqual({ text: "Opening hours", key: false });
+    expect(placeName({ title: "Errors", key: "errors.timeout" })).toEqual({
+      text: "errors.timeout",
+      key: true,
+    });
+  });
+  it("says nothing of a text the server says nothing about", () => {
+    expect(placeName({})).toBeNull();
+    expect(placeName(undefined)).toBeNull();
+  });
+});
+
 describe("ReviewCard", () => {
+  it("says which cell of a workbook a text is in, and never its internal name", async () => {
+    await render(
+      withTestProviders(
+        <ReviewCard
+          card={{
+            ...card,
+            blockId: "xl/sharedStrings.xml/si[0]",
+            item: "rota.xlsx",
+            place: { title: "Prices", cell: "B4" },
+          }}
+          sourceLanguage="en"
+        />,
+      ),
+    );
+    expect(screen.getByTestId("review-card-place")).toHaveTextContent("Prices, B4");
+    expect(screen.queryByText(/sharedStrings|si\[0\]/)).toBeNull();
+  });
+
   it("shows where the text ships, why it needs a look, and opens the details", async () => {
     const onDetails = jest.fn();
     await render(
@@ -176,7 +210,7 @@ describe("ContextSheetBody", () => {
               {
                 blockId: "b9",
                 item: "apps/kapi-desktop/build/windows/info.json",
-                name: "fixed.comments",
+                place: { key: "fixed.comments" },
                 collectionId: "c1",
                 targetRevision: "r:9",
               },

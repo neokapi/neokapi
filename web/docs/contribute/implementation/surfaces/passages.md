@@ -73,9 +73,14 @@ revisions and languages. A checkout finds the text among the blocks it parses
 checkout reads on until it has the text. A server looks among the blocks of
 the answer first, and reads the rest by name from the same item of the same stream
 (`repeatedTexts`). It reads no more texts than the answer has units. The list of a
-document's blocks, which the phone draws, gives such a cell the words of the text in
-the same way.
+document's blocks gives such a cell the words of the text in the same way.
 `RoleIn` is `RoleOf` for a format that names its blocks by a key.
+
+`passage.PlaceOf` gives a text its place from its properties and the heading above
+it. A server has no reading of the document when it lists review cards, so
+`HeadingsAbove` finds the heading of each card's text in one query. It looks as far
+up as a container reaches (`passage.Reach`). For a cell further down than that, it
+looks above the first cell of the table.
 
 The surfaces lay a table out with `tableGrid` in `packages/ui`, and the writers and
 the drawn document with `layOut` in `core/projection`. Both are tested on
@@ -273,6 +278,29 @@ words as history state, so no address the app goes to holds them.
 A link pasted over the address of an open page loads nothing. The page then
 calls the browser's own `replaceState` first. A reporting library wraps the
 function on `window.history`, and reads the address before it calls through.
+
+## The phone {#the-phone}
+
+The phone app reads the same route as the web and draws the units with its own
+components (`components/passage` in the app). What the units mean is worked
+out by the modules the web uses, which import neither React nor the browser:
+
+| Module of `packages/ui/src/components` | What the phone takes from it |
+| --- | --- |
+| `passage/place.ts` | the marks and looks in their place, and the units as lines by role |
+| `passage/marks.ts` | how a mark stands, and what was not checked |
+| `passage/grow.ts`, `passage/tables.ts` | the pages of a document as one passage, and the headings of a table that begins further up |
+| `preview/tableGrid.ts` | the rows and columns of a table |
+
+React Native has no table. A table is therefore rows of cells with a fixed width
+(`TablePiece.tsx`), estimated from the length of the texts and kept while the
+document is open. A long table is several rows of the list, so that it is drawn as
+it is read. The pieces scroll sideways together. A piece begins where a page
+begins and at the text the document was opened at, so the pieces on the screen
+stay as they are when the page above them arrives.
+
+The words for codes are the phone's own (`passageWords.ts`), because its strings
+are extracted from its own files.
 
 ## The TypeScript contract {#the-typescript-contract}
 
