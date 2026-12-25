@@ -29,6 +29,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -1501,6 +1502,16 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		}
 		return lk
 	})
+	// lastKnownItems holds the blocks of lastKnownOf by their item.
+	lastKnownItems := sync.OnceValue(func() map[string][]apiclient.SyncBlock {
+		out := map[string][]apiclient.SyncBlock{}
+		if lk := lastKnownOf(); lk != nil {
+			for _, b := range lk.Blocks {
+				out[b.ItemName] = append(out[b.ItemName], b)
+			}
+		}
+		return out
+	})
 
 	cursor := c.refs.Ref(c.stream).Content
 	if fixed {
@@ -1725,12 +1736,20 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// already written stay on disk and are overwritten next time).
 	var writeErrs []error
 
+	blocksByItem := map[string][]apiclient.SyncBlock{}
 	services := newPullServices()
+	services.made = func(itemName string, locale model.LocaleID) []state.UnitState {
+		blocks := blocksByItem[itemName]
+		if from > 0 && offline == nil {
+			// This pull was sent what changed since an earlier one.
+			blocks = append(slices.Clone(blocks), lastKnownItems()[itemName]...)
+		}
+		return serverMade(blocks, locale, c.sourceLanguage())
+	}
 	// done names each translation this pull wrote, or tried to: the ones
 	// followSources leaves to the writes below.
 	done := map[pulledItem]bool{}
 	if len(allBlocks) > 0 && len(locales) > 0 {
-		blocksByItem := map[string][]apiclient.SyncBlock{}
 		var unaddressed []string
 		seenUnaddressed := map[string]bool{}
 		for _, b := range allBlocks {

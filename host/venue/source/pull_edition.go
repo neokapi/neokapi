@@ -296,6 +296,33 @@ type pullServices struct {
 	// unchecked is why the services check nothing, once the voice profile
 	// could not be read: empty while they check.
 	unchecked string
+	// made lists the translations of an item the server is known to hold
+	// (serverMade), and is nil where the pull knows none.
+	made func(itemName string, locale model.LocaleID) []state.UnitState
+}
+
+// serverMade lists the translations into locale that blocks hold, each with the
+// text it is of (host.ChangeServiceOptions.Made). A checkout that recorded
+// nothing, such as a fresh clone in CI, learns from it which text each
+// translation in a file belongs to once the document gained or lost one.
+func serverMade(blocks []apiclient.SyncBlock, locale, source model.LocaleID) []state.UnitState {
+	var out []state.UnitState
+	for _, sb := range blocks {
+		if len(sb.Targets[string(locale)]) == 0 {
+			continue
+		}
+		b := apiclient.SyncBlockToBlock(sb)
+		e, ok := b.TargetEdition(locale)
+		if !ok || !hasText(e.Runs) {
+			continue
+		}
+		// The text is the one the server holds the translation for. The source
+		// the translation was made from can be an earlier wording of it.
+		of := state.ReadSource(b, source)
+		out = append(out, state.UnitState{Basis: of.Basis, ContentHash: of.ContentHash,
+			Revision: model.RunsRevision(model.Variant(locale), e.Runs), TargetHash: state.TargetHash(model.RunsText(e.Runs))})
+	}
+	return out
 }
 
 // uncheckedNote says that the pull wrote without the commit check and why,
@@ -388,7 +415,7 @@ func (c *Connector) pullService(ctx context.Context, services *pullServices, loc
 	}
 	opts := host.ChangeServiceOptions{
 		Project: c.project.RecipePath(), Origin: history.OriginPull, TargetLocale: model.LocaleID(locale), Materialize: true,
-		Unchecked: services.unchecked != "",
+		Unchecked: services.unchecked != "", Made: services.made,
 	}
 	if len(media) > 0 {
 		opts.WriterHook = func(w format.DataFormatWriter) {
