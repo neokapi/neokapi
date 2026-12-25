@@ -960,18 +960,14 @@ func (s *Server) recordSuggestionAnswer(c *echo.Context, project admission.Proje
 	if !ok {
 		return judged, "", errNoContextTx
 	}
-	member := s.ledgerMemberOf(c)
-	if member.Principal != nil {
-		// An answer lands wherever the suggestion is held, and a keep
-		// wherever its terms apply.
-		p, err := s.withLogProjects(c, *member.Principal)
-		if err != nil {
-			return judged, "", err
-		}
-		member.Principal = &p
+	// An answer lands wherever the suggestion is held, and a keep wherever its
+	// terms apply.
+	member, err := s.memberEverywhere(c, s.ledgerMemberOf(c))
+	if err != nil {
+		return judged, "", err
 	}
 	id := ""
-	err := txs.InContextTx(c.Request().Context(), func(ctx context.Context, tx platstore.ContextTx) error {
+	err = txs.InContextTx(c.Request().Context(), func(ctx context.Context, tx platstore.ContextTx) error {
 		if err := tx.LockWorkspace(ctx, project.ID); err != nil {
 			return err
 		}

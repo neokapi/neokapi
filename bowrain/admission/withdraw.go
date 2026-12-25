@@ -15,23 +15,45 @@ import (
 )
 
 // A change that waits for review leaves it in two ways without an approval:
-// somebody withdraws it, or somebody ends the suggestion it would settle.
-// Both take it from its reviewer, so both follow one rule (MayWithdraw).
+// somebody withdraws or rejects it, or somebody ends the suggestion it would
+// settle. Both decide it, so both follow one rule (mayEnd): the member who may
+// approve a change may end it, and so may the one who sent it.
 
 // HeldWhy says why a decision stands as a suggestion while a change somebody
 // else sent to the same suggestion waits for review.
 const HeldWhy = "a change somebody else proposed to the same rule waits for review, and a reviewer decides it"
 
-// ErrMayNotWithdraw refuses a withdrawal MayWithdraw does not allow.
-var ErrMayNotWithdraw = errors.New("only a reviewer, or the member who proposed all of it, may withdraw what waits for review")
+// ErrMayNotWithdraw refuses to take a change out of review for a member who
+// neither may approve it nor sent it.
+var ErrMayNotWithdraw = errors.New("only a member who may approve all of it, or the one who proposed all of it, may withdraw what waits for review")
 
-// MayWithdraw reports whether p may take out of review what senders sent to
-// the project: p holds the review permission there, or sent all of it.
-func MayWithdraw(p principal.Principal, project Project, senders []string) bool {
-	if p.At(project.ID).Has(ReviewPermission) {
-		return true
+// mayEnd names which of the waiting operations of a project p may take out of
+// review: each that p sent, and each that p may approve (MayApprove). waiting
+// holds who sent each (WaitingIn), and entries is the project's log. A claim
+// token's push has no member, and its sender is empty.
+func mayEnd(ctx context.Context, logs *sharedReading, entries []Entry, p principal.Principal, project Project, waiting map[string]string) (map[string]bool, error) {
+	out := map[string]bool{}
+	var others [][]string
+	for _, id := range slices.Sorted(maps.Keys(waiting)) {
+		if p.UserID != "" && waiting[id] == p.UserID {
+			out[id] = true
+		} else {
+			others = append(others, []string{id})
+		}
 	}
-	return p.UserID != "" && !slices.ContainsFunc(senders, func(sender string) bool { return sender != p.UserID })
+	if len(others) == 0 || !p.At(project.ID).Has(ReviewPermission) {
+		return out, nil
+	}
+	may, err := mayApprove(ctx, logs, entries, p, project, others)
+	if err != nil {
+		return nil, err
+	}
+	for i, ids := range others {
+		if may[i].May {
+			out[ids[0]] = true
+		}
+	}
+	return out, nil
 }
 
 // Withdraw stops the waiting operations ids of a project from waiting, as p:
@@ -50,13 +72,18 @@ func Withdraw(ctx context.Context, tx platstore.ContextTx, p principal.Principal
 		return err
 	}
 	waiting := WaitingIn(entries)
-	still := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { _, ok := waiting[id]; return !ok })
-	if len(still) == 0 {
+	maps.DeleteFunc(waiting, func(id, _ string) bool { return !slices.Contains(ids, id) })
+	if len(waiting) == 0 {
 		return nil
 	}
-	if !MayWithdraw(p, project, sendersOf(waiting, still)) {
+	ends, err := mayEnd(ctx, &sharedReading{tx: tx}, entries, p, project, waiting)
+	if err != nil {
+		return err
+	}
+	if len(ends) < len(waiting) {
 		return ErrMayNotWithdraw
 	}
+	still := slices.Sorted(maps.Keys(waiting))
 	latest := ""
 	for _, e := range entries {
 		latest = max(latest, e.Op.ID)
@@ -66,16 +93,6 @@ func Withdraw(ctx context.Context, tx platstore.ContextTx, p principal.Principal
 		return err
 	}
 	return tx.PutContextObjects(ctx, project.ID, platstore.ServerPusher(), []platstore.ContextObject{verdict})
-}
-
-// sendersOf names who sent each of the waiting operations ids, one for each. A
-// claim token's push has no member, and its sender is empty.
-func sendersOf(waiting map[string]string, ids []string) []string {
-	out := make([]string, 0, len(ids))
-	for _, id := range ids {
-		out = append(out, waiting[id])
-	}
-	return out
 }
 
 // links reads what an operation acts on, for contextop.Bearer: a context
@@ -364,14 +381,14 @@ func (t *trial) held() map[string]bool {
 
 // leaveToReview keeps as a suggestion each operation of the append that
 // would settle, in force, what somebody else has waiting for review, when p
-// may not withdraw that change (MayWithdraw). The change would otherwise have
+// may not end that change (mayEnd). The change would otherwise have
 // nothing left to do, and its approval would be refused as out of date.
 //
 // What an operation settles is read from its outcome: the ledger folds the
 // log with the append in force and without it (trial). A write to a store
 // settles the suggestion it names, as the gate resolves it.
 func (l *logTx) leaveToReview(ctx context.Context, p principal.Principal, j contextop.Judged, adm contextop.Admission) (contextop.Judged, contextop.Admission, error) {
-	if p.Kind == principal.System || p.At(l.project.ID).Has(ReviewPermission) {
+	if p.Kind == principal.System {
 		return j, adm, nil
 	}
 	stands := map[string]bool{}
@@ -396,7 +413,14 @@ func (l *logTx) leaveToReview(ctx context.Context, p principal.Principal, j cont
 		return j, adm, err
 	}
 	theirs := WaitingIn(entries)
-	maps.DeleteFunc(theirs, func(_, sender string) bool { return MayWithdraw(p, l.project, []string{sender}) })
+	if len(theirs) == 0 {
+		return j, adm, nil
+	}
+	ends, err := mayEnd(ctx, l.logs, entries, p, l.project, theirs)
+	if err != nil {
+		return j, adm, err
+	}
+	maps.DeleteFunc(theirs, func(id, _ string) bool { return ends[id] })
 	if len(theirs) == 0 {
 		return j, adm, nil
 	}

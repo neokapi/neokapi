@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/labstack/echo/v5"
 
@@ -97,6 +99,26 @@ func (d *termDecider) may(ctx context.Context, projectID string, source model.Lo
 	return termSuggests, nil
 }
 
+// decides reports whether the reader decides a concept in every project it
+// applies in, asked from no project in particular, and which projects those
+// are.
+func (d *termDecider) decides(ctx context.Context, cp termtypes.Concept) (bool, []string, error) {
+	listed, err := d.landsIn(ctx)
+	if err != nil {
+		return false, nil, err
+	}
+	projects := slices.DeleteFunc(slices.Clone(listed), func(id string) bool { return !termscope.AppliesIn(cp, id) })
+	if len(projects) == 0 {
+		return true, nil, nil // it applies in no project that has terms of its own
+	}
+	p, err := d.principal(projects[0])
+	if err != nil || p.Kind != principal.Person {
+		return false, projects, err
+	}
+	may, err := d.holds(p, projects[0], contextop.Landing{Projects: projects}, []map[string]string{cp.Coordinates()})
+	return may, projects, err
+}
+
 // termAnswers is what the reader may do about a suggested write of terms.
 type termAnswers struct {
 	// here reports the right to manage the terms in the project whose log the
@@ -166,6 +188,43 @@ func (d *termDecider) principal(projectID string) (principal.Principal, error) {
 	return p, nil
 }
 
+// everywhere is the reader's principal in a project, with what they hold in
+// each project a terms write lands in.
+func (d *termDecider) everywhere(ctx context.Context, projectID string) (principal.Principal, error) {
+	p, err := d.principal(projectID)
+	if err != nil {
+		return p, err
+	}
+	projects, err := d.landsIn(ctx)
+	if err != nil {
+		return p, err
+	}
+	return p.InProjects(projects, d.principal)
+}
+
+// reviews reports whether the reader reviews what others write in the
+// workspace, as a member of it.
+func (d *termDecider) reviews() (bool, error) {
+	p, err := d.principal("")
+	return err == nil && p.Kind == principal.Person && p.At("").Has(reviewPermission), err
+}
+
+// readAll reads what the reader holds in the workspace, in each project a terms
+// write lands in and in each that released names, so that a later question
+// reads no permission.
+func (d *termDecider) readAll(ctx context.Context, released releasedLogs) error {
+	projects, err := d.landsIn(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range slices.Concat([]string{""}, projects, slices.Collect(maps.Keys(released))) {
+		if _, err := d.principal(id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (d *termDecider) landsIn(ctx context.Context) ([]string, error) {
 	if !d.read {
 		listed, err := d.projects(ctx)
@@ -175,6 +234,24 @@ func (d *termDecider) landsIn(ctx context.Context) ([]string, error) {
 		d.listed, d.read = listed, true
 	}
 	return d.listed, nil
+}
+
+// memberDecider is the decider of a member, for a question about what somebody
+// other than the request's caller may do. A member who is gone holds nothing.
+func (s *Server) memberDecider(ctx context.Context, wsID, userID string) *termDecider {
+	var held func(projectID string) (principal.Principal, error)
+	return &termDecider{
+		at: func(projectID string) (principal.Principal, error) {
+			if held == nil {
+				var err error
+				if held, err = s.inboxPrincipals(ctx, userID, &platauth.Workspace{ID: wsID}, inboxToken{}); err != nil {
+					return principal.Principal{}, err
+				}
+			}
+			return held(projectID)
+		},
+		projects: func(ctx context.Context) ([]string, error) { return s.termsLandIn(ctx, wsID) },
+	}
 }
 
 // termDeciderOf is the decider of a request's caller in the workspace wsID.
@@ -228,6 +305,9 @@ func (s *Server) termsLandIn(ctx context.Context, wsID string) ([]string, error)
 			}
 		}
 		return out, nil
+	}
+	if s.ContentStore == nil {
+		return nil, nil
 	}
 	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {

@@ -124,6 +124,7 @@ export const sampleChange: ChangeSetDetail = {
   updated_at: "2026-12-19T09:00:00Z",
   governed: true,
   solo_review: false,
+  may_withdraw: true,
   ops: [
     {
       workspace_id: "ws-1",

@@ -273,15 +273,21 @@ func (env *matrixEnv) manages(t *testing.T, user, projectID string, region plata
 	}))
 }
 
-// scopeTo puts the concept at a point.
-func (p *proposedOn) scopeTo(t *testing.T, point platauth.CoordinateFilter) {
+// asOwner is the context of a write to the terms store by the owner.
+func (p *proposedOn) asOwner(t *testing.T) context.Context {
 	t.Helper()
 	owner, err := principalsOf(t, p.s, matrixOwner, platauth.RoleOwner)(p.f.A)
 	require.NoError(t, err)
+	return principal.WithContext(platev.WithActor(t.Context(), owner.UserID, owner.UserID), owner)
+}
+
+// scopeTo puts the concept at a point.
+func (p *proposedOn) scopeTo(t *testing.T, point platauth.CoordinateFilter) {
+	t.Helper()
 	cp, rev, _, err := p.tb.GetConceptAt(t.Context(), p.cid)
 	require.NoError(t, err)
 	cp.ScopeToPoint("", point)
-	_, err = p.tb.UpdateConcept(principal.WithContext(platev.WithActor(t.Context(), owner.UserID, owner.UserID), owner), cp, "", rev)
+	_, err = p.tb.UpdateConcept(p.asOwner(t), cp, "", rev)
 	require.NoError(t, err)
 }
 

@@ -125,18 +125,26 @@ function TermLine({
   );
 }
 
+/** The projects by name, with how many more there are, and nothing without a name. */
+export function namedProjects({
+  projects,
+  more_projects: more,
+}: Pick<ContextPlace, "projects" | "more_projects">): string | undefined {
+  if (!projects?.length) return undefined;
+  const names = shown(projects.join(", "));
+  return more
+    ? t("{names} and {count, plural, one {# other project} other {# other projects}}", {
+        names,
+        count: more,
+      })
+    : names;
+}
+
 /** Where a concept applies, read from the project the card belongs to. */
-function appliesIn({ applies, projects, more_projects: more }: ContextPlace): string {
-  if (projects?.length) {
-    const names = shown(projects.join(", "));
-    return more
-      ? t("{names} and {count, plural, one {# other project} other {# other projects}}", {
-          names,
-          count: more,
-        })
-      : names;
-  }
-  switch (applies) {
+function appliesIn(place: ContextPlace): string {
+  const names = namedProjects(place);
+  if (names) return names;
+  switch (place.applies) {
     case "workspace":
       return t("Every project in the workspace");
     case "projects":

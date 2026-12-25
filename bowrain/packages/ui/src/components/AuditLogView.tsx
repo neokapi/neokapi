@@ -112,12 +112,26 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "source.proposal.settled": "Wrote a wording that had been suggested",
   "sod.violation": "Acted on own work",
   "context.self_review": "Kept work they co-authored with an agent",
+  "changeset.created": "Opened a change",
+  "changeset.submitted": "Sent a change for review",
+  "changeset.approved": "Approved a change",
+  "changeset.rejected": "Rejected a change",
+  "changeset.returned": "Sent a change back for another approval",
+  "changeset.merged": "Applied a change",
+  "changeset.abandoned": "Withdrew a change",
+  "changeset.superseded": "Replaced a change",
   "rollback.performed": "Rolled back changes",
   "content.changed": "Changed content",
   "content.access_changed": "Changed who may edit a block",
 };
 
-function describeEvent(eventType: string): string {
+/** Whether the owner approved work of their own, which nobody else could approve. */
+function ownerAlone(data: Record<string, string>): boolean {
+  return data.review_basis === "solo_owner" || data.basis === "solo_owner";
+}
+
+function describeEvent(eventType: string, data: Record<string, string>): string {
+  if (eventType === "context.self_review" && ownerAlone(data)) return "Kept their own work";
   return EVENT_DESCRIPTIONS[eventType] ?? eventType.replace(/\./g, " ");
 }
 
@@ -163,6 +177,7 @@ function buildDetails(_eventType: string, data: Record<string, string>): string 
       }),
     );
   }
+  if (ownerAlone(data)) parts.push(t("approved alone, as the only reviewer"));
   if (data.collection_id) {
     parts.push(t("collection {id}", { id: data.collection_id.slice(0, 8) }));
   }
@@ -456,7 +471,7 @@ export function AuditLogView({
                       </div>
 
                       <p className="text-sm text-foreground/80 mt-0.5">
-                        {describeEvent(entry.event_type)}
+                        {describeEvent(entry.event_type, parseData(entry.data))}
                         {about && <span className="text-muted-foreground"> · {about}</span>}
                         {details && <span className="text-muted-foreground"> · {details}</span>}
                       </p>

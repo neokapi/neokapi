@@ -203,8 +203,12 @@ export function authorByline(e: FeedEntry): string | undefined {
   return undefined;
 }
 
-/** Who proposed what the entry's actor approved: "Proposed by Ana and Bo". */
+/**
+ * Who proposed what the entry's actor approved: "Proposed by Ana and Bo". For
+ * their own work, that nobody else could approve it.
+ */
 export function proposedByline(e: FeedEntry, uiLanguage: string): string | undefined {
+  if (e.approved_alone) return t("Approved alone, as the only reviewer");
   const by = e.proposed_by ?? [];
   if (by.length === 1 && by[0].viewer) return t("Proposed by you");
   return proposedByNames(
@@ -521,6 +525,8 @@ function changeSetSentence(state: string | undefined, s: Subject, name: string):
       return tx("{actor} abandoned {name}", { ...s, name });
     case "superseded":
       return tx("{actor} replaced {name}", { ...s, name });
+    case "returned":
+      return tx("{name} waits for approval again", { name });
     default:
       return tx("{actor} submitted {name} for review", { ...s, name });
   }

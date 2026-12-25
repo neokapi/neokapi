@@ -376,11 +376,12 @@ func TestDecideRule_AKeepWithoutReviewIsForbidden(t *testing.T) {
 func TestReviewChangeSet_TheProjectSaysWhoClosesOrRejectsIt(t *testing.T) {
 	const manages = platauth.PermViewContent | platauth.PermManageTerms | platauth.PermManageVoice
 	for _, route := range []struct {
-		name  string
-		ended knowledge.ChangeSetStatus
+		name    string
+		ended   knowledge.ChangeSetStatus
+		refusal string
 	}{
-		{"abandon", knowledge.ChangeSetAbandoned},
-		{"reject", knowledge.ChangeSetDraft},
+		{"abandon", knowledge.ChangeSetAbandoned, admission.ErrMayNotWithdraw.Error()},
+		{"reject", knowledge.ChangeSetDraft, codeApprovesOther},
 	} {
 		send := func(t *testing.T, env *matrixEnv, f *matrixFixture, id string) (int, string) {
 			t.Helper()
@@ -395,7 +396,7 @@ func TestReviewChangeSet_TheProjectSaysWhoClosesOrRejectsIt(t *testing.T) {
 
 			status, body := send(t, env, f, out.ChangesetID)
 			assert.Equal(t, http.StatusForbidden, status, body)
-			assert.Contains(t, body, admission.ErrMayNotWithdraw.Error())
+			assert.Contains(t, body, route.refusal)
 			cs, _ := changeSet(t, ks, out.ChangesetID)
 			assert.Equal(t, knowledge.ChangeSetInReview, cs.Status, "a refusal changes nothing")
 			reviews, err := ks.ListReviews(t.Context(), "test-ws", out.ChangesetID)

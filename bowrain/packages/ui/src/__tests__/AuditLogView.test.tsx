@@ -37,6 +37,29 @@ describe("AuditLogView", () => {
     expect(screen.getByText("project_member u-sam")).toBeInTheDocument();
   });
 
+  it("says that the owner approved their own work alone", () => {
+    const alone = (event_type: string, data: Record<string, string>) => ({
+      ...entry,
+      id: Object.keys(data).length + event_type.length,
+      event_type,
+      data: JSON.stringify(data),
+    });
+    render(
+      <AuditLogView
+        title="Audit log"
+        entries={[
+          alone("changeset.approved", { review_basis: "solo_owner" }),
+          alone("context.self_review", { basis: "solo_owner" }),
+          alone("changeset.merged", { review_basis: "peer" }),
+        ]}
+        nameOf={nameOf}
+      />,
+    );
+    expect(screen.getAllByText(/approved alone, as the only reviewer/)).toHaveLength(2);
+    expect(screen.getByText(/Approved a change/)).toBeInTheDocument();
+    expect(screen.getByText(/Kept their own work/)).toBeInTheDocument();
+  });
+
   it("keeps a resource's code out of the row", () => {
     render(
       <AuditLogView
