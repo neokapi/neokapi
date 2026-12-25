@@ -37,7 +37,7 @@ server must do: they link to them and describe only how Bowrain is built.
   [overview](/server/overview) to [configuration](/server/configuration).
 - **Architecture**, which has a menu of its own: start with
   [System architecture](/developer/architecture), then one page per subsystem.
-  The menu lists a subsystem's implementation pages under it, such as the
+  A subsystem's implementation pages are linked beside its text, such as the
   [Server API](/developer/server) or the
   [Content Store](/developer/content-store).
 - **Working on Bowrain**: [local development](/developer/local-development)
