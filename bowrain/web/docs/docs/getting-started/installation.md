@@ -60,8 +60,8 @@ Direct downloads for **Bowrain Desktop 1.5.0**:
 - **Linux amd64 (tar.gz)**: [`bowrain-1.5.0-linux-amd64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-linux-amd64.tar.gz)
 - **Linux arm64 (tar.gz)**: [`bowrain-1.5.0-linux-arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-linux-arm64.tar.gz)
 
-Verify a download against [`checksums.txt`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/checksums.txt),
-and a Windows download against the [`checksums.txt` of 1.4.0](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.4.0/checksums.txt).
+The [release page](https://github.com/neokapi/neokapi/releases/tag/bowrain-v1.5.0) shows the SHA-256 checksum of each file.
+On Windows, you can also check the signature of the app under **Properties → Digital Signatures**.
 <!-- END:downloads-bowrain-desktop -->
 
 ## The mobile app {#the-mobile-app}

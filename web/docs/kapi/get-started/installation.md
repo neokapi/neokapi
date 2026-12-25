@@ -75,8 +75,8 @@ Direct downloads for **kapi 1.5.0** (CLI):
 - **Windows amd64**: [`kapi-cli_1.4.0_windows_amd64.zip`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_windows_amd64.zip)
 - **Windows arm64**: [`kapi-cli_1.4.0_windows_arm64.zip`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_windows_arm64.zip)
 
-Verify a download against [`checksums.txt`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/checksums.txt),
-and a Windows download against the [`checksums.txt` of 1.4.0](https://github.com/neokapi/neokapi/releases/download/v1.4.0/checksums.txt).
+Verify a macOS or Linux download against [`checksums.txt`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/checksums.txt).
+On Windows, check the signature of `kapi.exe` under **Properties → Digital Signatures**.
 <!-- END:downloads-cli -->
 
 ### Verify the install {#verify-the-install}

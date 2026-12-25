@@ -165,7 +165,9 @@ bowrain_desktop_block() {
     "Linux amd64 (tar.gz)" "bowrain-${V}-linux-amd64.tar.gz" \
     "Linux arm64 (tar.gz)" "bowrain-${V}-linux-arm64.tar.gz"
   echo
-  echo "Verify a download against [\`checksums.txt\`](${BASE}/checksums.txt)."
+  # checksums.txt of a bowrain release lists the plugin archives, no desktop app.
+  echo "The [release page](https://github.com/${REPO}/releases/tag/${TAG}) shows the SHA-256 checksum of each file."
+  echo "On Windows, you can also check the signature of the app under **Properties → Digital Signatures**."
 }
 
 # Splice generated content between <!-- BEGIN:NAME --> and <!-- END:NAME -->.
