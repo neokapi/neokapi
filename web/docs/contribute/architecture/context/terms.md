@@ -169,7 +169,9 @@ write:
   An entry added under a name the field holds already is such a change too.
 
 The server judges the record the changes add up to: whether the edit is
-governed, and where the person may write. A save that takes a term out and adds
+governed, and where the person may write. An edit that moves a rule to another
+point is governed, as it is in a
+[shared log](#governed-writes-in-a-shared-log). A save that takes a term out and adds
 it again without its validity or its competitor mark is therefore a governed
 edit, as is a new wording for a term that has one. A client sends as the starting value
 what the person saw when they opened the record. If it reads the record again
@@ -237,8 +239,15 @@ A project that shares its context through a server also sends its terms
 writes as log operations. The server compares the governed rules in force
 across the workspace before and after each such operation. The rules are
 forbidden, preferred and competitor terms, do-not-translate, `replaced-by`
-relations and their removal. A deprecated term is ordinary. An operation that
-changes any of them is governed, and the server judges it by the pusher:
+relations and their removal. A deprecated term is ordinary.
+
+A rule includes the point it holds at (its coordinates and its voice profile),
+the texts it applies to and whether it fails a check. Moving a forbidden term to
+one brand lifts the ban everywhere else, and moving it back bans the term there,
+so both change a rule. Where an ordinary term applies is an ordinary edit.
+
+An operation that changes a rule is governed, and the server judges it by the
+pusher:
 
 - A pusher without the permission to manage terms records it as a
   suggestion.

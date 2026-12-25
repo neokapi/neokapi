@@ -134,6 +134,24 @@ type termRule struct {
 	TextScope  string           `json:"text_scope,omitempty"`
 }
 
+// point is the part of the content a concept is limited to. The zero value is
+// all of it.
+type point struct {
+	Profile     string            `json:"profile,omitempty"`
+	Coordinates map[string]string `json:"coordinates,omitempty"`
+}
+
+// pointOf is the point that c is limited to.
+func pointOf(c termtypes.Concept) point {
+	return point{Profile: c.Profile(), Coordinates: c.Coordinates()}
+}
+
+// governedTerm is a governed term with the point it holds at.
+type governedTerm struct {
+	termRule
+	point
+}
+
 // keptTerm is a term a do-not-translate concept keeps in every language.
 type keptTerm struct {
 	Text   string         `json:"text"`
@@ -147,6 +165,7 @@ type doNotTranslateRule struct {
 	Keeps     []keptTerm `json:"keeps"`
 	TextScope string     `json:"text_scope,omitempty"`
 	Advisory  bool       `json:"advisory,omitempty"`
+	point
 }
 
 // whereOf is where the rules of c apply.
@@ -191,13 +210,16 @@ func (f InForce) addConcept(c WorkspaceConcept) error {
 	for _, t := range c.Concept.Terms {
 		locales[t.Locale] = true
 	}
-	if err := putTerms(f, c, func(t termtypes.Term) (termRule, bool) { return ruleOf(c, t), terms.IsGovernedTerm(t) }); err != nil {
+	at := pointOf(c.Concept)
+	if err := putTerms(f, c, func(t termtypes.Term) (governedTerm, bool) {
+		return governedTerm{ruleOf(c, t), at}, terms.IsGovernedTerm(t)
+	}); err != nil {
 		return err
 	}
 	if !c.Concept.DoNotTranslate {
 		return nil
 	}
-	rule := doNotTranslateRule{Where: whereOf(c), TextScope: c.Concept.TextScope(), Advisory: c.Concept.Advisory}
+	rule := doNotTranslateRule{Where: whereOf(c), TextScope: c.Concept.TextScope(), Advisory: c.Concept.Advisory, point: at}
 	for _, loc := range slices.Sorted(maps.Keys(locales)) {
 		if t := c.Concept.HeadTerm(loc); t != nil {
 			rule.Keeps = append(rule.Keeps, keptTerm{t.Text, t.Locale, terms.NormalizeForms(t.Text, t.Forms)})

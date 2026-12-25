@@ -396,7 +396,7 @@ can leave a status unset when it imports existing state.
 | Is a new or a removed term a governed choice? | `IsGovernedTerm` | The term is `preferred` or `forbidden`, or a rival's name. |
 | Does a new concept include a governed choice? | `GovernedCreate` | At least one term is a governed choice. |
 | Does an existing term change status? | `IsGovernedTransition` | The statuses differ and the term moves to `preferred` or `forbidden`, or leaves `forbidden`. |
-| What of an edit needs review? | `GovernedEdit` | At least one addition, transition or removal needs review under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server), a term's validity or competitor mark changes, or do-not-translate does. |
+| What of an edit needs review? | `GovernedEdit` | At least one addition, transition or removal needs review, or a concept that holds a governed term or is marked do-not-translate changes where it applies or whether it fails a check, under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server), a term's validity or competitor mark changes, or do-not-translate does. |
 
 A save on the server and the direct edits of a push both ask `GovernedEdit`, of the
 concept before and after the whole edit. It matches terms by

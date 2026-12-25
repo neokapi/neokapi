@@ -458,13 +458,14 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 
 	// Setting or clearing do-not-translate changes what the checks hold every
 	// target language to, so it is governed on an update and on a concept
-	// created with the flag.
+	// created with the flag. The properties say where the concept's terms apply,
+	// and an update replaces them all.
 	case OpConceptUpdate:
 		var p ConceptUpdatePayload
 		if err := decodePayload(op, &p); err != nil {
 			return false, err
 		}
-		return p.DoNotTranslate != nil, nil
+		return p.DoNotTranslate != nil || p.Properties != nil, nil
 
 	case OpConceptCreate:
 		var p ConceptCreatePayload
