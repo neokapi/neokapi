@@ -76,11 +76,16 @@ type ConvergeLocaleResult struct {
 	// translated) and hold the locale out of Shippable until fixed. It counts
 	// UNITS, where `kapi check` lists findings, and one unit can carry several.
 	FailingChecks int `json:"failing_checks,omitempty"`
-	// Stale counts units whose translation was decided against source wording
-	// that has since changed. They hold the locale out of Shippable whether or
-	// not a gate applies: the decision on record no longer describes the
-	// project, and only a person can replace it.
+	// Stale counts units whose translation was decided, or written where nobody
+	// decided it, for source wording that has since changed. They hold the
+	// locale out of Shippable whether or not a gate applies. A new translation
+	// settles an undecided one, and a decided one waits for a person as well.
 	Stale int `json:"stale,omitempty"`
+	// StaleAwaitingDraft counts the units of Stale that still hold the earlier
+	// translation, and StaleAwaitingReview those with a new one that waits for
+	// a person (LocaleCoverage).
+	StaleAwaitingDraft  int `json:"stale_awaiting_draft,omitempty"`
+	StaleAwaitingReview int `json:"stale_awaiting_review,omitempty"`
 	// OutdatedFiles counts the translated files that still have the shape of an
 	// earlier source after the run (LocaleCoverage.OutdatedFiles).
 	OutdatedFiles int `json:"outdated_files,omitempty"`
@@ -97,11 +102,10 @@ type ConvergeLocaleResult struct {
 	// times as the loop allows (tool.MaxRejections). The loop drafts them no
 	// more; a person writes their translation.
 	LeftForPerson int `json:"left_for_person,omitempty"`
-	// Redrafted counts the stale units this run produced over: recycled against
-	// the rewritten source, or drafted for the remainder. Each now holds a
-	// translation of the current source. The decision they carried is NOT
-	// restored, so they stay in Stale until someone reviews the new draft, and
-	// the two are reported side by side.
+	// Redrafted counts the stale units this run gave a new translation:
+	// recycled against the rewritten source, or drafted. The decision one
+	// carried is NOT restored, so it stays in Stale until someone reviews the
+	// new draft, and the two are reported side by side.
 	Redrafted int `json:"redrafted,omitempty"`
 	// Materialized counts the target files written for this locale by the
 	// post-loop materialize step (defaults.materialize: on-converge, or
@@ -111,7 +115,7 @@ type ConvergeLocaleResult struct {
 	// StaleDrafts counts the blocks whose stored draft was made from an earlier
 	// source, or written by an earlier kapi, which the materialize step
 	// therefore did not write (blockstore.TargetOverlay.StaleFor). Stale counts
-	// a decision whose basis moved, and Redrafted the units this run produced
+	// a translation whose basis moved, and Redrafted the units this run produced
 	// over; a stale draft is neither, and stays until a pass with a producing
 	// step drafts the block again.
 	StaleDrafts int `json:"stale_drafts,omitempty"`
@@ -259,7 +263,7 @@ func (o ConvergeOutput) StaleDraftUnits() int {
 }
 
 // StaleUnits totals the units held out of shipping because their source moved
-// since the translation was decided, across every locale of the run.
+// since the translation was made, across every locale of the run.
 func (o ConvergeOutput) StaleUnits() int {
 	n := 0
 	for _, lc := range o.Locales {
@@ -288,8 +292,30 @@ func (o ConvergeOutput) LeftForPersonUnits() int {
 	return n
 }
 
-// RedraftedUnits totals the stale units this run produced a fresh translation
-// for, across every locale.
+// staleSplit totals, across every locale, the stale units that await a draft
+// and those that await a review.
+func (o ConvergeOutput) staleSplit() (awaitingDraft, awaitingReview int) {
+	for _, lc := range o.Locales {
+		awaitingDraft += lc.StaleAwaitingDraft
+		awaitingReview += lc.StaleAwaitingReview
+	}
+	return awaitingDraft, awaitingReview
+}
+
+// writeStaleSplit says which of two things stale units wait on, so the reader
+// is sent to the command that moves them. It is silent for a producer that
+// reports only their total.
+func writeStaleSplit(w io.Writer, awaitingDraft, awaitingReview int) {
+	if awaitingDraft > 0 {
+		fmt.Fprintf(w, "  %d still hold the earlier translation: a `kapi up` that drafts translates them again.\n", awaitingDraft)
+	}
+	if awaitingReview > 0 {
+		fmt.Fprintf(w, "  %d have been re-drafted and await re-review: `kapi status --review`.\n", awaitingReview)
+	}
+}
+
+// RedraftedUnits totals the stale units this run gave a new translation, across
+// every locale.
 func (o ConvergeOutput) RedraftedUnits() int {
 	n := 0
 	for _, lc := range o.Locales {
@@ -397,8 +423,9 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 			"They return to review un-approved (the earlier approval is not restored).\n", redrafted)
 	}
 	if stale := o.StaleUnits(); stale > 0 {
-		fmt.Fprintf(w, "%d block(s) stale: their source changed since the translation was decided. "+
-			"Re-review them (kapi status --review); they do not ship until you do.\n", stale)
+		fmt.Fprintf(w, "%d block(s) stale: their source changed since the translation was made. They do not ship.\n", stale)
+		awaitingDraft, awaitingReview := o.staleSplit()
+		writeStaleSplit(w, awaitingDraft, awaitingReview)
 	}
 	// A refusal the run could not answer. The wording a reviewer turned down is
 	// still in the file, so the locale is held whatever the percentages say, and
@@ -1046,11 +1073,9 @@ type convergeFacts struct {
 	// held is the units the run holds for review, per locale, as the last
 	// derivation counted them (heldDrafts).
 	held map[string]int
-	// redraftable is, per locale, how many stale units the run STARTED with in
-	// scopes it then fanned out over. The final rollup cannot recover it: a
-	// re-drafted unit is still stale (its basis names source that is gone, and
-	// producing a translation does not decide it), so the count that says "the
-	// loop did its half" has to be taken before the half is done.
+	// redraftable is, per locale, how many stale units the run STARTED with that
+	// awaited a draft, in scopes it then fanned out over. Those that await one
+	// no more at the end are the ones the run drafted.
 	redraftable map[string]int
 	// unread names the content the run set aside because no installed reader
 	// opens its format. Nil when --fail-on-unknown keeps it in.
@@ -1113,8 +1138,8 @@ func (f *convergeFacts) noteRedraftable(cov []LocaleCoverage, pending []model.Lo
 		running[string(loc)] = true
 	}
 	for _, c := range cov {
-		if c.Stale > 0 && running[c.Locale] {
-			f.redraftable[c.Locale] += c.Stale
+		if running[c.Locale] {
+			f.redraftable[c.Locale] += c.StaleAwaitingDraft
 		}
 	}
 }
@@ -1512,12 +1537,6 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 	if blockedOnSource > 0 && blockedOnSource >= totalSource {
 		out.StallReason = convergence.StallSourceNotReady
 		out.Converged = false
-		// Nothing was producible, so nothing was re-drafted. The units are still
-		// stale and still reported; what they wait on is the source, which the
-		// hold line above already names.
-		for i := range out.Locales {
-			out.Locales[i].Redrafted = 0
-		}
 	}
 
 	// A source-held run produced no translations (epic 019): do NOT materialize.
@@ -1692,7 +1711,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 	for _, loc := range locales {
 		l := string(loc)
 		res := ConvergeLocaleResult{Locale: l, Shippable: true, ShipState: ShipStateEstablished,
-			Pct: map[string]int{}, Redrafted: redraftable[l]}
+			Pct: map[string]int{}}
 		gatedSomewhere := false
 		scoped := false
 		total := 0
@@ -1707,6 +1726,8 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 				atLeast[k] += v
 			}
 			res.Stale += c.Stale
+			res.StaleAwaitingDraft += c.StaleAwaitingDraft
+			res.StaleAwaitingReview += c.StaleAwaitingReview
 			res.Rejected += c.RejectedAwaitingDraft
 			res.LeftForPerson += c.RejectedLeftForPerson
 			res.FailingChecks += c.FailingChecks
@@ -1724,6 +1745,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 			}
 			res.ShipState = weakerShipState(res.ShipState, c.ShipState)
 		}
+		res.Redrafted = max(0, redraftable[l]-res.StaleAwaitingDraft)
 		// The locale's percentages are over its scopes' units together.
 		for k, v := range atLeast {
 			res.Pct[k] = convergence.Percent(v, total)

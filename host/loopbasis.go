@@ -16,15 +16,17 @@ import (
 // It is the row of the block history that left the edition at the revision it
 // holds now (history.Store.Wrote), and it answers only while two things hold:
 //
-//   - A tool wrote it from a recorded source: a flow, or a pull whose record
-//     names the source this checkout held. Other wording is never re-drafted.
-//   - The file holds what the flow wrote. Every branch of the checkout shares
-//     the history, so that row is not always the latest.
+//   - The row names the source the translation was made from: a flow drafted it,
+//     a person or an agent wrote it through kapi, or a pull's record names the
+//     source this checkout held. Wording put into the file outside kapi is
+//     never re-drafted.
+//   - The file holds what the row left. Every branch of the checkout shares the
+//     history, so that row is not always the latest.
 //
 // A unit with a recorded decision is graded by the decision's basis instead.
 
-// loopWrites reads the block history of a project for the last write a flow
-// made to each edition, one document at a time and once per document.
+// loopWrites reads the block history of a project for the last write made to
+// each edition, one document at a time and once per document.
 type loopWrites struct {
 	app  *App
 	ctx  context.Context
@@ -165,13 +167,18 @@ func madeOf(rows []history.Row, holds func(basis string) bool) (history.Row, boo
 	return rows[max(0, slices.IndexFunc(rows, func(r history.Row) bool { return holds(r.Basis) }))], true
 }
 
-// loopWrite reports whether a row records a translation a tool made from a
-// recorded source: a flow's draft, or a venue's translation kapi pull brought
-// down where the venue's record names the source the checkout held. It is
-// re-drafted when that source moves. A pull records no basis for a
-// translation the venue made from any other wording (host.WithStatedBases).
+// madeFromSource reports whether a row names the source its translation was
+// made from. The translation is outdated when that source moves, whoever wrote
+// it, and a run drafts it again. An edit made outside kapi names no source, and
+// neither does a pull of a translation the venue made from another wording
+// (host.WithStatedBases).
+func madeFromSource(r history.Row) bool { return r.Basis != "" }
+
+// loopWrite reports whether a tool made such a translation: a flow's draft, or
+// a venue's translation kapi pull brought down. The staleness gate holds these
+// alone to the governing context in force.
 func loopWrite(r history.Row) bool {
-	return r.Actor == string(change.ActorTool) && r.Basis != ""
+	return r.Actor == string(change.ActorTool) && madeFromSource(r)
 }
 
 // latestLocked is last, with w.mu held.
@@ -203,15 +210,19 @@ func targetRevision(b *model.Block, locale model.LocaleID) string {
 	return model.TargetRevision(b, locale)
 }
 
-// record is the record a flow's write of a translation stands for, read
-// from the block history: the source the translation was made from and the
-// stamp of the tool that made it, while the translation is the one the flow
-// wrote (read, what the unit holds). It reports false for a translation no flow
-// wrote, or one somebody rewrote since.
+// record is the record a write of a translation stands for, read from the
+// block history: the source the translation was made from, the context that
+// governed it and, for a tool's, its stamp, while the translation is the one
+// the write left (read, what the unit holds). It reports false for a
+// translation whose source no write names, or one somebody rewrote since.
 func (w *loopWrites) record(doc, unit string, locale model.LocaleID, read state.Reading) (state.UnitState, bool) {
 	row, ok := w.wrote(doc, unit, string(locale), read)
-	if read.Revision == "" || !ok || !loopWrite(row) || row.After != read.Revision {
+	if read.Revision == "" || !ok || !madeFromSource(row) || row.After != read.Revision {
 		return state.UnitState{}, false
+	}
+	var by model.Origin
+	if loopWrite(row) {
+		by = row.Producer
 	}
 	return state.UnitState{
 		Unit: unit, Variant: model.Variant(locale), Scope: doc,
@@ -219,7 +230,7 @@ func (w *loopWrites) record(doc, unit string, locale model.LocaleID, read state.
 		ContentHash:          row.ContentHash,
 		Basis:                row.Basis,
 		Revision:             row.After,
-		Origin:               row.Producer,
+		Origin:               by,
 		GoverningFingerprint: row.Producer.ContextFingerprint,
 	}, true
 }

@@ -415,7 +415,12 @@ func TestPush_CarriesHowEachTranslationWasWritten(t *testing.T) {
 		assert.False(t, w.ByHand())
 	}
 
-	// A person rewrites the greeting's translation through kapi apply.
+	// A person rewrites the greeting's translation through kapi apply, in a
+	// project a voice governs by now.
+	proj, err := coreproj.Load(conn.project.RecipePath())
+	require.NoError(t, err)
+	proj.Defaults.Voice = &coreproj.VoiceBinding{Pack: "technical-docs"}
+	require.NoError(t, coreproj.Save(conn.project.RecipePath(), proj))
 	text := "Bonjour tout le monde"
 	res, err := svc.Apply(context.Background(), change.Set{Ops: []change.Op{{
 		Kind: change.KindSetContent, At: change.Ref{Doc: "locales/en.json", Block: "greeting", Edition: fr},
@@ -438,4 +443,5 @@ func TestPush_CarriesHowEachTranslationWasWritten(t *testing.T) {
 	assert.Equal(t, "apply", greeting.Origin)
 	assert.Equal(t, sourceRev("Hello world"), greeting.Basis, "the source in front of the person who wrote it")
 	assert.True(t, greeting.ByHand(), "the pusher wrote it")
+	assert.Empty(t, greeting.GoverningFingerprint, "a tool's write alone names the context it was produced under")
 }

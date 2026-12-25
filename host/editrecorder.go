@@ -345,8 +345,13 @@ func editTransition(t change.Transition, keep keptRuns) projector.EditTransition
 	for _, k := range t.Ops {
 		out.Ops = append(out.Ops, string(k))
 	}
-	if o := producerOf(t); o != (model.Origin{}) {
-		// How a tool produced the edition, as it stamped it.
+	// How a tool produced the edition, as it stamped it, and which agent wrote
+	// it. The commit check says what governed a person's or an agent's wording.
+	o := producerOf(t)
+	if keep.after && o.ContextFingerprint == "" && writesTranslation(t) {
+		o.ContextFingerprint = t.Governing
+	}
+	if o != (model.Origin{}) {
 		out.Producer = &o
 	}
 	if keep.before {
@@ -522,8 +527,8 @@ func (r *recordRedaction) apply(ctx context.Context, edits []projector.Edit) err
 	return nil
 }
 
-// producerOf is the stamp a tool left on the derived edition a transition
-// leaves, or the zero origin.
+// producerOf is the origin a tool or an agent left on the derived edition a
+// transition leaves, or the zero origin.
 func producerOf(t change.Transition) model.Origin {
 	if t.Block == nil || t.Role != change.RoleDerived || t.Ref.Edition.IsZero() {
 		return model.Origin{}

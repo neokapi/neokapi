@@ -325,7 +325,7 @@ func TestReviewBasis_ShipGateWithholdsStale(t *testing.T) {
 	require.ErrorIs(t, runErr, ErrQualityGate, "a stale pairing exits non-zero")
 	assert.Contains(t, out, "stale",
 		"the ship gate names staleness, not a coverage shortfall")
-	assert.Contains(t, out, "the source changed since the translation was decided")
+	assert.Contains(t, out, "the source changed since the translation was made")
 }
 
 // TestReviewBasis_UngatedScopeIsWithheldToo: a project that declared no coverage

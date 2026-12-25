@@ -91,6 +91,40 @@ describe("ConvergenceHero ship states", () => {
     expect(screen.getByText("language held back")).toBeInTheDocument();
   });
 
+  // An approved translation and one nobody reviewed read alike here: the reason
+  // names no approval.
+  it("names the translations of an earlier source as a reason", async () => {
+    const report: ConvergenceReport = {
+      locales: [
+        {
+          locale: "nb",
+          collection: "docs",
+          total: 40,
+          pct: { translated: 98 },
+          gated: false,
+          shippable: false,
+          ship_state: "withheld",
+          stale: 1,
+          stale_awaiting_draft: 1,
+        },
+      ],
+      review: [],
+    };
+    render(
+      <ConvergenceHero
+        tabID="t1"
+        onBringUpToDate={vi.fn()}
+        convergence={report}
+        plan={convergedPlan}
+        lastRunError={null}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /language held back/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "1 translated from an earlier source",
+    );
+  });
+
   it("has work for a run while a translated file has the shape of an earlier source", async () => {
     const report: ConvergenceReport = {
       locales: [

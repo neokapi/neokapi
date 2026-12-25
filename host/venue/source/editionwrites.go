@@ -125,7 +125,9 @@ func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[strin
 			w := venue.EditionWrite{
 				ItemName: item, Unit: convergence.BlockKey(b), Variant: variantText(k),
 				Revision: r.After, Writer: r.Actor, Origin: r.Origin,
-				GoverningFingerprint: r.Producer.ContextFingerprint,
+			}
+			if r.Actor == string(change.ActorTool) {
+				w.GoverningFingerprint = r.Producer.ContextFingerprint
 			}
 			if r.Origin != history.OriginPull {
 				// The revision of the source the write was made from. The
