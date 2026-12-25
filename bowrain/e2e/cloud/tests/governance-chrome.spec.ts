@@ -61,6 +61,9 @@ test.describe("Governance chrome", () => {
 
     const project = await api.createProject(wsSlug, "Pricing Site", "en", ["nb"]);
     projectId = project.id;
+    // A new project drafts what arrives. This one waits, so that what the walk
+    // counts does not depend on how far a run has come.
+    await api.setConvergePolicy(wsSlug, projectId, "manual");
     // Real content through the real parse — the walk has nothing to see
     // otherwise, and a blast radius over nothing proves nothing.
     await api.uploadFile(wsSlug, projectId, "pricing.json", CONTENT);
@@ -119,8 +122,7 @@ test.describe("Governance chrome", () => {
     expect(reach!.transform.blocks + reach!.annotate.blocks).toBe(impact.affected_blocks);
     expect(reach!.transform.projects).toBe(1);
     expect(reach!.transform_projects.map((p) => p.project_id)).toEqual([projectId]);
-    // Nothing has been translated yet, so nothing is invalidated — the honest
-    // answer, and the one that changes the moment a target exists.
+    // The project waits, so nothing is translated and nothing is invalidated.
     expect(reach!.transform.targets).toBe(0);
     expect(reach!.transform.collections).toBeGreaterThan(0);
 
