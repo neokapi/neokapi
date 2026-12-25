@@ -24,6 +24,7 @@ describe("reasons", () => {
         status="Sent"
         target={[{ text: "Mål" }]}
         source={[{ text: "Source" }]}
+        onOpen={() => {}}
         reasons={["meaning", "tone"]}
         note="Says the opposite."
         canUndo={false}
