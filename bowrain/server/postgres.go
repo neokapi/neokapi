@@ -65,6 +65,11 @@ func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init PostgreSQL content store: %w", err)
 	}
+	if name, err := cs.ClusterName(context.Background()); err != nil {
+		slog.Warn("could not read the identifier of the database cluster", "error", err)
+	} else if name == "" {
+		slog.Warn("the database role may not read pg_control_system(): a merge may not notice that the database was restored from a dump")
+	}
 
 	as, err := auth.NewAuthStoreFromDB(db)
 	if err != nil {

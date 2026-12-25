@@ -178,6 +178,33 @@ func TestPublisher_HoldsBackWhatFailsACheck(t *testing.T) {
 	assert.Equal(t, 6, res.Locales[0].Provenance.Checks.Passing)
 }
 
+// The limits of kapi.yaml hold on every stream: for the check, for a draft and
+// for the delivery bar.
+func TestLimitsHoldOnEveryStream(t *testing.T) {
+	p := newCheckedProject(t)
+	ctx := t.Context()
+	p.put(t, "ui/toolbar.json", "col-ui", [3]string{"save", "Save", "Lagre"}, [3]string{"close", "Close", "Lukk alle vinduene"})
+	require.NoError(t, p.cs.CreateStream(ctx, &platstore.Stream{ProjectID: p.proj.ID, Name: "draft", Parent: "main"}))
+	require.NoError(t, p.cs.CreateStream(ctx, &platstore.Stream{ProjectID: p.proj.ID, Name: "pr", Parent: "main", Kind: platstore.StreamKindOverlay}))
+	require.NoError(t, p.cs.CopyItemsFromParent(ctx, p.proj.ID, "pr", []string{"ui/toolbar.json"}))
+
+	for _, stream := range []string{"main", "draft", "pr"} {
+		checks, err := jobs.ResolvePointChecks(ctx, p.Checks("acme"), p.proj.ID, stream, "ui/toolbar.json", "acme", "nb")
+		require.NoError(t, err)
+		drafts, err := jobs.TranslateBinding{
+			Store: p.cs, Voice: p.voice, Project: p.proj, WorkspaceID: "acme", ProjectID: p.proj.ID,
+			Stream: stream, ItemName: "ui/toolbar.json", TargetLocale: "nb",
+		}.Resolve(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, 12, checks.Constraints.MaxChars, "the check on %s", stream)
+		assert.Equal(t, 12, drafts.Constraints.MaxChars, "a draft on %s", stream)
+
+		res, err := p.Publish(ctx, Request{Project: p.proj.ID, Stream: stream})
+		require.NoError(t, err)
+		assert.Equal(t, map[string]bundle.Checks{"save": {}}, p.published(t, res.Pointer), "the delivery bar on %s", stream)
+	}
+}
+
 // A rule that changes reaches the next bundle, for a translation nobody
 // touched.
 func TestPublisher_ChecksWithTheRulesOfToday(t *testing.T) {

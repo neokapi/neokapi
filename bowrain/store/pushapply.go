@@ -262,11 +262,7 @@ func (a pushApply) GetItem(ctx context.Context, projectID, stream, itemName stri
 }
 
 func (a pushApply) GetCollectionByName(ctx context.Context, projectID, name, stream string) (*platstore.Collection, error) {
-	row := a.tx.QueryRowContext(ctx,
-		`SELECT id, project_id, name, kind, item_label, is_default, stream, connector_config, context, owner, context_hash, preview_kind, preview_url, created_at, updated_at
-		 FROM collections WHERE project_id=$1 AND name=$2 AND (stream='' OR stream=$3)`,
-		projectID, name, storeutil.DefaultStream(stream))
-	return a.s.scanCollectionPg(row)
+	return a.s.collectionByNameTx(ctx, a.tx, projectID, name, stream)
 }
 
 func (a pushApply) GetDefaultCollection(ctx context.Context, projectID string) (*platstore.Collection, error) {
