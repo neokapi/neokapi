@@ -252,7 +252,7 @@ const (
 	SubTypeRevisionIns    = "openxml:ins"
 	SubTypeRevisionMoveTo = "openxml:moveTo"
 	// SubTypeSDT tags the standard inline `<w:sdt>` paired-code wrapper
-	// emitted by parseInlineSDT for SDTs whose source carried a
+	// emitted by inlineSDT for SDTs whose source carried a
 	// `<w:sdtContent>` element (open or self-closing).
 	SubTypeSDT = "openxml:sdt"
 	// SubTypeSDTNoContent tags an inline `<w:sdt>` whose source had
