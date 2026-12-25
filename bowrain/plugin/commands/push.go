@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/neokapi/neokapi/host/pluginhost"
 	"github.com/neokapi/neokapi/host/venue/transfer"
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
@@ -24,6 +25,8 @@ var (
 	pushStream  string
 	pushPreview bool
 	pushPR      string
+
+	pushReplaceSettings bool
 )
 
 var pushCmd = &cobra.Command{
@@ -56,6 +59,10 @@ Collections are created on first push, unchanged content is a no-op, and a
 changed voice lands as a new version with server-side edits archived rather
 than overwritten. A collection kapi.yaml no longer names is reported, never
 deleted.
+
+The project settings in kapi.yaml go along when this checkout has taken what
+the server holds. Otherwise the push leaves the server's and says so.
+--replace-settings sends yours in their place.
 
 --preview pushes the content alone into an overlay stream over main: no
 structure, terminology, context or decisions travel with it. The server
@@ -90,6 +97,11 @@ func runPush(cmd *cobra.Command, args []string) error {
 		DryRun:  pushDryRun,
 		Stream:  pushStream,
 		Preview: pushPreview,
+
+		ReplaceSettings: pushReplaceSettings,
+	}
+	if pushReplaceSettings && pushPreview {
+		return pluginhost.ErrPreviewCarriesNoSettings
 	}
 	if pushPR != "" && !pushPreview {
 		return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
@@ -318,5 +330,6 @@ func init() {
 	pushCmd.Flags().StringVar(&pushStream, "stream", "", "Target stream (default: auto-detect from git/CI)")
 	pushCmd.Flags().BoolVar(&pushPreview, "preview", false, "Push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: name it with --stream or --pr (default: the pull or merge request of the CI job)")
 	pushCmd.Flags().StringVar(&pushPR, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
+	pushCmd.Flags().BoolVar(&pushReplaceSettings, "replace-settings", false, "Send the languages, rules and other project settings in kapi.yaml in place of the server's, also when this checkout never took those; --dry-run names what they replace")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pushCmd) })
 }

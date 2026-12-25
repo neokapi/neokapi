@@ -44,8 +44,12 @@ func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtL
 	// PRESENCE (terms): a forbidden/competitor term appears in the target.
 	if tb != nil {
 		if m, ok := targetForbiddenTerm(ctx, tb, targetText, tgtLoc); ok {
-			return store.TermComplianceViolation, termRuleTally(m.Term.Text, m.Concept.ID,
-				fmt.Sprintf("%q is not to be used in %s", m.Term.Text, tgtLoc))
+			// The next draft reads this, so it says the word to write as well.
+			msg := fmt.Sprintf("%q is not to be used in %s", m.Term.Text, tgtLoc)
+			if use := terms.Replacement(m.Concept, m.Term); use != "" {
+				msg += fmt.Sprintf("; use %q", use)
+			}
+			return store.TermComplianceViolation, termRuleTally(m.Term.Text, m.Concept.ID, msg)
 		}
 	}
 	// PRESENCE (voice profile): a forbidden/competitor rule or a prohibited style

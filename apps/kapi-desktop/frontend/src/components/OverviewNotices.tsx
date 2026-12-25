@@ -1,23 +1,16 @@
-// What Home draws under a project's counts: the notices that stop work on the
-// project, the conflicts a person decides, and one line on its languages.
-//
-// The line leads to Content → Languages, which holds the standing, the plan and
-// the run. A project with no target language gets no line: a source-only
-// project is complete, and the page does not prompt for what it lacks.
+// The notices at the top of Home: the plugins the project lacks, a newer version
+// of its sample, and the conflicts a person decides.
 
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Loader2, Plug, RefreshCw, Settings2 } from "lucide-react";
 import { Badge, Button } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { ConvergePlan, ConvergenceReport, KeptConflict, PluginIssue } from "../types/api";
+import type { KeptConflict, PluginIssue } from "../types/api";
 import { api, type SampleInfo } from "../hooks/useApi";
-import { ConvergenceHero } from "./ConvergenceHero";
 import { KeptConflicts } from "./KeptConflicts";
 
-export interface OverviewStandingProps {
+export interface OverviewNoticesProps {
   tabID: string;
-  /** Whether the saved recipe declares a target language. */
-  hasTargetLanguages: boolean;
   onNavigate: (view: string) => void;
   /** When false, plugin requirements are unmet and the notice shows. */
   pluginsResolved?: boolean;
@@ -28,39 +21,24 @@ export interface OverviewStandingProps {
   sampleInfo?: SampleInfo;
   /** Pre-loaded conflicts for Storybook and tests. */
   conflicts?: KeptConflict[];
-  /** Pre-loaded convergence for Storybook and tests. */
-  convergence?: ConvergenceReport;
-  /** Pre-loaded pre-flight plan for Storybook and tests. */
-  plan?: ConvergePlan;
 }
 
-export function OverviewStanding({
+export function OverviewNotices({
   tabID,
-  hasTargetLanguages,
   onNavigate,
   pluginsResolved,
   pluginIssues,
   onResetSample,
   sampleInfo: givenSample,
   conflicts,
-  convergence,
-  plan,
-}: OverviewStandingProps) {
+}: OverviewNoticesProps) {
   return (
-    <div data-slot="overview-standing" className="space-y-4">
+    <div data-slot="overview-notices" className="space-y-4 empty:hidden">
       {pluginsResolved === false && pluginIssues && pluginIssues.length > 0 && (
         <PluginIssuesNotice issues={pluginIssues} onNavigate={onNavigate} />
       )}
       <SampleUpgradeNotice tabID={tabID} given={givenSample} onReset={onResetSample} />
       <KeptConflicts tabID={tabID} conflicts={conflicts} />
-      {hasTargetLanguages && (
-        <ConvergenceHero
-          tabID={tabID}
-          convergence={convergence}
-          plan={plan}
-          onOpen={() => onNavigate("content:languages")}
-        />
-      )}
     </div>
   );
 }

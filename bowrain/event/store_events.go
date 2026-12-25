@@ -967,6 +967,15 @@ func (s *EventEmittingStore) ListDraftBases(ctx context.Context, projectID, stre
 	return ds.ListDraftBases(ctx, projectID, stream)
 }
 
+// ListItemLedger forwards the optional DecisionStore capability.
+func (s *EventEmittingStore) ListItemLedger(ctx context.Context, projectID, stream, itemName string, locale model.LocaleID) ([]store.LedgerRow, error) {
+	ds, ok := s.inner.(store.DecisionStore)
+	if !ok {
+		return nil, nil
+	}
+	return ds.ListItemLedger(ctx, projectID, stream, itemName, locale)
+}
+
 // GetBlockAccess forwards the optional BlockAccessStore capability.
 func (s *EventEmittingStore) GetBlockAccess(ctx context.Context, projectID, stream, blockID string) (string, string, error) {
 	as, ok := s.inner.(store.BlockAccessStore)

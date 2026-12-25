@@ -452,10 +452,9 @@ func awaitingIn(feed *ContextFeed) int {
 	return n
 }
 
-// TestFeedNarrowsToOneProjectAndTheHomeReadsNews: a project's own feed shows
-// its operations only, and the home screen reads what each project's digest
-// holds that the person has not seen, rather than a count of work waiting.
-func TestFeedNarrowsToOneProjectAndTheHomeReadsNews(t *testing.T) {
+// TestFeedNarrowsToOneProject: a project's own feed shows its operations only,
+// and the workspace's shows every project's.
+func TestFeedNarrowsToOneProject(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	app := newWorkspaceApp(t)
 	first, firstKey := openFeedProject(t, app, "KapiMart")
@@ -470,23 +469,13 @@ func TestFeedNarrowsToOneProjectAndTheHomeReadsNews(t *testing.T) {
 	require.Len(t, feed.Groups, 1)
 	assert.Equal(t, firstKey, feed.Groups[0].ProjectKey)
 
-	news, err := app.ContextNews()
+	feed, err = app.ContextFeed("", 0)
 	require.NoError(t, err)
-	byKey := map[string]int{}
-	for _, n := range news {
-		byKey[n.Project] = n.New
-		assert.True(t, n.Since.IsZero(), "nobody has looked, so there is no marker")
+	projects := make([]string, 0, len(feed.Groups))
+	for _, group := range feed.Groups {
+		projects = append(projects, group.ProjectKey)
 	}
-	assert.Equal(t, 1, byKey[firstKey])
-	assert.Equal(t, 1, byKey[secondKey])
-
-	// Once the person has looked at a project, it has nothing new to show.
-	_, err = host.MarkContextDigestSeen(workspace.ProjectKey(firstKey), time.Now().UTC())
-	require.NoError(t, err)
-	news, err = app.ContextNews()
-	require.NoError(t, err)
-	require.Len(t, news, 1)
-	assert.Equal(t, secondKey, news[0].Project)
+	assert.ElementsMatch(t, []string{firstKey, secondKey}, projects)
 }
 
 // TestDecidingNeedsACheckoutOnThisMachine: a project registered from a machine

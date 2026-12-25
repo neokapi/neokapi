@@ -824,7 +824,7 @@ func TestReviewQueue_OutlivesTheProjectOfAChange(t *testing.T) {
 	at := "/api/v1/test/changesets/" + change
 	status, raw = env.send(t, pAdmin, f, http.MethodGet, at, nil)
 	require.Equal(t, http.StatusOK, status, string(raw))
-	status, raw = env.send(t, pAdmin, f, http.MethodPost, at+"/approve", map[string]string{})
+	status, raw = env.send(t, pAdmin, f, http.MethodPost, at+"/approve", env.shown(t, at))
 	require.Equal(t, http.StatusOK, status, string(raw))
 	status, raw = env.send(t, pAdmin, f, http.MethodPost, at+"/merge", map[string]string{})
 	require.Equal(t, http.StatusNotFound, status, string(raw))

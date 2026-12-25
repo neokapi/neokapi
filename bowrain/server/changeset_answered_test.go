@@ -32,7 +32,7 @@ func rejectCard(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind,
 func approveAndMerge(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, id string) {
 	t.Helper()
 	base := "/api/v1/test/changesets/" + id
-	status, body := env.send(t, p, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, p, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 	status, body = env.send(t, p, f, http.MethodPost, base+"/merge", nil)
 	require.Equal(t, http.StatusOK, status, string(body))

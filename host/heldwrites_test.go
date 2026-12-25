@@ -4,7 +4,6 @@ package host
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -30,19 +29,6 @@ var catalog = followFormat{"json", func(p []string) string {
 	}
 	return "{" + strings.Join(fields, ", ") + "}\n"
 }}
-
-// byHand writes the French of the texts into its file as somebody does without
-// kapi.
-func (p *followProject) byHand(texts []string, french ...string) {
-	p.t.Helper()
-	body := p.f.write(texts)
-	for i, text := range texts {
-		body = strings.Replace(body, text, french[i], 1)
-	}
-	path := filepath.Join(filepath.Dir(p.recipe), filepath.FromSlash(p.target()))
-	require.NoError(p.t, os.MkdirAll(filepath.Dir(path), 0o755))
-	require.NoError(p.t, os.WriteFile(path, []byte(body), 0o644))
-}
 
 // outdated lists the texts whose translation a read of the document calls
 // outdated, as inspect and an agent see it.

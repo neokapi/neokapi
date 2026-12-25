@@ -260,8 +260,12 @@ export interface LogReleasePayload {
     text?: string;
     before?: string;
     after?: string;
+    /** A term that a rule among these changes states in full. */
+    stated?: boolean;
   }[];
   digest: string;
+  /** Whether `changes` holds the terms that the approval of a rule writes. */
+  terms?: boolean;
 }
 
 export interface ConceptCreatePayload {
@@ -800,6 +804,11 @@ export interface UpdateChangeSetRequest {
 /** Body of POST /changesets/:id/approve|reject (server ReviewRequest). */
 export interface ReviewRequest {
   comment?: string;
+  /**
+   * The digests of the `log.release` operations the reviewer was shown. An
+   * approval of a change that holds one names them.
+   */
+  shown?: string[];
 }
 
 /** Query params for GET /concepts. */

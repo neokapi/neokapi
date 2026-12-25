@@ -295,7 +295,7 @@ func TestADecisionUnderAnotherTextsKey(t *testing.T) {
 		}, []string{"", "", "rejected"}, []string{"", "rejected"}, 1},
 		{"the other text is rejected again in the other checkout", func(t *testing.T, _, there *state.WorkStore, before, _ state.Document) {
 			decide(t, there, before, 1, "rejected")
-		}, []string{"", "", "rejected"}, []string{"approved", "rejected"}, 1},
+		}, []string{"", "approved", "rejected"}, []string{"approved", "rejected"}, 0},
 		{"the other text is approved in the other checkout", func(t *testing.T, _, there *state.WorkStore, before, _ state.Document) {
 			decide(t, there, before, 1, "approved")
 		}, []string{"", "approved", "rejected"}, []string{"approved", "approved"}, 0},
@@ -486,7 +486,8 @@ func TestASnapshotFromBeforeAnImportedRejection(t *testing.T) {
 			}
 		})
 	}
-	// Another text has the same decision, so the rejection stays where it came in.
+	// Another text has the same decision, so nothing says which of the two the
+	// rejection is about. The other checkout names the approval it loses.
 	for name, shared := range ledgers(t) {
 		t.Run("equal texts approved at once/"+name, func(t *testing.T) {
 			before, after := document(open, open), document(above, open, open)
@@ -498,7 +499,8 @@ func TestASnapshotFromBeforeAnImportedRejection(t *testing.T) {
 			approved := []state.UnitState{line(after, 1, "approved", "ada", early), line(after, 2, "approved", "ada", early)}
 			readIn(t, shared, "there", there, []state.UnitState{line(after, 1, "rejected", "bo", late), approved[1]})
 			assert.Equal(t, []string{"", "rejected", "approved"}, verdicts(t, there, after))
-			assert.Equal(t, []string{"", "rejected", "approved"}, verdicts(t, here, after))
+			assert.Equal(t, []string{"", "", "approved"}, verdicts(t, here, after))
+			assert.Equal(t, []string{"approved by ada"}, lost(t, here))
 
 			readIn(t, shared, "there", there, approved)
 			assert.Equal(t, []string{"", "rejected", "approved"}, verdicts(t, there, after),
@@ -509,8 +511,10 @@ func TestASnapshotFromBeforeAnImportedRejection(t *testing.T) {
 
 // The first of two equal texts has the key of the second here, and the view names
 // its approval. In another checkout, where it has its old key, somebody rejects it
-// or withdraws the approval. When this checkout reads its own record in again, the
-// text has no verdict, and the approval is named.
+// or withdraws the approval. The rejection answers here too, because the view names
+// the approval it replaced. After a withdrawal the text has no verdict, and the
+// approval is named. So does a checkout that knows this record alone. Reading the
+// record in again changes none of that.
 func TestASnapshotOfADecisionThatWasReplacedElsewhere(t *testing.T) {
 	key := func(unit string) state.Key {
 		return state.Key{Scope: "d-doc", Unit: unit, Variant: model.Variant("nb")}
@@ -562,10 +566,20 @@ func TestASnapshotOfADecisionThatWasReplacedElsewhere(t *testing.T) {
 					}
 					assert.Equal(t, replaced, readIn(t, shared, "here", here, lines), "the lines left out")
 					assert.Equal(t, entries, entriesOf(t, there), "the approval is not recorded again")
-					assert.Equal(t, []string{"", "", want[1]}, verdicts(t, here, asWritten(after)))
+					fresh := shared.checkout("fresh")
+					assert.Equal(t, replaced, readIn(t, shared, "fresh", fresh, lines), "the lines left out")
+					assert.Equal(t, []string{"", "", want[1]}, verdicts(t, fresh, asWritten(after)))
+					assert.Equal(t, []string{"approved by ada"}, lost(t, fresh))
+					assert.Equal(t, []string{"", "", want[1]}, verdicts(t, fresh, asWritten(after)))
+
 					assert.Equal(t, want, verdicts(t, there, before))
-					assert.Equal(t, []string{"approved by ada"}, lost(t, here))
-					assert.Equal(t, []string{"", "", want[1]}, verdicts(t, here, asWritten(after)))
+					assert.Equal(t, []string{"", want[0], want[1]}, verdicts(t, here, asWritten(after)))
+					if want[0] == "" {
+						assert.Equal(t, []string{"approved by ada"}, lost(t, here))
+					} else {
+						assert.Empty(t, lost(t, here))
+					}
+					assert.Equal(t, []string{"", want[0], want[1]}, verdicts(t, here, asWritten(after)))
 				})
 			}
 		}
@@ -637,6 +651,39 @@ func TestAPinStaysAfterTheEqualTextIsRemoved(t *testing.T) {
 	}
 }
 
+// The same, and somebody decides the text that is left on another machine. The decision
+// comes in with that record. It answers for this text in both checkouts, and the second
+// text of the other one keeps its own, although the ledger has that under the same key.
+func TestADecisionOnATextWhoseEqualTextIsRemoved(t *testing.T) {
+	welcome, open := texts("Welcome", "Velkommen"), texts("Open", "Åpen")
+	before, after, alone := document(open, open), document(welcome, open, open), document(welcome, open)
+	for _, tt := range []struct{ first, second, decided string }{
+		{"approved", "rejected", "approved"},
+		{"approved", "rejected", "rejected"},
+		{"rejected", "approved", "rejected"},
+		{"rejected", "approved", "approved"},
+	} {
+		for name, shared := range ledgers(t) {
+			t.Run(tt.first+"-"+tt.second+"/"+tt.decided+"/"+name, func(t *testing.T) {
+				here, there := shared.checkout("here"), shared.checkout("there")
+				given(t, before, 0, tt.first, "ada", "2026-03-01T10:00:00Z", here, there)
+				given(t, before, 1, tt.second, "bo", "2026-03-02T10:00:00Z", here, there)
+				moved := after
+				moved.Written = written(before)
+				refiled(t, here, moved)
+				require.Equal(t, []string{"", tt.first, tt.second}, verdicts(t, here, asWritten(after)))
+				require.NoError(t, here.LeaveOut(t.Context(), state.Key{Scope: "d-doc", Unit: after.Units[2], Variant: model.Variant("nb")}))
+
+				line := at(decided(alone, 1, tt.decided), tt.decided, "2026-03-04T10:00:00Z")
+				line.Decision.By = "cy"
+				assert.Zero(t, readIn(t, shared, "here", here, []state.UnitState{line}))
+				assert.Equal(t, "cy "+tt.decided, func(d state.Decision) string { return d.By + " " + d.ReviewState }(decisionsOn(t, here, asWritten(alone))[1]))
+				assert.Equal(t, []string{tt.decided, tt.second}, verdicts(t, there, before), "in the other checkout")
+			})
+		}
+	}
+}
+
 // A line that says more than the entry it stands for, such as a note, is the same
 // decision. Once that is withdrawn, the line does not bring it back.
 func TestASnapshotOfAWithdrawnDecision(t *testing.T) {
@@ -652,5 +699,551 @@ func TestASnapshotOfAWithdrawnDecision(t *testing.T) {
 			assert.Equal(t, []string{""}, verdicts(t, there, doc))
 			assert.Equal(t, []string{""}, verdicts(t, here, doc))
 		})
+	}
+}
+
+// A record comes in with another decision on the first of two equal texts, whose key has
+// the second one's decision in this workspace. The record doesn't have the second text
+// any more, so only the row of the checkout knows that. The new decision is the first
+// text's, and a checkout that still has both under their old keys keeps what it had.
+func TestALineOnATextWhoseKeyHasAnothersDecision(t *testing.T) {
+	const early, late = "2026-03-01T10:00:00Z", "2026-03-04T10:00:00Z"
+	opposite := map[string]string{"approved": "rejected", "rejected": "approved"}
+	for _, theirs := range []string{"approved", "rejected"} {
+		for name, shared := range ledgers(t) {
+			t.Run(theirs+"/"+name, func(t *testing.T) {
+				before, after := opens()
+				here, old := shared.checkout("here"), shared.checkout("old")
+				for _, w := range []*state.WorkStore{here, old} {
+					note(t, w, before, before)
+					given(t, before, 0, theirs, "ada", early, w)
+					given(t, before, 1, opposite[theirs], "bo", early, w)
+				}
+				refiled(t, here, note(t, here, before, after))
+				require.NoError(t, here.Commit(t.Context()))
+				require.Equal(t, []string{"", theirs, opposite[theirs]}, verdicts(t, here, note(t, here, after, after)))
+
+				line := at(decided(after, 1, theirs), theirs, late)
+				line.Decision.By = "cy"
+				require.NoError(t, state.WriteCommitted(shared.committed("here"), []state.UnitState{line}))
+				require.NoError(t, here.Import(t.Context()))
+				now := document(texts("Welcome", "Velkommen"), texts("Open", "Åpen"))
+				assert.Equal(t, []string{"", theirs}, verdicts(t, here, now))
+				assert.Equal(t, "cy", decisionsOn(t, here, now)[1].By)
+				assert.Equal(t, opposite[theirs], verdicts(t, old, before)[1], "the second text in the other checkout")
+				assert.Empty(t, lost(t, old))
+			})
+		}
+	}
+}
+
+// A record with decisions on two equal texts comes into a workspace that has one such
+// text. Nothing says which of the two that one is. A rejection doesn't replace its
+// approval, but the approval doesn't stand beside it either, and kapi names it.
+func TestTwoLinesMeetTheDecisionOfOneText(t *testing.T) {
+	const early, late = "2026-03-01T10:00:00Z", "2026-03-04T10:00:00Z"
+	for name, shared := range ledgers(t) {
+		t.Run(name, func(t *testing.T) {
+			open := texts("Open", "Åpen")
+			one, two := document(open), document(open, open)
+			here, other := shared.checkout("here"), shared.checkout("other")
+			given(t, one, 0, "approved", "ada", early, other)
+			_, err := here.ReadIn(t.Context(), []state.UnitState{
+				at(decided(two, 0, "rejected"), "rejected", late), at(decided(two, 1, "approved"), "approved", late),
+			})
+			require.NoError(t, err)
+			assert.Equal(t, []string{"rejected", "approved"}, verdicts(t, here, two))
+			assert.Equal(t, []string{""}, verdicts(t, other, one), "in the other checkout")
+			assert.Equal(t, []string{"approved by ada"}, lost(t, other))
+		})
+	}
+}
+
+// Ada approves two equal texts in one moment, so the ledger can't tell the two decisions
+// apart, but the rows of a checkout can. After the checkout read its own record back,
+// what somebody decides next on either text gives the same as without that.
+func TestTextsApprovedAtOnceStayApartInTheRecord(t *testing.T) {
+	const early, late = "2026-03-01T10:00:00Z", "2026-03-04T10:00:00Z"
+	above, open, sign := texts("Welcome", "Velkommen"), texts("Open", "Åpen"), texts("Sign the list.", "Signer listen.")
+	before, after := document(open, open, sign), document(above, open, open, sign)
+	next := []struct {
+		where string
+		doc   state.Document
+		text  int
+	}{{"here", after, 1}, {"here", after, 2}, {"old", before, 0}, {"old", before, 1}}
+	for _, then := range next {
+		for _, verdict := range []string{"approved", "rejected"} {
+			got := map[bool]map[string][]string{}
+			for _, readBack := range []bool{false, true} {
+				got[readBack] = map[string][]string{}
+				for name, shared := range ledgers(t) {
+					checkouts := map[string]*state.WorkStore{"here": shared.checkout("here"), "old": shared.checkout("old")}
+					here := checkouts["here"]
+					for _, w := range checkouts {
+						note(t, w, before, before)
+						require.NoError(t, w.PutAll(t.Context(), []state.UnitState{
+							at(decided(before, 0, "approved"), "approved", early), at(decided(before, 1, "approved"), "approved", early),
+						}))
+					}
+					refiled(t, here, note(t, here, before, after))
+					require.NoError(t, here.Commit(t.Context()))
+					if readBack {
+						lines, err := state.ReadCommitted(shared.committed("here"))
+						require.NoError(t, err)
+						require.NoError(t, state.WriteCommitted(shared.committed("here"), append(lines, at(decided(after, 3, "approved"), "approved", early))))
+						require.NoError(t, here.Import(t.Context()))
+					}
+					now := note(t, here, after, after)
+					require.Equal(t, []string{"approved", "approved"}, verdicts(t, here, now)[1:3])
+
+					given(t, then.doc, then.text, verdict, "bo", late, checkouts[then.where])
+					for _, d := range decisionsOn(t, here, now)[1:3] {
+						got[readBack][name] = append(got[readBack][name], d.By+" "+d.ReviewState)
+					}
+				}
+			}
+			assert.Equal(t, got[false], got[true], "%s in %s, text %d", verdict, then.where, then.text)
+		}
+	}
+}
+
+// Without equal texts, everything under one key is about one text. A record that comes in
+// with a later approval of it, which this workspace has under another key, therefore
+// answers in every checkout that has the text under the key of the line.
+func TestALineOfTheOnlyTextAnswersUnderItsKey(t *testing.T) {
+	for name, shared := range ledgers(t) {
+		t.Run(name, func(t *testing.T) {
+			open := texts("Open", "Åpen")
+			alone, below := document(open), document(texts("Welcome", "Velkommen"), open)
+			here, first, second := shared.checkout("here"), shared.checkout("first"), shared.checkout("second")
+			given(t, alone, 0, "rejected", "bo", "2026-03-01T10:00:00Z", first)
+			given(t, below, 1, "approved", "ada", "2026-03-04T10:00:00Z", second)
+			line := at(decided(alone, 0, "approved"), "approved", "2026-03-04T10:00:00Z")
+			line.Decision.By = "ada"
+			_, err := here.ReadIn(t.Context(), []state.UnitState{line})
+			require.NoError(t, err)
+			for checkout, w := range map[string]*state.WorkStore{"here": here, "first": first} {
+				assert.Equal(t, "ada", decisionsOn(t, w, alone)[0].By, checkout)
+				assert.Equal(t, []string{"approved"}, verdicts(t, w, alone), checkout)
+			}
+		})
+	}
+}
+
+// Two equal texts were rejected, and approved in one moment in another checkout. The
+// approvals stand beside the rejections, each under its text's key. A third checkout that
+// reads the record in ties each line to the approval under the line's own key, so what is
+// decided there next is about the right text in both checkouts.
+func TestARecordOfTextsApprovedAtOnce(t *testing.T) {
+	const early, mid, late = "2026-03-01T10:00:00Z", "2026-03-02T10:00:00Z", "2026-03-04T10:00:00Z"
+	open, sign := texts("Open", "Åpen"), texts("Sign the list.", "Signer listen.")
+	doc := document(open, sign, open)
+	for _, then := range []string{"withdrawn", "rejected", "approved"} {
+		for _, text := range []int{0, 2} {
+			for name, shared := range ledgers(t) {
+				t.Run(fmt.Sprint(then, "/", text, "/", name), func(t *testing.T) {
+					first, here, there := shared.checkout("first"), shared.checkout("here"), shared.checkout("there")
+					for verdict, w := range map[string]*state.WorkStore{"rejected": first, "approved": here} {
+						note(t, w, doc, doc)
+						if verdict == "approved" {
+							continue
+						}
+						given(t, doc, 0, verdict, "bo", early, w)
+						given(t, doc, 2, verdict, "bo", early, w)
+					}
+					require.NoError(t, here.PutAll(t.Context(), []state.UnitState{
+						at(decided(doc, 0, "approved"), "approved", mid), at(decided(doc, 2, "approved"), "approved", mid),
+					}))
+					require.NoError(t, here.Commit(t.Context()))
+					lines, err := state.ReadCommitted(shared.committed("here"))
+					require.NoError(t, err)
+					require.NoError(t, state.WriteCommitted(shared.committed("there"), lines))
+					require.NoError(t, there.Import(t.Context()))
+					refiled(t, there, note(t, there, doc, doc))
+					require.Equal(t, []string{"approved", "", "approved"}, verdicts(t, there, doc))
+
+					want := []string{"approved", "", "approved"}
+					if then == "withdrawn" {
+						want[text] = ""
+						require.NoError(t, there.Delete(t.Context(), state.Key{Scope: "d-doc", Unit: doc.Units[text], Variant: model.Variant("nb")}))
+					} else {
+						want[text] = then
+						given(t, doc, text, then, "cy", late, there)
+					}
+					assert.Equal(t, want, verdicts(t, there, doc))
+					assert.Equal(t, want, verdicts(t, here, doc))
+				})
+			}
+		}
+	}
+}
+
+// A record comes in with the approval of a text, whose key has a later rejection. With an
+// equal text in the record, the rejection can be about that one, and neither answers.
+// Otherwise it is about this text. The approvals can be new to the ledger, when somebody
+// made them on another machine.
+func TestALineUnderTheKeyOfALaterRejection(t *testing.T) {
+	const early, late = "2026-03-01T10:00:00Z", "2026-03-02T10:00:00Z"
+	above, open, sign := texts("Welcome", "Velkommen"), texts("Open", "Åpen"), texts("Sign the list.", "Signer listen.")
+	for what, tc := range map[string]struct {
+		before, after state.Document
+		want          []string
+	}{
+		"equal texts":                    {document(open, open, sign), document(above, open, sign, open), []string{"", "", "", "approved"}},
+		"equal texts of another machine": {document(open, open, sign), document(above, open, sign, open), []string{"", "", "", "approved"}},
+		"one text":                       {document(sign, open), document(above, open, sign), []string{"", "rejected", ""}},
+	} {
+		for name, shared := range ledgers(t) {
+			t.Run(what+"/"+name, func(t *testing.T) {
+				first, there := shared.checkout("first"), shared.checkout("there")
+				var lines []state.UnitState
+				for i, verdict := range tc.want {
+					if verdict != "" {
+						lines = append(lines, at(decided(tc.after, i, "approved"), "approved", early))
+					}
+				}
+				if what != "one text" {
+					lines = append(lines, at(decided(tc.after, 1, "approved"), "approved", early))
+				}
+				note(t, first, tc.before, tc.before)
+				if what == "equal texts" {
+					given(t, tc.before, 0, "approved", "ada", early, first)
+				}
+				given(t, tc.before, 1, "rejected", "bo", late, first)
+
+				require.NoError(t, state.WriteCommitted(shared.committed("there"), lines))
+				require.NoError(t, there.Import(t.Context()))
+				refiled(t, there, note(t, there, tc.after, tc.after))
+				assert.Equal(t, tc.want, verdicts(t, there, tc.after))
+			})
+		}
+	}
+}
+
+// Two equal texts are approved in one moment. Another checkout has one of the two, with
+// this translation on no other text, and rejects it. The rejection does not reach the
+// second text, which the first checkout shows approved beside it.
+func TestATextApprovedWithAnotherIsRejectedAlone(t *testing.T) {
+	const early, late = "2026-03-01T10:00:00Z", "2026-03-04T10:00:00Z"
+	open, other, sign := texts("Open", "Åpen"), texts("Open", "Åpne"), texts("Sign the list.", "Signer listen.")
+	both, one := document(open, sign, open), document(open, sign, other)
+	for name, shared := range ledgers(t) {
+		t.Run(name, func(t *testing.T) {
+			here, there := shared.checkout("here"), shared.checkout("there")
+			note(t, here, both, both)
+			require.NoError(t, here.PutAll(t.Context(), []state.UnitState{
+				at(decided(both, 0, "approved"), "approved", early), at(decided(both, 2, "approved"), "approved", early),
+			}))
+			given(t, one, 0, "approved", "ada", early, there)
+			given(t, one, 0, "rejected", "bo", late, there)
+			assert.Equal(t, "rejected", verdicts(t, there, one)[0])
+			in := verdicts(t, here, both)
+			assert.NotEqual(t, "approved", in[0])
+			assert.Equal(t, "approved", in[2], "nobody rejected this one")
+		})
+	}
+}
+
+// Two equal texts are approved in one moment, and a paragraph goes above them, so the
+// first has the key that the ledger has for the second. A new checkout takes over the
+// record. The first approval is withdrawn or rejected, and does not stay there.
+func TestARecordOfMovedTextsApprovedAtOnce(t *testing.T) {
+	const early, late = "2026-03-01T10:00:00Z", "2026-03-04T10:00:00Z"
+	above, open, sign := texts("Welcome", "Velkommen"), texts("Open", "Åpen"), texts("Sign the list.", "Signer listen.")
+	before, after := document(open, open, sign), document(above, open, open, sign)
+	for _, then := range []string{"withdrawn", "rejected"} {
+		for text := 1; text <= 2; text++ {
+			for name, shared := range ledgers(t) {
+				t.Run(fmt.Sprint(then, "/", text, "/", name), func(t *testing.T) {
+					here, there := shared.checkout("here"), shared.checkout("there")
+					note(t, here, before, before)
+					require.NoError(t, here.PutAll(t.Context(), []state.UnitState{
+						at(decided(before, 0, "approved"), "approved", early), at(decided(before, 1, "approved"), "approved", early),
+					}))
+					refiled(t, here, note(t, here, before, after))
+					note(t, here, after, after)
+					require.NoError(t, here.Commit(t.Context()))
+					lines, err := state.ReadCommitted(shared.committed("here"))
+					require.NoError(t, err)
+					require.NoError(t, state.WriteCommitted(shared.committed("there"), lines))
+					require.NoError(t, there.Import(t.Context()))
+					refiled(t, there, note(t, there, after, after))
+					note(t, there, after, after)
+					require.Equal(t, []string{"", "approved", "approved", ""}, verdicts(t, there, after))
+
+					if then == "withdrawn" {
+						require.NoError(t, here.Delete(t.Context(), state.Key{Scope: "d-doc", Unit: after.Units[text], Variant: model.Variant("nb")}))
+					} else {
+						given(t, after, text, then, "bo", late, here)
+					}
+					assert.NotEqual(t, "approved", verdicts(t, there, after)[text])
+				})
+			}
+		}
+	}
+}
+
+// A line with a decision that the ledger has is no new entry, also where it says more
+// than the entry does.
+func TestALineWithAKnownDecisionAddsNoEntry(t *testing.T) {
+	doc := document(texts("Open", "Åpen"))
+	for name, shared := range ledgers(t) {
+		t.Run(name, func(t *testing.T) {
+			here, there := shared.checkout("here"), shared.checkout("there")
+			given(t, doc, 0, "approved", "ada", "2026-03-01T10:00:00Z", here)
+			line := recordsOf(t, here)[0]
+			line.Decision.Note = "Read twice."
+			for _, w := range []*state.WorkStore{here, there} {
+				_, err := w.ReadIn(t.Context(), []state.UnitState{line})
+				require.NoError(t, err)
+				assert.Equal(t, 1, entriesOf(t, w))
+				assert.Equal(t, []string{"approved"}, verdicts(t, w, doc))
+			}
+		})
+	}
+}
+
+// Three equal texts are approved in one moment. A checkout that reads the record in
+// removes a paragraph above them, so its second text has the key the first one had. A
+// withdrawn approval does not stay in the other checkout, and a rejection of one text
+// reaches no other.
+func TestOneOfThreeTextsApprovedAtOnce(t *testing.T) {
+	const early, late = "2026-03-01T10:00:00Z", "2026-03-04T10:00:00Z"
+	above, open, sign := texts("Welcome", "Velkommen"), texts("Open", "Åpen"), texts("Sign the list.", "Signer listen.")
+	before, after := document(above, open, open, sign, open), document(open, open, sign, open)
+	for _, then := range []string{"withdrawn", "rejected"} {
+		for _, text := range []int{0, 1, 3} {
+			for name, shared := range ledgers(t) {
+				t.Run(fmt.Sprint(then, "/", text, "/", name), func(t *testing.T) {
+					here, there := shared.checkout("here"), shared.checkout("there")
+					note(t, here, before, before)
+					require.NoError(t, here.PutAll(t.Context(), []state.UnitState{
+						at(decided(before, 1, "approved"), "approved", early),
+						at(decided(before, 2, "approved"), "approved", early),
+						at(decided(before, 4, "approved"), "approved", early),
+					}))
+					require.NoError(t, here.Commit(t.Context()))
+					lines, err := state.ReadCommitted(shared.committed("here"))
+					require.NoError(t, err)
+					require.NoError(t, state.WriteCommitted(shared.committed("there"), lines))
+					require.NoError(t, there.Import(t.Context()))
+					note(t, there, before, before)
+					refiled(t, there, note(t, there, before, after))
+					note(t, there, after, after)
+					want := []string{"approved", "approved", "", "approved"}
+					require.Equal(t, want, verdicts(t, there, after))
+
+					if want[text] = then; then == "withdrawn" {
+						want[text] = ""
+						require.NoError(t, there.Delete(t.Context(), state.Key{Scope: "d-doc", Unit: after.Units[text], Variant: model.Variant("nb")}))
+					} else {
+						given(t, after, text, then, "bo", late, there)
+					}
+					assert.Equal(t, want, verdicts(t, there, after))
+					for i, got := range verdicts(t, here, before)[1:] {
+						if i == text && then == "withdrawn" {
+							assert.Empty(t, got, "the withdrawn approval")
+						} else if i != text {
+							assert.NotEqual(t, "rejected", got, "nobody rejected this one")
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// A checkout keeps its approvals of equal texts beside later ones that another checkout
+// made under the same keys. A third checkout reads its record in, and each text has its
+// own approval there: a rejection of one does not reach the other.
+func TestARecordOfApprovalsWithLaterOnesUnderTheirKeys(t *testing.T) {
+	const early, mid, later, late = "2026-03-01T10:00:00Z", "2026-03-02T10:00:00Z", "2026-03-03T10:00:00Z", "2026-03-04T10:00:00Z"
+	above, open, sign := texts("Welcome", "Velkommen"), texts("Open", "Åpen"), texts("Sign the list.", "Signer listen.")
+	before, after := document(open, open, sign, open), document(above, open, sign, open)
+	for _, text := range []int{1, 3} {
+		for name, shared := range ledgers(t) {
+			t.Run(fmt.Sprint(text, "/", name), func(t *testing.T) {
+				first, here, there := shared.checkout("first"), shared.checkout("here"), shared.checkout("there")
+				note(t, here, before, before)
+				require.NoError(t, here.PutAll(t.Context(), []state.UnitState{
+					at(decided(before, 0, "approved"), "approved", early),
+					at(decided(before, 1, "approved"), "approved", early),
+					at(decided(before, 3, "approved"), "approved", early),
+				}))
+				note(t, first, before, before)
+				given(t, before, 3, "approved", "bo", mid, first)
+				given(t, before, 1, "approved", "bo", later, first)
+				refiled(t, here, note(t, here, before, after))
+				require.NoError(t, here.Commit(t.Context()))
+				lines, err := state.ReadCommitted(shared.committed("here"))
+				require.NoError(t, err)
+				require.NoError(t, state.WriteCommitted(shared.committed("there"), lines))
+				require.NoError(t, there.Import(t.Context()))
+				want := []string{"", "approved", "", "approved"}
+				require.Equal(t, want, verdicts(t, here, after))
+				require.Equal(t, want, verdicts(t, there, after))
+
+				given(t, after, text, "rejected", "cy", late, here)
+				want[text] = "rejected"
+				assert.Equal(t, want, verdicts(t, here, after))
+				got := verdicts(t, there, after)
+				assert.NotEqual(t, "approved", got[text])
+				assert.NotEqual(t, "rejected", got[4-text], "nobody rejected this one")
+			})
+		}
+	}
+}
+
+// Three equal texts are approved in one moment, and another checkout withdraws the
+// second approval. Here a paragraph above had moved the first two texts. Once it is
+// gone, the second text has its old key again, and the withdrawal answers for it.
+func TestAWithdrawnApprovalEndsWhereTheTextMovesBack(t *testing.T) {
+	const early = "2026-03-01T10:00:00Z"
+	above, open, sign := texts("Welcome", "Velkommen"), texts("Open", "Åpen"), texts("Sign the list.", "Signer listen.")
+	before, after, three := document(open, open, sign), document(above, open, open, sign), document(open, open, open, sign)
+	for name, shared := range ledgers(t) {
+		t.Run(name, func(t *testing.T) {
+			here, there := shared.checkout("here"), shared.checkout("there")
+			note(t, there, three, three)
+			require.NoError(t, there.PutAll(t.Context(), []state.UnitState{
+				at(decided(three, 0, "approved"), "approved", early),
+				at(decided(three, 1, "approved"), "approved", early),
+				at(decided(three, 2, "approved"), "approved", early),
+			}))
+			note(t, here, before, before)
+			require.NoError(t, here.PutAll(t.Context(), []state.UnitState{
+				at(decided(before, 0, "approved"), "approved", early),
+				at(decided(before, 1, "approved"), "approved", early),
+			}))
+			refiled(t, here, note(t, here, before, after))
+			note(t, here, after, after)
+			require.Equal(t, []string{"", "approved", "approved", ""}, verdicts(t, here, after))
+
+			require.NoError(t, there.Delete(t.Context(), state.Key{Scope: "d-doc", Unit: three.Units[1], Variant: model.Variant("nb")}))
+			require.Equal(t, []string{"approved", "", "approved", ""}, verdicts(t, there, three))
+			fileUnder(t, here, state.Follow(recordsOf(t, here), note(t, here, after, before)))
+			assert.Empty(t, verdicts(t, here, before)[1], "the withdrawn approval")
+		})
+	}
+}
+
+// A checkout has its approvals of two equal texts, made in one moment, beside later ones
+// under the same keys. Another checkout has the same approvals and a paragraph above, and
+// rejects the second text. That rejection shows on no text of the first checkout.
+func TestARejectionInDoubtLeavesThePinsOfOtherCheckouts(t *testing.T) {
+	const early, mid, late = "2026-03-01T10:00:00Z", "2026-03-02T10:00:00Z", "2026-03-04T10:00:00Z"
+	above, open, sign := texts("Welcome", "Velkommen"), texts("Open", "Åpen"), texts("Sign the list.", "Signer listen.")
+	before, after := document(open, open, sign), document(above, open, open, sign)
+	for name, shared := range ledgers(t) {
+		t.Run(name, func(t *testing.T) {
+			first, here, there := shared.checkout("first"), shared.checkout("here"), shared.checkout("there")
+			for i, w := range []*state.WorkStore{here, there} {
+				doc := []state.Document{before, after}[i]
+				note(t, w, doc, doc)
+				require.NoError(t, w.PutAll(t.Context(), []state.UnitState{
+					at(decided(doc, i, "approved"), "approved", early), at(decided(doc, i+1, "approved"), "approved", early),
+				}))
+			}
+			note(t, first, before, before)
+			given(t, before, 0, "approved", "bo", mid, first)
+			given(t, before, 1, "approved", "bo", mid, first)
+			require.Equal(t, []string{"approved", "approved", ""}, verdicts(t, here, before))
+
+			given(t, after, 2, "rejected", "cy", late, there)
+			assert.Equal(t, []string{"", "approved", "rejected", ""}, verdicts(t, there, after))
+			assert.NotContains(t, verdicts(t, here, before), "rejected")
+		})
+	}
+}
+
+// Three equal texts are approved in one moment, and one approval is withdrawn. A record
+// from before that has the third text under a new key. Another checkout can have rejected
+// the second one, and its approval then stands beside that. If its own approval is the one that
+// ended, the record has more approvals than are in force, and the third text has none.
+func TestARecordWithMoreApprovalsThanAreInForce(t *testing.T) {
+	const early = "2026-03-01T10:00:00Z"
+	above, open, sign := texts("Welcome", "Velkommen"), texts("Open", "Åpen"), texts("Sign the list.", "Signer listen.")
+	before, after := document(open, open, sign, open), document(open, open, above, sign, open)
+	for _, text := range []int{0, 1, 3} {
+		for _, beside := range []bool{false, true} {
+			for name, shared := range ledgers(t) {
+				t.Run(fmt.Sprint(text, "/", beside, "/", name), func(t *testing.T) {
+					first, here, there := shared.checkout("first"), shared.checkout("here"), shared.checkout("there")
+					note(t, here, before, before)
+					if beside {
+						given(t, before, 1, "rejected", "bo", "2026-02-01T10:00:00Z", first)
+					}
+					require.NoError(t, here.PutAll(t.Context(), []state.UnitState{
+						at(decided(before, 0, "approved"), "approved", early),
+						at(decided(before, 1, "approved"), "approved", early),
+						at(decided(before, 3, "approved"), "approved", early),
+					}))
+					require.NoError(t, here.Delete(t.Context(), state.Key{Scope: "d-doc", Unit: before.Units[text], Variant: model.Variant("nb")}))
+
+					readIn(t, shared, "there", there, []state.UnitState{
+						at(decided(after, 0, "approved"), "approved", early),
+						at(decided(after, 1, "approved"), "approved", early),
+						at(decided(after, 4, "approved"), "approved", early),
+					})
+					want := []string{"approved", "approved", "", "", "approved"}
+					want[map[int]int{0: 0, 1: 1, 3: 4}[text]] = ""
+					assert.Equal(t, want, verdicts(t, there, after))
+				})
+			}
+		}
+	}
+}
+
+// Two equal texts are rejected in one moment, and a third has a decision of its own. Two
+// checkouts edit the document differently, and in each another one of the two gets the
+// third's key. Each checkout reads its record in again, with one line more. A person
+// approves the text in one checkout. The other checkout keeps the rejection of its own.
+func TestTwoCheckoutsHaveDifferentTextsUnderOneKey(t *testing.T) {
+	const early, late = "2026-03-01T10:00:00Z", "2026-03-04T10:00:00Z"
+	open, above := texts("Open", "Åpen"), texts("Welcome", "Velkommen")
+	list, boat, rope := texts("Sign the list.", "Signer listen."), texts("Moor the boat.", "Fortøy båten."), texts("Coil the rope.", "Kveil tauet.")
+	before := document(open, list, open, boat, open, rope)
+	docs := map[string]state.Document{
+		"first":  document(above, above, above, above, open, list, boat, rope),
+		"second": document(above, above, above, list, open, boat, rope),
+	}
+	line := map[string]int{"first": 5, "second": 3}
+	for _, third := range []string{"approved", "rejected"} {
+		for _, decides := range []string{"first", "second"} {
+			for name, shared := range ledgers(t) {
+				t.Run(fmt.Sprint(third, "/", decides, "/", name), func(t *testing.T) {
+					checkouts := map[string]*state.WorkStore{"first": shared.checkout("first"), "second": shared.checkout("second")}
+					for _, w := range checkouts {
+						note(t, w, before, before)
+						require.NoError(t, w.PutAll(t.Context(), []state.UnitState{
+							at(decided(before, 0, "rejected"), "rejected", early), at(decided(before, 2, "rejected"), "rejected", early),
+							at(decided(before, 4, third), third, early),
+						}))
+					}
+					for where, w := range checkouts {
+						refiled(t, w, note(t, w, before, docs[where]))
+						note(t, w, docs[where], docs[where])
+						require.NoError(t, w.Commit(t.Context()))
+					}
+					for where, w := range checkouts {
+						lines, err := state.ReadCommitted(shared.committed(where))
+						require.NoError(t, err)
+						more := at(decided(docs[where], line[where], "approved"), "approved", early)
+						require.NoError(t, state.WriteCommitted(shared.committed(where), append(lines, more)))
+						require.NoError(t, w.Import(t.Context()))
+						require.Equal(t, "rejected", verdicts(t, w, docs[where])[4])
+					}
+
+					given(t, docs[decides], 4, "approved", "bo", late, checkouts[decides])
+					for where, w := range checkouts {
+						want := "rejected"
+						if where == decides {
+							want = "approved"
+						}
+						assert.Equal(t, want, verdicts(t, w, docs[where])[4], where)
+					}
+				})
+			}
+		}
 	}
 }

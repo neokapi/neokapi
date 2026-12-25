@@ -160,12 +160,21 @@ CREATE TABLE IF NOT EXISTS block_history_op (
 ALTER TABLE block_history ADD COLUMN tool TEXT NOT NULL DEFAULT '';`,
 }}
 
+// migrationsTable is the history's ledger.
+const migrationsTable = "history"
+
+// Check reports why this build cannot open the block history in db, such as one
+// a newer release wrote. It writes nothing.
+func Check(ctx context.Context, db *storage.DB) error {
+	return storage.Check(ctx, db, migrationsTable, migrations)
+}
+
 // Open binds the block history to a context database, creating its table.
 func Open(db *storage.DB) (*Store, error) {
 	if db == nil {
 		return nil, errors.New("history: no database")
 	}
-	if err := storage.Migrate(db, "history", migrations); err != nil {
+	if err := storage.Migrate(db, migrationsTable, migrations); err != nil {
 		return nil, fmt.Errorf("history: migrate: %w", err)
 	}
 	return &Store{db: db}, nil

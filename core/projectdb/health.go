@@ -144,7 +144,7 @@ func decided(v string) string {
     FROM ` + ContextSchema + `.unit_decision x
    WHERE x.scope = ` + v + `.scope AND x.unit = ` + v + `.unit AND x.variant = ` + v + `.variant
      AND x.content_hash = ` + v + `.content_hash AND x.target_hash = ` + v + `.target_hash
-     AND x.basis = ` + v + `.basis AND x.revision = ` + v + `.revision
+     AND x.basis = ` + v + `.basis AND x.revision = ` + v + `.revision AND x.beside = ''
    ORDER BY x.recorded_at DESC, x.rowid DESC LIMIT 1)`
 }
 

@@ -989,6 +989,27 @@ func (s *PostgresKnowledgeStore) AppendOp(ctx context.Context, op *ChangeSetOp) 
 	return nil
 }
 
+// RenewRelease replaces what the release at seq of an open change-set says it
+// changes with what the server works out now. The operations it releases stay
+// the same. An approval names what it was shown, so none covers the new text by
+// accident.
+func (s *PostgresKnowledgeStore) RenewRelease(ctx context.Context, workspaceID, changesetID string, seq int64, r LogReleasePayload) error {
+	payload, err := json.Marshal(r)
+	if err != nil {
+		return fmt.Errorf("render a release: %w", err)
+	}
+	if _, err := s.run().ExecContext(ctx,
+		`UPDATE kg_changeset_ops o SET payload = $4
+		 FROM kg_changesets c
+		 WHERE o.workspace_id = $1 AND o.changeset_id = $2 AND o.seq = $3 AND o.op = $5
+		   AND c.workspace_id = o.workspace_id AND c.id = o.changeset_id AND c.status IN ($6, $7, $8)`,
+		workspaceID, changesetID, seq, string(payload), string(OpLogRelease),
+		string(ChangeSetDraft), string(ChangeSetInReview), string(ChangeSetApproved)); err != nil {
+		return fmt.Errorf("renew a release: %w", err)
+	}
+	return nil
+}
+
 // lockDraft locks a change-set for an edit of its operations, which only a
 // draft takes: what a reviewer reads and approves stays as it is.
 func lockDraft(ctx context.Context, tx storage.Runner, workspaceID, changesetID string) error {

@@ -84,6 +84,27 @@ sends both. A language somebody turned off in Bowrain leaves your list too.
 
 Two checkouts that push the same `kapi.yaml` do not get in each other's way.
 
+### Send your settings in place of the server's {#replace-the-servers-settings}
+
+The server can hold settings that your checkout never had: from a clone without
+the full history, or from a project somebody set up elsewhere. The push then
+sends your content, leaves the server's settings and tells you so:
+
+```text
+The server holds other project settings than kapi.yaml (write 0vjz6xxqzy). It keeps its own, and nothing in kapi.yaml was sent.
+  `kapi push --replace-settings` sends yours in their place. Add --dry-run to see what differs first.
+```
+
+Look at what differs. When your `kapi.yaml` is the right one, send it:
+
+```bash
+kapi push --replace-settings --dry-run
+kapi push --replace-settings
+```
+
+You need permission to manage the project. Without it, your settings wait as a
+suggestion.
+
 ### Rules that wait for approval {#rules-that-wait-for-approval}
 
 An edit to a preferred or forbidden term waits until somebody approves it in

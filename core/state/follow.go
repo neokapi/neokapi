@@ -106,23 +106,38 @@ func Follow(records []UnitState, doc Document) Names {
 	}
 	m := newMatching(records, doc)
 	open := m.equalsDiffer()
-	if !open && !slices.ContainsFunc(records, func(u UnitState) bool {
+	moved := false
+	for r, u := range records {
+		if noted, ok := m.renewed[r]; ok {
+			u = noted
+		}
 		i, ok := first[u.Unit]
-		return !ok || !u.inPlace(doc.Read(i))
-	}) {
+		if moved = !ok || !u.inPlace(doc.Read(i)); moved {
+			break
+		}
+	}
+	if !open && !moved {
 		return Names{}
 	}
 
-	before := sourcesBefore(records, m.equal)
-	if len(m.equal) > 0 && before != nil {
+	var before map[string]string
+	if len(m.equal) > 0 {
+		before = sourcesBefore(m.held(), m.equal)
+	}
+	if before != nil {
 		m.addEqual()
-	} else if before = nil; open && doc.Written != nil {
+	} else if open && doc.Written != nil {
 		before = sourcesBefore(records, doc.Written())
 	}
 	all, recs := m.all, m.recs
 	at := reconcile.Follow(recs, m.texts(), before)
 	n := Names{was: map[string]string{}, now: map[string]string{}}
 	n.spare, n.unsettled = spare(all, recs, m.texts(), at)
+	recorded := make(map[string]bool, len(records))
+	for _, u := range records {
+		recorded[u.Unit] = true
+	}
+	n.unsettled = slices.DeleteFunc(n.unsettled, func(unit string) bool { return !recorded[unit] })
 	for r, u := range records {
 		if at[r].At != reconcile.Lost && doc.Units[at[r].At] == u.Unit {
 			continue
@@ -159,6 +174,9 @@ type matching struct {
 	recs []reconcile.Record
 	// equal is Document.Equal.
 	equal []UnitState
+	// renewed has the records whose text had another translation when they were
+	// filed (renew), with that one.
+	renewed map[int]UnitState
 	// decided says that a record has a verdict.
 	decided bool
 	// texts is what each block of the document holds.
@@ -166,7 +184,7 @@ type matching struct {
 }
 
 func newMatching(records []UnitState, doc Document) *matching {
-	m := &matching{all: records, recs: make([]reconcile.Record, len(records))}
+	m := &matching{all: records, recs: make([]reconcile.Record, len(records)), renewed: map[int]UnitState{}}
 	for r, u := range records {
 		m.recs[r] = u.record()
 		m.decided = m.decided || u.Decision.ReviewState != ""
@@ -197,7 +215,36 @@ func (m *matching) renew() {
 		n, ok := noted[u.Unit]
 		if ok && u.Revision != "" && n.Revision != "" && n.Revision != model.AbsentRevision && sameSource(u, n) {
 			m.recs[r].Target = named(n.Revision, n.TargetHash)
+			if u.Revision != n.Revision {
+				u.Revision, u.TargetHash = n.Revision, n.TargetHash
+				m.renewed[r] = u
+			}
 		}
+	}
+}
+
+// held lists the records whose text the document still has. A record of a text that
+// is gone keeps its key (Refile), which another text can have by the next note.
+func (m *matching) held() []UnitState {
+	sources := map[string]bool{}
+	for _, t := range m.texts() {
+		for _, source := range t.Source {
+			sources[source] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(m.all), func(u UnitState) bool { return !sources[u.record().Source] })
+}
+
+// recorded reports whether a noted text has a record. A record under its key can
+// also be about a text that the document has lost since (Refile).
+func (m *matching) recorded() func(UnitState) bool {
+	at := make(map[string]UnitState, len(m.all))
+	for _, u := range m.all {
+		at[u.Unit] = u
+	}
+	return func(noted UnitState) bool {
+		u, ok := at[noted.Unit]
+		return ok && (u.Basis == "" && u.ContentHash == "" || sameSource(u, noted))
 	}
 }
 
@@ -216,9 +263,8 @@ type equals struct {
 // count counts the equal texts of every pair a record names.
 func (m *matching) count() map[reconcile.Record]equals {
 	same := sameForm(m.texts())
-	out, has := map[reconcile.Record]equals{}, map[string]bool{}
+	out, has := map[reconcile.Record]equals{}, m.recorded()
 	for r, u := range m.all {
-		has[u.Unit] = true
 		if m.recs[r].Source == "" {
 			continue
 		}
@@ -229,7 +275,7 @@ func (m *matching) count() map[reconcile.Record]equals {
 	}
 	for _, u := range m.equal {
 		pair := pairOf(same(u.record()))
-		if n, ok := out[pair]; ok && !has[u.Unit] {
+		if n, ok := out[pair]; ok && !has(u) {
 			n.was++
 			out[pair] = n
 		}
@@ -290,20 +336,26 @@ func sameForm(texts []reconcile.Text) func(reconcile.Record) reconcile.Record {
 
 // addEqual puts the texts that were equal to one with a record beside the records.
 // A text next to them that occurs once stands there too, so a match knows where
-// each group of equal texts is.
+// each group of equal texts is. So does a text that had the translation of a decision
+// when the text decided had another one already (renew): it can have the key of that
+// text by now, and the decision isn't on it.
 //
 // A text with the words and no translation yet is one more of them where their
 // verdicts differ: which of the equal texts a translated file leaves out is a guess
-// of the reader that pairs it.
+// of the reader that pairs it. Where there are more of those than the note knows of,
+// beside texts that have the translation, the match is told so (reconcile.Text.Unsure).
 func (m *matching) addEqual() {
 	texts := m.texts()
 	same := sameForm(texts)
-	groups, has := map[reconcile.Record][]int{}, map[string]bool{}
+	groups, has := map[reconcile.Record][]int{}, m.recorded()
 	m.all, m.recs = slices.Clone(m.all), slices.Clone(m.recs)
 	for r, rec := range m.recs {
 		m.recs[r] = same(rec)
-		has[rec.Key] = true
 		groups[pairOf(m.recs[r])] = append(groups[pairOf(m.recs[r])], r)
+	}
+	former := make(map[reconcile.Record]bool, len(m.renewed))
+	for r := range m.renewed {
+		former[pairOf(same(m.all[r].record()))] = true
 	}
 	add := func(rec reconcile.Record) {
 		m.all, m.recs = append(m.all, UnitState{Unit: rec.Key}), append(m.recs, rec)
@@ -318,13 +370,13 @@ func (m *matching) addEqual() {
 	for _, u := range m.equal {
 		rec := same(u.record())
 		switch {
-		case has[u.Unit] || rec.Source == "":
+		case has(u) || rec.Source == "":
 		case rec.Target == named(model.AbsentRevision, ""):
 			untranslated = append(untranslated, rec)
 		case len(groups[pairOf(rec)]) > 0:
 			groups[pairOf(rec)] = append(groups[pairOf(rec)], len(m.recs))
 			add(rec)
-		case rec.Target == "" && times[rec.Source] == 1:
+		case former[pairOf(rec)], rec.Target == "" && times[rec.Source] == 1:
 			add(rec)
 		}
 	}
@@ -343,11 +395,27 @@ func (m *matching) addEqual() {
 			add(rec)
 		}
 	}
+	left, without, translated := map[string]int{}, map[string]int{}, map[string]int{}
+	for _, rec := range untranslated {
+		left[rec.Source]++
+	}
+	for _, t := range texts {
+		switch {
+		case len(t.Source) == 0:
+		case len(t.Targets) == 0:
+			without[t.Source[0]]++
+		case slices.Contains(differ[t.Source[0]], t.Targets[0]):
+			translated[t.Source[0]]++
+		}
+	}
 	texts = slices.Clone(texts)
 	for i, t := range texts {
-		if len(t.Targets) == 0 && len(t.Source) > 0 {
-			texts[i].Targets = differ[t.Source[0]]
+		if len(t.Targets) > 0 || len(t.Source) == 0 {
+			continue
 		}
+		words := t.Source[0]
+		texts[i].Targets = differ[words]
+		texts[i].Unsure = translated[words] > 0 && without[words] > left[words]
 	}
 	m.texts = func() []reconcile.Text { return texts }
 }
@@ -400,7 +468,11 @@ func verdictsDiffer(records []UnitState, group []int) bool {
 // spare takes the records off their blocks whose match is a guess and whose
 // verdicts differ (at), and lists the records that say nothing any more: those,
 // and the ones left over where the document holds fewer of a text than there
-// are records. unsettled lists the first kind alone.
+// are records. A record counts there by the translation it names and by the one its
+// text had since (renew). One whose text was written anew is left over too where
+// another text has the words and the translation it names: it would pass to that one
+// once nothing says any more that the two were different texts. unsettled lists the
+// first kind alone.
 func spare(records []UnitState, recs []reconcile.Record, texts []reconcile.Text, at []reconcile.Match) (out, unsettled []string) {
 	groups := map[int][]int{}
 	for r, m := range at {
@@ -424,14 +496,14 @@ func spare(records []UnitState, recs []reconcile.Record, texts []reconcile.Text,
 	}
 	var held map[reconcile.Record]bool
 	for r, m := range at {
-		if m.At != reconcile.Lost {
+		if m.At != reconcile.Lost && (recs[r].Source == "" || slices.Contains(texts[m.At].Source, recs[r].Source)) {
 			continue
 		}
 		if held == nil {
 			held = pairsHeld(texts)
 		}
-		if off[r] || held[reconcile.Record{Source: recs[r].Source, Target: recs[r].Target}] {
-			out = append(out, records[r].Unit)
+		if off[r] || held[pairOf(recs[r])] || held[pairOf(records[r].record())] {
+			at[r].At, out = reconcile.Lost, append(out, records[r].Unit)
 		}
 	}
 	return out, unsettled
@@ -607,6 +679,7 @@ func PairTranslations(records Records, source Document, file Translated) Paired 
 		}
 	}
 	out.guess(certain, len(source.Units), func(i int) bool { return blocks[i].Source != "" })
+	out.leftOver(certain, len(source.Units))
 	last := -1
 	for i, place := range out.At {
 		switch {
@@ -663,6 +736,62 @@ func pairApart(records Records, source Document, file Translated) Paired {
 	return out
 }
 
+// MadeHere turns what somebody else holds of a document's translations into
+// records of the translated file (Records): made lists each text they hold and
+// its translation, and hash is the content hash of the translation in a block of
+// the file (TargetHash).
+//
+// A text of theirs the document doesn't hold says nothing here, and neither does
+// a translation the file doesn't hold. Two readers can give the codes of one
+// translation other names. A translation with the same words therefore counts
+// too, where all of theirs with those words are of one text.
+func MadeHere(made []UnitState, source Document, file Translated, hash func(i int) string) []UnitState {
+	if len(made) == 0 {
+		return nil
+	}
+	held := map[string]bool{}
+	for i, unit := range source.Units {
+		for _, form := range source.Read(i).text(unit).Source {
+			held[form] = true
+		}
+	}
+	// original is what names a text of the document. A record made of it names no
+	// key: which text has a key now says nothing of the file.
+	type original struct{ basis, contentHash string }
+	byRevision, byWords := map[string][]original{}, map[string][]original{}
+	for _, u := range made {
+		var from original
+		switch {
+		case u.Basis != "" && held[named(u.Basis, "")]:
+			from.basis = u.Basis
+		case u.ContentHash != "" && held[named("", u.ContentHash)]:
+			from.contentHash = u.ContentHash
+		default:
+			continue
+		}
+		if u.Revision != "" {
+			byRevision[u.Revision] = append(byRevision[u.Revision], from)
+		}
+		if u.TargetHash != "" && !slices.Contains(byWords[u.TargetHash], from) {
+			byWords[u.TargetHash] = append(byWords[u.TargetHash], from)
+		}
+	}
+	var out []UnitState
+	for i := range file.Units {
+		revision := file.Revision(i)
+		from := byRevision[revision]
+		if len(from) == 0 {
+			if from = byWords[hash(i)]; len(from) != 1 {
+				continue
+			}
+		}
+		for _, of := range from {
+			out = append(out, UnitState{Basis: of.basis, ContentHash: of.contentHash, Revision: revision})
+		}
+	}
+	return out
+}
+
 // naming lists the records that name a translation and the source it was made
 // from.
 func naming(records []UnitState) []UnitState {
@@ -703,6 +832,26 @@ func (p *Paired) guess(known []bool, texts int, recorded func(i int) bool) {
 			}
 		}
 		from, place = i, next
+	}
+}
+
+// leftOver settles the guesses of a file that holds a known translation of every
+// text of the source, which has texts of them. A block nothing is recorded of
+// translates none of those, so its text is gone from the source.
+func (p *Paired) leftOver(known []bool, texts int) {
+	translated := make([]bool, texts)
+	for i, place := range p.At {
+		if known[i] {
+			translated[place] = true
+		}
+	}
+	if texts == 0 || slices.Contains(translated, false) {
+		return
+	}
+	for i := range p.Guess {
+		if p.Guess[i] {
+			p.At[i], p.Guess[i], p.Outdated = reconcile.Lost, false, true
+		}
 	}
 }
 
@@ -879,12 +1028,12 @@ func named(revision, hash string) string {
 // of the same source, for the next draft. The old key keeps its entries: a
 // checkout on another branch may have the text there.
 //
-// Where an entry on the same pair answers under the new key already, it is about
-// an equal text, and nothing is written over it. When this checkout has that text
-// too, the entry is known to be its own, and the view names the entry that the
-// moved text has instead (pin). Otherwise the text has the decision under the new
-// key when the verdicts agree. When they differ it has none, and Refile returns
-// its record, with the key the text has now.
+// Where another entry on the same pair answers under the new key already, it can be
+// about an equal text, and nothing is written over it. The view names the entry that
+// the moved text has instead (pin), when the verdicts agree or when this checkout
+// has the equal text too, so the entry is known to be that one's. Otherwise nothing
+// says whose it is. The text then has no decision, and Refile returns its record,
+// with the key the text has now.
 //
 // A record whose text is gone stays at its key until another record needs it. A
 // spare one leaves this checkout's view.
@@ -906,13 +1055,26 @@ func (w *WorkStore) Refile(ctx context.Context, scope string, variant model.Edit
 		return nil, err
 	}
 	ledger = slices.DeleteFunc(ledger, func(e Entry) bool { return e.State.Variant != variant })
-	answering := map[Pairing]Entry{}
+	answering, byID := map[Pairing]Entry{}, map[string]Entry{}
 	for _, e := range ledger {
-		if _, later := answering[e.State.Pairing()]; !later {
+		byID[e.ID] = e
+		if _, later := answering[e.State.Pairing()]; !later && e.Beside == "" {
 			answering[e.State.Pairing()] = e
 		}
 	}
 	texts := NewTextHistory(held, ledger)
+	pins, err := w.pins(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range pins {
+		if e, ok := byID[r.pin.entry]; ok && r.pairing.Key.Variant == variant {
+			texts.has(r.pairing.Key.Unit, e)
+			if last := answering[r.pairing]; last.Revoked && e.slot() == last.slot() {
+				texts.has(r.pairing.Key.Unit, last)
+			}
+		}
+	}
 
 	var entries []JournalEntry
 	var moved []viewRow
@@ -951,7 +1113,9 @@ func (w *WorkStore) Refile(ctx context.Context, scope string, variant model.Edit
 		if there, taken := answering[row.pairing]; taken {
 			mine, known := texts.own[was]
 			switch {
-			case known && texts.anothers(there, was):
+			case known && !texts.anothers(there, was) && !there.Revoked && there.said() == mine.said():
+				// Another checkout has filed the same decision there.
+			case known && (texts.anothers(there, was) || !there.contradicts(record)):
 				row.pin = pin{entry: mine.ID, over: there.ID}
 			case there.Revoked || !there.State.sameVerdict(record):
 				left, leftOut = append(left, record.Key()), append(leftOut, record)
@@ -987,6 +1151,8 @@ type TextHistory struct {
 	// own is the entry of each record, by the record's key. It is filed under that
 	// key, or under one the text had before (pin).
 	own map[string]Entry
+	// holds names the keys of the records whose own entry each id is.
+	holds map[string][]string
 	// answers names the keys of the records that each entry answers for, by what
 	// the entry says apart from its key.
 	answers map[string][]string
@@ -995,9 +1161,11 @@ type TextHistory struct {
 // NewTextHistory reads entries, latest first, beside the records a checkout
 // holds on the same document.
 func NewTextHistory(records []UnitState, entries []Entry) TextHistory {
-	h := TextHistory{byUnit: map[string][]Entry{}, own: map[string]Entry{}, answers: map[string][]string{}}
+	h := TextHistory{byUnit: map[string][]Entry{}, own: map[string]Entry{}, holds: map[string][]string{}, answers: map[string][]string{}}
 	for _, e := range entries {
-		h.byUnit[e.State.Unit] = append(h.byUnit[e.State.Unit], e)
+		if e.Beside == "" {
+			h.byUnit[e.State.Unit] = append(h.byUnit[e.State.Unit], e)
+		}
 	}
 	for _, u := range records {
 		says := func(e Entry) bool { return !e.Revoked && e.said() == Entry{State: u, Actor: e.Actor}.said() }
@@ -1018,16 +1186,27 @@ func NewTextHistory(records []UnitState, entries []Entry) TextHistory {
 				h.byUnit[u.Unit] = slices.Insert(h.byUnit[u.Unit], 0, under)
 			}
 		}
-		h.own[u.Unit] = e
+		h.has(u.Unit, e)
 		said := e.said()
 		h.answers[said] = append(h.answers[said], u.Unit)
 	}
 	return h
 }
 
+// has notes that e is the own entry of the record under the key unit.
+func (h TextHistory) has(unit string, e Entry) {
+	was := h.own[unit].ID
+	h.holds[was] = slices.DeleteFunc(h.holds[was], func(u string) bool { return u == unit })
+	h.own[unit] = e
+	h.holds[e.ID] = append(h.holds[e.ID], unit)
+}
+
 // anothers reports whether e is known to answer for another record and not for
 // the one unit has.
 func (h TextHistory) anothers(e Entry, unit string) bool {
+	if by := h.holds[e.ID]; len(by) > 0 {
+		return !slices.Contains(by, unit)
+	}
 	of := h.answers[e.said()]
 	return len(of) > 0 && !slices.Contains(of, unit)
 }

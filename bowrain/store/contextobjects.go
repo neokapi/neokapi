@@ -517,7 +517,7 @@ func LockContextWorkspace(ctx context.Context, q Runner, workspaceID string) err
 // WorkspaceProjects implements platstore.ContextTx.
 func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]platstore.ContextProject, error) {
 	rows, err := t.q.QueryContext(ctx, `
-		SELECT p.id, p.context_key FROM projects p, projects self
+		SELECT p.id, p.context_key, p.default_source_language FROM projects p, projects self
 		WHERE self.id = $1 AND p.archived = FALSE
 		  AND (p.id = self.id OR (self.workspace_id <> '' AND p.workspace_id = self.workspace_id))
 		ORDER BY p.id`, projectID)
@@ -528,7 +528,7 @@ func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]p
 	var out []platstore.ContextProject
 	for rows.Next() {
 		var p platstore.ContextProject
-		if err := rows.Scan(&p.ID, &p.Key); err != nil {
+		if err := rows.Scan(&p.ID, &p.Key, &p.Language); err != nil {
 			return nil, fmt.Errorf("list the projects beside project %s: %w", projectID, err)
 		}
 		out = append(out, p)

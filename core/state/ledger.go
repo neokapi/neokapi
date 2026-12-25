@@ -99,6 +99,11 @@ type Entry struct {
 	// to having no decision on it. A withdrawal is an entry of its own, so the
 	// ledger never rewrites what it already holds.
 	Revoked bool
+	// Beside is set on an entry that does not answer for its pairing. Another
+	// entry does, which can be about an equal text, and this one stands beside it.
+	// Only a view that names it reads it. The value is the id of the first entry
+	// on its text that stands there, so later ones on that text follow it.
+	Beside string
 }
 
 // Address is the entry's content address: the SHA-256 over the record, the

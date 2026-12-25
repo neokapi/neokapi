@@ -41,43 +41,30 @@ async function openMenu() {
 }
 
 describe("a project on the workspace home", () => {
-  it("is one row with the name, the voice, the rules, the reach and the last activity", () => {
+  it("is one row with the name, the voice, the reach and the last activity", () => {
     renderRow({
       voice: "Fernwell",
-      context: { project: "prj_fernwell", rules: 23, suggested: 0, conflicts: 0, terms: 0, new: 0 },
       sharing: { kind: "local", from: "default", workspace: LOCATION },
     });
     expect(cell("name")).toBe("Fernwell");
     expect(cell("voice")).toBe("Fernwell");
-    expect(cell("rules")).toBe("23 rules");
     expect(cell("reach")).toBe("this Mac");
     expect(cell("active")).toBe("3 hours ago");
-    expect(document.querySelector("[data-slot='workspace-project-rules']")?.className).toContain(
-      "tabular-nums",
-    );
+    // On a narrow list the two last stand under the name.
+    expect(cell("meta")).toBe("this Mac · 3 hours ago");
   });
 
   it("says when no voice is bound and leaves the columns it does not know empty", () => {
     renderRow({});
     expect(cell("voice")).toBe("no voice");
-    expect(cell("rules")).toBe("");
     expect(cell("reach")).toBe("");
   });
 
-  it("uses the singular for one rule", () => {
-    renderRow({
-      context: { project: "prj_fernwell", rules: 1, suggested: 0, conflicts: 0, terms: 0, new: 0 },
-    });
-    expect(cell("rules")).toBe("1 rule");
-  });
-
-  it("keeps the project key, the paths and the count of what is new off the row", () => {
-    renderRow({
-      context: { project: "prj_fernwell", rules: 2, suggested: 0, conflicts: 0, terms: 0, new: 7 },
-    });
+  it("keeps the project key, the paths and the number that waits off the row", () => {
+    renderRow({ context: { project: "prj_fernwell", suggested: 7, conflicts: 0 } });
     expect(screen.queryByText("prj_fernwell")).not.toBeInTheDocument();
     expect(screen.queryByText("/fakehome/src/fernwell")).not.toBeInTheDocument();
-    expect(screen.queryByText(/7 new/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("workspace-project")).not.toHaveTextContent("7");
   });
 
   it("opens its checkout from Open", async () => {
@@ -143,6 +130,7 @@ describe("the row's menu", () => {
     renderRow({ checkouts: [checkout("fernwell", true)] });
     expect(screen.queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Open context/ })).toBeInTheDocument();
+    expect(cell("gone")).toBe("Folder missing");
   });
 
   it("has no path to copy for a project with no checkout here", async () => {

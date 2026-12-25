@@ -45,6 +45,9 @@ type loggedConnectorCall struct {
 	Stream string `json:"stream,omitempty"`
 	// Collections are the collections a pull was limited to.
 	Collections []string `json:"collections,omitempty"`
+	// ReplaceSettings is whether a push writes its settings over the
+	// server's.
+	ReplaceSettings bool `json:"replace_settings,omitempty"`
 }
 
 // connectorRoute is a Mode-C plugin with the generic source-connector
@@ -646,6 +649,24 @@ func TestPullRouteLimitsThePullToCollections(t *testing.T) {
 		calls := r.calls(t)
 		require.NotEmpty(t, calls)
 		assert.Equal(t, []string{"docs", "site"}, calls[len(calls)-1].Collections)
+	})
+
+	t.Run("a push that replaces the settings asks the daemon to", func(t *testing.T) {
+		r := newConnectorRoute(t)
+		stdoutOf(t, func() { require.NoError(t, r.dispatch(t, "push", "-p", proj, "--replace-settings")) })
+		calls := r.calls(t)
+		require.NotEmpty(t, calls)
+		assert.True(t, calls[len(calls)-1].ReplaceSettings)
+	})
+
+	t.Run("an old daemon is refused before it pushes the content alone", func(t *testing.T) {
+		t.Setenv("FAKE_DAEMON_FEATURES", "push.preview.origin")
+		r := newConnectorRoute(t)
+		require.ErrorContains(t, r.dispatch(t, "push", "-p", proj, "--replace-settings"), "the plugin serving it predates --replace-settings")
+		require.ErrorIs(t, r.dispatch(t, "push", "-p", proj, "--replace-settings", "--preview", "--stream", "try"), ErrPreviewCarriesNoSettings)
+		for _, c := range r.calls(t) {
+			assert.NotEqual(t, "Push", c.RPC, "the daemon was asked to push")
+		}
 	})
 
 	t.Run("an old daemon is refused before it pulls", func(t *testing.T) {

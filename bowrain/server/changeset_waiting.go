@@ -60,7 +60,8 @@ func (s *Server) proposeRelease(ctx context.Context, projectID string, key works
 	}
 	res, err := termspush.Apply(ctx, termspush.Stores{Terms: tb, Knowledge: s.KnowledgeStore}, termspush.Params{
 		WorkspaceID: proj.WorkspaceID, ProjectID: projectID,
-		Actor: actor, OnBehalfOf: onBehalf, Release: release,
+		Actor: actor, OnBehalfOf: onBehalf,
+		Release: func(context.Context) (*knowledge.LogReleasePayload, error) { return release, nil },
 	}, nil)
 	if err != nil {
 		return nil, err

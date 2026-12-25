@@ -81,6 +81,15 @@ func vaultProject(t *testing.T) (*App, string, string) {
 // <dir>/out and returns the files it wrote.
 func extractBilingual(t *testing.T, a *App, recipe, dir, format string) []string {
 	t.Helper()
+	require.NoError(t, a.RunExtract(bilingualCommand(t, recipe, format)))
+	out, err := filepath.Glob(filepath.Join(dir, "out", "*"))
+	require.NoError(t, err)
+	return out
+}
+
+// bilingualCommand is the extract command extractBilingual runs.
+func bilingualCommand(t *testing.T, recipe, format string) *EnvCommand {
+	t.Helper()
 	cmd := NewEnvCommand(t.Context(), "extract")
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
@@ -91,10 +100,7 @@ func extractBilingual(t *testing.T, a *App, recipe, dir, format string) []string
 	cmd.Flags().Bool("force", false, "")
 	cmd.Flags().Bool("redact", false, "")
 	cmd.Flags().String("redact-rules", "", "")
-	require.NoError(t, a.RunExtract(cmd))
-	out, err := filepath.Glob(filepath.Join(dir, "out", "*"))
-	require.NoError(t, err)
-	return out
+	return cmd
 }
 
 var (

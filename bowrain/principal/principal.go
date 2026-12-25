@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
@@ -406,8 +407,8 @@ type Request struct {
 }
 
 // Resolve builds the principal of req. A member with no standing in the
-// workspace resolves to a principal with no permissions and ErrNoMember. An
-// API token whose scopes do not parse is ErrUnreadableScope. Any other error
+// workspace resolves to a principal with no permissions and ErrNoMember, and so
+// does a stored token that was deleted or has expired. An API token whose scopes do not parse is ErrUnreadableScope. Any other error
 // is a read that failed (Unresolved): the principal then holds nothing, and
 // nothing was learned about what the caller may do.
 func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) {
@@ -622,7 +623,9 @@ func (r *Resolver) effective(ctx context.Context, workspaceID, projectID, userID
 
 // scopes reads the request's token scopes as stored, empty for no token or a
 // token whose scopes are empty, and the workspace the token was minted in,
-// empty for no token. Scopes that do not parse are ErrUnreadableScope.
+// empty for no token. A token that was deleted or has expired holds nothing, so
+// its member is ErrNoMember: what it was limited to is not known any more.
+// Scopes that do not parse are ErrUnreadableScope.
 func (r *Resolver) scopes(ctx context.Context, req Request) (string, string, error) {
 	raw, ws := req.Scopes, req.TokenWorkspace
 	if !req.ScopesRead {
@@ -632,11 +635,11 @@ func (r *Resolver) scopes(ctx context.Context, req Request) (string, string, err
 		t, err := r.Store.GetAPITokenByID(ctx, req.TokenID)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			// A revoked token narrows nothing it stamped; what it wrote was
-			// judged when it wrote it.
-			return "", "", nil
+			return "", "", ErrNoMember
 		case err != nil:
 			return "", "", fmt.Errorf("load api token %s: %w", req.TokenID, err)
+		case t.ExpiresAt != nil && !time.Now().Before(*t.ExpiresAt):
+			return "", "", ErrNoMember
 		}
 		raw, ws = t.Scopes, t.WorkspaceID
 	}

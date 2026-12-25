@@ -432,6 +432,12 @@ type RecipeGovernance struct {
 	Write string `json:"write,omitempty"`
 	Base  string `json:"base,omitempty"`
 	Head  string `json:"head,omitempty"`
+	// MissingCommit is the git commit the server's governance came from, when
+	// this clone does not have it and so cannot tell what changed since.
+	MissingCommit string `json:"missing_commit,omitempty"`
+	// Replaced names each setting of the server the write replaces, with the
+	// server's value (`kapi push --replace-settings`).
+	Replaced []string `json:"replaced,omitempty"`
 	// DryRun reports that the write was decided and not sent.
 	DryRun bool `json:"dry_run,omitempty"`
 }
@@ -449,14 +455,36 @@ func (o PushOutput) FormatRecipeGovernance(w io.Writer) {
 	case "written":
 		if g.DryRun {
 			fmt.Fprintln(w, "Would send the governance and project settings in kapi.yaml.")
+			g.formatReplaced(w, "They would replace")
 			return
 		}
 		fmt.Fprintf(w, "Sent the governance and project settings in kapi.yaml (write %s). The server applies it for a member who may manage the project, and keeps anyone else's as a suggestion.\n",
 			workspace.ShortOpID(g.Write))
+		g.formatReplaced(w, "They replace")
 	case "behind":
-		fmt.Fprintf(w, "kapi.yaml does not hold the server's governance (write %s). The server keeps its own, and kapi.yaml sent nothing.\n",
+		fmt.Fprintf(w, "The server holds other project settings than kapi.yaml (write %s). It keeps its own, and nothing in kapi.yaml was sent.\n",
 			workspace.ShortOpID(g.Head))
+		if g.MissingCommit != "" {
+			fmt.Fprintf(w, "  The server's come from commit %.12s, which this clone does not have. Fetch the full history (fetch-depth: 0 for actions/checkout) and push again.\n", g.MissingCommit)
+			return
+		}
+		fmt.Fprintln(w, "  `kapi push --replace-settings` sends yours in their place. Add --dry-run to see what differs first.")
 	}
+}
+
+// replacedShown bounds the settings the text names. --json lists each one.
+const replacedShown = 5
+
+// formatReplaced names what the server had where the write replaces it.
+func (g *RecipeGovernance) formatReplaced(w io.Writer, lead string) {
+	if len(g.Replaced) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "  %s on the server: %s", lead, strings.Join(g.Replaced[:min(len(g.Replaced), replacedShown)], ", "))
+	if n := len(g.Replaced) - replacedShown; n > 0 {
+		fmt.Fprintf(w, ", and %d more", n)
+	}
+	fmt.Fprintln(w, ".")
 }
 
 // formatAssets reports the media that travelled with the blocks, and the

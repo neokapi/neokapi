@@ -539,7 +539,11 @@ func (c *Connector) recordPulledDecisions(ctx context.Context, pulled keyedPull)
 			scope = docs.Key(scope)
 		}
 		k := state.Key{Scope: scope, Unit: d.Unit, Variant: variant}
-		if prev, ok := st.Get(ctx, k); ok {
+		prev, ok, err := st.Held(ctx, k)
+		if err != nil {
+			return recorded, skipped, fmt.Errorf("read the decision on %s in %s: %w", d.Unit, d.ItemName, err)
+		}
+		if ok {
 			if prev.Updated != "" && d.Updated != "" && !state.UpdatedBefore(prev.Updated, d.Updated) && !completes(d, prev) {
 				continue // local record is as new or newer: leave it
 			}

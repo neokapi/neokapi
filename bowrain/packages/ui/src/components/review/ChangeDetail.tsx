@@ -33,7 +33,7 @@ import type {
   OpConflict,
 } from "../../types/brand-graph";
 import { Trash2 } from "../icons";
-import { changeSetLines, changeNames } from "./changeLines";
+import { changeSetLines, changeNames, releaseDigests } from "./changeLines";
 import { namedProjects } from "./SuggestedWrite";
 import { approvesAlone } from "./TermDetail";
 import { Fact, Facts, LanguageName, NoPlace, type EntryDetailProps } from "./entryDetail";
@@ -156,6 +156,7 @@ function ChangePane({
   const failure = submit.error ?? approve.error ?? reject.error ?? discard.error;
   const conflicts = apply.data?.conflicts ?? conflictsOf(apply.error);
   const verdict = comment.trim() ? { comment: comment.trim() } : undefined;
+  const digests = releaseDigests(change.ops);
 
   const discarding: DecisionAction[] = change.may_withdraw
     ? [
@@ -209,7 +210,10 @@ function ChangePane({
         label: t("Approve"),
         role: "confirm",
         shortcut: "a",
-        onAct: () => approve.mutate(verdict, { onSuccess: () => onAnswered({ outcome: "moved" }) }),
+        onAct: () =>
+          approve.mutate(digests.length > 0 ? { ...verdict, shown: digests } : verdict, {
+            onSuccess: () => onAnswered({ outcome: "moved" }),
+          }),
       },
     );
   } else if (status === "approved") {

@@ -374,7 +374,14 @@ func (s *PostgresStore) createCollectionTx(ctx context.Context, r storage.Runner
 	if err != nil {
 		return fmt.Errorf("create collection: %w", err)
 	}
-	return nil
+	if c.Stream == "" || c.Stream == mainStream {
+		return nil // it hides none
+	}
+	streams, err := madeFrom(ctx, r, c.ProjectID, c.Stream)
+	if err != nil {
+		return err
+	}
+	return fileUnderSeen(ctx, r, c.ProjectID, streams...)
 }
 
 func (s *PostgresStore) GetCollection(ctx context.Context, projectID, collectionID string) (*platstore.Collection, error) {
@@ -385,11 +392,7 @@ func (s *PostgresStore) GetCollection(ctx context.Context, projectID, collection
 }
 
 func (s *PostgresStore) GetCollectionByName(ctx context.Context, projectID, name, stream string) (*platstore.Collection, error) {
-	row := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, name, kind, item_label, is_default, stream, connector_config, context, owner, context_hash, preview_kind, preview_url, created_at, updated_at
-		 FROM collections WHERE project_id=$1 AND name=$2 AND (stream='' OR stream=$3)`,
-		projectID, name, stream)
-	return s.scanCollectionPg(row)
+	return s.collectionByNameTx(ctx, s.db, projectID, name, stream)
 }
 
 func (s *PostgresStore) GetDefaultCollection(ctx context.Context, projectID string) (*platstore.Collection, error) {
@@ -407,10 +410,14 @@ func (s *PostgresStore) ListCollections(ctx context.Context, projectID, stream s
 // reconciles against the collections its own transition may have just created,
 // so this read has to see them.
 func (s *PostgresStore) listCollectionsTx(ctx context.Context, r storage.Runner, projectID, stream string) ([]*platstore.Collection, error) {
+	streams, err := collectionStreams(ctx, r, projectID, stream)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.QueryContext(ctx,
 		`SELECT id, project_id, name, kind, item_label, is_default, stream, connector_config, context, owner, context_hash, preview_kind, preview_url, created_at, updated_at
-		 FROM collections WHERE project_id=$1 AND (stream='' OR stream=$2)
-		 ORDER BY is_default DESC, name`, projectID, stream)
+		 FROM collections c WHERE `+onStreams("c")+`
+		 ORDER BY is_default DESC, name`, projectID, streams)
 	if err != nil {
 		return nil, fmt.Errorf("list collections: %w", err)
 	}

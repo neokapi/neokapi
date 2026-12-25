@@ -7,7 +7,6 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/format"
-	"github.com/neokapi/neokapi/core/graph"
 )
 
 // changeKind discriminates a changeEntry: an asset change (a term, a content
@@ -22,10 +21,10 @@ const (
 )
 
 // changeEntry is one change on its way to the store or the file it changes:
-// an asset operation of a change set (assetEntry), a rule a context operation
-// lands (contextOpsSession.assetEntries), or a code comment a comment change
-// set rewrites (applyCommentSet). Only the fields relevant to its Kind are
-// set.
+// an asset operation of a change set (assetEntry), a pair of the content memory
+// a context operation lands (contextOpsSession.landAt), or a code comment a
+// comment change set rewrites (applyCommentSet). Only the fields relevant to
+// its Kind are set.
 type changeEntry struct {
 	Kind changeKind
 
@@ -55,25 +54,6 @@ type changeEntry struct {
 	DoNotTranslate *bool
 	// Replacement is the wording to use instead of a discouraged term.
 	Replacement string
-	// Profile scopes a new term's concept to the profile a rule's evidence was
-	// seen at. Only a kept or settled rule sets it.
-	Profile string
-	// AllProfiles clears the profile a term's concept is scoped to, so it
-	// holds across the project. Only a rule a person widened to the project
-	// sets it.
-	AllProfiles bool
-	// Coordinates scope a new term's concept to the point a rule's evidence
-	// was seen at (termtypes.PropCoordinates), beside its profile. Only a kept or
-	// settled rule sets them.
-	Coordinates map[string]string
-	// Rescope moves the concept a term joins to Profile and Coordinates, for a
-	// rule a person widened: its concept was scoped to the narrower point the
-	// rule held at, and now holds where the rule does.
-	Rescope bool
-	// Validity bounds the term's lifetime, for a rule kept with a window:
-	// the term answers from ValidFrom until ValidTo, as checks, retrieval and
-	// drafting read it. Only a kept or settled rule sets it.
-	Validity *graph.Validity
 	// Advisory, for a discouraged term, makes a use of it report without
 	// failing a check.
 	Advisory bool

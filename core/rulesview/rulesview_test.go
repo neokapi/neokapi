@@ -243,6 +243,7 @@ func TestSentence(t *testing.T) {
 		{"a word to write", term("encryption", ""), "Write encryption."},
 		{"a word to avoid", rule(profile.TermRule{Term: "widgetron"}, nil), "Avoid widgetron."},
 		{"a word that is accepted", rule(profile.TermRule{Replacement: "log on"}, &optypes.TermEntry{Status: model.TermAdmitted}), "Accept log on."},
+		{"a word that is approved", rule(profile.TermRule{Replacement: "log on"}, &optypes.TermEntry{Status: model.TermApproved}), "Write log on."},
 		{"a retired word", rule(profile.TermRule{Term: "log on", Replacement: "sign in"}, &optypes.TermEntry{Status: model.TermDeprecated}), "Write sign in, not log on, which is deprecated."},
 		{"a word in another language", rule(profile.TermRule{Replacement: "passord"}, &optypes.TermEntry{Locale: "nb"}), "In nb, write passord."},
 		{"a standing that contradicts the rule", rule(profile.TermRule{Term: "log on"}, &optypes.TermEntry{Status: model.TermPreferred}), "Avoid log on."},

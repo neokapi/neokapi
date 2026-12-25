@@ -407,7 +407,9 @@ func (t *RedactTool) transform(v tool.BlockView) (tool.EditPlan, error) {
 		return tool.EditPlan{}, nil
 	}
 	var plan tool.EditPlan
-	newRuns, records, edits, err := t.redactRuns(v, v.SourceRuns(), v.SourceLocale(), true, t.opts)
+	look := t.lookFor(v)
+	newRuns, records, edits, err := t.redactRuns(v, v.SourceRuns(), v.SourceLocale(), look, t.opts)
+	look.at = nil
 	if err != nil {
 		return tool.EditPlan{}, err
 	}
@@ -423,7 +425,7 @@ func (t *RedactTool) transform(v tool.BlockView) (tool.EditPlan, error) {
 			opts := t.opts
 			opts.TokenPrefix = tokenPrefix(opts) + string(locale) + "-"
 			opts.Known = known
-			tr, recs, _, err := t.redactRuns(v, v.TargetRuns(locale), locale, false, opts)
+			tr, recs, _, err := t.redactRuns(v, v.TargetRuns(locale), locale, look, opts)
 			if err != nil {
 				return tool.EditPlan{}, err
 			}
@@ -498,29 +500,24 @@ func continueEntry(v tool.BlockView, opts redaction.RedactOptions) redaction.Red
 // redaction.Redact carves in, and each plural form and select case is
 // redacted the same way under a token prefix of its own. A sequence holding a
 // plural or a select reports one edit over its whole text, since the text of
-// a form has no position in the sequence's own. Entity overlays anchor to the
-// source's own text, so they drive the top of the source only.
-func (t *RedactTool) redactRuns(v tool.BlockView, runs []model.Run, locale model.LocaleID, source bool, opts redaction.RedactOptions) ([]model.Run, []redaction.Redacted, []model.RunEdit, error) {
+// a form has no position in the sequence's own.
+func (t *RedactTool) redactRuns(v tool.BlockView, runs []model.Run, locale model.LocaleID, look lookout, opts redaction.RedactOptions) ([]model.Run, []redaction.Redacted, []model.RunEdit, error) {
 	if len(runs) == 0 {
 		return nil, nil, nil, nil
 	}
-	text := redaction.TextOf(runs)
 	var matches []redaction.Match
-	if t.rules != nil {
-		ms, err := t.rules.Detect(v.Context(), text, locale)
+	if look.unplaced != "" {
+		if text := redaction.TextOf(runs); strings.TrimSpace(text) != "" {
+			matches = []redaction.Match{{End: len(text), Category: look.unplaced, Original: text}}
+		}
+	} else {
+		ms, err := redaction.DetectRuns(v.Context(), look.detector, runs, locale)
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("redact: %w", err)
 		}
-		matches = append(matches, ms...)
+		matches = redaction.NormalizeMatches(slices.Concat(ms, look.at))
 	}
-	if t.useEntities && source {
-		ems := t.entityMatches(v, text)
-		for _, m := range ems {
-			t.found.Add(m.Original, m.Category)
-		}
-		matches = append(matches, ems...)
-	}
-	matches = redaction.NormalizeMatches(matches)
+	look.at = nil
 	out, records, edits := runs, []redaction.Redacted(nil), []model.RunEdit(nil)
 	if len(matches) > 0 {
 		out, records, edits = redaction.Redact(runs, matches, continueEntry(v, opts))
@@ -540,7 +537,7 @@ func (t *RedactTool) redactRuns(v tool.BlockView, runs []model.Run, locale model
 			for form, fr := range r.Plural.Forms {
 				fopts := opts
 				fopts.TokenPrefix = prefix + string(form) + "-"
-				nr, recs, _, err := t.redactRuns(v, fr, locale, false, fopts)
+				nr, recs, _, err := t.redactRuns(v, fr, locale, look, fopts)
 				if err != nil {
 					return nil, nil, nil, err
 				}
@@ -556,7 +553,7 @@ func (t *RedactTool) redactRuns(v tool.BlockView, runs []model.Run, locale model
 			for key, cr := range r.Select.Cases {
 				copts := opts
 				copts.TokenPrefix = prefix + key + "-"
-				nr, recs, _, err := t.redactRuns(v, cr, locale, false, copts)
+				nr, recs, _, err := t.redactRuns(v, cr, locale, look, copts)
 				if err != nil {
 					return nil, nil, nil, err
 				}
@@ -626,6 +623,7 @@ func (t *RedactTool) vaultSecrets(v tool.BlockView, secrets []tool.Secret) error
 	if ann.Values == nil {
 		ann.Values = make(map[string]redaction.RedactedValue, len(secrets))
 	}
+	ann.Unplaced = ann.Unplaced || t.lookFor(v).unplaced != ""
 	for _, s := range secrets {
 		ann.Values[s.Token] = toValue(s)
 		if s.Locale.IsEmpty() {
@@ -649,11 +647,31 @@ func (t *RedactTool) vaultSecrets(v tool.BlockView, secrets []tool.Secret) error
 	return nil
 }
 
-// entityMatches turns the block's EntityAnnotations into redaction matches,
-// keeping only the configured categories. Offsets reported by the extractor
-// are reconciled against the source text so byte spans are exact.
-func (t *RedactTool) entityMatches(v tool.BlockView, text string) []redaction.Match {
-	var out []redaction.Match
+// A lookout is what the redact step looks for in the texts of one block.
+type lookout struct {
+	// detector finds the values the rules name, and the names of the block's
+	// entities wherever a text of the block writes them.
+	detector redaction.Detector
+	// at are the entities where the extractor placed them, in the source's own
+	// text. Entity overlays anchor to that text, so they hold there only.
+	at []redaction.Match
+	// unplaced is the category of an entity the source does not write in any
+	// form, or "". Nothing says then which part to withhold, so each text of the
+	// block is withheld whole, and no request carries the block.
+	unplaced string
+}
+
+// lookFor returns what the redact step looks for in the block: the rules, and
+// the block's entities of the configured categories. It adds each entity's name
+// to the values the policy looks for in the rest of a request: as the extractor
+// writes it, and as the text does.
+func (t *RedactTool) lookFor(v tool.BlockView) lookout {
+	look := lookout{detector: t.rules}
+	if !t.useEntities {
+		return look
+	}
+	runs, named := v.SourceRuns(), &redaction.FoundValues{}
+	look.detector = redaction.Detectors{t.rules, named}
 	for _, span := range v.OverlaySpans(model.OverlayEntity) {
 		ea, ok := span.Value.(*model.EntityAnnotation)
 		if !ok {
@@ -663,12 +681,63 @@ func (t *RedactTool) entityMatches(v tool.BlockView, text string) []redaction.Ma
 		if !t.entityCats[cat] {
 			continue
 		}
-		hintStart, hintEnd := span.Range.ByteSpan(v.SourceRuns())
-		start, end, ok := locateSpan(text, ea.Text, hintStart, hintEnd)
-		if !ok {
-			continue
+		from, to := span.Range.ByteSpan(runs)
+		name := ea.Text
+		if strings.TrimSpace(name) == "" {
+			name = model.RunsText(runs)[from:to]
 		}
-		out = append(out, redaction.Match{Start: start, End: end, Category: cat, Original: text[start:end]})
+		values := valuesInForms(runs, name)
+		if start, end, ok := redaction.LocateNear(runs, name, from, to); ok {
+			look.at = append(look.at, redaction.Match{Start: start, End: end, Category: cat, Original: redaction.TextOf(runs)[start:end]})
+			values = append(values, redaction.ValuesAt(runs, start, end)...)
+		}
+		if len(values) == 0 && !withheldEarlier(v, name) {
+			look.unplaced = cat
+		}
+		for _, value := range append(values, name) {
+			named.Add(value, cat)
+			t.found.Add(value, cat)
+		}
+	}
+	return look
+}
+
+// withheldEarlier reports whether an earlier redact step over the block withheld
+// value, which is why its text no longer writes it.
+func withheldEarlier(v tool.BlockView, value string) bool {
+	entry, ok := v.Annotations()[redaction.SecretAnnotationKey].(*redaction.SecretAnnotation)
+	if !ok || entry == nil {
+		return false
+	}
+	for _, held := range entry.Values {
+		if _, _, ok := redaction.Locate([]model.Run{model.TextR(held.Value())}, value); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// valuesInForms returns how the plural forms and the select cases of runs write
+// value, for those that do.
+func valuesInForms(runs []model.Run, value string) []string {
+	var out []string
+	in := func(form []model.Run) {
+		if start, end, ok := redaction.Locate(form, value); ok {
+			out = append(out, redaction.ValuesAt(form, start, end)...)
+		}
+		out = append(out, valuesInForms(form, value)...)
+	}
+	for _, r := range runs {
+		if r.Plural != nil {
+			for _, form := range r.Plural.Forms {
+				in(form)
+			}
+		}
+		if r.Select != nil {
+			for _, form := range r.Select.Cases {
+				in(form)
+			}
+		}
 	}
 	return out
 }
@@ -680,29 +749,4 @@ func entityCategory(t model.EntityType) string {
 		return redaction.CategoryOrg
 	}
 	return bare
-}
-
-// locateSpan returns exact byte offsets for an entity. It trusts the reported
-// offsets when they slice to the expected text, then tries interpreting them
-// as rune offsets, then falls back to locating the text by content.
-func locateSpan(text, want string, start, end int) (int, int, bool) {
-	if want == "" {
-		return 0, 0, false
-	}
-	if start >= 0 && end <= len(text) && start < end && text[start:end] == want {
-		return start, end, true
-	}
-	// Reported offsets may be rune-based; convert to byte offsets.
-	runes := []rune(text)
-	if start >= 0 && end <= len(runes) && start < end {
-		bs := len(string(runes[:start]))
-		be := len(string(runes[:end]))
-		if be <= len(text) && text[bs:be] == want {
-			return bs, be, true
-		}
-	}
-	if i := strings.Index(text, want); i >= 0 {
-		return i, i + len(want), true
-	}
-	return 0, 0, false
 }

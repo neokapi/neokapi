@@ -1,6 +1,7 @@
 package redaction
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -190,7 +191,7 @@ func splitAtCodes(runs []model.Run, matches []Match) []Match {
 		piece := func(end int) {
 			text := m.Original[start-m.Start : end-m.Start]
 			if strings.TrimSpace(text) != "" {
-				out = append(out, Match{Start: start, End: end, Category: m.Category, Original: text, whole: m.Original})
+				out = append(out, Match{Start: start, End: end, Category: m.Category, Original: text, whole: cmp.Or(m.whole, m.Original)})
 			}
 			start = end
 		}

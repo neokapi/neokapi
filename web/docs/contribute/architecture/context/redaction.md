@@ -144,7 +144,14 @@ contract derived from config. When `redact`'s config enables entities, a
 contract resolver makes its `entity` port required. A flow with no upstream
 producer then fails data-flow validation. It does not pass content through
 unredacted
-([the tool system](../engine/tool-system.md)).
+([the tool system](../engine/tool-system.md)). A route that runs no entity step
+at all, such as an extract, rejects a policy that detects entities.
+
+An entity annotation has a name and a place, and a model often gets the place
+wrong. `redact` therefore withholds the name wherever it stands in the text, in
+every form a rule finds a term in. **An entity is never skipped.** When the name is
+nowhere in the text, no part of the text can be singled out, so `redact` withholds
+all of it and no request carries it.
 
 ### Redaction as a structured edit {#redaction-is-a-structured-edit}
 
@@ -262,8 +269,8 @@ The redact step stores its policy on each block's secret annotation. A tool's
 view of the block binds the redaction egress to the call's context. Every AI
 tool wraps its provider in a redacting wrapper. The wrapper redacts every text
 part and request field before the provider sends it. It matches the policy's
-rules. It also matches, by literal text, every original that the request's
-blocks have already withheld. A value that an entity step found is therefore
+rules. It also matches every original that the request's blocks have already
+withheld, inside a longer word too, since a language adds endings to a name. A value that an entity step found is therefore
 also redacted where it appears outside the block. A withheld value is shown as
 the token that the request already uses for it. A value found only outside
 the block gets a new token, stored in the block's entry, so `unredact` can
@@ -272,13 +279,20 @@ The prompt recorder runs inside the wrapper, so `--explain-prompts` shows the
 request as sent.
 
 A provider can draw its prompt from the fields of a request, so the policy is
-applied once more to the finished messages. The search reads a text in every
-form a request can write it: as it is, with JSON escapes and character
-references decoded, without formatting, and with the marks in a key or an
-address read as spaces. **A request that still holds a value after this is not
+applied once more to the finished messages. **A request that still holds a value after this is not
 sent.** The error names the text by document and position, never by the value.
 A tool that translates leaves the text out and goes on. A tool that judges stops,
 because a check that skips a text would report it as passed.
+
+The redact step, the egress and the search of an extracted file read a text in
+the same ways, so the redact step replaces what a search would refuse. Each reads
+the text as it is, with JSON escapes, character references and percent signs
+decoded, without formatting, and with the marks in a key or an address as spaces.
+In each of these, a term and a withheld value are compared as a reader sees them:
+any white space is one space, a character that shows nothing counts for nothing,
+and a letter is the same as one character or as two. A `pattern` rule means what
+its author wrote, white space included. A match covers the whole stretch of the
+text, and the vault keeps that stretch, so a restore gives back the same bytes.
 
 Two paths are outside the wrapper. Media payloads are outside it because rules
 cannot match them. Machine-translation plugin engines are outside it because

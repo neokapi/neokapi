@@ -536,10 +536,10 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		// What of the project's log waits for this pusher's review travels in
 		// the change-set the push proposes.
-		var release *knowledge.LogReleasePayload
+		var release func(context.Context) (*knowledge.LogReleasePayload, error)
 		if !ledger.empty() {
-			if release, aerr = pushRelease(ctx, tx, projectID, manifest.ActorID); aerr != nil {
-				return fmt.Errorf("context ledger: %w", aerr)
+			release = func(ctx context.Context) (*knowledge.LogReleasePayload, error) {
+				return pushRelease(ctx, tx, projectID, manifest.ActorID)
 			}
 		}
 		termsResult, aerr = applyPushTerms(ctx, st, workspaceID, projectID, stream, pushTerms{

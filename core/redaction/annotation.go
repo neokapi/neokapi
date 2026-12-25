@@ -37,6 +37,10 @@ type SecretAnnotation struct {
 	Policy *Policy
 	// Place is where the block sits, which is how a message names it.
 	Place Place
+	// Unplaced says that an entity step named a value the block's text does not
+	// write, so nothing says which part of the text to withhold. The redact step
+	// withholds all of it, and no request carries the block ([Egress.Redact]).
+	Unplaced bool
 }
 
 // A Place is a block's document, as its path in the project, and its number

@@ -1,3 +1,5 @@
+import type { ProjectFilter } from "../types/api";
+
 /**
  * Query-key factory for Kapi Desktop react-query usage.
  *
@@ -152,6 +154,9 @@ export const qk = {
   // Places read in their documents, by request.
   passages: (tabID: string) => ["passages", tabID] as const,
   reviewQueue: (tabID: string) => ["review-queue", tabID] as const,
+  /** Under reviewQueue, so whatever moves the list moves its counts. */
+  reviewCounts: (tabID: string, filter: ProjectFilter | null) =>
+    ["review-queue", tabID, "counts", filter] as const,
   reviewUnits: (tabID: string) => ["review-unit", tabID] as const,
   reviewUnit: (tabID: string, locale: string, file: string, key: string) =>
     ["review-unit", tabID, locale, file, key] as const,

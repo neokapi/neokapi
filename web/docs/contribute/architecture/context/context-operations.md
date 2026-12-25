@@ -271,6 +271,46 @@ The log therefore contains each rule twice:
 
 A call that changes a rule or a note refreshes the rules files when it ends.
 
+### Answers given on a server {#an-answer-takes-effect-where-it-is-given}
+
+A person answers a suggestion in a checkout or on a server. The rule is in
+force as soon as the answer is, in both places.
+
+- A checkout records the answer and then writes the term. A push sends both.
+- A server writes the term itself, in the transaction that records the answer
+  or approves a pushed one. It compares the rules in force before and after,
+  and records one store write for each rule that came into force, changed or
+  was taken out. The write names the rule as its cause and the member who
+  answered as its author. Every checkout receives it with an ordinary pull.
+
+Both sides derive the rows from the rule and the terms that are already there,
+with one shared function. A rule that was kept in two places is therefore one
+term. A push that brings a kept rule together with its store write adds nothing
+to it, in whatever order the log holds the two, and the words keep the status
+that their author gave them. If the push says something else about a word than its
+rule does, the approval writes what the rule says, and the reviewer is shown that.
+
+Each project's log holds its own share of a term that several projects have.
+An answer writes the term in each of these logs, so it needs the right to change
+the term and to review rules in every one of those projects. If the member lacks
+it in one of them, the whole answer stands as a suggestion.
+
+A rule can name a lifetime that the terms store cannot hold. Such a rule is
+refused when it is recorded, kept or approved, and the error says why.
+
+A server carries out the answers of a log that holds no store write for them, once
+per project and with the rights that the members who answered have today. It
+leaves a rule alone if somebody has written its words since the answer. If an
+answer cannot be carried out, the rule becomes a suggestion again, and a verdict
+records who gave the answer and why it lapsed (`workspace.GateLapse`):
+
+- the member may no longer decide about the term, or has left;
+- the answer came with an API token that may not decide about it, or that is gone;
+- the terms say to write the word that the rule avoids;
+- the terms store cannot hold the rule's dates.
+
+After that, a rule is in force or it waits for a person.
+
 ### Importing a checkout's context files {#reading-a-checkouts-context-files-is-an-operation-too}
 
 `kapi store import` is the only command that opens a context file in a
@@ -613,6 +653,13 @@ since in the repository, so the push writes over the head. This is how a
 fresh clone in CI, which holds no sync state, sends a change to `kapi.yaml`. A head
 that names no commit, or a commit outside the history, such as one a
 shallow clone lacks, leaves `kapi.yaml` behind.
+
+A person can settle a head that `kapi.yaml` cannot match, or one that
+conflicts with it: `kapi push --replace-settings` writes over the head and
+names what the head held otherwise (`host.ReplaceGovernance`). The write rests
+on the head this push read, so the server refuses it when its head has moved
+since. Admission judges it as any other governance write. No other command
+replaces a head this way.
 
 `kapi.yaml` owns the target languages and the converge policy. A person who
 manages the project can change either on the server: the language toggle and

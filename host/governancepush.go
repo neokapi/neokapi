@@ -68,6 +68,13 @@ type GovernanceStage struct {
 	// Head is the head of the governance this checkout's log holds, "" for
 	// none.
 	Head string
+	// HeadCommit is the git commit Head was read from, set for
+	// GovernanceBehind when the head names one that this clone does not
+	// have. A shallow clone lacks the commits before its depth.
+	HeadCommit string
+	// Replaced is what the head holds otherwise than the recipe, set when
+	// ReplaceGovernance writes over it.
+	Replaced []GovernanceChange
 	// Op is the governance write the push carries, Base the head it was
 	// written over, and Objects the remote objects that carry it.
 	Op      string
@@ -154,14 +161,14 @@ func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g pr
 		newer = head.ID > agreed.Head && head.Digest() != agreed.Digest
 	}
 	switch {
-	case agreed.Digest == out.Digest && newer:
+	case agreed.Digest == out.Digest && newer, head != nil && agreed.Digest == "":
 		out.State = GovernanceBehind
+		if head.Commit != "" && !holdsCommit(ctx, layout, head.Commit) {
+			out.HeadCommit = head.Commit
+		}
 		return out, nil
 	case agreed.Digest == out.Digest:
 		out.State = GovernanceUnchanged
-		return out, nil
-	case head != nil && agreed.Digest == "":
-		out.State = GovernanceBehind
 		return out, nil
 	case newer:
 		out.Conflict, err = governanceConflict(ctx, w, agreed, head, g)
@@ -205,6 +212,45 @@ func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g pr
 	out.State, out.Op, out.Base, out.Objects = GovernanceWritten, op.ID, g.Base, objs
 	out.Agreement = &GovernanceAgreement{Digest: out.Digest, Head: op.ID}
 	return out, nil
+}
+
+// ReplaceGovernance stages a write of the recipe's governance g over the head
+// this checkout holds, whatever the checkout last agreed with, and names what
+// the head holds otherwise (GovernanceStage.Replaced). A person asks for it:
+// it settles a head the recipe cannot agree with, such as one written before
+// writes named their commit. The write rests on the head read here, so the
+// venue refuses it when its head has moved, and admission judges it as any
+// other. A venue without governance, or one that holds g, is answered as by
+// StageGovernanceWrite.
+func (a *App) ReplaceGovernance(ctx context.Context, projectPath string, g projector.Governance, at GovernanceAt) (GovernanceStage, error) {
+	layout, err := project.LayoutFor(projectPath)
+	if err != nil {
+		return GovernanceStage{}, err
+	}
+	w, err := a.Projector(ctx, layout.Root)
+	if err != nil {
+		return GovernanceStage{}, err
+	}
+	head, err := w.Governance(ctx)
+	if err != nil {
+		return GovernanceStage{}, err
+	}
+	var agreed GovernanceAgreement
+	if head != nil {
+		agreed = GovernanceAgreement{Digest: head.Digest(), Head: head.ID}
+	}
+	stage, err := a.StageGovernanceWrite(ctx, projectPath, g, agreed, at)
+	if err != nil || head == nil || stage.State != GovernanceWritten {
+		return stage, err
+	}
+	stage.Replaced, err = governanceNotTaken(g, head.Governance, g)
+	return stage, err
+}
+
+// holdsCommit reports whether the project's clone has the git commit.
+func holdsCommit(ctx context.Context, layout project.Layout, commit string) bool {
+	_, err := gitOutput(ctx, filepath.Dir(layout.RecipePath), "cat-file", "-e", commit+"^{commit}")
+	return err == nil
 }
 
 // governanceConflict says why the recipe's governance g is not written over

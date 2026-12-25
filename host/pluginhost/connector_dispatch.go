@@ -69,6 +69,9 @@ type SourceConnectorCall struct {
 	// commit its content is built from.
 	Origin venue.OverlayOrigin
 	Head   string
+	// ReplaceSettings makes a push write the governance and project settings
+	// in kapi.yaml over the server's (--replace-settings).
+	ReplaceSettings bool
 	// JSON makes push and pull print their result as one JSON object (--json)
 	// rather than as lines of text.
 	JSON bool
@@ -218,6 +221,7 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.StringVar(&call.Stream, "stream", "", "stream to push to (default: the checkout's branch or CI branch)")
 		flags.BoolVar(&call.Preview, "preview", false, "push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: name it with --stream or --pr (default: the pull or merge request of the CI job)")
 		flags.StringVar(&call.PullRequest, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
+		flags.BoolVar(&call.ReplaceSettings, "replace-settings", false, "send the languages, rules and other project settings in kapi.yaml in place of the server's, also when this checkout never took those; --dry-run names what they replace")
 	case "pull":
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
@@ -321,6 +325,14 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		if call.PullRequest != "" && !call.Preview {
 			return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
 		}
+		if call.ReplaceSettings {
+			if call.Preview {
+				return ErrPreviewCarriesNoSettings
+			}
+			if err := replaceSettingsTaken(ctx, pb.NewDaemonControlServiceClient(client.Conn)); err != nil {
+				return err
+			}
+		}
 		if call.Preview {
 			if err := previewTaken(ctx, pb.NewDaemonControlServiceClient(client.Conn)); err != nil {
 				return err
@@ -339,6 +351,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			OverlayOriginKind: call.Origin.Kind,
 			OverlayOriginRef:  call.Origin.Ref,
 			OverlayHead:       call.Head,
+			ReplaceSettings:   call.ReplaceSettings,
 		})
 		if err != nil {
 			if refused := refusedPushReport(err); refused != nil && call.JSON {
@@ -478,6 +491,31 @@ func previewTaken(ctx context.Context, dc pb.DaemonControlServiceClient) error {
 		return nil
 	}
 	return errors.New("kapi push --preview did not run: the plugin serving it predates overlay origins. Update the plugin with kapi plugin update")
+}
+
+// ErrPreviewCarriesNoSettings refuses --replace-settings on a preview push,
+// which sends the content alone.
+var ErrPreviewCarriesNoSettings = errors.New("--replace-settings sends the project settings in kapi.yaml, and a --preview push sends only the content")
+
+// FeaturePushReplaceSettings is the HealthResponse feature of a daemon that
+// acts on PushRequest.replace_settings.
+const FeaturePushReplaceSettings = "push.replace_settings"
+
+// replaceSettingsTaken refuses a push that replaces the server's settings
+// before anything is sent when the daemon does not say it acts on
+// PushRequest.replace_settings. A daemon older than the field would send the
+// content and leave the settings.
+func replaceSettingsTaken(ctx context.Context, dc pb.DaemonControlServiceClient) error {
+	callCtx, cancel := context.WithTimeout(ctx, connectorRPCTimeout)
+	defer cancel()
+	h, err := dc.Health(callCtx, &pb.HealthRequest{})
+	if err != nil {
+		return fmt.Errorf("daemon Health: %w", err)
+	}
+	if slices.Contains(h.GetFeatures(), FeaturePushReplaceSettings) {
+		return nil
+	}
+	return errors.New("kapi push --replace-settings did not run: the plugin serving it predates --replace-settings. Update the plugin with kapi plugin update")
 }
 
 // FeaturePullCollections is the HealthResponse feature of a daemon that acts

@@ -151,7 +151,7 @@ type DesktopShot = {
 
 const DESKTOP_SHOTS: DesktopShot[] = [
   { name: "open", story: "components-openscreen--recent-folders", marker: '[data-slot="open-screen"]' },
-  { name: "overview", story: "project-screens-overview--suggestions-pending", marker: '[data-slot="overview-counts"]' },
+  { name: "overview", story: "pages-overviewpage--something-waits", marker: '[data-slot="needs-you"]' },
   { name: "decide", story: "components-contexthub--whats-new", heading: / · Decide$/ },
   { name: "reader", story: "project-screens-reader--findings-with-fixes", marker: '[data-slot="reader-blocks"]' },
   { name: "rules", story: "project-screens-rules--kept-by", marker: '[data-slot="kept-rules"]' },
@@ -162,8 +162,8 @@ const DESKTOP_SHOTS: DesktopShot[] = [
   {
     name: "context-home",
     story: "components-apphome--several-projects",
-    heading: "Your context",
-    marker: '[data-slot="app-home"]',
+    heading: "All projects",
+    marker: '[data-slot="needs-you"]',
   },
 ];
 

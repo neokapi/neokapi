@@ -66,6 +66,13 @@ func resolveRedaction(cmd Command, ctx *project.ProjectContext, rootDir, relPath
 	if len(eff.Detectors) == 0 {
 		eff.Detectors = []string{"rules"}
 	}
+	if hasDetector(eff.Detectors, "entities") {
+		// Entity detection reads the entity annotations an entity-extract step
+		// leaves on a block, and extract runs none, so the file would hold the
+		// names while recording that it withholds them.
+		at := ctx.Project.RedactionForPath(relPath).At
+		return nil, fmt.Errorf("extract: the redaction policy at %s detects entities, which needs an entity-extract step that an extraction does not run, so the file would hold the values the policy withholds. Set %s.detectors to [rules]", at, at)
+	}
 	if eff.Rules == "" {
 		return nil, fmt.Errorf("extract: redaction is enabled for %s but no rules file is set. Set rules: on the redaction policy that covers it in kapi.yaml (defaults.redaction, or its collection's or item's redaction:) or pass --redact-rules", relPath)
 	}
@@ -349,7 +356,7 @@ func (a *App) RunExtract(cmd Command) error {
 			if pe, raw, ok := prior.reuse(layout, key, outPath); ok {
 				held, err := reusedHolds(cmd.Context(), layout, pctx, src, redactionSpecs[src.Relative], pe.ef.Batch, format, raw)
 				if err == nil && held {
-					err = errors.New("it holds a value a redaction rule withholds, put there after kapi wrote it. Run kapi merge with the file, or kapi extract --force to write it again")
+					err = errors.New("it holds a value a redaction rule withholds. Run kapi merge with the file, or kapi extract --force to write it again")
 				}
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "extract: %s → %s: %s: %s\n", termtext.Path(src.Relative), termtext.Path(string(tgt)), termtext.Path(outName), termtext.Error(err))
@@ -1318,14 +1325,6 @@ func (a *App) redactKpzSources(cmd Command, pctx *project.ProjectContext, layout
 		}
 		if spec == nil {
 			continue
-		}
-		if hasDetector(spec.Detectors, "entities") {
-			// Entity detection reads the entity annotations an
-			// entity-extract step leaves on a block, and extract runs none,
-			// so the package would hold the names while recording that it
-			// withholds them.
-			at := pctx.Project.RedactionForPath(filepath.ToSlash(src.Relative)).At
-			return nil, "", fmt.Errorf("extract: the redaction policy at %s detects entities, which needs an entity-extract step that a .kpz extraction does not run, so the package would hold the values the policy withholds. Set %s.detectors to [rules], or extract XLIFF 2 or PO instead", at, at)
 		}
 		specs[src.Relative] = spec
 	}

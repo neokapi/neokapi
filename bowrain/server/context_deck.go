@@ -145,10 +145,11 @@ type contextDeckCard struct {
 	Basis   contextop.ReviewBasis `json:"basis,omitempty"`
 	Actions []string              `json:"actions"`
 	// KeepRefused says why the card offers no keep to this reader, when it
-	// offers none: own_work, unknown_author, no_permission, suggested,
-	// contested, other_project or no_change (keepRefused*). A client shows the
-	// reason; it decides nothing from it.
+	// offers none (keepRefused*). A client shows the reason; it decides
+	// nothing from it.
 	KeepRefused string `json:"keep_refused,omitempty"`
+	// Lapsed says that the item was kept once and waits for an answer again.
+	Lapsed *contextDeckLapse `json:"lapsed,omitempty"`
 	// Suggests says a keep stands as the reader's suggestion, which somebody
 	// who may decide the item decides.
 	Suggests bool `json:"suggests,omitempty"`
@@ -468,6 +469,9 @@ type deckSource struct {
 	// waitsOn looks up what of waiting settles a suggestion
 	// (admission.WaitingOn). It is nil where no log was read.
 	waitsOn func(id string) (ids, senders []string)
+	// lapsed are the rules whose answer takes no effect any more, with why
+	// (admission.LapsedIn).
+	lapsed map[string]workspace.Lapse
 }
 
 // memberOf is the user id of the member who recorded or decided the
@@ -764,6 +768,18 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	card.Actions = append(card.Actions, deckActionLater)
 }
 
+// contextDeckLapse is why the answer to a rule takes no effect any more.
+type contextDeckLapse struct {
+	// By is the name of the member whose answer it was, empty for one who has
+	// none.
+	By string `json:"by,omitempty"`
+	// Why is rights (the member may no longer decide about it), token (they used
+	// an API token that may not, or is no longer valid), terms (the terms say to
+	// write the word that the rule avoids) or dates (the terms cannot hold the
+	// rule's dates). See workspace.Lapse.
+	Why string `json:"why"`
+}
+
 // Why a card offers no keep (contextDeckCard.KeepRefused).
 const (
 	// keepRefusedOwnWork: the reader wrote the item, so another person
@@ -789,6 +805,9 @@ const (
 	keepRefusedElsewhere = "elsewhere"
 	// keepRefusedNoChange: the terms already read as the item would leave them.
 	keepRefusedNoChange = "no_change"
+	// keepRefusedDates: the rule holds in years that the terms cannot keep, so
+	// nobody can put it in force. A push refuses such a rule.
+	keepRefusedDates = "dates"
 )
 
 // editable reports whether a keep of the card may carry the reviewer's own
@@ -839,6 +858,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 	// subjects is what each card is about, and waits what waits for review to
 	// settle each that a change settles.
 	var subjects []optypes.SubjectKind
+	var unwritable []bool
 	var waits, senders [][]string
 
 	for _, r := range src.records {
@@ -891,9 +911,14 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		default:
 			continue
 		}
+		if lapse, ok := src.lapsed[r.ID]; ok && r.Status == optypes.StatusSuggested {
+			name, _ := s.memberName(ctx, lapse.By, names)
+			card.Lapsed = &contextDeckLapse{By: name, Why: lapse.Why}
+		}
 		card.waiting, card.waitingBy = src.waitingForAny(asked.IDs(r.ID))
 		cards = append(cards, card)
 		subjects = append(subjects, r.Subject.Kind)
+		unwritable = append(unwritable, admission.ScopeWritable(r.Scope) != nil)
 		if len(card.waiting) > 0 {
 			waits, senders = append(waits, card.waiting), append(senders, card.waitingBy)
 		}
@@ -907,10 +932,16 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		by, reaches := rv, rv.reach.Unconstrained() || rv.reach.Reaches(cards[i].Where.Coordinates)
 		if len(cards[i].waiting) > 0 {
 			// A keep of the card approves the change that waits.
-			by.solo, reaches = alone[0], approves[0].May
+			by.solo, reaches, unwritable[i] = alone[0], approves[0].May, approves[0].Unwritable
 			alone, approves = alone[1:], approves[1:]
 		}
 		cards[i].judge(by, governingPermission(subjects[i]), reaches, bound, true)
+		if unwritable[i] {
+			cards[i].Actions = slices.DeleteFunc(cards[i].Actions, func(action string) bool {
+				return action == deckActionKeep || action == deckActionEdit
+			})
+			cards[i].KeepRefused = keepRefusedDates
+		}
 	}
 
 	if err := s.dealApprovals(ctx, src, cards); err != nil {
@@ -987,8 +1018,11 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 	selfReviews := contextop.SelfReviews(src.records)
 	for i := range cards {
 		review := reviews[cards[i].Item]
-		if review.Current(cards[i].Revision) {
-			cards[i].Reviewed = true
+		if cards[i].Lapsed != nil {
+			// It came with the answer that takes no effect any more.
+			review = nil
+		}
+		if cards[i].Reviewed = cards[i].Reviewed || review.Current(cards[i].Revision); cards[i].Reviewed {
 			continue
 		}
 		cards[i].Review = review
@@ -1242,6 +1276,12 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, reader string
 		}
 		card.Author = contextDeckAuthor{Kind: string(optypes.ActorPerson)}
 		writer, written := writers.of[cp.ID]
+		if before, ok := writers.settledBy(cp); ok {
+			// What is left to ask about is the concept without the rules.
+			if card.Reviewed = before.ID == ""; !card.Reviewed && latest[cp.ID] == nil {
+				card.Revision = "u" + strconv.FormatInt(before.UpdatedAt.UnixNano(), 10)
+			}
+		}
 		if author, ok := mergedBy[cp.ID]; ok {
 			card.Author = author
 		} else if written && !writer.filed {

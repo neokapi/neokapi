@@ -109,7 +109,6 @@ function App({ start }: { start: string }) {
             onDismissStartHere={vi.fn()}
             onRestoreStartHere={vi.fn()}
             hasOpenProject
-            onOpenWhatsNew={vi.fn()}
             onOpenProjectOn={vi.fn()}
             onOpenCheckout={vi.fn()}
             onOpenContext={vi.fn()}

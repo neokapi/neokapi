@@ -13,6 +13,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
@@ -83,6 +85,50 @@ func (s *Server) materializeProjectTerms(ctx context.Context, projectID string) 
 	}
 	s.touchTermsGraph(rec.WorkspaceID)
 	return nil
+}
+
+// withTerms returns the transaction for an answer that puts a term rule of a
+// project in force or takes one out: admission writes the terms the answer
+// changes to the logs (admission.AdmitAnswer), and the workspace's terms are
+// brought to them before it commits. So a rule never stands as established
+// while the checks and the drafts of the server do not know it. It is nil on a
+// deployment whose terms are not recorded.
+func (s *Server) withTerms(ctx context.Context, projectID string) (contextTx, error) {
+	if _, ok := postgresContentStore(s.ContentStore); !ok {
+		return nil, nil
+	}
+	slug, err := s.projectWorkspaceSlug(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	tb, rec, ok, err := s.workspaceTermsLog(ctx, slug)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return func(ctx context.Context, fn func(ctx context.Context, tx platstore.ContextTx) error) error {
+		var err error
+		if rec.Pool != nil {
+			// The logs are in a database of their own.
+			txs, ok := platstore.ContextTxs(s.ContentStore)
+			if !ok {
+				return errNoContextTx
+			}
+			if err = txs.InContextTx(ctx, fn); err == nil {
+				err = rec.MaterializeStore(ctx, tb)
+			}
+		} else {
+			err = tb.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
+				if err := fn(ctx, bstore.ContextTxOn(bound.Runner())); err != nil {
+					return err
+				}
+				return rec.Materialize(ctx, bound.Runner(), bound)
+			})
+		}
+		if err == nil {
+			s.touchTermsGraph(rec.WorkspaceID)
+		}
+		return err
+	}, nil
 }
 
 // HandleListTermsSuggestions answers GET /:ws/:id/terms/suggestions.

@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -47,11 +46,9 @@ func proposeKeepsAs(t *testing.T, env *matrixEnv, f *matrixFixture, p principalK
 	var answer ContextObjectsPushResponse
 	require.NoError(t, json.Unmarshal([]byte(body), &answer), raw)
 	require.NotNil(t, answer.Terms, "the answer says what waits")
-	var phrases []string
-	for _, term := range terms {
-		phrases = append(phrases, fmt.Sprintf(`"use", not %q`, term))
-	}
-	require.ElementsMatch(t, phrases, answer.Terms.Waiting, "the answer names each kept rule by what it says")
+	// Each rule avoids one of terms and writes "use" for it, and a release puts
+	// both words in the terms.
+	require.ElementsMatch(t, append([]string{"use"}, terms...), answer.Terms.Waiting, "the answer names the words the kept rules change")
 	for _, id := range rules {
 		require.NotEqual(t, optypes.StatusEstablished, env.ruleStatus(t, f.A, id), "the keep waits")
 	}
@@ -177,7 +174,7 @@ func TestFeed_AnApprovalOfSeveralRulesIsOneEntry(t *testing.T) {
 	rules, changeSetID := proposeKeeps(t, env, f, "mx-rule-one", "mx-rule-two", "mx-rule-three")
 
 	base := "/api/v1/test/changesets/" + changeSetID
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 	require.Equal(t, http.StatusOK, status, string(body))
 	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
 	require.Equal(t, http.StatusOK, status, string(body))
