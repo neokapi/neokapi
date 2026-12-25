@@ -5,6 +5,7 @@ import { api, type VersionInfo } from "../hooks/useApi";
 import { useError } from "./ErrorBanner";
 import {
   Button,
+  LicensesDialog,
   Switch,
   LoadingSpinner,
   PageContainer,
@@ -67,6 +68,7 @@ export function SettingsPage({
   const [loading, setLoading] = useState(!propTheme);
   const [version, setVersion] = useState<VersionInfo | null>(null);
   const [telemetryOn, setTelemetryOn] = useState(true);
+  const [licensesOpen, setLicensesOpen] = useState(false);
   const [startHereRead, setStartHereRead] = useState(false);
   const startHereDismissed = propStartHere ?? startHereRead;
 
@@ -246,6 +248,13 @@ export function SettingsPage({
                   </span>
                 </SettingsRow>
               )}
+
+              <SettingsRow label={t("Licenses")}>
+                <Button size="sm" variant="outline" onClick={() => setLicensesOpen(true)}>
+                  {t("Show licenses")}
+                </Button>
+                <LicensesDialog open={licensesOpen} onOpenChange={setLicensesOpen} />
+              </SettingsRow>
             </div>
 
             <div className="mt-6">

@@ -17,7 +17,8 @@
 # license text fails here instead of on a user's disk.
 #
 # The third-party license texts come from the real generator, run for every
-# platform a release builds. A dependency that ships no license text therefore
+# binary and platform a release builds, the desktop apps included. An app holds
+# the texts inside, so its archive is not looked at here. A dependency that ships no license text therefore
 # fails the pull request that adds it, and not the next release.
 #
 # EXPECTED below is the contract: archive-name prefix → the path inside the
@@ -39,10 +40,19 @@ mkdir -p "$bins"
 printf 'dummy\n' > "$bins/kapi"
 printf 'dummy\n' > "$bins/kapi-bowrain"
 
+# `go list` refuses a package whose embedded directory is missing, and the
+# desktop frontends are not built here.
+for dist in apps/kapi-desktop/frontend/dist bowrain/apps/bowrain/frontend/dist; do
+  if [ ! -d "$dist" ]; then
+    mkdir -p "$dist"
+    touch "$dist/placeholder"
+  fi
+done
+
 incomplete=0
 for target in darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
-  for name in kapi kapi-bowrain; do
-    if ! bash scripts/cli-licenses.sh "$name" "${target%/*}" "${target#*/}" "$work/$name-${target%/*}-${target#*/}.txt" 2>"$work/err"; then
+  for name in kapi kapi-bowrain kapi-desktop bowrain-desktop; do
+    if ! bash scripts/binary-licenses.sh "$name" "${target%/*}" "${target#*/}" "$work/$name-${target%/*}-${target#*/}.txt" 2>"$work/err"; then
       cat "$work/err" >&2
       echo "ERROR: no complete license list for $name on $target" >&2
       incomplete=1

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -75,7 +76,15 @@ func TestHoldsComparesWithTheBinary(t *testing.T) {
 
 func TestWriteKeepsOneLineEnd(t *testing.T) {
 	var b bytes.Buffer
-	write(&b, []component{{name: "example.com/lib", version: "v1.0.0", texts: []licenseText{{"LICENSE", "one\r\ntwo\r\n"}}}})
+	write(&b, nil, []component{{name: "example.com/lib", version: "v1.0.0", texts: []licenseText{{"LICENSE", "one\r\ntwo\r\n"}}}})
 	assert.Contains(t, b.String(), "--- LICENSE\n\none\ntwo\n")
+	assert.Contains(t, b.String(), "The license of the program itself is in LICENSE.")
 	assert.NotContains(t, b.String(), "\r")
+}
+
+func TestWriteStartsWithTheLicenseOfTheProgram(t *testing.T) {
+	var b bytes.Buffer
+	write(&b, []component{{name: "The program", texts: []licenseText{{"LICENSE", "its terms\n"}}}}, nil)
+	assert.True(t, strings.HasPrefix(b.String(), "The program\n\nits terms\n"), b.String())
+	assert.Contains(t, b.String(), "The license of the program itself is above.")
 }

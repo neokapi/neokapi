@@ -26,6 +26,10 @@ export default defineConfig({
   ],
   build: {
     outDir: "dist",
+    // The license texts of the packages in the bundle. Settings shows them
+    // (LicensesDialog) with those of the Go libraries, which
+    // scripts/desktop-licenses.sh writes beside this file.
+    license: { fileName: "licenses/packages.md" },
     // The entry chunk is 3,684 kB minified (1,134 kB gzip), measured
     // 2026-11-22. The app loads it from the assets embedded in the binary, so
     // its size costs no download, and the 500 kB default warned on every

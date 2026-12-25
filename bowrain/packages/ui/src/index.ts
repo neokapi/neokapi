@@ -148,6 +148,7 @@ export {
   TabsTrigger,
   TabsContent,
   Textarea,
+  LicensesDialog,
   TooltipProvider,
   Tooltip,
   TooltipTrigger,

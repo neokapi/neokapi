@@ -17,7 +17,7 @@
 //	  -added packaging/licenses/modules -text "ICU=packaging/licenses/ICU.txt" \
 //	  -binary out/kapi.exe -o out/THIRD_PARTY_LICENSES.txt ./cmd/kapi
 //
-// scripts/cli-licenses.sh is the one caller.
+// scripts/binary-licenses.sh is the one caller.
 //
 // With -binary it also reads the modules recorded in the finished binary and
 // fails when one of them is missing from the file.
@@ -71,7 +71,7 @@ type listed struct {
 
 type options struct {
 	dir, tags, goos, goarch, added, binary, out string
-	texts                                       []string
+	own, texts                                  []string
 	packages                                    []string
 }
 
@@ -84,13 +84,17 @@ func main() {
 	flag.StringVar(&o.added, "added", "", "directory with a license for each module that ships none, by module path")
 	flag.StringVar(&o.binary, "binary", "", "finished binary whose modules must all be in the file")
 	flag.StringVar(&o.out, "o", "", "file to write")
-	flag.Func("text", "NAME=FILE, a license text that no Go module carries (repeatable)", func(v string) error {
-		if name, file, ok := strings.Cut(v, "="); !ok || name == "" || file == "" {
-			return errors.New("want NAME=FILE")
+	named := func(to *[]string) func(string) error {
+		return func(v string) error {
+			if name, file, ok := strings.Cut(v, "="); !ok || name == "" || file == "" {
+				return errors.New("want NAME=FILE")
+			}
+			*to = append(*to, v)
+			return nil
 		}
-		o.texts = append(o.texts, v)
-		return nil
-	})
+	}
+	flag.Func("own", "NAME=FILE, the license of the program itself, for a file that is shown on its own", named(&o.own))
+	flag.Func("text", "NAME=FILE, a license text that no Go module carries (repeatable)", named(&o.texts))
 	flag.Parse()
 	o.packages = flag.Args()
 	if o.out == "" || len(o.packages) == 0 {
@@ -121,17 +125,17 @@ func run(ctx context.Context, o options) error {
 	if err != nil {
 		return err
 	}
-	extra := []component{first}
-	for _, t := range o.texts {
-		name, file, _ := strings.Cut(t, "=")
-		body, err := os.ReadFile(file)
-		if err != nil {
-			return err
-		}
-		extra = append(extra, component{name: name, texts: []licenseText{{filepath.Base(file), string(body)}}})
+	texts, err := read(o.texts)
+	if err != nil {
+		return err
 	}
+	program, err := read(o.own)
+	if err != nil {
+		return err
+	}
+	extra := append([]component{first}, texts...)
 	var b bytes.Buffer
-	write(&b, append(extra, components...))
+	write(&b, program, append(extra, components...))
 	if err := os.MkdirAll(filepath.Dir(o.out), 0o755); err != nil {
 		return err
 	}
@@ -140,6 +144,20 @@ func run(ctx context.Context, o options) error {
 	}
 	fmt.Fprintf(os.Stderr, "thirdparty: %s holds the licenses of %d libraries\n", o.out, len(extra)+len(components))
 	return nil
+}
+
+// read takes the texts a caller names as NAME=FILE.
+func read(named []string) ([]component, error) {
+	var out []component
+	for _, v := range named {
+		name, file, _ := strings.Cut(v, "=")
+		body, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, component{name: name, texts: []licenseText{{filepath.Base(file), string(body)}}})
+	}
+	return out, nil
 }
 
 // list asks Go for every package the build links.
@@ -320,13 +338,21 @@ func sorted(set map[string]bool) []string {
 
 const rule = "================================================================================"
 
-// write prints every component with its texts. Line ends are LF whatever the
-// source had, so the file reads the same on each platform.
-func write(w *bytes.Buffer, components []component) {
+// write prints the license of the program itself, when the caller names one,
+// and every component with its texts. Line ends are LF whatever the source had,
+// so the file reads the same on each platform.
+func write(w *bytes.Buffer, program, components []component) {
+	where := "in LICENSE"
+	for _, c := range program {
+		where = "above"
+		for _, t := range c.texts {
+			fmt.Fprintf(w, "%s\n\n%s\n\n%s\n", c.name, plain(t.body), rule)
+		}
+	}
 	fmt.Fprintln(w, "Licenses of the third-party software in this program")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "The program is built from the libraries below. Each is followed by the license")
-	fmt.Fprintln(w, "and notice texts it comes with. The license of the program itself is in LICENSE.")
+	fmt.Fprintf(w, "and notice texts it comes with. The license of the program itself is %s.\n", where)
 	fmt.Fprintln(w)
 	for _, c := range components {
 		fmt.Fprintf(w, "  %s\n", strings.TrimSpace(c.name+" "+c.version))
@@ -334,8 +360,12 @@ func write(w *bytes.Buffer, components []component) {
 	for _, c := range components {
 		fmt.Fprintf(w, "\n%s\n%s\n%s\n", rule, strings.TrimSpace(c.name+" "+c.version), rule)
 		for _, t := range c.texts {
-			body := strings.ReplaceAll(strings.ToValidUTF8(t.body, "\uFFFD"), "\r\n", "\n")
-			fmt.Fprintf(w, "\n--- %s\n\n%s\n", t.name, strings.TrimRight(strings.TrimPrefix(body, "\uFEFF"), "\n "))
+			fmt.Fprintf(w, "\n--- %s\n\n%s\n", t.name, plain(t.body))
 		}
 	}
+}
+
+func plain(body string) string {
+	body = strings.ReplaceAll(strings.ToValidUTF8(body, "\uFFFD"), "\r\n", "\n")
+	return strings.TrimRight(strings.TrimPrefix(body, "\uFEFF"), "\n ")
 }
