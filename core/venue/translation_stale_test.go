@@ -34,8 +34,11 @@ func TestTranslationStale(t *testing.T) {
 	about := func(state, basis string) venue.UnitDecision {
 		return venue.UnitDecision{ReviewState: state, Basis: basis, Revision: model.RunsRevision(nb, runs)}
 	}
-	another := about(venue.ReviewStateApproved, now)
-	another.Revision = model.RunsRevision(nb, []model.Run{model.TextR("Ferdig")})
+	aboutAnother := func(basis string) venue.UnitDecision {
+		d := about(venue.ReviewStateApproved, basis)
+		d.Revision = model.RunsRevision(nb, []model.Run{model.TextR("Ferdig")})
+		return d
+	}
 
 	for _, tc := range []struct {
 		name     string
@@ -50,10 +53,12 @@ func TestTranslationStale(t *testing.T) {
 		{name: "established, so approved for the source as it is now", madeFrom: earlier, status: model.TargetStatusEstablished},
 		{name: "approved for the source as it is now", madeFrom: earlier, decision: about(venue.ReviewStateApproved, now)},
 		{name: "approved for the earlier source", madeFrom: earlier, decision: about(venue.ReviewStateApproved, earlier), want: true},
-		{name: "another translation approved", madeFrom: earlier, decision: another, want: true},
+		{name: "another translation approved", madeFrom: earlier, decision: aboutAnother(now), want: true},
 		{name: "rejected for the source as it is now", madeFrom: earlier, decision: about(venue.ReviewStateRejected, now), want: true},
 		{name: "only its approval names a source, an earlier one", decision: about(venue.ReviewStateApproved, earlier), want: true},
 		{name: "only its approval names a source, the present one", decision: about(venue.ReviewStateApproved, now)},
+		{name: "an earlier translation approved for the earlier source", decision: aboutAnother(earlier)},
+		{name: "a decision that names no translation", decision: venue.UnitDecision{ReviewState: venue.ReviewStateApproved, Basis: earlier}},
 		{name: "made from the present source, approved for an earlier one", madeFrom: now, decision: about(venue.ReviewStateApproved, earlier)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -236,13 +236,19 @@ func TestDelivery_TheApprovalNamesTheTextOfATranslation(t *testing.T) {
 	assert.Equal(t, "Lisez [le guide](/v2/guide) d'abord.\n\nSave now and then.\n\nPayez.\n", p.read(t, "site", "guide.fr.md"))
 	assert.Equal(t, map[string]bool{"Lisez le guide d'abord.": true, "Payez.": true}, shippedInFrench(t, h.s, "false"))
 
-	// Nobody approved this wording, so nothing says which text it was made for.
-	pay := p.texts(t, "guide.md")[2].Block
-	pay.SetTargetText("fr", "Réglez.")
-	pay.SetEditionStatus(fr, model.Status(model.TargetStatusTranslated))
-	pay.SetDerivation(fr, nil)
-	require.NoError(t, p.ContentStore.StoreBlocks(t.Context(), "proj1", "main", []*model.Block{pay}))
-	assert.Equal(t, map[string]bool{"Lisez le guide d'abord.": true, "Réglez.": false}, shippedInFrench(t, h.s, "false"))
+	// Nobody approved these wordings, so nothing says which text they were made
+	// for. The approval of the text's earlier translation is not about them, also
+	// where it names another text than the present one.
+	for i, wording := range map[int]string{1: "Enregistrez de temps en temps.", 2: "Réglez."} {
+		b := p.texts(t, "guide.md")[i].Block
+		b.SetTargetText("fr", wording)
+		b.SetEditionStatus(fr, model.Status(model.TargetStatusTranslated))
+		b.SetDerivation(fr, nil)
+		require.NoError(t, p.ContentStore.StoreBlocks(t.Context(), "proj1", "main", []*model.Block{b}))
+	}
+	assert.Equal(t, map[string]bool{
+		"Lisez le guide d'abord.": true, "Enregistrez de temps en temps.": false, "Réglez.": false,
+	}, shippedInFrench(t, h.s, "false"))
 }
 
 // leadingTo is a Markdown text with one link, leading to address.

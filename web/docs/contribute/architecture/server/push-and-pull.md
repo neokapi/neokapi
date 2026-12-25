@@ -598,17 +598,19 @@ skipped translation with its rule and does not fail. That language lags for
 that string. The block keeps the file's existing text. In a file no earlier
 pull wrote, that text is the source.
 
-The `stale` and `rejected` rules read the server's record of the translation: the
-source it was made from, and the latest decision on it. The server shows a
-translation as stale or rejected by the same functions (`venue.TranslationStale`,
-`venue.RejectsWording`), so a pull never skips by them a translation the server
-shows as current. A rejection that names no wording is the exception: the pull
-skips the translation until the server names the rejected one, which it does when
-a new translation replaces it. An approval for the source as it is now ends both. A
-translation with no record is written. A pull of a release tag or a bundle reads
-only what the release says itself, so every build of it gets the same
-translations. The pull tries a skipped translation again each time, and writes
-the new one when the server has it.
+The `stale` and `rejected` rules read the server's record of the translation:
+the source it was made from, and the latest decision on it. A decision counts
+only for the wording it names, so one on an earlier wording says nothing about a
+translation written since. The server shows a translation as stale or rejected
+by the same functions (`venue.TranslationStale`, `venue.RejectsWording`), so a
+pull never skips by them a translation the server shows as current. A rejection
+that names no wording is the exception: the pull skips the translation until the
+server names the rejected one, which it does when a new translation replaces it.
+An approval for the source as it is now ends both. A translation with no record
+is written. A pull of a release tag or a bundle reads only what the release says
+itself, so every build of it gets the same translations. The pull tries a
+skipped translation again each time, and writes the new one when the server has
+it.
 
 The `approved` rule reads the checkout's record, after the server's decisions
 are merged into it. A push sends an approval and not the wording it approves, so
