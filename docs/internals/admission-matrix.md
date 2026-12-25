@@ -57,7 +57,8 @@ writes nothing: the change-set stays open, for a member who manages its terms.
 
 An approval asks what the write asks. A member approves a waiting operation when
 admission would let it take effect as their own (`admission.MayApprove`), and a
-change-set when they could make every edit of it (`Server.mayMake`). The merge
+change-set when they could make every edit of it (`Server.mayMake`). An edit of
+an unknown type, or one that cannot be read, is made by nobody. The merge
 asks the approver again, for the review permission too. The owner approves their
 own work alone while no other reviewer could approve any edit of it
 (`Server.othersApprove`), and splits a change-set when another could approve a

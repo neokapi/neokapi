@@ -281,10 +281,12 @@ A member may approve a change when they hold the review permission and could
 make all of it themselves: each waiting operation would take effect as their
 own, and they decide each concept a change-set edits, as the concept stands and
 as the edit leaves it, in every project it applies in. A concept nobody can find
-counts as the whole workspace. The server decides this in the transaction that
-records the approval, on the change-set as it is then. A change-set takes no
-edit after it is sent for review, so an approval covers what its reviewer read;
-one that is sent back and edited needs a new approval.
+counts as the whole workspace. Nobody approves or rejects a change-set with an
+edit that the server cannot read or whose type it does not know, and its author
+withdraws it. The server decides this in the transaction that records the
+approval, on the change-set as it is then. A change-set takes no edit after it
+is sent for review, so an approval covers what its reviewer read; one that is
+sent back and edited needs a new approval.
 
 A merge asks the same of the approver again, the review permission included.
 When they left the workspace, review no longer, or no longer decide one of the
