@@ -81,7 +81,7 @@ people make to real output, through the
    add a language later, when you ship in it.
 5. Click **Create**
 
-The project opens on its [Overview](/server/project-overview).
+The project opens on its [Home](/server/project-overview#overview).
 
 ## Bringing content in {#bringing-content-in}
 
@@ -110,7 +110,7 @@ or a language in its row to open it there.
 A [run](/server/staying-up-to-date) brings new content up to date. Uploading or
 fetching new content starts one, unless you
 [set the project to wait](/server/staying-up-to-date#draft-at-once-or-wait). You
-can also start one from the project's **Runs** page with **Run now**. A run
+can also start one with [**Run now**](/server/runs#run-now) on the project's **Home**. A run
 checks the source against the context and drafts any target languages with AI,
 using the voice profile and terms that apply at each point. It checks what it
 produced and sets aside for review the items a person has to decide.
@@ -127,8 +127,8 @@ targets on demand; **Pseudo** generates pseudo-translations for layout testing.
 Items that a run sets aside appear in the project's [review](/server/review).
 Approve, reject or edit each block, or approve everything that passes the
 checks and the voice bar in one action. Approving the last pending block starts
-the run that delivers the results. In **Content**, **Languages** shows the
-[ship state](/server/review#ship-states) of each language: what can go out today.
+the run that delivers the results. **Languages** on the project's **Home** shows
+the [ship state](/server/review#ship-states) of each language: what can go out today.
 
 ## Where the translations go {#where-the-translations-go}
 
@@ -185,7 +185,7 @@ has no claim token. [Connect it to a workspace or an existing project](/connect#
 
 ## What's next {#whats-next}
 
-- [Overview, documents and Rules](/server/project-overview): what a project opens on, and the open questions
+- [A project's pages](/server/project-overview): Home, a document, the open questions and the rules
 - [Context](/server/context): the voice, the terms and where each applies
 - [Review](/server/review): deciding on translations, and what can ship
 - [The editor](/server/translation-editor): Visual and Table views, toolbar, keyboard shortcuts, context panel
