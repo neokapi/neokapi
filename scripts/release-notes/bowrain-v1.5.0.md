@@ -4,7 +4,7 @@ _Changes since [`bowrain-v1.4.0`](https://github.com/neokapi/neokapi/releases/ta
 
 Bowrain 1.5.0 shows your team its content and the decisions behind it, on the web and on the phone. **Home** says what needs you and what changed. You read, edit and approve a text in its document. You see why a rule applies, and what a change would affect before you make it. Work that has to wait says what it waits for.
 
-If you run a server of your own, read [How to upgrade](#how-to-upgrade) first. If you use kapi with Bowrain, the names of some settings have changed too: see the [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0#what-breaks-and-what-to-do).
+If you run a server of your own, read **How to upgrade** first. If you use kapi with Bowrain, the names of some settings have changed too: see the [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0).
 
 ## What your team can do now
 
@@ -42,8 +42,8 @@ The phone app has the same places as the web app. Under **Review** you keep, edi
 - Open a text to see the voice and the terms that apply to it, where each one was set, and the decisions made about it.
 - Try a change, such as a new term rule, and see what it would affect.
 - Every text on Explore and in the audit log leads to its place in the document. ([#5400](https://github.com/neokapi/neokapi/pull/5400))
-<!-- KEEP IF lead -->
-- So does an entry in the lists of the phone app, a correction that was kept, and each text under **What this touches**. (#LEAD)
+<!-- KEEP IF #5411 -->
+- So do the decisions listed in the phone app, and each text under **What this touches**. ([#5411](https://github.com/neokapi/neokapi/pull/5411))
 <!-- /KEEP -->
 - Pin a collection to keep it at hand for the whole team. ([#4093](https://github.com/neokapi/neokapi/pull/4093), [#4226](https://github.com/neokapi/neokapi/pull/4226))
 
@@ -79,10 +79,8 @@ With the GitHub App connected, a pull request gets a check that says which conte
 
 ### Work on a stream and compare it
 
-<!-- KEEP IF #5405 -->
 **Compare with main** lists each text and each translation that reads differently, by document, with both wordings and a link to its place. ([#5405](https://github.com/neokapi/neokapi/pull/5405))
 
-<!-- /KEEP -->
 A stream starts with everything `main` has, including notes and decisions, and a merge keeps the history, notes and decisions of `main`. The limits, rules and collections of `main` hold on every stream. ([#5371](https://github.com/neokapi/neokapi/pull/5371), [#5380](https://github.com/neokapi/neokapi/pull/5380))
 
 ### Publish translations to your builds
@@ -108,6 +106,7 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 
 - **Activity, Tasks, Runs and Languages** are no longer pages of the web app. Home holds what changed, how far each language is, and **Run now**. A run opens from Home, and old addresses lead to Home or Review. Nobody creates a task by hand or gives one a due date any more. ([#5383](https://github.com/neokapi/neokapi/pull/5383), [#5399](https://github.com/neokapi/neokapi/pull/5399))
 - **The old overview** with its counts, the voice score and **Run on everything**, and the summary above a project's files. **Content** counts for each document. ([#5330](https://github.com/neokapi/neokapi/pull/5330), [#5187](https://github.com/neokapi/neokapi/pull/5187))
+- **The voice dashboard** is the page **Compliance** now, with the score of each project, and of one project by part and over time. ([#5383](https://github.com/neokapi/neokapi/pull/5383))
 - **Mode** and **Source review gate** in the project settings. They had no effect. To hold translations until the original is approved, write `translate_after: established` under `defaults:` in `kapi.yaml`. ([#5401](https://github.com/neokapi/neokapi/pull/5401))
 - **@bravo**, the chat assistant, with its API and its `BOWRAIN_AGENT_*` variables. Your own agent can work through the MCP server. ([#4991](https://github.com/neokapi/neokapi/pull/4991))
 - **Offline editing in Bowrain Desktop.** The app shows the same workspace as the browser and needs a connection. ([#4353](https://github.com/neokapi/neokapi/pull/4353), [#4369](https://github.com/neokapi/neokapi/pull/4369))
@@ -127,6 +126,9 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 ### Who may decide
 
 - **A word to prefer or to avoid waits for another member**, also when its author manages terms. So does taking away such a rule. ([#4750](https://github.com/neokapi/neokapi/pull/4750), [#4642](https://github.com/neokapi/neokapi/pull/4642), [#4666](https://github.com/neokapi/neokapi/pull/4666), [#5258](https://github.com/neokapi/neokapi/pull/5258))
+<!-- KEEP IF #5412 -->
+- **Where a rule applies is part of the review.** Limiting a rule to one brand or channel, or lifting such a limit, waits for another member. The page of the change says where it applies now and before. ([#5412](https://github.com/neokapi/neokapi/pull/5412))
+<!-- /KEEP -->
 - **Keeping a rule** takes the right to review, and to change the term in every project that has it. Without both, your answer is a suggestion. ([#5349](https://github.com/neokapi/neokapi/pull/5349))
 - **Rejecting a translation** takes the permission to review its language. A member who may only translate edits the text or leaves a note. ([#5156](https://github.com/neokapi/neokapi/pull/5156), [#5204](https://github.com/neokapi/neokapi/pull/5204))
 - **Changing a voice** takes the permission `manage_voice` in the whole workspace. Anybody else's change is a suggestion. ([#5281](https://github.com/neokapi/neokapi/pull/5281))
@@ -137,8 +139,8 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 ### Files, repositories and streams
 
 - **Translations go into the files your repository holds.** A pull request changes the texts of each file and leaves the rest as it is. A text without a translation of its own stays in the source language, and the pull request lists each file it leaves out, with the reason. ([#5178](https://github.com/neokapi/neokapi/pull/5178), [#5194](https://github.com/neokapi/neokapi/pull/5194), [#5198](https://github.com/neokapi/neokapi/pull/5198), [#5244](https://github.com/neokapi/neokapi/pull/5244))
-<!-- KEEP IF view -->
-- **The first push names the kinds of files it sends** beside your texts, such as pictures and videos. `assets: exclude`, `enabled: false` and `max_size` under `assets:` in `kapi.yaml` leave files out. (#VIEW)
+<!-- KEEP IF #5409 -->
+- **A push sends the pictures, video and sound inside Word and PowerPoint files**, as before. The first push from a checkout says so now, and names the kinds. `exclude`, `max_size` and `enabled: false` under `assets:` in `kapi.yaml` keep them out. What earlier pushes sent stays on the server. ([#5409](https://github.com/neokapi/neokapi/pull/5409))
 <!-- /KEEP -->
 - **An upload is drafted at once**, and so is what a connector fetches. To choose the moment yourself, set **When new content arrives** to **Wait until somebody starts a run**, under **Settings → General** of the project. ([#5186](https://github.com/neokapi/neokapi/pull/5186))
 - **Git connectors use https.** Change an `ssh`, `git://` or `git@host:path` address. An address on a private network is refused. ([#4837](https://github.com/neokapi/neokapi/pull/4837))
@@ -214,22 +216,20 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 - Every read needs a permission. Reading a project, or what the projects share, such as the connectors, voice profiles and activity, needs the permission to view content. Without it, an address that names the project answers 403. A job, task, connector or memory entry of that project answers 404, as one that doesn't exist does. ([#4792](https://github.com/neokapi/neokapi/pull/4792), [#5058](https://github.com/neokapi/neokapi/pull/5058))
 - A project's extraction settings and its AI usage need the permission to manage the project. Invoices are for the workspace's owner. ([#5058](https://github.com/neokapi/neokapi/pull/5058))
 - Approving a change that came from a push needs `shown`, the digests of what the page showed, and answers 428 without it. When a term of the change was edited after the approval, a merge answers 409 and the change waits for approval again. ([#5349](https://github.com/neokapi/neokapi/pull/5349))
-- `GET /api/v1/<workspace>/activities` and `/activities/seen`, `/loop-rollup`, `/tasks` with its routes, and `/changesets/counts` are gone. `/feed`, `/drafting`, `/review/queue` and the status filter of `/changesets` answer the same questions. ([#5399](https://github.com/neokapi/neokapi/pull/5399))
+- `GET /api/v1/<workspace>/activities` and `/activities/seen`, `/loop-rollup`, `/tasks` with its routes, and `/changesets/counts` are gone. Use `/feed`, `/drafting`, `/review/queue` and the status filter of `/changesets`. Nothing replaces `/activities/seen`. ([#5399](https://github.com/neokapi/neokapi/pull/5399))
 - `source.review.completed` isn't published any more. ([#5374](https://github.com/neokapi/neokapi/pull/5374), [#5399](https://github.com/neokapi/neokapi/pull/5399))
 - `GET /api/v1/<workspace>/<project>/context/deck` has a new optional field `where.in`. ([#5390](https://github.com/neokapi/neokapi/pull/5390))
 - `GET /api/v1/<workspace>/audit-log` gives an entry about one text or one document its place in `at`. ([#5400](https://github.com/neokapi/neokapi/pull/5400))
 <!-- KEEP IF #5404 -->
 - Sending a change set can answer `merged`, and turning down a term in use `dropped`, where a workspace has nobody else who may approve. The answer to a context push has a new list `in_effect`. ([#5404](https://github.com/neokapi/neokapi/pull/5404))
 <!-- /KEEP -->
-<!-- KEEP IF #5405 -->
 - `GET /api/v1/<workspace>/<project>/streams/<name>/diff` answers with `change_type`, `place`, `locale`, `source`, `text` and `was` for each change, 200 at a time from `?offset=`, and without `block_id`. The MCP tool `diff_streams` answers with the same list as text. ([#5405](https://github.com/neokapi/neokapi/pull/5405))
-<!-- /KEEP -->
 
 </details>
 
 ## How to upgrade
 
-**On bowrain.cloud** there is nothing to do. Reload the web app. Update the kapi command line and its plugin with `brew upgrade bowrain-cli`, or with `kapi plugin update bowrain`.
+**On bowrain.cloud** the server is up to date already. Reload the web app. On each machine and in CI, update kapi and the plugin, for example with `brew upgrade kapi-cli bowrain-cli`. Then rename the settings that the kapi 1.5.0 notes list.
 
 **On a server of your own:**
 
@@ -238,9 +238,10 @@ Your user settings have a switch for each kind of email, and a digest that goes 
 3. For the GitHub App, set `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`. ([#4327](https://github.com/neokapi/neokapi/pull/4327))
 4. Update the server and the worker together. The server updates its database when it starts, and stops when it can't. ([#4563](https://github.com/neokapi/neokapi/pull/4563), [#5372](https://github.com/neokapi/neokapi/pull/5372))
 5. Bowrain then checks the source texts and the translations of each project once. ([#5249](https://github.com/neokapi/neokapi/pull/5249), [#5372](https://github.com/neokapi/neokapi/pull/5372))
-6. Ask everybody to update kapi and its plugin. A project that kapi 1.5.0 has pushed to refuses a push from an older kapi. ([#5397](https://github.com/neokapi/neokapi/pull/5397))
+6. Ask everybody to update kapi and its plugin. A project refuses a push from an older kapi once kapi 1.5.0 has pushed to it, or somebody uploaded a file. ([#5397](https://github.com/neokapi/neokapi/pull/5397))
+7. If you use `BOWRAIN_AUDIT_RETENTION_DAYS`, push every project once before you set or shorten it. The first push reads the log to find corrections made on the server.
 
-The server's own `BOWRAIN_*` settings keep their names. The variables that kapi reads have new ones, such as `KAPI_SERVER_TOKEN`: the [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0#settings-and-variables-have-new-names) have the table.
+The server's own `BOWRAIN_*` settings keep their names. The variables that kapi reads have new ones, such as `KAPI_SERVER_TOKEN`. The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0) have the table, under **Settings and variables have new names**.
 
 ## Other changes
 
@@ -305,6 +306,7 @@ The server's own `BOWRAIN_*` settings keep their names. The variables that kapi 
 - A run reports what it drafted with AI, what it recycled and what was there already. ([#4813](https://github.com/neokapi/neokapi/pull/4813))
 - Files translated into several languages at once keep the voice score and the translation candidates of every language. Before, two languages drafted at the same time could lose both, and an approved translation could be drafted again without need. ([#5121](https://github.com/neokapi/neokapi/pull/5121))
 - A pause that an AI provider asks for holds back that provider's key only. ([#4811](https://github.com/neokapi/neokapi/pull/4811))
+- When two members send the same rule, one approval is enough. The other change closes by itself once everything in it is in force. ([#5406](https://github.com/neokapi/neokapi/pull/5406))
 
 </details>
 
@@ -355,6 +357,6 @@ kapi plugin install bowrain
 
 The kapi CLI and Kapi Desktop are released separately, under the tag `v1.5.0`. To follow the beta channel, install `neokapi/tap/bowrain-cli-beta` or the `neokapi/tap/bowrain@beta` cask instead.
 
-Server images are published as `ghcr.io/neokapi/bowrain-server:1.5.0`, `ghcr.io/neokapi/bowrain-worker:1.5.0`, `ghcr.io/neokapi/bowrain-web:1.5.0` and `ghcr.io/neokapi/bowrain-keycloak:1.5.0`.
+Server images are published as `ghcr.io/neokapi/bowrain-server:1.5.0`, `ghcr.io/neokapi/bowrain-worker:1.5.0`, `ghcr.io/neokapi/bowrain-web:1.5.0` and `ghcr.io/neokapi/bowrain-keycloak:1.5.0`. To pull them, sign in with `docker login ghcr.io`, with an account that can read the neokapi packages.
 
 Plugin archives, each with a signature bundle (`.sigstore.json`), and Bowrain Desktop for macOS and Linux are attached below. Verify a download against `checksums.txt`. The Windows installers and packages follow a few days after this release.
