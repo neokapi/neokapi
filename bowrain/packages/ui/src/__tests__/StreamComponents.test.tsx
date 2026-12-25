@@ -355,6 +355,26 @@ describe("StreamSelector", () => {
   });
 
   it.each([
+    { stream: devStream, merge: true },
+    { stream: makeStream({ name: "pr/7", kind: "overlay" }), merge: false },
+    { stream: mainStream, merge: false },
+  ])("offers to merge $stream.name: $merge", async ({ stream, merge }) => {
+    const user = userEvent.setup();
+    render(
+      <StreamSelector
+        streams={[mainStream, stream]}
+        activeStream={stream}
+        onStreamChange={() => {}}
+        onEditStream={() => {}}
+        onMergeStream={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole("button"));
+    expect(await screen.findByText("Edit stream")).toBeInTheDocument();
+    expect(screen.queryAllByText(/^Merge into/)).toHaveLength(merge ? 1 : 0);
+  });
+
+  it.each([
     { defaultStream: undefined, order: ["maindefault", "dev", "shared-work"] },
     { defaultStream: "shared-work", order: ["shared-workdefault", "dev", "maincurrent"] },
   ])("lists the default stream first ($defaultStream), in one list", async (c) => {

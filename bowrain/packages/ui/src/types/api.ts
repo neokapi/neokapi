@@ -262,6 +262,8 @@ export interface StreamInfo {
   created_by: string;
   /** Extensible metadata, e.g. the stream-level voice binding under `voice_profile_id`. */
   properties?: Record<string, string>;
+  /** "overlay" on the preview of a change, which holds only the files the change alters. */
+  kind?: "overlay";
 }
 
 /** Stream diff block change */

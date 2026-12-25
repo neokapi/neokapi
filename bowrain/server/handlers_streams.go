@@ -520,10 +520,11 @@ func (s *Server) HandleListProjectTags(c *echo.Context) error {
 
 // serverOwnedStreamProperty refuses a stream property only the server sets:
 // an overlay's own properties, such as its origin, by which a forge finds
-// the overlay, and the content model a push recorded.
+// the overlay, the content model a push recorded, and the state of its parent a
+// branch copied.
 func serverOwnedStreamProperty(props map[string]string) error {
 	for k := range props {
-		if strings.HasPrefix(k, store.StreamPropertyOverlayPrefix) || k == venue.ContentModelEpochProperty {
+		if strings.HasPrefix(k, store.StreamPropertyOverlayPrefix) || k == venue.ContentModelEpochProperty || k == store.StreamPropertyBranchedAt {
 			return fmt.Errorf("stream property %q is set by the server", k)
 		}
 	}

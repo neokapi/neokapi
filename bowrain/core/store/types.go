@@ -455,6 +455,9 @@ type Stream struct {
 	Properties  map[string]string `json:"properties,omitempty"` // extensible metadata (voice bindings, etc.)
 	CreatedAt   time.Time         `json:"created_at"`
 	CreatedBy   string            `json:"created_by"`
+	// CopiedState says which state of its parent a branch copied. A merge
+	// compares the parent with it. Only the store reads and writes it.
+	CopiedState string `json:"-"`
 }
 
 // StreamRetired is the reserved stream value that holds the content of retired
@@ -492,6 +495,10 @@ const (
 	StreamPropertyOriginKind = StreamPropertyOverlayPrefix + "origin_kind"
 	StreamPropertyOriginRef  = StreamPropertyOverlayPrefix + "origin_ref"
 )
+
+// StreamPropertyBranchedAt is the stream property the store keeps
+// Stream.CopiedState in. The stream API refuses to set it.
+const StreamPropertyBranchedAt = "branched_at"
 
 // StreamPropertyOverlayPrefix begins every stream property the server keeps
 // for an overlay. The stream API refuses to set one.

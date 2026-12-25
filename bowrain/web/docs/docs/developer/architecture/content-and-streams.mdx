@@ -67,9 +67,13 @@ parent, and reads as the parent's current content with those items over it.
 Before an item is first written in an overlay, the parent's version of it is
 copied in, so untouched blocks keep the parent's translations.
 
-An ordinary branch copies content from its parent. Merging a branch
-checks the parent's position. An overlay instead reads through to its
-parent and stores changed items. Preview drafting requires an opt-in.
+An ordinary branch copies its parent's content whole, in one transaction, and
+records which state of the parent it copied. A merge puts the branch's content
+in the place of the parent's, in one transaction too. The server refuses it
+when anything the merge would replace was written or removed on the parent
+since that state, whatever wrote it: a text, its access, a note or a decision.
+An overlay reads through to its parent, stores changed items, and is never
+merged. Preview drafting requires an opt-in.
 A preview push is limited to content so it cannot change project-wide
 context or review decisions.
 

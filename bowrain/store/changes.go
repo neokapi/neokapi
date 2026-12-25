@@ -122,9 +122,14 @@ func (s *PostgresStore) queryChangeSet(ctx context.Context, query string, args [
 
 // LatestCursor returns the most recent change log sequence number for a project.
 func (s *PostgresStore) LatestCursor(ctx context.Context, projectID, stream string) (int64, error) {
+	return latestCursorOn(ctx, s.db, projectID, stream)
+}
+
+// latestCursorOn is LatestCursor on whatever executor the caller brings.
+func latestCursorOn(ctx context.Context, q Runner, projectID, stream string) (int64, error) {
 	stream = storeutil.DefaultStream(stream)
 	var cursor int64
-	err := s.db.QueryRowContext(ctx,
+	err := q.QueryRowContext(ctx,
 		`SELECT COALESCE(MAX(seq), 0) FROM change_log WHERE project_id = $1 AND stream = $2`,
 		projectID, stream).Scan(&cursor)
 	if err != nil {
