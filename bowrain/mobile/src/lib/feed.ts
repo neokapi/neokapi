@@ -5,6 +5,7 @@ import {
   ageOf,
   contextChangeLead,
   mainCount,
+  reviewedTexts,
   settingChanges,
   targetChanges,
   type FeedActor,
@@ -356,7 +357,10 @@ function reviewSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode
     unreviewed: c.unreviewed ?? 0,
   };
   const decided = Object.keys(kinds).filter((k) => kinds[k] > 0);
-  const count = decided.reduce((sum, k) => sum + kinds[k], 0);
+  const count = reviewedTexts(
+    e,
+    decided.reduce((sum, k) => sum + kinds[k], 0),
+  );
   const accepted = c.source_accepted ?? 0;
   const declined = c.source_declined ?? 0;
   const sources = accepted + declined;

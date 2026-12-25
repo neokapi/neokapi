@@ -30,6 +30,25 @@ const feedTexts = 2
 // been written: the change is stored before the event that files it.
 const feedTextLead = 5 * time.Second
 
+// withTextCounts adds how many texts each entry about review or editing is about.
+// rows are the rows of the entries.
+func (s *Server) withTextCounts(ctx context.Context, entries []FeedEntry, rows []bstore.Activity) error {
+	var ids []string
+	for i := range rows {
+		if rows[i].Kind == bstore.FeedKindReviewSummary {
+			ids = append(ids, rows[i].ID)
+		}
+	}
+	counts, err := s.ActivityStore.RollupTextCounts(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range entries {
+		entries[i].TextCount = counts[entries[i].ID]
+	}
+	return nil
+}
+
 // withFeedTexts adds the last texts of each entry about review or editing, as the
 // work the entry tells of left them. rows are the rows of the entries. It takes
 // two reads for a page of any size.

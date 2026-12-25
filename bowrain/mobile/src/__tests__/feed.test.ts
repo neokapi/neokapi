@@ -248,13 +248,16 @@ describe("feed card sentences", () => {
   });
 
   it("words a review of one kind with its verb, and in one sentence with its language", () => {
-    const review = (counts: FeedEntry["counts"]) =>
-      entrySentence(entry({ kind: "review_summary", locales: ["nb"], counts }), "en");
+    const review = (counts: FeedEntry["counts"], text_count?: number) =>
+      entrySentence(entry({ kind: "review_summary", locales: ["nb"], counts, text_count }), "en");
     expect(review({ approved: 3, bulk_approved: 2 })).toBe(
       "Ada approved 5 translations in Norwegian Bokmål",
     );
     expect(review({ rejected: 1 })).toBe("Ada rejected 1 translation in Norwegian Bokmål");
     expect(review({ edited: 2 })).toBe("Ada changed 2 texts in Norwegian Bokmål");
+    expect(review({ edited: 1, approved: 1 }, 1)).toBe(
+      "Ada reviewed 1 translation in Norwegian Bokmål",
+    );
     expect(review({ approved: 2, source_accepted: 1 })).toBe(
       "Ada reviewed 2 translations and decided on 1 source approval in Norwegian Bokmål",
     );

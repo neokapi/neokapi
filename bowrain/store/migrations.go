@@ -3591,7 +3591,7 @@ var Migrations = []storage.Migration{
 			-- decision, by the event that announced it, or a text somebody
 			-- changed. locale is the variant of the translation, '' for the
 			-- source text; both are '' for an item about no single text.
-			ALTER TABLE activity_rollup_events ADD COLUMN IF NOT EXISTS block_id TEXT NOT NULL DEFAULT '';
+			ALTER TABLE activity_rollup_events ADD COLUMN IF NOT EXISTS block_id TEXT COLLATE "C" NOT NULL DEFAULT '';
 			ALTER TABLE activity_rollup_events ADD COLUMN IF NOT EXISTS locale   TEXT NOT NULL DEFAULT '';
 			-- The decisions filed before name their text in the audit log.
 			UPDATE activity_rollup_events r

@@ -41,6 +41,7 @@ import {
 } from "../../queries";
 import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
+import type { UploadOutcome } from "../../passage-link";
 import { inProject, useProjectScope } from "../project-scope";
 import { DraftingLine, usePausedWork } from "./drafting";
 import { useFeedLink } from "./feed-link";
@@ -127,7 +128,7 @@ interface NewProject {
   sample?: true;
 }
 
-/** Creates a project, puts the files in it, and opens it. */
+/** Creates a project, puts the files in it, and opens it, at its documents when a file was not taken. */
 function useCreateProject() {
   const api = useApi();
   const navigate = useNavigate();
@@ -144,19 +145,26 @@ function useCreateProject() {
         file_count: files.length,
         ...(sample && { sample }),
       });
-      if (files.length > 0) {
-        // The project is there either way, and its documents page takes the
-        // files again.
-        await api.uploadFiles(ws, project.id, files).catch(() => undefined);
-      }
-      return project;
+      if (files.length === 0) return { project };
+      // The project is there either way, and its documents page takes the files
+      // again.
+      const upload = await api.uploadFiles(ws, project.id, files).then(
+        (result): UploadOutcome => ({ result }),
+        (err: unknown): UploadOutcome => ({
+          failed: err instanceof Error ? err.message : String(err),
+        }),
+      );
+      return { project, upload };
     },
-    onSuccess: (project) => {
+    onSuccess: ({ project, upload }) => {
       void qc.invalidateQueries({ queryKey: ["projects", ws] });
+      const { failed, result } = upload ?? {};
+      const refused = !!failed || !!result?.skipped?.length || !!result?.not_taken?.length;
       void navigate({
-        to: "/$workspace",
+        to: refused ? "/$workspace/content" : "/$workspace",
         params: { workspace: ws },
         search: inProject(project.id),
+        ...(refused && { state: { upload } }),
       });
     },
   });

@@ -184,6 +184,24 @@ describe("FeedView", () => {
     expect(review).toContain("Source declined 1");
   });
 
+  it("counts a text that somebody changed and then approved once", async () => {
+    renderFeed(
+      vi.fn().mockResolvedValue({
+        entries: [
+          {
+            ...feedEveryKind.find((e) => e.id === "e-review")!,
+            counts: { edited: 1, approved: 2 },
+            text_count: 2,
+          },
+        ],
+      }),
+    );
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    const [review] = cards().map((c) => c.textContent ?? "");
+    expect(review).toContain("Ada Lindqvist reviewed 2 translations in Norwegian Bokmål");
+    expect(review).not.toContain("more");
+  });
+
   it("says a push that stored nothing sent source approvals for review", async () => {
     renderFeed(
       vi.fn().mockResolvedValue({

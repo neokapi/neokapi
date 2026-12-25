@@ -113,8 +113,10 @@ type FeedEntry struct {
 	// shares.
 	Project *FeedProject `json:"project,omitempty"`
 	// Texts are the last few texts that somebody's review or editing touched,
-	// as their work left them. counts holds the full numbers.
-	Texts []FeedText `json:"texts,omitempty"`
+	// as their work left them. text_count is how many different ones it was:
+	// counts holds each decision, and a text can be changed and then approved.
+	Texts     []FeedText `json:"texts,omitempty"`
+	TextCount int        `json:"text_count,omitempty"`
 	// Change is what a change set changes, for a reader who may read it.
 	Change *FeedChange `json:"change,omitempty"`
 	// Activity is what a stream's convergence activity did over its period
@@ -375,6 +377,9 @@ func (s *Server) feedPage(c *echo.Context, q bstore.ActivityQuery) (*FeedRespons
 			e.Kind = string(bstore.FeedKindConvergenceRun)
 		}
 		resp.Entries = append(resp.Entries, e)
+	}
+	if err := s.withTextCounts(ctx, resp.Entries, result.Activities); err != nil {
+		return nil, nil, err
 	}
 	return resp, result.Activities, nil
 }

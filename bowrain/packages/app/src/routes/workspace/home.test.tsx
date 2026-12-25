@@ -98,6 +98,8 @@ function open(
     if (path === "/projects") {
       return Response.json(init?.method === "POST" ? project("new", { item_count: 0 }) : projects);
     }
+    if (path.includes("/items/"))
+      return Response.json({ error: "No space left." }, { status: 507 });
     if (path.includes("/review/queue")) return Response.json({ entries: [], counts });
     if (path.endsWith("/feed")) return Response.json({ entries: [] });
     if (path.endsWith("/drafting")) return Response.json({ stopped });
@@ -185,6 +187,20 @@ describe("Home", () => {
     expect(asked.some((a) => a.includes("/feed"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: /sample project/i }));
     await waitFor(() => expect(router.state.location.search).toEqual({ project: "new" }));
+  });
+
+  it("takes the reader to the documents when the dropped files did not arrive", async () => {
+    const { router } = open("/acme", { projects: [] });
+    fireEvent.drop(await screen.findByTestId("onboarding-dropzone"), {
+      dataTransfer: { files: [new File(["{}"], "a.json")] },
+    });
+    fireEvent.change(await screen.findByTestId("project-name-input"), {
+      target: { value: "Docs" },
+    });
+    fireEvent.click(screen.getByTestId("create-project-submit"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/acme/content"));
+    expect(router.state.location.search).toEqual({ project: "new" });
+    expect(router.state.location.state.upload?.failed).toContain("No space left");
   });
 
   it("says why a project was not created, and stays", async () => {

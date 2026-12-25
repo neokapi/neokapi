@@ -1102,6 +1102,11 @@ export interface FeedEntry {
   project?: FeedProject;
   /** The last few texts somebody reviewed or edited. `counts` holds the full numbers. */
   texts?: FeedText[];
+  /**
+   * How many different texts the entry is about. `counts` holds each decision, and
+   * a text can be changed and then approved.
+   */
+  text_count?: number;
   /** What a change set changes, for a reader who may read it. */
   change?: FeedChange;
   /** What a stream's convergence activity did over its period (FeedStreamActivity). */

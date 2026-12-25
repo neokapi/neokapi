@@ -398,6 +398,10 @@ func TestActivityStore_RollupCountsAnItemOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, texts["row"], 1)
 
+	counts, err := store.RollupTextCounts(ctx, []string{"row", "unknown"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"row": 3}, counts, "two texts, one of them changed and approved, and one approved in bulk")
+
 	require.NoError(t, store.AddToRollup(ctx, &Activity{ID: "none"}))
 	row, err = store.Get(ctx, "none")
 	require.NoError(t, err)

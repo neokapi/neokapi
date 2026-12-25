@@ -128,8 +128,9 @@ export function DocumentsRoute() {
     go({ collection, locale: f.locale, show: f.standing }, f.text ?? "");
 
   // What the last act did, and why one failed.
-  const [failed, setFailed] = useState<string>();
-  const [uploaded, setUploaded] = useState<UploadFilesResult>();
+  const arrived = useLocation({ select: (l) => l.state.upload });
+  const [failed, setFailed] = useState(arrived?.failed);
+  const [uploaded, setUploaded] = useState(arrived?.result);
   const [uploading, setUploading] = useState(false);
   const run = async (act: () => Promise<unknown>) => {
     setFailed(undefined);

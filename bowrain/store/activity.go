@@ -507,6 +507,41 @@ func (s *ActivityStore) RollupTexts(ctx context.Context, activityIDs []string, p
 	return out, rows.Err()
 }
 
+// RollupTextCounts returns how many different texts each of the roll-up rows is
+// about, by id. A text somebody changes and then approves is filed twice and is
+// one text. An item about no single text, such as a bulk approval, adds what it
+// counts.
+func (s *ActivityStore) RollupTextCounts(ctx context.Context, activityIDs []string) (map[string]int, error) {
+	out := make(map[string]int, len(activityIDs))
+	if len(activityIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT a.id, counted.n - named.items + named.texts
+		 FROM activities a
+		 CROSS JOIN LATERAL (
+			SELECT COALESCE(SUM(value::bigint), 0) AS n FROM jsonb_each_text(a.counts)
+		 ) counted
+		 CROSS JOIN LATERAL (
+			SELECT COUNT(*) AS items, COUNT(DISTINCT (r.block_id, r.locale)) AS texts
+			FROM activity_rollup_events r WHERE r.activity_id = a.id AND r.block_id <> ''
+		 ) named
+		 WHERE a.id = ANY($1::text[])`, activityIDs)
+	if err != nil {
+		return nil, fmt.Errorf("count the texts of a roll-up: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, fmt.Errorf("scan the texts of a roll-up: %w", err)
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
 // EditedText is one text a change set changed, by the variant of its
 // translation, empty for the source text.
 type EditedText struct{ BlockID, Locale string }

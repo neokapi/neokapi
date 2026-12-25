@@ -237,7 +237,9 @@ func TestFeed_ShowsTheTextsSomebodyChanged(t *testing.T) {
 	send(bobs, "Hello", "nb", write("Hei"))
 	send(token, "Hello", "nb", write("Heisann"))
 	send(token, "Hello", "nb", write("God dag"))
-	send(token, "Yes", "nb", func(ref change.Ref, rev string) change.Op { return decide(ref, rev, change.OutcomeEstablish) })
+	approve := func(ref change.Ref, rev string) change.Op { return decide(ref, rev, change.OutcomeEstablish) }
+	send(token, "Yes", "nb", approve)
+	send(token, "Hello", "nb", approve)
 	stop()
 
 	var mine, others FeedEntry
@@ -250,8 +252,15 @@ func TestFeed_ShowsTheTextsSomebodyChanged(t *testing.T) {
 			others = e
 		}
 	}
-	assert.Equal(t, map[string]int{"edited": 1, "approved": 1}, mine.Counts, "a text saved twice is one text")
+	assert.Equal(t, map[string]int{"edited": 1, "approved": 2}, mine.Counts, "a text saved twice is changed once")
 	require.Len(t, mine.Texts, 2)
+	assert.Equal(t, 2, mine.TextCount, "a text changed and then approved is one text")
+	assert.Equal(t, 1, others.TextCount)
+	code, ofProject := getFeed(t, srv, token, "p-feed", nil)
+	require.Equal(t, http.StatusOK, code)
+	for _, e := range entriesByKind(ofProject)[string(bstore.FeedKindReviewSummary)] {
+		assert.Equal(t, map[string]int{mine.ID: 2, others.ID: 1}[e.ID], e.TextCount, "the feed of a project counts alike")
+	}
 	assert.Equal(t, map[string]int{"edited": 1}, others.Counts)
 	require.Len(t, others.Texts, 1)
 

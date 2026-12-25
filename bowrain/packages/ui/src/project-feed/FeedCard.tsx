@@ -15,6 +15,7 @@ import {
   contextSamples,
   initialsOf,
   paletteIndex,
+  reviewedTexts,
   settingChanges,
   targetChanges,
   type FeedActor,
@@ -366,7 +367,14 @@ function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): React
       return (
         <div className="space-y-2.5 empty:hidden">
           <SplitBar segments={segments} />
-          <Texts entry={entry} total={segments.reduce((sum, s) => sum + s.value, 0)} link={link} />
+          <Texts
+            entry={entry}
+            total={reviewedTexts(
+              entry,
+              segments.reduce((sum, s) => sum + s.value, 0),
+            )}
+            link={link}
+          />
         </div>
       );
     }

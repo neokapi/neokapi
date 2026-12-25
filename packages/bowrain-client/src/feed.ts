@@ -153,6 +153,14 @@ export function contextSamples(entry: FeedEntry): { samples: FeedSample[]; more:
   };
 }
 
+/**
+ * How many texts a review entry is about, of the `decisions` it counts. A text
+ * somebody changes and then approves is one.
+ */
+export function reviewedTexts(entry: FeedEntry, decisions: number): number {
+  return Math.min(decisions, entry.text_count ?? decisions);
+}
+
 /** The review decisions a review summary counts. */
 const REVIEW_COUNTS = [
   "approved",
