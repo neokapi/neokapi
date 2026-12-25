@@ -335,7 +335,7 @@ func (a *App) ReviewQueue(tabID string, filter ProjectFilter) (host.ReviewQueue,
 
 	sourceLang := string(project.NewProjectContext(op.Project, op.Path).SourceLocale)
 	queue, err := a.newProjectEngine(op).ReviewQueue(ctx, op.Path, sourceLang,
-		host.ReviewQueueOptions{Languages: langs, MarkFindings: true})
+		host.ReviewQueueOptions{Languages: langs, MarkFindings: true, Revisions: true})
 	if err != nil {
 		return host.ReviewQueue{}, err
 	}

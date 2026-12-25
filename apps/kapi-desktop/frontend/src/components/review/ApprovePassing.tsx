@@ -22,7 +22,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { api } from "../../hooks/useApi";
-import { rowRef, stillListed } from "../../lib/reviewQueue";
+import { rowRef } from "../../lib/reviewQueue";
 import type { ReviewItem, ReviewUnitDetail } from "../../types/api";
 import { useError } from "../ErrorBanner";
 
@@ -58,16 +58,21 @@ export function ApprovePassing({
   const running = done !== undefined;
   const stopped = useRef(false);
 
-  // Each translation is read and checked again as it is approved. The approval
-  // names the revisions of that translation and of the original beside it, so
-  // it is refused for any other text. One that reads differently from its row,
-  // whose original does, or that now has a finding, ends the batch: nothing is
-  // approved that the person has not seen.
+  // Each translation is checked again as it is approved. The approval names the
+  // revisions its row was listed with, so it is refused when the translation or
+  // the original beside it reads differently now. That and a new finding end the
+  // batch: nothing is approved but what the list was made from.
   const approve = async (items: readonly ReviewItem[]) => {
     const load =
       loadUnit ?? ((it: ReviewItem) => api.getReviewUnit(tabID, it.locale, it.file, it.key));
-    const stop = (item: ReviewItem, why: string) =>
+    /** Leaves the row in the list, as its text reads now, and says why. */
+    const stop = (item: ReviewItem, unit: ReviewUnitDetail | null, why: string) => {
+      if (unit) {
+        const { source, target, rev, basis, findings } = unit;
+        onChanged(item, { source, target, rev, basis, has_findings: findings.length > 0 });
+      }
       showError(t("The approvals stopped at {key}", { key: item.key }), new Error(why));
+    };
     setDone(0);
     stopped.current = false;
     try {
@@ -75,36 +80,26 @@ export function ApprovePassing({
         if (stopped.current) break;
         const unit = await load(item);
         if (!unit) break;
-        const found = unit.findings.length > 0;
-        if (found || !stillListed(unit.target, item.target)) {
-          onChanged(item, { target: unit.target, has_findings: found });
-          stop(
-            item,
-            found
-              ? t("The block now trips a check. Review it before approving it.")
-              : t("The block changed since the queue listed it. Review the text as it stands."),
-          );
+        if (unit.findings.length > 0) {
+          stop(item, unit, t("The block now trips a check. Review it before approving it."));
           break;
         }
-        const originalChanged = () => {
-          onChanged(item, { source: unit.source });
-          stop(
-            item,
-            t(
-              "The original changed since the queue listed it. Read the translation against the new one.",
-            ),
-          );
-        };
-        if (!stillListed(unit.source, item.source)) {
-          originalChanged();
-          break;
-        }
-        const res = await changes.apply(changeSet([decideOp(rowRef(item), unit, "establish")]));
+        const listed = { rev: item.rev ?? "", basis: item.basis };
+        const res = await changes.apply(changeSet([decideOp(rowRef(item), listed, "establish")]));
         if (!res) break;
         if (res.status !== "applied") {
           const stale = staleRefusal(res);
-          if (stale && originalMoved(stale.op)) originalChanged();
-          else stop(item, refusalMessage(res));
+          stop(
+            item,
+            stale && (await load(item)),
+            !stale
+              ? refusalMessage(res)
+              : originalMoved(stale.op)
+                ? t(
+                    "The original changed since the queue listed it. Read the translation against the new one.",
+                  )
+                : t("The block changed since the queue listed it. Review the text as it stands."),
+          );
           break;
         }
         onApproved(item);

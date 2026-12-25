@@ -1750,8 +1750,13 @@ export interface ReviewItem {
   relative?: string;
   /** The project's source language, for the source preview's direction. */
   source_locale?: string;
+  /** The beginnings of the original and of the translation. */
   source: string;
   target?: string;
+  /** The revisions of the whole translation and of the whole original beside
+   *  it. Absent on a source row. */
+  rev?: string;
+  basis?: string;
   /** Whether the unit currently trips a check, set by ReviewQueue's
    * enrichment. Absent when not computed, as it always is for a source row. */
   has_findings?: boolean;
