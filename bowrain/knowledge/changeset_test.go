@@ -82,6 +82,8 @@ func TestValidateOp(t *testing.T) {
 		// relation.remove
 		{"relation.remove valid", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{RelationID: "r1"}), false},
 		{"relation.remove missing id", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{}), true},
+		{"relation.remove names its relation", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{RelationID: "r1", Relation: &termtypes.ConceptRelation{ID: "r1"}}), false},
+		{"relation.remove names another relation", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{RelationID: "r1", Relation: &termtypes.ConceptRelation{ID: "r2"}}), true},
 
 		// retired: word rules are terms
 		{"voice.rule.add retired", mustOp(t, 1, OpType("voice.rule.add"), map[string]any{"profile_id": "p1", "list": "forbidden", "rule": map[string]string{"term": "synergy"}}), true},
@@ -106,6 +108,7 @@ func TestValidateOp(t *testing.T) {
 }
 
 func TestIsGovernedOp(t *testing.T) {
+	market := &graph.Validity{Tags: map[string]string{"market": "ch"}}
 	tests := []struct {
 		name    string
 		op      ChangeSetOp
@@ -123,9 +126,12 @@ func TestIsGovernedOp(t *testing.T) {
 		{"concept.create ordinary", mustOp(t, 1, OpConceptCreate, ConceptCreatePayload{Concept: termtypes.Concept{ID: "c1"}}), false, false},
 		{"concept.update ordinary", mustOp(t, 1, OpConceptUpdate, ConceptUpdatePayload{ConceptID: "c1"}), false, false},
 		{"term.add ordinary", mustOp(t, 1, OpTermAdd, TermAddPayload{ConceptID: "c1"}), false, false},
-		{"term.update ordinary", mustOp(t, 1, OpTermUpdate, TermUpdatePayload{ConceptID: "c1"}), false, false},
-		{"term.remove ordinary", mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1"}), false, false},
-		{"relation.remove ordinary", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{RelationID: "r1"}), false, false},
+		{"term.add of a rival's name governed", mustOp(t, 1, OpTermAdd, TermAddPayload{ConceptID: "c1", Term: termtypes.Term{CompetitorTerm: true}}), true, false},
+		{"term.add with a validity governed", mustOp(t, 1, OpTermAdd, TermAddPayload{ConceptID: "c1", Term: termtypes.Term{Validity: market}}), true, false},
+		{"term.status with a validity governed", mustOp(t, 1, OpTermStatus, TermStatusPayload{From: model.TermProposed, To: model.TermApproved, Validity: market}), true, false},
+		{"term.update governed", mustOp(t, 1, OpTermUpdate, TermUpdatePayload{ConceptID: "c1"}), true, false},
+		{"term.remove governed", mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1"}), true, false},
+		{"relation.remove governed", mustOp(t, 1, OpRelationRemove, RelationRemovePayload{RelationID: "r1"}), true, false},
 		{"unknown op error", mustOp(t, 1, OpType("nope"), map[string]string{}), false, true},
 		{"term.add malformed payload error", ChangeSetOp{Op: OpTermAdd, Payload: json.RawMessage(`{`)}, false, true},
 		{"term.status malformed payload error", ChangeSetOp{Op: OpTermStatus, Payload: json.RawMessage(`{`)}, false, true},
@@ -162,8 +168,7 @@ func TestGovernanceForNewTerms(t *testing.T) {
 			create := mustOp(t, 1, OpConceptCreate, ConceptCreatePayload{
 				Concept: concept("c1", term("warning", "en", model.TermApproved), translation),
 			})
-			remove := mustOp(t, 1, OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "de", Text: translation.Text, From: tc.status})
-			for _, op := range []ChangeSetOp{add, create, remove} {
+			for _, op := range []ChangeSetOp{add, create} {
 				got, err := IsGovernedOp(op)
 				require.NoError(t, err)
 				assert.Equal(t, tc.governed, got, op.Op)

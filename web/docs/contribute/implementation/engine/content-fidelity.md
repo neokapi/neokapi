@@ -213,8 +213,7 @@ renders a table cell reads the display through one function,
 property is present, and the block's runs otherwise. The Markdown, HTML,
 AsciiDoc and DocLang writers, the projection tree behind `kapi inspect` and the
 preview, and the preview kit's own worksheet grid all render the date instead
-of the serial number. A text cell has no display property. A reader translates
-its shared-string or inline text, and the grid shows that text.
+of the serial number. A text cell has no display property. The grid shows its text.
 
 The reader resolves a cell's `s` attribute through the stylesheet's `cellXfs`
 to a `numFmtId`. It then resolves that to a custom `numFmt` code or to the
@@ -227,6 +226,41 @@ elapsed time, the text placeholder, conditions, and the
 positive;negative;zero;text sections. It renders in invariant en-US. If the
 renderer cannot handle a code, or the code cannot show a value, the display
 equals the stored value.
+
+### Texts that several cells show {#texts-that-several-cells-show}
+
+A workbook holds its texts in a table of their own (`xl/sharedStrings.xml`), and a
+cell names a text by its index. The table has no reading order. The reader reads it
+first and sends each text as one block at the first cell that shows it and is not
+hidden, in the order of the tabs (`core/formats/openxml/sml_shared.go`). A text that
+only hidden cells show is sent at the first of those. The block keeps the name of its
+entry, `xl/sharedStrings.xml/si[4]`, so its identity, its translations and its
+approvals do not depend on the cells. A translation is written to the entry, and the
+worksheets keep their bytes. The table is in memory until the sheets have been
+read. An entry is kept as its words, and as its source where it holds more than
+words, and its block is made when it is sent.
+
+- Each other cell with the same text is a block that nobody translates. It names
+  the text it repeats (`CellPosition.Repeats`). A hidden one can come before that
+  text, so a consumer that reads the blocks one after the other waits for the texts
+  of the cells it keeps (`model.CellTexts`).
+- A cell in a hidden sheet, row or column is hidden (`VisibilityHidden`).
+- A merged range shows its first cell. A value in another cell of the range is
+  hidden, and a text there is not sent for that cell.
+- Texts that no cell shows come after the sheets, with the names of table columns
+  and the properties of the file. Their layer is `metadata`.
+
+The reader goes through each worksheet once before the first text is sent, to count
+the cells of each text, the hidden ones apart, and to find the merged ranges. A sheet with merged ranges and
+texts is read once more, because the ranges come after the cells.
+
+A file can state any number of ranges and any extent for each. The reader keeps the
+ranges and never the cells under them (`sml_merged.go`), up to a limit for the whole
+workbook (`maxMerged`). The cells of a range past the limit are read as cells that
+are not merged.
+
+A cell that holds its text itself (`t="inlineStr"`) is a text of its own, at its own
+address.
 
 ## Channel 2: comments and metadata as Data or a note {#channel-2-comments-and-metadata-as-data-or-a-note}
 

@@ -135,13 +135,15 @@ run.
 Drafting uses AI, so you choose when it happens. Pick the project, open
 **General** in **Settings**, and set **When new content arrives**:
 
-- **Draft translations at once** is the default. New content starts a run.
+- **Draft translations at once** is the default. A push, an uploaded file and what
+  a connected site brings in each start a run, and its drafts use
+  [AI credits](/server/billing-and-credits#what-consumes-credits).
 - **Wait until somebody starts a run** stores the content and spends nothing. The
   next run picks up everything that arrived since the last one.
 
-The setting covers pushes, uploads and fetches. In a project with a `kapi.yaml`
-it is `server.converge`, `on-push` or `manual`. If you change it in the web app,
-the next `kapi pull` writes your choice into the file.
+In a project with a `kapi.yaml` the setting is `server.converge`, `on-push` or
+`manual`. If you change it in the web app, the next `kapi pull` writes your choice
+into the file.
 
 ### After a decision {#after-a-decision}
 

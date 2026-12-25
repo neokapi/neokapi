@@ -135,7 +135,13 @@ A text of a table has its place in `StructureAnnotation.Cell`, a `CellPosition`:
 | `Row`, `Column` | The place from the start of the table, counted from one with empty and covered cells |
 | `Columns` | How many columns the table has, where the format states it |
 | `Rows` | How many rows it has, on the last text of a table that ends in empty rows |
+| `Others` | How many other cells of the document show the same text |
+| `Repeats` | The name of the block whose text the cell shows, on each of those other cells |
 | `Blanks` | The colours of the empty cells before the text, and after it at the end of the table. Neighbours of one colour in a row are one entry. |
+
+A cell with `Repeats` is not translatable, and its own runs are the source text. A
+consumer that takes the blocks in order gets the words of every language from
+`model.CellTexts` and `Block.Showing`.
 
 `TablesBefore` and `TablesAfter` on the same annotation hold the sizes of the
 tables without any text that stand beside the block, and the colours of their
@@ -194,6 +200,28 @@ These parts of a presentation are not read:
   colour then.
 - The factor by which a shape shrinks its text to fit.
 
+**Excel.** `sml_appearance.go` in the same package takes the look of a cell from
+the entry of `cellXfs` that the cell names: its font, its fill and its alignment.
+A colour is a value, a place in the palette or a colour of the theme with a tint.
+None of them refers to another style, so nothing can go round in a circle. The
+stylesheet and the theme are read once for a file, and each entry is worked out
+once. The size is measured against the first font of the workbook, which is the
+one of its normal style. `left` and `right` become the start or the end by the
+direction of the text: the one the cell states, or the one of its first letter.
+
+A shared text looks like the cell where it stands, and so does each other cell of
+the text look like itself. A part of a text that has a font of its own is recorded
+where the text stands. In the other cells the parts are not told apart.
+
+These parts of a workbook are not read:
+
+- The colour of a cell without a text. A worksheet can have thousands of them.
+- What a conditional format, the style of an Excel table or a number format
+  (`[Red]`) adds to a cell.
+- A gradient. The colour of a text on it is left out.
+- The place a spreadsheet gives a number by itself. A number stands at the end of
+  its cell only where the cell says so.
+
 **HTML and EPUB.** `core/formats/html/appearance.go` works out the style of an
 element in the order a browser does: what HTML gives the element, its attributes
 (`align`, `bgcolor`, `<font color>`), the style sheets of the page, and its own
@@ -239,10 +267,10 @@ background is 4.5 to 1, and otherwise makes it lighter or darker. A light, pale
 background becomes its dark counterpart in the dark theme. A strong colour, such as
 the yellow of a highlighter, stays.
 
-**On a server.** `model.ComputeLayoutHash` covers the place in the table and the
-appearance. The server records it for each block when a file is pushed, under the
+**On a server.** `model.ComputeLayoutHash` covers the place in the table, the
+appearance, and whether the block is hidden or on no page. The server records it for each block when a file is pushed, under the
 advisory property `@layout`, and compares it with the next push. A server filled by
-a kapi that did not read the appearance gets each such block once.
+a kapi that did not record one of these gets each such block once.
 
 ## Run projections {#run-projections}
 

@@ -15,8 +15,8 @@
 //     reading order (first = title, rest = body bullets). slideLayouts/*,
 //     slideMasters/* and docProps/* boilerplate layers are ignored.
 //   • XLSX → openxml layer "xl/worksheets/sheetN.xml"; each cell is a block with
-//     properties.cell ("A1"). We parse the ref into (col,row) and place the text
-//     in a real grid, filling blank gaps. docProps/* are ignored.
+//     its column and row, and each is drawn there in a real grid, with blank
+//     gaps. docProps/* are ignored.
 //   • DOCX → layer "word/document.xml"; blocks are paragraphs in order.
 //   • PDF / paged formats → one page per page layer (properties.page or a
 //     "page N" layer), else a single doc page.
@@ -167,6 +167,8 @@ export interface RenderCell extends RenderLine {
 export interface RenderSheet {
   /** The worksheet name (the layer's part path, e.g. "xl/worksheets/sheet1.xml"). */
   name: string;
+  /** The words on the sheet's tab, where the file gives them. */
+  title?: RenderLine;
   /** Number of columns the populated cells span. */
   cols: number;
   /** Number of rows the populated cells span. */
@@ -618,7 +620,6 @@ export function entryKey(b: ContentNode): string | undefined {
 
 const SLIDE_RE = /^ppt\/slides\/slide\d+\.xml$/i;
 const WORKSHEET_RE = /^xl\/worksheets\/sheet\d+\.xml$/i;
-const SHARED_STRINGS_RE = /\/sharedStrings\.xml$/i;
 const DOCX_BODY_RE = /^word\/document\.xml$/i;
 
 function extractSlides(tree: ContentTree): RenderSlide[] {
@@ -633,22 +634,33 @@ function extractSlides(tree: ContentTree): RenderSlide[] {
 }
 
 /**
- * Index the translatable shared-string blocks (under sharedStrings.xml) by their
- * siIndex, so a worksheet cell anchor can be joined back to the block that
- * actually holds the source runs, every target locale, and the stand-off
- * overlays. A single shared string backs many cells, so this is the bridge that
- * lets the grid show translations without duplicating the text per cell.
+ * The texts that several cells can show, by their index in the workbook. A text
+ * is sent at one of them, with its translations, its inline codes and what is
+ * marked on it. Any other cell holds the words and the index.
  */
-function sharedStringsByIndex(tree: ContentTree): Map<string, ContentNode> {
-  const byLayer = blocksForLayer(tree, (n) => SHARED_STRINGS_RE.test(n));
+function sharedTexts(sheets: Iterable<ContentNode[]>): Map<string, ContentNode> {
   const map = new Map<string, ContentNode>();
-  for (const blocks of byLayer.values()) {
+  for (const blocks of sheets) {
     for (const b of blocks) {
-      const si = b.properties?.siIndex;
-      if (si !== undefined) map.set(si, b);
+      const index = b.properties?.siIndex;
+      if (index !== undefined && b.translatable) map.set(index, b);
     }
   }
   return map;
+}
+
+/** The origin of a place that counts the columns and rows of a sheet. */
+const CELL_GRID = "cell-grid";
+
+/**
+ * The cell a block of a worksheet stands in: the one its reader gives it, or
+ * else the one its reference names.
+ */
+function cellOf(b: ContentNode): { col: number; row: number } | null {
+  const at = b.geometry;
+  if (at?.origin !== CELL_GRID) return parseCellRef(b.properties?.cell ?? "");
+  const inside = at.x >= 0 && at.x < SHEET_COLUMNS && at.y >= 0 && at.y < SHEET_ROWS;
+  return inside ? { col: at.x, row: at.y } : null;
 }
 
 /**
@@ -660,7 +672,7 @@ function cellPlaces(blocks: readonly ContentNode[]): { col: number; row: number 
   const taken = new Set<number>();
   let rows = 0;
   const places = blocks.map((b) => {
-    const at = parseCellRef(b.properties?.cell ?? "");
+    const at = cellOf(b);
     const key = at && at.row * SHEET_COLUMNS + at.col;
     if (at === null || key === null || taken.has(key)) return null;
     taken.add(key);
@@ -672,23 +684,21 @@ function cellPlaces(blocks: readonly ContentNode[]): { col: number; row: number 
 
 function extractSheets(tree: ContentTree): RenderSheet[] {
   const byLayer = blocksForLayer(tree, (n) => WORKSHEET_RE.test(n));
-  const shared = sharedStringsByIndex(tree);
-  const names = [...byLayer.keys()].sort(byTrailingNumber);
-  return names.map((name) => {
-    const blocks = byLayer.get(name) ?? [];
+  const shared = sharedTexts(byLayer.values());
+  // The tree has the sheets in the order of their tabs.
+  return [...byLayer].map(([name, all]) => {
+    const title = all.find((b) => b.structure?.role === "heading" && cellOf(b) === null);
+    const blocks = title ? all.filter((b) => b !== title) : all;
     const places = cellPlaces(blocks);
     const cells: RenderCell[] = [];
     let maxCol = 0;
     let maxRow = 0;
     for (const [i, b] of blocks.entries()) {
       const { col, row } = places[i];
-      // A shared-string cell anchor carries only the resolved source text; the
-      // translatable block (with targets, overlays and rich-text runs) lives in
-      // sharedStrings.xml. Render from that block when the cell references one,
-      // so the grid shows translations and inline formatting — but keep the
-      // cell's own id and position (one block backs many cells).
-      const si = b.properties?.siIndex;
-      const source = si !== undefined ? (shared.get(si) ?? b) : b;
+      // A cell that repeats a text is drawn from the text, with the id and the
+      // place of its own.
+      const index = b.properties?.siIndex;
+      const source = index !== undefined ? (shared.get(index) ?? b) : b;
       cells.push({
         ...cellLine(b, source),
         id: b.id,
@@ -699,7 +709,15 @@ function extractSheets(tree: ContentTree): RenderSheet[] {
       maxCol = Math.max(maxCol, col);
       maxRow = Math.max(maxRow, row);
     }
-    return { name, cols: maxCol + 1, rows: maxRow + 1, cells };
+    return {
+      name,
+      ...(title
+        ? { title: { ...lineFromBlock(title, "heading"), level: title.structure?.level || 2 } }
+        : {}),
+      cols: maxCol + 1,
+      rows: maxRow + 1,
+      cells,
+    };
   });
 }
 
@@ -713,8 +731,8 @@ function extractSheets(tree: ContentTree): RenderSheet[] {
 const CELL_DISPLAY_PROP = "cell.display";
 
 /**
- * A cell's render line. A text cell renders its (shared-string or inline)
- * block with its targets and codes; a value cell renders its formatted
+ * A cell's render line. A text cell renders its text with its targets
+ * and codes; a value cell renders its formatted
  * display, a single string the sheet computed, which carries no inline codes
  * and has no locale variant.
  */

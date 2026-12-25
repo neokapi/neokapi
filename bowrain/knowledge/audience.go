@@ -124,7 +124,7 @@ func (e *Engine) mentionsOf(ctx context.Context, cs ChangeSet, ops []*ChangeSetO
 		if err != nil {
 			return nil, err
 		}
-		// A relation that is gone is an id and nothing more.
+		// Of a relation that is gone only what the operation says is known.
 		if held {
 			m.name(rel.SourceID, rel.TargetID)
 		}
@@ -188,6 +188,9 @@ func (m *mentions) read(op ChangeSetOp) (removes string, ok bool) {
 		var p RelationRemovePayload
 		err = decodePayload(op, &p)
 		removes = p.RelationID
+		if p.Relation != nil {
+			m.name(p.Relation.SourceID, p.Relation.TargetID)
+		}
 	case OpLogRelease:
 		var p LogReleasePayload
 		err = decodePayload(op, &p)
@@ -206,9 +209,11 @@ type Edit struct {
 	// Concepts are the concepts it edits: each as the workspace holds it, as
 	// the change-set creates it, and as the operation writes where it applies.
 	Concepts []termtypes.Concept
-	// Unknown is set when the workspace holds one of the concepts no longer, or
-	// the operation cannot be read.
+	// Unknown is set when the workspace holds one of the concepts no longer.
 	Unknown bool
+	// Unread is set when the operation cannot be read, or its type is unknown.
+	// What it edits is unknown too, so nobody may make it.
+	Unread bool
 	// Waiting is the operation of the context log of Project that it puts in
 	// force, for an edit of a release.
 	Project, Waiting string
@@ -251,7 +256,7 @@ func (e *Engine) EditsOf(ctx context.Context, sets ...[]ChangeSetOp) ([][]Edit, 
 				continue
 			}
 			edit := &out[i][j]
-			edit.Unknown = m.unread || m.gone
+			edit.Unknown, edit.Unread = m.gone, m.unread
 			for id := range m.concepts {
 				cp, holds := held[id]
 				created, made := creates[i][id]

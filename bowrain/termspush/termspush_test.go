@@ -27,6 +27,11 @@ func TestValidate(t *testing.T) {
 			governed: true,
 		},
 		{
+			name:     "a create with a rival's name",
+			edits:    &apiclient.TermsEdits{Creates: []apiclient.CreateConceptParams{{Terms: []apiclient.TermInfo{{Text: "x", Locale: "en", Status: "approved", CompetitorTerm: true}}}}},
+			governed: true,
+		},
+		{
 			name:     "a create with the do-not-translate flag",
 			edits:    &apiclient.TermsEdits{Creates: []apiclient.CreateConceptParams{{DoNotTranslate: true, Terms: approved}}},
 			governed: true,

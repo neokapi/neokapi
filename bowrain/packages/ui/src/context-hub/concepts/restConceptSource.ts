@@ -471,7 +471,11 @@ export function createRestConceptSource(
           `removeRelation: relation ${relationId} has no known owning concept; load its relations first`,
         );
       }
-      await adapter.deleteConceptRelation(workspaceSlug, conceptId, relationId);
+      try {
+        await adapter.deleteConceptRelation(workspaceSlug, conceptId, relationId);
+      } catch (error) {
+        throw governedOrError(error, conceptId);
+      }
       relationOwner.delete(relationId);
     },
 

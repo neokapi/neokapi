@@ -1266,7 +1266,7 @@
       ],
       "use": "review",
       "short": "Decide about the suggestions waiting for you",
-      "long": "Walk through what has been suggested about how this project writes, and\ndecide about each one: keep it as a rule, drop it, choose a side where two\nsuggestions disagree, or apply a rule more widely than where it was seen.\n\nChecks keep reporting a suggestion until someone answers it, so nothing here\nhas to be cleared.\nA rule you keep is in force from then on: checks fail on it unless it is\nadvisory. Dropping a rule already in force takes it back out.\n\nIn a terminal, review asks about each suggestion in turn. Elsewhere it lists\nwhat is waiting, with the id each decision takes:\n\n  --keep \u003cid\u003e        keep a suggestion (repeatable); --use changes what it says\n  --drop \u003cid\u003e        drop a suggestion or a rule (repeatable)\n  --choose \u003cid\u003e      choose one side where two suggestions disagree\n  --widen-to \u003cwhere\u003e with --keep: apply it more widely: project, workspace,\n                     or a part of where it was seen, such as mode\n  --valid-from \u003cwhen\u003e, --valid-to \u003cwhen\u003e\n                     with --keep: the rule holds from, and until, a date\n                     (2006-01-02) or an instant\n\n--session narrows the review to what one assistant session suggested, and\n\"--session \u003cid\u003e --keep all\" keeps everything it suggested that nothing\ndisagrees with.\n\nReviewing moves your \"since you last looked\" marker, kept on this machine and\nnever in the project. --peek leaves it where it is.",
+      "long": "Walk through what has been suggested about how this project writes, and\ndecide about each one: keep it as a rule, drop it, choose a side where two\nsuggestions disagree, or apply a rule more widely than where it was seen.\n\nA term or a voice that you and another member both changed comes first. You\nchoose your version or theirs, and kapi push sends nothing until you have.\n\nChecks keep reporting a suggestion until someone answers it, so nothing here\nhas to be cleared.\nA rule you keep is in force from then on: checks fail on it unless it is\nadvisory. Dropping a rule already in force takes it back out.\n\nIn a terminal, review asks about each suggestion in turn. Elsewhere it lists\nwhat is waiting, with the id each decision takes:\n\n  --keep \u003cid\u003e        keep a suggestion (repeatable); --use changes what it says\n  --drop \u003cid\u003e        drop a suggestion or a rule (repeatable)\n  --choose \u003cid\u003e      choose one side where two suggestions disagree, or one\n                     version of what you and another member both changed\n  --widen-to \u003cwhere\u003e with --keep: apply it more widely: project, workspace,\n                     or a part of where it was seen, such as mode\n  --valid-from \u003cwhen\u003e, --valid-to \u003cwhen\u003e\n                     with --keep: the rule holds from, and until, a date\n                     (2006-01-02) or an instant\n\n--session narrows the review to what one assistant session suggested, and\n\"--session \u003cid\u003e --keep all\" keeps everything it suggested that nothing\ndisagrees with.\n\nReviewing moves your \"since you last looked\" marker, kept on this machine and\nnever in the project. --peek leaves it where it is.",
       "groupID": "context-person",
       "flags": [
         {
@@ -1277,7 +1277,7 @@
         },
         {
           "name": "choose",
-          "usage": "choose this side where two suggestions disagree: the other side is dropped and this one kept",
+          "usage": "choose this side where two suggestions disagree, or this version of what two people changed",
           "type": "string"
         },
         {
@@ -1295,6 +1295,11 @@
         {
           "name": "note",
           "usage": "why",
+          "type": "string"
+        },
+        {
+          "name": "of",
+          "usage": "with --choose: only this term or voice, by id, where the version changed several",
           "type": "string"
         },
         {

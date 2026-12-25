@@ -105,18 +105,22 @@ against a baseline recorded at the last pull:
   store. It deletes the ones the server removed since the baseline. A change
   this checkout has not pushed yet stays: the pull makes it again in the
   server's concept (`projector.TermsUnsent`), and a concept or relation the
-  person removed is not written back. Where both changed the same part, the
-  later write stands. When pull
+  person removed is not written back. Where both changed the same field, a
+  person [chooses](#changed-in-two-places). When pull
   received any changes, it records a context observation whose actor is the
   server's workspace. `kapi context log` can then show these changes apart from
   local work.
 - **Push** reconciles local edits against the baseline. With no baseline,
   nothing shows that the project removed what it lacks, so the push removes
   nothing. Ordinary edits
-  (definitions, notes, proposed terms, ungoverned relations) apply directly.
+  (definitions, notes, proposed terms, the removal of an ordinary term,
+  ungoverned relations) apply directly.
   Governed edits are sent together as one change set on the reviewed path.
-  They include a change to do-not-translate, a `replaced-by` relation or
-  a deleted concept.
+  They include a new or removed name of a rival, a change to do-not-translate, a
+  new or removed `replaced-by` relation or a deleted concept. A change to a term's validity or
+  competitor mark is no direct edit either. The project's context log carries it,
+  and the server applies it or holds it for review there. The server refuses a
+  push whose direct edits hold a governed change.
   The server records the proposal under the authenticated author and the
   project. A later push replaces only that author's open proposal from that
   project, and no client can name the origin the server records.
@@ -128,6 +132,13 @@ preserve its status. A status change names both ends of the transition,
 and a removal names the status the author saw. The application checks
 that starting status again before applying the operation. A mismatch
 requires a fresh proposal.
+
+A change set holds a rule-changing operation until somebody else approves it. A
+new or removed rival's name and a change to where or when a term applies are such
+operations. An operation that updates or removes a term, or removes a relation,
+does not hold what it replaces. It can lift a rule, so it always waits for
+approval. A change set of ordinary operations can be merged by its author.
+
 A proposed concept, term or relation that the store meanwhile holds with other
 content is a conflict too, so a second proposal never replaces what a first one
 put in place. A proposal that changes a stored relation names the content it
@@ -163,6 +174,62 @@ it again without its validity or its competitor mark is therefore a governed
 edit, as is a new wording for a term that has one. A client sends as the starting value
 what the person saw when they opened the record. If it reads the record again
 and sends that value, the save writes over a change the person never saw.
+
+### A concept or a voice changed in two places {#changed-in-two-places}
+
+An operation that writes a concept or a voice profile to the log holds the
+record after the write and the changes it made: each field, what it held and
+what it holds now (`venue.FieldChange`). It marks a record that is new. An
+operation with no changes, which a log can hold from before they were recorded,
+replaces the whole record.
+
+A fold reads the operations in the order of their ids and makes each change in
+the record as the earlier operations left it (`projector.FoldTerms`,
+`projector.FoldVoice`). The result depends on the operations alone. A checkout,
+a server and a checkout that reads the log for the first time come to the same
+record, in whatever order the operations reached them.
+
+Two people who change different fields both keep what they wrote. When both
+change one field, and neither had seen what the other wrote, one of them
+chooses. `projector.OpenChoices` returns those fields, with both versions and
+the operation behind each. The person who has not pushed yet is the one who is
+asked:
+
+- Until they choose, the later version applies in their checkout. `kapi status`
+  and `kapi context review` list what is open.
+- A push sends nothing while a choice is open. The other changes stay in the
+  checkout and go with the next push.
+- `kapi context review --choose <entry>` keeps one of the two versions. A new
+  write of the field settles it with a third version. Both are operations like
+  any other, so the next push takes them along, and nobody else is asked.
+- An agent's write is a suggestion, and an agent cannot choose for a person.
+
+A server asks the same question before it takes a push in, with the push as one
+side and its own log as the other. Somebody can have saved after kapi read the
+log. The server then refuses the push
+(`contextop.RefusedBothChanged`), and kapi reads the log once more and shows both
+versions. A pushed record without changes is accepted where it is new or
+changes nothing.
+
+The changes of an operation agree with the record it writes: every value a
+change leaves is in that record. Whoever looks at the record, a check, a review
+policy or a person, then sees what a fold applies. A server refuses a pushed
+operation that breaks this or whose content it cannot read, also where the
+operation would stand as a suggestion (`projector.CheckWrite`). A log can still
+hold a change its reader does not know, for example one that a newer kapi wrote.
+Such an operation replaces the whole record, as one with no changes does. An
+operation whose content cannot be read at all is left out. In both cases the read
+goes on, and the fold names the operation.
+
+A concept that applies in several projects is in the log of each, and so is
+every voice profile. A save on the server records in each log the fields it
+changes there. A push writes to the log of its own project, and admission
+records what it changed in the other logs in the same transaction, as the
+pusher's write. A pushed answer to a suggestion that several logs hold settles it
+in all of them. A pusher who lacks the permission in one of those projects only
+suggests the change, in the log of their own project, so no log has in force what
+another holds as a suggestion. Which projects a concept applies in, and what it is
+related to, stay each log's own.
 
 ### Governed writes in a shared log {#governed-writes-in-a-shared-log}
 
@@ -214,10 +281,12 @@ A member may approve a change when they hold the review permission and could
 make all of it themselves: each waiting operation would take effect as their
 own, and they decide each concept a change-set edits, as the concept stands and
 as the edit leaves it, in every project it applies in. A concept nobody can find
-counts as the whole workspace. The server decides this in the transaction that
-records the approval, on the change-set as it is then. A change-set takes no
-edit after it is sent for review, so an approval covers what its reviewer read;
-one that is sent back and edited needs a new approval.
+counts as the whole workspace. Nobody approves or rejects a change-set with an
+edit that the server cannot read or whose type it does not know, and its author
+withdraws it. The server decides this in the transaction that records the
+approval, on the change-set as it is then. A change-set takes no edit after it
+is sent for review, so an approval covers what its reviewer read; one that is
+sent back and edited needs a new approval.
 
 A merge asks the same of the approver again, the review permission included.
 When they left the workspace, review no longer, or no longer decide one of the

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"unicode"
@@ -140,4 +141,50 @@ func TestError(t *testing.T) {
 		assert.Equal(t, "open site/nb.json: file does not exist", termtext.Error(pe))
 	})
 	assert.Empty(t, termtext.Error(nil))
+}
+
+func TestShellArg(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"a plain id", "open-it_2.a/b", "open-it_2.a/b"},
+		{"nothing", "", "''"},
+		{"a space", "open it", "'open it'"},
+		{"what a shell expands", "a.kpz!b$c", "'a.kpz!b$c'"},
+		{"a quote", "it's", `'it'\''s'`},
+		{"a backslash", `a\b`, `'a\b'`},
+		{"letters of another script", "grüßen", "'grüßen'"},
+		{"an escape sequence", "a\x1b[2Kb", `$'a\x1b[2Kb'`},
+		{"a line break", "a\nb", `$'a\x0ab'`},
+		{"a bidirectional override", "a\u202eb", `$'a\xe2\x80\xaeb'`},
+		{"a line separator", "a\u2028b", `$'a\xe2\x80\xa8b'`},
+		{"a control character of two bytes", "a\u009bb", `$'a\xc2\x9bb'`},
+		{"a backslash beside one", "\\x41\x07", `$'\x5cx41\x07'`},
+		{"a quote beside one", "it's!\x07", `$'it\x27s!\x07'`},
+		{"a hex digit after one", "\x1b0", `$'\x1b0'`},
+		{"a byte that is no text", "a\xffb", `$'a\xffb'`},
+		{"letters beside one", "grüßen\t", `$'grüßen\x09'`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := termtext.ShellArg(tt.in)
+			assert.Equal(t, tt.want, got)
+			for _, shell := range []string{"bash", "zsh"} {
+				bin, err := exec.LookPath(shell)
+				if err != nil {
+					t.Logf("no %s here", shell)
+					continue
+				}
+				out, err := exec.CommandContext(t.Context(), bin, "-c", "printf %s "+got).Output()
+				require.NoError(t, err)
+				assert.Equal(t, tt.in, string(out), shell)
+			}
+		})
+	}
+}
+
+// Whatever a name holds, the command that carries it is one line of text.
+func TestShellArg_HoldsNoControlCharacter(t *testing.T) {
+	for r := range rune(0x3000) {
+		got := termtext.ShellArg("a" + string(r))
+		assert.Equal(t, termtext.Plain(got, 0), got, "%U came through", r)
+	}
 }

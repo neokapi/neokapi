@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -151,8 +152,44 @@ func (p *proposedOn) changeOf(t *testing.T, definition string) workspace.Op {
 	t.Helper()
 	held, _, err := p.tb.GetConcept(t.Context(), p.cid)
 	require.NoError(t, err)
-	held.Definition = definition
-	return newOp(t)(projector.TermsWrite(p.f.KeyA, time.Now(), projector.Origin{By: "apply"}, projector.TermsChange{PutConcepts: []termtypes.Concept{held}}))
+	next := held
+	next.Definition = definition
+	change, err := projector.TermsChange{PutConcepts: []termtypes.Concept{next}}.Over(map[string]termtypes.Concept{p.cid: held})
+	require.NoError(t, err)
+	return newOp(t)(projector.TermsWrite(p.f.KeyA, time.Now(), projector.Origin{By: "apply"}, change))
+}
+
+// A change that only a suggestion can come of replaces nothing, so nobody is
+// asked about a version somebody saved meanwhile. Both routes of a push know
+// what the member manages in the other project.
+func TestTermsWrite_ASuggestionAsksForNoChoice(t *testing.T) {
+	for route, push := range map[string]func(p *proposedOn, op workspace.Op) int{
+		"a push": func(p *proposedOn, op workspace.Op) int {
+			_, raw := p.pushOps(t, pAdmin, p.f, p.f.A, "mxregion", op)
+			status, _ := strconv.Atoi(strings.Fields(raw)[0])
+			return status
+		},
+		"a push with content": func(p *proposedOn, op workspace.Op) int {
+			return p.commitOps(t, pAdmin, p.f, p.f.A, "mxregion", op)
+		},
+	} {
+		t.Run(route, func(t *testing.T) {
+			p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
+			p.scopeTo(t, globexRegion)
+			p.manages(t, matrixAdmin, p.f.A, nil)
+			p.manages(t, matrixAdmin, p.f.B, acmeRegion)
+			mine := p.changeOf(t, "a sentence that warns early")
+			held, _, err := p.tb.GetConcept(t.Context(), p.cid)
+			require.NoError(t, err)
+			status, raw := p.send(t, pOwner, p.f, http.MethodPatch, "/api/v1/test/concepts/"+p.cid,
+				json.RawMessage(conceptSave(t, held, func(c *termtypes.Concept) { c.Definition = "a loud sound" })))
+			require.Equal(t, http.StatusOK, status, string(raw))
+
+			require.Less(t, push(p, mine), 300)
+			assert.Equal(t, "a loud sound", p.definition(t))
+			assert.Len(t, suggestedIn(t, p.matrixEnv, p.f, pOwner, ""), 1)
+		})
+	}
 }
 
 // Creating a term and linking two ask for the region of each term they touch.

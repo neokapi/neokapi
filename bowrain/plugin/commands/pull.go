@@ -163,7 +163,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if result.ConceptsError != nil {
-		return withConflicts(result.ConceptsError, result.Context)
+		return result.ConceptsError
 	}
 
 	out := output.PullOutput{

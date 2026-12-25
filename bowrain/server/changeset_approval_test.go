@@ -207,28 +207,60 @@ func TestApproval_OfAChangeSetAsksForEachTerm(t *testing.T) {
 	joins := func(a, b string) termtypes.ConceptRelation {
 		return termtypes.ConceptRelation{ID: "r-mx-region", SourceID: a, TargetID: b, RelationType: graph.LabelRelated}
 	}
+	rival := termtypes.Term{Text: "warner", Locale: "en", Status: model.TermApproved, CompetitorTerm: true,
+		Validity: &graph.Validity{Tags: map[string]string{"market": "dach"}}}
+	adds := func(a, _ string) any { return knowledge.TermAddPayload{ConceptID: a, Term: rival} }
+	updates := func(a, _ string) any {
+		return knowledge.TermUpdatePayload{ConceptID: a, Locale: "en", Text: "alert", Term: rival}
+	}
+	removes := func(a, _ string) any {
+		return knowledge.TermRemovePayload{ConceptID: a, Locale: "en", Text: "alert", From: model.TermApproved}
+	}
+	replaces := func(a, s string) termtypes.ConceptRelation {
+		return termtypes.ConceptRelation{ID: "r-mx-region", SourceID: s, TargetID: a, RelationType: graph.LabelReplacedBy}
+	}
+	unreplaces := func(a, s string) any {
+		rel := replaces(a, s)
+		return knowledge.RelationRemovePayload{RelationID: rel.ID, Relation: &rel}
+	}
+	unlinks := func(string, string) any { return knowledge.RelationRemovePayload{RelationID: "r-mx-region"} }
 	for name, tc := range map[string]struct {
 		// alert is where the term alert is. The term siren is in the region.
 		alert platauth.CoordinateFilter
 		op    knowledge.OpType
 		// edit is the edit of alert, and linked the link between it and siren
 		// that is there before.
-		edit     func(alert, siren string) any
-		linked   bool
+		edit   func(alert, siren string) any
+		linked bool
+		// replaced makes siren replaced by alert before.
+		replaced bool
 		approves bool
+		// gone is an edit of something the workspace no longer holds.
+		gone bool
 	}{
 		"an edit in the region": {alert: acmeRegion, op: knowledge.OpConceptUpdate, edit: func(a, _ string) any { return knowledge.ConceptUpdatePayload{ConceptID: a, Definition: &definition} }, approves: true},
 		"an edit in another":    {alert: globexRegion, op: knowledge.OpConceptUpdate, edit: func(a, _ string) any { return knowledge.ConceptUpdatePayload{ConceptID: a, Definition: &definition} }},
 		"an edit out of the region": {alert: acmeRegion, op: knowledge.OpConceptUpdate, edit: func(a, _ string) any {
 			return knowledge.ConceptUpdatePayload{ConceptID: a, Properties: at(a, globexRegion).Properties}
 		}},
-		"a new term in the region":     {alert: acmeRegion, op: knowledge.OpConceptCreate, edit: func(string, string) any { return knowledge.ConceptCreatePayload{Concept: at("c-mx-made", acmeRegion)} }, approves: true},
-		"a new term, of the workspace": {alert: acmeRegion, op: knowledge.OpConceptCreate, edit: func(string, string) any { return knowledge.ConceptCreatePayload{Concept: at("c-mx-made", nil)} }},
-		"a link in the region":         {alert: acmeRegion, op: knowledge.OpRelationAdd, edit: func(a, s string) any { return knowledge.RelationAddPayload{Relation: joins(a, s)} }, approves: true},
-		"a link into another":          {alert: globexRegion, op: knowledge.OpRelationAdd, edit: func(a, s string) any { return knowledge.RelationAddPayload{Relation: joins(s, a)} }},
-		"a removed link into another":  {alert: globexRegion, op: knowledge.OpRelationRemove, linked: true, edit: func(string, string) any { return knowledge.RelationRemovePayload{RelationID: "r-mx-region"} }},
-		"a removed link, gone since":   {alert: acmeRegion, op: knowledge.OpRelationRemove, edit: func(string, string) any { return knowledge.RelationRemovePayload{RelationID: "r-mx-none"} }},
-		"a deleted term, gone since": {alert: acmeRegion, op: knowledge.OpTermRemove, edit: func(string, string) any {
+		"a new term in the region":         {alert: acmeRegion, op: knowledge.OpConceptCreate, edit: func(string, string) any { return knowledge.ConceptCreatePayload{Concept: at("c-mx-made", acmeRegion)} }, approves: true},
+		"a new term, of the workspace":     {alert: acmeRegion, op: knowledge.OpConceptCreate, edit: func(string, string) any { return knowledge.ConceptCreatePayload{Concept: at("c-mx-made", nil)} }},
+		"a link in the region":             {alert: acmeRegion, op: knowledge.OpRelationAdd, edit: func(a, s string) any { return knowledge.RelationAddPayload{Relation: joins(a, s)} }, approves: true},
+		"a link into another":              {alert: globexRegion, op: knowledge.OpRelationAdd, edit: func(a, s string) any { return knowledge.RelationAddPayload{Relation: joins(s, a)} }},
+		"a rival's word in the region":     {alert: acmeRegion, op: knowledge.OpTermAdd, edit: adds, approves: true},
+		"a rival's word in another":        {alert: globexRegion, op: knowledge.OpTermAdd, edit: adds},
+		"a changed word in the region":     {alert: acmeRegion, op: knowledge.OpTermUpdate, edit: updates, approves: true},
+		"a changed word in another":        {alert: globexRegion, op: knowledge.OpTermUpdate, edit: updates},
+		"a removed word in the region":     {alert: acmeRegion, op: knowledge.OpTermRemove, edit: removes, approves: true},
+		"a removed word in another":        {alert: globexRegion, op: knowledge.OpTermRemove, edit: removes},
+		"a removed link in the region":     {alert: acmeRegion, op: knowledge.OpRelationRemove, linked: true, edit: unlinks, approves: true},
+		"a removed link into another":      {alert: globexRegion, op: knowledge.OpRelationRemove, linked: true, edit: unlinks},
+		"a replacement ends in the region": {alert: acmeRegion, op: knowledge.OpRelationRemove, replaced: true, edit: unreplaces, approves: true},
+		"a replacement by another ends":    {alert: globexRegion, op: knowledge.OpRelationRemove, replaced: true, edit: unreplaces},
+		"a removed link, gone since": {alert: acmeRegion, op: knowledge.OpRelationRemove, gone: true, edit: func(string, string) any {
+			return knowledge.RelationRemovePayload{RelationID: "r-mx-none"}
+		}},
+		"a deleted term, gone since": {alert: acmeRegion, op: knowledge.OpTermRemove, gone: true, edit: func(string, string) any {
 			return knowledge.TermRemovePayload{ConceptID: "c-mx-none", Locale: "en", Text: "none"}
 		}},
 	} {
@@ -239,6 +271,9 @@ func TestApproval_OfAChangeSetAsksForEachTerm(t *testing.T) {
 			(&proposedOn{matrixEnv: p.matrixEnv, f: p.f, tb: p.tb, cid: siren}).scopeTo(t, acmeRegion)
 			if tc.linked {
 				require.NoError(t, p.tb.AddRelation(p.asOwner(t), joins(p.cid, siren)))
+			}
+			if tc.replaced {
+				require.NoError(t, p.tb.AddRelation(p.asOwner(t), replaces(p.cid, siren)))
 			}
 			id := p.sentForReview(t, proposedEdit{tc.op, tc.edit(p.cid, siren)})
 			p.limitedTo(t, acmeRegion)
@@ -252,6 +287,8 @@ func TestApproval_OfAChangeSetAsksForEachTerm(t *testing.T) {
 			who, owner := p.approve(t, pAdmin, id), p.approve(t, pOwner, id)
 			if tc.approves {
 				assert.Equal(t, http.StatusOK, who.status, who.Error)
+				merged := p.act(t, pAdmin, id, "merge")
+				assert.Equal(t, http.StatusOK, merged.status, merged.Error)
 				return
 			}
 			assert.Equal(t, http.StatusForbidden, who.status)
@@ -261,6 +298,42 @@ func TestApproval_OfAChangeSetAsksForEachTerm(t *testing.T) {
 			reviews := p.change(t, pOwner, id).Reviews
 			require.Len(t, reviews, 1)
 			assert.Equal(t, knowledge.BasisSoloOwner, reviews[0].Basis)
+			if !tc.gone {
+				merged := p.act(t, pAdmin, id, "merge")
+				assert.Equal(t, http.StatusForbidden, merged.status)
+				assert.Equal(t, codeMergeSuggests, merged.Code)
+			}
+		})
+	}
+}
+
+// An edit whose type is unknown here, or that cannot be read, is approved by
+// nobody and rejected by nobody. Its author withdraws it.
+func TestApproval_OfAnEditThatCannotBeRead(t *testing.T) {
+	for name, op := range map[string]knowledge.ChangeSetOp{
+		"an unknown type": {Op: "term.move", Payload: json.RawMessage(`{"concept_id":"c-mx-any"}`)},
+		"another shape":   {Op: knowledge.OpTermUpdate, Payload: json.RawMessage(`{"concept_id":7}`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
+			id := p.drafted(t)
+			op.WorkspaceID, op.ChangesetID, op.CreatedBy = "test-ws", id, matrixOwner
+			require.NoError(t, p.s.KnowledgeStore.AppendOp(t.Context(), &op))
+			p.ask(t, pOwner, p.f, http.MethodPost, "/changesets/"+id+"/submit", nil, nil)
+
+			assert.False(t, p.change(t, pAdmin, id).Approval.May)
+			assert.Nil(t, p.queuedChange(t, pAdmin, id))
+			for _, who := range []principalKind{pAdmin, pOwner} {
+				for _, act := range []string{"approve", "reject"} {
+					refused := p.act(t, who, id, act)
+					assert.Equal(t, http.StatusConflict, refused.status, "%v %s", who, act)
+					assert.Equal(t, codeChangeSetUnread, refused.Code, "%v %s", who, act)
+				}
+			}
+			assert.GreaterOrEqual(t, p.act(t, pOwner, id, "merge").status, 400)
+			assert.Equal(t, http.StatusForbidden, p.act(t, pAdmin, id, "abandon").status)
+			assert.Equal(t, knowledge.ChangeSetInReview, p.change(t, pOwner, id).Status)
+			assert.Equal(t, http.StatusOK, p.act(t, pOwner, id, "abandon").status)
 		})
 	}
 }

@@ -130,6 +130,16 @@ td .gap {
   position: relative;
 }
 
+/* What the file holds beside its pages. */
+.others {
+  margin-block: 2rem 0.5rem;
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
 /* ── The other language ──────────────────────────────────────────────────── */
 .other {
   margin-block-start: 0.4rem;
@@ -330,6 +340,14 @@ td .gap {
 .asideText {
   font-size: 0.6875rem;
   font-style: italic;
+}
+
+.asideIcon {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-inline-end: 0.2rem;
+  vertical-align: -0.1em;
 }
 
 .asideMarks {

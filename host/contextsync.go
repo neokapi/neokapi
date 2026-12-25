@@ -404,10 +404,16 @@ func (a *App) PushProjectContext(ctx context.Context, projectPath string) (Conte
 	if err != nil {
 		return ContextPush{}, err
 	}
+	if err := a.RefuseOpenChoices(ctx, projectPath); err != nil {
+		return ContextPush{}, err
+	}
 	start := time.Now()
 	report, err := s.Push(ctx)
 	res := *pushed(s, report, time.Since(start).Seconds())
-	return res, syncError(err, "push", res.ToPush)
+	if err != nil {
+		return res, syncError(a.AskAgain(ctx, projectPath, err), "push", res.ToPush)
+	}
+	return res, nil
 }
 
 // StageVenueContextPush computes the context ledger objects the project's
@@ -430,6 +436,9 @@ func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*w
 	}
 	if !info.travelsWithContent() {
 		return nil, nil
+	}
+	if err := a.RefuseOpenChoices(ctx, layout.Root); err != nil {
+		return nil, err
 	}
 	w, err := a.Projector(ctx, layout.Root)
 	if err != nil {
@@ -480,6 +489,14 @@ func (a *App) SyncProjectContextWith(ctx context.Context, projectPath string, re
 		}
 	}
 	if push {
+		open, err := conflictsOf(ctx, w)
+		if err != nil {
+			return res, err
+		}
+		if len(open) > 0 {
+			nameAuthors(ctx, remote, open)
+			return res, &connector.BothChangedError{Conflicts: open}
+		}
 		start := time.Now()
 		report, err := s.Push(ctx)
 		res.Push = pushed(s, report, time.Since(start).Seconds())
@@ -582,6 +599,9 @@ type ContextSyncResult struct {
 	Pull   *ContextPull         `json:"pull,omitempty"`
 	Settle *ContextSettleResult `json:"settle,omitempty"`
 	Push   *ContextPush         `json:"push,omitempty"`
+	// Conflicts lists what this checkout and another member both changed. The
+	// sync sends nothing before somebody chooses.
+	Conflicts []connector.ContextConflict `json:"conflicts,omitempty"`
 	// RulesFiles is what refreshing the rules files did once the context was
 	// merged and settled: nil for a project that has none.
 	RulesFiles *RulesFilesResult `json:"rules_files,omitempty"`
@@ -615,6 +635,7 @@ func (r ContextSyncResult) formatSync(w io.Writer) error {
 			return err
 		}
 	}
+	connector.WriteOpenConflicts(w, r.Conflicts)
 	if r.Push != nil {
 		return r.Push.FormatText(w)
 	}
@@ -668,11 +689,23 @@ func (a *App) SyncProjectContext(ctx context.Context, req ContextSyncRequest) (C
 		}
 		res.Settle = &settled
 	}
+	if s != nil {
+		if res.Conflicts, err = a.NamedContextConflicts(ctx, req.Project); err != nil {
+			return res, err
+		}
+	}
 	if s != nil && !req.NoPush {
+		if len(res.Conflicts) > 0 {
+			return res, &connector.BothChangedError{Conflicts: res.Conflicts}
+		}
 		start := time.Now()
 		report, perr := s.Push(ctx)
 		res.Push = pushed(s, report, time.Since(start).Seconds())
 		if perr != nil {
+			perr = a.AskAgain(ctx, req.Project, perr)
+			if both, ok := errors.AsType[*connector.BothChangedError](perr); ok {
+				res.Conflicts = both.Conflicts
+			}
 			return res, syncError(perr, "push", res.Push.ToPush)
 		}
 	}

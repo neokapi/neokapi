@@ -709,7 +709,9 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 	return termsWritten(c, out, http.StatusCreated, rel)
 }
 
-// HandleDeleteConceptRelation removes a relation by ID (an ordinary edit).
+// HandleDeleteConceptRelation removes a relation by ID. Removing a REPLACED_BY
+// relation takes a rule out of force, so it goes through a change-set as adding
+// one does.
 func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -724,13 +726,16 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
 	// The relation is removed through a concept it joins, and changes both.
-	ends, found, err := relationEnds(c.Request().Context(), tb, cid, c.Param("rid"))
+	rel, ends, found, err := relationOf(c.Request().Context(), tb, cid, c.Param("rid"))
 	if err != nil {
 		return serverErr(c, err)
 	}
 	visible := s.viewableProjects(c)
 	if !found || slices.ContainsFunc(ends, func(cp termtypes.Concept) bool { return !termscope.VisibleTo(cp, visible) }) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q has no relation %q", cid, c.Param("rid"))})
+	}
+	if rel.RelationType == graph.LabelReplacedBy {
+		return conceptGovernedConflict(c, "the removal of a REPLACED_BY relation")
 	}
 	out, err := s.requireConceptRemoval(c, ends...)
 	if err != nil {
@@ -751,28 +756,28 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 	return termsWritten(c, out, http.StatusNoContent, nil)
 }
 
-// relationEnds reads the concepts a relation of concept cid joins. found is
-// false when cid holds no relation rid.
-func relationEnds(ctx context.Context, tb terms.Store, cid, rid string) ([]termtypes.Concept, bool, error) {
+// relationOf reads a relation of concept cid and the concepts it joins. found
+// is false when cid holds no relation rid.
+func relationOf(ctx context.Context, tb terms.Store, cid, rid string) (rel termtypes.ConceptRelation, ends []termtypes.Concept, found bool, err error) {
 	rels, err := tb.RelationsOf(ctx, cid, nil)
 	if err != nil {
-		return nil, false, err
+		return rel, nil, false, err
 	}
 	i := slices.IndexFunc(rels, func(r termtypes.ConceptRelation) bool { return r.ID == rid })
 	if i < 0 {
-		return nil, false, nil
+		return rel, nil, false, nil
 	}
-	var ends []termtypes.Concept
-	for _, id := range []string{rels[i].SourceID, rels[i].TargetID} {
+	rel = rels[i]
+	for _, id := range []string{rel.SourceID, rel.TargetID} {
 		cp, ok, err := tb.GetConcept(ctx, id)
 		if err != nil {
-			return nil, false, err
+			return rel, nil, false, err
 		}
 		if ok {
 			ends = append(ends, cp)
 		}
 	}
-	return ends, true, nil
+	return rel, ends, true, nil
 }
 
 // ---------------------------------------------------------------------------

@@ -54,9 +54,10 @@ type Ledger interface {
 	// by.
 	Principal(ctx context.Context) (principal.Principal, error)
 	// Admit stores the segments that record one write, one per project, as
-	// one answer through admission (admission.AdmitAnswer): every governed
+	// one answer through admission (admission.AdmitOver): every governed
 	// operation of them takes effect, or every one stands as a suggestion.
-	Admit(ctx context.Context, p principal.Principal, parts []admission.Part) error
+	// build makes them of what the logs of the workspace hold.
+	Admit(ctx context.Context, p principal.Principal, projectID string, build func(*admission.Shared) ([]admission.Part, error)) error
 }
 
 // ContextObjectReader reads a project's ledger objects.
@@ -503,8 +504,10 @@ func directAllowed(p principal.Principal) bool {
 // segmentLog is the log Apply appends through: each operation is written as
 // a segment of its own to every project it records the write in, under one
 // id. The same segment then holds the voice.write operation that puts the
-// profiles of put into a checkout's voice store and removes those of remove.
-// It reads nothing back, as an edit names no operation to resolve.
+// profiles of put into a checkout's voice store and removes those of remove,
+// with the fields each put changes in that project's log
+// (projector.VoiceWriteOver). It reads nothing back, as an edit names no
+// operation to resolve.
 type segmentLog struct {
 	ledger    Ledger
 	projects  []Project
@@ -525,38 +528,52 @@ func (l *segmentLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspa
 	out := make([]workspace.Op, len(ops))
 	for i, op := range ops {
 		op.At = op.At.UTC()
-		if op.ID == "" {
-			op.ID = workspace.NewOpID(op.At, "")
-		}
-		storeID := workspace.NewOpID(op.At, op.ID)
-		parts := make([]admission.Part, 0, len(l.projects))
-		for _, p := range l.projects {
-			op.Project = p.Key
-			segment := []workspace.Op{op}
-			if len(l.put) > 0 || len(l.remove) > 0 {
-				write, err := projector.VoiceWrite(p.Key, op.At, projector.Origin{By: Writer, Cause: op.ID}, l.put, l.remove)
+		err := l.ledger.Admit(ctx, l.principal, l.projects[0].ID, func(logs *admission.Shared) ([]admission.Part, error) {
+			if op.ID == "" {
+				op.ID = logs.NextID(op.At)
+			}
+			storeID := workspace.NewOpID(op.At, op.ID)
+			parts := make([]admission.Part, 0, len(l.projects))
+			for _, p := range l.projects {
+				part, err := l.partIn(p, op, storeID, logs.Voices(p.ID))
 				if err != nil {
 					return nil, err
 				}
-				write.ID = storeID
-				segment = append(segment, write)
+				parts = append(parts, part)
 			}
-			data, err := workspace.EncodeSegment(segment)
-			if err != nil {
-				return nil, err
-			}
-			obj := platstore.ContextObject{Name: workspace.SegmentName(Writer, op.ID), Data: data}
-			parts = append(parts, admission.Part{
-				Project: admission.Project{ID: p.ID, Key: p.Key},
-				Batch:   admission.Batch{Ops: segment, Objects: []platstore.ContextObject{obj}, Answer: true},
-			})
-		}
-		if err := l.ledger.Admit(ctx, l.principal, parts); err != nil {
+			return parts, nil
+		})
+		if err != nil {
 			return nil, fmt.Errorf("record the voice profile write: %w", err)
 		}
+		op.Project = l.projects[len(l.projects)-1].Key
 		out[i] = op
 	}
 	return out, nil
+}
+
+// partIn is the segment that records op in one project's log, which holds the
+// profiles held, and the store's write under storeID.
+func (l *segmentLog) partIn(p Project, op workspace.Op, storeID string, held map[string]*coreprofile.VoiceProfile) (admission.Part, error) {
+	op.Project = p.Key
+	segment := []workspace.Op{op}
+	write, writes, err := projector.VoiceWriteOver(p.Key, op.At, projector.Origin{By: Writer, Cause: op.ID}, held, l.put, l.remove)
+	if err != nil {
+		return admission.Part{}, err
+	}
+	if writes {
+		write.ID = storeID
+		segment = append(segment, write)
+	}
+	data, err := workspace.EncodeSegment(segment)
+	if err != nil {
+		return admission.Part{}, err
+	}
+	obj := platstore.ContextObject{Name: workspace.SegmentName(Writer, op.ID), Data: data}
+	return admission.Part{
+		Project: admission.Project{ID: p.ID, Key: p.Key},
+		Batch:   admission.Batch{Ops: segment, Objects: []platstore.ContextObject{obj}, Answer: true},
+	}, nil
 }
 
 // FindIn returns the operation id names among the ledger segments of

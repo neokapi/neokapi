@@ -80,6 +80,25 @@ type Block struct {
 	// Access and SourceAccess limit who may change the edition asked for and
 	// the document's own, where the source holds a text back.
 	Access, SourceAccess *Access
+	// Shows is the text of the same document the block shows again
+	// (model.CellPosition.Repeats). Nil is a block with words of its own, and one
+	// that names a text the document does not hold.
+	Shows *model.Block
+}
+
+// asShown is b with the words a reader of the document sees in it: the text it
+// repeats, in every edition that has one, or what a worksheet shows for the value
+// it stores.
+func (b Block) asShown() Block {
+	if b.Translatable {
+		return b
+	}
+	if b.Shows != nil {
+		b.Block = b.Showing(b.Shows)
+		return b
+	}
+	b.Block = b.AsDisplayed()
+	return b
 }
 
 // Marker gathers marks. It is asked about the blocks of one answer at a time,

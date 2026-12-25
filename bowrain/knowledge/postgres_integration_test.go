@@ -694,16 +694,9 @@ func TestPostgresTermRemovalReview(t *testing.T) {
 			cs := ChangeSet{WorkspaceID: testWS, Name: "Remove translation", CreatedBy: "alice"}
 			require.NoError(t, kg.CreateChangeSet(ctx, &cs))
 			appendOp(t, kg, testWS, cs.ID, 0, OpTermRemove, TermRemovePayload{ConceptID: id, Locale: "de", Text: "Warnung", From: status})
-			if status != model.TermApproved {
-				_, err = engine.MergeChangeSet(ctx, testWS, kg, cs)
-				require.ErrorContains(t, err, "must be approved before merge")
-				driveToApproved(t, kg, testWS, cs.ID)
-				require.NoError(t, kg.AddReview(ctx, &ChangeSetReview{WorkspaceID: testWS, ChangesetID: cs.ID, Reviewer: "bob", Verdict: VerdictApprove}))
-				approved, err := kg.GetChangeSet(ctx, testWS, cs.ID)
-				require.NoError(t, err)
-				cs = *approved
-			}
 			_, err = engine.MergeChangeSet(ctx, testWS, kg, cs)
+			require.ErrorContains(t, err, "must be approved before merge")
+			_, err = engine.MergeChangeSet(ctx, testWS, kg, approvedByAnother(t, kg, cs))
 			require.NoError(t, err)
 			c, held, err := tb.GetConcept(ctx, id)
 			require.NoError(t, err)
@@ -735,7 +728,7 @@ func TestPostgresRefusesTermEditsBeforeWriting(t *testing.T) {
 			require.NoError(t, kg.CreateChangeSet(ctx, &cs))
 			appendOp(t, kg, testWS, cs.ID, 0, OpConceptCreate, ConceptCreatePayload{Concept: concept("c2", term("note", "en", model.TermApproved))})
 			appendOp(t, kg, testWS, cs.ID, 0, tc.kind, tc.payload)
-			res, err := NewEngine(nil, tb, kg).MergeChangeSet(ctx, testWS, kg, cs)
+			res, err := NewEngine(nil, tb, kg).MergeChangeSet(ctx, testWS, kg, approvedByAnother(t, kg, cs))
 			require.ErrorIs(t, err, ErrMergeConflict)
 			require.Len(t, res.Conflicts, 1)
 			assert.Contains(t, res.Conflicts[0].Reason, "forbidden")

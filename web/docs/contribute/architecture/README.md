@@ -117,7 +117,8 @@ What a server does so that kapi can work against it.
 
 ## Decisions and implementation notes {#decisions-and-notes}
 
-There are two kinds of page, and the menu shows the second under the first:
+There are two kinds of page. The menu lists the first, and the second are
+beside the page they belong to:
 
 - An **architecture decision** describes the purpose of a part, its boundaries
   and its contracts: what each side promises, the states, the invariants and
@@ -128,8 +129,9 @@ There are two kinds of page, and the menu shows the second under the first:
   changes with the code. A detail that a second implementation could handle
   differently and still be correct belongs in a note.
 
-A decision links its notes at the top of its page. A note that serves several
-decisions is in the menu under each of them. The
+A decision lists its notes to the right of its text, under the table of
+contents, and again in its last section. A note shows its decision and the
+other notes there. The
 [list of all notes](/contribute/implementation/index) shows which decisions each
 one implements.
 
@@ -145,7 +147,7 @@ Reviewers compare the claims and diagrams with the implementation.
 To add a decision, add a file to its area's directory and link it from this page.
 `sidebar_position` sets its place in the menu. To retire one, redirect its slug
 in `web/docusaurus.config.ts`. A new note names its decision in the front matter
-(`architecture:`) and in its first line, which also places it in the menu. The
+(`architecture:`) and in its first line, which also places it beside that decision. The
 decision lists it in the closing **Implementation notes** section, or states
 `None.` there when it has none. Link the note from the
 [list of all notes](/contribute/implementation/index) too.

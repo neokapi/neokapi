@@ -236,7 +236,7 @@ func TestConceptPermissionGating(t *testing.T) {
 // TestConceptGovernedConflicts proves the direct (non-change-set) path refuses
 // governed transitions with 409 and a change-set hint: deleting a concept,
 // creating a forbidden/preferred term, transitioning a term to forbidden, and
-// adding a REPLACED_BY relation.
+// adding or removing a REPLACED_BY relation.
 func TestConceptGovernedConflicts(t *testing.T) {
 	h := newKGHarness(t)
 	ctx := context.Background()
@@ -346,6 +346,22 @@ func TestConceptGovernedConflicts(t *testing.T) {
 		c, rec := h.req(http.MethodPost, "/", body, platauth.PermManageTerms, "cid", "c1")
 		require.NoError(t, h.srv.HandleAddConceptRelation(c))
 		assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	})
+
+	t.Run("removing a REPLACED_BY relation is governed", func(t *testing.T) {
+		require.NoError(t, h.tb(t).AddRelation(ctx, termtypes.ConceptRelation{ID: "r-old", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelReplacedBy, CreatedAt: time.Now()}))
+		for _, end := range []string{"c1", "c2"} {
+			c, rec := h.req(http.MethodDelete, "/", "", platauth.PermManageTerms, "cid", end, "rid", "r-old")
+			require.NoError(t, h.srv.HandleDeleteConceptRelation(c))
+			assertGoverned(t, rec)
+		}
+		rels, err := h.tb(t).RelationsOf(ctx, "c1", nil)
+		require.NoError(t, err)
+		assert.Len(t, rels, 2)
+
+		c, rec := h.req(http.MethodDelete, "/", "", platauth.PermManageTerms, "cid", "c3", "rid", "r-old")
+		require.NoError(t, h.srv.HandleDeleteConceptRelation(c))
+		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
 }
 

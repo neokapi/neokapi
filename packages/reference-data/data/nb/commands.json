@@ -1298,6 +1298,11 @@
           "type": "string"
         },
         {
+          "name": "of",
+          "usage": "with --choose: only this term or voice, by id, where the version changed several",
+          "type": "string"
+        },
+        {
           "name": "peek",
           "usage": "la «siden du sist så»-markøren stå der den er",
           "default": "false",

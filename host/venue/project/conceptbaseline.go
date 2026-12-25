@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -28,11 +29,6 @@ type ConceptBaseline struct {
 	// taken (workspace.Op.Seq). A terms write the log received after it can
 	// be newer than the snapshot.
 	LogPosition int64 `json:"log_position,omitempty"`
-
-	// CopiedPosition is the log's local position once the pull had copied the
-	// snapshot into the terms. The copy keeps what the checkout had not sent
-	// yet, so up to here a copy says nothing about what the workspace holds.
-	CopiedPosition int64 `json:"copied_position,omitempty"`
 }
 
 // BaselineConcept is the diff-relevant state of one pulled concept.
@@ -48,13 +44,15 @@ type BaselineConcept struct {
 // (locale + lowered text) it lets a push tell a governed status transition
 // from an ordinary edit.
 type BaselineTerm struct {
-	Text         string   `json:"text"`
-	Locale       string   `json:"locale"`
-	Status       string   `json:"status"`
-	PartOfSpeech string   `json:"part_of_speech,omitempty"`
-	Gender       string   `json:"gender,omitempty"`
-	Note         string   `json:"note,omitempty"`
-	Forms        []string `json:"forms,omitempty"`
+	Text           string          `json:"text"`
+	Locale         string          `json:"locale"`
+	Status         string          `json:"status"`
+	PartOfSpeech   string          `json:"part_of_speech,omitempty"`
+	Gender         string          `json:"gender,omitempty"`
+	Note           string          `json:"note,omitempty"`
+	Forms          []string        `json:"forms,omitempty"`
+	CompetitorTerm bool            `json:"competitor_term,omitempty"`
+	Validity       *graph.Validity `json:"validity,omitempty"`
 }
 
 // BaselineRelation is the diff-relevant state of one typed relation.

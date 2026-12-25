@@ -204,6 +204,9 @@ func TestGetChangeSet_NamesNothingOfAHiddenProject(t *testing.T) {
 		knowledge.OpConceptDelete: `{"concept_id":"c-gone"}`,
 		knowledge.OpLogRelease:    `{"project_id":"p-hidden","changes":[{"kind":"do_not_translate","id":"c-hidden"},{"kind":"term","id":"c-shared","text":"named by the push"}]}`,
 	})
+	released := change(map[knowledge.OpType]string{
+		knowledge.OpLogRelease: `{"project_id":"p-open","changes":[{"kind":"replaced_by","id":"r-1","before":"{\"source\":\"c-open\",\"target\":\"c-all\"}"}]}`,
+	})
 	place := func(project string) knowledge.AffectedPlace {
 		return knowledge.AffectedPlace{
 			ProjectID: project, ProjectName: project, Stream: "main", NewViolations: 1,
@@ -227,6 +230,7 @@ func TestGetChangeSet_NamesNothingOfAHiddenProject(t *testing.T) {
 		got := read(cs.ID, token)
 		assert.Equal(t, map[string]string{"c-all": "dashboard", "c-open": "flowgraph"}, got.ConceptNames)
 		assert.Equal(t, places, got.Affected)
+		assert.Equal(t, map[string]string{"c-all": "dashboard", "c-open": "flowgraph"}, read(released.ID, token).ConceptNames, "the terms of a replacement a push removes")
 	}
 	assert.Equal(t, map[string]string{"c-hidden": "workbench"}, read(hidden.ID, ownerToken).ConceptNames, "a concept that is gone has no name")
 	rec := memoryReq(t, s, http.MethodGet, "/api/v1/test/changesets/"+hidden.ID, memberToken, "")

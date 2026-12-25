@@ -96,6 +96,9 @@ func TestAudiences_ComeFromWhatAChangeSetNames(t *testing.T) {
 			Replaces: &termtypes.ConceptRelation{ID: "r2", SourceID: "open", TargetID: "of-c"},
 		})}}, want: Audience{OneOf: [][]string{{"a"}, {"c"}}}},
 		{name: "a relation it removes", ops: []ChangeSetOp{{Op: OpRelationRemove, Payload: payload(t, RelationRemovePayload{RelationID: "r1"})}}, want: Audience{OneOf: [][]string{{"c"}}}, file: "c", named: true},
+		{name: "a relation that is gone, as its author read it", ops: []ChangeSetOp{{Op: OpRelationRemove, Payload: payload(t, RelationRemovePayload{
+			RelationID: "r9", Relation: &termtypes.ConceptRelation{ID: "r9", SourceID: "open", TargetID: "of-c", Note: "a note"},
+		})}}, want: Audience{OneOf: [][]string{{"c"}}}, file: "c", named: true},
 		{name: "a relation that is gone", ops: []ChangeSetOp{{Op: OpRelationRemove, Payload: payload(t, RelationRemovePayload{RelationID: "r9"})}}, named: true},
 		{name: "a context log it releases", ops: []ChangeSetOp{{Op: OpLogRelease, Payload: payload(t, LogReleasePayload{ProjectID: "a"})}}, want: Audience{OneOf: [][]string{{"a"}}}, file: "a", named: true},
 		{name: "a push", from: "a", ops: []ChangeSetOp{about("open")}, want: Audience{OneOf: [][]string{{"a"}}}, file: "a", named: true},
@@ -144,6 +147,9 @@ func TestEditsOf(t *testing.T) {
 	about := func(id string) TermAddPayload {
 		return TermAddPayload{ConceptID: id, Term: term("gadget", "en-US", model.TermApproved)}
 	}
+	rival := term("gadget", "en-US", model.TermApproved)
+	rival.CompetitorTerm = true
+	rival.Validity = &graph.Validity{Tags: map[string]string{"market": "dach"}}
 	many := op(OpConceptCreate, ConceptCreatePayload{Concept: limited("new", "b")})
 	for i := range 2 * manyConcepts {
 		many = append(many, op(OpConceptCreate, ConceptCreatePayload{Concept: limited("new-"+strconv.Itoa(i), "")})...)
@@ -151,9 +157,9 @@ func TestEditsOf(t *testing.T) {
 
 	type edit struct {
 		// at are the edited concepts, as "id" or "id in projects".
-		at      []string
-		unknown bool
-		waiting string
+		at              []string
+		unknown, unread bool
+		waiting         string
 	}
 	type edits []edit
 	var sets [][]ChangeSetOp
@@ -166,6 +172,10 @@ func TestEditsOf(t *testing.T) {
 	}{
 		{ops: op(OpTermAdd, about("of-a")), want: edit{at: []string{"of-a in a"}}},
 		{ops: op(OpTermAdd, about("gone")), want: edit{unknown: true}},
+		{ops: op(OpTermUpdate, TermUpdatePayload{ConceptID: "of-a", Locale: "en-US", Text: "gadget", Term: rival}), want: edit{at: []string{"of-a in a"}}},
+		{ops: op(OpTermRemove, TermRemovePayload{ConceptID: "of-c", Locale: "en-US", Text: "gadget"}), want: edit{at: []string{"of-c in c"}}},
+		{ops: op(OpTermRemove, TermRemovePayload{ConceptID: "gone", Locale: "en-US", Text: "gadget"}), want: edit{unknown: true}},
+		{ops: op(OpTermStatus, TermStatusPayload{ConceptID: "of-a", Locale: "en-US", Text: "gadget"}), want: edit{at: []string{"of-a in a"}}},
 		{ops: op(OpConceptUpdate, ConceptUpdatePayload{ConceptID: "open"}), want: edit{at: []string{"open"}}},
 		{ops: op(OpConceptUpdate, ConceptUpdatePayload{ConceptID: "of-a", Properties: limited("", "c").Properties}), want: edit{at: []string{"of-a in a", "of-a in c"}}},
 		{ops: op(OpConceptUpdate, json.RawMessage(`{"concept_id":"of-a","properties":{}}`)), want: edit{at: []string{"of-a", "of-a in a"}}},
@@ -174,9 +184,14 @@ func TestEditsOf(t *testing.T) {
 		{ops: op(OpRelationAdd, RelationAddPayload{Relation: termtypes.ConceptRelation{ID: "r2", SourceID: "open", TargetID: "of-a"}}), want: edit{at: []string{"of-a in a", "open"}}},
 		{ops: op(OpRelationRemove, RelationRemovePayload{RelationID: "r1"}), want: edit{at: []string{"of-c in c", "open"}}},
 		{ops: op(OpRelationRemove, RelationRemovePayload{RelationID: "r9"}), want: edit{unknown: true}},
+		// What an author says of a relation adds to what the workspace holds.
+		{
+			ops:  op(OpRelationRemove, RelationRemovePayload{RelationID: "r1", Relation: &termtypes.ConceptRelation{ID: "r1", SourceID: "open", TargetID: "of-a"}}),
+			want: edit{at: []string{"of-a in a", "of-c in c", "open"}},
+		},
 		{ops: op(OpLogRelease, LogReleasePayload{ProjectID: "a", Ops: []string{"op1", "op2"}, Digest: "d"}), want: edit{waiting: "op1 of a"}, more: edits{{waiting: "op2 of a"}}},
-		{ops: []ChangeSetOp{{Op: OpTermAdd, Payload: []byte(`{"concept_id":7}`)}}, want: edit{unknown: true}},
-		{ops: []ChangeSetOp{{Op: "term.move", Payload: []byte(`{"concept_id":"of-a"}`)}}, want: edit{unknown: true}},
+		{ops: []ChangeSetOp{{Op: OpTermAdd, Payload: []byte(`{"concept_id":7}`)}}, want: edit{unread: true}},
+		{ops: []ChangeSetOp{{Op: "term.move", Payload: []byte(`{"concept_id":"of-a"}`)}}, want: edit{unread: true}},
 		// An edit of a concept that another edit creates knows it.
 		{
 			ops:  slices.Concat(op(OpTermAdd, about("made")), op(OpConceptCreate, ConceptCreatePayload{Concept: limited("made", "b")}), op(OpTermAdd, about("of-c"))),
@@ -195,7 +210,7 @@ func TestEditsOf(t *testing.T) {
 		out := make([]edits, len(got))
 		for i, set := range got {
 			for _, e := range set {
-				read := edit{unknown: e.Unknown}
+				read := edit{unknown: e.Unknown, unread: e.Unread}
 				if e.Waiting != "" {
 					read.waiting = e.Waiting + " of " + e.Project
 				}

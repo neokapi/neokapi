@@ -260,6 +260,46 @@ describe("ConceptsSection", () => {
     expect(submitChangeset).toHaveBeenCalledWith("demo", "cs-new");
   });
 
+  it("sends the removal of a replacement for review, and names the relation", async () => {
+    const user = userEvent.setup();
+    const relation = {
+      id: "r-1",
+      source_id: "c-cart",
+      target_id: "c-pay",
+      relation_type: "REPLACED_BY" as const,
+      created_at: "2026-06-12T09:00:00Z",
+    };
+    const createChangeset = vi.fn().mockResolvedValue({ id: "cs-new" });
+    const appendChangesetOp = vi.fn().mockResolvedValue({});
+    const deleteConceptRelation = vi
+      .fn()
+      .mockRejectedValue(governedRefusalError("the removal of a REPLACED_BY relation"));
+    const adapter = mockAdapter({
+      listConceptRelations: vi.fn().mockResolvedValue([relation]),
+      deleteConceptRelation,
+      createChangeset,
+      appendChangesetOp,
+      submitChangeset: vi.fn().mockResolvedValue({ id: "cs-new" }),
+    });
+    renderSection(<ConceptsSection selectedId="c-pay" />, adapter);
+
+    await user.click(await screen.findByRole("button", { name: "Remove relation to cart" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(deleteConceptRelation).toHaveBeenCalledWith("demo", "c-pay", "r-1");
+    expect(screen.queryByText("The relation was not removed")).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: /Send for review/ }));
+
+    await waitFor(() =>
+      expect(appendChangesetOp).toHaveBeenCalledWith("demo", "cs-new", {
+        op: "relation.remove",
+        payload: { relation_id: "r-1", relation },
+      }),
+    );
+    expect(createChangeset).toHaveBeenCalledWith("demo", {
+      name: 'Stop replacing "cart" with "payment"',
+    });
+  });
+
   it("abandons the draft and says so when a change cannot be submitted", async () => {
     const user = userEvent.setup();
     const abandonChangeset = vi.fn().mockResolvedValue({});

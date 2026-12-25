@@ -181,6 +181,11 @@ type RelationAddPayload struct {
 // RelationRemovePayload is the payload for OpRelationRemove.
 type RelationRemovePayload struct {
 	RelationID string `json:"relation_id"`
+	// Relation is the relation as the author read it, so whoever reviews the
+	// op sees what it removes. The merge removes the relation only while the
+	// workspace still holds that content. An op without it removes whatever is
+	// stored under the id.
+	Relation *termtypes.ConceptRelation `json:"relation,omitempty"`
 }
 
 // decodePayload unmarshals an op's payload into v, wrapping the op type into
@@ -379,6 +384,9 @@ func validateShape(op ChangeSetOp) error {
 		if p.RelationID == "" {
 			return requireField(op.Op, "relation_id")
 		}
+		if p.Relation != nil && p.Relation.ID != p.RelationID {
+			return fmt.Errorf("%s: relation names %q, and the op removes %q", op.Op, p.Relation.ID, p.RelationID)
+		}
 		return nil
 
 	default:
@@ -408,9 +416,11 @@ func unknownOpError(o OpType) error {
 // ---------------------------------------------------------------------------
 
 // IsGovernedOp reports whether an op needs review before merge (AD-021).
-// A new preferred or forbidden term needs review whether it arrives with a
-// concept or on its own. It returns an error for unknown operations
-// or a payload it cannot decode for classification.
+// A new preferred or forbidden term, or a rival's name, needs review whether it
+// arrives with a concept or on its own, and so does a change to where or when a
+// term applies. An op whose payload cannot say whether it changes such a rule
+// needs review too. It returns an error for unknown operations or a payload it
+// cannot decode for classification.
 func IsGovernedOp(op ChangeSetOp) (bool, error) {
 	switch op.Op {
 	case OpTermAdd:
@@ -418,21 +428,14 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 		if err := decodePayload(op, &p); err != nil {
 			return false, err
 		}
-		return terms.IsGovernedStatus(p.Term.Status), nil
-
-	case OpTermRemove:
-		var p TermRemovePayload
-		if err := decodePayload(op, &p); err != nil {
-			return false, err
-		}
-		return terms.IsGovernedStatus(p.From), nil
+		return terms.GovernedEdit(termtypes.Concept{}, termtypes.Concept{Terms: []termtypes.Term{p.Term}}) != "", nil
 
 	case OpTermStatus:
 		var p TermStatusPayload
 		if err := decodePayload(op, &p); err != nil {
 			return false, err
 		}
-		return terms.IsGovernedTransition(p.From, p.To), nil
+		return terms.IsGovernedTransition(p.From, p.To) || p.Validity != nil, nil
 
 	case OpRelationAdd:
 		var p RelationAddPayload
@@ -462,8 +465,11 @@ func IsGovernedOp(op ChangeSetOp) (bool, error) {
 	case OpConceptDelete, OpLogRelease:
 		return true, nil
 
-	case OpTermUpdate, OpRelationRemove:
-		return false, nil
+	// The payload does not hold the term or the relation as it was. An update
+	// can clear a validity or a competitor mark, and a removal can take out a
+	// rival's name or a REPLACED_BY relation.
+	case OpTermUpdate, OpTermRemove, OpRelationRemove:
+		return true, nil
 
 	default:
 		return false, unknownOpError(op.Op)

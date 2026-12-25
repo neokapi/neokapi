@@ -145,11 +145,6 @@ type doNotTranslateRule struct {
 	Advisory  bool       `json:"advisory,omitempty"`
 }
 
-// governedTerm reports a term whose status is governed, or a rival's name.
-func governedTerm(t termtypes.Term) bool {
-	return terms.IsGovernedStatus(t.Status) || t.CompetitorTerm
-}
-
 // addConcept adds the rules a concept puts in force.
 func (f InForce) addConcept(c WorkspaceConcept) error {
 	at := where{Stream: c.Stream, Widened: c.Widened}
@@ -160,7 +155,7 @@ func (f InForce) addConcept(c WorkspaceConcept) error {
 	locales := map[model.LocaleID]bool{}
 	for _, t := range c.Concept.Terms {
 		locales[t.Locale] = true
-		if !governedTerm(t) {
+		if !terms.IsGovernedTerm(t) {
 			continue
 		}
 		id := termtypes.TermIdentity(t)
@@ -200,6 +195,16 @@ func (f InForce) addRelation(r WorkspaceRelation) error {
 		Stream   string          `json:"stream,omitempty"`
 		Validity *graph.Validity `json:"validity,omitempty"`
 	}{r.Relation.SourceID, r.Relation.TargetID, r.Relation.Note, r.Stream, sqlterms.StoredValidity(r.Relation.Validity)})
+}
+
+// ReplacementEnds is the concepts a RuleReplacedBy joins, read from the content
+// a Difference holds: the one replaced, then its successor.
+func ReplacementEnds(rule string) []string {
+	var r struct{ Source, Target string }
+	if json.Unmarshal([]byte(rule), &r) != nil {
+		return nil
+	}
+	return []string{r.Source, r.Target}
 }
 
 func (f InForce) put(k RuleKey, content any) error {

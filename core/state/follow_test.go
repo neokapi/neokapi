@@ -674,3 +674,27 @@ func TestEqualTextsWithDifferentVerdicts(t *testing.T) {
 	agree := []state.UnitState{decided(both, 0, "approved"), decided(both, 1, "approved"), decided(both, 2, "approved")}
 	assert.Equal(t, []string{"p#1", "p#2"}, recordedKeys(state.Follow(agree, one), one))
 }
+
+// A reader can put the texts of a document in another order: those of a workbook
+// come in the order of the cells that show them. Each keeps its key, and so each
+// record keeps its text, where equal texts carry different verdicts too.
+func TestFollowTextsInAnotherOrder(t *testing.T) {
+	done, moor, crane := texts("Done", "Ferdig"), texts("Moor the boat.", "Fortøy båten."), texts("Crane", "Kran")
+	blocks := map[string]*model.Block{"u-a": done, "u-b": moor, "u-c": done, "u-d": crane, "u-e": done}
+	in := func(keys ...string) state.Document {
+		return state.Document{Units: keys, Read: func(i int) state.Reading { return state.ReadTarget(blocks[keys[i]], "nb", "en") }}
+	}
+	before := in("u-a", "u-b", "u-c", "u-d", "u-e")
+	records := []state.UnitState{
+		decided(before, 0, "approved"), decided(before, 1, "approved"), decided(before, 2, "rejected"), decided(before, 3, "rejected"),
+	}
+	for _, order := range [][]string{
+		{"u-c", "u-d", "u-a", "u-e", "u-b"}, {"u-e", "u-d", "u-c", "u-b", "u-a"}, {"u-b", "u-e", "u-c", "u-a", "u-d"},
+	} {
+		t.Run(strings.Join(order, " "), func(t *testing.T) {
+			after := in(order...)
+			assert.False(t, state.Follow(records, after).Moved())
+			assert.Equal(t, order, recordedKeys(state.Follow(records, after), after))
+		})
+	}
+}

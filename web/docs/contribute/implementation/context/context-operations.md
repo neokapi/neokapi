@@ -97,7 +97,8 @@ and is not in force. `projector.WaitingVoice` reads the writes that wait, and
 profile id, because a store may have named the profile by an id of its own.
 `contextop.MergeVoice` applies the fields the edit changed to the profile as it
 is now. Accepting the edit records a `keep` of it and a `voice.write` of the
-merged profile, which settles the one that waited. An edit that arrived without
+merged profile, which settles the one that waited. In each project's log, that
+write names the fields it changes there. An edit that arrived without
 its `voice.write` shows its changes and cannot be accepted, because a record
 shortens long values.
 

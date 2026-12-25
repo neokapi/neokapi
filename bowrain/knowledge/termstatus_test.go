@@ -73,6 +73,7 @@ func TestMergeChecksTermStatus(t *testing.T) {
 			} else {
 				appendOp(t, store, ws, cs.ID, 0, op, TermRemovePayload{ConceptID: "c1", Locale: "en", Text: "widget", From: model.TermProposed})
 			}
+			cs = approvedByAnother(t, store, cs)
 			checkBan(t, ban(t, tb), store, cs)
 		})
 	}

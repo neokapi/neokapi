@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
+	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/venue/config"
 	"github.com/neokapi/neokapi/host/venue/schema"
 )
@@ -173,7 +174,7 @@ func (a *App) SyncProjectContext(tabID string) (*host.ContextSyncResult, error) 
 	defer cancel()
 	res, err := a.hostEngine().SyncProjectContext(ctx, host.ContextSyncRequest{Project: path})
 	if err != nil {
-		return nil, err
+		return nil, output.ErrorWithItsReport(err)
 	}
 	if syncMoved(res) {
 		a.emitEvent("workspace:changed", nil)

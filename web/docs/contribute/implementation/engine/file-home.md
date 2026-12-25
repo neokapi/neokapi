@@ -66,11 +66,19 @@ A format that stores its translations in the document, such as PO, XLIFF or TMX,
 
 Some readers model a translation only when they receive its language. For example, a PO catalog's `msgstr` reads as the French edition only when the reader is given `fr`. The layout supplies it as `Doc.TargetLocale` (the host takes `--target-lang`), and every pass over the file passes it to the reader and the writer. Without it, a read does not show the catalog's translation as an edition. An edit of it changes no byte, so the service rejects it.
 
+An XLIFF file names its language itself, and its reader follows the file. The writer then gets the file's language too, unless `Doc.TargetLocale` is one the file declares (`declaredLocale`). For example, a project with the language `de` can hold a file that declares `de-DE`. The XLIFF 2 writer fills a target with no text in its language from the source, so with `de` it would replace every German text in that file.
+
 In a project, a bilingual source whose collection sets a target contains no translation of its own. The host's layout gives it one file per edition and no `TargetLocale`, whatever language the caller passed. For example, with target `po/{lang}.po`, the French of `po/en.po`, or of the template `po/messages.pot`, is read from and written to `po/fr.po`.
 
-When a stage removes a translation from the file, it reads the staged bytes back through the format's reader (`verifyRemoved`). If the translation is still there, it rejects the removal as `unsupported` with capability `remove_edition`. A translation kept in a separate bilingual file (`fr/messages.po`, or `x/fr.xlf` under a target template) is removed from its partner block in that file. The stage reads it back the same way, in the edition's language (`verifyEditionRemoved`).
+When a stage sets or removes a translation in the file, it reads the staged bytes back through the format's reader (`verify`) and compares each of those translations. It rejects an operation as `unsupported` in three cases:
 
-A PO catalog writes the entry with an empty `msgstr`, which reads as no translation. The XLIFF 1.2, XLIFF 2 and TMX writers follow the Okapi filters. They write a translation for every unit and use the source where the block has none. A removal in those formats is therefore rejected, so that the source is not written in the translation's place. Their description still lists `remove_edition` for each block, because `change.BaseOps` gives it to every interchange format and no writer declares that it cannot remove one. An archive member is not read back, and neither is a flow's output. When `kapi exec remove-target` writes an XLIFF translation through the writer, the source appears in the removed translation's place.
+- The file does not hold the translation that was set. The capability is `edition`, and the message names the language the file holds instead. An empty translation is no such case, because most formats read it as none.
+- The translation still reads as it did before, and the change gave it other content.
+- A removed translation is still there. The capability is `remove_edition`.
+
+A translation that reads back in another form than it was given, such as a code in the file's own spelling, is written. The other translations of the change set are `not_applied`, as after any rejection. A translation kept in a separate bilingual file (`fr/messages.po`, or `x/fr.xlf` under a target template) is read back from that file in the edition's language (`verifyEdition`). An archive member is read back from the bytes written for it.
+
+A PO catalog writes the entry with an empty `msgstr`, which reads as no translation. The XLIFF 1.2, XLIFF 2 and TMX writers follow the Okapi filters. They write a translation for every unit and use the source where the block has none. A removal in those formats is therefore rejected, so that the source is not written in the translation's place. Their description still lists `remove_edition` for each block, because `change.BaseOps` gives it to every interchange format and no writer declares that it cannot remove one. A flow's output is not read back. When `kapi exec remove-target` writes an XLIFF translation through the writer, the source appears in the removed translation's place.
 
 ## Committing {#a-commit}
 

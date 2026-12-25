@@ -15,7 +15,7 @@ func TestContextMessageCarriesEveryField(t *testing.T) {
 	assert.Nil(t, contextMessage(nil))
 	in := &venueconn.ContextExchange{
 		Read: 1, Sent: 2, Skipped: "skipped", NotRead: "not read", SendError: "send error", RulesFilesError: "files error",
-		Conflicts:    []venueconn.ContextConflict{{Concept: "basket", Kept: venueconn.KeptTheirs}},
+		Conflicts:    []venueconn.ContextConflict{{Kind: venueconn.ConflictTerm, ID: "c-1", Name: "basket", Removed: venueconn.SideYours}},
 		RulesFiles:   []venueconn.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
 		LeftToReview: []string{"boat"}, OutsideRegion: []string{"ship"},
 	}
@@ -29,8 +29,8 @@ func TestContextMessageCarriesEveryField(t *testing.T) {
 	assert.Equal(t, "not read", got.GetNotRead())
 	assert.Equal(t, "send error", got.GetSendError())
 	assert.Equal(t, "files error", got.GetRulesFilesError())
-	assert.Equal(t, "basket", got.GetConflicts()[0].GetConcept())
-	assert.Equal(t, venueconn.KeptTheirs, got.GetConflicts()[0].GetKept())
+	assert.Equal(t, "basket", got.GetConflicts()[0].GetName())
+	assert.Equal(t, venueconn.SideYours, got.GetConflicts()[0].GetRemoved())
 	assert.Equal(t, ".kapi/rules.md", got.GetRulesFiles()[0].GetPath())
 	assert.Equal(t, "updated", got.GetRulesFiles()[0].GetAction())
 	assert.Equal(t, []string{"boat"}, got.GetLeftToReview())

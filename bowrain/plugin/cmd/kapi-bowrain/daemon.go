@@ -51,6 +51,7 @@ import (
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	cliconfig "github.com/neokapi/neokapi/host/config"
+	"github.com/neokapi/neokapi/host/pluginhost"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/schema"
@@ -585,7 +586,10 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	// transaction, so it fails with the content or not at all.
 	resp := &pb.PushResponse{Report: printed.String(), Stream: conn.Stream()}
 	var autoErr *commands.PushAutomationError
+	var both *venueconn.BothChangedError
 	switch {
+	case errors.As(err, &both):
+		return nil, pluginhost.RefusedPush(both)
 	case errors.As(err, &autoErr):
 		resp.AutomationError = autoErr.Error()
 	case err != nil && rep != nil:
@@ -715,10 +719,7 @@ func contextMessage(c *venueconn.ContextExchange) *pb.ContextExchange {
 	out := &pb.ContextExchange{
 		Read: int32(c.Read), Sent: int32(c.Sent), Skipped: c.Skipped, NotRead: c.NotRead,
 		SendError: c.SendError, RulesFilesError: c.RulesFilesError, LeftToReview: c.LeftToReview,
-		OutsideRegion: c.OutsideRegion,
-	}
-	for _, x := range c.Conflicts {
-		out.Conflicts = append(out.Conflicts, &pb.ContextConflict{Concept: x.Concept, Kept: x.Kept})
+		OutsideRegion: c.OutsideRegion, Conflicts: pluginhost.ConflictMessages(c.Conflicts),
 	}
 	for _, f := range c.RulesFiles {
 		out.RulesFiles = append(out.RulesFiles, &pb.RulesFileChange{Path: f.Path, Action: f.Action})

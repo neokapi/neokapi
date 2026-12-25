@@ -76,12 +76,8 @@ func richTextXLSX(t *testing.T) []byte {
 }
 
 // TestSpreadsheetRichTextExportsNamedFormattingOnly checks both halves of the
-// export: the bold the model names reaches HTML as <strong>, and the
+// export: the bold the model names reaches HTML and Markdown, and the
 // SpreadsheetML the model does not name reaches neither writer.
-//
-// Markdown shows the cell's text without the bold because a GFM table cell
-// renders through the cell's display property (projection.DisplayRuns), which
-// is the same for every source format and is not what this test is about.
 func TestSpreadsheetRichTextExportsNamedFormattingOnly(t *testing.T) {
 	reg := convRegistry()
 	data := richTextXLSX(t)
@@ -90,7 +86,7 @@ func TestSpreadsheetRichTextExportsNamedFormattingOnly(t *testing.T) {
 	md, err := convertOnce(reg, data, f)
 	require.NoError(t, err)
 	out := string(md)
-	assert.Contains(t, out, "Normal and Red text", "the cell's text reaches the Markdown table")
+	assert.Contains(t, out, "| Normal and **Red** text |", "the cell's text reaches the Markdown table")
 	assertNoSpreadsheetMarkup(t, out)
 
 	html, err := convertTo(reg, data, f, "html")

@@ -710,8 +710,14 @@ The contracts are:
   read, a change another member made would be sent as this member's edit.
 - **A term another member changed is never sent back.** The comparison treats
   operations read from the server as part of the server's state
-  (`projector.TermsArrived`). When both members changed one concept, the later
-  operation stands, and the report lists the concept under `conflicts`.
+  (`projector.TermsArrived`).
+- **Nothing is sent while a choice is open.** When two members changed one field
+  of a term or a voice, a push ends with the code `both_changed`, both versions
+  and the command that keeps each. A pull reports the same under `conflicts` and
+  succeeds ([Terms](../context/terms.md#changed-in-two-places)).
+- **A term edit names what it changes.** The server makes those changes in the
+  concept as it stands. It refuses an edit without them if the edit differs from
+  the concept, because nobody can tell what its author changed.
 - **The closing send of `kapi up` does not change its exit code.** A failure
   is reported as `send_error`, apart from `sent`, because zero sent also means
   that there was nothing to send. The operations stay in the local log, and
