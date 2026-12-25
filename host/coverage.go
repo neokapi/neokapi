@@ -283,7 +283,8 @@ func (e reviewedEntry) blessesTarget(r state.Reading) bool {
 // it and its source after that. Otherwise it is whichever of the unit's
 // undecided record and the last write to the translation (its basis, from the
 // block history) describes the translation on disk, the write when both do.
-// Failing that, it is the undecided record, then the write, then nothing.
+// Failing that, it is the undecided record, then the write, then nothing. An
+// approval that names no translation counts as undecided here.
 //
 // An undecided record in the ledger is a basis an earlier release recorded
 // beside a translation, for a Kapi Desktop edit or a loop pass; a project's
@@ -296,7 +297,7 @@ func (d *reviewedDocument) lookup(b *model.Block) (reviewedEntry, bool) {
 	if recorded {
 		e, recorded = d.index.byUnit[reviewUnitKey(d.scope, unit, d.locale)]
 	}
-	if recorded && e.decided {
+	if recorded && e.decided && !e.approvesUnknown() {
 		read := d.reading(b)
 		if e.status == model.TargetStatusDraft && e.revision == "" && e.targetHash == "" {
 			e.revision, _ = d.index.loop.replacedSince(d.scope, blockKey(b), d.locale, read, e.at)
@@ -397,7 +398,7 @@ type reviewDocument struct{ scope, locale string }
 //
 // A decision applies only while both halves of the pairing it blessed hold: the
 // translation it judged and the source it judged it for. Either moving retires
-// it. An approval that does not say which translation it judged applies to none.
+// it. An approval that names no translation applies to none.
 // The basis is reported separately because a moved translation puts the unit
 // back at its presence baseline, while a moved source says the target no longer
 // translates anything the project has.

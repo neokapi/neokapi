@@ -19,13 +19,12 @@ import (
 // holds now (history.Store.Wrote), and it answers only while two things hold:
 //
 //   - The row names the source the translation was made from: a flow drafted it,
-//     a person or an agent wrote it through kapi, or a pull's record names the
-//     source this checkout held. Wording put into the file outside kapi is
-//     never re-drafted.
-//   - The file holds what the row left. Every branch of the checkout shares the
-//     history, so that row is not always the latest.
+//     somebody wrote it through kapi, or a pull's record names the source this
+//     checkout held. Wording put into the file outside kapi is never re-drafted.
+//   - The file holds what the row left. Every branch shares the history, so that
+//     row is not always the latest.
 //
-// A unit with a recorded decision is graded by the decision's basis instead.
+// A decision has a basis of its own.
 
 // loopWrites reads the block history of a project for the last write made to
 // each edition, one document at a time and once per document.
