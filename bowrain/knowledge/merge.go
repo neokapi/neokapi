@@ -452,6 +452,13 @@ func detectCreateConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []
 			if err := decodePayload(op, &p); err != nil {
 				return nil, err
 			}
+			held, err := relations.get(ctx, w, p.RelationID)
+			if err != nil {
+				return nil, err
+			}
+			if conflict := removalConflict(op, p, held); conflict != nil {
+				conflicts = append(conflicts, *conflict)
+			}
 			relations.held[p.RelationID] = nil
 			continue
 		case OpRelationAdd:

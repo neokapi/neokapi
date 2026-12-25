@@ -117,7 +117,7 @@ against a baseline recorded at the last pull:
   ungoverned relations) apply directly.
   Governed edits are sent together as one change set on the reviewed path.
   They include a new or removed name of a rival, a change to do-not-translate, a
-  `replaced-by` relation or a deleted concept. A change to a term's validity or
+  new or removed `replaced-by` relation or a deleted concept. A change to a term's validity or
   competitor mark is no direct edit either. The project's context log carries it,
   and the server applies it or holds it for review there. The server refuses a
   push whose direct edits hold a governed change.

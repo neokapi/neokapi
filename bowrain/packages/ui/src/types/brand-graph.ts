@@ -318,6 +318,8 @@ export interface RelationAddPayload {
 
 export interface RelationRemovePayload {
   relation_id: string;
+  /** The relation as its author read it. The merge removes no other content. */
+  relation?: ConceptRelation;
 }
 
 /** The decoded payload of a stored op, narrowable by the op's `op` discriminant. */

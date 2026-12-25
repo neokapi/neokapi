@@ -236,8 +236,9 @@ func TestPushProposal_TheSecondMergeDoesNotUndoTheFirst(t *testing.T) {
 
 // A proposal adds a relation, or changes one the workspace holds by naming the
 // content it replaces. A change whose starting content moved is a conflict, as
-// is an addition over a relation that is already there. What a change-set
-// removed earlier is free for its later operations to add.
+// is an addition over a relation that is already there. A removal that names
+// what it removes takes out nothing else. What a change-set removed earlier is
+// free for its later operations to add.
 func TestPushedRelation_ReplacesOnlyWhatItNames(t *testing.T) {
 	relation := func(kind, note string) termtypes.ConceptRelation {
 		return termtypes.ConceptRelation{ID: "r-one", SourceID: "c-berth", TargetID: "c-quay", RelationType: kind, Note: note}
@@ -254,6 +255,8 @@ func TestPushedRelation_ReplacesOnlyWhatItNames(t *testing.T) {
 		return op(knowledge.OpRelationAdd, knowledge.RelationAddPayload{Relation: rel, Replaces: replaces})
 	}
 	remove := op(knowledge.OpRelationRemove, knowledge.RelationRemovePayload{RelationID: "r-one"})
+	removeHeld := op(knowledge.OpRelationRemove, knowledge.RelationRemovePayload{RelationID: "r-one", Relation: &held})
+	gone := &termtypes.ConceptRelation{}
 	ended := relation(graph.LabelRelated, "held")
 	berth := termtypes.Concept{ID: "c-berth", Terms: []termtypes.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}}}
 	quay := termtypes.Concept{ID: "c-quay", Terms: []termtypes.Term{{Text: "quay", Locale: "en", Status: model.TermApproved}}}
@@ -277,6 +280,10 @@ func TestPushedRelation_ReplacesOnlyWhatItNames(t *testing.T) {
 		{"a removal, then an addition", &held, []apiclient.ChangeSetOpInput{remove, add(edited, nil)}, &edited},
 		{"a removal, then a change", &held, []apiclient.ChangeSetOpInput{remove, add(edited, &held)}, nil},
 		{"two additions that differ", nil, []apiclient.ChangeSetOpInput{add(edited, nil), add(other, nil)}, nil},
+		{"a removal of what is stored", &held, []apiclient.ChangeSetOpInput{removeHeld}, gone},
+		{"a removal of what was stored before", &other, []apiclient.ChangeSetOpInput{removeHeld}, nil},
+		{"a removal already made", nil, []apiclient.ChangeSetOpInput{removeHeld}, gone},
+		{"a change, then a removal of what was stored before", &held, []apiclient.ChangeSetOpInput{add(edited, &held), removeHeld}, nil},
 		{"its concept deleted and created again", &held, []apiclient.ChangeSetOpInput{
 			op(knowledge.OpConceptDelete, knowledge.ConceptDeletePayload{ConceptID: "c-berth"}),
 			op(knowledge.OpConceptCreate, knowledge.ConceptCreatePayload{Concept: again}),
@@ -303,7 +310,7 @@ func TestPushedRelation_ReplacesOnlyWhatItNames(t *testing.T) {
 			require.NoError(t, e.ks.SetChangeSetStatus(ctx, partsWorkspace, id, knowledge.ChangeSetApproved))
 			cs, err := e.ks.GetChangeSet(ctx, partsWorkspace, id)
 			require.NoError(t, err)
-			_, err = knowledge.NewEngine(nil, tb, e.ks).MergeChangeSet(ctx, partsWorkspace, e.ks, *cs)
+			res, err := knowledge.NewEngine(nil, tb, e.ks).MergeChangeSet(ctx, partsWorkspace, e.ks, *cs)
 			if tc.want == nil {
 				require.ErrorIs(t, err, knowledge.ErrMergeConflict)
 			} else {
@@ -314,6 +321,11 @@ func TestPushedRelation_ReplacesOnlyWhatItNames(t *testing.T) {
 			require.NoError(t, err)
 			if tc.want == nil {
 				assert.Equal(t, before, after, "a refused merge changes nothing")
+				return
+			}
+			if tc.want == gone {
+				assert.Empty(t, after)
+				assert.ElementsMatch(t, []string{"c-berth", "c-quay"}, res.ConceptsTouched, "both ends get a revision")
 				return
 			}
 			require.Len(t, after, 1)

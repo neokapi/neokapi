@@ -196,6 +196,19 @@ describe("createRestConceptSource", () => {
     expect(adapter.deleteConceptRelation).toHaveBeenCalledWith(WS, "c1", "r1");
   });
 
+  it("turns a governed removeRelation 409 into a GovernedEditError", async () => {
+    const onGovernedEdit = vi.fn();
+    const adapter = fakeAdapter({
+      deleteConceptRelation: vi
+        .fn()
+        .mockRejectedValue(governedRefusalError("the removal of a REPLACED_BY relation")),
+    });
+    const source = createRestConceptSource(adapter, WS, { onGovernedEdit });
+    await source.getRelations!("c1");
+    await expect(source.removeRelation!("r1")).rejects.toBeInstanceOf(GovernedEditError);
+    expect(onGovernedEdit).toHaveBeenCalledTimes(1);
+  });
+
   it("throws when removing a relation whose concept was never listed", async () => {
     const source = createRestConceptSource(fakeAdapter(), WS);
     await expect(source.removeRelation!("unknown")).rejects.toThrow(/no known owning concept/);

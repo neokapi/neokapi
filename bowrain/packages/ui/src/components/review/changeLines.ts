@@ -12,6 +12,7 @@ import type {
   ConceptUpdatePayload,
   LogReleasePayload,
   RelationAddPayload,
+  RelationRemovePayload,
   TermAddPayload,
   TermRemovePayload,
   TermStatus,
@@ -61,6 +62,31 @@ function relationText(r: ConceptRelation, nameOf: NameOf): string {
         })
       : `“${nameOf(r.source_id)}” ${relationWord(r.relation_type)} “${nameOf(r.target_id)}”`;
   return limits.length > 0 ? `${said} (${limits.join(", ")})` : said;
+}
+
+/** What taking a relation out does. */
+function relationRemovedText(r: ConceptRelation, nameOf: NameOf): string {
+  return r.relation_type === "REPLACED_BY"
+    ? t("Stop asking for “{use}” in place of “{avoid}”", {
+        use: nameOf(r.target_id),
+        avoid: nameOf(r.source_id),
+      })
+    : t("Remove the link: {link}", { link: relationText(r, nameOf) });
+}
+
+/** The lines of a change's operations. What a push also recorded says nothing twice. */
+export function changeSetLines(
+  ops: ChangeSetOp[],
+  nameOf: NameOf,
+): { op: ChangeSetOp; lines: ChangeLine[] }[] {
+  const all = ops.map((op) => ({ op, lines: changeLines(op, nameOf) }));
+  const said = new Set(
+    all.flatMap(({ op, lines }) => (op.op === "log.release" ? [] : lines.map((l) => l.text))),
+  );
+  return all.map(({ op, lines }) => ({
+    op,
+    lines: op.op === "log.release" ? lines.filter((l) => !said.has(l.text)) : lines,
+  }));
 }
 
 /** What giving a term a status does. */
@@ -182,12 +208,39 @@ export function changeLines(op: ChangeSetOp, nameOf: NameOf): ChangeLine[] {
         },
       ];
     }
-    case "relation.remove":
-      return [{ text: t("Remove a link between two terms") }];
+    case "relation.remove": {
+      const { relation } = op.payload as RelationRemovePayload;
+      if (!relation) return [{ text: t("Remove a link between two terms") }];
+      return [
+        {
+          text: relationRemovedText(relation, nameOf),
+          detail: relation.note,
+        },
+      ];
+    }
     case "log.release":
       return releaseLines(op.payload as LogReleasePayload, nameOf);
     default:
       return [{ text: t("An edit this page can’t name. Reload it to read the edit.") }];
+  }
+}
+
+/** The replacement a push recorded, as the relation it is. */
+function releasedReplacement(c: LogReleasePayload["changes"][number]): ConceptRelation | undefined {
+  try {
+    const { source, target, note, validity } = JSON.parse(c.after || c.before || "");
+    if (typeof source !== "string" || typeof target !== "string") return undefined;
+    return {
+      id: c.id ?? "",
+      source_id: source,
+      target_id: target,
+      relation_type: "REPLACED_BY",
+      note,
+      validity,
+      created_at: "",
+    };
+  } catch {
+    return undefined;
   }
 }
 
@@ -200,6 +253,16 @@ function releaseLines({ changes }: LogReleasePayload, nameOf: NameOf): ChangeLin
   );
   const lines = new Map<string, ChangeLine>();
   for (const c of changes) {
+    if (c.kind === "replaced_by") {
+      const relation = releasedReplacement(c);
+      if (relation) {
+        const text = c.after
+          ? relationText(relation, nameOf)
+          : relationRemovedText(relation, nameOf);
+        lines.set(text, { text, detail: relation.note });
+        continue;
+      }
+    }
     if (c.kind === "term" && c.text) {
       const quoted = JSON.stringify(c.text).toLowerCase();
       if (rules.some((r) => r.includes(quoted))) continue;
