@@ -30,7 +30,8 @@ describe("a change to the terms", () => {
     const { read } = open();
     expect(await screen.findByText("Avoid “store”")).toBeInTheDocument();
     expect(screen.getByText("One word for the place people buy.")).toBeInTheDocument();
-    expect(screen.getByText("KapiMart")).toBeInTheDocument();
+    // The projects it reaches are read after the change.
+    expect(await screen.findByText("KapiMart")).toBeInTheDocument();
     await waitFor(() =>
       expect(read).toHaveBeenCalledWith(expect.objectContaining({ ref: shopPlace })),
     );
