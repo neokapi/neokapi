@@ -69,14 +69,21 @@ func TestRecycleAnswersATextWhoseLinkChanged(t *testing.T) {
 	}
 }
 
-// The count of what the memory covers, which the quote and a pull request's
-// comment show, is the same pass.
+// What the memory covers, which a pull request's comment shows, is the same
+// pass. It is told for each block, also when the blocks of two files share an id.
 func TestMemoryCoverageCountsATextWithAnotherLink(t *testing.T) {
-	b := &model.Block{ID: "row", Translatable: true, SourceLocale: "en"}
-	b.SetSourceRuns(linkRuns("Read ", "the guide", newAddress))
-	n, err := MemoryCoverage(t.Context(), linkMemory(t), nil, &store.Project{ID: "p", DefaultSourceLanguage: "en"}, []*model.Block{b}, "nb")
+	text := func(runs []model.Run) *model.Block {
+		b := &model.Block{ID: "row", Translatable: true, SourceLocale: "en"}
+		b.SetSourceRuns(runs)
+		return b
+	}
+	blocks := []*model.Block{
+		text(linkRuns("Write ", "the guide", newAddress)), text(linkRuns("Read ", "the guide", newAddress)), nil,
+	}
+	covered, err := MemoryCoverage(t.Context(), linkMemory(t), nil, &store.Project{ID: "p", DefaultSourceLanguage: "en"}, blocks, "nb")
 	require.NoError(t, err)
-	assert.Equal(t, 1, n)
+	assert.Equal(t, []bool{false, true, false}, covered)
+	assert.Equal(t, "row", blocks[1].ID)
 }
 
 // The wording the block already holds answers a unit whose source moved, and
