@@ -383,7 +383,6 @@ func (r *applyRun) route(ctx context.Context) error {
 // or the home cannot carry.
 func (r *applyRun) plan(ctx context.Context, p *docPlan) {
 	slices.Sort(p.ops)
-	resolver, _ := p.sess.(EditionKeyResolver)
 	for _, i := range p.ops {
 		op := r.set.Ops[i]
 		if r.res.Ops[i].Status == OpRefused {
@@ -422,12 +421,13 @@ func (r *applyRun) plan(ctx context.Context, p *docPlan) {
 			}
 		}
 		key := op.At.Block
-		if resolver != nil && r.viaFile[i] && place.Kind == PlaceOwnFile {
-			// A block named by its key in the edition's own file, as a person
-			// who opened that file reads it.
-			if k, ok, err := resolver.DocumentBlockKey(ctx, op.At.Edition, key); err == nil && ok {
-				key = k
+		if r.viaFile[i] {
+			k, err := documentKey(ctx, p.sess, op.At.Edition, key, false, "at/block")
+			if err != nil {
+				r.refuse(i, err)
+				continue
 			}
+			key = k
 		}
 		if !slices.Contains(p.want.Blocks, key) {
 			p.want.Blocks = append(p.want.Blocks, key)
@@ -441,7 +441,41 @@ func (r *applyRun) plan(ctx context.Context, p *docPlan) {
 // of a block in an edition's own file into the key of the document's block it
 // holds the edition of.
 type EditionKeyResolver interface {
-	DocumentBlockKey(ctx context.Context, edition model.EditionKey, key string) (string, bool, error)
+	// DocumentBlockKey is false where the file has no block with that key, or
+	// one that belongs to no block of the document. A key that names one block
+	// in the document and another one in the file is an Error with
+	// CodeAmbiguous, unless fileKey says that it is the file's.
+	DocumentBlockKey(ctx context.Context, edition model.EditionKey, key string, fileKey bool) (string, bool, error)
+}
+
+// documentKey is the key the document has for a block that a reference to the
+// file of edition names: by its key in that file, as a person who opened the
+// file reads it, or by its key in the document, as every read reports it.
+// fileKey says that it is the key in the file. field is where the reference
+// has the key.
+func documentKey(ctx context.Context, sess Session, edition model.EditionKey, key string, fileKey bool, field string) (string, *Error) {
+	resolver, ok := sess.(EditionKeyResolver)
+	if !ok || sess.Place(edition).Kind != PlaceOwnFile {
+		return key, nil
+	}
+	k, found, err := resolver.DocumentBlockKey(ctx, edition, key, fileKey)
+	switch e := asError(err); {
+	case e != nil && e.Code == CodeAmbiguous:
+		e.Field = field
+		return "", e
+	case err == nil && found:
+		return k, nil
+	case !fileKey:
+		return key, nil
+	case e != nil:
+		return "", e
+	case err != nil:
+		return "", &Error{Code: CodeUnreachable, Field: field, Message: err.Error()}
+	default:
+		// The document can have another block with this key.
+		return "", &Error{Code: CodeNotFound, Field: field,
+			Message: fmt.Sprintf("the file has no block %q that translates a block of its source", key)}
+	}
 }
 
 // stage prepares every document.

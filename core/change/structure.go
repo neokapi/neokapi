@@ -297,7 +297,7 @@ func (p *docPlan) find(i int, key, field string) (located, bool) {
 	case len(locs) > 1:
 		cands := make([]Candidate, 0, len(locs))
 		for _, l := range locs {
-			cands = append(cands, candidateOf(l.block))
+			cands = append(cands, CandidateOf(l.block))
 		}
 		p.refuse(i, &Error{Code: CodeAmbiguous, Field: field, Candidates: cands,
 			Message: fmt.Sprintf("%s holds more than one block keyed %q", p.info.Doc, key)})

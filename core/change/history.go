@@ -111,12 +111,12 @@ func (s *Service) History(ctx context.Context, q HistoryRequest) (*History, erro
 		want.Editions = []model.EditionKey{edition}
 	}
 	key := q.Ref.Block
-	if resolver, ok := sess.(EditionKeyResolver); ok && info.Edition != nil && q.Ref.Edition.IsZero() && sess.Place(*info.Edition).Kind == PlaceOwnFile {
-		// A block named by its key in the edition's own file, as a person who
-		// opened that file reads it.
-		if k, found, rerr := resolver.DocumentBlockKey(ctx, *info.Edition, key); rerr == nil && found {
-			key = k
+	if info.Edition != nil && q.Ref.Edition.IsZero() {
+		k, e := documentKey(ctx, sess, *info.Edition, key, false, "ref/block")
+		if e != nil {
+			return nil, e
 		}
+		key = k
 	}
 	want.Blocks = []string{key}
 

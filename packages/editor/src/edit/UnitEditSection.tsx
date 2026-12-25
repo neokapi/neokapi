@@ -72,7 +72,12 @@ export function UnitEditSection({
   const load = useCallback(async () => {
     setError(null);
     try {
-      setRead(await readBlock(client, doc, unitKey, target ? [target] : undefined));
+      setRead(
+        await readBlock(client, doc, unitKey, {
+          file_keys: true,
+          ...(target ? { editions: [target] } : {}),
+        }),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }

@@ -732,6 +732,13 @@ reference in the same way as `kapi.yaml`:
   item binds.
 - The file of a translation is that edition of its source. Blocks are joined
   by key, then by translation-invariant address, then by position.
+- A reference to the file of a translation can name a block by its key in that
+  file or in the source. While the source has gained or lost a block that the
+  translation has not, one key can name two different blocks. Such a reference
+  is rejected as `ambiguous`, with both blocks as candidates. A reference to the
+  source document is never ambiguous in this way. A surface that shows the file
+  of a translation has that file's keys, and its reads say so with `file_keys`.
+  The reads return the references that operations use.
 - A translation with no file yet is written from the source's skeleton.
 
 Outside a project, a reference is a path under the working directory. It is

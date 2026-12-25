@@ -206,6 +206,8 @@ async function loadUnit(item: ReviewItem): Promise<ReviewUnitDetail> {
     collection: item.collection,
     source: item.source,
     target: item.target ?? "",
+    rev: textRev(item.target ?? ""),
+    basis: textRev(item.source),
     status: "translated",
     findings: [],
     ...extra,

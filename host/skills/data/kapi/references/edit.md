@@ -178,7 +178,9 @@ refused, nothing in the change set is written, the refused operation carries an
 - **`not_found`**: the `ref` names no document or block, or a `find` matches
   nothing; the refusal quotes the text it searched, and a `find` that lies in
   a plural's branch names the branch's `path`. Re-read the file.
-- **`ambiguous`**: a `find` matches more than once. Add `occurrence`.
+- **`ambiguous`**: a `find` matches more than once. Add `occurrence`. Or a key
+  names one block in the source and another in the translated file `doc` names.
+  Send the operation to the source document, with one of the `candidates`.
 - **`unsupported`**: the block or format takes no such operation, such as a
   Markdown code block, which `inspect` lists with no `ops`. A block of a file
   in another encoding than UTF-8 shows `�` in its text and lists no

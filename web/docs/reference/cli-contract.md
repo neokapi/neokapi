@@ -457,7 +457,7 @@ The registry tools on that surface are exactly the CLI-visible ones: a built-in 
 
 The `up` tool takes an optional `local` field, mirroring `kapi up --local`: in a project connected to a server the run happens on that server by default (the same decision the command makes) and `local` runs the loop on this machine, pushing the results afterwards.
 
-`review_queue` takes an optional `language` field, mirroring `kapi status --review --lang`: the queue contains every language the project has work in, so `language` narrows it to one, the project's source language included. The rows carry `language`, `isSource`, `status` and `held`, and the result carries `languages` with the pending count per language.
+`review_queue` takes an optional `language` field, mirroring `kapi status --review --lang`: the queue contains every language the project has work in, so `language` narrows it to one, the project's source language included. The rows carry `ref`, `language`, `is_source`, `status` and `held`, and the result carries `languages` with the pending count per language.
 
 `context_redraft`, in parity with `kapi context redraft` and served in the `review` set, drafts one block again into one language. It takes a `decision` written `document|unit|variant`, or a `block` with a `locale`, plus an optional `file` when two files hold the block's content key and `local` for a project whose `kapi.yaml` declares a server. It returns `document`, `unit`, `locale`, the new `target`, its `status` (`draft`), the `producer` (`ai` or `mt`) and `engine`, and `flow` (`redraft`), the origin the edit is recorded under. It was added in one additive change.
 

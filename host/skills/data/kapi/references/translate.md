@@ -242,12 +242,14 @@ kapi apply <<<'{"ops":[{"op":"decide","at":{"doc":"src/en.json","block":"save.la
 
 One queue holds every language. A row carries `language` and, when the language
 is the project's source, `is_source: true` with a `status` on the authoring
-ladder (`written`/`established`); `languages` in the JSON counts the
-pending blocks per language. A row's `relative` is the source document and its
-`key` the block a decision names. `kapi apply` records a person's decision on a
-translation (`establish` or `reject`) and on source wording (`establish` with
-no edition); a decision binds to the revision it names, and one whose
-translation changed since it was read is refused as `stale`.
+ladder (`written`/`established`); `languages` in the JSON counts the pending
+blocks per language. A row's `ref` is the block a decision names: copy it into
+`at`. Its `file` is the translated file, where the same key can be another
+block, and an operation that puts the two together is refused as `ambiguous`.
+`kapi apply` records a person's decision on a translation (`establish` or
+`reject`) and on source wording (`establish` with no edition); a decision binds
+to the revision it names, and one whose translation changed since it was read is
+refused as `stale`.
 
 Over MCP, each `review_queue` row carries the `ref` a decision names, and
 `review_block` reads it with the `rev` of the edition under review, and the

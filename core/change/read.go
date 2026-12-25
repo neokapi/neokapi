@@ -19,6 +19,10 @@ type ReadRequest struct {
 	Doc string `json:"doc"`
 	// Blocks names blocks by key; empty reads every block.
 	Blocks []string `json:"blocks,omitempty"`
+	// FileKeys says that Blocks holds the keys of the file Doc names. A
+	// surface that shows the file of a translation sets it, because a key can
+	// name one block in that file and another in its source.
+	FileKeys bool `json:"file_keys,omitempty"`
 	// Editions names the editions to show that live in files of their own.
 	// The editions a document holds itself are always shown.
 	Editions []model.EditionKey `json:"editions,omitempty"`
@@ -205,13 +209,13 @@ func (s *Service) read(ctx context.Context, q ReadRequest, each func(b *model.Bl
 		}
 	}
 	blocks := slices.Clone(q.Blocks)
-	if resolver, ok := sess.(EditionKeyResolver); ok && info.Edition != nil && sess.Place(*info.Edition).Kind == PlaceOwnFile {
-		// A block named by its key in the edition's own file, as a person who
-		// opened that file reads it.
+	if info.Edition != nil {
 		for i, key := range blocks {
-			if k, found, rerr := resolver.DocumentBlockKey(ctx, *info.Edition, key); rerr == nil && found {
-				blocks[i] = k
+			k, e := documentKey(ctx, sess, *info.Edition, key, q.FileKeys, "blocks/"+strconv.Itoa(i))
+			if e != nil {
+				return nil, e
 			}
+			blocks[i] = k
 		}
 	}
 	want.Blocks = blocks

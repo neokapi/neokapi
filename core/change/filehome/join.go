@@ -289,19 +289,27 @@ func unjoin(editions []*joinedEdition, b *model.Block) {
 	}
 }
 
-// documentKey finds the key of the document block that the edition file's
-// block keyed key holds the edition of.
-func (je *joinedEdition) documentKey(ix *blockIndex, key string) (string, bool) {
+// documentBlock finds the block of the document that the edition file's block
+// keyed key holds the edition of, or Lost. named is the document's own block
+// with that key. Both are Lost when the file has no block keyed key.
+func (je *joinedEdition) documentBlock(ix *blockIndex, key string) (at, named int) {
 	ti := slices.IndexFunc(je.blocks, func(b *model.Block) bool {
 		return b.Key == key || b.Name == key || b.ID == key
 	})
 	if ti < 0 {
-		return "", false
+		return reconcile.Lost, reconcile.Lost
+	}
+	named = slices.IndexFunc(ix.keys, func(k string) bool { return k == key })
+	if named < 0 {
+		named = slices.Index(ix.names, key)
+	}
+	if named < 0 {
+		named = slices.Index(ix.ids, key)
 	}
 	for si, t := range je.match {
 		if t == ti {
-			return ix.keys[si], true
+			return si, named
 		}
 	}
-	return "", false
+	return reconcile.Lost, named
 }

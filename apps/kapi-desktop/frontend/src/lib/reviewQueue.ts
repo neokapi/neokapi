@@ -2,7 +2,14 @@
 // for a person, as the entries the shared ReviewView draws. The questions come
 // first, then the original text, then the translations.
 
-import type { BlockRead, EditionRead } from "@neokapi/contract-types";
+import type { BlockRead, ChangeRef } from "@neokapi/contract-types";
+import {
+  docPath,
+  editionContent,
+  readBlock,
+  type ChangePort,
+  type EditionContent,
+} from "@neokapi/editor";
 import {
   queueKey,
   type QueueCounts,
@@ -136,13 +143,35 @@ export function waitingCounts(
   };
 }
 
-/** The original of a translation, which a read of the translation holds beside it. */
-export function originalIn(
-  read: BlockRead | null | undefined,
-  sourceLocale: string,
-): EditionRead | undefined {
-  const wanted = sourceLocale.toLowerCase();
-  return Object.entries(read?.editions ?? {}).find(([k]) => k.toLowerCase() === wanted)?.[1];
+/**
+ * The address of a row's text: its source document, the key that document has
+ * for it, and the language of a translation. In the file of the translation the
+ * same key can name another text, once the source has gained or lost one.
+ */
+export const rowRef = (item: ReviewItem): ChangeRef => ({
+  doc: docPath(item.relative ?? item.file),
+  block: item.key,
+  ...(!item.is_source && { edition: item.locale }),
+});
+
+/** The text of a row as a read gives it: its address and revision, and what it takes. */
+export interface RowRead extends EditionContent {
+  ops: BlockRead["ops"];
+  /** The original of a translation. */
+  original?: { rev: string; text: string };
+}
+
+/** Read the text of a row at its address, a translation beside its original. */
+export async function readRow(client: ChangePort, item: ReviewItem): Promise<RowRead | null> {
+  const { doc, block, edition } = rowRef(item);
+  const read = await readBlock(client, doc, block, edition ? { editions: [edition] } : undefined);
+  if (!read) return null;
+  if (item.is_source) return { ...editionContent(read)!, ops: read.ops };
+  const locale = item.locale.toLowerCase();
+  const held = Object.keys(read.editions ?? {}).find((k) => k.toLowerCase() === locale);
+  const content = held && editionContent(read, held);
+  if (!content) return null;
+  return { ...content, ops: read.ops, original: { rev: read.rev, text: read.text } };
 }
 
 /**

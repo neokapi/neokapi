@@ -29,7 +29,7 @@ import { ErrorProvider } from "../components/ErrorBanner";
 import { api } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
 import { questionId } from "../lib/reviewQueue";
-import { queueChanges } from "../stories/memoryChanges";
+import { queueChanges, textRev } from "../stories/memoryChanges";
 import { CONTEXT_DIGEST } from "../stories/fixtures/contextDigest";
 import type { MapSuggestionRow, ReviewItem } from "../types/api";
 
@@ -57,6 +57,8 @@ function open(props: Partial<Parameters<typeof ReviewPage>[0]> = {}) {
           key: item.key,
           source: item.source,
           target: item.target ?? "",
+          rev: textRev(item.target ?? ""),
+          basis: textRev(item.source),
           status: "translated",
           findings: [],
         })}
