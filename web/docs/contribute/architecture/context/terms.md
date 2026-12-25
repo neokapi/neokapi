@@ -214,18 +214,22 @@ changes nothing.
 The changes of an operation agree with the record it writes: every value a
 change leaves is in that record. Whoever looks at the record, a check, a review
 policy or a person, then sees what a fold applies. A server refuses a pushed
-operation that breaks this, also where the operation would stand as a suggestion
-(`projector.CheckWrite`). A log can still hold a change its reader does not know,
-for example one that a newer kapi wrote. Such an operation replaces the whole
-record, as one with no changes does, and the read goes on.
+operation that breaks this or whose content it cannot read, also where the
+operation would stand as a suggestion (`projector.CheckWrite`). A log can still
+hold a change its reader does not know, for example one that a newer kapi wrote.
+Such an operation replaces the whole record, as one with no changes does. An
+operation whose content cannot be read at all is left out. In both cases the read
+goes on, and the fold names the operation.
 
 A concept that applies in several projects is in the log of each, and so is
 every voice profile. A save on the server records in each log the fields it
 changes there. A push writes to the log of its own project, and admission
 records what it changed in the other logs in the same transaction, as the
 pusher's write. A pushed answer to a suggestion that several logs hold settles it
-in all of them. Which projects a concept applies in, and what it is related to,
-stay each log's own.
+in all of them. A pusher who lacks the permission in one of those projects only
+suggests the change, in the log of their own project, so no log has in force what
+another holds as a suggestion. Which projects a concept applies in, and what it is
+related to, stay each log's own.
 
 ### Governed writes in a shared log {#governed-writes-in-a-shared-log}
 
