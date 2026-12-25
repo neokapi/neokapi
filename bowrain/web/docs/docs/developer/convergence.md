@@ -98,7 +98,7 @@ recycling, so a job over the limit still delivers what content memory holds.
 | `ai_unavailable` | The platform's AI key is refused at account level | The outage monitor, when the outage ends |
 | `provider_quota` | The workspace's own provider refused for a used-up quota (a job's `error_quota`) | A saved or removed provider config of the workspace |
 | `needs_ai_key` | The workspace's own provider refused at account level for another reason | A saved or removed provider config of the workspace |
-| `source_not_ready` | The item's source is below `translate_after` | A completed source review or accepted source approval |
+| `source_not_ready` | The item's source is below `translate_after` | A completed source review, an accepted source approval or another `translate_after` level |
 | `drafting_off` | An overlay with drafting off | Turning drafting on |
 
 A release returns rows with the matching reason to `needs_work`. Bowrain
@@ -113,8 +113,28 @@ with an open run under either policy. Once that run closes, unread rows
 alone can trigger another run only under `on-push`. A manual project keeps
 the rows for its [next run](/server/runs#held-work).
 
-A push can also mark a held row. That mark returns the row to
-`needs_work`, and the run it starts asks the gate again.
+A push can also mark a held row, and so can an edit or an approval of a
+source text made on the server. That mark returns the row to `needs_work`, and
+the run it starts asks the gate again.
+
+## Tasks close by themselves {#tasks-close-by-themselves}
+
+A task records that somebody was told about work that waits. While it is open,
+the same work on the same stream is not announced again. `settleTasks`
+(`bowrain/server/task_settle.go`) closes a project's open tasks whose work is
+done:
+
+| Task | Closes when |
+| --- | --- |
+| `review` | no translation of its language waits for a review on its stream |
+| `translate` | no text of its language on its stream lacks a translation or waits for another one |
+| `source_review` | no row of its stream is held with `source_not_ready`, and no run has rows left to read |
+| any | its project is archived, or its language or stream is gone |
+
+A task about one change or one proposal closes with that decision. The other
+tasks are looked at after the last review of a language, and after a push, a
+change to `kapi.yaml`, a document or stream that is removed, a merged stream and
+each summary of a stream's activity.
 
 ## The AI outage monitor {#the-ai-outage-monitor}
 

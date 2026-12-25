@@ -20,7 +20,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 )
@@ -218,11 +217,7 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 		return false
 	}
 	sc.s.shipInputsChanged(ctx, sc.wsID, sc.proj.ID, sc.stream)
-	sc.markRewordedSource(ctx, res)
-	if sc.decide.sourceApproved && sc.s.convergence != nil {
-		// The approval may be what the stream's drafting waits for.
-		sc.s.convergence.releaseStream(context.WithoutCancel(ctx), sc.proj.ID, runStream(sc.stream), convergence.StallSourceNotReady)
-	}
+	sc.markChangedSource(ctx, res)
 	if sc.c != nil {
 		for doc, ids := range written {
 			for _, id := range ids {
@@ -241,22 +236,24 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 	return sc.s.advanceReviewLoop(ctx, sc.proj, sc.stream, locales, sc.sender.userID)
 }
 
-// markRewordedSource marks the items whose source a request reworded as work
-// for the stream's drafting, as a push of the same edit does (pushWork). A
-// project that drafts on push takes the marks at once; another's next run does.
-func (sc *streamChange) markRewordedSource(ctx context.Context, res *change.Result) {
+// markChangedSource marks the items whose source a request reworded or approved
+// as work for the stream's drafting, as a push of the same edit does
+// (pushWork). Either can be what an item's held drafting waits for. A project
+// that drafts on push takes the marks at once; another's next run does.
+func (sc *streamChange) markChangedSource(ctx context.Context, res *change.Result) {
 	if sc.c == nil || sc.s.convergence == nil {
 		return
 	}
-	var marks []bstore.WorkMark
+	docs := slices.Clone(sc.decide.sourcesApproved)
 	for _, op := range res.Ops {
-		if op.Status != change.OpApplied || op.At == nil || !rewordsSource(op) {
-			continue
+		if op.Status == change.OpApplied && op.At != nil && rewordsSource(op) {
+			docs = append(docs, op.At.Doc)
 		}
-		m := bstore.WorkMark{Item: op.At.Doc, Kind: bstore.WorkDraft, Source: true}
-		if !slices.Contains(marks, m) {
-			marks = append(marks, m)
-		}
+	}
+	slices.Sort(docs)
+	var marks []bstore.WorkMark
+	for _, doc := range slices.Compact(docs) {
+		marks = append(marks, bstore.WorkMark{Item: doc, Kind: bstore.WorkDraft, Source: true})
 	}
 	if len(marks) > 0 {
 		sc.s.convergence.markWork(context.WithoutCancel(ctx), sc.proj.ID, sc.stream, marks...)

@@ -30,13 +30,13 @@ import (
 //     monthly reset or a raised quota.
 //   - A completed source review, an accepted source approval and another
 //     translate_after level release the project's source_not_ready work
-//     (releaseSourceHolds). An approval of a source on a stream releases that
-//     stream's.
+//     (releaseSourceHolds).
 //   - A change to a workspace's AI provider configuration releases its
 //     provider_quota and needs_ai_key work (releaseProviderHolds).
 
-// Marks. A mark on a held row (a push, a new language) returns it to needs_work
-// too: the run it starts asks the gate again.
+// Marks. A mark on a held row (a push, a new language, a source text edited or
+// approved here) returns it to needs_work too: the run it starts asks the gate
+// again.
 
 // triggerHoldReleased is the trigger of a run started by a release.
 const triggerHoldReleased = "hold_released"

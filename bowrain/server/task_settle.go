@@ -18,7 +18,8 @@ import (
 // open the same work is not announced again (createReviewTasksForLocales,
 // createSourceReviewTask), so a task closes by itself once nothing it was
 // opened for waits, however that came about: a decision here, an approval a
-// push brought, a text or a language that is gone, an archived project.
+// push brought, a text or a language that is gone, an archived project. A
+// language in which nothing waits gets no task.
 //
 // A task about one change or one proposal closes with its decision
 // (closeChangeSetReviewTasks, completeSourceProposalTasks), and here only when
@@ -35,6 +36,7 @@ const settleTasksGroup = "task-settle"
 var settlesTasks = map[platev.EventType]bool{
 	platev.EventPushCompleted:                 true,
 	platev.EventItemsRetired:                  true,
+	platev.EventItemDeleted:                   true,
 	platev.EventRecipeChanged:                 true,
 	platev.EventStreamMerged:                  true,
 	platev.EventStreamDeleted:                 true,
@@ -145,7 +147,8 @@ func (s *Server) waitingWork(proj *platstore.Project) func(context.Context, *bst
 		if !slices.Contains(streams, stream) {
 			return false, nil
 		}
-		if byLanguage && !slices.Contains(proj.TargetLanguages, model.LocaleID(locale)) {
+		// Without a target language nothing is drafted, so no source waits.
+		if byLanguage && !slices.Contains(proj.TargetLanguages, model.LocaleID(locale)) || len(proj.TargetLanguages) == 0 {
 			return false, nil
 		}
 		var err error

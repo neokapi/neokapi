@@ -777,9 +777,10 @@ func (s *Server) createReviewTasks(ctx context.Context, action event.AutomationA
 // of `locales` of an already-loaded governed project (the caller owns the
 // workflowReviewEnabled gate). createReviewTasks fans out to every configured
 // target language; RV-E's re-check (recheckProjectTargets) reuses this to
-// re-queue only the locales whose approved targets it demoted. The per-locale
-// dedup against open tasks and the owner-reach fallback are shared, so both
-// callers route work to a person the same way.
+// re-queue only the locales whose approved targets it demoted. A language in
+// which nothing waits gets no task, and one whose task is still open no second
+// one. That and the owner-reach fallback are shared, so both callers route work
+// to a person the same way.
 func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Project, locales []model.LocaleID, action event.AutomationAction, ev platev.Event, stepID string) {
 	if s.TaskStore == nil || s.AuthStore == nil {
 		return
@@ -839,11 +840,19 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 		}
 	}
 
+	waits := s.waitingWork(proj)
 	var taskIDs []string
 	for _, locale := range locales {
 		localeStr := string(locale)
 
 		if announced[localeStr] {
+			continue
+		}
+		// Nobody is told about a language in which nothing waits.
+		if some, err := waits(ctx, &bstore.Task{Type: taskType, Stream: stream, Data: map[string]string{"locale": localeStr}}); err != nil {
+			slog.WarnContext(ctx, "create-review-tasks: could not tell whether a language has work; its task is opened",
+				"project", proj.ID, "locale", localeStr, "error", err)
+		} else if !some {
 			continue
 		}
 
