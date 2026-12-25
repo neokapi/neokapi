@@ -34,6 +34,7 @@ const (
 	gateStale        = venueconn.HeldStale
 	gateRejected     = venueconn.HeldRejected
 	gateApproved     = venueconn.HeldApproved
+	gateUnsent       = venueconn.HeldUnsent
 	gateCodes        = "codes"
 	gatePlaceholders = "placeholders"
 	gateMarkup       = "markup"

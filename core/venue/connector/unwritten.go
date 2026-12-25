@@ -66,6 +66,9 @@ const (
 	// HeldApproved: the file holds another wording that somebody approved, and
 	// nobody approved the one a machine made on the server.
 	HeldApproved = "approved"
+	// HeldUnsent: the file holds another wording that the server never had, such
+	// as one written in the file by hand. The file has the only copy of it.
+	HeldUnsent = "unsent"
 )
 
 // HeldCount names how many translations the pull gate held back: "1
@@ -81,11 +84,11 @@ func HeldCount(n int) string {
 // (PullResult.Held), and writes nothing when there are none. A translation
 // that is unsound against its source needs somebody to correct it, so each is
 // listed, one per line with its file, language, block, the rule it failed and
-// why. One a record holds back (HeldStale, HeldRejected, HeldApproved) needs no
-// correction here. Those are counted, one line for each rule, and listed too
+// why. One a record holds back (HeldStale, HeldRejected, HeldApproved, HeldUnsent) needs
+// no correction here. Those are counted, one line for each rule, and listed too
 // when all is set (--all). Fields are printed as WriteUnwritten prints them.
 func WriteHeld(w io.Writer, held []UnwrittenEdition, all bool) {
-	var unsound, stale, rejected, approved []UnwrittenEdition
+	var unsound, stale, rejected, approved, unsent []UnwrittenEdition
 	for _, u := range held {
 		switch u.Rule {
 		case HeldStale:
@@ -94,6 +97,8 @@ func WriteHeld(w io.Writer, held []UnwrittenEdition, all bool) {
 			rejected = append(rejected, u)
 		case HeldApproved:
 			approved = append(approved, u)
+		case HeldUnsent:
+			unsent = append(unsent, u)
 		default:
 			unsound = append(unsound, u)
 		}
@@ -106,6 +111,7 @@ func WriteHeld(w io.Writer, held []UnwrittenEdition, all bool) {
 	writeWaiting(w, stale, "the server made %s from an earlier source. "+waits, all)
 	writeWaiting(w, rejected, "a reviewer rejected %s. "+waits, all)
 	writeWaiting(w, approved, "the file holds approved wording in place of %s. It stays until somebody approves another or the source changes.", all)
+	writeWaiting(w, unsent, "the file holds wording the server never had in place of %s. It stays until somebody enters it on the server or removes it from the file.", all)
 }
 
 // writeWaiting reports the held translations a record holds back. because says

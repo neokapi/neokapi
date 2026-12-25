@@ -639,6 +639,8 @@ entries:
     paths:
       # the sync tree, the ref and the revision hashes
       - core/venue/tree.go
+      # the hash a wording is asked about by
+      - core/venue/wordings.go
       - core/venue/ref.go
       - core/venue/revision.go
       # what a push carries beside content, and the verdicts on it
@@ -652,6 +654,7 @@ entries:
       - host/venue/client/sync_types.go
       - host/venue/client/push.go
       - host/venue/client/tree.go
+      - host/venue/client/wordings.go
       - host/venue/client/contextobjects.go
       # the codes a refused push answers with
       - host/venue/client/pushrefusal.go

@@ -64,6 +64,11 @@ func TestWriteHeld_CountsTheOnesThatWaitForANewTranslation(t *testing.T) {
 	assert.Equal(t, "2 translations were held back because the file holds approved wording in place of them. It stays until somebody approves another or the source changes. Add --all to list each one.\n", out.String())
 
 	out.Reset()
+	unsent := connector.UnwrittenEdition{File: "site/nb.json", Block: "done", Language: "nb", Rule: connector.HeldUnsent, Reason: "unsent"}
+	connector.WriteHeld(&out, []connector.UnwrittenEdition{unsent}, false)
+	assert.Equal(t, "1 translation was held back because the file holds wording the server never had in place of it. It stays until somebody enters it on the server or removes it from the file. Add --all to list each one.\n", out.String())
+
+	out.Reset()
 	connector.WriteHeld(&out, nil, true)
 	assert.Empty(t, out.String())
 }

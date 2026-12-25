@@ -269,6 +269,8 @@ func MessageFor(code string, details map[string]any) string {
 		return "This server needs a newer kapi-bowrain plugin than the one sending this request."
 	case "workspace_moved":
 		return fmt.Sprintf("This workspace is now at %q. Put the new address in server.url of kapi.yaml.", detailOr(details, "address", ""))
+	case "wordings_pending":
+		return "The server is still reading the project's translations. Ask again in a moment."
 	case CodePushInProgress:
 		return "A push is being applied to this stream. Nothing more was saved. Try again in a moment."
 	case CodeGovernanceMoved:
