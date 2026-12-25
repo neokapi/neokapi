@@ -310,7 +310,7 @@ func writeStaleSplit(w io.Writer, awaitingDraft, awaitingReview int) {
 		fmt.Fprintf(w, "  %d still hold the earlier translation: a `kapi up` that drafts translates them again.\n", awaitingDraft)
 	}
 	if awaitingReview > 0 {
-		fmt.Fprintf(w, "  %d have been re-drafted and await re-review: `kapi status --review`.\n", awaitingReview)
+		fmt.Fprintf(w, "  %d have another translation than the recorded one and await review: `kapi status --review`.\n", awaitingReview)
 	}
 }
 
@@ -435,7 +435,7 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 			"They return to review un-approved (the earlier approval is not restored).\n", redrafted)
 	}
 	if stale := o.StaleUnits(); stale > 0 {
-		fmt.Fprintf(w, "%d block(s) stale: their source changed since the translation was made. They do not ship.\n", stale)
+		fmt.Fprintf(w, "%d block(s) stale: their source reads differently now than when the translation was made. They do not ship.\n", stale)
 		awaitingDraft, awaitingReview := o.staleSplit()
 		writeStaleSplit(w, awaitingDraft, awaitingReview)
 	}

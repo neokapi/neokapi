@@ -31,6 +31,7 @@ type scopeTally struct {
 	cov            gate.Coverage
 	stale          int
 	staleRedrafted int
+	staleDecisions []StaleDecisions
 	rejectedOwed   int
 	rejectedHeld   int
 	failingChecks  int
@@ -86,6 +87,23 @@ func (t *CoverageTally) AddStale(s Scope, redrafted bool) {
 	st.stale++
 	if redrafted {
 		st.staleRedrafted++
+	}
+}
+
+// NoteStaleDecision records that a unit AddStale tallied has a decision, which was
+// made for source wording that file does not have now. A caller tallies the units of
+// a file together.
+func (t *CoverageTally) NoteStaleDecision(s Scope, file string, approved bool) {
+	st := t.tally(s)
+	last := len(st.staleDecisions) - 1
+	if last < 0 || st.staleDecisions[last].File != file {
+		st.staleDecisions = append(st.staleDecisions, StaleDecisions{File: file})
+		last++
+	}
+	if approved {
+		st.staleDecisions[last].Approved++
+	} else {
+		st.staleDecisions[last].Rejected++
 	}
 }
 
@@ -218,6 +236,7 @@ func (t *CoverageTally) RollupGates(ship, established gate.RuleSet) []LocaleCove
 			Pct:   map[string]int{},
 			Stale: st.stale, FailingChecks: st.failingChecks,
 			StaleAwaitingDraft: st.stale - st.staleRedrafted, StaleAwaitingReview: st.staleRedrafted,
+			StaleDecisions:        st.staleDecisions,
 			RejectedAwaitingDraft: st.rejectedOwed,
 			RejectedLeftForPerson: st.rejectedHeld,
 			BasisUnknown:          st.basisUnknown,

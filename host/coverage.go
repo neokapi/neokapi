@@ -518,6 +518,9 @@ type unitReading struct {
 	// true once something has replaced that translation, so it is waiting on a
 	// person to look at what replaced it. Meaningful only alongside basisStale.
 	redrafted bool
+	// decision is the decision recorded on the unit, applicable or not. It is not
+	// set where the record is a write nobody decided on.
+	decision model.TargetStatus
 	// rejectedOwed marks a unit a reviewer turned down whose translation is
 	// still the one they turned down. The loop owes it a draft, and no grading
 	// of the basis can say so: rejecting a translation of the source the
@@ -543,6 +546,9 @@ func (d *reviewedDocument) apply(base string, b *model.Block) unitReading {
 		state:     base,
 		basis:     basis,
 		redrafted: !e.blessesTarget(d.reading(b)),
+	}
+	if e.decided {
+		out.decision = e.status
 	}
 	if !applies {
 		return out
@@ -846,6 +852,9 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			switch read.basis {
 			case basisStale:
 				tally.AddStale(s, read.redrafted)
+				if read.decision != "" {
+					tally.NoteStaleDecision(s, displaySource(root, u.SourcePath), read.decision == model.TargetStatusEstablished)
+				}
 				continue
 			case basisUnknown:
 				tally.NoteUnknownBasis(s)

@@ -253,7 +253,7 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		o.Totals.MemoryExact, o.Totals.Drafts, o.Totals.AIRemaining, o.Totals.OutOfReach, o.Totals.TokenEstimate)
 	t.Render()
 	if o.Totals.Stale > 0 {
-		fmt.Fprintf(w, "\n  %d block(s) stale: their source changed since the translation was made. ", o.Totals.Stale)
+		fmt.Fprintf(w, "\n  %d block(s) stale: their source reads differently now than when the translation was made. ", o.Totals.Stale)
 		if o.FlowDrafts {
 			fmt.Fprintln(w, "They are re-drafted against the current source (priced above) and return to review "+
 				"un-approved. See `kapi status --review`.")

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -118,6 +119,44 @@ func TestCoverage_RejectedUnitUnderAMovedSourceIsCountedOnce(t *testing.T) {
 	assert.Equal(t, 1, rows[0].Stale)
 	assert.Equal(t, 1, rows[0].StaleAwaitingDraft, "the loop owes it a translation of the new wording")
 	assert.Zero(t, rows[0].RejectedAwaitingDraft, "and it is not counted a second time")
+	lost := []convergence.StaleDecisions{{File: "locales/en/app.json", Rejected: 1}}
+	assert.Equal(t, lost, rows[0].StaleDecisions)
+
+	f.redraft(t, "Salut")
+	rows = f.coverage(t)
+	assert.Equal(t, 1, rows[0].StaleAwaitingReview, "another translation is there, which nobody has decided")
+	assert.Equal(t, lost, rows[0].StaleDecisions, "the rejection still does not count")
+}
+
+// TestStatusOutput_NamesTheFilesOfLostDecisions: the status report names each source
+// file once, with what was decided in every language. A long list ends in a count.
+func TestStatusOutput_NamesTheFilesOfLostDecisions(t *testing.T) {
+	lost := func(file string, approved, rejected int) convergence.StaleDecisions {
+		return convergence.StaleDecisions{File: file, Approved: approved, Rejected: rejected}
+	}
+	out := StatusOutput{Locales: []LocaleCoverage{
+		{Locale: "fr", Total: 10, Stale: 4, StaleDecisions: []convergence.StaleDecisions{lost("a.docx", 2, 1), lost("b.docx", 0, 1)}},
+		{Locale: "nb", Total: 10, Stale: 2, StaleDecisions: []convergence.StaleDecisions{lost("a.docx", 1, 0), lost("c.docx", 1, 0)}},
+	}}
+	list := `  Decisions that no longer count, by source file:
+    a.docx: 3 approved, 1 rejected (fr, nb)
+    b.docx: 1 rejected (fr)
+    c.docx: 1 approved (nb)
+`
+	var buf bytes.Buffer
+	require.NoError(t, out.FormatText(&buf))
+	assert.Contains(t, buf.String(), list)
+	assert.Contains(t, buf.String(), "If nobody edited a file, this version of kapi reads it differently")
+
+	out.limit = 2
+	buf.Reset()
+	require.NoError(t, out.FormatText(&buf))
+	assert.Contains(t, buf.String(), "    b.docx: 1 rejected (fr)\n    and 1 more file(s): `kapi status --all`\n")
+	assert.NotContains(t, buf.String(), "c.docx")
+
+	buf.Reset()
+	require.NoError(t, StatusOutput{Locales: []LocaleCoverage{{Locale: "fr", Total: 10, Stale: 1}}}.FormatText(&buf))
+	assert.NotContains(t, buf.String(), "no longer count", "nobody had decided these")
 }
 
 // TestStatusOutput_NamesTheRefusedUnits: the status report says what a refused

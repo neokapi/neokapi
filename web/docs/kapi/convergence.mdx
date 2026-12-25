@@ -495,8 +495,11 @@ kapi status
 # locale blocks  draft  translated  approved  progress         ship
 # de         42   100%         98%       98%  █████████░  99%  blocked: stale
 #
-# 1 block(s) stale: the source changed since the translation was made. They do not ship.
+# 1 block(s) stale: the source reads differently now than when the translation was made. They do not ship.
 #   1 still hold the earlier translation: a `kapi up` that drafts translates them again.
+#   Decisions that no longer count, by source file:
+#     src/en.json: 1 approved (de)
+#   If nobody edited a file, this version of kapi reads it differently than the one before.
 ```
 
 One pass closes what a machine can close. A stale block is **work**. The loop
@@ -509,7 +512,7 @@ kapi up --plan
 # locale missing  stale  unanswered  content memory exact  stored AI translations  drafted by flow  out of reach  ~tokens
 # de           0      1           0                     0              0                1             0        9
 #
-# 1 block(s) stale: their source changed since the translation was made.
+# 1 block(s) stale: their source reads differently now than when the translation was made.
 # They are re-drafted against the current source (priced above) and return
 # to review un-approved. See `kapi status --review`.
 #

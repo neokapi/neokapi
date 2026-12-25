@@ -465,6 +465,17 @@ export class LocaleCoverage {
         }
         if (/** @type {any} */(false)) {
             /**
+             * StaleDecisions counts the approvals and the rejections among Stale, by source
+             * document. They were made for source wording that the document does not have
+             * now, so none of them applies. The document can read differently without an
+             * edit, when a reader finds text in it that an earlier version left out.
+             * @member
+             * @type {StaleDecisions[] | undefined}
+             */
+            this["stale_decisions"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * RejectedAwaitingDraft counts units a reviewer turned down that the loop
              * has not drafted again since. Their basis may well name the source the
              * project still holds, so Stale does not count them and the two never
@@ -573,8 +584,9 @@ export class LocaleCoverage {
         const $$createField3_0 = $$createType1;
         const $$createField4_0 = $$createType1;
         const $$createField7_0 = $$createType3;
-        const $$createField19_0 = $$createType0;
+        const $$createField14_0 = $$createType5;
         const $$createField20_0 = $$createType0;
+        const $$createField21_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
@@ -585,11 +597,14 @@ export class LocaleCoverage {
         if ("pending" in $$parsedSource) {
             $$parsedSource["pending"] = $$createField7_0($$parsedSource["pending"]);
         }
+        if ("stale_decisions" in $$parsedSource) {
+            $$parsedSource["stale_decisions"] = $$createField14_0($$parsedSource["stale_decisions"]);
+        }
         if ("unpaired_files" in $$parsedSource) {
-            $$parsedSource["unpaired_files"] = $$createField19_0($$parsedSource["unpaired_files"]);
+            $$parsedSource["unpaired_files"] = $$createField20_0($$parsedSource["unpaired_files"]);
         }
         if ("not_governed" in $$parsedSource) {
-            $$parsedSource["not_governed"] = $$createField20_0($$parsedSource["not_governed"]);
+            $$parsedSource["not_governed"] = $$createField21_0($$parsedSource["not_governed"]);
         }
         return new LocaleCoverage(/** @type {Partial<LocaleCoverage>} */($$parsedSource));
     }
@@ -651,10 +666,10 @@ export class Report {
      * @returns {Report}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType5;
-        const $$createField2_0 = $$createType7;
-        const $$createField3_0 = $$createType9;
-        const $$createField4_0 = $$createType11;
+        const $$createField1_0 = $$createType7;
+        const $$createField2_0 = $$createType9;
+        const $$createField3_0 = $$createType11;
+        const $$createField4_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("source" in $$parsedSource) {
             $$parsedSource["source"] = $$createField1_0($$parsedSource["source"]);
@@ -767,9 +782,9 @@ export class ReviewQueue {
      * @returns {ReviewQueue}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType9;
-        const $$createField1_0 = $$createType13;
-        const $$createField2_0 = $$createType11;
+        const $$createField0_0 = $$createType11;
+        const $$createField1_0 = $$createType15;
+        const $$createField2_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pending" in $$parsedSource) {
             $$parsedSource["pending"] = $$createField0_0($$parsedSource["pending"]);
@@ -1112,6 +1127,53 @@ export class SourceCoverage {
 }
 
 /**
+ * StaleDecisions is how many decisions on the translations of one source document
+ * no longer apply, because the source reads differently now.
+ */
+export class StaleDecisions {
+    /**
+     * Creates a new StaleDecisions instance.
+     * @param {Partial<StaleDecisions>} [$$source = {}] - The source object to create the StaleDecisions.
+     */
+    constructor($$source = {}) {
+        if (!("file" in $$source)) {
+            /**
+             * File is the source document, relative to the project.
+             * @member
+             * @type {string}
+             */
+            this["file"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["approved"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["rejected"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StaleDecisions instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {StaleDecisions}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new StaleDecisions(/** @type {Partial<StaleDecisions>} */($$parsedSource));
+    }
+}
+
+/**
  * StallReason is the machine-readable cause a run did not converge, the label
  * that turns a silent stuck spinner into an actionable state (strategy
  * 2026-07-dogfood doc 06, theme C). It is set on the run row and carried on the
@@ -1185,13 +1247,15 @@ const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = $Create.Map($Create.Any, $Create.Any);
 const $$createType2 = gate$0.Shortfall.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = SourceCoverage.createFrom;
-const $$createType5 = $Create.Nullable($$createType4);
-const $$createType6 = LocaleCoverage.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = ReviewQueueItem.createFrom;
+const $$createType4 = StaleDecisions.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = SourceCoverage.createFrom;
+const $$createType7 = $Create.Nullable($$createType6);
+const $$createType8 = LocaleCoverage.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = check$0.Warning.createFrom;
+const $$createType10 = ReviewQueueItem.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = ReviewLanguage.createFrom;
+const $$createType12 = check$0.Warning.createFrom;
 const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = ReviewLanguage.createFrom;
+const $$createType15 = $Create.Array($$createType14);
