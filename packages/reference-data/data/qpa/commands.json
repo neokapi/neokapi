@@ -10523,7 +10523,7 @@
         "kapi up --recycle-only # fill exact content-memory matches only, with no provider",
         "kapi up --pre-review   # then have the AI model score the translations awaiting review",
         "kapi up --materialize  # also write target-language files for the shippable locales",
-        "kapi up --local        # connected project: run the loop on this machine, then push the results",
+        "kapi up --local        # connected project: do the work on this machine, then push the results",
         "kapi up -p kapi.yaml   # bring the project of this kapi.yaml up to date"
       ],
       "offlineCapable": true,

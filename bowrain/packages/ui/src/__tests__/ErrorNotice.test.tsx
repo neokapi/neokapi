@@ -103,6 +103,26 @@ describe("ErrorNotice", () => {
     expect(screen.getByTestId("error-notice-details")).toHaveTextContent('"details"');
   });
 
+  it("puts a dot between the parts of the inline variant", () => {
+    render(
+      <ErrorNotice
+        variant="inline"
+        title="The concept was not saved"
+        error={apiErrorFromResponse(
+          409,
+          JSON.stringify({
+            code: "both_changed",
+            error: "someone else changed the same part of this concept after you opened it",
+            fields: [{ change: { field: "definition" }, theirs: "Theirs" }],
+          }),
+        )}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The concept was not saved · Someone else changed this after you opened it · Definition · Open it again to see their version.",
+    );
+  });
+
   it("calls onRetry from the retry action", async () => {
     const user = userEvent.setup();
     let retried = 0;

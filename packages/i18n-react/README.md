@@ -443,7 +443,8 @@ The translator can reorder `{=m0}` tokens freely. The original JSX elements are 
 A whitespace-only expression is a space rather than a variable: `<p>Read the
 <a>docs</a>{" "}for more.</p>` extracts as `Read the {=m0}docs{/=m0} for
 more.`, so a translator reads a sentence instead of a token standing in for a
-character.
+character. A space at the start or the end of an element is shown and is no part
+of the text: `<b>{name}: </b>` extracts as `{name}:`.
 
 When one of those elements answers for the text inside it, the call carries a
 fifth argument saying so: `<code>`, `<kbd>`, `<samp>` and `<var>` answer `"no"`,

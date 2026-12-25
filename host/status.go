@@ -561,14 +561,19 @@ const statusLabelWidth = 12
 // on this machine.
 const ContextLocalLine = "Context: on this machine only. Connect the project to a server with `kapi init --server` to share it."
 
-// writeVenueLine renders the one-line convergence-venue standing for a
-// server-connected recipe: where `kapi up` would run and under which
-// server.converge policy.
+// writeVenueLine says where `kapi up` works for a project connected to a
+// server, and what a push starts there when kapi.yaml sets it.
 func writeVenueLine(w io.Writer, v StatusVenue) {
-	statusLabel(w, "venue")
-	fmt.Fprint(w, v.Venue)
-	if v.ConvergePolicy != "" {
-		fmt.Fprintf(w, " · converge: %s", v.ConvergePolicy)
+	statusLabel(w, "kapi up")
+	fmt.Fprintf(w, "runs on the %s", v.Venue)
+	switch v.ConvergePolicy {
+	case "":
+	case "on-push":
+		fmt.Fprint(w, " · every push starts a run")
+	case "manual":
+		fmt.Fprint(w, " · a push starts no run")
+	default:
+		fmt.Fprintf(w, " · server.converge: %s", termtext.Plain(v.ConvergePolicy, unreachedTextLimit))
 	}
 	if v.Note != "" {
 		fmt.Fprintf(w, " (%s)", v.Note)
@@ -1119,7 +1124,7 @@ func (a *App) statusVenue(proj *project.KapiProject) *StatusVenue {
 	}
 	v := &StatusVenue{Venue: string(UpVenueServer), ConvergePolicy: binding.Converge}
 	if problem := a.serverPluginProblem(serverUpCommand, binding.Key); problem != "" {
-		v.Note = "kapi up cannot run there: " + problem
+		v.Note = "this machine cannot start it: " + problem
 	}
 	return v
 }

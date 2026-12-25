@@ -107,7 +107,7 @@ func (a *App) ResolveUpVenue(projectPath string, opts UpVenueOptions) (UpVenueDe
 		dec.NotPushed = problem
 		return dec, nil
 	case problem != "":
-		return dec, unservedError("up", problem+". To run the loop on this machine and push nothing, pass --local")
+		return dec, unservedError("up", problem+". To do the work on this machine and push nothing, pass --local")
 	}
 	dec.Venue, dec.Route = UpVenueServer, a.PluginHost.CommandRoute(serverUpCommand)
 	return dec, nil
@@ -116,7 +116,7 @@ func (a *App) ResolveUpVenue(projectPath string, opts UpVenueOptions) (UpVenueDe
 // notPushedWarning is the line a surface shows before a local run whose
 // results no installed plugin can push.
 func notPushedWarning(reason string) string {
-	return "warning: running the loop on this machine; its results are not pushed to the server: " + reason
+	return "warning: working on this machine; its results are not pushed to the server: " + reason
 }
 
 // upLoopRunsOnServer reports whether an `up` run with opts runs its loop on
@@ -276,7 +276,7 @@ func runVenueArgs(ctx context.Context, route *pluginhost.CommandRoute, args []st
 	}
 	out, err := fold.result()
 	if err != nil {
-		return nil, fmt.Errorf("server venue: %w", err)
+		return nil, fmt.Errorf("run on the server: %w", err)
 	}
 	return out, nil
 }
