@@ -23,16 +23,46 @@ import (
 // that failed because of it. The feed shows the numbers with the decision
 // (feed_led_to.go).
 
-// decisionBehind is the decision that made a change to the terms or the voice.
-func decisionBehind(ev platev.Event) bstore.Decision {
-	return bstore.Decision{ID: cmp.Or(ev.Data["changeset_id"], ev.ID), At: ev.Timestamp}
+// decisionID names the decision an event is part of: the change set put into
+// effect, the act that published it with others (knowledge.OneDecision), or itself.
+func decisionID(data map[string]string, eventID string) string {
+	return cmp.Or(data["changeset_id"], data["decision_id"], eventID)
 }
 
-// decisionIDs are the ids of decisions, as a mark holds them.
+// decisionBehind is the decision that made a change to the terms or the voice.
+func decisionBehind(ev platev.Event) bstore.Decision {
+	return bstore.Decision{ID: decisionID(ev.Data, ev.ID), At: ev.Timestamp}
+}
+
+// maxDecisions is how many decisions a view counts for, the latest first. Somebody
+// who answers one suggestion after another decides faster than a view runs. The ones
+// past it are checked with the rest, and the feed says so in place of their numbers.
+// A change to the terms names at most namedDecisions.
+const (
+	maxDecisions   = 20
+	namedDecisions = 200
+)
+
+// latestDecisions are the decisions a change names, the latest first, with the ones
+// past maxDecisions marked as uncounted.
+func latestDecisions(decisions []bstore.Decision) []bstore.Decision {
+	slices.SortFunc(decisions, func(a, b bstore.Decision) int {
+		return cmp.Or(b.At.Compare(a.At), strings.Compare(a.ID, b.ID))
+	})
+	decisions = decisions[:min(len(decisions), namedDecisions)]
+	for i := min(len(decisions), maxDecisions); i < len(decisions); i++ {
+		decisions[i].Uncounted = true
+	}
+	return decisions
+}
+
+// decisionIDs are the ids of the decisions a view counts for, as a mark holds them.
 func decisionIDs(decisions []bstore.Decision) string {
-	ids := make([]string, len(decisions))
-	for i, d := range decisions {
-		ids[i] = d.ID
+	var ids []string
+	for _, d := range decisions {
+		if !d.Uncounted {
+			ids = append(ids, d.ID)
+		}
 	}
 	return strings.Join(ids, ",")
 }
@@ -59,6 +89,8 @@ type viewDecisions struct {
 	// finished, the latest first.
 	known map[string]bool
 	open  []*viewDecision
+	// uncounted are the ones past maxDecisions, which later ones were checked with.
+	uncounted []string
 }
 
 // viewDecision is one decision a view counts for.
@@ -126,8 +158,12 @@ func (vw *viewWork) openDecisions(ctx context.Context, ids []string) []*viewDeci
 			"project", vw.projectID, "stream", vw.stream, "error", err)
 		return nil
 	}
-	out := make([]*viewDecision, 0, len(open))
-	for _, d := range open {
+	latest := min(maxDecisions, len(open))
+	for _, d := range open[latest:] {
+		vw.led.uncounted = append(vw.led.uncounted, d.ID)
+	}
+	out := make([]*viewDecision, 0, latest)
+	for _, d := range open[:latest] {
 		vd := &viewDecision{Decision: d, items: map[string]bool{}, counted: map[workKey]bool{}, now: map[workKey]bool{},
 			run: bstore.DecisionRun{Decision: d.ID}}
 		if !d.Everything {
@@ -150,9 +186,14 @@ func (vw *viewWork) openDecisions(ctx context.Context, ids []string) []*viewDeci
 	return out
 }
 
+// add takes in decisions a later derive read, and keeps the latest maxDecisions.
 func (l *viewDecisions) add(open []*viewDecision) {
 	l.open = append(l.open, open...)
 	slices.SortStableFunc(l.open, func(a, b *viewDecision) int { return b.At.Compare(a.At) })
+	for len(l.open) > maxDecisions {
+		l.uncounted = append(l.uncounted, l.open[len(l.open)-1].ID)
+		l.open = l.open[:len(l.open)-1]
+	}
 }
 
 // note counts a translation the derive checked, with the verdict on it. redraft
@@ -237,9 +278,12 @@ func (vw *viewWork) finishDecisions(ctx context.Context) {
 	if vw.led == nil {
 		return
 	}
-	runs := make([]bstore.DecisionRun, 0, len(vw.led.open))
+	runs := make([]bstore.DecisionRun, 0, len(vw.led.open)+len(vw.led.uncounted))
 	for _, d := range vw.led.open {
 		runs = append(runs, d.run)
+	}
+	for _, id := range vw.led.uncounted {
+		runs = append(runs, bstore.DecisionRun{Decision: id, Uncounted: true})
 	}
 	if err := vw.o.server.ConvergenceRunStore.FinishDecisions(ctx, vw.projectID, vw.stream, runs); err != nil {
 		slog.WarnContext(ctx, "convergence: recording what a view checked for its decisions failed",

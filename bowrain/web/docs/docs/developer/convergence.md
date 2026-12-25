@@ -23,6 +23,12 @@ language that needs machine work:
   (`contentArrived`, on what `ReplaceItem` reports); an added language marks
   every item of every stream in it; a terms, voice or decision change marks the
   items it reaches.
+- A terms change reaches the items that hold a text using a changed term. The
+  context graph names those texts by content key, one key for every copy of a
+  text (`graph.ConceptUses`), and the store names the items that hold them
+  (`ItemsWithTexts`). A server waits until the terms have not changed for five
+  seconds, a minute at most, rebuilds the graph and then marks the items
+  (`contextgraph_terms.go`).
 - A mark for a changed source starts an item's draft attempts again and frees it
   when it waits for a person. An item that arrives unchanged is therefore never
   marked.
@@ -33,6 +39,12 @@ language that needs machine work:
   closes the row with how many translations it checked and the first thousand of
   them. `decision_texts` holds the translations that failed for a decision, one
   row each, and the worker sets `drafted` on the ones it drafts again.
+- The decision is a change set, or else one act of a person: the terms kept from
+  one scan, or the terms part of one push. The events of such an act carry one
+  `decision_id`, and one of them carries what all of them changed, so the feed
+  has one entry for the act. A view counts for the latest 20 decisions its marks
+  name (`maxDecisions`). The others are checked with them, and their rows are
+  marked `uncounted`.
 - A mark is a **draft** mark (the source changed, a language was added, a
   target was turned down) or a **check** mark (the context changed, a review
   decided). A draft mark wins over a check mark on the same row. A recheck

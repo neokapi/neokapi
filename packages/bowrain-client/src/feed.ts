@@ -266,7 +266,7 @@ const FOLDING_KINDS = ["push", "convergence_activity", "context_change", "recipe
 function foldKey(e: FeedEntry): string | undefined {
   if (e.kind === "change_set") return e.link.id && JSON.stringify([e.kind, e.link.id]);
   // The numbers of a decision are of that one alone.
-  if (!FOLDING_KINDS.includes(e.kind) || e.led_to) return undefined;
+  if (!FOLDING_KINDS.includes(e.kind) || (e.led_to && !e.led_to.uncounted)) return undefined;
   const { kind, id, name } = e.actor;
   return JSON.stringify([e.kind, e.project?.id, kind, id, name]);
 }

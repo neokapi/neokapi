@@ -229,19 +229,34 @@ func TestDraftedSince_InForce(t *testing.T) {
 }
 
 // narrowsAsItSays holds a narrowed document to the document: it keeps the texts
-// that say they stand so, and the numbers are how many there are.
+// that say they stand so, and the ones a mark says fail a check, and the numbers
+// are how many there are.
 func narrowsAsItSays(t *testing.T, s *Server, wsID, projID, doc, edition string) {
 	t.Helper()
-	read := func(only *passage.Only) passage.Passage {
+	read := func(only *passage.Only, marks ...passage.MarkKind) passage.Passage {
 		return readPassage(t, s, wsID, projID, passage.Request{
-			Ref: addressOf(doc, "", edition), Extent: passage.ExtentDocument, Limit: passage.MaxLimit, Marks: []passage.MarkKind{}, Only: only})
+			Ref: addressOf(doc, "", edition), Extent: passage.ExtentDocument, Limit: passage.MaxLimit, Marks: append([]passage.MarkKind{}, marks...), Only: only})
 	}
-	whole := read(nil)
+	// A save judges what it changed before it answers. This server has no bus, so
+	// what Home asks does it here.
+	proj, err := s.ContentStore.GetProject(t.Context(), projID)
+	require.NoError(t, err)
+	_, err = s.shipStats(t.Context(), proj, "main", wsID)
+	require.NoError(t, err)
+	whole := read(nil, passage.MarkFinding, passage.MarkTerm)
+	fails := map[string]bool{}
+	for _, m := range whole.Marks {
+		// A term the translation misses is marked on the words that ask for it.
+		if m.Fails && (!m.Ref.Edition.IsZero() || m.State == string(passage.TermMissed)) {
+			fails[m.Ref.Block] = true
+		}
+	}
 	want := map[passage.Standing][]string{}
 	for _, u := range whole.Units {
 		for standing, so := range map[passage.Standing]bool{
 			passage.StandingUntranslated: !u.Fixed && len(u.Edition.Runs) == 0,
 			passage.StandingWaiting:      !u.Fixed && u.Edition.Waiting, passage.StandingRejected: !u.Fixed && u.Edition.Rejected,
+			passage.StandingFailing: fails[u.Ref.Block],
 		} {
 			if so {
 				want[standing] = append(want[standing], u.Ref.Block)
@@ -259,7 +274,7 @@ func narrowsAsItSays(t *testing.T, s *Server, wsID, projID, doc, edition string)
 		assert.Equal(t, want[standing], got, standing)
 	}
 	assert.Equal(t, &passage.Counts{All: len(whole.Units), Untranslated: len(want[passage.StandingUntranslated]),
-		Waiting: len(want[passage.StandingWaiting]), Rejected: len(want[passage.StandingRejected])}, whole.Counts)
+		Waiting: len(want[passage.StandingWaiting]), Rejected: len(want[passage.StandingRejected]), Failing: len(want[passage.StandingFailing])}, whole.Counts)
 }
 
 // The filter finds what the page shows: words written with a character

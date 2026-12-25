@@ -23,11 +23,15 @@ import (
 // contextGraphGroup.
 const contextGraphTermsGroup = "context-graph-terms"
 
-// termsGraphQuiet is how long the refresh waits after a terms change before it
-// rebuilds. A push of terms, a change-set merge and a rebuild from the logs
-// each publish one event per concept, so the wait folds a burst into one
+// termsGraphQuiet is how long the terms must not have changed before the refresh
+// rebuilds, and termsGraphWaits how many times that it waits at most. A push of
+// terms, a change-set merge, a list of terms kept in one go and a rebuild from the
+// logs each publish one event per concept, so the wait folds a burst into one
 // rebuild per workspace.
-const termsGraphQuiet = 5 * time.Second
+const (
+	termsGraphQuiet = 5 * time.Second
+	termsGraphWaits = 12
+)
 
 // termsGraphEvents are the events that change what a workspace's terms hold,
 // and so which blocks use which concept.
@@ -202,10 +206,17 @@ func (r *termsGraphRefresher) run(ctx context.Context) {
 			return
 		case <-r.wake:
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(r.quiet):
+		longest := time.After(termsGraphWaits * r.quiet)
+		for settled := false; !settled; {
+			select {
+			case <-ctx.Done():
+				return
+			case <-r.wake:
+			case <-time.After(r.quiet):
+				settled = true
+			case <-longest:
+				settled = true
+			}
 		}
 		_ = observe.Contain(ctx, "terms graph refresh", func() error {
 			r.flush(ctx)
@@ -270,7 +281,11 @@ func (s *Server) publishTermsChanged(workspaceID, slug string, concepts map[stri
 		data["concept_ids"] = strings.Join(slices.Sorted(maps.Keys(concepts)), ",")
 	}
 	if len(decisions) > 0 {
-		if raw, err := json.Marshal(slices.Collect(maps.Values(decisions))); err == nil {
+		named := make([]bstore.Decision, 0, len(decisions))
+		for _, d := range decisions {
+			named = append(named, *d)
+		}
+		if raw, err := json.Marshal(latestDecisions(named)); err == nil {
 			data["decisions"] = string(raw)
 		}
 	}

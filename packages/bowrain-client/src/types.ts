@@ -1125,6 +1125,8 @@ export interface FeedLedTo {
   checked: number;
   drafted?: number;
   waiting?: number;
+  /** They were checked with later decisions, which have the numbers. */
+  uncounted?: boolean;
 }
 
 /** The project of a feed entry (FeedProject). */

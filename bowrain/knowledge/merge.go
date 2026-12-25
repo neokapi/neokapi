@@ -65,6 +65,9 @@ type MergeEvent struct {
 	// changed, which the feed shows (event.ContextChange). A merge names none:
 	// the feed tells of its change-set.
 	Change *platev.ContextChange `json:"-"`
+	// DecisionID names the act the event is part of, when no change-set does
+	// (OneDecision).
+	DecisionID string `json:"decision_id,omitempty"`
 }
 
 // MergeResult reports the outcome of merging a change-set: the conflicts that

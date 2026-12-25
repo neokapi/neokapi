@@ -165,6 +165,8 @@ describe("feed", () => {
     });
     const cards = foldFeed([change(1), change(2, { checked: 4 }), change(3)]);
     expect(cards.map((c) => c.entries.map((e) => e.id))).toEqual([["c1", "c3"], ["c2"]]);
+    const uncounted = { checked: 0, uncounted: true };
+    expect(foldFeed([change(1, uncounted), change(2, uncounted)])).toHaveLength(1);
   });
 
   it("leaves out a run that drafted nothing, unless it stopped on something else", () => {

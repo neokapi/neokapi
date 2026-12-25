@@ -142,6 +142,15 @@ describe("FeedView", () => {
     );
   });
 
+  it("says of a decision without numbers that later ones have them", async () => {
+    const decided = feedEveryKind.find((e) => e.led_to)!;
+    renderFeed(shows([{ ...decided, led_to: { checked: 0, uncounted: true } }]));
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    const line = cards()[0].querySelector('[data-slot="feed-led-to"]')!;
+    expect(line.textContent).toBe("Checked with later changes");
+    expect(line.querySelector("a")).toBeNull();
+  });
+
   it("draws no link for what the host has no page for", async () => {
     renderFeed(shows(feedEveryKind), { link: () => null });
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));

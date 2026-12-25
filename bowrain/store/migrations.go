@@ -3615,6 +3615,7 @@ var Migrations = []storage.Migration{
 			-- (Decision). concepts are the terms it changed; everything says it
 			-- can reach any text. checked and texts are how many translations the
 			-- run checked for it and the first of them, once checked_at is set.
+			-- uncounted says later decisions were checked with it and counted.
 			CREATE TABLE IF NOT EXISTS decision_checks (
 				decision   TEXT NOT NULL,
 				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -3625,6 +3626,7 @@ var Migrations = []storage.Migration{
 				checked_at TIMESTAMPTZ,
 				checked    INTEGER NOT NULL DEFAULT 0,
 				texts      JSONB NOT NULL DEFAULT '[]',
+				uncounted  BOOLEAN NOT NULL DEFAULT FALSE,
 				PRIMARY KEY (decision, project_id, stream)
 			);
 			-- The translations that failed the check a decision asked for. A

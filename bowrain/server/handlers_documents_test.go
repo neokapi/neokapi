@@ -16,6 +16,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // documentsProject is a project in six languages and a test language, with a
@@ -180,15 +181,23 @@ func TestReadDocuments_ListsTheTextsThatFailACheck(t *testing.T) {
 	assert.Equal(t, []string{"Hello three"}, texts, "a verdict on an earlier wording says nothing")
 	assert.Equal(t, 1, failing())
 
-	// Once a language more has a translation, the verdicts are judged again.
+	// A language more and a changed term each leave every verdict out of date. The
+	// list judges them again, whoever asks first.
 	for _, sb := range rows {
 		changeTargetText(t, cs, projID, sb.Block.ID, "de", "Hallo "+sb.Block.ID)
 	}
-	documents, _ = listed()
-	assert.Zero(t, documents)
-	assert.Equal(t, 1, failing())
-	_, texts = listed()
+	documents, texts = listed()
+	assert.Equal(t, 1, documents)
 	assert.Equal(t, []string{"Hello three"}, texts)
+	tb, err := s.wsStores.getTerms(t.Context(), "rc")
+	require.NoError(t, err)
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-hello", Source: termtypes.TermSourceTerminology, Terms: []termtypes.Term{
+		{Text: "Hello", Locale: "en", Status: model.TermPreferred},
+		{Text: "Bonjour", Locale: "fr", Status: model.TermForbidden}, {Text: "Salut", Locale: "fr", Status: model.TermPreferred},
+	}}))
+	_, texts = listed()
+	assert.ElementsMatch(t, []string{"Hello one", "Hello two", "Hello three"}, texts)
+	assert.Equal(t, 3, failing())
 }
 
 func TestReadDocuments_ThroughTheRouter(t *testing.T) {

@@ -172,6 +172,12 @@ first reads which languages have one (`RatedLanguages`). The list of documents
 asks the same question (`ListDocuments`), and the number that a language shows
 as failing counts the same verdicts.
 
+A write judges the translations it changes. A changed rule leaves every verdict
+out of date, so a read that finds a new fingerprint has the stream judged before
+it answers (`judgeUnderRules`). It judges at most 1,000 translations itself and
+leaves a longer list to the pass in the background, during which the number of
+failing translations grows.
+
 A translation is `stale` when the revision it was derived from is not the one its
 source has now. An approval of the same wording at the source's present revision
 overrides that, and a translation with no derivation is judged by its decision

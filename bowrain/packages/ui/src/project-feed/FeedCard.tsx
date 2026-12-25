@@ -474,7 +474,7 @@ function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): React
 
 /** What a decision about the terms or the voice led to. Each number opens its texts. */
 function LedTo({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }) {
-  const { checked, drafted = 0, waiting = 0 } = entry.led_to!;
+  const { checked, drafted = 0, waiting = 0, uncounted } = entry.led_to!;
   const parts: [FeedLedShow, number, string][] = [
     [
       "checked",
@@ -490,6 +490,7 @@ function LedTo({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }) {
   ];
   return (
     <p data-slot="feed-led-to" className="text-[13px] text-muted-foreground tabular-nums">
+      {uncounted && t("Checked with later changes")}
       {parts
         .filter(([, n]) => n > 0)
         .map(([show, , children], i) => (

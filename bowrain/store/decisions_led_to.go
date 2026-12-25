@@ -17,14 +17,16 @@ import (
 
 // Decision is a decision that asks for a check in a stream.
 type Decision struct {
-	// ID is the change set that was put into effect, or else the event that
-	// announced the change.
+	// ID is the change set that was put into effect, or else the act that changed
+	// the terms or the voice.
 	ID string `json:"id"`
 	// Concepts are the terms it changed.
 	Concepts []string `json:"concepts,omitempty"`
 	// Everything says it can reach any text: a change to the voice, or one to
 	// the terms that names none.
 	Everything bool `json:"everything,omitempty"`
+	// Uncounted says a run counts only for decisions made after it.
+	Uncounted bool `json:"uncounted,omitempty"`
 	// At is when it was made.
 	At time.Time `json:"at"`
 }
@@ -35,9 +37,10 @@ type TranslationRef struct {
 	Locale  string `json:"locale"`
 }
 
-// DecisionRun is what a run checked for a decision.
+// DecisionRun is what a run checked for a decision, or that it did not count for it.
 type DecisionRun struct {
-	Decision string
+	Decision  string
+	Uncounted bool
 	// Checked is how many translations it checked, and Texts the first of them.
 	Checked int
 	Texts   []TranslationRef
@@ -49,24 +52,58 @@ type DecisionRun struct {
 func (s *ConvergenceRunStore) AskForDecisions(ctx context.Context, projectID, stream string, decisions []Decision) error {
 	for _, d := range decisions {
 		if _, err := s.db.ExecContext(ctx,
-			`INSERT INTO decision_checks (decision, project_id, stream, decided_at, concepts, everything)
-			 VALUES ($1, $2, $3, $4, COALESCE($5::text[], '{}'), $6)
+			`INSERT INTO decision_checks (decision, project_id, stream, decided_at, concepts, everything, uncounted)
+			 VALUES ($1, $2, $3, $4, COALESCE($5::text[], '{}'), $6, $7)
 			 ON CONFLICT (decision, project_id, stream) DO UPDATE SET
-				checked_at = NULL, everything = decision_checks.everything OR excluded.everything,
+				checked_at = NULL, uncounted = decision_checks.uncounted OR excluded.uncounted, everything = decision_checks.everything OR excluded.everything,
 				concepts = ARRAY(SELECT DISTINCT unnest(decision_checks.concepts || excluded.concepts))`,
-			d.ID, projectID, RunStream(stream), d.At, d.Concepts, d.Everything); err != nil {
+			d.ID, projectID, RunStream(stream), d.At, d.Concepts, d.Everything, d.Uncounted); err != nil {
 			return fmt.Errorf("ask for a decision's check: %w", err)
 		}
 	}
 	return nil
 }
 
-// DecisionsToCheck returns those of the decisions that no run of the stream has
-// finished checking for, the latest first.
+// ConceptsAsked returns the terms that decisions asked for a check of before, in any
+// stream.
+func (s *ConvergenceRunStore) ConceptsAsked(ctx context.Context, ids []string) ([]string, error) {
+	var raw string
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(json_agg(DISTINCT x.concept), '[]')::text
+		 FROM (SELECT unnest(concepts) AS concept FROM decision_checks WHERE decision = ANY($1::text[])) x`, ids).Scan(&raw); err != nil {
+		return nil, fmt.Errorf("read the terms decisions asked about: %w", err)
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, fmt.Errorf("read the terms decisions asked about: %w", err)
+	}
+	return out, nil
+}
+
+// ItemsWithTexts returns the items of a stream that hold one of the texts, by
+// content key, in a stable order and at most limit of them.
+func (s *ConvergenceRunStore) ItemsWithTexts(ctx context.Context, projectID, stream string, texts []string, limit int) ([]string, error) {
+	var items string
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(json_agg(x.item_name), '[]')::text FROM (
+			SELECT DISTINCT item_name FROM blocks
+			WHERE project_id = $1 AND stream = $2 AND content_hash = ANY($3::text[]) ORDER BY item_name LIMIT $4) x`,
+		projectID, RunStream(stream), texts, limit).Scan(&items); err != nil {
+		return nil, fmt.Errorf("list the items that hold texts: %w", err)
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(items), &out); err != nil {
+		return nil, fmt.Errorf("read the items that hold texts: %w", err)
+	}
+	return out, nil
+}
+
+// DecisionsToCheck returns those of the decisions that a run counts for and none has
+// finished for in the stream, the latest first.
 func (s *ConvergenceRunStore) DecisionsToCheck(ctx context.Context, projectID, stream string, ids []string) ([]Decision, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT decision, to_json(concepts)::text, everything, decided_at FROM decision_checks
-		 WHERE decision = ANY($3::text[]) AND project_id = $1 AND stream = $2 AND checked_at IS NULL
+		 WHERE decision = ANY($3::text[]) AND project_id = $1 AND stream = $2 AND checked_at IS NULL AND NOT uncounted
 		 ORDER BY decided_at DESC, decision`, projectID, RunStream(stream), ids)
 	if err != nil {
 		return nil, fmt.Errorf("read the decisions to check for: %w", err)
@@ -129,7 +166,8 @@ func (s *ConvergenceRunStore) RecordDraftedAgain(ctx context.Context, projectID,
 }
 
 // FinishDecisions records what a run checked for each decision, and takes the
-// decisions off the marks it leaves behind.
+// decisions off the marks it leaves behind. The uncounted ones made before them
+// were checked with them.
 func (s *ConvergenceRunStore) FinishDecisions(ctx context.Context, projectID, stream string, runs []DecisionRun) error {
 	if len(runs) == 0 {
 		return nil
@@ -140,18 +178,27 @@ func (s *ConvergenceRunStore) FinishDecisions(ctx context.Context, projectID, st
 		return fmt.Errorf("finish the check of a decision: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, r := range runs {
+	ids := make([]string, len(runs))
+	for i, r := range runs {
+		ids[i] = r.Decision
 		texts, err := json.Marshal(append([]TranslationRef{}, r.Texts...))
 		if err != nil {
 			return fmt.Errorf("finish the check of a decision: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE decision_checks SET checked_at = NOW(),
+			`UPDATE decision_checks SET checked_at = NOW(), uncounted = uncounted OR $6,
 				texts = CASE WHEN $4 >= checked THEN $5::jsonb ELSE texts END, checked = GREATEST(checked, $4)
 			 WHERE decision = $1 AND project_id = $2 AND stream = $3`,
-			r.Decision, projectID, stream, r.Checked, string(texts)); err != nil {
+			r.Decision, projectID, stream, r.Checked, string(texts), r.Uncounted); err != nil {
 			return fmt.Errorf("finish the check of a decision: %w", err)
 		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE decision_checks SET checked_at = NOW()
+		 WHERE project_id = $1 AND stream = $2 AND uncounted AND checked_at IS NULL AND decided_at <=
+			(SELECT max(decided_at) FROM decision_checks WHERE project_id = $1 AND stream = $2 AND decision = ANY($3::text[]))`,
+		projectID, stream, ids); err != nil {
+		return fmt.Errorf("finish the check of a decision: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE convergence_work SET decisions = ''
@@ -170,11 +217,14 @@ type LedToScope struct {
 }
 
 // LedTo is how many translations a decision had checked, how many of those were
-// drafted again, and how many failed and wait for the reader's review.
+// drafted again, and how many failed and wait for the reader's review. Uncounted
+// says they were checked with later decisions, which have the numbers.
 type LedTo struct {
 	Checked int `json:"checked"`
 	Drafted int `json:"drafted,omitempty"`
 	Waiting int `json:"waiting,omitempty"`
+
+	Uncounted bool `json:"uncounted,omitempty"`
 }
 
 // The translations of a decision, by what is asked of them.
@@ -204,22 +254,28 @@ func (s *ConvergenceRunStore) WhatDecisionsLedTo(ctx context.Context, scope []Le
 		if len(in[p.ProjectID]) == 0 {
 			continue
 		}
-		for id, checked := range in[p.ProjectID] {
+		for id, had := range in[p.ProjectID] {
 			sum := out[id]
-			sum.Checked += checked
+			sum.Checked += had.Checked
+			sum.Uncounted = sum.Uncounted || had.Uncounted
 			out[id] = sum
 		}
 		if err := s.addFailed(ctx, p, ids, out); err != nil {
 			return nil, err
 		}
 	}
+	for id, sum := range out {
+		if sum.Uncounted {
+			out[id] = LedTo{Uncounted: true}
+		}
+	}
 	return out, nil
 }
 
 // checkedFor returns, for each project of scope, how many translations were
-// checked for each of the decisions.
-func (s *ConvergenceRunStore) checkedFor(ctx context.Context, scope []LedToScope, ids []string) (map[string]map[string]int, error) {
-	out := map[string]map[string]int{}
+// checked for each of the decisions, or that it was not counted for.
+func (s *ConvergenceRunStore) checkedFor(ctx context.Context, scope []LedToScope, ids []string) (map[string]map[string]LedTo, error) {
+	out := map[string]map[string]LedTo{}
 	if len(ids) == 0 || len(scope) == 0 {
 		return out, nil
 	}
@@ -228,23 +284,23 @@ func (s *ConvergenceRunStore) checkedFor(ctx context.Context, scope []LedToScope
 		projects, streams = append(projects, p.ProjectID), append(streams, RunStream(p.Stream))
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT c.decision, c.project_id, c.checked FROM decision_checks c
+		`SELECT c.decision, c.project_id, c.checked, c.uncounted FROM decision_checks c
 		 JOIN unnest($2::text[], $3::text[]) AS p(project_id, stream) ON p.project_id = c.project_id AND p.stream = c.stream
-		 WHERE c.decision = ANY($1::text[]) AND c.checked_at IS NOT NULL AND c.checked > 0`, ids, projects, streams)
+		 WHERE c.decision = ANY($1::text[]) AND c.checked_at IS NOT NULL AND (c.checked > 0 OR c.uncounted)`, ids, projects, streams)
 	if err != nil {
 		return nil, fmt.Errorf("read what was checked for decisions: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, project string
-		var checked int
-		if err := rows.Scan(&id, &project, &checked); err != nil {
+		var had LedTo
+		if err := rows.Scan(&id, &project, &had.Checked, &had.Uncounted); err != nil {
 			return nil, fmt.Errorf("scan what was checked for a decision: %w", err)
 		}
 		if out[project] == nil {
-			out[project] = map[string]int{}
+			out[project] = map[string]LedTo{}
 		}
-		out[project][id] = checked
+		out[project][id] = had
 	}
 	return out, rows.Err()
 }

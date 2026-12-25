@@ -10,11 +10,10 @@ import (
 	coreg "github.com/neokapi/neokapi/core/graph"
 )
 
-// TestConceptReach: a concept reaches the items whose blocks use it, in the
-// source or a translation, in every project and stream of its workspace and
-// no other. In one stream the uses are told by block, with the languages of the
-// translations and "" for the source. No concept named reaches every item that uses any concept of the
-// workspace, and the limit says when there are more.
+// TestConceptReach: a concept reaches the streams with texts that use it, in the
+// source or a translation, in every project of its workspace and no other. In one
+// stream the uses are told by text, with the languages of the translations and ""
+// for the source. No concept named asks for the texts that use any.
 func TestConceptReach(t *testing.T) {
 	store := newSQLTestStore(t)
 	ctx := t.Context()
@@ -46,29 +45,27 @@ func TestConceptReach(t *testing.T) {
 	require.NoError(t, store.BulkCreateNodes(ctx, nodes))
 	require.NoError(t, store.BulkCreateEdges(ctx, edges))
 
-	got, more, err := store.ConceptReach(ctx, "ws1", []string{"c-cloud"}, 100)
+	got, err := store.ConceptReach(ctx, "ws1", []string{"c-cloud"})
 	require.NoError(t, err)
-	assert.False(t, more)
-	assert.Equal(t, []ReachedItem{
-		{ProjectID: "p1", Stream: "feature", Item: "a.json"},
-		{ProjectID: "p1", Stream: "main", Item: "a.json"},
-		{ProjectID: "p2", Stream: "main", Item: "c.json"},
+	assert.Equal(t, []ReachedStream{
+		{ProjectID: "p1", Stream: "feature", Texts: 1},
+		{ProjectID: "p1", Stream: "main", Texts: 2},
+		{ProjectID: "p2", Stream: "main", Texts: 1},
 	}, got)
 
 	uses, err := store.ConceptUses(ctx, "ws1", "p1", "main", []string{"c-cloud", "c-unused"})
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]string{"k1": {""}, "k2": {"fr"}}, uses)
-
-	got, _, err = store.ConceptReach(ctx, "ws1", nil, 100)
+	uses, err = store.ConceptUses(ctx, "ws1", "p1", "main", nil)
 	require.NoError(t, err)
-	assert.Len(t, got, 4, "every item using a concept of the workspace")
+	assert.Equal(t, map[string][]string{"k1": {""}, "k2": {"fr"}, "k3": {""}}, uses)
 
-	got, more, err = store.ConceptReach(ctx, "ws1", nil, 2)
+	got, err = store.ConceptReach(ctx, "ws1", nil)
 	require.NoError(t, err)
-	assert.True(t, more)
-	assert.Len(t, got, 2)
+	require.Len(t, got, 3)
+	assert.Equal(t, 3, got[1].Texts, "every text using a concept of the workspace")
 
-	got, _, err = store.ConceptReach(ctx, "ws1", []string{"c-unused"}, 100)
+	got, err = store.ConceptReach(ctx, "ws1", []string{"c-unused"})
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }

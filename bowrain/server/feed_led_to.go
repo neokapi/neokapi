@@ -41,7 +41,7 @@ type FeedLedText struct {
 func decisionOfEntry(a *bstore.Activity) string {
 	switch a.Kind {
 	case bstore.FeedKindContextChange:
-		return cmp.Or(a.Data["changeset_id"], a.EventID)
+		return decisionID(a.Data, a.EventID)
 	case bstore.FeedKindChangeSet:
 		if a.Data["state"] == "merged" {
 			return a.EntityID

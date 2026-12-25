@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,7 +13,6 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -28,10 +29,7 @@ import (
 func TestRecheck_OnlyTheFailingItemRedrafts(t *testing.T) {
 	recheckOnlyTheFailingItem(t, "recheck", func(ctx context.Context, h *outageHarness, p string) {
 		// The change reaches both items.
-		h.s.convergence.markReach(ctx, []platgraph.ReachedItem{
-			{ProjectID: p, Stream: "main", Item: "a.json"},
-			{ProjectID: p, Stream: "main", Item: "b.json"},
-		}, false, nil)
+		h.s.convergence.markReach(ctx, []reachedItems{{streamKey: streamKey{p, "main"}, items: []string{"a.json", "b.json"}}}, nil)
 	})
 }
 
@@ -157,6 +155,8 @@ func TestTermsChange_NamesTheDecisionsBehindIt(t *testing.T) {
 		{ID: "e3", Type: knowledge.EventChangeSetMerged, Data: map[string]string{"changeset_id": "cs1", "ops": "2"}},
 		{ID: "e4", Type: knowledge.EventConceptUpdated, Data: map[string]string{"concept_id": "use"}},
 		{ID: "e5", Type: knowledge.EventChangeSetMerged, Data: map[string]string{"changeset_id": "cs2", "ops": "1"}},
+		{ID: "e6", Type: knowledge.EventConceptCreated, Data: map[string]string{"concept_id": "plan", "decision_id": "kept"}},
+		{ID: "e7", Type: knowledge.EventConceptCreated, Data: map[string]string{"concept_id": "trip", "decision_id": "kept"}},
 	} {
 		ev.WorkspaceID, ev.Timestamp = "ws1", at
 		require.NoError(t, r.hear(ev))
@@ -168,6 +168,7 @@ func TestTermsChange_NamesTheDecisionsBehindIt(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte((<-told).Data["decisions"]), &got))
 	assert.ElementsMatch(t, []bstore.Decision{
 		{ID: "cs1", Concepts: []string{"use", "cart"}, At: at}, {ID: "e4", Concepts: []string{"use"}, At: at}, {ID: "cs2", Everything: true, At: at},
+		{ID: "kept", Concepts: []string{"plan", "trip"}, At: at},
 	}, got)
 }
 
@@ -217,6 +218,69 @@ func TestViewDecisions_Note(t *testing.T) {
 	led.endDerive()
 	led.note(text("a.md", "one", "k1"), "fr", jobs.PointVerdict{}, false)
 	assert.Equal(t, 2, again.run.Checked)
+}
+
+// Somebody decides faster than a view runs. The view counts for the latest
+// maxDecisions, and says of the others that they were checked with later ones.
+func TestRecheck_CountsForTheLatestDecisions(t *testing.T) {
+	ctx := t.Context()
+	h := newOutageHarness(t)
+	p := h.project("many")
+	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
+	first := h.awaitView(p)
+	require.Equal(t, bstore.ConvergenceRunConverged, first.State)
+	h.awaitSettled(p)
+
+	at := time.Now()
+	var made []bstore.Decision
+	var ids []string
+	for i := range maxDecisions + 5 {
+		made = append(made, bstore.Decision{ID: fmt.Sprintf("d%02d", i), Everything: true, At: at.Add(time.Duration(i) * time.Second)})
+		ids = append(ids, made[i].ID)
+	}
+	h.s.convergence.markReach(ctx, []reachedItems{{streamKey: streamKey{p, "main"}, items: []string{"a.json"}}}, made)
+	h.awaitView(p, first.ID)
+	h.awaitSettled(p)
+
+	led, err := h.runs.WhatDecisionsLedTo(ctx, []bstore.LedToScope{{ProjectID: p, Stream: "main"}}, ids)
+	require.NoError(t, err)
+	assert.Len(t, led, len(ids))
+	for i, id := range ids {
+		assert.Equal(t, i < 5, led[id].Uncounted, id)
+		assert.Equal(t, i >= 5, led[id].Checked > 0, id)
+	}
+	left, err := h.runs.DecisionsToCheck(ctx, p, "main", ids)
+	require.NoError(t, err)
+	assert.Empty(t, left)
+
+	// A change to the terms names them itself, and the marks only the latest.
+	named := latestDecisions(slices.Clone(made))
+	require.Len(t, named, len(made))
+	assert.Equal(t, "d24", named[0].ID)
+	assert.NotContains(t, decisionIDs(named), "d04")
+	for i := range named {
+		named[i].ID, named[i].At = "again-"+named[i].ID, named[i].At.Add(time.Hour)
+		ids[i] = named[i].ID
+	}
+	seen := []string{}
+	for _, r := range h.runsOf(p) {
+		seen = append(seen, r.ID)
+	}
+	h.s.convergence.markReach(ctx, []reachedItems{{streamKey: streamKey{p, "main"}, items: []string{"a.json"}}}, named)
+	h.awaitView(p, seen...)
+	h.awaitSettled(p)
+	led, err = h.runs.WhatDecisionsLedTo(ctx, []bstore.LedToScope{{ProjectID: p, Stream: "main"}}, ids)
+	require.NoError(t, err)
+	assert.Equal(t, bstore.LedTo{Uncounted: true}, led["again-d04"])
+	assert.Positive(t, led["again-d05"].Checked)
+
+	// One that comes while the view runs takes the place of the earliest.
+	l := &viewDecisions{}
+	for i := range maxDecisions + 1 {
+		l.add([]*viewDecision{{Decision: made[i]}})
+	}
+	assert.Equal(t, []string{"d00"}, l.uncounted)
+	assert.Equal(t, "d20", l.open[0].ID)
 }
 
 // The rows a recheck that fails turns into draft marks.

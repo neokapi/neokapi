@@ -271,6 +271,9 @@ type Server struct {
 	// shipJudge judges translations against the ship gate in the background.
 	// Nil without PostgreSQL, and a read then judges everything itself.
 	shipJudge *shipJudge
+	// rulesJudged names, by stream, the rules under which this server last found
+	// every translation judged (judgeUnderRules).
+	rulesJudged sync.Map
 	// lockDB is the PostgreSQL database the server takes advisory locks on,
 	// such as the one that keeps two settle passes of a project apart. Nil
 	// without PostgreSQL.
