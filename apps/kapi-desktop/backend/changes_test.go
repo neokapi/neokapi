@@ -393,6 +393,49 @@ func TestApply_AnEditOfAnOutdatedPageStaysWithItsText(t *testing.T) {
 	assert.Equal(t, "Amarrez le bateau.\n\nDéchargez tout.\n\nSignez la liste.\n", string(data))
 }
 
+// A translation written in the app, which nobody has reviewed, is outdated when
+// its source changes: the app says so, and the exact matches it fills when the
+// files change leave the translation as it is.
+func TestApply_ATypedTranslationIsOutdatedWhenItsSourceChanges(t *testing.T) {
+	app := NewApp()
+	const source, target = "docs/harbor.md", "i18n/fr/harbor.md"
+	tab, root := changeProject(t, app, map[string]string{
+		source: "Moor the boat.\n\nUnload the crates.\n",
+	}, []string{"docs/*.md"}, "i18n/{lang}/*.md")
+	french := map[string]string{"Moor the boat.": "Amarrez le bateau.", "Unload the crates.": "Déchargez les caisses."}
+	var ops []change.Op
+	for _, b := range readVia(t, app, tab, change.ReadRequest{Doc: source}).Blocks {
+		at := b.Ref
+		at.Edition = model.Variant("fr")
+		ops = append(ops, setText(at, model.AbsentRevision, french[b.Text]))
+	}
+	require.Equal(t, change.SetApplied, applyVia(t, app, tab, change.Set{Ops: ops}).Status)
+	// The page of the translated file writes it again.
+	opened := blockVia(t, app, tab, target, "p#2")
+	require.Equal(t, change.SetApplied, applyVia(t, app, tab, change.Set{Ops: []change.Op{setText(opened.Ref, opened.Rev, "Déchargez tout.")}}).Status)
+	op, err := app.readerProject(tab)
+	require.NoError(t, err)
+	_, err = app.recycleExactMatches(op)
+	require.NoError(t, err)
+	outdated := func() int {
+		rep, err := app.GetConvergence(tab)
+		require.NoError(t, err)
+		require.Len(t, rep.Locales, 1)
+		return rep.Locales[0].StaleAwaitingDraft
+	}
+	require.Zero(t, outdated())
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(source)),
+		[]byte("Moor the boat.\n\nUnload the heavy crates before noon.\n"), 0o644))
+	assert.Equal(t, 1, outdated())
+	_, err = app.recycleExactMatches(op)
+	require.NoError(t, err)
+	assert.Equal(t, 1, outdated())
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(target)))
+	require.NoError(t, err)
+	assert.Equal(t, "Amarrez le bateau.\n\nDéchargez tout.\n", string(data))
+}
+
 // A formatted paragraph is edited in placeholder form, so its inline codes
 // survive the edit: the plain-text rewrite the desktop once had refused it.
 func TestApply_AFormattedParagraphKeepsItsCodes(t *testing.T) {

@@ -1689,7 +1689,7 @@ export interface LocaleCoverage {
    *  withholds). Only this field tells a met gate from no gate. */
   ship_state?: ShipState;
   pending?: GateShortfall[];
-  /** Translations whose source changed since they were approved, not yet
+  /** Translations whose source changed since they were made, not yet
    *  redrafted (a run redrafts them). */
   stale_awaiting_draft?: number;
   /** Translations redrafted after a source change, waiting for review. */
@@ -1996,8 +1996,8 @@ export interface UpPlanScope {
   /** Units left for AI translation after content-memory leverage and stored
    *  drafts. */
   ai_remaining: number;
-  /** Produced units whose decision blessed source wording that has since
-   *  changed: the pass re-drafts them and they return to review. */
+  /** Produced units translated from source wording that has since changed: the
+   *  pass re-drafts them and they return to review. */
   stale?: number;
   /** Produced units the content memory does not answer — `recycle` cannot fill
    *  them, so the pass drafts over what is on disk. */

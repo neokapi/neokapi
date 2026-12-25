@@ -234,7 +234,7 @@ type reviewedEntry struct {
 	// block history). A record that carries it is graded by it rather than by
 	// targetHash.
 	revision string
-	// producerKind is how a flow's write made the translation, as the
+	// producerKind is how a tool made the translation, as the
 	// producer's origin in the block history records it (model.Origin.Kind).
 	// Empty for a decision, which records who judged it, not how it was made.
 	producerKind string
@@ -270,17 +270,17 @@ func (e reviewedEntry) blessesTarget(r state.Reading) bool {
 }
 
 // lookup returns the record a block's text is graded by. That is the text's
-// recorded decision when it has one. Otherwise it is whichever of the unit's
-// undecided record and the flow's last write to the translation (the loop's
-// basis, from the block history) describes the translation on disk, the flow's
-// write when both do. Failing that, it is the undecided record, then the flow's
-// write, then nothing.
+// recorded decision when it has one, unless the translation was changed after
+// it and its source after that. Otherwise it is whichever of the unit's
+// undecided record and the last write to the translation (its basis, from the
+// block history) describes the translation on disk, the write when both do.
+// Failing that, it is the undecided record, then the write, then nothing.
 //
 // An undecided record in the ledger is a basis an earlier release recorded
 // beside a translation, for a Kapi Desktop edit or a loop pass; a project's
-// ledger keeps the records it was given. Nothing updates it when
-// the loop writes the translation again, so a record that no longer describes
-// the file says nothing about the flow's newer write, which does.
+// ledger keeps the records it was given. Nothing updates it when the
+// translation is written again, so a record that no longer describes the file
+// says nothing about the newer write, which does.
 func (d *reviewedDocument) lookup(b *model.Block) (reviewedEntry, bool) {
 	var e reviewedEntry
 	unit, recorded := d.decisions.Recorded(blockKey(b))
@@ -288,9 +288,16 @@ func (d *reviewedDocument) lookup(b *model.Block) (reviewedEntry, bool) {
 		e, recorded = d.index.byUnit[reviewUnitKey(d.scope, unit, d.locale)]
 	}
 	if recorded && e.decided {
+		if read := d.reading(b); !e.blessesTarget(read) {
+			// The wording was changed since the decision, and the source since
+			// the wording.
+			if w, wrote := d.recordedWrite(b); wrote && w.blessesTarget(read) && w.gradeBasis(read) == basisStale {
+				return w, true
+			}
+		}
 		return e, true
 	}
-	w, wrote := d.loopWrite(b)
+	w, wrote := d.recordedWrite(b)
 	switch {
 	case wrote && (!recorded || w.blessesTarget(d.reading(b))):
 		return w, true
@@ -300,12 +307,12 @@ func (d *reviewedDocument) lookup(b *model.Block) (reviewedEntry, bool) {
 	return reviewedEntry{}, false
 }
 
-// loopWrite is the write a flow made to the block's translation, as the
-// record lookup grades it: the one that left the translation the block holds,
-// else the latest, which then describes another translation.
-func (d *reviewedDocument) loopWrite(b *model.Block) (reviewedEntry, bool) {
+// recordedWrite is the write that names the source of the block's translation,
+// as the record lookup grades it: the one that left the translation the block
+// holds, else the latest, which then describes another translation.
+func (d *reviewedDocument) recordedWrite(b *model.Block) (reviewedEntry, bool) {
 	row, ok := d.write(b)
-	if !ok || !loopWrite(row) || row.After == model.AbsentRevision {
+	if !ok || !madeFromSource(row) || row.After == model.AbsentRevision {
 		return reviewedEntry{}, false
 	}
 	return reviewedEntry{
@@ -315,11 +322,11 @@ func (d *reviewedDocument) loopWrite(b *model.Block) (reviewedEntry, bool) {
 	}, true
 }
 
-// producerKind reports how the flow's write that left the block's translation
-// made it (model.Origin.Kind), or "" when no flow write describes the
-// translation on disk.
+// producerKind reports how the tool that wrote the block's translation made it
+// (model.Origin.Kind), or "" when no tool's write describes the translation on
+// disk.
 func (d *reviewedDocument) producerKind(b *model.Block) string {
-	w, ok := d.loopWrite(b)
+	w, ok := d.recordedWrite(b)
 	if !ok || !w.blessesTarget(d.reading(b)) {
 		return ""
 	}
@@ -381,10 +388,10 @@ type reviewDocument struct{ scope, locale string }
 // unit back at its presence baseline, while a moved source says the target no
 // longer translates anything the project has.
 //
-// A basis the loop recorded decides nothing, so `applies` is false for it. Its
-// target half is read more strictly than a decision's. A loop-recorded basis
-// whose translation was rewritten describes work a person has taken over, so
-// the pairing grades unknown, and the loop leaves that edit where it is.
+// The basis of a write decides nothing, so `applies` is false for it. Its
+// target half is read more strictly than a decision's. Where the translation
+// was rewritten outside kapi since, nothing says what the new wording was made
+// from, so the pairing grades unknown and the loop leaves that edit where it is.
 func (d *reviewedDocument) grade(b *model.Block) (e reviewedEntry, basis basisVerdict, applies bool) {
 	e, ok := d.lookup(b)
 	if !ok {

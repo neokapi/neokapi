@@ -221,6 +221,11 @@ The matching steps are in
 
 ### Stale and rejected blocks as work {#stale-and-rejected-blocks-are-work}
 
+A block is stale when its translation was made from a source that has changed
+since: the source a decision names, or for a translation nobody decided, the one
+its recorded write names. It makes no difference whether a run, a person or an
+agent wrote it.
+
 A stale block is pending work on any scope. The fan-out handles it like a
 missing translation, and `kapi up --plan` includes it in the cost estimate. A
 loop can draft but cannot decide. After a re-draft, the block stays in the

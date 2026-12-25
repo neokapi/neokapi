@@ -398,14 +398,15 @@ with the entry.
 A **rejection** records the verdict, the rejected translation and the
 reviewer. It keeps the basis from the last approval, or from the run that
 produced the translation, so the block's staleness does not change. For a
-translation without either, such as one written by hand, it records the source
-in front of the reviewer. For a
-translation that the loop produced and that has no decision, the basis is in
-the block history, as the flow's write
+translation without either, such as one put into the file outside kapi, it
+records the source in front of the reviewer. For a translation with no decision,
+the basis is in the block history, as the write that left it: a run's, a
+person's or an agent's
 ([the context store and graph](/contribute/architecture/context/context-store-and-graph#edits-are-recorded-as-content-edit)).
 A decision on that translation starts from that write: its basis, by revision
 and by hash, and the producer's stamp. Coverage grades the write's basis by
-revision. Withdrawing an approval has the same effect. On the server, a
+revision, whoever wrote the translation (`madeFromSource`). An edit made outside
+kapi names no source, so nothing grades it. Withdrawing an approval has the same effect. On the server, a
 rejection also clears the draft mark, which schedules a new draft.
 
 **A rejected block is work, whatever the basis shows.** A comparison of the two
@@ -546,9 +547,9 @@ The record absorber (`host/recordabsorb.go`) follows one rule for a pairing
 that the project's own record contradicts. It absorbs a committed target
 against the source that the target really translates:
 
-- For a locale with a decision, this is the wording recovered from the
-  decision's basis: its revision, or its hash for a decision recorded before
-  revisions.
+- For a translation whose source is recorded, this is the wording recovered from
+  that basis: the decision's, or the write's where nobody decided. It is found by
+  its revision, or by its hash for a decision recorded before revisions.
 - For a source rewrite that affects every locale, this is the wording in the
   block store when the pass last read the working tree.
 
@@ -557,9 +558,9 @@ translation with it, and a later lookup classifies the current source against
 it (`edit.Classify`). If kapi cannot recover that wording, it does not write
 the pair. So the corpus never stores a translation of a sentence that the
 project has removed. Once the target has also changed, the record describes
-neither half of the content on disk. The absorber then absorbs the pair like
-any undecided pair. So a person who rewrites a sentence and its translation
-together keeps the pairing they wrote.
+neither half of the content on disk. The absorber then absorbs the pair as it
+stands. So a person who rewrites a sentence and its translation together keeps
+the pairing they wrote.
 
 **An identical translation counts only with an approval.** The absorber drops
 a target equal to its source when it has no approval. Such a pair is far more
@@ -597,10 +598,14 @@ Two writers set the governing context:
 - A **basis** that the update loop writes for its own output records the
   producer's stamp. The run that wrote the target is the run that records it.
 
-A hand-typed translation records no context, because no process can confirm
-the context it was written under. The server ledger has the same column for a
-decision, so a push and a pull agree on it. An undecided translation stores
-the stamp on its edition's origin.
+A translation that a person or an agent writes through kapi records the context
+its commit check held it to (`CheckOutcome.Governing`), in the block history
+only. The next draft of the block then gets that wording as its earlier version.
+The staleness gate does not hold such a translation to a changed context, and a
+push does not send the value. A translation typed into the file outside kapi
+records no context, because nothing checked it. The server ledger has the same
+column for a decision, so a push and a pull agree on it. An undecided
+translation stores the stamp on its edition's origin.
 
 The fingerprint is independent of the record's identity signals. Neither can
 be derived from the other. `contextHash` identifies *which block* this is

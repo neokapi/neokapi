@@ -77,13 +77,13 @@ type UpPlanScope struct {
 	// content-memory leverage and stored drafts: the provider calls a run
 	// makes.
 	AIRemaining int `json:"ai_remaining"`
-	// Stale is the count of units with a committed target whose decision was
-	// recorded against source wording that has since changed. The run drafts
+	// Stale is the count of units with a committed target made from source
+	// wording that has since changed. The run drafts
 	// them again (recycle against the new wording, AI for the remainder), so
 	// they are priced into MemoryExact, AIRemaining and TokenEstimate as a unit
 	// with no target is. They are also reported on their own, apart from
 	// MissingTarget: missing work ends when the loop finishes it, and stale
-	// work also owes a review of a unit a person had already decided.
+	// work also owes a review where a person had decided the unit.
 	Stale int `json:"stale,omitempty"`
 	// Unanswered is the count of units with a committed target that the
 	// project content memory does not answer. No decision of theirs has moved,
@@ -249,9 +249,14 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		o.Totals.MemoryExact, o.Totals.Drafts, o.Totals.AIRemaining, o.Totals.OutOfReach, o.Totals.TokenEstimate)
 	t.Render()
 	if o.Totals.Stale > 0 {
-		fmt.Fprintf(w, "\n  %d block(s) stale: their source changed since the translation was decided. "+
-			"They are re-drafted against the current source (priced above) and return to review "+
-			"un-approved. See `kapi status --review`.\n", o.Totals.Stale)
+		fmt.Fprintf(w, "\n  %d block(s) stale: their source changed since the translation was made. ", o.Totals.Stale)
+		if o.FlowDrafts {
+			fmt.Fprintln(w, "They are re-drafted against the current source (priced above) and return to review "+
+				"un-approved. See `kapi status --review`.")
+		} else {
+			fmt.Fprintln(w, "This run drafts nothing, so they keep the earlier translation unless the content memory "+
+				"answers the new source.")
+		}
 	}
 	if o.Totals.OutdatedFiles > 0 {
 		fmt.Fprintf(w, "\n  %d translated file(s) hold a text the source no longer has, or hold its texts in another order. "+
@@ -372,7 +377,7 @@ func (a *App) runUpPlan(cmd Command, proj *project.KapiProject, projectPath stri
 	a.ResolveSourceLang(proj.Defaults.SourceLanguage)
 	a.ResolveEncoding(proj.Defaults.Encoding)
 
-	plan, err := a.computeProjectPlan(ctx, proj, projectPath, planRun{cmd: cmd, noChecks: BoolFlag(cmd, "no-checks")})
+	plan, err := a.computeProjectPlan(ctx, proj, projectPath, plannedUp(cmd))
 	if err != nil {
 		return err
 	}
@@ -392,6 +397,15 @@ type planRun struct {
 	// allLocales prices every target language, for a run that passes over
 	// all of them rather than the ones convergence's first pass picks.
 	allLocales bool
+}
+
+// plannedUp is the run `kapi up` makes under the flags cmd carries.
+func plannedUp(cmd Command) planRun {
+	run := planRun{cmd: cmd, noChecks: BoolFlag(cmd, "no-checks")}
+	if BoolFlag(cmd, "recycle-only") {
+		run.spec = RecycleOnlyFlowSpec()
+	}
+	return run
 }
 
 // runConfig is the run flags' tool config the plan's flow resolves with, so
