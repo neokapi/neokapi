@@ -9,6 +9,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/applink"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 )
 
 // tellProposers notifies each member who proposed a change to the source what
@@ -58,7 +60,7 @@ func (s *Server) tellProposers(by, eventID string, proposals ...*bstore.Proposed
 		}
 		p, link := answered[0], ""
 		if len(answered) == 1 {
-			link = applink.Document(slug, p.ProjectID, p.Stream, p.ItemName, p.BlockID)
+			link = applink.Passage(slug, p.ProjectID, p.Stream, passage.At(p.ItemName, p.BlockID, model.EditionKey{}))
 		} else {
 			link = applink.Project(slug, p.ProjectID, p.Stream)
 		}

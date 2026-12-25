@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +88,22 @@ func TestRenderDigestShowsTextAsWritten(t *testing.T) {
 	}
 }
 
+// The title of a notification opens what the notification opens, at the app's
+// origin. One that opens nothing is text.
+func TestRenderDigestLinksEachNotification(t *testing.T) {
+	groups := []categoryGroup{{Category: "mention", Items: []bstore.Notification{
+		{Title: "Ada mentioned you", LinkURL: "/acme/p/p1/s/main/at/en.json?block=u-1&edition=nb"},
+		{Title: "The label turned nothing on", LinkURL: "https://github.com/acme/web/pull/7"},
+		{Title: "Nothing to open"},
+	}}}
+	w := &DigestWorker{frequency: bstore.DigestDaily, appOrigin: "https://app.example.test"}
+	_, body := w.renderDigest(groups, "Acme", "")
+
+	assert.Contains(t, body, `<a href="https://app.example.test/acme/p/p1/s/main/at/en.json?block=u-1&amp;edition=nb" style="color:#0f172a;">Ada mentioned you</a></p>`)
+	assert.Contains(t, body, `<a href="https://github.com/acme/web/pull/7" style="color:#0f172a;">The label turned nothing on</a></p>`)
+	assert.Contains(t, body, `>Nothing to open</p>`)
+}
+
 func TestDigestWorkerStartStop(t *testing.T) {
 	w := NewDigestWorker(nil, nil, nil, nil, "", bstore.DigestDaily, time.Hour)
 	w.Start()
@@ -140,6 +157,10 @@ type digestFixture struct {
 	tell    func(title, project, link string, at time.Time)
 	choose  func(workspace string, f bstore.DigestFrequency)
 	digests func() []string
+	// closed is the project Ada may no longer read, and unread the error of the
+	// read that says so.
+	closed string
+	unread error
 }
 
 // newDigestFixture is Ada with projects in Fernwell and in Acme, and a worker of
@@ -159,13 +180,18 @@ func newDigestFixture(t *testing.T, frequency bstore.DigestFrequency, origin str
 	for id, name := range names {
 		storekeytest.Workspace(t, db, id, strings.ToLower(name))
 	}
+	f := &digestFixture{mails: mails, now: time.Now().UTC()}
 	who := func(_ context.Context, userID, workspaceID string) (*DigestRecipient, error) {
 		if userID != "ada" {
 			return nil, nil
 		}
-		return &DigestRecipient{Email: "ada@fernwell.test", WorkspaceSlug: strings.ToLower(names[workspaceID]), WorkspaceName: names[workspaceID]}, nil
+		return &DigestRecipient{
+			Email: "ada@fernwell.test", WorkspaceSlug: strings.ToLower(names[workspaceID]), WorkspaceName: names[workspaceID],
+			MayRead: func(_ context.Context, n *bstore.Notification) (bool, error) {
+				return n.ProjectID == "" || n.ProjectID != f.closed, f.unread
+			},
+		}, nil
 	}
-	f := &digestFixture{mails: mails, now: time.Now().UTC()}
 	f.worker = NewDigestWorker(told, settings, m, who, origin, frequency, time.Hour)
 	f.tell = func(title, project, link string, at time.Time) {
 		for _, user := range []string{"ada", "nils"} {
@@ -183,7 +209,10 @@ func newDigestFixture(t *testing.T, frequency bstore.DigestFrequency, origin str
 		users, err := settings.ListUsersWithFrequency(t.Context(), frequency)
 		require.NoError(t, err)
 		for _, ds := range users {
-			if err := f.worker.sendDigestForUser(t.Context(), ds, f.now); origin != "" {
+			switch err := f.worker.sendDigestForUser(t.Context(), ds, f.now); {
+			case f.unread != nil && ds.UserID == "ada":
+				require.ErrorIs(t, err, f.unread)
+			case origin != "":
 				require.NoError(t, err)
 			}
 		}
@@ -208,6 +237,20 @@ func TestDigestHoldsOneWorkspace(t *testing.T) {
 		"ada@fernwell.test: Daily digest from Fernwell: 2 updates",
 		"ada@fernwell.test: Daily digest from Acme: 1 update",
 	}, f.digests(), "one for each workspace, and none for a person who is in neither")
+}
+
+func TestDigestLeavesOutWhatThePersonMayNoLongerRead(t *testing.T) {
+	f := newDigestFixture(t, bstore.DigestDaily, "https://bowrain.test")
+	f.choose("fernwell", bstore.DigestDaily)
+	f.closed = "help"
+	f.tell("Dana mentioned you", "help", "/fernwell/p/help/s/main/at/en.json?block=u-1", f.now.Add(-time.Hour))
+	assert.Empty(t, f.digests())
+
+	f.tell("A change to approve", "", "/fernwell/review?item=change:1", f.now.Add(-time.Hour))
+	f.unread = errors.New("the store does not answer")
+	assert.Empty(t, f.digests(), "the digest waits until it is known what Ada may read")
+	f.unread = nil
+	assert.Equal(t, []string{"ada@fernwell.test: Daily digest from Fernwell: 1 update"}, f.digests())
 }
 
 func TestDigestGoesOutOncePerPeriod(t *testing.T) {

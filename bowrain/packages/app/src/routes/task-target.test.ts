@@ -19,6 +19,17 @@ describe("taskTarget", () => {
     }
   });
 
+  it("opens the proposed source change a task is about", () => {
+    const data = { proposal_id: "p_1" };
+    expect(
+      taskTarget("acme", { type: "source_review", project_id: "p-1", stream: "v2", data }),
+    ).toEqual({
+      to: "/$workspace/review",
+      params: { workspace: "acme" },
+      search: { project: "p-1", stream: "v2", kind: "source", item: "source:p_1" },
+    });
+  });
+
   it("opens Review for review work, on the task's project and stream", () => {
     for (const type of ["review", "review_terms", "source_review"] as const) {
       expect(taskTarget("acme", { type, project_id: "p-1", stream: "v2" })).toEqual({

@@ -167,7 +167,7 @@ func TaskLink(slug string, task *bstore.Task) string {
 	case task.ProjectID == "":
 		return applink.Tasks(slug)
 	case task.Data["proposal_id"] != "":
-		return applink.SourceProposals(slug, task.ProjectID, task.Stream)
+		return applink.SourceProposal(slug, task.ProjectID, task.Stream, task.Data["proposal_id"])
 	case task.Type == bstore.TaskReview, task.Type == bstore.TaskReviewTerms, task.Type == bstore.TaskSourceReview:
 		return applink.Review(slug, task.ProjectID, task.Stream)
 	default:

@@ -315,6 +315,44 @@ func TestCreateSourceProposalTask_TellsTheDemotedApprovalsReviewer(t *testing.T)
 		"they are told their decision is at stake, not asked to make a new one")
 	assert.Equal(t, "Source change proposed", h.notes.Title("owner"),
 		"the owners still get the owner's wording")
+	opens := map[string]string{}
+	for _, n := range h.notes.All() {
+		opens[n.UserID] = n.LinkURL
+	}
+	assert.Equal(t, "/acme/review?project="+srcProject+"&kind=source&item=source%3Aprop-2", opens["owner"], "the owner decides the proposal")
+	assert.Equal(t, "/acme/p/"+srcProject+"/s/main/at/a.json?block="+sb.Block.ID, opens["reviewer"], "the reviewer reads the text")
+}
+
+// The link in the approver's notification names the document and the text, so it
+// goes to the approvers who can still open the project: not to one who left the
+// workspace, nor to one the project is closed to.
+func TestCreateSourceProposalTask_TellsApproversWhoCanStillOpenTheProject(t *testing.T) {
+	h := newSrcSummonsHarness(t)
+	ctx := t.Context()
+	h.authSt.users["leaver"] = &platauth.User{ID: "leaver", Email: "leaver@acme.test"}
+	h.authSt.byEmail["leaver@acme.test"] = h.authSt.users["leaver"]
+	h.authSt.denies = map[string]platauth.Permission{"translator": platauth.PermViewContent}
+
+	require.NoError(t, h.cs.CreateProject(ctx, &platstore.Project{ID: srcProject, Name: "Source", DefaultSourceLanguage: model.LocaleEnglish}))
+	require.NoError(t, h.cs.StoreItem(ctx, srcProject, "main", &platstore.Item{ProjectID: srcProject, Name: "a.json", Format: "json"}))
+	blk := &model.Block{ID: "b1", Translatable: true}
+	blk.SetSourceText("Hello")
+	require.NoError(t, h.cs.StoreBlocksForItem(ctx, srcProject, "main", "a.json", []*model.Block{blk}))
+	sb := storedBlock(t, h.cs, srcProject)
+	var approvals []venue.UnitDecision
+	for locale, approver := range map[string]string{"fr": "reviewer", "de": "leaver", "nb": "translator"} {
+		approvals = append(approvals, venue.UnitDecision{ItemName: "a.json", Unit: sb.SourceID, Variant: locale,
+			ReviewState: "approved", DecidedBy: approver + "@acme.test", DecidedAt: time.Now().UTC().Format(time.RFC3339)})
+	}
+	_, err := h.cs.UpsertUnitDecisions(ctx, srcProject, "main", approvals)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"reviewer", "leaver", "translator"}, h.srv.priorApprovers(ctx, srcProject, "main", sb.Block.ID))
+
+	h.srv.createSourceProposalTask(ctx, h.project(), &bstore.ProposedSourceChange{
+		ID: "prop-3", WorkspaceID: srcWSID, ProjectID: srcProject, Stream: "main",
+		ItemName: "a.json", BlockID: sb.Block.ID, Kind: bstore.SourceProposalTextFix, FinderUser: "editor",
+	})
+	assert.ElementsMatch(t, []string{"owner", "admin", "editor", "guest", "reviewer"}, h.notes.Recipients())
 }
 
 // priorApprovers reads the ledger, so a block nobody has approved names nobody.

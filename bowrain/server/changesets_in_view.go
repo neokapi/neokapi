@@ -2,12 +2,15 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
 
 	"github.com/labstack/echo/v5"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 )
@@ -131,4 +134,30 @@ func (s *Server) reviewersInView(ctx context.Context, wsID string, a knowledge.A
 		}
 		return !in
 	})
+}
+
+// changeSetInViewOf reports whether a member may read a change-set now, by the
+// rule that chose whom to ask for its review (reviewersInView). One that is gone
+// or cannot be read is nobody's to read.
+func (s *Server) changeSetInViewOf(ctx context.Context, ws *platauth.Workspace, changesetID, userID string) bool {
+	if s.KnowledgeStore == nil {
+		return false
+	}
+	cs, err := s.KnowledgeStore.GetChangeSet(ctx, ws.ID, changesetID)
+	var ops []*knowledge.ChangeSetOp
+	if err == nil {
+		ops, err = s.KnowledgeStore.ListOps(ctx, ws.ID, changesetID)
+	}
+	var audience knowledge.Audience
+	if err == nil {
+		audience, err = s.changeSetAudience(ctx, ws.Slug, cs, ops)
+	}
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			slog.WarnContext(ctx, "cannot read who may read a change-set, so its notification is left out",
+				"workspace_id", ws.ID, "change_set_id", changesetID, "error", err)
+		}
+		return false
+	}
+	return len(s.reviewersInView(ctx, ws.ID, audience, []string{userID})) > 0
 }
