@@ -23,6 +23,7 @@ import {
   contextStatusLabel,
   contextWhereLabel,
   keepRefusedText,
+  keptBeforeText,
   patternListLabel,
   termStatusLabel,
 } from "../lib/labels";
@@ -440,6 +441,7 @@ export function ContextCard({
   const name = (coAuthored || ranFor ? author.on_behalf_of : author.name) || t("Unknown author");
   const agentName = author.name || t("Agent");
   const refused = keepRefusedShown(card) ? keepRefusedReason(card) : undefined;
+  const before = keptBeforeText(card.lapsed);
   const byline = [
     ranFor
       ? t("Run by {tool} for {member}", {
@@ -516,6 +518,11 @@ export function ContextCard({
             <Text className="text-foreground text-sm">
               {t("Changed since {name} reviewed it", { name: card.review.by.name || name })}
             </Text>
+          </View>
+        ) : null}
+        {before ? (
+          <View testID="context-kept-before" className="bg-muted rounded-xl px-3 py-2">
+            <Text className="text-foreground text-sm">{before}</Text>
           </View>
         ) : null}
         {refused ? (

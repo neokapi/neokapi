@@ -792,7 +792,30 @@ const KEEP_REFUSED: Phrases = {
   no_permission: () => t("You can't decide this in this project."),
   suggested: () => t("You suggested this. Another member decides it."),
   contested: () => t("People disagree about this. It can be kept once that is settled."),
+  dates: () => t("The dates of this rule are too far away, so nobody can keep it. Reject it."),
 };
+
+/** Says that a rule was kept before and why it waits again. */
+export function keptBeforeText(lapsed?: { by?: string; why: string }): string | undefined {
+  switch (lapsed?.why) {
+    case "rights":
+      return lapsed.by
+        ? t("Kept by {name}, who can no longer decide about this term.", { name: lapsed.by })
+        : t("Kept by a member who can no longer decide about this term.");
+    case "token":
+      return lapsed.by
+        ? t("Kept by {name} with an API token that can't decide about this term.", {
+            name: lapsed.by,
+          })
+        : t("Kept with an API token that can't decide about this term.");
+    case "terms":
+      return lapsed.by
+        ? t("Kept by {name}, but the terms say to write this word.", { name: lapsed.by })
+        : t("Kept before, but the terms say to write this word.");
+    default:
+      return undefined;
+  }
+}
 
 /** Why a card offers no keep, from the reason the server sends. */
 export function keepRefusedText(reason: string): string {

@@ -82,14 +82,13 @@ func (l *logTx) bothChanged(ctx context.Context, adm contextop.Admission) error 
 	return &contextop.AdmitError{Reason: contextop.RefusedBothChanged, Kind: open[0].Log, Err: &BothChangedError{Open: open}}
 }
 
-// storeWrites are the writes of terms and voices that a push puts in force.
+// storeWrites are the writes of terms and voices that a push puts in force, and
+// those that carry out an answer. Any other write of the server's is recorded in
+// every log it belongs in.
 func (l *logTx) storeWrites(adm contextop.Admission) []workspace.Op {
-	if !l.batch.Pushed {
-		return nil
-	}
 	var out []workspace.Op
 	for _, op := range l.batch.Ops {
-		if (op.Kind == projector.KindTerms || op.Kind == projector.KindVoice) &&
+		if (l.batch.Pushed || l.batch.carried[op.ID]) && sharedWrite(op.Kind) &&
 			(slices.Contains(adm.Admitted, op.ID) || slices.Contains(adm.Reinstated, op.ID)) {
 			out = append(out, op)
 		}
@@ -116,8 +115,8 @@ type sharedIn struct {
 }
 
 // beforeWrites is what the logs hold before the writes of terms and voices of a
-// push are stored: nil for a push that has none, and in a workspace with no
-// other log to bring them to.
+// push or an answer are stored: nil for one that has none, and in a workspace
+// with no other log to bring them to.
 func (l *logTx) beforeWrites(ctx context.Context, writes []workspace.Op) (*Shared, error) {
 	if len(writes) == 0 {
 		return nil, nil
@@ -226,16 +225,28 @@ func (s *Shared) voice(id string) *coreprofile.VoiceProfile {
 	return out
 }
 
-// bring makes what p's push changed in one project's log in every other log
-// that holds the same term or voice. before is what the logs held until then.
+// sharedWrite reports a kind of operation that writes a term or a voice, which
+// the logs of several projects can hold.
+func sharedWrite(kind string) bool { return kind == projector.KindTerms || kind == projector.KindVoice }
+
+// bring makes what p's push changed in one project's log, or what p's approval
+// put in force there, in every other log that holds the same term or voice.
+// before is what the logs held until then.
 // Each log records it as a write of p's with the changes that log still lacks,
 // so all of them come to one record, and a log that has it records nothing.
 //
 // What a term is related to and where it applies stay each log's own. So does a
 // term or a voice that the push makes under an id another project has already:
 // neither changes the other, and the version accepted last is the workspace's.
-func bring(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, pushed []workspace.Op, before *Shared) error {
-	if before == nil || before.in(project.ID) == nil {
+//
+// A push was made over what its checkout had, so only what it changed is
+// brought. whole brings each term and voice as the project's log has it now, where
+// that is the workspace's version: the writes that carry out a rule were made
+// over the workspace's version, and what an approval puts in force becomes it, as
+// its reviewer was shown. byPush says that the change came with a push, which
+// admission judged by itself.
+func bring(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, pushed []workspace.Op, before *Shared, whole, byPush bool) error {
+	if len(pushed) == 0 || before == nil || before.in(project.ID) == nil {
 		return nil
 	}
 	if err := bringAnswers(ctx, tx, p, project, pushed); err != nil {
@@ -251,11 +262,11 @@ func bring(ctx context.Context, tx platstore.ContextTx, p principal.Principal, p
 	if err != nil {
 		return err
 	}
-	puts, err := changedConcepts(before, after, project.ID, written)
+	puts, err := changedConcepts(before, after, project.ID, written, whole)
 	if err != nil {
 		return err
 	}
-	voices, removed, err := changedVoices(before, after, project.ID, written)
+	voices, removed, err := changedVoices(before, after, project.ID, written, whole)
 	if err != nil {
 		return err
 	}
@@ -297,7 +308,7 @@ func bring(ctx context.Context, tx platstore.ContextTx, p principal.Principal, p
 			record(op)
 		}
 		if len(ops) > 0 {
-			parts = append(parts, Part{Project: in.project, Batch: Batch{Ops: ops, brings: true}})
+			parts = append(parts, Part{Project: in.project, Batch: Batch{Ops: ops, brings: true, byPush: byPush}})
 		}
 	}
 	_, err = AdmitAnswer(ctx, tx, p, parts)
@@ -354,8 +365,8 @@ func writtenBy(ctx context.Context, log projector.LogReader, ops []workspace.Op)
 
 // changedConcepts are the concepts among written that one project's log changed
 // between two readings, as the workspace has them with those changes, by the
-// stream they were put on.
-func changedConcepts(before, after *Shared, projectID string, written recordIDs) (map[string][]termtypes.Concept, error) {
+// stream they were put on. whole is bring's.
+func changedConcepts(before, after *Shared, projectID string, written recordIDs, whole bool) (map[string][]termtypes.Concept, error) {
 	was, is := before.in(projectID), after.in(projectID)
 	out := map[string][]termtypes.Concept{}
 	for _, now := range is.terms.Concepts {
@@ -370,11 +381,17 @@ func changedConcepts(before, after *Shared, projectID string, written recordIDs)
 		if len(changes) == 0 {
 			continue
 		}
-		c, err := venue.ReplayConcept(before.concept(now.ID).Concept, changes)
-		if err != nil {
-			return nil, err
+		c := now
+		if whole {
+			if stands := after.concept(now.ID).Concept; !sameJSON(PlacedAs(stands, now), now) {
+				continue
+			}
+		} else {
+			if c, err = venue.ReplayConcept(before.concept(now.ID).Concept, changes); err != nil {
+				return nil, err
+			}
+			c.UpdatedAt = now.UpdatedAt
 		}
-		c.UpdatedAt = now.UpdatedAt
 		stream := is.terms.Streams[now.ID]
 		out[stream] = append(out[stream], c)
 	}
@@ -383,13 +400,19 @@ func changedConcepts(before, after *Shared, projectID string, written recordIDs)
 
 // changedVoices is changedConcepts for the voices, with the ids of those it
 // removed.
-func changedVoices(before, after *Shared, projectID string, written recordIDs) (put []*coreprofile.VoiceProfile, removed []string, err error) {
+func changedVoices(before, after *Shared, projectID string, written recordIDs, whole bool) (put []*coreprofile.VoiceProfile, removed []string, err error) {
 	was, is := before.in(projectID).voices, after.in(projectID).voices
 	for _, id := range slices.Sorted(maps.Keys(is.Profiles)) {
 		if !written.voices[id] {
 			continue
 		}
 		now, had, stands := is.Profiles[id], was.Profiles[id], before.voice(id)
+		if whole {
+			if sameJSON(after.voice(id), now) && !sameJSON(had, now) {
+				put = append(put, now)
+			}
+			continue
+		}
 		if had == nil {
 			if stands == nil {
 				put = append(put, now)
@@ -411,7 +434,7 @@ func changedVoices(before, after *Shared, projectID string, written recordIDs) (
 		put = append(put, &prof)
 	}
 	for _, id := range slices.Sorted(maps.Keys(was.Profiles)) {
-		if is.Profiles[id] == nil && written.voices[id] {
+		if is.Profiles[id] == nil && written.voices[id] && (!whole || after.voice(id) == nil) {
 			removed = append(removed, id)
 		}
 	}

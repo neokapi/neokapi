@@ -292,8 +292,9 @@ type pushTerms struct {
 	Actor string
 	// Carried is what the push's context ledger carries of the same edits.
 	Carried termspush.Carried
-	// Release is what of the project's log waits for the pusher's review.
-	Release *knowledge.LogReleasePayload
+	// Release reads what of the project's log waits for the pusher's review
+	// (termspush.Params.Release), nil for a push with no context ledger.
+	Release func(context.Context) (*knowledge.LogReleasePayload, error)
 	// Ledger reports that the push carried a context ledger, whose terms the
 	// workspace's store takes in before the edits.
 	Ledger bool
@@ -314,8 +315,16 @@ func applyPushTerms(ctx context.Context, st PushStores, workspaceID, projectID, 
 		}
 		return materializePushedTerms(ctx, st, workspaceID)
 	}
-	if t.Edits.Empty() && t.Release == nil {
-		return nil, settle(ctx)
+	if t.Edits.Empty() {
+		if err := settle(ctx); err != nil || t.Release == nil {
+			return nil, err
+		}
+		release, err := t.Release(ctx)
+		if err != nil || release == nil {
+			return nil, err
+		}
+		settle = nil
+		t.Release = func(context.Context) (*knowledge.LogReleasePayload, error) { return release, nil }
 	}
 	if st.Terms == nil {
 		return nil, errors.New("this worker cannot apply terminology edits in a push's transaction")

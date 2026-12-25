@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -49,7 +50,34 @@ type gateVerdictPayload struct {
 	// ReviewBy is the member whose push sent the operations Review names:
 	// who decided them, pending another member's approval.
 	ReviewBy string `json:"review_by,omitempty"`
+	// Lapsed says, by operation, why one of Demoted that took effect until now
+	// does so no more.
+	Lapsed map[string]Lapse `json:"lapsed,omitempty"`
 }
+
+// Lapse says why an operation that took effect does so no more.
+type Lapse struct {
+	// By is the member who put the operation in force, empty where the log
+	// names none.
+	By string `json:"by,omitempty"`
+	// Why is one of the Lapse constants.
+	Why string `json:"why"`
+}
+
+const (
+	// LapseRights is why an operation lapses whose member may no longer make
+	// it.
+	LapseRights = "rights"
+	// LapseToken is the same for an operation that an API token of the member
+	// made: the token is gone, has expired, or may not make it.
+	LapseToken = "token"
+	// LapseTerms is why a decision about a rule lapses that the project's terms
+	// say the opposite of.
+	LapseTerms = "terms"
+	// LapseDates is why a decision about a rule lapses whose dates the
+	// project's terms cannot hold.
+	LapseDates = "dates"
+)
 
 // GateVerdict returns the verdict of project key that demotes the operations
 // named, as recorded at at. The caller assigns its id.
@@ -179,6 +207,25 @@ func VerdictReview(op Op) (ids []string, by string) {
 	body := verdictPayload(op)
 	return body.Review, body.ReviewBy
 }
+
+// GateLapse is the verdict that demotes operations which were in force, each
+// with why.
+func GateLapse(key ProjectKey, at time.Time, lapsed map[string]Lapse) (Op, error) {
+	op, err := GateVerdictBy(key, at, slices.Collect(maps.Keys(lapsed)), nil, "")
+	if err != nil {
+		return op, err
+	}
+	body := verdictPayload(op)
+	body.Lapsed = lapsed
+	if op.Payload, err = json.Marshal(body); err != nil {
+		return Op{}, fmt.Errorf("workspace: encode a verdict: %w", err)
+	}
+	return op, nil
+}
+
+// VerdictLapsed reads the operations a verdict took out of force, with why
+// (GateLapse).
+func VerdictLapsed(op Op) map[string]Lapse { return verdictPayload(op).Lapsed }
 
 // VerdictApprovedBy reads the member a verdict names as having approved the
 // operations it reinstates, empty when it names none.

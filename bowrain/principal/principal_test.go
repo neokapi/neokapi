@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -225,7 +226,7 @@ func TestResolve_StoredTokenScopesForAPusher(t *testing.T) {
 
 func TestResolve_ToolNeverReviews(t *testing.T) {
 	f := newFixture(t)
-	tool := f.resolve(t, principal.Request{UserID: f.users["admin"], ProjectID: "p-a", Tool: "ci", TokenID: "t2"})
+	tool := f.resolve(t, principal.Request{UserID: f.users["admin"], ProjectID: "p-a", Tool: "ci", TokenID: "t2", Scopes: `["*"]`, ScopesRead: true})
 	assert.Equal(t, principal.Tool, tool.Kind)
 	assert.False(t, tool.Project.Has(platauth.PermReview))
 	assert.False(t, tool.Workspace.Has(platauth.PermReview))
@@ -443,8 +444,7 @@ func TestUnresolved_LeavesAnswersAlone(t *testing.T) {
 }
 
 // A token works only in the workspace it was minted in: given by the caller
-// or read from the token's record, another workspace is ErrNoMember. A
-// deleted token narrows nothing, as before.
+// or read from the token's record, another workspace is ErrNoMember.
 func TestResolve_TokenWorksOnlyInItsWorkspace(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
@@ -467,8 +467,68 @@ func TestResolve_TokenWorksOnlyInItsWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.r.Resolve(ctx, principal.Request{UserID: f.users["admin"], WorkspaceID: other.ID, TokenID: tok.ID})
 	require.ErrorIs(t, err, principal.ErrNoMember, "the token's record names its workspace")
+}
 
-	require.NoError(t, f.store.DeleteAPIToken(ctx, tok.ID))
-	_, err = f.r.Resolve(ctx, principal.Request{UserID: f.users["admin"], WorkspaceID: other.ID, TokenID: tok.ID})
-	require.NoError(t, err, "a deleted token narrows nothing it stamped")
+// tokensUnread is a store that cannot read an API token.
+type tokensUnread struct{ principal.Store }
+
+func (tokensUnread) GetAPITokenByID(context.Context, string) (*platauth.APIToken, error) {
+	return nil, errTokensUnread
+}
+
+var errTokensUnread = errors.New("no answer")
+
+// A token that was deleted or has expired holds nothing, whoever's it was and
+// whatever it was limited to. One that could not be read is a failed read.
+func TestResolve_ATokenThatIsGoneHoldsNothing(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	past, later := time.Now().Add(-time.Minute), time.Now().Add(time.Hour)
+	for _, tt := range []struct {
+		name    string
+		scopes  string
+		expires *time.Time
+		gone    bool
+		stands  bool
+	}{
+		{name: "live", scopes: `["*"]`, expires: &later, stands: true},
+		{name: "expired", scopes: `["*"]`, expires: &past},
+		{name: "deleted", scopes: `["*"]`, gone: true},
+		{name: "narrow and deleted", scopes: `["translate"]`, gone: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tok := &platauth.APIToken{UserID: f.users["admin"], WorkspaceID: f.ws, Name: tt.name, Scopes: tt.scopes, ExpiresAt: tt.expires}
+			require.NoError(t, f.store.CreateAPIToken(ctx, tok, "hash-"+tt.name))
+			by := platstore.Pusher{UserID: f.users["admin"], TokenID: tok.ID}
+			if tt.gone {
+				require.NoError(t, f.store.DeleteAPIToken(ctx, tok.ID))
+			}
+			check := func(p principal.Principal, err error) {
+				t.Helper()
+				if tt.stands {
+					require.NoError(t, err)
+					assert.True(t, p.Workspace.Has(platauth.PermManageTerms))
+					return
+				}
+				require.ErrorIs(t, err, principal.ErrNoMember)
+				assert.Zero(t, p.Workspace)
+				assert.Zero(t, p.Project)
+			}
+			check(f.r.OfPusher(ctx, f.ws, "", by))
+			at, err := f.r.PusherPrincipals(f.ws)(ctx, by)
+			if err != nil {
+				check(principal.Principal{}, err)
+			} else {
+				check(at(""))
+			}
+
+			unread := &principal.Resolver{Store: tokensUnread{f.store}}
+			_, err = unread.OfPusher(ctx, f.ws, "", by)
+			require.ErrorIs(t, err, errTokensUnread)
+			assert.True(t, principal.Unresolved(err))
+			_, err = unread.PusherPrincipals(f.ws)(ctx, by)
+			require.ErrorIs(t, err, errTokensUnread)
+			assert.True(t, principal.Unresolved(err))
+		})
+	}
 }

@@ -91,6 +91,30 @@ function keepRefused({ keep_refused: reason, approval }: ContextCard): string | 
       return t("This changes a term of another project, so it can’t be kept here.");
     case "no_change":
       return t("The terms say this already.");
+    case "dates":
+      return t("The dates of this rule are too far away, so nobody can keep it. Reject it.");
+    default:
+      return undefined;
+  }
+}
+
+/** Says that the rule was kept before and why it waits again. */
+function keptBefore({ lapsed }: ContextCard): string | undefined {
+  switch (lapsed?.why) {
+    case "rights":
+      return lapsed.by
+        ? t("Kept by {name}, who can no longer decide about this term.", { name: lapsed.by })
+        : t("Kept by a member who can no longer decide about this term.");
+    case "token":
+      return lapsed.by
+        ? t("Kept by {name} with an API token that can’t decide about this term.", {
+            name: lapsed.by,
+          })
+        : t("Kept with an API token that can’t decide about this term.");
+    case "terms":
+      return lapsed.by
+        ? t("Kept by {name}, but the terms say to write this word.", { name: lapsed.by })
+        : t("Kept before, but the terms say to write this word.");
     default:
       return undefined;
   }
@@ -280,6 +304,7 @@ export function TermDetail({
     });
   const mayKeep = card.actions.includes("keep") && (!editable || !!term.trim());
   const why = keepRefused(card);
+  const before = keptBefore(card);
   const definition = entry.term?.definition ?? (card.term ? undefined : card.text);
   const { author } = card;
   // "Not a term" answers a proposal that does nothing but add one.
@@ -326,6 +351,7 @@ export function TermDetail({
         />
       }
     >
+      {before && <p className="text-sm text-muted-foreground">{before}</p>}
       {why && <p className="text-sm text-muted-foreground">{why}</p>}
       {!why && card.approval && card.basis === "solo_owner" && (
         <p className="text-sm text-muted-foreground">{approvesAlone()}</p>

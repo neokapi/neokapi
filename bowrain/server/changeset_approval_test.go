@@ -95,7 +95,11 @@ type verdictAnswer struct {
 
 func (p *proposedOn) act(t *testing.T, who principalKind, id, act string) (out verdictAnswer) {
 	t.Helper()
-	status, raw := p.send(t, who, p.f, http.MethodPost, "/api/v1/test/changesets/"+id+"/"+act, map[string]any{})
+	var body ReviewRequest
+	if act == "approve" {
+		body = p.shown(t, id)
+	}
+	status, raw := p.send(t, who, p.f, http.MethodPost, "/api/v1/test/changesets/"+id+"/"+act, body)
 	if status >= 300 {
 		require.NoError(t, json.Unmarshal(raw, &out.ErrorResponse), string(raw))
 	}
@@ -152,7 +156,7 @@ func TestApproval_AsksWhereTheTermApplies(t *testing.T) {
 				}
 				op, waits := pushWaiting(t, env, f, sender, held)
 				if way == "merged" {
-					env.ask(t, pOwner, f, http.MethodPost, "/changesets/"+waits.ChangesetID+"/approve", map[string]any{}, nil)
+					env.ask(t, pOwner, f, http.MethodPost, "/changesets/"+waits.ChangesetID+"/approve", env.shown(t, waits.ChangesetID), nil)
 				}
 				env.manages(t, matrixAdmin, f.A, tc.here)
 				env.manages(t, matrixAdmin, f.B, tc.there)
@@ -167,7 +171,7 @@ func TestApproval_AsksWhereTheTermApplies(t *testing.T) {
 				} else {
 					act := map[string]string{"approved in the change-set": "/approve", "merged": "/merge"}[way]
 					var raw []byte
-					status, raw = env.send(t, pAdmin, f, http.MethodPost, "/api/v1/test/changesets/"+waits.ChangesetID+act, map[string]any{})
+					status, raw = env.send(t, pAdmin, f, http.MethodPost, "/api/v1/test/changesets/"+waits.ChangesetID+act, env.shown(t, waits.ChangesetID))
 					if status != http.StatusOK {
 						require.NoError(t, json.Unmarshal(raw, &refused))
 					}
@@ -648,7 +652,7 @@ func TestApproval_NeedsNoSecondConnectionUnderTheLock(t *testing.T) {
 		_, waits := pushWaiting(t, env, f, who, banned("c-"+word, "mx "+word))
 		return waits.ChangesetID
 	}
-	within := func(what string, act ...func() verdictAnswer) {
+	within := func(what string, want int, act ...func() verdictAnswer) {
 		t.Helper()
 		answers := make(chan verdictAnswer, len(act))
 		for _, act := range act {
@@ -657,12 +661,15 @@ func TestApproval_NeedsNoSecondConnectionUnderTheLock(t *testing.T) {
 		for range act {
 			select {
 			case answer := <-answers:
-				assert.Equal(t, http.StatusOK, answer.status, "%s: %s", what, answer.Error)
+				assert.Equal(t, want, answer.status, "%s: %s", what, answer.Error)
 			case <-time.After(30 * time.Second):
 				require.FailNow(t, what+" waits for a connection")
 			}
 		}
 	}
+	moved := pushed(pManager, "siren")
+	require.Equal(t, http.StatusOK, p.approve(t, pAdmin, moved).status)
+	env.decidedMeanwhile(t, f, profile.TermRule{Replacement: "mx siren"})
 	first, second := pushed(pManager, "klaxon"), pushed(pOwner, "hooter")
 	taken := func() {
 		t.Helper()
@@ -673,18 +680,19 @@ func TestApproval_NeedsNoSecondConnectionUnderTheLock(t *testing.T) {
 	for range env.cs.DB().Stats().MaxOpenConnections - 2 {
 		taken()
 	}
-	within("two approvals at once",
+	within("two approvals at once", http.StatusOK,
 		func() verdictAnswer { return p.approve(t, pAdmin, first) },
 		func() verdictAnswer { return p.approve(t, pAdmin, second) })
 
 	// Somebody who waits for the lock holds the other connection throughout.
 	taken()
-	within("a merge", func() verdictAnswer { return p.act(t, pAdmin, first, "merge") })
+	within("a merge", http.StatusOK, func() verdictAnswer { return p.act(t, pAdmin, first, "merge") })
 	third := pushed(pOwner, "whistle")
-	within("an approval", func() verdictAnswer { return p.approve(t, pAdmin, third) })
-	within("a withdrawal", func() verdictAnswer { return p.act(t, pOwner, third, "abandon") })
+	within("a merge that is sent back", http.StatusConflict, func() verdictAnswer { return p.act(t, pAdmin, moved, "merge") })
+	within("an approval", http.StatusOK, func() verdictAnswer { return p.approve(t, pAdmin, third) })
+	within("a withdrawal", http.StatusOK, func() verdictAnswer { return p.act(t, pOwner, third, "abandon") })
 	fourth := pushed(pManager, "buzzer")
-	within("a rejection", func() verdictAnswer { return p.act(t, pAdmin, fourth, "reject") })
+	within("a rejection", http.StatusOK, func() verdictAnswer { return p.act(t, pAdmin, fourth, "reject") })
 }
 
 // A field of another operation, which the merge does not read, has no part in
@@ -745,7 +753,7 @@ func (env *matrixEnv) waitingRule(t *testing.T, f *matrixFixture, who principalK
 		Scope:   contextop.Scope{Coordinates: map[string]string{"brand": brand}},
 	})
 	require.NoError(t, err)
-	_, err = ledger.Append(t.Context(), contextop.Record{Project: f.KeyA, Actor: actor, Kind: contextop.KindKeep, Target: rule.ID})
+	_, err = ledger.Append(t.Context(), contextop.Record{Project: f.KeyA, Actor: actor, Kind: contextop.KindKeep, Target: rule.ID, Scope: rule.Scope})
 	require.NoError(t, err)
 	accepted, raw := env.pushOps(t, who, f, f.A, pushedWriter(who), desktopOps(t, d, f.KeyA)...)
 	require.True(t, accepted, raw)

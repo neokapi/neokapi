@@ -128,6 +128,12 @@ Follow them in `server/handlers_context_deck.go`.
    recorded in every log that holds the suggestion
    (`admission.Reading.Copies`), so an answer takes the right to manage terms
    in each of those projects.
+   A keep of a rule writes the rule's term in the same transaction
+   (`admission/carryout.go`), so the server's checks and the next draft follow
+   it, and a checkout receives it with a pull. A rule with dates that the terms
+   cannot hold offers no keep, with `keep_refused` set to `dates`. A rule that
+   was kept before and waits again has `lapsed` on its card: `by` is the name of
+   the member who kept it, and `why` is `rights`, `token`, `terms` or `dates`.
 7. A card for a pushed change that waits for review carries `approval`: who
    proposed it (`proposed_by`, by name), the waiting operations, each
    governed rule they change and a digest of those changes.

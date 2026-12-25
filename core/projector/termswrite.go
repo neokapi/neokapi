@@ -49,6 +49,27 @@ func (c TermsChange) Over(held map[string]termtypes.Concept) (TermsChange, error
 	return out, nil
 }
 
+// replaceUnsaid lets a put replace the concept where the changes it lists don't
+// give the concept it puts. A change names a term by its word, so a concept that
+// lists one word twice in a language can't be said by changes.
+func (s *step) replaceUnsaid(held map[string]termtypes.Concept) {
+	for _, put := range s.PutConcepts {
+		at, ok := held[put.ID]
+		if !ok {
+			continue
+		}
+		merged, err := s.foldConcept(&at, put)
+		if err == nil {
+			var rest recordChange
+			rest, err = conceptKind.changeOf(&merged, terms.NormalizedConcept(put))
+			if err == nil && len(rest.Fields) == 0 {
+				continue
+			}
+		}
+		delete(s.ConceptChanges, put.ID)
+	}
+}
+
 // Empty reports a change that writes nothing.
 func (c TermsChange) Empty() bool {
 	return len(c.PutConcepts) == 0 && len(c.DeleteConcepts) == 0 &&
@@ -84,6 +105,7 @@ func TermsWrite(key workspace.ProjectKey, at time.Time, origin Origin, change Te
 		if err := s.noteOver(change.held, nil); err != nil {
 			return workspace.Op{}, err
 		}
+		s.replaceUnsaid(change.held)
 	}
 	at = at.UTC()
 	s.stamp(at)

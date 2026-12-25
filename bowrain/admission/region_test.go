@@ -345,8 +345,8 @@ func TestAdmit_AWriteSentAgainIsJudgedAtItsPoints(t *testing.T) {
 }
 
 // A change that waits for review is approved by a member who may make it: they
-// review in the project, and hold the terms wherever the change lands and at
-// every point it changes. Anyone else puts nothing in force, and it waits.
+// review in every project the change lands in, and hold the terms there at every
+// point it changes. Anyone else puts nothing in force, and it waits.
 func TestRelease_AsksWhereTheChangeLands(t *testing.T) {
 	const manages = platauth.PermViewContent | platauth.PermManageTerms
 	all := principal.Standing{Permissions: platauth.PermAll}
@@ -363,9 +363,10 @@ func TestRelease_AsksWhereTheChangeLands(t *testing.T) {
 				{"their region", "c-new", "acme", principal.Standing{Permissions: platauth.PermAll, Coordinates: acmeOnly}, principal.Standing{}, true},
 				{"another region", "c-new", "globex", principal.Standing{Permissions: platauth.PermAll, Coordinates: acmeOnly}, principal.Standing{}, false},
 				{"no review", "c-new", "acme", principal.Standing{Permissions: manages}, all, false},
-				{"managed in both projects", "c-shared", "acme", all, principal.Standing{Permissions: manages}, true},
+				{"reviewed in both projects", "c-shared", "acme", all, principal.Standing{Permissions: manages | admission.ReviewPermission}, true},
+				{"managed in both projects, and reviewed in one", "c-shared", "acme", all, principal.Standing{Permissions: manages}, false},
 				{"managed in one of them", "c-shared", "acme", all, principal.Standing{Permissions: platauth.PermViewContent}, false},
-				{"limited in one of them", "c-shared", "globex", all, principal.Standing{Permissions: manages, Coordinates: acmeOnly}, false},
+				{"limited in one of them", "c-shared", "globex", all, principal.Standing{Permissions: manages | admission.ReviewPermission, Coordinates: acmeOnly}, false},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					w := newRegionWorld(t, open(t))

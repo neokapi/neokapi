@@ -133,6 +133,8 @@ export function useApproveChangeset(changesetId: string) {
   return useMutation({
     mutationFn: (req?: ReviewRequest) => api.approveChangeset(ws, changesetId, req),
     onSuccess: () => invalidateLifecycle(qc, ws, changesetId),
+    // An approval is refused when the change says something else by now.
+    onError: () => invalidateLifecycle(qc, ws, changesetId),
   });
 }
 

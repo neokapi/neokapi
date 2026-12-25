@@ -75,12 +75,20 @@ func (e *Engine) BeforeRelease(ctx context.Context, workspaceID string, store St
 			}
 		}
 	}
+	shown := !slices.ContainsFunc(open, func(l LogReleasePayload) bool { return !l.Terms })
 	var ahead []ChangeSetOp
 	for _, op := range ops {
 		if err := r.hold(ctx, w, op); err != nil {
 			return nil, nil, err
 		}
-		if !r.settledConcepts[conceptIDOf(op)] && !r.settledRelations[relationIDOf(op)] {
+		if r.settledConcepts[conceptIDOf(op)] || r.settledRelations[relationIDOf(op)] {
+			continue
+		}
+		read, err := r.readInRelease(op)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !shown || !read {
 			ahead = append(ahead, op)
 		}
 	}
@@ -92,6 +100,29 @@ func (e *Engine) BeforeRelease(ctx context.Context, workspaceID string, store St
 	out := *e
 	out.released = r
 	return &out, nil, nil
+}
+
+// readInRelease reports an operation about terms alone. The release beside it
+// lists what each of them was and becomes (LogReleasePayload.Terms), and takes
+// effect only as its reviewer read that. So the operation holds even where
+// somebody edited the terms after it was written: the reviewer read the edit. An
+// operation that the release does not carry out is checked after it (written).
+func (r *released) readInRelease(op ChangeSetOp) (bool, error) {
+	switch op.Op {
+	case OpTermAdd, OpTermUpdate, OpTermRemove, OpTermStatus:
+		return true, nil
+	case OpConceptCreate:
+		held := r.concepts[conceptIDOf(op)].concept
+		if held == nil {
+			return false, nil
+		}
+		var p ConceptCreatePayload
+		if err := decodePayload(op, &p); err != nil {
+			return false, err
+		}
+		return sameBesideTerms(*held, p.Concept), nil
+	}
+	return false, nil
 }
 
 // hold records what the store holds of what op names.
@@ -323,6 +354,27 @@ func appliesInOneOf(c termtypes.Concept, projects map[string]bool) bool {
 // projects each applies in.
 func sameWhereverItApplies(a, b termtypes.Concept) bool {
 	return sameConcept(unplaced(a), unplaced(b))
+}
+
+// sameBesideTerms reports whether two concepts differ in nothing but the standing
+// of their terms and where they apply. The grammar of a term that both have is no
+// standing.
+func sameBesideTerms(held, proposed termtypes.Concept) bool {
+	for _, t := range held.Terms {
+		i := findTerm(proposed.Terms, t.Locale, t.Text)
+		if i >= 0 && (t.PartOfSpeech != proposed.Terms[i].PartOfSpeech || t.Gender != proposed.Terms[i].Gender) {
+			return false
+		}
+	}
+	bare := func(c termtypes.Concept) termtypes.Concept {
+		c = unplaced(c)
+		c.Terms, c.Advisory = nil, false
+		c.Properties = maps.Clone(c.Properties)
+		c.Unscope()
+		c.SetTextScope("")
+		return c
+	}
+	return sameConcept(bare(held), bare(proposed))
 }
 
 // unplaced is c without the projects it applies in.
