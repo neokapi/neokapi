@@ -13,6 +13,9 @@ import (
 // chunks produce a single text run.
 type runBuilder struct {
 	runs []model.Run
+	// open holds the ids of the paired codes that are open, by type, outermost
+	// first.
+	open map[string][]string
 	// dropNextLeadingSpace, when true, causes the very next AddText call
 	// to strip any leading HTML whitespace from its argument (and clears
 	// the flag). Set by token-stream handlers that consume an unknown
@@ -69,6 +72,10 @@ func (b *runBuilder) AddPh(id, semType, subType, data, disp, equiv string, const
 
 // AppendPcOpen emits the opening half of a paired code.
 func (b *runBuilder) AddPcOpen(id, semType, subType, data, disp, equiv string, constraints model.RunConstraints) {
+	if b.open == nil {
+		b.open = map[string][]string{}
+	}
+	b.open[semType] = append(b.open[semType], id)
 	b.runs = append(b.runs, model.Run{PcOpen: &model.PcOpenRun{
 		ID:          id,
 		Type:        semType,
@@ -84,6 +91,9 @@ func (b *runBuilder) AddPcOpen(id, semType, subType, data, disp, equiv string, c
 // Constraints or Disp — the closing half inherits behavior and display from its
 // opener (matched by shared id).
 func (b *runBuilder) AddPcClose(id, semType, subType, data, equiv string) {
+	if ids := b.open[semType]; len(ids) > 0 && ids[len(ids)-1] == id {
+		b.open[semType] = ids[:len(ids)-1]
+	}
 	b.runs = append(b.runs, model.Run{PcClose: &model.PcCloseRun{
 		ID:      id,
 		Type:    semType,
@@ -91,6 +101,15 @@ func (b *runBuilder) AddPcClose(id, semType, subType, data, equiv string) {
 		Data:    data,
 		Equiv:   equiv,
 	}})
+}
+
+// openID is the id of the innermost paired code of a type that is open, and "1"
+// when there is none.
+func (b *runBuilder) openID(semType string) string {
+	if ids := b.open[semType]; len(ids) > 0 {
+		return ids[len(ids)-1]
+	}
+	return "1"
 }
 
 // Runs returns the accumulated run slice. Returns a non-nil empty slice if

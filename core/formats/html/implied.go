@@ -223,14 +223,18 @@ func (o openElements) endedByEnd(a atom.Atom) int {
 		return max(o.innermost(e, 0), 0)
 	case elForm:
 		// An element that needs an end tag of its own stays open.
+		form := o.innermost(elForm, scopeStops)
+		if form < 0 {
+			return -1
+		}
 		at := len(o)
-		for at > 0 && o[at-1]&impliedEnds != 0 {
+		for at > form+1 && o[at-1]&impliedEnds != 0 {
 			at--
 		}
-		if at > 0 && o[at-1] == elForm {
-			return at - 1
-		}
-		if at == len(o) || o.innermost(elForm, scopeStops) < 0 {
+		switch at {
+		case form + 1:
+			return form
+		case len(o):
 			return -1
 		}
 		return at

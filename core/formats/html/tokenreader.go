@@ -428,7 +428,7 @@ func (s *tokenReaderState) synthesizeOrphanInlineClose(b *runBuilder, parentTag 
 		equiv = parentInfo.Equiv
 	}
 	b.AddPcClose(
-		findOpeningRunID(b, semType),
+		b.openID(semType),
 		semType,
 		subType,
 		"",
@@ -1308,7 +1308,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 				semType := htmlSemanticType(parentTag)
 				subType := "html:" + parentTag
 				b.AddPcClose(
-					findOpeningRunID(b, semType),
+					b.openID(semType),
 					semType,
 					subType,
 					codeData(tokenRaw),
@@ -1391,26 +1391,6 @@ func (s *tokenReaderState) collectInline(tokenizer *html.Tokenizer, tag string, 
 	if !s.staysOpen {
 		s.popTo(at)
 	}
-}
-
-// findOpeningRunID finds the ID of the last unmatched PcOpen run whose Type
-// matches semType. Mirrors the legacy findOpeningSpanID but walks Runs.
-func findOpeningRunID(b *runBuilder, semType string) string {
-	openCount := make(map[string]int)
-	for _, r := range slices.Backward(b.runs) {
-
-		switch {
-		case r.PcClose != nil && r.PcClose.Type == semType:
-			openCount[r.PcClose.ID]++
-		case r.PcOpen != nil && r.PcOpen.Type == semType:
-			if openCount[r.PcOpen.ID] > 0 {
-				openCount[r.PcOpen.ID]--
-			} else {
-				return r.PcOpen.ID
-			}
-		}
-	}
-	return "1"
 }
 
 // forwardScanForBlockChildren scans the content after a start tag, and reports
