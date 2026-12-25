@@ -250,9 +250,10 @@ The value is complete, or the draft is not made:
   could not be read, and for which project. The translations already written
   stay. A person who asks for a translation in the editor reads the same
   sentence at once.
-- **It is bound and cannot be used.** The workspace no longer holds the voice, or
-  a rule in it is invalid. Another attempt would answer the same, so the draft
-  is made without the voice, and the job and the checks say so.
+- **It is bound and cannot be used.** The workspace no longer holds the voice, a
+  rule in it is invalid, or a point of the project manifest does not resolve.
+  Another attempt would answer the same, so the draft is made without that part,
+  and the job names it. The checks name a voice that is missing as well.
 
 Whoever shows or judges a translation keeps the last two apart as well: a voice
 that could not be read never counts as no voice.

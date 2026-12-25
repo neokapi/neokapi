@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	coreproject "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/terms"
 )
 
@@ -250,6 +253,55 @@ func TestJob_ThePromptAndTheStampNameOneVoice(t *testing.T) {
 	assert.Equal(t, stamp.ContextFP, drafted.Origin.ContextFingerprint)
 }
 
+// A point of kapi.yaml that does not resolve leaves out its rules, and the
+// context says which: for the file, and for the texts a block entry places.
+func TestResolve_NamesThePointThatDoesNotResolve(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		coreproject.RecipeFileName: `version: v1
+name: Placed
+defaults:
+  source_language: en
+  target_languages: [fr]
+profiles:
+  app:
+    channels: [desktop, mobile]
+collections:
+  - name: ui
+    channel: app/desktop
+    max_chars: 40
+    content:
+      - path: en.json
+        target: "{lang}.json"
+`,
+		"en.json" + coreproject.ContextFileSuffix: "blocks:\n  - keys: [\"tabs.*\"]\n    channel: app/mobile\n    max_chars: 12\n",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600))
+	}
+	doc, err := coreproject.Load(filepath.Join(dir, coreproject.RecipeFileName))
+	require.NoError(t, err)
+	point := coreproject.GovernancePoint{Collection: "ui", Path: "en.json"}
+	b := TranslateBinding{ProjectID: "p", ItemName: "en.json", TargetLocale: "fr"}
+
+	var g GoverningContext
+	leftOut, err := b.rulesAt(t.Context(), &g, doc, point)
+	require.NoError(t, err)
+	assert.Empty(t, strings.Join(leftOut, ""))
+	assert.Len(t, g.Placements, 1)
+	assert.False(t, g.Constraints.IsZero())
+
+	doc.Collections[0].Channel = "app/gone"
+	g = GoverningContext{}
+	leftOut, err = b.rulesAt(t.Context(), &g, doc, point)
+	require.NoError(t, err)
+	require.Len(t, leftOut, 2)
+	assert.Contains(t, leftOut[0], "the limits for this file cannot be resolved")
+	assert.Contains(t, leftOut[1], `the rules for the texts named under "en.json.kapictx.yaml: blocks[0]" cannot be resolved`)
+	assert.Contains(t, leftOut[1], `channel "app/gone" is not declared by profile "app"`)
+	assert.Empty(t, g.Placements)
+	assert.True(t, g.Constraints.IsZero())
+}
+
 // A binding whose voice the workspace no longer holds does not stop a job: it
 // drafts without the voice, and its output names the binding.
 func TestJob_DraftsWithoutAVoiceTheWorkspaceNoLongerHolds(t *testing.T) {
@@ -263,7 +315,7 @@ func TestJob_DraftsWithoutAVoiceTheWorkspaceNoLongerHolds(t *testing.T) {
 	require.NoError(t, f.deps.JobStore.CreateJob(t.Context(), job))
 	require.NoError(t, processJobWithDeps(t.Context(), f.deps, job.ID))
 
-	assert.Contains(t, logged, `These drafts are written without the voice: the voice profile "bp-prior" bound at the workspace is not held in this workspace.`)
+	assert.Contains(t, logged, `These drafts are written without a part of their context: the voice profile "bp-prior" bound at the workspace is not held in this workspace.`)
 	stored, err := f.cs.GetBlocks(t.Context(), store.BlockQuery{ProjectID: f.projectID, Stream: "main", ItemName: priorItem})
 	require.NoError(t, err)
 	require.Len(t, stored, 1)

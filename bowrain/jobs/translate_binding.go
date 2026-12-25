@@ -102,10 +102,11 @@ type GoverningContext struct {
 	// Place is where the content sits, as the content memory records it
 	// (CollectionPoint).
 	Place string
-	// VoiceLeftOut says why a voice bound here does not govern the translation:
-	// the workspace does not hold it, or one of its own rules cannot be used.
-	// Empty means that every voice bound here is in the value.
-	VoiceLeftOut string
+	// LeftOut says what is bound here and does not govern the translation, and
+	// why: a voice the workspace does not hold or whose own rule cannot be used,
+	// or the rules at a point of kapi.yaml that does not resolve. Empty means that
+	// everything bound here is in the value.
+	LeftOut string
 }
 
 // Stamps is the stamp of each block of the item: the governance at the item's
@@ -187,10 +188,12 @@ func (b TranslateBinding) ResolveAt(ctx context.Context, col *store.Collection) 
 	if b.Project != nil {
 		g.Source = b.Project.DefaultSourceLanguage
 	}
-	var err error
-	if g.Profile, g.VoiceLeftOut, err = b.voice(ctx, col); err != nil {
+	voice, why, err := b.voice(ctx, col)
+	if err != nil {
 		return GoverningContext{}, err
 	}
+	g.Profile = voice
+	leftOut := []string{why}
 	if g.TermRules, err = b.termRules(ctx, g.Source); err != nil {
 		return GoverningContext{}, err
 	}
@@ -202,28 +205,55 @@ func (b TranslateBinding) ResolveAt(ctx context.Context, col *store.Collection) 
 	if col != nil {
 		collection = col.Name
 	}
-	point := coreproject.GovernancePoint{Collection: collection, Path: b.ItemName, At: time.Now().UTC()}
-	g.Constraints = store.GovernanceConstraints(doc, collection, b.ItemName, point.At)
-	leftOut := []string{g.VoiceLeftOut}
-	if doc != nil && b.ItemName != "" {
-		for _, place := range doc.BlockPlacements(point) {
-			rc, err := doc.ResolveGovernanceFor(place.At(point))
-			if err != nil || rc == nil {
-				continue
-			}
-			voice, why, err := b.voiceAt(ctx, rc)
-			if err != nil {
-				return GoverningContext{}, err
-			}
-			leftOut = append(leftOut, why)
-			g.Placements = append(g.Placements, coreprofile.Placement{Rules: place.Rules,
-				Profile: voice, TermRules: g.TermRules, Constraints: rc.Constraints, Point: place.Channel})
+	if doc != nil {
+		point := coreproject.GovernancePoint{Collection: collection, Path: b.ItemName, At: time.Now().UTC()}
+		unresolved, err := b.rulesAt(ctx, &g, doc, point)
+		if err != nil {
+			return GoverningContext{}, err
 		}
+		leftOut = append(leftOut, unresolved...)
 	}
 	leftOut = slices.DeleteFunc(leftOut, func(why string) bool { return why == "" })
 	slices.Sort(leftOut)
-	g.VoiceLeftOut = strings.Join(slices.Compact(leftOut), "; ")
+	g.LeftOut = strings.Join(slices.Compact(leftOut), "; ")
 	return g, nil
+}
+
+// rulesAt puts into g what doc, the stream's kapi.yaml, binds at the item's
+// point: the constraints there, and the governance of each point the block
+// entries of the file's context file place some of its blocks at. leftOut says
+// what is bound and not in g. Reading a stored kapi.yaml checks every reference
+// in it, so a point that does not resolve is a defect: g goes without its rules
+// and leftOut names the point.
+func (b TranslateBinding) rulesAt(ctx context.Context, g *GoverningContext, doc *coreproject.KapiProject, point coreproject.GovernancePoint) (leftOut []string, err error) {
+	unresolved := func(whose string, err error) {
+		slog.ErrorContext(ctx, "governing context left out: a point of kapi.yaml does not resolve",
+			"project_id", b.ProjectID, "stream", b.stream(), "item", b.ItemName, "rules", whose, "error", err)
+		leftOut = append(leftOut, fmt.Sprintf("%s cannot be resolved (%v)", whose, err))
+	}
+	if rc, err := doc.ResolveGovernanceFor(point); err != nil {
+		unresolved("the limits for this file", err)
+	} else {
+		g.Constraints = rc.Constraints
+	}
+	if b.ItemName == "" {
+		return leftOut, nil
+	}
+	for _, place := range doc.BlockPlacements(point) {
+		rc, err := doc.ResolveGovernanceFor(place.At(point))
+		if err != nil {
+			unresolved(fmt.Sprintf("the rules for the texts named under %q", place.Field), err)
+			continue
+		}
+		voice, why, err := b.voiceAt(ctx, rc)
+		if err != nil {
+			return nil, err
+		}
+		leftOut = append(leftOut, why)
+		g.Placements = append(g.Placements, coreprofile.Placement{Rules: place.Rules,
+			Profile: voice, TermRules: g.TermRules, Constraints: rc.Constraints, Point: place.Channel})
+	}
+	return leftOut, nil
 }
 
 // BuildTranslateConfig configures a server-side translation of the item from

@@ -1077,12 +1077,12 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		return nil
 	}
 
-	// A voice bound here that cannot be used leaves the drafts without it; the
-	// job's output says so.
-	if governs.VoiceLeftOut != "" {
+	// A voice or rules bound here that cannot be used leave the drafts without
+	// them; the job's output says so.
+	if governs.LeftOut != "" {
 		emitLog(deps, job.StepID, "warn",
-			fmt.Sprintf("These drafts are written without the voice: %s.", governs.VoiceLeftOut),
-			map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "check": VoiceUnresolvedCheck})
+			fmt.Sprintf("These drafts are written without a part of their context: %s.", governs.LeftOut),
+			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
 	}
 
 	// Where this attempt starts. Chunks persist as they complete, so an attempt
