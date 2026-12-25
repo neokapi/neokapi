@@ -2226,6 +2226,12 @@ func (s *PostgresStore) countItems(ctx context.Context, projectID, stream string
 	return out, legacy.Err()
 }
 
+// layoutHashColumn reads the layout hash a block b was stored with out of its
+// properties (platstore.PropLayoutHash). The column is text, and most blocks
+// have no such property, so nothing is parsed for them.
+const layoutHashColumn = `CASE WHEN strpos(b.properties, '"` + platstore.PropLayoutHash + `"') > 0
+	THEN COALESCE(substring(b.properties from '"` + platstore.PropLayoutHash + `": ?"([0-9a-f]*)"'), '') ELSE '' END`
+
 // ListBlockHashes reads the stream's identity and hash columns in one query,
 // with the version each block's file last pushed.
 func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream string) ([]platstore.BlockHashRow, error) {
@@ -2233,7 +2239,7 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable, `+pushedColumns+`
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, `+layoutHashColumn+`, b.translatable, `+pushedColumns+`
 		 FROM blocks b`+pushedJoin+` WHERE b.project_id = $1 AND b.stream = $2
 		 ORDER BY b.item_name, `+BlockIDOrder, projectID, stream)
 	if err != nil {
@@ -2244,7 +2250,7 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	for rows.Next() {
 		var r platstore.BlockHashRow
 		var p pushedScan
-		if err := rows.Scan(append([]any{&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable}, p.into()...)...); err != nil {
+		if err := rows.Scan(append([]any{&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.LayoutHash, &r.Translatable}, p.into()...)...); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
 		p.set(&r)

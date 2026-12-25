@@ -12,6 +12,10 @@ type runProps struct {
 	// paragraph records. It takes no part in equal, isEmpty or merging, so
 	// it never changes how runs are coalesced or written.
 	lang string
+	// look is what the run states of its colours and its size, for what the
+	// paragraph records about how it looks. Nil where it states nothing. Like
+	// lang it takes no part in equal, isEmpty or merging.
+	look *runLook
 	bold bool
 	// boldXML preserves the source serialisation of an explicit-on
 	// `<w:b ...>` toggle (e.g. `<w:b w:val="1"/>`). Empty means the
@@ -1512,6 +1516,14 @@ func parseRunProps(d *rawDecoder, aggressive bool) (runProps, error) {
 						props.lang = strings.TrimSpace(a.Value)
 					}
 				}
+			}
+
+			switch local {
+			case "rStyle", "highlight", "sz", "color", "shd":
+				if props.look == nil {
+					props.look = &runLook{}
+				}
+				props.look.read(local, attrsOf(t))
 			}
 
 			switch {

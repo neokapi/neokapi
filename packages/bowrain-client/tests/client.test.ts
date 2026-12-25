@@ -1319,6 +1319,14 @@ describe("documentBlocks", () => {
         role: "heading",
         level: 2,
         markup: "markdown",
+        appearance: { align: "center", color: { value: "#1f3864", theme: "accent1" } },
+        cell_background: { value: "#d9e2f3" },
+        looks: [
+          {
+            span: { kind: "range", start: { run: 0 }, end: { run: 0, offset: 2 } },
+            background: { value: "#ffff00" },
+          },
+        ],
         targets: {},
         translatable: true,
       },
@@ -1356,6 +1364,14 @@ describe("documentBlocks", () => {
         role: "heading",
         level: 2,
         markup: "markdown",
+        appearance: { align: "center", color: { value: "#1f3864", theme: "accent1" } },
+        cellBackground: { value: "#d9e2f3" },
+        looks: [
+          {
+            span: { kind: "range", start: { run: 0 }, end: { run: 0, offset: 2 } },
+            background: { value: "#ffff00" },
+          },
+        ],
         source: [{ text: "Install" }],
         target: undefined,
         translatable: true,

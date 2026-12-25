@@ -6,6 +6,7 @@ package openxml
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -111,14 +112,24 @@ func mergeRuns(runs []textRun) []textRun {
 
 	var merged []textRun
 	current := runs[0]
+	// What current gathers from the runs joined to it grows in place, so a
+	// paragraph of many runs costs no more than its length. The first run joined
+	// makes the lists and the text its own: the run they came from stays as it is.
+	var text strings.Builder
+	var length int // in runes, once text is begun
+	var ownLangs, ownLooks bool
+	next := func(r textRun) {
+		merged = append(merged, current)
+		current, ownLangs, ownLooks = r, false, false
+		text = strings.Builder{}
+	}
 
 	for i := 1; i < len(runs); i++ {
 		r := runs[i]
 		// Don't merge sentinel markers or line breaks
 		if isSentinel(current.text) || isSentinel(r.text) ||
 			current.lineBreak || r.lineBreak {
-			merged = append(merged, current)
-			current = r
+			next(r)
 			continue
 		}
 		// Refuse to merge across the boundary of an extractable
@@ -136,17 +147,31 @@ func mergeRuns(runs []textRun) []textRun {
 		// (Complex Fields) the field's display text retains the
 		// source's run grouping.
 		if r.inFieldDisplay && r.srcRunStart {
-			merged = append(merged, current)
-			current = r
+			next(r)
 			continue
 		}
 		if current.props.canBeMergedWithTexts(r.props, current.text, r.text) {
 			oldText := current.text
+			if text.Len() == 0 {
+				text.WriteString(oldText)
+				length = utf8.RuneCountInString(oldText)
+			}
 			current.off = joinOff(current.offCounts(), r.offCounts())
 			if current.langs != nil || r.langs != nil || current.props.lang != r.props.lang {
-				current.langs = joinLanguages(current, r)
+				if !ownLangs {
+					current.langs, ownLangs = append([]langStretch{}, runLanguages(current)...), true
+				}
+				current.langs = appendLanguages(current.langs, length, r)
 			}
-			current.text += r.text
+			if current.looks != nil || r.looks != nil || !current.props.look.same(r.props.look) {
+				if !ownLooks {
+					current.looks, ownLooks = slices.Clone(runLooks(current)), true
+				}
+				current.looks = appendRunLooks(current.looks, r)
+			}
+			text.WriteString(r.text)
+			length += utf8.RuneCountInString(r.text)
+			current.text = text.String()
 			// Replace the kept run's rPrChildren with the merged
 			// per-attribute union of rFonts so downstream sidecars
 			// (perRunRPrFragments) see the consensus rFonts. Use the
@@ -160,8 +185,7 @@ func mergeRuns(runs []textRun) []textRun {
 					oldText, r.text)
 			}
 		} else {
-			merged = append(merged, current)
-			current = r
+			next(r)
 		}
 	}
 	merged = append(merged, current)
@@ -641,14 +665,17 @@ func runLanguages(tr textRun) []langStretch {
 	return []langStretch{{start: 0, end: utf8.RuneCountInString(tr.text), lang: tr.props.lang}}
 }
 
-// joinLanguages is the language stretches of a's text followed by b's, for
-// the textRun mergeRuns makes of the two. It is never nil, so the joined run
-// keeps its stretches even when none declares a language.
-func joinLanguages(a, b textRun) []langStretch {
-	out := append([]langStretch{}, runLanguages(a)...)
-	shift := utf8.RuneCountInString(a.text)
-	for _, st := range runLanguages(b) {
-		out = append(out, langStretch{start: st.start + shift, end: st.end + shift, lang: st.lang})
+// appendLanguages adds the stretches of tr's text to langs, in place. at is where
+// that text begins.
+func appendLanguages(langs []langStretch, at int, tr textRun) []langStretch {
+	for _, st := range runLanguages(tr) {
+		st.start += at
+		st.end += at
+		if n := len(langs); n > 0 && langs[n-1].lang == st.lang && langs[n-1].end == st.start {
+			langs[n-1].end = st.end
+			continue
+		}
+		langs = append(langs, st)
 	}
-	return out
+	return langs
 }

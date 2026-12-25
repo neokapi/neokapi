@@ -240,12 +240,30 @@ type CellPosition struct {
 	// Rows is how many rows the table has, and only the last block of a table
 	// with rows after it says so: the rows before a block follow from its Row.
 	Rows int `json:"rows,omitempty"`
+	// Blanks are the empty cells of the table with a colour of their own: the
+	// ones since the block before, and on the last block of a table also the ones
+	// after it.
+	Blanks []BlankFill `json:"blanks,omitempty"`
 }
 
 // TableSize is how many rows and columns a table has.
 type TableSize struct {
 	Rows    int `json:"rows"`
 	Columns int `json:"columns"`
+	// Blanks are its cells with a colour of their own. All of them are empty.
+	Blanks []BlankFill `json:"blanks,omitempty"`
+}
+
+// BlankFill is the colour of empty cells side by side in a row of a table. An
+// empty cell has no block to carry it.
+type BlankFill struct {
+	// Row and Column are the first cell's, counting from 1.
+	Row    int `json:"row"`
+	Column int `json:"column"`
+	// Columns is how many the cells reach over, and left out for one.
+	Columns int `json:"columns,omitempty"`
+	// Background is the colour.
+	Background Color `json:"background"`
 }
 
 // MaxTableRows and MaxTableColumns are the rows and columns of the largest table

@@ -209,6 +209,9 @@ func tsType(t reflect.Type) (string, error) {
 		reflect.Float32, reflect.Float64:
 		return "number", nil
 	case reflect.String:
+		if name, ok := stringUnionTypes[t]; ok {
+			return name, nil
+		}
 		return "string", nil
 	case reflect.Interface:
 		return "unknown", nil

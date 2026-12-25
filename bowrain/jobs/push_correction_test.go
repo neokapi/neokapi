@@ -36,6 +36,8 @@ type checkout struct {
 	// version.
 	decorate func(*model.Block)
 	pushes   int
+	// sent is how many blocks the last push sent.
+	sent int
 }
 
 const guide = "guide.md"
@@ -109,6 +111,7 @@ func (c *checkout) pushFiles(files map[string][]*model.Block, extra map[string]a
 		}
 	}
 	c.pushes++
+	c.sent = len(send)
 	manifest := map[string]any{
 		"stream": c.stream, "tree": venue.TreeFromBlocks(files), "scope": []string{"*.md"}, "items": items,
 	}

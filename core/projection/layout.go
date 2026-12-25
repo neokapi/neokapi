@@ -19,6 +19,8 @@ type place struct {
 	slots []int
 	// column counts from 0, over the columns of the layout.
 	column, colSpan, rowSpan int
+	// fill is the colour of a blank cell.
+	fill model.Color
 }
 
 // MostColumns is the widest table a position is believed for, unless a row holds
@@ -43,11 +45,13 @@ const mostGaps = 50_000_000
 // grid leave far more blanks than there are cells: the layout then keeps only the
 // columns where a cell starts or ends, and draws blanks beside one another as one.
 //
+// fills are the colours of empty cells, in any order.
+//
 // tableGrid in packages/ui (FormatPreview.tsx) does the same for the cells of a
 // passage. Both are tested on testdata/table-layout.json.
-func layOut(columns int, rows [][]slot) (width int, out [][]place) {
+func layOut(columns int, rows [][]slot, fills ...model.BlankFill) (width int, out [][]place) {
 	var l layout
-	return l.run(columns, rows)
+	return l.run(columns, rows, fills)
 }
 
 // layout is the state of layOut.
@@ -61,7 +65,7 @@ type layout struct {
 	steps int
 }
 
-func (l *layout) run(columns int, rows [][]slot) (width int, out [][]place) {
+func (l *layout) run(columns int, rows [][]slot, fills []model.BlankFill) (width int, out [][]place) {
 	most, count := MostColumns, 0
 	for _, row := range rows {
 		most = max(most, len(row))
@@ -99,17 +103,29 @@ func (l *layout) run(columns int, rows [][]slot) (width int, out [][]place) {
 		width = max(width, min(reach, most))
 	}
 
+	filled := make(map[int][]model.BlankFill, len(rows))
+	for _, f := range model.CheckedBlanks(fills) {
+		if f.Row <= len(rows) && f.Column <= width {
+			filled[f.Row-1] = append(filled[f.Row-1], f)
+		}
+	}
+
 	// index is the place in the row of every column drawn, by where the column
-	// starts, and of the end of the last one.
+	// starts, and of the end of the last one. starts is the other way around.
 	last := width + 1
 	sparse := width*len(rows) > budget
 	index := make(map[int]int, width+1)
+	starts := []int{1, last}
 	if sparse {
-		starts := []int{1, last}
 		for _, row := range own {
 			for _, c := range row {
 				c.end = min(c.end, last)
 				starts = append(starts, c.column, c.end)
+			}
+		}
+		for _, row := range filled {
+			for _, f := range row {
+				starts = append(starts, f.Column, min(f.End(), last))
 			}
 		}
 		slices.Sort(starts)
@@ -127,14 +143,33 @@ func (l *layout) run(columns int, rows [][]slot) (width int, out [][]place) {
 	out = make([][]place, len(rows))
 	above, covered = nil, 0
 	for r := range rows {
+		colors := filled[r]
+		slices.SortStableFunc(colors, func(a, b model.BlankFill) int { return cmp.Compare(a.Column, b.Column) })
 		blanks := func(from, to int) {
-			step := 1
-			if sparse {
-				step = to - from
-			}
-			for i := from; i < to; i += step {
+			for i := from; i < to; {
 				l.steps++
-				out[r] = append(out[r], place{column: i, colSpan: step, rowSpan: 1})
+				at := i + 1
+				if sparse {
+					at = starts[i]
+				}
+				for len(colors) > 0 && colors[0].End() <= at {
+					l.steps++
+					colors = colors[1:]
+				}
+				p := place{column: i, colSpan: 1, rowSpan: 1}
+				end := to // the first column with another colour
+				if len(colors) > 0 {
+					if f := colors[0]; f.Column <= at {
+						p.fill, end = f.Background, index[min(f.End(), last)]
+					} else {
+						end = index[min(f.Column, last)]
+					}
+				}
+				if sparse {
+					p.colSpan = min(max(end, i+1), to) - i
+				}
+				out[r] = append(out[r], p)
+				i += p.colSpan
 			}
 		}
 		above = l.across(above, own[r], r)

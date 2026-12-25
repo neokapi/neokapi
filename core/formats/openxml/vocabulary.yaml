@@ -119,3 +119,69 @@ constructs:
         The writer authors `<w:br/>` canonically when the Ph carries no Data
         (writer.go ~L3149-3152), else replays the captured `<w:br .../>`;
         the round-trip suite proves breaks survive.
+
+  # How a document looks (core/model/appearance.go). The Word reader records it
+  # after the styles, the table styles and the theme. The writer keeps the markup
+  # of the file.
+
+  - construct: appearance.align
+    expressible: true
+    read:
+      status: lossy
+      kinds: {Word: lossless, Excel: dropped, PowerPoint: dropped}
+      evidence: [openxml.TestWMLAppearance_Paragraphs]
+      notes: >-
+        An outright w:jc of start is the default, so it is not recorded.
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack]
+
+  - construct: appearance.color
+    expressible: true
+    read:
+      status: lossy
+      kinds: {Word: lossless, Excel: dropped, PowerPoint: dropped}
+      evidence: [openxml.TestWMLAppearance_Runs]
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack]
+
+  - construct: appearance.background
+    expressible: true
+    read:
+      status: lossy
+      kinds: {Word: lossless, Excel: dropped, PowerPoint: dropped}
+      evidence: [openxml.TestWMLAppearance_Runs]
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack]
+
+  - construct: appearance.size
+    expressible: true
+    read:
+      status: lossy
+      kinds: {Word: lossless, Excel: dropped, PowerPoint: dropped}
+      evidence: [openxml.TestWMLAppearance_BodySize]
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack]
+
+  - construct: appearance.cell-background
+    expressible: true
+    read:
+      status: lossy
+      kinds: {Word: lossless, Excel: dropped, PowerPoint: dropped}
+      evidence: [openxml.TestWMLAppearance_Cells]
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack]
+
+  - construct: appearance.empty-cell-background
+    expressible: true
+    read:
+      status: lossy
+      kinds: {Word: lossless, Excel: dropped, PowerPoint: dropped}
+      evidence: [openxml.TestWMLAppearance_Cells]
+    write:
+      status: lossless
+      evidence: [openxml.TestWMLAppearance_WrittenBack]

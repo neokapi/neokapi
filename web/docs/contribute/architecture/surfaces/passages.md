@@ -160,6 +160,14 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   as a cell**, with its border and no text, no count and no mark. The size is the
   document's own claim, so a surface draws no more empty cells than the units
   account for, and joins those that stand beside one another beyond that.
+- **What the document looks like**, on a unit and on parts of its own edition:
+  alignment, colours and relative size, by the names of the
+  [content model](../foundations/content-model.md#appearance). The colour of a
+  table cell stands with its position, and the colours of empty cells with the
+  position of the text they stand beside. A part of a text has a look only in the
+  edition the document was read in. A translation shows what holds for its whole
+  text and its cell. A surface keeps every text readable on the background it
+  draws, and draws the marks over the document's colours.
 - **The ladder**, described below.
 - **The marks**, described below.
 - **The link**, when the project is connected to a server.

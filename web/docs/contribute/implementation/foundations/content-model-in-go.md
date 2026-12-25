@@ -125,6 +125,66 @@ would use about a quarter of a gigabyte to store one enum and four small
 integers per cell. No other annotation in the vocabulary is common enough to
 justify moving it out of the map, so the map stores all the others.
 
+## Tables {#tables}
+
+A text of a table has its place in `StructureAnnotation.Cell`, a `CellPosition`:
+
+| Field | What it holds |
+| --- | --- |
+| `Table` | The name of the table's first block, the same for each of its cells |
+| `Row`, `Column` | The place from the start of the table, counted from one with empty and covered cells |
+| `Columns` | How many columns the table has, where the format states it |
+| `Rows` | How many rows it has, on the last text of a table that ends in empty rows |
+| `Blanks` | The colours of the empty cells before the text, and after it at the end of the table. Neighbours of one colour in a row are one entry. |
+
+`TablesBefore` and `TablesAfter` on the same annotation hold the sizes of the
+tables without any text that stand beside the block, and the colours of their
+cells. `ColSpan` and `RowSpan` say how many columns and rows a merged cell covers.
+
+A document can claim any number, so nothing reads these fields as they stand.
+`Block.TablePlace` holds a place to the largest table there is, and
+`model.CheckedBlanks` drops what is no colour. `projection.TableCells` and, in
+TypeScript, `tableGrid` turn the places into rows and columns. Both follow
+`core/projection/testdata/table-layout.json`. A reader fills the fields through
+`format.TableSizes`, which also limits how many coloured empty cells a table
+records: 1,000, and 20 more for each of its texts. Beyond that the colour is
+dropped, and the empty cell stays.
+
+## Appearance {#appearance}
+
+`core/model/appearance.go` holds the names ([the decision](../../architecture/foundations/content-model.md#appearance)).
+A reader collects a `model.Look` for each stretch of text and calls
+`Block.MarkAppearance` once with the stretches and what covers the block.
+`MarkAppearance` joins neighbours that look the same, moves what all of them
+share onto the block, and writes nothing where nothing is left. A block drawn on
+a surface is read through `Block.Appearance` and `Block.TextLooks`. Two reads of
+one file give the same spans in the same order, so an unchanged file sends
+nothing to a server.
+
+**Word.** `core/formats/openxml/wml_appearance.go` resolves the styles in the
+order Word does: document defaults, the table style with its conditional parts,
+the paragraph style, the character style, then what the run states. A chain of
+styles is followed for a limited number of links, and a style that names itself
+ends its chain. `theme.go` reads the twelve colours of the theme and works out
+tints and shades. The size is measured against the document's default paragraph
+style over the document defaults. A document that states neither has the 10 points
+of the standard. The size of a heading is measured against its own style, because
+its role already says that it is large. The part of a table style for the last row is applied only where
+the file marks the row with `w:cnfStyle`, and a document that maps the theme
+colours to other names (`w:clrSchemeMapping`) is read without that mapping.
+
+**On a page.** `drawLook` in `packages/kapi-format/src/look.ts` turns the names
+into a colour for a light page and one for a dark page, for the web and the
+phone. It keeps the colour of the document as long as its contrast with the
+background is 4.5 to 1, and otherwise makes it lighter or darker. A light, pale
+background becomes its dark counterpart in the dark theme. A strong colour, such as
+the yellow of a highlighter, stays.
+
+**On a server.** `model.ComputeLayoutHash` covers the place in the table and the
+appearance. The server records it for each block when a file is pushed, under the
+advisory property `@layout`, and compares it with the next push. A server filled by
+a kapi that did not read the appearance gets each such block once.
+
 ## Run projections {#run-projections}
 
 ```go

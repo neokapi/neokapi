@@ -9,6 +9,7 @@ export * from "./kbf.ts";
 export * from "./run-projection.ts";
 export * from "./code-display.ts";
 export * from "./shown.ts";
+export * from "./look.ts";
 export * from "./character-reference.ts";
 export * from "./code-key.ts";
 export * from "./markdown-runs.ts";

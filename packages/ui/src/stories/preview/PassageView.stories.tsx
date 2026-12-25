@@ -20,6 +20,9 @@ import {
   component,
   documentPage,
   everyKind,
+  form,
+  formTranslated,
+  formWords,
   guide,
   longTable,
   looseCells,
@@ -272,6 +275,21 @@ export const SeveralPlaces: Story = {
     />
   ),
 };
+
+/** A form with the colours, sizes and edges of its Word file. The place is in a
+ *  cell with a colour, and what is recorded there stays readable. */
+export const InItsOwnColours: Story = { args: { passage: form } };
+
+/** The words asked for stand out from a highlight of the document's. */
+export const WordsOnAHighlight: Story = { args: { passage: formWords } };
+
+/** A translation takes the look of the whole text, and its original keeps the
+ *  look of single words. */
+export const ColoursInBothLanguages: Story = {
+  args: { passage: formTranslated, reading: "both" },
+};
+
+export const PhoneWidthColours: Story = { args: { passage: form }, decorators: onAPhone };
 
 /** A phone's width, with the translation over its source. */
 export const PhoneWidth: Story = { args: { passage: translated }, decorators: onAPhone };

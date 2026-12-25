@@ -122,7 +122,7 @@ func buildStyleRoleMap(stylesXML []byte) styleRoleMap {
 	}
 	out := make(styleRoleMap)
 	for id := range raws {
-		if r := resolveStyleRole(id, raws, make(map[string]bool)); r.role != "" {
+		if r := resolveStyleRole(id, raws); r.role != "" {
 			out[id] = r
 		}
 	}
@@ -133,42 +133,41 @@ func buildStyleRoleMap(stylesXML []byte) styleRoleMap {
 }
 
 // resolveStyleRole resolves the role a single styleId implies, walking the
-// basedOn chain when the style itself carries no heading/title signal. The
-// visited set guards against cycles in malformed styles.xml.
-func resolveStyleRole(id string, raws map[string]*rawStyle, visited map[string]bool) paraRole {
-	if id == "" || visited[id] {
-		return paraRole{}
-	}
-	visited[id] = true
-	r, ok := raws[id]
-	if !ok {
-		// Style referenced (e.g. via basedOn) but not defined here: fall
-		// back to the built-in styleId convention.
-		return builtinStyleRole(id)
-	}
-	// Only paragraph styles map to block roles. CT_Style@type defaults to
-	// "paragraph" when omitted.
-	if r.typ != "" && r.typ != "paragraph" {
-		return paraRole{}
-	}
-	if br := builtinStyleRole(id); br.role != "" {
-		return br
-	}
-	if nr := nameRole(r.name); nr.role != "" {
-		return nr
-	}
-	if r.outlineLvl >= 0 {
-		return paraRole{role: model.RoleHeading, level: min(r.outlineLvl+1, 9)}
-	}
-	// A list style (Word's "List Bullet", "List Number" and what is based on
-	// them) carries the numbering in its own pPr, so its paragraphs declare
-	// no numPr of their own. The style marks them as list items the way a
-	// paragraph-level numPr does.
-	if r.numbered {
-		return paraRole{role: model.RoleListItem}
-	}
-	if r.basedOn != "" {
-		return resolveStyleRole(r.basedOn, raws, visited)
+// basedOn chain when the style itself carries no heading/title signal. The walk
+// ends after maxStyleLinks styles, which ends a circle too.
+func resolveStyleRole(id string, raws map[string]*rawStyle) paraRole {
+	for range maxStyleLinks {
+		if id == "" {
+			break
+		}
+		r, ok := raws[id]
+		if !ok {
+			// Style referenced (e.g. via basedOn) but not defined here: fall
+			// back to the built-in styleId convention.
+			return builtinStyleRole(id)
+		}
+		// Only paragraph styles map to block roles. CT_Style@type defaults to
+		// "paragraph" when omitted.
+		if r.typ != "" && r.typ != "paragraph" {
+			break
+		}
+		if br := builtinStyleRole(id); br.role != "" {
+			return br
+		}
+		if nr := nameRole(r.name); nr.role != "" {
+			return nr
+		}
+		if r.outlineLvl >= 0 {
+			return paraRole{role: model.RoleHeading, level: min(r.outlineLvl+1, 9)}
+		}
+		// A list style (Word's "List Bullet", "List Number" and what is based on
+		// them) carries the numbering in its own pPr, so its paragraphs declare
+		// no numPr of their own. The style marks them as list items the way a
+		// paragraph-level numPr does.
+		if r.numbered {
+			return paraRole{role: model.RoleListItem}
+		}
+		id = r.basedOn
 	}
 	return paraRole{}
 }
@@ -246,12 +245,13 @@ func attrLocalVal(start xml.StartElement, local string) string {
 // whatever its style, unless it sits in a table cell. It also records the
 // part's plane (header/footer → furniture, comments → metadata) and
 // per-paragraph visibility (a fully hidden paragraph → hidden), the §8
-// structure facets. All additive stand-off metadata; never serialized back,
+// structure facets, and how the paragraph looks (markAppearance). All additive stand-off metadata; never serialized back,
 // so byte-faithful round-trip is unaffected.
 func (p *wmlParser) applyParagraphRole(block *model.Block, paraStyleID, rawParaProps string, hidden bool) {
 	if block == nil {
 		return
 	}
+	p.markAppearance(block, paraStyleID, rawParaProps)
 	runningPart := p.partRole == model.RolePageHeader || p.partRole == model.RolePageFooter
 	if runningPart && p.cellDepth == 0 {
 		block.SetSemanticRole(p.partRole, 0)

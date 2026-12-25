@@ -81,6 +81,13 @@ td .gap {
   }
 }
 
+/* In a cell with a colour the bar takes the ink that can be read on it. */
+@media (hover: hover) {
+  .view[data-page] :is(td, th)[data-look="ground"] .around:hover::before {
+    border-inline-start-color: currentColor;
+  }
+}
+
 .view[data-page] .place:focus-visible {
   outline: none;
 }
@@ -210,9 +217,17 @@ td .gap {
   -webkit-box-decoration-break: clone;
 }
 
+/* On a colour of the document's the words asked for stay the clearest thing: they
+   take the page's own ink on a fill that nothing shows through. */
+[data-look] .words {
+  background: color-mix(in oklab, var(--primary) 26%, var(--doc-bg, var(--card)));
+  color: var(--page-ink, var(--card-foreground));
+}
+
 /* The words a document was searched for, in every text (found.ts). */
 ::highlight(passage-found) {
-  background-color: color-mix(in oklab, var(--primary) 26%, transparent);
+  background-color: color-mix(in oklab, var(--primary) 26%, var(--card));
+  color: var(--card-foreground);
 }
 
 .link {

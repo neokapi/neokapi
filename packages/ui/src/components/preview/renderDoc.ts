@@ -30,7 +30,8 @@
 // renderer can switch source↔target, highlight annotations, and animate
 // transitions without re-walking the tree.
 
-import { otherBranch, projectRuns, type RunSpec } from "@neokapi/kapi-format";
+import type { BlankFill } from "@neokapi/contract-types";
+import { otherBranch, projectRuns, type DocumentLook, type RunSpec } from "@neokapi/kapi-format";
 import { localeOfVariant } from "../../lib/text-direction";
 import { formatFamily } from "./formatFamily";
 import type { SpanInfo } from "../../types/span";
@@ -80,6 +81,8 @@ export interface RenderLine {
   level?: number;
   /** Where the line sits in a table, when it is in one and its place is known. */
   cell?: RenderCellPlace;
+  /** How the document shows the line, where it is not as the text around it. */
+  look?: DocumentLook;
   /**
    * The tables with no text that stand right before and right after the line.
    * No line tells of them otherwise.
@@ -131,12 +134,18 @@ export interface RenderCellPlace {
   rows?: number;
   /** The table's text begins with this line, so the rows above it are empty. */
   first?: boolean;
+  /** The colour of the cell. */
+  background?: { value: string };
+  /** The colours of empty cells of the table. */
+  blanks?: readonly BlankFill[];
 }
 
 /** How many rows and columns a table has. */
 export interface RenderTableSize {
   rows: number;
   columns: number;
+  /** The colours of its cells. */
+  blanks?: readonly BlankFill[];
 }
 
 export interface RenderSlide {

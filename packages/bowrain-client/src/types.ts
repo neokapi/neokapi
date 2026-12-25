@@ -6,10 +6,13 @@
 
 import {
   PERSON_REASONS,
+  type Color,
   type DecisionReason,
   type OverlayView,
+  type PassageAppearance,
   type PersonReason,
   type ReviewContext,
+  type TextLook,
 } from "@neokapi/contract-types";
 import type { Run } from "@neokapi/kapi-format";
 
@@ -661,6 +664,12 @@ export interface BlockInfo {
   level?: number;
   /** "markdown" when the block's text is written in Markdown. */
   markup?: string;
+  /** How the block looks as a whole, where that differs from the document's default. */
+  appearance?: PassageAppearance;
+  /** How the parts of the source look. */
+  looks?: TextLook[];
+  /** The colour of the table cell the block stands in. */
+  cell_background?: Color;
   translatable?: boolean;
 }
 
@@ -680,6 +689,12 @@ export interface DocumentBlock {
   level?: number;
   /** "markdown" when the text is written in Markdown. */
   markup?: string;
+  /** How the text looks as a whole in the document, in every language. */
+  appearance?: PassageAppearance;
+  /** How the parts of the source look in the document. */
+  looks?: TextLook[];
+  /** The colour of the table cell the text stands in. */
+  cellBackground?: Color;
   source: Run[];
   /** The translation in the language asked for; absent when it has none. */
   target?: Run[];

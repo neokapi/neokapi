@@ -9,12 +9,25 @@
 import type {
   Anchor,
   Passage,
+  PassageCell,
   PassageMark,
   PassageRole,
   PassageText,
   PassageUnit,
 } from "@neokapi/contract-types";
-import { otherBranch, parseEditionKey, projectRuns, type RunSpec } from "@neokapi/kapi-format";
+import {
+  cutByLook,
+  groundOf,
+  otherBranch,
+  parseEditionKey,
+  placeLooks,
+  projectRuns,
+  type DocumentLook,
+  type DrawnLook,
+  type PlacedLook,
+  type RunSpec,
+  type ThemedColor,
+} from "@neokapi/kapi-format";
 import { charSpanForAnchor, type CharSpan } from "../preview/anchor";
 import {
   runsCodes,
@@ -56,6 +69,11 @@ export interface PlacedText {
   marks: PlacedMark[];
   /** The marks about the whole edition. */
   whole: PassageMark[];
+  /**
+   * The words that look different in the document. Only its own edition has any:
+   * nothing says which words of a translation they are.
+   */
+  looks: PlacedLook[];
   /** Where the words asked for are, when the place names some in this edition. */
   words?: CharSpan;
   status?: string;
@@ -117,6 +135,12 @@ export function placePassage(passage: Passage): PlacedUnit[] {
       side: "source",
       text: unit.source,
       marks: own,
+      looks: placeLooks(
+        unit.source.runs as Run[],
+        unit.looks,
+        unit.role === "heading",
+        behindText(unit),
+      ),
       ...(passage.document.language
         ? { edition: passage.document.language, locale: passage.document.language }
         : {}),
@@ -152,10 +176,16 @@ export function placePassage(passage: Passage): PlacedUnit[] {
   });
 }
 
+/** The colour of the document's own that stands behind a unit's text. */
+function behindText({ appearance, cell }: PassageUnit): ThemedColor | undefined {
+  return groundOf(appearance?.background) ?? groundOf(cell?.background);
+}
+
 function placeText(of: {
   side: TextSide;
   text: PassageText;
   marks: PassageMark[];
+  looks?: PlacedLook[];
   edition?: string;
   locale?: string;
   words?: Anchor;
@@ -184,6 +214,7 @@ function placeText(of: {
     codes: runsCodes(runs),
     marks: assignLanes(inText),
     whole,
+    looks: of.looks ?? [],
     ...(words && words.end > words.start ? { words } : {}),
     ...(of.text.status ? { status: of.text.status } : {}),
     waiting: of.text.waiting ?? false,
@@ -217,30 +248,38 @@ export interface TextPiece {
   ends: PlacedMark[];
   /** The stretch is among the words asked for. */
   words: boolean;
+  /** How the stretch looks in the document, where it is not as the rest. */
+  look?: DrawnLook;
 }
 
 /**
- * Cuts a text where a mark or the words asked for begin or end. A stretch
- * keeps every mark on it, so two marks on the same words are both there.
+ * Cuts a text where a mark, a look or the words asked for begin or end. A
+ * stretch keeps every mark on it, so two marks on the same words are both there.
  */
-export function textPieces(placed: Pick<PlacedText, "text" | "marks" | "words">): TextPiece[] {
-  const { text, marks, words } = placed;
+export function textPieces(
+  placed: Pick<PlacedText, "text" | "marks" | "words"> & { looks?: readonly PlacedLook[] },
+): TextPiece[] {
+  const { text, marks, words, looks = [] } = placed;
   if (text === "") return [];
   const cuts = new Set([0, text.length]);
   for (const m of marks) if (m.end > m.start) cuts.add(m.start).add(m.end);
   if (words) cuts.add(words.start).add(words.end);
   const at = [...cuts].filter((c) => c >= 0 && c <= text.length).sort((a, b) => a - b);
-  return at.slice(0, -1).map((start, i) => {
+  const next = { index: 0 };
+  return at.slice(0, -1).flatMap((start, i) => {
     const end = at[i + 1];
     const on = marks
       .filter((m) => m.start <= start && m.end >= end && m.end > m.start)
       .sort((a, b) => a.lane - b.lane);
-    return {
-      text: text.slice(start, end),
+    const among = words !== undefined && words.start <= start && words.end >= end;
+    const pieces = cutByLook(text.slice(start, end), start, looks, next);
+    return pieces.map(({ text: part, look }, n) => ({
+      text: part,
       marks: on,
-      ends: on.filter((m) => m.end === end),
-      words: words !== undefined && words.start <= start && words.end >= end,
-    };
+      ends: n === pieces.length - 1 ? on.filter((m) => m.end === end) : [],
+      words: among,
+      ...(look ? { look } : {}),
+    }));
   });
 }
 
@@ -400,6 +439,24 @@ function readsAsKeys(units: readonly PlacedUnit[]): boolean {
   return units.length > 0 && units.every((u) => u.unit.role === "text" && !!u.unit.name);
 }
 
+/** Whether two units stand in the same cell of the same table. */
+function sameCell(a: PassageCell, b: PassageCell | undefined): boolean {
+  return a.table === b?.table && a.row === b.row && a.column === b.column;
+}
+
+/**
+ * How a unit looks in the document. The cell of the place in focus holds more
+ * than its text: what is recorded about it, and what a reader can do. Those need
+ * the app's own colours, so there the colour of the cell goes behind its text.
+ */
+export function unitLook(
+  { appearance, cell }: PassageUnit,
+  place: PassageCell | undefined,
+): DocumentLook | undefined {
+  if (!cell?.background || !sameCell(cell, place)) return appearance;
+  return { background: cell.background, ...appearance };
+}
+
 /** The units as the document the preview kit draws, each one by its role. */
 export function passageDoc(
   passage: Passage,
@@ -410,10 +467,12 @@ export function passageDoc(
   // A gettext catalog names each message by its source text, and a column of
   // the same words beside it says nothing.
   const named = keyed && units.some((u) => u.unit.name !== u.source.text);
+  const place = units.find((u) => u.focus)?.unit.cell;
   const lines = units.map((u): RenderLine => {
     const { unit } = u;
     const main = mainText(u, first);
     const cell = unit.cell;
+    const look = unitLook(unit, place);
     return {
       id: u.id,
       text: main.text,
@@ -424,6 +483,7 @@ export function passageDoc(
       ...(unit.role === "heading" ? { level: unit.level || 2 } : {}),
       ...(unit.role === "code" || BLANK_LINE.test(main.text) ? { preserveWhitespace: true } : {}),
       ...(named ? { key: unit.name } : {}),
+      ...(look ? { look } : {}),
       ...(cell
         ? {
             cell: {
@@ -437,6 +497,8 @@ export function passageDoc(
               ...(cell.columns && !passage.only ? { columns: cell.columns } : {}),
               ...(cell.rows ? { rows: cell.rows } : {}),
               ...(cell.first ? { first: true } : {}),
+              ...(cell.background && !sameCell(cell, place) ? { background: cell.background } : {}),
+              ...(cell.blanks && !passage.only ? { blanks: cell.blanks } : {}),
             },
           }
         : {}),

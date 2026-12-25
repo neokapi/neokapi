@@ -120,6 +120,7 @@ const (
 	relTypeChart         = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart"
 	relTypeDiagramData   = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData"
 	relTypeStyles        = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+	relTypeTheme         = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme"
 	relTypeSettings      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings"
 	relTypeWorksheet     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
 	relTypeSharedStrings = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings"

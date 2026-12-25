@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { findingToneMarkClass } from "../../lib/finding-severity";
-import { overlayStyle, resolveOverlaySpans } from "./overlayHighlight";
+import { overlayStyle, overlayTypes, resolveOverlaySpans } from "./overlayHighlight";
 import type { OverlayView, Run } from "./types";
 
 const runs: Run[] = [{ text: "the server and the server list" }];
@@ -69,6 +69,12 @@ describe("span facts", () => {
     const [span] = resolveOverlaySpans([fact("role", { role: "code" })], "source", runs);
     expect(span.style.className).toContain("bg-transparent");
     expect(span.style.className).toContain("text-current");
+  });
+
+  it("puts no mark on words that only look different", () => {
+    const overlays = [fact("appearance", {}), fact("role", { role: "code" })];
+    expect(resolveOverlaySpans(overlays, "source", runs)).toHaveLength(1);
+    expect(overlayTypes(overlays)).toEqual(["role"]);
   });
 });
 

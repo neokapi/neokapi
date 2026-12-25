@@ -72,12 +72,10 @@ the drawn document with `layOut` in `core/projection`. Both are tested on
 than units is drawn with the columns a unit begins or ends in, and the empty
 cells between them are one wide cell.
 
-A push sends a block again when its content, name, type or properties change.
-The position and the size are none of these (`model.ComputeContextHash`), though
-many formats name a cell by its row and column. A table that a server
-received before its reader recorded positions therefore has none there until its
-blocks are sent again, and its units have no `cell`. A surface draws those units
-as a plain list.
+A push sends a block again when its position, the size of its table or its look
+changes (`model.ComputeLayoutHash`). A table that a server received before its
+reader recorded positions therefore has none there until the next push of its
+file, and its units have no `cell`. A surface draws those units as a plain list.
 
 A cursor is `p1b:` or `p1a:` followed by the base64url key of the block it
 continues from. It names a block and no offset, so an edit elsewhere in the

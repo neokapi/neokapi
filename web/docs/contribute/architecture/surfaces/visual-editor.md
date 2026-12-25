@@ -165,6 +165,9 @@ literal text, so it matches the span text that the engine extracted. If it
 cannot find a span's text, it drops the span so the mark is never placed in the
 wrong position.
 
+**What a document looks like is no mark.** The `appearance` overlay is drawn as
+the colour and size of its words, under the marks, and it has no tooltip.
+
 **For overlaps, the innermost span applies.** The narrowest covering span
 controls each character, so a term inside an entity still shows as the term.
 
