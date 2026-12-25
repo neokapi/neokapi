@@ -36,7 +36,6 @@ var (
 type tableTransformer struct{}
 
 func (tableTransformer) Transform(node *ast.Paragraph, reader text.Reader, pc parser.Context) {
-	pos := node.Pos()
 	lines := node.Lines()
 	if lines.Len() < 2 {
 		return
@@ -56,7 +55,7 @@ func (tableTransformer) Transform(node *ast.Paragraph, reader text.Reader, pc pa
 		}
 		table := east.NewTable()
 		table.Alignments = alignments
-		table.SetPos(pos)
+		table.SetPos(header.Pos())
 		table.AppendChild(table, east.NewTableHeader(header))
 		cells, missing := len(alignments), 0
 		for j := i + 1; j < lines.Len(); j++ {
