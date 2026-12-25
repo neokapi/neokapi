@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -1013,7 +1014,7 @@ func (o StreamCreateOutput) FormatText(w io.Writer) error {
 	if o.Description != "" {
 		fmt.Fprintf(w, "Description: %s\n", o.Description)
 	}
-	fmt.Fprintf(w, "\nSwitch to it with: kapi push --stream %s\n", o.Name)
+	fmt.Fprintf(w, "\nSwitch to it with: kapi push --stream %s\n", termtext.ShellArg(o.Name))
 	return nil
 }
 
@@ -1028,7 +1029,7 @@ type StreamTagOutput struct {
 
 func (o StreamTagOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "Tagged the translations of stream %s as release %s\n", o.Stream, o.Name)
-	fmt.Fprintf(w, "\nPull them again with: kapi pull --at %s\n", o.Name)
+	fmt.Fprintf(w, "\nPull them again with: kapi pull --at %s\n", termtext.ShellArg(o.Name))
 	return nil
 }
 
@@ -1168,7 +1169,7 @@ func (o StreamStatusOutput) FormatText(w io.Writer) error {
 			fmt.Fprintln(w, "State:  main (base stream)")
 		} else {
 			fmt.Fprintln(w, "State:  not created on the server yet")
-			fmt.Fprintf(w, "  Create it with: kapi stream create %s\n", o.Stream)
+			fmt.Fprintf(w, "  Create it with: kapi stream create %s\n", termtext.ShellArg(o.Stream))
 			return nil
 		}
 	} else {

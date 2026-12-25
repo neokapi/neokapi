@@ -297,7 +297,7 @@ func signInFor(serverURL string) (*config.StoredAuth, error) {
 		authServer = config.NormalizeServerURL(stored.ServerURL)
 	}
 	return nil, fmt.Errorf("auth token is for %s but project points to %s: run `kapi auth login --server %s` (in CI, set %s beside %s)",
-		authServer, serverURL, serverURL, config.ServerURLEnvVar, config.TokenEnvVar)
+		authServer, serverURL, termtext.ShellArg(serverURL), config.ServerURLEnvVar, config.TokenEnvVar)
 }
 
 // NewBundleConnectorOnStream creates a Connector that pulls from published

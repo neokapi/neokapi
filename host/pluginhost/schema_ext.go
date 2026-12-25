@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 	"gopkg.in/yaml.v3"
 )
 
@@ -67,7 +68,7 @@ func RegisterSchemaExtensions(host *Host, onWarn func(msg string)) {
 		// a local one. The plugin needs an update instead.
 		if replacement, retired := project.RetiredProjectKey(reg.Extension.Name); retired && scope == project.ScopeProject {
 			onWarn(fmt.Sprintf("plugin %q %s declares the kapi.yaml key %s:, which kapi no longer reads (use %s); update the plugin: kapi plugin update %s",
-				reg.Plugin.Name(), reg.Plugin.Version(), reg.Extension.Name, replacement, reg.Plugin.Name()))
+				reg.Plugin.Name(), reg.Plugin.Version(), reg.Extension.Name, replacement, termtext.ShellArg(reg.Plugin.Name())))
 			continue
 		}
 

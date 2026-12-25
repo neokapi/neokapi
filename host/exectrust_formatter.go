@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // Formatter trust: a comment edit runs the formatter the edited file's project
@@ -22,9 +23,9 @@ import (
 type formatterTrust struct {
 	// env is set when KAPI_TRUST_EXEC grants execution trust to this process.
 	env bool
-	// ask puts the question to a person and returns the answer. It is nil
-	// where nobody can answer.
-	ask func(site project.ExecSite) (bool, error)
+	// ask puts the question to a person and returns the answer, which is
+	// recorded under key. It is nil where nobody can answer.
+	ask func(key string, site project.ExecSite) (bool, error)
 	// unanswered says how to answer when nothing is recorded and nobody can
 	// be asked.
 	unanswered string
@@ -58,8 +59,8 @@ func (a *App) applyFormatterTrust(cmd Command, changeSetOnStdin bool) *formatter
 	if changeSetOnStdin || !isTTY() {
 		return trust
 	}
-	trust.ask = func(site project.ExecSite) (bool, error) {
-		printFormatterTrustPrompt(cmd.ErrOrStderr(), site)
+	trust.ask = func(key string, site project.ExecSite) (bool, error) {
+		printFormatterTrustPrompt(cmd.ErrOrStderr(), key, site)
 		return ConfirmDefaultNo(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), "Allow this formatter to run? [y/N] ")
 	}
 	return trust
@@ -106,13 +107,13 @@ func (t *formatterTrust) decide(key, digest string, site project.ExecSite) error
 		return nil
 	case found && decision == execTrustDeny:
 		return fmt.Errorf("running %s, which %s selects, was declined (run kapi trust revoke %s to answer again)",
-			site.Name, DisplayName(key), key)
+			site.Name, DisplayName(key), termtext.ShellArg(key))
 	}
 	if t.ask == nil {
 		return fmt.Errorf("%s selects %s, which runs code the project controls, and no one has allowed it to run: %s",
 			DisplayName(key), site.Name, t.unanswered)
 	}
-	ok, err := t.ask(site)
+	ok, err := t.ask(key, site)
 	if err != nil {
 		return fmt.Errorf("ask whether %s may run: %w", site.Name, err)
 	}
@@ -203,12 +204,12 @@ func (t *formatterTrust) hash(path string) (string, error) {
 
 // printFormatterTrustPrompt states the facts the answer depends on: the file
 // that selects the formatter, what would run, and what it can reach.
-func printFormatterTrustPrompt(w io.Writer, site project.ExecSite) {
+func printFormatterTrustPrompt(w io.Writer, key string, site project.ExecSite) {
 	fmt.Fprintf(w, "\n%s selects the formatter a comment edit runs on this project's files:\n\n", site.Where)
 	fmt.Fprintln(w, formatExecSites([]project.ExecSite{site}))
 	fmt.Fprintln(w, "\nIt runs with your privileges and your environment, including any provider API")
 	fmt.Fprintln(w, "keys kapi can read, and it runs code the project controls: its executable and")
 	fmt.Fprintln(w, "the configuration it loads. Approve only if you trust the source of this project.")
 	fmt.Fprintf(w, "The answer is remembered in %s and is asked again if the formatter, what runs it or its configuration changes.\n", ExecTrustPath())
-	fmt.Fprintf(w, "kapi trust list shows the recorded answers and kapi trust revoke %s withdraws this one.\n\n", site.Where)
+	fmt.Fprintf(w, "kapi trust list shows the recorded answers and kapi trust revoke %s withdraws this one.\n\n", termtext.ShellArg(key))
 }

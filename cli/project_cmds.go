@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/skills"
 )
 
@@ -229,9 +230,9 @@ func printUncovered(cmd *cobra.Command, proposals []ProposedCollection) {
 	fmt.Fprint(w, RenderCollections(proposals))
 	fmt.Fprintln(w, "\nor run:")
 	for _, p := range proposals {
-		line := "  kapi add " + shellQuote(p.Path) + " --format " + p.Format
+		line := "  kapi add " + termtext.ShellArg(p.Path) + " --format " + p.Format
 		if p.Target != "" {
-			line += " --target " + shellQuote(p.Target)
+			line += " --target " + termtext.ShellArg(p.Target)
 		}
 		fmt.Fprintln(w, line)
 	}
@@ -251,11 +252,6 @@ func printProposalTable(w io.Writer, proposals []ProposedCollection) {
 		}
 		fmt.Fprintf(w, "    %-*s  %s, %s\n", width, p.Path, p.Format, n)
 	}
-}
-
-// shellQuote single-quotes a pattern so a shell passes it to kapi unexpanded.
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // printAgentWiring lists every file the agent wiring touched and what became

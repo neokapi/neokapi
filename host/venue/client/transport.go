@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // defaultClientTimeout is the read/connect timeout applied to all sync operations.
@@ -66,7 +68,7 @@ type ClaimRefusedError struct {
 
 func (e *ClaimRefusedError) Error() string {
 	return "the project has been claimed since this checkout was connected, or its claim token has expired: run `kapi auth login --server " +
-		e.ServerURL + "`, then `kapi auth claim` to connect this checkout to the claimed project"
+		termtext.ShellArg(e.ServerURL) + "`, then `kapi auth claim` to connect this checkout to the claimed project"
 }
 
 // NewTransport creates a bearer-authenticated transport against serverURL.

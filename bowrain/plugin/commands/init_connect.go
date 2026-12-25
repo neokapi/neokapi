@@ -13,6 +13,7 @@ import (
 	clivenue "github.com/neokapi/neokapi/cli/venue"
 
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/venue/client"
@@ -127,7 +128,7 @@ func runInitConnect(cmd *cobra.Command, _ []string) error {
 		// first, so the checkout adopts it rather than keeping its own.
 		auth, err := config.LoadAuth()
 		if err != nil || auth == nil || auth.AccessToken == "" {
-			return fmt.Errorf("not signed in; run `kapi auth login --server %s` to connect to project %s", serverURL, connectProjectID)
+			return fmt.Errorf("not signed in; run `kapi auth login --server %s` to connect to project %s", termtext.ShellArg(serverURL), connectProjectID)
 		}
 		id, err := client.ProjectContextKey(ctx, serverURL, auth.AccessToken, connectWorkspace, connectProjectID)
 		if err != nil {
@@ -157,7 +158,7 @@ func runInitConnect(cmd *cobra.Command, _ []string) error {
 		// Authenticated: requires an existing login for this server.
 		auth, err := config.LoadAuth()
 		if err != nil || auth == nil || auth.AccessToken == "" {
-			return fmt.Errorf("not signed in; run `kapi auth login --server %s`, or pass --anonymous", serverURL)
+			return fmt.Errorf("not signed in; run `kapi auth login --server %s`, or pass --anonymous", termtext.ShellArg(serverURL))
 		}
 		// Target the explicit --server / KAPI_SERVER_URL; fall back to the
 		// server recorded at login. Under KAPI_SERVER_TOKEN (CI/non-interactive)

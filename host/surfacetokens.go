@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/neokapi/neokapi/core/surface"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // A design system often states its typography and component sizes in a W3C
@@ -68,9 +69,9 @@ func (p SurfaceTokenProposal) Document() ([]byte, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# A surface profile proposed from %s.\n", p.File)
 	b.WriteString("# Review every number against the design, then:\n")
-	target := p.Out
-	if target == "" {
-		target = "<this file>"
+	target := "<this file>"
+	if p.Out != "" {
+		target = termtext.ShellArg(p.Out)
 	}
 	fmt.Fprintf(&b, "#   kapi context surface import %s\n#\n", target)
 	for _, s := range p.Sources {

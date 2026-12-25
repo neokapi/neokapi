@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -174,8 +175,9 @@ func osErrorPaths(err error) []string {
 }
 
 // ShellArg is s as one argument of a command a person copies into bash or zsh,
-// quoted when it holds anything but letters, digits and . / _ -. A document
-// inside a KPZ holds a "!", which an interactive shell expands.
+// quoted when it holds anything but letters, digits and . / _ - : @. A document
+// inside a KPZ holds a "!", which an interactive shell expands. On Windows a
+// backslash stays bare too, so that a path works in every shell there.
 //
 // Text with a character Plain takes out is written in the $'…' form, each of
 // those characters as the bytes it is made of: an escape as \x1b, a
@@ -186,7 +188,7 @@ func ShellArg(s string) string {
 		return shellEscaped(s)
 	}
 	if s != "" && !strings.ContainsFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("./_-", r))
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("./_-:@", r) || r == filepath.Separator)
 	}) {
 		return s
 	}

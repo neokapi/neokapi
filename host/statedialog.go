@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -68,7 +68,7 @@ func PendingCheckoutState(recipePath string) ([]CheckoutStateNotice, error) {
 			item.Digest = planDigest(plan)
 			if action == "relink" && len(plan.Withheld) > 0 {
 				if asked, err := project.PlanRelink(layout, layout.Root, project.RelinkOptions{SameProject: true}); err == nil && len(asked.Withheld) < len(plan.Withheld) {
-					item.SameProjectCommand = "kapi state relink --from " + shellWord(layout.Root) + " --same-project -p " + shellWord(layout.Root)
+					item.SameProjectCommand = "kapi state relink --from " + termtext.ShellArg(layout.Root) + " --same-project -p " + termtext.ShellArg(layout.Root)
 					// Stating the project releases the vault. Sync state bound
 					// to another server project stays whatever is stated.
 					item.SameProjectLeavesSignIn = len(asked.Withheld) > 0
@@ -158,20 +158,4 @@ func planDigest(plan project.StateTransfer) string {
 	parts = append(parts, plan.Servers...)
 	sum := sha256.Sum256([]byte(partjoin.NUL(parts...)))
 	return hex.EncodeToString(sum[:])
-}
-
-// shellWord quotes s for a POSIX shell when it holds anything but the
-// characters a path usually has.
-func shellWord(s string) string {
-	safe := true
-	for _, r := range s {
-		if !(r == '/' || r == '.' || r == '-' || r == '_' || r == '~' || r == ':' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')) {
-			safe = false
-			break
-		}
-	}
-	if safe && s != "" {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
