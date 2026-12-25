@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 
 /**
@@ -28,7 +29,7 @@ export function LicensesDialog({ open, onOpenChange }: LicensesDialogProps) {
         <DialogHeader>
           <DialogTitle>Licenses</DialogTitle>
           <DialogDescription>
-            The license of this app, and of the open source software in it.
+            {t("The license of this app, and of the open source software in it.")}
           </DialogDescription>
         </DialogHeader>
         <LicenseTexts />
