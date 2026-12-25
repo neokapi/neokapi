@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -186,7 +187,87 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	if err != nil {
 		return "", fmt.Errorf("record edit: %w", err)
 	}
+	// An edit made outside kapi says what a read paired by place, which is a guess
+	// where texts are equal.
+	if rec.Origin != history.OriginObserved {
+		for _, e := range edits {
+			if err := r.noteEqualTexts(ctx, e.Doc.Key, e.Doc.Path, byDoc[cmp.Or(e.Doc.Path, e.Doc.Key)]); err != nil {
+				return "", fmt.Errorf("record edit: %w", err)
+			}
+		}
+	}
 	return ids[0], nil
+}
+
+// noteEqualTexts notes the equal texts of a document again
+// (state.WorkStore.NoteEqualTexts) once set wrote a translation of one of them. A
+// verdict on such a text is then not looked for on the translation it had before.
+// The records are filed first, by what each text held before the writes, because the
+// texts can have taken other names since they were noted.
+func (r *editRecorder) noteEqualTexts(ctx context.Context, scope, path string, set []change.Transition) error {
+	before := map[model.LocaleID]map[string]state.Reading{}
+	for _, t := range set {
+		if t.Role != change.RoleDerived || t.Block == nil || t.AfterRev == t.BeforeRev {
+			continue
+		}
+		edition := t.Block.EditionKeyOf(t.Ref.Edition)
+		if edition.Canonical() != model.Variant(edition.Locale).Canonical() {
+			continue
+		}
+		if before[edition.Locale] == nil {
+			before[edition.Locale] = map[string]state.Reading{}
+		}
+		before[edition.Locale][t.Ref.Block] = readingBefore(t, r.app.SourceLocale())
+	}
+	if len(before) == 0 {
+		return nil
+	}
+	st, err := r.app.OpenProjectState(ctx, r.root)
+	if err != nil {
+		return err
+	}
+	for locale, was := range before {
+		variant := model.Variant(locale)
+		noted, err := st.EqualTexts(ctx, scope, variant)
+		if err != nil {
+			return err
+		}
+		if !writesEqualText(noted, was) {
+			continue
+		}
+		blocks, ok := r.app.translatedBlocks(ctx, r.root, path, variant)
+		if !ok {
+			continue
+		}
+		loop, source := r.app.newLoopWrites(ctx, r.root), model.LocaleID(r.app.SourceLocale())
+		records, err := documentRecords(ctx, st, scope, variant, blocks, r.app.readingWith(locale, was), loop.before(scope, string(locale)))
+		if err != nil {
+			return err
+		}
+		if err := records.refile(ctx, st, path, scope, variant); err != nil {
+			return err
+		}
+		if err := st.NoteEqualTexts(ctx, scope, variant, blocksDocument(blocks, func(b *model.Block) state.Reading { return state.ReadTarget(b, locale, source) })); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writesEqualText reports whether one of the texts written, each as it was before, has
+// the words of the equal texts among noted. The others stand beside those.
+func writesEqualText(noted []state.UnitState, written map[string]state.Reading) bool {
+	return slices.ContainsFunc(noted, func(n state.UnitState) bool {
+		if n.Revision == "" {
+			return false
+		}
+		for _, read := range written {
+			if read.HoldsBasis(n.Basis) {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // translates reports whether b, in the document doc, is a text to translate. A
@@ -235,9 +316,9 @@ type textsBefore struct {
 	edition map[string]*heldTexts
 }
 
-// reading is what the edition t changed held before it.
-func (b *textsBefore) reading(t change.Transition) state.Reading {
-	read := state.ReadSource(t.Block, model.LocaleID(b.r.app.SourceLocale()))
+// readingBefore is what the edition t changed held before it.
+func readingBefore(t change.Transition, source string) state.Reading {
+	read := state.ReadSource(t.Block, model.LocaleID(source))
 	read.Revision = t.BeforeRev
 	return read
 }
@@ -251,7 +332,7 @@ func (b *textsBefore) in(edition model.EditionKey) *heldTexts {
 	changed := map[string]state.Reading{}
 	for _, t := range b.set {
 		if t.Block != nil && editionText(t.Block.EditionKeyOf(t.Ref.Edition)) == key {
-			changed[t.Ref.Block] = b.reading(t)
+			changed[t.Ref.Block] = readingBefore(t, b.r.app.SourceLocale())
 		}
 	}
 	held := b.r.app.documentTexts(b.ctx, b.r.root, b.doc, edition, changed)
@@ -269,7 +350,7 @@ func (b *textsBefore) basis(doc string, t change.Transition, writes *loopWrites)
 		return ""
 	}
 	edition := t.Block.EditionKeyOf(t.Ref.Edition)
-	row, ok := writes.wroteIn(doc, t.Ref.Block, editionText(edition), b.reading(t), func() *heldTexts { return b.in(edition) })
+	row, ok := writes.wroteIn(doc, t.Ref.Block, editionText(edition), readingBefore(t, b.r.app.SourceLocale()), func() *heldTexts { return b.in(edition) })
 	if !ok || row.After != t.BeforeRev {
 		return ""
 	}

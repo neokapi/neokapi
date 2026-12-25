@@ -43,13 +43,13 @@ func (a *App) refileDecisions(ctx context.Context, proj *project.KapiProject, ro
 	if err != nil {
 		return err
 	}
-	lost, err := st.DropLost(ctx)
-	if err != nil {
-		return err
-	}
 	all, err := st.All(ctx)
 	if err != nil {
-		return err
+		return a.nameUnreadable(ctx, proj, root, err)
+	}
+	lost, err := st.DropLost(ctx)
+	if err != nil {
+		return a.nameUnreadable(ctx, proj, root, err)
 	}
 	type edition struct {
 		scope   string
@@ -117,6 +117,27 @@ func (a *App) refileDecisions(ctx context.Context, proj *project.KapiProject, ro
 		}
 	}
 	return nil
+}
+
+// nameUnreadable names the file of a decision that cannot be read
+// (state.UnreadableError), whose own error has the document's key. Another error is
+// returned as it is.
+func (a *App) nameUnreadable(ctx context.Context, proj *project.KapiProject, root string, err error) error {
+	var bad *state.UnreadableError
+	if !errors.As(err, &bad) {
+		return err
+	}
+	docs := a.documentIndexOrEmpty(ctx, root)
+	path, known := docs.PathOf(bad.Scope)
+	if units, uerr := a.UnitsFromProject(proj, root, ""); !known && uerr == nil {
+		if i := slices.IndexFunc(units, func(u VerifyUnit) bool { return docs.Scope(root, u.SourcePath) == bad.Scope }); i >= 0 {
+			path, known = filepath.ToSlash(relativeToRoot(root, units[i].SourcePath)), true
+		}
+	}
+	if !known {
+		return err
+	}
+	return fmt.Errorf("read the decisions on %s: %w", path, err)
 }
 
 // nameLost says which decision on the document at path no longer holds, and why.

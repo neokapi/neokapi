@@ -191,8 +191,8 @@ A decision stays with the text it was made about:
   against that block, so a text whose source or translation changed is stale
   there. A rejection follows its text in the same way as an approval.
 - **A read records nothing.** `kapi status` and `kapi check` derive the match.
-  A run, a push, a pull and a new decision file the records under the new
-  names. Each keeps its person, its time and its verdict.
+  A run, a push, a pull, a new decision and a new translation of an equal text file
+  the records under the new names. Each keeps its person, its time and its verdict.
 - Equal texts with equal translations can have different verdicts. Their order
   in the document tells them apart, and the texts that occur once say where each
   group of equal texts is. A paragraph added above a group changes nothing.
@@ -201,6 +201,9 @@ A decision stays with the text it was made about:
   texts as had it, and one more text has none. If the verdicts differ, or only
   some of the texts had one, none applies. kapi names each of these decisions, and
   the texts wait for a reviewer.
+- When one of the equal texts is written anew, its decision stays in the ledger, and
+  the text counts as not reviewed. The decision never passes to a text that still has
+  the old words, and putting the old words back doesn't bring it back by itself.
 - The server matches equal texts by the same rule when it receives a push, when
   it reads a file itself and when it writes a translation into a repository. The
   number of approvals of a text never grows, and no verdict turns into another
@@ -212,12 +215,20 @@ A decision stays with the text it was made about:
   decision under that name is about. If the two verdicts are the same, it applies.
   If they differ, the text has no verdict and waits for a reviewer, and kapi names
   the decision it lost.
-- A text that keeps its own decision in this way loses it in two cases. Another
-  checkout later decides the same words and translation otherwise, or withdraws the
-  decision, under a name that the equal texts share. Or the workspace doesn't have
-  the decision any more.
-  The text then waits for a reviewer, and the next run names what it lost. It never
-  gets the decision of the equal text.
+- A decision answers for its own text in every checkout, whatever name the text has
+  there. kapi files it where the earlier decision on that text is. When the name has
+  a decision on an equal text, kapi files the new one beside it.
+- Sometimes nothing says whether two decisions on the same words and translation are
+  about one text or about two equal ones. If the verdicts are the same, both texts
+  have it. If they differ, neither applies in the other checkout. The text waits for
+  a reviewer there, and the next run names the decision it lost. An approval never
+  takes the place of a rejection in this way.
+- A text also loses its decision when the workspace doesn't have it any more. The
+  next run names it.
+- A translation that kapi writes leaves the verdicts of equal texts on their texts.
+  When somebody types one into the translated file, only its place says which text it
+  belongs to. If the equal texts then move and their verdicts differ, none applies,
+  and kapi names them.
 - A later rejection or withdrawal also reaches the names a decision had
   before, so another checkout that still uses an old name sees it. The same holds
   for a rejection that comes in with a snapshot under a name that has the decision.

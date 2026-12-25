@@ -244,18 +244,40 @@ func unclaimed(h *holders, texts []heldText) map[string]history.Row {
 // project does not translate so, or one that cannot be read. known gives, by
 // name, what the texts among them that have changed since are to be read as.
 func (a *App) documentTexts(ctx context.Context, root, rel string, edition model.EditionKey, known map[string]state.Reading) *heldTexts {
+	blocks, ok := a.translatedBlocks(ctx, root, rel, edition)
+	if !ok {
+		return nil
+	}
+	return textsIn(blocks, a.readingWith(edition.Locale, known))
+}
+
+// readingWith reads a block with its translation into locale. known gives, by name,
+// what the texts that have changed since are to be read as.
+func (a *App) readingWith(locale model.LocaleID, known map[string]state.Reading) func(*model.Block) state.Reading {
+	return func(b *model.Block) state.Reading {
+		if read, ok := known[blockKey(b)]; ok {
+			return read
+		}
+		return state.ReadTarget(b, locale, model.LocaleID(a.SourceLocale()))
+	}
+}
+
+// translatedBlocks reads the document at rel, a path in the project at root, with its
+// translations into edition. It is false for a document the project does not translate
+// so, or one that cannot be read.
+func (a *App) translatedBlocks(ctx context.Context, root, rel string, edition model.EditionKey) ([]*model.Block, bool) {
 	locale := edition.Locale
 	if edition.Canonical() != model.Variant(locale).Canonical() {
-		return nil
+		return nil, false
 	}
 	recipe := project.LayoutAt(root).RecipePath
 	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	rf, ok := claimedSource(a.FormatReg, project.NewProjectContext(proj, recipe), filepath.ToSlash(rel))
 	if !ok {
-		return nil
+		return nil, false
 	}
 	// A file that holds its translations in it has no other.
 	u := VerifyUnit{SourcePath: rf.Path, TargetPath: rf.Path, Locale: string(locale), Collection: rf.Collection, DisplayPath: rel, ProjectRoot: root}
@@ -263,18 +285,10 @@ func (a *App) documentTexts(ctx context.Context, root, rel string, edition model
 	if rf.Item != nil && rf.Item.Target != "" {
 		units := a.unitsOfFileIn(proj, root, rf, []model.LocaleID{locale}, "")
 		if len(units) == 0 {
-			return nil
+			return nil, false
 		}
 		u = units[0]
 	}
 	blocks, _, err := a.bilingualBlocks(ctx, u)
-	if err != nil {
-		return nil
-	}
-	return textsIn(blocks, func(b *model.Block) state.Reading {
-		if read, ok := known[blockKey(b)]; ok {
-			return read
-		}
-		return state.ReadTarget(b, locale, model.LocaleID(a.SourceLocale()))
-	})
+	return blocks, err == nil
 }
