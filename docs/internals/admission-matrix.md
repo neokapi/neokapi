@@ -52,7 +52,8 @@ no expectation is written by hand:
 
 These are the founder's rules of 2026-12-07 (#4112), with the keep of
 directed agent work from 2026-12-09. Nothing is refused for lack of permission
-except a viewer's write.
+except a viewer's write. A merge that would leave one of its edits a suggestion
+writes nothing: the change-set stays open, for a member who manages its terms.
 
 ## The invariant
 
