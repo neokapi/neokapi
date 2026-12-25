@@ -6,7 +6,7 @@
 //
 // The single-threaded @ffmpeg/core is used so no SharedArrayBuffer (and thus no
 // COOP/COEP cross-origin-isolation headers) is required — it runs on a plain
-// static host like GitHub Pages. The ~32 MB core loads on first use.
+// static host like GitHub Pages. The ~35 MB core loads on first use.
 
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { toBlobURL } from "@ffmpeg/util";
@@ -32,7 +32,8 @@ export interface DemuxOptions {
   onProgress?: (frac: number) => void;
 }
 
-const CORE_VERSION = "0.12.10";
+// The core of the installed @ffmpeg/ffmpeg: its peer dependency names the range.
+const CORE_VERSION = "0.13.0";
 const CORE_BASE = `https://unpkg.com/@ffmpeg/core@${CORE_VERSION}/dist/umd`;
 
 let ffmpeg: Promise<FFmpeg> | null = null;

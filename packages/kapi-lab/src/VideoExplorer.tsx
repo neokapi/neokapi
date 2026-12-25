@@ -12,7 +12,7 @@ import { ensurePlugin } from "@neokapi/kapi-playground/plugins";
 // native kapi-av / kapi-asr / kapi-vision plugins run, only the runtime differs
 // (WebAssembly here, native there). The result is a VideoPlayer with a synced
 // subtitle track plus frame-OCR boxes overlaid at their timecode. Nothing is
-// mocked. The ffmpeg core (~32 MB) and the Whisper model (~40 MB) load on first
+// mocked. The ffmpeg core (~35 MB) and the Whisper model (~40 MB) load on first
 // use; on-screen-text OCR needs the vision models (served by the host page).
 
 export interface VideoSampleSpec {
@@ -198,7 +198,7 @@ export default function VideoExplorer({
           disabled={!src || stage !== ""}
           className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
         >
-          {stage !== "" ? "Processing…" : "Localize"}
+          {stage !== "" ? "Processing…" : "Process"}
         </button>
       </div>
 

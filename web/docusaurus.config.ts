@@ -1118,14 +1118,6 @@ const config: Config = {
         configureWebpack() {
           return {
             ignoreWarnings: [
-              // The UMD wrapper in vscode-languageserver-types (pulled in via
-              // @docusaurus/theme-mermaid → mermaid → langium) flags its own
-              // CommonJS/AMD format-detection `require`, not a missing dependency.
-              (warning: { message?: string; module?: { resource?: string } }) =>
-                /Critical dependency: require function is used/.test(warning.message ?? "") &&
-                /[\\/]node_modules[\\/]vscode-languageserver-types[\\/]/.test(
-                  warning.module?.resource ?? "",
-                ),
               // @ffmpeg/ffmpeg (the WASM ffmpeg behind the media/video lab) loads
               // its worker + core via `new Worker(new URL(…))` / dynamic import
               // that webpack can't statically analyze. Benign — the URL is real
