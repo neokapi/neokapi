@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/gate"
+	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/reconcile"
@@ -292,16 +293,9 @@ func (e reviewedEntry) blessesTarget(r state.Reading) bool {
 // translation is written again, so a record that no longer describes the file
 // says nothing about the newer write, which does.
 func (d *reviewedDocument) lookup(b *model.Block) (reviewedEntry, bool) {
-	var e reviewedEntry
-	unit, recorded := d.decisions.Recorded(blockKey(b))
-	if recorded {
-		e, recorded = d.index.byUnit[reviewUnitKey(d.scope, unit, d.locale)]
-	}
+	e, recorded := d.decision(b)
 	if recorded && e.decided && !e.approvesUnknown() {
 		read := d.reading(b)
-		if e.status == model.TargetStatusDraft && e.revision == "" && e.targetHash == "" {
-			e.revision, _ = d.index.loop.replacedSince(d.scope, blockKey(b), d.locale, read, e.at)
-		}
 		if !e.blessesTarget(read) {
 			// The wording was changed since the decision, and the source since
 			// the wording.
@@ -321,6 +315,21 @@ func (d *reviewedDocument) lookup(b *model.Block) (reviewedEntry, bool) {
 	return reviewedEntry{}, false
 }
 
+// decision is the ledger's record of the block. A rejection that names no
+// translation gets the one that was there when it was made, once somebody has
+// written another (loopWrites.replacedSince).
+func (d *reviewedDocument) decision(b *model.Block) (reviewedEntry, bool) {
+	unit, recorded := d.decisions.Recorded(blockKey(b))
+	if !recorded {
+		return reviewedEntry{}, false
+	}
+	e, recorded := d.index.byUnit[reviewUnitKey(d.scope, unit, d.locale)]
+	if recorded && e.decided && e.status == model.TargetStatusDraft && e.revision == "" && e.targetHash == "" {
+		e.revision, _ = d.index.loop.replacedSince(d.scope, blockKey(b), d.locale, d.reading(b), e.at)
+	}
+	return e, recorded
+}
+
 // recordedWrite is the write that names the source of the block's translation,
 // as the record lookup grades it: the one that left the translation the block
 // holds, else the latest, which then describes another translation.
@@ -329,11 +338,16 @@ func (d *reviewedDocument) recordedWrite(b *model.Block) (reviewedEntry, bool) {
 	if !ok || !madeFromSource(row) || row.After == model.AbsentRevision {
 		return reviewedEntry{}, false
 	}
+	return writtenEntry(row), true
+}
+
+// writtenEntry is the record a write of a translation stands for.
+func writtenEntry(row history.Row) reviewedEntry {
 	return reviewedEntry{
 		status: model.TargetStatusTranslated, contentHash: row.ContentHash, basis: row.Basis,
 		revision: row.After, governing: row.Producer.ContextFingerprint,
 		producerKind: row.Producer.Kind,
-	}, true
+	}
 }
 
 // producerKind reports how the tool that wrote the block's translation made it

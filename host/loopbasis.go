@@ -186,6 +186,17 @@ func (w *loopWrites) wroteEdition(doc, block, edition string, read state.Reading
 	return own, ok
 }
 
+// madeIn is every translation of a document into locale that a write naming its
+// source left (madeLocked).
+func (w *loopWrites) madeIn(doc, locale string) writesOf {
+	if w == nil || w.open() == nil {
+		return writesOf{}
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.madeLocked(doc, localeEdition(locale))
+}
+
 // made is the change that left the translation read names, from the source it
 // holds where one was, else the latest.
 func (of writesOf) made(read state.Reading) (history.Row, bool) {

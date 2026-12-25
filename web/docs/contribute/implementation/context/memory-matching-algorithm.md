@@ -321,12 +321,13 @@ A store that keeps version chains also implements `VersionReader`.
 
 ## Version chains {#version-chains}
 
-An entry has `Unit`, the block's history key (`model.Block.ChainKey`: the
-block key, else its structural address, else its name; the `unit` column on
-`tm_entries`, SQLite migration v5). It is empty for a seed, an import, or an
-entry written before the column existed, and is never backfilled. On the server,
-promoting an approval into the memory stores the entry under the stored block's
-chain key and the item's collection point.
+An entry has `Unit` (the `unit` column on `tm_entries`, SQLite migration v5). On
+the server it is the stored block's history key (`model.Block.ChainKey`, its
+durable `Key`), written with the item's collection point when an approval is
+promoted into the memory. In a project on disk it is the text's name in its file,
+which a text of another file can have too, so it only narrows a search
+([below](#versions-in-a-project)). It is empty for a seed, an import, or an
+entry written before the column existed, and is never backfilled.
 
 `memory.VersionReader` is the optional capability of returning a block's prior
 translations. Both the in-memory and the SQLite backends implement it:
@@ -367,8 +368,7 @@ holds the text finds it, and what was written on the entry about another text is
 left out.
 
 Without `Project` the history is not read, and the chain holds the entries that
-name the unit. A checkout asks this way, so there a text that took over the pair of
-another has no chain entry for it.
+name the unit.
 
 `review.PriorVersionOf` passes over an answer that is the block's current source
 and translation: once a text is approved, it is the newest answer of its own
@@ -379,12 +379,44 @@ non-empty and equal. `memory/leverage.PriorVersionFor` walks the chain with
 `Limit: 1`, applies that gate, and returns the source and target texts of the
 prior translation, or nothing.
 
+### Versions in a project {#versions-in-a-project}
+
+`host/textversions.go` answers for a project on disk: for a run
+(`recordedMemory`, a `Provider` over the project's memory), for the review pane
+and for the `previous_versions` shelf of the context graph.
+
+1. The document is read as coverage reads it
+   ([Following a text](decision-ledger.md#following-a-text)). So the text has the
+   decision and the write that are its own, whatever its name was.
+2. `said` lists the translation the file holds, with the source its record names,
+   and the ones before it. Each write names the translation it replaced (`Before`).
+   A rejected translation is left out.
+3. In a format that names its texts by key, the writes are those under the text's
+   own key. In a format that counts its texts, the list ends at a translation that
+   the record gives to texts with different sources (`ofOneText`).
+4. `worded` takes the words from the memory. It asks for the entries with the
+   translation the file holds, then for those with the name the text had. The
+   entry must have the source and the translation at the revisions of the record.
+
+The previous wording is there when a run or Kapi Desktop read the project between
+the translation and the change of the source. A sentence that two files share has
+one entry, under the name it had in the first. The other file finds it only while
+it still holds the translation.
+
+A `textVersions` answers for one run or one request. It reads each document, each
+translation's writes and each answer of the memory once, so a run with many
+changed texts does the work of one pass over the document.
+
+### The contract for producers {#producer-contract}
+
 The producer-facing contract is `core/memory.Provider` (`Lookup(ctx, Request)`
 and `PriorVersion(ctx, VersionRequest)`), implemented by
 `memory/leverage.Provider` over any `memory.ContentMemory`. A store that does not
-implement `VersionReader` returns false from `PriorVersion`. The translate tool
-caches one result per unit for a run, because a run has one point and one
-governing fingerprint.
+implement `VersionReader` returns false from `PriorVersion`, and so does one that
+is asked about a block without a history key. The request also has the block's key
+in its file (`UnitKey`), for a provider that has a project's record. The translate
+tool caches one result per file and block for a run, because a run has one point
+and one governing fingerprint.
 
 The `.kmb` bundle contains `point`, `unit`, each origin's `contextFp`,
 `targetKind`, `itemPath`, `locale`, `projectId`, `point` and `unit`, and each
@@ -504,6 +536,7 @@ are in the code. The store is the `memory/` package.
 | A block's history key | `model.Block.ChainKey` |
 | A version chain | `memory.VersionReader.Versions` |
 | The gated prior version | `memory/leverage.PriorVersionFor` |
+| The versions of a text in a project | `host/textversions.go` |
 | The producer interface | `core/memory.Provider`, with `Lookup` and `PriorVersion`; `memory/leverage.Provider` adapts the `memory` package to it; `core/memory.NullProvider` returns nothing |
 | Granting a corpus to a tool | the config key `core/memory.ConfigKey` (`memory`) |
 | The store interface below the provider | `memory.ContentMemory`, taking a `*model.Block`, with `LookupSegment` and `LookupText` |

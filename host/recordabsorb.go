@@ -240,9 +240,9 @@ type recordPair struct {
 	sourceRuns   []model.Run
 	// unit is the block this pairing was read off, so the entry it writes joins
 	// that block's version chain rather than standing alone as a source string
-	// somebody once approved. Empty when the format resolved no durable
-	// identity, which is a true statement about the answer: nothing links it to
-	// what came before.
+	// somebody once approved. It is the text's key in its file, which another
+	// text can have too: a reader checks the pair against the record
+	// (textVersions.worded).
 	unit string
 	// answers is keyed by (point, target text): one point can answer a source
 	// twice, two keys of one catalog holding the same English and different
@@ -612,7 +612,7 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 					sourceLocale: sourceLocale,
 					locale:       u.locale,
 					sourceRuns:   srcRuns,
-					unit:         recordChainKey(b),
+					unit:         blockKey(b),
 					answers:      map[[2]string]*recordAnswer{},
 					origin: memory.Origin{
 						Source:    recordOriginSource,
@@ -1502,21 +1502,6 @@ func saveRecordDigests(ctx context.Context, db *projectdb.DB, stamps map[string]
 	}
 	return nil
 }
-
-// recordChainKey returns the key for a block's version history:
-// model.Block.ChainKey, kept as a named call site because the reasoning about
-// WHY a chain is keyed this way belongs beside the write path that stamps it.
-//
-// The block's resolved Key, then its structural address, then its name. A Key
-// survives reconciled edits; a structural address is translation-invariant;
-// key paths and catalog IDs are already suitable names. It deliberately stops
-// there rather than falling through to the block's ID, as convergence.BlockKey
-// does. An id is assigned per read, so keying a chain on one would braid
-// unrelated answers together and fragment a real chain, both silently. For a
-// version chain an unstable key is worse than no key: empty says "this block
-// has no history", which is merely unhelpful, while a wrong key says "this
-// block said that before", which is false.
-func recordChainKey(b *model.Block) string { return b.ChainKey() }
 
 // targetKindOf is how the translation a block holds for locale was made: its
 // own origin when it carries one, else the origin the flow's write that left

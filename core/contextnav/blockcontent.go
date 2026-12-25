@@ -104,7 +104,7 @@ const versionLookahead = 1
 // left out.
 func (n *nav) previousVersions(ctx context.Context, b *blockstore.Block, off int) (Shelf, error) {
 	shelf := Shelf{Relation: "previous_versions", Kind: KindVersion, Items: []Item{}}
-	if n.src.Versions == nil {
+	if n.src.Versions == nil && n.src.Recorded == nil {
 		shelf.Note = capitalize(n.src.venue()) + " does not read previous versions here."
 		return shelf, nil
 	}
@@ -113,7 +113,13 @@ func (n *nav) previousVersions(ctx context.Context, b *blockstore.Block, off int
 		return shelf, nil
 	}
 	want := off + n.limit + versionLookahead
-	versions, err := n.src.Versions.Versions(ctx, memory.VersionQuery{Unit: b.ID, Limit: want}, "")
+	var versions []memory.Version
+	var err error
+	if n.src.Recorded != nil {
+		versions, err = n.src.Recorded(ctx, b)
+	} else {
+		versions, err = n.src.Versions.Versions(ctx, memory.VersionQuery{Unit: b.ID, Limit: want}, "")
+	}
 	if err != nil {
 		return shelf, fmt.Errorf("contextnav: previous versions of block %s: %w", b.Hash, err)
 	}

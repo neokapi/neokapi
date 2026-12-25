@@ -10,10 +10,10 @@ package model
 //
 // # History key: model.Block.ChainKey
 //
-// ChainKey uses Key, then StructuralAddress, then Name. A structural address is
-// translation-invariant; a structural name may contain translated ancestor text.
-// ChainKey returns empty when none is available. An unstable ID could associate
-// unrelated versions, so it is excluded from the history fallback.
+// ChainKey uses Key alone and returns empty when there is none. A name or an
+// address belongs to a place: another document has a block of the same one, and
+// a text added above a block takes it. Either would associate unrelated
+// versions. A reader of a block without a Key asks the record of its document.
 //
 // # Source/target pairing: convergence.BlockAddress
 //
@@ -28,6 +28,6 @@ package model
 //
 // # Correlating history and state
 //
-// A block with both a structural address and a name can use different keys in
-// history and state. Callers displaying both must account for those fallback
-// rules. Changing BlockKey requires a migration of persisted state.
+// A block with a Key has the same one in history and state. One without has no
+// history key, and state files it by its name. Changing BlockKey requires a
+// migration of persisted state.
