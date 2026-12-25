@@ -72,7 +72,7 @@ The content operations are `set_content`, `replace_text`, `set_attribute`,
 `mark`, `remove_edition`, `annotate`, `unannotate`, `insert_block`,
 `delete_block` and `native`. `decide` records a review decision. `term`,
 `memory` and `recipe` change the project's terms store, content memory and
-recipe.
+`kapi.yaml`.
 
 The envelope has no actor field. The transport that delivers a change set
 identifies the sender. A `set_content` or `replace_text` can state how a tool
@@ -472,7 +472,7 @@ of a PO catalog and of a JSON file. A removal drops the kept block, for the
 formats whose description lists `remove_edition`, in the same way it would
 leave the file the translation will be delivered to.
 
-The recipe sets the home of a translation whose file does not exist. Under
+`kapi.yaml` sets the home of a translation whose file does not exist. Under
 `materialize: on-converge`, the home is the workspace home, whether or not the
 workspace contains anything of that translation yet. Under `manual`, the home
 is the file, unless the workspace still keeps a draft of it. A project that
@@ -613,12 +613,15 @@ someone edits the source while the run works, that edit counts as drift
 against the basis and does not become the basis.
 
 The host also records a translation that the run reproduced unchanged. It
-does this once, when the block history does not already show that a flow
-wrote it from the source the block contains. It does not record it over a
-person's or an agent's write of the same wording, which stays theirs. So the
-history keeps the basis of every translation the loop made. Coverage grades
-an undecided translation by that basis. A decision on the translation starts
-from it, and the staleness gate uses it to find what governed the
+does this once, when the block history does not already show that it was made
+from the source the block contains. A person's or an agent's write of the same
+wording for the same source stays theirs. So the history keeps the basis of
+every translation made through kapi. An operation that changes part of a
+translation (`replace_text`, `mark`) names no source, so its record keeps the
+source the translation was made from. Coverage grades an undecided translation
+by that basis, whoever wrote it. It grades a decided one by it too, once the
+wording has changed after the decision and the source after that. A decision on
+the translation starts from it, and the staleness gate uses it to find what governed the
 translation. The decision ledger stores decisions only, so the block history
 is the only place that keeps that basis.
 
@@ -651,7 +654,7 @@ entry or an order of its own, or when the source gained a block that the
 file's writer adds nowhere, or adds beside a different neighbour than the run
 does. The run lists such a file on standard error and leaves it out. It also
 leaves out a file where the service does not keep the edition (an output path
-given on the command line instead of the recipe's target), a conversion, an
+given on the command line instead of the project manifest's target), a conversion, an
 export and an archive.
 
 `kapi apply` of the change set writes the bytes the run would have written.
@@ -719,7 +722,7 @@ detects entities. It keeps no copy of the change set as sent
 
 The kapi host builds the service for a surface with `App.Changes` and
 `App.ChangeService`. Inside a project, the file home's layout resolves a
-reference in the same way as the recipe:
+reference in the same way as `kapi.yaml`:
 
 - A source file is read with the format and configuration that its content
   item binds.
@@ -732,7 +735,7 @@ read with the format that detection finds, first by name and then by content.
 
 A file in a translation interchange format, or in a multilingual string
 catalog (an Xcode `.xcstrings` file), stores its editions in the file. The
-exception is a recipe that writes the source's translations to files of their
+exception is a `kapi.yaml` that writes the source's translations to files of their
 own. With a target `po/{lang}.po`, the French of `po/en.po` or of
 `po/messages.pot` is read from and written to `po/fr.po`, in French. The
 source catalog then contains no edition, on every surface.
@@ -794,7 +797,7 @@ layer reads, goes through the comment write path. That path has its own
 guarantees: it reads the file again before writing, the result must parse,
 and the language's formatter must accept it. A file is read for its comments
 when no format reads it. That means no format given by `--format`, bound by
-the recipe, or found by detection from the extension or content. For example,
+`kapi.yaml`, or found by detection from the extension or content. For example,
 detection finds a Qt Linguist catalog in a `.ts` file. The comment path checks
 what it wrote, scoped to the change. Under the enforcing gate, a failing
 finding, or a check that read nothing, exits 3. The comment path runs neither

@@ -35,11 +35,11 @@ The file home is the home of the change service ([the change contract](../../arc
 - whether the format stores editions in the file;
 - a function that returns the file path of each edition kept in a separate file.
 
-`filehome.DirLayout` serves a directory with no recipe. References resolve under its root with `filehome.ResolvePath`. It rejects a path that leaves the root, and it confines an archive member to an archive under the root. The format is the one detection finds.
+`filehome.DirLayout` serves a directory with no `kapi.yaml`. References resolve under its root with `filehome.ResolvePath`. It rejects a path that leaves the root, and it confines an archive member to an archive under the root. The format is the one detection finds.
 
-The kapi host supplies a project layout (`host/changes.go`). It reads each source file with the format and configuration that its content item declares. It maps each target file back to its source and locale. It finds a source's target files through the recipe's target template. A reference to a source file resolves directly, through the rule that finds the item claiming a path (`ProjectContext.ResolvePaths`). Locating a source file therefore costs the same in a project of any size. The service expands the recipe's content patterns once, and only for a reference that is not a source file, such as the file of a translation.
+The kapi host supplies a project layout (`host/changes.go`). It reads each source file with the format and configuration that its content item declares. It maps each target file back to its source and locale. It finds a source's target files through the project manifest's target template. A reference to a source file resolves directly, through the rule that finds the item claiming a path (`ProjectContext.ResolvePaths`). Locating a source file therefore costs the same in a project of any size. The service expands the project manifest's content patterns once, and only for a reference that is not a source file, such as the file of a translation.
 
-The layout's source locale is the one its caller passes (`ChangeServiceOptions.SourceLocale`), else the recipe's. The MCP server resolves it per call, because one server serves several projects. A source code file whose comments kapi reads, and that no format reads, is rejected as `unsupported` with the capability `comment`.
+The layout's source locale is the one its caller passes (`ChangeServiceOptions.SourceLocale`), else the project manifest's. The MCP server resolves it per call, because one server serves several projects. A source code file whose comments kapi reads, and that no format reads, is rejected as `unsupported` with the capability `comment`.
 
 ## Staging an edit {#a-stage}
 
@@ -101,7 +101,7 @@ When `Options.BackupSuffix` is set, `Staged.Commit` copies each file it replaces
 
 ## Editions in files of their own {#editions-in-files-of-their-own}
 
-In a project, the German edition of `docs/guide.md` is a file set by the recipe's target template, read monolingually: its blocks contain German as their own content.
+In a project, the German edition of `docs/guide.md` is a file set by the project manifest's target template, read monolingually: its blocks contain German as their own content.
 
 The layout can mark a file `EditionFile.Bilingual`, for example a PO catalog `po/de.po` beside the catalog `po/en.po`, or a Qt Linguist file. Such a file is a translation catalog in its own right. It is read with the edition's language, its blocks contain German as their translation, and a unit without a translation has no edition.
 

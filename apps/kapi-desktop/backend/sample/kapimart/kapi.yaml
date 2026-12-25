@@ -4,7 +4,7 @@
 # profile, the vocabulary and the content memory. Scaffolding the sample reads
 # them into this machine's workspace with `kapi store import context`, so
 # the project opens governed with no server and no provider credential
-# involved. The recipe binds the voice by the name the import stores it under.
+# involved. kapi.yaml binds the voice by the name the import stores it under.
 version: v1
 name: KapiMart
 defaults:
@@ -54,7 +54,7 @@ places:
     of: [no-03, no-32]
 
 # The kinds and values of the declared axes. kapi checks each axis when it
-# loads the recipe. The kind determines whether a rule scoped to one value
+# loads kapi.yaml. The kind determines whether a rule scoped to one value
 # applies at another: a rule for the Nordic market holds in Norway, and a rule
 # for readers aged 13 to 17 holds in content written for readers aged 14 to 16.
 # An axis that is not listed here takes any value, matched exactly.

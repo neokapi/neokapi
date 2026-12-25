@@ -19,7 +19,7 @@ data and callbacks. The `*Screen` components in `screens.tsx` read through
 
 | Host | Entry point | Data source |
 | --- | --- | --- |
-| Local desktop tab | `OverviewPage`, `DocumentPage`, `DecidePage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the view. |
+| Local desktop tab | `OverviewPage`, `DocumentPage`, `ReviewPage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the view. The questions in Review go through the port of `frontend/src/lib/questions.ts`. |
 | Desktop preview | `VenuePreviewSheet` | `frontend/src/lib/previewPort.ts` supplies a read-only port for the tab or server. |
 | Web application | `OverviewScreen`, `DocumentChecks`, `DecideScreen` | The application's port resolves the current project and stream, calls its API and converts replies to screen data. |
 | Documentation example | `web/src/components/home/OverviewPreviewInner.tsx` | A prepared summary goes directly to `OverviewView`. |
@@ -154,6 +154,6 @@ Several other packages render project data. Each has its own input.
 | `concept-ui` | A `ConceptDataSource` in `src/adapter.ts` lists concepts and reads a concept and its relations. Optional operations and explicit capability overrides control editing. The desktop adapter is `localConceptSource.ts`. |
 | `context-explorer` | A `ContextDataSource` in `src/source.ts` answers `governs` for a scope. Search, maps and impact queries are optional. See `localContextSource.ts` in the desktop. |
 | `context-atlas` | [Atlas data](../context/context-atlas.md) for comparing records by place, time and other dimensions. |
-| `editor` and `editor-grid` | The [visual editor](visual-editor.md) consumes editing and preview data. The desktop review page uses `VirtualList` from `editor-grid` for the queue. |
+| `editor` and `editor-grid` | The [visual editor](visual-editor.md) consumes editing and preview data. |
 | `flow-editor` | Flow definitions and tool descriptions. `defAdapter.ts` converts between a definition and the editor's specification. The host runs the flow. |
 | `status-views` | The host supplies run events to `reduceRun` and passes the resulting model to `ConvergenceRunView`. The desktop does this in `frontend/src/lib/convergeRun.ts` and its run view. |

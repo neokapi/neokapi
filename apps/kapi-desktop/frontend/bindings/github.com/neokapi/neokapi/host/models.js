@@ -4525,14 +4525,31 @@ export class ConvergeLocaleResult {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Stale counts units whose translation was decided against source wording
-             * that has since changed. They hold the locale out of Shippable whether or
-             * not a gate applies: the decision on record no longer describes the
-             * project, and only a person can replace it.
+             * Stale counts units whose translation was decided, or written where nobody
+             * decided it, for source wording that has since changed. They hold the
+             * locale out of Shippable whether or not a gate applies. A new translation
+             * settles an undecided one, and a decided one waits for a person as well.
              * @member
              * @type {number | undefined}
              */
             this["stale"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * StaleAwaitingDraft counts the units of Stale that still hold the earlier
+             * translation, and StaleAwaitingReview those with a new one that waits for
+             * a person (LocaleCoverage).
+             * @member
+             * @type {number | undefined}
+             */
+            this["stale_awaiting_draft"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["stale_awaiting_review"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -4576,11 +4593,10 @@ export class ConvergeLocaleResult {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Redrafted counts the stale units this run produced over: recycled against
-             * the rewritten source, or drafted for the remainder. Each now holds a
-             * translation of the current source. The decision they carried is NOT
-             * restored, so they stay in Stale until someone reviews the new draft, and
-             * the two are reported side by side.
+             * Redrafted counts the stale units this run gave a new translation:
+             * recycled against the rewritten source, or drafted. The decision one
+             * carried is NOT restored, so it stays in Stale until someone reviews the
+             * new draft, and the two are reported side by side.
              * @member
              * @type {number | undefined}
              */
@@ -4602,7 +4618,7 @@ export class ConvergeLocaleResult {
              * StaleDrafts counts the blocks whose stored draft was made from an earlier
              * source, or written by an earlier kapi, which the materialize step
              * therefore did not write (blockstore.TargetOverlay.StaleFor). Stale counts
-             * a decision whose basis moved, and Redrafted the units this run produced
+             * a translation whose basis moved, and Redrafted the units this run produced
              * over; a stale draft is neither, and stays until a pass with a producing
              * step drafts the block again.
              * @member
@@ -4631,17 +4647,17 @@ export class ConvergeLocaleResult {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType21;
-        const $$createField9_0 = $$createType0;
-        const $$createField15_0 = $$createType106;
+        const $$createField11_0 = $$createType0;
+        const $$createField17_0 = $$createType106;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
         }
         if ("unpaired_files" in $$parsedSource) {
-            $$parsedSource["unpaired_files"] = $$createField9_0($$parsedSource["unpaired_files"]);
+            $$parsedSource["unpaired_files"] = $$createField11_0($$parsedSource["unpaired_files"]);
         }
         if ("unstamped_drafts" in $$parsedSource) {
-            $$parsedSource["unstamped_drafts"] = $$createField15_0($$parsedSource["unstamped_drafts"]);
+            $$parsedSource["unstamped_drafts"] = $$createField17_0($$parsedSource["unstamped_drafts"]);
         }
         return new ConvergeLocaleResult(/** @type {Partial<ConvergeLocaleResult>} */($$parsedSource));
     }
@@ -6421,13 +6437,13 @@ export class UpPlanScope {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Stale is the count of units with a committed target whose decision was
-             * recorded against source wording that has since changed. The run drafts
+             * Stale is the count of units with a committed target made from source
+             * wording that has since changed. The run drafts
              * them again (recycle against the new wording, AI for the remainder), so
              * they are priced into MemoryExact, AIRemaining and TokenEstimate as a unit
              * with no target is. They are also reported on their own, apart from
              * MissingTarget: missing work ends when the loop finishes it, and stale
-             * work also owes a review of a unit a person had already decided.
+             * work also owes a review where a person had decided the unit.
              * @member
              * @type {number | undefined}
              */

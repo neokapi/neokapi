@@ -152,14 +152,14 @@ Host configuration follows each client's documented format.
 kapi creates its skills directory, so there is nothing to detect. The other
 hosts are set up when the project already has their directory. `--agents` takes
 a list, `all`, or `none`. To add the same setup to an existing project, run
-`kapi init` on a project that already has a recipe.
+`kapi init` on a project that already has a `kapi.yaml`.
 
 Five properties apply to everything `kapi init` writes:
 
 - **Project scope only.** Every path is under the project root. kapi reads and
   writes nothing under the user's home directory and nothing machine-wide.
 - **Only a command.** The entry contains the binary, the `mcp` verb, the project
-  it serves, and `--tools writing,translation` when the recipe declares target
+  it serves, and `--tools writing,translation` when `kapi.yaml` declares target
   languages. It contains no shell, no environment and no credential. These
   files are committed and shared, and a program loads them and runs what they
   contain.
@@ -170,7 +170,7 @@ Five properties apply to everything `kapi init` writes:
   path resolves on only one machine.
 - **Entries written by others stay unchanged.** If an entry called kapi matches
   exactly what kapi writes, except for its tool sets, kapi treats it as its own
-  and updates it from the recipe. kapi reads any other entry called kapi and
+  and updates it from `kapi.yaml`. kapi reads any other entry called kapi and
   does not write it.
 - **The skill directory contains what this binary ships.** `SKILL.md` is
   refreshed. kapi recognises files that an earlier kapi copied there (reference
@@ -396,7 +396,7 @@ a kapi.change/v1 change set. On the command line, every such change goes through
 | `decide` | a review outcome on the edition revision a person read | the decision ledger ([Block state and the decision record](../context/block-state-and-decisions.md)) |
 | `term` | a term, including every word rule (`advisory`, `competitor`) | the terms tables of the project store, with a context operation recorded |
 | `memory` | a content-memory pair | the memory tables of the project store, with a context operation recorded |
-| `recipe` | an allowlisted recipe field | the `kapi.yaml` recipe, via project load and save |
+| `recipe` | an allowlisted `kapi.yaml` field | `kapi.yaml`, via project load and save |
 
 Three properties let one command cover all of these.
 
@@ -525,11 +525,11 @@ declarations, without loading a plugin
 
 ### The curated MCP server {#the-mcp-server-is-curated}
 
-An MCP session uses an explicit recipe (`kapi mcp -p project.kapi.yaml`) or a
+An MCP session uses an explicit project manifest (`kapi mcp -p project.kapi.yaml`) or a
 project found by discovery. An explicit path takes priority when discovery is
 disabled. If the bound context is invalid, startup or the affected check
 operation fails. It never silently returns a successful result without
-governance. File checks keep the recipe path that the call resolved, and resolve
+governance. File checks keep `kapi.yaml` path that the call resolved, and resolve
 the file's effective profile at that path. CLI and MCP reports use the same
 rules for findings, gates and execution. Their transport and timing limits are
 separate.
@@ -545,7 +545,7 @@ path inside it. A call can pass the file it is editing.
 The project is resolved for each call, through the same functions the CLI uses
 (`host.ResolveProjectPath` → `core/project.ResolveRecipePath` →
 `core/project.ResolveLayout`). A call and a `kapi -p …` invocation therefore
-reach the same recipe. `KAPI_NO_PROJECT` works exactly as it does on the CLI: it
+reach the same `kapi.yaml`. `KAPI_NO_PROJECT` works exactly as it does on the CLI: it
 disables discovery, and an explicit path still resolves. If a path contains no
 project, the server rejects the call with a typed error that includes the path.
 It does not fall back to the project that contains the server's working
@@ -556,7 +556,7 @@ for one project therefore keeps working as before.
 
 Resolving per call instead of per process has four effects.
 
-**Call state is isolated.** The handler passes the resolved recipe through its
+**Call state is isolated.** The handler passes the resolved project manifest through its
 command object. Concurrent calls for different projects do not change the
 server's default project.
 
@@ -566,7 +566,7 @@ second connection pool, and neither outlives the server.
 
 **Source language resolves per call.** Each run uses the resolved project's
 source language for exact locale matching in term lookups. An explicit server
-source-language setting takes precedence over the recipe. Calls without a
+source-language setting takes precedence over `kapi.yaml`. Calls without a
 project use the server default.
 
 **The tool list is fixed at startup.** A client reads `tools/list` once, so the
@@ -632,8 +632,8 @@ Tests enforce three curation rules:
   kind `agent`, the name from `initialize`, and a session created once per
   server process. A caller therefore cannot pose as a person.
 
-In project mode the server limits the set further, to tools whose source the
-recipe declares. The project's first target language becomes the default.
+In project mode the server limits the set further, to tools whose source
+`kapi.yaml` declares. The project's first target language becomes the default.
 
 ### The edit contract over MCP {#the-edit-contract-over-mcp}
 
@@ -650,7 +650,7 @@ service that the host builds for the call's project:
 For a given document, the read and the write use one service and one reader. A
 reference and a revision that `read_blocks` reports are therefore the ones that
 `apply_edits` resolves. The service reads each project in that project's source
-language. It resolves the language for the call from the recipe and from any
+language. It resolves the language for the call from `kapi.yaml` and from any
 language the server was started with. A translation edition is therefore treated
 as a translation, whichever project the server started in or served last. A
 rejected change set writes nothing. A partial change set was applied in part,

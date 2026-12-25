@@ -122,7 +122,7 @@ without offering controls for them.
 `kapi voice` resolves a profile from one of three mutually exclusive sources:
 
 - `--profile <name>`: a profile in the voice store. Inside a project, the voice
-  store is the `voice_profiles` table of the project's store. So the same recipe
+  store is the `voice_profiles` table of the project's store. So the same `kapi.yaml`
   resolves the same profile from any directory in the tree. An explicit
   `--name`, `--local` or `--file` selects a standalone store file instead.
   Outside a project, the standalone `voice.db` is the default.
@@ -130,10 +130,10 @@ without offering controls for them.
 - `--pack <name>`: a built-in starter pack.
 
 Without a source flag, kapi uses the voice of the collection that contains the
-file. If that collection has no voice, it uses the recipe's `defaults.voice`.
+file. If that collection has no voice, it uses the project manifest's `defaults.voice`.
 So `kapi voice check DRAFT.md` works without flags inside a project.
 `--locale` and `--channel` apply overrides on top. An explicit `--channel`
-takes precedence over the recipe's channel.
+takes precedence over the project manifest's channel.
 
 ## Commands {#the-command-tree}
 
@@ -198,13 +198,13 @@ a message that gives the `term` form.
 
 `kapi store import` reads the profiles in a layout. `voice.yaml` at the top of
 the layout is the project's profile. `profiles/<name>/voice.yaml` belongs to
-the profile `<name>`. If the recipe binds no voice under `defaults:`, the
+the profile `<name>`. If `kapi.yaml` binds no voice under `defaults:`, the
 import binds the project's profile there, or the only profile in the layout.
 It reports the binding and writes it into `kapi.yaml` as a text insertion
 (`project.BindVoice`). If there are several profiles and none at the top, the
 import binds none. It lists them with the line to add. A profile's own voice
 binds in the same way under `profiles.<name>.voice` when three things are true:
-the recipe declares the profile, the recipe binds no voice there, and the
+`kapi.yaml` declares the profile, `kapi.yaml` binds no voice there, and the
 stored id differs from the profile's name. kapi rejects an import by an agent.
 
 The store metadata key `context.voiceBindings` maps a stored profile's id to

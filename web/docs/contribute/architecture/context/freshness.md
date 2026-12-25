@@ -167,7 +167,7 @@ pull resets the two positions for the selected stream alone.
 There are two separate readers. Every component that **writes** uses the
 destination-keyed reader. `LoadObserved` reads the cache for **reporting**,
 whatever destination wrote it. It is for a caller that reports what the
-project last observed and does not need the destination bound in the recipe.
+project last observed and does not need the destination bound in `kapi.yaml`.
 No write depends on the result of `LoadObserved`. A report with the wrong
 destination can be corrected. A write against the wrong destination would
 apply a position from one change feed to another.
@@ -241,7 +241,7 @@ gate. It also counts the approvals that are already stale and the ones with
 no basis. The gate reports these and never fails them. The cost of
 re-drafting what would become stale is estimated in the same way that
 `kapi up --plan` estimates pending work. One grouped query counts the ledger
-by file, language and basis. Nothing is recorded, and the recipe file is not
+by file, language and basis. Nothing is recorded, and `kapi.yaml` is not
 changed.
 
 Impact can preview a collection move, a voice binding or a new term rule.
@@ -249,7 +249,7 @@ For example, before preferring a different German term, you can see how
 many current approvals would become stale under the new rule. A rule can
 apply to one profile or target language.
 
-A checkout evaluates all three changes against its recipe. A hosted
+A checkout evaluates all three changes against its `kapi.yaml`. A hosted
 project can do the same when it holds a governance document and an
 operation log. Without those inputs, the server can still evaluate a term
 rule against the stores it holds. A move or a voice change then returns
@@ -265,7 +265,7 @@ distinguishes an unsupported change from one that would affect no approvals.
 A ref belongs to a stream
 ([streams and previews](../server/streams-and-previews.md)). The default
 stream is `"main"`. The framework defines this value itself, because it cannot
-import the recipe vocabulary that also defines it. Where both are in scope, a
+import the `kapi.yaml` vocabulary that also defines it. Where both are in scope, a
 check asserts that they are equal. A project with no server has one stream and
 no ref. This is the ordinary local case: there is nothing to be behind.
 

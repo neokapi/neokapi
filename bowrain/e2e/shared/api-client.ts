@@ -187,7 +187,7 @@ export interface BrandProfile {
   id: string;
   name: string;
   pack?: string;
-  /** The server's revision token; an update or a delete names it. */
+  /** The server's revision token; a delete names it. */
   revision?: string;
   [key: string]: unknown;
 }
@@ -971,29 +971,27 @@ export class BowrainAPI {
   }
 
   /**
-   * An update or a delete names the revision of the profile it was based on,
-   * and the server refuses one with none (428) or with a revision the profile
-   * no longer has (409). baseRevision says which to send:
-   *
-   * - left out: read the profile first and send its current revision, as a
-   *   person editing it would;
-   * - a string: send that revision, current or stale;
-   * - null: send none, to exercise the 428.
+   * Saves the fields that changed. The server refuses one (409) that holds
+   * something else than `was` by now.
    */
   async updateVoiceProfile(
     wsSlug: string,
     profileId: string,
-    profile: Partial<BrandProfile>,
-    baseRevision?: string | null,
+    changes: { field: string; key?: string; was?: unknown; now?: unknown }[],
   ): Promise<BrandProfile> {
-    const base = await this.voiceBase(wsSlug, profileId, baseRevision);
-    return this.put(
-      `/${wsSlug}/voice-profiles/${profileId}`,
-      base === null ? profile : { ...profile, base_revision: base },
-    );
+    return this.patch(`/${wsSlug}/voice-profiles/${profileId}`, { changes });
   }
 
-  /** Deletes a voice profile; baseRevision as for updateVoiceProfile. */
+  /**
+   * A delete names the revision of the profile it was based on, and the server
+   * refuses one with none (428) or with a revision the profile no longer has
+   * (409). baseRevision says which to send:
+   *
+   * - left out: read the profile first and send its current revision, as a
+   *   person deleting it would;
+   * - a string: send that revision, current or stale;
+   * - null: send none, to exercise the 428.
+   */
   async deleteVoiceProfile(
     wsSlug: string,
     profileId: string,

@@ -166,8 +166,8 @@ func TestSuggestedTerm_ChangesATermTheProjectHolds(t *testing.T) {
 	env, f := writerEnv(t)
 	env.ask(t, pAdmin, f, http.MethodPost, "/concepts", AddConceptRequest{ProjectID: f.A, Definition: "a body of work", Terms: approvedTerms(map[string]string{"en": "mx quay"})}, nil)
 
-	env.editConcept(t, pTranslator, f, "mx quay", func(r *UpdateConceptRequest) {
-		r.Terms = append(r.Terms, approvedTerms(map[string]string{"nb": "kai"})...)
+	env.editConcept(t, pTranslator, f, "mx quay", func(c *termtypes.Concept) {
+		c.Terms = append(c.Terms, termtypes.Term{Text: "kai", Locale: "nb", Status: model.TermApproved})
 	})
 	entries := suggestedIn(t, env, f, pManager, "")
 	require.Len(t, entries, 1)
@@ -182,7 +182,7 @@ func TestSuggestedTerm_ChangesATermTheProjectHolds(t *testing.T) {
 	}, card.Writes[0].Was)
 	assert.False(t, card.Writes[0].MoreDetails)
 
-	env.editConcept(t, pTranslator, f, "mx quay", func(r *UpdateConceptRequest) { r.Definition = "where ships tie up" })
+	env.editConcept(t, pTranslator, f, "mx quay", func(c *termtypes.Concept) { c.Definition = "where ships tie up" })
 	entries = suggestedIn(t, env, f, pManager, "")
 	require.Len(t, entries, 1)
 	assert.Equal(t, "Change the term “mx quay”", entries[0].Line)
@@ -340,7 +340,7 @@ func TestSuggestedTerm_ShowsWhatElseItWrites(t *testing.T) {
 func TestSuggestedTerm_KeepIsRefusedOnceTheTermsMoved(t *testing.T) {
 	env, f := writerEnv(t)
 	id := addTerm(t, env, f, pAdmin, f.A, "mx quay", "a body of work")
-	env.editConcept(t, pTranslator, f, "mx quay", func(r *UpdateConceptRequest) { r.Definition = "where ships tie up" })
+	env.editConcept(t, pTranslator, f, "mx quay", func(c *termtypes.Concept) { c.Definition = "where ships tie up" })
 	entry := suggestedIn(t, env, f, pManager, "")[0]
 	card, _ := suggestedCard(t, env, f, pManager, entry)
 	require.NotEmpty(t, card.BaseRevision)
@@ -349,7 +349,7 @@ func TestSuggestedTerm_KeepIsRefusedOnceTheTermsMoved(t *testing.T) {
 	unnamed.BaseRevision = ""
 	refusedDecision(t, env, f, pManager, unnamed, http.StatusPreconditionRequired, deckCodeUpdateApp)
 
-	env.editConcept(t, pAdmin, f, "mx quay", func(r *UpdateConceptRequest) { r.Definition = "a stone landing" })
+	env.editConcept(t, pAdmin, f, "mx quay", func(c *termtypes.Concept) { c.Definition = "a stone landing" })
 	fresh := refusedDecision(t, env, f, pManager, answerTo(card, deckActionKeep), http.StatusConflict, deckCodeStale)
 	require.Len(t, fresh.Writes, 1)
 	assert.Equal(t, "a stone landing", fresh.Writes[0].Was.Definition, "the card says that a keep would undo the edit")
@@ -386,7 +386,7 @@ func TestSuggestedTerm_KeepIsRefusedOnceTheTermsMoved(t *testing.T) {
 func TestSuggestedTerm_KeepThatAnEditOvertakesIsRefused(t *testing.T) {
 	env, f := writerEnv(t)
 	id := addTerm(t, env, f, pAdmin, f.A, "mx quay", "a body of work")
-	env.editConcept(t, pTranslator, f, "mx quay", func(r *UpdateConceptRequest) { r.Definition = "where ships tie up" })
+	env.editConcept(t, pTranslator, f, "mx quay", func(c *termtypes.Concept) { c.Definition = "where ships tie up" })
 	card, _ := suggestedCard(t, env, f, pManager, suggestedIn(t, env, f, pManager, "")[0])
 	held, revision, _ := env.conceptRow(t, id)
 	require.Equal(t, "a body of work", held.Definition)
@@ -421,15 +421,14 @@ func TestSuggestedTerm_KeepThatAnEditOvertakesIsRefused(t *testing.T) {
 		}()
 		return answer
 	}
-	edited := begin(pAdmin, http.MethodPut, "/api/v1/test/concepts/"+id, UpdateConceptRequest{
-		Definition: "a stone landing", Terms: approvedTerms(map[string]string{"en": "mx quay"}), BaseRevision: revision,
-	})
+	edited := begin(pAdmin, http.MethodPatch, "/api/v1/test/concepts/"+id,
+		json.RawMessage(conceptSave(t, held, func(c *termtypes.Concept) { c.Definition = "a stone landing" })))
 	waiting(1)
 	kept := begin(pManager, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide", answerTo(card, deckActionKeep))
 	waiting(2)
 	require.NoError(t, gate.Rollback())
 	edit, keep := <-edited, <-kept
-	require.Equal(t, http.StatusNoContent, edit.Code, edit.Body.String())
+	require.Equal(t, http.StatusOK, edit.Code, edit.Body.String())
 	assert.Equal(t, http.StatusConflict, keep.Code)
 	assert.Contains(t, keep.Body.String(), `"code":"stale"`)
 	held, _, _ = env.conceptRow(t, id)
@@ -442,13 +441,13 @@ func TestSuggestedTerm_KeepThatAnEditOvertakesIsRefused(t *testing.T) {
 func TestSuggestedTerm_ThatChangesNothingIsNotListed(t *testing.T) {
 	env, f := writerEnv(t)
 	addTerm(t, env, f, pAdmin, "", "mx quay", "a body of work")
-	env.editConcept(t, pTranslator, f, "mx quay", func(r *UpdateConceptRequest) { r.Definition = "where ships tie up" })
+	env.editConcept(t, pTranslator, f, "mx quay", func(c *termtypes.Concept) { c.Definition = "where ships tie up" })
 	entries := suggestedIn(t, env, f, pAdmin, "")
 	require.Len(t, entries, 1)
 	card, _ := suggestedCard(t, env, f, pAdmin, entries[0])
 	assert.Equal(t, appliesInWorkspace, card.Writes[0].Applies)
 	assert.Equal(t, string(contextop.LevelWorkspace), card.Where.Level)
-	env.editConcept(t, pAdmin, f, "mx quay", func(r *UpdateConceptRequest) { r.Definition = "where ships tie up" })
+	env.editConcept(t, pAdmin, f, "mx quay", func(c *termtypes.Concept) { c.Definition = "where ships tie up" })
 	assert.Empty(t, suggestedIn(t, env, f, pAdmin, ""))
 	card, _ = suggestedCard(t, env, f, pAdmin, entries[0])
 	assert.Equal(t, keepRefusedNoChange, card.KeepRefused)
@@ -460,7 +459,7 @@ func TestSuggestedTerm_ThatChangesNothingIsNotListed(t *testing.T) {
 func TestSuggestedTerm_AnAnswerThatWaitsIsNotAnotherEntry(t *testing.T) {
 	env, f := writerEnv(t)
 	addTerm(t, env, f, pAdmin, "", "mx quay", "a body of work")
-	env.editConcept(t, pTranslator, f, "mx quay", func(r *UpdateConceptRequest) { r.Definition = "where ships tie up" })
+	env.editConcept(t, pTranslator, f, "mx quay", func(c *termtypes.Concept) { c.Definition = "where ships tie up" })
 	entries := suggestedIn(t, env, f, pManager, "")
 	require.Len(t, entries, 1)
 	_, out := answerSuggested(t, env, f, pManager, entries[0], deckActionKeep)
@@ -475,10 +474,10 @@ func TestSuggestedTerm_AnAnswerThatWaitsIsNotAnotherEntry(t *testing.T) {
 func TestSuggestedTerm_NamesTheLanguagesItAdds(t *testing.T) {
 	env, f := writerEnv(t)
 	quay, pier := addTerm(t, env, f, pAdmin, f.A, "mx quay", ""), addTerm(t, env, f, pAdmin, f.A, "mx pier", "")
-	env.editConcept(t, pTranslator, f, "mx quay", func(r *UpdateConceptRequest) {
-		r.Terms = append(r.Terms, approvedTerms(map[string]string{"nb": "kai"})...)
+	env.editConcept(t, pTranslator, f, "mx quay", func(c *termtypes.Concept) {
+		c.Terms = append(c.Terms, termtypes.Term{Text: "kai", Locale: "nb", Status: model.TermApproved})
 	})
-	env.editConcept(t, pTranslator, f, "mx pier", func(r *UpdateConceptRequest) { r.Definition = "over water" })
+	env.editConcept(t, pTranslator, f, "mx pier", func(c *termtypes.Concept) { c.Definition = "over water" })
 	entry := suggestedIn(t, env, f, pManager, "&locale=nb")
 	require.NotEmpty(t, entry)
 

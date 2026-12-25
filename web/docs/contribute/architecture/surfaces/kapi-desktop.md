@@ -16,12 +16,12 @@ Kapi Desktop is a Wails v3 application at `apps/kapi-desktop/` (module
 `github.com/neokapi/neokapi/kapi-desktop`). Its rail has five places:
 
 - **Home** says where things stand, and lists what was recorded.
-- **Review** holds what waits for a person: suggestions about how the project
-  writes, and translations.
+- **Review** is one list of what waits for a person: suggestions about how the
+  project writes, source texts and translations.
 - **Content** holds the documents, the languages and what the checks found.
 - **Context** holds what governs the writing: the graph explorer, the terms,
   the rules, the voice profile and the content memory.
-- **Settings** holds the recipe, the assistants, the flows and where the
+- **Settings** holds `kapi.yaml`, the assistants, the flows and where the
   context is shared.
 
 A row of tabs at the top of the window says which project the places are about.
@@ -34,7 +34,7 @@ always there. With it picked, Home covers the workspace:
 - the rules that apply in all of those projects
 
 With a project picked, Home shows the counts of its files, blocks, rules and
-findings and the suggestions waiting for a person. Once the recipe declares a
+findings and the suggestions waiting for a person. Once `kapi.yaml` declares a
 target language, one line there leads to the status of the languages.
 
 The app also has a runner and an OS-keychain credential vault. The runner
@@ -52,7 +52,7 @@ Everything the desktop does is also available from the CLI. The desktop adds
 easier ways to do it:
 
 - the whole resolved voice profile on one page, instead of a YAML file to read
-- a map of where each collection is governed, instead of a recipe to trace
+- a map of where each collection is governed, instead of a `kapi.yaml` to trace
 - a form generated from a tool's JSON Schema, instead of a flag to remember
 - a progress view, instead of a log tail
 - a place to paste an API key that is not shell history
@@ -98,7 +98,7 @@ service splits its concerns across files:
 - project lifecycle and status
 - the project's coordinate points
 - the context graph and the voice profile per point
-- governance edits on the recipe
+- governance edits on `kapi.yaml`
 - flow CRUD, the runner, and the catch-up loop, local or remote
 - checks, the review queue and inspection
 - content memory, terms, media and outputs
@@ -110,15 +110,15 @@ service splits its concerns across files:
 
 Projects open as **tabs**. Every project-scoped method takes a `tabID`, so
 the backend tracks the set of open projects. Each tab has its own loaded
-recipe, project context and resolved stores. Closing a tab releases them. A
-file watcher refreshes the tab when the recipe changes, including edits made
-through the CLI or git.
+project manifest, project context and resolved stores. Closing a tab releases them. A
+file watcher refreshes the tab when `kapi.yaml` changes, also through
+the CLI or git.
 
 The desktop host owns the project database handles and closes them when the
 service shuts down. Each run, plan and review queue request
 borrows those handles and the desktop registries. Each operation has its own
 source locale, encoding and parse cache. So two open tabs can derive reports
-at the same time with different recipe settings.
+at the same time with different `kapi.yaml` settings.
 
 ### Edits as change sets {#every-edit-is-a-change-set}
 
@@ -262,10 +262,10 @@ A registration contains the project's identity, its display name, the
 checkout paths where it has been seen on this machine, and its last-active
 time. Checkouts are a list and not a single field. So two worktrees or two
 clones of one repository appear as one row with two places to open it from.
-A checkout whose recipe is gone is marked missing and kept. A folder that
+A checkout whose `kapi.yaml` is gone is marked missing and kept. A folder that
 disappears does not affect the project or its context, and removing the row
 would delete the only record of where the checkout was. A project with no
-checkout on this machine opens as a **context-only tab**. It has no recipe
+checkout on this machine opens as a **context-only tab**. It has no `kapi.yaml`
 and no files. Its terms and content memory are bound directly to the
 workspace's context store as borrowed handles. Its places show the pages that
 read the context alone, and Content says in words why it is empty.
@@ -289,7 +289,7 @@ foot. A place with more than one page shows them as tabs:
 | Place | Its pages |
 | --- | --- |
 | Home | Overview, Activity |
-| Review | Suggestions, Translations |
+| Review | One list, which its address can narrow to a kind |
 | Content | Documents, Languages, Checks |
 | Context | Explore, Terms, Rules, Voice, Content memory |
 | Settings | General, Files, Assistants, Flows, Sharing |
@@ -302,7 +302,7 @@ session file records which projects were open and not which page, so no address
 is persisted.
 
 What a project has decides which tabs it shows. Without a target language,
-Review has Suggestions alone, and Content memory is hidden. **Languages** then
+Review lists suggestions alone, and Content memory is hidden. **Languages** then
 offers the languages section of Settings in place. A context-only tab shows the
 pages that read no checkout.
 
@@ -363,7 +363,7 @@ row per file, the files with the most findings first.
 describes what each region shows and where it reads its data.
 
 The checks run behind the findings count is `RunChecks` over every file in
-the recipe's target languages. **Checks**, under Content, makes the same run. A
+the project manifest's target languages. **Checks**, under Content, makes the same run. A
 run over fewer files leaves the Overview's counts unchanged. The tab keeps in
 memory the last run over every file and every target language. A narrower
 run, from the Checks page under the window's filter, does not replace it.
@@ -384,7 +384,7 @@ text, so the page quotes the comment and names its lines.
 **Files**, under Settings, shows the project's **standing**, in
 the two-axis shape that `kapi status` prints. Content is on one row and
 governance on the other. The server and stream are on the identity line. Below
-it, the point map lists every coordinate point the recipe declares
+it, the point map lists every coordinate point `kapi.yaml` declares
 ([Coordinates and governance](../context/coordinates-and-governance.md)), the
 collections at each point, and the voice profile that governs there. A row
 opens Explore at that point. A single-point project gets one row, so
@@ -452,7 +452,7 @@ A page that does the work of a command names it at the end of the row of tabs,
 where a click copies it: `kapi rules`, `kapi context atlas`,
 `kapi context log`, `kapi context sync` and `kapi connect`.
 
-The voice page resolves every point the recipe declares twice: as
+The voice page resolves every point `kapi.yaml` declares twice: as
 declared, and at the governance instant. If a binding's window excluded the
 instant, the page draws it as a skipped rung, with its boundary date and
 the binding that applies instead.
@@ -547,13 +547,13 @@ The host owns the policy about who may do what. The desktop re-implements none
 of it. The actor is `contextop.Actor{Kind: ActorPerson}` with no name, because
 the app has no account and the person at the keyboard is the one acting.
 Reading uses `contextop.Ledger` over the workspace. The host's reads resolve a
-project from a recipe path, and the home screen spans projects, some of which
+project from a `kapi.yaml` path, and the home screen spans projects, some of which
 have no checkout on this machine. A project with no readable checkout can be
 read here but not decided on, and the card states this.
 
 Widening requires confirmation. For workspace scope, the preview lists the
 affected projects. When an axis restriction is removed, it lists the newly
-covered recipe points. The preview states that affected content has not been
+covered points of `kapi.yaml`. The preview states that affected content has not been
 counted, because the backend does not provide that count.
 
 The keys are the same as in the review session, so the two decision surfaces
@@ -571,22 +571,58 @@ person has not seen (`host.App.ContextStandings`, one fold of the log for
 every registered project). A project with nothing new has no row. The home
 shows no count of waiting work.
 
-### Suggestions {#decide}
+### Review {#review}
 
-**Suggestions**, the first tab of Review, shows one question for each suggestion
-about how the project writes that waits for a person. Review opens on it while a
-suggestion waits, and on Translations otherwise. The header shows the number of
-suggestions to decide and the number of rules kept. The Overview also opens it,
-and selects the row the person chose there
+Review is one list of everything in a project that waits for a person, beside a
+pane with the open item. The list, its filters and the bar with the actions are
+`ReviewView` and `DecisionBar` of `@neokapi/project-screens`, which the web
+client of a server draws too. So a kind of item has the same name, icon, answers
+and keys in both.
+
+| Kind | Waits when | Answers |
+| --- | --- | --- |
+| Suggestion | an assistant or a teammate recorded it and nobody has decided | Keep, Not a rule, Later |
+| Source text | the project's `translate_after` holds its translations back | Approve, Edit, Later |
+| Translation | nobody has approved the current text | Approve, Reject, Edit, Later |
+
+- **One order.** The suggestions come first, then the source texts, then the
+  translations language by language, the ones with findings first. `kapi status
+  --review` lists the texts in the same order.
+- **A person narrows the list and is in one place.** The filters are the kind, one
+  language, the translations with findings, and one collection. An address can
+  name a kind (`review:suggestions`, `review:translations`), and a ship-gate cell
+  or a run opens the list on its collection and language.
+- **A decision is about the words on screen.** Approve and Reject name the
+  revision of the text as the pane shows it. When the file holds another by then,
+  nothing is recorded. The pane shows the text as it stands and asks again.
+- **After an answer the next item is open.** Later records nothing. The item
+  comes back when the person opens Review again.
+- **The way back is kept.** The filters and the item stay while the app runs, so
+  the [document](#the-page-of-a-document) opened from an item leads back to it.
+- **Approving many asks first.** *Approve all that pass* is there when the list
+  shows translations alone. It takes the ones without findings, names how many
+  it approves and how many stay, and checks each again as it approves it.
+
+A text is shown in its document, as a [passage](passages.md), with what the
+checks found and what was approved before for the same words. When a server
+holds the project's decisions, Review links to the project's Review there and
+shows no count of what waits on it.
+
+A tab with no checkout on this machine has no source in which to count uses and
+no texts. Its Review shows the digest instead (`host.App.ContextDigest`, the
+call that `kapi context review` lists): the conflicts, the suggestions by
+theme, the established rules and the drift, without the decisions. Rules
+already established are dropped and widened from Activity.
+
+### Suggestions in Review {#decide}
+
+A suggestion about how the project writes is one question. The Overview lists the
+suggestions too, and opens Review at the row the person chose there
 (`conflict:<id>` or `suggested:<id>`, matched against a question's own id or
 the id of one of its sides). Deciding there is for discovery and never
 blocks work. Agents and checks see a suggestion from the moment it is
 recorded, and checks keep reporting a suggestion that nobody answers.
 
-The page is a list beside a detail pane. The list has one row per suggestion
-waiting for a person. A row shows its kind as a `KindIcon`, the wording it is
-about, and how much it covers (`3 forms`, `1 word`, `1 of 1 blocks` for a
-disagreement). The pane shows one question about the selected row.
 `RulesDecideView` returns the questions that `kapi rules` prints
 (`host.App.DecideRules`). The terminal and the desktop therefore show the same
 questions in the same order:
@@ -597,52 +633,43 @@ questions in the same order:
 | A word, a note or a content-memory pair | "Keep this as a rule?", with no options |
 | A disagreement | "Which one holds?" (or "Which spelling should the project use?" for two names): one option per side, each with who suggested it, its blocks and files, and the effect of keeping it |
 
-Before the actions, a line states the effect of keeping the selected option:
+Below the options, a line states the effect of keeping the selected one:
 the blocks a check would then report, and where the rule applies ("If you keep
 "KapiMart": no block uses the other 2 forms. Applies to Website."). For a form
 typed under **Other…**, `RulesDecideConsequence` counts the effect over the
 blocks the last read counted.
 
-Below the actions, the page shows the content the answer is about, each place as
+Below that, the page shows the content the answer is about, each place as
 a [passage](passages.md) of its document with the words marked. **What becomes a
 finding** steps through the blocks a check would report once the selected option
 is kept. An option that turns nothing into a finding shows **Where it was seen**:
 the sentence that led to the suggestion. **Open the document** opens the
-[document](#the-page-of-a-document) at the text, and **Back to Suggestions**
+[document](#the-page-of-a-document) at the text, and **Back to Review**
 returns to the same question. When the place of a suggestion is not known, the
 page shows the text that was quoted, the name of the file and the reason. The
 last line names who filed the suggestion.
 
-**Keep** (`k`), **Not a rule** (`n`) and **Later** (`l`) answer the question.
+**Keep** (`a`), **Not a rule** (`r`) and **Later** (`l`) answer the question.
 The option numbers select an option. `DecideRule(tabID, id, answer, form)`
 records the answer through `host.App.DecideRule`. It makes the same calls that
-`kapi rules` makes for the same keys:
+`kapi rules` makes for the same answers:
 
 - Keep calls `DecideContextReview`, with the suggestion kept in the selected
   form, or with the selected side chosen.
 - Not a rule drops the suggestion, or every side of a disagreement.
-- Later records nothing and leaves the suggestion waiting. The page hides it
-  until the page is opened again.
+- Later records nothing and leaves the suggestion waiting.
 
-The first keep writes the recipe of a folder opened without one. After each
-answer, the next question is selected. When none are left, the page shows
-"Nothing to decide." with the number of rules kept and a link to the Overview.
+The first keep writes the `kapi.yaml` of a folder opened without one.
 
 [The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#decide-counting)
 describes how the counts are cached between answers.
 
 "Since you last looked" is a marker per project in this machine account's kapi
 config (`context-digest.json` under the config root). It is never stored in
-the log. What's new opens a project on Suggestions while a suggestion or
-a disagreement is waiting there, and on Activity otherwise. Suggestions moves
-the marker once it shows a question. Activity moves it when it opens, because it
-lists every operation.
-
-A tab with no checkout on this machine has no source in which to count uses.
-Its Suggestions page shows the digest instead (`host.App.ContextDigest`, the
-call that `kapi context review` lists): the conflicts, the suggestions by
-theme, the established rules and the drift, without the decisions. Rules
-already established are dropped and widened from Activity.
+the log. What's new opens a project on the suggestions of Review while a
+suggestion or a disagreement is waiting there, and on Activity otherwise. Review
+moves the marker once it lists a suggestion. Activity moves it when it opens,
+because it lists every operation.
 
 ### Sharing and the ladder of reach {#sharing-and-the-ladder-of-reach}
 
@@ -650,20 +677,20 @@ already established are dropped and widened from Activity.
 this machine, and a managed server. The current rung is marked. The project
 rows on the home show the same value as one word.
 
-`ShareView` reads the page from the recipe and the last sync. It returns:
+`ShareView` reads the page from `kapi.yaml` and the last sync. It returns:
 
-- the context backend the recipe resolves to
+- the context backend `kapi.yaml` resolves to
 - the rule count
 - whether an installed plugin serves a project on a server
 - whether a sign-in on this machine refers to that server
 
 The backend comes from `host.ResolveContextBackend`. It returns the kind
-(`local`, or `server` when the recipe has a `server:` block), where it keeps
+(`local`, or `server` when `kapi.yaml` has a `server:` block), where it keeps
 the context, and whether the server binding chose it. The page marks the
 second rung when the kind is `server`, and the first otherwise.
 `ContextSyncStatus` returns how far apart this machine and the server were at
 the last sync, without contacting the server. A tab with no readable checkout
-on this machine is on the first rung. So is a recipe the recipe check
+on this machine is on the first rung. So is a `kapi.yaml` that its check
 rejects, such as one with a `context:` block, and the rung shows that message
 beside it.
 
@@ -671,16 +698,16 @@ The first rung is the workspace itself
 ([the context store and graph](../context/context-store-and-graph.md)). Every
 clone and worktree of the project on this machine reads the same context
 store. The second rung is the server project connected by `server.url`.
-Until the recipe declares one, the rung shows the command that connects the
-project, `kapi init --server`, which needs the server's plugin. Once the
-recipe declares a server, the rung shows where it points
+Until `kapi.yaml` declares one, the rung shows the command that connects the
+project, `kapi init --server`, which needs the server's plugin. Once
+`kapi.yaml` declares a server, the rung shows where it points
 ([the project model](../context/project-model.md#converging-somewhere-else)).
 For a shared project, the rung also shows the rule count, the last sync,
 the counts to push and to pull, and **Sync now**.
 
 **Sync now** makes one `host.App.SyncProjectContext` call, the same call
 `kapi context sync` makes: pull and merge, push, and rewrite the rules files.
-Credentials stay out of the recipe. The host reads the sign-in stored on the
+Credentials stay out of `kapi.yaml`. The host reads the sign-in stored on the
 machine. When the server cannot be reached, the app shows the host's error
 unchanged, and nothing changes on this machine. A sync that merged anything
 emits `workspace:changed`, so the home fetches again.
@@ -701,7 +728,7 @@ missing" and offers Connect. The Claude Code row reports the plugin's check as
 on or pending. While it is pending, the row shows the two commands that
 `host.ClaudePluginCommands` returns. `ConnectAssistant` runs `ConnectHosts`
 for one assistant, as `kapi connect <assistant>` does. Before that, the
-desktop writes the recipe of a folder opened without one. So it writes the
+desktop writes the `kapi.yaml` of a folder opened without one. So it writes the
 same files as the CLI: the rules files, the assistant's MCP entry and its
 skill.
 
@@ -709,7 +736,7 @@ Claude Desktop reads one user-level file, `claude_desktop_config.json`, in its
 application-support directory. The host layer writes only inside a project,
 so the desktop backend writes that entry, through `ConnectAgentHost`. After
 the person confirms, it adds a `kapi` server entry with the absolute path of
-the `kapi` binary and the recipe. It keeps every other key in the file.
+the `kapi` binary and `kapi.yaml`. It keeps every other key in the file.
 
 Below the assistants, the page lists the newest sessions of the project's feed
 ([below](#the-feed-of-recorded-context-operations)) with their counts. The app
@@ -755,10 +782,10 @@ a change. It returns without extracting while a run has the project, because
 `kapi up` extracts before each pass.
 
 **Languages**, under Content, holds the hero: the button that runs the project,
-named after the work, and **Plan…**. Both appear only while the saved recipe
+named after the work, and **Plan…**. Both appear only while the saved `kapi.yaml`
 declares a target language. `declaresTargetLanguages` in
 `frontend/src/lib/languages.ts` makes this check. Review also uses it to
-decide whether it has a Translations tab. On a project without a target
+decide whether it lists translations. On a project without a target
 language, the runner shows no view of a run to the ship gates either.
 
 The app shows the cache only through its effect. While the cache catches
@@ -778,7 +805,7 @@ A manual read of every file stays under the collections' Advanced actions.
 
 The run button under Languages calls `host.App.RunUpDispatch`. It uses
 `host.App.ResolveUpVenue` to resolve where the run executes: locally, or on
-the server that the recipe binds. The CLI and the MCP `up` tool
+the server that `kapi.yaml` binds. The CLI and the MCP `up` tool
 take the same route. So a project bound to a server runs there from every
 surface, and the server keeps the state that a team reviews.
 
@@ -787,7 +814,7 @@ plumbing's NDJSON line by line as it arrives. It folds framing records into
 the result and passes the run's own events to the run view. The same fold
 reads a buffered document and a streamed one. The shared engine discovers
 plugins once. A run resolves where it runs through the same plugin host as the
-tab. The host resolves target languages from the recipe defaults, collections
+tab. The host resolves target languages from the defaults in `kapi.yaml`, collections
 and content items. A project with no target languages reconciles its source.
 The desktop and CLI use the same host check to determine whether a flow needs
 a provider choice. The check applies each locale's tool presets and inspects
@@ -831,12 +858,12 @@ third path would have to solve project isolation and AI consent again, for
 little benefit.
 
 A project's flows page lists what `kapi flows` lists for the project: the
-recipe's inline flows, then the files in its `flows_dir:` that no inline flow
+project manifest's inline flows, then the files in its `flows_dir:` that no inline flow
 shadows. A file that does not load is shown with its problem. `RunFlow`,
 `GetFlow` and the preview resolve a name in the same way as `kapi run`
 (`host.ResolveProjectFlow`,
 [Flows and I/O binding](../engine/flows-and-io-binding.md)). The editor saves
-inline flows into the recipe. It opens a flow file read-only, because that
+inline flows into `kapi.yaml`. It opens a flow file read-only, because that
 flow is edited in its file.
 
 The flow editor's Run action uses the same `RunFlow` path as the collections
@@ -850,7 +877,7 @@ writer nodes. The binding is a property of the run and not of the flow
 ### Sample project {#the-sample-project}
 
 A first-run sample project is scaffolded from `backend/sample/`. It contains
-a governed recipe, and context read into the project's stores from a
+a governed project manifest, and context read into the project's stores from a
 `.terms.json` bundle, a voice profile and a `.memory.json` bundle. These are
 the native serializations
 ([Content packages](../multilingual/content-packages.md)), loaded with the
@@ -868,7 +895,7 @@ lists what the seed records.
 A scaffolded sample records the revision it was written at in
 `.kapi/sample.json`. `sample.Revision` is the revision this build ships. For
 an older copy that still loads, the home offers the upgrade. An older copy
-whose recipe this build rejects is refreshed when it is opened, from Try the
+whose `kapi.yaml` this build rejects is refreshed when it is opened, from Try the
 sample or from the workspace home. The app keeps the old directory beside it
 as `<name> (backup rN)` and scaffolds the current sample in its place. For a
 sample at the current revision, and for any project that is not a sample, the
@@ -979,9 +1006,9 @@ package manager.
   `kapi context sync` and `kapi init` see.
 - Tabs support several open projects. Each project-scoped method requires a
   `tabID` to route operations to the correct project.
-- `kapi.yaml` recipes stay shareable workflow documents: open, edit, save,
-  commit. No hidden state is stored with the recipe. A governance edit made in
-  the desktop is a recipe edit that `git diff` shows.
+- `kapi.yaml` project manifests stay shareable workflow documents: open, edit, save,
+  commit. No hidden state is stored with `kapi.yaml`. A governance edit made in
+  the desktop is an edit of `kapi.yaml` that `git diff` shows.
 - Any new tool, format or provider registered in the framework appears in the
   desktop with no backend change.
 - The app lists projects registered by any local kapi surface and checks for
@@ -999,7 +1026,7 @@ package manager.
 - [Flows and I/O binding](../engine/flows-and-io-binding.md): why the graph's ends are endpoint pickers
 - [The plugin system](../engine/plugin-system.md): the plugin manager's model
 - [The change contract](../engine/the-change-contract.md): the change sets that every desktop edit and decision uses
-- [The project model](../context/project-model.md): the recipe and the `.kapi/` sources a tab loads
+- [The project model](../context/project-model.md): `kapi.yaml` and the `.kapi/` sources a tab loads
 - [The context store and graph](../context/context-store-and-graph.md): the workspace the home screen reads and the operation log it follows
 - [Context operations](../context/context-operations.md): the operations the feed shows and the policy behind its decisions
 - [Coordinates and governance](../context/coordinates-and-governance.md): the coordinate points the home maps and the axes the settings edit

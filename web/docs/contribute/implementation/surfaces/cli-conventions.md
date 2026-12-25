@@ -38,7 +38,7 @@ regexps). They emulate those tools on purpose, and users of those tools expect
 the flag.
 
 **Missing input never blocks on the terminal.** With no input, a content verb
-uses the project's tracked content set when a recipe is in scope. Otherwise it
+uses the project's tracked content set when a `kapi.yaml` is in scope. Otherwise it
 reads standard input, but only when stdin is redirected. On an interactive
 terminal it prints how to give it input and exits `2`. Standard input is always
 available explicitly as `-`.
@@ -99,7 +99,7 @@ tools do.
 `kapi.yaml`. A command is one of:
 
 - **project-required** (`up`, `status`, `ls`, `add`, `rm`, `check --ship`):
-  errors without a recipe;
+  errors without a `kapi.yaml`;
 - **project-or-workspace** (`extract`, `merge`): a project provides the
   content, or a `.kpz` workspace takes its place (`extract <sources> -o
   work.kpz`, `merge work.kpz -o out/`);

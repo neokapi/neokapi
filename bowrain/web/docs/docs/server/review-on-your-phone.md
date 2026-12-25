@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: Review on your phone
-description: Answer a question about a word, or decide on a translation, in a few seconds on your phone. What you see on each tab, and what each button does.
+description: Answer a question about a word, or decide on a translation, in a few seconds on your phone. What you see on each tab, and what each swipe does.
 keywords: [review, mobile app, phone, iOS, swipe, fix, bowrain]
 ---
 
@@ -47,11 +47,17 @@ When no suggestion waits, **Review** opens on **Translations**.
 Each card shows **What changes**, **Where it applies** and **Impact**, which is how much
 text it affects.
 
-| Button | Result |
-| --- | --- |
-| **Keep** | It becomes a rule, with your name |
-| **Edit** | You write another wording first |
-| **Drop** | It is turned down |
+Tap **Session** beside the project's name to answer its questions one after the other.
+Swipe each card, or use the button for it:
+
+| Swipe | Button | Result |
+| --- | --- | --- |
+| Right | **Keep**, or **Keep as a term** | It becomes a rule, with your name |
+| Left | **Not a term**, **Not this term** or **Retire** | It is turned down, once you confirm |
+| Up | **Later** | Nothing is recorded. The card moves to the end |
+
+For one or two questions you can stay in the list. Swiping there shows the next card. To
+answer, tap **Keep**, **Drop**, or **Edit** to write another wording first.
 
 Some answers [need a second person](/server/context#tiered-governance). The card then says
 that it was sent for review. Answering needs the permission to manage terms or the voice.
@@ -75,7 +81,7 @@ Some translations need a larger screen. They are listed below the cards as
 **for the desk**, and you decide on them on a computer. That happens when a check fails,
 when the source changed after an approval, after a rejection, and for long texts.
 
-### What each button does {#decide-on-a-card}
+### What each swipe does {#decide-on-a-card}
 
 | Action | Swipe | What happens |
 | --- | --- | --- |

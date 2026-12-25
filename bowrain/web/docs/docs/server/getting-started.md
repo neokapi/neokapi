@@ -89,13 +89,15 @@ Content is imported into a project through a [connector](/server/connectors),
 or by upload:
 
 1. Open **Content** and **drag and drop** files onto **Documents**, or click
-   **Add Files** to browse. The server detects the format; the
+   **Upload** to choose them. The server detects the format; the
    [format reference](https://neokapi.github.io/formats) lists what it reads.
 2. Or open **Connections** in **Settings**, with the project picked, and connect
    the system that already stores the content.
 
-Files appear in the file list with a format icon, block count, word count and
-the collection they sit in.
+**Documents** lists each file with its number of words and, for each language,
+how much of it is translated. An amber number counts the translations that wait
+for approval. Select a file to open [its page](/server/project-overview#document),
+or a language in its row to open it there.
 
 ## Drafting and checking {#drafting-and-checking}
 

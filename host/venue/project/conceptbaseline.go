@@ -28,6 +28,11 @@ type ConceptBaseline struct {
 	// taken (workspace.Op.Seq). A terms write the log received after it can
 	// be newer than the snapshot.
 	LogPosition int64 `json:"log_position,omitempty"`
+
+	// CopiedPosition is the log's local position once the pull had copied the
+	// snapshot into the terms. The copy keeps what the checkout had not sent
+	// yet, so up to here a copy says nothing about what the workspace holds.
+	CopiedPosition int64 `json:"copied_position,omitempty"`
 }
 
 // BaselineConcept is the diff-relevant state of one pulled concept.

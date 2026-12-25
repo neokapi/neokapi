@@ -15,7 +15,7 @@ banner naming the release in progress, so a reader knows which version the page
 describes before following it.
 
 Both sites use one stable branch because the products share release commits,
-build dependencies and the content recipe. If their GA releases move to
+build dependencies and the project manifest. If their GA releases move to
 separate commits, use separate branches (`docs/stable-kapi` and
 `docs/stable-bowrain`).
 

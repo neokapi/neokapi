@@ -11,6 +11,7 @@ import type {
   PassageStanding,
 } from "@neokapi/contract-types";
 import type { QueueKind } from "@neokapi/project-screens";
+import type { Validity } from "./brand-graph";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
 import {
   PREVIEW_KIND_STORYBOOK,
@@ -1291,6 +1292,10 @@ export interface TermInfo {
   gender?: string;
   note?: string;
   forms?: string[];
+  /** The term is a competitor's name. */
+  competitor_term?: boolean;
+  /** Where and when the term applies. */
+  validity?: Validity;
 }
 
 /** Concept info */
@@ -1308,7 +1313,7 @@ export interface ConceptInfo {
   properties?: Record<string, string>;
   created_at: string;
   updated_at: string;
-  /** The concept's revision as read; an update sends it back as base_revision. */
+  /** The revision of a concept that holds; one that waits for approval has none. */
   revision?: string;
 }
 
@@ -1329,18 +1334,6 @@ export interface AddConceptRequest {
   definition: string;
   do_not_translate?: boolean;
   terms: TermInfo[];
-}
-
-/** Update concept request */
-export interface UpdateConceptRequest {
-  project_id: string;
-  concept_id: string;
-  domain: string;
-  definition: string;
-  do_not_translate?: boolean;
-  terms: TermInfo[];
-  /** The revision of the concept the edit was made on. */
-  base_revision?: string;
 }
 
 /** Term match for a block: the editor's `EditorTermMatch`, and which term it is. */

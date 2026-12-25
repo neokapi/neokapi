@@ -13,7 +13,6 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/graph"
-	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -27,7 +26,7 @@ func conceptEntries() []matrixEntry {
 	reaches := []effectReach{reachOwn, reachOther, reachShared}
 	return []matrixEntry{
 		{
-			ID: "S5.update", Routes: []string{"PUT /api/v1/:ws/concepts/:cid"},
+			ID: "S5.update", Routes: []string{"PATCH /api/v1/:ws/concepts/:cid"},
 			Writes: "an edit to a concept", Submit: platauth.PermManageTerms, Govern: platauth.PermManageTerms,
 			Reaches: reaches, Backends: pg,
 			Drive: driveS5Update,
@@ -103,14 +102,11 @@ func driveS5Update(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	f := env.fixture(t)
 	id := "mx-u-" + env.cellSuffix()
 	env.seedConcept(t, f, c.Reach, mxConcept(id, "original"))
-	_, rev, ok := env.conceptRow(t, id)
+	held, _, ok := env.conceptRow(t, id)
 	require.True(t, ok)
 
-	status, _ := env.send(t, c.Principal, f, http.MethodPut, "/api/v1/test/concepts/"+id, UpdateConceptRequest{
-		Definition:   "edited",
-		Terms:        []TermInfoResponse{{Text: id, Locale: "en", Status: string(model.TermApproved)}},
-		BaseRevision: rev,
-	})
+	status, _ := env.send(t, c.Principal, f, http.MethodPatch, "/api/v1/test/concepts/"+id,
+		json.RawMessage(conceptSave(t, held, func(c *termtypes.Concept) { c.Definition = "edited" })))
 	out := routeOutcome(status)
 	row, _, _ := env.conceptRow(t, id)
 	if out == outAdmitted && row.Definition != "edited" {

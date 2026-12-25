@@ -163,7 +163,7 @@ and no source binding supplies, the loader rejects the flow at build time
 `Requires` also affects how the runner builds the flow. When a tool declares
 `terms`, the runner opens the project's terms store and places the term stages
 around the tool. `term-lookup` (package `terms`) runs `terms.Locate`, a single
-pass over the terms store and the recipe's `term_rules:`. It records where
+pass over the terms store and the project manifest's `term_rules:`. It records where
 declared terms are used and does not grade them. Enforcement then grades the
 uses by the gate's own policy. When a tool declares `memory`, the runner injects
 a content-memory provider from `--memory` or the project's own store.
@@ -171,7 +171,7 @@ a content-memory provider from `--memory` or the project's own store.
 none. The runner builds these stages itself and does not register them, so they
 do not appear in `kapi tools`. They are how the runner applies a declaration.
 
-Every governed step reads its terminology from one recipe key, `term_rules:`.
+Every governed step reads its terminology from one `kapi.yaml` key, `term_rules:`.
 The key is a list of `profile.TermRule`. Each rule has one term, the term to use
 instead, how strictly the rule applies, and an optional concept id that links it
 to the terms store and the graph. `profile.TermRuleMap` is the single projection
@@ -549,9 +549,9 @@ step ([the format system](format-system.md)).
 `external-command` and `script` are the **exec class**. They run code that the
 configuration specifies, instead of transforming content with code that kapi
 ships. On the command line they are ordinary tools (`kapi exec` runs both).
-However, a recipe cannot enable one without the user knowing.
+However, a `kapi.yaml` cannot enable one without the user knowing.
 [Execution trust](execution-trust.md) covers which surfaces can run them and how
-a recipe requests them.
+a `kapi.yaml` requests them.
 
 ### Model-backed tools {#model-backed-tools}
 
@@ -779,7 +779,7 @@ NER step.
 - [Flows and I/O binding](flows-and-io-binding.md): a flow contains only the composition; the tool is the unit, and bindings supply the ends
 - [The plugin system](plugin-system.md): plugin formats and segmentation engines
 - [The change contract](the-change-contract.md): the operations every tool write becomes, the file home a flow commits through, and `--print-ops`
-- [Execution trust](execution-trust.md): the exec class and how a recipe enables it
+- [Execution trust](execution-trust.md): the exec class and how a `kapi.yaml` enables it
 - [Model and translation providers](model-providers.md): provider injection into model-backed tools
 
 ## Implementation notes {#implementation-notes}

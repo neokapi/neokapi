@@ -155,8 +155,8 @@ function rewrite(from: string, to: string) {
 describe("the way back", () => {
   it.each([
     ["content:checks", "Back to Checks"],
-    ["review:suggestions:suggested:01J", "Back to Suggestions"],
-    ["review:translations", "Back to Translations"],
+    ["review:suggestions:suggested:01J", "Back to Review"],
+    ["review:translations", "Back to Review"],
     [undefined, "Back to Documents"],
   ])("from a document opened on %s says %s", async (back, label) => {
     const went = open(documentView({ doc: DOC, block: "p2" }, back));

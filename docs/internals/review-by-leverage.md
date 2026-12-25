@@ -68,12 +68,12 @@ bulk of the corpus, and no person reviews it block by block.
 
 ### Level 1: coordinates
 
-The axes the recipe declares: `profiles` (products) and their `channels`,
+The axes `kapi.yaml` declares: `profiles` (products) and their `channels`,
 `defaults.coordinates` (brand and any declared axis), `target_languages`, and
 the voice each profile binds. A context scan proposes axes for a project that
 declares none (`InferAxes`). The decisions are few and each one moves
 everything under it, so they come first and they are confirmed explicitly,
-even when the recipe already states them: a recipe written by an agent is a
+even when `kapi.yaml` already states them: a `kapi.yaml` written by an agent is a
 proposal until a person keeps it.
 
 ### Level 2: context
@@ -218,7 +218,7 @@ on a project of this size, and it is the setting where the founder's attention
 has the most reach.
 
 Involvement is a Bowrain project setting, set by a manager on the project's
-languages screen. It is never a recipe key: team settings live on the Bowrain
+languages screen. It is never a `kapi.yaml` key: team settings live on the Bowrain
 project.
 
 ### Involvement per coordinate
@@ -646,7 +646,7 @@ The founder accepted each recommendation on 2026-11-19:
     plan route's own code from the plan's snapshot, once per project with
     work waiting or a saved list, and not for the rest. A person with `manage_project` turns a target language on or off
     through `POST /:ws/:id/review/languages/project`, which files a pending
-    recipe change on `defaults.target_languages` and a `recipe.changed` feed
+    change to `kapi.yaml` on `defaults.target_languages` and a `recipe.changed` feed
     entry; the project's languages change when the next pull applies it. On
     the phone the Review tab shows, per project, the step it is on ("step 2
     of 5"), one Next card with the step's title, one fact and one button, the

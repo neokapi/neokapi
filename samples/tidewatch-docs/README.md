@@ -20,7 +20,7 @@ content **inside** `docs/` is Northsea's own handbook prose.
 
 ```
 samples/tidewatch-docs/
-├── kapi.yaml                 # the recipe: one point, two target languages
+├── kapi.yaml                 # one point, two target languages
 ├── docusaurus.config.ts      # the i18n block, and the source-strict/target-warn line
 ├── .gitignore                # i18n/ is build output
 ├── .github/workflows/kapi.yml # the CI leg: plan on a PR, converge on main, build regardless
@@ -164,7 +164,7 @@ ls i18n/nl
 
 | # | Point | Standing |
 | --- | --- | --- |
-| 1 | Onboarded through the discovery path, so the graph arrives as reviewable files | **MET**: recipe, voice profile and vocabulary carried forward from the monolingual sample rather than re-authored |
+| 1 | Onboarded through the discovery path, so the graph arrives as reviewable files | **MET**: project manifest, voice profile and vocabulary carried forward from the monolingual sample rather than re-authored |
 | 2 | Governance bound at the point day one; review workflow on | **MET**: `profiles.northsea` binds voice and channel; the review round-trip runs offline through `kapi apply` |
 | 3 | First converge shows recycle numbers and an estimate before it spends | **MET**: `plan: 96 block(s) missing · 15 recycled · 81 AI · ≈2k tokens`, then per-locale `(recycled 23 · AI 37)`. No credential spent |
 | 4 | Governed review exercised, with a decision that changes an outcome | **MET**: 60 decisions in `context/state/`, moving `nb` from `blocked: review` to `ready` while `nl` stays pending until its own drafts are reviewed |

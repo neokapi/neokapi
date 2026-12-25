@@ -150,6 +150,7 @@ type applyRun struct {
 	findings     map[*docPlan][]Finding
 	overridden   map[*docPlan][]Finding
 	fingerprints map[*docPlan]string
+	governing    map[*docPlan][]string
 	// checked marks the documents the commit check ran on.
 	checked map[*docPlan]bool
 	// read holds, for a document whose stage was refused, the files the
@@ -192,7 +193,7 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 	work := set
 	work.Ops = slices.Clone(set.Ops)
 	r := &applyRun{s: s, sent: &set, set: &work, actor: actor, byDoc: map[string]*docPlan{}, staged: map[*docPlan]Staged{}, refused: -1, viaFile: map[int]bool{},
-		findings: map[*docPlan][]Finding{}, overridden: map[*docPlan][]Finding{}, fingerprints: map[*docPlan]string{},
+		findings: map[*docPlan][]Finding{}, overridden: map[*docPlan][]Finding{}, fingerprints: map[*docPlan]string{}, governing: map[*docPlan][]string{},
 		checked: map[*docPlan]bool{}, read: map[*docPlan][]StagedFile{},
 		res: &Result{Schema: ResultSchemaID, Ops: make([]OpResult, len(set.Ops)), Docs: []DocResult{}}}
 	for i, op := range set.Ops {
@@ -652,6 +653,7 @@ func (r *applyRun) checkCommit(ctx context.Context, p *docPlan) error {
 	delete(r.findings, p)
 	delete(r.overridden, p)
 	delete(r.fingerprints, p)
+	delete(r.governing, p)
 	delete(r.checked, p)
 	if r.s.check == nil || len(p.changes) == 0 {
 		return nil
@@ -661,11 +663,13 @@ func (r *applyRun) checkCommit(ctx context.Context, p *docPlan) error {
 		return fmt.Errorf("check %s: %w", p.info.Doc, err)
 	}
 	r.fingerprints[p] = fp
+	r.governing[p] = make([]string, len(p.changes))
 	r.checked[p] = true
 	for ci, o := range outcomes {
 		if ci >= len(p.changes) {
 			break
 		}
+		r.governing[p][ci] = o.Governing
 		at := p.changes[ci].Ref
 		for _, f := range o.Standing {
 			if !slices.ContainsFunc(r.findings[p], func(g Finding) bool { return g.Rule == f.Rule && g.Message == f.Message }) {
@@ -1145,8 +1149,13 @@ func (r *applyRun) kindsOf(ops []int) []Kind {
 func (r *applyRun) transitionOf(p *docPlan, ci int) Transition {
 	c := p.changes[ci]
 	b := c.Block
+	governing := ""
+	if g := r.governing[p]; ci < len(g) {
+		governing = g[ci]
+	}
 	return Transition{
 		EditionChange: c,
+		Governing:     governing,
 		ContentHash:   model.ComputeContentHash(b.SourceText()),
 		ContextHash:   model.ComputeContextHash(b.Name, b.Type, b.Properties),
 		Ops:           r.kindsOf(p.changeOps[ci]),

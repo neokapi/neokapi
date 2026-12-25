@@ -12,7 +12,7 @@ import { AxisLadderDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-A kapi project has three kinds of information. The **recipe** is
+A kapi project has three kinds of information. The **project manifest** is
 configuration and the **files** are the deliverable. Between them is the
 project's **work**, which has two parts:
 
@@ -225,6 +225,11 @@ The matching steps are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#following-a-text).
 
 ### Stale and rejected blocks as work {#stale-and-rejected-blocks-are-work}
+
+A block is stale when its translation was made from a source that has changed
+since: the source a decision names, or for a translation nobody decided, the one
+its recorded write names. It makes no difference whether a run, a person or an
+agent wrote it.
 
 A stale block is pending work on any scope. The fan-out handles it like a
 missing translation, and `kapi up --plan` includes it in the cost estimate. A

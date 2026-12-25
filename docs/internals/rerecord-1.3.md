@@ -20,7 +20,7 @@ Since then 1.3 changed what several of them show:
   `defaults.source_gate`.
 - `kapi init` proposes collections and writes an MCP entry and one short skill.
 - `kapi apply` reads a kapi.change/v1 change set: a term is
-  `{"op":"term","action":"upsert",...}`, a recipe field `{"op":"recipe",...}`,
+  `{"op":"term","action":"upsert",...}`, a `kapi.yaml` field `{"op":"recipe",...}`,
   and a review decision `{"op":"decide",...}` naming the unit's document,
   block and language. `kapi inspect` prints each block's reference and
   revision, and `ksed` writes through the same contract.

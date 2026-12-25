@@ -69,6 +69,19 @@ sees. *Home* (the place an edition's text is kept: a file, the workspace, a
 platform stream) is contributor vocabulary and reaches users only as a field in
 a result.
 
+`kapi.yaml` is the **project manifest**. `kapi.yaml` alone is usually the
+clearest: "a project whose `kapi.yaml` names a server". Where a sentence needs a
+noun, write "project manifest", in full the first time on a page. "Manifest"
+alone is for a page that has no other. The other manifests keep their first
+word: plugin manifest, push manifest, extraction manifest, the manifest of a
+publication. In Bowrain's web and phone app, where a person may never see the
+file, write "project settings".
+
+In prose a "recipe" is a how-to guide and nothing else. Names in code, JSON
+fields, events, routes, flags and stored kinds keep the word, because a program
+reads them: `project.Recipe`, `project:recipe-written`, `recipe.changed`,
+`/recipe-changes`, the change-set operation `recipe`.
+
 Recast rather than substitute. "The page being localized" becomes "the page being
 translated". "A localization pipeline" becomes "the pipeline", or "the
 translation pipeline" when the sentence is genuinely about translating. "A
@@ -92,7 +105,7 @@ Three things are **not** ours to rename, and must stay factual:
   entry table (`tm_entries`)".
 
   The names a user actually types or sees on disk are *not* on that list, and
-  match the concepts: recipe keys are `memory:` and `termstore:`; flags are
+  match the concepts: `kapi.yaml` keys are `memory:` and `termstore:`; flags are
   `--memory` and `--termstore`; a project keeps its
   projection at `work/store.db` in the checkout's state directory with its committed sources beside it and
   its context store in the workspace; named stores live under
@@ -169,7 +182,7 @@ the source of truth. Specifics that have bitten us:
 - **Built-in flows** include `translate`, `translate-qa`, `pseudo-translate`,
   `qa` and `recycle` (`host/flowdef/builtin.go`). `kapi run translate` runs the
   built-in `translate` flow, which is memory reuse, then translate, then the
-  checks; a project file can define additional named flows, and a project flow
+  checks; `kapi.yaml` can define additional named flows, and a project flow
   runs in place of a built-in flow of the same name (`kapi translate` itself
   always runs the built-in).
 - **`--target-lang` is single-valued** for `run` and tool commands; only

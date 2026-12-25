@@ -2,7 +2,7 @@
 sidebar_position: 8
 id: plugin-model
 title: "Plugin model (the in-process registry contract)"
-description: "The in-process registry mechanism: how plugin packages blank-imported into a binary wire features into cli.App via init() registration (commands, MCP tools, recipe schema), and how kapi discovers and dispatches to plugin binaries."
+description: "The in-process registry mechanism: how plugin packages blank-imported into a binary wire features into cli.App via init() registration (commands, MCP tools, project manifest schema), and how kapi discovers and dispatches to plugin binaries."
 keywords: [plugin model, in-process registry, cli.App, init registration, blank import, plugin binary, implementation note]
 architecture: ../../architecture/engine/plugin-system.md
 ---
@@ -23,7 +23,7 @@ The framework, the host module and the shared CLI module expose four registries.
 
 | Registry                         | Location       | Plugin extends with                                              |
 | -------------------------------- | ----------------- | ---------------------------------------------------------------- |
-| `core/project.RegisterExtension` | framework         | Recipe schema (typed YAML decoders for keys under `Extras`)      |
+| `core/project.RegisterExtension` | framework         | Project manifest schema (typed YAML decoders for keys under `Extras`)      |
 | `cli.RegisterCommandFactory`     | shared CLI module | Top-level cobra subcommands (`push`, `pull`, …)                  |
 | `cli.RegisterAppInitializer`     | shared CLI module | Mutates `*cli.App` after construction (sets fields, wires hooks) |
 | `cli.RegisterMCPToolFactory`     | shared CLI module | MCP tools served by the shared `mcp` subcommand                  |
@@ -55,24 +55,24 @@ func HasExtensionGroup(group string) bool
 
 `Scope` determines which `Extras` map a key is matched against:
 
-- `ScopeProject`: top-level keys on the recipe (a plugin's own key, such as `gitlab:`)
+- `ScopeProject`: top-level keys on `kapi.yaml` (a plugin's own key, such as `gitlab:`)
 - `ScopeDefaults`: keys nested under `defaults:`
 - `ScopeCollection`: keys on a `Collection` (named-collection wrapper or bare entry)
 - `ScopeItem`: keys on a `ContentItem` (per-item fields)
 
 Registering the same `(Scope, Name)` pair twice panics, because competing init functions are almost always a bug. The same name in different scopes does not conflict (`collection` at `ScopeItem` and at `ScopeDefaults` are distinct).
 
-`Group` lets a recipe declare `requires: { gitlab: "*" }`. Validation then fails when no extension in that group is registered. Use this when a recipe is useless without the plugin. For example, `gitlab-push` does not work unless the gitlab plugin is installed, so a recipe with a `gitlab:` block usually declares `requires: { gitlab: "*" }`. The map form is required. Each entry maps a plugin name to a semver constraint, and `"*"` means any version. The bare-list form (`requires: [gitlab]`) is rejected with an error that says how to fix it.
+`Group` lets a `kapi.yaml` declare `requires: { gitlab: "*" }`. Validation then fails when no extension in that group is registered. Use this when a `kapi.yaml` is useless without the plugin. For example, `gitlab-push` does not work unless the gitlab plugin is installed, so a `kapi.yaml` with a `gitlab:` block usually declares `requires: { gitlab: "*" }`. The map form is required. Each entry maps a plugin name to a semver constraint, and `"*"` means any version. The bare-list form (`requires: [gitlab]`) is rejected with an error that says how to fix it.
 
 `KapiProject.Validate()` calls `HasExtensionGroup` to enforce `requires:`. Plugins usually do not need to call it.
 
-`DependsOn` gives a sibling key at the same scope that must be present for this key to have any effect. A plugin's dependent keys depend on its own top-level key. A recipe that sets the dependent key without its dependency still parses. The host reports the field as inert and continues loading.
+`DependsOn` gives a sibling key at the same scope that must be present for this key to have any effect. A plugin's dependent keys depend on its own top-level key. A `kapi.yaml` that sets the dependent key without its dependency still parses. The host reports the field as inert and continues loading.
 
-`Venue: true` marks the key as the recipe's binding to a remote server. The framework reads `url:` and `converge:` from it through `KapiProject.Venue()`. It finds the key by asking the registry for the extension with this flag, and does not look up a key by name. The [context backend](../context/kapi-project-file.md#extensions-and-the-venue) reads `server.url` independently of this registry. `VenueKey()` returns the same key without a recipe, so a message about a missing block can still say which block to add. At most one key across all installed plugins should set the flag.
+`Venue: true` marks the key as the project manifest's binding to a remote server. The framework reads `url:` and `converge:` from it through `KapiProject.Venue()`. It finds the key by asking the registry for the extension with this flag, and does not look up a key by name. The [context backend](../context/kapi-project-file.md#extensions-and-the-venue) reads `server.url` independently of this registry. `VenueKey()` returns the same key without a `kapi.yaml`, so a message about a missing block can still say which block to add. At most one key across all installed plugins should set the flag.
 
 ### Forward compatibility {#forward-compatibility}
 
-A recipe with an unknown extension key (no decoder registered for `(scope, key)`) loads successfully. The value stays in `Extras` and round-trips through `Save`. This is intentional. A kapi binary built without a given plugin can still load a recipe that uses the plugin. The loader skips validation by that extension. A recipe author who wants loading to fail when the extension is missing adds a `requires:` declaration.
+A `kapi.yaml` with an unknown extension key (no decoder registered for `(scope, key)`) loads successfully. The value stays in `Extras` and round-trips through `Save`. This is intentional. A kapi binary built without a given plugin can still load a `kapi.yaml` that uses the plugin. The loader skips validation by that extension. A `kapi.yaml` author who wants loading to fail when the extension is missing adds a `requires:` declaration.
 
 ## The CLI registries {#the-cli-registries}
 
@@ -121,10 +121,10 @@ The proxy is in `host/mcp_plugin_proxy.go`. It is registered through `RegisterLa
 
 ### Project resolution for plugins {#a-plugin-never-finds-its-own-project}
 
-`host.ResolveProjectPath` selects the project for a command, once. It checks `-p`, then `KAPI_NO_PROJECT`, then `KAPI_PROJECT`, then walks upward from the working directory. A plugin route reads the path that this function returns and loads exactly that recipe (`host/venue/project.Load`, which never walks). The paths are:
+`host.ResolveProjectPath` selects the project for a command, once. It checks `-p`, then `KAPI_NO_PROJECT`, then `KAPI_PROJECT`, then walks upward from the working directory. A plugin route reads the path that this function returns and loads exactly that `kapi.yaml` (`host/venue/project.Load`, which never walks). The paths are:
 
 - The daemon receives the project as `ProjectRef.Root` from the host's dispatcher.
-- `kapi status` and `kapi ls` pass `--project=<recipe>` to the plugin's `server-status` and `server-ls` plumbing.
+- `kapi status` and `kapi ls` pass `--project=<path of kapi.yaml>` to the plugin's `server-status` and `server-ls` plumbing.
 - `kapi up` passes the same to `server-up`.
 - Every command that the plugin serves itself takes `-p` and resolves through `cli.RequireProjectPath`.
 
@@ -211,7 +211,7 @@ func init() {
 }
 ```
 
-### Recipe {#recipe}
+### Project manifest {#recipe}
 
 ```yaml
 version: v1
@@ -226,10 +226,10 @@ collections:
     format: json
 ```
 
-A binary that links `gitlab-plugin/schema` validates the recipe successfully. That binary is the plugin binary, or a desktop app that blank-imports the schema for validation. A `kapi` with no gitlab plugin installed fails to validate the recipe:
+A binary that links `gitlab-plugin/schema` validates such a `kapi.yaml` successfully. That binary is the plugin binary, or a desktop app that blank-imports the schema for validation. A `kapi` with no gitlab plugin installed fails to validate `kapi.yaml`:
 
 ```
-invalid project file /srv/site/kapi.yaml: recipe requires plugin "gitlab" (*) but no matching extension is registered (install with `kapi plugin install gitlab`)
+invalid project manifest /srv/site/kapi.yaml: kapi.yaml requires plugin "gitlab" (*) but no matching extension is registered (install with `kapi plugin install gitlab`)
 ```
 
 ### Adding a command {#adding-a-command}
@@ -254,7 +254,7 @@ func buildGitLabPushCmd(a *cli.App) *cobra.Command {
         Use:   "gitlab-push",
         Short: "Push translations to a GitLab project",
         RunE: func(cmd *cobra.Command, args []string) error {
-            // ... implementation that loads the recipe and pushes
+            // ... implementation that loads kapi.yaml and pushes
             return nil
         },
     }
@@ -310,6 +310,6 @@ Tests that change the global registries should call `coreproj.ResetExtensionsFor
 
 ## Relationship to runtime dispatch {#relationship-to-runtime-dispatch}
 
-The registries on this page are purely in-process. They assemble the command tree, MCP tools and recipe schema _inside_ a single plugin binary. How that binary is found and invoked is a runtime matter, covered in [Plugin System](../../architecture/engine/plugin-system): `manifest.json` discovery and the A/B/C transport modes. The modes are one-shot command execution, an MCP-over-stdio session, and the gRPC daemon used by formats, tools and source connectors, including the Java Okapi bridge.
+The registries on this page are purely in-process. They assemble the command tree, MCP tools and `kapi.yaml` schema _inside_ a single plugin binary. How that binary is found and invoked is a runtime matter, covered in [Plugin System](../../architecture/engine/plugin-system): `manifest.json` discovery and the A/B/C transport modes. The modes are one-shot command execution, an MCP-over-stdio session, and the gRPC daemon used by formats, tools and source connectors, including the Java Okapi bridge.
 
 This note is the contract for the Go code _inside_ a plugin. [The plugin system](../../architecture/engine/plugin-system.md) is the contract for the process _around_ it.

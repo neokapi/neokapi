@@ -32,9 +32,8 @@ var matrixRoutesWithoutRow = map[string]string{
 	"POST /api/v1/:ws/concepts/:cid/comments":               "S5: the knowledge store beside the terms",
 	"POST /api/v1/:ws/concepts/:cid/comments/:id/resolve":   "S5: the knowledge store beside the terms",
 	"DELETE /api/v1/:ws/concepts/:cid/comments/:id":         "S5: the knowledge store beside the terms",
-	"PUT /api/v1/:ws/voice-profiles/:id":                    "S6: voicewrite.Apply",
+	"PATCH /api/v1/:ws/voice-profiles/:id":                  "S6: voicewrite.Apply",
 	"DELETE /api/v1/:ws/voice-profiles/:id":                 "S6: voicewrite.Apply",
-	"POST /api/v1/:ws/voice-profiles/upsert":                "S6: voicewrite.Apply",
 	"POST /api/v1/:ws/voice-profiles/from-starter":          "S6: voicewrite.Apply",
 	"POST /api/v1/:ws/voice-profiles/:id/promote-rule":      "S6/S11: voicewrite.Apply",
 	"POST /api/v1/:ws/voice-profiles/:id/demote-rule":       "S6: voicewrite.Apply",
@@ -57,7 +56,7 @@ var matrixRoutesWithoutRow = map[string]string{
 
 // matrixRoutesWithoutRowCeiling is the size of matrixRoutesWithoutRow. It
 // only falls.
-const matrixRoutesWithoutRowCeiling = 28
+const matrixRoutesWithoutRowCeiling = 27
 
 // Every route that writes context state has a row in the matrix, or is
 // listed as one awaiting a row. A route added to a context-writing family

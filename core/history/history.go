@@ -66,8 +66,10 @@ type Row struct {
 	Origin string
 	// Producer is how a tool in a flow produced a derived edition: the
 	// provider and model behind it and the governing context it was produced
-	// under (model.Origin). The zero value for a person's or an agent's edit,
-	// and for a tool that stamped nothing.
+	// under (model.Origin). A translation a person or an agent wrote has the
+	// governing context its commit check held it to, and an agent's names the
+	// agent. The zero value for any other edit, and for a tool that stamped
+	// nothing.
 	Producer model.Origin
 	// Ops are the kinds of the operations that changed the edition, in the
 	// order they applied: set_content, replace_text, remove_edition and the

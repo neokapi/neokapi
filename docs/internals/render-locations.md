@@ -8,7 +8,7 @@ hints (the coordinates and governance decision, "Context files").
 
 ## What exists
 
-A recipe selector places blocks inside a content item by key globs and by
+A `kapi.yaml` selector places blocks inside a content item by key globs and by
 signals: globs over the properties a reader or connector records on a block
 (`project.BlockSelector`, `constraint.BlockRule`). The signals in use today
 come from formats, for example `androidxml.product`, and from the Figma
@@ -79,7 +79,7 @@ HubSpot today, so it is not the first step.
    second.
 3. Deferred: whether the location map is committed beside the catalogs
    (reviewed in pull requests) or produced in CI on each run (always current,
-   never reviewed). The collector takes the choice from a recipe setting, so
+   never reviewed). The collector takes the choice from a `kapi.yaml` setting, so
    either answer needs no change to the collector.
 
 ## Done when

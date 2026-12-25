@@ -126,7 +126,7 @@ every session. Notes are listed newest first, by operation id. Operation ids are
 time-ordered and identical on every machine that has the log. Past the cap, the
 older notes are omitted and counted on a line that points to
 `kapi context <path>`, which lists them all. The output is a pure function of
-the context and the recipe, ordered by folder, rule and note. A refresh with no
+the context and `kapi.yaml`, ordered by folder, rule and note. A refresh with no
 change to either therefore writes identical bytes.
 
 kapi owns these files as a whole (`core/agentrules`), and each file contains the
@@ -277,4 +277,4 @@ are in the code:
 | The atlas | `host.App.ContextAtlas` |
 | The navigation questions | `core/contextnav`; a checkout assembles its sources in `host.App.ContextNavSources` |
 | Voice, term rules and fingerprint on a server | `core/governing` |
-| Impact over a recipe | `contextnav.RecipeImpact` |
+| Impact over a `kapi.yaml` | `contextnav.RecipeImpact` |

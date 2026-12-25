@@ -1,8 +1,8 @@
 // Languages are the second act. A project whose recipe declares no target
 // language shows no language work: Content → Languages offers the first
-// language in place, and Review holds the suggestions alone. Once the saved
+// language in place, and Review lists the suggestions alone. Once the saved
 // recipe on the tab declares a target, Languages shows its standing, with its
-// run action, and Review gains the translations. The runner's Catch up view
+// run action, and the list gains the translations. The runner's Catch up view
 // reads the same answer.
 
 import { render, screen, waitFor, within } from "./testUtils";
@@ -41,13 +41,21 @@ vi.mock("../hooks/useApi", async () => {
       checkAISetup: vi.fn().mockResolvedValue({ kind: "" }),
       bringUpToDate: vi.fn().mockResolvedValue(undefined),
       overviewSummary: vi.fn().mockResolvedValue(null),
+      rulesDecideView: vi.fn().mockResolvedValue(null),
+      reviewQueue: vi.fn().mockResolvedValue({
+        pending: [
+          { locale: "fr-FR", file: "docs/a.md", key: "p1", source: "Hello", has_findings: false },
+        ],
+      }),
     },
     call: vi.fn().mockResolvedValue(null),
   };
 });
 
+import { DECIDE_VIEW } from "@neokapi/project-screens/fixtures";
 import { ViewSwitch } from "../components/ViewSwitch";
 import { ErrorProvider } from "../components/ErrorBanner";
+import { api } from "../hooks/useApi";
 import { ActiveFilterProvider } from "../context/ActiveFilterContext";
 import { JobFeedProvider } from "../context/JobFeedContext";
 import { declaresTargetLanguages, resolvedTargetLanguages } from "../lib/languages";
@@ -129,11 +137,6 @@ function view(effectiveView: string, project: KapiProject, navigate = vi.fn()) {
 const LINE =
   "Add a language to translate into. The page then shows what is left to translate, and the translations wait in Review.";
 
-const reviewTabs = () =>
-  within(screen.getByRole("navigation", { name: "Review" }))
-    .getAllByRole("button")
-    .map((tab) => tab.textContent);
-
 describe("language work", () => {
   it("offers the first language on Languages, and the standing once there is one", () => {
     const { rerender } = render(view("content:languages", sourceOnly));
@@ -149,11 +152,14 @@ describe("language work", () => {
     expect(screen.getByText("Plan…")).toBeInTheDocument();
   });
 
-  it("gives Review the translations once there is a language", () => {
-    const { rerender } = render(view("review:suggestions", sourceOnly));
-    expect(screen.queryByRole("navigation", { name: "Review" })).toBeNull();
-    rerender(view("review:suggestions", withFrench));
-    expect(reviewTabs()).toEqual(["Suggestions", "Translations"]);
+  it("gives Review the translations once there is a language", async () => {
+    vi.mocked(api.rulesDecideView).mockResolvedValue(DECIDE_VIEW);
+    const { rerender } = render(view("review", sourceOnly));
+    const kinds = await screen.findByRole("group", { name: "Show" });
+    expect(within(kinds).queryByRole("button", { name: /^Translations/ })).toBeNull();
+    expect(api.reviewQueue).not.toHaveBeenCalled();
+    rerender(view("review", withFrench));
+    expect(await screen.findByRole("button", { name: /^Translations ?1$/ })).toBeInTheDocument();
   });
 });
 

@@ -202,6 +202,26 @@ describe("the review queue", () => {
     expect(later.onShow).toHaveBeenCalledTimes(2);
   });
 
+  it("asks for whom an item is only where items are assigned to people", () => {
+    const { rerender, ...props } = renderReview();
+    expect(slot("review-assigned")).toBeInTheDocument();
+    rerender(<ReviewView {...props} assigns={false} />);
+    expect(slot("review-assigned")).toBeNull();
+  });
+
+  it("does not claim that nothing waits where some of it could not be read", () => {
+    renderReview({
+      entries: [],
+      detail: undefined,
+      selected: null,
+      emptyTitle: "Nothing waits in the content that could be read.",
+    });
+    expect(
+      screen.getByText("Nothing waits in the content that could be read."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Nothing waits for you.")).toBeNull();
+  });
+
   it("draws the host's own filter beside its own", () => {
     renderReview({ moreFilters: <button>Collection</button> });
     expect(within(slot("review-filters")!).getByText("Collection")).toBeInTheDocument();

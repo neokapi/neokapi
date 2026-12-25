@@ -63,9 +63,10 @@ fails when a platform `scripts/lib/release-assets.json` registers was not
 built. Read that job: it is the dry run's answer to "would this release
 register every platform".
 
-`release.yml` and `release-bowrain.yml` have no build-only trigger. Their
-`verify-release-assets` job compares the release with the same file, and only
-a tag runs it. `python3 scripts/release-assets.py check-release <track> <tag>`
+`release.yml` and `release-bowrain.yml` run the same way. A manual run builds
+the command-line binaries and the desktop apps, and signs and publishes nothing.
+Their `verify-release-assets` job compares the release with the same file, and
+only a tag runs it. `python3 scripts/release-assets.py check-release <track> <tag>`
 runs the same comparison locally against any published release; add
 `--complete` once the signed Windows assets are uploaded.
 

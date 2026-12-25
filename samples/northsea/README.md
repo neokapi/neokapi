@@ -35,7 +35,7 @@ here means the same thing there.
 
 ```
 samples/northsea/
-├── kapi.yaml                 # the recipe: one profile, four channels
+├── kapi.yaml                 # one profile, four channels
 ├── context/                  # read in with `kapi store import ./context`
 │   ├── voice.yaml            # the house voice, with a per-channel register
 │   └── terms.json            # the vocabulary this sample ships
@@ -62,7 +62,7 @@ tone and style, and the vocabulary stays in force everywhere.
 ## The points
 
 The product axis is the profile; the channel axis is the surface. Both are
-slugs, and both come from the recipe rather than from a taxonomy beside it:
+slugs, and both come from `kapi.yaml` rather than from a taxonomy beside it:
 
 | Point | Content | Register |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ slugs, and both come from the recipe rather than from a taxonomy beside it:
 
 `northsea/reference` is bound per **item** rather than per collection: the two
 historical files sit inside the documentation collection and take their own
-channel, which is the finest point the recipe can declare.
+channel, which is the finest point `kapi.yaml` can declare.
 
 ## The rename, and where it stops
 
@@ -93,7 +93,7 @@ Terms
   mooring_id               ok (en-GB, admitted)  [api]
 ```
 
-**What the recipe says, and what it still cannot.** The rename is not in the
+**What `kapi.yaml` says, and what it still cannot.** The rename is not in the
 enforced vocabulary, because it does not need to be. A **deprecated** term is
 reported as a finding that never fails, because retiring a word never fails anybody's
 build, so the changelog keeps the retired name, the gate says so, and nothing is
@@ -104,7 +104,7 @@ The API reference needs no exception either. `mooring_id` is its own concept,
 project declared, so the field name is not read as a use of the word it
 contains.
 
-What a recipe still cannot say is *permitted in this passage*: an exception
+What a `kapi.yaml` still cannot say is *permitted in this passage*: an exception
 finer than a file. A file-scoped exception is declarable today: a profile with
 its own `termstore:` governs exactly the files its channels carry, because
 `kapi check` resolves the vocabulary per file the way it resolves the voice. Below the file there is no point to bind, which is the open case
@@ -207,7 +207,7 @@ kapi context search Tideguard        # nothing: the record has never been told t
 kapi context search Tidewatch        # the name the record still prefers
 ```
 
-`kapi ls --untracked` is the recipe subtracted from the disk. It reports and
+`kapi ls --untracked` is `kapi.yaml` subtracted from the disk. It reports and
 never adopts, so what it finds is a list of candidates a reviewer works through.
 This README appears there too, and declining it is the correct answer.
 

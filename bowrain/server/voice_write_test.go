@@ -197,7 +197,7 @@ func TestVoiceProfileWrites_RecordOneLedgerOperation(t *testing.T) {
 		{
 			name: "web edit", existing: true,
 			call: func(t *testing.T, s *Server, wsID string, p *coreprofile.VoiceProfile) string {
-				c, rec := voiceRequest(s, http.MethodPut, `{"name":"Docs","description":"Plain."}`, wsID, "member-b", "id", p.ID)
+				c, rec := voiceRequest(s, http.MethodPatch, `{"name":"Docs","description":"Plain."}`, wsID, "member-b", "id", p.ID)
 				require.NoError(t, s.HandleUpdateVoiceProfile(c))
 				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 				return p.ID
@@ -213,16 +213,6 @@ func TestVoiceProfileWrites_RecordOneLedgerOperation(t *testing.T) {
 				return p.ID
 			},
 			wantNote: "removed in Bowrain", wantWhat: "removed",
-		},
-		{
-			name: "upsert endpoint", existing: true,
-			call: func(t *testing.T, s *Server, wsID string, p *coreprofile.VoiceProfile) string {
-				c, rec := voiceRequest(s, http.MethodPost, `{"name":"Docs","description":"Upserted."}`, wsID, "member-b")
-				require.NoError(t, s.HandleUpsertVoiceProfile(c))
-				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-				return p.ID
-			},
-			wantNote: "written through the voice profile upsert", wantWhat: "edited",
 		},
 		{
 			name: "context-scan approval",
@@ -297,10 +287,7 @@ func TestVoiceProfileWrite_UnchangedUpsertRecordsNothing(t *testing.T) {
 	s, wsID, owner, proj := voiceWriteHarness(t)
 	ownerProfile(t, s, wsID, owner)
 	held := ledgerVoiceEdits(t, s, proj.ID)
-	c, rec := voiceRequest(s, http.MethodPost, `{"name":"Docs"}`, wsID, "member-b")
-	require.NoError(t, s.HandleUpsertVoiceProfile(c))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Equal(t, voiceUpsertUnchanged, decodeJSON[VoiceProfileUpsertResponse](t, rec).Action)
+	assert.Equal(t, voiceUpsertUnchanged, upsertVoiceProfile(t, s, wsID, "member-b", `{"name":"Docs"}`).Action)
 	assert.Equal(t, held, ledgerVoiceEdits(t, s, proj.ID), "only the owner's create is recorded")
 }
 
@@ -343,7 +330,7 @@ func TestContextDeck_VoiceRuleAuthorIsTheLedgers(t *testing.T) {
 	body := `{"name":"Docs","style":{"prohibited_patterns":[
 		{"regex":"\\butilize\\b","description":"Say use."},
 		{"regex":"\\bleverage\\b","description":"Say use."}]}}`
-	c, rec := voiceRequest(s, http.MethodPut, body, wsID, "member-b", "id", profile.ID)
+	c, rec := voiceRequest(s, http.MethodPatch, body, wsID, "member-b", "id", profile.ID)
 	require.NoError(t, s.HandleUpdateVoiceProfile(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
@@ -438,8 +425,9 @@ func (l *capturedLog) Select(context.Context, workspace.OpQuery) ([]workspace.Op
 	return nil, nil
 }
 
-// voiceRequestBase adds the revision a client that read the profile names: on
-// a PUT of a profile by id, and on an upsert of a profile that exists.
+// voiceRequestBase makes body what a client that read the profile sends: on a
+// save of a profile by id the fields that differ (voiceSave), and on an upsert
+// of a profile that exists the revision it read.
 func voiceRequestBase(s *Server, method, body, wsID string, params ...string) string {
 	if strings.Contains(body, `"base_revision"`) {
 		return body
@@ -449,6 +437,16 @@ func voiceRequestBase(s *Server, method, body, wsID string, params ...string) st
 		if params[i] == "id" {
 			id = params[i+1]
 		}
+	}
+	if method == http.MethodPatch && !strings.Contains(body, `"changes"`) {
+		held, err := s.voiceIn(wsID).GetProfile(context.Background(), id)
+		if err != nil {
+			return body
+		}
+		if save, err := voiceSave(*held, body); err == nil {
+			return save
+		}
+		return body
 	}
 	store, ok := s.voiceIn(wsID).(voiceRevisions)
 	if !ok {

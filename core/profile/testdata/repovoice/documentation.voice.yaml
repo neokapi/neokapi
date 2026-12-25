@@ -1,6 +1,6 @@
 # neokapi voice profile — the machine-enforceable encoding of
 # docs/internals/brand-communication.md. `kapi store import` stores it as
-# `neokapi-documentation`, and the root kapi.yaml recipe binds that name under
+# `neokapi-documentation`, and the root kapi.yaml binds that name under
 # `defaults.voice`, so ai-translate, voice check/rewrite, and project flows pick
 # it up with no flags. Keep the two
 # documents in sync: the markdown guide is the prose authority, this profile is
@@ -122,7 +122,7 @@ style:
     - regex: '(?i)\btranslation memor(y|ies)\b'
       description: "translation memory: say content memory"
       fails: true
-    # `brand_voice` with an underscore is bowrain's recipe extension key, which a
+    # `brand_voice` with an underscore is bowrain's extension key in kapi.yaml, which a
     # doc is right to name; the space and hyphen forms are prose and the retired
     # `brand-voice.yaml` filename, which are not.
     - regex: '(?i)\bbrand[ -]voice\b'

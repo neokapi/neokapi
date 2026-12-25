@@ -673,7 +673,7 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 				Gate:   gateShip,
 				Locale: lc.Locale,
 				Fails:  true,
-				Message: fmt.Sprintf("%s: %d block(s) stale, so the source changed since the translation was decided",
+				Message: fmt.Sprintf("%s: %d block(s) stale, so the source changed since the translation was made",
 					scope, lc.Stale),
 				Suggestion: "re-review the stale blocks (kapi status --review) or retranslate them",
 			})

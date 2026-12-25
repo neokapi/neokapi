@@ -271,58 +271,15 @@ docker pull ghcr.io/neokapi/bowrain-worker:0.5.0
 docker pull ghcr.io/neokapi/bowrain-web:0.5.0
 ```
 
-## Upgrading from 1.4.0 {#upgrading-from-1-4-0}
+## Updating {#updating}
 
-:::warning
-Release 1.5.0 removes the terms and the voice profiles that 1.4.0 stored on the
-server. Bowrain now keeps a record of every change to them and removes an entry
-that has none, and 1.4.0 kept no such record. Expect to lose them all at the
-first start. Content, translations and content memory stay.
-:::
-
-Save the terms before you upgrade, and add them again afterwards. The steps need
-an [API token](/server/members-and-roles#api-tokens) with full access, created
-by an owner of the workspace.
-
-1. **Back up the database.** Release 1.4.0 doesn't start on a database that
-   1.5.0 has opened, so [the backup](#backup) is the only way back.
-
-2. **Save the terms of each workspace** while 1.4.0 still runs. The file holds the
-   concepts and their terms, but not the relations between concepts. For a
-   workspace whose address is `acme`:
-
-   ```bash
-   curl -fsS -H "Authorization: Bearer $TOKEN" -o acme-terms.json \
-     https://bowrain.example.com/api/v1/acme/concepts/export/json
-   ```
-
-3. **Note your voice profiles.** Write down which projects and collections each
-   one is bound to. If no checkout holds a profile, copy its text too.
-
-4. **Upgrade the server, the worker and the web app together.** Set the tag of all
-   three images to `1.5.0` and start the stack again.
-
-5. **Add the terms again.** The workspace needs at least one project. The command
-   removes the `revisions` field from the file first. With that field left in, the
-   import reports every concept as deleted and adds none.
-
-   ```bash
-   jq 'del(.revisions) | {json_content: tojson}' acme-terms.json |
-     curl -fsS -H "Authorization: Bearer $TOKEN" \
-       -H "Content-Type: application/json" --data-binary @- \
-       https://bowrain.example.com/api/v1/acme/concepts/import/json
-   ```
-
-   The answer counts the concepts in `imported` and lists the ones it left out in
-   `conflicts`.
-
-6. **Add the voice profiles again.** Push from a checkout that holds the profile,
-   or enter it again under **Context**. Then bind it to the projects and
-   collections you noted. A profile's id is now made from its name, so a
-   script that uses the old id needs the new one.
-
-The [release notes](https://github.com/neokapi/neokapi/releases) list what else
-changes for the people and the scripts that use your server.
+1. **[Back up the database](#backup).** The new server changes the database when
+   it starts, and an [older version](#running-an-older-version) can't use it
+   afterwards.
+2. **Read what breaks** in the
+   [release notes](https://github.com/neokapi/neokapi/releases).
+3. **Change the tag of all three images** to the same version, and start the
+   stack again.
 
 ## Running an older version {#running-an-older-version}
 

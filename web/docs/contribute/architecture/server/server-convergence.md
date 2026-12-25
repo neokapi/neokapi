@@ -42,8 +42,8 @@ while it waits. The other is a stream state it can read at any time.
 
 `host.App.ResolveUpVenue` decides whether `kapi up` runs locally or remotely,
 once, for every surface that offers the verb. The loop runs on the server when
-the recipe binds a server, and locally when it binds none. The server half comes from an
-installed plugin that reads the recipe's server block. When no installed plugin
+`kapi.yaml` binds a server, and locally when it binds none. The server half comes from an
+installed plugin that reads the project manifest's server block. When no installed plugin
 does, the run fails. The error names the plugin and the version to install. A
 local run in its place would spend the developer's provider and leave the
 server without the results. `kapi push` and `kapi pull` fail the same way, and
@@ -68,7 +68,7 @@ On a server, `kapi up` is a push, a run, and a pull:
    output and does not change the exit code
    ([Shared context](push-and-pull.md#shared-context)).
 
-The recipe's [`converge:` policy](server-protocol.md#the-recipe-binding)
+The project manifest's [`converge:` policy](server-protocol.md#the-recipe-binding)
 controls whether a push that stores content triggers a run. With `on-push`
 it does. With `manual` the push stores the content and records the items it
 changed as owed work, and the client can request a run separately. That run

@@ -170,6 +170,48 @@ func TestARejectionThatNamesNoTranslation_IsDraftedAgain(t *testing.T) {
 	assert.Equal(t, was, written())
 }
 
+// Somebody replaced the rejected translation, and the source moved after that.
+// The text is outdated then, and no longer rejected.
+func TestARejectionThatNamesNoTranslation_ReplacedAndOutdated(t *testing.T) {
+	p := rejectUnnamed(t, followFormats[0])
+	p.put("test", "Videz les caisses.")
+	p.writeSource(harbor[0], "Unload the heavy crates.", harbor[2])
+	standing := p.standing()
+	assert.Equal(t, 1, standing.StaleAwaitingDraft)
+	assert.Zero(t, standing.RejectedAwaitingDraft)
+
+	assert.Equal(t, 1, p.converge(ConvergeOptions{MaxPasses: 1, noChecks: true}).RedraftedUnits())
+	assert.NotEqual(t, "Videz les caisses.", p.texts()[1].target)
+	standing = p.standing()
+	assert.Zero(t, standing.StaleAwaitingDraft)
+	assert.Zero(t, standing.RejectedAwaitingDraft)
+}
+
+// An approval that names no translation approves none, so the translation is
+// graded by its own write. It is outdated once its source moves, and drafted
+// again once.
+func TestAnApprovalThatNamesNoTranslation_LeavesItToTheWrite(t *testing.T) {
+	const source = "Unload the crates."
+	for name, hash := range map[string]string{"nor its source": "", "but its source": state.SourceHash(source)} {
+		t.Run(name, func(t *testing.T) {
+			p := newTranslatedProject(t, followFormats[0], []string{source}, nil)
+			p.typeAs(p.read()[0], "Déchargez les caisses.", change.Actor{Kind: change.ActorPerson, Name: "test"})
+			st, scope := p.ledger()
+			at := time.Now().UTC().Format(time.RFC3339)
+			require.NoError(t, st.Put(t.Context(), state.UnitState{
+				Scope: scope, Unit: p.texts()[0].key, Variant: model.Variant("fr"), Status: model.TargetStatusEstablished,
+				Decision: state.Decision{ReviewState: ReviewDecisionApproved, By: "ada", At: at}, ContentHash: hash, Updated: at,
+			}))
+			assert.Zero(t, p.standing().AtLeast[string(model.TargetStatusEstablished)])
+
+			p.writeSource("Unload the heavy crates.")
+			assert.Equal(t, 1, p.standing().StaleAwaitingDraft)
+			assert.Equal(t, 1, p.converge(ConvergeOptions{MaxPasses: 1, noChecks: true}).RedraftedUnits())
+			assert.Zero(t, p.standing().Stale)
+		})
+	}
+}
+
 // An edit of the file ends the rejection, though nothing recorded the edit, and
 // a run leaves it. The rejection then has the name of what the edit replaced,
 // also when the text has another name since.

@@ -1,6 +1,6 @@
-# Dogfood recipe: neokapi translates its own surfaces with kapi.
+# Dogfood project: neokapi translates its own surfaces with kapi.
 #
-# This is the repo-root project that the upward recipe walk discovers
+# This is the repo-root project that kapi finds when it walks up from any folder
 # (core/project.ResolveLayout). Every other in-repo kapi invocation must
 # isolate itself per the contract in CLAUDE.md ("Dogfooding kapi") —
 # KAPI_NO_PROJECT=1 et al. — so only the dogfood workflow binds here.
@@ -61,8 +61,8 @@
 #                            @neokapi/i18n-react → translations/<locale>.json,
 #                            bundled at build time
 #
-# Drive it with `make l10n`: one kapi pass over this whole recipe, wrapped in the
-# extraction and catalog-compilation stages a recipe may not name itself
+# Drive it with `make l10n`: one kapi pass over this whole project, wrapped in the
+# extraction and catalog-compilation stages a kapi.yaml may not name itself
 # (AD-038). Adding a collection here needs no Makefile change — see
 # docs/internals/l10n-ci.md. The context graph this project is governed by —
 # voice profile, terms, reviewed content memory — is kept on the Bowrain project
@@ -167,8 +167,8 @@ defaults:
     # allowlist `make check-comment-coverage` accepts, so each entry says why.
     # Build output.
     - "**/dist/**"
-    # Recipes. The content resolver never claims a file named kapi.yaml, so no
-    # collection can declare a recipe's comments.
+    # Project manifests. The content resolver never claims a file named kapi.yaml,
+    # so no collection can declare its comments.
     - "**/kapi.yaml"
     # Generated: the Wails bindings (wails3 generate bindings), the rendered
     # mail templates (make l10n-compile), the demo narration sidecars and the
@@ -592,7 +592,7 @@ collections:
       - path: "*.md"
         comments:
           only: true
-      - path: "{.claude/skills,.skills,bench,bowrain/docker,bowrain/e2e,bowrain/graph,bowrain/web/docs,cli,core,deploy,docs,examples,harness,host,packages/kapi-claude-plugin,plugins,scripts,specs,web/demos,web/static,web/walkthroughs}/**/*.{md,mdx,html}"
+      - path: "{.claude/skills,.skills,bench,bowrain/docker,bowrain/e2e,bowrain/graph,bowrain/web/docs,cli,core,deploy,docs,examples,harness,host,packages/kapi-claude-plugin,packaging,plugins,scripts,specs,web/demos,web/static,web/walkthroughs}/**/*.{md,mdx,html}"
         comments:
           only: true
       - path: "{apps/kapi-desktop/frontend,bowrain,bowrain/apps/bowrain/frontend,bowrain/web/landing,packages/*}/*.{md,html}"
@@ -616,7 +616,7 @@ collections:
 flows:
   # Exact-match content-memory leverage plus the one check that is about
   # correctness rather than coverage: the deterministic pass `defaults.flow`
-  # binds, run over the whole recipe. A built-in flow name runs the built-in,
+  # binds, run over the whole project. A built-in flow name runs the built-in,
   # so this flow takes a name of its own rather than `recycle`.
   #
   # placeholder-check is bound here because a target that dropped an
@@ -664,7 +664,7 @@ flows:
 # key is set (BYO burns no credits, DECISIONS L3) — via `kapi up` or the REST
 # convergence endpoint. Transport (kapi push) stays pure either way.
 #
-# This `server:` block connects the recipe to the Bowrain server: kapi reads
+# This `server:` block connects the project to the Bowrain server: kapi reads
 # `url:` and `converge:` through the venue seam and never the key's name. It is the ONLY in-repo kapi invocation
 # that binds here — every other one isolates via KAPI_NO_PROJECT (CLAUDE.md
 # "Dogfooding kapi"), so tests / make targets / recorders are unaffected. The

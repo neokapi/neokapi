@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vite-plus/test";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vite-plus/test";
 import { render, screen, waitFor, fireEvent, holdKey, startPress, within } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 
@@ -8,7 +8,9 @@ import { api } from "../hooks/useApi";
 import { ErrorProvider } from "../components/ErrorBanner";
 import { TypedTextProvider } from "../context/TypedTextContext";
 import type { PreReviewResult, ReviewContext, ReviewItem, ReviewUnitDetail } from "../types/api";
-import { decisionsSent, queueChanges, type MemoryChanges } from "../stories/memoryChanges";
+import { EMPTY_DECIDE_VIEW, readKapiMart } from "@neokapi/project-screens/fixtures";
+import { decisionsSent, queueChanges, textRev, type MemoryChanges } from "../stories/memoryChanges";
+import { memoryPassages, memoryUnit } from "../stories/memoryPassages";
 
 /** A date placeholder, the kind a concatenating run walk deletes silently. */
 const DATE_PH = {
@@ -82,8 +84,28 @@ function renderPage(
   return { ...utils, loadUnit, changes };
 }
 
-/** The editor the target pane draws, once the unit has been read. */
-async function targetEditor(): Promise<HTMLElement> {
+/** The rows of the list. */
+const rows = () => Array.from(document.querySelectorAll<HTMLElement>("[data-slot='review-item']"));
+/** A text's row, by its language, file and key. */
+const named = (row: HTMLElement | undefined | null) => {
+  const [locale, , key] = row?.dataset.id?.split(":") ?? [];
+  return row ? `${locale}:${key}` : undefined;
+};
+const selected = () => named(rows().find((row) => row.getAttribute("aria-selected") === "true"));
+
+/** A button of the open text, once it can be pressed: the text has been read. */
+async function act(slot: "approve" | "reject" | "edit"): Promise<HTMLButtonElement> {
+  return waitFor(() => {
+    const el = document.querySelector<HTMLButtonElement>(`[data-slot='review-${slot}']`);
+    expect(el).not.toBeNull();
+    expect(el).toBeEnabled();
+    return el!;
+  });
+}
+
+/** The editor of the open text, opened with its button. */
+async function openEditor(): Promise<HTMLElement> {
+  await userEvent.click(await act("edit"));
   return waitFor(() => {
     const el = document.querySelector<HTMLElement>(
       "[data-slot='review-target-editor'] [contenteditable='true']",
@@ -93,12 +115,15 @@ async function targetEditor(): Promise<HTMLElement> {
   });
 }
 
+beforeEach(() => {
+  vi.spyOn(api, "rulesDecideView").mockResolvedValue(EMPTY_DECIDE_VIEW);
+});
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Answer the page's one-field dialog. window.prompt does nothing in the app's
- *  webview, so the dialog is the only path the real UI takes. */
+/** Answer what the new translation should do differently. window.prompt does
+ *  nothing in the app's webview, so the dialog is the only path there is. */
 async function answerAsk(text: string) {
   const input = await waitFor(() => {
     const el = document.querySelector<HTMLTextAreaElement>("[data-slot='review-ask-input']");
@@ -111,31 +136,25 @@ async function answerAsk(text: string) {
   );
 }
 
-/** Dismiss the one-field dialog without answering. */
-async function cancelAsk() {
-  await waitFor(() =>
-    expect(document.querySelector("[data-slot='review-ask-input']")).not.toBeNull(),
-  );
-  await userEvent.click(screen.getByRole("button", { name: /^Cancel$/ }));
+/** Choose what the findings filter shows. The list is narrowed to translations first. */
+async function filterFindings(name: string) {
+  await userEvent.click(await screen.findByRole("combobox", { name: "Findings" }));
+  await userEvent.click(await screen.findByRole("option", { name }));
 }
+const filterKind = async (name: RegExp) =>
+  userEvent.click(
+    within(await screen.findByRole("group", { name: "Show" })).getByRole("button", { name }),
+  );
 
 describe("ReviewPage", () => {
-  it("groups every language's rows under one header per language", async () => {
+  it("lists the texts under one header, each translation with its language", async () => {
     renderPage();
-    const items = await screen.findAllByRole("button", { name: /greeting|farewell/i });
-    expect(items.length).toBeGreaterThanOrEqual(3);
-    const queueItems = document.querySelectorAll("[data-slot='review-queue-item']");
-    expect(queueItems).toHaveLength(3);
-    expect(queueItems[0].getAttribute("data-key")).toBe("greeting");
-    expect(queueItems[0].getAttribute("data-language")).toBe("de-DE");
-    // One header per language, each naming its language once.
-    const groups = Array.from(document.querySelectorAll("[data-slot='review-queue-group']"));
-    expect(groups.map((g) => g.getAttribute("data-language"))).toEqual(["de-DE", "fr-FR"]);
-    expect(groups[1].textContent).toContain("2");
-    // The row names its key, with the file's last segment as meta.
-    expect(queueItems[0].querySelector("[data-slot='review-queue-file']")?.textContent).toBe(
-      "de-DE.json",
-    );
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(rows().map(named)).toEqual(["de-DE:greeting", "fr-FR:farewell", "fr-FR:greeting"]);
+    expect(rows()[0].textContent).toContain("Hello {name}");
+    expect(rows()[0].textContent).toContain("de-DE");
+    const groups = document.querySelectorAll("[data-slot='list-detail-group']");
+    expect(Array.from(groups, (g) => g.textContent)).toEqual(["Translations3"]);
   });
 
   it("orders the rows the way j walks them, findings first within a language", async () => {
@@ -145,37 +164,17 @@ describe("ReviewPage", () => {
       ITEMS[0],
     ];
     renderPage({ items });
-    await waitFor(() =>
-      expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(3),
-    );
-    const drawn = Array.from(document.querySelectorAll("[data-slot='review-queue-item']")).map(
-      (el) => `${el.getAttribute("data-language")}:${el.getAttribute("data-key")}`,
-    );
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    const drawn = rows().map(named);
     expect(drawn).toEqual(["de-DE:greeting", "fr-FR:zeta", "fr-FR:farewell"]);
-    const walked: string[] = [];
-    const active = () => {
-      const el = document.querySelector("[data-slot='review-queue-item'][data-active]");
-      return `${el?.getAttribute("data-language")}:${el?.getAttribute("data-key")}`;
-    };
-    await waitFor(() => expect(active()).toBe(drawn[0]));
-    walked.push(active());
+    await waitFor(() => expect(selected()).toBe(drawn[0]));
     for (const next of drawn.slice(1)) {
       fireEvent.keyDown(window, { key: "j" });
-      await waitFor(() => expect(active()).toBe(next));
-      walked.push(active());
+      await waitFor(() => expect(selected()).toBe(next));
     }
-    expect(walked).toEqual(drawn);
   });
 
-  it("drops the language headers when one language is chosen", async () => {
-    renderPage({ scope: { locale: "fr-FR" } });
-    await waitFor(() =>
-      expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(2),
-    );
-    expect(document.querySelector("[data-slot='review-queue-group']")).toBeNull();
-  });
-
-  it("heads the unit with its key and keeps the path in the tooltip", async () => {
+  it("heads the text with its file and key, and keeps the path in the tooltip", async () => {
     renderPage();
     const heading = await waitFor(() => {
       const el = document.querySelector("[data-slot='review-unit-key']");
@@ -183,59 +182,37 @@ describe("ReviewPage", () => {
       return el!;
     });
     expect(heading.textContent).toBe("greeting");
-    expect(document.querySelector("[data-slot='review-unit']")?.textContent).not.toContain(
-      "locales/de-DE.json:greeting",
+    expect(screen.getByTitle("locales/de-DE.json").textContent).toBe("de-DE.json");
+    expect(document.querySelector("[data-slot='review-text']")?.textContent).not.toContain(
+      "locales/de-DE.json",
     );
   });
 
-  it("shows the keyboard hints only while the action bar is hovered or focused", async () => {
+  it("puts the decision last, Reject then Approve", async () => {
     renderPage();
-    const hints = await waitFor(() => {
-      const el = document.querySelector("[data-slot='review-key-hints']");
-      expect(el).not.toBeNull();
-      return el!;
-    });
-    expect(hints.className).toContain("opacity-0");
-    expect(hints.className).toContain("group-hover:opacity-100");
-    expect(hints.className).toContain("group-focus-within:opacity-100");
-  });
-
-  it("puts the key hints first and the decision last, Reject then Approve", async () => {
-    renderPage();
-    const bar = await waitFor(() => {
-      const el = document.querySelector("[data-slot='review-actions']");
-      expect(el?.querySelector("[data-slot='review-approve']")).not.toBeNull();
-      return el!;
-    });
-    expect(bar.firstElementChild?.getAttribute("data-slot")).toBe("review-key-hints");
-    const decisions = bar.querySelector("[data-slot='review-decisions']")!;
-    expect(bar.lastElementChild).toBe(decisions);
-    expect(Array.from(decisions.children, (b) => b.getAttribute("data-slot"))).toEqual([
+    await act("approve");
+    const bar = document.querySelector("[data-slot='decision-actions']")!;
+    expect(Array.from(bar.querySelectorAll("button"), (b) => b.dataset.slot)).toEqual([
+      "review-edit",
+      "review-later",
       "review-reject",
       "review-approve",
     ]);
   });
 
-  it("renders the queue row's source preview in the item's own source locale", async () => {
-    const rtlItems: ReviewItem[] = [
-      {
-        locale: "de-DE",
-        file: "locales/de-DE.json",
-        key: "greeting",
-        collection: "App",
-        source_locale: "ar-EG",
-        source: "مرحبا",
-        target: "Hallo",
-        has_findings: false,
-      },
-    ];
-    renderPage({ items: rtlItems, loadUnit: vi.fn(async (item) => unitFor(item)) });
-    await screen.findAllByText("مرحبا");
-    const row = document.querySelector("[data-slot='review-queue-item']");
-    const preview = row?.querySelector("[data-slot='tooltip-trigger']");
-    expect(preview).toHaveTextContent("مرحبا");
-    expect(preview).toHaveAttribute("dir", "rtl");
-    expect(preview).toHaveAttribute("lang", "ar-EG");
+  it("draws a row in the direction its text is written in", async () => {
+    renderPage({
+      items: [{ ...ITEMS[0], source_locale: "ar-EG", source: "مرحبا" }],
+    });
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(within(rows()[0]).getByText("مرحبا")).toHaveAttribute("dir", "auto");
+    const source = await waitFor(() => {
+      const el = document.querySelector("[data-slot='review-source']");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(source).toHaveAttribute("dir", "rtl");
+    expect(source).toHaveAttribute("lang", "ar-EG");
   });
 
   it("selects the first unit and shows its source, target and findings", async () => {
@@ -245,12 +222,13 @@ describe("ReviewPage", () => {
     await screen.findByText("placeholder {name} missing from target");
     const source = document.querySelector("[data-slot='review-source']");
     expect(source?.textContent).toBe("Hello {name}");
-    expect((await targetEditor()).textContent).toBe("Hallo");
+    expect(document.querySelector("[data-slot='review-target']")?.textContent).toBe("Hallo");
+    expect((await openEditor()).textContent).toBe("Hallo");
   });
 
   it("approves with the keyboard and advances to the next unit", async () => {
     const { changes } = renderPage();
-    await targetEditor();
+    await act("approve");
     fireEvent.keyDown(window, { key: "a" });
     await waitFor(() => expect(decisionsSent(changes)).toHaveLength(1));
     const [decision] = decisionsSent(changes);
@@ -260,58 +238,78 @@ describe("ReviewPage", () => {
     const op = changes.sets[0].ops[0];
     expect(op.op === "decide" && op.if_match).toMatch(/^r:/);
     // The approved unit left the queue; the next one is selected.
-    await waitFor(() =>
-      expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(2),
-    );
-    await waitFor(() => {
-      const active = document.querySelector("[data-slot='review-queue-item'][data-active]");
-      expect(active).not.toBeNull();
-    });
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    await waitFor(() => expect(selected()).toBe("fr-FR:farewell"));
   });
 
   it("goes on with the text below the one decided, and above after the last", async () => {
     renderPage();
-    await targetEditor();
-    const keys = () =>
-      Array.from(document.querySelectorAll("[data-slot='review-queue-item']")).map((row) =>
-        row.getAttribute("data-key"),
-      );
-    const active = () =>
-      document
-        .querySelector("[data-slot='review-queue-item'][data-active]")
-        ?.getAttribute("data-key");
-    const [first, second, third] = keys();
+    await act("approve");
+    const [first, second, third] = rows().map(named);
 
     // The one in the middle is decided: the third is next, not the first.
     fireEvent.keyDown(window, { key: "j" });
-    await waitFor(() => expect(active()).toBe(second));
-    await targetEditor();
+    await waitFor(() => expect(selected()).toBe(second));
+    await act("approve");
     fireEvent.keyDown(window, { key: "a" });
-    await waitFor(() => expect(keys()).toEqual([first, third]));
-    expect(active()).toBe(third);
+    await waitFor(() => expect(rows().map(named)).toEqual([first, third]));
+    expect(selected()).toBe(third);
 
-    await targetEditor();
+    await act("approve");
     fireEvent.keyDown(window, { key: "a" });
-    await waitFor(() => expect(keys()).toEqual([first]));
-    expect(active()).toBe(first);
+    await waitFor(() => expect(rows().map(named)).toEqual([first]));
+    expect(selected()).toBe(first);
+  });
+
+  it("puts a text off, and shows it again when asked", async () => {
+    const { changes } = renderPage();
+    await act("approve");
+    fireEvent.keyDown(window, { key: "l" });
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(selected()).toBe("fr-FR:farewell");
+    await userEvent.click(screen.getByRole("button", { name: "Show 1 left for later" }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(selected()).toBe("fr-FR:farewell");
+    expect(changes.sets).toHaveLength(0);
   });
 
   it("opens the editor with e, and types nothing while e is held", async () => {
     renderPage();
-    const editor = await targetEditor();
+    await act("edit");
     fireEvent.keyDown(document.body, { key: "e" });
-    expect(editor.contains(document.activeElement)).toBe(true);
+    const editor = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        "[data-slot='review-target-editor'] [contenteditable='true']",
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
     // fireEvent answers false when the press was cancelled, so nothing is typed.
-    expect(fireEvent.keyDown(document.activeElement!, { key: "e", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(editor, { key: "e", repeat: true })).toBe(false);
     // A new press in the editor types, and goes on typing while it is held.
-    expect(fireEvent.keyDown(document.activeElement!, { key: "e" })).toBe(true);
-    expect(fireEvent.keyDown(document.activeElement!, { key: "e", repeat: true })).toBe(true);
+    expect(fireEvent.keyDown(editor, { key: "e" })).toBe(true);
+    expect(fireEvent.keyDown(editor, { key: "e", repeat: true })).toBe(true);
+  });
+
+  it("closes the editor with Escape, and decides nothing while it is open", async () => {
+    const { changes } = renderPage();
+    const editor = await openEditor();
+    expect(document.querySelector("[data-slot='decision-actions']")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "a" });
+    fireEvent.keyDown(document.body, { key: "j" });
+    expect(selected()).toBe("de-DE:greeting");
+    fireEvent.keyDown(editor, { key: "Escape" });
+    await waitFor(() =>
+      expect(document.querySelector("[data-slot='review-target-editor']")).toBeNull(),
+    );
+    await act("approve");
+    expect(changes.sets).toHaveLength(0);
   });
 
   it("approves nothing with the press that opened the page, or while a is held", async () => {
     const arrive = startPress("a");
     const { changes } = renderPage();
-    await targetEditor();
+    await act("approve");
     await arrive();
     await holdKey("a");
     expect(decisionsSent(changes)).toHaveLength(0);
@@ -321,44 +319,39 @@ describe("ReviewPage", () => {
 
   it("navigates with j/k", async () => {
     renderPage();
-    await waitFor(() =>
-      expect(document.querySelector("[data-slot='review-queue-item'][data-active]")).not.toBeNull(),
-    );
-    const activeKey = () =>
-      document
-        .querySelector("[data-slot='review-queue-item'][data-active]")
-        ?.getAttribute("data-key");
-    const first = activeKey();
+    await waitFor(() => expect(selected()).toBe("de-DE:greeting"));
     fireEvent.keyDown(window, { key: "j" });
-    await waitFor(() => expect(activeKey()).not.toBe(first));
+    await waitFor(() => expect(selected()).toBe("fr-FR:farewell"));
     fireEvent.keyDown(window, { key: "k" });
-    await waitFor(() => expect(activeKey()).toBe(first));
+    await waitFor(() => expect(selected()).toBe("de-DE:greeting"));
   });
 
-  it("rejecting asks for a note and records it", async () => {
+  it("rejecting asks what is wrong and records it", async () => {
     const { changes } = renderPage();
-    await targetEditor();
+    await act("reject");
     fireEvent.keyDown(window, { key: "r" });
-    await answerAsk("too literal");
+    const why = await screen.findByRole("dialog");
+    await userEvent.click(within(why).getByRole("button", { name: "Tone" }));
+    await userEvent.type(within(why).getByRole("textbox"), "too literal");
+    await userEvent.click(within(why).getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(decisionsSent(changes)).toHaveLength(1));
     expect(decisionsSent(changes)[0]).toMatchObject({ outcome: "reject", note: "too literal" });
+    expect(changes.sets[0].ops[0]).toMatchObject({ reasons: ["tone"] });
   });
 
   // Someone saved the file between the page's read and the decision. Nothing is
   // recorded; the page shows the text as it stands and asks.
   it("asks before approving text that changed since the page read it", async () => {
     const { changes } = renderPage();
-    await targetEditor();
+    await act("approve");
     changes.touch("locales/de-DE.json", "greeting", "Hallo Leute");
     fireEvent.keyDown(window, { key: "a" });
-    await screen.findByText("Changed since you opened it");
+    await screen.findByText("This translation changed since you opened it");
     expect(screen.getByText("Hallo Leute")).toBeInTheDocument();
-    expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(3);
+    expect(rows()).toHaveLength(3);
 
-    await userEvent.click(screen.getByRole("button", { name: /Approve the text as it stands/ }));
-    await waitFor(() =>
-      expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(2),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Approve this version" }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
     const sent = decisionsSent(changes);
     expect(sent).toHaveLength(2);
     const [first, second] = changes.sets.map((s) => s.ops[0]);
@@ -367,22 +360,16 @@ describe("ReviewPage", () => {
     ).toBe(true);
   });
 
-  // window.prompt returns null in the app's webview without ever showing
-  // anything, and both callers read null as "cancelled". Retranslate and Reject
-  // therefore did nothing at all, silently. These tests mocked window.prompt, so
-  // they passed against a UI that could not work.
+  // window.prompt shows nothing in the app's webview and answers null, which
+  // reads as "cancelled": an act that asked with it would do nothing at all.
   it("never calls window.prompt", async () => {
     const promptSpy = vi.spyOn(window, "prompt");
     renderPage();
-    await waitFor(() =>
-      expect(document.querySelector("[data-slot='review-queue-item'][data-active]")).not.toBeNull(),
-    );
-
+    await act("reject");
     fireEvent.keyDown(window, { key: "r" });
-    await waitFor(() =>
-      expect(document.querySelector("[data-slot='review-ask-input']")).not.toBeNull(),
-    );
-    await userEvent.click(screen.getByRole("button", { name: /^Cancel$/ }));
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     await userEvent.click(await screen.findByRole("button", { name: /Retranslate/ }));
     await waitFor(() =>
@@ -406,47 +393,82 @@ describe("ReviewPage", () => {
     expect(onAIAction).not.toHaveBeenCalled();
   });
 
-  it("cancelling the reject dialog records nothing", async () => {
+  it("putting the question of a rejection away records nothing", async () => {
     const { changes } = renderPage();
-    await targetEditor();
+    await act("reject");
     fireEvent.keyDown(window, { key: "r" });
-    await cancelAsk();
-    await new Promise((r) => setTimeout(r, 20));
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(changes.sets).toHaveLength(0);
+    expect(rows()).toHaveLength(3);
   });
 
-  it("filters with the findings chips", async () => {
-    renderPage();
-    await waitFor(() =>
-      expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(3),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "With findings" }));
-    expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(1);
-    await userEvent.click(screen.getByRole("button", { name: "Clean" }));
-    expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(2);
-    await userEvent.click(screen.getByRole("button", { name: "All" }));
-    expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(3);
+  it("filters the translations by findings", async () => {
+    renderPage({ kind: "translation" });
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await filterFindings("With findings");
+    expect(rows()).toHaveLength(1);
+    await filterFindings("Without findings");
+    expect(rows()).toHaveLength(2);
+    await filterFindings("With and without findings");
+    expect(rows()).toHaveLength(3);
   });
 
   it("narrows to the entry scope (collection, locale)", async () => {
-    renderPage({ scope: { collection: "Docs", locale: "fr-FR" } });
-    await waitFor(() =>
-      expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(1),
-    );
-    expect(
-      document.querySelector("[data-slot='review-queue-item']")?.getAttribute("data-key"),
-    ).toBe("farewell");
+    renderPage({ kind: "translation", scope: { collection: "Docs", locale: "fr-FR" } });
+    await waitFor(() => expect(rows().map(named)).toEqual(["fr-FR:farewell"]));
+    await userEvent.click(screen.getByRole("button", { name: /Stop showing only Collection/ }));
+    await waitFor(() => expect(rows().map(named)).toEqual(["fr-FR:farewell", "fr-FR:greeting"]));
   });
 
-  it("batch-approves every clean unit in the current view", async () => {
-    const { changes } = renderPage();
-    const batchBtn = await screen.findByRole("button", { name: /Approve 2 clean blocks/ });
-    await userEvent.click(batchBtn);
+  it("approves every translation of the list that passes, once the person has seen how many", async () => {
+    const { changes } = renderPage({ kind: "translation" });
+    await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
+    const question = await screen.findByRole("dialog", { name: "Approve 2 translations?" });
+    expect(question).toHaveTextContent("1 stays in the queue.");
+    expect(changes.sets).toHaveLength(0);
+    await userEvent.click(within(question).getByRole("button", { name: "Approve them" }));
     await waitFor(() => expect(decisionsSent(changes)).toHaveLength(2));
     expect(decisionsSent(changes).every((d) => d.outcome === "establish")).toBe(true);
     // Only the unit with findings remains.
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("ends the batch on Stop, and keeps what it approved", async () => {
+    const changes = queueChanges(ITEMS);
+    let go = () => {};
+    const apply = changes.apply.bind(changes);
+    changes.apply = async (set) => {
+      await new Promise<void>((resolve) => (go = resolve));
+      return apply(set);
+    };
+    renderPage({ kind: "translation" }, changes);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
+    await screen.findByRole("button", { name: "Approving 0 of 2…" });
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    go();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(decisionsSent(changes)).toHaveLength(1);
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("does not approve what was left for later with the rest", async () => {
+    const { changes } = renderPage({ kind: "translation" });
+    await act("approve");
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() => expect(selected()).toBe("fr-FR:farewell"));
+    await act("approve");
+    fireEvent.keyDown(window, { key: "l" });
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    await userEvent.click(screen.getByRole("button", { name: "Approve all that pass" }));
+    const question = await screen.findByRole("dialog", { name: "Approve 1 translation?" });
+    expect(question).toHaveTextContent("2 stay in the queue.");
+    await userEvent.click(within(question).getByRole("button", { name: "Approve them" }));
     await waitFor(() =>
-      expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(1),
+      expect(decisionsSent(changes).map((d) => d.at.block)).toEqual(["greeting"]),
     );
   });
 
@@ -469,15 +491,13 @@ describe("ReviewPage", () => {
     const loadUnit = vi.fn(async (item: ReviewItem) =>
       item.key === "greeting" && item.locale === "fr-FR" ? now(item) : unitFor(item),
     );
-    const { changes } = renderPage({ loadUnit });
-    const batchBtn = await screen.findByRole("button", { name: /Approve 2 clean blocks/ });
-    await userEvent.click(batchBtn);
-    await screen.findByText(/Batch approval stopped at greeting/);
+    const { changes } = renderPage({ kind: "translation", loadUnit });
+    await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
+    await screen.findByText(/The approvals stopped at greeting/);
     // farewell, listed first, is approved; greeting is not.
     expect(decisionsSent(changes).map((d) => d.at.block)).toEqual(["farewell"]);
-    await waitFor(() =>
-      expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(2),
-    );
+    await waitFor(() => expect(rows()).toHaveLength(2));
   });
 
   // The queue lists a long text cut short; the unit is still the one listed.
@@ -486,19 +506,20 @@ describe("ReviewPage", () => {
       "Au revoir, et merci d'avoir utilisé notre service pendant toutes ces années passées ensemble";
     const items: ReviewItem[] = [{ ...ITEMS[2], target: `${long.slice(0, 71)}…` }];
     const loadUnit = vi.fn(async (item: ReviewItem) => ({ ...unitFor(item), target: long }));
-    const { changes } = renderPage({ items, loadUnit }, queueChanges(items));
-    await userEvent.click(await screen.findByRole("button", { name: /Approve 1 clean block/ }));
+    const { changes } = renderPage({ kind: "translation", items, loadUnit }, queueChanges(items));
+    await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
     await waitFor(() => expect(decisionsSent(changes)).toHaveLength(1));
   });
 
   it("saves an edited target with the revision it read, and re-checks the unit", async () => {
     const { changes, loadUnit } = renderPage();
-    const editor = await targetEditor();
+    const editor = await openEditor();
     const read = await changes.read({ doc: "locales/de-DE.json", blocks: ["greeting"] });
     await userEvent.type(editor, "Welt ");
     const typed = editor.textContent;
     expect(typed).toContain("Welt");
-    const save = await screen.findByRole("button", { name: /Save & re-check/ });
+    const save = await screen.findByRole("button", { name: "Save" });
     await userEvent.click(save);
     await waitFor(() => expect(changes.sets).toHaveLength(1));
     expect(changes.sets[0].ops).toEqual([
@@ -523,10 +544,10 @@ describe("ReviewPage", () => {
       },
     });
     renderPage({}, changes);
-    const editor = await targetEditor();
+    const editor = await openEditor();
     expect(editor.querySelectorAll("[data-tag-chip]")).toHaveLength(2);
     await userEvent.type(editor, "Oh, ");
-    await userEvent.click(await screen.findByRole("button", { name: /Save & re-check/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(changes.sets).toHaveLength(1));
     const op = changes.sets[0].ops[0];
     const text = op.op === "set_content" ? (op.text ?? "") : "";
@@ -576,6 +597,7 @@ describe("ReviewPage", () => {
       },
     });
     renderPage({}, changes);
+    await userEvent.click(await act("edit"));
     const one = await waitFor(() => {
       const el = document.querySelector<HTMLElement>(
         "[data-slot='edition-editor-plural-form'][data-form='one'] [contenteditable='true']",
@@ -585,7 +607,7 @@ describe("ReviewPage", () => {
     });
     expect(one.querySelectorAll("[data-tag-chip]")).toHaveLength(tc.kept.length);
     await userEvent.type(one, "Ding ");
-    await userEvent.click(await screen.findByRole("button", { name: /Save & re-check/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(changes.sets).toHaveLength(1));
     const ops = changes.sets[0].ops;
     expect(ops).toHaveLength(1);
@@ -601,11 +623,11 @@ describe("ReviewPage", () => {
   // the editor shows the text as it stands and asks before applying the edit.
   it("asks before saving over a translation that changed since it was read", async () => {
     const { changes } = renderPage();
-    const editor = await targetEditor();
+    const editor = await openEditor();
     await userEvent.type(editor, "Welt ");
     const typed = editor.textContent;
     changes.touch("locales/de-DE.json", "greeting", "Hallo Leute");
-    await userEvent.click(await screen.findByRole("button", { name: /Save & re-check/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
     await screen.findByText("Changed since you opened it");
     expect(screen.getByText("Hallo Leute")).toBeInTheDocument();
 
@@ -622,10 +644,10 @@ describe("ReviewPage", () => {
   // over the moved text sends the editor's text as it is now.
   it("applies what the editor holds now, typed after the prompt too", async () => {
     const { changes } = renderPage();
-    const editor = await targetEditor();
+    const editor = await openEditor();
     await userEvent.type(editor, "Welt ");
     changes.touch("locales/de-DE.json", "greeting", "Hallo Leute");
-    await userEvent.click(await screen.findByRole("button", { name: /Save & re-check/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
     await screen.findByText("Changed since you opened it");
 
     await userEvent.type(editor, "und mehr ");
@@ -639,9 +661,9 @@ describe("ReviewPage", () => {
 
   it("lists the recorded changes to the unit", async () => {
     const { changes } = renderPage();
-    const editor = await targetEditor();
+    const editor = await openEditor();
     await userEvent.type(editor, "Welt ");
-    await userEvent.click(await screen.findByRole("button", { name: /Save & re-check/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(changes.sets).toHaveLength(1));
     const card = await waitFor(() => {
       const el = document.querySelector("[data-slot='review-changes']");
@@ -666,9 +688,7 @@ describe("ReviewPage", () => {
         <ReviewPage tabID="t1" items={[]} />
       </ErrorProvider>,
     );
-    await waitFor(() =>
-      expect(document.querySelector("[data-slot='review-empty']")).not.toBeNull(),
-    );
+    await screen.findByText("Nothing waits for you.");
   });
 
   it("runs Explain and renders the explanation text (read-only)", async () => {
@@ -704,7 +724,7 @@ describe("ReviewPage", () => {
     });
     expect(proposal.textContent).toContain("Hallo");
     expect(proposal.textContent).toContain("Hallo {name}!");
-    await targetEditor();
+    await act("approve");
     await userEvent.click(screen.getByRole("button", { name: /^Accept$/ }));
     await waitFor(() => expect(changes.sets).toHaveLength(1));
     const op = changes.sets[0].ops[0];
@@ -792,32 +812,15 @@ describe("ReviewPage", () => {
     expect(onAIAction).not.toHaveBeenCalled();
   });
 
-  it("shows the AI pre-review score beside the checks and on queue items", async () => {
-    const items: ReviewItem[] = ITEMS.map((it) =>
-      it.key === "greeting" && it.locale === "fr-FR"
-        ? { ...it, ai_score: 92, ai_model: "claude-x" }
-        : it,
-    );
+  it("shows the AI pre-review score in the header and among the findings, with its model", async () => {
     const loadUnit = vi.fn(async (item: ReviewItem) => ({
       ...unitFor(item),
-      ai_review_score: item.ai_score,
-      ai_review_model: item.ai_model,
+      ai_review_score: 92,
+      ai_review_model: "claude-x",
     }));
-    render(
-      <ErrorProvider>
-        <ReviewPage tabID="t1" items={items} loadUnit={loadUnit} />
-      </ErrorProvider>,
-    );
-    await screen.findByText("ai 92");
-    // Select the annotated unit: the AI pre-review reads inside the checks
-    // group, with the model that scored it.
-    const annotated = Array.from(document.querySelectorAll("[data-slot='review-queue-item']")).find(
-      (el) => el.textContent?.includes("ai 92"),
-    ) as HTMLElement;
-    await userEvent.click(annotated);
-    await waitFor(() =>
-      expect(document.querySelector("[data-slot='review-ai-score']")).not.toBeNull(),
-    );
+    renderPage({ loadUnit });
+    const header = await screen.findByText("AI review: 92");
+    expect(header).toHaveAttribute("title", "claude-x");
     const score = document.querySelector("[data-slot='review-ai-score']");
     expect(score?.textContent).toContain("92");
     expect(score?.textContent).toContain("claude-x");
@@ -854,7 +857,11 @@ describe("ReviewPage", () => {
 
   it("pre-review passes the scope filters", async () => {
     const onPreReview = vi.fn(async () => ({ model: "claude-x", reviewed: 1 }));
-    renderPage({ onPreReview, scope: { locale: "fr-FR", collection: "Docs" } });
+    renderPage({
+      kind: "translation",
+      onPreReview,
+      scope: { locale: "fr-FR", collection: "Docs" },
+    });
     await userEvent.click(await screen.findByRole("button", { name: "More review actions" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: /AI pre-review/ }));
     await userEvent.click(await screen.findByRole("button", { name: /Run pre-review/ }));
@@ -1064,21 +1071,123 @@ describe("ReviewPage review model", () => {
     expect(card.textContent).not.toContain("Bonjour {name} !");
   });
 
-  it("opens the text in its document, by the place the change service read it at", async () => {
+  it("shows the text in its document, and opens the document at it", async () => {
+    vi.spyOn(api, "passage").mockImplementation(async (_tab, request) =>
+      JSON.stringify({ passage: await readKapiMart(JSON.parse(request)) }),
+    );
     const onOpenDocument = vi.fn();
-    renderPage({ onOpenDocument });
-    await targetEditor();
-    await userEvent.click(screen.getByRole("button", { name: "Open in document" }));
+    const item: ReviewItem = { ...ITEMS[0], relative: "site/about.html", key: "p3" };
+    renderPage({ items: [item], onOpenDocument });
+    const place = await screen.findByRole("region", { name: "In the document" });
+    expect(await within(place).findByText(/from two offices and a barn/)).toBeInTheDocument();
+    // The document says what the pair and the texts around it would.
+    expect(document.querySelector("[data-slot='review-pair']")).toBeNull();
+    expect(document.querySelector("[data-slot='review-neighbour-unit']")).toBeNull();
+    await userEvent.click(within(place).getByRole("button", { name: "Open the document" }));
     expect(onOpenDocument).toHaveBeenCalledWith(
-      { doc: "locales/en-US.json", block: "greeting", edition: "de-DE" },
-      "review:translations",
+      { doc: "site/about.html", block: "p3", edition: "de-DE" },
+      "review",
     );
   });
 
-  it("has no way to a document where nothing opens one", async () => {
+  it("shows the text and its original where the document cannot be read", async () => {
     renderPage();
-    await targetEditor();
-    expect(screen.queryByRole("button", { name: "Open in document" })).toBeNull();
+    await waitFor(() =>
+      expect(document.querySelector("[data-slot='review-source']")?.textContent).toBe(
+        "Hello {name}",
+      ),
+    );
+    expect(document.querySelector("[data-slot='review-target']")?.textContent).toBe("Hallo");
+    await act("approve");
+  });
+});
+
+// The document, the text and what the checks say of it are read apart, and any
+// of them can be older than another when a file changes on disk.
+describe("ReviewPage: a decision is about the words on screen", () => {
+  const OLD = { source: "Hello {name}", target: "Hallo" };
+  const NEW = "Hallo Leute";
+
+  /** A document that is read as it was before the text changed. */
+  function documentFromBefore() {
+    vi.spyOn(api, "passage").mockImplementation(async (_tab, body) => {
+      const request = JSON.parse(body);
+      const passage = await memoryPassages([
+        {
+          doc: "locales/en-US.json",
+          title: "en-US.json",
+          format: "json",
+          units: [
+            memoryUnit("locales/en-US.json", "greeting", "paragraph", OLD.source, {
+              source: { rev: textRev(OLD.source), runs: [{ text: OLD.source }] },
+              edition: { rev: textRev(OLD.target), runs: [{ text: OLD.target }] },
+            }),
+          ],
+        },
+      ])(request);
+      return JSON.stringify({ passage });
+    });
+  }
+
+  /** The revision each decision sent was about. */
+  const boundTo = (changes: MemoryChanges) =>
+    changes.sets.flatMap(({ ops }) => ops.map((op) => ("if_match" in op ? op.if_match : "")));
+
+  it("asks before approving a translation the document shows as it was", async () => {
+    documentFromBefore();
+    const item = { ...ITEMS[0], relative: "locales/en-US.json" };
+    const changes = queueChanges([item]);
+    changes.touch(item.file, item.key, NEW);
+    renderPage({ items: [item] }, changes);
+    const place = await screen.findByRole("region", { name: "In the document" });
+    expect(await within(place).findByText(OLD.target)).toBeInTheDocument();
+    expect(screen.queryByText(NEW)).toBeNull();
+
+    await userEvent.click(await act("approve"));
+    await screen.findByText("This translation changed since you opened it");
+    expect(screen.getByText(NEW)).toBeInTheDocument();
+    expect(boundTo(changes)).toEqual([textRev(OLD.target)]);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("asks before approving an original the document shows as it was", async () => {
+    documentFromBefore();
+    const changes = queueChanges([SOURCE_ROW]);
+    changes.touch(SOURCE_ROW.file, SOURCE_ROW.key, "Welcome {name}");
+    renderPage({ items: [SOURCE_ROW], kind: "source" }, changes);
+    const place = await screen.findByRole("region", { name: "In the document" });
+    expect(await within(place).findByText(OLD.source)).toBeInTheDocument();
+
+    await userEvent.click(await act("approve"));
+    await screen.findByText("Changed since you opened it");
+    expect(boundTo(changes)).toEqual([textRev(OLD.source)]);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("offers no decision before the words are on screen", async () => {
+    vi.spyOn(api, "passage").mockReturnValue(new Promise(() => {}));
+    const item = { ...ITEMS[0], relative: "locales/en-US.json" };
+    const { changes } = renderPage({ items: [item] });
+    await waitFor(() => expect(document.querySelector("[data-slot='review-edit']")).toBeEnabled());
+    expect(document.querySelector("[data-slot='review-approve']")).toBeDisabled();
+    expect(document.querySelector("[data-slot='review-reject']")).toBeDisabled();
+    fireEvent.keyDown(window, { key: "a" });
+    expect(changes.sets).toHaveLength(0);
+  });
+
+  // The row, and what the checks say of the text, are older than the text.
+  it.each([
+    ["a translation", ITEMS[0], NEW],
+    ["an original", SOURCE_ROW, "Welcome {name}"],
+  ])("decides %s as it was read, and shows that, without its document", async (_, item, now) => {
+    const changes = queueChanges([item]);
+    changes.touch(item.file, item.key, now);
+    renderPage({ items: [item], kind: item.is_source ? "source" : "translation" }, changes);
+    const approve = await act("approve");
+    expect(document.querySelector("[data-slot='review-target']")?.textContent).toBe(now);
+    await userEvent.click(approve);
+    await waitFor(() => expect(rows()).toHaveLength(0));
+    expect(boundTo(changes)).toEqual([textRev(now)]);
   });
 });
 
@@ -1097,32 +1206,26 @@ describe("ReviewPage: words that are not saved", () => {
         </TypedTextProvider>
       </ErrorProvider>,
     );
-    await userEvent.type(await targetEditor(), "Welt ");
+    await userEvent.type(await openEditor(), "Welt ");
     (document.activeElement as HTMLElement).blur();
     return changes;
   }
   const asked = () => screen.queryByRole("dialog", { name: "Leave without saving?" });
   const press = async (name: string | RegExp) =>
     userEvent.click(await screen.findByRole("button", { name }));
-  const filter = (name: RegExp) =>
-    userEvent.click(
-      within(screen.getByRole("group", { name: "Filter by findings" })).getByRole("button", {
-        name,
-      }),
-    );
-  const at = () =>
-    document
-      .querySelector("[data-slot='review-queue-item'][data-active]")
-      ?.getAttribute("data-key");
   const words = () =>
     document.querySelector("[data-slot='review-target-editor'] [contenteditable='true']")
       ?.textContent;
 
   it.each([
-    ["another text", () => press(/farewell/)],
-    ["a filter that leaves it out", () => filter(/^Clean/)],
-    ["the next text, with j", async () => void fireEvent.keyDown(document.body, { key: "j" })],
-    ["a decision on the text as it was", () => press(/^Approve$/)],
+    ["another text", () => userEvent.click(rows().find((r) => named(r) === "fr-FR:farewell")!)],
+    [
+      "a filter that leaves it out",
+      async () => {
+        await userEvent.click(screen.getByRole("combobox", { name: "Language under review" }));
+        await userEvent.click(await screen.findByRole("option", { name: /French/ }));
+      },
+    ],
   ])("ask before %s", async (_, go) => {
     const changes = await typeInto();
     const typed = words();
@@ -1134,42 +1237,52 @@ describe("ReviewPage: words that are not saved", () => {
 
     await go();
     await press("Leave");
-    await waitFor(() => expect(words()).not.toBe(typed));
+    await waitFor(() => expect(words()).toBeUndefined());
+    expect(selected()).toBe("fr-FR:farewell");
     // The next text has none of them, and asks nothing.
     fireEvent.keyDown(document.body, { key: "j" });
+    await waitFor(() => expect(selected()).toBe("fr-FR:greeting"));
     expect(asked()).toBeNull();
+  });
+
+  it("are gone after Cancel, and nothing asks about them", async () => {
+    await typeInto();
+    await press("Cancel");
+    await waitFor(() => expect(words()).toBeUndefined());
+    fireEvent.keyDown(document.body, { key: "j" });
+    await waitFor(() => expect(selected()).not.toBe("de-DE:greeting"));
+    expect(asked()).toBeNull();
+  });
+
+  it("stay on j, and offer no decision on the text as it was", async () => {
+    await typeInto();
+    const typed = words();
+    fireEvent.keyDown(document.body, { key: "j" });
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(asked()).toBeNull();
+    expect(words()).toBe(typed);
+    expect(screen.queryByRole("button", { name: /^Approve$/ })).toBeNull();
   });
 
   it("stay, with no question, under a filter that keeps their text", async () => {
     const changes = await typeInto();
     const typed = words();
-    await filter(/findings/);
-    await filter(/^All/);
+    await filterKind(/^Translations/);
+    await filterFindings("With findings");
+    await filterFindings("With and without findings");
     expect(asked()).toBeNull();
     // The batch approves the texts without findings, which this one is not.
-    await press(/^Approve (all|every|\d)/);
+    await press("Approve all that pass");
+    await press("Approve them");
     await waitFor(() => expect(changes.sets.length).toBeGreaterThan(0));
     expect(asked()).toBeNull();
-    expect(at()).toBe("greeting");
+    expect(selected()).toBe("de-DE:greeting");
     expect(words()).toBe(typed);
-  });
-
-  it("are asked about again when leaving kept them on the page", async () => {
-    await typeInto();
-    await press(/^Reject$/);
-    await press("Leave");
-    await cancelAsk();
-    expect(words()).toContain("Welt");
-    await press(/farewell/);
-    expect(asked()).not.toBeNull();
   });
 });
 
 describe("ReviewPage: coming back from a document", () => {
-  const selected = () =>
-    document
-      .querySelector("[data-slot='review-queue-item'][data-active]")
-      ?.getAttribute("data-key");
+  const at = () => selected()?.split(":")[1];
   const fr = ["a1", "a2", "a3", "a4"].map((key) => ({ ...ITEMS[1], key }));
   /** The page on a queue of the backend's, as a tab opens it. */
   function visit(items: ReviewItem[]) {
@@ -1189,29 +1302,29 @@ describe("ReviewPage: coming back from a document", () => {
 
   it("is at the text it left, and past it when it was decided there", async () => {
     const leave = visit(fr);
-    await waitFor(() => expect(selected()).toBe("a1"));
+    await waitFor(() => expect(at()).toBe("a1"));
     fireEvent.keyDown(window, { key: "j" });
     fireEvent.keyDown(window, { key: "j" });
-    await waitFor(() => expect(selected()).toBe("a3"));
+    await waitFor(() => expect(at()).toBe("a3"));
     leave();
 
     const again = visit(fr);
-    await waitFor(() => expect(selected()).toBe("a3"));
+    await waitFor(() => expect(at()).toBe("a3"));
     again();
 
     visit(fr.filter((it) => it.key !== "a3"));
-    await waitFor(() => expect(selected()).toBe("a4"));
+    await waitFor(() => expect(at()).toBe("a4"));
   });
 
   it("starts at the first text when the queue is opened anew", async () => {
     const leave = visit(fr);
-    await waitFor(() => expect(selected()).toBe("a1"));
+    await waitFor(() => expect(at()).toBe("a1"));
     fireEvent.keyDown(window, { key: "j" });
-    await waitFor(() => expect(selected()).toBe("a2"));
+    await waitFor(() => expect(at()).toBe("a2"));
     leave();
     forgetReviewPosition("t1");
     visit(fr);
-    await waitFor(() => expect(selected()).toBe("a1"));
+    await waitFor(() => expect(at()).toBe("a1"));
   });
 });
 
@@ -1239,6 +1352,7 @@ describe("ReviewPage language selector", () => {
         <ReviewPage
           tabID="t1"
           items={UNIFIED}
+          changes={queueChanges(UNIFIED)}
           loadUnit={vi.fn(async (item: ReviewItem) => unitFor(item))}
           {...overrides}
         />
@@ -1246,120 +1360,90 @@ describe("ReviewPage language selector", () => {
     );
   }
 
-  it("offers every language in the queue with its pending count, source first", async () => {
+  it("offers every language the translations wait in, with what waits", async () => {
     renderUnified();
     const trigger = await waitFor(() => {
-      const el = document.querySelector<HTMLElement>("[data-slot='review-language-select']");
+      const el = document.querySelector<HTMLElement>("[data-slot='review-language']");
       expect(el).not.toBeNull();
       return el!;
     });
-    // Closed, it reads "All languages" and the whole queue's size.
+    // Closed, it reads "All languages" and how many translations wait.
     expect(trigger.textContent).toContain("All languages");
-    expect(trigger.textContent).toContain(String(UNIFIED.length));
+    expect(trigger.textContent).toContain(String(ITEMS.length));
 
     await userEvent.click(trigger);
     const options = await waitFor(() => {
       const els = document.querySelectorAll("[data-slot='review-language-option']");
-      expect(els.length).toBe(3);
-      return els;
+      expect(els.length).toBeGreaterThanOrEqual(2);
+      return Array.from(els).filter((el) => el.getAttribute("data-language") !== "*");
     });
-    // The source language leads, marked as the original rather than named a lane.
-    expect(options[0].getAttribute("data-language")).toBe("en-US");
-    expect(options[0].textContent).toContain("English");
-    expect(options[0].textContent?.toLowerCase()).toContain("original");
     // Each entry carries what is waiting behind it: two French units, one German.
-    const counts = Array.from(options).map((el) => [
-      el.getAttribute("data-language"),
-      el.textContent?.match(/(\d+)\s*$/)?.[1],
-    ]);
+    const counts = options.flatMap((el) => {
+      const language = el.getAttribute("data-language");
+      return language ? [[language, el.textContent?.match(/(\d+)\s*$/)?.[1]]] : [];
+    });
     expect(counts).toEqual([
-      ["en-US", "1"],
       ["de-DE", "1"],
       ["fr-FR", "2"],
     ]);
-    // No lane toggle survives: one control picks the language.
-    expect(document.querySelector("[data-slot='review-lane-toggle']")).toBeNull();
   });
 
-  it("narrows the queue to the chosen target language", async () => {
+  it("narrows the translations to the chosen language, and keeps the original", async () => {
     renderUnified({ scope: { locale: "fr-FR" } });
-    await waitFor(() => {
-      const rows = document.querySelectorAll("[data-slot='review-queue-item']");
-      expect(rows).toHaveLength(2);
-      return rows;
-    });
-    const locales = Array.from(document.querySelectorAll("[data-slot='review-queue-item']")).map(
-      (el) => el.getAttribute("data-language"),
+    await waitFor(() =>
+      expect(rows().map(named)).toEqual(["en-US:greeting", "fr-FR:farewell", "fr-FR:greeting"]),
     );
-    expect(new Set(locales)).toEqual(new Set(["fr-FR"]));
   });
 
-  it("puts the source rows in front of the reviewer when the source language is chosen", async () => {
-    renderUnified({ scope: { locale: "en-US" } });
-    const rows = await waitFor(() => {
-      const els = document.querySelectorAll("[data-slot='review-queue-item']");
-      expect(els).toHaveLength(1);
-      return els;
-    });
-    // The row lists in the one queue, marked as the source rather than moved
-    // into a lane of its own.
-    expect(rows[0].getAttribute("data-source")).toBe("true");
-    expect(rows[0].getAttribute("data-language")).toBe("en-US");
-    await waitFor(() =>
-      expect(document.querySelector("[data-slot='source-unit-pane']")).not.toBeNull(),
-    );
-    expect(document.querySelector("[data-slot='source-unit-language']")?.textContent).toContain(
+  it("puts the original in front of the reviewer when source text is chosen", async () => {
+    renderUnified();
+    await filterKind(/^Source text/);
+    await waitFor(() => expect(rows().map(named)).toEqual(["en-US:greeting"]));
+    expect(rows()[0].dataset.kind).toBe("source");
+    await act("approve");
+    expect(document.querySelector("[data-slot='review-language-name']")?.textContent).toContain(
       "English",
     );
-    // The chips stay on the one control set: nothing is hidden by picking a
-    // language.
-    expect(document.querySelector<HTMLElement>("[data-slot='review-chips']")?.hidden).toBe(false);
-  });
-
-  // The defect this replaced: "All languages 4" over a list of three rows,
-  // because the source rows were counted and then filtered out of the list.
-  it("lists the source rows in the All view, ahead of the target rows", async () => {
-    renderUnified();
-    const rows = await waitFor(() => {
-      const els = document.querySelectorAll("[data-slot='review-queue-item']");
-      expect(els).toHaveLength(UNIFIED.length);
-      return els;
-    });
-    expect(rows[0].getAttribute("data-source")).toBe("true");
-    expect(rows[0].getAttribute("data-language")).toBe("en-US");
-    // Every row after the source rows is a translation.
-    expect(
-      Array.from(rows)
-        .slice(1)
-        .every((el) => el.getAttribute("data-source") === null),
-    ).toBe(true);
-    // The count on the selector is the count of rows under it.
-    const trigger = document.querySelector<HTMLElement>("[data-slot='review-language-select']");
-    expect(trigger?.textContent).toContain(String(rows.length));
-  });
-
-  // Source rows carry no findings enrichment, so they answer neither chip.
-  it("keeps the source rows out of the findings and clean chips", async () => {
-    renderUnified();
-    await waitFor(() =>
-      expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(
-        UNIFIED.length,
-      ),
+    // It says that the translations wait for this text.
+    expect(document.querySelector("[data-slot='review-held']")?.textContent).toBe(
+      "Every translation waits for this",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Clean" }));
-    let rows = document.querySelectorAll("[data-slot='review-queue-item']");
-    expect(Array.from(rows).some((el) => el.getAttribute("data-source"))).toBe(false);
-    await userEvent.click(screen.getByRole("button", { name: "With findings" }));
-    rows = document.querySelectorAll("[data-slot='review-queue-item']");
-    expect(Array.from(rows).some((el) => el.getAttribute("data-source"))).toBe(false);
   });
 
-  // The batch bar counts translations. It stayed hidden whenever a source row
-  // was in view, which took the whole All view with it.
-  it("keeps the batch bar in the All view with source rows present", async () => {
+  // The count beside All is the count of the rows under it, with the originals.
+  it("lists the originals in the whole list, ahead of the translations", async () => {
     renderUnified();
-    await screen.findByRole("button", { name: /Approve 2 clean blocks/ });
-    expect(document.querySelector("[data-slot='review-batch']")).not.toBeNull();
+    await waitFor(() => expect(rows()).toHaveLength(UNIFIED.length));
+    expect(rows().map((r) => r.dataset.kind)).toEqual([
+      "source",
+      "translation",
+      "translation",
+      "translation",
+    ]);
+    expect(document.querySelector("[data-slot='review-kind-all']")?.textContent).toContain(
+      String(UNIFIED.length),
+    );
+  });
+
+  // The checks read translations alone, so the filter is there with them only.
+  it("asks for findings of translations alone", async () => {
+    renderUnified();
+    await waitFor(() => expect(rows()).toHaveLength(UNIFIED.length));
+    expect(screen.queryByRole("combobox", { name: "Findings" })).toBeNull();
+    await filterKind(/^Translations/);
+    await filterFindings("Without findings");
+    expect(rows().map(named)).toEqual(["fr-FR:farewell", "fr-FR:greeting"]);
+    await filterKind(/^All/);
+    await waitFor(() => expect(rows()).toHaveLength(UNIFIED.length));
+  });
+
+  // It approves translations, so it stands where the list holds them alone.
+  it("offers to approve all that pass over the translations alone", async () => {
+    renderUnified();
+    await waitFor(() => expect(rows()).toHaveLength(UNIFIED.length));
+    expect(screen.queryByRole("button", { name: "Approve all that pass" })).toBeNull();
+    await filterKind(/^Translations/);
+    expect(await screen.findByRole("button", { name: "Approve all that pass" })).toBeEnabled();
   });
 });
 
@@ -1371,7 +1455,7 @@ describe("ReviewPage source rows", () => {
         <ReviewPage
           tabID="t1"
           items={UNIFIED}
-          scope={{ locale: "en-US" }}
+          kind="source"
           loadUnit={vi.fn(async (item: ReviewItem) => unitFor(item))}
           changes={changes}
           {...overrides}
@@ -1381,35 +1465,21 @@ describe("ReviewPage source rows", () => {
     return { ...utils, changes };
   }
 
-  /** The source pane's editor, once the unit has been read. */
-  async function sourceEditor(): Promise<HTMLElement> {
-    return waitFor(() => {
-      const el = document.querySelector<HTMLElement>(
-        "[data-slot='source-unit-editor'] [contenteditable='true']",
-      );
-      expect(el).not.toBeNull();
-      return el!;
-    });
-  }
-
   it("approves the selected source unit from the one action bar", async () => {
     const { changes } = renderSource();
-    await sourceEditor();
-    await userEvent.click(await screen.findByRole("button", { name: /Approve source/ }));
+    await userEvent.click(await act("approve"));
     await waitFor(() => expect(decisionsSent(changes)).toHaveLength(1));
     expect(decisionsSent(changes)[0]).toMatchObject({
       outcome: "establish",
       at: { doc: "locales/en-US.json", block: "greeting" },
     });
     // The approved unit leaves the queue.
-    await waitFor(() =>
-      expect(document.querySelectorAll("[data-slot='review-queue-item']")).toHaveLength(0),
-    );
+    await waitFor(() => expect(rows()).toHaveLength(0));
   });
 
   it("approves a source row with the a key", async () => {
     const { changes } = renderSource();
-    await sourceEditor();
+    await act("approve");
     fireEvent.keyDown(window, { key: "a" });
     await waitFor(() => expect(decisionsSent(changes)).toHaveLength(1));
   });
@@ -1418,13 +1488,11 @@ describe("ReviewPage source rows", () => {
   // answer.
   it("offers no reject on a source row", async () => {
     const { changes } = renderSource();
-    await waitFor(() =>
-      expect(document.querySelector("[data-slot='source-unit-pane']")).not.toBeNull(),
-    );
+    expect((await act("approve")).textContent).toContain("Approve source");
     expect(document.querySelector("[data-slot='review-reject']")).toBeNull();
     fireEvent.keyDown(window, { key: "r" });
     await new Promise((r) => setTimeout(r, 20));
-    expect(document.querySelector("[data-slot='review-ask-input']")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(changes.sets).toHaveLength(0);
   });
 
@@ -1432,7 +1500,7 @@ describe("ReviewPage source rows", () => {
   // the languages is how the reviewer knows the re-draft is coming.
   it("saves an edit and names the languages awaiting a re-draft", async () => {
     const { changes } = renderSource();
-    const editor = await sourceEditor();
+    const editor = await openEditor();
     await userEvent.type(editor, "Oh, ");
     const typed = editor.textContent;
     await userEvent.click(screen.getByRole("button", { name: /Save and re-draft/ }));
@@ -1441,7 +1509,7 @@ describe("ReviewPage source rows", () => {
     expect(op.op === "set_content" && op.text).toBe(typed);
     // The translations the edit left on an older source, named in the reader's terms.
     const awaiting = await waitFor(() => {
-      const el = document.querySelector("[data-slot='source-unit-awaiting']");
+      const el = document.querySelector("[data-slot='review-outdated']");
       expect(el).not.toBeNull();
       return el!;
     });
@@ -1451,8 +1519,8 @@ describe("ReviewPage source rows", () => {
 
   it("will not save an unchanged source", async () => {
     const { changes } = renderSource();
-    await sourceEditor();
-    expect(screen.queryByRole("button", { name: /Save and re-draft/ })).not.toBeInTheDocument();
+    await openEditor();
+    expect(screen.getByRole("button", { name: /Save and re-draft/ })).toBeDisabled();
     expect(changes.sets).toHaveLength(0);
   });
 
@@ -1498,11 +1566,9 @@ describe("ReviewPage source rows", () => {
   it("asks for no target unit when a source row is selected", async () => {
     const loadUnit = vi.fn(async (item: ReviewItem) => unitFor(item));
     renderSource({ loadUnit });
-    await waitFor(() =>
-      expect(document.querySelector("[data-slot='source-unit-pane']")).not.toBeNull(),
-    );
+    await act("approve");
     expect(loadUnit).not.toHaveBeenCalled();
-    expect(document.querySelector("[data-slot='review-target']")).toBeNull();
+    expect(document.querySelector("[data-slot='review-source']")).toBeNull();
   });
 });
 

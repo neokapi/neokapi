@@ -5,7 +5,7 @@
 # NOT in the contents[].src glob — so the binary is staged at a fixed path
 # instead). One config serves both amd64 and arm64:
 #
-#   cp cli-artifacts/cli-bins-linux-amd64/kapi packaging/.stage/kapi
+#   cp cli-artifacts/cli-bins-linux-amd64/{kapi,THIRD_PARTY_LICENSES.txt} packaging/.stage/
 #   ARCH=amd64 VERSION=1.2.0 \
 #     nfpm package -f packaging/nfpm.yaml -p deb -t dist/kapi-cli_1.2.0_amd64.deb
 #
@@ -54,6 +54,12 @@ contents:
   # the archives (scripts/package-cli.sh).
   - src: core/formats/markdown/internal/gfm/NOTICE
     dst: /usr/share/doc/kapi-cli/NOTICE
+    file_info:
+      mode: 0644
+  # The license texts of the libraries linked into the binary, which the build
+  # job writes beside it (scripts/cli-licenses.sh).
+  - src: packaging/.stage/THIRD_PARTY_LICENSES.txt
+    dst: /usr/share/doc/kapi-cli/THIRD_PARTY_LICENSES.txt
     file_info:
       mode: 0644
   # Multi-call toolbox aliases — symlinks to the kapi binary, which dispatches

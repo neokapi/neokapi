@@ -371,7 +371,7 @@ func TestContextDeck_RejectingAProposedTermLeavesTheConcept(t *testing.T) {
 func TestConceptWriters_ATranslationDecisionKeepsAnEditMadeMeanwhile(t *testing.T) {
 	p := proposedTermOn(t, platauth.SoDOff)
 	card := p.card(t)
-	p.editConcept(t, pAdmin, p.f, "alert", func(r *UpdateConceptRequest) { r.Definition = personsEdit })
+	p.editConcept(t, pAdmin, p.f, "alert", func(c *termtypes.Concept) { c.Definition = personsEdit })
 	status, raw := p.decide(t, card, deckActionKeep, "", nil)
 	require.Equal(t, http.StatusConflict, status, raw)
 	assert.Contains(t, raw, deckCodeStale)
@@ -396,8 +396,8 @@ func TestConceptWriters_ATranslationDecisionKeepsAnEditMadeMeanwhile(t *testing.
 	assert.False(t, ok)
 
 	card = p.card(t)
-	p.editConcept(t, pAdmin, p.f, "alert", func(r *UpdateConceptRequest) {
-		r.Terms = append(r.Terms, TermInfoResponse{Text: "advarsel", Locale: "nb", Status: string(model.TermApproved)})
+	p.editConcept(t, pAdmin, p.f, "alert", func(c *termtypes.Concept) {
+		c.Terms = append(c.Terms, termtypes.Term{Text: "advarsel", Locale: "nb", Status: model.TermApproved})
 	})
 	status, raw = p.decide(t, card, deckActionKeep, "", nil)
 	assert.Equal(t, http.StatusConflict, status)
@@ -419,8 +419,8 @@ func TestContextDeck_AKeepActsOnTheConceptTheCardShowed(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, raw)
 	assert.Equal(t, nb.BaseRevision, p.card(t).BaseRevision)
 
-	p.editConcept(t, pAdmin, p.f, "alert", func(r *UpdateConceptRequest) {
-		r.Terms = append(r.Terms, TermInfoResponse{Text: "varsel", Locale: "nb", Status: string(model.TermDeprecated)})
+	p.editConcept(t, pAdmin, p.f, "alert", func(c *termtypes.Concept) {
+		c.Terms = append(c.Terms, termtypes.Term{Text: "varsel", Locale: "nb", Status: model.TermDeprecated})
 	})
 	status, raw = p.decide(t, nb, deckActionKeep, "", nil)
 	require.Equal(t, http.StatusConflict, status, raw)

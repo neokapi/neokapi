@@ -117,7 +117,9 @@ type EditTransition struct {
 	// Producer is how a tool in a flow produced a derived edition: its
 	// provider, model and the governing context it was produced under. A
 	// file that holds strings alone keeps none of it, so the record is where
-	// the staleness gate finds what governed a translation the loop wrote.
+	// the staleness gate finds what governed a translation the loop wrote. A
+	// translation a person or an agent wrote has the governing context it was
+	// checked under.
 	Producer *model.Origin `json:"producer,omitempty"`
 	// Ops are the kinds of the operations that changed the edition, in the
 	// order they applied, and Tool the tool in a flow that changed it, where

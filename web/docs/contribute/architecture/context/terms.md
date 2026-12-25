@@ -2,7 +2,7 @@
 id: terms
 sidebar_position: 8
 title: "Terms"
-description: "Architecture decision: terminology is concept-oriented. A Concept groups terms across locales, with status, forms and validity. The project's terms store is the authoritative copy, and bundles are used to exchange it. One pass finds every declared term in a text. One gate merges the rules from the store with the rules from the recipe."
+description: "Architecture decision: terminology is concept-oriented. A Concept groups terms across locales, with status, forms and validity. The project's terms store is the authoritative copy, and bundles are used to exchange it. One pass finds every declared term in a text. One gate merges the rules from the store with the rules from kapi.yaml."
 keywords: [terms, terminology, Concept, TBX, terms store, concept-oriented, validity, term rules, do-not-translate, span facts, architecture decision, neokapi]
 ---
 
@@ -24,7 +24,7 @@ rule is a term. A voice profile contains no such rules
 ([Voice profiles](voice-profiles.md)). One pass, `terms.Locate`, finds every
 declared term in a text and returns run-anchored occurrences. The term can be
 declared in the store, in a tool's `term_rules:` or in a voice file's `terms:`.
-One gate merges the rules from the store with the rules from the recipe, so
+One gate merges the rules from the store with the rules from `kapi.yaml`, so
 every surface that checks terminology applies the same rules to a text.
 
 ## Context {#context}
@@ -89,7 +89,7 @@ A terms bundle (`kind: "kapi-terms"`) serializes the store as JSON.
 `kapi terms export` writes one and `kapi store import` reads one. The default
 path is `.kapi/terms.json`. A project has exactly one set of terms, so one
 conventional path is enough. The content memory, by contrast, has a bundle per
-surface ([Content memory](content-memory.md)). The recipe contains no terms
+surface ([Content memory](content-memory.md)). `kapi.yaml` contains no terms
 file path. A profile may bind a standalone store by name with `termstore:`. With empty project tables,
 profile bindings and declared rules can still govern the text. If a checkout has a bundle
 beside an empty store, kapi prints a notice that suggests `kapi store import`.
@@ -102,7 +102,11 @@ syncs its concepts with the server in both directions. Each sync compares
 against a baseline recorded at the last pull:
 
 - **Pull** writes the server's concepts and relations into the project's terms
-  store. It deletes the ones the server removed since the baseline. When pull
+  store. It deletes the ones the server removed since the baseline. A change
+  this checkout has not pushed yet stays: the pull makes it again in the
+  server's concept (`projector.TermsUnsent`), and a concept or relation the
+  person removed is not written back. Where both changed the same part, the
+  later write stands. When pull
   received any changes, it records a context observation whose actor is the
   server's workspace. `kapi context log` can then show these changes apart from
   local work.
@@ -135,6 +139,30 @@ gave it its words
 
 The application records the review. A status alone gives no evidence of
 who approved it. An import can supply the status directly.
+
+### A concept or a voice open in several places {#saved-by-field}
+
+Several people can have one concept or one voice profile open on a server. A
+save (`venue.FieldSave`) names each field it changes, what the field held when
+the person opened the record, and what it shall hold. A term, a pattern, an
+example or a persona is one entry of its field, and a change names that entry
+and no other. The server writes the changes into the record as it stands, in one
+write:
+
+- A field that still holds what the person started from takes the new value.
+  What others changed in the rest of the record stays.
+- A field that already holds the new value has nothing to write.
+- A field that holds anything else was changed by somebody else meanwhile. The
+  server then writes none of the save and answers with each such field, what it
+  holds and the record as it stands (`venue.BothChanged`). The person decides.
+  An entry added under a name the field holds already is such a change too.
+
+The server judges the record the changes add up to: whether the edit is
+governed, and where the person may write. A save that takes a term out and adds
+it again without its validity or its competitor mark is therefore a governed
+edit, as is a new wording for a term that has one. A client sends as the starting value
+what the person saw when they opened the record. If it reads the record again
+and sends that value, the save writes over a change the person never saw.
 
 ### Governed writes in a shared log {#governed-writes-in-a-shared-log}
 
@@ -318,9 +346,9 @@ concept requires the source wording even when it has no target terms.
 Two sources of term rules apply to a translation. The first is the terms
 bound at the location of its source: the project's store, or the `termstore:`
 of the profile that governs the point, read as rules for the language. The
-second is the `term_rules:` that the recipe declares on flow steps and in tool
-presets. The gate merges the two. A recipe rule replaces the stored rule for
-the same term. The drafting step receives the recipe's list, so the gate
+second is the `term_rules:` that `kapi.yaml` declares on flow steps and in tool
+presets. The gate merges the two. A `kapi.yaml` rule replaces the stored rule for
+the same term. The drafting step receives the project manifest's list, so the gate
 checks the draft against the same rules that the model received.
 
 Every surface that checks terminology uses the merged set:
@@ -332,7 +360,7 @@ Every surface that checks terminology uses the merged set:
   ([Agent surfaces: MCP and skills](../surfaces/agent-surfaces.md#governance-at-commit)).
   It rejects an edit only for a failing violation that the edit introduces.
 
-A push sends the recipe's rules as a recipe-owned setting
+A push sends the project manifest's rules as a `kapi.yaml`-owned setting
 ([the project model](project-model.md)). The server merges them with its own
 concepts in the same way.
 
@@ -340,7 +368,7 @@ concepts in the same way.
 
 Terminology affects generation in two ways, with different strength:
 
-- A string listed in a recipe or in `--dnt` is **masked**. The translate step
+- A string listed in a `kapi.yaml` or in `--dnt` is **masked**. The translate step
   replaces it with a sentinel before the model sees the text, and restores it
   afterwards. A masked run translates one block per call, because a per-span
   sentinel cannot be tracked across a batched generation.
@@ -465,7 +493,7 @@ binds a store by name with `profiles.<name>.termstore`. For `kapi check`,
   run-anchored.
 - One pass locates every declared term. The gates that use it therefore give
   the same result for whether a word is in use.
-- One gate merges the store and the recipe, so every surface applies the same
+- One gate merges the store and `kapi.yaml`, so every surface applies the same
   rules to a text.
 - There is one word list. A forbidden, competitor or retired term is set once,
   in the store, and every check reads it there.

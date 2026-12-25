@@ -2,7 +2,7 @@
 id: server-protocol
 sidebar_position: 1
 title: "Server protocol"
-description: "Architecture decision: the server contract that lets a project run the update loop, review and deliver on a server. The contract is the Apache code in core/venue and host/venue. It covers the recipe binding, the server plugin routes, the HTTP wire, sign-in, and how a client detects what a server supports."
+description: "Architecture decision: the server contract that lets a project run the update loop, review and deliver on a server. The contract is the Apache code in core/venue and host/venue. It covers the kapi.yaml binding, the server plugin routes, the HTTP wire, sign-in, and how a client detects what a server supports."
 keywords: [server protocol, remote, core/venue, host/venue, server plugin, sign-in, device authorization, PKCE, refresh token, claim token, workspace, project, error envelope, architecture decision, neokapi]
 ---
 
@@ -12,7 +12,7 @@ import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-A **remote server** is a server that a project's recipe connects to. The
+A **remote server** is a server that a project's `kapi.yaml` connects to. The
 server stores the project's content for each stream and runs the update
 loop on the team's shared keys. It also stores reviewers' decisions and can
 publish the project's translations for builds to read. kapi can process the
@@ -98,7 +98,7 @@ unchanged.
 | kapi (the checkout) | The server |
 | --- | --- |
 | Reads and writes the project's files; the writer is responsible for format fidelity | Stores each stream's blocks, translations and assets |
-| The recipe is authoritative for structure and governance | Stores the governance a push contains and resolves it the same way a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
+| `kapi.yaml` is authoritative for structure and governance | Stores the governance a push contains and resolves it the same way a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
 | Scans files and declares the items it read | Assigns each item its identity and keeps it across renames |
 | Gates every translation it writes ([Push, pull and the sync tree](push-and-pull.md#the-pull-gate)) | Drafts, recycles and checks on its own keys ([The update loop on the server](server-convergence.md)) |
 | Records decisions in the workspace log | Is authoritative for the verdicts it accepts ([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)) |
@@ -106,15 +106,15 @@ unchanged.
 
 Two rules follow from the split:
 
-- A server never edits the recipe. When a reviewer approves a change on the
-  server, the change reaches the recipe as a proposal. A pull applies the
+- A server never edits `kapi.yaml`. When a reviewer approves a change on the
+  server, the change reaches `kapi.yaml` as a proposal. A pull applies the
   proposal or reports a conflict.
 - A checkout never makes an approval for the server. A push contains the
   checkout's decisions, and the server accepts or rejects each one.
 
-### Recipe binding {#the-recipe-binding}
+### Project manifest binding {#the-recipe-binding}
 
-The `server:` block in the recipe connects the checkout to a project.
+The `server:` block in `kapi.yaml` connects the checkout to a project.
 [The project model](../context/project-model.md#converging-somewhere-else)
 distinguishes the context backend from the server where runs happen. The
 server binding has two fields.
@@ -128,10 +128,10 @@ server binding has two fields.
   and the server can [resume held work](server-convergence.md#a-run).
 
 The extension also has a `stream:` field, the stream a checkout syncs with
-([Streams and previews](streams-and-previews.md#choosing-a-stream)). A recipe
+([Streams and previews](streams-and-previews.md#choosing-a-stream)). A `kapi.yaml`
 without a server block is a local project, regardless of the environment. An
-environment variable can redirect a connected recipe to another server for
-development. An environment variable never connects a local recipe.
+environment variable can redirect a connected project manifest to another server for
+development. An environment variable never connects a local project manifest.
 
 ### Workspaces and projects {#workspaces-and-projects}
 
@@ -139,7 +139,7 @@ A **workspace** groups projects, members, and the terms and voice profiles
 they share. It has a stable id and a slug. Routes use the slug. Anything that
 must stay valid after a rename, such as a delivery prefix, uses the id.
 
-If the recipe has an `id:`, the server uses it as the **project** id. The
+If `kapi.yaml` has an `id:`, the server uses it as the **project** id. The
 project then has the same id locally and on the server. A signed-in checkout
 can reconnect to an existing project it can access in the workspace.
 Anonymous creation with an id already in use fails.
@@ -263,7 +263,7 @@ of another service.
 - A new server capability ships without a protocol version. Older clients
   ignore fields they do not read. Newer clients fall back on 404 and 405.
 - The server and the checkout resolve governance with the same framework code,
-  so a check on either side gives the same result for the same recipe.
+  so a check on either side gives the same result for the same `kapi.yaml`.
 
 ## Related {#related}
 
@@ -274,7 +274,7 @@ of another service.
 - [The plugin system](../engine/plugin-system.md): the server
   extension and the source-connector routes.
 - [The project model](../context/project-model.md): project
-  identity and the recipe binding.
+  identity and the `kapi.yaml` binding.
 - [The kapi CLI](../surfaces/kapi-cli.md): the credential store and
   exit codes.
 

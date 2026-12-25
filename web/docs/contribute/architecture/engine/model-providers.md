@@ -362,12 +362,12 @@ returns the provider, the model, and **the source of the value** (`env` |
 matching single write path.
 
 Precedence, for every step of every flow a run executes (`kapi up`, `kapi run`,
-`kapi translate`, a recipe flow, a flow file and the built-in default alike):
+`kapi translate`, a `kapi.yaml` flow, a flow file and the built-in default alike):
 
 1. a key the step's own `config:` sets,
 2. the run flag (`--provider`, `--model`, `--credential`, `--api-key`,
    `--instruction`, `--context`, `--batching`),
-3. the recipe's tool presets, `defaults.locales.<lang>.tools` and then
+3. the project manifest's tool presets, `defaults.locales.<lang>.tools` and then
    `defaults.tools`,
 4. `KAPI_AI_PROVIDER` / `KAPI_AI_MODEL`, then the stored `ai.provider` /
    `ai.model`,
@@ -391,7 +391,7 @@ the file or environment variable to change, and does not just report that
 nothing is configured.
 
 The app config file has one fixed path and is never found through a search
-path. A project's recipe, also named `kapi.yaml`, is therefore never loaded as
+path. A project manifest, also named `kapi.yaml`, is therefore never loaded as
 the app config ([the paths](../../implementation/engine/model-provider-internals.md#the-app-config-file)).
 
 ### The tools that call them {#the-tools-that-call-them}

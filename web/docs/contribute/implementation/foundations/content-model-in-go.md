@@ -18,7 +18,7 @@ One set of accessors addresses every edition by its key: `Edition(k)`,
 `EditionKeys()`, `EachEdition`, `NativeEditions()` and `Authoritative(policy)`.
 `Authoritative(policy)` returns the edition from which every other edition is
 derived. With no policy, that is the first native edition, the one the block
-was read in. A project's policy sets it to the source language that its recipe
+was read in. A project's policy sets it to the source language that its `kapi.yaml`
 declares.
 
 The zero key and the source language both address the edition the block was

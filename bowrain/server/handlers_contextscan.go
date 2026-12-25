@@ -402,7 +402,7 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	upsert, err := s.upsertVoiceProfile(ctx, wsID, requestActorOf(c), req.Profile, "superseded by a brand-scan approval", "approved from a context scan")
+	upsert, err := s.upsertVoiceProfile(ctx, wsID, requestActorOf(c), req.Profile)
 	if err != nil {
 		return s.refuseVoiceWrite(c, err)
 	}

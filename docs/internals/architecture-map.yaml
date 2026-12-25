@@ -149,7 +149,7 @@ entries:
       - core/flow/resolve.go
       # the archive source and sink
       - core/container/container.go
-      # the recipe's flows_dir and flow file loading
+      # the flows_dir of kapi.yaml and flow file loading
       - core/project/flowsdir.go
     notes:
       - note: engine/archive-bindings.md
@@ -164,7 +164,7 @@ entries:
       - cli/pluginattach/attach.go
       # the bridge plugin's gRPC protocol
       - core/plugin/proto/v2/*.proto
-      # the recipe's requires: syntax
+      # the requires: syntax of kapi.yaml
       - core/project/requires.go
       # the protocol version
       - core/plugin/conformance/conformance.go
@@ -272,11 +272,11 @@ entries:
   # ── Context ─────────────────────────────────────────────────────────────
   - ad: context/project-model.md
     paths:
-      # the kapi.yaml recipe schema
+      # the kapi.yaml schema
       - core/project/project.go
       # ProjectContext
       - core/project/context.go
-      # the recipe extension mechanism
+      # the extension mechanism of kapi.yaml
       - core/project/extension.go
       # project identity
       - core/project/id.go
@@ -348,6 +348,8 @@ entries:
       - terms/termtypes/*.go
       # the terms bundle format
       - terms/ktb/ktb.go
+      # a save that names the fields it changes, for a concept or a voice
+      - core/venue/fieldsave.go
 
   - ad: context/content-memory.md
     paths:
@@ -629,7 +631,7 @@ entries:
       - host/venue/client/pushparts.go
       # the source-connector routes a server plugin serves
       - core/venue/connector/*.go
-      # the server binding a recipe declares
+      # the server binding a kapi.yaml declares
       - host/venue/schema/server.go
   - ad: server/push-and-pull.md
     paths:
@@ -655,7 +657,7 @@ entries:
     paths:
       # overlay origins and stream names
       - core/venue/overlaystream.go
-      # the stream a recipe declares and how a checkout resolves it
+      # the stream a kapi.yaml declares and how a checkout resolves it
       - host/venue/schema/stream.go
       - host/venue/project/stream.go
   - ad: server/server-convergence.md

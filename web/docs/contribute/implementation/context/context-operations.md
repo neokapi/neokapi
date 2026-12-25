@@ -253,7 +253,7 @@ resolves to (`basisAt` in `host/contextops.go`). These inputs can narrow it:
 `context_note`, and `ContextObserveRequest.Point` or
 `ContextCorrectRequest.Point`. For each given axis:
 
-- the value must be valid for the axis type in the recipe;
+- the value must be valid for the axis type in `kapi.yaml`;
 - if the evidence's point sets the axis, the new value must be within it;
 - if it does not, the axis is added;
 - kapi rejects `product` and `channel`, because the evidence's file sets
@@ -266,8 +266,8 @@ point's value is within the scope's value (`axis.Space.Contains`). An untyped
 axis compares by equality. `Scope.Covers(point)` is `CoversIn(nil, point)`.
 `Ledger.WithAxes` gives the fold the space of each project, and overlap uses
 `axis.Space.Overlaps`. `App.contextLedger` builds every ledger. It takes the
-axis types of a project from the recipe of a checkout that the workspace
-registry lists on this machine. It caches the types by the recipe's
+axis types of a project from the `kapi.yaml` of a checkout that the workspace
+registry lists on this machine. It caches the types by the project manifest's
 modification time.
 
 ### Windows {#windows}
@@ -444,7 +444,14 @@ There are two agent tools:
 
 `context_note` rejects a term rule or a change without a `path` or a `quote`.
 
-`RecordContextObservation` and `RecordContextCorrection` find the block of each
+`RecordContextObservation` and `RecordContextCorrection` record the file of each
+piece of evidence by its path in the project (`evidencePath`). An absolute path
+is compared with symbolic links resolved. A relative one is read from the working
+directory when a file is there, and from the project's root otherwise. The
+evidence of a change set follows the same rule when an operation records it
+(`setEvidenceInProject`). kapi refuses a file outside the project.
+
+Both also find the block of each
 quote (`withBlocks`) and set `Evidence.Unit` to its key. `kapi context suggest`
 sets it from the block it counted in. An operation recorded without a block is
 read by its quote: `rulesview` looks for the one block of the file that holds it.
