@@ -149,6 +149,12 @@ Resource types:
   boundary. A single helper at the consuming boundary loads the bytes. The
   content model, path-based plugin IO and model-provider parts all use this same
   binary pattern ([Model and translation providers](../engine/model-providers.md)).
+  A `Media` can also mark **the place of a picture** in a document
+  (`model.NewPictureMedia`). It then has no bytes and no address of any of the
+  three kinds, so nothing loads it by accident. It says which part of the file
+  holds the picture, where the picture stands, its size and its words, and
+  `Media.Picture` reads that back. It is not content that a flow changes or a
+  push sends.
 
 `PartResult{Part, Error}` sends content and errors on the same channel. A tool's
 author can decide how to handle an error (skip, retry, fail) without a second

@@ -136,6 +136,38 @@ whether the edition is approved or `rejected`. A rejected one is not `waiting`,
 because the queue does not list it until it has a new draft. The other kinds have
 no source here yet and are `unread`.
 
+### The pictures of a checkout {#the-pictures-of-a-checkout}
+
+The Office reader (`core/formats/openxml/pictures.go`) sends each picture as a
+`Media` of its own, right after the block it stands at. It scans the drawing
+markup of a paragraph, a slide or a sheet's drawing part, and looks up the
+relationship. A picture in the hidden half of an alternative, and one marked
+hidden, is left out. A slide's pictures wait for its first text, so none of them
+stands with the slide before. With `extract_non_translatable_content` off, the
+reader sends none.
+
+| Bound | Value |
+| --- | --- |
+| pictures on one unit of an answer | 100 |
+| a picture, unpacked (`picture.MaxBytes`) | 10 MiB |
+| its pixels (`picture.MaxPixels`) | 40,000,000 |
+| a side of a picture, as the document states it (`model.MostPicturePixels`) | 20,000 |
+
+An `id` is the name of the entry in the package, such as
+`word/media/image1.png`. The file home opens the document again for each picture,
+through the project's root, and `format.PictureOpener` opens the entry. An id is
+only a name, so `picture.Read` decides by the first bytes whether the entry is a
+picture at all.
+
+Kapi Desktop's `DocumentPicture` binding answers with the picture as a `data:`
+address. `ProjectPictures` gives every document in a tab a `LoadPicture`, and
+`DocumentPicture` in `packages/ui` asks for a picture once its frame comes near the
+screen. The binding's answer is kept for a minute, and read again when a file of the
+project changes.
+
+A name an application gave a picture or a shape, such as "Picture 1", is a text of
+the file. Its role is `caption`, because the document shows it on no page.
+
 ## A stream of a server {#a-stream}
 
 ```text

@@ -106,7 +106,7 @@ export function usePictures(tabID: string): LoadPicture {
         await qc.fetchQuery({
           queryKey: [...qk.pictures(tabID), version, doc, id],
           queryFn: () => api.documentPicture(tabID, doc, id),
-          staleTime: Infinity,
+          staleTime: FRESH_MS,
           gcTime: KEPT_MS,
         }),
       ),
