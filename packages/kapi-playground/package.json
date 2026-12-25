@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@embedpdf/pdfium": "^2.15.1",
-    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@ffmpeg/ffmpeg": "^0.13.0",
     "@ffmpeg/util": "^0.12.2",
     "@huggingface/transformers": "^4.3.1",
     "@mlc-ai/web-llm": "^0.2.88",
