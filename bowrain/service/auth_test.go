@@ -327,7 +327,9 @@ func TestPersonalWorkspaceOfACoOwner(t *testing.T) {
 // has left it, it is the remaining owner's.
 func TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn(t *testing.T) {
 	ctx := t.Context()
-	store := newTestAuthStore(t)
+	db := pgtest.NewTestDB(t)
+	store, err := auth.NewAuthStoreFromDB(db)
+	require.NoError(t, err)
 	svc := NewAuthService(store, "secret")
 	person := func(id string) string {
 		u, err := svc.GetOrCreateUser(ctx, id+"@example.com", id, "", "sub-"+id, "en")
@@ -336,6 +338,10 @@ func TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn(t *testing.T) {
 	}
 	kari, ola, per := person("kari"), person("ola"), person("per")
 	karis, _, err := svc.CompleteOnboarding(ctx, kari, "kari", "Kari")
+	require.NoError(t, err)
+	// People invite others some time after they made a workspace. Ola's own
+	// workspace is told from Kari's by that time.
+	_, err = db.ExecContext(ctx, `UPDATE workspaces SET created_at = created_at - interval '1 hour' WHERE id = $1`, karis.ID)
 	require.NoError(t, err)
 	require.NoError(t, store.AddMember(ctx, karis.ID, ola, platauth.RoleOwner))
 	require.NoError(t, store.AddMember(ctx, karis.ID, per, platauth.RoleOwner))

@@ -37,7 +37,8 @@ func TestEditorLookupTermsForBlock_TargetTerms(t *testing.T) {
 	b.SetSourceText("Turn on encryption from the Acme dashboard")
 	require.NoError(t, cs.StoreBlocksForItem(ctx, "p1", "main", "about-us.html", []*model.Block{b}))
 
-	tb, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "acme"))
+	storekeytest.Workspace(t, db, "ws-1", "acme")
+	tb, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, "ws-1"))
 	require.NoError(t, err)
 	for _, c := range []termtypes.Concept{
 		{ID: "c-enc", Domain: "security", Terms: []termtypes.Term{
@@ -57,6 +58,7 @@ func TestEditorLookupTermsForBlock_TargetTerms(t *testing.T) {
 		require.NoError(t, tb.AddConcept(ctx, c))
 	}
 
+	// Without a lookup of addresses, the stores take the workspace's id for one.
 	wsStores := newWorkspaceStores()
 	wsStores.pgDB = db
 
@@ -64,7 +66,7 @@ func TestEditorLookupTermsForBlock_TargetTerms(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, blocks, 1)
 
-	got, err := editorLookupTermsForBlock(ctx, cs, wsStores, "acme", "p1", "main", blocks[0].Block.ID, "fr")
+	got, err := editorLookupTermsForBlock(ctx, cs, wsStores, "ws-1", "p1", "main", blocks[0].Block.ID, "fr")
 	require.NoError(t, err)
 	require.Len(t, got, 3)
 
