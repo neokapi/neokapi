@@ -272,13 +272,28 @@ func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID string, p principa
 				return err
 			}
 		}
+		engine := knowledge.NewEngine(s.ContentStore, bound, ks).WithApplied(takesEffect)
 		if len(releases) > 0 {
+			// The releases are in the logs, and the rows still hold the terms
+			// from before them.
+			var open, settled []knowledge.LogReleasePayload
+			for i, r := range releases {
+				if len(released[i].Ops) > 0 {
+					open = append(open, r)
+				} else {
+					settled = append(settled, r)
+				}
+			}
+			var err error
+			if engine, res, err = engine.BeforeRelease(ctx, wsID, ks, cs, open, settled); err != nil {
+				return err
+			}
 			if err := rec.Materialize(ctx, tx, bound); err != nil {
 				return err
 			}
 		}
 		var merr error
-		res, merr = knowledge.NewEngine(s.ContentStore, bound, ks).WithApplied(takesEffect).MergeChangeSet(ctx, wsID, ks, cs)
+		res, merr = engine.MergeChangeSet(ctx, wsID, ks, cs)
 		return merr
 	})
 	if err != nil {

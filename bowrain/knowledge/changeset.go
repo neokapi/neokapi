@@ -57,6 +57,11 @@ type LogReleasePayload struct {
 	Digest    string             `json:"digest"`
 }
 
+// changeReplacedBy is the kind of a change to a relation that names a
+// concept's successor, whose id is the relation's. The other kinds are of a
+// concept, or of a rule a project's ledger holds.
+const changeReplacedBy = "replaced_by"
+
 // LogReleaseChange is one governed rule a release changes; Before or After
 // is empty when the rule is added or removed.
 type LogReleaseChange struct {
