@@ -40,11 +40,25 @@ export const INLINE_TAG: Record<string, keyof React.JSX.IntrinsicElements> = {
 const RUN_PROPERTIES = new Set(["fmt:dml-run-props", "fmt:sml-run-props"]);
 
 /**
+ * The elements of HTML that only say how the text in them looks. That look
+ * stands on the block too. One that holds no text is a picture or a mark the
+ * page draws there, which a reader cannot see here.
+ */
+const LOOK_ELEMENTS = new Set(["html:span", "html:font", "html:small", "html:big"]);
+
+/** True for a code that shows its text and nothing else, if it holds any. */
+export function isLookElement(span: SpanInfo): boolean {
+  return LOOK_ELEMENTS.has(span.sub_type ?? "");
+}
+
+/**
  * True when a code carries inline style rather than standing for hidden content.
  * Formatting codes render as their real element; everything else is a chip.
  */
 export function isPresentationalCode(span: SpanInfo): boolean {
-  return RUN_PROPERTIES.has(span.type) || semanticCategory(span) === "formatting";
+  return (
+    RUN_PROPERTIES.has(span.type) || isLookElement(span) || semanticCategory(span) === "formatting"
+  );
 }
 
 /**

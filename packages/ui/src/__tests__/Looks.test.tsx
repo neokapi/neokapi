@@ -141,6 +141,43 @@ describe("the look of single words", () => {
   });
 });
 
+describe("the text of a page", () => {
+  const element = (id: string, tag: string): [Run, Run] => [
+    { pcOpen: { id, type: "code:markup", subType: `html:${tag}`, data: `<${tag} class="x">` } },
+    { pcClose: { id, type: "code:markup", subType: `html:${tag}`, data: `</${tag}>` } },
+  ];
+  const read = (content: Run[]) =>
+    view(paragraph(content, {})).querySelector("[data-passage-side=source]")!;
+
+  it.each(["span", "font", "small", "big"])("is read without the <%s> around it", (tag) => {
+    const [open, close] = element("1", tag);
+    const [inner, end] = element("2", "span");
+    const [strong, now, weak] = bold("3", "18:00");
+    const text = read([
+      open,
+      { text: "Shut " },
+      inner,
+      { text: "at " },
+      end,
+      strong,
+      now,
+      weak,
+      close,
+    ]);
+    expect(text.textContent).toBe("Shut at 18:00");
+    expect(text.querySelectorAll("[data-inline-code]")).toHaveLength(0);
+    expect(text.querySelector("strong")?.textContent).toBe("18:00");
+  });
+
+  it("still shows where an element stands that holds no text", () => {
+    const [icon, end] = element("1", "span");
+    const [open, close] = element("2", "span");
+    const text = read([open, icon, end, { text: " Shut" }, close]);
+    expect(text.querySelectorAll("[data-inline-code]")).toHaveLength(2);
+    expect(text.textContent).toContain(" Shut");
+  });
+});
+
 describe("the text of a slide", () => {
   const properties = (id: string): [Run, Run] => [
     {

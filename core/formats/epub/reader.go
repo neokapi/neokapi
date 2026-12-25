@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/internal/css"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/safeio"
 )
@@ -27,6 +29,7 @@ type Reader struct {
 	tmpFile       string // path to temp file backing the ZIP
 	skeletonStore *format.SkeletonStore
 	layerSeq      int // counter for generating unique child layer IDs
+	sheets        styleSheets
 }
 
 var _ format.SkeletonStoreEmitter = (*Reader)(nil)
@@ -253,6 +256,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	for _, f := range zr.File {
 		fileMap[f.Name] = f
 	}
+	r.sheets = styleSheets{files: fileMap, read: map[string]*css.Sheet{}}
 
 	// Parse container.xml to find OPF
 	opfPath, err := r.findOPF(fileMap)
@@ -466,17 +470,55 @@ func (r *Reader) parseOPF(fileMap map[string]*zip.File, opfPath string) (*opfInf
 		}
 	}
 
-	// Resolve spine items to file paths.
+	// Resolve spine items to file paths. A book names each of its parts once, and
+	// one that names a part again gets it once.
 	var items []string
+	named := map[string]bool{}
 	for _, ref := range pkg.Spine.ItemRefs {
 		href, ok := idToHref[ref.IDRef]
-		if !ok {
+		if !ok || named[href] {
 			continue
 		}
+		named[href] = true
 		items = append(items, resolve(href))
 	}
 
 	return &opfInfo{spine: items, metadata: pkg.Metadata, manifestByPath: manifestByPath}, nil
+}
+
+// styleSheets are the style sheets of a book. Its chapters share them, so each
+// is read once.
+type styleSheets struct {
+	files map[string]*zip.File
+	read  map[string]*css.Sheet
+	// budget is what they, and the ones inside the chapters, may cost together.
+	budget css.Budget
+}
+
+// open is the style sheet that href names in a chapter, nil where the book has
+// none there.
+func (s *styleSheets) open(chapter, href string) *css.Sheet {
+	u, err := url.Parse(strings.TrimSpace(href))
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Path == "" {
+		return nil
+	}
+	name := path.Join(path.Dir(chapter), u.Path)
+	if strings.HasPrefix(u.Path, "/") {
+		name = strings.TrimPrefix(path.Clean(u.Path), "/")
+	}
+	sheet, ok := s.read[name]
+	if ok {
+		return sheet
+	}
+	file, ok := s.files[name]
+	if !ok || !s.budget.Fits(file.UncompressedSize64) {
+		return nil
+	}
+	if data, err := safeio.DefaultZipLimits.ReadEntry(file); err == nil {
+		sheet = css.Parse(string(data), &s.budget)
+	}
+	s.read[name] = sheet
+	return sheet
 }
 
 func (r *Reader) readEntry(file *zip.File) ([]byte, error) {
@@ -1059,6 +1101,11 @@ func (r *Reader) emitSubfiltered(ctx context.Context, ch chan<- model.PartResult
 	}
 
 	memberStore := r.wireMemberSkeleton(subReader)
+	if s, ok := subReader.(interface {
+		SetStyleSheets(sheet func(href string) *css.Sheet, budget *css.Budget)
+	}); ok {
+		s.SetStyleSheets(func(href string) *css.Sheet { return r.sheets.open(entryName, href) }, &r.sheets.budget)
+	}
 
 	// Open sub-reader and emit its parts
 	subDoc := &model.RawDocument{

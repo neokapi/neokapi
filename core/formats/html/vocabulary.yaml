@@ -71,3 +71,77 @@ constructs:
       status: unknown
       notes: >-
         <br/> round-trips via captured Data; not authored from struct:break.
+
+  # How a document looks (core/model/appearance.go). The reader records it after
+  # the attributes of HTML, the style sheets and the styles of the elements. An
+  # EPUB gives its chapters to this reader, with the style sheets of the book. A
+  # page on its own is read without the style sheets it links to. The writer keeps
+  # the markup of the file.
+
+  - construct: appearance.align
+    expressible: true
+    read:
+      status: lossy
+      kinds: {HTML: lossy, EPUB: lossless}
+      evidence: [html.TestAppearance_Alignment, epub.TestAppearance_StyleSheets]
+      notes: >-
+        An alignment to the start is the default, so it is not recorded.
+    write:
+      status: lossless
+      evidence: [html.TestAppearance_WrittenBack]
+
+  - construct: appearance.color
+    expressible: true
+    read:
+      status: lossy
+      kinds: {HTML: lossy, EPUB: lossless}
+      evidence: [html.TestAppearance_Text, epub.TestAppearance_StyleSheets]
+      notes: >-
+        The colour of a link and of code is left out, because their role shows it.
+    write:
+      status: lossless
+      evidence: [html.TestAppearance_WrittenBack]
+
+  - construct: appearance.background
+    expressible: true
+    read:
+      status: lossy
+      kinds: {HTML: lossy, EPUB: lossless}
+      evidence: [html.TestAppearance_Text, epub.TestAppearance_StyleSheets]
+      notes: >-
+        A picture, a gradient and a see-through colour are not recorded.
+    write:
+      status: lossless
+      evidence: [html.TestAppearance_WrittenBack]
+
+  - construct: appearance.size
+    expressible: true
+    read:
+      status: lossy
+      kinds: {HTML: lossy, EPUB: lossless}
+      evidence: [html.TestAppearance_Text, epub.TestAppearance_StyleSheets]
+      notes: >-
+        Against the size most of the text of the page has.
+    write:
+      status: lossless
+      evidence: [html.TestAppearance_WrittenBack]
+
+  - construct: appearance.cell-background
+    expressible: true
+    read:
+      status: lossy
+      kinds: {HTML: lossy, EPUB: lossless}
+      evidence: [html.TestAppearance_Cells, epub.TestAppearance_StyleSheets]
+    write:
+      status: lossless
+      evidence: [html.TestAppearance_WrittenBack]
+
+  - construct: appearance.empty-cell-background
+    expressible: true
+    read:
+      status: lossy
+      kinds: {HTML: lossy, EPUB: lossless}
+      evidence: [html.TestAppearance_Cells, epub.TestAppearance_StyleSheets]
+    write:
+      status: lossless
+      evidence: [html.TestAppearance_WrittenBack]
