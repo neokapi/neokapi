@@ -141,6 +141,9 @@ func TestTermsPush_ADirectEditIsJudgedByWhatItWrites(t *testing.T) {
 	plain := venue.TermInfo{Text: "Save", Locale: "en", Status: "approved"}
 	dated := venue.TermInfo{Text: "Sichern", Locale: "de", Status: "approved", Validity: &graph.Validity{ValidFrom: &from}}
 	rival := venue.TermInfo{Text: "Backup+", Locale: "en", Status: "approved", CompetitorTerm: true}
+	avoid := venue.TermInfo{Text: "store away", Locale: "en", Status: "forbidden", Forms: []string{"stored away", "storing away"}}
+	texted := func(term venue.TermInfo, text string) *venue.TermInfo { term.Text = text; return &term }
+	formed := func(term venue.TermInfo, forms ...string) *venue.TermInfo { term.Forms = forms; return &term }
 	at := func(term venue.TermInfo, date *time.Time) *venue.TermInfo {
 		term.Validity = &graph.Validity{ValidFrom: date}
 		return &term
@@ -174,16 +177,22 @@ func TestTermsPush_ADirectEditIsJudgedByWhatItWrites(t *testing.T) {
 		{"a rival's name out", []venue.FieldChange{change(&rival, nil)}, ErrGoverned},
 		{"a ban", []venue.FieldChange{change(&plain, banned(plain))}, ErrGoverned},
 		{"do-not-translate", []venue.FieldChange{{Field: string(venue.ConceptDoNotTranslate), Was: json.RawMessage("false"), Now: json.RawMessage("true")}}, ErrGoverned},
+		{"a form of a word to avoid added", []venue.FieldChange{change(&avoid, formed(avoid, "stored away", "storing away", "stores away"))}, ErrGoverned},
+		{"a form of a word to avoid out", []venue.FieldChange{change(&avoid, formed(avoid, "stored away"))}, ErrGoverned},
+		{"a form of a rival's name", []venue.FieldChange{change(&rival, formed(rival, "Backups+"))}, ErrGoverned},
+		{"the case of a word to avoid", []venue.FieldChange{change(&avoid, texted(avoid, "Store away"))}, ErrGoverned},
 		{"a date out of range", []venue.FieldChange{change(&dated, at(dated, lateInUTC(t)))}, termsinput.ErrDate},
 		{"a term with no language", []venue.FieldChange{change(nil, &venue.TermInfo{Text: "Keep"})}, venue.ErrFieldChange},
 		{"where the concept applies", []venue.FieldChange{{Field: "project_id", Now: json.RawMessage(`"p"`)}}, venue.ErrFieldChange},
 
 		{"a note on a term with a validity", []venue.FieldChange{change(&dated, noted(dated))}, nil},
+		{"a form of a word in use", []venue.FieldChange{change(&plain, formed(plain, "Saved"))}, nil},
+		{"the forms of a word to avoid in another order", []venue.FieldChange{change(&avoid, formed(avoid, "storing away", "stored away"))}, nil},
 		{"a term with a validity out", []venue.FieldChange{change(&dated, nil)}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := termstest.Memory()
-			require.NoError(t, st.AddConcept(ctx, termtypes.Concept{ID: "c-save", Terms: []termtypes.Term{plain.Term(), dated.Term(), rival.Term()}}))
+			require.NoError(t, st.AddConcept(ctx, termtypes.Concept{ID: "c-save", Terms: []termtypes.Term{plain.Term(), dated.Term(), rival.Term(), avoid.Term()}}))
 			_, before, _, err := st.GetConceptAt(ctx, "c-save")
 			require.NoError(t, err)
 			_, err = Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws"}, &apiclient.TermsEdits{Updates: []apiclient.ConceptEdit{{ConceptID: "c-save", Changes: tc.changes}}})

@@ -190,6 +190,8 @@ export function changeLines(op: ChangeSetOp, nameOf: NameOf): ChangeLine[] {
                 ? statusText(p.text, p.term.status)
                 : t("Edit “{term}”", { term: p.text }),
           locale: p.locale,
+          // An update replaces them all, so one without forms takes them out.
+          detail: t("Other forms: {forms}", { forms: listed(p.term.forms) }),
         },
       ];
     }
@@ -264,6 +266,7 @@ export function releaseDigests(ops: ChangeSetOp[]): string[] {
 /** What a push says of a term, before or after. */
 interface ReleasedTerm {
   text?: string;
+  locale?: string;
   status?: TermStatus;
   forms?: string[];
   note?: string;
@@ -283,7 +286,7 @@ function pointOf(rules?: string): string {
   try {
     const parsed = JSON.parse(rules ?? "");
     const { coordinates = {}, profile } = (Array.isArray(parsed) ? parsed[0] : parsed) ?? {};
-    const at = Object.entries(coordinates)
+    const at = Object.entries(coordinates as Record<string, string>)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([axis, value]) => `${axis} ${value}`);
     return [...at, ...(profile ? [`“${profile}”`] : [])].join(", ");
@@ -302,6 +305,44 @@ function appliesTo(c: ReleasedChange): string[] {
     now,
     was ? t("Until now only to {point}", { point: was }) : t("Until now to all content"),
   ];
+}
+
+/** Forms as a line lists them. */
+function listed(forms: string[] = []): string {
+  return forms.length > 0 ? forms.map((form) => `“${form}”`).join(", ") : t("none");
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Says the other forms of a term, and what they were until now where a push changes them. */
+function otherForms(c: ReleasedChange, was: ReleasedTerm, is: ReleasedTerm): string[] {
+  const [before, after] = [was.forms ?? [], is.forms ?? []];
+  const changed = Boolean(c.before) && !same(before, after);
+  return [
+    ...(changed || after.length > 0 ? [t("Other forms: {forms}", { forms: listed(after) })] : []),
+    ...(changed ? [t("Until now: {forms}", { forms: listed(before) })] : []),
+  ];
+}
+
+/** Says the other forms of the names that a rule keeps in every language, where they change. */
+function keptForms(c: ReleasedChange): string[] {
+  const keeps = (rule?: string): ReleasedTerm[] => {
+    try {
+      return JSON.parse(rule ?? "").keeps ?? [];
+    } catch {
+      return [];
+    }
+  };
+  const before = keeps(c.before);
+  return keeps(c.after).flatMap((name) => {
+    const was = before.find((b) => b.text === name.text && b.locale === name.locale)?.forms ?? [];
+    const is = name.forms ?? [];
+    if (same(was, is)) return [];
+    return [
+      t("Other forms of “{term}”: {forms}", { term: name.text ?? "", forms: listed(is) }),
+      ...(c.before ? [t("Until now: {forms}", { forms: listed(was) })] : []),
+    ];
+  });
 }
 
 /** What a term says beside its words, its status, its note and its point, such as its dates. */
@@ -327,7 +368,7 @@ function unnamed(c: ReleasedChange, was: ReleasedTerm, is: ReleasedTerm): string
   }
   const moved = JSON.stringify(was.where?.projects) !== JSON.stringify(is.where?.projects);
   return (
-    (moved || besideWords(c.before) !== besideWords(c.after) || Boolean(was.forms && !is.forms)) &&
+    (moved || besideWords(c.before) !== besideWords(c.after)) &&
     t("It also changes details that aren’t shown here.")
   );
 }
@@ -357,8 +398,7 @@ function releasedTermLine(c: ReleasedChange, named: string): ChangeLine {
       t("Status until now: {status}", { status: termStatusLabel(was.status).toLowerCase() }),
     was.note && was.note !== is.note && noteUntilNow(was.note),
     is.note && is.note !== was.note && noteNow(is.note),
-    is.forms?.length &&
-      t("Other forms: {forms}", { forms: is.forms.map((form) => `“${form}”`).join(", ") }),
+    ...otherForms(c, was, is),
     ...appliesTo(c),
     unnamed(c, was, is),
   ].filter(Boolean);
@@ -407,7 +447,7 @@ function releaseLines({ changes }: LogReleasePayload, nameOf: NameOf): ChangeLin
       text: c.after ? text : t("Remove {rule}", { rule: text }),
       locale: c.locale,
       ...(c.kind === "do_not_translate" &&
-        c.after && { detail: appliesTo(c).join(". ") || undefined }),
+        c.after && { detail: [...keptForms(c), ...appliesTo(c)].join(". ") || undefined }),
     });
   }
   return [...lines.values()];
