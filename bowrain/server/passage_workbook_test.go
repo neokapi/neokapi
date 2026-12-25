@@ -103,6 +103,7 @@ func TestHandleGetFileBlocks_SaysWhereATextStands(t *testing.T) {
 		t.Helper()
 		require.NoError(t, s.ContentStore.StoreItem(ctx, proj.ID, "main", &platstore.Item{Name: item, Format: format, ItemType: "file"}))
 		require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, proj.ID, "main", item, blocks))
+		require.NoError(t, s.ContentStore.SetBlockOrder(ctx, proj.ID, "main", item, platstore.DocumentOrderKeys(blocks)))
 	}
 	first := sheetCell("t1", "si[0]", "Done", "Ferdig", "", 1, 1)
 	st, _ := first.Structure()
