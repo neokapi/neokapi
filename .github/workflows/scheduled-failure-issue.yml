@@ -21,6 +21,7 @@ on:
       - Container Scan
       - Contract Audit
       - Tool versions
+      - Go updates
       - Evals Refresh
       - Bowrain Build
       - Fuzz

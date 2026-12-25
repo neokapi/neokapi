@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Report the pinned tools that have fallen behind their latest release.
 
-Dependabot keeps module, package, action and image versions current. It cannot
-see a version written into a workflow `env:` value, a shell script or an action
-input: the Go toolchain CI installs, the linter, a native library fetched at
-build time. Those went stale without anyone noticing, some for seven minor
-releases. This script holds one row per such pin: where it is written, and whom
-to ask for the latest release.
+Dependabot keeps package, action and image versions current, and the Go updates
+workflow the Go modules. Neither can see a version written into a workflow
+`env:` value, a shell script or an action input: the Go toolchain CI installs,
+the linter, a native library fetched at build time. Those went stale without
+anyone noticing, some for seven minor releases. This script holds one row per
+such pin: where it is written, and whom to ask for the latest release.
 
 Two checks, for every row:
 
