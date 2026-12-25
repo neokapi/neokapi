@@ -214,7 +214,7 @@ func (a *App) currentUnitFindings(ctx context.Context, op *openProject, rf proje
 	collection, relPath := rf.Collection, rf.Relative
 	// The findings a fix is asked to address are the ones this unit's own
 	// point produces, so the voice is resolved there.
-	for _, f := range a.blockCheckFindings(ctx, a.reviewPoints(ctx, op), b, collection, relPath, filepath.ToSlash(relPath), sourceLang, loc) {
+	for _, f := range a.blockCheckFindings(ctx, a.reviewPoints(ctx, op), blocks, b, collection, rf.Path, filepath.ToSlash(relPath), sourceLang, loc) {
 		outcome := "reports"
 		if f.Fails {
 			outcome = "fails"

@@ -51,7 +51,7 @@ type ReviewUnitDetail struct {
 	// Origin is the target's provenance when known (from the state store).
 	Origin *model.Origin `json:"origin,omitempty"`
 	// Findings are the unit's current check findings: the checkset the host
-	// holds a translated unit to (host.ReviewPointResolver.UnitFindings), which
+	// holds a translated unit to (host.DocumentChecks), which
 	// also marks the unit's review queue row.
 	Findings []DesktopFinding `json:"findings"`
 	// AIReviewScore/AIReviewModel surface a fresh AI pre-review annotation from
@@ -151,16 +151,15 @@ func (a *App) reviewPoints(ctx context.Context, op *openProject) *host.ReviewPoi
 }
 
 // blockCheckFindings flattens the checkset the host holds one translated unit
-// to (host.ReviewPointResolver.UnitFindings) for the panel: the terms and the
-// voice on the source, placeholder integrity and protected terms on the
-// target. collection and sourcePath name the unit's source file, and doc is
-// that file project-relative, which a source-side fix addresses.
-func (a *App) blockCheckFindings(ctx context.Context, points *host.ReviewPointResolver, b *model.Block, collection, sourcePath, doc, sourceLang string, locale model.LocaleID) []DesktopFinding {
+// to (host.DocumentChecks) for the panel. b is one of blocks, the unit's
+// document. collection and sourcePath name its source file, and doc is that
+// file project-relative, which a source-side fix addresses.
+func (a *App) blockCheckFindings(ctx context.Context, points *host.ReviewPointResolver, blocks []*model.Block, b *model.Block, collection, sourcePath, doc, sourceLang string, locale model.LocaleID) []DesktopFinding {
 	findings := []DesktopFinding{}
 	// The review surface addresses a unit, and carries its own scope in the
 	// queue rather than on each finding, so the point stays unset here.
 	var point ContextPointDTO
-	for _, uf := range points.UnitFindings(ctx, collection, sourcePath, sourceLang, string(locale), b) {
+	for _, uf := range points.DocumentChecks(ctx, collection, sourcePath, sourceLang, string(locale), blocks).Findings(ctx, b) {
 		if uf.Target {
 			findings = append(findings, toDesktopFinding(uf.Finding, b, "target", string(locale), point))
 			continue
@@ -229,7 +228,7 @@ func (a *App) GetReviewUnit(tabID, locale, file, key string) (*ReviewUnitDetail,
 	// this unit's source file sits at. The review context below reads the same
 	// resolver, so the point is resolved once.
 	points := a.reviewPoints(ctx, op)
-	detail.Findings = a.blockCheckFindings(ctx, points, b, rf.Collection, rf.Path, filepath.ToSlash(rf.Relative), sourceLang, loc)
+	detail.Findings = a.blockCheckFindings(ctx, points, blocks, b, rf.Collection, rf.Path, filepath.ToSlash(rf.Relative), sourceLang, loc)
 
 	// Recorded decision + provenance from the project state store, when the
 	// decision still judges the current translation.

@@ -575,11 +575,12 @@ when correct.
 `target-same-as-source` is a heuristic for "nobody translated this". An
 approval means that a person read that exact pairing and accepted it. So the
 check does not report an approved identical target, and the ship gate does
-not fail on it. The project's terms resolve it in the same way, for an entry
-whose target equals its source. Both cases are one rule
-(`host.identicalTargetRule`), because two surfaces use it: the `kapi check`
-gate, and the check exclusions that demote a block below `translated` during
-`kapi up`. This applies only to that one finding. A dropped placeholder on an
+not fail on it. The project's terms resolve it in the same way, for a term
+marked do-not-translate and for an entry whose target equals its source. Both
+cases are one rule (`host.identicalTargetRule`), because three surfaces use it:
+the `kapi check` gate, the check exclusions that demote a block below
+`translated` during `kapi up`, and the findings that Review shows and marks its
+list with (`host.DocumentChecks`). This applies only to that one finding. A dropped placeholder on an
 approved block is still a defect, and the approval does not cover it.
 
 ## Governing context of a decision {#what-governed-the-decision}

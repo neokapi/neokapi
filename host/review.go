@@ -187,7 +187,7 @@ func relativeToRoot(root, path string) string {
 // never tracked.
 //
 // With marks set, each row in a language marks asks for carries HasFindings:
-// whether the checkset a reviewer is shown for the unit (UnitFindings) finds
+// whether the checkset a reviewer is shown for the unit (DocumentChecks) finds
 // anything in it.
 func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject, root string, units []VerifyUnit, unread *UnreadSet, marks *findingMarks) ([]ReviewQueueItem, error) {
 	reviewed, err := a.loadReviewedCorrections(ctx, proj, root)
@@ -218,6 +218,10 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 		}
 		loc := model.LocaleID(u.Locale)
 		recorded := reviewed.document(docs.Scope(root, u.SourcePath), blocks, u.Locale)
+		var checks *DocumentChecks
+		if marks.wants(u.Locale) {
+			checks = marks.points.DocumentChecks(ctx, u.Collection, u.SourcePath, a.SourceLocale(), u.Locale, blocks)
+		}
 		for i, b := range blocks {
 			if !b.Translatable {
 				continue
@@ -253,8 +257,8 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 				item.AIScore = &score
 				item.AIModel = rev.model
 			}
-			if marks.wants(u.Locale) {
-				has := len(marks.points.UnitFindings(ctx, u.Collection, u.SourcePath, a.SourceLocale(), u.Locale, b)) > 0
+			if checks != nil {
+				has := len(checks.Findings(ctx, b)) > 0
 				item.HasFindings = &has
 			}
 			items = append(items, item)

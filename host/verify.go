@@ -1938,24 +1938,6 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 	return gate, nil
 }
 
-// doNotTranslateTerms returns the set of source texts the given term rules say to
-// keep unchanged: entries whose target equals the source (a brand name, a
-// product term). It is one half of identicalTargetRule: an identical target is
-// correct for such a string rather than untranslated.
-func doNotTranslateTerms(rules []coreprofile.TermRule) map[string]bool {
-	if len(rules) == 0 {
-		return nil
-	}
-	dnt := make(map[string]bool, len(rules))
-	for _, r := range rules {
-		// A term whose required rendering is itself must survive verbatim.
-		if r.Term == r.Replacement {
-			dnt[r.Term] = true
-		}
-	}
-	return dnt
-}
-
 // checkFailingCategories are the finding categories verify treats as gate
 // failures: integrity problems that break the translation (dropped/extra
 // placeholders or tags, missing required codes, untranslated/empty targets).
