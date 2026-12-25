@@ -504,17 +504,12 @@ func (t *RedactTool) redactRuns(v tool.BlockView, runs []model.Run, locale model
 	if len(runs) == 0 {
 		return nil, nil, nil, nil
 	}
-	text := redaction.TextOf(runs)
-	var matches []redaction.Match
-	if t.rules != nil {
-		ms, err := t.rules.Detect(v.Context(), text, locale)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("redact: %w", err)
-		}
-		matches = append(matches, ms...)
+	matches, err := redaction.DetectRuns(v.Context(), t.rules, runs, locale)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("redact: %w", err)
 	}
 	if t.useEntities && source {
-		ems := t.entityMatches(v, text)
+		ems := t.entityMatches(v, redaction.TextOf(runs))
 		for _, m := range ems {
 			t.found.Add(m.Original, m.Category)
 		}
@@ -666,7 +661,11 @@ func (t *RedactTool) entityMatches(v tool.BlockView, text string) []redaction.Ma
 		hintStart, hintEnd := span.Range.ByteSpan(v.SourceRuns())
 		start, end, ok := locateSpan(text, ea.Text, hintStart, hintEnd)
 		if !ok {
-			continue
+			// An extractor can write the value plainer than the text does, with
+			// a space for a line break say.
+			if start, end, ok = redaction.Locate(v.SourceRuns(), ea.Text); !ok {
+				continue
+			}
 		}
 		out = append(out, redaction.Match{Start: start, End: end, Category: cat, Original: text[start:end]})
 	}

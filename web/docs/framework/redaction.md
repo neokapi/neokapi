@@ -106,15 +106,30 @@ place, and nothing else from the project.
 
 ### How a rule finds a value {#how-a-rule-finds-a-value}
 
-A rule finds the text it names. In a request and in an extracted file, kapi also
-finds that text when it is written:
+A `term:` rule finds the text it names. In your content, in a request and in an
+extracted file, kapi also finds that text when it is written:
 
+- over two lines, with a no-break space or with several spaces;
+- with a soft hyphen inside, or another character that shows nothing;
+- with an accented letter as one character or as two, with a curly apostrophe,
+  or with a no-break hyphen;
 - with formatting inside, as in `Project **Halcyon**` or
   `Project <b>Halcyon</b>`;
-- with character references, as in `AT&amp;T`;
-- as a key, a path or an address, as in `project-halcyon` and
-  `project_halcyon`. These are often in lower case, so give the rule the
+- with character references or escapes, as in `AT&amp;T`,
+  `Project&nbsp;Halcyon` and `Project\u00a0Halcyon`;
+- as a key, a path or an address, as in `project-halcyon`, `project_halcyon` and
+  `project%20halcyon`. These are often in lower case, so give the rule the
   `ignorecase` flag.
+
+The placeholder replaces all of it, and restoring it gives back what the file
+said. With the `wholeword` flag, kapi finds a term only as a word of its own.
+
+A `pattern:` rule is a regular expression and means what it says: a space in it
+matches one plain space. Write `\s+` where the value can stand over two lines, as
+in `Halcyon\s+[0-9]+`. To cover a no-break space as well, write
+`Halcyon[\s\x{a0}]+[0-9]+`. kapi reads formatting, escapes and addresses for a
+pattern as it does for a term, and also matches it without the characters that
+show nothing.
 
 Another spelling, an inflected form or a translation of a name needs a rule of
 its own.
@@ -457,9 +472,9 @@ package in this project, so its vault is among the project's batch vaults.
 
 Extract rejects a file it cannot redact into a package: one in which the
 policy's rules still find a value once the blocks are redacted (in its markup,
-in a translation beside its text, in a field kapi does not read as a block, or
-with formatting inside), one whose path holds a value, and one whose block IDs
-change once the values are withheld. It also rejects a policy that detects entities, since a `.kpz`
+in a translation beside its text, or in a field kapi does not read as a block),
+one whose path holds a value, and one whose block IDs change once the values are
+withheld. It also rejects a policy that detects entities, since a `.kpz`
 extraction runs no entity-extract step.
 
 ## Related {#related}

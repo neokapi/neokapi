@@ -116,7 +116,6 @@ func TestExtractRedactedWorkspaceRefusesAValueOutsideTheBlocks(t *testing.T) {
 		"beside a block that withholds it": {"app.json", `{"Alice Archer":"Hello Alice Archer"}`},
 		"only in the markup":               {"app.json", `{"Alice Archer":"Hello there","b":"Hi Bruno Black"}`},
 		"in a translation beside its text": {"app.xlf", xliffWithAlice},
-		"with emphasis marks inside":       {"app.json", `{"a":"Hello Alice **Archer**","b":"Hi Bruno Black"}`},
 		"in a translation, across a code":  {"app.xlf", xliffWith("Hello there", `Bonjour <g id="1">Alice</g> Archer`, "")},
 		"in an earlier translation, across a code": {"app.xlf", xliffWith("Hello there", "Bonjour",
 			`<alt-trans><source>Hello</source><target>Bonjour <g id="1">Alice</g> Archer</target></alt-trans>`)},
@@ -128,7 +127,7 @@ func TestExtractRedactedWorkspaceRefusesAValueOutsideTheBlocks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			work, err := adHocExtract(t, tc.base, tc.content, "Alice Archer", "Bruno Black")
 			require.Error(t, err)
-			assert.Equal(t, "extract: "+tc.base+" holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, in a field kapi does not read, or with formatting inside). kapi wrote no package", err.Error())
+			assert.Equal(t, "extract: "+tc.base+" holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, or in a field kapi does not read). kapi wrote no package", err.Error())
 			assert.NoFileExists(t, work)
 			assert.NoFileExists(t, work+".vault")
 		})

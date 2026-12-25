@@ -71,10 +71,10 @@ each tag and each line of them again (`markupAndText`), and the texts of every
 block in every language, with its earlier translations and its notes
 (`blockTexts`), also without their formatting and codes. Extract rejects the file
 when any of these finds a value. A value can remain in the markup, in a
-translation beside its text, in a field the reader does not extract, or with
-formatting inside. The path of the file is read too, because the package and its
-name carry it. A policy that detects entities is rejected before anything is
-read, because extract runs no `entity-extract` step.
+translation beside its text, or in a field the reader does not extract. The path
+of the file is read too, because the package and its name carry it. A policy that
+detects entities is rejected before anything is read, because extract runs no
+`entity-extract` step.
 
 The manifest records `redaction.vaultId` (`kpz.Redaction`), and the vault file
 records the same ID. In a project, `kapi extract --format kpz` stores the vault
@@ -302,18 +302,49 @@ and section of a chat and every field of a translate request. The prompt
 recorder is inside the wrapper, so `--explain-prompts` shows the request as
 sent.
 
-The Egress matches the policy's rules. It also matches, by literal text, every
-original that the request's blocks already withhold. A value that an entity
-step found is therefore also redacted outside the block.
+The Egress matches the policy's rules. It also matches every original that the
+request's blocks already withhold. A value that an entity step found is
+therefore also redacted outside the block.
 
-It matches several readings of each string (`readingsOf`): the string itself,
-the string with its JSON escapes decoded (the translate batch is a JSON payload),
-and with its character references decoded. Each of these is also read without
-tags and Markdown emphasis marks, and with a space for each mark that joins the
-words of a key or an address. A match maps back to the span of the string it was
-read from, and an escaped span gets an escaped token. The vault entry keeps the
-value as the string writes it, and in `Whole` as the rule names it. The tag of a
-token is no formatting: the text on its two sides belongs to no one value.
+### How a value is found {#how-a-value-is-found}
+
+`core/redaction/readings.go` holds the ways a text can write a value. The Egress
+uses them for each string of a request, and `redaction.DetectRuns` for the runs
+of a block. A reading maps each stretch of its text back to the stretch it was
+made from.
+
+`readingsOf` makes the readings of a text:
+
+- the text itself, and for the runs of a block the same text with a space at each
+  inline code, since a code can be a line break or a no-break space;
+- each of these with its JSON escapes decoded, then its character references, then
+  the percent signs of an address. Each is decoded up to twice, for JSON in a
+  string of a JSON payload and for `&amp;nbsp;`;
+- each of the results without its tags, its Markdown emphasis marks and the
+  hyphen of a word divided at the end of a line; with a space for each mark that
+  joins the words of a key or an address; and with a space for each tag as well. A
+  mark beside white space joins no words, so a sentence that ends inside a term is
+  no match.
+
+In each reading, `folded` gives what a detector compares. `forPatterns` leaves out
+the characters that show nothing (Unicode's default-ignorable code points and
+control characters) and composes letters (NFC). `forWords` applies NFKC as well,
+reads each form of an apostrophe and of a hyphen as the plain one, and puts one
+space for each run of white space. A run takes in the `>` that begins the next
+line of a block quote, and the backslash or plus sign of a line break in Markdown
+or AsciiDoc. A term and a withheld value are folded the same way (`wordingOf`) and
+found by a string search, with letter case folded for `ignorecase`. A pattern is
+matched against the text as it stands, and against `forPatterns` where that
+differs.
+
+A match maps back to the span of the string it was read from, and a span in a
+JSON string gets an escaped token. The vault entry keeps the value as the string
+writes it, and in `Whole` as the rule names it. The tag of a token is no
+formatting: the text on its two sides belongs to no one value.
+
+`core/redaction/redactiontest` lists the written forms. The redact step, a
+request, an XLIFF extract, a PO extract and a package are each tested against all
+of them, with the way back.
 
 ### The last check {#the-last-check}
 
@@ -400,6 +431,7 @@ are in the code. The package is `core/redaction/`.
 | Concept | Code |
 | --- | --- |
 | A redacted span | a `model.PlaceholderRun` whose `Type` is `redaction:<category>` |
+| Finding a value in a text | `core/redaction/readings.go`, `redaction.DetectRuns` |
 | Applying detected spans | `redaction.Redact` |
 | A file's policy | `KapiProject.RedactionForPath` |
 | The flow placement gate | `FlowDefinition.CheckRedactionCoverage` in `core/flow` |

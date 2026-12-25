@@ -349,7 +349,7 @@ func (a *App) RunExtract(cmd Command) error {
 			if pe, raw, ok := prior.reuse(layout, key, outPath); ok {
 				held, err := reusedHolds(cmd.Context(), layout, pctx, src, redactionSpecs[src.Relative], pe.ef.Batch, format, raw)
 				if err == nil && held {
-					err = errors.New("it holds a value a redaction rule withholds, put there after kapi wrote it. Run kapi merge with the file, or kapi extract --force to write it again")
+					err = errors.New("it holds a value a redaction rule withholds. Run kapi merge with the file, or kapi extract --force to write it again")
 				}
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "extract: %s → %s: %s: %s\n", termtext.Path(src.Relative), termtext.Path(string(tgt)), termtext.Path(outName), termtext.Error(err))

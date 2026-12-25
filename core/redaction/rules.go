@@ -2,17 +2,24 @@ package redaction
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/neokapi/neokapi/core/model"
 )
 
 // Rule declares one sensitive-content matcher. Exactly one of Term or
-// Pattern must be set: Term matches a literal string, Pattern a regular
-// expression (RE2 syntax). Both compile to a regexp internally so byte
-// offsets are always correct, including under case-insensitive matching.
+// Pattern must be set.
+//
+// Term names a text, and matches it as a reader sees it: over a line break or
+// with a no-break space, with a soft hyphen or another character that shows
+// nothing inside, and with a letter written as one character or as two. Pattern
+// is a regular expression (RE2 syntax) and means what it says. It also matches
+// the text without the characters that show nothing.
 type Rule struct {
 	Term     string   `yaml:"term,omitempty" json:"term,omitempty"`
 	Pattern  string   `yaml:"pattern,omitempty" json:"pattern,omitempty"`
@@ -27,13 +34,17 @@ const (
 )
 
 type compiledRule struct {
-	re       *regexp.Regexp
 	category string
+	// term is what a Term rule looks for.
+	term wording
+	// pattern is the expression of a Pattern rule, and shown the same with each
+	// letter as one character. Both are nil for a Term rule.
+	pattern, shown *regexp.Regexp
 }
 
 // RuleDetector matches declared literal terms and regular expressions. It is
-// fully offline and deterministic — the default detector, and the only one
-// that preserves the locality guarantee without qualification.
+// offline and deterministic. It is the default detector, and the only one that
+// preserves the locality guarantee without qualification.
 type RuleDetector struct {
 	rules []compiledRule
 }
@@ -52,54 +63,78 @@ func NewRuleDetector(rules []Rule) (*RuleDetector, error) {
 			return nil, fmt.Errorf("redaction rule %d (%q): set exactly one of term or pattern", i, r.Category)
 		}
 
-		var expr string
-		if hasTerm {
-			expr = regexp.QuoteMeta(r.Term)
-			if hasFlag(r.Flags, FlagWholeWord) {
-				expr = `\b` + expr + `\b`
-			}
-		} else {
-			expr = r.Pattern
-		}
-		if hasFlag(r.Flags, FlagIgnoreCase) {
-			expr = "(?i)" + expr
-		}
-
-		re, err := regexp.Compile(expr)
+		rule, err := compileRule(r)
 		if err != nil {
 			return nil, fmt.Errorf("redaction rule %d (%q): %w", i, r.Category, err)
 		}
-		compiled = append(compiled, compiledRule{re: re, category: r.Category})
+		compiled = append(compiled, rule)
 	}
 	return &RuleDetector{rules: compiled}, nil
+}
+
+func compileRule(r Rule) (compiledRule, error) {
+	out := compiledRule{category: r.Category}
+	flags := ""
+	if hasFlag(r.Flags, FlagIgnoreCase) {
+		flags = "(?i)"
+	}
+	if r.Pattern != "" {
+		var err error
+		if out.pattern, err = regexp.Compile(flags + r.Pattern); err != nil {
+			return out, err
+		}
+		if out.shown, err = regexp.Compile(flags + norm.NFC.String(r.Pattern)); err != nil {
+			out.shown = out.pattern
+		}
+		return out, nil
+	}
+	out.term = wordingOf(r.Term)
+	if out.term.text == "" {
+		return out, errors.New("the term has no character a reader sees")
+	}
+	out.term.apart = hasFlag(r.Flags, FlagWholeWord)
+	if flags != "" {
+		out.term = out.term.inAnyCase()
+	}
+	return out, nil
 }
 
 // Name identifies this detector.
 func (d *RuleDetector) Name() string { return "rules" }
 
-// Detect returns every rule match in text. Results are normalized
-// (sorted, non-overlapping). The locale is accepted for interface symmetry
-// but unused — rule matching is locale-independent.
+// Detect returns every rule match in text, sorted and without overlaps. Rules
+// read every language alike, so the locale is unused.
 func (d *RuleDetector) Detect(_ context.Context, text string, _ model.LocaleID) ([]Match, error) {
-	if text == "" {
-		return nil, nil
+	return NormalizeMatches(d.detectIn(fold(&reading{text: text}))), nil
+}
+
+func (d *RuleDetector) detectIn(text *folded) []Match {
+	if text.text.text == "" {
+		return nil
 	}
-	var matches []Match
-	for _, cr := range d.rules {
-		for _, loc := range cr.re.FindAllStringIndex(text, -1) {
-			start, end := loc[0], loc[1]
-			if end <= start {
-				continue
-			}
-			matches = append(matches, Match{
-				Start:    start,
-				End:      end,
-				Category: cr.category,
-				Original: text[start:end],
-			})
+	var out []Match
+	for _, rule := range d.rules {
+		if rule.pattern == nil {
+			out = append(out, text.find(rule.term, rule.category)...)
+			continue
+		}
+		out = append(out, rule.matches(rule.pattern, text, text.text)...)
+		if shown := text.forPatterns(); shown != text.text || rule.shown.String() != rule.pattern.String() {
+			out = append(out, rule.matches(rule.shown, text, shown)...)
 		}
 	}
-	return NormalizeMatches(matches), nil
+	return out
+}
+
+// matches returns what re matches in r, a reading of text.
+func (c compiledRule) matches(re *regexp.Regexp, text *folded, r *reading) []Match {
+	var out []Match
+	for _, at := range re.FindAllStringIndex(r.text, -1) {
+		if at[1] > at[0] {
+			out = append(out, text.match(r, span{at[0], at[1]}, c.category))
+		}
+	}
+	return out
 }
 
 func hasFlag(flags []string, want string) bool {
