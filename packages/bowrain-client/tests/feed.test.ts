@@ -271,8 +271,58 @@ describe("feed", () => {
       ["de", 5],
       ["fr", 1],
     ]);
-    const push = entry("push", new Date(), { files: 1 });
-    expect(cardEntry({ key: "p", entries: [push, push] })).toBe(push);
+  });
+
+  it("puts the pushes of a day to one stream on one card, and leaves out empty ones", () => {
+    const noon = new Date(2026, 10, 14, 12, 0);
+    const push = (id: string, hoursAgo: number, over: Partial<FeedEntry> = {}): FeedEntry => ({
+      ...entry("push", new Date(noon.getTime() - hoursAgo * 3_600_000), { blocks: 2 }),
+      id,
+      stream: "main",
+      ...over,
+    });
+    const cards = foldFeed([
+      push("a", 0),
+      push("empty", 1, { counts: { files: 0, blocks: 0, files_removed: 0 } }),
+      push("branch", 2, { stream: "next" }),
+      push("removed", 5, { counts: { blocks: 0, files_removed: 1 } }),
+      push("b", 11),
+      push("yesterday", 13),
+    ]);
+    expect(cards.map((c) => c.entries.map((e) => e.id))).toEqual([
+      ["a", "removed", "b"],
+      ["branch"],
+      ["yesterday"],
+    ]);
+    expect(cardEntry(cards[0]).counts).toEqual({ blocks: 4, files_removed: 1, pushes: 3 });
+    expect(cardEntry(cards[1])).toBe(cards[1].entries[0]);
+  });
+
+  it("shows a text that several pushes wrote once, with all that changed in it", () => {
+    const run = (text: string) => [{ text }];
+    const text = (block: string, now: string, was?: string) => ({
+      place: { doc: "a.json", block },
+      locale: "en",
+      source: run(now),
+      was: was === undefined ? undefined : run(was),
+    });
+    const push = (...texts: FeedEntry["texts"] & object): FeedEntry => ({
+      ...entry("push", new Date(), { blocks: texts.length }),
+      texts,
+    });
+    const shown = cardEntry({
+      key: "p",
+      entries: [
+        push(text("new", "New")),
+        push(text("a", "Three", "Two"), text("later", "Later")),
+        push(text("a", "Two", "One"), text("b", "B2", "B")),
+      ],
+    });
+    expect(shown.texts).toEqual([
+      text("a", "Three", "One"),
+      text("b", "B2", "B"),
+      text("new", "New"),
+    ]);
   });
 
   it("gives an actor initials and a stable colour", () => {

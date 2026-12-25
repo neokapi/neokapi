@@ -760,6 +760,15 @@ func (s *EventEmittingStore) WorkedTexts(ctx context.Context, refs []store.Worke
 	return c.WorkedTexts(ctx, refs)
 }
 
+// PushedTexts forwards the optional TouchedBlockReader capability.
+func (s *EventEmittingStore) PushedTexts(ctx context.Context, pushes []store.PushRef, per int, blocks []string) ([]store.WorkedText, error) {
+	c, err := capability[store.TouchedBlockReader](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.PushedTexts(ctx, pushes, per, blocks)
+}
+
 var _ store.ContextObjectReader = (*EventEmittingStore)(nil)
 
 // ListContextObjects forwards the optional ContextObjectReader capability.

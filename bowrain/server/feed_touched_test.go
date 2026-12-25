@@ -130,6 +130,24 @@ func TestFeedTouched_ListsWhatAnEntryAffected(t *testing.T) {
 		assert.Equal(t, 2, rest.Offset)
 	})
 
+	t.Run("a push lists what it changed first, with what the text said before", func(t *testing.T) {
+		three := *pushed[2]
+		three.SetSourceText("Three more")
+		require.NoError(t, cs.StoreBlocksForItem(bstore.WithChangeContext(ctx, bstore.ChangeContext{CorrelationID: "push-corr-2"}),
+			pid, "main", "more.txt", []*model.Block{pushed[0], pushed[1], &three, model.NewBlock("Four", "Four")}))
+		entry := &bstore.Activity{ID: "second-push", WorkspaceID: "acme", ProjectID: pid, Stream: "main", Type: bstore.ActivityItemPushed,
+			Kind: bstore.FeedKindPush, Data: map[string]string{"correlation_id": "push-corr-2"}}
+		require.NoError(t, srv.ActivityStore.Create(ctx, entry))
+		_, out := feedTouchedOf(t, srv, pid, entry.ID, "")
+		require.Len(t, out.Items, 2)
+		require.NotNil(t, out.Items[0].Change)
+		assert.Equal(t, "Three more", model.RunsText(out.Items[0].Change.Source))
+		assert.Equal(t, "Three", model.RunsText(out.Items[0].Change.Was))
+		assert.Equal(t, "Four", out.Items[1].Text)
+		assert.Nil(t, out.Items[1].Change)
+		before = ledgerOf(t, cs, pid)
+	})
+
 	t.Run("a review roll-up lists the blocks its decisions were made on", func(t *testing.T) {
 		var out FeedTouchedResponse
 		require.Eventually(t, func() bool {

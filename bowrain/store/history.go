@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -108,6 +109,29 @@ func recordTargetHistoryPg(ctx context.Context, tx Runner, projectID, stream, bl
 			projectID, stream, blockID, variant, changeType, newText, coded, originText(nt.Origin),
 			author, directedBy, directed || directedOrigin(nt.Origin), cc.ActorRole, cc.Reason, cc.CorrelationID, basis, basisFrom, now); err != nil {
 			return fmt.Errorf("record block history for %s/%s: %w", blockID, variant, err)
+		}
+	}
+	return nil
+}
+
+// replacedSource is a source wording a write replaced: the source_json of a block.
+type replacedSource struct{ blockID, json string }
+
+// recordReplacedSources keeps the wordings a write replaced in the block history,
+// which goes with its block. It takes one statement for a thousand of them, and now
+// for the reason recordTargetHistoryPg does.
+func recordReplacedSources(ctx context.Context, tx Runner, projectID, stream string, replaced []replacedSource, now time.Time) error {
+	for part := range slices.Chunk(replaced, 1000) {
+		ids, texts := make([]string, len(part)), make([]string, len(part))
+		for i, r := range part {
+			ids[i], texts[i] = r.blockID, r.json
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO block_history (project_id, stream, block_id, locale, change_type, coded_text, correlation_id, created_at)
+			 SELECT $1, $2, r.block_id, '', '`+historySourceReplaced+`', r.source, $3, $4
+			 FROM unnest($5::text[], $6::text[]) WITH ORDINALITY AS r(block_id, source, n) ORDER BY r.n`,
+			projectID, stream, ChangeContextFromContext(ctx).CorrelationID, now, ids, texts); err != nil {
+			return fmt.Errorf("keep the source wordings a write replaced: %w", err)
 		}
 	}
 	return nil

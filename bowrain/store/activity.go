@@ -216,8 +216,9 @@ type ActivityQuery struct {
 	FeedOnly bool
 	Kinds    []FeedKind
 	// News leaves out the rows that tell a reader nothing: a run that drafted
-	// nothing because everything is up to date or waits for a review, and the
-	// steps of a change set nobody else sees (opened, replaced by a newer one).
+	// nothing because everything is up to date or waits for a review, a push that
+	// wrote no text, moved no file and sent nothing for review, and the steps of a
+	// change set nobody else sees (opened, replaced by a newer one).
 	News bool
 	// Locale lists rows that touch this language.
 	Locale string
@@ -595,6 +596,8 @@ const newsClause = `NOT (
 		AND COALESCE((counts->>'produced')::bigint, 0) = 0
 		AND (COALESCE(data->>'state', 'converged') = 'converged'
 			OR (data->>'state' = 'parked' AND COALESCE(data->>'stall_reason', '') IN ('', 'no_progress', 'checks_failing'))))
+	OR (kind = '` + string(FeedKindPush) + `' AND (counts->>'blocks')::bigint IS NOT DISTINCT FROM 0
+		AND COALESCE((counts->>'files_removed')::bigint, 0) + COALESCE((counts->>'files_returned')::bigint, 0) + COALESCE((counts->>'source_proposed')::bigint, 0) = 0)
 	OR type IN ('` + string(ActivityChangeSetOpened) + `', '` + string(ActivityChangeSetSuperseded) + `'))`
 
 // List returns activities matching the query, newest first.

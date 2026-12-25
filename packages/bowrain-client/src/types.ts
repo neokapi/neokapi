@@ -1105,7 +1105,10 @@ export interface FeedEntry {
    * on an entry about what the workspace shares.
    */
   project?: FeedProject;
-  /** The last few texts somebody reviewed or edited. `counts` holds the full numbers. */
+  /**
+   * The last few texts somebody reviewed or edited, or the first few a push wrote,
+   * the changed ones before the new ones. `counts` holds the full numbers.
+   */
   texts?: FeedText[];
   /**
    * How many different texts the entry is about. `counts` holds each decision, and
@@ -1148,7 +1151,7 @@ export interface FeedText {
   source: Run[];
   /** The translation as their work left it. Absent for the source text. */
   text?: Run[];
-  /** What it said before, when they changed it. */
+  /** What the text said before, when they changed it. */
   was?: Run[];
 }
 

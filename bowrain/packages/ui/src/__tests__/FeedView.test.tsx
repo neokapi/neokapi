@@ -12,7 +12,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider } from "../context/ApiContext";
-import type { FeedEntry } from "@neokapi/bowrain-client";
+import type { FeedEntry, FeedQuery } from "@neokapi/bowrain-client";
 import type { ApiAdapter } from "../api/adapter";
 import type { FeedTarget } from "../project-feed/FeedCard";
 import { FeedView, type FeedViewProps } from "../project-feed/FeedView";
@@ -58,7 +58,7 @@ describe("FeedView", () => {
     expect(card("e-context").textContent).toContain(
       "Write “content memory”, not “translation memory”",
     );
-    expect(card("e-context").textContent).toContain("+3 more");
+    expect(card("e-context").textContent).toContain("and 3 more");
     expect(card("e-run").textContent).toContain("Bowrain drafted 40 translations in 2 languages");
     expect(screen.getByText("Today")).toBeTruthy();
   });
@@ -97,7 +97,7 @@ describe("FeedView", () => {
     // A placeholder is drawn by its name.
     expect(approved.textContent).toContain("count");
     expect(approved.querySelector("ins")).toBeNull();
-    expect(card("e-review").textContent).toContain("+151 more");
+    expect(card("e-review").textContent).toContain("and 151 more");
     // Work on the source text shows that text alone.
     expect(card("e-source").textContent).toContain("Sam Okafor changed 1 text in English");
     expect(card("e-source").textContent).toContain("You can change your plan at any time");
@@ -111,6 +111,101 @@ describe("FeedView", () => {
     expect(said).toContain("Avoid “log in”");
     expect(said).toContain("Write “cart”, not “basket”");
     expect(said).not.toContain("Checkout terms");
+  });
+
+  it("shows the texts of a push, the change in one marked, and the way to the others", async () => {
+    renderFeed(shows(feedEveryKind));
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const texts = card("e-push").querySelectorAll('[data-slot="feed-text"]');
+    expect([...texts].map((x) => x.getAttribute("href"))).toEqual([
+      "#e-push/trial",
+      "#e-push/invoice",
+    ]);
+    expect(texts[0].querySelector("ins")?.textContent).toBe("30");
+    expect(texts[0].querySelector("del")?.textContent).toBe("14");
+    expect(texts[1].querySelector("ins")).toBeNull();
+    const more = card("e-push").querySelector('[data-slot="feed-more"]')!;
+    expect(more.textContent).toBe("and 38 more");
+    expect(more.getAttribute("href")).toBe("#e-push");
+  });
+
+  it("puts the pushes of a day on one card, which opens to each", async () => {
+    const first = feedEveryKind.find((e) => e.id === "e-push")!;
+    const push = (hours: number, over: Partial<FeedEntry>): FeedEntry => ({
+      ...first,
+      id: `p${hours}`,
+      at: new Date(Date.now() - hours * 3_600_000).toISOString(),
+      counts: { files: 1, blocks: 1 },
+      ...over,
+    });
+    const [trial, invoice] = first.texts!;
+    renderFeed(
+      shows([
+        push(1, { texts: [invoice] }),
+        push(2, { counts: { files: 0, blocks: 0 }, texts: undefined }),
+        push(3, { texts: [trial] }),
+        push(4, { counts: { files: 0, blocks: 0, files_removed: 2 }, texts: undefined }),
+      ]),
+    );
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    const [day] = cards();
+    expect(day.textContent).toContain("Ada Lindqvist pushed 3 times, 2 texts");
+    expect(day.textContent).toContain("2 files removed");
+    expect(day.textContent).not.toContain("1 file");
+    expect(
+      [...day.querySelectorAll('[data-slot="feed-text"]')].map((x) => x.getAttribute("href")),
+    ).toEqual(["#p1/trial", "#p1/invoice"]);
+    expect(day.querySelector('[data-slot="feed-open"]')).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show each push" }));
+    expect(
+      [...day.querySelectorAll('[data-slot="feed-earlier"]')].map((a) => [
+        a.getAttribute("href"),
+        a.textContent,
+      ]),
+    ).toEqual([
+      ["#p1", "1 text"],
+      ["#p3", "1 text"],
+      ["#p4", "2 files removed"],
+    ]);
+  });
+
+  it("counts the pushes of the last day that are on no page yet", async () => {
+    const push = (id: string, hoursAgo: number, over: Partial<FeedEntry> = {}): FeedEntry => ({
+      ...feedEveryKind[0],
+      id,
+      at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+      counts: { files: 1, blocks: 2 },
+      ...over,
+    });
+    const other = { id: "u-bo", kind: "person" as const, name: "Bo" };
+    const list = vi.fn(async (_ws: string, q?: FeedQuery) =>
+      q?.kinds
+        ? { entries: [push("b", 2), push("c", 3), push("bo", 4, { actor: other })] }
+        : { entries: [push("a", 1)], next_cursor: "2" },
+    );
+    renderFeed(list as unknown as ApiAdapter["listFeed"]);
+    await waitFor(() =>
+      expect(cards()[0]?.textContent).toContain("Ada Lindqvist pushed 3 times, 6 texts"),
+    );
+    // Somebody else's push is on its own page.
+    expect(cards()).toHaveLength(1);
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    expect(list).toHaveBeenLastCalledWith(
+      "acme",
+      expect.objectContaining({ kinds: ["push"], cursor: "2", since: midnight.toISOString() }),
+    );
+    expect(screen.getByRole("button", { name: "Show older" })).toBeTruthy();
+  });
+
+  it("names the one language of a run once", async () => {
+    const run = feedEveryKind.find((e) => e.id === "e-run")!;
+    const standing = run.standing!.slice(1);
+    renderFeed(
+      shows([{ ...run, locales: ["de"], standing, counts: { locales: 1, produced: 10 } }]),
+    );
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    expect(cards()[0].textContent?.match(/German/g)).toHaveLength(1);
   });
 
   it("opens an entry, and a language of a run", async () => {

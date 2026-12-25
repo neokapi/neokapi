@@ -7,14 +7,16 @@
 // one actor's changes close together fold into one card (foldFeed). New entries
 // arrive through the workspace event stream, which invalidates feedKey(ws).
 import { useMemo, useState, type ReactNode } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import {
   foldFeed,
   groupFeedByDay,
   FEED_KINDS,
   type FeedActorKind,
+  type FeedEntry,
   type FeedKind,
+  type FeedQuery,
 } from "@neokapi/bowrain-client";
 import {
   Button,
@@ -40,6 +42,9 @@ import { actorKindLabel, kindLabel, languageName } from "./labels";
 
 /** Entries per page. */
 const PAGE_SIZE = 30;
+
+/** How the rest of a day's pushes is read: this many at a time, at most so many times. */
+const PUSHES = { limit: 100, reads: 10 };
 
 const ACTOR_KINDS: FeedActorKind[] = ["person", "agent", "tool"];
 
@@ -199,42 +204,76 @@ export function FeedView({
   const [filters, setFilters] = useState(EVERYTHING);
   const { kinds, actorKind, locale } = filters;
 
+  const key = [
+    ...feedKey(workspace),
+    projectId ?? "",
+    filters,
+    since ?? "",
+    until ?? "",
+    coordinates ?? {},
+  ];
+  const query: FeedQuery = {
+    project: projectId,
+    kinds: kinds.length ? kinds : undefined,
+    actorKind: actorKind || undefined,
+    locale: locale || undefined,
+    since,
+    until,
+    coordinates: coordinates && Object.keys(coordinates).length ? coordinates : undefined,
+  };
   const feed = useInfiniteQuery({
-    queryKey: [
-      ...feedKey(workspace),
-      projectId ?? "",
-      filters,
-      since ?? "",
-      until ?? "",
-      coordinates ?? {},
-    ],
+    queryKey: key,
     queryFn: ({ pageParam }) =>
-      api.listFeed(workspace, {
-        project: projectId,
-        kinds: kinds.length ? kinds : undefined,
-        actorKind: actorKind || undefined,
-        locale: locale || undefined,
-        since,
-        until,
-        coordinates: coordinates && Object.keys(coordinates).length ? coordinates : undefined,
-        limit: PAGE_SIZE,
-        cursor: pageParam || undefined,
-      }),
+      api.listFeed(workspace, { ...query, limit: PAGE_SIZE, cursor: pageParam || undefined }),
     initialPageParam: "",
     getNextPageParam: (last) => last.next_cursor || undefined,
     enabled: !!workspace,
     staleTime: 10_000,
   });
 
-  const days = useMemo(() => {
+  const loaded = useMemo(() => {
     const seen = new Set<string>();
-    const entries = (feed.data?.pages ?? []).flatMap((p) =>
+    return (feed.data?.pages ?? []).flatMap((p) =>
       p.entries.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true))),
     );
-    return groupFeedByDay(entries)
-      .map((day) => ({ ...day, cards: foldFeed(day.entries) }))
-      .filter((day) => day.cards.length > 0);
   }, [feed.data]);
+
+  // The pushes of a day are one card with their sum, and the last day read can hold
+  // more of them than the pages so far.
+  const pages = feed.data?.pages ?? [];
+  const next = pages[pages.length - 1]?.next_cursor;
+  const lastDay = useMemo(() => groupFeedByDay(loaded).pop(), [loaded]);
+  const pushes = useQuery({
+    queryKey: [...key, "pushes", lastDay?.key, next],
+    queryFn: async () => {
+      const found: FeedEntry[] = [];
+      for (let cursor = next, reads = 0; cursor && reads < PUSHES.reads; reads++) {
+        const page = await api.listFeed(workspace, {
+          ...query,
+          kinds: ["push"],
+          since: lastDay?.date.toISOString(),
+          limit: PUSHES.limit,
+          cursor,
+        });
+        found.push(...page.entries);
+        cursor = page.next_cursor;
+      }
+      return found;
+    },
+    enabled: !!next && !!lastDay?.entries.some((e) => e.kind === "push"),
+    placeholderData: keepPreviousData,
+  });
+
+  const days = useMemo(() => {
+    const ids = new Set(loaded.map((e) => e.id));
+    const rest = (pushes.data ?? []).filter((e) => !ids.has(e.id));
+    return groupFeedByDay([...loaded, ...rest])
+      .map((day) => ({
+        ...day,
+        cards: foldFeed(day.entries).filter((card) => ids.has(card.entries[0].id)),
+      }))
+      .filter((day) => day.cards.length > 0);
+  }, [loaded, pushes.data]);
 
   const narrowed = !!since || !!until || Object.keys(coordinates ?? {}).length > 0;
   const filtered = filtersOn(filters) > 0 || narrowed;

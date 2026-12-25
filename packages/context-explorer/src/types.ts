@@ -405,6 +405,18 @@ export interface ContentText {
 export interface FeedTouchedItem extends NavItem {
   /** A block's translation by language. */
   targets?: Record<string, string>;
+  /** What a push changed in the block. A block the push added has none. */
+  change?: PushedChange;
+}
+
+/** A text as a push left it, with what it said before. */
+export interface PushedChange {
+  /** The language of the text: the source language for the source text. */
+  locale: string;
+  source: Run[];
+  /** The translation. Absent for a change of the source text. */
+  text?: Run[];
+  was: Run[];
 }
 
 /**

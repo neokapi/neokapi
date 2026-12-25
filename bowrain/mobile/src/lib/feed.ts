@@ -4,6 +4,7 @@
 import {
   ageOf,
   contextChangeLead,
+  cardEntry,
   mainCount,
   reviewedTexts,
   settingChanges,
@@ -268,11 +269,11 @@ function sentenceIn(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
       }
       return e.stream
         ? tx(
-            "{count, plural, one {{actor} pushed {count, number} block to {stream}} other {{actor} pushed {count, number} blocks to {stream}}}",
+            "{count, plural, one {{actor} pushed {count, number} text to {stream}} other {{actor} pushed {count, number} texts to {stream}}}",
             { ...s, count: c.blocks, stream: e.stream },
           )
         : tx(
-            "{count, plural, one {{actor} pushed {count, number} block} other {{actor} pushed {count, number} blocks}}",
+            "{count, plural, one {{actor} pushed {count, number} text} other {{actor} pushed {count, number} texts}}",
             { ...s, count: c.blocks },
           );
     }
@@ -653,8 +654,8 @@ export function foldedSentence(card: FeedCard, uiLanguage: string, actor?: React
     switch (lead.kind) {
       case "push":
         return tx(
-          "{count, plural, one {{actor} pushed {count, number} time} other {{actor} pushed {count, number} times}}",
-          { ...s, count },
+          "{actor} pushed {count, plural, one {{count, number} time} other {{count, number} times}}, {texts, plural, one {{texts, number} text} other {{texts, number} texts}}",
+          { ...s, count, texts: cardEntry(card).counts.blocks ?? 0 },
         );
       case "convergence_activity":
         return tx(

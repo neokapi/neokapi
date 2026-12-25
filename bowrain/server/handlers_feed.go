@@ -112,9 +112,10 @@ type FeedEntry struct {
 	// entries leaves it out, and so does an entry about what the workspace
 	// shares.
 	Project *FeedProject `json:"project,omitempty"`
-	// Texts are the last few texts that somebody's review or editing touched,
-	// as their work left them. text_count is how many different ones it was:
-	// counts holds each decision, and a text can be changed and then approved.
+	// Texts are the last few texts that somebody's review or editing touched, or
+	// the first few a push wrote, as their work left them. text_count is how many
+	// different ones a review was about: counts holds each decision, and a text
+	// can be changed and then approved.
 	Texts     []FeedText `json:"texts,omitempty"`
 	TextCount int        `json:"text_count,omitempty"`
 	// Change is what a change set changes, for a reader who may read it.
@@ -137,12 +138,12 @@ type FeedProject struct {
 // FeedText is a text somebody worked on, with its address in its document.
 type FeedText struct {
 	Place passage.Address `json:"place"`
-	// Locale is the language they worked in. For the source text it is the
-	// source language, and Text and Was are left out.
+	// Locale is the language they worked in: the source language for the source
+	// text.
 	Locale string      `json:"locale"`
 	Source []model.Run `json:"source"`
-	// Text is the translation as their work left it. Was is what it said
-	// before, when they changed it.
+	// Text is the translation as their work left it, and left out for the source
+	// text. Was is what the text said before, when they changed it.
 	Text []model.Run `json:"text,omitempty"`
 	Was  []model.Run `json:"was,omitempty"`
 }
@@ -264,9 +265,9 @@ func (s *Server) HandleFeed(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	names := map[string]string{}
+	names, sources := map[string]string{}, map[string]string{}
 	for _, p := range projects {
-		names[p.Project.ID] = p.Project.Name
+		names[p.Project.ID], sources[p.Project.ID] = p.Project.Name, string(p.Project.DefaultSourceLanguage)
 	}
 	q.News, q.ProjectIDs = true, slices.Collect(maps.Keys(names))
 	if view.has("") {
@@ -282,6 +283,9 @@ func (s *Server) HandleFeed(c *echo.Context) error {
 		}
 	}
 	if err := s.withFeedTexts(c.Request().Context(), resp.Entries, rows); err != nil {
+		return serverErr(c, err)
+	}
+	if err := s.withPushedTexts(c.Request().Context(), resp.Entries, rows, sources); err != nil {
 		return serverErr(c, err)
 	}
 	if err := s.withFeedChanges(c, view, resp.Entries); err != nil {

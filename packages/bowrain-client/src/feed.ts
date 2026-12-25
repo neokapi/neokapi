@@ -5,7 +5,7 @@
  * produces a sentence.
  */
 
-import type { FeedEntry, FeedSample, FeedStanding } from "./types.ts";
+import type { FeedEntry, FeedSample, FeedStanding, FeedText } from "./types.ts";
 
 /**
  * The event types the server files feed entries from. A change event of one of
@@ -232,14 +232,20 @@ const WAITS_FOR_REVIEW: readonly (string | undefined)[] = [
 ];
 
 /**
- * Whether an entry records nothing a reader acts on: a run that drafted nothing,
- * because everything is up to date or waits for a review. The server runs after
- * every change. A run that failed, or stopped on something else, is kept.
+ * Whether an entry records nothing a reader acts on. That is a push that wrote no
+ * text, removed no file, brought none back and sent nothing for review, and a run
+ * that drafted nothing because everything is up to date or waits for a review. The
+ * server runs after every change. A run that failed, or stopped on something else,
+ * is kept.
  */
 export function isQuietEntry(entry: FeedEntry): boolean {
+  const c = entry.counts ?? {};
+  if (entry.kind === "push") {
+    return c.blocks === 0 && !c.files_removed && !c.files_returned && !c.source_proposed;
+  }
   return (
     entry.kind === "convergence_activity" &&
-    (entry.counts?.produced ?? 0) === 0 &&
+    (c.produced ?? 0) === 0 &&
     (entry.state === "converged" ||
       entry.state === undefined ||
       (entry.state === "parked" && WAITS_FOR_REVIEW.includes(entry.stall_reason)))
@@ -248,8 +254,8 @@ export function isQuietEntry(entry: FeedEntry): boolean {
 
 /**
  * One card of the feed, newest entry first: an entry, one actor's entries of one
- * kind close together in time, or the steps of one change set. `entries[0]` is
- * the one the card shows.
+ * kind close together in time, their pushes of one day, or the steps of one change
+ * set. `entries[0]` is the one the card shows.
  */
 export interface FeedCard {
   key: string;
@@ -268,14 +274,19 @@ function foldKey(e: FeedEntry): string | undefined {
   // The numbers of a decision are of that one alone.
   if (!FOLDING_KINDS.includes(e.kind) || (e.led_to && !e.led_to.uncounted)) return undefined;
   const { kind, id, name } = e.actor;
-  return JSON.stringify([e.kind, e.project?.id, kind, id, name]);
+  // The pushes of a day to one stream are one card, however far apart they are.
+  const day = e.kind === "push" ? [localKey(new Date(e.at)), e.stream] : [];
+  return JSON.stringify([e.kind, e.project?.id, kind, id, name, ...day]);
 }
+
+/** Whether every entry with one key belongs on one card, whatever time lies between them. */
+const foldsWhole = (e: FeedEntry) => e.kind === "change_set" || e.kind === "push";
 
 /**
  * The cards of a page of entries, in the server's order: quiet entries are
  * dropped, one actor's entries of a folding kind in one project fold together
- * within FOLD_WINDOW_MS of the card's newest, and so do the steps of a change
- * set, whoever took them.
+ * within FOLD_WINDOW_MS of the card's newest, their pushes within the day, and the
+ * steps of a change set always, whoever took them.
  */
 export function foldFeed(entries: readonly FeedEntry[]): FeedCard[] {
   const cards: FeedCard[] = [];
@@ -286,8 +297,7 @@ export function foldFeed(entries: readonly FeedEntry[]): FeedCard[] {
     const into = key ? open.get(key) : undefined;
     if (
       into &&
-      (entry.kind === "change_set" ||
-        Date.parse(into.entries[0].at) - Date.parse(entry.at) <= FOLD_WINDOW_MS)
+      (foldsWhole(entry) || Date.parse(into.entries[0].at) - Date.parse(entry.at) <= FOLD_WINDOW_MS)
     ) {
       into.entries.push(entry);
       continue;
@@ -343,15 +353,40 @@ function sumStanding(entries: readonly FeedEntry[]): FeedStanding[] {
   return [...sum.values()];
 }
 
+/** How many texts a card shows. */
+const CARD_TEXTS = 3;
+
 /**
- * What a card shows, as one entry: its newest. Several context changes and
- * several runs read as one that did all of it. Two pushes can hold the same
- * texts, so their numbers are never added.
+ * The texts of several entries, each once, as the newest of them left it and with
+ * what it said before the oldest. The ones that changed come before the new ones.
+ */
+function mergeTexts(entries: readonly FeedEntry[]): FeedText[] {
+  const texts = new Map<string, FeedText>();
+  for (const text of entries.flatMap((e) => e.texts ?? [])) {
+    const { doc, block } = text.place;
+    const key = JSON.stringify([doc, block, text.locale]);
+    const newer = texts.get(key);
+    texts.set(key, newer ? { ...newer, was: text.was } : text);
+  }
+  const all = [...texts.values()];
+  return [...all.filter((x) => x.was), ...all.filter((x) => !x.was)].slice(0, CARD_TEXTS);
+}
+
+/**
+ * What a card shows, as one entry: its newest. Several pushes, several context
+ * changes and several runs read as one that did all of it. A text that two pushes
+ * wrote counts for each of them.
  */
 export function cardEntry({ entries }: FeedCard): FeedEntry {
   const [lead] = entries;
   if (entries.length < 2) return lead;
   switch (lead.kind) {
+    case "push":
+      return {
+        ...lead,
+        counts: { ...sumCounts(entries), pushes: entries.length },
+        texts: mergeTexts(entries),
+      };
     case "context_change":
       return { ...lead, ...sumContext(entries) };
     case "convergence_activity": {
