@@ -870,10 +870,16 @@ type TermsImportOutput struct {
 	Imported int    `json:"imported"`
 	DBPath   string `json:"db_path"`
 	Total    int    `json:"total"`
+	// TermsAdded, TermsChanged and TermsLeft count the terms the file names
+	// (terms.ImportResult).
+	TermsAdded   int `json:"terms_added"`
+	TermsChanged int `json:"terms_changed"`
+	TermsLeft    int `json:"terms_left"`
 }
 
 func (o TermsImportOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "Imported %d concepts into %s (total: %d)\n", o.Imported, o.DBPath, o.Total)
+	fmt.Fprintf(w, "Terms: %d added, %d changed, %d already there\n", o.TermsAdded, o.TermsChanged, o.TermsLeft)
 	return nil
 }
 

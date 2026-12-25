@@ -643,6 +643,11 @@ binds a store by name with `profiles.<name>.termstore`. For `kapi check`,
 `kapi terms occurrences` reads the occurrence index in the block cache
 ([the context store and graph](context-store-and-graph.md)).
 
+`kapi terms import` adds to a store and removes nothing. It joins what the file says to
+the concepts the store has, and it changes a stored term only where the file names that
+term in that language. The answer counts the terms added, changed and left. A term taken
+out of a file stays in the store until somebody retires it.
+
 ## Consequences {#consequences}
 
 - Terminology runs as ordinary pipeline stages, and its positions are

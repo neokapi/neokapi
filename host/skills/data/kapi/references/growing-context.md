@@ -300,7 +300,8 @@ The user keeps the suggestions they agree with in `kapi context review`
 (`kapi context review --session <id> --keep all` keeps one run's). A person who has already decided can instead write the
 terms as `term` operations and run `kapi apply` on them, which records each as
 their decision; from your shell `kapi apply` refuses a `term` operation. A bulk
-`terms import` writes the store without recording a decision. Then verify the
+`terms import` writes the store without recording a decision. It adds to the store and
+removes nothing, so import one list per language in turn. Then verify the
 whole thing locally:
 
 ```bash
