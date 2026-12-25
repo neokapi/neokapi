@@ -369,6 +369,13 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 		return nil, fmt.Errorf("read source approvals: %w", seedErr)
 	}
 
+	seedWording, closeWording, werr := a.sourceWordingHook(ctx, spec, pctx.ProjectDir, string(pctx.SourceLocale))
+	if werr != nil && !errors.Is(werr, context.Canceled) {
+		return nil, werr
+	}
+	defer closeWording()
+	seedSourceState = thenBlockHook(seedSourceState, seedWording)
+
 	runPass := func(pass []string, group bindingGroup) error {
 		// Target locale is the second element of the pass (if present).
 		lang := ""

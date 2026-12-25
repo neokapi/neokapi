@@ -182,7 +182,7 @@ func (o *convergenceOrchestrator) settleBatch(
 		if settled.Status != before {
 			res.Settled++
 		}
-		if !res.Level.AdmitsBlock(b) {
+		if !platstore.SourceReady(res.Level, sb) {
 			res.BlockedOnSource++
 		}
 		// Persist only blocks that actually moved: a status change OR a newly
@@ -253,7 +253,7 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 				continue
 			}
 			seenItem[sb.ItemName] = true
-			if gate.AdmitsBlock(sb.Block) {
+			if platstore.SourceReady(gate, sb) {
 				readyItem[sb.ItemName] = true
 			}
 		}

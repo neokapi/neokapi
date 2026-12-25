@@ -60,6 +60,14 @@ func SourceSettled(sb *venue.StoredBlock) bool {
 	return sb.SourceRevision != "" && SettledRevision(sb.Block) == sb.SourceRevision
 }
 
+// SourceReady reports whether a project at level lets the source of sb be
+// translated: it was settled at the wording it holds now, and the level admits
+// what settling found. A status stamped on another wording says nothing about
+// this one, so a text whose rules could not be read since it changed waits.
+func SourceReady(level model.TranslateAfterLevel, sb *venue.StoredBlock) bool {
+	return level == model.TranslateAfterNone || (SourceSettled(sb) && level.AdmitsBlock(sb.Block))
+}
+
 // sourceChangedSinceSettle reports whether the revision of a block's current
 // source differs from the revision its source status was last stamped
 // against. A block with no committed status (New) has nothing stale to reset.

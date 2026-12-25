@@ -140,8 +140,10 @@ func TestSettleSource_TranslateAfterNone_NoOp(t *testing.T) {
 func TestGateItemsBySource(t *testing.T) {
 	s, cs, _ := sourceFirstHarness(t)
 	mkProject(t, cs, "p", nil) // default written
-	// item "ready" has a written block; item "held" has only unsettled blocks.
-	storeSourceBlock(t, cs, "p", "ready.json", "r1", "ok", model.SourceStatusWritten)
+	// A run settled item "ready", and item "held" arrived after it.
+	storeSourceBlock(t, cs, "p", "ready.json", "r1", "ok", model.SourceStatusNew)
+	_, err := s.convergence.settleSource(t.Context(), "p", "main")
+	require.NoError(t, err)
 	storeSourceBlock(t, cs, "p", "held.json", "h1", "nope", model.SourceStatusNew)
 
 	prod, blocked, err := s.convergence.gateItemsBySource(t.Context(), "p", "main", []string{"ready.json", "held.json"})

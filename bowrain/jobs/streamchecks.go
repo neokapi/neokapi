@@ -216,8 +216,9 @@ func (c *StreamChecks) collectionOf(ctx context.Context, item string) (string, e
 // used says nothing about the text, so it holds nothing.
 //
 // A source whose rules cannot be read is not settled and keeps what it holds,
-// so one that was held stays held and one nothing has judged waits for the next
-// run. That is logged once.
+// so one that was held stays held, and one nothing has judged at its present
+// wording is not ready (store.SourceReady) until a later run judges it. That is
+// logged once.
 func (c *StreamChecks) SettleSource(ctx context.Context, sb *venue.StoredBlock) {
 	wording, err := c.sourceWording(ctx, sb)
 	if err != nil {

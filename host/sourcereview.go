@@ -184,6 +184,13 @@ func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, root s
 	}
 	level, _ := convergeTranslateAfter(proj)
 	docs := a.documentIndexOrEmpty(ctx, root)
+	var wording *wordingRules
+	if level != model.TranslateAfterNone {
+		if wording, err = a.newWordingRules(ctx, root, sourceLang); err != nil {
+			return nil, err
+		}
+		defer wording.close()
+	}
 
 	// Source content is shared across locales, so each source is judged once.
 	seen := map[string]bool{}
@@ -228,9 +235,13 @@ func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, root s
 			if approved.approves(b) {
 				establishSource(b)
 			}
-			check.SettleSourceStatus(ctx, b)
+			found, werr := wording.findings(ctx, u.SourcePath, b)
+			if werr != nil {
+				return werr
+			}
+			check.SettleSourceStatus(ctx, b, found...)
 
-			if level == model.TranslateAfterNone || level.AdmitsBlock(b) {
+			if level.AdmitsBlock(b) {
 				continue
 			}
 			items = append(items, SourceQueueItem{

@@ -132,7 +132,7 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 			if gate != model.TranslateAfterNone {
 				rules.SettleSource(ctx, sb)
 			}
-			if gate.AdmitsBlock(sb.Block) {
+			if store.SourceReady(gate, sb) {
 				est.Source.Ready++
 				if !sb.Block.AsksForTranslation() {
 					continue // an empty original, where the gate holds nothing

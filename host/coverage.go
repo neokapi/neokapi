@@ -110,6 +110,14 @@ func (a *App) settleSource(ctx context.Context, root, sourceLang string, level m
 		return settledSource{}, aerr
 	}
 	docs := a.documentIndexOrEmpty(ctx, root)
+	var wording *wordingRules
+	if level != model.TranslateAfterNone {
+		var werr error
+		if wording, werr = a.newWordingRules(ctx, root, sourceLang); werr != nil {
+			return settledSource{}, werr
+		}
+		defer wording.close()
+	}
 
 	seen := map[string]bool{}
 	noReader := map[string]bool{}
@@ -135,7 +143,11 @@ func (a *App) settleSource(ctx context.Context, root, sourceLang string, level m
 			if approved.approves(b) {
 				establishSource(b)
 			}
-			check.SettleSourceStatus(ctx, b)
+			found, werr := wording.findings(ctx, u.SourcePath, b)
+			if werr != nil {
+				return settledSource{}, werr
+			}
+			check.SettleSourceStatus(ctx, b, found...)
 			if feedsTarget {
 				heldOf++
 				if level != model.TranslateAfterNone && !level.AdmitsBlock(b) {

@@ -45,8 +45,30 @@ func SettleSourceStatus(ctx context.Context, b *model.Block, wording ...Finding)
 	if model.SourceStatus(src.Status) != model.SourceStatusEstablished {
 		b.SetEditionStatus(key, model.Status(model.SourceStatusWritten))
 	}
+	if seeded, ok := b.Anno(annoSourceWording); ok {
+		wording = slices.Concat(wording, seeded.(sourceWording).findings)
+		b.DelAnno(annoSourceWording)
+	}
 	b.SetSourceFailing(slices.ContainsFunc(wording, Holds) ||
 		hasFailingSourceFinding(tool.NewBlockViewWithContext(ctx, b)))
+}
+
+// annoSourceWording is where SeedSourceWording leaves its findings.
+const annoSourceWording = "source-wording"
+
+type sourceWording struct{ findings []Finding }
+
+// TypeName implements model.Payload. It is the key it is held under: the
+// findings live from the reader to the settling stage and are never stored.
+func (sourceWording) TypeName() string { return annoSourceWording }
+
+// SeedSourceWording leaves what the wording rules find in a block's source on the
+// block, for a run whose settling stage does not know the file the block comes
+// from. The next SettleSourceStatus counts the findings and takes them off.
+func SeedSourceWording(b *model.Block, wording []Finding) {
+	if len(wording) > 0 {
+		b.SetAnno(annoSourceWording, sourceWording{wording})
+	}
 }
 
 // Holds reports whether a finding on a source text holds its translations back:

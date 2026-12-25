@@ -13,6 +13,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/id"
@@ -88,23 +89,77 @@ func TestForbiddenWord_HoldsTheOriginalUntilItIsAllowed(t *testing.T) {
 	assert.Zero(t, theOutageFake.callsWith("Bravo sentence number 0"), "the text that had a translation is not drafted")
 }
 
-// A text whose rules cannot be read is not settled: one that was held stays
-// held, and one nobody has judged waits for the next run.
+// A run that cannot read the rules drafts nothing they have not judged. One that
+// was held stays held, a new one waits, and so does one that was ready and has
+// changed since: its old verdict says nothing about the words it has now. The next
+// run that reads the rules lets go of what is fine.
 func TestSettleSource_RulesThatCannotBeReadReleaseNothing(t *testing.T) {
 	s, cs, tb := sourceWordsHarness(t)
-	require.NoError(t, tb.AddConcept(t.Context(), forbidsWord("c-account", "account", false)))
-	storeSourceItem(t, cs, "p", "a.json", srcBlk{"held", "Log in at the account page.", model.SourceStatusNew})
-	assert.Equal(t, 1, settleWords(t, s).BlockedOnSource)
+	ctx := t.Context()
+	require.NoError(t, tb.AddConcept(ctx, forbidsWord("c-account", "account", false)))
+	storeSourceItem(t, cs, "p", "held.json", srcBlk{"held", "Log in at the account page.", model.SourceStatusNew})
+	storeSourceItem(t, cs, "p", "ready.json", srcBlk{"ready", "Open the page.", model.SourceStatusNew})
+	storeSourceItem(t, cs, "p", "changed.json", srcBlk{"changed", "Close the page.", model.SourceStatusNew})
+	require.Equal(t, 1, settleWords(t, s).BlockedOnSource)
 
-	storeSourceItem(t, cs, "p", "b.json", srcBlk{"new", "Open the account page.", model.SourceStatusNew})
+	editStoredBlockSource(t, cs, "p", "changed", "Close the account page.")
+	storeSourceItem(t, cs, "p", "new.json", srcBlk{"new", "Print the page.", model.SourceStatusNew})
+	readable := s.wsStores
 	s.wsStores = newWorkspaceStores()
 	s.wsStores.termsFactory = func() terms.Store { return &unreadableTerms{&testTermStore{tb}} }
-	_, err := s.convergence.settleSource(t.Context(), "p", "main")
+	_, err := s.convergence.settleSource(ctx, "p", "main")
 	require.ErrorIs(t, err, errTermsUnread)
-	producible, held, err := s.convergence.gateItemsBySource(t.Context(), "p", "main", []string{"a.json", "b.json"})
+	run := &bstore.ConvergenceRun{ID: "run-unread", ProjectID: "p", Stream: "main"}
+	var said []string
+	s.convergence.runSettleSource(ctx, run, convergence.NewEmitter(func(ev convergence.Event) { said = append(said, ev.Message) }), nil, true)
+	assert.Contains(t, said[len(said)-1], "could not be checked")
+	ready, held := gatedItems(t, s, "changed.json", "held.json", "new.json", "ready.json")
+	assert.Equal(t, []string{"ready.json"}, ready)
+	assert.Equal(t, []string{"changed.json", "held.json", "new.json"}, held)
+
+	s.wsStores = readable
+	settleWords(t, s)
+	ready, held = gatedItems(t, s, "changed.json", "held.json", "new.json", "ready.json")
+	assert.Equal(t, []string{"new.json", "ready.json"}, ready)
+	assert.Equal(t, []string{"changed.json", "held.json"}, held, "the word it changed to is forbidden")
+}
+
+// The rules at one document's place cannot be read, and the others' can. Its
+// text has changed since it was judged, so it waits, and the others go on.
+func TestSettleSource_OnePlaceThatCannotBeReadHoldsItsOwnTexts(t *testing.T) {
+	s, cs, _ := sourceWordsHarness(t)
+	voices := &editorFakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{"plain": {ID: "plain", Name: "Plain"}}}
+	s.VoiceStore = voices
+	seedCheckPoint(t, cs, "p", "bound", "plain", "bound.txt", "Open the page.")
+	storeSourceItem(t, cs, "p", "free.json", srcBlk{"free", "Close the page.", model.SourceStatusNew})
+	require.Zero(t, settleWords(t, s).BlockedOnSource)
+
+	editStoredBlockSource(t, cs, "p", "b-bound", "Open the other page.")
+	editStoredBlockSource(t, cs, "p", "free", "Close the other page.")
+	s.VoiceStore = voiceOutOfReach{voices}
+	assert.Equal(t, 1, settleWords(t, s).BlockedOnSource)
+	ready, held := gatedItems(t, s, "bound.txt", "free.json")
+	assert.Equal(t, []string{"free.json"}, ready)
+	assert.Equal(t, []string{"bound.txt"}, held)
+
+	s.VoiceStore = voices
+	assert.Zero(t, settleWords(t, s).BlockedOnSource)
+}
+
+// gatedItems is how a run divides project p's documents: those it drafts, and
+// those it holds.
+func gatedItems(t *testing.T, s *Server, items ...string) (ready, held []string) {
+	t.Helper()
+	ready, held, err := s.convergence.gateItemsBySource(t.Context(), "p", "main", items)
 	require.NoError(t, err)
-	assert.Empty(t, producible)
-	assert.Equal(t, []string{"a.json", "b.json"}, held)
+	return ready, held
+}
+
+// voiceOutOfReach is a voice store whose voices cannot be read.
+type voiceOutOfReach struct{ *editorFakeVoiceStore }
+
+func (voiceOutOfReach) GetProfile(context.Context, string) (*coreprofile.VoiceProfile, error) {
+	return nil, errors.New("the voices are out of reach")
 }
 
 // The hold goes when the word is corrected in the text, and comes when a rule is
