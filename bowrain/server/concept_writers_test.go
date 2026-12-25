@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
@@ -17,6 +18,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
 	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -125,6 +127,88 @@ func TestConceptSaveWithNothingToWrite(t *testing.T) {
 		assert.Equal(t, tt.want, rec.Code, "%s: %s", tt.name, rec.Body.String())
 	}
 	assert.Equal(t, rev, conceptRevision(t, h.tb(t), "c-save"), "nothing was written")
+}
+
+// Where a term applies and that it is a rival's name are not changed by a save,
+// however many changes the save takes: the merged concept is judged. The refusal
+// names the change set, which is the way to change them.
+func TestConceptSaveOfWhereATermApplies(t *testing.T) {
+	from := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
+	scoped := venue.TermInfo{Text: "Sichern", Locale: "de", Status: "approved", Validity: &graph.Validity{ValidFrom: &from}}
+	rival := venue.TermInfo{Text: "Backup+", Locale: "en", Status: "approved", CompetitorTerm: true}
+	plain := venue.TermInfo{Text: "Save", Locale: "en", Status: "approved"}
+	bare := func(term venue.TermInfo) venue.TermInfo { term.Validity, term.CompetitorTerm = nil, false; return term }
+	as := func(term venue.TermInfo, text string) venue.TermInfo { term.Text = text; return term }
+	noted := func(term venue.TermInfo) venue.TermInfo { term.Note = "in menus"; return term }
+	change := func(was, now *venue.TermInfo) venue.FieldChange {
+		side := func(term *venue.TermInfo) json.RawMessage {
+			if term == nil {
+				return nil
+			}
+			b, err := json.Marshal(term)
+			require.NoError(t, err)
+			return b
+		}
+		return venue.FieldChange{Field: string(venue.ConceptTerms), Was: side(was), Now: side(now)}
+	}
+
+	const governed, held = "governed", "both_changed"
+	for _, tt := range []struct {
+		name    string
+		changes []venue.FieldChange
+		refused string
+	}{
+		{"the validity cleared", []venue.FieldChange{change(&scoped, new(bare(scoped)))}, governed},
+		{"the mark cleared", []venue.FieldChange{change(&rival, new(bare(rival)))}, governed},
+		{"the validity taken out and in again", []venue.FieldChange{change(&scoped, nil), change(nil, new(bare(scoped)))}, governed},
+		{"the mark taken out and in again", []venue.FieldChange{change(&rival, nil), change(nil, new(bare(rival)))}, governed},
+		// The term is there still when the first change adds it.
+		{"the validity in again and out", []venue.FieldChange{change(nil, new(bare(scoped))), change(&scoped, nil)}, held},
+		{"the mark in again and out", []venue.FieldChange{change(nil, new(bare(rival))), change(&rival, nil)}, held},
+		{"the validity through another wording", []venue.FieldChange{
+			change(&scoped, new(as(bare(scoped), "Speichern"))), change(new(as(bare(scoped), "Speichern")), new(bare(scoped))),
+		}, governed},
+		{"a new wording of a term that has a validity", []venue.FieldChange{change(&scoped, new(as(scoped, "Speichern")))}, governed},
+		{"a new wording of a rival's name", []venue.FieldChange{change(&rival, new(as(rival, "Save now")))}, governed},
+		{"a new term with a mark", []venue.FieldChange{change(nil, new(as(rival, "Backup Pro")))}, governed},
+
+		{"an ordinary new wording", []venue.FieldChange{change(&plain, new(as(plain, "Keep")))}, ""},
+		{"a note on a term that has a validity", []venue.FieldChange{change(&scoped, new(noted(scoped)))}, ""},
+		{"a note on a rival's name", []venue.FieldChange{change(&rival, new(noted(rival)))}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newKGHarness(t)
+			before := termtypes.Concept{ID: "c-save", Terms: []termtypes.Term{plain.Term(), scoped.Term(), rival.Term()}}
+			require.NoError(t, h.tb(t).AddConcept(t.Context(), before))
+			rev := conceptRevision(t, h.tb(t), "c-save")
+			body, err := json.Marshal(venue.FieldSave{Changes: tt.changes})
+			require.NoError(t, err)
+			c, rec := h.req(http.MethodPatch, "/", string(body), platauth.PermManageTerms, "cid", "c-save")
+			require.NoError(t, h.srv.HandleUpdateConcept(c))
+
+			if tt.refused == "" {
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assert.NotEqual(t, rev, conceptRevision(t, h.tb(t), "c-save"))
+				for i, term := range venue.TermInfos(storedConcept(t, h.tb(t), "c-save").Terms) {
+					was := []venue.TermInfo{plain, scoped, rival}[i]
+					assert.Equal(t, was.CompetitorTerm, term.CompetitorTerm, term.Text)
+					assert.Equal(t, was.Validity == nil, term.Validity == nil, term.Text)
+				}
+				return
+			}
+			require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+			var refused struct{ Code, Error, Hint string }
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused))
+			if tt.refused == governed {
+				assert.Empty(t, refused.Code)
+				assert.Equal(t, "governed change requires a change-set", refused.Error)
+				assert.Contains(t, refused.Hint, "/changesets")
+			} else {
+				assert.Equal(t, held, refused.Code)
+			}
+			assert.Equal(t, rev, conceptRevision(t, h.tb(t), "c-save"), "nothing was written")
+		})
+	}
 }
 
 // Widening applies to the concept as it stands when written.

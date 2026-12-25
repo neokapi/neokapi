@@ -154,7 +154,9 @@ write:
   An entry added under a name the field holds already is such a change too.
 
 The server judges the record the changes add up to: whether the edit is
-governed, and where the person may write. A client sends as the starting value
+governed, and where the person may write. A save that takes a term out and adds
+it again without its validity or its competitor mark is therefore a governed
+edit, as is a new wording for a term that has one. A client sends as the starting value
 what the person saw when they opened the record. If it reads the record again
 and sends that value, the save writes over a change the person never saw.
 

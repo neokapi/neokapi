@@ -40,8 +40,9 @@ func refuseBothChanged(c *echo.Context, noun string, fields []venue.FieldConflic
 // told what it holds now.
 //
 // What needs a decision stays with the change-set: a status that enters or
-// leaves forbidden or preferred, and the do-not-translate flag. The answer is
-// the concept as saved.
+// leaves forbidden or preferred, the do-not-translate flag, where or when a term
+// applies, and its competitor mark. The merged concept is judged, whichever
+// changes led to it. The answer is the concept as saved.
 func (s *Server) HandleUpdateConcept(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -77,6 +78,9 @@ func (s *Server) HandleUpdateConcept(c *echo.Context) error {
 		}
 		if terms.GovernedUpdate(held.Terms, next.Terms) {
 			return conceptGovernedConflict(c, "a term status transition to/from forbidden or preferred")
+		}
+		if terms.RescopedUpdate(held.Terms, next.Terms) {
+			return conceptGovernedConflict(c, "a change to where or when a term applies, or to its competitor mark")
 		}
 		if next.DoNotTranslate != held.DoNotTranslate {
 			return conceptGovernedConflict(c, "setting or clearing a concept's do-not-translate flag")

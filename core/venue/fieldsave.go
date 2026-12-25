@@ -118,7 +118,9 @@ var ErrFieldChange = errors.New("the change cannot be read")
 // them.
 //
 // It judges nobody. What an ordinary edit may not do (a status that needs a
-// decision, the do-not-translate flag) the caller asks of the merged concept.
+// decision, the do-not-translate flag, where a term applies or that it is a
+// rival's name) the caller asks of the merged concept: two changes that are each
+// ordinary can add up to one that is not.
 func MergeConcept(held termtypes.Concept, changes []FieldChange) (termtypes.Concept, FieldMerge, error) {
 	infos := TermInfos(held.Terms)
 	termEntries := entries[TermInfo]{
@@ -316,21 +318,13 @@ func termName(t TermInfo) string {
 	return key.Locale + "\x00" + key.Text
 }
 
-// checkTerm reads a term an ordinary edit writes. Where and when a term
-// applies, and that it is a rival's name, are decided elsewhere.
-func checkTerm(was, now *TermInfo) error {
+// checkTerm reads a term an edit writes.
+func checkTerm(now *TermInfo) error {
 	if strings.TrimSpace(now.Text) == "" || now.Locale == "" {
 		return errors.New("a term needs its text and its language")
 	}
 	if now.Status == "" {
 		now.Status = string(model.TermApproved)
-	}
-	var from TermInfo
-	if was != nil {
-		from = *was
-	}
-	if now.CompetitorTerm != from.CompetitorTerm || !same(now.Validity, from.Validity) {
-		return errors.New("a term's validity and its competitor mark are not changed by an edit")
 	}
 	return nil
 }
@@ -407,8 +401,8 @@ type entries[E any] struct {
 	name func(E) string
 	// unique says that the list never holds two entries of one name.
 	unique bool
-	// check refuses an entry no edit may write. was is nil for a new one.
-	check func(was, now *E) error
+	// check refuses an entry no edit may write.
+	check func(now *E) error
 }
 
 func (f entries[E]) take(c FieldChange) (taken, error) {
@@ -417,11 +411,7 @@ func (f entries[E]) take(c FieldChange) (taken, error) {
 		return taken{}, err
 	}
 	if wants && f.check != nil {
-		from := &was
-		if !had {
-			from = nil
-		}
-		if err := f.check(from, &now); err != nil {
+		if err := f.check(&now); err != nil {
 			return taken{}, err
 		}
 	}

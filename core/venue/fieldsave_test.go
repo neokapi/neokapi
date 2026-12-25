@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -190,11 +191,6 @@ func TestMergeConcept_ComparesDatesAsInstants(t *testing.T) {
 
 func TestMergeConcept_RefusesWhatNoEditMayWrite(t *testing.T) {
 	en := venue.TermInfo{Text: "Save", Locale: "en", Status: "approved"}
-	rival := en
-	rival.CompetitorTerm = true
-	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	later := en
-	later.Validity = &graph.Validity{ValidFrom: &from}
 	for name, c := range map[string][]venue.FieldChange{
 		"no change":           nil,
 		"an unknown field":    {change(t, "advisory", "", false, true)},
@@ -202,8 +198,7 @@ func TestMergeConcept_RefusesWhatNoEditMayWrite(t *testing.T) {
 		"neither was nor now": {change(t, "terms", "", nil, nil)},
 		"a blank term":        {change(t, "terms", "", nil, venue.TermInfo{Text: " ", Locale: "en"})},
 		"no language":         {change(t, "terms", "", nil, venue.TermInfo{Text: "Save"})},
-		"a competitor mark":   {change(t, "terms", "", en, rival)},
-		"a validity":          {change(t, "terms", "", en, later)},
+		"a term made blank":   {change(t, "terms", "", en, venue.TermInfo{Locale: "en"})},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err := venue.MergeConcept(heldConcept(), c)
@@ -315,6 +310,32 @@ func TestMergeVoice(t *testing.T) {
 				tt.want(&want)
 			}
 			assert.Equal(t, want, got)
+		})
+	}
+}
+
+// Every setting of a pattern is one a save of the voice changes, whether it
+// fails a check and how often it may match among them. Two changes that take a
+// pattern out and add it plain come to the same as one that clears both.
+func TestMergeVoice_APatternThatFailsAndHasACeiling(t *testing.T) {
+	strict := profile.Pattern{Regex: "simply", Fails: true, Rate: &profile.PatternRate{Max: 1, Per: 1000}}
+	plain := profile.Pattern{Regex: "simply"}
+	for name, changes := range map[string][]venue.FieldChange{
+		"one change":    {change(t, "style.required_patterns", "", strict, plain)},
+		"out and in":    {change(t, "style.required_patterns", "", strict, nil), change(t, "style.required_patterns", "", nil, plain)},
+		"in and out":    {change(t, "style.required_patterns", "", nil, plain), change(t, "style.required_patterns", "", strict, nil)},
+		"to the others": {change(t, "style.required_patterns", "", strict, nil), change(t, "style.prohibited_patterns", "", nil, plain)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			held := heldVoice()
+			held.Style.RequiredPatterns = []profile.Pattern{strict}
+			got, merge, err := venue.MergeVoice(held, changes)
+			require.NoError(t, err)
+			assert.Empty(t, merge.Conflicts)
+			assert.True(t, merge.Changed)
+			all := slices.Concat(got.Style.ProhibitedPatterns, got.Style.RequiredPatterns)
+			assert.Contains(t, all, plain)
+			assert.NotContains(t, all, strict)
 		})
 	}
 }
