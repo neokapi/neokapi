@@ -89,20 +89,22 @@ func workspacePermissions(_ context.Context, by platstore.Pusher) (platauth.Perm
 // resolves on each project and ws on the workspace (termslog.Principals), as
 // bowrain/principal's resolver does from a member's roles.
 func principalsFor(project func(ctx context.Context, projectID string, by platstore.Pusher) (platauth.Permission, error), ws func(ctx context.Context, by platstore.Pusher) (platauth.Permission, error)) termslog.Principals {
-	return func(ctx context.Context, projectID string, by platstore.Pusher) (principal.Principal, error) {
-		p := principal.Principal{Kind: principal.Person, UserID: by.UserID, Tool: by.Tool, TokenID: by.TokenID, ProjectID: projectID}
-		if by.Tool != "" {
-			p.Kind = principal.Tool
-		}
-		var err error
-		if p.Workspace, err = ws(ctx, by); err != nil {
+	return func(ctx context.Context, by platstore.Pusher) (func(projectID string) (principal.Principal, error), error) {
+		return func(projectID string) (principal.Principal, error) {
+			p := principal.Principal{Kind: principal.Person, UserID: by.UserID, Tool: by.Tool, TokenID: by.TokenID, ProjectID: projectID}
+			if by.Tool != "" {
+				p.Kind = principal.Tool
+			}
+			var err error
+			if p.Workspace, err = ws(ctx, by); err != nil {
+				return p, err
+			}
+			p.Project = p.Workspace
+			if projectID != "" {
+				p.Project, err = project(ctx, projectID, by)
+			}
 			return p, err
-		}
-		p.Project = p.Workspace
-		if projectID != "" {
-			p.Project, err = project(ctx, projectID, by)
-		}
-		return p, err
+		}, nil
 	}
 }
 

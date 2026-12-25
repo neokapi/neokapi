@@ -379,10 +379,9 @@ func TestTermDecider_ReadsTheProjectsTogether(t *testing.T) {
 }
 
 // What the decider answers is what admission does with the write: it says
-// "decides" exactly where the write takes effect. Admission asks a terms write
-// for its author's permission in each project and not for the region it
-// reaches there, so for a member limited to a region the decider is the
-// stricter of the two.
+// "decides" exactly where the write takes effect. Both ask for the author's
+// permission in each project the term applies in, and for the region it reaches
+// there.
 func TestTermDecider_AgreesWithAdmission(t *testing.T) {
 	env, f := writerEnv(t)
 	opened, err := env.s.wsStores.getTerms(t.Context(), "test")
@@ -463,9 +462,9 @@ func TestTermDecider_AgreesWithAdmission(t *testing.T) {
 							"owner": true, "admin": true, "manager": where == "one project",
 							both: inProjects, limitedThere: inProjects, limitedHere: inProjects, sameRegion: inProjects,
 						}
-						assert.Equal(t, permitted[who], takesEffect, "%v, suggested %v", err, out.Suggested())
 						beyond := point == nil && (who == limitedHere || who == sameRegion || who == limitedThere && where != "one project")
-						assert.Equal(t, permitted[who] && !beyond, may == termDecides)
+						assert.Equal(t, permitted[who] && !beyond, takesEffect, "%v, suggested %v", err, out.Suggested())
+						assert.Equal(t, takesEffect, may == termDecides)
 						if beyond {
 							assert.Equal(t, termSuggests, may)
 						}

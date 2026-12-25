@@ -332,6 +332,12 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 		key = workspace.ProjectKey(raw)
 	}
 	p, err := s.admissionPrincipal(c, projectID)
+	if err == nil {
+		// A write of terms lands in every project they apply in.
+		if p, err = s.withLogProjects(c, p); err != nil {
+			return err
+		}
+	}
 	var ops []workspace.Op
 	if err == nil {
 		ops, err = pushedOps(batch, key)
