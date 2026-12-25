@@ -1278,19 +1278,25 @@ func (a *App) syncProjectBlockStore(ctx context.Context, pctx *project.ProjectCo
 
 // settleSourceLine renders the settle phase's run-log line. The first count is
 // the whole source; the hold is measured over the blocks in files that feed a
-// target language, and the line names that subset whenever it is smaller.
+// target language, and the line names that subset whenever it is smaller. It
+// names the first texts held for their words, with the word.
 func settleSourceLine(s settledSource, level model.TranslateAfterLevel) string {
 	settled := len(s.states)
+	var line string
 	switch {
 	case s.heldOf == 0:
 		return fmt.Sprintf("Settled source: %d translatable block(s). No target language reads them, so translate_after %q holds nothing.",
 			settled, level)
 	case s.heldOf == settled:
-		return fmt.Sprintf("Settled source: %d translatable block(s), %d held below translate_after %q.", settled, s.held, level)
+		line = fmt.Sprintf("Settled source: %d translatable block(s), %d held below translate_after %q.", settled, s.held, level)
 	default:
-		return fmt.Sprintf("Settled source: %d translatable block(s). Of the %d with a target language, %d held below translate_after %q.",
+		line = fmt.Sprintf("Settled source: %d translatable block(s). Of the %d with a target language, %d held below translate_after %q.",
 			settled, s.heldOf, s.held, level)
 	}
+	if len(s.words) > 0 {
+		line += " Fix the wording of: " + strings.Join(s.words, "; ") + "."
+	}
+	return line
 }
 
 // describeDrift renders a short reason for an auto-extract, for the run log.

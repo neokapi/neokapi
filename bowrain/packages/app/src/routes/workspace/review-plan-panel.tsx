@@ -6,6 +6,7 @@
 // the page that decides it.
 
 import { useState } from "react";
+import { Check } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { inProject } from "../project-scope";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -167,7 +168,7 @@ function Step({
               : "bg-muted text-muted-foreground"
         }`}
       >
-        {done ? "✓" : n}
+        {done ? <Check className="size-3.5" role="img" aria-label={t("Done")} /> : n}
       </span>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-baseline gap-2">

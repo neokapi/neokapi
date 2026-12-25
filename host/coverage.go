@@ -93,13 +93,19 @@ type settledSource struct {
 	// held counts the blocks the level holds, and heldOf the translatable
 	// blocks it was measured against, both over the files that feed a target.
 	held, heldOf int
-	unreadable   []string
+	// words names the first texts held for their words: the file, the text's key
+	// and what was found.
+	words      []string
+	unreadable []string
 }
+
+// maxHeldWords is how many held texts the settle line names.
+const maxHeldWords = 5
 
 // settleSource settles every source file in units. feeds names the source
 // files whose translations the level can hold; nil counts every file.
 func (a *App) settleSource(ctx context.Context, root, sourceLang string, level model.TranslateAfterLevel, units []VerifyUnit, feeds map[string]bool) (settledSource, error) {
-	var states []string
+	var states, words []string
 	held, heldOf := 0, 0
 	// Committed establishments, seeded onto each block before it settles, so
 	// the settle keeps a person's decision and an `established` level can admit
@@ -152,12 +158,15 @@ func (a *App) settleSource(ctx context.Context, root, sourceLang string, level m
 				heldOf++
 				if level != model.TranslateAfterNone && !level.AdmitsBlock(b) {
 					held++
+					if i := slices.IndexFunc(found, check.Holds); i >= 0 && len(words) < maxHeldWords {
+						words = append(words, fmt.Sprintf("%s %s (%s)", projectRel(root, u.SourcePath), blockKey(b), found[i].Message))
+					}
 				}
 			}
 			states = append(states, sourceUnitState(b))
 		}
 	}
-	return settledSource{states: states, held: held, heldOf: heldOf, unreadable: sortedFormatSet(noReader)}, nil
+	return settledSource{states: states, held: held, heldOf: heldOf, words: words, unreadable: sortedFormatSet(noReader)}, nil
 }
 
 // settleAndCountHeldSource settles the project's whole source (srcUnits and

@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { X, GitBranch } from "lucide-react";
+import { X, GitBranch, Zap } from "lucide-react";
 import {
   cn,
   SchemaForm,
@@ -189,7 +189,8 @@ export function StepConfigPanel({
                   color: "oklch(0.55 0.12 85)",
                 }}
               >
-                ⚡ {se}
+                <Zap className="mr-0.5 size-2.5" aria-hidden />
+                {se}
               </span>
             ))}
           </div>

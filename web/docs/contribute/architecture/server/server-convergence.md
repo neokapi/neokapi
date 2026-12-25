@@ -200,7 +200,7 @@ outstanding work.
 
 | Hold reason | Holds work when | Released when |
 | --- | --- | --- |
-| `source_not_ready` | the source is below the project's `translate_after` level | the source settles, or the level is lowered |
+| `source_not_ready` | the source is below the project's `translate_after` level | the source settles, a word rule or the voice changes, or the level is lowered |
 | `ai_unavailable` | the AI provider fails | the provider responds again |
 | `needs_credits` | the workspace has no credits for the shared key | its balance changes |
 | `quota_exceeded` | the workspace is over its AI limit | the limit resets or rises |

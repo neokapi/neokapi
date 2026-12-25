@@ -179,9 +179,10 @@ func (a *App) holdSource(ctx context.Context, spec *flow.StepsSpec, proj *projec
 }
 
 // readHook is what every runner of a project's flow does to a block as it is read
-// (flow.FileRunnerConfig's SeedBlockState).
+// (flow.FileRunnerConfig's SeedBlockState). A block kept as written is marked
+// first: it takes no translation, so nothing has to judge it.
 func (a *App) readHook(root string) func(string, *model.Block) {
-	return thenBlockHook(a.sourceHold, a.keepAsWrittenIn(root))
+	return thenBlockHook(a.keepAsWrittenIn(root), a.sourceHold)
 }
 
 // holdsSource reports whether a flow has a stage that holds texts back.

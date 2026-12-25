@@ -34,6 +34,13 @@ A source text is held to the terms and to the voice (`jobs.SourceFindings`). The
 terms hold in a project without a voice, as they do in `kapi check`. When a
 voice is bound and can't be used, that is a finding beside them.
 
+A run applies the same rules when it settles the source (`StreamChecks.SettleSource`),
+and a finding that fails holds the text. The status it leaves is good for the
+wording it was given at (`store.SourceReady`). The translation worker and a new
+draft asked for in Review judge a text themselves when its status is for another
+wording, and leave it out when its rules can't be read. A finding on the source is
+no finding on its translations.
+
 `server/source_check.go` starts that job. It looks for a changed basis:
 
 - after a push

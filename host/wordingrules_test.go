@@ -86,7 +86,13 @@ func TestConverge_HoldsTheTextsTheCheckFails(t *testing.T) {
 	require.ElementsMatch(t, []string{"account", "simply"}, failed)
 	require.Greater(t, len(report.Findings), len(failed), "the advisory term reports")
 
-	out, _ := runConverge(t, a, cmd, recipe)
+	out, events := runConverge(t, a, cmd, recipe)
+	var log []string
+	for _, ev := range events {
+		log = append(log, ev.Message)
+	}
+	assert.Contains(t, strings.Join(log, "\n"), `src/en.json account (`)
+	assert.Contains(t, strings.Join(log, "\n"), `src/en.json simply (`)
 	assert.Equal(t, 2, out.BlockedOnSource)
 	assert.Equal(t, 2, frTranslated(t, recipe))
 	assert.ElementsMatch(t, failed, heldKeys(t, a, recipe))

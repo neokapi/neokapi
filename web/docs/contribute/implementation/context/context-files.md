@@ -195,7 +195,10 @@ skips a non-translatable block skips it too:
   context file over its folders.
 - The flow runner calls the `FileRunnerConfig.SeedBlockState` hook for each
   block as it leaves the reader, the cached-parse path included
-  (`seededFeed`), and `host` sets the hook to `keepAsWrittenHook`.
+  (`seededFeed`), and `host` sets the hook to `keepAsWrittenHook`. In a run that
+  holds texts back, `App.sourceHoldHook` follows it: it leaves what the word
+  rules and the voice find in the block for the `translate-after` step, which
+  refuses a block nobody judged.
 - `App.readBlocksAs`, the read behind status, coverage, checks and
   `kapi up`, applies it after the read.
 - A target file is resolved to its source (`keptProject.sourceRel`, from the

@@ -469,7 +469,7 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 				ConfigureWriter: func(writer format.DataFormatWriter, fmtName registry.FormatID) error {
 					return pctx.ConfigureWriterFor(writer, string(fmtName), item)
 				},
-				SeedBlockState: thenBlockHook(a.sourceHold, keepAsWrittenHook(pctx.Project, pctx.ProjectDir)),
+				SeedBlockState: thenBlockHook(keepAsWrittenHook(pctx.Project, pctx.ProjectDir), a.sourceHold),
 
 				TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(lang)),
 				Recorder:        recorder,

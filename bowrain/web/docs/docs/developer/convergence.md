@@ -98,7 +98,7 @@ recycling, so a job over the limit still delivers what content memory holds.
 | `ai_unavailable` | The platform's AI key is refused at account level | The outage monitor, when the outage ends |
 | `provider_quota` | The workspace's own provider refused for a used-up quota (a job's `error_quota`) | A saved or removed provider config of the workspace |
 | `needs_ai_key` | The workspace's own provider refused at account level for another reason | A saved or removed provider config of the workspace |
-| `source_not_ready` | The item's source is below `translate_after` | A completed source review, an accepted source approval or another `translate_after` level |
+| `source_not_ready` | The item's source is below `translate_after`, or fails its checks | A completed source review, an accepted source approval, a changed term or voice, or another `translate_after` level |
 | `drafting_off` | An overlay with drafting off | Turning drafting on |
 
 A release returns rows with the matching reason to `needs_work`. Bowrain

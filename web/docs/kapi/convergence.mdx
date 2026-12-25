@@ -212,7 +212,8 @@ Read the loop left to right:
    blocks onto their ladder (*written → approved*) and marks any that fail.
 2. **Hold the source.** `defaults.translate_after` (`written` by default, or
    `established` for approved source) is the level each block's source must
-   reach before it is translated. A block below it **holds**. Machine-translating
+   reach before it is translated. A block below it **holds**, and so does a block
+   that fails `kapi check`, for example with a forbidden word. Machine-translating
    content you are about to change costs more than settling it first.
 3. **Translate the approved source.** Only settled source is translated, per
    locale and from the content memory first: recycle what you have already

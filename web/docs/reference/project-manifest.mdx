@@ -747,8 +747,12 @@ defaults:
 | ---------- | ----------------------------------------------------------------------- |
 | _(unset)_     | Runner applies the default (`written`)                                  |
 | `written`     | **Default**: written source translates once its checks pass             |
-| `established` | A person approved the source (voice-critical or regulated content)     |
+| `established` | A person approved the source (voice-critical or regulated content), and its checks pass |
 | `none`        | Deliberate opt-out: translate without settling the source first         |
+
+The checks include the word rules and the voice that `kapi check` applies to the
+file. A finding that fails the check holds the block. An advisory or suggested
+rule holds nothing.
 
 On a connected project, a source below this level **pauses** the run
 (`source_not_ready`) and opens a source-review task rather than translating; the

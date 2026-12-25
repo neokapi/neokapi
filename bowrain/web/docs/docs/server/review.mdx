@@ -228,10 +228,13 @@ When a run finds source that is not ready:
   through its terms, placeholders and words that must not be translated. While
   the task is open, no second one follows.
 
+A source text with a forbidden word, or one that fails a rule of the voice, is
+not ready either, so it is never sent to the AI. Its earlier translations stay.
+
 When you edit or approve the source text in Bowrain, or push it again, the next
 run looks at that text again and translates what is ready. In a project that
-runs on every push, that run starts by itself. A lower `translate_after` starts
-one too. The task closes once no source text holds a translation back. To
+runs on every push, that run starts by itself. A change to the term or the voice
+and a lower `translate_after` start one too. The task closes once no source text holds a translation back. To
 translate without waiting, set `translate_after: none`.
 
 ## What a language can ship as {#ship-states}

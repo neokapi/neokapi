@@ -35,8 +35,9 @@ import (
 //     provider_quota and needs_ai_key work (releaseProviderHolds).
 
 // Marks. A mark on a held row (a push, a new language, a source text edited or
-// approved here) returns it to needs_work too: the run it starts asks the gate
-// again.
+// approved here, a changed term or voice) returns it to needs_work too: the run it
+// starts asks the gate again. A changed term marks every item with a source that
+// fails, because the term that held it may be gone and names no text any more.
 
 // triggerHoldReleased is the trigger of a run started by a release.
 const triggerHoldReleased = "hold_released"
