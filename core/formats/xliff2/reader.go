@@ -48,6 +48,19 @@ type Reader struct {
 
 // Ensure Reader implements SkeletonStoreEmitter.
 var _ format.SkeletonStoreEmitter = (*Reader)(nil)
+var _ format.TranslationLanguages = (*Reader)(nil)
+
+// TranslationLanguages names the document's trgLang.
+func (r *Reader) TranslationLanguages(in io.Reader) ([]model.LocaleID, error) {
+	return format.XMLTranslationLanguages(in, func(e xml.StartElement) (string, bool) {
+		for _, a := range e.Attr {
+			if a.Name.Local == "trgLang" {
+				return a.Value, false
+			}
+		}
+		return "", false
+	})
+}
 
 // NewReader creates a new XLIFF 2.x reader. The reader accepts the
 // OASIS 2.0, 2.1 and 2.2 document namespaces as a compatible family.
@@ -160,6 +173,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	srcLang := attrValue(root, "srcLang")
 	trgLang := attrValue(root, "trgLang")
+	langs := documentLanguages{source: model.LocaleID(srcLang), target: model.LocaleID(trgLang)}
 	version := attrValue(root, "version")
 
 	// One pair of builders for the whole document. Unit ids are unique within a
@@ -230,9 +244,9 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		for _, child := range file.ChildElements() {
 			switch child.Tag {
 			case "group":
-				r.emitGroup(ctx, ch, child, model.LocaleID(trgLang), fileTranslate, fileProfile, scope, &names, &ids)
+				r.emitGroup(ctx, ch, child, langs, fileTranslate, fileProfile, scope, &names, &ids)
 			case "unit":
-				r.emitUnit(ctx, ch, child, model.LocaleID(trgLang), fileTranslate, fileProfile, scope, &names, &ids)
+				r.emitUnit(ctx, ch, child, langs, fileTranslate, fileProfile, scope, &names, &ids)
 			}
 		}
 
@@ -277,7 +291,7 @@ func recordUnitNameAttr(block *model.Block, name string) {
 // the inheritable translate flag from the enclosing <file>/<group>;
 // this group's own translate attribute, if present, overrides it before
 // being passed to children.
-func (r *Reader) emitGroup(ctx context.Context, ch chan<- model.PartResult, group *etree.Element, trgLang model.LocaleID, parentTranslate bool, parentProfile string, scope []string, names *model.NameBuilder, ids *model.IDBuilder) {
+func (r *Reader) emitGroup(ctx context.Context, ch chan<- model.PartResult, group *etree.Element, langs documentLanguages, parentTranslate bool, parentProfile string, scope []string, names *model.NameBuilder, ids *model.IDBuilder) {
 	gs := &model.GroupStart{
 		ID:   attrValue(group, "id"),
 		Name: attrValue(group, "name"),
@@ -292,9 +306,9 @@ func (r *Reader) emitGroup(ctx context.Context, ch chan<- model.PartResult, grou
 	for _, child := range group.ChildElements() {
 		switch child.Tag {
 		case "group":
-			r.emitGroup(ctx, ch, child, trgLang, groupTranslate, groupProfile, inner, names, ids)
+			r.emitGroup(ctx, ch, child, langs, groupTranslate, groupProfile, inner, names, ids)
 		case "unit":
-			r.emitUnit(ctx, ch, child, trgLang, groupTranslate, groupProfile, inner, names, ids)
+			r.emitUnit(ctx, ch, child, langs, groupTranslate, groupProfile, inner, names, ids)
 		}
 	}
 	r.emit(ctx, ch, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: gs.ID}})
@@ -304,7 +318,7 @@ func (r *Reader) emitGroup(ctx context.Context, ch chan<- model.PartResult, grou
 // parentTranslate is the inheritable translate flag from the enclosing
 // <file>/<group>; the unit's own translate attribute (if present)
 // overrides it. Default at the document level is "yes".
-func (r *Reader) emitUnit(ctx context.Context, ch chan<- model.PartResult, unit *etree.Element, trgLang model.LocaleID, parentTranslate bool, parentProfile string, scope []string, names *model.NameBuilder, ids *model.IDBuilder) {
+func (r *Reader) emitUnit(ctx context.Context, ch chan<- model.PartResult, unit *etree.Element, langs documentLanguages, parentTranslate bool, parentProfile string, scope []string, names *model.NameBuilder, ids *model.IDBuilder) {
 	translatable := inheritedTranslate(parentTranslate, unit)
 
 	block := model.NewRunsBlock(attrValue(unit, "id"), nil)
@@ -421,7 +435,7 @@ func (r *Reader) emitUnit(ctx context.Context, ch chan<- model.PartResult, unit 
 		}
 	}
 
-	applySegmentsToBlock(block, srcSegs, tgtSegs, trgLang)
+	applySegmentsToBlock(block, srcSegs, tgtSegs, r.translationLocale(langs, srcSegs, tgtSegs))
 
 	r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})
 }
@@ -1016,7 +1030,7 @@ type xliff2StreamState struct {
 
 	// Current unit data
 	sourceSegs []seg
-	targets    map[model.LocaleID][]seg
+	targetSegs []seg
 	notes      []string
 	states     []string
 	// meta holds the unit's metadata by UnitMetaKey; metaGroups is the open
@@ -1060,6 +1074,19 @@ func (s *xliff2StreamState) parentTranslate() bool {
 		return s.translateStack[n-1]
 	}
 	return true
+}
+
+// documentLanguages are the srcLang and trgLang a document declares.
+type documentLanguages struct{ source, target model.LocaleID }
+
+// translationLocale is the language the targets of a unit are filed under in a
+// document that declares langs.
+func (r *Reader) translationLocale(langs documentLanguages, source, targets []seg) model.LocaleID {
+	return format.TranslationLocale(r.Doc, langs.source, langs.target, func() bool {
+		return !slices.ContainsFunc(targets, func(t seg) bool {
+			return !slices.ContainsFunc(source, func(s seg) bool { return s.ID == t.ID && format.SameText(s.Runs, t.Runs) })
+		})
+	})
 }
 
 // readContentStreaming uses streaming XML parsing for skeleton byte-offset tracking.
@@ -1180,7 +1207,7 @@ func (s *xliff2StreamState) handleStartElement(t xml.StartElement) {
 		s.segIdx = -1
 		s.unitPosStart = len(s.elemPositions)
 		s.sourceSegs = nil
-		s.targets = make(map[model.LocaleID][]seg)
+		s.targetSegs = nil
 		s.notes = nil
 		s.states = nil
 		s.meta = nil
@@ -1369,13 +1396,8 @@ func (s *xliff2StreamState) emitUnit() {
 	if s.unitSize != "" {
 		applySizeRestriction(block, s.generalProfile(), s.unitSize)
 	}
-	// The streaming skeleton path tracks at most one target locale.
-	trgLang := model.LocaleID(s.trgLang)
-	var tgtSegs []seg
-	if segs, ok := s.targets[trgLang]; ok {
-		tgtSegs = segs
-	}
-	applySegmentsToBlock(block, s.sourceSegs, tgtSegs, trgLang)
+	trgLang := s.reader.translationLocale(documentLanguages{source: model.LocaleID(s.srcLang), target: model.LocaleID(s.trgLang)}, s.sourceSegs, s.targetSegs)
+	applySegmentsToBlock(block, s.sourceSegs, s.targetSegs, trgLang)
 	// Each element's skeleton reference is paired with the markup the writer
 	// renders for the block as read, so a segment nothing edits is written with
 	// the document's own bytes. A segment the read itself cannot render leaves
@@ -1496,9 +1518,8 @@ func (s *xliff2StreamState) finishTarget() {
 		original:    inner,
 	})
 	s.segHadTarget = true
-	tl := model.LocaleID(s.trgLang)
-	if tgt := inlineSeg(sid, inner, s.namespacesInScope()); hasTargetContent(tgt.Content.Inlines) && !tl.IsEmpty() {
-		s.targets[tl] = append(s.targets[tl], tgt)
+	if tgt := inlineSeg(sid, inner, s.namespacesInScope()); hasTargetContent(tgt.Content.Inlines) {
+		s.targetSegs = append(s.targetSegs, tgt)
 	}
 	s.inTarget = false
 }

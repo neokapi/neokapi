@@ -89,6 +89,11 @@ collections:
 	got := c.resolveTargetPath("same/a.md", "nb")
 	assert.NotEqual(t, "same/a.md", got)
 
+	// The path spells the language as every other command does.
+	c.project.Recipe.Defaults.LocaleFormat = "posix"
+	assert.Equal(t, "host/i18n/catalogs/pt_BR.json", c.resolveTargetPath("host/i18n/commands.json", "pt-BR"))
+	c.project.Recipe.Defaults.LocaleFormat = ""
+
 	// A file that holds its translations beside its text is its own target.
 	for _, item := range []string{"same/App.xcstrings", "same/app.po"} {
 		assert.Equal(t, item, c.resolveTargetPath(item, "nb"))

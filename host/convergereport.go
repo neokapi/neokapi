@@ -76,7 +76,8 @@ func (a *App) ProjectConvergence(ctx context.Context, projectPath, sourceLang st
 		if err != nil {
 			return fmt.Errorf("compute review queue: %w", err)
 		}
-		report = &ConvergenceReport{Project: proj.Name, Locales: cov, Review: review, Warnings: unread.warnings()}
+		report = &ConvergenceReport{Project: proj.Name, Locales: cov, Review: review,
+			Warnings: append(unread.warnings(), a.unsafeTargetWarnings(proj, root, "")...)}
 		if src.Total > 0 {
 			report.Source = &src
 		}

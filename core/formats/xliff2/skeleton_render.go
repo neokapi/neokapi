@@ -3,6 +3,7 @@ package xliff2
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/beevik/etree"
@@ -72,6 +73,17 @@ func checkUnit(block *model.Block, loc model.LocaleID) error {
 		}
 	}
 	return nil
+}
+
+// targetAsRead reports whether block has no translation into loc that the
+// document did not hold as it is.
+func targetAsRead(block *model.Block, loc model.LocaleID) bool {
+	if loc.IsEmpty() || !block.HasTarget(loc) {
+		return true
+	}
+	return !slices.ContainsFunc(writtenTargetSegs(block, loc), func(s seg) bool {
+		return s.Content == nil || !irMatchesRuns(s.Content, s.Runs)
+	})
 }
 
 // writtenSourceSegs returns the source segments the writer writes: the

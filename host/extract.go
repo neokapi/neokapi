@@ -485,12 +485,13 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 	defer sourceFile.Close()
 
 	doc := &model.RawDocument{
-		URI:          task.source.Path,
-		SourceLocale: task.ctx.SourceLocale,
-		TargetLocale: task.targetLocale,
-		FormatID:     task.source.Format,
-		Reader:       sourceFile,
-		ReaderAt:     sourceFile,
+		URI:             task.source.Path,
+		SourceLocale:    task.ctx.SourceLocale,
+		TargetLocale:    task.targetLocale,
+		TargetElsewhere: itemTargetElsewhere(task.ctx.Project, task.ctx.ProjectDir, task.source.Item, task.source.Relative, task.targetLocale),
+		FormatID:        task.source.Format,
+		Reader:          sourceFile,
+		ReaderAt:        sourceFile,
 	}
 	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		if skelStore != nil {

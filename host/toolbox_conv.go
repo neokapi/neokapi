@@ -196,6 +196,7 @@ func (a *App) convertDocument(ctx context.Context, path string, toFmt registry.F
 	doc := &model.RawDocument{
 		URI:          DisplayName(path),
 		SourceLocale: model.LocaleID(a.SourceLocale()),
+		TargetLocale: targetLoc,
 		Encoding:     a.InputEncoding(),
 	}
 	if err := src.rawDocument(doc); err != nil {

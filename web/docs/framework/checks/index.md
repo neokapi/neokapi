@@ -214,6 +214,12 @@ profile applies to:
   stderr. A check of a directory or a glob does the same for each file it
   finds, including a file no format claims, such as `go.mod`. A file named on
   the command line in such a format fails the check instead.
+- `target.other_language`: a translated file in another language than the
+  project asks for there, or a target without `{lang}` that several languages
+  share. `source` is the source file. kapi neither counts nor writes that
+  language of the file. The ship gate fails for it, and `kapi check --ship` then
+  reports a finding in place of the warning. See
+  [The language of a target file](/reference/project-manifest#the-language-of-a-target-file).
 
 Warnings never change the summary, the score, the verdict or the exit code. Fix the configuration they name. `kapi check` prints them after the
 verdict, `kapi check --ship` carries the same array, and the MCP check tools

@@ -44,6 +44,19 @@ const WarningUnsafeTargetName = "target.unsafe_name"
 // the warning's Source is the source file. Removing the link gives it one.
 const WarningTargetOutside = "target.outside_project"
 
+// WarningTargetLanguage is the code of a warning naming a source file whose
+// target for a language holds translations into another one, or is the target
+// for another language of the project too. One file holds one language, so kapi
+// leaves the target as it is, counts nothing in it for the language it left
+// out, and goes on with the rest. The warning's Source is the source file.
+const WarningTargetLanguage = "target.other_language"
+
+// WarningTwoSpellings is the code of a warning naming a target that holds every
+// language and names one of them twice: as the project spells it, which is how
+// kapi writes it, and in another spelling (de and de-DE). The warning's Source
+// is the source file.
+const WarningTwoSpellings = "target.two_spellings"
+
 // WarningContextUnread is the code of a warning naming context files a
 // checkout holds whose project store has never held context. The check ran
 // against what the store holds, and those files say nothing until

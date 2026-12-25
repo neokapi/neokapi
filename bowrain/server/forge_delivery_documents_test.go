@@ -396,6 +396,63 @@ func TestDelivery_ACatalogWithoutItsSourceIsUpdatedByKey(t *testing.T) {
 	}
 }
 
+// The file a translation goes to can be there already and spell its language in
+// its own way, which it keeps. One in another language stays as it is, and the
+// status names it.
+func TestDelivery_TheFileThereNamesItsLanguage(t *testing.T) {
+	xliff2 := func(language, translation string) string {
+		return "<?xml version=\"1.0\"?>\n<xliff xmlns=\"urn:oasis:names:tc:xliff:document:2.0\" version=\"2.0\" srcLang=\"en\"" + language + "><file id=\"f\">" +
+			"<unit id=\"1\"><segment><source>Hello</source>" + translation + "</segment></unit></file></xliff>\n"
+	}
+	po := func(language, translation string) string {
+		return "msgid \"\"\nmsgstr \"\"\n" + language + "\"Content-Type: text/plain; charset=UTF-8\\n\"\n\nmsgid \"Hello\"\nmsgstr \"" + translation + "\"\n"
+	}
+	for _, tc := range []struct {
+		name, source, path, body, there, want string
+	}{
+		{
+			name: "XLIFF 2 in another spelling", source: "x/app.xlf", path: "x/app.fr.xlf", body: xliff2("", ""),
+			there: xliff2(" trgLang='fr-FR'", "<target>Salut</target>"),
+			want:  xliff2(" trgLang=\"fr-FR\"", "<target>Bonjour</target>"),
+		},
+		{
+			name: "XLIFF 2 in another language", source: "x/app.xlf", path: "x/app.fr.xlf", body: xliff2("", ""),
+			there: xliff2(" trgLang=\"fr-CA\"", "<target>Allô</target>"),
+		},
+		{
+			name: "PO in another spelling", source: "po/en/app.po", path: "po/fr/app.po", body: po("", ""),
+			there: po("\"Language: fr_FR\\n\"\n", "Salut"),
+			want:  "fr_FR",
+		},
+		{
+			name: "PO in another language", source: "po/en/app.po", path: "po/fr/app.po", body: po("", ""),
+			there: po("\"Language: fr_CA\\n\"\n", "Allô"),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newDeliveryProject(t, "site")
+			p.write(t, "site", tc.source, tc.body)
+			p.fetch(t, "site")
+			p.translate(t, tc.source, map[string][]string{"Hello": {"Bonjour"}})
+			p.write(t, "site", tc.path, tc.there)
+
+			p.deliver(t)
+			got, last := p.read(t, "site", tc.path), p.last(t, "site")
+			if tc.want == "" {
+				assert.Equal(t, tc.there, got)
+				assert.Equal(t, []string{tc.path}, last.LeftOutPaths)
+				return
+			}
+			assert.Contains(t, got, tc.want)
+			assert.Contains(t, got, "Bonjour")
+			assert.Zero(t, last.LeftOut)
+
+			p.deliver(t)
+			assert.Equal(t, got, p.read(t, "site", tc.path), "a second delivery changes nothing")
+		})
+	}
+}
+
 // Two repositories feed one project. Each gets the translations of its own
 // documents. The status names a file neither of them took, and says nothing of
 // the ones the other got.

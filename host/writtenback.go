@@ -44,8 +44,8 @@ type WriteBackOptions struct {
 // block these are the bytes `kapi merge` writes; for a block the store holds
 // nothing for, `kapi merge` keeps what the translation's file already says.
 //
-// Nothing is written to disk, and nothing is recorded: the content memory
-// absorption merge does belongs to a materialize pass, not to a reading of one.
+// Nothing is written to disk or recorded: content memory learns from a
+// materialize pass, never from a reading of one.
 func (a *App) WriteBack(ctx context.Context, opts WriteBackOptions, out io.Writer) error {
 	if opts.Project == nil {
 		return errors.New("write back: no project")
@@ -108,6 +108,8 @@ func (a *App) WriteBack(ctx context.Context, opts WriteBackOptions, out io.Write
 	}
 
 	cfg := flow.FileRunnerConfig{
+		TargetElsewhere: itemTargetElsewhere(pctx.Project, pctx.ProjectDir, file.Item, file.Relative, opts.Locale),
+
 		Store:        store,
 		FormatReg:    a.FormatReg,
 		SourceLocale: pctx.SourceLocale,

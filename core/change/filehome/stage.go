@@ -411,6 +411,16 @@ func (st *staged) writeEdition(ctx context.Context, f *stagedFile, je *joinedEdi
 	if inPlace {
 		return st.writeEditionInPlace(ctx, f, je, ix, changed, gone)
 	}
+	// The file is written again from the document, with the translations into
+	// one language.
+	var other *change.Error
+	if je.spelled, other = st.languageOf(je); other != nil {
+		keys := make([]string, 0, len(changed))
+		for si := range changed {
+			keys = append(keys, ix.keys[si])
+		}
+		return st.refuseEach(je, keys, func([]string) *change.Error { return other })
+	}
 	// written maps the id of each block the change gave new runs to its
 	// place in the document, for a block the writer refuses.
 	written := map[string]int{}
@@ -452,7 +462,7 @@ func (st *staged) editionPass(ctx context.Context, je *joinedEdition, changed ma
 	return func(out io.Writer) error {
 		si := 0
 		return pass{src: src, format: s.doc.Format, locale: s.doc.SourceLocale, encoding: s.doc.Encoding, out: out,
-			writeLocale: je.key.Locale, writerSource: src,
+			writeLocale: je.key.Locale, spelled: je.spelled, writerSource: src,
 			fn: func(b *model.Block) error {
 				runs, ok := changed[si]
 				if ok && !gone[si] && written != nil {
@@ -589,8 +599,8 @@ func (st *staged) writeEditionInPlace(ctx context.Context, f *stagedFile, je *jo
 	var err error
 	f.tmp, f.after, f.diff, err = st.write(ctx, je.file.Path, src, func(out io.Writer) error {
 		return pass{src: src, format: je.file.Format, locale: s.doc.SourceLocale, target: lang, encoding: s.doc.Encoding, out: out,
-			writeLocale: lang,
-			edits:       func() bool { return true },
+			writeLocale: lang, declared: true,
+			edits: func() bool { return true },
 			fn: func(b *model.Block) error {
 				if _, ok := docBlock[ti]; ok {
 					written[b.ID] = ti

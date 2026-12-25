@@ -2492,6 +2492,54 @@ func (c *Connector) readBlocks(ctx context.Context, filePath, formatName string)
 	return blocks, err
 }
 
+// heldLanguage is the project's name for the language of the translations in the
+// file f, at filePath: de for a file that names de-DE. The push sends them under
+// it. A file that names no language, or its source language, holds the one whose
+// target it is. It is empty for a file that holds none of the project's
+// languages, and for one that is the target of several and names none of them.
+// f is at its start again afterwards.
+func (c *Connector) heldLanguage(reader format.DataFormatReader, f *os.File, filePath string) (model.LocaleID, error) {
+	item := c.itemFor(filePath)
+	if item == nil {
+		return "", nil
+	}
+	named, err := format.NamedTranslationLanguages(reader, &model.RawDocument{URI: filePath, Reader: io.NopCloser(f)})
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return "", fmt.Errorf("read %s: %w", filePath, err)
+	}
+	targets := item.ResolvedTargetLanguages(nil, c.project.Recipe.Defaults)
+	another := false
+	for _, target := range targets {
+		spelled, other := format.SpellingOf(target, c.sourceLanguage(), named)
+		if !spelled.IsEmpty() {
+			return target, nil
+		}
+		another = another || len(other) > 0
+	}
+	if _, ok := reader.(format.TranslationLanguages); !ok || another || item.Target == "" {
+		return "", nil
+	}
+	rel, err := c.project.RelativePath(filePath)
+	if err != nil {
+		return "", nil //nolint:nilerr // a file outside the project is nobody's target
+	}
+	rel = filepath.ToSlash(rel)
+	var held model.LocaleID
+	for _, target := range targets {
+		if filepath.ToSlash(filepath.Clean(c.resolveTargetPath(rel, string(target)))) != rel {
+			continue
+		}
+		if !held.IsEmpty() {
+			return "", nil
+		}
+		held = target
+	}
+	return held, nil
+}
+
 // readBlocksAndMedia reads a file and extracts both blocks and media using the format reader.
 //
 // The media it returns outlive this call, because a push scans every changed
@@ -2527,11 +2575,23 @@ func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName
 	}
 	defer f.Close()
 
+	held, err := c.heldLanguage(reader, f, filePath)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The language of the texts says what a file that names it for its
+	// translations holds. A read for no translations goes by the file alone.
+	var source model.LocaleID
+	if !held.IsEmpty() {
+		source = c.sourceLanguage()
+	}
 	doc := &model.RawDocument{
-		URI:      filePath,
-		FormatID: formatName,
-		Reader:   f,
-		ReaderAt: f,
+		URI:          filePath,
+		FormatID:     formatName,
+		SourceLocale: source,
+		TargetLocale: held,
+		Reader:       f,
+		ReaderAt:     f,
 	}
 	// A package format reads its entries straight out of the file handle
 	// instead of buffering the container.
@@ -2626,7 +2686,7 @@ func (c *Connector) resolveTargetPath(itemName, locale string) string {
 		if it.Item.Target == "" {
 			return ""
 		}
-		resolved, err := coreproj.ResolveTargetPath(pattern, it.Item.Base, it.Item.Target, itemName, locale)
+		resolved, err := coreproj.ResolveTargetPathIn(pattern, it.Item.Base, it.Item.Target, itemName, locale, recipe.Defaults.LocaleFormat)
 		if err != nil {
 			return "" // a name the template cannot hold safely has no target
 		}

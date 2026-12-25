@@ -183,7 +183,7 @@ func trackedPaths(proj *coreproj.KapiProject, root string) (map[string]bool, err
 				continue
 			}
 			for _, target := range it.Item.ResolvedTargetLanguages(it.Collection, proj.Defaults) {
-				out, err := coreproj.ResolveTargetPath(pattern, it.Item.Base, it.Item.Target, rel, string(target))
+				out, err := coreproj.ResolveTargetPathIn(pattern, it.Item.Base, it.Item.Target, rel, string(target), proj.Defaults.LocaleFormat)
 				if err != nil {
 					continue // a name the template cannot hold safely has no target
 				}

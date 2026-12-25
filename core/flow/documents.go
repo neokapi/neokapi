@@ -8,6 +8,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/tool"
 )
 
@@ -60,6 +61,9 @@ func (d Document) Edits() bool { return d.TargetLocale.IsEmpty() && d.InPlace() 
 
 // Documents follows the documents a run writes.
 type Documents interface {
+	// Destination is the file d's bytes end up in: d.OutputPath, or, for a
+	// document written to a draft first, the file the draft is delivered to.
+	Destination(d Document) string
 	// Open is called once per document, before the run reads it. A nil run
 	// commits the document as the default does.
 	Open(ctx context.Context, d Document) (DocumentRun, error)
@@ -110,7 +114,11 @@ func (r *FileRunner) openDocument(ctx context.Context, flowName string, tools []
 		Flow: flowName, InputPath: inputPath, OutputPath: outputPath,
 		TargetLocale: model.LocaleID(targetLang), Format: formatName, OutputFormat: outputFormat,
 	}
-	w := &writtenDocument{before: before, edits: d.Edits()}
+	spelled, err := r.checkLanguage(d)
+	if err != nil {
+		return nil, err
+	}
+	w := &writtenDocument{before: before, edits: d.Edits(), spelled: spelled}
 	if r.cfg.Documents != nil {
 		d.Tools = make([]string, 0, len(tools))
 		for _, t := range tools {
@@ -127,10 +135,30 @@ func (r *FileRunner) openDocument(ctx context.Context, flowName string, tools []
 	return w, nil
 }
 
+// checkLanguage is filehome.Home.CheckLanguage for the file d ends up in.
+func (r *FileRunner) checkLanguage(d Document) (spelled model.LocaleID, err error) {
+	if r.cfg.FormatReg == nil || d.TargetLocale.IsEmpty() {
+		return "", nil
+	}
+	held, err := r.cfg.FormatReg.NewReader(registry.FormatID(d.OutputFormat))
+	if err != nil {
+		return "", nil //nolint:nilerr // the run reports a format it has no reader for
+	}
+	defer held.Close()
+	dest := d.OutputPath
+	if r.cfg.Documents != nil {
+		dest = r.cfg.Documents.Destination(d)
+	}
+	return r.home().CheckLanguage(dest, held, r.cfg.SourceLocale, d.TargetLocale)
+}
+
 // writtenDocument is one document on its way to the file home: the digest of
 // the destination the run began from, and the caller's follower.
 type writtenDocument struct {
 	before string
+	// spelled is how the file the run writes over names the language of the
+	// run, and empty when it does not (filehome.Home.CheckLanguage).
+	spelled model.LocaleID
 	// edits says the run edits its own content in place (Document.Edits).
 	edits bool
 	run   DocumentRun
