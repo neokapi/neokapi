@@ -845,6 +845,11 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     // Stories exercise the full surface, so the mock caller holds every
     // permission unless a story overrides it.
     getCallerPermissions: async () => ({ permissions: [...ALL_PERMISSIONS], languages: [] }),
+    getWorkspacePermissions: async () => ({
+      permissions: [...ALL_PERMISSIONS],
+      languages: [],
+      suggests_voices: false,
+    }),
     updateProject: async () => sampleProject,
     deleteProject: noop,
     uploadFiles: async (_ws, _projectId, files): Promise<UploadFilesResult> => {
@@ -1573,7 +1578,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     getVoiceProfile: notImpl,
     createVoiceProfile: notImpl,
     updateVoiceProfile: notImpl,
-    deleteVoiceProfile: noop,
+    deleteVoiceProfile: async () => true,
     getVoiceSummary: async () => ({
       stream: "main",
       overall: null,

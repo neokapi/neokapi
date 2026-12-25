@@ -158,6 +158,13 @@ func (p Principal) Limited() bool {
 	return false
 }
 
+// ResolvedIn reports whether what the principal holds in projectID was read, so
+// that At and ReachIn answer for that project and not for the principal's own.
+func (p Principal) ResolvedIn(projectID string) bool {
+	_, there := p.Elsewhere[projectID]
+	return there || projectID == p.ProjectID
+}
+
 // InProjects is the principal with what it holds on each of projects besides
 // its own, as at resolves it there, so an effect that lands in several of them
 // is judged where it lands. It holds nothing where it has no standing. An

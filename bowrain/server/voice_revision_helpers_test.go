@@ -70,7 +70,15 @@ func createVoiceProfile(t *testing.T, s *Server, p *coreprofile.VoiceProfile) {
 	// Written by a member who manages voice profiles, as the route writes.
 	writer := principal.Principal{Kind: principal.Person, UserID: "voice-writer", WorkspaceID: p.Scope,
 		Project: platauth.PermAll, Workspace: platauth.PermAll}
-	res, err := s.writeVoiceProfile(principal.WithContext(t.Context(), writer), p.Scope, voicewrite.Write{
+	projects, err := s.ContentStore.ListWorkspaceProjects(t.Context(), p.Scope)
+	require.NoError(t, err)
+	var ids []string
+	for _, proj := range projects {
+		ids = append(ids, proj.ID)
+	}
+	everywhere, err := writer.InProjects(ids, func(string) (principal.Principal, error) { return writer, nil })
+	require.NoError(t, err)
+	res, err := s.writeVoiceProfile(principal.WithContext(t.Context(), everywhere), p.Scope, voicewrite.Write{
 		After: p, Actor: optypes.Actor{Kind: optypes.ActorPerson}, Note: "written by the test",
 		PushedBy: writer.Pusher(),
 	})

@@ -82,6 +82,10 @@ const (
 	// its stream and did not end within the time a request waits. Nothing was
 	// written. Retry-After says when to send the request again.
 	CodePushInProgress = "push_in_progress"
+	// CodeContextUnread is a request that turns on what governs its content (a
+	// voice, the terms, where the content sits), when a part of that could not
+	// be read. The body names the part.
+	CodeContextUnread = "context_unread"
 
 	// CodeGovernanceMoved is a compare-and-swap failure on a stream's freshness
 	// ref: the write asserted the governance component it last observed, and
@@ -207,6 +211,12 @@ var messages = map[string]string{
 // fall back to the code string itself, so "message" is always present.
 func MessageFor(code string, details map[string]any) string {
 	switch code {
+	case CodeContextUnread:
+		part := "What holds for this content"
+		if p, ok := details["part"].(string); ok && p != "" {
+			part = strings.ToUpper(p[:1]) + p[1:]
+		}
+		return part + " could not be read just now. Try again."
 	case "project_limit_reached":
 		// Free's project ceiling is an abuse guard rather than a plan feature
 		// (see billing.ProjectAbuseCap), so the sentence does not offer an

@@ -154,6 +154,11 @@
       "description": "list a workspace's jobs by its id",
       "identity": "fd193a2a2087f3924d59bb4c21d7637e",
       "names": ["list a workspace's jobs by its id"]
+    },
+    "27": {
+      "description": "what a job's drafts are written without",
+      "identity": "e66f669079fce38ec67591e1e5a82582",
+      "names": ["what a job's drafts are written without"]
     }
   },
   "knowledge_schema_migrations": {

@@ -120,6 +120,28 @@ describe("RollupMatrix judges each project against its own profile bar", () => {
     offset: 0,
   };
 
+  it("says why a project's voice is not named", async () => {
+    const { profile_id: _id, profile_name: _name, ...unnamed } = rollup.projects[0];
+    const row = (project_id: string, voice_state?: "unread" | "unusable") => ({
+      ...unnamed,
+      project_id,
+      voice_state,
+    });
+    const adapter = mockAdapter({
+      getVoiceRollup: vi.fn().mockResolvedValue({
+        ...rollup,
+        projects: [row("none"), row("later", "unread"), row("gone", "unusable")],
+      }),
+      listVoiceProfiles: vi.fn().mockResolvedValue([]),
+    });
+    renderWithProviders(<RollupMatrix />, adapter);
+    const rows = await screen.findAllByTestId("dashboard-project");
+    const voice = (n: number) => rows[n].querySelector("[data-slot='dashboard-project-profile']");
+    expect(voice(0)).toHaveTextContent("no voice");
+    expect(voice(1)).toHaveTextContent("voice not read");
+    expect(voice(2)).toHaveTextContent("voice not usable");
+  });
+
   it("shows an 85 below the bar under min_score 90 and above it under the default", async () => {
     const adapter = mockAdapter({
       getVoiceRollup: vi.fn().mockResolvedValue(rollup),

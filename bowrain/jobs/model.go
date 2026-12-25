@@ -77,9 +77,19 @@ type TranslationJob struct {
 	// provider, as an overlay's job does. The server queues one when an AI
 	// budget gate refuses drafting, so the work it holds is only what memory
 	// could not answer.
-	RecycleOnly bool      `json:"recycle_only,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	RecycleOnly bool `json:"recycle_only,omitempty"`
+	// LeftOut names what is bound at the item and does not govern the job's
+	// drafts, each with the reason and what puts it right
+	// (GoverningContext.LeftOut).
+	LeftOut   []string  `json:"left_out,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// LeftOutLine is the sentence a run says once for each thing the drafts of its
+// jobs leave out (TranslationJob.LeftOut).
+func LeftOutLine(why string) string {
+	return "Drafts are written without a part of their context: " + why + "."
 }
 
 // IsPlatformProvider returns true if the job should use the platform-provided

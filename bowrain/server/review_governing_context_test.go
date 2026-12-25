@@ -46,6 +46,8 @@ func (a governingAuthStore) GetUser(_ context.Context, id string) (*platauth.Use
 func governingLedgerFixture(t *testing.T) (*Server, platstore.ContentStore, *platstore.Project) {
 	t.Helper()
 	cs, voiceCtx, proj := editorVoiceContextFixture(t)
+	proj.Properties = map[string]string{coreprofile.PropertyProfileID: "bp-1"}
+	require.NoError(t, cs.UpdateProject(t.Context(), proj))
 	srv := &Server{
 		ContentStore: cs,
 		VoiceStore:   voiceCtx.Voice,
@@ -87,11 +89,11 @@ func TestPlatformApprovalRecordsTheGoverningContext(t *testing.T) {
 
 	// The same value the translate binding folds, which is what a producer
 	// stamps on the target it writes.
-	cfg := jobs.BuildTranslateConfig(t.Context(), jobs.TranslateBinding{
+	cfg := boundConfig(t, jobs.TranslateBinding{
 		Store:            cs,
 		Voice:            srv.VoiceStore,
 		WorkspaceDefault: srv.editorVoiceContext().WorkspaceDefault,
-		Terms:            editorTerms(t.Context(), srv.editorVoiceContext(), "acme", proj.ID),
+		Terms:            termsFor(t, srv.editorVoiceContext(), "acme", proj.ID),
 		Project:          proj,
 		WorkspaceID:      proj.WorkspaceID,
 		ProjectID:        proj.ID,
@@ -193,4 +195,27 @@ func TestReviewContextReadsTheRecordedGoverningContext(t *testing.T) {
 	require.NotNil(t, row)
 	assert.Equal(t, governing, recordedGoverning(row))
 	assert.Empty(t, recordedGoverning(nil), "no record is no context")
+}
+
+// An approval made while the voice cannot be read is recorded, and names no
+// context. One whose bound voice no longer exists names what did govern it.
+func TestPlatformApproval_NamesNoContextItCouldNotRead(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err   error
+		names bool
+	}{
+		"the voice was not read": {errors.New("connection reset"), false},
+		"the voice is gone":      {coreprofile.ErrProfileNotFound, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, cs, proj := governingLedgerFixture(t)
+			sb := storedBlockFor(t, cs, proj.ID)
+			whole := ledgerFor(t, srv, proj.ID).governingFingerprint(t.Context(), sb, "fr")
+			srv.VoiceStore = failingVoiceStore{err: tc.err}
+
+			got := ledgerFor(t, srv, proj.ID).governingFingerprint(t.Context(), sb, "fr")
+			assert.NotEqual(t, whole, got)
+			assert.Equal(t, tc.names, got != "")
+		})
+	}
 }

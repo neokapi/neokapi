@@ -47,7 +47,7 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 			voice := vs.Bind(tx).InWorkspace(wsID)
 			// Every read the write makes runs on this transaction, never a
 			// second pooled connection.
-			ledger := &workspaceVoiceLedger{wsID: wsID, reads: cs.LedgerReadsOn(tx), principal: who,
+			ledger := &workspaceVoiceLedger{wsID: wsID, reads: cs.LedgerReadsOn(tx), principal: who, everywhere: s.judgedEverywhere,
 				tx: func(ctx context.Context, do func(ctx context.Context, tx platstore.ContextTx) error) error {
 					return do(ctx, applier.ContextTx())
 				},
@@ -66,7 +66,7 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 		if !ok {
 			return voicewrite.Result{}, errNoContextTx
 		}
-		ledger = &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects}, principal: who,
+		ledger = &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects}, principal: who, everywhere: s.judgedEverywhere,
 			tx: txs.InContextTx}
 	}
 	return voicewrite.Apply(ctx, s.voiceIn(wsID), ledger, w)
@@ -206,7 +206,10 @@ type workspaceVoiceLedger struct {
 	// principal is who writes, and tx runs the append of a write's segments
 	// on the transaction they are stored on.
 	principal principal.Principal
-	tx        func(ctx context.Context, do func(ctx context.Context, tx platstore.ContextTx) error) error
+	// everywhere refuses a principal that was not resolved in each of the
+	// projects (Server.judgedEverywhere).
+	everywhere func(p principal.Principal, projects []voicewrite.Project) error
+	tx         func(ctx context.Context, do func(ctx context.Context, tx platstore.ContextTx) error) error
 	// log and voice, when set, keep the workspace's voice rows as a read
 	// model of the logs, on the write's transaction (voicewrite.Projection).
 	log   *voicelog.Log
@@ -247,8 +250,18 @@ func (r pooledLedgerReads) ListWorkspaceProjects(ctx context.Context, workspaceI
 
 var _ voicewrite.Ledger = (*workspaceVoiceLedger)(nil)
 
-// Projects implements voicewrite.Ledger.
+// Projects implements voicewrite.Ledger. It refuses a principal whose rights in
+// one of the projects were not read, so a write is judged everywhere or not made.
 func (l *workspaceVoiceLedger) Projects(ctx context.Context) ([]voicewrite.Project, error) {
+	projects, err := l.bound(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return projects, l.everywhere(l.principal, projects)
+}
+
+// bound lists the workspace's projects whose context is bound to a project key.
+func (l *workspaceVoiceLedger) bound(ctx context.Context) ([]voicewrite.Project, error) {
 	if l.wsID == "" {
 		return nil, nil
 	}
@@ -277,9 +290,11 @@ func (l *workspaceVoiceLedger) Find(ctx context.Context, p voicewrite.Project, o
 	return voicewrite.FindStored(ctx, l.reads, p, opID)
 }
 
-// Principal implements voicewrite.Ledger.
-func (l *workspaceVoiceLedger) Principal(context.Context) (principal.Principal, error) {
-	return l.principal, nil
+// Principal implements voicewrite.Ledger. Apply asks for it before it writes
+// anything, so a principal that Projects refuses is refused here.
+func (l *workspaceVoiceLedger) Principal(ctx context.Context) (principal.Principal, error) {
+	_, err := l.Projects(ctx)
+	return l.principal, err
 }
 
 // Admit implements voicewrite.Ledger.

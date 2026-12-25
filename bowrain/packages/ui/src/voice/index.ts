@@ -4,6 +4,7 @@ export { VoiceFindingsList } from "./VoiceFindingsList";
 export { VoiceDimensionBreakdown } from "./VoiceDimensionBreakdown";
 export { VoiceProfileEditor } from "./VoiceProfileEditor";
 export { VoiceProfileList } from "./VoiceProfileList";
+export { VoiceIsSuggested, whoDecidesVoices } from "./VoiceDecision";
 export { VoiceMCPGuide } from "./VoiceMCPGuide";
 export { VoiceProfileWizard } from "./VoiceProfileWizard";
 export { StarterPackPicker } from "./StarterPackPicker";

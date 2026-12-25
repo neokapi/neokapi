@@ -37,6 +37,7 @@ var openReads = map[string]string{
 	"/api/v1/:ws/voice/rollup":      "sums the projects the caller may view",
 
 	"/api/v1/:ws/:id/permissions":          "the caller's own permissions",
+	"/api/v1/:ws/permissions":              "the caller's own permissions",
 	"/api/v1/:ws/tokens":                   "the caller's own API tokens",
 	"/api/v1/:ws/notifications":            "the caller's own notifications",
 	"/api/v1/:ws/notification-preferences": "the caller's own preferences",

@@ -275,6 +275,39 @@ describe("ContextScanReview", () => {
     expect(onApproved).toHaveBeenCalledWith(expect.objectContaining({ id: "prof-created" }));
   });
 
+  it("says before and after that the profile and the terms are suggestions", async () => {
+    const user = userEvent.setup();
+    const { adapter, approveContextScan } = reviewAdapter();
+    adapter.getWorkspacePermissions = async () => ({
+      permissions: [],
+      languages: [],
+      suggests_voices: true,
+    });
+    approveContextScan.mockResolvedValue({
+      profile: null,
+      profile_action: "suggested",
+      concepts_created: 0,
+      concepts_suggested: 3,
+      concepts_existing: 0,
+      concept_ids: [],
+    });
+    const onApproved = vi.fn();
+    renderWithProviders(
+      <ContextScanReview scanId="scan-1" draft={sampleContextScanDraft} onApproved={onApproved} />,
+      adapter,
+    );
+    expect(await screen.findByText(/Your change is a suggestion/)).toHaveTextContent(
+      "A member who manages voice profiles in the whole workspace decides it.",
+    );
+    await user.click(screen.getByRole("button", { name: "Suggest the profile" }));
+    const said = await screen.findByRole("status");
+    expect(said).toHaveTextContent("The voice is a suggestion now.");
+    expect(said).toHaveTextContent("The terms are suggestions now.");
+    expect(onApproved).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(onApproved).toHaveBeenCalledWith(null);
+  });
+
   it("says that approving creates the first project in an empty workspace", async () => {
     const { adapter } = reviewAdapter([]);
     renderWithProviders(

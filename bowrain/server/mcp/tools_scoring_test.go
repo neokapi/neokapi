@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -240,4 +241,31 @@ func TestRewriteInVoice_CleanText(t *testing.T) {
 	assert.Equal(t, "Use the workspace.", out.Rewritten)
 	assert.Empty(t, out.Changes)
 	assert.Empty(t, out.Skipped)
+}
+
+// unreadableVoices is a voice store whose reads fail.
+type unreadableVoices struct{ memVoiceStore }
+
+func (unreadableVoices) GetProfile(context.Context, string) (*coreprofile.VoiceProfile, error) {
+	return nil, errors.New("pq: connection to 10.0.4.7 refused")
+}
+
+// The assistant reads why no voice answers: which one is bound and gone, or
+// that the read failed. It never reads what the store said.
+func TestScoreVoiceCompliance_AVoiceThatCannotBeUsed(t *testing.T) {
+	ask := func(profile string, broken bool) string {
+		ms := scoringTestServer(&scopeContentStore{project: &store.Project{
+			WorkspaceID: "ws1", Properties: map[string]string{coreprofile.PropertyProfileID: profile},
+		}}, "")
+		if broken {
+			ms.voiceStore = &unreadableVoices{}
+		}
+		_, _, err := ms.handleScoreVoiceCompliance(t.Context(), nil, scoreVoiceComplianceInput{Text: "hello world", ProjectID: "hex-proj"})
+		require.Error(t, err)
+		return shown(t.Context(), "score_voice_compliance", err).Error()
+	}
+	gone, unread := ask("hex-gone", false), ask("hex2", true)
+	assert.Contains(t, gone, "hex-gone")
+	assert.NotContains(t, unread, "10.0.4.7")
+	assert.NotContains(t, unread, "hex2")
 }

@@ -26,21 +26,26 @@ import (
 	"github.com/neokapi/neokapi/terms"
 )
 
-// ErrVoiceProfileNotFound reports a voice profile a store does not hold.
-var ErrVoiceProfileNotFound = errors.New("voice profile not found")
+// ErrVoiceProfileNotFound reports a voice profile a store does not hold
+// (profile.ErrProfileNotFound).
+var ErrVoiceProfileNotFound = coreprofile.ErrProfileNotFound
 
 // LookupProfile finds a profile in a voice store by id, by its slugged name,
-// then by name ignoring case. A nil store holds nothing.
+// then by name ignoring case. A nil store holds nothing. A store that cannot be
+// read is an error of its own: nothing says that it holds no such profile.
 func LookupProfile(ctx context.Context, store ProfileReader, name string) (*coreprofile.VoiceProfile, error) {
 	notFound := fmt.Errorf("%w: %q", ErrVoiceProfileNotFound, name)
 	if store == nil {
 		return nil, notFound
 	}
-	if p, err := store.GetProfile(ctx, name); err == nil {
-		return p, nil
-	}
-	if p, err := store.GetProfile(ctx, coreprofile.Slug(name)); err == nil {
-		return p, nil
+	for _, id := range []string{name, coreprofile.Slug(name)} {
+		p, err := store.GetProfile(ctx, id)
+		if err != nil && !errors.Is(err, ErrVoiceProfileNotFound) {
+			return nil, err
+		}
+		if err == nil && p != nil {
+			return p, nil
+		}
 	}
 	profiles, err := store.ListProfiles(ctx, "")
 	if err != nil {
@@ -78,8 +83,12 @@ func LoadVoice(ctx context.Context, store ProfileReader, rc *project.ResolvedGov
 		lookup = LookupProfile
 	}
 	if rc.Profile != "" && rc.VoiceField == project.DefaultVoiceField {
-		if p, err := lookup(ctx, store, rc.Profile); err == nil {
+		p, err := lookup(ctx, store, rc.Profile)
+		if err == nil {
 			return p, "store:" + p.ID, true, nil
+		}
+		if !errors.Is(err, ErrVoiceProfileNotFound) {
+			return nil, "", false, err
 		}
 	}
 	bv := rc.Voice

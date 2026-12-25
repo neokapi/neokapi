@@ -225,3 +225,32 @@ func TestReviewContext_HeldTermsServeWhoMaySeeTheProject(t *testing.T) {
 	refused("member", "handbook")
 	seen("owner", "handbook", "syndicate")
 }
+
+// governanceUnread is a content store whose kapi.yaml cannot be read.
+type governanceUnread struct{ platstore.ContentStore }
+
+func (governanceUnread) GetProjectGovernance(context.Context, string, string) (*platstore.ProjectGovernance, error) {
+	return nil, errors.New("dial tcp db.internal:5432: connection refused")
+}
+
+// Limits that cannot be read are a note on the point, so that a translation with
+// none shown does not read as one that may be any length.
+func TestReviewContext_SaysThatTheLimitsCouldNotBeRead(t *testing.T) {
+	s, wsID := memoryHarness(t)
+	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{pendingFrBlock("a", "Open the app", "Ouvrir l'application")})
+	col := &platstore.Collection{ProjectID: projID, Name: "app", Kind: platstore.CollectionUploaded, Stream: "main"}
+	require.NoError(t, s.ContentStore.CreateCollection(t.Context(), col))
+	require.NoError(t, s.ContentStore.StoreItem(t.Context(), projID, "main", &platstore.Item{Name: "greetings.txt", Format: "txt", ItemType: "file", CollectionID: col.ID}))
+	proj, err := s.ContentStore.GetProject(t.Context(), projID)
+	require.NoError(t, err)
+	blocks, err := s.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: projID, Stream: "main", ItemName: "greetings.txt"})
+	require.NoError(t, err)
+	require.Len(t, blocks, 1)
+	require.Equal(t, ids["Open the app"], blocks[0].Block.ID)
+
+	s.ContentStore = governanceUnread{s.ContentStore}
+	out := reviewContextResponse{}
+	s.fillReviewPoint(t.Context(), &out, proj, blocks[0], "main", "fr", nil, nil)
+	assert.Equal(t, []string{"the limits that hold here could not be read; try again"}, out.Point.Notes)
+	assert.Nil(t, out.Point.Length)
+}

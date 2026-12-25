@@ -1,11 +1,18 @@
 import { Badge, Button, Card, Checkbox, Input, Label, Switch } from "@neokapi/ui-primitives";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import type { VoiceProfile, ToneProfile, StyleRules, VoiceExample } from "../voice/types";
-import type { ContextScanDraft, ContextScanFieldEvidence } from "../types/api";
+import type {
+  ContextScanApproveResult,
+  ContextScanDraft,
+  ContextScanFieldEvidence,
+} from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useProjects } from "../hooks/useProjectApi";
+import { useWorkspacePermissions } from "../hooks/useWorkspacePermissions";
+import { VoiceIsSuggested, whoDecidesTerms, whoDecidesVoices } from "../voice/VoiceDecision";
 import { PersonalityTagPicker } from "../voice/PersonalityTagPicker";
 import { ToneSpectrumSelector } from "../voice/ToneSpectrumSelector";
 import { ExamplesEditor } from "../voice/ExamplesEditor";
@@ -27,8 +34,8 @@ export interface ContextScanReviewProps {
   /** The scan being reviewed, which Approve applies. */
   scanId: string;
   draft: ContextScanDraft;
-  /** Called with the created profile after a successful approve. */
-  onApproved: (profile: VoiceProfile) => void;
+  /** Called with the stored profile after an approve, or null for one that is a suggestion. */
+  onApproved: (profile: VoiceProfile | null) => void;
   /** Re-runs the scan with the same request. */
   onRegenerate?: () => void;
   /** Debounce for the live tester (ms). Tests lower it. */
@@ -132,6 +139,9 @@ function ContextScanReviewEditor({
   );
   const [approving, setApproving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // What the approval left as suggestions, which the page says before it goes on.
+  const [waiting, setWaiting] = useState<ContextScanApproveResult | null>(null);
+  const { data: may } = useWorkspacePermissions();
 
   const evidence = voice.evidence?.fields ?? {};
 
@@ -169,6 +179,10 @@ function ContextScanReviewEditor({
       if (result.project_created) {
         void queryClient.invalidateQueries({ queryKey: ["projects", ws] });
       }
+      if (result.profile_action === "suggested" || result.concepts_suggested) {
+        setWaiting(result);
+        return;
+      }
       onApproved(result.profile);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -191,6 +205,26 @@ function ContextScanReviewEditor({
     approving,
     onApproved,
   ]);
+
+  if (waiting) {
+    return (
+      <div role="status" className="max-w-prose space-y-4 text-sm text-muted-foreground">
+        {waiting.profile_action === "suggested" && (
+          <p>
+            {t("The voice is a suggestion now.")} {whoDecidesVoices()}
+          </p>
+        )}
+        {!!waiting.concepts_suggested && (
+          <p>
+            {t("The terms are suggestions now.")} {whoDecidesTerms()}
+          </p>
+        )}
+        <Button variant="outline" size="sm" onClick={() => onApproved(waiting.profile)}>
+          {t("Continue")}
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div data-testid="context-scan-review" className="flex gap-6">
@@ -383,6 +417,8 @@ function ContextScanReviewEditor({
           </p>
         )}
 
+        {may?.suggests_voices && <VoiceIsSuggested />}
+
         {error && (
           <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
             {error}
@@ -407,6 +443,8 @@ function ContextScanReviewEditor({
               <>
                 <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> Creating…
               </>
+            ) : may?.suggests_voices ? (
+              t("Suggest the profile")
             ) : (
               "Approve and create profile"
             )}

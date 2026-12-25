@@ -185,10 +185,12 @@ func TestRunManager_CancelRun(t *testing.T) {
 	require.NoError(t, NewAutomationRunManager(nil, nil).CancelRun(ctx, runID, "x"))
 }
 
-// statusJobStore answers GetJob with the status recorded per id.
+// statusJobStore answers GetJob with the status recorded per id, and with
+// leftOut as what each job's drafts leave out.
 type statusJobStore struct {
 	stubJobStore
 	statuses map[string]jobs.JobStatus
+	leftOut  []string
 }
 
 func (s *statusJobStore) GetJob(_ context.Context, id string) (*jobs.TranslationJob, error) {
@@ -196,7 +198,7 @@ func (s *statusJobStore) GetJob(_ context.Context, id string) (*jobs.Translation
 	if !ok {
 		return nil, errors.New("no such job")
 	}
-	return &jobs.TranslationJob{ID: id, Status: st}, nil
+	return &jobs.TranslationJob{ID: id, Status: st, LeftOut: s.leftOut}, nil
 }
 
 // seedTrackedStep creates a running run with one running auto_translate step
@@ -221,6 +223,36 @@ func newCheckingTracker(store *bstore.AutomationRunStore, js jobs.JobStore, n Au
 	}
 	tr.SetRunNotifier(n)
 	return tr
+}
+
+// A step whose jobs all drafted without the same voice says so once, when it
+// ends.
+func TestStepTracker_SaysOnceWhatTheDraftsLeaveOut(t *testing.T) {
+	store := newTestRunStore(t)
+	runID, stepID := seedTrackedStep(t, store, []string{"job-1", "job-2"})
+	js := &statusJobStore{leftOut: []string{"the voice is gone"}, statuses: map[string]jobs.JobStatus{
+		"job-1": jobs.StatusCompleted, "job-2": jobs.StatusProcessing,
+	}}
+	tr := newCheckingTracker(store, js, &recordingNotifier{})
+	warnings := func() (out []string) {
+		logs, err := store.ListLogs(t.Context(), runID, stepID, 10)
+		require.NoError(t, err)
+		for _, l := range logs {
+			if l.Level == "warn" {
+				out = append(out, l.Message)
+			}
+		}
+		return out
+	}
+
+	tr.TrackStep(stepID, "", false)
+	tr.checkPending()
+	assert.Empty(t, warnings())
+
+	js.statuses["job-2"] = jobs.StatusCompleted
+	tr.checkPending()
+	tr.checkPending()
+	assert.Equal(t, []string{jobs.LeftOutLine("the voice is gone")}, warnings())
 }
 
 // TestStepTracker_ClosesStepAndSettlesRunFromStepRecord proves a step

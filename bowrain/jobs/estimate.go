@@ -193,7 +193,10 @@ func (l *estimateLocale) add(ctx context.Context, tm memory.Store, tb terms.Term
 		l.resolved = true
 		l.recycle = tm != nil && memoryHoldsPair(ctx, tm, source, l.target)
 		if l.recycle {
-			l.rules = recycleTermRules(ctx, tb, proj, source, l.target)
+			var err error
+			if l.rules, err = RecycleTermRules(ctx, tb, proj, source, l.target); err != nil {
+				return err
+			}
 		}
 	}
 

@@ -755,9 +755,10 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		return err
 	}
 
-	// Bind the project's standing brand context from the server's own stores,
-	// the same instances the voice and terminology surfaces use. Everything in
-	// it is optional: missing stores mean a bare translation, never an error.
+	// Bind the project's standing context from the server's own stores, the
+	// same instances the voice and terminology surfaces use. A store the server
+	// does not have means a bare translation, and one that cannot be read is
+	// answered as such.
 	voiceCtx := s.editorVoiceContext()
 
 	commit, err := s.requestCommit(c, pid)

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"time"
@@ -123,10 +124,16 @@ func (s *Server) HandleListVoiceSuggestions(c *echo.Context) error {
 		return decideError(c, err)
 	}
 	questions := st.questions()
+	reads := &storeReads{LogReader: view.reader}
 	for _, sg := range ops {
-		change, err := projector.VoiceChangeOf(ctx, view.reader, sg)
+		change, err := projector.VoiceChangeOf(ctx, reads, sg)
 		if err != nil {
-			return serverErr(c, err)
+			if reads.failed != nil {
+				return serverErr(c, reads.failed)
+			}
+			slog.WarnContext(ctx, "a suggested voice cannot be read, so it is left out of the list",
+				"project", c.Param("id"), "op", sg.ID, "error", err)
+			continue
 		}
 		by := view.by[sg.ID]
 		row := VoiceSuggestion{ID: sg.ID, By: by.UserID, Tool: by.Tool, At: sg.At, Change: change}
@@ -192,10 +199,14 @@ func (s *Server) resolveVoiceSuggestion(c *echo.Context, by string) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	member, err := s.memberEverywhere(c, s.ledgerMemberOf(c))
+	if err != nil {
+		return err
+	}
 	objects, _ := s.contextObjects()
 	log := &contextLog{
 		objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
-		member: s.ledgerMemberOf(c), nameOf: s.ledgerName,
+		member: member, nameOf: s.ledgerName,
 	}
 	var judged contextop.Judged
 	log.onJudged = func(j contextop.Judged) { judged = j }
@@ -252,6 +263,9 @@ func (s *Server) answerVoiceQuestion(c *echo.Context, write string, accept bool,
 	}
 	if err != nil {
 		return true, serverErr(c, err)
+	}
+	if st.member, err = s.memberEverywhere(c, st.member); err != nil {
+		return true, err
 	}
 	recorded, err := s.recordVoiceAnswer(ctx, st, plan, *d.Voice, accept)
 	if err != nil {

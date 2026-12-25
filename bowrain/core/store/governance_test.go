@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/fstest"
 
@@ -64,18 +65,36 @@ func TestItemConstraints_ResolvesTheItemsPoint(t *testing.T) {
 	held := holding(t, constrainedRecipe)
 	ui := &Collection{Name: "ui"}
 
-	toolbar := ItemConstraints(t.Context(), held, "p1", "main", ui, "ui/toolbar.json")
+	toolbar, err := ItemConstraints(t.Context(), held, "p1", "main", ui, "ui/toolbar.json")
+	require.NoError(t, err)
 	assert.Equal(t, 12, toolbar.MaxChars, "the file's context file's limit")
 	assert.Equal(t, "phone", toolbar.Surface, "at its channel's surface")
 
-	menu := ItemConstraints(t.Context(), held, "p1", "main", ui, "ui/menu.json")
+	menu, err := ItemConstraints(t.Context(), held, "p1", "main", ui, "ui/menu.json")
+	require.NoError(t, err)
 	assert.Zero(t, menu.MaxChars, "an item without a limit has no hard limit")
 	assert.Equal(t, "phone", menu.Surface)
 
-	assert.True(t, ItemConstraints(t.Context(), held, "p1", "feature", ui, "ui/toolbar.json").IsZero(),
-		"a stream that holds no document constrains nothing")
-	assert.True(t, ItemConstraints(t.Context(), struct{}{}, "p1", "main", ui, "ui/toolbar.json").IsZero(),
-		"a store that keeps no governance constrains nothing")
+	none, err := ItemConstraints(t.Context(), held, "p1", "feature", ui, "ui/toolbar.json")
+	require.NoError(t, err)
+	assert.True(t, none.IsZero(), "a stream that holds no document constrains nothing")
+	none, err = ItemConstraints(t.Context(), struct{}{}, "p1", "main", ui, "ui/toolbar.json")
+	require.NoError(t, err)
+	assert.True(t, none.IsZero(), "a store that keeps no governance constrains nothing")
+}
+
+type unreadGovernance struct{ err error }
+
+func (u unreadGovernance) GetProjectGovernance(context.Context, string, string) (*ProjectGovernance, error) {
+	return nil, u.err
+}
+
+// A document that could not be read is an error: an item without limits would
+// say that none hold.
+func TestItemConstraints_AFailedReadIsAnError(t *testing.T) {
+	down := errors.New("connection refused")
+	_, err := ItemConstraints(t.Context(), unreadGovernance{err: down}, "p1", "main", &Collection{Name: "ui"}, "ui/toolbar.json")
+	require.ErrorIs(t, err, down)
 }
 
 // A document is decoded once per digest and shared.

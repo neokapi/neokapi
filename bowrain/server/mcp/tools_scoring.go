@@ -35,9 +35,9 @@ type voiceScopeInput struct {
 // organizational hierarchy (collection → stream → project → workspace default).
 // locale and channel overrides are applied to the selected profile. The
 // scope's author persona, if any, is then layered on inside the brand's
-// guardrails, and an unknown persona leaves the base profile unchanged. Returns an error
-// when no profile is bound at any level, matching the prior behavior of an
-// empty/unknown profile ID.
+// guardrails, and an unknown persona leaves the base profile unchanged. It is a
+// refusal when no profile is bound at any level, and when the one bound cannot be
+// used (voicescope.LeftOut). A voice that could not be read is any other error.
 //
 // The returned context carries the caller, and the returned id is the project
 // the call is about, empty for none.
@@ -57,6 +57,9 @@ func (s *MCPServer) resolveProfile(ctx context.Context, c call, profileID string
 	})
 	if profileID != "" && errors.Is(err, voice.ErrProfileNotFound) {
 		return ctx, "", nil, refusal.Newf("voice profile %q not found", profileID)
+	}
+	if why := voicescope.LeftOut(err, ""); why != "" {
+		return ctx, "", nil, refusal.New(why)
 	}
 	if err != nil {
 		return ctx, "", nil, err

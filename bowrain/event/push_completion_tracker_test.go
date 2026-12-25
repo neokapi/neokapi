@@ -31,6 +31,9 @@ func (s *stubJobStore) UpdateJobProgress(ctx context.Context, id string, epoch i
 func (s *stubJobStore) UpdateJobMemorySplit(ctx context.Context, id string, epoch int64, viaMemory, viaAI int) error {
 	return nil
 }
+func (s *stubJobStore) UpdateJobLeftOut(ctx context.Context, id string, epoch int64, leftOut []string) error {
+	return nil
+}
 func (s *stubJobStore) UpdateJobStatus(ctx context.Context, id string, status jobs.JobStatus, errMsg string) error {
 	return nil
 }

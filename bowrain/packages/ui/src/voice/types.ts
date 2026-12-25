@@ -294,6 +294,11 @@ export interface VoiceRollupEntry {
   /** Effective bound profile (resolution ladder); absent when nothing is bound. */
   profile_id?: string;
   profile_name?: string;
+  /**
+   * Why the row names no profile although one is bound: it could not be read
+   * just now, or nothing can be held to it. Absent when none is bound.
+   */
+  voice_state?: "unread" | "unusable";
   /** What its translations scored on average when last recorded; null when none had a score. */
   overall: number | null;
   dimensions?: DimensionScore[];

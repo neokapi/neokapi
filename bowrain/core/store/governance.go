@@ -4,7 +4,6 @@ import (
 	"container/list"
 	"context"
 	"fmt"
-	"log/slog"
 	"sync"
 	"time"
 
@@ -167,25 +166,34 @@ func DecodeGovernance(g *ProjectGovernance) (*project.KapiProject, error) {
 
 // ItemConstraints is the constraint the stream's governance document binds at
 // an item's point, in its collection, now, with the surface profiles and the
-// allowance the project's operation log holds (WithProjectContextAssets). A
-// stream with no document, or one that cannot be read, constrains nothing; the
-// failure is logged, since the constraint is advisory to a draft and a check
-// alike. Assets that cannot be read leave the surface as a bare coordinate,
-// also logged.
-func ItemConstraints(ctx context.Context, s any, projectID, stream string, col *Collection, item string) constraint.Constraint {
-	p, err := GovernanceProject(ctx, s, projectID, stream)
+// allowance the project's operation log holds (ItemGovernance). A stream with
+// no document constrains nothing.
+func ItemConstraints(ctx context.Context, s any, projectID, stream string, col *Collection, item string) (constraint.Constraint, error) {
+	p, err := ItemGovernance(ctx, s, projectID, stream)
 	if err != nil {
-		slog.Warn("governance: read the stream's document", "project_id", projectID, "stream", stream, "error", err)
-		return constraint.Constraint{}
-	}
-	if p, err = WithProjectContextAssets(ctx, s, projectID, p); err != nil {
-		slog.Warn("governance: read the project's surface profiles", "project_id", projectID, "error", err)
+		return constraint.Constraint{}, err
 	}
 	collection := ""
 	if col != nil {
 		collection = col.Name
 	}
-	return GovernanceConstraints(p, collection, item, time.Now().UTC())
+	return GovernanceConstraints(p, collection, item, time.Now().UTC()), nil
+}
+
+// ItemGovernance is the project a stream's governance document holds, with the
+// project's context assets attached (WithProjectContextAssets), or nil when the
+// stream holds no document. A document or assets that cannot be read are an
+// error: the content sits under limits, and an answer without them would say
+// that there are none.
+func ItemGovernance(ctx context.Context, s any, projectID, stream string) (*project.KapiProject, error) {
+	p, err := GovernanceProject(ctx, s, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("read the stream's kapi.yaml: %w", err)
+	}
+	if p, err = WithProjectContextAssets(ctx, s, projectID, p); err != nil {
+		return nil, fmt.Errorf("read the project's surface profiles: %w", err)
+	}
+	return p, nil
 }
 
 // GovernanceConstraints is the length and modality constraint the recipe binds

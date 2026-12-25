@@ -256,7 +256,8 @@ func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID
 // Otherwise it is resolved through jobs.TranslateBinding, the binding the
 // editor translate and the worker's jobs read. No voice and no terms yield
 // the empty fingerprint, which reads as an ad-hoc decision and never fails the
-// review.
+// review. So does a context that cannot be read: the decision then names none,
+// rather than one that did not govern it.
 //
 // The ledger resolves each item's points once per locale.
 func (l *reviewLedger) governingFingerprint(ctx context.Context, sb *venue.StoredBlock, locale string) string {
@@ -267,10 +268,15 @@ func (l *reviewLedger) governingFingerprint(ctx context.Context, sb *venue.Store
 	if sb.Block != nil {
 		ref = constraint.BlockOf(sb.Block)
 	}
-	return l.stampsFor(ctx, sb.ItemName, locale).For(ref).ContextFP
+	stamps := l.stampsFor(ctx, sb.ItemName, locale)
+	if stamps == nil {
+		return ""
+	}
+	return stamps.For(ref).ContextFP
 }
 
-// stampsFor resolves the stamps of an item's blocks for a locale, once.
+// stampsFor resolves the stamps of an item's blocks for a locale, once. It is
+// nil when what governs the item could not be read.
 func (l *reviewLedger) stampsFor(ctx context.Context, itemName, locale string) *coreprofile.PlacedStamps {
 	key := [2]string{itemName, locale}
 	if stamps, ok := l.governing[key]; ok {
@@ -290,7 +296,6 @@ func (l *reviewLedger) stampsFor(ctx context.Context, itemName, locale string) *
 		Store:            l.srv.ContentStore,
 		Voice:            voiceCtx.Voice,
 		WorkspaceDefault: voiceCtx.WorkspaceDefault,
-		Terms:            editorTerms(ctx, voiceCtx, l.workspaceSlug, l.projectID),
 		Project:          l.project,
 		WorkspaceID:      l.project.WorkspaceID,
 		ProjectID:        l.projectID,
@@ -298,7 +303,21 @@ func (l *reviewLedger) stampsFor(ctx context.Context, itemName, locale string) *
 		ItemName:         itemName,
 		TargetLocale:     model.LocaleID(locale),
 	}
-	stamps := b.Stamps(ctx)
+	var stamps *coreprofile.PlacedStamps
+	tb, err := editorTerms(ctx, voiceCtx, l.workspaceSlug, l.projectID)
+	if err != nil {
+		err = b.TermsUnread(ctx, err)
+	} else {
+		b.Terms = tb
+		var governs jobs.GoverningContext
+		if governs, err = b.Resolve(ctx); err == nil {
+			stamps = governs.Stamps()
+		}
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "a decision is recorded without the context that governs it, which could not be read",
+			"project", l.projectID, "stream", l.stream, "item", itemName, "error", err)
+	}
 	l.governing[key] = stamps
 	return stamps
 }

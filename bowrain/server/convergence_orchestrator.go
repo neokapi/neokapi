@@ -99,6 +99,9 @@ type convergenceOrchestrator struct {
 	// drafters holds the runs that have named the provider drafting them, so
 	// each run names it once however many passes and locales it drafts.
 	drafters map[string]bool // runID → named
+	// leftOut holds what each run has said its drafts are written without, so
+	// a run says each once.
+	leftOut map[string]map[string]bool // runID → reason
 	// recycled names each view and language an overlay's production pass
 	// has recycled (convergence_overlay.go), freed when the view ends.
 	recycled map[recycledKey][]string
@@ -170,6 +173,7 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		cancels:  map[string]context.CancelFunc{},
 		tokens:   map[string]int{},
 		drafters: map[string]bool{},
+		leftOut:  map[string]map[string]bool{},
 		recycled: map[recycledKey][]string{},
 
 		instanceID:      id.New(),
@@ -200,13 +204,15 @@ func (o *convergenceOrchestrator) addRunTokens(runID string, tokens int) {
 
 // takeRunTokens reads and clears a run's accumulated AI token usage, called
 // once, at the terminal state, so the map never grows past the in-flight runs.
-// It also forgets whether the run named its drafting provider.
+// It also forgets whether the run named its drafting provider, and what it said
+// its drafts leave out.
 func (o *convergenceOrchestrator) takeRunTokens(runID string) int {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	n := o.tokens[runID]
 	delete(o.tokens, runID)
 	delete(o.drafters, runID)
+	delete(o.leftOut, runID)
 	return n
 }
 
@@ -219,6 +225,41 @@ func (o *convergenceOrchestrator) firstDraft(runID string) bool {
 		return false
 	}
 	o.drafters[runID] = true
+	return true
+}
+
+// sayLeftOut says in a run's log what the drafts of its jobs are written
+// without. Every job at the same binding meets the same missing voice, so the
+// run and the service log get one line for each reason and not one for each job.
+func (o *convergenceOrchestrator) sayLeftOut(ctx context.Context, projectID, stream, runID string, pass int, jobList []*jobs.TranslationJob, emit *convergence.Emitter) {
+	for _, j := range jobList {
+		for _, why := range j.LeftOut {
+			if !o.firstLeftOut(runID, why) {
+				continue
+			}
+			slog.WarnContext(ctx, "convergence: drafts are written without a part of their context",
+				"project", projectID, "stream", stream, "run", runID, "left_out", why)
+			emit.Emit(convergence.Event{
+				Type:    convergence.EventLog,
+				Stage:   convergence.StageAITranslate,
+				Pass:    pass,
+				Message: jobs.LeftOutLine(why),
+			})
+		}
+	}
+}
+
+// firstLeftOut reports whether a run has yet to say why, marking it said.
+func (o *convergenceOrchestrator) firstLeftOut(runID, why string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.leftOut[runID][why] {
+		return false
+	}
+	if o.leftOut[runID] == nil {
+		o.leftOut[runID] = map[string]bool{}
+	}
+	o.leftOut[runID][why] = true
 	return true
 }
 
@@ -1494,6 +1535,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 					inProgress++
 				}
 			}
+			o.sayLeftOut(ctx, projectID, stream, runID, pass, jobList, emit)
 			passTokens = tokens
 			split = passSplit(o.localeTranslatedBlocks(ctx, proj, stream, locale), viaMemory, viaAI)
 			emit.Emit(convergence.Event{

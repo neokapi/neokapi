@@ -103,7 +103,9 @@ func (f priorFixture) fingerprint(t *testing.T) string {
 	t.Helper()
 	proj, err := f.cs.GetProject(t.Context(), f.projectID)
 	require.NoError(t, err)
-	fp := jobTranslateBinding(f.deps, f.job("fp"), proj).GoverningFingerprint(t.Context())
+	_, governs, err := jobGoverningContext(t.Context(), f.deps, f.job("fp"), proj)
+	require.NoError(t, err)
+	fp := governs.Fingerprint()
 	require.NotEmpty(t, fp, "the item is governed, so an approval records a context")
 	return fp
 }

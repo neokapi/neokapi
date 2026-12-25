@@ -903,15 +903,13 @@ func (a *workerWorkspaceDefault) WorkspaceVoiceProfileID(ctx context.Context, wo
 
 // newWorkerTermsResolver returns a terms resolver by workspace id, backed by the
 // same PostgreSQL terms the server uses (NewPostgresStoreFromDB), so a
-// translation job's prompt reads the very terminology the editor and
-// term-check enforce. It caches one store per workspace (mirrors
-// newWorkerMemoryResolver); a resolution failure yields nil so the job degrades to
-// a translation without terminology rather than failing.
+// translation job's prompt reads the terms that the editor and term-check
+// enforce. It caches one store per workspace, as newWorkerMemoryResolver does. A
+// store that cannot be opened is an error, and the job is tried again.
 //
 // Every write through a resolved store is recorded in the operation log of
-// the projects of the workspace. Without the auth store there is nobody to
-// record it for, and every job runs without terminology rather than writing
-// terms unrecorded.
+// the projects of the workspace, so without the auth store, which says who may
+// write there, no store is opened.
 func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, workspaces *auth.PostgresAuthStore) jobs.TermsResolver {
 	var cache sync.Map // workspace id -> fwterms.Terminology
 	principals := &principal.Resolver{Store: workspaces}

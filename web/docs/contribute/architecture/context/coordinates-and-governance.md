@@ -472,6 +472,11 @@ The result, a `ResolvedGovernance`, is ready to apply. It contains:
 - the validity window;
 - any fallback.
 
+A bound voice or terms store that cannot be read is an error, never an empty
+result. A caller that went on without it would check or write content under
+rules that nobody chose. What a server does with that error is in
+[server convergence](../server/server-convergence.md#governing-a-draft).
+
 The struct listings and the rules for matching comments are in
 [kapi.yaml project manifest](../../implementation/context/kapi-project-file.md#the-context-space).
 

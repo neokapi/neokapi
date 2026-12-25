@@ -9,8 +9,10 @@ import {
   PageHeader,
 } from "@neokapi/ui-primitives";
 import { useState, useCallback, useMemo } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import type { VoiceProfile } from "./types";
 import { VoiceProfileCard } from "./VoiceProfileCard";
+import { VoiceIsSuggested } from "./VoiceDecision";
 import { ContextScanLocalLaneCard } from "../context-scan/ContextScanLocalLaneCard";
 import { ListCapRow } from "../components/ListCapRow";
 import { Plus, Search, Sparkles } from "../components/icons";
@@ -22,7 +24,10 @@ interface VoiceProfileListProps {
   profiles: VoiceProfile[];
   onSelect: (profile: VoiceProfile) => void;
   onCreate: () => void;
-  onDelete: (profileId: string) => Promise<void>;
+  /** Answers false where the deletion stands as a suggestion. */
+  onDelete: (profileId: string) => Promise<boolean>;
+  /** The reader may only suggest a change to a voice. */
+  suggests?: boolean;
   /** Opens the correction-review surface for a profile (correction-learning loop). */
   onReview?: (profileId: string) => void;
   /** Opens the AI context scan (epic 016). Renders the empty-state CTA when set. */
@@ -40,6 +45,7 @@ export function VoiceProfileList({
   onSelect,
   onCreate,
   onDelete,
+  suggests,
   onReview,
   onScanVoice,
   onLocalLane,
@@ -47,6 +53,7 @@ export function VoiceProfileList({
   onOpenCompliance,
 }: VoiceProfileListProps) {
   const [deleteTarget, setDeleteTarget] = useState<VoiceProfile | null>(null);
+  const [waits, setWaits] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -63,11 +70,13 @@ export function VoiceProfileList({
   const handleConfirmDelete = useCallback(async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    let suggested = false;
     try {
-      await onDelete(deleteTarget.id);
+      suggested = !(await onDelete(deleteTarget.id));
     } finally {
       setDeleting(false);
-      setDeleteTarget(null);
+      setWaits(suggested);
+      if (!suggested) setDeleteTarget(null);
     }
   }, [deleteTarget, onDelete]);
 
@@ -165,23 +174,43 @@ export function VoiceProfileList({
 
       <Dialog
         open={!!deleteTarget}
-        onOpenChange={(open: boolean) => !open && setDeleteTarget(null)}
+        onOpenChange={(open: boolean) => {
+          if (open) return;
+          setDeleteTarget(null);
+          setWaits(false);
+        }}
       >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Delete profile</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Are you sure you want to delete &ldquo;{deleteTarget?.name}&rdquo;? This action cannot
-            be undone.
-          </p>
+          {waits ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("Suggested. It waits for approval.")}
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Are you sure you want to delete &ldquo;{deleteTarget?.name}&rdquo;? This action cannot
+              be undone.
+            </p>
+          )}
+          {suggests && !waits && <VoiceIsSuggested />}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>
-              Cancel
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDeleteTarget(null);
+                setWaits(false);
+              }}
+              disabled={deleting}
+            >
+              {waits ? t("Close") : t("Cancel")}
             </Button>
-            <Button variant="destructive" onClick={handleConfirmDelete} disabled={deleting}>
-              {deleting ? "Deleting..." : "Delete"}
-            </Button>
+            {!waits && (
+              <Button variant="destructive" onClick={handleConfirmDelete} disabled={deleting}>
+                {deleting ? "Deleting..." : "Delete"}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

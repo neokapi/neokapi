@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -468,7 +469,7 @@ func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 				// rows. So publish a FRESH message and ACK this one; ClaimJob
 				// dedups a stray redelivery. nack() is the fallback when the
 				// enqueue fails.
-				if eqErr := deps.Queue.Enqueue(postCtx, jobID); eqErr != nil {
+				if eqErr := enqueueAfter(postCtx, deps.Queue, jobID, retryDelay(processErr)); eqErr != nil {
 					slog.WarnContext(postCtx, "job transient failure; re-enqueue failed, nacking instead",
 						"job_id", jobID, "error", processErr, "enqueue_error", eqErr)
 					nack()
@@ -947,6 +948,18 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "blocked": strconv.Itoa(checkRedraft.blocked)})
 	}
 
+	// What governs the translation, read once before the job recycles or drafts
+	// anything (GoverningContext). A context that cannot be read ends the
+	// attempt here: what earlier attempts wrote stays, no model is called, and
+	// the queue delivers the job again.
+	var binding TranslateBinding
+	var governs GoverningContext
+	if len(storedBlocks) > 0 {
+		if binding, governs, err = jobGoverningContext(ctx, deps, job, proj); err != nil {
+			return fmt.Errorf("%w, so the job stopped before it drafted anything; try again", err)
+		}
+	}
+
 	// The drafts this job writes go through the stream's change service, as
 	// the tool that produced them: the state each block was read in is
 	// recorded before the recycle pass and the translate tool change it.
@@ -976,8 +989,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// A re-draft asks for a new answer: recycling would hand back the one the
 	// block holds.
 	if tm != nil && job.RedraftBlock == "" {
-		rules := recycleTermRules(ctx, resolveJobTerms(deps, job), proj, srcLocale, tgtLocale)
-		res, rerr := recycleBlocks(ctx, tm, storedBlocks, srcLocale, tgtLocale, ledger, rules)
+		res, rerr := recycleBlocks(ctx, tm, storedBlocks, srcLocale, tgtLocale, ledger, governs.TermRules)
 		if rerr != nil {
 			// A content memory failure must never block the paid translation path: fall
 			// back to translating everything, exactly as before.
@@ -1066,12 +1078,13 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		return nil
 	}
 
-	// A voice binding that does not resolve leaves the drafts without the
-	// voice; the job's output says so.
-	if why := jobTranslateBinding(deps, job, proj).VoiceUnresolved(ctx); why != "" {
-		emitLog(deps, job.StepID, "warn",
-			fmt.Sprintf("These drafts are written without the voice: %s.", why),
-			map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "check": VoiceUnresolvedCheck})
+	// A voice or rules bound here that cannot be used leave the drafts without
+	// them. The job's row says so, and the run that waits for the job says it
+	// once for all of its jobs (LeftOutLine).
+	if !slices.Equal(governs.LeftOut, job.LeftOut) {
+		if err := deps.JobStore.UpdateJobLeftOut(ctx, job.ID, epoch, governs.LeftOut); err != nil {
+			slog.WarnContext(ctx, "record what a job's drafts leave out failed", "job_id", job.ID, "error", err)
+		}
 	}
 
 	// Where this attempt starts. Chunks persist as they complete, so an attempt
@@ -1105,7 +1118,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	}
 	prov := resolved.LLM
 
-	cfg := jobTranslateConfig(ctx, deps, job, proj, storedBlocks)
+	cfg := jobTranslateConfig(ctx, job, binding, governs, storedBlocks)
 	repeats := watchRepeats(&cfg.ReviewFeedback)
 	checkRedraft.feedback(&cfg.ReviewFeedback, unitByBlockID)
 	if n := len(cfg.ReviewFeedback.Units); n > 0 {
@@ -1533,10 +1546,10 @@ func estimateTokens(blocks []*venue.StoredBlock) int {
 
 // jobTranslateConfig builds the AI translate tool config for a translation job:
 // the locale/batching plumbing this queue decides, and the governing context
-// the shared assembly binds (BuildTranslateConfig), so a queued translation and
-// an interactive one carry the same voice, terminology, protected terms,
-// content memory, neighbourhood and point.
-func jobTranslateConfig(ctx context.Context, deps *WorkerDeps, job *TranslationJob, proj *store.Project, blocks []*venue.StoredBlock) tools.AITranslateConfig {
+// the job resolved, through the shared assembly (BuildTranslateConfig), so a
+// queued translation and an interactive one carry the same voice, terminology,
+// protected terms, content memory, neighbourhood and point.
+func jobTranslateConfig(ctx context.Context, job *TranslationJob, b TranslateBinding, g GoverningContext, blocks []*venue.StoredBlock) tools.AITranslateConfig {
 	// Default batch/concurrency for automation jobs if not explicitly set.
 	batchSz := 20
 	if job.BatchSize > 0 {
@@ -1547,17 +1560,27 @@ func jobTranslateConfig(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		concurrency = job.Concurrency
 	}
 
-	b := jobTranslateBinding(deps, job, proj)
 	b.BatchSize = batchSz
 	b.BatchConcurrency = concurrency
 	b.Blocks = blocks
-	return BuildTranslateConfig(ctx, b)
+	return BuildTranslateConfig(ctx, b, g)
+}
+
+// jobGoverningContext is what a job's translation is bound to, and what governs
+// it, resolved once.
+func jobGoverningContext(ctx context.Context, deps *WorkerDeps, job *TranslationJob, proj *store.Project) (TranslateBinding, GoverningContext, error) {
+	b, err := jobTranslateBinding(ctx, deps, job, proj)
+	if err != nil {
+		return b, GoverningContext{}, err
+	}
+	g, err := b.Resolve(ctx)
+	return b, g, err
 }
 
 // jobTranslateBinding gathers what a job's translation is governed by: the
 // stores the worker was wired with, the project it runs over, and the item
 // whose collection places the content.
-func jobTranslateBinding(deps *WorkerDeps, job *TranslationJob, proj *store.Project) TranslateBinding {
+func jobTranslateBinding(ctx context.Context, deps *WorkerDeps, job *TranslationJob, proj *store.Project) (TranslateBinding, error) {
 	b := TranslateBinding{
 		Project:      proj,
 		WorkspaceID:  job.WorkspaceID,
@@ -1567,14 +1590,18 @@ func jobTranslateBinding(deps *WorkerDeps, job *TranslationJob, proj *store.Proj
 		TargetLocale: model.LocaleID(job.TargetLocale),
 	}
 	if deps == nil {
-		return b
+		return b, nil
 	}
 	b.Store = deps.ContentStore
 	b.Voice = deps.VoiceStore
 	b.WorkspaceDefault = deps.WorkspaceDefault
-	b.Terms = resolveJobTerms(deps, job)
 	b.Memory = resolveJobMemory(deps, job)
-	return b
+	tb, err := resolveJobTerms(deps, job)
+	if err != nil {
+		return b, b.TermsUnread(ctx, err)
+	}
+	b.Terms = tb
+	return b, nil
 }
 
 // jobStreamName is the stream a job reads and writes. Empty means "main", so an

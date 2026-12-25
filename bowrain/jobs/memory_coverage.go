@@ -33,7 +33,10 @@ func MemoryCoverage(ctx context.Context, tm memory.Store, tb terms.Terminology, 
 		}
 		stored = append(stored, &venue.StoredBlock{Block: b.CopyEditionSet(), ProjectID: proj.ID})
 	}
-	rules := recycleTermRules(ctx, tb, proj, source, target)
+	rules, err := RecycleTermRules(ctx, tb, proj, source, target)
+	if err != nil {
+		return 0, err
+	}
 	res, err := recycleBlocks(ctx, tm, stored, source, target, nil, rules)
 	if err != nil {
 		return 0, err

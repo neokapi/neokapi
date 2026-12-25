@@ -104,7 +104,7 @@ func TestPlatformApprovalRecordsThePlacedBlocksPoint(t *testing.T) {
 		Store:            cs,
 		Voice:            srv.VoiceStore,
 		WorkspaceDefault: srv.editorVoiceContext().WorkspaceDefault,
-		Terms:            editorTerms(t.Context(), srv.editorVoiceContext(), "acme", proj.ID),
+		Terms:            termsFor(t, srv.editorVoiceContext(), "acme", proj.ID),
 		Project:          proj,
 		WorkspaceID:      proj.WorkspaceID,
 		ProjectID:        proj.ID,
@@ -112,12 +112,14 @@ func TestPlatformApprovalRecordsThePlacedBlocksPoint(t *testing.T) {
 		ItemName:         "src/en.json",
 		TargetLocale:     "fr",
 	}
-	assert.Equal(t, binding.GoverningFingerprint(t.Context()), body, "a block placed nowhere records the item's point")
+	governs, err := binding.Resolve(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, governs.Fingerprint(), body, "a block placed nowhere records the item's point")
 
 	// The server's draft of each block is stamped with what the decision
 	// records: the translate config carries the placements, and the tool
 	// stamps a block through PlacedAt.
-	cfg := jobs.BuildTranslateConfig(t.Context(), binding)
+	cfg := jobs.BuildTranslateConfig(t.Context(), binding, governs)
 	require.Len(t, cfg.Placements, 1)
 	require.NotNil(t, cfg.Placements[0].Profile)
 	assert.Equal(t, "mobile", cfg.Placements[0].Profile.ID, "the mobile point's voice drafts the placed block")

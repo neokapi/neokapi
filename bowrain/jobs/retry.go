@@ -161,9 +161,27 @@ func (e *deferredError) Unwrap() error { return e.err }
 // what "the upstream is in trouble" means.
 //
 // Work that panicked is tried again too, within the same attempt limit: a
-// panic can depend on what else was running.
+// panic can depend on what else was running. So is a translation whose
+// governing context could not be read (ContextUnreadError). A part that can
+// never be read, such as a stored voice profile that does not decode, ends with
+// the last attempt.
 func isTransientError(err error) bool {
-	return panicked(err) || resilience.IsUpstreamFailure(err)
+	return panicked(err) || ContextUnread(err) != nil || resilience.IsUpstreamFailure(err)
+}
+
+// contextReadRetryDelay is how long a job whose governing context could not be
+// read waits before its next attempt. The usual cause is a database that does not
+// answer for a moment, which attempts made one straight after the other all meet.
+const contextReadRetryDelay = 20 * time.Second
+
+// retryDelay is how long a job that failed with err waits before it is
+// delivered again. An AI call has waited between its own tries already
+// (resilience), so its job is delivered at once.
+func retryDelay(err error) time.Duration {
+	if ContextUnread(err) != nil {
+		return contextReadRetryDelay
+	}
+	return 0
 }
 
 // deferralFor returns the deferral describing err when it is an open-circuit
