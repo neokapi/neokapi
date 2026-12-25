@@ -936,14 +936,17 @@ func readReturnedXLIFF(ctx context.Context, root, path string, targets []model.L
 		return nil, err
 	}
 	defer f.Close()
-	doc := &model.RawDocument{URI: path, Reader: f, FormatID: "xliff2"}
-	for _, named := range format.NamedTranslationLanguages(reader, doc) {
-		doc.TargetLocale = projectSpelling(targets, named)
+	named, err := format.NamedTranslationLanguages(reader, &model.RawDocument{URI: path, Reader: io.NopCloser(f), FormatID: "xliff2"})
+	if err != nil {
+		return nil, fmt.Errorf("merge: %w", err)
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("merge: read %s: %w", path, err)
 	}
-	doc.Reader = f
+	doc := &model.RawDocument{URI: path, Reader: f, FormatID: "xliff2"}
+	for _, l := range named {
+		doc.TargetLocale = projectSpelling(targets, l)
+	}
 	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		return nil, fmt.Errorf("xliff2 open: %w", err)
 	}

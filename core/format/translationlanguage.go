@@ -2,12 +2,15 @@ package format
 
 import (
 	"encoding/xml"
+	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/safeio"
 )
 
 // A file of a translation interchange format such as XLIFF, PO or Qt Linguist
@@ -22,26 +25,43 @@ import (
 // once and in the file's own spelling. An XLIFF 1.2 file can hold several
 // documents, each with a language of its own. It returns none for a file that
 // names none or that does not parse, which a read of the file reports.
+//
+// The error is that of reading r, such as a file over the limit of
+// NamedTranslationLanguages. The languages are then unknown, and a caller that
+// is to write over the file must not take it for one that names none.
 type TranslationLanguages interface {
-	TranslationLanguages(r io.Reader) []model.LocaleID
+	TranslationLanguages(r io.Reader) ([]model.LocaleID, error)
 }
 
 // NamedTranslationLanguages returns the languages the document doc names for
 // its translations, read by r's format (TranslationLanguages), and none for a
-// format that does not say. It consumes doc.Reader without closing it.
-func NamedTranslationLanguages(r DataFormatReader, doc *model.RawDocument) []model.LocaleID {
+// format that does not say. It consumes doc.Reader without closing it, and
+// reads no more of it than a reader of the format does (safeio.DefaultBudget).
+func NamedTranslationLanguages(r DataFormatReader, doc *model.RawDocument) ([]model.LocaleID, error) {
+	return namedTranslationLanguages(r, doc, safeio.DefaultBudget())
+}
+
+func namedTranslationLanguages(r DataFormatReader, doc *model.RawDocument, budget safeio.Budget) ([]model.LocaleID, error) {
 	named, ok := r.(TranslationLanguages)
-	if !ok || settleEncoding(r, doc) != nil {
-		return nil
+	if !ok {
+		return nil, nil
 	}
-	return named.TranslationLanguages(doc.Reader)
+	if err := settleEncoding(r, doc); err != nil {
+		return nil, err
+	}
+	languages, err := named.TranslationLanguages(budget.Reader(doc.Reader))
+	if err != nil {
+		return nil, fmt.Errorf("read the language of %s: %w", documentName(doc), err)
+	}
+	return languages, nil
 }
 
 // XMLTranslationLanguages is TranslationLanguages for a format in XML. named
 // is asked for the language each element names, and reports whether the rest of
 // the document can name another.
-func XMLTranslationLanguages(in io.Reader, named func(xml.StartElement) (lang string, more bool)) []model.LocaleID {
-	d := xml.NewDecoder(in)
+func XMLTranslationLanguages(in io.Reader, named func(xml.StartElement) (lang string, more bool)) ([]model.LocaleID, error) {
+	read := &readError{r: in}
+	d := xml.NewDecoder(read)
 	d.Strict = false
 	// The names and attributes looked at are ASCII in every charset a prolog
 	// can declare without a mark.
@@ -49,8 +69,11 @@ func XMLTranslationLanguages(in io.Reader, named func(xml.StartElement) (lang st
 	var out []model.LocaleID
 	for {
 		tok, err := d.RawToken()
+		if read.err != nil {
+			return nil, read.err
+		}
 		if err != nil {
-			return out
+			return out, nil //nolint:nilerr // the end, or a document a read of it reports
 		}
 		start, ok := tok.(xml.StartElement)
 		if !ok {
@@ -61,9 +84,24 @@ func XMLTranslationLanguages(in io.Reader, named func(xml.StartElement) (lang st
 			out = append(out, id)
 		}
 		if !more {
-			return out
+			return out, nil
 		}
 	}
+}
+
+// readError keeps the error a read of r failed with, which a parser over it can
+// report as one of the document.
+type readError struct {
+	r   io.Reader
+	err error
+}
+
+func (e *readError) Read(p []byte) (int, error) {
+	n, err := e.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		e.err = err
+	}
+	return n, err
 }
 
 // SameLanguage reports whether a and b name one language in two spellings, as

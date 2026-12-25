@@ -1,6 +1,7 @@
 package connector
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -8,6 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/po"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/safeio"
 )
 
 // bilingual are documents of formats whose files hold translations into one
@@ -55,9 +60,11 @@ func TestPublishIntoTheLanguageAFileNames(t *testing.T) {
 		for _, tc := range []struct {
 			name, document, there, want string
 			left                        platconn.LeftOutReason
+			beside                      bool // the file goes beside the document
 		}{
 			{name: "the document is the translation", document: bilingualFile(name, spelled, "Akten"), want: bilingualFile(name, spelled, "Dateien")},
 			{name: "a file in another spelling", document: bilingualFile(name, "", ""), there: bilingualFile(name, spelled, "Akten"), want: "the spelling"},
+			{name: "a template that names its own language", document: bilingualFile(name, "en", "Files"), want: bilingualFile(name, "de", "Dateien"), beside: true},
 			{name: "a document of another language", document: bilingualFile(name, "fr", "Fichiers"), left: platconn.LeftOutOtherLanguage},
 			{name: "a file of another language", document: bilingualFile(name, "", ""), there: bilingualFile(name, "fr", "Fichiers"), left: platconn.LeftOutOtherLanguage},
 		} {
@@ -66,8 +73,10 @@ func TestPublishIntoTheLanguageAFileNames(t *testing.T) {
 				c := setupFileConnector(t, base)
 				path := name
 				writeFile(t, base, name, tc.document)
-				if tc.there != "" {
+				if tc.there != "" || tc.beside {
 					path = "de/" + name
+				}
+				if tc.there != "" {
 					writeFile(t, base, path, tc.there)
 				}
 				german := translated(t, c, name, path, map[string]string{"Files": "Dateien"})
@@ -93,4 +102,35 @@ func TestPublishIntoTheLanguageAFileNames(t *testing.T) {
 			})
 		}
 	}
+}
+
+// unreadPO reads PO files whose language it can't read, as one over the limit
+// of a read.
+type unreadPO struct{ *po.Reader }
+
+func (unreadPO) TranslationLanguages(io.Reader) ([]model.LocaleID, error) {
+	return nil, safeio.ErrByteBudget
+}
+
+// A file whose language can't be read can hold any. A delivery leaves it as it
+// is and says so, and writes the other ones.
+func TestPublishLeavesAFileWhoseLanguageCantBeRead(t *testing.T) {
+	base := t.TempDir()
+	c := setupFileConnector(t, base)
+	french := bilingualFile("app.po", "fr", "Fichiers")
+	writeFile(t, base, "app.po", bilingualFile("app.po", "", ""))
+	writeFile(t, base, "de/app.po", french)
+	writeFile(t, base, "app.xlf", bilingualFile("app.xlf", "", ""))
+	catalog := translated(t, c, "app.po", "de/app.po", map[string]string{"Files": "Dateien"})
+	other := translated(t, c, "app.xlf", "de/app.xlf", map[string]string{"Files": "Dateien"})
+	catalog.Locale, other.Locale = "de", "de"
+	c.formatRegistry.RegisterReader("po", func() format.DataFormatReader { return unreadPO{po.NewReader()} }, po.NewReader().Signature(), "PO")
+
+	report, err := c.Publish(t.Context(), []platconn.DocumentTranslation{catalog, other}, platconn.PublishOptions{})
+	require.NoError(t, err)
+	require.Len(t, report.LeftOut, 1)
+	assert.Equal(t, "de/app.po", report.LeftOut[0].Path)
+	assert.Equal(t, platconn.LeftOutUnreadable, report.LeftOut[0].Reason)
+	assert.Equal(t, french, readFile(t, base, "de/app.po"))
+	assert.Contains(t, readFile(t, base, "de/app.xlf"), "Dateien")
 }

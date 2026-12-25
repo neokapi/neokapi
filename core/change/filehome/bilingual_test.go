@@ -2,6 +2,8 @@ package filehome_test
 
 import (
 	"context"
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,7 +13,9 @@ import (
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/filehome"
+	"github.com/neokapi/neokapi/core/formats/po"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/safeio"
 )
 
 const frenchPO = "msgid \"\"\nmsgstr \"\"\n\"Language: fr\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\nmsgid \"Hello\"\nmsgstr \"Bonjour\"\n"
@@ -344,4 +348,26 @@ func TestFileHome_ABilingualTranslationFileHoldsTheEditionAsItsTranslation(t *te
 			assert.Equal(t, tc.source, f.read(t, "messages.po"), "the source catalog is untouched")
 		})
 	}
+}
+
+// unreadPO reads PO files whose language it can't read.
+type unreadPO struct{ *po.Reader }
+
+func (unreadPO) TranslationLanguages(io.Reader) ([]model.LocaleID, error) {
+	return nil, safeio.ErrByteBudget
+}
+
+// A file whose language can't be read, as one over the limit of a read, can
+// hold any. The check before a write fails and says why.
+func TestCheckLanguage_AFileThatCantBeReadForIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.po")
+	home := filehome.New(filehome.DirLayout{Root: filepath.Dir(path), SourceLocale: "en"}, filehome.Options{})
+	reader := unreadPO{po.NewReader()}
+	_, err := home.CheckLanguage(path, reader, "en", "de")
+	require.NoError(t, err, "there is no file")
+
+	require.NoError(t, os.WriteFile(path, []byte(frenchPO), 0o644))
+	_, err = home.CheckLanguage(path, reader, "en", "de")
+	require.ErrorIs(t, err, safeio.ErrByteBudget)
+	assert.ErrorContains(t, err, "app.po")
 }

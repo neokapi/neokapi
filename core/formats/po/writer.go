@@ -304,24 +304,19 @@ func (w *Writer) writeBlockAsMsgstr(blocks map[string]*model.Block, refID string
 // msgstrText resolves what belongs in a block's msgstr slot, and whether the
 // writer can say.
 //
-// With an active locale the writer is merging that locale into the catalog, so
-// the answer is its target — empty when there is none, which is PO's spelling of
-// "untranslated" and the long-standing behaviour. A catalog in another language
-// keeps its translation where the active locale has none, unless the writer
-// writes the catalog for that locale (NameLanguage).
+// With an active locale the writer merges that locale into the catalog, and the
+// answer is its target. An entry with none is written empty, which is how PO
+// spells "untranslated". A catalog in another language keeps its translation
+// there, unless the writer writes the catalog for that locale (NameLanguage).
 //
-// With NO active locale the writer is reproducing the catalog rather than merging
-// into it, and the msgstr slot still belongs to the locale the reader attached it
-// under. The model's target for that locale is then the authority — the rule
-// #1471 established for .kbf.json, here under a non-write locale (#1482). Before this,
-// "no active locale" resolved to the empty string, so every translated msgstr was
-// rewritten empty: `kapi apply` and the MCP edit tool pass no write locale at
-// all, and `kapi ksed -i` passes one only with --target-lang, so editing a source
-// string in a translated catalog blanked every translation in it and exited 0.
+// With no active locale the writer reproduces the catalog. The slot belongs to
+// the locale the reader attached it under, and the model's target for that one
+// is the answer. An edit of a source string that names no locale (`kapi apply`,
+// `ksed -i`) keeps every translation that way.
 //
-// When no locale was recorded either — a monolingual catalog, where the msgstr
-// carries the source and no target is ever attached — the writer knows nothing
-// about the slot and says so, and its caller keeps the captured bytes.
+// A monolingual catalog records no locale: its msgstr carries the source. The
+// writer then knows nothing about the slot, and its caller keeps the captured
+// bytes.
 func (w *Writer) msgstrText(block *model.Block) (text poValue, known bool) {
 	slot, ok := format.VerbatimSlotLocale(block, propRawMsgstr)
 	switch {

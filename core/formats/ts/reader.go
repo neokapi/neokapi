@@ -113,7 +113,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 var _ format.TranslationLanguages = (*Reader)(nil)
 
 // TranslationLanguages names the language of the <TS> element.
-func (r *Reader) TranslationLanguages(in io.Reader) []model.LocaleID {
+func (r *Reader) TranslationLanguages(in io.Reader) ([]model.LocaleID, error) {
 	return format.XMLTranslationLanguages(in, func(e xml.StartElement) (string, bool) {
 		for _, a := range e.Attr {
 			if a.Name.Local == "language" {

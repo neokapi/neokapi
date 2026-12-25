@@ -862,9 +862,10 @@ func heldLocale(rel string, declared, langs []model.LocaleID) model.LocaleID {
 }
 
 // declaredLanguages are the languages a bilingual file of format name at path
-// names for its translations (App.translationLanguagesIn), without source.
+// names for its translations (App.translationLanguagesIn), without source, and
+// none for a file that can't be read, which the read of the file reports.
 func (a *App) declaredLanguages(root, name, path string, source model.LocaleID) []model.LocaleID {
-	named, _ := a.translationLanguagesIn(root, path, name)
+	named, _, _ := a.translationLanguagesIn(root, path, name)
 	return slices.DeleteFunc(slices.Clone(named), func(l model.LocaleID) bool { return format.SameLanguage(l, source) })
 }
 

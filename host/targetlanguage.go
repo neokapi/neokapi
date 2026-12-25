@@ -40,12 +40,21 @@ type targetLanguageError struct {
 	// sharedBy are the languages of the project whose target is this file,
 	// when there are several. The first has it while the file names none.
 	sharedBy []model.LocaleID
+	// unread is why the languages the file holds are not known, as for a file
+	// over the limit of a read. It can hold any, so it takes none.
+	unread error
 }
 
 func (e *targetLanguageError) Error() string { return e.target + " " + e.Reason() }
 
+func (e *targetLanguageError) Unwrap() error { return e.unread }
+
 // Reason is the error without the name of the file.
 func (e *targetLanguageError) Reason() string {
+	if e.unread != nil {
+		return fmt.Sprintf("can't be read for the language it holds, so %s gets no %s translation there: %s",
+			e.source, e.asked, termtext.Error(e.unread))
+	}
 	if len(e.sharedBy) > 0 {
 		has := e.sharedBy[:1]
 		if len(e.holds) > 0 {
@@ -106,7 +115,10 @@ func (t targetLanguages) abs(path string) string {
 func (t targetLanguages) refuse(path string, asked model.LocaleID) error {
 	path = t.abs(path)
 	_, _, name, _ := unitFormatBinding(t.app.FormatReg, t.proj, t.rf, path)
-	named, one := t.app.translationLanguagesIn(t.root, path, name)
+	named, one, err := t.app.translationLanguagesIn(t.root, path, name)
+	if err != nil {
+		return &targetLanguageError{source: filepath.ToSlash(t.rf.Relative), target: relSlash(t.root, path), asked: asked, unread: err}
+	}
 	if !one {
 		return nil
 	}
@@ -196,41 +208,45 @@ func (a *App) twoSpellings(ctx context.Context, proj *project.KapiProject, root 
 
 // translationLanguagesIn returns the languages the file at path names for its
 // translations, and none when there is no such file. one is false for a format
-// whose files hold several languages, or that does not say.
-func (a *App) translationLanguagesIn(root, path, name string) (named []model.LocaleID, one bool) {
+// whose files hold several languages, or that does not say. err says that the
+// file names languages and could not be read for them.
+func (a *App) translationLanguagesIn(root, path, name string) (named []model.LocaleID, one bool, err error) {
 	if a.FormatReg == nil {
-		return nil, false
+		return nil, false, nil
 	}
 	id := registry.FormatID(a.readFormatIn(root, path, name))
 	info := a.FormatReg.FormatInfo(id)
 	if info == nil || info.Multilingual {
-		return nil, false
+		return nil, false, nil
 	}
 	reader, err := a.FormatReg.NewReader(id)
 	if err != nil {
-		return nil, false
+		return nil, false, nil //nolint:nilerr // the read of the file reports it
 	}
 	defer reader.Close()
 	if _, ok := reader.(format.TranslationLanguages); !ok {
 		// A file of a format with one text per block is in one language.
-		return nil, !info.HoldsTranslations()
+		return nil, !info.HoldsTranslations(), nil
 	}
 	stat, err := os.Stat(path)
 	if err != nil {
-		return nil, true
+		return nil, true, nil //nolint:nilerr // there is no file
 	}
 	key := namedLanguagesKey{path: path, format: id, size: stat.Size(), modified: stat.ModTime()}
 	if held, ok := namedLanguages.Load(key); ok {
-		return held.([]model.LocaleID), true
+		return held.([]model.LocaleID), true, nil
 	}
 	f, err := rootpath.Open(root, path)
 	if err != nil {
-		return nil, true // the read of the file reports it
+		return nil, true, nil //nolint:nilerr // a write does not open it either, and reports it
 	}
 	defer f.Close()
-	named = format.NamedTranslationLanguages(reader, &model.RawDocument{URI: path, Reader: io.NopCloser(f)})
+	named, err = format.NamedTranslationLanguages(reader, &model.RawDocument{URI: relSlash(root, path), Reader: io.NopCloser(f)})
+	if err != nil {
+		return nil, true, err
+	}
 	namedLanguages.Store(key, named)
-	return named, true
+	return named, true, nil
 }
 
 // namedLanguages keeps the languages a file names while the file stays as it
@@ -268,8 +284,7 @@ func (a *App) leftOutTargets(proj *project.KapiProject, root string, resolved []
 			if target == "" {
 				continue
 			}
-			var left *targetLanguageError
-			if errors.As(languages.refuse(target, loc), &left) {
+			if left, ok := errors.AsType[*targetLanguageError](languages.refuse(target, loc)); ok {
 				out = append(out, leftOutTarget{source: rf.Path, target: target, collection: rf.Collection, err: left})
 			}
 		}

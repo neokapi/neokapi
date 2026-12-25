@@ -9,49 +9,53 @@ import (
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/safeio"
 )
-
-// maxHeaderScan is how much of a catalog a search for its header reads. A
-// header can follow a long list of translators in comments.
-const maxHeaderScan = 64 << 10
 
 var _ format.TranslationLanguages = (*Reader)(nil)
 
 // TranslationLanguages names the language the catalog's header declares, which
 // can be the source language.
-func (r *Reader) TranslationLanguages(in io.Reader) []model.LocaleID {
-	if lang := headerLanguage(in); lang != "" {
-		return []model.LocaleID{lang}
+func (r *Reader) TranslationLanguages(in io.Reader) ([]model.LocaleID, error) {
+	lang, err := headerLanguage(in)
+	if err != nil || lang == "" {
+		return nil, err
 	}
-	return nil
+	return []model.LocaleID{lang}, nil
 }
 
 // headerLanguage returns the language a catalog's header declares, as a
 // canonical locale, or "" when the header declares none or names no language
-// a locale can hold.
-func headerLanguage(in io.Reader) model.LocaleID {
-	value := headerField(in, "Language")
-	if value == "" {
-		return ""
+// a locale can hold. The error is that of reading in.
+func headerLanguage(in io.Reader) (model.LocaleID, error) {
+	value, err := headerField(in, "Language")
+	if err != nil || value == "" {
+		return "", err
 	}
 	id, err := locale.Canonical(value)
 	if err != nil {
-		return ""
+		return "", nil //nolint:nilerr // no language a locale can hold
 	}
-	return id
+	return id, nil
 }
 
 // headerField is the value of a field of a catalog's header, the entry with an
 // empty msgid that opens it. Empty when the catalog has no header or the header
-// no such field.
-func headerField(in io.Reader, field string) string {
+// no such field. The error is that of reading in, which goes on to the end of
+// the header: a long list of translators in comments can come before it.
+func headerField(in io.Reader, field string) (string, error) {
+	sc := bufio.NewScanner(in)
+	sc.Buffer(make([]byte, 0, 4096), int(safeio.DefaultMaxBytes))
+	value := scanHeaderField(sc, field)
+	return value, sc.Err()
+}
+
+func scanHeaderField(sc *bufio.Scanner, field string) string {
 	const (
 		before = iota // before the header's msgid
 		msgid         // in its msgid
 		msgstr        // in its msgstr
 	)
-	sc := bufio.NewScanner(io.LimitReader(in, maxHeaderScan))
-	sc.Buffer(make([]byte, 0, 4096), maxHeaderScan)
 	var header strings.Builder
 	state := before
 scan:

@@ -1403,8 +1403,7 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 	//
 	// When tracing, relay the executor output through a tap that records a
 	// writer enter/exit event per Part before the writer consumes it. The
-	// relay owns draining outCh and closes its own channel when outCh closes,
-	// so the no-trace path (writerIn == outCh) is byte-for-byte unchanged.
+	// relay drains outCh and closes its own channel when outCh closes.
 	// The same relay shows each block to the caller following the document
 	// (DocumentRun.Leave) as the writer receives it.
 	//

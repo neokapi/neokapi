@@ -1,9 +1,11 @@
 package format
 
 import (
+	"encoding/xml"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSetXMLLanguage(t *testing.T) {
@@ -27,6 +29,27 @@ func TestSetXMLLanguage(t *testing.T) {
 			assert.Equal(t, tc.want, string(got))
 			assert.Equal(t, tc.ok, ok)
 		})
+	}
+}
+
+// The value of an attribute stays inside the quotes the document has.
+func TestSetXMLLanguage_StaysInItsQuotes(t *testing.T) {
+	const name = `x-o'n"<e>&`
+	for tag, want := range map[string]string{
+		`<file target-language='fr' x="1">`: `<file target-language='x-o&apos;n&quot;&lt;e&gt;&amp;' x="1">`,
+		`<file target-language="fr" x='1'>`: `<file target-language="x-o'n&quot;&lt;e&gt;&amp;" x='1'>`,
+	} {
+		got, ok := SetXMLLanguage([]byte(tag), "target-language", name)
+		require.True(t, ok)
+		assert.Equal(t, want, string(got))
+
+		var e struct {
+			Language string `xml:"target-language,attr"`
+			X        string `xml:"x,attr"`
+		}
+		require.NoError(t, xml.Unmarshal(append(got, "</file>"...), &e))
+		assert.Equal(t, name, e.Language)
+		assert.Equal(t, "1", e.X)
 	}
 }
 

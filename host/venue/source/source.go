@@ -2492,6 +2492,32 @@ func (c *Connector) readBlocks(ctx context.Context, filePath, formatName string)
 	return blocks, err
 }
 
+// heldLanguage is the project's name for the language the file f, at filePath,
+// names for its translations, as de for a file that names de-DE. The push sends
+// the translations under it. It is empty for a file that names none of the
+// project's languages. f is at its start again afterwards.
+func (c *Connector) heldLanguage(reader format.DataFormatReader, f *os.File, filePath string) (model.LocaleID, error) {
+	item := c.itemFor(filePath)
+	if item == nil {
+		return "", nil
+	}
+	named, err := format.NamedTranslationLanguages(reader, &model.RawDocument{URI: filePath, Reader: io.NopCloser(f)})
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return "", fmt.Errorf("read %s: %w", filePath, err)
+	}
+	for _, l := range named {
+		for _, target := range item.ResolvedTargetLanguages(nil, c.project.Recipe.Defaults) {
+			if format.SameLanguage(l, target) {
+				return target, nil
+			}
+		}
+	}
+	return "", nil
+}
+
 // readBlocksAndMedia reads a file and extracts both blocks and media using the format reader.
 //
 // The media it returns outlive this call, because a push scans every changed
@@ -2527,11 +2553,16 @@ func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName
 	}
 	defer f.Close()
 
+	held, err := c.heldLanguage(reader, f, filePath)
+	if err != nil {
+		return nil, nil, err
+	}
 	doc := &model.RawDocument{
-		URI:      filePath,
-		FormatID: formatName,
-		Reader:   f,
-		ReaderAt: f,
+		URI:          filePath,
+		FormatID:     formatName,
+		TargetLocale: held,
+		Reader:       f,
+		ReaderAt:     f,
 	}
 	// A package format reads its entries straight out of the file handle
 	// instead of buffering the container.

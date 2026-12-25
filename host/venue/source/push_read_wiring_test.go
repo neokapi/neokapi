@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -130,4 +131,34 @@ func idsAndTexts(blocks []*model.Block) map[string]string {
 		out[b.ID] = model.RunsEditText(b.SourceRuns())
 	}
 	return out
+}
+
+// A file that spells the project's language in another way holds translations
+// into that language, and the push reads them under the project's name for it.
+// The ones of another language keep the file's name.
+func TestPushReadsTranslationsUnderTheProjectsLanguage(t *testing.T) {
+	const po = "msgid \"\"\nmsgstr \"\"\n\"Language: LANG\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\nmsgid \"Save\"\nmsgstr \"Sichern\"\n"
+	const xliff2 = `<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="LANG"><file id="f"><unit id="1"><segment><source>Save</source><target>Sichern</target></segment></unit></file></xliff>`
+	files := map[string]string{}
+	want := map[string]model.LocaleID{}
+	for lang, held := range map[string]model.LocaleID{"de-DE": "de", "de": "de", "de-AT": "de-AT", "fr": "fr"} {
+		files["po/"+lang+".po"], files["x/"+lang+".xlf"] = strings.Replace(po, "LANG", lang, 1), strings.Replace(xliff2, "LANG", lang, 1)
+		want["po/"+lang+".po"], want["x/"+lang+".xlf"] = held, held
+	}
+	conn := fileConnector(t, newScopeServer(t, "proj1", nil), []coreproj.Collection{
+		{Name: "po", Content: []coreproj.ContentItem{{Path: "po/*.po"}}},
+		{Name: "x", Content: []coreproj.ContentItem{{Path: "x/*.xlf", Format: &coreproj.FormatSpec{Name: "xliff2"}}}},
+	}, files)
+	conn.project.Recipe.Defaults.TargetLanguages = []model.LocaleID{"nb", "de"}
+	for rel, held := range want {
+		formatName := "po"
+		if strings.HasSuffix(rel, ".xlf") {
+			formatName = "xliff2"
+		}
+		blocks, err := conn.readBlocks(t.Context(), filepath.Join(conn.project.Root, filepath.FromSlash(rel)), formatName)
+		require.NoError(t, err)
+		require.Len(t, translatable(blocks), 1, rel)
+		assert.Equal(t, []model.LocaleID{held}, translatable(blocks)[0].TargetLocales(), rel)
+		assert.Equal(t, "Sichern", translatable(blocks)[0].TargetText(held), rel)
+	}
 }

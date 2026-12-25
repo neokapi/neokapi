@@ -2,14 +2,15 @@ package format
 
 import (
 	"bytes"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/xmlesc"
 )
 
 // SetXMLLanguage returns tag, the bytes of one start tag, with the attribute
-// name naming the language locale. ok is false, and tag is as it was, when the
-// tag has no such attribute.
+// name naming the language locale, in the quotes it has. ok is false, and tag
+// is as it was, when the tag has no such attribute.
 func SetXMLLanguage(tag []byte, name string, locale model.LocaleID) (out []byte, ok bool) {
 	start, end, ok := xmlAttrValue(tag, name)
 	if !ok {
@@ -17,7 +18,12 @@ func SetXMLLanguage(tag []byte, name string, locale model.LocaleID) (out []byte,
 	}
 	out = make([]byte, 0, len(tag)+len(locale))
 	out = append(out, tag[:start]...)
-	out = append(out, xmlesc.Attr(string(locale))...)
+	value := xmlesc.Attr(string(locale))
+	if tag[start-1] == '\'' {
+		// Attr escapes for a value in double quotes.
+		value = strings.ReplaceAll(value, "'", "&apos;")
+	}
+	out = append(out, value...)
 	return append(out, tag[end:]...), true
 }
 

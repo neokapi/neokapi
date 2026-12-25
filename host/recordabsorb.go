@@ -532,7 +532,7 @@ func (r recordReading) after(tm recordMemory) *memory.Preview {
 //
 // The digest stamp decides more than cost here: it decides who spoke last. An
 // artifact whose bytes have not moved since it was absorbed has already had its
-// say, and the store may legitimately have moved on since, a recompiled seed, a
+// say, and the store may have moved on since, a recompiled seed, a
 // venue pull, an approval. Re-asserting the unchanged artifact over that later
 // state would be the very erasure this reads the record to prevent. So a fresh
 // clone (no stamps at all) absorbs everything and the record supersedes the

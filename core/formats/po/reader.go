@@ -137,7 +137,9 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 	if source.IsEmpty() {
 		source = model.LocaleEnglish
 	}
-	r.declared = headerLanguage(bytes.NewReader(utf8Bytes))
+	if r.declared, err = headerLanguage(bytes.NewReader(utf8Bytes)); err != nil {
+		return fmt.Errorf("po: reading the header: %w", err)
+	}
 	if format.SameLanguage(r.declared, source) {
 		r.declared = ""
 	}

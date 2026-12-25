@@ -1,9 +1,12 @@
 package formats_test
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/internal/testutil"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/safeio"
 )
 
 // oneLanguage are documents of each format whose files hold translations into
@@ -64,7 +68,9 @@ func TestTranslationLanguage(t *testing.T) {
 					if tc.named != "" {
 						named = []model.LocaleID{model.LocaleID(tc.named)}
 					}
-					assert.Equal(t, named, format.NamedTranslationLanguages(reader, testutil.RawDocFromString(body, "en")))
+					got, err := format.NamedTranslationLanguages(reader, testutil.RawDocFromString(body, "en"))
+					require.NoError(t, err)
+					assert.Equal(t, named, got)
 
 					if skeleton {
 						writer, err := reg.NewWriter(id)
@@ -100,8 +106,12 @@ func TestTranslationLanguages_XLIFF(t *testing.T) {
 <file original="c" source-language="en"><body><trans-unit id="1"><source>Save</source><target xml:lang="nl">Opslaan</target>
 <alt-trans><target xml:lang="sv">Spara</target></alt-trans></trans-unit></body></file>
 </xliff>`
-	assert.Equal(t, []model.LocaleID{"de", "fr", "nl"}, format.NamedTranslationLanguages(reader, testutil.RawDocFromString(body, "en")))
-	assert.Empty(t, format.NamedTranslationLanguages(reader, testutil.RawDocFromString(strings.Repeat("<", 10), "en")))
+	named, err := format.NamedTranslationLanguages(reader, testutil.RawDocFromString(body, "en"))
+	require.NoError(t, err)
+	assert.Equal(t, []model.LocaleID{"de", "fr", "nl"}, named)
+	named, err = format.NamedTranslationLanguages(reader, testutil.RawDocFromString(strings.Repeat("<", 10), "en"))
+	require.NoError(t, err, "a read of the document reports it")
+	assert.Empty(t, named)
 }
 
 // writeIn reads body as asked and writes it again after edit changed its
@@ -159,7 +169,8 @@ func TestWriteInLanguage(t *testing.T) {
 						formats.RegisterAll(reg)
 						reader, err := reg.NewReader(id)
 						require.NoError(t, err)
-						named := format.NamedTranslationLanguages(reader, testutil.RawDocFromString(got, "en"))
+						named, err := format.NamedTranslationLanguages(reader, testutil.RawDocFromString(got, "en"))
+						require.NoError(t, err)
 						if id != "po" || tc.names != "de-DE" { // a header spells it de_DE
 							assert.Equal(t, []model.LocaleID{model.LocaleID(tc.names)}, named, got)
 						}
@@ -191,5 +202,44 @@ func TestSetLocaleKeepsTheLanguageOfAFile(t *testing.T) {
 				assert.Equal(t, strings.TrimSpace(body), strings.TrimSpace(strings.TrimPrefix(got, `<?xml version="1.0" encoding="UTF-8"?>`)))
 			})
 		}
+	}
+}
+
+// A file over the limit of a read, or one that stops being readable, can hold
+// any language: it is an error, and never a file that names none.
+func TestTranslationLanguages_AFileThatCantBeRead(t *testing.T) {
+	reg := registry.NewFormatRegistry()
+	formats.RegisterAll(reg)
+	const limit = 4096
+	for id := range oneLanguage {
+		reader, err := reg.NewReader(id)
+		require.NoError(t, err)
+		defer reader.Close()
+		named, ok := reader.(format.TranslationLanguages)
+		require.True(t, ok)
+
+		comment := "<!-- a translator -->\n"
+		if id == "po" {
+			comment = "# a translator\n"
+		}
+		long := strings.Repeat(comment, 2*limit/len(comment)) + namedAs(id, "de")
+		for name, in := range map[string]io.Reader{
+			"over the limit": safeio.DefaultBudget().WithMaxBytes(limit).Reader(strings.NewReader(long)),
+			"a failing read": io.MultiReader(strings.NewReader(long[:limit]), iotest.ErrReader(errors.New("the disk is gone"))),
+		} {
+			t.Run(string(id)+" "+name, func(t *testing.T) {
+				got, err := named.TranslationLanguages(in)
+				require.Error(t, err)
+				assert.Empty(t, got)
+				if name == "over the limit" {
+					assert.ErrorIs(t, err, safeio.ErrByteBudget)
+				}
+			})
+		}
+		t.Run(string(id)+" within the limit", func(t *testing.T) {
+			got, err := named.TranslationLanguages(safeio.DefaultBudget().Reader(strings.NewReader(long)))
+			require.NoError(t, err)
+			assert.Equal(t, []model.LocaleID{"de"}, got)
+		})
 	}
 }

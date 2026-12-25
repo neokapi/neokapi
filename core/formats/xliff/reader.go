@@ -201,7 +201,7 @@ var _ format.TranslationLanguages = (*Reader)(nil)
 // TranslationLanguages names the target-language of each <file>, and for one
 // that declares none the xml:lang of its <target> elements. A <target> in an
 // <alt-trans> is a proposal, which can be in any language.
-func (r *Reader) TranslationLanguages(in io.Reader) []model.LocaleID {
+func (r *Reader) TranslationLanguages(in io.Reader) ([]model.LocaleID, error) {
 	declared, ended := false, false
 	return format.XMLTranslationLanguages(in, func(e xml.StartElement) (string, bool) {
 		switch e.Name.Local {
@@ -1527,10 +1527,9 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		block.SetAnno("xliff:divergent-segsource", &DivergentSegSourceAnnotation{})
 	}
 
-	// Build target segments. Prefer the file's target-language; fall
-	// back to the <target xml:lang="..."> attribute when the file
-	// element didn't declare a language, and to the language the read
-	// asks for when neither does. okapi reads the existing
+	// Build target segments. Prefer the file's target-language. When the
+	// file element declares none, take the <target xml:lang="..."> attribute,
+	// and then the language the read asks for. okapi reads the existing
 	// target regardless of the <file> attribute, so storing it here
 	// lets pseudo-translate find an existing target as the base.
 	targetContent := tu.target

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,8 +16,10 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/po"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/safeio"
 )
 
 // spelledProject is a loop project over files, by path, whose flow keeps the
@@ -340,4 +343,45 @@ func TestARunOverNamedFilesWritesTheOthers(t *testing.T) {
 
 	var other *format.OtherLanguageError
 	assert.NotErrorAs(t, err, &other, "the refusal names the way out, which the format's error cannot")
+}
+
+// unreadPO reads PO files whose language it can't read, as one over the limit
+// of a read, where they hold Brazilian Portuguese.
+type unreadPO struct{ *po.Reader }
+
+func (u unreadPO) TranslationLanguages(in io.Reader) ([]model.LocaleID, error) {
+	named, err := u.Reader.TranslationLanguages(in)
+	if err == nil && slices.Contains(named, "pt-BR") {
+		return nil, safeio.ErrByteBudget
+	}
+	return named, err
+}
+
+// A target whose language can't be read can hold any language. A run leaves
+// it as it is, names it, and writes every other file.
+func TestAFileWhoseLanguageCantBeReadIsLeftAsItIs(t *testing.T) {
+	a, cmd, recipe, dir := leftOutProject(t)
+	a.FormatReg.RegisterReader("po", func() format.DataFormatReader { return unreadPO{po.NewReader()} }, po.NewReader().Signature(), "PO")
+	brazilian := fileText(t, filepath.Join(dir, "po", "pt.po"))
+
+	plan, err := a.UpPlan(t.Context(), recipe, "en")
+	require.NoError(t, err)
+	requireLeftOut(t, plan.Warnings)
+
+	var printed bytes.Buffer
+	cmd.SetOut(&printed)
+	err = a.ExecuteUp(cmd, recipe)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "3 translated files")
+	assert.Contains(t, printed.String(), "po/pt.po can't be read for the language it holds, so po/app.pot gets no pt translation there")
+	assert.Equal(t, brazilian, fileText(t, filepath.Join(dir, "po", "pt.po")))
+	assert.NotContains(t, fileText(t, filepath.Join(dir, "po", "de.po")), `msgstr ""`+"\n\n"+`msgid "Open"`)
+
+	// A command that is told the file by name refuses it too.
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	a.ProjectContext = project.NewProjectContext(proj, recipe)
+	_, _, err = a.projectItemTargetPath(filepath.Join(dir, "po", "app.pot"), "pt")
+	require.ErrorIs(t, err, safeio.ErrByteBudget)
+	assert.True(t, isLeftOut(err))
 }

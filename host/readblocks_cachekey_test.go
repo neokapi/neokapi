@@ -10,7 +10,7 @@ import (
 // The read path's document-cache key has to separate two reads of the same file
 // that ask different questions. A key that collides serves one run's blocks as
 // the other's, and the failure is invisible: the blocks look like a real parse,
-// because they were one — of a different configuration.
+// because they were one, of a different configuration.
 func TestReadBlocksConfigKey_SeparatesConfigurations(t *testing.T) {
 	withPatterns := map[string]any{"key_path_patterns": []string{"title", "narration.*.text"}}
 	withoutPatterns := map[string]any(nil)
@@ -42,9 +42,8 @@ func TestReadBlocksConfigKey_SeparatesConfigurations(t *testing.T) {
 }
 
 // Go randomizes map iteration order, so a digest that walked the map as it came
-// would give one config two keys and turn every read into a miss — a cache that
-// silently never fills, which presents as nothing but an inexplicably slow
-// project.
+// would give one config two keys and turn every read into a miss. The cache
+// would never fill, and nothing would show it but a slow project.
 func TestFormatConfigDigest_IsStableAcrossIterationOrder(t *testing.T) {
 	cfg := map[string]any{
 		"translate_front_matter": true,
@@ -67,7 +66,7 @@ func TestFormatConfigDigest_IsStableAcrossIterationOrder(t *testing.T) {
 	assert.Empty(t, formatConfigDigest(map[string]any{}))
 }
 
-// A value change has to move the digest, not only a key change — the config that
+// A value change has to move the digest, not only a key change: the config that
 // selects one key path and the config that selects another share every key.
 func TestFormatConfigDigest_TracksValues(t *testing.T) {
 	assert.NotEqual(t,

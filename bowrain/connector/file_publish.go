@@ -257,7 +257,7 @@ func (c *FileConnector) pair(id registry.FormatID) (format.DataFormatReader, for
 // many got one. reason says what was left out, and missed how many translations
 // a file updated in place has no use for.
 func (c *FileConnector) translate(w *translationWrite, doc platconn.DocumentTranslation, parts []*model.Part, blocks []*model.Block) (written int, reason platconn.LeftOutReason, missed int) {
-	if !w.multilingual && !inLanguage(parts, doc.Locale) {
+	if !w.multilingual && !inLanguage(parts, doc.Locale, doc.SourceLocale) {
 		return 0, platconn.LeftOutOtherLanguage, 0
 	}
 	if !w.inPlace {
@@ -358,7 +358,7 @@ func (c *FileConnector) readDocument(ctx context.Context, reader format.DataForm
 
 // nameLanguage reads which language the document of w and the file the
 // translation goes to name for their translations, and answers false when that
-// is another one than the translation's. A bilingual format has one language to
+// is another one than the translation's. A template can name the source language. A bilingual format has one language to
 // a file, so a translation has no place there: the writer would label it as the
 // other language, or put it over the translations there. The file that is
 // written keeps its own spelling of the language.
@@ -368,8 +368,7 @@ func (c *FileConnector) nameLanguage(w *translationWrite, reader format.DataForm
 	if err != nil {
 		return false, err
 	}
-	// A document that names its own source language takes no translation.
-	spelled, other := format.SpellingOf(doc.Locale, "", from)
+	spelled, other := format.SpellingOf(doc.Locale, doc.SourceLocale, from)
 	if len(other) > 0 {
 		return false, nil
 	}
@@ -391,25 +390,29 @@ func (c *FileConnector) nameLanguage(w *translationWrite, reader format.DataForm
 }
 
 // languagesOf are the languages the file at path names for its translations,
-// and none when there is no file.
+// and none when there is no file, or something else in its place, which a read
+// and a write refuse. A file it can't read for them, as one over the limit of a
+// read, is an error: it can hold any language.
 func (c *FileConnector) languagesOf(reader format.DataFormatReader, path string) ([]model.LocaleID, error) {
 	f, err := c.openContent(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, rootpath.ErrNotRegular) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return format.NamedTranslationLanguages(reader, &model.RawDocument{URI: path, Reader: io.NopCloser(f)}), nil
+	return format.NamedTranslationLanguages(reader, &model.RawDocument{URI: path, Reader: io.NopCloser(f)})
 }
 
 // inLanguage reports whether the translations a file holds, if it holds any,
-// are into language.
-func inLanguage(parts []*model.Part, language model.LocaleID) bool {
+// are into language. The ones into source are a template's own texts again.
+func inLanguage(parts []*model.Part, language, source model.LocaleID) bool {
 	for _, p := range parts {
 		b, ok := p.Resource.(*model.Block)
-		if ok && slices.ContainsFunc(b.TargetLocales(), func(l model.LocaleID) bool { return !format.SameLanguage(l, language) }) {
+		if ok && slices.ContainsFunc(b.TargetLocales(), func(l model.LocaleID) bool {
+			return !format.SameLanguage(l, language) && !format.SameLanguage(l, source)
+		}) {
 			return false
 		}
 	}
