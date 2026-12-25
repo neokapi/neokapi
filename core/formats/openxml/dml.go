@@ -121,8 +121,11 @@ type dmlParser struct {
 	// a:tr of the open table so that row's cells take the header role.
 	headerRow bool
 	rowIndex  int
-	// grid places the open table's cells.
-	grid model.Grid
+	// grid places the open table's cells. table is the table's group until its
+	// first row, or its end, sends it on: its a:tblGrid, which says how many
+	// columns it has, stands between.
+	grid  model.Grid
+	table *model.GroupStart
 }
 
 // openTableStruct brackets a DrawingML table (a:tbl / a:tr) as a Group and
@@ -158,7 +161,13 @@ func (p *dmlParser) openTableStruct(t xml.StartElement) {
 		*p.blockCounter++
 		id := fmt.Sprintf("tg%d", *p.blockCounter)
 		p.structStack = append(p.structStack, structFrame{kind: kind, id: id})
-		p.emitPart(&model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: id, Name: kind, Type: kind}})
+		group := &model.GroupStart{ID: id, Name: kind, Type: kind}
+		if kind == "table" {
+			p.table = group
+			return
+		}
+		p.sendTable()
+		p.emitPart(&model.Part{Type: model.PartGroupStart, Resource: group})
 	case "tc":
 		p.cellDepth++
 		p.pendingColSpan, _ = strconv.Atoi(attrVal(t, "gridSpan"))
@@ -166,6 +175,17 @@ func (p *dmlParser) openTableStruct(t xml.StartElement) {
 		p.pendingMerged = dmlTrue(attrVal(t, "hMerge")) || dmlTrue(attrVal(t, "vMerge"))
 		p.openCellBox()
 	}
+}
+
+// sendTable sends the open table's group on, with the columns of its a:tblGrid.
+func (p *dmlParser) sendTable() {
+	if p.table == nil {
+		return
+	}
+	p.grid = model.NewGrid(len(p.gridCols))
+	p.table.Properties = p.grid.Properties()
+	p.emitPart(&model.Part{Type: model.PartGroupStart, Resource: p.table})
+	p.table = nil
 }
 
 // openCellBox computes the open cell's frame from the table grid: its column
@@ -205,6 +225,7 @@ func (p *dmlParser) closeTableStruct(name string) {
 			kind = "table-row"
 		}
 		if n := len(p.structStack); n > 0 && p.structStack[n-1].kind == kind {
+			p.sendTable()
 			f := p.structStack[n-1]
 			p.structStack = p.structStack[:n-1]
 			p.emitPart(&model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: f.id}})
@@ -235,24 +256,14 @@ func (p *dmlParser) markTableCell(block *model.Block) {
 	// Every paragraph of the cell carries the cell's grid address, so a cell
 	// holding several paragraphs still places each one under its column. The
 	// keys and their 0-based values are the ones the worksheet reader stamps.
-	p.grid.Place(block, p.rowIndex, p.cellCol+1)
+	// The spans belong to the cell's first paragraph only.
+	p.grid.PlaceMerged(block, p.rowIndex, p.cellCol+1, p.pendingColSpan, p.pendingRowSpan)
+	p.pendingColSpan, p.pendingRowSpan = 0, 0
 	block.Properties["column"] = strconv.Itoa(p.cellCol)
 	block.Properties[projection.PropFlatRow] = strconv.Itoa(p.rowIndex - 1)
 	if p.pendingMerged {
 		block.Properties[model.PropTableVMerge] = "continue"
 	}
-	if p.pendingColSpan > 1 || p.pendingRowSpan > 1 {
-		if s, ok := block.Structure(); ok && s != nil {
-			if p.pendingColSpan > 1 {
-				s.ColSpan = p.pendingColSpan
-			}
-			if p.pendingRowSpan > 1 {
-				s.RowSpan = p.pendingRowSpan
-			}
-		}
-	}
-	// The spans belong to the cell's first paragraph only.
-	p.pendingColSpan, p.pendingRowSpan = 0, 0
 }
 
 // dmlTrue reads an ST_Boolean attribute, which PowerPoint writes as "1".

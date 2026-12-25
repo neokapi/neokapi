@@ -1,28 +1,26 @@
 package html
 
 import (
-	"strconv"
-
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// isStreamableTable reports whether a part opens a table whose reader declared
-// its column count.
+// isStreamableTable reports whether a part opens a worksheet whose reader
+// declared its column count.
 //
 // HTML does not need the width the way GFM does — <tr><td> is renderable the
 // moment a cell arrives — but the declaration is a reliable signal that the
-// reader bracketed its rows properly, which is what makes the table safe to
-// render without assembling it first.
+// reader bracketed its rows properly, which is what makes the sheet safe to
+// render without assembling it first. The table of a document is assembled
+// (projection.AssembleTable), because its cells can be merged and nested.
 func isStreamableTable(part *model.Part) bool {
 	if part.Type != model.PartGroupStart {
 		return false
 	}
 	g, ok := part.Resource.(*model.GroupStart)
-	if !ok || g.Type != "table" {
+	if !ok || g.Type != "table" || g.Properties[model.PropTableSheet] != "true" {
 		return false
 	}
-	n, err := strconv.Atoi(g.Properties["columns"])
-	return err == nil && n > 0
+	return g.TableColumns() > 0
 }
 
 // semanticStream renders a bracketed table straight to the output, one element

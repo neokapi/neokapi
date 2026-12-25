@@ -2989,7 +2989,7 @@ func (w *Writer) writeFromEvents(ctx context.Context, events []*model.Part, out 
 				return err
 			}
 		}
-		return w.writeTable(rows, out)
+		return w.writeTable(rows, 0, out)
 	}
 
 	for i := 0; i < len(events); i++ {
@@ -3024,8 +3024,8 @@ func (w *Writer) writeFromEvents(ctx context.Context, events []*model.Part, out 
 			}
 			switch g.Type {
 			case "table":
-				end, rows := w.collectTable(events, i)
-				if err := w.writeTable(rows, out); err != nil {
+				end, rows, columns := w.collectTable(events, i)
+				if err := w.writeTable(rows, columns, out); err != nil {
 					return err
 				}
 				i = end
@@ -3139,13 +3139,7 @@ func (w *Writer) assembleFlatCells(cells []*model.Block) (caption string, rows [
 			rows = append(rows, mdRow{})
 			lastKey, started = key, true
 		}
-		col := -1
-		if v, ok := c.Properties["column"]; ok {
-			n := 0
-			if _, err := fmt.Sscanf(v, "%d", &n); err == nil {
-				col = n
-			}
-		}
+		col := c.TablePlace().Column - 1
 		text := escapeTableCell(renderInlineMarkdown(w.cellRuns(c)))
 		rows[len(rows)-1].cells = append(rows[len(rows)-1].cells, mdCell{col: col, text: text})
 	}
@@ -3487,47 +3481,44 @@ type mdRow struct {
 }
 
 // collectTable walks from the `table` GroupStart at index start to its matching
-// GroupEnd, gathering each `table-row` group's cell blocks. It returns the
-// index of the matching GroupEnd (so the caller can resume after it) and the
-// accumulated rows.
-func (w *Writer) collectTable(events []*model.Part, start int) (end int, rows []mdRow) {
-	// Group the table's parts into rows of cell blocks with the shared
-	// assembler (projection.AssembleTable), then render each cell to GFM here —
-	// the writer keeps its locale choice (blockRuns), sparse-column property,
-	// and cell escaping; only the row/cell grouping is shared.
+// GroupEnd. It returns the index of the matching GroupEnd (so the caller can
+// resume after it), the rows, and how many columns the table has.
+func (w *Writer) collectTable(events []*model.Part, start int) (end int, rows []mdRow, columns int) {
+	// The shared assembler (projection.AssembleTable) groups and places the
+	// cells; the writer keeps its locale choice (cellRuns) and cell escaping. A
+	// GFM cell is one line, so the blocks of one cell are lines of it, and a
+	// column a merged cell covers is empty after its first cell.
 	end, asm := projection.AssembleTable(events, start)
 	rows = make([]mdRow, 0, len(asm.Rows))
 	for _, r := range asm.Rows {
 		mr := mdRow{header: r.Header}
 		for _, c := range r.Cells {
-			col := -1
-			if v, ok := c.Block.Properties["column"]; ok {
-				n := 0
-				if _, err := fmt.Sscanf(v, "%d", &n); err == nil {
-					col = n
-				}
+			var lines []string
+			for _, b := range c.Blocks() {
+				lines = append(lines, escapeTableCell(renderInlineMarkdown(w.cellRuns(b))))
 			}
-			text := escapeTableCell(renderInlineMarkdown(w.cellRuns(c.Block)))
-			mr.cells = append(mr.cells, mdCell{col: col, text: text})
+			mr.cells = append(mr.cells, mdCell{col: c.Column, text: strings.Join(lines, cellLineBreak)})
 		}
 		rows = append(rows, mr)
 	}
-	return end, rows
+	return end, rows, asm.Columns
 }
 
-// writeTable renders accumulated rows as a GFM table. The header row is the
-// first row flagged as a header (or carrying header cells); when none is
-// present a blank header is synthesised so the output is valid GFM.
-func (w *Writer) writeTable(rows []mdRow, out io.Writer) error {
+// cellLineBreak separates the lines of a GFM table cell.
+const cellLineBreak = "<br>"
+
+// writeTable renders accumulated rows as a GFM table of columns columns, or as
+// wide as its widest row where that is 0. The header row is the first row
+// flagged as a header (or carrying header cells); when none is present a blank
+// header is synthesised so the output is valid GFM.
+func (w *Writer) writeTable(rows []mdRow, columns int, out io.Writer) error {
 	if len(rows) == 0 {
 		return nil
 	}
 
-	numCols := 0
+	numCols := columns
 	for _, r := range rows {
-		if n := rowWidth(r.cells); n > numCols {
-			numCols = n
-		}
+		numCols = max(numCols, rowWidth(r.cells))
 	}
 	if numCols == 0 {
 		return nil
@@ -3544,7 +3535,8 @@ func (w *Writer) writeTable(rows []mdRow, out io.Writer) error {
 	var header []string
 	var body []mdRow
 	if headerIdx >= 0 {
-		header = placeCells(rows[headerIdx].cells, numCols)
+		header = make([]string, numCols)
+		placeCells(header, rows[headerIdx].cells)
 		for i, r := range rows {
 			if i != headerIdx {
 				body = append(body, r)
@@ -3570,9 +3562,10 @@ func (w *Writer) writeTable(rows []mdRow, out io.Writer) error {
 		sep[i] = "---"
 	}
 	sb.WriteString(tableRowLine(sep))
+	lines := newBodyRows(numCols)
 	for _, r := range body {
 		sb.WriteByte('\n')
-		sb.WriteString(tableRowLine(placeCells(r.cells, numCols)))
+		sb.WriteString(lines.line(r.cells))
 	}
 
 	_, err := io.WriteString(out, sb.String())
@@ -3597,23 +3590,50 @@ func rowWidth(cells []mdCell) int {
 	return width
 }
 
-// placeCells lays cells into a fixed-width row by column index, filling unset
-// columns with empty strings. Unlabelled cells (col < 0) flow into the next
-// free slot.
-func placeCells(cells []mdCell, numCols int) []string {
-	out := make([]string, numCols)
+// placeCells lays cells into the empty row out by column index. Unlabelled cells
+// (col < 0) flow into the next free slot. It returns the column after the last one
+// with a text, and how many there are.
+func placeCells(out []string, cells []mdCell) (last, filled int) {
 	seq := 0
 	for _, c := range cells {
 		idx := c.col
 		if idx < 0 {
 			idx = seq
 		}
-		if idx >= 0 && idx < numCols {
-			out[idx] = c.text
+		switch {
+		case idx < 0 || idx >= len(out):
+		case out[idx] == "":
+			if out[idx] = c.text; c.text != "" {
+				last = max(last, idx+1)
+				filled++
+			}
+		case c.text != "":
+			// Another block of the same cell.
+			out[idx] += cellLineBreak + c.text
 		}
 		seq = idx + 1
 	}
-	return out
+	return last, filled
+}
+
+// bodyRows writes the lines of a table under its heading, numCols columns wide.
+// GFM fills up a line that is short.
+type bodyRows struct {
+	row  []string // one row, used again for every line
+	ends projection.RowEnds
+	// steps counts the work, for the tests.
+	steps int
+}
+
+func newBodyRows(numCols int) bodyRows { return bodyRows{row: make([]string, numCols)} }
+
+func (b *bodyRows) line(cells []mdCell) string {
+	last, filled := placeCells(b.row, cells)
+	out := b.row[:max(b.ends.End(filled, last, len(b.row)), 1)]
+	line := tableRowLine(out)
+	clear(out)
+	b.steps += len(cells) + len(out)
+	return line
 }
 
 // tableRowLine formats one GFM table line: "| a | b | c |".
@@ -3636,7 +3656,7 @@ func tableRowLine(cells []string) string {
 func escapeTableCell(s string) string {
 	s = escapeCellPipes(s)
 	s = strings.ReplaceAll(s, "\r\n", "\n")
-	s = strings.ReplaceAll(s, "\n", "<br>")
+	s = strings.ReplaceAll(s, "\n", cellLineBreak)
 	return s
 }
 

@@ -7,7 +7,7 @@
 {"block":{"id":"tu3","name":"Setup/list/li","type":"list-item","translatable":true,"source":[{"type":"text","text":"First step"}],"properties":{"level":"1"}}}
 {"block":{"id":"tu4","name":"Setup/list/li#2","type":"list-item","translatable":true,"source":[{"type":"text","text":"Second step"}],"properties":{"level":"1"}}}
 {"group_end":{"id":"g3"}}
-{"group_start":{"id":"g4","name":"table","type":"table"}}
+{"group_start":{"id":"g4","name":"table","type":"table","properties":{"columns":"2"}}}
 {"group_start":{"id":"g5","name":"table-row","type":"table-row","properties":{"header":"true"}}}
 {"block":{"id":"tu5","name":"Setup/table/r0c0","type":"table-cell","translatable":true,"source":[{"type":"text","text":"Name"}],"properties":{"column":"0"}}}
 {"block":{"id":"tu6","name":"Setup/table/r0c1","type":"table-cell","translatable":true,"source":[{"type":"text","text":"Role"}],"properties":{"column":"1"}}}

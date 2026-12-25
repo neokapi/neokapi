@@ -96,6 +96,10 @@ func TestProjectStream_CellSpans(t *testing.T) {
 		groupStart("r0", "table-row"),
 		blockPart(merged),
 		groupEnd("r0"),
+		groupStart("r1", "table-row"),
+		groupEnd("r1"),
+		groupStart("r2", "table-row"),
+		groupEnd("r2"),
 		groupEnd("t"),
 	}
 	cell := ProjectStream(parts).Children[0].Children[0].Children[0]
@@ -245,9 +249,9 @@ func TestAssembleTable(t *testing.T) {
 	assert.True(t, rows[0].Header, "header row flagged from cell roles")
 	require.Len(t, rows[0].Cells, 2)
 	assert.True(t, rows[0].Cells[0].Header)
-	assert.Equal(t, "A", model.RunsText(rows[0].Cells[0].Block.SourceRuns()))
+	assert.Equal(t, "A", model.RunsText(rows[0].Cells[0].Blocks()[0].SourceRuns()))
 	assert.False(t, rows[1].Header)
-	assert.Equal(t, "2", model.RunsText(rows[1].Cells[1].Block.SourceRuns()))
+	assert.Equal(t, "2", model.RunsText(rows[1].Cells[1].Blocks()[0].SourceRuns()))
 }
 
 func TestAssembleTable_CaptionLead(t *testing.T) {

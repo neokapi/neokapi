@@ -118,6 +118,8 @@ type Reader struct {
 	skeletonStore *format.SkeletonStore
 	skelBuf       bytes.Buffer // coalescing buffer for skeleton text
 	skelCursor    int          // current position in source for skeleton tracking
+	// tables passes the parts on to the stream (emit).
+	tables *format.TableSizes
 
 	source       []byte
 	blockCounter int
@@ -281,7 +283,11 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 
 // Read returns a channel of PartResults.
 func (r *Reader) Read(ctx context.Context) <-chan model.PartResult {
-	return format.StreamParts(ctx, r.readContent)
+	return format.StreamParts(ctx, func(ctx context.Context, ch chan<- model.PartResult) error {
+		r.tables = format.NewTableSizes(ctx, ch)
+		defer r.tables.Flush()
+		return r.readContent(ctx, ch)
+	})
 }
 
 func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) error {
@@ -2913,7 +2919,16 @@ func (r *Reader) emitTable(ctx context.Context, ch chan<- model.PartResult, node
 	// instead of collapsing cells to standalone paragraphs (preview-fidelity #2).
 	r.groupCounter++
 	tableID := fmt.Sprintf("g%d", r.groupCounter)
-	r.emit(ctx, ch, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{ID: tableID, Name: "table", Type: "table"}})
+	// Every row has as many cells as the delimiter row: the parser fills up a
+	// short one and drops what is too many.
+	columns := 0
+	if head := node.FirstChild(); head != nil {
+		columns = head.ChildCount()
+	}
+	grid := model.NewGrid(columns)
+	r.emit(ctx, ch, &model.Part{Type: model.PartGroupStart, Resource: &model.GroupStart{
+		ID: tableID, Name: "table", Type: "table", Properties: grid.Properties(),
+	}})
 
 	// A cell is addressed by its table, its row and its column — the grid IS
 	// the structure — so an edit to one row cannot re-address another's cells.
@@ -2923,7 +2938,6 @@ func (r *Reader) emitTable(ctx context.Context, ch chan<- model.PartResult, node
 	// moves past the delimiter row that follows it even when no body row
 	// emitted anything, so a header-only table keeps its delimiter row.
 	headerLineEnd := -1
-	var grid model.Grid
 	rowNum := 0
 	for row := node.FirstChild(); row != nil; row = row.NextSibling() {
 		if row.Kind() != east.KindTableHeader && row.Kind() != east.KindTableRow {
@@ -4620,7 +4634,7 @@ func inlineContentStart(n ast.Node, source []byte) (int, bool) {
 
 // --- Emit helper ---
 
-func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *model.Part) bool {
+func (r *Reader) emit(ctx context.Context, _ chan<- model.PartResult, part *model.Part) bool {
 	// Within a non-translatable sub-tree (e.g. a blockquote surfaced as
 	// contextual content), demote every Block to non-translatable. The
 	// block still rides the skeleton via its ref, so round-trip is
@@ -4650,12 +4664,7 @@ func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *mod
 	if block, ok := part.Resource.(*model.Block); ok && part.Type == model.PartBlock {
 		markSpanFacts(block)
 	}
-	select {
-	case ch <- model.PartResult{Part: part}:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+	return r.tables.Emit(part) && ctx.Err() == nil
 }
 
 // applyCodeFinder replaces each span the configured code finder patterns

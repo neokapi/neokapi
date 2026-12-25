@@ -81,6 +81,12 @@ export interface RenderLine {
   /** Where the line sits in a table, when it is in one and its place is known. */
   cell?: RenderCellPlace;
   /**
+   * The tables with no text that stand right before and right after the line.
+   * No line tells of them otherwise.
+   */
+  tablesBefore?: readonly RenderTableSize[];
+  tablesAfter?: readonly RenderTableSize[];
+  /**
    * The block's whitespace is significant (code blocks, `<pre>`, preformatted
    * cells): render with `white-space: pre-wrap` rather than collapsing runs of
    * spaces and newlines into prose.
@@ -116,6 +122,21 @@ export interface RenderCellPlace {
   /** How many rows and columns the cell covers, 1 when omitted. */
   rowSpan?: number;
   columnSpan?: number;
+  /**
+   * How many columns the table has, where the document says so. Its rows and
+   * columns with no text are then drawn as well.
+   */
+  columns?: number;
+  /** How many rows the table has, on its last line, where rows with no text follow. */
+  rows?: number;
+  /** The table's text begins with this line, so the rows above it are empty. */
+  first?: boolean;
+}
+
+/** How many rows and columns a table has. */
+export interface RenderTableSize {
+  rows: number;
+  columns: number;
 }
 
 export interface RenderSlide {

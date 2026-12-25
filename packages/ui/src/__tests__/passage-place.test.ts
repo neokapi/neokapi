@@ -1,5 +1,7 @@
 // The model behind PassageView: where a mark sits, what a long container
 // opens with, how a table is laid out, and how a passage grows.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import type { Passage } from "@neokapi/contract-types";
 import { addTableHeads, growPassage, tablesWithoutHeads } from "../components/passage";
@@ -300,6 +302,71 @@ describe("what a reader is told", () => {
 describe("the table a passage's cells describe", () => {
   const cell = (id: string, row: number, column: number, over = {}): RenderLine =>
     ({ id, text: id, role: "cell", cell: { table: "t", row, column, ...over } }) as RenderLine;
+  // A document can claim any number, and a reader who opens it must not wait.
+  const size = (lines: RenderLine[]) => tableGrid(lines).reduce((n, r) => n + r.places.length, 0);
+
+  // layOut in core/projection draws the same cases from the same file, so a
+  // document looks the same wherever it is opened.
+  interface LayoutCase {
+    name: string;
+    columns: number;
+    rows: number;
+    cells: { row: number; column: number; text: string; colSpan?: number; rowSpan?: number }[];
+    drawn: (string | { text: string; colSpan?: number; rowSpan?: number })[][];
+  }
+  const layouts: LayoutCase[] = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "../../../../core/projection/testdata/table-layout.json"),
+      "utf8",
+    ),
+  ).cases;
+
+  it.each(layouts.filter((c) => c.cells.length > 0))("draws $name", (c) => {
+    const lines = c.cells.map((at, i) =>
+      cell(at.text, at.row, at.column, {
+        ...(at.colSpan ? { columnSpan: at.colSpan } : {}),
+        ...(at.rowSpan ? { rowSpan: at.rowSpan } : {}),
+        ...(c.columns ? { columns: c.columns } : {}),
+        ...(i === 0 ? { first: true } : {}),
+        ...(i === c.cells.length - 1 && c.rows > at.row ? { rows: c.rows } : {}),
+      }),
+    );
+    const drawn = tableGrid(lines).map((r) =>
+      r.places.map((p) => ({
+        text: p.lines.map((l) => l.id).join("+"),
+        colSpan: p.columnSpan,
+        rowSpan: p.rowSpan,
+      })),
+    );
+    expect(drawn).toEqual(
+      c.drawn.map((r) =>
+        r.map((p) => ({ colSpan: 1, rowSpan: 1, ...(typeof p === "string" ? { text: p } : p) })),
+      ),
+    );
+  });
+
+  it("draws no empty rows where the rows are not in view", () => {
+    const row = (n: number, over = {}) => cell(`r${n}`, n, 1, { columns: 2, ...over });
+    // The view begins in the middle of the table, and holds rows back.
+    const heldBack = (above: RenderLine[]) => above[0].id === "r9";
+    const rows = tableGrid([row(5), row(7), row(9), row(20)], heldBack).map((r) => r.row);
+    expect(rows).toEqual([5, 6, 7, 8, 9, 20]);
+  });
+
+  it("draws no more for the size a table claims than for its cells", () => {
+    const claims = [
+      { columns: 1e6 },
+      { columns: 1000, rows: 1e6 },
+      { columns: 1000, rows: 900 },
+      { columns: 2, rows: 1e9 },
+      { columns: -1, rows: -1 },
+    ];
+    for (const claim of claims) {
+      expect(size([cell("a", 1, 1, { ...claim, first: true })])).toBeLessThan(2100);
+      expect(size([cell("a", 1e6, 1, { ...claim, first: true })])).toBeLessThan(2100);
+    }
+  });
+
   const shape = (lines: RenderLine[]) =>
     tableGrid(lines).map((r) => r.places.map((p) => p.lines.map((l) => l.id).join("+")));
 
@@ -324,9 +391,6 @@ describe("the table a passage's cells describe", () => {
     expect(grid[1].places.map((p) => p.column)).toEqual([2, 3]);
   });
 
-  // A document can claim any number, and a reader who opens it must not wait.
-  const size = (lines: RenderLine[]) => tableGrid(lines).reduce((n, r) => n + r.places.length, 0);
-
   it("draws every other cell beside one that claims to cover everything", () => {
     const claims = { rowSpan: 1e9, columnSpan: 1e9 };
     const grid = [
@@ -343,6 +407,30 @@ describe("the table a passage's cells describe", () => {
       ["", "", "f"],
     ]);
     expect(tableGrid(grid)[1].places[1]).toMatchObject({ rowSpan: 1, columnSpan: 2 });
+  });
+
+  it("lets cells reach into no more rows than the table has cells for", () => {
+    const rows = Array.from({ length: 2000 }, (_, i) =>
+      cell(`c${i}`, i + 1, Math.max(500 - i, 1), { rowSpan: 1e9 }),
+    );
+    const places = tableGrid(rows).flatMap((row) => row.places);
+    const covered = places.reduce((sum, p) => sum + p.rowSpan - 1, 0);
+    expect(places.filter((p) => p.lines.length > 0)).toHaveLength(2000);
+    expect(covered).toBeGreaterThan(20 * 2000);
+    expect(covered).toBeLessThan(20 * 2000 + 1000 + 500);
+  });
+
+  it("follows the cells of a wide row above many empty ones", () => {
+    const n = 5000;
+    for (const rowSpan of [1, 1e9]) {
+      const row = Array.from({ length: n }, (_, i) =>
+        cell(`c${i}`, 1, i + 1, { columns: 500, rows: n, rowSpan }),
+      );
+      const places = tableGrid(row).flatMap((r) => r.places);
+      const reached = places.reduce((sum, p) => sum + p.rowSpan, 0);
+      expect(places.filter((p) => p.lines.length > 0)).toHaveLength(n);
+      expect(reached).toBeLessThan(25 * 2 * n + 1000);
+    }
   });
 
   it("draws a cell that starts inside another cell's span", () => {
@@ -389,6 +477,19 @@ describe("the table a passage's cells describe", () => {
   it("keeps two tables that follow one another apart", () => {
     const pieces = groupCells([cell("a", 1, 1), cell("b", 1, 1, { table: "u" })]);
     expect(pieces.map((p) => p.kind)).toEqual(["table", "table"]);
+  });
+
+  it("keeps a table with no text where it stands", () => {
+    const size = { rows: 2, columns: 3 };
+    const pieces = groupCells([
+      { id: "p", text: "p", role: "body", tablesBefore: [size], tablesAfter: [size, size] },
+      { ...cell("a", 1, 1), tablesAfter: [size] },
+      cell("b", 1, 1, { table: "u" }),
+    ]);
+    expect(pieces.map((p) => p.kind)).toEqual([
+      ...["blank", "line", "blank", "blank"],
+      ...["table", "blank", "table"],
+    ]);
   });
 
   it("lists cells whose place is not known, in order", () => {

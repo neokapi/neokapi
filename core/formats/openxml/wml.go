@@ -298,45 +298,27 @@ type wmlParser struct {
 	// are additive: they carry no skeleton bytes, so docx→docx round-trip stays
 	// byte-exact. nil disables table-structure emission.
 	emitPart func(*model.Part)
+	// sizes is what emitPart and the blocks go through. The parser holds it
+	// while a table is open, because a cell's row span and the table's width
+	// are known only at the end of the table. Nil when a caller reads blocks
+	// only.
+	sizes *format.TableSizes
 	// structStack tracks the open table/table-row groups so a closing element
 	// pops the matching one; cellDepth tracks w:tc nesting so a paragraph inside
 	// a cell is tagged RoleTableCell. groupCounter names the emitted groups.
 	structStack []structFrame
 	cellDepth   int
 	// controls counts the open content controls (<w:sdt>) around blocks. A
-	// table, a row or a cell in one is skeleton only: it opens no group and
-	// gives no step to the names of its blocks.
+	// table, a row or a cell in one gives no step to the names of its blocks.
 	controls int
-	// rowHeader is set by the open row's <w:trPr><w:tblHeader/>, Word's
-	// statement that the row repeats as a header on every page, so its cells
-	// take the table-header role rather than the table-cell role.
-	rowHeader    bool
+	// wmlTable is the innermost open table, and outer the ones around it.
+	wmlTable
+	outer        []wmlTable
 	groupCounter int
 	// path addresses each block by part plus table/row/cell position — see
 	// structural_name.go. It is maintained regardless of emitPart, because a
 	// block's Name is not optional the way group emission is.
 	path oxmlPath
-	// pendingColSpan is the horizontal cell merge (w:tcPr/w:gridSpan) parsed for
-	// the current cell, applied to its first paragraph (tagged RoleTableCell) so
-	// spanned grids reconstruct aligned. Reset at each cell boundary.
-	pendingColSpan int
-	// pendingVMerge is the vertical-merge state of the current cell (w:vMerge):
-	// "restart" begins a merge, "continue" extends the one above in this grid
-	// column, "" is a normal cell. Reset at each cell boundary.
-	pendingVMerge string
-	// cellCol is the 0-based grid column of the current cell within its row,
-	// advanced by each cell's gridSpan; cellSpan is the current cell's gridSpan
-	// held so the column cursor advances correctly at the cell's close.
-	cellCol  int
-	cellSpan int
-	// vmergeOpen maps a grid column to the StructureAnnotation of the cell that
-	// began a vertical merge there, so a "continue" cell below increments that
-	// cell's RowSpan. The cell block is already emitted; the table consumers
-	// (cross-format writers, projection/anatomy) collect the whole stream before
-	// reading spans, so the post-emit increment is observed (happens-before the
-	// channel close). Cleared when a non-merge cell reuses the column or the
-	// table ends.
-	vmergeOpen map[int]*model.StructureAnnotation
 }
 
 // pendingMergeable carries the post-mergeRuns slice for a paragraph
@@ -432,6 +414,11 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 		data = dropEmptyTables(data)
 	}
 	d := newRawDecoder(hideFileMarkers(data))
+	send := emitBlock
+	emitBlock = func(block *model.Block) {
+		p.placeInCell(block)
+		send(block)
+	}
 
 	for {
 		tok, err := d.Token()
@@ -564,11 +551,8 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 				if err != nil {
 					return err
 				}
-				if t.Name.Local == "tcPr" && p.controls == 0 {
-					p.pendingColSpan = gridSpanFromTcPr(raw)
-					p.cellSpan = max(1, p.pendingColSpan)
-					p.pendingVMerge = vMergeFromTcPr(raw)
-					p.resolveCellVMerge()
+				if t.Name.Local == "tcPr" {
+					p.openCellProps(raw)
 				}
 				p.skelText(raw)
 			case "tblHeader":

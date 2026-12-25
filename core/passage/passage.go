@@ -215,6 +215,11 @@ type Unit struct {
 	// recorded it. A unit of any role can sit in a cell: a list item in one is
 	// still a list item.
 	Cell *Cell `json:"cell,omitempty"`
+	// TablesBefore and TablesAfter are the sizes of the tables with no text that
+	// stand right before and right after the unit. Such a table has no unit of
+	// its own.
+	TablesBefore []TableSize `json:"tables_before,omitempty"`
+	TablesAfter  []TableSize `json:"tables_after,omitempty"`
 	// Markup is the markup language the text is written in, such as markdown,
 	// and empty for plain text.
 	Markup string `json:"markup,omitempty"`
@@ -241,13 +246,28 @@ type Cell struct {
 	// table can skip numbers. The units of one cell share both.
 	Row    int `json:"row"`
 	Column int `json:"column"`
+	// Columns is how many columns the table has, the empty ones included. It is
+	// left out where the document does not say, as in a worksheet.
+	Columns int `json:"columns,omitempty"`
+	// Rows is how many rows the table has. It is on the last unit of a table
+	// that goes on after it, with rows that hold no text.
+	Rows int `json:"rows,omitempty"`
+	// First marks the first unit of the table. The rows above it are empty.
+	First bool `json:"first,omitempty"`
 	// RowSpan and ColumnSpan are how many rows and columns a merged cell
-	// covers, and never reach past the last row and column the answer's units of
-	// the table begin in. Left out, it covers one.
+	// covers. They never reach past the size the table states, or past the last
+	// row and column the answer's units of it begin in where it states none.
+	// Left out, it covers one.
 	RowSpan    int `json:"row_span,omitempty"`
 	ColumnSpan int `json:"column_span,omitempty"`
 	// Header marks a cell that heads its column or row.
 	Header bool `json:"header,omitempty"`
+}
+
+// TableSize is how many rows and columns a table with no text has.
+type TableSize struct {
+	Rows    int `json:"rows"`
+	Columns int `json:"columns"`
 }
 
 // Text is one edition of a unit.

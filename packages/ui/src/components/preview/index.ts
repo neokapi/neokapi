@@ -80,6 +80,7 @@ export type {
   RenderCell,
   RenderPage,
   RenderSection,
+  RenderTableSize,
   StructureRule,
 } from "./renderDoc";
 export {

@@ -433,9 +433,15 @@ export function passageDoc(
               ...(cell.header ? { header: true } : {}),
               ...(cell.row_span ? { rowSpan: cell.row_span } : {}),
               ...(cell.column_span ? { columnSpan: cell.column_span } : {}),
+              // A row that a narrowed answer leaves out is not an empty one.
+              ...(cell.columns && !passage.only ? { columns: cell.columns } : {}),
+              ...(cell.rows ? { rows: cell.rows } : {}),
+              ...(cell.first ? { first: true } : {}),
             },
           }
         : {}),
+      ...(unit.tables_before && !passage.only ? { tablesBefore: unit.tables_before } : {}),
+      ...(unit.tables_after && !passage.only ? { tablesAfter: unit.tables_after } : {}),
     };
   });
   const format = passage.document.format ?? "";

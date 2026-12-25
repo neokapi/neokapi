@@ -274,6 +274,7 @@ func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit
 		Fixed:  !b.Translatable,
 		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status), Access: b.SourceAccess},
 	}
+	u.TablesBefore, u.TablesAfter = emptyTables(b.Block)
 	if u.Source.Rev == "" {
 		u.Source.Rev = sourceRevision(b.Block, model.LocaleID(doc.Language))
 	}
@@ -292,44 +293,59 @@ func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit
 	return u
 }
 
-// maxRows and maxColumns are the last row and column of the largest table a
-// format records, a worksheet.
-const (
-	maxRows    = 1 << 20
-	maxColumns = 1 << 14
-)
-
 // cellOf is where b sits in its table, and nil where its reader recorded no
 // position, or one that no table has. The spans are the file's own claim until
 // boundSpans has seen the table.
 func cellOf(b *model.Block) *Cell {
 	s, ok := b.Structure()
-	if !ok || s == nil || s.Cell == nil {
+	at := b.TablePlace()
+	if !ok || s == nil || s.Cell == nil || at.Row == 0 || at.Column == 0 {
 		return nil
 	}
-	if s.Cell.Row < 1 || s.Cell.Row > maxRows || s.Cell.Column < 1 || s.Cell.Column > maxColumns {
-		return nil
-	}
-	c := &Cell{Table: s.Cell.Table, Row: s.Cell.Row, Column: s.Cell.Column, Header: s.Role == model.RoleTableHeader,
-		RowSpan: s.RowSpan, ColumnSpan: s.ColSpan}
 	if g, ok := b.Geometry(); ok && g != nil && g.Origin == model.OriginCellGrid {
 		// A worksheet records a merged cell's extent in its geometry.
-		c.RowSpan, c.ColumnSpan = int(min(g.BBox.H, maxRows)), int(min(g.BBox.W, maxColumns))
+		at = model.LimitPlace(at.Row, at.Column, int(min(g.BBox.W, model.MaxTableColumns)), int(min(g.BBox.H, model.MaxTableRows)))
+	}
+	c := &Cell{Table: s.Cell.Table, Row: at.Row, Column: at.Column, Header: s.Role == model.RoleTableHeader,
+		RowSpan: at.Rows, ColumnSpan: at.Columns, First: s.Cell.Table == b.Name}
+	if n := s.Cell.Columns; n >= c.Column && n <= model.MaxTableColumns {
+		c.Columns = n
+	}
+	if n := s.Cell.Rows; n > c.Row && n <= model.MaxTableRows {
+		c.Rows = n
 	}
 	return c
 }
 
-// boundSpans holds every merged cell to its table, as far as the units show
-// it: none reaches past the last row and column a cell of the table begins in.
-// A file can claim any extent, and a surface lays out its grid by the numbers
-// it is given.
+// emptyTables are the tables with no text beside b, without the ones whose size
+// no table has.
+func emptyTables(b *model.Block) (before, after []TableSize) {
+	s, ok := b.Structure()
+	if !ok || s == nil {
+		return nil, nil
+	}
+	sizes := func(in []model.TableSize) (out []TableSize) {
+		for _, t := range in {
+			if t.Exists() {
+				out = append(out, TableSize{Rows: t.Rows, Columns: t.Columns})
+			}
+		}
+		return out
+	}
+	return sizes(s.TablesBefore), sizes(s.TablesAfter)
+}
+
+// boundSpans holds every merged cell to its table: none reaches past the size
+// the table states, or past the last row and column a cell of the table begins
+// in where it states none. A file can claim any extent, and a surface lays out
+// its grid by the numbers it is given.
 func boundSpans(units []Unit) {
 	type size struct{ rows, columns int }
 	tables := map[string]size{}
 	for _, u := range units {
 		if c := u.Cell; c != nil {
 			t := tables[c.Table]
-			tables[c.Table] = size{max(t.rows, c.Row), max(t.columns, c.Column)}
+			tables[c.Table] = size{max(t.rows, c.Row, c.Rows), max(t.columns, c.Column, c.Columns)}
 		}
 	}
 	span := func(n, most int) int {
