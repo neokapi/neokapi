@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/review"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/storage"
@@ -42,6 +43,12 @@ func versionProject(t *testing.T, f followFormat, texts, want []string) *followP
 // translation", by the text it has now.
 func (p *followProject) said() map[string]string {
 	p.t.Helper()
+	return p.saidBy(p.a)
+}
+
+// saidBy is said in the review pane that a opens.
+func (p *followProject) saidBy(a *App) map[string]string {
+	p.t.Helper()
 	root := filepath.Dir(p.recipe)
 	proj, err := project.Load(p.recipe)
 	require.NoError(p.t, err)
@@ -53,7 +60,7 @@ func (p *followProject) said() map[string]string {
 	require.NoError(p.t, err)
 	out := map[string]string{}
 	for _, b := range blocks {
-		h := p.a.reviewHistory(p.t.Context(), &review.Point{}, ReviewContextRequest{
+		h := a.reviewHistory(p.t.Context(), &review.Point{}, ReviewContextRequest{
 			Root: root, SourcePath: p.source(), Locale: "fr", SourceLang: "en", Blocks: blocks, Key: blockKey(b),
 			Memory: p.a.ReviewMemory(p.t.Context(), root),
 		}, b, "fr")
@@ -100,6 +107,24 @@ func TestATextHasItsOwnPreviousVersion(t *testing.T) {
 			assert.Equal(t, map[string]string{changed: own}, p.said(), "under another name")
 		})
 	}
+}
+
+// The review pane and context navigation open an App that nothing has loaded the
+// formats of. Where they cannot be loaded, the answer is an error.
+func TestAPreviousVersionNeedsNothingLoaded(t *testing.T) {
+	const changed = "Unload the heavy crates before noon."
+	texts := []string{"Moor the boat.", "Unload the crates."}
+	p := versionProject(t, followFormats[0], texts, french(texts))
+	p.writeSource("Moor the boat.", changed)
+	fresh := func(a *App) *App { t.Cleanup(a.Shutdown); return a }
+	assert.Equal(t, map[string]string{changed: "Unload the crates. / Déchargez les caisses."}, p.saidBy(fresh(&App{})))
+
+	mem := p.a.ReviewMemory(t.Context(), filepath.Dir(p.recipe))
+	versions, err := fresh(&App{}).newTextVersions(p.recipe, mem).inEveryLanguage(t.Context(), p.source(), p.texts()[1].key)
+	require.NoError(t, err)
+	assert.Len(t, versions, 1)
+	_, err = fresh(&App{ToolReg: registry.NewToolRegistry()}).newTextVersions(p.recipe, mem).inEveryLanguage(t.Context(), p.source(), "p")
+	assert.ErrorContains(t, err, "no format is registered")
 }
 
 // Two files of a project can hold a text under one key. Neither has the
