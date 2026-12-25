@@ -166,8 +166,12 @@ basis it was written with.
 A `decide` can also give a `basis`: the revision of the authoritative edition
 its sender read beside the edition being decided. Under `require_basis`, the
 service rejects a decision as `stale` on `basis` when the authoritative
-edition has moved from that basis. A reviewer who approves a translation
-therefore also binds the source it was read against. When a correction
+edition has moved from that basis. The result then includes that edition as
+it now stands. An app sends the basis and `require_basis` with every decision
+made beside an original, so a person decides only what the app showed them.
+A screen that shows no original sends no basis. Readers name a document's own
+edition by different keys, and the service accepts the revision of the same
+content under any of them. When a correction
 and its approval are in one change set, both send the same two revisions, read before the change set began. The
 decision binds to the content that the change set writes.
 

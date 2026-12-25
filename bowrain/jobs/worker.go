@@ -156,6 +156,9 @@ type WorkerDeps struct {
 	// that one workspace may hold while another workspace has AI jobs waiting
 	// (fair_share.go). Zero uses defaultWorkspaceShare; 1 turns it off.
 	WorkspaceShare float64
+	// HeartbeatInterval is how often a running push renews its hold on its job.
+	// Zero uses jobHeartbeatInterval.
+	HeartbeatInterval time.Duration
 	// ShareHoldDelay is how long a job its workspace's share held waits before
 	// its next delivery. Zero uses fairShareHoldDelay.
 	ShareHoldDelay time.Duration
@@ -1375,11 +1378,16 @@ type leaseRenewer interface {
 // logs), the per-chunk RenewLease gate is the authoritative place that halts
 // billing/persistence, so cancellation semantics stay simple.
 func startLeaseHeartbeat(ctx context.Context, store leaseRenewer, jobID string, epoch int64) func() {
+	return startLeaseHeartbeatEvery(ctx, store, jobID, epoch, jobHeartbeatInterval)
+}
+
+// startLeaseHeartbeatEvery is startLeaseHeartbeat at an interval of its own.
+func startLeaseHeartbeatEvery(ctx context.Context, store leaseRenewer, jobID string, epoch int64, every time.Duration) func() {
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(jobHeartbeatInterval)
+		ticker := time.NewTicker(every)
 		defer ticker.Stop()
 		for {
 			select {

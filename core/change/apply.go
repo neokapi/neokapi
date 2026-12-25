@@ -60,6 +60,9 @@ type BlockEnv struct {
 	// RequireBasis refuses a write to a derived edition whose basis is not the
 	// authoritative edition's revision when the operations began.
 	RequireBasis bool
+	// SourceLocale is the language the document is written in
+	// (DocInfo.SourceLocale), one of the keys a reader takes the basis under.
+	SourceLocale model.LocaleID
 	// Preview computes every result and changes nothing.
 	Preview bool
 	// Guards is what an inline-code guard violation does, and with it a code
@@ -268,12 +271,21 @@ func (w *workset) precondition(op Op) (*Error, *Current) {
 	if op.Basis == "" {
 		return &Error{Code: CodeInvalid, Field: "basis", Message: "require_basis needs the basis of every derived-edition write"}, nil
 	}
-	auth := w.state(w.auth)
-	if rev := auth.startRevision(); rev != op.Basis {
+	if auth := w.state(w.auth); !holdsBasis(w.b, w.auth, w.env.SourceLocale, op.Basis) {
 		return &Error{Code: CodeStale, Field: "basis",
-			Message: fmt.Sprintf("the authoritative edition %s is at %s, not %s", w.label(auth), rev, op.Basis)}, auth.startCurrent()
+			Message: fmt.Sprintf("the authoritative edition %s is at %s, not %s", w.label(auth), auth.startRevision(), op.Basis)}, auth.startCurrent()
 	}
 	return nil, nil
+}
+
+// holdsBasis reports whether basis is a revision of b's authoritative edition,
+// auth, as it stands. The readers of one document file its own edition under
+// different keys, and a revision covers its key, so a revision of the same
+// content under any of them holds (model.Block.SourceRevisions). source is the
+// language the document is written in.
+func holdsBasis(b *model.Block, auth model.EditionKey, source model.LocaleID, basis string) bool {
+	return model.EditionRevision(b, auth) == basis ||
+		b.IsSourceEdition(auth) && slices.Contains(b.SourceRevisions(source), basis)
 }
 
 // staleMessage is the refusal of an if_match that no longer holds: the

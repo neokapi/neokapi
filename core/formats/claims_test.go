@@ -8,6 +8,7 @@ var (
 	officeFile    = claimtest.OfficeFile
 	work          = claimtest.Work
 	readTableFile = claimtest.Read
+	zipOf         = claimtest.Zip
 )
 
 // fewCells is how many of what a claim repeats the smaller of its two files has.

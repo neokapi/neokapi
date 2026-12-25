@@ -247,6 +247,12 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		}
 	}
 
+	if e.applied != nil {
+		if err := e.applied(); err != nil {
+			return res, err
+		}
+	}
+
 	// Record one revision per touched concept.
 	touched := touchedConceptIDs(ops)
 	now := time.Now().UTC()

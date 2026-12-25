@@ -769,7 +769,8 @@ func reviewPastTense(v knowledge.ReviewVerdict) string {
 // anyone with manage_terms; a governed change-set requires manage_voice and an
 // approval from a reviewer other than its author (the engine's separation-of-duties
 // gate). A stale-draft conflict aborts the merge with the per-op conflict list and
-// 409; nothing is applied.
+// 409; nothing is applied. Nor is anything when the change-set edits a term the
+// merging member does not decide (errMergeSuggests, 403).
 func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
 		return err
@@ -819,7 +820,18 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 	}
 
 	cs.MergedBy = actor
-	res, released, mergeErr := s.mergeInOne(ctx, c.Param("ws"), wsID, actor, *cs, releases)
+	mergeCtx := ctx
+	if p, ok := principalOf(c); ok {
+		// Each edit is judged in every project its terms apply in.
+		if p, err = s.withLogProjects(c, p); err != nil {
+			return err
+		}
+		mergeCtx = principal.WithContext(ctx, p)
+	}
+	res, released, mergeErr := s.mergeInOne(mergeCtx, c.Param("ws"), wsID, actor, *cs, releases)
+	if errors.Is(mergeErr, errMergeSuggests) {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: mergeErr.Error(), Code: codeMergeSuggests})
+	}
 	if mergeErr != nil && (isOvertaken(mergeErr) || admission.IsNotWaiting(mergeErr)) {
 		return c.JSON(http.StatusConflict, ErrorResponse{
 			Error: "the terms this change puts in force were edited after it was proposed; its author pushes again to propose what it changes now",

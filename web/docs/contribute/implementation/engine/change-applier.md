@@ -63,7 +63,7 @@ The generator fails in these cases:
 
 An operation states the revision of the edition that its sender read. `model.EditionRevision(block, key)` is `r:` followed by 16 hex digits of a SHA-256 hash. The hash input is the edition key, a zero byte, and the edition's runs as canonical JSON (`model.CanonicalRunsJSON`, the form the TypeScript mirror writes). Inline codes count, with their data and attributes. Status, origin and all other editions are excluded. A review decision therefore does not change a revision, and a source edit leaves a translation's revision unchanged. An edition that the block does not contain reads as `absent`.
 
-`if_match` is a revision, `absent` to create an edition, or `*` for a blind write. Only a person may send `*`. A write to a derived edition also records its `basis`: the revision of the authoritative edition it was made from. That is the revision the sender gives, or else the authoritative edition as the earlier operations in the set left it. With `require_basis` set, a basis that no longer matches is rejected as `stale`.
+`if_match` is a revision, `absent` to create an edition, or `*` for a blind write. Only a person may send `*`. A write to a derived edition also records its `basis`: the revision of the authoritative edition it was made from. That is the revision the sender gives, or else the authoritative edition as the earlier operations in the set left it. With `require_basis` set, a basis that no longer matches is rejected as `stale`. The authoritative edition matches under each key a reader may take its revision under (`model.Block.SourceRevisions`): no language, the language of the document, and the language the block was read in.
 
 ## ApplyBlock {#applyblock}
 

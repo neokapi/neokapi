@@ -313,6 +313,9 @@ type PushOutput struct {
 	// ChangesetUnchanged: the ops matched the change-set already in review;
 	// ChangesetID names it and nothing new was created.
 	ChangesetUnchanged bool `json:"changeset_unchanged,omitempty"`
+	// TermsSuggested counts the concept and relation edits the server saved
+	// as suggestions, which a reviewer decides.
+	TermsSuggested int `json:"terms_suggested,omitempty"`
 	// TermsWaiting names the governed terms whose change waits for review in
 	// the change-set; it takes effect when the change-set merges.
 	TermsWaiting []string `json:"terms_waiting,omitempty"`
@@ -663,6 +666,9 @@ func (o PushOutput) formatConcepts(w io.Writer) {
 		fmt.Fprintf(w, "Terms: %s %d concept edit(s) and %d relation edit(s) directly\n",
 			verb, o.ConceptsApplied, o.RelationsApplied)
 	}
+	if o.TermsSuggested > 0 {
+		fmt.Fprintf(w, "Terms: saved %d edit(s) as suggestions. A reviewer decides them\n", o.TermsSuggested)
+	}
 	if o.ConceptsProposed > 0 {
 		verb := "proposed"
 		if o.DryRun {
@@ -715,12 +721,16 @@ func (o PushOutput) formatContext(w io.Writer) {
 		return
 	}
 	read := *o.Context
-	read.Sent, read.LeftToReview = 0, nil
+	read.Sent, read.LeftToReview, read.OutsideRegion = 0, nil, nil
 	connector.WriteContext(w, &read)
 }
 
-// formatContextLedger reports the context ledger part.
+// formatContextLedger reports the context ledger part, and the terms the push
+// sent for a point outside the pusher's region.
 func (o PushOutput) formatContextLedger(w io.Writer) {
+	if o.Context != nil {
+		defer connector.WriteOutsideRegion(w, o.Context.OutsideRegion)
+	}
 	if o.ContextObjects == 0 {
 		return
 	}

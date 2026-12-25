@@ -23,7 +23,6 @@ import {
   entityLabel,
   getTargetText,
   isSelfReviewed,
-  renderedRevision,
   revisionAfter,
   savedTranslation,
   sourceRuns,
@@ -248,10 +247,14 @@ function Waiting({
   useEffect(() => {
     if (answers) answer.current?.scrollIntoView?.({ block: "nearest" });
   }, [answers]);
-  const { readPlace, placeRead, onPlaceRead } = usePlace(
+  const { readPlace, readPlaceAgain, placeRead, shown, onPlaceRead } = usePlace(
     read,
     block.target_revisions?.[locale] ?? "",
   );
+  // The document is read apart from the translation and can be older or newer,
+  // so a decision there names the texts the document shows, once it shows them.
+  const inDocument = !!entry.place && placeRead !== "failed";
+  const unread = inDocument && !shown;
 
   // What is known about a translation is known about one wording of it.
   const ref = [...queryKey.slice(1), block.target_revisions?.[locale] ?? ""];
@@ -296,6 +299,7 @@ function Waiting({
 
   const decide = useCallback(
     async (approve: boolean, why?: Why) => {
+      if (unread) return;
       setBusy(true);
       setFailure(null);
       const outcome = decisionOutcome(approve, approve ? undefined : "draft");
@@ -308,9 +312,9 @@ function Waiting({
         } else setFailure(error);
       };
       try {
-        // The decision names the wording the reviewer read. A translation
-        // someone changed since is held for the prompt before anything is
-        // recorded.
+        // The decision names the wording the reviewer read and the original
+        // beside it. When either changed since, it is held for the prompt
+        // before anything is recorded.
         await sender.send(
           [
             decideTranslation(
@@ -318,7 +322,7 @@ function Waiting({
               block,
               locale,
               outcome,
-              renderedRevision(block, locale),
+              inDocument ? shown : undefined,
               why?.reasons,
             ),
           ],
@@ -327,6 +331,10 @@ function Waiting({
             context: { action: outcome, locale },
             onApplied: () => onAnswered({ outcome: "decided" }),
             onKept: onReadAgain,
+            onReadAgain: () => {
+              readPlaceAgain();
+              onReadAgain();
+            },
             onRefused: refused,
           },
         );
@@ -336,7 +344,18 @@ function Waiting({
         setBusy(false);
       }
     },
-    [sender, itemName, block, locale, onAnswered, onReadAgain],
+    [
+      sender,
+      itemName,
+      block,
+      locale,
+      inDocument,
+      unread,
+      shown,
+      onAnswered,
+      onReadAgain,
+      readPlaceAgain,
+    ],
   );
 
   const save = useCallback(
@@ -407,7 +426,7 @@ function Waiting({
       label: t("Approve"),
       role: "confirm",
       shortcut: "a",
-      disabled: !mayDecide,
+      disabled: !mayDecide || unread,
       title: mayDecide ? undefined : t("Approving needs the review permission for this language"),
       onAct: () => void decide(true),
     },
@@ -418,6 +437,7 @@ function Waiting({
             label: t("Reject"),
             role: "refuse" as const,
             shortcut: "r",
+            disabled: unread,
             asksWhy: true,
             onAct: (why?: Why) => void decide(false, why),
           },

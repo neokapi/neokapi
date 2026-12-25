@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
@@ -160,6 +161,45 @@ func TestPushParts_ASuggestedCreateIsNamed(t *testing.T) {
 	out := e.termsOutcome(t, "push-job-suggest")
 	assert.True(t, out.KeepsIDs)
 	assert.ElementsMatch(t, []string{"c-one", "c-two", "c-three"}, out.Suggested)
+	assert.Zero(t, out.ConceptsApplied, "none took effect")
+	assert.Empty(t, out.OutsideRegion, "a region is not why")
+}
+
+// A push that puts a term outside the region its pusher manages names the
+// term, and no other, in the part that carried it.
+func TestPushParts_ATermOutsideTheRegionIsNamed(t *testing.T) {
+	acme := platauth.CoordinateReach{{"brand": "acme"}}
+	at := func(id, brand string) termtypes.Concept {
+		c := termtypes.Concept{ID: id, Terms: []termtypes.Term{{Text: "word of " + id, Locale: "en", Status: model.TermApproved}}}
+		c.ScopeToPoint("", map[string]string{"brand": brand})
+		return c
+	}
+	pusher := func(e *partsEnv) principal.Principal {
+		return principal.Principal{Kind: principal.Person, UserID: "user-1", WorkspaceID: partsWorkspace, ProjectID: e.project,
+			Project: e.granted, Workspace: e.granted, Coordinates: acme}
+	}
+
+	e := newPartsEnv(t)
+	log := termsSegment(t, "w1", projector.TermsChange{PutConcepts: []termtypes.Concept{at("c-acme", "acme"), at("c-globex", "globex")}})
+	log["principal"] = pusher(e)
+	require.NoError(t, e.push(t, "job-log", log))
+	raw, err := e.deps.JobStore.PushParts(t.Context(), "push-job-log")
+	require.NoError(t, err)
+	var report venue.PushParts
+	require.NoError(t, json.Unmarshal([]byte(raw), &report))
+	require.NotNil(t, report.Ledger)
+	assert.Equal(t, []string{"word of c-globex"}, report.Ledger.OutsideRegion)
+	assert.Empty(t, e.concepts(t), "a change is one suggestion, whole")
+
+	// A term edit names no region, so it is one of the whole project.
+	require.NoError(t, e.push(t, "job-edits", map[string]any{
+		"principal": pusher(e), "terms_author": "user-1",
+		"terms": &apiclient.TermsEdits{Creates: []apiclient.CreateConceptParams{{ID: "c-plain", ProjectID: e.project, Terms: []apiclient.TermInfo{{Text: "plain", Locale: "en", Status: string(model.TermApproved)}}}}},
+	}))
+	out := e.termsOutcome(t, "push-job-edits")
+	assert.Equal(t, []string{"plain"}, out.OutsideRegion)
+	assert.Equal(t, []string{"c-plain"}, out.Suggested)
+	assert.Zero(t, out.ConceptsApplied)
 }
 
 // The context log is no way around the checks on a push's edits: a reserved id

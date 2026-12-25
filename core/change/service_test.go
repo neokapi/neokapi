@@ -810,6 +810,21 @@ func TestService_ADecisionBasisBindsTheSource(t *testing.T) {
 		assert.Equal(t, change.SetPreviewed, res.Status, "%+v", res.Ops)
 	})
 
+	t.Run("a basis taken under another key of the source holds", func(t *testing.T) {
+		// A reader that knows no language for the source names it by the zero
+		// key, and one that does by that language.
+		for _, key := range []model.EditionKey{{}, model.Variant("en")} {
+			basis := model.RunsRevision(key, []model.Run{model.TextR("First")})
+			res, err := svc.Apply(ctx, change.Set{RequireBasis: true, Mode: change.ModePreview, Ops: []change.Op{
+				decideOn(nb.Rev, basis),
+				{Kind: change.KindSetContent, At: atEdition(b.Ref, "nb"), IfMatch: nb.Rev, Basis: basis,
+					Body: edit(b.Ref, "", "Innledende").Body},
+			}}, svcPerson)
+			require.NoError(t, err)
+			assert.Equal(t, change.SetPreviewed, res.Status, "%q: %+v", key.Canonical(), res.Ops)
+		}
+	})
+
 	t.Run("a correction and its approval name the revisions read", func(t *testing.T) {
 		res, err := svc.Apply(ctx, change.Set{RequireBasis: true, Ops: []change.Op{
 			{Kind: change.KindSetContent, At: atEdition(b.Ref, "nb"), IfMatch: nb.Rev, Basis: b.Rev,

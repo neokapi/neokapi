@@ -104,6 +104,8 @@ type domWalker struct {
 	visitor      walkVisitor
 	// tables is shared with a visitor that places its blocks in them.
 	tables *tablePlaces
+	// looks is how the texts of the page look, for the colours of its cells.
+	looks *pageLooks
 }
 
 func newDOMWalker(cfg *Config, v walkVisitor) *domWalker {
@@ -184,6 +186,9 @@ func (w *domWalker) walkElement(n *html.Node, translateNo bool) {
 		props = w.tables.startNode(n)
 	} else {
 		w.tables.start(n.DataAtom, attr)
+		if n.DataAtom == atom.Td || n.DataAtom == atom.Th {
+			w.tables.colorCell(w.looks.cellColor(w.looks.node(n)))
+		}
 	}
 	defer w.tables.end(n.DataAtom)
 	if grp, ok := containerGroup(n.DataAtom); ok {

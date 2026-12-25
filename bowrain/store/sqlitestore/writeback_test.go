@@ -1,9 +1,11 @@
 package sqlitestore
 
 import (
+	"database/sql"
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
@@ -106,4 +108,35 @@ func TestWriteBackBlocks_KeepsTheStoredContextHash(t *testing.T) {
 	require.NotNil(t, after)
 	assert.Equal(t, sb.SourceRevision, after.Block.Properties["__source_settled_revision"], "the recorded property is stored")
 	assert.Equal(t, pushed, after.ContextHash, "the stored context hash is the one the push stored")
+}
+
+// An item is read without its preview, and the preview by a read of its own, as
+// on the Postgres store.
+func TestItemPreview(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := createTestProject(t, s)
+	listing := `<div ` + editor.GenericPreviewMark + `>Harbour</div>`
+	require.NoError(t, s.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: "drawn.html", PreviewHTML: "<p>Harbour</p>", BlockIndex: `{"blocks":[]}`}))
+	require.NoError(t, s.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: "listed.json", PreviewHTML: listing}))
+
+	items, err := s.ListItems(ctx, p.ID, "main")
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	one, err := s.GetItem(ctx, p.ID, "main", "drawn.html")
+	require.NoError(t, err)
+	for _, it := range append(items, one) {
+		assert.Empty(t, it.PreviewHTML+it.BlockIndex, it.Name)
+	}
+
+	stored, err := s.ItemPreview(ctx, p.ID, "main", "drawn.html")
+	require.NoError(t, err)
+	assert.Equal(t, platstore.ItemPreview{HTML: "<p>Harbour</p>", BlockIndex: `{"blocks":[]}`}, stored)
+	for name, want := range map[string]string{"drawn.html": "<p>Harbour</p>", "listed.json": ""} {
+		got, err := s.FormatPreview(ctx, p.ID, "main", name)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, name)
+	}
+	_, err = s.FormatPreview(ctx, p.ID, "main", "no such item")
+	require.ErrorIs(t, err, sql.ErrNoRows)
 }

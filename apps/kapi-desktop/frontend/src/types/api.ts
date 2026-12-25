@@ -1051,6 +1051,11 @@ export interface ContextPush extends SyncStatus {
    * else's change to them waits for a reviewer.
    */
   left_to_review?: string[];
+  /**
+   * The terms outside the region the sender manages. The server saved each
+   * change that holds one as a suggestion.
+   */
+  outside_region?: string[];
 }
 
 /** One file a rules-file write wrote or considered. */

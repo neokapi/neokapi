@@ -520,11 +520,29 @@ describe("deciding a translation in its document", () => {
     await press("Approve");
     await press("Reject");
     await reject();
-    const decided = { op: "decide", at: { ...at, edition: "nb" }, if_match: "r:2" };
+    const decided = { op: "decide", at: { ...at, edition: "nb" }, if_match: "r:2", basis: "r:1" };
     expect(apply.mock.calls.map(([set]: [ChangeSet]) => set.ops)).toEqual([
       [{ ...decided, outcome: "establish" }],
       [{ ...decided, outcome: "reject" }],
     ]);
+  });
+
+  it("decides nothing beside an original that changed, and says so", async () => {
+    const apply = vi.fn(async () =>
+      answer({
+        at: { ...at, edition: "nb" },
+        status: "refused",
+        error: { code: "stale", field: "basis", message: "it moved" },
+        current: { rev: "r:4", text: "Pay tomorrow." },
+      }),
+    );
+    open(norwegian, all, { apply });
+    await press("Approve");
+    expect(await screen.findByText(/^Nothing was decided/)).toBeTruthy();
+    expect(button("Approve this version")).toBeNull();
+    await press("Close");
+    expect(screen.queryByText(/^Nothing was decided/)).toBeNull();
+    expect(apply).toHaveBeenCalledOnce();
   });
 
   it("rejects with what is wrong, which the next draft is written with", async () => {

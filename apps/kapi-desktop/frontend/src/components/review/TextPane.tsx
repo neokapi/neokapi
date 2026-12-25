@@ -10,7 +10,6 @@ import { CheckCircle2, CircleAlert } from "lucide-react";
 import type {
   ChangeResult,
   CodeRead,
-  Passage,
   PassageAddress,
   ReviewContext,
 } from "@neokapi/contract-types";
@@ -24,11 +23,13 @@ import {
   invalidatedEditions,
   readBlock,
   setContentOps,
+  shownText,
   toChangeRuns,
   useChangeSender,
   type ChangePort,
   type ChangeSender,
   type EditionContent,
+  type ShownText,
 } from "@neokapi/editor";
 import type { Run } from "@neokapi/kapi-format";
 import { DecisionBar, type DecisionAction, type Why } from "@neokapi/project-screens";
@@ -54,6 +55,7 @@ import { api } from "../../hooks/useApi";
 import { useInvalidateOnEvent } from "../../hooks/useInvalidateOnEvent";
 import { CONTENT_EVENTS, type TabPassages } from "../../lib/passages";
 import { qk } from "../../lib/queryKeys";
+import { originalIn } from "../../lib/reviewQueue";
 import type { ReviewItem, ReviewUnitDetail } from "../../types/api";
 import { ChangesCard } from "../edit/ChangesCard";
 import { AIHelp, type RunAIAction } from "./AIHelp";
@@ -99,12 +101,6 @@ function usePlaceRead(read: PassageRead) {
     [read],
   );
   return { readPlace, failed };
-}
-
-/** The revision of the text a passage was read for, as it shows it. */
-function shownRevision({ ref, units }: Passage): string | undefined {
-  const unit = units.find((u) => u.ref.block === ref.block);
-  return (ref.edition ? unit?.edition : unit?.source)?.rev;
 }
 
 export function TextPane({
@@ -194,6 +190,13 @@ export function TextPane({
     onReload: readAgain,
   });
   const decisions = useChangeSender(changes, { onReload: readAgain });
+  const { stale } = decisions;
+  // What a decision is answered with stands there too.
+  const answer = useRef<HTMLDivElement>(null);
+  const answered = !!stale || !!decisions.error;
+  useLayoutEffect(() => {
+    if (answered) answer.current?.scrollIntoView?.({ block: "nearest" });
+  }, [answered]);
 
   // A placeholder with no label of its own, such as a code finder's `{{name}}`,
   // is named by its words in the text.
@@ -209,12 +212,10 @@ export function TextPane({
     return edition && { ...edition, codes };
   }, [read, codes]);
   const sourceLocale = item.source_locale ?? unit?.source_locale ?? "";
-  // The words and codes of the original, for the editor of a translation.
-  const reference = useMemo(() => {
-    const wanted = sourceLocale.toLowerCase();
-    const key = Object.keys(read?.editions ?? {}).find((k) => k.toLowerCase() === wanted);
-    return key ? { text: read!.editions![key].text, codes } : undefined;
-  }, [read, codes, sourceLocale]);
+  // The original of a translation, as the read holds it.
+  const original = isSource ? undefined : originalIn(read, sourceLocale);
+  // Its words and codes, for the editor of the translation.
+  const reference = useMemo(() => original && { text: original.text, codes }, [original, codes]);
   const canWrite = !!read?.ops.includes("set_content");
 
   const { readPlace, failed } = usePlaceRead(passages.read);
@@ -227,19 +228,21 @@ export function TextPane({
   const inDocument = !!place && !failed;
   // The document is read apart from the text and can be older or newer than
   // `read`, so what a person does here names the revision they are looking at.
-  const [shownRev, setShownRev] = useState<string>();
-  const rev = inDocument ? shownRev : read?.rev;
-  const onScreen = useMemo(() => (read && rev ? { ...read, rev } : undefined), [read, rev]);
+  const [shown, setShown] = useState<ShownText>();
+  // Outside its document a translation stands beside the original of `read`.
+  const { rev, basis } =
+    (inDocument ? shown : read && { rev: read.rev, basis: original?.rev }) ?? {};
+  const onScreen = useMemo(
+    () => (read && rev ? { ...read, rev, basis } : undefined),
+    [read, rev, basis],
+  );
 
   const decide = async (outcome: "establish" | "reject", why?: Why) => {
     if (!onScreen) return;
-    const res = await decisions.send(
-      [decideOp(onScreen.ref, onScreen.rev, outcome, why?.reasons)],
-      {
-        note: why?.note,
-        context: { action: outcome, locale: item.locale, codes },
-      },
-    );
+    const res = await decisions.send([decideOp(onScreen.ref, onScreen, outcome, why?.reasons)], {
+      note: why?.note,
+      context: { action: outcome, locale: item.locale, codes },
+    });
     if (res?.status === "applied") onDecided();
   };
   const decideAgain = async () => {
@@ -291,7 +294,6 @@ export function TextPane({
   const findings = unit?.findings ?? [];
   const aiScore = model?.judgement.ai_score ?? unit?.ai_review_score;
   const judged = findings.length > 0 || aiScore !== undefined;
-  const { stale } = decisions;
   // The wording the content memory holds, to take as the translation.
   const match = model?.history?.match;
   const held: Run[] | undefined =
@@ -343,30 +345,33 @@ export function TextPane({
         />
       }
     >
-      {stale && (
-        <StalePrompt
-          current={stale.current}
-          codes={codes}
-          locale={isSource ? sourceLocale : item.locale}
-          busy={decisions.busy}
-          {...(!isSource && {
-            translation: {
-              action: stale.context?.action ?? "establish",
-              language: localeLabel(item.locale),
-            },
-          })}
-          {...(isSource && { reapplyLabel: t("Approve the text as it stands") })}
-          onReapply={() => void decideAgain()}
-          onDiscard={() => void decisions.discard()}
-        />
-      )}
-      {decisions.error && !stale && (
-        <ErrorNotice
-          error={new Error(decisions.error)}
-          title={t("The decision was not recorded")}
-          variant="inline"
-        />
-      )}
+      <div ref={answer} className="flex scroll-mt-20 flex-col gap-3 empty:hidden">
+        {stale && (
+          <StalePrompt
+            current={stale.current}
+            original={stale.original}
+            codes={codes}
+            locale={isSource ? sourceLocale : item.locale}
+            busy={decisions.busy}
+            {...(!isSource && {
+              translation: {
+                action: stale.context?.action ?? "establish",
+                language: localeLabel(item.locale),
+              },
+            })}
+            {...(isSource && { reapplyLabel: t("Approve the text as it stands") })}
+            onReapply={() => void decideAgain()}
+            onDiscard={() => void decisions.discard()}
+          />
+        )}
+        {decisions.error && !stale && (
+          <ErrorNotice
+            error={new Error(decisions.error)}
+            title={t("The decision was not recorded")}
+            variant="inline"
+          />
+        )}
+      </div>
       {readQuery.error && (
         <ErrorNotice
           error={readQuery.error}
@@ -406,7 +411,7 @@ export function TextPane({
                   sender={edits}
                   content={content}
                   locale={isSource ? sourceLocale : item.locale}
-                  reference={isSource ? undefined : reference}
+                  reference={reference}
                   saveLabel={isSource ? t("Save and re-draft") : undefined}
                   note={isSource ? t("Source edited in review") : undefined}
                   compact
@@ -441,7 +446,7 @@ export function TextPane({
             read={readPlace}
             textFirst
             titled={false}
-            onRead={(passage) => setShownRev(shownRevision(passage))}
+            onRead={(passage) => setShown(shownText(passage))}
             onOpenDocument={onOpenDocument}
           />
         </section>

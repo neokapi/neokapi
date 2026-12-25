@@ -84,12 +84,22 @@ type Engine struct {
 	blocks   BlockSource
 	concepts ConceptStore
 	store    Store
+	applied  func() error
 }
 
 // NewEngine constructs an Engine over the given store slices. store (the
 // governance Store) may be nil for read-only use.
 func NewEngine(blocks BlockSource, concepts ConceptStore, store Store) *Engine {
 	return &Engine{blocks: blocks, concepts: concepts, store: store}
+}
+
+// WithApplied returns the engine with a check that a merge makes when it has
+// applied its operations and before it records the change-set as merged. The
+// check's error ends the merge.
+func (e *Engine) WithApplied(check func() error) *Engine {
+	out := *e
+	out.applied = check
+	return &out
 }
 
 // ---------------------------------------------------------------------------
