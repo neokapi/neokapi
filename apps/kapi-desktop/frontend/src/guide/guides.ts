@@ -53,20 +53,20 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
     {
       id: GUIDE_IDS.project,
       title: t("Find your way around a project", "a guided tour"),
-      summary: t("Its counts, its suggestions, and the places on the left.", "a guided tour"),
+      summary: t("What needs you, what changed, and the places on the left.", "a guided tour"),
       available: needsProject,
       topic: "overview",
       steps: [
         {
-          id: "counts",
-          target: slot("overview-counts"),
+          id: "needs-you",
+          target: slot("needs-you"),
           // A sample that was just created takes a moment to open.
           waitFor: 20000,
           before: () => navigate("home:overview"),
           placement: "bottom",
-          title: t("Four counts", "tour step title"),
+          title: t("What needs you", "tour step title"),
           body: t(
-            "A project opens on **Home**. The counts at the top are its files, blocks, rules and findings. Click a count to see what it counts.",
+            "A project opens on **Home**. **Needs you** counts what waits for your decision, such as suggested rules and translations. Click a row to open it in Review.",
             "tour step",
           ),
         },
@@ -81,12 +81,22 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           ),
         },
         {
-          id: "suggestions",
-          target: slot("overview-suggestions"),
+          id: "changed",
+          target: slot("what-changed"),
           placement: "top",
-          title: t("Suggestions", "tour step title"),
+          title: t("What changed", "tour step title"),
           body: t(
-            "Your assistants' suggestions wait here until you decide on them. Click a row to open its question.",
+            "**What changed** lists the newest work of your assistants and of the people on the project, with the rules it touched. Click an entry to open it.",
+            "tour step",
+          ),
+        },
+        {
+          id: "counts",
+          target: slot("overview-counts"),
+          placement: "left",
+          title: t("Files and findings", "tour step title"),
+          body: t(
+            "These numbers are the project's files and what the last check found in them. Click a number to see its list.",
             "tour step",
           ),
         },
@@ -219,14 +229,14 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("Run on everything", "tour step title"),
           body: t(
-            "**Run on everything** checks every file against the project's rules. The counts refresh when it finishes.",
+            "**Run on everything** checks every file against the project's rules. The numbers on this page refresh when it finishes.",
             "tour step",
           ),
         },
         {
           id: "findings",
           target: `${slot("overview-counts")} > ${slot("stat")}:last-child`,
-          placement: "bottom",
+          placement: "left",
           title: t("Findings", "tour step title"),
           body: t(
             "This count is what the last check found. Click it to see every finding in one list.",

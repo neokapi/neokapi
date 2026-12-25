@@ -2,7 +2,7 @@
 sidebar_position: 1
 title: Kapi Desktop overview
 description: "Kapi Desktop shows your projects' writing rules, lets you decide on the rules your assistants suggest, and shows who each project's rules are shared with."
-keywords: [Kapi, desktop app, home, review, content, context, settings, activity, first steps, decide, what's new, suggestion, keep, assistant, sessions, reset, share, sync, voice profile, terms, content memory, checks, help]
+keywords: [Kapi, desktop app, home, review, content, context, settings, activity, first steps, decide, needs you, what changed, suggestion, keep, assistant, sessions, reset, share, sync, voice profile, terms, content memory, checks, help]
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
@@ -43,7 +43,7 @@ foot:
 
 | Place | What you do there |
 | --- | --- |
-| [Home](#overview) | See where a project stands and what was recorded in it |
+| [Home](#overview) | See what needs you and what changed |
 | [Review](#decide) | Answer what waits for you: suggestions, source texts and translations |
 | [Content](#documents) | Read the documents, see what the checks found, and translate |
 | [Context](#search-and-explore) | Look up the terms, the rules, the voice and the content memory |
@@ -62,30 +62,30 @@ one.
 
 ## Home, for all projects {#your-context}
 
-With **All projects** picked, **Home** lists every project in the workspace and
-what is new in each.
+With **All projects** picked, **Home** shows what waits for you in each project
+and what changed, with the projects beside it.
 
 <ThemedImage
-  alt="Home with All projects picked: counts across the workspace, What's new with a row per project, and the Projects list"
+  alt="Home with All projects picked: Needs you with a row per project, What changed with the newest sessions, and the Projects list"
   sources={{
     light: "/img/desktop/light/context-home.png",
     dark: "/img/desktop/dark/context-home.png",
   }}
 />
 
-- **Counts** for the workspace: projects, rules in use, terms, open
-  suggestions, and items that need you. The last count is highlighted when two
-  suggestions disagree.
-- **What's new** has a row for each project with something new, newest first.
-  Each row shows the assistant, what it suggested, and **Review** or
-  **Decide**. A live dot means an assistant is working in that project. Press
-  `j` and `k` to move between rows and Enter to open one.
+- **Needs you** has a row for each project with suggestions to decide, the most
+  first. Click one to open the project in [Review](#decide). If a newer version
+  of kapi wrote a project's data, its row asks you to update the app.
+- **What changed** lists the newest sessions in all your projects: who worked,
+  when, and which rules they touched. Click a session to open it in
+  [Activity](#activity). **All activity** opens the full list.
 - **Projects** lists every project you opened in the CLI or the app, or that
-  an assistant set up. Each row shows the project's voice profile, its rules,
-  and who the rules are shared with. Clones and worktrees of one project share
-  a row and one set of rules, and the row's `⋯` menu lists each copy. If a
-  project has no copy on this machine, it opens without the pages that need
-  files.
+  an assistant set up. Each row shows who the rules are shared
+  with and when kapi last ran in the project. Clones and worktrees of one
+  project share a row and one set of rules, and the row's `⋯` menu lists each
+  copy. If a project has no copy on this machine, it opens without the pages
+  that need files. **Folder missing** marks a project whose folder was moved or
+  deleted.
 - **Holds in every project** lists the rules that apply to all your projects.
 - **Get started** has three guided tours for your first visit: try the sample
   and find your way around it, decide what becomes a rule, and connect an
@@ -97,34 +97,38 @@ shows the ways to open one instead.
 
 ## A project's Home {#overview}
 
-A project opens on its **Home**, the desktop form of `kapi explain`.
+A project opens on its **Home**, which shows what needs you and what changed.
 
 <ThemedImage
-  alt="A project's Home: the files, blocks, rules and findings counts, the first steps, and the Suggestions list"
+  alt="A project's Home: the first steps, Needs you, What changed, and the languages, files and findings at the side"
   sources={{
     light: "/img/desktop/light/overview.png",
     dark: "/img/desktop/dark/overview.png",
   }}
 />
 
-- **Counts** of files, blocks, rules and findings. Click a count to see what
-  it counts. The findings count is highlighted when there are any.
 - **First steps**, on a new project: decide what becomes a rule, check the
   files, fix what fails, connect an assistant, and share the rules. Click a row
   to go to that step, or **Guide** to take the tour of the project. The list
   goes away when you have decided the rules, connected an assistant and shared
   the rules, or when you click **Dismiss**. The last line of `kapi explain`
   shows the same next step.
-- **Suggestions** lists the ones you haven't decided yet, each
-  with a sentence where it was found. Click one to open its question in
-  [Review](#decide).
+- **Needs you** counts what waits in [Review](#decide): suggested rules and
+  terms, changes to the source text, and translations with the number in each
+  language. Click a row to open Review on it. If a run failed or the project
+  has no target folder, a row says so and links to the page where you solve it.
 - **Deeper look with AI** uses your AI model to read the files and suggest
   more rules, like
   [`kapi context suggest --ai`](/kapi/context-decisions#what-kapi-sees-in-the-files).
+- **What changed** lists the newest sessions in the project: who worked, when,
+  and which rules they touched. Click one to open it in
+  [Activity](#activity).
+- **Languages**, at the side, shows how much of each language is translated and
+  approved. **Held back** marks a language that isn't ready to ship. Click one
+  to open [Languages](#languages).
+- **Files** and **findings**, under the languages, are the number of files and
+  what the last check found in them. Click a number to see what it counts.
 - **Run on everything** runs the [checks](#checks) on every file.
-
-In a project with target languages, one line says how much is left to translate
-and to review. It opens [Languages](#languages).
 
 ## Activity {#activity}
 
@@ -344,9 +348,9 @@ VS Code, Codex, Agent skills or Claude Desktop to the project.
   every edit is on, what it found. Select a session to open it in
   [Activity](#activity).
 
-What a connected assistant suggests appears on the project's **Home** under
-**Suggestions**, and with **All projects** picked under **What's new**. You
-answer it in [Review](#decide). See [Connect an
+What a connected assistant suggests is counted under **Needs you** on **Home**,
+and its session appears under **What changed**. You answer the suggestions in
+[Review](#decide). See [Connect an
 assistant](/kapi/desktop/recipes/connect-an-assistant).
 
 ## Sharing {#share}

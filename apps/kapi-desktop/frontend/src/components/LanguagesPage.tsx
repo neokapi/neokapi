@@ -11,7 +11,7 @@ import type { KapiProject } from "../types/api";
 import { ConvergenceHero, type ConvergenceHeroProps } from "./ConvergenceHero";
 import { LanguagesSection } from "./ProjectSettingsPage";
 
-export interface LanguagesPageProps extends Omit<ConvergenceHeroProps, "onOpen"> {
+export interface LanguagesPageProps extends ConvergenceHeroProps {
   project: KapiProject;
   /** Whether the saved recipe declares a target language. */
   hasTargetLanguages: boolean;

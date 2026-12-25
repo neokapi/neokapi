@@ -30,7 +30,6 @@ import { NewProjectDialog } from "./components/NewProjectDialog";
 import { OpenScreen, firstScreen } from "./components/OpenScreen";
 import { useShortenHome } from "./hooks/useShortenHome";
 import { isMacDesktop } from "./lib/platform";
-import { whatsNewView } from "./components/WhatsNew";
 import { Undo2, Redo2 } from "lucide-react";
 import { Button, SimpleTooltip, Toaster, TooltipProvider } from "@neokapi/ui-primitives";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -64,7 +63,6 @@ function AppInner() {
   const {
     workspace,
     workspaceError,
-    standings,
     startHereDismissed,
     refreshWorkspace,
     forgetProject,
@@ -87,16 +85,6 @@ function AppInner() {
       else void tm.openWorkspaceContext(project.key, view);
     },
     [tm],
-  );
-  // What's new opens a project on its suggestions while one waits, and on its
-  // activity otherwise (whatsNewView).
-  const openWhatsNew = useCallback(
-    (key: string) => {
-      const project = workspace?.projects.find((p) => p.key === key);
-      if (!project) return;
-      openProjectOn(project, whatsNewView(standings?.find((s) => s.project === key)));
-    },
-    [workspace, standings, openProjectOn],
   );
   // The project the pages are about, or null with "All projects" picked.
   const picked = tm.allProjects ? null : tm.activeTab;
@@ -455,12 +443,10 @@ function AppInner() {
                   updateTab={tm.updateTab}
                   workspace={workspace}
                   workspaceError={workspaceError}
-                  standings={standings}
                   startHereDismissed={startHereDismissed}
                   onDismissStartHere={dismissStartHere}
                   onRestoreStartHere={restoreStartHere}
                   hasOpenProject={tm.tabs.length > 0}
-                  onOpenWhatsNew={openWhatsNew}
                   onOpenProjectOn={openProjectOn}
                   onOpenCheckout={tm.openRecent}
                   onOpenContext={tm.openWorkspaceContext}

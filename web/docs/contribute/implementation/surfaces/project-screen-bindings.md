@@ -19,7 +19,7 @@ data and callbacks. The `*Screen` components in `screens.tsx` read through
 
 | Host | Entry point | Data source |
 | --- | --- | --- |
-| Local desktop tab | `OverviewPage`, `DocumentPage`, `ReviewPage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the view. The questions in Review go through the port of `frontend/src/lib/questions.ts`. |
+| Local desktop tab | `OverviewPage`, `DocumentPage`, `ReviewPage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the parts it draws, such as `NeedsYou` and `FilesList`. The questions in Review go through the port of `frontend/src/lib/questions.ts`. |
 | Desktop preview | `VenuePreviewSheet` | `frontend/src/lib/previewPort.ts` supplies a read-only `OverviewPort` for the tab or server. |
 | Web application | `NeedsYou`, `DocumentChecks`, `DecideScreen` | The application's port resolves the current project and stream, calls its API and converts replies to screen data. |
 | Documentation example | `web/src/components/home/OverviewPreviewInner.tsx` | A prepared summary goes directly to `OverviewView`. |

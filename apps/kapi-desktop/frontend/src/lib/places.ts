@@ -58,6 +58,7 @@ const PROJECT_PAGES: Record<Place, Record<string, PageSpec>> = {
   review: {
     all: { label: () => t("Review") },
     suggestions: { under: "all" },
+    source: { under: "all", needsFiles: true },
     translations: { under: "all", needsFiles: true, needsLanguages: true },
   },
   content: {
@@ -217,6 +218,7 @@ const PROJECT_ROUTES: Readonly<Record<string, string>> = {
   "home:setup": "setup",
   "review:all": "review-queue",
   "review:suggestions": "review-queue",
+  "review:source": "review-queue",
   "review:translations": "review-queue",
   "content:checks": "checks",
   "content:run": "runner",

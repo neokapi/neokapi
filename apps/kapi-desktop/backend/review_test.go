@@ -284,6 +284,9 @@ func TestReviewQueue_MarksFindings(t *testing.T) {
 		{Language: "de-DE", Pending: 2},
 		{Language: "fr-FR", Pending: 2},
 	}, queue.Languages, "the summary counts the targets and always offers the source lane")
+	counted, err := app.ReviewCounts(tab.ID, ProjectFilter{})
+	require.NoError(t, err)
+	assert.Equal(t, queue.Languages, counted, "Home counts what Review lists")
 
 	byID := map[string]host.ReviewQueueItem{}
 	for _, it := range items {
@@ -417,6 +420,9 @@ func TestReviewQueue_HonoursTheActiveFilter(t *testing.T) {
 		{Language: "en-US", Pending: 0, Source: true},
 		{Language: "fr-FR", Pending: len(only)},
 	}, french.Languages, "target languages are queue-driven, but the source lane stays selectable")
+	counted, err := app.ReviewCounts(tab.ID, ProjectFilter{Languages: []string{"fr-FR"}})
+	require.NoError(t, err)
+	assert.Equal(t, french.Languages, counted, "Home counts under the same filter")
 
 	// A glob is written about the content, so it matches the SOURCE path.
 	for _, it := range all {

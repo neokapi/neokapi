@@ -16,9 +16,7 @@ export interface OverviewStepsProps extends ScreenNavigation {
   running?: boolean;
   /** Hide the steps for this project; absent, they cannot be dismissed. */
   onDismiss?: () => void;
-  /** The guide that walks through the same steps, opened outside the app. */
-  guideHref?: string;
-  /** Start the host's own tour of the same steps; it wins over `guideHref`. */
+  /** Start the host's tour of the same steps. */
   onGuide?: () => void;
 }
 
@@ -47,12 +45,14 @@ function stepLabel(id: OverviewStep["id"]): string {
 function stepLeft(step: OverviewStep): string | undefined {
   if (step.done || !step.count) return undefined;
   if (step.id === "decide") {
-    return t("{count} waiting", "items awaiting a decision, beside a first step", {
+    return t("{count, number} waiting", "items awaiting a decision, beside a first step", {
       count: step.count,
     });
   }
   if (step.id === "fix") {
-    return t("{count} failing", "failing findings, beside a first step", { count: step.count });
+    return t("{count, number} failing", "failing findings, beside a first step", {
+      count: step.count,
+    });
   }
   return undefined;
 }
@@ -62,7 +62,6 @@ export function OverviewSteps({
   onRun,
   running,
   onDismiss,
-  guideHref,
   onGuide,
   navigate,
   canNavigate,
@@ -95,7 +94,7 @@ export function OverviewSteps({
           </span>
         </div>
         <div className="flex items-center gap-1">
-          {onGuide ? (
+          {onGuide && (
             <Button
               variant="link"
               size="sm"
@@ -105,14 +104,6 @@ export function OverviewSteps({
             >
               Guide
             </Button>
-          ) : (
-            guideHref && (
-              <Button variant="link" size="sm" className="h-auto px-1 text-xs" asChild>
-                <a href={guideHref} data-slot="overview-steps-guide">
-                  Guide
-                </a>
-              </Button>
-            )
           )}
           {onDismiss && (
             <SimpleTooltip content={t("Dismiss")}>

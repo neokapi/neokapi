@@ -191,7 +191,22 @@ vi.mock("../components/DocumentPage", () => ({
     );
   },
 }));
-vi.mock("../components/OverviewPage", () => ({ OverviewPage: () => <div>project home</div> }));
+vi.mock("../components/OverviewPage", () => ({
+  OverviewPage: ({
+    onOpenReview,
+  }: {
+    onOpenReview: (to: { kind: string; locale?: string }) => void;
+  }) => (
+    <div>
+      project home
+      <button onClick={() => onOpenReview({ kind: "suggestion" })}>suggestions that wait</button>
+      <button onClick={() => onOpenReview({ kind: "source" })}>source texts that wait</button>
+      <button onClick={() => onOpenReview({ kind: "translation", locale: "de" })}>
+        German that waits
+      </button>
+    </div>
+  ),
+}));
 vi.mock("../components/DocumentsPage", () => ({ DocumentsPage: () => <div>documents page</div> }));
 vi.mock("../components/AppHome", () => ({ AppHome: () => <div>workspace home</div> }));
 vi.mock("../components/SettingsPage", () => ({
@@ -286,7 +301,6 @@ function App({ start, all = false, contextOnly, onNavigate, onOpenProjectOn }: S
             onDismissStartHere={vi.fn()}
             onRestoreStartHere={vi.fn()}
             hasOpenProject
-            onOpenWhatsNew={vi.fn()}
             onOpenProjectOn={onOpenProjectOn ?? vi.fn()}
             onOpenCheckout={vi.fn()}
             onOpenContext={vi.fn()}
@@ -323,6 +337,7 @@ describe("a project's pages", () => {
     // One list, so no row of tabs over it.
     ["review", "review of everything", undefined],
     ["review:suggestions", "review of suggestion", undefined],
+    ["review:source", "review of source", undefined],
     ["review:translations", "review of translation", undefined],
     ["context", "explorer for t1", "Explore"],
     ["context:terms", "terms page", "Terms"],
@@ -335,6 +350,16 @@ describe("a project's pages", () => {
     render(<App start={start} />);
     expect(screen.getByText(new RegExp(text))).toBeInTheDocument();
     expect(marked()).toBe(tab);
+  });
+
+  it.each([
+    ["suggestions that wait", /review of suggestion(?! in)/],
+    ["source texts that wait", /review of source/],
+    ["German that waits", /review of translation in every collection and de/],
+  ])("opens Review on the %s from Home", async (row, page) => {
+    render(<App start="home" />);
+    await userEvent.click(screen.getByRole("button", { name: row }));
+    expect(screen.getByText(page)).toBeInTheDocument();
   });
 
   it("opens a suggestion by its row", () => {

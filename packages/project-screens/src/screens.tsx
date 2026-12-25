@@ -16,7 +16,7 @@ import {
   type DecidePick,
 } from "./DecideView";
 import { decisionKey, type DecideCounts } from "./counts";
-import { OverviewView, type OverviewViewProps } from "./OverviewView";
+import { OverviewView } from "./OverviewView";
 import { KeptRulesView } from "./KeptRulesView";
 import type { OverviewPort, ProjectScreensPort, ScreenNavigation } from "./port";
 import type {
@@ -101,13 +101,7 @@ function Pending({ error, title }: { error: unknown; title: string }) {
   );
 }
 
-export interface OverviewScreenProps
-  extends
-    ScreenNavigation,
-    Pick<
-      OverviewViewProps,
-      "deeperLook" | "connectAI" | "suggestionsAction" | "setupPending" | "addFiles"
-    > {
+export interface OverviewScreenProps extends ScreenNavigation {
   port: OverviewPort;
   projectName: string;
 }
