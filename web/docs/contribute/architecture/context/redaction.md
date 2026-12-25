@@ -296,7 +296,8 @@ entities, a string beside the block is sent when it is a rule the project wrote:
 term, the voice, an instruction in the recipe. **What somebody else wrote is left
 out**, because it can hold names nothing looked for: the block's prior version, its
 key, the wording and the note of a rejection. An instruction typed for one run is
-refused. What each request holds:
+refused. So is a flow with a step that sends translations, because an entity step
+reads the originals only. What each request holds:
 [Request contents](../../implementation/context/redaction.md#what-a-request-carries).
 
 A provider can draw its prompt from the fields of a request, so the policy is

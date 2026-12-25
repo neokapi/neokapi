@@ -3029,6 +3029,25 @@ func (a *App) applyBindings(b *ProjectBindings, toolName string, s *schema.Compo
 	return a.applyBindingsFor(b, toolName, s, config, a.TargetLang)
 }
 
+// withToolPresets is config under the project's preset for the tool and the preset
+// of the current target language, as a step of the tool gets it.
+func (a *App) withToolPresets(toolName string, config map[string]any) map[string]any {
+	if a.ProjectBindings == nil {
+		return config
+	}
+	return a.ProjectBindings.withToolPresets(toolName, config, a.TargetLang)
+}
+
+// withToolPresets merges the presets for a tool under config. The step wins over the
+// preset of the language, and that one over the project's.
+func (b *ProjectBindings) withToolPresets(toolName string, config map[string]any, targetLang string) map[string]any {
+	preset := b.ToolPresets[toolName]
+	if lp, ok := b.localePresets[targetLang]; ok && len(lp.Tools) > 0 {
+		preset = MergeToolPreset(preset, lp.Tools[toolName])
+	}
+	return MergeToolPreset(preset, config)
+}
+
 // applyBindingsFor is applyBindings for a named target locale rather than the
 // App's current one, so the per-locale tool preset resolves for the locale the
 // caller is asking about.
@@ -3037,14 +3056,7 @@ func (a *App) applyBindingsFor(b *ProjectBindings, toolName string, s *schema.Co
 		return config
 	}
 
-	// Project preset, then the per-locale preset for the current target locale
-	// on top (per-locale wins), then the step's own config on top of both (the
-	// step still wins): step > locale > project.
-	preset := b.ToolPresets[toolName]
-	if lp, ok := b.localePresets[targetLang]; ok && len(lp.Tools) > 0 {
-		preset = MergeToolPreset(preset, lp.Tools[toolName])
-	}
-	config = MergeToolPreset(preset, config)
+	config = b.withToolPresets(toolName, config, targetLang)
 
 	clone := func() {
 		next := make(map[string]any, len(config)+1)
