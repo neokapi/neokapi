@@ -673,6 +673,7 @@ func contextMessage(c *venueconn.ContextExchange) *pb.ContextExchange {
 	out := &pb.ContextExchange{
 		Read: int32(c.Read), Sent: int32(c.Sent), Skipped: c.Skipped, NotRead: c.NotRead,
 		SendError: c.SendError, RulesFilesError: c.RulesFilesError, LeftToReview: c.LeftToReview,
+		OutsideRegion: c.OutsideRegion,
 	}
 	for _, x := range c.Conflicts {
 		out.Conflicts = append(out.Conflicts, &pb.ContextConflict{Concept: x.Concept, Kept: x.Kept})
