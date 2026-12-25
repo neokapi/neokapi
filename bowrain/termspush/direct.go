@@ -36,6 +36,8 @@ import (
 type Carried struct {
 	Concepts  map[string]termtypes.Concept
 	Relations map[string]termtypes.ConceptRelation
+	// Removed holds the ids of the relations the ledger removes.
+	Removed map[string]bool
 }
 
 // maxIDLength bounds an id a client sends. An id derived from a term's text
@@ -56,6 +58,8 @@ func wellFormedID(s string) bool {
 type streamer interface {
 	AddConceptWithStream(ctx context.Context, concept termtypes.Concept, stream string) error
 }
+
+var errNoRelationRead = errors.New("terms: the workspace's terms store cannot read a relation by its id")
 
 // relationReader is a terms store that finds a relation by its id, whichever
 // namespace the id sits in.
@@ -318,7 +322,7 @@ func (a *applier) relations(ctx context.Context, adds []apiclient.RelationEdit) 
 	}
 	store, ok := a.st.(relationReader)
 	if !ok {
-		return errors.New("terms: the workspace's terms store cannot read a relation by its id")
+		return errNoRelationRead
 	}
 	named := map[string]bool{}
 	for _, e := range adds {
@@ -374,6 +378,45 @@ func (a *applier) relations(ctx context.Context, adds []apiclient.RelationEdit) 
 		}
 		a.out.RelationsApplied++
 		a.event(knowledge.EventConceptRelationAdded, rel.SourceID)
+	}
+	return nil
+}
+
+// removes takes out the relations a push removes. The push's context ledger can
+// have removed one already, and so can somebody else. One the ledger removes
+// and the workspace still holds stands as a suggestion there, or waits for
+// review.
+func (a *applier) removes(ctx context.Context, removes []apiclient.RelationRemoval) error {
+	if len(removes) == 0 {
+		return nil
+	}
+	store, ok := a.st.(relationReader)
+	if !ok {
+		return errNoRelationRead
+	}
+	for _, r := range removes {
+		_, found, err := store.GetRelation(ctx, r.RelationID)
+		if err != nil {
+			return fmt.Errorf("read relation %s: %w", r.RelationID, err)
+		}
+		switch carried := a.p.Carried.Removed[r.RelationID]; {
+		case carried && !found:
+		case !found:
+			continue
+		case carried:
+			a.out.Suggested = append(a.out.Suggested, r.RelationID)
+			continue
+		default:
+			if applied, err := a.write(ctx, r.RelationID, func(ctx context.Context) error {
+				return a.st.DeleteRelation(ctx, r.RelationID)
+			}); err != nil {
+				return fmt.Errorf("remove relation %s: %w", r.RelationID, err)
+			} else if !applied {
+				continue
+			}
+		}
+		a.out.RelationsApplied++
+		a.event(knowledge.EventConceptRelationRemoved, r.SourceID)
 	}
 	return nil
 }

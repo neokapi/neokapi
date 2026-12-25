@@ -190,9 +190,10 @@ func pushRelease(ctx context.Context, tx store.PushApplier, projectID, actor str
 }
 
 // carriedTerms is what the ledger's operations leave in the terms store: the
-// last version of each concept and relation they put and do not delete.
+// last version of each concept and relation they put and do not delete, and the
+// relations they remove.
 func carriedTerms(ctx context.Context, l pushLedger, ops []workspace.Op) (termspush.Carried, error) {
-	out := termspush.Carried{Concepts: map[string]termtypes.Concept{}, Relations: map[string]termtypes.ConceptRelation{}}
+	out := termspush.Carried{Concepts: map[string]termtypes.Concept{}, Relations: map[string]termtypes.ConceptRelation{}, Removed: map[string]bool{}}
 	sorted := slices.Clone(ops)
 	workspace.SortOps(sorted)
 	for _, op := range sorted {
@@ -218,12 +219,14 @@ func carriedTerms(ctx context.Context, l pushLedger, ops []workspace.Op) (termsp
 		}
 		for _, r := range change.PutRelations {
 			out.Relations[r.ID] = r
+			delete(out.Removed, r.ID)
 		}
 		for _, id := range change.DeleteConcepts {
 			delete(out.Concepts, id)
 		}
 		for _, id := range change.DeleteRelations {
 			delete(out.Relations, id)
+			out.Removed[id] = true
 		}
 	}
 	return out, nil

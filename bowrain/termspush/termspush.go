@@ -245,16 +245,8 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		return nil, err
 	}
 
-	for _, r := range edits.RelationRemoves {
-		if applied, err := ap.write(ctx, r.RelationID, func(ctx context.Context) error {
-			return st.Terms.DeleteRelation(ctx, r.RelationID)
-		}); err != nil {
-			return nil, fmt.Errorf("remove relation %s: %w", r.RelationID, err)
-		} else if !applied {
-			continue
-		}
-		res.Outcome.RelationsApplied++
-		event(knowledge.EventConceptRelationRemoved, r.SourceID)
+	if err := ap.removes(ctx, edits.RelationRemoves); err != nil {
+		return nil, err
 	}
 
 	if edits.Proposal != nil && len(edits.Proposal.Ops) > 0 || p.Release != nil {
