@@ -12,11 +12,18 @@ const CODE_WORDS: Record<CodeKind, () => string> = {
   italic: () => t("italic"),
   code: () => t("code"),
   break: () => t("line break"),
+  tab: () => t("tab"),
   image: () => t("image"),
   variable: () => t("value"),
   content: () => t("content"),
   // A character reference always has its characters as its name.
   character: () => t("character"),
+  field: () => t("field"),
+  bookmark: () => t("bookmark"),
+  comment: () => t("comment"),
+  footnote: () => t("footnote"),
+  equation: () => t("equation"),
+  symbol: () => t("symbol"),
   element: () => t("styled text"),
   unknown: () => t("code"),
 };

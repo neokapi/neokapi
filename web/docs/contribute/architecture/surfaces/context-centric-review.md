@@ -31,7 +31,7 @@ way: as discovery in a **digest** that reads like news and never blocks the
 work (see below).
 
 Every client shows an inline code by its name or its kind, and never in its
-native form. A reviewer sees `serverURL`, *link* or *line break*, and not
+native form. A reviewer sees `serverURL`, *link* or *image*, and not
 `{serverURL}`, `<a href=…>` or an identifier that an extractor generated.
 
 The design must satisfy this invariant:
@@ -332,14 +332,29 @@ So one rule controls how a code is shown, in both languages
   letter and contains only letters, digits, spaces, `_`, `.` and `-`. It can
   come from the code's display label, its identifier, or the name inside a
   native form such as `{{name}}`, `${name}` or `%(name)s`.
-- A code without a human name shows the word for its **kind**: link, bold,
-  italic, code, line break, image, value, content or styled text.
+- A code without a human name shows the word for its **kind**, such as link,
+  bold, image, value, footnote, equation or styled text.
 - A paired code shows its content as marked text, with no tags.
 - A **character reference** (`&mdash;`, `&amp;`) shows the character it stands
   for, as text. A character a reader would not see is written as its code
   (`\u202e`). A reference that no table knows is shown as written, as a browser
   shows it. In an editor the character sits in a chip, so that a save keeps the
   reference as the file wrote it.
+- A **field** of a word processor, such as a figure number or a page number, is
+  several codes in the file. A reading surface shows the result that the file
+  holds, once and as text, and nothing for the codes around it. A field with no
+  result yet shows the word *field*.
+- A **bookmark** and the two ends of a commented range show nothing on a reading
+  surface, because they are on no page. A line break ends the line, and one that
+  ends the text shows nothing. An editor keeps a chip for each of these, with the
+  word for its kind.
+
+The text that a page shows for a code is computed from `data` each time it is
+drawn (`pageTexts` in `packages/kapi-format/src/page-text.ts`, `PageTexts` in
+`core/model/pagetext.go`) and is stored nowhere. A mark is measured in the text
+without it, and a hash, a content memory key, a check and a prompt read the text
+without it. The two implementations read the same test cases
+(`core/model/testdata/page-text.json`).
 
 `codeDisplays` returns a branded `CodeDisplay`, the only value that a chip
 widget accepts, so a raw string cannot reach a chip. `RunsDisplayText` applies

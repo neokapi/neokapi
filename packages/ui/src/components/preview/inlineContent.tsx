@@ -32,29 +32,30 @@ import styles from "./FormatPreview.module.css";
 
 /**
  * One inline code as a chip: the vocabulary's short label in its type color,
- * with its role on the tooltip. A character reference is text to a reader, so
- * it is drawn as its characters. Deliberately the same pill the
+ * with its role on the tooltip. What the page shows as text, such as a character
+ * reference or the number a field gives, is drawn as that text. Deliberately the same pill the
  * editor's cell renderers draw, so a placeholder reads identically wherever it
  * is shown: a source that quietly lost its `{{name}}` reads as a translation
  * that invented one.
  *
- * A break reads as a break. Its chip carries the mark so the code is still
- * visible and hoverable, and the line ends after it. Drawn as a chip alone it
- * left two lines running together, which is how a review pane came to show
- * "Première ligneDeuxième ligne".
+ * A break ends the line, with nothing drawn for it. One that carries a mark
+ * keeps its chip, so that the mark has something to go around.
  */
 export function InlineCodeChip({
   code,
   plain = false,
+  marked = false,
 }: {
   code: InlineCode;
+  /** A mark goes around the code. */
+  marked?: boolean;
   /**
    * Draws the chip in the ink of the text, by the code's own name. For a
    * reading where a colour says how something stands with a check.
    */
   plain?: boolean;
 }): React.ReactElement {
-  const characters = referenceCharacters(code.span);
+  const characters = code.span.page_text ?? referenceCharacters(code.span);
   if (characters !== undefined) {
     return (
       <span data-inline-code={code.span.span_type} data-characters="true">
@@ -63,6 +64,9 @@ export function InlineCodeChip({
     );
   }
   const isBreak = isLineBreakCode(code.span);
+  if (isBreak && !marked) {
+    return <br data-inline-code={code.span.span_type} data-line-break="true" />;
+  }
   const pill = (
     <span
       className={cn(styles.inlineCode, plain && styles.inlineCodePlain)}

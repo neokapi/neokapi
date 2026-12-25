@@ -983,15 +983,36 @@ func countLookBlocks(blocks []*model.Block) int {
 	return n
 }
 
-// lookDisplayText is a block's text with each inline code in its display
-// form and every line break a space, so one rune is one column.
+// lookDisplayText is a block's text as a page shows it: the number a field
+// gives, nothing for a bookmark, any other inline code in its display form, and
+// every line break a space, so one rune is one column.
 func lookDisplayText(runs []model.Run) string {
-	return strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\r' || r == '\t' {
-			return ' '
+	return strings.Join(lookPieces(runs), "")
+}
+
+// lookPieces is what each run contributes to lookDisplayText.
+func lookPieces(runs []model.Run) []string {
+	texts := model.PageTexts(runs)
+	out := make([]string, len(runs))
+	for i, r := range runs {
+		text, ok := texts[r.Ph]
+		switch {
+		case r.Ph != nil && ok:
+		case r.Ph != nil && model.CodeKindOf(r.Ph.Type, r.Ph.SubType) == model.CodeKindBreak:
+			text = " "
+		case r.Ph != nil && model.CodeKindOf(r.Ph.Type, r.Ph.SubType) == model.CodeKindField:
+			text = "{" + model.CodeKindWords[model.CodeKindField] + "}"
+		default:
+			text = model.FlattenRuns(runs[i : i+1])
 		}
-		return r
-	}, model.FlattenRuns(runs))
+		out[i] = strings.Map(func(r rune) rune {
+			if r == '\n' || r == '\r' || r == '\t' {
+				return ' '
+			}
+			return r
+		}, text)
+	}
+	return out
 }
 
 // lookSpan projects a finding's anchor onto the display text: the columns of
@@ -1001,8 +1022,9 @@ func lookSpan(runs []model.Run, a *model.Anchor) *LookSpan {
 	if a == nil || a.Kind != model.AnchorRange || len(a.Path) > 0 || !a.InBounds(runs) {
 		return nil
 	}
+	pieces := lookPieces(runs)
 	col := func(p model.RunPos) int {
-		return utf8.RuneCountInString(model.FlattenRuns(runs[:p.Run])) + p.Offset
+		return utf8.RuneCountInString(strings.Join(pieces[:p.Run], "")) + p.Offset
 	}
 	start, end := col(a.Start), col(a.End)
 	if end <= start {

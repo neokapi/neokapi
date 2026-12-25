@@ -1,9 +1,10 @@
 import {
   CODE_KIND_WORDS,
   humanCodeName,
+  pageTexts,
   placeholderWord,
   projectRunsText,
-  referenceWord,
+  type PageTexts,
   type RunSpec,
 } from "@neokapi/kapi-format";
 import type { Run } from "./types";
@@ -11,10 +12,10 @@ import type { Run } from "./types";
 // A collapsed inspector label carries code tokens as well as literal text.
 // Annotation-offset projections deliberately give codes zero width and cannot
 // serve as a display summary.
-const SUMMARY: RunSpec<Run, string> = {
+const summary = (texts: PageTexts): RunSpec<Run, string> => ({
   text: (run) => run.text ?? "",
-  // A character reference is text; any other placeholder is named.
-  ph: (run) => referenceWord(run.ph?.data) ?? `⟨${placeholderWord(run.ph ?? {})}⟩`,
+  // What the page shows as text is text; any other placeholder is named.
+  ph: (run) => texts(run.ph ?? {}) ?? `⟨${placeholderWord(run.ph ?? {}, texts)}⟩`,
   // A paired code's content reads as it is; the code itself adds no word.
   pcOpen: () => "",
   pcClose: () => "",
@@ -24,7 +25,7 @@ const SUMMARY: RunSpec<Run, string> = {
   select: (run) =>
     `⟨${humanCodeName(run.select?.pivot) ?? "value"}: ${branches(run.select?.cases ?? {})}⟩`,
   fallback: () => `⟨${CODE_KIND_WORDS.unknown}⟩`,
-};
+});
 
 function branches(values: Record<string, Run[]>): string {
   return Object.entries(values)
@@ -33,5 +34,5 @@ function branches(values: Record<string, Run[]>): string {
 }
 
 export function runSummary(runs: Run[] | undefined): string {
-  return projectRunsText(runs, SUMMARY);
+  return projectRunsText(runs, summary(pageTexts(runs)));
 }

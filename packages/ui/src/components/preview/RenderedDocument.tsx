@@ -3,11 +3,10 @@ import React from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   CODE_KIND_WORDS,
-  codeKind,
+  codeWord,
   cutByLook,
   drawLook,
   groundOf,
-  humanCodeName,
   placeLooks,
   textLook,
   type ThemedColor,
@@ -432,14 +431,19 @@ function placeholderElement(
       <Picture
         key={key}
         address={seg.attrs?.src}
-        alt={seg.attrs?.alt ?? humanCodeName(seg.equiv) ?? ""}
+        alt={seg.attrs?.alt ?? seg.display.name ?? ""}
         title={seg.attrs?.title}
       />
     );
   }
+  // What the page shows for it as text, such as the number a field gives.
+  if (seg.display.page !== undefined) {
+    return <React.Fragment key={key}>{seg.display.page}</React.Fragment>;
+  }
+  if (seg.display.kind === "break") return <br key={key} />;
   // A variable / control placeholder: its human name, else the word for its
   // kind. A synthesized identifier or native data is never shown.
-  const word = humanCodeName(seg.equiv) ?? CODE_KIND_WORDS[codeKind(seg.type)];
+  const word = codeWord(seg.display);
   return (
     <span key={key} className="rounded bg-amber-500/15 px-1" title={word}>
       {word}

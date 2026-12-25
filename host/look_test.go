@@ -136,6 +136,34 @@ func TestLookSpan_PlaceholderBeforeTheFinding(t *testing.T) {
 	assert.Equal(t, "login", string([]rune(display)[span.Start:span.End]), display)
 }
 
+// TestLookDisplayText_FieldsOfAWordDocument: a line shows the number a field gives
+// and nothing for the codes around it, and a finding after it keeps its place.
+func TestLookDisplayText_FieldsOfAWordDocument(t *testing.T) {
+	field := func(id, markup string) model.Run {
+		return model.PhR(model.PlaceholderRun{ID: id, Type: "struct:field", SubType: "openxml:fldChar", Data: "<w:r>" + markup + "</w:r>"})
+	}
+	runs := []model.Run{
+		model.PhR(model.PlaceholderRun{ID: "1", Type: "struct:bookmark", Data: `<w:bookmarkStart w:id="1"/>`}),
+		model.TextR("Figure "),
+		field("2", `<w:fldChar w:fldCharType="begin"/>`),
+		field("3", `<w:instrText> SEQ Figure </w:instrText>`),
+		field("4", `<w:fldChar w:fldCharType="separate"/>`),
+		field("5", `<w:t>12</w:t>`),
+		field("6", `<w:fldChar w:fldCharType="end"/>`),
+		model.TextR(": Costs"),
+		model.PhR(model.PlaceholderRun{ID: "7", Type: "struct:break", Data: "<w:br/>", Equiv: "\n"}),
+		model.TextR("Page "),
+		field("8", `<w:fldChar w:fldCharType="begin"/>`),
+		field("9", `<w:fldChar w:fldCharType="end"/>`),
+	}
+	display := lookDisplayText(runs)
+	assert.Equal(t, "Figure 12: Costs Page {field}", display)
+	anchor := model.SpanAnchor(model.RunPos{Run: 7, Offset: 2}, model.RunPos{Run: 7, Offset: 7})
+	span := lookSpan(runs, &anchor)
+	require.NotNil(t, span)
+	assert.Equal(t, "Costs", string([]rune(display)[span.Start:span.End]))
+}
+
 func TestWrapRunes(t *testing.T) {
 	for _, tt := range []struct {
 		text  string

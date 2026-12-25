@@ -2,7 +2,13 @@
 // codes positioned in them. It holds nothing of a browser, so the phone reads a
 // document with it too.
 
-import { otherBranch, projectRuns, type Run as ModelRun, type RunSpec } from "@neokapi/kapi-format";
+import {
+  otherBranch,
+  pageTexts,
+  projectRuns,
+  type Run as ModelRun,
+  type RunSpec,
+} from "@neokapi/kapi-format";
 import type { SpanInfo } from "../../types/span";
 import { runsToSegments } from "../editor/codedText";
 import type { Run } from "./types";
@@ -26,30 +32,45 @@ type DocumentPiece = { readonly text: string } | { readonly code: SpanInfo };
  * A plural reads as one form — the same branch `runsPlainText` measures, so a
  * position over this text means what the engine means by it — behind a chip
  * saying so, because a reader must not mistake one form for the whole.
+ *
+ * What the page shows for a placeholder depends on the ones around it, so the
+ * reading is made for one sequence. The text of a code takes no room in the
+ * line's text, where the engine counts none for it either.
  */
-const DOCUMENT_PIECES: RunSpec<Run, DocumentPiece> = {
-  text: (r) => ({ text: r.text ?? "" }),
-  ph: codePiece,
-  pcOpen: codePiece,
-  pcClose: codePiece,
-  sub: codePiece,
-  plural: {
-    expand: (r) => [
-      { code: branchCode("plural", r.plural?.pivot) },
-      ...projectRuns(otherBranch(r.plural?.forms ?? {}), DOCUMENT_PIECES),
-    ],
-  },
-  select: {
-    expand: (r) => [
-      { code: branchCode("select", r.select?.pivot) },
-      ...projectRuns(otherBranch(r.select?.cases ?? {}), DOCUMENT_PIECES),
-    ],
-  },
-  // A run this build cannot read still occupies its place in the document, as a
-  // chip naming what it was. The alternative is the silence this whole
-  // declaration exists to prevent.
-  fallback: (kind) => ({ code: unknownCode(kind) }),
-};
+function documentReading(runs: readonly Run[] | undefined): RunSpec<Run, DocumentPiece> {
+  const texts = pageTexts(runs);
+  return {
+    text: (r) => ({ text: r.text ?? "" }),
+    ph: (r) => {
+      const page = r.ph && texts(r.ph);
+      // A mark of the file, such as a bookmark, is not on the page.
+      if (page === "") return { text: "" };
+      const piece = codePiece(r);
+      return "code" in piece && page !== undefined
+        ? { code: { ...piece.code, page_text: page } }
+        : piece;
+    },
+    pcOpen: codePiece,
+    pcClose: codePiece,
+    sub: codePiece,
+    plural: {
+      expand: (r) => [
+        { code: branchCode("plural", r.plural?.pivot) },
+        ...documentPieces(otherBranch(r.plural?.forms ?? {})),
+      ],
+    },
+    select: {
+      expand: (r) => [
+        { code: branchCode("select", r.select?.pivot) },
+        ...documentPieces(otherBranch(r.select?.cases ?? {})),
+      ],
+    },
+    // A run this build cannot read still occupies its place in the document, as a
+    // chip naming what it was. The alternative is the silence this whole
+    // declaration exists to prevent.
+    fallback: (kind) => ({ code: unknownCode(kind) }),
+  };
+}
 
 /** A chip standing for a run kind the reading has no better rendering for. */
 function unknownCode(kind: string): SpanInfo {
@@ -69,7 +90,7 @@ function branchCode(kind: "plural" | "select", pivot: string | undefined): SpanI
 }
 
 function documentPieces(runs: Run[] | undefined): DocumentPiece[] {
-  return projectRuns(runs, DOCUMENT_PIECES);
+  return projectRuns(runs, documentReading(runs));
 }
 
 /** Concatenate a run sequence's literal text (its inline codes ride alongside). */
