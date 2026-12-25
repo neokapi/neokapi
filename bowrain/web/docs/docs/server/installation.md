@@ -47,7 +47,7 @@ Tear down with `docker compose -f bowrain/compose.full.yaml down -v`.
 
 ## Self-hosting from published images {#self-hosting-from-published-images}
 
-To run from the published `ghcr.io/neokapi/` images against your own OIDC provider, use the reference stack at [`bowrain/deploy/docker/compose.yaml`](https://github.com/neokapi/neokapi/blob/main/bowrain/deploy/docker/compose.yaml): Traefik, PostgreSQL, ElasticMQ, Redis, the server, the worker, and the web UI.
+To run from the published `ghcr.io/neokapi/` images against your own OIDC provider, use the reference stack at [`bowrain/deploy/docker/compose.yaml`](https://github.com/neokapi/neokapi/blob/main/bowrain/deploy/docker/compose.yaml): Traefik, PostgreSQL, ElasticMQ, Redis, the server, the worker, and the web UI. You need [an account that can read the images](/server/self-hosting#docker-image-tags).
 
 ```bash
 docker compose -f deploy/docker/compose.yaml up -d

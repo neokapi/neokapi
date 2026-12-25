@@ -255,6 +255,10 @@ A deployment uses three images, `bowrain-server`, `bowrain-worker`, and
 | `X.Y.Z`  | A specific release (for example `1.5.0`), never changed after it ships |
 | `main`   | The latest build of the main branch, which may change several times a day |
 
+To pull them, you need an account that can read the neokapi packages. Sign in
+with `docker login ghcr.io` first. Without such an account,
+[build from source](/server/installation#building-the-binaries).
+
 `latest` moves only with a release or with the weekly rebuild of that release.
 To control when your deployment changes, pin a version instead.
 

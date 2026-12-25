@@ -14,6 +14,8 @@
 #
 # Images: `latest` is the last release, rebuilt weekly with base-image fixes.
 # To choose when to upgrade, pin one version (say 1.5.0) for every image.
+# Sign in with `docker login ghcr.io` first, with an account that can read the
+# neokapi packages.
 #
 # Usage:
 #   docker compose -f deploy/docker/compose.yaml up -d
