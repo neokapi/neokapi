@@ -8,6 +8,7 @@
 // then clicks that page's activation gate and asserts the requests DO fire.
 //
 // Usage: node web/scripts/assert-no-eager-engine.mjs
+// Set DOCS_BASE_URL to what the site was built with.
 // Exits non-zero (with a per-page report) on any violation.
 
 import path from "node:path";
@@ -77,13 +78,13 @@ const PAGES = [
   },
 ];
 
-async function auditPage(browser, origin, spec) {
+async function auditPage(browser, site, spec) {
   const context = await browser.newContext();
   const page = await context.newPage();
   const requests = [];
   page.on("request", (r) => requests.push(r.url()));
 
-  await page.goto(origin + spec.url, { waitUntil: "networkidle", timeout: 60_000 });
+  await page.goto(site + spec.url, { waitUntil: "networkidle", timeout: 60_000 });
   // Grace period: catch anything a lazy chunk or idle callback might kick off.
   await page.waitForTimeout(3_000);
 
@@ -122,11 +123,11 @@ async function auditPage(browser, origin, spec) {
 }
 
 let failed = false;
-await withBuiltSite(async (browser, origin) => {
+await withBuiltSite(async (browser, site) => {
   console.log(`# no-eager-engine audit — ${new Date().toISOString()}`);
-  console.log(`# serving ${path.relative(repoRoot, buildDir)} at ${origin}\n`);
+  console.log(`# serving ${path.relative(repoRoot, buildDir)} at ${site}\n`);
   for (const spec of PAGES) {
-    const r = await auditPage(browser, origin, spec);
+    const r = await auditPage(browser, site, spec);
     console.log(`## ${r.url}  (${r.label})`);
     console.log(
       `   requests on load: ${r.total}; engine/model artifacts BEFORE interaction: ${r.eager.length}`,
