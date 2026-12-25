@@ -72,7 +72,9 @@ Each writer follows from these rules:
   The server names a record's item by path, and the pull files the record
   under the document's key (`host.DocumentIndex.Key`), where the change
   service files a decision made in the checkout. A pulled record replaces the
-  one under that key only when its `Updated` is later, compared as instants.
+  one under that key only when its `Updated` is later, compared as instants, or
+  when it is the same decision and names the translation that the record in the
+  checkout does not.
   Each pull first moves records an earlier pull filed under a path to the key
   (`WorkStore.RekeyAddresses`).
 - kapi writes a governing fingerprint read back from a content-memory bundle
@@ -226,7 +228,9 @@ strongest signal first:
 3. A pair held elsewhere in the document, for a text that moved.
 4. One half of the pair, the record's own block first. The record is stale
    there.
-5. The record's own key, when the records around it kept theirs.
+5. The record's own key, when the records around it kept theirs. A record that
+   names neither half goes as far as the records around it, when both went the
+   same way.
 
 A record compares by revision when it has one and by hash when it has none, as
 in [Pairing halves](#the-two-halves-of-the-pairing).
@@ -442,19 +446,59 @@ withholds this number from the produced count, and the worker's own predicate
 selects the same set.
 
 What withholds a scope from shipping is wider: every translation that still has
-the wording its latest decision rejects (`venue.RejectsWording`). It includes a
-block that no pass drafts again, because a reviewer rejected its drafts too
-often or because the last draft gave the rejected wording once more. Locally,
+the wording its latest decision rejects (`venue.RejectsWording`, and below for a
+rejection that names no wording). It includes a block that no pass drafts again,
+because a reviewer rejected its drafts too often or because the last draft gave
+the rejected wording once more. Locally,
 `RejectedLeftForPerson` counts the blocks that reached the limit. On the server,
 `DecisionBasisTally.Rejected` counts every such translation, and
 `rejected_awaiting_person_blocks` in the dashboard stats counts those that only a
 person settles. SQL cannot compute the revision of a translation, so
 the store reads the rejected ones and compares them in Go.
 
-A rejection from before records had a revision names no wording. On the server
-it holds the translation back until the ledger row has a draft mark for the
-current source, which every new wording leaves (`platstore.RejectsTranslation`).
-The ship state and a delivery both ask that function.
+**A verdict can name no translation.** A record with neither `revision` nor
+`targetHash` does not say what was approved or rejected, so the two verdicts
+count differently:
+
+- An **approval** approves nothing (`state.UnitState.ApprovesUnknown`), and the
+  text waits for review.
+- A **rejection** holds back the translation that is there until somebody writes
+  another one or decides again.
+
+The write that ends such a rejection also gives it its name. On the server, a
+write that replaces the translation stores the revision of the replaced one on
+the ledger row, in the same transaction (`markWritten`). The rejected wording is
+then rejected again if it comes back, and a pass does not keep a draft that
+repeats it. Where the rejection held nothing back, because the text had no
+translation or was written since, the row gets the revision of an absent
+translation. The ship state, a delivery and the document page all ask
+`platstore.RejectsTranslation`. It also reads the draft mark of the row, for a
+translation written before the server gave the name.
+
+In a checkout, the ledger keeps the record as it is, and each reader finds the
+name in the block history (`loopWrites.replacedSince`): the translation that a
+run or a person replaced first after the rejection. An edit of the file counts
+too, before anything recorded it. A pulled translation does not end the
+rejection, because the server sends the name with it when it has one. The
+[pull gate](../../architecture/server/push-and-pull.md#the-pull-gate) skips the
+translation until then. The record may name no source either. The pull then adds
+the content hash of the text it files the record on, so that the record can
+[follow its text](#following-a-text). A push does not send that hash.
+
+Only a reviewer can take such a record back on the server.
+
+The server's ledger had such records from pushes before a push recorded what it
+judged. Migration 118 of the content store names each of them once
+(`nameVerdicts`), where `block_history` shows the translation that the verdict
+found. The history has a row for each change of the words, and none for a
+change of the codes alone. So the migration names the present translation only
+where the store itself agrees: an approved translation is still established,
+and a rejected one has no current draft mark. Where the words changed
+afterwards, it names the earlier translation. It leaves a record as it is when
+the verdict is not in the history, or was recorded again after the words
+changed. It never fills in the source, because the history of a translation does
+not show every change of its source. A row's time stays as it was, and its
+`written_xid` moves, so the next pull hands the record out again.
 
 **A decided block is redrafted once per source change.** A redraft cannot make
 a decision. So a stale decision stays stale until a person reviews it again. A

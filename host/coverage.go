@@ -234,6 +234,8 @@ type reviewedEntry struct {
 	// block history). A record that carries it is graded by it rather than by
 	// targetHash.
 	revision string
+	// at is when the decision was made (state.UnitState.DecidedAt).
+	at string
 	// producerKind is how a tool made the translation, as the
 	// producer's origin in the block history records it (model.Origin.Kind).
 	// Empty for a decision, which records who judged it, not how it was made.
@@ -247,16 +249,23 @@ type reviewedEntry struct {
 // about wording somebody has since put in its place.
 func (d *reviewedDocument) governingFingerprint(b *model.Block) string {
 	e, ok := d.lookup(b)
-	if !ok || !e.blessesTarget(d.reading(b)) {
+	if !ok || e.approvesUnknown() || !e.blessesTarget(d.reading(b)) {
 		return ""
 	}
 	return e.governing
 }
 
-// blessesTarget reports whether the decision's target half still holds: the
-// translation on disk is the one it judged. An unset hash on either side is
-// treated as still holding, the same "no content to compare" convention
-// state.UnitState.Stale reads an absent hash by.
+// approvesUnknown reports whether the entry approves a translation without
+// saying which one, and so approves none (state.UnitState.ApprovesUnknown).
+func (e reviewedEntry) approvesUnknown() bool {
+	return e.status == model.TargetStatusEstablished && e.revision == "" && e.targetHash == ""
+}
+
+// blessesTarget reports whether nothing contradicts the decision's target half:
+// the translation on disk is the one it judged, or the record names none. An
+// approval that names none applies to no translation all the same
+// (approvesUnknown), and a rejection that names none holds until somebody
+// writes another (loopWrites.replacedSince).
 //
 // It tells apart the two ways a decision stops applying. A decision whose
 // target half still holds but whose source moved is a blessing beside a
@@ -274,7 +283,8 @@ func (e reviewedEntry) blessesTarget(r state.Reading) bool {
 // it and its source after that. Otherwise it is whichever of the unit's
 // undecided record and the last write to the translation (its basis, from the
 // block history) describes the translation on disk, the write when both do.
-// Failing that, it is the undecided record, then the write, then nothing.
+// Failing that, it is the undecided record, then the write, then nothing. An
+// approval that names no translation counts as undecided here.
 //
 // An undecided record in the ledger is a basis an earlier release recorded
 // beside a translation, for a Kapi Desktop edit or a loop pass; a project's
@@ -287,8 +297,12 @@ func (d *reviewedDocument) lookup(b *model.Block) (reviewedEntry, bool) {
 	if recorded {
 		e, recorded = d.index.byUnit[reviewUnitKey(d.scope, unit, d.locale)]
 	}
-	if recorded && e.decided {
-		if read := d.reading(b); !e.blessesTarget(read) {
+	if recorded && e.decided && !e.approvesUnknown() {
+		read := d.reading(b)
+		if e.status == model.TargetStatusDraft && e.revision == "" && e.targetHash == "" {
+			e.revision, _ = d.index.loop.replacedSince(d.scope, blockKey(b), d.locale, read, e.at)
+		}
+		if !e.blessesTarget(read) {
 			// The wording was changed since the decision, and the source since
 			// the wording.
 			if w, wrote := d.recordedWrite(b); wrote && w.blessesTarget(read) && w.gradeBasis(read) == basisStale {
@@ -384,9 +398,10 @@ type reviewDocument struct{ scope, locale string }
 //
 // A decision applies only while both halves of the pairing it blessed hold: the
 // translation it judged and the source it judged it for. Either moving retires
-// it. The basis is reported separately because a moved translation puts the
-// unit back at its presence baseline, while a moved source says the target no
-// longer translates anything the project has.
+// it. An approval that names no translation applies to none.
+// The basis is reported separately because a moved translation puts the unit
+// back at its presence baseline, while a moved source says the target no longer
+// translates anything the project has.
 //
 // The basis of a write decides nothing, so `applies` is false for it. Its
 // target half is read more strictly than a decision's. Where the translation
@@ -402,8 +417,8 @@ func (d *reviewedDocument) grade(b *model.Block) (e reviewedEntry, basis basisVe
 		return reviewedEntry{}, basisUnknown, false
 	}
 	basis = e.gradeBasis(d.reading(b))
-	if !blesses {
-		return e, basis, false // the translation changed since the decision
+	if !blesses || e.approvesUnknown() {
+		return e, basis, false // the decision is not known to be about this translation
 	}
 	return e, basis, e.decided && basis != basisStale
 }
@@ -594,7 +609,7 @@ func decisionEntry(u state.UnitState) (reviewedEntry, bool) {
 		return reviewedEntry{
 			status: u.Status, targetHash: u.TargetHash, revision: u.Revision,
 			contentHash: u.ContentHash, basis: u.Basis, by: u.Decision.By, decided: true,
-			governing: u.GoverningContext(),
+			governing: u.GoverningContext(), at: u.DecidedAt(),
 		}, true
 	}
 	return reviewedEntry{}, false

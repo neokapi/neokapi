@@ -249,8 +249,8 @@ func verdictAtText(t sql.NullTime) string {
 
 // upsertDecisionsGivenAt is upsertUnitDecisionsTx with the time each verdict
 // was given, for a verdict given before it reaches this stream
-// (CarryDecisions). givenAt is nil, or holds one time per record. stamped, when
-// not nil, receives each record written, keyed as it was given, with the
+// (CarryDecisions). givenAt is nil, or holds one time per record. A stamped
+// that is not nil receives each record written, keyed as it was given, with the
 // verdict time it holds after the write.
 func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream string, decisions []venue.UnitDecision, givenAt []time.Time, stamped *[]venue.VerdictTime) (int, error) {
 	if len(decisions) == 0 {
@@ -669,17 +669,15 @@ func unitDecision(ctx context.Context, q Runner, projectID, stream, itemName, un
 // Owed is a stale decision whose row records no draft against the current
 // source, on a unit that carries a target for the variant.
 //
-// RejectedOwed counts rejections of a translation of the source the block
-// still carries that no draft has answered yet. Stale rejections are left out,
-// so the two counts stay disjoint, and a unit held at the stop
-// (platstore.RejectionTally.Holds) owes the loop nothing.
+// RejectedOwed counts rejections of a translation of the present source that no
+// draft has answered yet. It leaves out stale rejections, so the two counts are
+// disjoint, and a unit held at the stop (platstore.RejectionTally.Holds).
 //
 // Rejected counts every translation that still has the wording its decision
 // rejects (TallyRejected).
 //
-// The first two reads join the project's whole decision ledger to its whole
-// block set, so all run as a whole-set read (storage.WholeSetRead): a stale
-// plan after a large push made the context map take seconds (#4095).
+// The first two reads join the project's whole ledger to its whole block set,
+// so all run as a whole-set read (storage.WholeSetRead).
 func (s *PostgresStore) TallyDecisionBasis(ctx context.Context, projectID, stream string) ([]platstore.DecisionBasisTally, error) {
 	stream = storeutil.DefaultStream(stream)
 	var out []platstore.DecisionBasisTally

@@ -1247,15 +1247,14 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		return err
 	}
 
-	// When storing blocks for a specific item, map format-reader IDs (source_id)
-	// to internal project-unique IDs.
+	// For the blocks of one item, map the reader's IDs (source_id) to the
+	// project's own.
 	//
 	// Both directions are loaded, because a block can arrive carrying either
 	// kind of ID. A push or a format read supplies the caller's own ID. A caller
-	// that read blocks out of this store (the extraction worker, the editor
-	// writing a parsed item back) hands back the internal ID. Treated as a new
-	// caller ID, it would mint a second row for stored content, with two rows
-	// sharing a content_hash (#1527).
+	// that read blocks out of this store, such as the extraction worker, hands
+	// back the internal ID. Treated as a new caller ID, it would mint a second
+	// row for stored content.
 	//
 	// Content that arrives at a path whose file was retired takes the retired
 	// rows back first, so the maps below find them (returnItemTx).
@@ -1647,7 +1646,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		}
 	}
 
-	return markWritten(ctx, tx, projectID, stream, changed)
+	return markWritten(ctx, tx, projectID, stream, changed, owed)
 }
 
 // projectSourceLanguagePg is the language a project's source is written in,

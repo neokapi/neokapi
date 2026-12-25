@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/memory"
 )
 
@@ -340,4 +342,29 @@ func TestADraftOfAnApprovedTextIsOutdatedInItsTurn(t *testing.T) {
 	assert.Equal(t, 1, p.standing().StaleAwaitingDraft)
 	assert.Equal(t, 1, p.converge(ConvergeOptions{MaxPasses: 1, noChecks: true}).RedraftedUnits())
 	assert.Equal(t, 1, p.standing().StaleAwaitingReview)
+}
+
+// An approval that names no translation approves none, so the translation is
+// graded by its own write. It is outdated once its source moves, and drafted
+// again once.
+func TestAnApprovalThatNamesNoTranslation_LeavesItToTheWrite(t *testing.T) {
+	const source = "Unload the crates."
+	for name, hash := range map[string]string{"nor its source": "", "but its source": state.SourceHash(source)} {
+		t.Run(name, func(t *testing.T) {
+			p := newTranslatedProject(t, followFormats[0], []string{source}, nil)
+			p.typeAs(p.read()[0], "Déchargez les caisses.", change.Actor{Kind: change.ActorPerson, Name: "test"})
+			st, scope := p.ledger()
+			at := time.Now().UTC().Format(time.RFC3339)
+			require.NoError(t, st.Put(t.Context(), state.UnitState{
+				Scope: scope, Unit: p.texts()[0].key, Variant: model.Variant("fr"), Status: model.TargetStatusEstablished,
+				Decision: state.Decision{ReviewState: ReviewDecisionApproved, By: "ada", At: at}, ContentHash: hash, Updated: at,
+			}))
+			assert.Zero(t, p.standing().AtLeast[string(model.TargetStatusEstablished)])
+
+			p.writeSource("Unload the heavy crates.")
+			assert.Equal(t, 1, p.standing().StaleAwaitingDraft)
+			assert.Equal(t, 1, p.converge(ConvergeOptions{MaxPasses: 1, noChecks: true}).RedraftedUnits())
+			assert.Zero(t, p.standing().Stale)
+		})
+	}
 }

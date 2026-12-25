@@ -31,12 +31,104 @@ func TestRejectedTranslation_SQLite(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	runRejectedTranslation(t, s)
+	runUnnamedRejection(t, s)
 }
 
 func TestRejectedTranslation_Postgres(t *testing.T) {
 	s, err := bstore.NewPostgresStoreFromDB(pgtest.NewTestDB(t))
 	require.NoError(t, err)
 	runRejectedTranslation(t, s)
+	runUnnamedRejection(t, s)
+}
+
+// runUnnamedRejection follows a rejection that names no wording. It holds back
+// the translation there is. The write that replaces that one gives the rejection
+// its name, so the wording stays rejected when it comes back.
+func runUnnamedRejection(t *testing.T, s rejectionStore) {
+	t.Helper()
+	ctx := t.Context()
+	require.NoError(t, s.CreateProject(ctx, &platstore.Project{
+		ID: "p2", Name: "P", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb"},
+	}))
+	require.NoError(t, s.StoreItem(ctx, "p2", "main", &platstore.Item{Name: "a.md", Format: "markdown", ItemType: "file"}))
+	greeting := model.NewBlock("greeting", "Hello")
+	greeting.SetTargetText("nb", "Hallo")
+	require.NoError(t, s.StoreBlocksForItem(ctx, "p2", "main", "a.md", []*model.Block{greeting}))
+
+	stored := func() *model.Block {
+		t.Helper()
+		blocks, err := s.GetBlocks(ctx, platstore.BlockQuery{ProjectID: "p2", Stream: "main", ItemName: "a.md"})
+		require.NoError(t, err)
+		require.Len(t, blocks, 1)
+		return blocks[0].Block
+	}
+	write := func(text string) {
+		t.Helper()
+		b := stored()
+		b.SetTargetText("nb", text)
+		require.NoError(t, s.StoreBlocks(ctx, "p2", "main", []*model.Block{b}))
+	}
+	// holds reports whether the translation is held back, and what the rejection
+	// says it is about.
+	holds := func() (bool, string) {
+		t.Helper()
+		tallies, err := s.TallyDecisionBasis(ctx, "p2", "main")
+		require.NoError(t, err)
+		rejected := 0
+		for _, tally := range tallies {
+			rejected += tally.Rejected
+		}
+		decisions, err := s.ListUnitDecisions(ctx, "p2", "main")
+		require.NoError(t, err)
+		require.Len(t, decisions, 1)
+		return rejected == 1, decisions[0].Revision
+	}
+
+	first := model.EditionRevision(stored(), model.Variant("nb"))
+	_, err := s.UpsertUnitDecisions(ctx, "p2", "main", []venue.UnitDecision{{
+		ItemName: "a.md", Unit: "greeting", Variant: "nb", Updated: "2026-09-01T10:00:00Z",
+		Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected, DecidedBy: "u-ada",
+	}})
+	require.NoError(t, err)
+	held, name := holds()
+	require.True(t, held)
+	require.Empty(t, name)
+
+	write("Hallo")
+	held, name = holds()
+	assert.True(t, held, "nobody has written another")
+	assert.Empty(t, name)
+
+	write("Hei")
+	held, name = holds()
+	assert.False(t, held)
+	assert.Equal(t, first, name, "it was about the one that is gone")
+
+	write("Hallo")
+	held, name = holds()
+	assert.True(t, held, "the wording a reviewer rejected is back")
+	assert.Equal(t, first, name)
+
+	// A store from before the write gave the name can hold a rejection whose
+	// translation was written since. The one it was about is not known then.
+	_, err = s.UpsertUnitDecisions(ctx, "p2", "main", []venue.UnitDecision{{
+		ItemName: "a.md", Unit: "greeting", Variant: "nb", Updated: "2099-09-01T10:00:00Z",
+		Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected, DecidedBy: "u-ada",
+	}})
+	require.NoError(t, err)
+	require.NoError(t, s.RecordDraftBases(ctx, "p2", "main", []platstore.DraftBasis{
+		{ItemName: "a.md", Unit: "greeting", Variant: "nb", Basis: venue.SourceRevision(stored(), "en")},
+	}))
+	held, name = holds()
+	require.False(t, held)
+	require.Empty(t, name)
+	write("Hei")
+	held, name = holds()
+	assert.False(t, held)
+	assert.Equal(t, model.AbsentRevision, name, "a pull takes the new translation")
+	write("Hallo")
+	held, _ = holds()
+	assert.False(t, held, "nothing says that a reviewer rejected this one")
 }
 
 // runRejectedTranslation follows two translations of one document. A rejected

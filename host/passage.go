@@ -102,7 +102,7 @@ func (d *decisions) stand(ctx context.Context, doc string, b *passage.Block, edi
 	}
 	e, decided := decisionEntry(u)
 	read := state.ReadTarget(b.Block, edition.Locale, model.LocaleID(d.app.SourceLocale()))
-	if !decided || !e.blessesTarget(read) || e.gradeBasis(read) == basisStale {
+	if !decided || e.approvesUnknown() || !e.blessesTarget(read) || e.gradeBasis(read) == basisStale {
 		return
 	}
 	if u.Status == model.TargetStatusEstablished {

@@ -8,7 +8,9 @@ import (
 	"maps"
 	"path/filepath"
 	"strings"
+	"sync"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
@@ -324,18 +326,47 @@ func (c *Connector) recordPushedVerdictTimes(ctx context.Context, sent []venue.U
 	return st.RecordVerdictTimes(ctx, c.verdictVenue(), times)
 }
 
+// completes reports whether d is the decision prev, not a later one, and names
+// the translation it judged where prev names none. A venue that finds out which
+// one a stored decision was about serves it again with that, and nothing else in
+// it has moved.
+func completes(d venue.UnitDecision, prev state.UnitState) bool {
+	return d.Revision != "" && !prev.NamesTranslation() &&
+		d.ReviewState == prev.Decision.ReviewState && d.Status == string(prev.Status) &&
+		!state.UpdatedBefore(d.Updated, prev.Updated)
+}
+
+// textHashes is the content hash of each text of the checkout, by the path of
+// its document and the key its reader gives it. A rejection can name neither the
+// translation nor the source it was made on. It is recorded with the text it is
+// filed on, so that it stays with that text when another takes its key. The
+// push does not send the hash: it is this checkout's text, and not what the
+// reviewer saw.
+func (c *Connector) textHashes(ctx context.Context) map[[2]string]string {
+	scan, err := c.scanLocal(ctx, nil)
+	if err != nil {
+		slog.DebugContext(ctx, "read the source of pulled rejections", "error", err)
+		return nil
+	}
+	out := map[[2]string]string{}
+	for item, blocks := range scan.blocks {
+		for _, b := range blocks {
+			out[[2]string{item, change.BlockKey(b)}] = state.SourceHash(b.SourceText())
+		}
+	}
+	return out
+}
+
 // recordPulledDecisions reconciles the server's decision ledger into the
-// project's: a record newer than the local one (by Updated) is recorded; an
-// older or identical one is left alone. `kapi commit` writes it into the
-// shards.
+// project's: a record newer than the local one (by Updated) is recorded, and
+// one of the same time that completes it; an older or identical one is left
+// alone. `kapi commit` writes it into the shards.
 //
 // Recording is idempotent. An entry is addressed by what it says, so a
 // decision the ledger already holds is held once however often it arrives.
-// The venue serves its whole ledger on every pull page, so a project whose
-// store was deleted gets its decisions back on the next pull. The position is
-// bound to the store that consumed it (refcache.Cache.BindStore), so a new
-// store replays the feed rather than resuming from a position it never
-// reached.
+// The position in the ledger is bound to the store that consumed it
+// (refcache.Cache.BindStore), so a project whose store was deleted gets its
+// decisions back with the next pull.
 //
 // It also counts the records it could not record. A decision whose variant
 // does not parse is skipped, which is not fatal, and the count says the
@@ -364,6 +395,7 @@ func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.Un
 	if err := c.app.RefileDecisions(ctx, c.project.RecipePath()); err != nil {
 		return 0, 0, err
 	}
+	texts := sync.OnceValue(func() map[[2]string]string { return c.textHashes(ctx) })
 
 	for _, d := range pulled {
 		if !d.IsDecision() {
@@ -386,7 +418,7 @@ func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.Un
 		}
 		k := state.Key{Scope: scope, Unit: d.Unit, Variant: variant}
 		if prev, ok := st.Get(ctx, k); ok {
-			if prev.Updated != "" && d.Updated != "" && !state.UpdatedBefore(prev.Updated, d.Updated) {
+			if prev.Updated != "" && d.Updated != "" && !state.UpdatedBefore(prev.Updated, d.Updated) && !completes(d, prev) {
 				continue // local record is as new or newer: leave it
 			}
 		}
@@ -413,6 +445,9 @@ func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.Un
 			GoverningFingerprint: d.GoverningFingerprint,
 			Updated:              d.Updated,
 			Scope:                scope,
+		}
+		if next.RejectsUnknown() && !next.BasisKnown() {
+			next.ContentHash = texts()[[2]string{d.ItemName, d.Unit}]
 		}
 		if err := st.RecordEntry(ctx, next, d.DecidedBy, state.OriginVenue); err != nil {
 			return recorded, skipped, fmt.Errorf("record block state %s/%s: %w", d.Unit, d.Variant, err)

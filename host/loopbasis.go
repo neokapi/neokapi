@@ -1,9 +1,11 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/history"
@@ -17,13 +19,12 @@ import (
 // holds now (history.Store.Wrote), and it answers only while two things hold:
 //
 //   - The row names the source the translation was made from: a flow drafted it,
-//     a person or an agent wrote it through kapi, or a pull's record names the
-//     source this checkout held. Wording put into the file outside kapi is
-//     never re-drafted.
-//   - The file holds what the row left. Every branch of the checkout shares the
-//     history, so that row is not always the latest.
+//     somebody wrote it through kapi, or a pull's record names the source this
+//     checkout held. Wording put into the file outside kapi is never re-drafted.
+//   - The file holds what the row left. Every branch shares the history, so that
+//     row is not always the latest.
 //
-// A unit with a recorded decision is graded by the decision's basis instead.
+// A decision has a basis of its own.
 
 // loopWrites reads the block history of a project for the last write made to
 // each edition, one document at a time and once per document.
@@ -144,7 +145,7 @@ func (w *loopWrites) madeLocked(doc, edition string) writesOf {
 // Failing both, it is the latest change under the block's name, whose After
 // then names another translation.
 func (w *loopWrites) wrote(doc, block, locale string, read state.Reading) (history.Row, bool) {
-	return w.wroteEdition(doc, block, editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical()), read)
+	return w.wroteEdition(doc, block, localeEdition(locale), read)
 }
 
 // wroteEdition is wrote for the edition with the key edition.
@@ -169,6 +170,82 @@ func madeOf(rows []history.Row, holds func(basis string) bool) (history.Row, boo
 		return history.Row{}, false
 	}
 	return rows[max(0, slices.IndexFunc(rows, func(r history.Row) bool { return holds(r.Basis) }))], true
+}
+
+// writtenAt is the second a change was made in. A decision made here carries no
+// finer time (nowRFC3339), so a change in the same second is not known to be
+// later than the decision.
+func writtenAt(r history.Row) string {
+	return r.At.UTC().Truncate(time.Second).Format(time.RFC3339)
+}
+
+// replacedSince returns the revision of the translation that was there at a
+// time, where somebody has written another since: it follows the changes that
+// left the translation read holds back to that time. A translation written
+// outside kapi is followed from the last recorded one of the same source. A
+// change kapi pull made is no answer on its own, because the venue holds the
+// decision too and names what it rejects when a new translation replaces it.
+//
+// A rejection that names no translation is read by it. It holds the text back
+// until somebody writes another translation. It also does where the history
+// holds nothing of the text.
+func (w *loopWrites) replacedSince(doc, block, locale string, read state.Reading, since string) (string, bool) {
+	if w == nil || w.open() == nil {
+		return "", false
+	}
+	rows, err := w.hist.Document(w.ctx, doc)
+	if err != nil {
+		return "", false
+	}
+	edition := localeEdition(locale)
+	rows = slices.DeleteFunc(rows, func(r history.Row) bool { return r.Edition != edition })
+	// A read files what it finds changed under the name the text has by then,
+	// where the history before it can be a neighbor's.
+	seen := func(r history.Row) bool {
+		return r.Origin == history.OriginObserved && r.After == read.Revision && state.UpdatedBefore(since, writtenAt(r))
+	}
+	row, ok := w.wrote(doc, block, locale, read)
+	if !ok || row.After != read.Revision || seen(row) {
+		rows = slices.DeleteFunc(rows, seen)
+		if row, ok = lastOf(rows, block, read.ContentHash); !ok {
+			return "", false
+		}
+	}
+	was, written := row.After, row.After != read.Revision
+	for _, r := range rows {
+		if r.Block != row.Block || r.Op > row.Op || r.After != was {
+			continue
+		}
+		if !state.UpdatedBefore(since, writtenAt(r)) {
+			break
+		}
+		was, written = cmp.Or(r.Before, model.AbsentRevision), written || r.Origin != history.OriginPull
+	}
+	if !written {
+		return "", false
+	}
+	return was, true
+}
+
+// lastOf is the latest of rows, latest first, that has the source text of the
+// content hash: the one under the block's own name, else the one under the only
+// other name that text had. Where it had several, nothing says which of them
+// the block is.
+func lastOf(rows []history.Row, block, hash string) (history.Row, bool) {
+	var others []history.Row
+	for _, r := range rows {
+		switch {
+		case hash == "" || r.ContentHash != hash:
+		case r.Block == block:
+			return r, true
+		case !slices.ContainsFunc(others, func(o history.Row) bool { return o.Block == r.Block }):
+			others = append(others, r)
+		}
+	}
+	if len(others) != 1 {
+		return history.Row{}, false
+	}
+	return others[0], true
 }
 
 // madeFromSource reports whether a row names the source its translation was

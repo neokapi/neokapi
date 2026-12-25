@@ -26,6 +26,7 @@
 package state
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -331,6 +332,30 @@ func (s UnitState) Decides() bool {
 		s.AIReview != nil
 }
 
+// NamesTranslation reports whether the record says which translation it is
+// about, by revision or by hash. A decision on the source names none, and
+// neither does a decision a venue holds without knowing what it judged.
+func (s UnitState) NamesTranslation() bool { return s.Revision != "" || s.TargetHash != "" }
+
+// ApprovesUnknown reports whether the record approves a translation without
+// saying which one. Nobody is known to have approved the one that is there, so
+// the record approves none.
+func (s UnitState) ApprovesUnknown() bool {
+	return s.Status.Rank() >= model.TargetStatusEstablished.Rank() && !s.NamesTranslation()
+}
+
+// RejectsUnknown reports whether the record rejects a translation without
+// saying which one. It holds back the one that is there until somebody writes
+// another or decides again, so that a text a reviewer turned down is not taken
+// for a good one.
+func (s UnitState) RejectsUnknown() bool {
+	return s.Status == model.TargetStatusDraft && !s.NamesTranslation()
+}
+
+// DecidedAt is when the record's decision was made, or when the record last
+// changed where the decision carries no time (RFC 3339).
+func (s UnitState) DecidedAt() string { return cmp.Or(s.Decision.At, s.Updated) }
+
 // approves reports whether the record approves its translation or its source
 // wording.
 func (s UnitState) approves() bool {
@@ -344,8 +369,13 @@ func (s UnitState) approves() bool {
 // the ladder. A record that carries a Revision is compared by revision, so an
 // edit to an inline code alone moves it; one written before revisions is
 // compared by TargetHash. An unset half on either side is treated as "not
-// stale" (no content to compare).
+// stale" (no content to compare), with one exception: an approval that does not
+// say which translation it approved (ApprovesUnknown) approves none that the
+// reader holds.
 func (s UnitState) Stale(r Reading) bool {
+	if s.ApprovesUnknown() {
+		return r.Revision != "" || r.TargetHash != ""
+	}
 	if s.Revision != "" && r.Revision != "" {
 		return s.Revision != r.Revision
 	}

@@ -81,6 +81,11 @@ func (w *loopWrites) translations(doc, locale string) func() []state.UnitState {
 	}
 }
 
+// localeEdition names the translation into locale as the block history does.
+func localeEdition(locale string) string {
+	return editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical())
+}
+
 // latest lists the last write under each name that names its source and that of
 // accepts.
 func (w *loopWrites) latest(doc, locale string, of func(history.Row) bool) []state.UnitState {
@@ -91,7 +96,7 @@ func (w *loopWrites) latest(doc, locale string, of func(history.Row) bool) []sta
 	defer w.mu.Unlock()
 	var out []state.UnitState
 	seen := map[string]bool{}
-	for _, row := range w.madeLocked(doc, editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical())).rows {
+	for _, row := range w.madeLocked(doc, localeEdition(locale)).rows {
 		if seen[row.Block] || !of(row) {
 			continue
 		}
@@ -163,12 +168,30 @@ func (a *App) DocumentRecords(ctx context.Context, root, scope string, blocks []
 }
 
 // translationRecords are the records on the translations into locale of a
-// document of the project at root.
+// document of the project at root. A rejection that names no translation gets
+// the name of the one it was made on once somebody has written another
+// (loopWrites.replacedSince).
 func (a *App) translationRecords(ctx context.Context, st *state.WorkStore, root, scope string, blocks []*model.Block, locale model.LocaleID) (DocumentRecords, error) {
-	source := model.LocaleID(a.SourceLocale())
-	return documentRecords(ctx, st, scope, model.Variant(locale), blocks, func(b *model.Block) state.Reading {
-		return state.ReadTarget(b, locale, source)
-	}, a.newLoopWrites(ctx, root).translations(scope, string(locale)))
+	loop, source := a.newLoopWrites(ctx, root), model.LocaleID(a.SourceLocale())
+	read := func(b *model.Block) state.Reading { return state.ReadTarget(b, locale, source) }
+	r, err := documentRecords(ctx, st, scope, model.Variant(locale), blocks, read, loop.translations(scope, string(locale)))
+	if err != nil {
+		return r, err
+	}
+	for _, b := range blocks {
+		if b == nil || !b.Translatable {
+			continue
+		}
+		u, ok := r.Of(blockKey(b))
+		if !ok || !u.RejectsUnknown() {
+			continue
+		}
+		if was, ok := loop.replacedSince(scope, blockKey(b), string(locale), read(b), u.DecidedAt()); ok {
+			u.Revision = was
+			r.units[u.Unit] = u
+		}
+	}
+	return r, nil
 }
 
 // sourceRecords are the records on a document's own text.
