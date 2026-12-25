@@ -42,7 +42,7 @@ func TestPushReadsNoLinkOutOfTheProject(t *testing.T) {
 	conn := &Connector{app: testApp(t), project: proj, formatReg: reg}
 
 	assert.Equal(t, []string{"src/en.json"}, conn.contentPaths(), "the link is not listed")
-	_, _, err = conn.readBlocksAndMedia(context.Background(), link, "json")
+	_, _, err = conn.readBlocksAndMedia(context.Background(), link, "json", func(*model.Media) bool { return true })
 	require.ErrorContains(t, err, "leads outside the root")
 
 	// A path named for the push that is the link stops the scan.

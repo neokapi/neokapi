@@ -125,6 +125,15 @@ type PushResult struct {
 	// at something actionable rather than only asserting that something broke.
 	AssetErrors []string
 
+	// AssetsFirst names the kinds of media this push sent (model.MediaKind, "" for any
+	// other), when it is the first of the checkout that sent any. Whoever reports the
+	// push says so (WriteFirstAssets).
+	AssetsFirst []string
+
+	// AssetsTooLarge names the media over the size limit of the project, which stay
+	// out, each with its file and its size.
+	AssetsTooLarge []string
+
 	// Ingest reports what the SERVER did with this push. The commit is
 	// answered with 202 Accepted and a push id, and a worker applies the
 	// content later. A client that stops at the 202 has reported success for

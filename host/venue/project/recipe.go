@@ -238,6 +238,50 @@ func (r *Recipe) HasServer() bool {
 	return r.Server != nil && r.Server.URL != ""
 }
 
+// AssetRules are what the recipe says about the media of one content item.
+type AssetRules struct {
+	off  bool
+	spec *AssetsSpec
+	max  int64
+}
+
+// AssetRulesFor reads the rules for a content item: `assets: false` and
+// `asset_max_size` of the item, over the `assets:` block of the project. The item can
+// only keep out more. A nil item has the rules of the project.
+func (r *Recipe) AssetRulesFor(item *coreproj.ContentItem) (AssetRules, error) {
+	rules := AssetRules{off: !r.AssetsEnabled(), spec: r.Assets}
+	limits := []string{}
+	if r.Assets != nil {
+		limits = append(limits, r.Assets.MaxSize)
+	}
+	if item != nil {
+		var view ContentItemView
+		decodeBoolPtrExtra(item.Extras, "assets", &view.Assets)
+		decodeStringExtra(item.Extras, "asset_max_size", &view.AssetMaxSize)
+		rules.off = rules.off || view.Assets != nil && !*view.Assets
+		limits = append(limits, view.AssetMaxSize)
+	}
+	for _, limit := range limits {
+		if limit == "" {
+			continue
+		}
+		size, err := schema.ParseAssetSize(limit)
+		if err != nil {
+			return AssetRules{}, fmt.Errorf("the size limit for assets in kapi.yaml: %w", err)
+		}
+		if rules.max == 0 || size < rules.max {
+			rules.max = size
+		}
+	}
+	return rules, nil
+}
+
+// Exclude reports whether a medium stays out, by any of its names (AssetsSpec.Excludes).
+func (a AssetRules) Exclude(names ...string) bool { return a.off || a.spec.Excludes(names...) }
+
+// TooLarge reports whether a medium of size bytes is over the limit.
+func (a AssetRules) TooLarge(size int64) bool { return a.max > 0 && size > a.max }
+
 // AssetsEnabled reports whether asset sync is enabled. Defaults to true
 // when no Assets block is declared.
 func (r *Recipe) AssetsEnabled() bool {

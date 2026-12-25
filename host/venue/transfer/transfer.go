@@ -92,6 +92,9 @@ type PushResult struct {
 	AssetsPushed int
 	AssetsFailed int
 	AssetErrors  []string
+	// AssetsFirst and AssetsTooLarge are those of venueconn.PushResult.
+	AssetsFirst    []string
+	AssetsTooLarge []string
 
 	// Ingest is what the server did with the upload: applied, queued, or
 	// unknown. A failed ingest never reaches here: it is an error from the
@@ -283,6 +286,8 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		AssetsPushed:          result.AssetsPushed,
 		AssetsFailed:          result.AssetsFailed,
 		AssetErrors:           result.AssetErrors,
+		AssetsFirst:           result.AssetsFirst,
+		AssetsTooLarge:        result.AssetsTooLarge,
 		Ingest:                result.Ingest,
 		Governance:            result.Governance,
 		VerdictsRetired:       result.VerdictsRetired,
@@ -340,6 +345,8 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 		AssetsPushed:   result.AssetsPushed,
 		AssetsFailed:   result.AssetsFailed,
 		AssetErrors:    result.AssetErrors,
+		AssetsFirst:    result.AssetsFirst,
+		AssetsTooLarge: result.AssetsTooLarge,
 		Ingest:         result.Ingest,
 		Kept:           result.Kept,
 		DryRun:         opts.DryRun,
