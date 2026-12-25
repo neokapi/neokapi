@@ -117,14 +117,14 @@ const holdQuoteLimit = 100
 //   - A reviewer rejected this wording (venue.RejectsWording), or a wording that
 //     the record doesn't name, which can be this one.
 //
-// The gate asks once it knows that the server and this checkout hold one source.
+// approved, if any, then answers for what this checkout holds (approvedHere).
+// The gate asks once it knows that both sides hold one source.
 //
 // records is the venue's ledger as the pull carries it. whole says that it is
 // all there is to know: the feed from its start, a release tag or a bundle. Any
-// other pull is sent what changed, so for a translation it was sent no decision
-// on, the one the project recorded counts. A decision on another translation of
-// the block says nothing about this one.
-func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBlock, locale string, records []venue.UnitDecision, whole bool) func(string, *model.Block) *gateHold {
+// other pull is sent what changed, so where it was sent no decision, the one the
+// project recorded counts. A decision on another translation says nothing here.
+func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBlock, locale string, records []venue.UnitDecision, whole bool, approved approvedRule) func(string, *model.Block) *gateHold {
 	source := c.project.Recipe.Defaults.SourceLanguage
 	key := model.EditionKey{Locale: model.LocaleID(locale)}
 	// The last block of a match key is the one the pull writes, as in
@@ -144,9 +144,7 @@ func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBl
 			sent[unitOf{d.ItemName, d.Unit}] = d
 		}
 	}
-	recorded := sync.OnceValue(func() func(string, *model.Block) venue.UnitDecision {
-		return c.recordedDecisions(ctx, key)
-	})
+	recorded := sync.OnceValue(func() recordedUnit { return c.recordedDecisions(ctx, key) })
 	return func(match string, local *model.Block) *gateHold {
 		sb, ok := served[match]
 		if !ok {
@@ -159,7 +157,8 @@ func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBl
 		}
 		d, ok := sent[unitOf{sb.ItemName, cmp.Or(sb.Unit, sb.Name)}]
 		if !ok && !whole {
-			d = recorded()(sb.ItemName, local)
+			u, _ := recorded()(sb.ItemName, local)
+			d = venue.UnitDecision{Basis: u.Basis, Revision: u.Revision, ReviewState: u.Decision.ReviewState}
 		}
 		unnamed := d.ReviewState == venue.ReviewStateRejected && d.Revision == ""
 		if d.Revision != model.RunsRevision(key, e.Runs) {
@@ -177,16 +176,67 @@ func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBl
 			return held(gateRejected, "a reviewer rejected %s as the translation of %s, and the server has no newer translation")
 		case unnamed:
 			return held(gateRejected, "a reviewer rejected a translation of %[2]s, and the server has no record of whether it was %[1]s")
+		case approved != nil:
+			return approved(local, e)
 		}
 		return nil
 	}
 }
 
+// approvedRule returns why the file keeps the translation it holds of a block,
+// rather than get the one the server sends.
+type approvedRule func(b *model.Block, sent model.Edition) *gateHold
+
+// approvedHere returns the rule that keeps a translation of itemName into locale
+// somebody approved, while the server has a machine's other one for the same
+// source. A push sends an approval without the text it approves, so the server
+// can draft one of its own.
+//
+// The project's record answers, with the server's decisions merged into it
+// (recordPulledDecisions). A later approval of the server's wording therefore
+// ends the rule, and a checkout that has the approval from the server and the
+// file from git keeps its text too. What a person or an agent wrote on the
+// server is newer work on the text, and comes down. So does a translation that
+// names no origin.
+//
+// It is for a translation the change service writes. The service reads no
+// target in another format than its source, so nobody approves one here.
+func (c *Connector) approvedHere(ctx context.Context, itemName, locale string) approvedRule {
+	source := c.project.Recipe.Defaults.SourceLanguage
+	key := model.EditionKey{Locale: model.LocaleID(locale)}
+	recorded := sync.OnceValue(func() recordedUnit { return c.recordedDecisions(ctx, key) })
+	return func(b *model.Block, sent model.Edition) *gateHold {
+		now, ok := b.TargetEdition(key.Locale)
+		if !ok || !machineMade(sent.Origin) || sameProjected(now.Runs, sent.Runs) {
+			return nil
+		}
+		u, ok := recorded()(itemName, b)
+		if read := state.ReadTarget(b, key.Locale, source); !ok || !u.Established(read) || u.SourceStale(read) {
+			return nil
+		}
+		return &gateHold{Rule: gateApproved, Detail: fmt.Sprintf("the file holds %s, which somebody approved, and the server has %s, which a machine made",
+			termtext.Quoted(model.RunsText(now.Runs), holdQuoteLimit), termtext.Quoted(model.RunsText(sent.Runs), holdQuoteLimit))}
+	}
+}
+
+// machineMade reports whether a run made a translation: a model, a machine
+// translation engine, the content memory, or a tool that states no kind.
+func machineMade(o model.Origin) bool {
+	switch o.Kind {
+	case model.OriginAI, model.OriginMT, model.OriginLLMRefined, model.OriginMemory:
+		return true
+	}
+	return o.Kind == "" && o.Tool != ""
+}
+
+// recordedUnit returns the project's decision on a block of an item, as this
+// checkout reads the block, and whether it holds one.
+type recordedUnit func(itemName string, b *model.Block) (state.UnitState, bool)
+
 // recordedDecisions reads the decisions this project holds on the translations
-// key: for a block of an item, as this checkout reads it, its decision, or the
-// zero record where the project holds none or cannot be read.
-func (c *Connector) recordedDecisions(ctx context.Context, key model.EditionKey) func(string, *model.Block) venue.UnitDecision {
-	none := func(string, *model.Block) venue.UnitDecision { return venue.UnitDecision{} }
+// key. It finds none where the project cannot be read.
+func (c *Connector) recordedDecisions(ctx context.Context, key model.EditionKey) recordedUnit {
+	none := func(string, *model.Block) (state.UnitState, bool) { return state.UnitState{}, false }
 	st, err := c.workingStore(ctx)
 	if err != nil {
 		return none
@@ -195,12 +245,8 @@ func (c *Connector) recordedDecisions(ctx context.Context, key model.EditionKey)
 	if err != nil {
 		return none
 	}
-	return func(itemName string, b *model.Block) venue.UnitDecision {
-		u, ok := st.Get(ctx, state.Key{Scope: docs.Key(itemName), Unit: change.BlockKey(b), Variant: key})
-		if !ok {
-			return venue.UnitDecision{}
-		}
-		return venue.UnitDecision{Basis: u.Basis, Revision: u.Revision, ReviewState: u.Decision.ReviewState}
+	return func(itemName string, b *model.Block) (state.UnitState, bool) {
+		return st.Get(ctx, state.Key{Scope: docs.Key(itemName), Unit: change.BlockKey(b), Variant: key})
 	}
 }
 

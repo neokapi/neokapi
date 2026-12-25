@@ -256,8 +256,8 @@ type UnwrittenEdition struct {
 	// Reason is why the translation was refused.
 	Reason string `json:"reason"`
 	// Rule names the pull gate's rule for a translation the gate held back
-	// (PullResult.Held): source, stale, rejected, codes, placeholders,
-	// markup or message.
+	// (PullResult.Held): source, stale, rejected, approved, codes,
+	// placeholders, markup or message.
 	Rule string `json:"rule,omitempty"`
 }
 

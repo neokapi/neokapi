@@ -12,36 +12,28 @@ import (
 )
 
 // The pull gate. A pull writes a translation from the server into a file a
-// build ships, with no person reading it first. So before a translation is
-// written, the pull asks whether it carries what its source carries: the
-// inline codes and the plural or select it chooses by, the interpolation
-// placeholders, the tags, links and template actions, and an ICU message that
-// still parses, measured against the source this checkout reads (see
-// pull_gate_trust.go for what the gate takes from the server). A translation
-// that does not is held: the pull leaves it unwritten, the file keeps what it
-// held for the block (its source, in a checkout no earlier pull wrote), and
-// the pull reports it with the reason.
+// build ships, with no person reading it first. So the pull first asks whether
+// the translation carries what the source in this checkout carries, and whether
+// a record speaks against it. One that fails is held: the file keeps what it
+// had, and the pull reports the reason. A held translation is never an error,
+// because its language lags for that one string.
+// pull_gate_trust.go says what the gate takes from the server.
+
+// The build compiles and checks by the same rules (packages/i18n-react compile,
+// scripts/check-derived-content.mjs), so it accepts what the pull writes:
 //
-// A held translation is never an error. The language lags for that one
-// string, which is the pending state the loop absorbs, so it does not make a
-// pull exit non-zero, --fail-on-unwritten included.
-//
-// The rules are the ones the build compiles and checks by
-// (packages/i18n-react compile, scripts/check-derived-content.mjs), so a
-// translation the pull writes is one they accept:
-//
-//   - A translation may open a plural or select on an argument its flat
-//     source holds as a placeholder (the editor's Make plural), and then owes
-//     every other code the source holds.
-//   - A source plural is held to the forms the translation writes, plus
-//     other: Japanese writes other alone, so a code only the source's one
-//     form holds is not Japanese's to carry.
+//   - A translation may open a plural or select on an argument its flat source
+//     holds as a placeholder, and then owes every other code the source holds.
+//   - A source plural is held to the forms the translation writes, plus other.
+//     Japanese writes other alone, so it need not carry a code that only the
+//     source's one form holds.
 
 // Rules a held translation names, in the report and in --json.
 const (
 	gateSource       = "source"
 	gateStale        = venueconn.HeldStale
 	gateRejected     = venueconn.HeldRejected
+	gateApproved     = venueconn.HeldApproved
 	gateCodes        = "codes"
 	gatePlaceholders = "placeholders"
 	gateMarkup       = "markup"
@@ -281,11 +273,10 @@ func madePivots(source, target []model.Run) []string {
 }
 
 // parityText is the text of target the placeholder comparison reads. It is
-// model.RunsText, except that a plural or select the target opens on an argument
-// the flat source holds as text ({count}) is spelled as the ICU message it
-// stands for, {count, plural, one {...} other {...}}, so the comparison reads
-// the made picker as carrying the argument, as it reads one the translation
-// wrote as text. RunsText reads the other branch alone, which has lost it.
+// model.RunsText, except for a plural or select the target opens on an argument
+// the flat source holds as text ({count}). That is spelled as the ICU message
+// it stands for, {count, plural, one {...} other {...}}, so the comparison finds
+// the argument in it. RunsText reads the other branch alone, which has lost it.
 func parityText(source, target []model.Run) string {
 	if len(madePivots(source, target)) == 0 {
 		return model.RunsText(target)
