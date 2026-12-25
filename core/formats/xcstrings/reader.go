@@ -239,7 +239,10 @@ func (r *Reader) entry(ctx context.Context, ch chan<- model.PartResult, e *entry
 		!e.translatable() && !r.cfg.ExtractNonTranslatableContent()
 	var texts []*text
 	if !skip {
-		texts = e.texts(string(src))
+		texts = e.texts(src)
+	}
+	if err := e.checkTexts(texts); err != nil {
+		return err
 	}
 	for _, t := range texts {
 		*blocks++
@@ -295,7 +298,7 @@ func (t *text) block(id string, e *entry, src model.LocaleID) *model.Block {
 		b.Properties[propRepeat] = e.repeat
 	}
 	for _, l := range t.langs {
-		lang := model.LocaleID(l.lang)
+		lang := l.lang
 		if s := l.text(); s != "" {
 			b.SetTargetRuns(lang, runsFromValue(s))
 			b.MarkNative(model.Variant(lang))

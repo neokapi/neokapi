@@ -427,17 +427,26 @@ func TestWriter_RemovesATranslation(t *testing.T) {
 	english := forms("en", `"one" : `+unit("translated", "%d item")+`, "other" : `+unit("translated", "%d items"))
 	german := forms("de", `"one" : `+unit("translated", "%d Objekt")+`, "other" : `+unit("translated", "%d Objekte"))
 	french := `"fr" : ` + unit("needs_review", "%d objets")
-	in := catalog(oneLine("n", german+", "+english+", "+french))
+	// A merge by hand can leave a language in the file twice.
+	twice := func(second string) string {
+		return german + ", " + english + ", " + french + ", " + forms("de", second)
+	}
+	stays := `"one" : ` + unit("new", "Ein Objekt")
 	for name, tc := range map[string]struct {
+		in   string
 		of   []string
 		want string
 	}{
+		"the forms of a language that is there twice": {in: twice(`"few" : ` + unit("new", "%d")), of: []string{"n/en/one", "n/en/other", "n/en/few"}, want: english + ", " + french},
+		"a form that is there twice": {in: twice(stays), of: []string{"n/en/one"},
+			want: forms("de", `"other" : `+unit("translated", "%d Objekte")) + ", " + english + ", " + french + ", " + forms("de", stays)},
 		"one of its forms":      {of: []string{"n/en/one"}, want: forms("de", `"other" : `+unit("translated", "%d Objekte")) + ", " + english + ", " + french},
 		"the form for the rest": {of: []string{"n/en/other"}, want: forms("de", `"one" : `+unit("translated", "%d Objekt")+`, "other" : `+unit("new", "")) + ", " + english + ", " + french},
 		"every form":            {of: []string{"n/en/one", "n/en/other"}, want: english + ", " + french},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var parts []*model.Part
+			in := catalog(oneLine("n", cmp.Or(tc.in, german+", "+english+", "+french)))
 			for res := range readString(t, in) {
 				require.NoError(t, res.Error)
 				if b, ok := res.Part.Resource.(*model.Block); ok && slices.Contains(tc.of, b.Name) {

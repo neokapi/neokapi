@@ -2675,7 +2675,8 @@ func reportUnaddressedBlocks(ids []string) {
 // uses (project.MatchGlob + project.ResolveTargetPath): one template
 // vocabulary, one behavior. A template that resolves back to the SOURCE path
 // would make a pull overwrite the source with a translation. The in-place
-// guard at the bottom makes that impossible regardless of template.
+// guard at the bottom makes that impossible regardless of template. Only a file
+// that holds translations beside its text is a target of its own.
 //
 // An item the recipe claims without a target template resolves to "", and the
 // pull writes nothing for it. Naming no target makes content source-only: a run
@@ -2706,14 +2707,25 @@ func (c *Connector) resolveTargetPath(itemName, locale string) string {
 		out = swapSourceLocale(itemName, srcLang, locale)
 	}
 
-	// A target-language write must never land on the source file. Whatever
-	// produced the collision (a template without {lang}, a mapping bug), the
-	// locale-suffixed sibling is always a safe destination.
+	// A target-language write must never land on the source file, unless the
+	// file holds translations beside its text. Whatever else produced the
+	// collision (a template without {lang}, a mapping bug), the locale-suffixed
+	// sibling is always a safe destination.
 	if filepath.Clean(out) == filepath.Clean(itemName) {
+		if c.holdsTranslations(itemName) {
+			return itemName
+		}
 		ext := filepath.Ext(itemName)
 		out = strings.TrimSuffix(itemName, ext) + "." + locale + ext
 	}
 	return out
+}
+
+// holdsTranslations reports whether the format of an item holds translations
+// beside its text, as a PO file and a string catalog do.
+func (c *Connector) holdsTranslations(itemName string) bool {
+	info := c.formatReg.FormatInfo(registry.FormatID(c.detectFormat(c.project.ResolvePath(itemName))))
+	return info != nil && info.HoldsTranslations()
 }
 
 // swapSourceLocale maps a path no recipe item claims to its translation's path.

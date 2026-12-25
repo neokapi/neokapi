@@ -754,6 +754,15 @@ type InterchangeWriter interface {
 	IsInterchange() bool
 }
 
+// MultilingualWriter is implemented by writers of a format whose one file holds
+// a text in every language, such as TMX or an Xcode string catalog: the writer
+// adds a language beside the ones the file holds. A bilingual file holds one
+// translation language. The registry records it on FormatInfo.Multilingual.
+// BaseFormatWriter implements it via the Multilingual field.
+type MultilingualWriter interface {
+	IsMultilingual() bool
+}
+
 // InlineAnnotationWriter is implemented by writers that can project a block's
 // stand-off annotations into the document as inline marks: a located term as an
 // XLIFF <mrk>, as an HTML <span>. It names the annotation types the writer

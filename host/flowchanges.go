@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/flow"
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 )
@@ -152,7 +153,7 @@ func (fc *flowChanges) Open(ctx context.Context, d flow.Document) (flow.Document
 		// the drafts are the run's, and the destination keeps what it held.
 		// Delivery commits the draft only while the destination still holds
 		// it, whether or not the run follows the document.
-		dd, err := fc.app.convergeDeliveries.first(fc.home, dest)
+		dd, err := fc.app.convergeDeliveries.first(fc.home, dest, d.TargetLocale)
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", dest, err)
 		}
@@ -197,6 +198,11 @@ func (fc *flowChanges) Open(ctx context.Context, d flow.Document) (flow.Document
 				fc.print.leaveOut(fc.displayPath(doc.dest), ref, doc.edition)
 			}
 			return doc, nil
+		}
+		if !samePath(doc.dest, d.InputPath) {
+			if doc.languages, err = fc.languages(ctx, ref, doc.edition); err != nil {
+				return nil, fmt.Errorf("read %s: %w", doc.dest, err)
+			}
 		}
 	}
 	doc.track = true
@@ -267,6 +273,18 @@ func (fc *flowChanges) editionLivesAt(ctx context.Context, ref string, k model.E
 	return ok && samePath(f.Path, path)
 }
 
+// languages returns what the file of edition k holds in every language, by block
+// key, when its format has all of them in one file.
+func (fc *flowChanges) languages(ctx context.Context, ref string, k model.EditionKey) (map[string]*model.Block, error) {
+	fc.mu.Lock()
+	cs := fc.changes.project
+	if cs == nil {
+		cs = fc.changes.dir
+	}
+	fc.mu.Unlock()
+	return filehome.New(cs.home.layout, filehome.Options{Root: fc.root}).Languages(ctx, ref, k)
+}
+
 // flowDoc follows one document through a flow run.
 type flowDoc struct {
 	fc *flowChanges
@@ -297,6 +315,9 @@ type flowDoc struct {
 	// its translations is a guess. unsettled says that the run has no
 	// translation for a text the guesses are about.
 	exists, guesses, unsettled bool
+	// languages are the blocks of a dest that holds every language, by block
+	// key: the run writes the file again and keeps the others.
+	languages map[string]*model.Block
 	// sources is a draft's document as the pass that drafted it read it,
 	// for the source each translation was made from.
 	sources revisions
@@ -525,6 +546,9 @@ func (doc *flowDoc) Leave(b *model.Block) {
 	}
 	key := change.BlockKey(b)
 	doc.keepHeld(key, b)
+	if held := doc.languages[key]; held != nil {
+		format.KeepTranslations(b, held, doc.edition.Locale)
+	}
 	lb := &leftBlock{editions: map[string]leftEdition{}, id: b.ID, source: b.SourceText()}
 	before := doc.before[key]
 	for _, k := range doc.tracked(b) {

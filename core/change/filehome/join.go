@@ -198,6 +198,32 @@ func (je *joinedEdition) pairRecorded(ctx context.Context, ix *blockIndex) {
 	}
 }
 
+// Languages reads the file of edition k of a document and returns each of its
+// blocks, by the key of the document's block it belongs to. It answers for a
+// file that holds every language (EditionFile.Multilingual), and returns
+// nothing for any other and for one that is not there.
+func (h *Home) Languages(ctx context.Context, doc string, k model.EditionKey) (map[string]*model.Block, error) {
+	d, err := h.layout.Locate(ctx, doc)
+	if err != nil {
+		return nil, err
+	}
+	s := &session{h: h, doc: d}
+	if f, ok := s.editionFile(k); !ok || !f.Multilingual || f.Kept != nil {
+		return nil, nil
+	}
+	editions, ix, err := s.joinEditions(ctx, []model.EditionKey{k})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]*model.Block{}
+	for _, je := range editions {
+		for si, ti := range je.match {
+			out[ix.keys[si]] = je.blocks[ti]
+		}
+	}
+	return out, nil
+}
+
 // held is what the edition file's block at index ti holds of the edition:
 // its own content in a monolingual file, its translation into the edition's
 // language in a bilingual one, which an untranslated unit does not hold.

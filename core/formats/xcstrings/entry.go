@@ -33,9 +33,29 @@ type entry struct {
 	node   *node
 	layout layout // the document's
 	repeat string // propRepeat
-	// added are the localizations a write gave the entry.
-	added []*node
+
+	// whole is where the source language has its string for every case, or for
+	// the rest (texts).
+	whole place
+	// What a write that adds texts looks up (language).
+	languages map[model.LocaleID]*member
+	pattern   *node
+	arguments map[string]*node
 }
+
+// An entry holds no more than this. Every text of an entry is a block with its
+// value in every language, and a real one has far fewer: Apple has six plural
+// categories, about ten devices and a few hundred languages.
+//
+// A form the source language does not have is a block with the source's string.
+// A long string is repeated for a few of them only.
+const (
+	maxLanguages = 1000
+	maxForms     = 250
+
+	maxRepeats     = 8
+	maxRepeatBytes = 64 << 10
+)
 
 func (e *entry) comment() string { s, _ := e.node.str("comment"); return s }
 
@@ -56,11 +76,15 @@ func (e *entry) check() error {
 	if err == nil && all != nil {
 		err = all.isObject("localizations")
 	}
+	if err == nil && all != nil && len(all.members) > maxLanguages {
+		err = fmt.Errorf("it has %d languages, and kapi reads no more than %d in one string", len(all.members), maxLanguages)
+	}
 	if all != nil {
 		for _, m := range all.members {
 			// Xcode reads null as a language the string does not have.
 			if err == nil && m.value.typ != jsonscan.Null {
-				err = checkLocalization(m.key, m.value)
+				forms := 0
+				err = checkLocalization(m.key, m.value, &forms)
 			}
 		}
 	}
@@ -70,8 +94,28 @@ func (e *entry) check() error {
 	return nil
 }
 
-// checkLocalization checks a localization, or what a form of it holds.
-func checkLocalization(name string, n *node) error {
+// checkTexts refuses more texts than an entry holds.
+func (e *entry) checkTexts(texts []*text) error {
+	repeats, size := 0, 0
+	for _, t := range texts {
+		if t.leaf == nil {
+			repeats, size = repeats+1, size+len(t.source)
+		}
+	}
+	switch {
+	case len(texts) > maxForms:
+		return fmt.Errorf("xcstrings: the string %q: %w", e.key, errForms)
+	case repeats > maxRepeats && size > maxRepeatBytes:
+		return fmt.Errorf("xcstrings: the string %q: it has %d forms that the source language does not have, too many for a text of this length", e.key, repeats)
+	}
+	return nil
+}
+
+var errForms = fmt.Errorf("it has more forms than the %d kapi reads in one string", maxForms)
+
+// checkLocalization checks a localization, or what a form of it holds, and
+// counts the forms.
+func checkLocalization(name string, n *node, forms *int) error {
 	if err := n.isObject(name); err != nil {
 		return err
 	}
@@ -95,7 +139,10 @@ func checkLocalization(name string, n *node) error {
 				return err
 			}
 			for _, f := range by.value.members {
-				if err := checkLocalization(name+"/"+f.key, f.value); err != nil {
+				if *forms++; *forms > maxForms {
+					return errForms
+				}
+				if err := checkLocalization(name+"/"+f.key, f.value, forms); err != nil {
 					return err
 				}
 			}
@@ -127,7 +174,7 @@ func (p place) nested() bool {
 
 // leaf is one value of the file.
 type leaf struct {
-	lang string
+	in   *node // the localization
 	at   place
 	unit *node // the stringUnit
 }
@@ -136,11 +183,11 @@ func (l *leaf) text() string { s, _ := l.unit.str("value"); return s }
 
 func (l *leaf) state() string { s, _ := l.unit.str("state"); return s }
 
-// leaves lists the values of a localization, or of what a form of it holds.
-func leaves(lang string, n *node, at place) []*leaf {
+// leaves lists the values of n, which stands at a place of the localization in.
+func leaves(in, n *node, at place) []*leaf {
 	var out []*leaf
 	inside := func(f form, n *node) {
-		out = append(out, leaves(lang, n, append(slices.Clone(at), f))...)
+		out = append(out, leaves(in, n, at.step(f))...)
 	}
 	if n == nil {
 		return nil
@@ -149,7 +196,7 @@ func leaves(lang string, n *node, at place) []*leaf {
 		switch m.key {
 		case "stringUnit":
 			if _, ok := m.value.str("value"); ok {
-				out = append(out, &leaf{lang: lang, at: at, unit: m.value})
+				out = append(out, &leaf{in: in, at: at, unit: m.value})
 			}
 		case "variations":
 			for _, by := range m.value.members {
@@ -175,21 +222,12 @@ type text struct {
 	at     place
 	source string
 	leaf   *leaf // the source language's, nil where the file has none
-	langs  []*leaf
+	langs  []translation
 }
 
-// in is the value the text has in a language, nil where the file has none.
-func (t *text) in(lang model.LocaleID) *leaf {
-	for _, l := range t.langs {
-		if sameLanguage(l.lang, lang) {
-			return l
-		}
-	}
-	return nil
-}
-
-func sameLanguage[A, B ~string](a A, b B) bool {
-	return model.NormalizeLocale(model.LocaleID(a)) == model.NormalizeLocale(model.LocaleID(b))
+type translation struct {
+	lang model.LocaleID
+	*leaf
 }
 
 // texts lists the texts of an entry: a text for each value of the source
@@ -200,60 +238,75 @@ func sameLanguage[A, B ~string](a A, b B) bool {
 // where Japanese has one string. The string of such a language, or its form for
 // the rest, is its translation of the source's string, or of the source's form
 // for the rest.
-func (e *entry) texts(srcLang string) []*text {
+func (e *entry) texts(srcLang model.LocaleID) []*text {
+	srcLang = model.NormalizeLocale(srcLang)
+	type localization struct {
+		lang   model.LocaleID
+		values []*leaf
+	}
 	var source []*leaf
-	var others [][]*leaf
+	var others []localization
 	if n := e.node.get("localizations"); n != nil {
 		for _, m := range n.members {
-			switch found := leaves(m.key, m.value, nil); {
-			case len(found) == 0:
-			case sameLanguage(m.key, srcLang):
+			found := leaves(m.value, m.value, nil)
+			if len(found) == 0 {
+				continue
+			}
+			if lang := model.NormalizeLocale(model.LocaleID(m.key)); lang == srcLang {
 				source = append(source, found...)
-			default:
-				others = append(others, found)
+			} else {
+				others = append(others, localization{lang, found})
 			}
 		}
 	}
 
 	var out []*text
-	at := func(p place) *text {
-		i := slices.IndexFunc(out, func(t *text) bool { return slices.Equal(t.at, p) })
-		if i < 0 {
-			return nil
-		}
-		return out[i]
+	at := map[address]*text{}
+	type value struct {
+		of   *text
+		lang model.LocaleID
+	}
+	has := map[value]bool{}
+	add := func(t *text) *text {
+		out, at[t.at.address()] = append(out, t), t
+		return t
 	}
 	for _, l := range source {
-		if at(l.at) == nil {
-			out = append(out, &text{at: l.at, source: l.text(), leaf: l})
+		if at[l.at.address()] == nil {
+			add(&text{at: l.at, source: l.text(), leaf: l})
 		}
 	}
-	var whole place // where the source has its string for every case, or for the rest
+	rest := e.key // the source text for every case, or for the rest
+	e.whole = nil
 	if l := generalOf(source); l != nil {
-		whole = l.at
+		e.whole, rest = l.at, l.text()
 	}
-	for _, found := range others {
-		own := generalOf(found)
-		if slices.ContainsFunc(found, func(l *leaf) bool { return slices.Equal(l.at, whole) }) {
+	for _, o := range others {
+		own := generalOf(o.values)
+		if slices.ContainsFunc(o.values, func(l *leaf) bool { return slices.Equal(l.at, e.whole) }) {
 			own = nil
 		}
-		for _, l := range found {
+		for _, l := range o.values {
 			p := l.at
 			if l == own {
-				p = whole
+				p = e.whole
 			}
-			t := at(p)
+			t := at[p.address()]
 			if t == nil {
 				// A variation inside a variation that the source does not have
 				// stays as it is in the file.
 				if p.nested() {
 					continue
 				}
-				t = &text{at: p, source: e.sourceOf(p, source)}
-				out = append(out, t)
+				t = add(&text{at: p, source: rest})
+				// The source's form for the rest in the same place comes first.
+				if g := at[p.general().address()]; len(p) > 0 && g != nil && g.leaf != nil {
+					t.source = g.source
+				}
 			}
-			if t.in(model.LocaleID(l.lang)) == nil {
-				t.langs = append(t.langs, l)
+			if v := (value{t, o.lang}); !has[v] {
+				has[v] = true
+				t.langs = append(t.langs, translation{o.lang, l})
 			}
 		}
 	}
@@ -263,10 +316,20 @@ func (e *entry) texts(srcLang string) []*text {
 	return out
 }
 
+// general is the place of the form for the rest beside the one at p.
+func (p place) general() place {
+	if len(p) == 0 {
+		return nil
+	}
+	p = slices.Clone(p)
+	p[len(p)-1].name = general
+	return p
+}
+
 // generalOf is the value a localization has for every case it names no form
 // for: its own string, else the plural or device form "other".
 func generalOf(found []*leaf) *leaf {
-	for _, p := range []place{nil, {{byPlural, general}}, {{byDevice, general}}} {
+	for _, p := range generalPlaces {
 		if i := slices.IndexFunc(found, func(l *leaf) bool { return slices.Equal(l.at, p) }); i >= 0 {
 			return found[i]
 		}
@@ -274,21 +337,7 @@ func generalOf(found []*leaf) *leaf {
 	return nil
 }
 
-// sourceOf is the source text of a form the source language does not have: its
-// form "other" in the same place, else its string for the rest, else the key.
-func (e *entry) sourceOf(p place, source []*leaf) string {
-	if len(p) > 0 {
-		rest := slices.Clone(p)
-		rest[len(rest)-1].name = general
-		if i := slices.IndexFunc(source, func(l *leaf) bool { return slices.Equal(l.at, rest) }); i >= 0 {
-			return source[i].text()
-		}
-	}
-	if l := generalOf(source); l != nil {
-		return l.text()
-	}
-	return e.key
-}
+var generalPlaces = []place{nil, {{byPlural, general}}, {{byDevice, general}}}
 
 // A string varies by plural or by device, and Xcode builds one of the two. A
 // string that varies cannot refer to arguments with forms of their own.
@@ -298,105 +347,159 @@ var (
 	errArguments = errors.New("the string has arguments with forms of their own in this language, so it cannot vary itself; take the arguments out in Xcode first")
 )
 
-// add writes a text into a language that has no value for it yet. A language
-// the entry lacks gets a localization laid out like the source language's.
-func (e *entry) add(srcLang, lang string, at place, value, state string) error {
+// language is a language of an entry that a write adds texts to.
+type language struct {
+	*entry
+	layout layout
+	node   *node
+	added  bool
+	values map[address]*leaf // the values it has, by their place
+}
+
+// open is the language lang of the entry. One the entry lacks gets a
+// localization laid out like the source language's.
+func (e *entry) open(srcLang, lang model.LocaleID) (*language, error) {
 	l := e.layout.of(e.node)
 	all := e.node.get("localizations")
 	if all == nil {
 		all = e.node.put(l, "localizations", object())
 	}
 	l = l.of(all)
-	all.members = slices.DeleteFunc(all.members, func(m *member) bool { return sameLanguage(m.key, lang) && m.value.typ == jsonscan.Null })
-	i := slices.IndexFunc(all.members, func(m *member) bool { return sameLanguage(m.key, lang) })
-	if i < 0 || len(all.members[i].value.members) == 0 {
-		var pattern *node
-		if !sameLanguage(lang, srcLang) {
-			pattern = e.pattern(all, srcLang)
+	if e.languages == nil {
+		e.index(all, model.NormalizeLocale(srcLang))
+	}
+	key := model.NormalizeLocale(lang)
+	m := e.languages[key]
+	if m == nil {
+		if len(all.members) >= maxLanguages {
+			return nil, fmt.Errorf("the string has %d languages already", len(all.members))
 		}
-		if i < 0 {
-			all.put(l, lang, object())
-			i = all.find(lang)
+		all.put(l, string(lang), object())
+		m = all.members[all.find(string(lang))]
+		e.languages[key] = m
+	}
+	in := &language{entry: e, layout: l, values: map[address]*leaf{}}
+	if len(m.value.members) == 0 {
+		// Xcode reads null as a language the string does not have.
+		if m.value.typ == jsonscan.Null {
+			m.value = object()
+			l.apply(m.value, m.prefix)
 		}
-		if pattern != nil {
-			all.members[i].value = pattern
-			e.added = append(e.added, pattern)
+		if e.pattern != nil && key != model.NormalizeLocale(srcLang) {
+			m.value, in.added = blank(e.pattern), true
 		}
 	}
-	for _, t := range e.texts(srcLang) {
-		if have := t.in(model.LocaleID(lang)); have != nil && slices.Equal(t.at, at) {
-			have.set(value, state)
-			return nil
-		}
-	}
-	return e.insert(l, all.members[i].value, at, value, state)
+	in.node = m.value
+	in.keep(nil, in.node)
+	return in, nil
 }
 
-// finish takes out of each added localization the forms that got no text.
-func (e *entry) finish() {
-	for _, n := range e.added {
-		prune(n, false)
-	}
-	e.added = nil
-}
-
-// remove takes the translation at l out of its localization, and out of the
-// file with the last one. The app then shows the form for the rest, or the
-// source. The form for the rest stays, empty and in state "new", while the
-// language has a text in another place.
-func (e *entry) remove(l *leaf) {
-	all := e.node.get("localizations")
-	of := all.get(l.lang)
-	if !slices.ContainsFunc(leaves(l.lang, of, nil), func(o *leaf) bool { return o.unit != l.unit && o.text() != "" }) {
-		all.members = slices.DeleteFunc(all.members, func(m *member) bool { return m.key == l.lang })
-		return
-	}
-	if len(l.at) == 0 || l.at[len(l.at)-1].name == general {
-		l.unit.get("value").setText("")
-		l.setState("new")
-		return
-	}
-	// The forms beside it, where each step but the last leads.
-	for i, f := range l.at {
-		if f.by != bySubstitution {
-			of = of.get("variations")
-		}
-		of = of.get(f.by)
-		if i == len(l.at)-1 {
-			of.members = slices.DeleteFunc(of.members, func(m *member) bool { return m.key == f.name })
-			return
-		}
-		of = of.get(f.name)
-	}
-}
-
-// pattern is a localization without its texts: the source language's, else the
-// first. Nil where the entry has none.
-func (e *entry) pattern(all *node, srcLang string) *node {
-	var from *node
+// index lists the languages of the entry, the first of each, and finds what a
+// localization added to it is made of: the pattern of the source language, else
+// of the first that has a text, and the definition of each argument.
+func (e *entry) index(all *node, srcLang model.LocaleID) {
+	e.languages, e.arguments = map[model.LocaleID]*member{}, map[string]*node{}
+	fromSource := false
 	for _, m := range all.members {
-		if len(leaves(m.key, m.value, nil)) == 0 {
-			continue
+		lang := model.NormalizeLocale(model.LocaleID(m.key))
+		if was := e.languages[lang]; was == nil || was.value.typ == jsonscan.Null {
+			e.languages[lang] = m
 		}
-		if sameLanguage(m.key, srcLang) {
-			from = m.value
-			break
+		if !fromSource && (e.pattern == nil || lang == srcLang) && len(leaves(m.value, m.value, nil)) > 0 {
+			e.pattern, fromSource = m.value, lang == srcLang
 		}
-		if from == nil {
-			from = m.value
+		if args := m.value.get(bySubstitution); args != nil {
+			for _, a := range args.members {
+				if e.arguments[a.key] == nil {
+					e.arguments[a.key] = a.value
+				}
+			}
 		}
 	}
-	if from == nil {
+}
+
+// keep lists the values of n, which stands at a place of the language.
+func (in *language) keep(at place, n *node) {
+	for _, l := range leaves(in.node, n, at) {
+		if a := l.at.address(); in.values[a] == nil {
+			in.values[a] = l
+		}
+	}
+}
+
+// value is what the language has for the text at a place. Its string, or its
+// form for the rest, stands for the source's.
+func (in *language) value(at place) *leaf {
+	if l := in.values[at.address()]; l != nil || !slices.Equal(at, in.whole) {
+		return l
+	}
+	for _, p := range generalPlaces {
+		if l := in.values[p.address()]; l != nil {
+			return l
+		}
+	}
+	return nil
+}
+
+// add writes a text the language has no value for yet.
+func (in *language) add(at place, value, state string) error {
+	if have := in.value(at); have != nil {
+		have.set(value, state)
 		return nil
 	}
-	return blank(from)
+	return in.insert(in.node, nil, at, value, state)
+}
+
+// finish takes the forms that got no text out of a localization a write added.
+func (in *language) finish() {
+	if in.added {
+		prune(in.node, false)
+	}
+}
+
+// remove takes translations into a language out of its localization, and the
+// localization out of the file with the last one. The app then shows the form
+// for the rest, or the source. The form for the rest stays, empty and in state
+// "new", while the language has a text in another place.
+func (e *entry) remove(lang model.LocaleID, gone []*leaf) {
+	units := map[*node]bool{}
+	for _, l := range gone {
+		units[l.unit] = true
+	}
+	all := e.node.get("localizations")
+	in := func(m *member) bool { return model.NormalizeLocale(model.LocaleID(m.key)) == lang }
+	if !slices.ContainsFunc(all.members, func(m *member) bool {
+		return in(m) && slices.ContainsFunc(leaves(m.value, m.value, nil), func(o *leaf) bool { return !units[o.unit] && o.text() != "" })
+	}) {
+		all.members = slices.DeleteFunc(all.members, in)
+		return
+	}
+	for _, l := range gone {
+		if len(l.at) == 0 || l.at[len(l.at)-1].name == general {
+			l.unit.get("value").setText("")
+			l.setState("new")
+			continue
+		}
+		// The forms beside it, where each step but the last leads.
+		n := l.in
+		for i, f := range l.at {
+			if f.by != bySubstitution {
+				n = n.get("variations")
+			}
+			n = n.get(f.by)
+			if i < len(l.at)-1 {
+				n = n.get(f.name)
+			}
+		}
+		n.members = slices.DeleteFunc(n.members, func(m *member) bool { return m.key == l.at[len(l.at)-1].name })
+	}
 }
 
 // blank is a localization with every value the way Xcode writes one nobody has
 // translated: empty, in state "new".
 func blank(n *node) *node {
 	n = n.clone()
-	for _, l := range leaves("", n, nil) {
+	for _, l := range leaves(n, n, nil) {
 		l.unit.get("value").setText("")
 		if s := l.unit.get("state"); s != nil {
 			s.setText("new")
@@ -440,13 +543,14 @@ func prune(n *node, argument bool) (has bool) {
 	return has
 }
 
-// insert puts a value at a place of a localization that has none there.
-func (e *entry) insert(l layout, n *node, at place, value, state string) error {
+// insert puts a value at a place of n that has none there. n stands at base.
+func (in *language) insert(n *node, base, at place, value, state string) error {
+	l := in.layout
 	if len(at) == 0 {
 		vars := n.get("variations")
 		for _, by := range []string{byPlural, byDevice} {
 			if vars.get(by) != nil {
-				return e.insert(l, n, place{{by, general}}, value, state)
+				return in.insert(n, base, place{{by, general}}, value, state)
 			}
 		}
 		if unit := n.get("stringUnit"); unit != nil {
@@ -456,12 +560,13 @@ func (e *entry) insert(l layout, n *node, at place, value, state string) error {
 		unit := n.put(l, "stringUnit", object())
 		unit.put(l, "state", stringNode(state))
 		unit.put(l, "value", stringNode(value))
+		in.values[base.address()] = &leaf{in: in.node, at: base, unit: unit}
 		return nil
 	}
 
 	f := at[0]
 	if f.by == bySubstitution {
-		return e.insert(l, e.argument(l, n, f.name), at[1:], value, state)
+		return in.insert(in.argument(n, f.name), base.step(f), at[1:], value, state)
 	}
 	vars := n.get("variations")
 	if vars == nil {
@@ -472,10 +577,13 @@ func (e *entry) insert(l layout, n *node, at place, value, state string) error {
 		}
 		if i >= 0 {
 			// The string the language had for every case is the one for the rest.
-			rest := object(&member{raw: `"stringUnit"`, key: "stringUnit", value: n.members[i].value})
+			unit, to := n.members[i].value, base.step(form{f.by, general})
+			rest := object(&member{raw: `"stringUnit"`, key: "stringUnit", value: unit})
 			forms := object(&member{raw: `"` + general + `"`, key: general, value: rest})
 			vars.members = []*member{{raw: `"` + f.by + `"`, key: f.by, value: forms}}
 			n.members = slices.Delete(n.members, i, i+1)
+			delete(in.values, base.address())
+			in.values[to.address()] = &leaf{in: in.node, at: to, unit: unit}
 		}
 		n.put(l, "variations", vars)
 	}
@@ -489,16 +597,20 @@ func (e *entry) insert(l layout, n *node, at place, value, state string) error {
 	default:
 		forms = vars.put(l, f.by, object())
 	}
-	in := forms.get(f.name)
-	if in == nil {
-		in = forms.put(l, f.name, object())
+	next := forms.get(f.name)
+	if next == nil {
+		next = forms.put(l, f.name, object())
 	}
-	return e.insert(l, in, at[1:], value, state)
+	return in.insert(next, base.step(f), at[1:], value, state)
 }
+
+// step is the place one form deeper.
+func (p place) step(f form) place { return append(slices.Clone(p), f) }
 
 // argument is a localization's definition of a named argument. One it lacks is
 // that of another language, which says what the argument is, without its texts.
-func (e *entry) argument(l layout, n *node, name string) *node {
+func (in *language) argument(n *node, name string) *node {
+	l := in.layout
 	args := n.get(bySubstitution)
 	if args == nil {
 		args = n.put(l, bySubstitution, object())
@@ -507,13 +619,12 @@ func (e *entry) argument(l layout, n *node, name string) *node {
 		return arg
 	}
 	arg := object()
-	for _, m := range e.node.get("localizations").members {
-		if of := m.value.get(bySubstitution).get(name); of != nil {
-			arg = blank(of)
-			break
-		}
+	if of := in.arguments[name]; of != nil {
+		arg = blank(of)
 	}
-	return args.put(l, name, arg)
+	args.put(l, name, arg)
+	in.keep(place{{bySubstitution, name}}, arg)
+	return arg
 }
 
 // set makes the leaf's value another one. state is the state it gets where a

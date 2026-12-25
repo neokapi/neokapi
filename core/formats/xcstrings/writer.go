@@ -46,8 +46,9 @@ func NewWriter() *Writer {
 	cfg := &Config{}
 	cfg.Reset()
 	return &Writer{
-		FormatName: "xcstrings",
-		cfg:        cfg,
+		FormatName:   "xcstrings",
+		Multilingual: true,
+		cfg:          cfg,
 	}
 }
 
@@ -245,19 +246,20 @@ func (e *entry) String() string {
 // addition is a text the file has no value for yet.
 type addition struct {
 	block *model.Block
-	lang  string
+	lang  model.LocaleID
 	value string
 }
 
 // apply gives an entry what its blocks say.
 func (w *Writer) apply(e *entry, blocks []*model.Block) error {
-	src := blocks[0].Properties[propLang]
+	named := model.LocaleID(blocks[0].Properties[propLang]) // as the file names the source language
+	src := model.NormalizeLocale(named)
 	texts := map[address]*text{}
 	for _, t := range e.texts(src) {
 		texts[t.at.address()] = t
 	}
 	var added, sources []addition
-	var removed []*leaf // the values whose translation a tool took off the block
+	removed := map[model.LocaleID][]*leaf{} // the values whose translation a tool took off the block
 	for _, b := range blocks {
 		t := texts[addressOf(b)]
 		if t == nil {
@@ -270,41 +272,59 @@ func (w *Writer) apply(e *entry, blocks []*model.Block) error {
 		if t.leaf != nil {
 			w.set(t.leaf, said, b.Properties[propState])
 		} else if said != t.source {
-			sources = append(sources, addition{b, src, said})
+			sources = append(sources, addition{b, named, said})
+		}
+		has := make(map[model.LocaleID]*leaf, len(t.langs))
+		for _, l := range t.langs {
+			has[l.lang] = l.leaf
 		}
 		b.EachTargetEdition(func(k model.EditionKey, ed model.Edition) bool {
 			value := model.RenderRunsWithData(ed.Runs)
-			switch l := t.in(k.Locale); {
-			case k != model.Variant(k.Locale) || sameLanguage(k.Locale, src):
+			switch l := has[k.Locale]; {
+			case k != model.Variant(k.Locale) || k.Locale == src:
 			case l != nil:
 				w.set(l, value, b.Properties[translationState(k.Locale)])
 			case value != "" && k.Locale != "":
-				added = append(added, addition{b, string(k.Locale), value})
+				added = append(added, addition{b, k.Locale, value})
 			}
 			return true
 		})
 		for _, l := range t.langs {
-			lang := model.LocaleID(l.lang)
-			_, read := b.Properties[translationState(lang)]
-			if _, has := b.Edition(model.Variant(lang)); read && !has && l.text() != "" {
-				removed = append(removed, l)
+			_, read := b.Properties[translationState(l.lang)]
+			if _, still := b.Edition(model.Variant(l.lang)); read && !still && l.text() != "" {
+				removed[l.lang] = append(removed[l.lang], l.leaf)
 			}
 		}
 	}
-	for _, l := range removed {
-		e.remove(l)
+	for lang, gone := range removed {
+		e.remove(lang, gone)
 	}
 	// The order of a block's editions is unspecified.
-	slices.SortStableFunc(added, func(a, b addition) int { return strings.Compare(a.lang, b.lang) })
+	slices.SortStableFunc(added, func(a, b addition) int { return cmp.Compare(a.lang, b.lang) })
 	// The source comes last: a form added to it changes which form of another
 	// language stands for the rest.
+	var into *language
+	at := model.LocaleID("")
 	for _, a := range append(added, sources...) {
-		state := cmp.Or(a.block.Properties[translationState(model.LocaleID(a.lang))], w.cfg.MarkTranslatedState)
-		if err := e.add(src, a.lang, addressOf(a.block).place(), a.value, state); err != nil {
-			return format.RefuseBlock("xcstrings", model.LocaleID(a.lang), a.block, err)
+		state := cmp.Or(a.block.Properties[translationState(a.lang)], w.cfg.MarkTranslatedState)
+		var err error
+		if into == nil || a.lang != at {
+			if into != nil {
+				into.finish()
+			}
+			into, err = e.open(src, a.lang)
+			at = a.lang
+		}
+		if err == nil {
+			err = into.add(addressOf(a.block).place(), a.value, state)
+		}
+		if err != nil {
+			return format.RefuseBlock("xcstrings", a.lang, a.block, err)
 		}
 	}
-	e.finish()
+	if into != nil {
+		into.finish()
+	}
 	return nil
 }
 

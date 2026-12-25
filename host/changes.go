@@ -362,19 +362,17 @@ func (a *App) editionsOf(name string) change.Editions {
 	info := a.FormatReg.FormatInfo(registry.FormatID(preset.ParseFormatRef(name).RegistryName()))
 	switch {
 	case info == nil:
-	case info.Interchange, info.Family == registry.FamilyBilingualInterchange, holdsEveryLanguage(string(info.Name)):
+	case info.HoldsTranslations(), info.Family == registry.FamilyBilingualInterchange:
 		return change.EditionsInFile
 	}
 	return change.EditionsPerFile
 }
 
-// multilingualCatalogs are the string-catalog formats whose one file holds
-// every language, each read as an edition of the source string (an Xcode
-// string catalog).
-var multilingualCatalogs = []string{"xcstrings"}
-
-// holdsEveryLanguage reports that format name is one of multilingualCatalogs.
-func holdsEveryLanguage(name string) bool { return slices.Contains(multilingualCatalogs, name) }
+// holdsEveryLanguage reports that one file of a format holds a text in every
+// language, each read as an edition of the source text.
+func (a *App) holdsEveryLanguage(name registry.FormatID) bool {
+	return a.FormatReg != nil && a.FormatReg.HoldsEveryLanguage(name)
+}
 
 // targetOf is the language a file of format name holds a translation in:
 // target for a bilingual format, nothing for any other.
@@ -990,12 +988,13 @@ func (l *projectChangeLayout) sourceDoc(ctx context.Context, ref string, rf proj
 		path := filepath.Join(l.root, u.DisplayPath)
 		file := TranslatedFile{Root: l.root, Source: rf.Path, Path: path, Format: u.TargetFormat, Locale: k.Locale}
 		return filehome.EditionFile{
-			Ref:       filepath.ToSlash(u.DisplayPath),
-			Path:      path,
-			Format:    l.app.formatBinding(u.TargetFormat, u.TargetConfig, l.enc),
-			Bilingual: l.app.editionsOf(u.TargetFormat) == change.EditionsInFile,
-			Kept:      l.kept.keeps(ctx, ref, k.Canonical(), path),
-			Pairs:     l.app.editionPairs(file, l.source, l.app.formatBinding(u.TargetFormat, nil, "").Name == d.Format.Name),
+			Ref:          filepath.ToSlash(u.DisplayPath),
+			Path:         path,
+			Format:       l.app.formatBinding(u.TargetFormat, u.TargetConfig, l.enc),
+			Bilingual:    l.app.editionsOf(u.TargetFormat) == change.EditionsInFile,
+			Multilingual: l.app.holdsEveryLanguage(registry.FormatID(preset.ParseFormatRef(u.TargetFormat).RegistryName())),
+			Kept:         l.kept.keeps(ctx, ref, k.Canonical(), path),
+			Pairs:        l.app.editionPairs(file, l.source, l.app.formatBinding(u.TargetFormat, nil, "").Name == d.Format.Name),
 		}, true
 	}
 	for loc, u := range targets {

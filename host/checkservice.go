@@ -114,7 +114,7 @@ type Overlaid struct {
 // as the texts of any other format do.
 func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sourceBlocks, targetBlocks []*model.Block) Overlaid {
 	paired, _ := a.pairRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
-	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale, holdsEveryLanguage(string(a.formatOf(tf))))
+	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale, a.holdsEveryLanguage(a.formatOf(tf)))
 	over := Overlaid{Outdated: paired.Outdated, Guessed: map[*model.Block]bool{}}
 	for t, i := range paired.At {
 		if i != reconcile.Lost && paired.Guess[t] {
@@ -134,7 +134,7 @@ func (a *App) pairRecorded(ctx context.Context, tf TranslatedFile, source model.
 	file := state.Translated{
 		Units: fileNames.Keys, Keyed: a.FormatReg != nil && a.FormatReg.NamesBlocksByKey(format),
 		Revision: func(i int) string {
-			return model.RunsRevision(model.Variant(tf.Locale), targetHeld(targetBlocks[i], tf.Locale, holdsEveryLanguage(string(format))))
+			return model.RunsRevision(model.Variant(tf.Locale), targetHeld(targetBlocks[i], tf.Locale, a.holdsEveryLanguage(format)))
 		},
 	}
 	file.Paired = reconcile.Place(names, fileNames, !file.Keyed)
