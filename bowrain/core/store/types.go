@@ -67,12 +67,12 @@ func NormalizeConvergePolicy(v string) string {
 
 // Item represents a file or data object within a project.
 type Item struct {
-	ID           string            `json:"id"`
-	ProjectID    string            `json:"project_id"`
-	Name         string            `json:"name"`
-	Format       string            `json:"format"`
-	ItemType     string            `json:"item_type"`
-	CollectionID string            `json:"collection_id,omitempty"`
+	ID           string `json:"id"`
+	ProjectID    string `json:"project_id"`
+	Name         string `json:"name"`
+	Format       string `json:"format"`
+	ItemType     string `json:"item_type"`
+	CollectionID string `json:"collection_id,omitempty"`
 	// BlockIndex and PreviewHTML are for StoreItem. A read of the item leaves
 	// them empty (ItemStore.ItemPreview).
 	BlockIndex  string            `json:"block_index"`
