@@ -127,6 +127,11 @@ func (e *ContextObjectError) Error() string {
 	return fmt.Sprintf("context objects (HTTP %d): %s", e.StatusCode, msg)
 }
 
+// Is reports a refusal because another member changed one of the same fields.
+func (e *ContextObjectError) Is(target error) bool {
+	return target == venue.ErrBothChanged && e.Code == venue.CodeBothChanged
+}
+
 // ContextAuthorsMax is the most entries one request asks the authors of.
 const ContextAuthorsMax = 200
 

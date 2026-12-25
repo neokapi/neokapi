@@ -12,9 +12,9 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
-	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 // Two people can change one field of a term or a voice, neither having seen
@@ -119,7 +119,7 @@ func (a *App) RefuseOpenChoices(ctx context.Context, projectPath string) error {
 // choice that now is this member's (*connector.BothChangedError), and any other
 // refusal as it is.
 func (a *App) AskAgain(ctx context.Context, projectPath string, refused error) error {
-	if !apiclient.IsBothChanged(refused) {
+	if !errors.Is(refused, venue.ErrBothChanged) {
 		return refused
 	}
 	if _, err := a.PullProjectContext(ctx, projectPath); err != nil {

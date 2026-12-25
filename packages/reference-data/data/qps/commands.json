@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T23:34:52Z",
+  "generatedAt": "2026-12-25T04:03:28Z",
   "commands": [
     {
       "id": "add",
@@ -1295,6 +1295,11 @@
         {
           "name": "note",
           "usage": "▒ ŵĥý ▒",
+          "type": "string"
+        },
+        {
+          "name": "of",
+          "usage": "with --choose: only this term or voice, by id, where the version changed several",
           "type": "string"
         },
         {

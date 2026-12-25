@@ -50,6 +50,9 @@ type FieldSave struct {
 // CodeBothChanged is the code of a BothChanged.
 const CodeBothChanged = "both_changed"
 
+// ErrBothChanged is what a client's error of a refusal with CodeBothChanged is.
+var ErrBothChanged = errors.New("another member changed the same thing")
+
 // BothChanged answers a save that names a field somebody else changed after
 // the sender read it. The venue wrote none of the save.
 type BothChanged struct {
