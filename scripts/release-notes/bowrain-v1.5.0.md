@@ -10,6 +10,8 @@ Bowrain 1.5.0 shows your team its content and the decisions behind it, on the we
 
 The web app has four places, **Home**, **Review**, **Content** and **Context**, with **Settings** beside them. One picker says which project you are looking at, and your choice stays as you move between them. ([#5021](https://github.com/neokapi/neokapi/pull/5021))
 
+**Home** says what needs you and what changed. **Needs you** has a row for each kind of entry in Review, with its number. It also names the work whose AI drafting is paused, with the reason and the button that helps. **What changed** shows the text or the rule itself, and an entry about a text opens it in its document. **Projects**, or **Languages** when you picked a project, shows how much is translated and approved. ([#5330](https://github.com/neokapi/neokapi/pull/5330))
+
 **Settings** has five tabs, **General**, **People**, **Connections**, **Automations** and **Billing**, for the workspace or for the project you picked. Under **People**, an owner or admin gives a member another role or removes them. ([#5037](https://github.com/neokapi/neokapi/pull/5037))
 
 **Content** lists the documents of a project, with a column for each language that shows how much of a document is translated and how many of its texts wait for approval. Pick a collection, a language, or only the documents that are not translated, wait for approval or were rejected. A click on a cell opens the document in that language. With **All projects** picked, you see a table of your projects first. ([#5187](https://github.com/neokapi/neokapi/pull/5187))
@@ -58,6 +60,8 @@ A document opens as a page with the whole text, in the original or in any of its
 - An original that comes from a repository or a connector is edited there, and the page names the place. You edit and approve its translations here.
 - Approving a translation whose original has changed counts for the original as it is now. Before, the translation stayed marked. If the original changes while you read, nothing is recorded, and you see the new one first, on the page and in Review. ([#5259](https://github.com/neokapi/neokapi/pull/5259))
 
+**Download translation**, on the page of a document you uploaded, gives you the file in the language you picked. Choose the original file again, and Bowrain writes the translation into it. You see first how many texts are translated and how many still wait for approval. Bowrain keeps nothing of the file. Bowrain Desktop opens the page in the browser for this. ([#5327](https://github.com/neokapi/neokapi/pull/5327))
+
 **Copy link** gives a teammate a link to one text, or to the words you selected in it. The **Open in Bowrain Desktop** banner opens the same place in the desktop app. ([#5067](https://github.com/neokapi/neokapi/pull/5067), [#5112](https://github.com/neokapi/neokapi/pull/5112))
 
 ### Decide on the phone
@@ -65,6 +69,8 @@ A document opens as a page with the whole text, in the original or in any of its
 The phone app has the same places as the web app: **Home**, **Review**, **Content**, **Context** and **Settings**. ([#5169](https://github.com/neokapi/neokapi/pull/5169))
 
 - **Review** has two parts. **Suggestions** holds the changes to words and rules: each card shows what changes, where it applies and its impact, and you keep, edit or drop it. **Translations** holds the translations. The number on the tab says how much waits for you. ([#4188](https://github.com/neokapi/neokapi/pull/4188), [#5169](https://github.com/neokapi/neokapi/pull/5169))
+- **Fix** offers only translations that somebody approved: for the same words, or for this text before its original changed. ([#5345](https://github.com/neokapi/neokapi/pull/5345))
+- When somebody changed the text while you corrected it, your words are kept. **See your correction** shows them beside the text as it is now. ([#5345](https://github.com/neokapi/neokapi/pull/5345))
 - **Content** lists the documents and the languages of a project. Open a document to read the original or a translation.
 - **Activity** is a part of **Home**. **Explore** and **Pinned** are the parts of **Context**, and your account is under **Settings**.
 
@@ -120,7 +126,10 @@ Two people can change the same term or voice at the same time. When they change 
 
 ## Known faults
 
-The first `kapi pull` or `kapi up` can write drafts over translations that a repository already has in files of their own, such as `nb.json` beside `en.json`. Commit these files first, and compare them afterwards. The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0) say what to do.
+- `kapi push` doesn't send translations that a repository already has in files of their own, such as `nb.json` beside `en.json`. Bowrain drafts those texts, and the next `kapi pull` or `kapi up` replaces the wording in the files. Don't connect such a repository yet.
+- A rule you keep on the web or on the phone has no effect yet. Keep it in the checkout with `kapi rules keep <id>` and push it.
+
+The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0#known-faults) say more about both.
 
 ## What breaks, and what to do
 
@@ -180,6 +189,7 @@ A voice score counts when it belongs to the words as they are now and to the voi
 - **Public, Shared and Private for a stream.** A stream is open to everyone who can open the project, as it was before. The API no longer answers `visibility` and `shared_with`, and ignores them in a request. ([#5132](https://github.com/neokapi/neokapi/pull/5132), [#5240](https://github.com/neokapi/neokapi/pull/5240))
 - **Selecting several translations of a file to review.** **Approve all that pass** takes its place, for one document, collection or language. ([#5091](https://github.com/neokapi/neokapi/pull/5091))
 - **The summary above a project's files.** The chart of completion by language, and the format and number of blocks of each file, are gone. The list under **Content** shows each document's share per language. ([#5187](https://github.com/neokapi/neokapi/pull/5187))
+- **The old overview.** The word and file counts on a project's card, the voice score, the latest run and **Run on everything** are gone, and so are the activity and task menus in the top bar. **Content** counts per document, and the review plan has **Check the source text**. The plan opens from Review. Rename or archive a project in its settings. ([#5330](https://github.com/neokapi/neokapi/pull/5330))
 - **Locale demand** is removed. ([#5010](https://github.com/neokapi/neokapi/pull/5010))
 - **The Pulse status app** and `BOWRAIN_PULSE_ENABLED` are removed. ([#4926](https://github.com/neokapi/neokapi/pull/4926), [#4944](https://github.com/neokapi/neokapi/pull/4944))
 - **Offline editing in Bowrain Desktop.** The desktop app now shows the same workspace as the browser and needs a connection. ([#4353](https://github.com/neokapi/neokapi/pull/4353), [#4369](https://github.com/neokapi/neokapi/pull/4369))
@@ -198,7 +208,7 @@ The GitHub setup refuses a repository that another project of the workspace has 
 
 A run fails a translation that breaks a term rule in `kapi.yaml`, unless the rule is marked `advisory: true`, and one that drops or changes a code span. ([#4863](https://github.com/neokapi/neokapi/pull/4863), [#4786](https://github.com/neokapi/neokapi/pull/4786))
 
-Bowrain fails what `kapi check` fails. That adds a translation that lost or gained a placeholder, one that breaks a required pattern, and one that is the same text as its source. After the upgrade the server checks every translation again, and a language can go from Translated to Pending for texts nobody touched. Approve a name that is right as it is, or keep it as a term that stays the same in every language. A number or an address on its own passes. ([#5249](https://github.com/neokapi/neokapi/pull/5249))
+Bowrain fails what `kapi check` fails. That adds a translation that lost or gained a placeholder, one that breaks a required pattern, and one that is the same text as its source. After the upgrade the server checks every translation again, and a language can go from Translated to Pending for texts nobody touched. Approve a name that is right as it is, or keep it as a term that stays the same in every language. A number, an address or code on its own passes. ([#5249](https://github.com/neokapi/neokapi/pull/5249), [#5337](https://github.com/neokapi/neokapi/pull/5337))
 
 A site that reads the server's `ship.json` leaves a language out while one of its translations lacks a placeholder. A text that is the same as its source keeps the language in the list. ([#5249](https://github.com/neokapi/neokapi/pull/5249))
 
@@ -222,6 +232,9 @@ A translation somebody emptied counts as not translated, and the next run writes
 
 - `PUT /api/v1/<workspace>/<project>` records a change of target languages as a change to the project settings, which the next pull writes to `kapi.yaml`. It answers 409 for properties that `kapi.yaml` sets, and 403 `tool_token_refused` for an agent session's token. ([#4929](https://github.com/neokapi/neokapi/pull/4929))
 - Restoring a project to a point in time is now `POST /api/v1/<workspace>/<project>/restore-to-point`. `restore` unarchives a project. ([#4800](https://github.com/neokapi/neokapi/pull/4800))
+- `POST /api/v1/<workspace>/<project>/actions/<stream>/export` is removed. It answered every request with an error. `GET /api/v1/<workspace>/<project>/items/<stream>/translated?item=&locale=` answers how much of an uploaded document is translated, and `POST` to the same address takes the original file and answers with the translated one. ([#5327](https://github.com/neokapi/neokapi/pull/5327))
+- `GET /api/v1/<workspace>/<project>/blocks/<stream>/<block>/fix-candidates` answers at most three translations approved for the same words, and one approved before the original changed, which carries `source`. ([#5345](https://github.com/neokapi/neokapi/pull/5345))
+- Letting a term apply in the whole workspace answers 202 when the change waits for approval. It answered 200. ([#5330](https://github.com/neokapi/neokapi/pull/5330))
 - gRPC `CreateProject` needs `workspace_id` and no longer takes `properties`. gRPC calls apply the permissions of the REST routes. ([#4698](https://github.com/neokapi/neokapi/pull/4698))
 - The MCP voice tools, prompts and resources need the workspace. A term or voice change in a workspace with no project answers 409. ([#4104](https://github.com/neokapi/neokapi/pull/4104), [#4209](https://github.com/neokapi/neokapi/pull/4209))
 - The MCP server's tools need the permission to view content, and refuse a client signed in without it. A token limited to one project works on that project, and the tools that act on the whole workspace refuse it. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
