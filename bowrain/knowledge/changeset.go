@@ -55,6 +55,9 @@ type LogReleasePayload struct {
 	Ops       []string           `json:"ops"`
 	Changes   []LogReleaseChange `json:"changes"`
 	Digest    string             `json:"digest"`
+	// Terms reports that Changes and Digest hold the terms that the approval of
+	// a rule writes. A change from before an approval wrote them does not say so.
+	Terms bool `json:"terms,omitempty"`
 }
 
 // changeReplacedBy is the kind of a change to a relation that names a

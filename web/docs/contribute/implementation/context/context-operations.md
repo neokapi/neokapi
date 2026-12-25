@@ -417,6 +417,19 @@ again an hour later, and the others go on. Servers that run side by side take
 turns at a project's lock, and the second one finds the column set. The server
 logs how many rules of a project it put in force, took out and left waiting.
 
+For a decision that a push brought, the carrier also reads who stated its words
+(`sentWords`). It writes nothing if the decision's own push wrote them, or if
+somebody wrote them later without reversing the rule. That keeps a word that
+`kapi apply` entered as `approved` from becoming `preferred`.
+
+A `log.release` with `terms: true` says what its operations change together with
+the store writes that its approval adds. One without the field comes from a
+server that added none. `termspush.StandingRelease` compares each with what the
+operations change now. The merge accepts both forms. The transaction of
+`CarryOutPast` reads the open releases of the workspace before it carries out the
+answers, and afterwards renews those that were still right. It returns a
+change-set that was approved to review if its difference became another one.
+
 ### Co-authorship filters {#co-authorship-filters}
 
 The deck and a review session filter to co-authored work with

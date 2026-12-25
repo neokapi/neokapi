@@ -144,9 +144,9 @@ type MemoryPair struct {
 // the entry that was suggested. A surface that offers to keep a suggestion
 // with one prints its sentence (rulesview.Sentence), which says them.
 type TermEntry struct {
-	// Status is admitted for a word the project accepts, and deprecated for a
-	// word to avoid that is retired. Empty is preferred for a word to write
-	// and forbidden for a word to avoid (Subject.TermStatus).
+	// Status is approved or admitted for a word the project accepts, and
+	// deprecated for a word to avoid that is retired. Empty is preferred for a
+	// word to write and forbidden for a word to avoid (Subject.TermStatus).
 	Status model.TermStatus `json:"status,omitempty"`
 	// Locale is the term's language when it is not the language the project is
 	// written in.
@@ -177,19 +177,19 @@ func (s Subject) Rule() (profile.TermRule, bool) {
 }
 
 // TermStatus is the standing the terms store gives the subject's term: a word
-// to avoid is forbidden or deprecated, and a word to write is preferred or
-// admitted. What the entry says decides within those, so an entry cannot turn
-// a rule into its opposite.
+// to avoid is forbidden or deprecated, and a word to write is preferred,
+// approved or admitted. What the entry says decides within those, so an entry
+// cannot turn a rule into its opposite.
 func (s Subject) TermStatus() model.TermStatus {
 	rule, _ := s.Rule()
-	status, other := model.TermForbidden, model.TermDeprecated
+	stands := []model.TermStatus{model.TermForbidden, model.TermDeprecated}
 	if len(rule.AllForms()) == 0 {
-		status, other = model.TermPreferred, model.TermAdmitted
+		stands = []model.TermStatus{model.TermPreferred, model.TermApproved, model.TermAdmitted}
 	}
-	if s.Entry != nil && s.Entry.Status == other {
-		return other
+	if s.Entry != nil && slices.Contains(stands, s.Entry.Status) {
+		return s.Entry.Status
 	}
-	return status
+	return stands[0]
 }
 
 // Language is the language of a term rule's words, empty for the language the

@@ -271,7 +271,9 @@ arrives, so one it admitted under an earlier rule stays in effect.
 Approval is bound to what the reviewer saw. A client shows the difference a
 waiting change makes and sends back the waiting operations and a digest of
 that difference. The server puts the change in force only while both still
-match, and answers that the change is stale otherwise. A keep that sends no
+match, and answers that the change is stale otherwise. The difference of a pushed
+change is read after the direct edits of the same push, so a push never makes its
+own change stale. A keep that sends no
 approval is refused with the instruction to update the client. A tool's token
 or a claim token never approves. A tool stays the author of what it wrote,
 and the member who issued its token is recorded as the one it acted for.

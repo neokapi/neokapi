@@ -541,8 +541,9 @@ review. Its `changeset_id` names the pusher's open change-set for the project an
 of this batch. The client keeps the latest answer of a sync
 (`contextremote.Remote.WaitingForReview`), and the review page is
 `<server>/<ws>/context/changes/<changeset_id>`. The change-set holds the
-release as one `log.release` operation, `{project_id, ops, changes, digest}`,
-which only the server writes: a client operation of that type is refused.
+release as one `log.release` operation, `{project_id, ops, changes, digest,
+terms}`, where `terms` says that `changes` holds the terms its approval writes.
+Only the server writes one: a client operation of that type is refused.
 
 `left_to_review` names, by what they say, the rules that a decision in this
 batch was about when the server recorded that decision as a suggestion because

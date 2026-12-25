@@ -26,8 +26,30 @@ func WaitingRelease(ctx context.Context, tx platstore.ContextTx, project admissi
 		return nil, err
 	}
 	return &knowledge.LogReleasePayload{
-		ProjectID: project.ID, Ops: ids, Digest: admission.ChangeDigest(diffs), Changes: releaseChanges(diffs),
+		ProjectID: project.ID, Ops: ids, Digest: admission.ChangeDigest(diffs), Changes: releaseChanges(diffs), Terms: true,
 	}, nil
+}
+
+// StandingRelease is r with what its operations change now, and whether that is
+// what r says. It is not when somebody edited the terms since r was proposed, or
+// when some of the operations no longer wait. A release from before an approval
+// wrote the terms of a rule says it changes the rest.
+func StandingRelease(ctx context.Context, tx platstore.ContextTx, project admission.Project, r knowledge.LogReleasePayload) (now knowledge.LogReleasePayload, stands bool, err error) {
+	if now, err = RenewedRelease(ctx, tx, project, r); err != nil || r.Terms {
+		return now, err == nil && now.Digest == r.Digest, err
+	}
+	without, err := admission.ChangesWithoutTerms(ctx, tx, project, r.Ops)
+	return now, err == nil && admission.ChangeDigest(without) == r.Digest, err
+}
+
+// RenewedRelease is r with what its operations change now.
+func RenewedRelease(ctx context.Context, tx platstore.ContextTx, project admission.Project, r knowledge.LogReleasePayload) (knowledge.LogReleasePayload, error) {
+	diffs, err := admission.Changes(ctx, tx, project, r.Ops)
+	if err != nil {
+		return r, err
+	}
+	r.Digest, r.Changes, r.Terms = admission.ChangeDigest(diffs), releaseChanges(diffs), true
+	return r, nil
 }
 
 // LeftToReview names the rules a push answered whose answer stands as a

@@ -276,3 +276,44 @@ func TestAnswer_ChangesASharedTermInEveryLog(t *testing.T) {
 		}
 	})
 }
+
+// What a person enters in a checkout arrives as the words and the rule about
+// them, and an ordinary word is in force with the push. The approval of the rule
+// leaves the word with the status it was entered with. A word that somebody has
+// reversed since makes the change another one.
+func TestRelease_LeavesTheWordsOfItsPush(t *testing.T) {
+	onBothStores(t, func(t *testing.T, w ruleWorld) {
+		ada := memberOf(w.proj.ID, "ada", manage)
+		word := func(text string, status model.TermStatus) termtypes.Concept {
+			return termtypes.Concept{ID: "term:en:" + text, Terms: []termtypes.Term{{Text: text, Locale: "en", Status: status}}}
+		}
+		enter := func(text string) string {
+			write, err := projector.TermsWrite(w.proj.Key, at, projector.Origin{By: "apply"}, puts(word(text, model.TermApproved)))
+			write = later(t, write, err)
+			rule := ledgerOp(t, "ada", contextop.KindEdit, map[string]any{"subject": optypes.Subject{
+				Kind: optypes.SubjectTerm, Term: &profile.TermRule{Replacement: text},
+			}})
+			judged, err := admit(t, w.s, ada, w.proj, admission.Batch{Ops: []workspace.Op{write, rule}, Pushed: true})
+			require.NoError(t, err)
+			require.Equal(t, []string{rule.ID}, judged.IDs(contextop.Suggested), "the word is in force and the rule waits")
+			return rule.ID
+		}
+
+		quay := enter("quay")
+		shown := changes(t, w.s, w.proj, quay)
+		assert.False(t, slices.ContainsFunc(shown, func(d admission.Difference) bool { return d.Key.Kind == admission.RuleTerm }),
+			"the approval writes no term")
+		require.NoError(t, release(t, w.s, w.proj, []string{quay}, shown))
+		assert.Equal(t, []string{"en quay approved"}, w.words())
+		assert.Len(t, w.termWrites(), 1)
+
+		dock := enter("dock")
+		shown = changes(t, w.s, w.proj, dock)
+		w.wrote(puts(word("dock", model.TermForbidden)))
+		stale := release(t, w.s, w.proj, []string{dock}, shown)
+		require.ErrorAs(t, stale, new(*admission.Overtaken))
+		assert.Contains(t, w.words(), "en dock forbidden")
+		require.NoError(t, release(t, w.s, w.proj, []string{dock}, changes(t, w.s, w.proj, dock)))
+		assert.NotContains(t, w.words(), "en dock forbidden", "the reviewer decided between the two")
+	})
+}

@@ -60,7 +60,7 @@ func CarryOutPast(ctx context.Context, tx platstore.ContextTx, project Project, 
 	if err != nil {
 		return PastRules{}, err
 	}
-	c, err := newCarrier(ctx, tx, reading.from(project))
+	c, err := newCarrier(ctx, tx, reading.from(project), nil)
 	if err != nil {
 		return PastRules{}, err
 	}
@@ -257,15 +257,22 @@ func (l *pastLog) wordsOf(rec contextop.Record) []pastWord {
 	if len(words) == 0 {
 		words = []string{rule.Replacement}
 	}
+	var out []pastWord
+	for _, word := range words {
+		out = append(out, l.inLanguages(rec, word)...)
+	}
+	return out
+}
+
+// inLanguages is a word of a rule in each language it is looked for in.
+func (l *pastLog) inLanguages(rec contextop.Record, word string) []pastWord {
 	languages := []model.LocaleID{l.language, "en"}
 	if named := rec.Subject.Language(); named != "" {
 		languages = []model.LocaleID{named}
 	}
-	var out []pastWord
-	for _, word := range words {
-		for _, language := range languages {
-			out = append(out, pastWord{strings.ToLower(word), model.NormalizeLocale(language)})
-		}
+	out := make([]pastWord, 0, len(languages))
+	for _, language := range languages {
+		out = append(out, pastWord{strings.ToLower(word), model.NormalizeLocale(language)})
 	}
 	return out
 }

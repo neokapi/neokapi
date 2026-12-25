@@ -69,6 +69,15 @@ func TestWithRule(t *testing.T) {
 			want: map[string][]string{"term:nb:logg-p": {"nb logg på admitted"}},
 		},
 		{
+			name: "a word to write keeps the standing it was entered with",
+			rule: func() contextop.Record {
+				r := ruleSaying(coreprofile.TermRule{Replacement: "Tidewatch"})
+				r.Subject.Entry = &optypes.TermEntry{Status: model.TermApproved}
+				return r
+			}(),
+			want: map[string][]string{"term:en:tidewatch": {"en Tidewatch approved"}},
+		},
+		{
 			name: "a form that differs only in case stays in the ledger", concepts: []termtypes.Concept{{ID: "gh", Terms: []termtypes.Term{{Text: "GitHub", Locale: "en", Status: model.TermPreferred}}}},
 			rule: ruleSaying(coreprofile.TermRule{Term: "Github", Forms: []string{"Git Hub"}, Replacement: "GitHub"}),
 			want: map[string][]string{"gh": {"en GitHub preferred", "en Git Hub forbidden"}},

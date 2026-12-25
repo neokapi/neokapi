@@ -212,8 +212,13 @@ func termSubject(e changeEntry) optypes.Subject {
 		rule.Term, rule.Replacement = e.Term, e.Replacement
 		rule.Advisory = e.Advisory || status == model.TermDeprecated
 	}
-	if status == model.TermDeprecated || (status == model.TermAdmitted && !e.Competitor) {
+	switch status {
+	case model.TermDeprecated:
 		entry.Status = status
+	case model.TermApproved, model.TermAdmitted:
+		if !e.Competitor {
+			entry.Status = status
+		}
 	}
 	subject := optypes.Subject{Kind: optypes.SubjectTerm, Term: rule}
 	if entry != (optypes.TermEntry{}) {

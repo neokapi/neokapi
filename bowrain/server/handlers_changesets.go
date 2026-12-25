@@ -897,7 +897,7 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 	}
 	if mergeErr != nil && (isOvertaken(mergeErr) || admission.IsNotWaiting(mergeErr)) {
 		return c.JSON(http.StatusConflict, ErrorResponse{
-			Error: "the terms this change puts in force were edited after it was proposed; its author pushes again to propose what it changes now",
+			Error: "the terms this change puts in force were edited after it was proposed; decide on each of them in Review, which shows what it changes now",
 			Code:  deckCodeStale,
 		})
 	}

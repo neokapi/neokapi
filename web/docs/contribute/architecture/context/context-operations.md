@@ -286,7 +286,8 @@ force as soon as the answer is, in both places.
 Both sides derive the rows from the rule and the terms that are already there,
 with one shared function. A rule that was kept in two places is therefore one
 term. A push that brings a kept rule together with its store write adds nothing
-to it, in whatever order the log holds the two.
+to it, in whatever order the log holds the two. The words keep the status that
+their author gave them.
 
 Each project's log holds its own share of a term that several projects have.
 An answer writes the term in each of these logs, so it needs the right to change
@@ -308,6 +309,10 @@ records who gave the answer and why it lapsed (`workspace.GateLapse`):
 - the terms store cannot hold the rule's dates.
 
 After that, a rule is in force or it waits for a person.
+
+A change that waits for review meanwhile says from then on what it does with
+those rules in force. If the member who approved it saw something else, it waits
+for an approval again.
 
 ### Importing a checkout's context files {#reading-a-checkouts-context-files-is-an-operation-too}
 

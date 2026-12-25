@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -34,6 +35,9 @@ import (
 type carrier struct {
 	// logs are the admitted logs of the workspace, the project's own first.
 	logs []ProjectLog
+	// sent is the project's log as the store holds it, for decisions that a push
+	// brought. It is empty for decisions the server makes.
+	sent []Entry
 	// language is the one the project is written in.
 	language model.LocaleID
 	// others are the terms of the logs after the first, once they were read.
@@ -42,13 +46,14 @@ type carrier struct {
 	stood map[string]contextop.Record
 }
 
-// newCarrier is the carrier of the project whose log is the first of logs.
-func newCarrier(ctx context.Context, tx platstore.ContextTx, logs []ProjectLog) (*carrier, error) {
+// newCarrier is the carrier of the project whose log is the first of logs. sent
+// is that log as the store holds it, for operations that wait in it.
+func newCarrier(ctx context.Context, tx platstore.ContextTx, logs []ProjectLog, sent []Entry) (*carrier, error) {
 	listed, err := tx.WorkspaceProjects(ctx, logs[0].Project.ID)
 	if err != nil {
 		return nil, err
 	}
-	c := &carrier{logs: logs, language: "en"}
+	c := &carrier{logs: logs, sent: sent, language: "en"}
 	for _, p := range listed {
 		if p.ID == logs[0].Project.ID {
 			c.language = cmp.Or(p.Language, c.language)
@@ -93,8 +98,13 @@ func (c *carrier) terms(ctx context.Context, l ProjectLog) (own *projector.Terms
 // writes returns the operations that carry out what ops, accepted last in the
 // project's log, change about its term rules: one for each rule that comes into
 // force, leaves it or says something else, with the rule as its cause. A rule
-// that the terms hold as it stands needs none, so ops that bring their own
-// writes, as a checkout's do, need none either.
+// that the terms hold as it stands needs none.
+//
+// A checkout writes the terms of what a person decides in it, and a push brings
+// both. The words that a push wrote with a decision stay as it wrote them, and
+// so do the words that somebody wrote since without saying the opposite
+// (sentWords.stand). So a decision that waits gets a write only where its
+// push brought none.
 //
 // A rule that a correction contests stays in the terms until somebody decides
 // between the two, as it stays a governed rule until then (InForce).
@@ -132,6 +142,7 @@ func (c *carrier) writes(ctx context.Context, ops []workspace.Op) ([]workspace.O
 		return err
 	}
 	w := c.over(own, concepts, ops)
+	w.sent = c.sentWith(ops)
 	var out []contextop.Record
 	for _, id := range slices.Sorted(maps.Keys(was)) {
 		gone := was[id]
@@ -165,6 +176,103 @@ func (c *carrier) writes(ctx context.Context, ops []workspace.Op) ([]workspace.O
 		}
 	}
 	return w.ops, unwritable
+}
+
+// sentWords is what the terms say about the words of rules that a push brought
+// decisions about.
+type sentWords struct {
+	past *pastLog
+	// at is when the last decision about each rule was accepted, by the rule's
+	// id, and last when the last of all was: a rule that a correction replaces
+	// is changed by the decision about another.
+	at   map[string]int64
+	last int64
+	// put are the words that the writes accepted with a decision say something
+	// about, by that time. A write that repeats what the terms said counts.
+	put map[int64]map[pastWord]bool
+}
+
+// sentWith reads the words around the waiting operations ops, once a rule asks
+// for them. It is nil where no push brought them.
+func (c *carrier) sentWith(ops []workspace.Op) func(context.Context) (*sentWords, error) {
+	if len(c.sent) == 0 {
+		return nil
+	}
+	var read *sentWords
+	return func(ctx context.Context) (*sentWords, error) {
+		if read != nil {
+			return read, nil
+		}
+		s := &sentWords{at: map[string]int64{}, put: map[int64]map[pastWord]bool{}}
+		l, among := c.logs[0], opIDs(ops)
+		l.Entries = slices.Clone(l.Entries)
+		for _, e := range c.sent {
+			if !among[e.Op.ID] {
+				continue
+			}
+			l.Entries = append(l.Entries, e)
+			if decidesRules(e.Op) {
+				id := answered(e.Op)
+				s.at[id], s.last = max(s.at[id], e.AcceptedAt), max(s.last, e.AcceptedAt)
+				s.put[e.AcceptedAt] = map[pastWord]bool{}
+			}
+		}
+		var err error
+		if s.past, err = readPast(ctx, l, nil, c.language); err != nil {
+			return nil, err
+		}
+		reader := GatedReader(l.Blobs, l.Project.ID, l.Entries)
+		for _, e := range l.Entries {
+			put, with := s.put[e.AcceptedAt]
+			if !with || e.Op.Kind != projector.KindTerms {
+				continue
+			}
+			change, err := projector.TermsChangeOf(ctx, reader, e.Op)
+			if failed := ctx.Err(); failed != nil {
+				return nil, failed
+			}
+			if err != nil {
+				continue // Nobody can read what it says, so it says nothing here.
+			}
+			for _, cp := range change.PutConcepts {
+				for _, word := range wordsChanged(termtypes.Concept{}, cp) {
+					put[word] = true
+				}
+			}
+		}
+		read = s
+		return s, nil
+	}
+}
+
+// stand reports that the words of the rule r stay in the terms as somebody wrote
+// them: the push that brought the decision about r did, or somebody did since,
+// and the word is there without the opposite standing.
+func (s *sentWords) stand(r contextop.Record, concepts []termtypes.Concept) bool {
+	at, decided := s.at[r.ID]
+	if !decided {
+		at = s.last
+	}
+	rule, _ := r.Rule()
+	avoids := len(rule.AllForms()) > 0
+	forms := []string{rule.Replacement}
+	if avoids {
+		forms, _ = contextop.SplitForms(rule)
+	}
+	stands := func(word pastWord) bool {
+		if written := s.past.written[word].at; written <= at {
+			return written == at && written > 0 || s.put[at][word]
+		}
+		i := terms.IndexOfTerm(concepts, word.text, word.language)
+		if i < 0 {
+			return false
+		}
+		t := concepts[i].Terms[terms.TermIndex(&concepts[i], word.text, word.language)]
+		return avoids == (t.Status.Discouraged() || t.CompetitorTerm)
+	}
+	return !slices.ContainsFunc(forms, func(form string) bool {
+		return !slices.ContainsFunc(s.past.inLanguages(r, form), stands)
+	})
 }
 
 // over collects writes over the terms own and concepts, which follow ops in the
@@ -227,6 +335,9 @@ type ruleWrites struct {
 	at             time.Time
 	latest         string
 	ops            []workspace.Op
+	// sent reads what the pushes that brought the decisions wrote. It is nil for
+	// decisions that no push brought.
+	sent func(context.Context) (*sentWords, error)
 }
 
 // putIn writes a rule that stands now.
@@ -238,7 +349,7 @@ func (w *ruleWrites) putIn(ctx context.Context, r contextop.Record, moved bool) 
 		}
 		return w.add(op, nil)
 	}
-	return w.terms(r, projector.WithRule(w.concepts, r, w.language, moved))
+	return w.terms(ctx, r, projector.WithRule(w.concepts, r, w.language, moved))
 }
 
 // takeOut takes back a rule that stands no more. A rule that names no language
@@ -251,18 +362,25 @@ func (w *ruleWrites) takeOut(ctx context.Context, r contextop.Record) error {
 		}
 		return w.add(op, nil)
 	}
-	return w.terms(r, projector.WithoutRule(w.concepts, r, w.language, "en"))
+	return w.terms(ctx, r, projector.WithoutRule(w.concepts, r, w.language, "en"))
 }
 
 func (*ruleWrites) origin(r contextop.Record) projector.Origin {
 	return projector.Origin{By: Writer, Cause: r.ID}
 }
 
-// terms adds a change of the terms.
-func (w *ruleWrites) terms(r contextop.Record, change projector.TermsChange) error {
+// terms adds a change of the terms, unless the words of r stay as somebody wrote
+// them.
+func (w *ruleWrites) terms(ctx context.Context, r contextop.Record, change projector.TermsChange) error {
 	change, err := change.Over(byConceptID(w.held))
 	if err != nil || change.Empty() {
 		return err
+	}
+	if w.sent != nil {
+		sent, err := w.sent(ctx)
+		if err != nil || sent.stand(r, w.concepts) {
+			return err
+		}
 	}
 	if err := termsinput.Change(change); err != nil {
 		return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: r.ID, Kind: projector.KindTerms,
@@ -327,7 +445,7 @@ func (l *logTx) carriesOut(ctx context.Context, by principal.Principal, p contex
 		return contextop.Admission{}, false, err
 	}
 	logs[0].Blobs = batchBlobs{l}
-	c, err := newCarrier(ctx, l.tx, logs)
+	c, err := newCarrier(ctx, l.tx, logs, nil)
 	if err != nil {
 		return contextop.Admission{}, false, err
 	}

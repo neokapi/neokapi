@@ -262,6 +262,8 @@ export interface LogReleasePayload {
     after?: string;
   }[];
   digest: string;
+  /** Whether `changes` holds the terms that the approval of a rule writes. */
+  terms?: boolean;
 }
 
 export interface ConceptCreatePayload {

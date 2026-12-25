@@ -19,6 +19,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
+	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -264,6 +265,16 @@ func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID string, p principa
 		}
 		for i, r := range releases {
 			project := admission.Project{ID: r.ProjectID, Key: keys[i]}
+			if !r.Terms {
+				// It was proposed before an approval wrote the terms of a rule.
+				now, stands, err := termspush.StandingRelease(ctx, ctxTx, project, r)
+				if err != nil && !admission.IsNotWaiting(err) {
+					return err
+				}
+				if stands {
+					r = now
+				}
+			}
 			var err error
 			if released[i], err = admission.MergeRelease(ctx, ctxTx, project, p, r.Ops, r.Digest); err != nil {
 				if errors.Is(err, admission.ErrMayNotApprove) {
