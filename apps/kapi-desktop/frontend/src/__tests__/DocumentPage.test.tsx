@@ -155,6 +155,7 @@ function rewrite(from: string, to: string) {
 describe("the way back", () => {
   it.each([
     ["content:checks", "Back to Checks"],
+    ["home", "Back to Home"],
     ["review:suggestions:suggested:01J", "Back to Review"],
     ["review:translations", "Back to Review"],
     ["context:explore", "Back to Explore"],

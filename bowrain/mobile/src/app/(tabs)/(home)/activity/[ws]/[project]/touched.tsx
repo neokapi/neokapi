@@ -3,8 +3,8 @@
 // roll-up the blocks its decisions were made on, a context change the
 // collections it re-governs and the blocks that hold its term. A block shows
 // its source and its translation in each language, as the page answers them.
-// Chips filter by kind. Each item opens its page in Explore, a block offers the blocks
-// like it, and anything can be pinned.
+// Chips filter by kind. Each item opens its page in Explore, a block opens in its
+// document and offers the blocks like it, and anything can be pinned.
 import type { FeedTouchedItem, NodeKind } from "@neokapi/bowrain-client";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -16,6 +16,7 @@ import { PinButton } from "../../../../../../components/explore/PinButton";
 import { Chip, KindIcon } from "../../../../../../components/explore/parts";
 import { QueryState } from "../../../../../../components/List";
 import { useAuth } from "../../../../../../lib/auth";
+import { openText } from "../../../../../../lib/documents";
 import { itemTitle, openNode } from "../../../../../../lib/explore";
 import { cachedEntry, entryTitle, languageLabel } from "../../../../../../lib/feed";
 import { kindLabel } from "../../../../../../lib/labels";
@@ -61,6 +62,19 @@ function TouchedRow({ item, ws, project }: { item: FeedTouchedItem; ws: string; 
       {facts ? <Text className="text-muted-foreground text-sm">{facts}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-2 pt-1">
         <Chip testID="touched-open" label="Open" onPress={() => openNode(ws, project, item.ref)} />
+        {item.ref.kind === "block" && item.document ? (
+          <Chip
+            testID="touched-document"
+            label="View in document"
+            onPress={() =>
+              openText(
+                scope,
+                { item: item.document!, blockId: item.ref.label ?? "" },
+                targets.map(([locale]) => locale),
+              )
+            }
+          />
+        ) : null}
         {item.ref.kind === "block" ? (
           <Chip
             testID="touched-similar"

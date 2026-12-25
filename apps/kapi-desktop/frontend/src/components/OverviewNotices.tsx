@@ -7,6 +7,7 @@ import { Badge, Button } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { KeptConflict, PluginIssue } from "../types/api";
 import { api, type SampleInfo } from "../hooks/useApi";
+import { documentView } from "../lib/screenTargets";
 import { KeptConflicts } from "./KeptConflicts";
 
 export interface OverviewNoticesProps {
@@ -38,7 +39,11 @@ export function OverviewNotices({
         <PluginIssuesNotice issues={pluginIssues} onNavigate={onNavigate} />
       )}
       <SampleUpgradeNotice tabID={tabID} given={givenSample} onReset={onResetSample} />
-      <KeptConflicts tabID={tabID} conflicts={conflicts} />
+      <KeptConflicts
+        tabID={tabID}
+        conflicts={conflicts}
+        onOpenText={(at) => onNavigate(documentView(at, "home"))}
+      />
     </div>
   );
 }
