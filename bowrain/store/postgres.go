@@ -1100,17 +1100,14 @@ func pruneItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemNa
 		return 0, nil
 	}
 
-	args := append([]any{projectID, stream}, anyStrings(stale)...)
 	for _, table := range storeutil.BlockScopedTables() {
-		q := `DELETE FROM ` + table + ` WHERE project_id=$1 AND stream=$2 AND block_id IN (` +
-			placeholderList("pg", 3, len(stale)) + `)`
-		if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+		q := `DELETE FROM ` + table + ` WHERE project_id=$1 AND stream=$2 AND block_id = ANY($3::text[])`
+		if _, err := tx.ExecContext(ctx, q, projectID, stream, stale); err != nil {
 			return 0, fmt.Errorf("prune %s for item %q: %w", table, itemName, err)
 		}
 	}
-	del := `DELETE FROM blocks WHERE project_id=$1 AND stream=$2 AND id IN (` +
-		placeholderList("pg", 3, len(stale)) + `)`
-	if _, err := tx.ExecContext(ctx, del, args...); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM blocks WHERE project_id=$1 AND stream=$2 AND id = ANY($3::text[])`,
+		projectID, stream, stale); err != nil {
 		return 0, fmt.Errorf("prune blocks for item %q: %w", itemName, err)
 	}
 	return len(stale), nil
