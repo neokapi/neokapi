@@ -10,9 +10,10 @@ appId: cloud.bowrain.app
 - tapOn:
     id: reject-note
 - inputText: The translation says the opposite of the source.
-# The keyboard covers the Reject button on a short screen; a drag down the
-# sheet closes it.
-- hideKeyboard
+# The keyboard covers the Reject button on a short screen. A tap on a section's
+# label closes it. Maestro's hideKeyboard drags from the middle of the screen,
+# which is the Reject button itself on an iPhone 18 Pro.
+- tapOn: "Why"
 - tapOn:
     id: fix-reject
 - assertVisible:

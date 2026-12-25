@@ -123,14 +123,17 @@ func (s *Server) markVoiceReach(ev platev.Event) error {
 			s.convergence.markProjectStreams(ctx, ev.ProjectID, stream, string(ev.Type))
 			return nil
 		}
-		s.convergence.markWorkspaceStreams(ctx, ev.WorkspaceID, string(ev.Type))
+		d := decisionBehind(ev)
+		d.Everything = true
+		s.convergence.markWorkspaceStreams(ctx, ev.WorkspaceID, string(ev.Type), d)
 		return nil
 	})
 }
 
 // markWorkspaceStreams marks each active stream of the workspace's on-push
-// projects with a check mark of every item in every language.
-func (o *convergenceOrchestrator) markWorkspaceStreams(ctx context.Context, workspaceID, cause string) {
+// projects with a check mark of every item in every language, for the decisions
+// that ask for it.
+func (o *convergenceOrchestrator) markWorkspaceStreams(ctx context.Context, workspaceID, cause string, decisions ...bstore.Decision) {
 	projects, err := o.server.ContentStore.ListWorkspaceProjects(ctx, workspaceID)
 	if err != nil {
 		slog.WarnContext(ctx, "convergence: listing a workspace's projects for a recheck failed",
@@ -139,7 +142,7 @@ func (o *convergenceOrchestrator) markWorkspaceStreams(ctx context.Context, work
 	}
 	marked := 0
 	for _, proj := range projects {
-		marked += o.markStreamsOf(ctx, proj, "")
+		marked += o.markStreamsOf(ctx, proj, "", decisions...)
 	}
 	o.reportMarked(ctx, marked, "workspace", workspaceID, cause)
 }
@@ -157,9 +160,9 @@ func (o *convergenceOrchestrator) markProjectStreams(ctx context.Context, projec
 }
 
 // markStreamsOf marks the active streams of an on-push project, or the one of
-// them named stream, with a check mark of every item in every language. It
-// returns how many streams it marked.
-func (o *convergenceOrchestrator) markStreamsOf(ctx context.Context, proj *platstore.Project, stream string) int {
+// them named stream, with a check mark of every item in every language, for the
+// decisions that ask for it. It returns how many streams it marked.
+func (o *convergenceOrchestrator) markStreamsOf(ctx context.Context, proj *platstore.Project, stream string, decisions ...bstore.Decision) int {
 	if proj == nil || platstore.NormalizeConvergePolicy(proj.ConvergePolicy) != platstore.ConvergePolicyOnPush {
 		return 0
 	}
@@ -174,7 +177,8 @@ func (o *convergenceOrchestrator) markStreamsOf(ctx context.Context, proj *plats
 		if stream != "" && st.Name != stream {
 			continue
 		}
-		o.markWork(ctx, proj.ID, runStream(st.Name), bstore.WorkMark{Kind: bstore.WorkCheck})
+		o.askForDecisions(ctx, proj.ID, runStream(st.Name), decisions)
+		o.markWork(ctx, proj.ID, runStream(st.Name), bstore.WorkMark{Kind: bstore.WorkCheck, Decisions: decisionIDs(decisions)})
 		marked++
 	}
 	return marked

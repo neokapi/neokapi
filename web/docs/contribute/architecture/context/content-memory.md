@@ -320,6 +320,12 @@ placeholder run, or as the single whole-word occurrence of its value. The
 recycle step applies the adaptations, so the filled target contains the
 block's own values.
 
+An answer that would still name what the other text names is no answer: it
+fills no target. This holds where the stored target gives a name in an
+inflected form, gives it more than once in its text, or belongs to an entry
+that records no names. Review and the ready-made fixes are stricter. They
+offer a stored translation only when both texts name the same things.
+
 ### Memory as state {#the-memory-is-state-not-source}
 
 The content memory is accumulated machine memory. It is not authored content.

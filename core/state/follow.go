@@ -880,9 +880,11 @@ func named(revision, hash string) string {
 // checkout on another branch may have the text there.
 //
 // Where an entry on the same pair answers under the new key already, it is about
-// an equal text, here or on another branch, and nothing is written over it. The
-// text has that decision when the verdicts agree. When they differ it has none,
-// and Refile returns its record, with the key the text has now.
+// an equal text, and nothing is written over it. When this checkout has that text
+// too, the entry is known to be its own, and the view names the entry that the
+// moved text has instead (pin). Otherwise the text has the decision under the new
+// key when the verdicts agree. When they differ it has none, and Refile returns
+// its record, with the key the text has now.
 //
 // A record whose text is gone stays at its key until another record needs it. A
 // spare one leaves this checkout's view.
@@ -913,7 +915,8 @@ func (w *WorkStore) Refile(ctx context.Context, scope string, variant model.Edit
 	texts := NewTextHistory(held, ledger)
 
 	var entries []JournalEntry
-	var moved, leftOut []UnitState
+	var moved []viewRow
+	var leftOut []UnitState
 	var left []Key
 	for _, now := range slices.Sorted(maps.Keys(names.was)) {
 		was := names.was[now]
@@ -944,11 +947,18 @@ func (w *WorkStore) Refile(ctx context.Context, scope string, variant model.Edit
 		}
 		left = append(left, record.Key())
 		record.Unit = now
-		if there, taken := answering[record.Pairing()]; taken && (there.Revoked || !there.State.sameVerdict(record)) {
-			left, leftOut = append(left, record.Key()), append(leftOut, record)
-			continue
+		row := viewRow{pairing: record.Pairing()}
+		if there, taken := answering[row.pairing]; taken {
+			mine, known := texts.own[was]
+			switch {
+			case known && texts.anothers(there, was):
+				row.pin = pin{entry: mine.ID, over: there.ID}
+			case there.Revoked || !there.State.sameVerdict(record):
+				left, leftOut = append(left, record.Key()), append(leftOut, record)
+				continue
+			}
 		}
-		moved = append(moved, record)
+		moved = append(moved, row)
 	}
 	for _, unit := range names.spare {
 		if record, ok := records[unit]; ok {
@@ -974,6 +984,9 @@ func (w *WorkStore) Refile(ctx context.Context, scope string, variant model.Edit
 // now.
 type TextHistory struct {
 	byUnit map[string][]Entry
+	// own is the entry of each record, by the record's key. It is filed under that
+	// key, or under one the text had before (pin).
+	own map[string]Entry
 	// answers names the keys of the records that each entry answers for, by what
 	// the entry says apart from its key.
 	answers map[string][]string
@@ -982,18 +995,41 @@ type TextHistory struct {
 // NewTextHistory reads entries, latest first, beside the records a checkout
 // holds on the same document.
 func NewTextHistory(records []UnitState, entries []Entry) TextHistory {
-	h := TextHistory{byUnit: map[string][]Entry{}, answers: map[string][]string{}}
+	h := TextHistory{byUnit: map[string][]Entry{}, own: map[string]Entry{}, answers: map[string][]string{}}
 	for _, e := range entries {
 		h.byUnit[e.State.Unit] = append(h.byUnit[e.State.Unit], e)
 	}
 	for _, u := range records {
+		says := func(e Entry) bool { return !e.Revoked && e.said() == Entry{State: u, Actor: e.Actor}.said() }
 		i := slices.IndexFunc(h.byUnit[u.Unit], func(e Entry) bool { return e.State.Pairing() == u.Pairing() })
-		if i >= 0 {
-			said := h.byUnit[u.Unit][i].said()
-			h.answers[said] = append(h.answers[said], u.Unit)
+		if i < 0 {
+			continue
 		}
+		e := h.byUnit[u.Unit][i]
+		if !says(e) {
+			if at := slices.IndexFunc(entries, func(e Entry) bool {
+				p := e.State.Pairing()
+				p.Key.Unit = u.Unit
+				return p == u.Pairing() && says(e)
+			}); at >= 0 {
+				e = entries[at]
+				under := e
+				under.State.Unit = u.Unit
+				h.byUnit[u.Unit] = slices.Insert(h.byUnit[u.Unit], 0, under)
+			}
+		}
+		h.own[u.Unit] = e
+		said := e.said()
+		h.answers[said] = append(h.answers[said], u.Unit)
 	}
 	return h
+}
+
+// anothers reports whether e is known to answer for another record and not for
+// the one unit has.
+func (h TextHistory) anothers(e Entry, unit string) bool {
+	of := h.answers[e.said()]
+	return len(of) > 0 && !slices.Contains(of, unit)
 }
 
 // said is an entry's content address without the key it is filed under.
@@ -1015,8 +1051,7 @@ func (h TextHistory) InForce(unit string) []Entry {
 			continue
 		}
 		seen[e.State.Pairing()] = true
-		of := h.answers[e.said()]
-		if e.Revoked || (len(of) > 0 && !slices.Contains(of, unit)) {
+		if e.Revoked || h.anothers(e, unit) {
 			continue
 		}
 		out = append(out, e)
@@ -1060,7 +1095,7 @@ func sameSource(a, b UnitState) bool {
 
 // moveViews takes the units in left out of this checkout's view and points it
 // at the pairings of moved, in one transaction.
-func (w *WorkStore) moveViews(ctx context.Context, left []Key, moved []UnitState) error {
+func (w *WorkStore) moveViews(ctx context.Context, left []Key, moved []viewRow) error {
 	if w.checkout == "" || len(left) == 0 {
 		return nil
 	}
@@ -1077,8 +1112,8 @@ func (w *WorkStore) moveViews(ctx context.Context, left []Key, moved []UnitState
 			return fmt.Errorf("state: move view rows: %w", err)
 		}
 	}
-	for _, u := range moved {
-		if err := putView(ctx, tx, w.checkout, u.Pairing(), false); err != nil {
+	for _, r := range moved {
+		if err := putView(ctx, tx, w.checkout, r, false); err != nil {
 			return err
 		}
 	}

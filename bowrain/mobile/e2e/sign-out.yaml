@@ -12,9 +12,13 @@ appId: cloud.bowrain.app
 - scrollUntilVisible:
     element:
       id: about-version
+# The tab bar floats over the end of the list, and a row under it counts as
+# visible: scroll on, so that the tap lands on the row.
 - scrollUntilVisible:
     element:
       id: sign-out
+- swipe:
+    direction: UP
 - tapOn:
     id: sign-out
 - assertVisible: "Sign out of Bowrain?"

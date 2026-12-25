@@ -62,9 +62,10 @@ func (s *PostgresStore) NarrowItem(ctx context.Context, q platstore.ItemNarrowin
 		}
 		says = `COALESCE(` + saidThere + `, ` + says + `)`
 	}
-	join, untranslated, waiting, rejected := "", "FALSE", "FALSE", "FALSE"
+	join, untranslated, waiting, rejected, failing := "", "FALSE", "FALSE", "FALSE", "FALSE"
 	if q.Locale != "" {
-		join = `LEFT JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.locale = ` + bind(q.Locale)
+		locale := bind(q.Locale)
+		join = `LEFT JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.locale = ` + locale
 		untranslated = storeutil.PgAsksForTranslation + ` AND ` + pgUnwritten
 		waiting = `b.translatable AND ` + pgAwaits
 		rejectedNow, err := s.pgRejectedNow(ctx, bind, q.ProjectID, q.Stream, []string{q.Locale}, []string{q.ItemName})
@@ -72,10 +73,15 @@ func (s *PostgresStore) NarrowItem(ctx context.Context, q platstore.ItemNarrowin
 			return none, err
 		}
 		rejected = `b.translatable AND ` + rejectedNow
+		if q.Gate != "" {
+			join += pgFailing(locale)
+			failing = `COALESCE(b.translatable AND ` + pgFails(bind(q.Gate)) + `, FALSE)`
+		}
 	}
 	keep := map[passage.Standing]string{
 		"": "x.says", passage.StandingUntranslated: "x.says AND x.untranslated",
 		passage.StandingWaiting: "x.says AND x.waiting", passage.StandingRejected: "x.says AND x.rejected",
+		passage.StandingFailing: "x.says AND x.failing",
 	}[q.Only.Standing]
 	if keep == "" {
 		return none, fmt.Errorf("a translation stands in no way called %q", q.Only.Standing)
@@ -92,18 +98,20 @@ func (s *PostgresStore) NarrowItem(ctx context.Context, q platstore.ItemNarrowin
 	}
 	query := `WITH x AS MATERIALIZED (
 			SELECT b.id, b.position, ` + says + ` AS says, COALESCE(` + untranslated + `, FALSE) AS untranslated,
-				COALESCE(` + waiting + `, FALSE) AS waiting, COALESCE(` + rejected + `, FALSE) AS rejected
+				COALESCE(` + waiting + `, FALSE) AS waiting, COALESCE(` + rejected + `, FALSE) AS rejected,
+				` + failing + ` AS failing
 			FROM blocks b ` + join + `
 			WHERE b.project_id = $1 AND b.stream = $2 AND b.item_name = ` + item + `)
 		SELECT count(*) FILTER (WHERE x.says), count(*) FILTER (WHERE x.says AND x.untranslated),
 			count(*) FILTER (WHERE x.says AND x.waiting), count(*) FILTER (WHERE x.says AND x.rejected),
+			count(*) FILTER (WHERE x.says AND x.failing),
 			` + ids(before, "x.position DESC, x.id DESC", q.Before) + `, ` + ids(after, "x.position, x.id", q.After) + `
 		FROM x`
 
 	var out platstore.NarrowedItem
 	var head, tail string
 	c := &out.Counts
-	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&c.All, &c.Untranslated, &c.Waiting, &c.Rejected, &head, &tail); err != nil {
+	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&c.All, &c.Untranslated, &c.Waiting, &c.Rejected, &c.Failing, &head, &tail); err != nil {
 		return none, fmt.Errorf("narrow an item: %w", err)
 	}
 	if err := errors.Join(json.Unmarshal([]byte(head), &out.Before), json.Unmarshal([]byte(tail), &out.After)); err != nil {

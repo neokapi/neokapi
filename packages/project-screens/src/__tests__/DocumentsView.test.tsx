@@ -87,7 +87,7 @@ describe("the list of documents", () => {
   it("opens a document in the picked language, on the texts the list is narrowed to", () => {
     draw({
       filter: { locale: "nb", standing: "rejected" },
-      counts: { all: 200, untranslated: 1, waiting: 12, rejected: 2 },
+      counts: { all: 200, untranslated: 1, waiting: 12, rejected: 2, failing: 0 },
     });
     expect(href(nameOf(guide.name))).toBe("/docs/guide/start.md/nb/rejected");
     // The language means nothing for a document that is not translated.
@@ -103,7 +103,7 @@ describe("the list of documents", () => {
         {...props}
         onFilter={onFilter}
         filter={filter}
-        counts={{ all: 200, untranslated: 1, waiting: 12, rejected: 0 }}
+        counts={{ all: 200, untranslated: 1, waiting: 12, rejected: 0, failing: 0 }}
       />,
     );
     await userEvent.click(screen.getByRole("combobox", { name: "Language" }));
@@ -113,6 +113,16 @@ describe("the list of documents", () => {
       locale: undefined,
       standing: undefined,
     });
+  });
+
+  it("offers the texts that fail a check where there are any", async () => {
+    const counts = { all: 200, untranslated: 1, waiting: 12, rejected: 0, failing: 4 };
+    const { onFilter } = draw({ filter: { locale: "nb" }, counts });
+    await userEvent.click(screen.getByRole("button", { name: /^Fails a check/ }));
+    expect(onFilter).toHaveBeenLastCalledWith({ locale: "nb", standing: "failing" });
+    cleanup();
+    draw({ documents: [], total: 0, filter: { locale: "nb", standing: "failing" } });
+    expect(screen.getByText("No document has a text that fails a check.")).toBeInTheDocument();
   });
 
   it("offers every document again when the filters leave none", async () => {

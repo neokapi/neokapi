@@ -7,7 +7,7 @@ import {
 } from "@neokapi/bowrain-client";
 import type { Run } from "@neokapi/kapi-format";
 import { withTestProviders } from "./testProviders";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 
 import { FixSheetBody } from "../components/FixSheet";
 
@@ -122,6 +122,49 @@ describe("FixSheet", () => {
       "wrong_term",
       false,
       expect.any(AbortSignal),
+    );
+  });
+
+  it("says which source an earlier translation was approved for", async () => {
+    const h = setup();
+    const earlier: FixCandidates = {
+      ...fixes,
+      candidates: [
+        {
+          id: "memory-0",
+          kind: "memory",
+          label: "Approved before for the same words",
+          runs: [{ text: "Lagre området for " }, name],
+        },
+        {
+          id: "memory-1",
+          kind: "memory",
+          label: "Approved before the source changed",
+          runs: [{ text: "Lagre rommet for " }, name],
+          source: "Save the room for {{name}}",
+        },
+      ],
+    };
+    h.loadFixes.mockResolvedValue(earlier);
+    await render(withTestProviders(<FixSheetBody card={card} onClose={() => {}} {...h} />));
+    const [same, before] = await screen.findAllByTestId("candidate-memory");
+    expect(within(same).getByText("Approved before for the same words")).toBeTruthy();
+    expect(within(same).queryByText(/The source was/)).toBeNull();
+    expect(within(before).getByText("Approved before the source changed")).toBeTruthy();
+    expect(within(before).getByText("The source was: Save the room for {{name}}")).toBeTruthy();
+  });
+
+  it("offers a rewrite, an edit and a rejection when there is no ready-made fix", async () => {
+    const h = setup();
+    h.loadFixes.mockResolvedValue({ ...fixes, candidates: [] });
+    await render(withTestProviders(<FixSheetBody card={card} onClose={() => {}} {...h} />));
+    expect(await screen.findByText("No ready-made fix for this text.")).toBeTruthy();
+    expect(screen.queryByText("Use this fix")).toBeNull();
+    expect(screen.getByTestId("fix-start-edit")).toBeTruthy();
+    expect(screen.getByTestId("reject-note")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("fix-ask-ai"));
+    await waitFor(() =>
+      expect(h.loadFixes).toHaveBeenLastCalledWith(card, undefined, true, expect.any(AbortSignal)),
     );
   });
 

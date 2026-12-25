@@ -430,6 +430,10 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 		ConceptIDs:     []string{},
 		ProjectCreated: created,
 	}
+	kept := termsKept{decision: id.New(), publish: func(ev knowledge.MergeEvent) {
+		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{ev})
+	}}
+	defer kept.done()
 	for i, term := range approved {
 		existingID, err := findConceptByTerm(ctx, tb, term)
 		if err != nil {
@@ -473,9 +477,7 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 		}
 		resp.ConceptsCreated++
 		resp.ConceptIDs = append(resp.ConceptIDs, concept.ID)
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEdited(knowledge.EventConceptCreated, wsID, actor, platev.ContextOpAdd, concept, ""),
-		})
+		kept.add(conceptEdited(knowledge.EventConceptCreated, wsID, actor, platev.ContextOpAdd, concept, ""))
 	}
 	return c.JSON(http.StatusOK, resp)
 }

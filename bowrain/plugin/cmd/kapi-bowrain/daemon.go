@@ -46,6 +46,7 @@ import (
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
+	coreproject "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -443,6 +444,9 @@ func answerAlone(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler 
 	if _, ok := errors.AsType[*host.GovernanceConflictError](err); ok {
 		return nil, status.Error(codes.FailedPrecondition, err.Error())
 	}
+	if refused, ok := errors.AsType[*coreproject.RedactedPushError](err); ok {
+		return nil, status.Error(codes.FailedPrecondition, refused.Error())
+	}
 	return resp, err
 }
 
@@ -529,6 +533,9 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	defer d.begin()()
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
+	}
+	if err := commands.RefuseRedactedPush(req.GetProject().GetRoot()); err != nil {
+		return nil, err
 	}
 	var adopted string
 	if !req.GetDryRun() && !req.GetPreview() {

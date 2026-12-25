@@ -954,8 +954,13 @@ export interface FixCandidate {
   diff?: FixDiff;
   /** The reasons this fix addresses. */
   reasons?: string[];
-  /** A score from 0 to 100, for a content-memory match. */
+  /**
+   * How closely the words an approved translation was found for match this
+   * text's, from 0 to 100. Only capitals, spacing and punctuation can differ.
+   */
   score?: number;
+  /** The source text the translation was approved for, when it has changed since. */
+  source?: string;
 }
 
 /** One span of the server's word diff. */
@@ -1111,7 +1116,22 @@ export interface FeedEntry {
   change?: FeedChange;
   /** What a stream's convergence activity did over its period (FeedStreamActivity). */
   activity?: FeedStreamActivity;
+  /** What a decision about the terms or the voice led to, once its check has finished. */
+  led_to?: FeedLedTo;
   link: FeedLink;
+}
+
+/**
+ * What a decision led to, counted in translations (store.LedTo): how many were
+ * checked for it, how many of those were drafted again, and how many wait for
+ * the reader's review.
+ */
+export interface FeedLedTo {
+  checked: number;
+  drafted?: number;
+  waiting?: number;
+  /** They were checked with later decisions, which have the numbers. */
+  uncounted?: boolean;
 }
 
 /** The project of a feed entry (FeedProject). */
@@ -1130,6 +1150,29 @@ export interface FeedText {
   text?: Run[];
   /** What it said before, when they changed it. */
   was?: Run[];
+}
+
+/** The numbers of a decision, each with a list of its translations. */
+export const FEED_LED_SHOWS = [
+  "checked",
+  "drafted",
+  "waiting",
+] as const satisfies readonly (keyof FeedLedTo)[];
+export type FeedLedShow = (typeof FEED_LED_SHOWS)[number];
+
+/** A translation behind a number of a decision, as it reads now (FeedLedText). */
+export interface FeedLedText extends FeedText {
+  project: FeedProject;
+  stream: string;
+}
+
+/** A page of the translations behind a number (GET /:ws/feed/:entry/led-to). */
+export interface FeedLedToPage {
+  /** The numbers of the decision now. */
+  led_to: FeedLedTo;
+  /** How many there are. The server lists the ones checked up to a bound. */
+  total: number;
+  items: FeedLedText[];
 }
 
 /** The first of what a change set changes (FeedChange). */

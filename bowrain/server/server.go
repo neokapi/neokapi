@@ -271,6 +271,9 @@ type Server struct {
 	// shipJudge judges translations against the ship gate in the background.
 	// Nil without PostgreSQL, and a read then judges everything itself.
 	shipJudge *shipJudge
+	// rulesJudged names, by stream, the rules under which this server last found
+	// every translation judged (judgeUnderRules).
+	rulesJudged sync.Map
 	// lockDB is the PostgreSQL database the server takes advisory locks on,
 	// such as the one that keeps two settle passes of a project apart. Nil
 	// without PostgreSQL.
@@ -1885,6 +1888,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 
 	// What changed in the workspace, or in one project: /:ws/feed.
 	g.GET("/feed", s.HandleFeed)
+	g.GET("/feed/:entry/led-to", s.HandleFeedLedTo)
 
 	// Where AI drafting stands still, and why: /:ws/drafting.
 	g.GET("/drafting", s.HandleStoppedDrafting)

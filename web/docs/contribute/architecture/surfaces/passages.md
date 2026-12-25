@@ -96,7 +96,8 @@ container is always read whole:
   has no text, so words match across it. Each form of a plural or a select is
   searched.
 - `standing` keeps the units whose translation is `untranslated`, `waiting` or
-  `rejected`, as the answer's own editions say it.
+  `rejected`, as the answer's own editions say it, or `failing` a check, by the
+  verdict its holder keeps of it.
 
 The block the address names stays in the answer, so a reader who approves a text
 keeps it on the page. The cursors go from one unit that was kept to the next.
@@ -121,9 +122,10 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
 - **The container**: its kind (component, section, window or document), its
   title, and whether it goes on past the units on either side.
 - **What the document was narrowed to**, as `only`, and `counts`: how many units
-  of the whole document are untranslated, waiting and rejected, of all those
-  that say the words. The holder counts them in one reading, when a document is
-  read from a place. A page that continues it has none. A holder that narrows
+  of the whole document are untranslated, waiting, rejected and failing, of all
+  those that say the words. The holder counts them in one reading, when a
+  document is read from a place. A holder that keeps no verdicts, such as a
+  checkout, counts none as failing. A page that continues it has none. A holder that narrows
   no document gives no `counts` and refuses `only` with `unsupported`, so a
   surface offers the choice where it has the `counts`, and no answer passes for
   part of a document when it is the whole.

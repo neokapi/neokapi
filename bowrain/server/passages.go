@@ -299,6 +299,13 @@ func (p *streamPassages) narrow(ctx context.Context, item, id string, q passage.
 	ask := store.ItemNarrowing{ProjectID: p.proj.ID, Stream: p.stream, ItemName: item, Block: id}
 	if !q.Edition.IsZero() {
 		ask.Locale = bstore.VariantKeyText(q.Edition)
+		held, gate, err := p.verdicts(ctx)
+		if err != nil {
+			return store.NarrowedItem{}, false, err
+		}
+		if held != nil {
+			ask.Gate = held.GateFor(gate.collectionOf(item))
+		}
 	}
 	if q.Only != nil {
 		ask.Only = *q.Only
@@ -311,6 +318,21 @@ func (p *streamPassages) narrow(ctx context.Context, item, id string, q passage.
 	}
 	got, err := narrower.NarrowItem(ctx, ask)
 	return got, true, err
+}
+
+// verdicts are the verdicts that hold for the stream's translations (verdictsHeld).
+func (p *streamPassages) verdicts(ctx context.Context) (*store.ShipGateQuery, *termGate, error) {
+	collections, err := p.s.ContentStore.ListCollections(ctx, p.proj.ID, p.stream)
+	if err != nil {
+		return nil, nil, err
+	}
+	var sourceOnly []string
+	for _, c := range collections {
+		if c.SourceOnly() {
+			sourceOnly = append(sourceOnly, c.ID)
+		}
+	}
+	return p.s.verdictsHeld(ctx, p.proj, p.stream, sourceOnly)
 }
 
 // block reads the block key names in item: by its durable key, then by its row

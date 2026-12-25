@@ -62,6 +62,7 @@ func (s *Server) publishKnowledgeEventsIn(ctx context.Context, wsSlug, fallbackA
 		return
 	}
 	now := time.Now().UTC()
+	knowledge.OneDecision(events)
 	for _, ev := range events {
 		var summary *knowledge.ChangeSetDigest
 		if strings.HasPrefix(string(ev.Type), "changeset.") {

@@ -345,11 +345,11 @@ export function ProjectHomeRoute() {
           <SectionHeading>{t("Languages")}</SectionHeading>
           <LanguageStanding
             languages={stats.locale_stats}
-            link={(locale, props) => (
+            link={({ locale, failing }, props) => (
               <Link
                 to="/$workspace/content"
                 params={{ workspace: ws }}
-                search={{ ...search, locale }}
+                search={{ ...search, locale, ...(failing && { show: "failing" as const }) }}
                 {...props}
               />
             )}

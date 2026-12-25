@@ -157,6 +157,18 @@ describe("feed", () => {
     ]);
   });
 
+  it("gives a decision that led to something a card of its own", () => {
+    const change = (minutesAgo: number, led_to?: FeedEntry["led_to"]): FeedEntry => ({
+      ...entry("context_change", new Date(Date.now() - minutesAgo * 60_000), { term_rule: 1 }),
+      id: `c${minutesAgo}`,
+      led_to,
+    });
+    const cards = foldFeed([change(1), change(2, { checked: 4 }), change(3)]);
+    expect(cards.map((c) => c.entries.map((e) => e.id))).toEqual([["c1", "c3"], ["c2"]]);
+    const uncounted = { checked: 0, uncounted: true };
+    expect(foldFeed([change(1, uncounted), change(2, uncounted)])).toHaveLength(1);
+  });
+
   it("leaves out a run that drafted nothing, unless it stopped on something else", () => {
     const run = (stall_reason: string, produced = 0): FeedEntry => ({
       ...entry("convergence_activity", new Date(), { produced }),

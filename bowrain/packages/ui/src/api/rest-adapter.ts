@@ -116,6 +116,8 @@ import type {
   TranslationDashboardStats,
   TranslationDashboardItemOpts,
   ActivityPage,
+  FeedLedShow,
+  FeedLedToPage,
   FeedPage,
   FeedQuery,
   ConvergePolicy,
@@ -3053,6 +3055,20 @@ export class RestApiAdapter implements ApiAdapter {
 
   listFeed(workspaceSlug: string, query?: FeedQuery): Promise<FeedPage> {
     return this.readFeed(BOWRAIN_ROUTES.workspaceFeed(workspaceSlug), query);
+  }
+
+  async getFeedLedTo(
+    workspaceSlug: string,
+    entryId: string,
+    query: { show: FeedLedShow; project?: string; limit?: number; offset?: number },
+  ): Promise<FeedLedToPage> {
+    const params = new URLSearchParams({ show: query.show });
+    if (query.project) params.set("project_id", query.project);
+    if (query.limit) params.set("limit", String(query.limit));
+    if (query.offset) params.set("offset", String(query.offset));
+    return this.fetchJSON(
+      `/api/v1${BOWRAIN_ROUTES.workspaceFeed(workspaceSlug)}/${encodeURIComponent(entryId)}/led-to?${params}`,
+    );
   }
 
   private async readFeed(route: string, query?: FeedQuery): Promise<FeedPage> {

@@ -344,19 +344,21 @@ func (r DocumentRecords) refile(ctx context.Context, st *state.WorkStore, path, 
 	if err := st.NoteEqualTexts(ctx, scope, variant, r.doc); err != nil {
 		return err
 	}
-	dropped := func(u state.UnitState, why string) {
-		if u.Decision.ReviewState == "" {
-			return
-		}
-		slog.WarnContext(ctx, "a decision was dropped, because "+why+"; decide it again with `kapi status --review`",
-			"file", filepath.ToSlash(path), "language", editionText(variant), "block", u.Unit,
-			"decision", u.Decision.ReviewState, "by", cmp.Or(u.Decision.By, "you"), "at", u.DecidedAt())
-	}
 	for _, u := range leftOut {
-		dropped(u, "another text with the same words and translation has a different one under the same name")
+		warnDropped(ctx, path, u, "another text with the same words and translation has a different one under the same name")
 	}
 	for _, unit := range r.names.Unsettled() {
-		dropped(r.units[unit], "the document has more or fewer texts with the same words and translation than before, and nothing says which of them was decided")
+		warnDropped(ctx, path, r.units[unit], "the document has more or fewer texts with the same words and translation than before, and nothing says which of them was decided")
 	}
 	return nil
+}
+
+// warnDropped names a decision that no longer counts, for a person to give again.
+func warnDropped(ctx context.Context, path string, u state.UnitState, why string) {
+	if u.Decision.ReviewState == "" {
+		return
+	}
+	slog.WarnContext(ctx, "a decision was dropped, because "+why+"; decide it again with `kapi status --review`",
+		"file", filepath.ToSlash(path), "language", editionText(u.Variant), "block", u.Unit,
+		"decision", u.Decision.ReviewState, "by", cmp.Or(u.Decision.By, "you"), "at", u.DecidedAt())
 }

@@ -37,6 +37,41 @@ func sharedVenueProject(t *testing.T) (first, second string) {
 	return first, second
 }
 
+// Under a redaction rule a machine reads the shared context and shares none of
+// its own: the log holds what the content memory and the notes were recorded
+// with. A sync refuses before it reads anything, and --no-push still reads.
+func TestContextOfARedactedProjectIsReadAndNotShared(t *testing.T) {
+	first, second := sharedVenueProject(t)
+	ctx := t.Context()
+	appA, _ := contextOpsApp(t)
+	appB, _ := contextOpsApp(t)
+	proposeUtilise(t, appA, first, person)
+	_, err := appA.PushProjectContext(ctx, recipeOf(first))
+	require.NoError(t, err)
+
+	proposeUtilise(t, appB, second, person)
+	recipe, err := os.ReadFile(recipeOf(second))
+	require.NoError(t, err)
+	ruled := strings.Replace(string(recipe), "defaults:\n", "defaults:\n  redaction: {enabled: true, rules: no-such-file.yaml}\n", 1)
+	require.NoError(t, os.WriteFile(recipeOf(second), []byte(ruled), 0o600))
+
+	var refused *project.RedactedPushError
+	_, err = appB.PushProjectContext(ctx, recipeOf(second))
+	require.ErrorAs(t, err, &refused)
+	_, err = appB.StageVenueContextPush(ctx, second)
+	require.ErrorAs(t, err, &refused)
+	res, err := appB.SyncProjectContext(ctx, ContextSyncRequest{Project: recipeOf(second)})
+	require.ErrorAs(t, err, &refused)
+	assert.Contains(t, err.Error(), "--no-push")
+	assert.Nil(t, res.Pull, "nothing was read either")
+
+	res, err = appB.SyncProjectContext(ctx, ContextSyncRequest{Project: recipeOf(second), NoPush: true, NoFiles: true})
+	require.NoError(t, err)
+	assert.Positive(t, res.Pull.Merged, "what others shared is read")
+	assert.Nil(t, res.Push)
+	assert.Positive(t, res.Pull.ToPush, "what this machine recorded stays here")
+}
+
 // TestContextTravelsThroughTheBackend records context on one machine, pushes
 // it to the project's backend, pulls it on another machine and finds the same
 // stores there; then the other direction, and the answers' sync line.

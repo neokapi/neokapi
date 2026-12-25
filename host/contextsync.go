@@ -397,9 +397,28 @@ func (a *App) PullProjectContext(ctx context.Context, projectPath string) (Conte
 	return a.pullContext(ctx, projectPath, s)
 }
 
+// refuseRedactedSend refuses to share the context of the project at
+// projectPath while kapi.yaml turns a redaction policy on
+// (project.KapiProject.RefuseRedactedPush). The log holds the content memory's
+// entries, notes and terms as they were recorded.
+func refuseRedactedSend(projectPath string) error {
+	layout, err := project.LayoutFor(projectPath)
+	if err != nil {
+		return err
+	}
+	p, err := project.LoadWithOptions(layout.RecipePath, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		return err
+	}
+	return p.RefuseRedactedPush()
+}
+
 // PushProjectContext writes the operations this machine recorded to the
 // project's backend.
 func (a *App) PushProjectContext(ctx context.Context, projectPath string) (ContextPush, error) {
+	if err := refuseRedactedSend(projectPath); err != nil {
+		return ContextPush{}, err
+	}
 	s, err := a.projectSync(ctx, projectPath)
 	if err != nil {
 		return ContextPush{}, err
@@ -436,6 +455,9 @@ func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*w
 	}
 	if !info.travelsWithContent() {
 		return nil, nil
+	}
+	if err := refuseRedactedSend(projectPath); err != nil {
+		return nil, err
 	}
 	if err := a.RefuseOpenChoices(ctx, layout.Root); err != nil {
 		return nil, err
@@ -474,6 +496,11 @@ func (a *App) SyncProjectContextWith(ctx context.Context, projectPath string, re
 	layout, err := project.LayoutFor(projectPath)
 	if err != nil {
 		return res, err
+	}
+	if push {
+		if err := refuseRedactedSend(projectPath); err != nil {
+			return res, err
+		}
 	}
 	w, ws, err := a.projectLog(ctx, layout)
 	if err != nil {
@@ -671,6 +698,11 @@ func (a *App) SyncProjectContext(ctx context.Context, req ContextSyncRequest) (C
 	s, err := a.projectSync(ctx, req.Project)
 	if err != nil && req.Merged == "" {
 		return res, err
+	}
+	if s != nil && !req.NoPush {
+		if err := refuseRedactedSend(req.Project); err != nil {
+			return res, fmt.Errorf("%w. `kapi context sync --no-push` reads what others shared and sends nothing", err)
+		}
 	}
 	if s != nil {
 		pulled, perr := a.pullContext(ctx, req.Project, s)

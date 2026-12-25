@@ -17,6 +17,7 @@ package leverage
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/edit"
 	corememory "github.com/neokapi/neokapi/core/memory"
@@ -113,6 +114,13 @@ func (p *Provider) Lookup(ctx context.Context, req corememory.Request) (corememo
 	}
 	m := reuse.Match
 	if !fits {
+		if req.Block != nil {
+			// A reviewer is shown no answer that names another customer.
+			matches = slices.DeleteFunc(matches, func(m memory.Match) bool {
+				_, named := m.NamedFor(req.Block.SourceRuns(), req.Source, req.Target)
+				return !named
+			})
+		}
 		var ok bool
 		if m, ok = memory.FirstReusable(matches, text, req.Target); !ok {
 			return corememory.Match{}, false

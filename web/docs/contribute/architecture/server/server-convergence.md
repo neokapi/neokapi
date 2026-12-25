@@ -55,6 +55,10 @@ project, `--local` still runs the loop, and a warning says that nothing is
 pushed. `--server` fails in a project that binds no server. A plan (`--plan`) never dispatches. The local plan over the working
 tree previews the server's actions.
 
+Both a server run and a `--local` one push, so `kapi up` fails before the first
+request in a connected project that enables a redaction policy
+([Redaction and clearance](../context/redaction.md#the-policy-and-its-readers)).
+
 On a server, `kapi up` is a push, a run, and a pull:
 
 1. Read the project's context, then push the checkout

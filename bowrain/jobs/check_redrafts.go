@@ -202,6 +202,26 @@ func (r *checkRedrafts) stillFailing(ctx context.Context, drafted []*model.Block
 	return len(held)
 }
 
+// draftedAgain records, for the decision that made it fail, that each redraft in
+// drafted was written.
+func (r *checkRedrafts) draftedAgain(ctx context.Context, work DraftWorkStore, drafted []*model.Block) {
+	if work == nil {
+		return
+	}
+	var ids []string
+	for _, b := range drafted {
+		if b != nil {
+			if _, ok := r.failing[b.ID]; ok {
+				ids = append(ids, b.ID)
+			}
+		}
+	}
+	if err := work.RecordDraftedAgain(ctx, r.project, r.stream, string(r.checks.TargetLocale), ids); err != nil {
+		slog.WarnContext(ctx, "recording the translations drafted again for a decision failed",
+			"project", r.project, "stream", r.stream, "error", err)
+	}
+}
+
 // modelDrafted reports whether the block's target in the locale was written
 // by an AI model or a machine translation engine.
 func modelDrafted(b *model.Block, locale model.LocaleID) bool {

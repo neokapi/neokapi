@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -500,8 +501,7 @@ func TestDecisionsFollow_EqualTextsWithDifferentVerdicts(t *testing.T) {
 
 // Two neighbors with one wording and one translation have different verdicts,
 // and a paragraph is added above, so the first takes the name the second had.
-// Neither gets the other's verdict, whoever files them: a run, or a new decision.
-// The first waits for a person, and a warning names the verdict it lost.
+// Each keeps its own verdict, whoever files them: a run, or a new decision.
 func TestDecisionsFollow_NeighborsWithDifferentVerdicts(t *testing.T) {
 	const vest, translated = "Wear a vest.", "Portez un gilet."
 	counts := func(p *followProject) map[string]int {
@@ -527,7 +527,7 @@ func TestDecisionsFollow_NeighborsWithDifferentVerdicts(t *testing.T) {
 				require.Equal(t, map[string]int{order[0]: 1, order[1]: 1}, counts(p), "each verdict is on its own text")
 				require.Empty(t, said.String())
 
-				want := map[string]int{order[0]: 0, order[1]: 1}
+				want := map[string]int{order[0]: 1, order[1]: 1}
 				if how == "a run" {
 					require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
 				} else {
@@ -535,20 +535,22 @@ func TestDecisionsFollow_NeighborsWithDifferentVerdicts(t *testing.T) {
 					want[ReviewDecisionApproved]++
 				}
 				assert.Equal(t, want, counts(p))
-				assert.Contains(t, p.waiting(), translated, "the first waits for a person")
-				assert.Equal(t, 1, strings.Count(said.String(), "a decision was dropped"), said.String())
-				assert.Contains(t, said.String(), "file=docs/harbor.md language=fr block="+p.texts()[2].key+" decision="+order[0])
+				inOrder := map[string]string{ReviewDecisionApproved: "AR", ReviewDecisionRejected: "RA"}[order[0]]
+				assert.Equal(t, inOrder, p.verdicts(vest))
 
-				said.Reset()
 				entries := p.entries()
 				require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
 				assert.Equal(t, want, counts(p))
 				assert.Equal(t, entries, p.entries(), "a second filing writes nothing")
 				assert.Empty(t, said.String(), "and says nothing")
 
-				p.decide(p.texts()[2].key, order[0])
-				want[order[0]]++
-				assert.Equal(t, want, counts(p), "once a person decided again")
+				p.decide(p.texts()[2].key, order[1])
+				want[order[0]]--
+				want[order[1]]++
+				assert.Equal(t, want, counts(p), "once a person decided the first again")
+				require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
+				assert.Equal(t, want, counts(p))
+				assert.Empty(t, said.String())
 			})
 		}
 	}
@@ -576,6 +578,68 @@ func (p *followProject) verdicts(words string) string {
 		out.WriteString(cmp.Or(is, "-"))
 	}
 	return out.String()
+}
+
+// The first of two equal texts has the name the second had, and its own decision
+// stands by its entry in the ledger. When another checkout decides the second text
+// again under that name, or the entry is gone, the first text has no decision, and
+// a run names the one it lost.
+func TestDecisionsFollow_ALostDecisionIsNamed(t *testing.T) {
+	const vest, translated = "Wear a vest.", "Portez un gilet."
+	for _, tc := range []struct {
+		name string
+		do   func(t *testing.T, p *followProject)
+		said string
+	}{
+		{"decided again in another checkout", func(t *testing.T, p *followProject) {
+			st, scope := p.ledger()
+			records, err := st.Priors(t.Context(), scope)
+			require.NoError(t, err)
+			i := slices.IndexFunc(records, func(u state.UnitState) bool { return u.Decision.ReviewState == ReviewDecisionRejected })
+			require.GreaterOrEqual(t, i, 0)
+			again := records[i]
+			again.Unit = p.texts()[2].key
+			again.Decision.At, again.Updated = "2099-01-02T10:00:00Z", "2099-01-02T10:00:00Z"
+			db, err := p.a.ProjectDB(t.Context(), filepath.Dir(p.recipe))
+			require.NoError(t, err)
+			other, err := state.OpenWorkFromDB(t.Context(), db.Raw(), filepath.Join(t.TempDir(), ".kapi", "state"))
+			require.NoError(t, err)
+			require.NoError(t, other.Put(t.Context(), again))
+		}, "another checkout has since replaced or withdrawn a decision on the same words and translation"},
+		{"its entry is gone", func(t *testing.T, p *followProject) {
+			db, err := p.a.ProjectDB(t.Context(), filepath.Dir(p.recipe))
+			require.NoError(t, err)
+			_, err = db.Raw().ExecContext(t.Context(), `DELETE FROM unit_decision WHERE json_extract(payload, '$.decision.reviewState') = 'approved'`)
+			require.NoError(t, err)
+		}, "the workspace no longer has its record"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var said bytes.Buffer
+			before := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&said, &slog.HandlerOptions{Level: slog.LevelWarn})))
+			t.Cleanup(func() { slog.SetDefault(before) })
+			p := newTranslatedProject(t, followFormats[0],
+				[]string{"Moor the boat.", vest, vest}, []string{"Amarrez le bateau.", translated, translated})
+			p.decide(p.texts()[1].key, ReviewDecisionApproved)
+			p.decide(p.texts()[2].key, ReviewDecisionRejected)
+			p.writeSource("Close the gate.", "Moor the boat.", vest, vest)
+			require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
+			require.Equal(t, "AR", p.verdicts(vest))
+			require.Empty(t, said.String())
+
+			tc.do(t, p)
+			assert.Equal(t, "-R", p.verdicts(vest))
+			require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
+			assert.Equal(t, "-R", p.verdicts(vest))
+			assert.Equal(t, 1, strings.Count(said.String(), "a decision was dropped"), said.String())
+			assert.Contains(t, said.String(), tc.said)
+			assert.Contains(t, said.String(), "file=docs/harbor.md language=fr block="+p.texts()[2].key)
+
+			said.Reset()
+			require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
+			assert.Empty(t, said.String(), "it is named once")
+		})
+	}
 }
 
 // Equal texts with equal translations stand next to each other, some decided and
@@ -606,7 +670,7 @@ func TestDecisionsFollow_EqualNeighbors(t *testing.T) {
 		{"one fewer, all approved", "AAA", []string{moor, vest, vest, sign}, "AA", 0},
 		{"one fewer, one undecided", "A-", []string{moor, vest, sign}, "-", 1},
 		{"one more above, both approved", "AA", []string{vest, moor, vest, vest, sign}, "-AA", 0},
-		{"one more above, different", "RA", []string{vest, moor, vest, vest, sign}, "--A", 1},
+		{"one more above, different", "RA", []string{vest, moor, vest, vest, sign}, "-RA", 0},
 		{"nothing", "R-A", []string{moor, vest, vest, vest, sign}, "R-A", 0},
 	}
 	for _, tc := range tests {
@@ -688,7 +752,7 @@ func (p *followProject) elsewhere() *followProject {
 	q.a.InitRegistries()
 	p.t.Cleanup(q.a.Shutdown)
 	st, _ := q.ledger()
-	recorded, err := importDecisionRecord(p.t.Context(), st, project.LayoutAt(root).Export().UnitStateDir())
+	recorded, _, err := importDecisionRecord(p.t.Context(), st, project.LayoutAt(root).Export().UnitStateDir())
 	require.NoError(p.t, err)
 	require.Positive(p.t, recorded)
 	return q

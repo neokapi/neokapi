@@ -101,6 +101,8 @@ import type {
   TranslationDashboardStats,
   TranslationDashboardItemOpts,
   ActivityPage,
+  FeedLedShow,
+  FeedLedToPage,
   FeedPage,
   FeedQuery,
   ConvergePolicy,
@@ -1378,6 +1380,16 @@ export interface ApiAdapter {
    * `query.project` names, newest first (GET /:ws/feed).
    */
   listFeed(workspaceSlug: string, query?: FeedQuery): Promise<FeedPage>;
+  /**
+   * A page of the translations behind a number of a feed entry about a decision,
+   * in the projects the caller may view or in the named one
+   * (GET /:ws/feed/:entry/led-to).
+   */
+  getFeedLedTo(
+    workspaceSlug: string,
+    entryId: string,
+    query: { show: FeedLedShow; project?: string; limit?: number; offset?: number },
+  ): Promise<FeedLedToPage>;
   /**
    * Where AI drafting stands still and why, in the projects the caller may view
    * or in the named one (GET /:ws/drafting).

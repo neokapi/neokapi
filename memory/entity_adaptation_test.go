@@ -144,7 +144,9 @@ func lookupOrgs(runs ...model.Run) *model.Block {
 
 // Leverage adapts the entity where the target holds it, its placeholder or
 // the one whole word that spells it, and never text that only contains the
-// stored value: a town named after the company keeps its name.
+// stored value: a town named after the company keeps its name. Where the name
+// cannot be put in, the translation would still name the other company, so
+// there is no answer.
 func TestLeverageAdaptsTheEntityAndNothingElse(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -166,10 +168,9 @@ func TestLeverageAdaptsTheEntityAndNothingElse(t *testing.T) {
 			want:   []model.Run{txt("Contactez Globex à Acmeville.")},
 		},
 		{
-			name:   "a value the target spells twice is left as it is",
+			name:   "a value the target spells twice",
 			fr:     []model.Run{txt("Contactez Acme, Acme répond.")},
 			lookup: []model.Run{txt("Contact "), org("e1", "Globex"), txt(" in Acmeville.")},
-			want:   []model.Run{txt("Contactez Acme, Acme répond.")},
 		},
 	}
 	for name, tm := range frameworkStores(t) {
@@ -189,11 +190,64 @@ func TestLeverageAdaptsTheEntityAndNothingElse(t *testing.T) {
 				lookup[2] = txt(fmt.Sprintf(" in Acmeville %d.", i))
 				p := leverage.NewProvider(tm)
 				got, ok := p.Lookup(t.Context(), corememory.Request{Block: lookupOrgs(lookup...), Source: model.LocaleEnglish, Target: model.LocaleFrench})
-				require.True(t, ok)
+				require.Equal(t, tc.want != nil, ok)
 				assert.Equal(t, string(model.CanonicalRunsJSON(tc.want)), string(model.CanonicalRunsJSON(got.TargetRuns)))
 			})
 		}
 	}
+}
+
+// A fill never names another customer. The same words about another one are
+// used only with the name of the text put in, and the same name needs nothing.
+func TestReuseForNamesWhatTheTextNames(t *testing.T) {
+	t.Parallel()
+	ask := func(name string) []model.Run { return []model.Run{txt("Ask "), org("e1", name), txt(" now.")} }
+	bare := func(name string) *model.Block {
+		b := &model.Block{ID: "bare", Translatable: true}
+		b.SetSourceRuns(ask(name))
+		return b
+	}
+	list := []memory.EntityMapping{orgMapping("e1", "Acme", "Acme")}
+	tests := []struct {
+		name     string
+		fr       []model.Run
+		entities []memory.EntityMapping
+		block    *model.Block
+		want     string
+	}{
+		{"put in", []model.Run{txt("Demandez à "), org("e1", "Acme"), txt(".")}, list, lookupOrgs(ask("Globex")...), "Demandez à Globex."},
+		{"nothing says which word is the name", []model.Run{txt("Demandez à "), org("e1", "Acme"), txt(".")}, list, bare("Globex"), ""},
+		{"an entry that lists no names", []model.Run{txt("Demandez à "), org("e1", "Acme"), txt(".")}, nil, lookupOrgs(ask("Globex")...), ""},
+		{"an inflected form beside it", []model.Run{txt("Demandez à "), org("e1", "Acme"), txt(", les Acmes.")}, list, lookupOrgs(ask("Globex")...), ""},
+		{"the name is part of the new one", []model.Run{txt("Demandez à "), org("e1", "Acme"), txt(".")}, list, lookupOrgs(ask("Acme Nord")...), "Demandez à Acme Nord."},
+		{"the same name in the other language", []model.Run{txt("Demandez à "), org("e1", "Acmé"), txt(".")}, nil, bare("Acme"), "Demandez à Acmé."},
+		{"the same name", []model.Run{txt("Demandez à "), org("e1", "Acme"), txt(", les Acmes.")}, nil, bare("Acme"), "Demandez à Acme, les Acmes."},
+	}
+	for name, tm := range frameworkStores(t) {
+		for _, tc := range tests {
+			t.Run(name+"/"+tc.name, func(t *testing.T) {
+				require.NoError(t, tm.Add(t.Context(), memory.Entry{ID: "ask", HintSrcLang: model.LocaleEnglish, Entities: tc.entities,
+					Variants: map[model.LocaleID][]model.Run{model.LocaleEnglish: ask("Acme"), model.LocaleFrench: tc.fr}}))
+				matches, err := tm.Lookup(t.Context(), tc.block, model.LocaleEnglish, model.LocaleFrench, memory.ReuseOptions(""))
+				require.NoError(t, err)
+				require.Len(t, matches, 1, "the memory pairs the two texts")
+				got, ok := memory.ReuseFor(matches, tc.block.SourceRuns(), model.LocaleEnglish, model.LocaleFrench)
+				assert.Equal(t, tc.want != "", ok)
+				assert.Equal(t, tc.want, model.RenderRunsWithData(got.Target))
+			})
+		}
+	}
+}
+
+// A placeholder that names somebody in one text and is a variable in the other
+// pairs the two by its id, and gives no answer.
+func TestNamedForAPlaceholderThatIsNoName(t *testing.T) {
+	t.Parallel()
+	variable := model.Run{Ph: &model.PlaceholderRun{ID: "e1", Type: "var", Data: "{name}", Equiv: "name"}}
+	m := memory.Match{Entry: memory.Entry{Variants: map[model.LocaleID][]model.Run{
+		model.LocaleEnglish: {txt("Ask "), variable}, model.LocaleFrench: {txt("Demandez à "), variable}}}}
+	_, ok := m.NamedFor([]model.Run{txt("Ask "), org("e1", "Globex")}, model.LocaleEnglish, model.LocaleFrench)
+	assert.False(t, ok)
 }
 
 // A store reports only the adaptations the target can take: one whose stored

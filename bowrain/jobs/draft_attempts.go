@@ -9,11 +9,13 @@ import (
 )
 
 // DraftWorkStore counts the drafts of an item and language that left it
-// owing work, in the needs-work set of server convergence (#4398).
+// owing work, in the needs-work set of server convergence (#4398), and records
+// the translations drafted again for the decision that made them fail.
 // *bstore.ConvergenceRunStore implements it.
 type DraftWorkStore interface {
 	ReadDraftScope(ctx context.Context, projectID, stream, item, locale string) (bstore.DraftScope, error)
 	RecordDraftAttempt(ctx context.Context, projectID, stream, item, locale string, sourceGeneration int64, stillOwed bool) (string, error)
+	RecordDraftedAgain(ctx context.Context, projectID, stream, locale string, blockIDs []string) error
 }
 
 // draftAttempt is one draft job's attempt at its item and language. A draft

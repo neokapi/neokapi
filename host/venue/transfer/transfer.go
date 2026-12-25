@@ -187,6 +187,9 @@ func Push(ctx context.Context, app *host.App, proj *project.Project, opts PushOp
 	if proj == nil {
 		return nil, nil, errors.New("push: no project")
 	}
+	if err := proj.Recipe.RefuseRedactedPush(); err != nil {
+		return nil, nil, err
+	}
 	conn, err := source.NewSourceConnectorOnStream(ctx, app, proj, app.FormatReg, opts.Stream)
 	if err != nil {
 		return nil, nil, err
@@ -203,6 +206,10 @@ func Push(ctx context.Context, app *host.App, proj *project.Project, opts PushOp
 // such as a daemon that keeps one connector per checkout. The caller keeps
 // ownership of conn.
 func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector, opts PushOptions) (*PushResult, error) {
+	// The context below is read from the server before the connector pushes.
+	if err := proj.Recipe.RefuseRedactedPush(); err != nil {
+		return nil, err
+	}
 	if opts.Stream != "" {
 		conn.SetStream(opts.Stream)
 	}
@@ -368,9 +375,9 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 }
 
 // governanceAt reads the governance of a recipe's bytes as a push from root
-// computes it: the governance document, with the context files files holds,
-// and the project settings, with root as the directory a flows_dir is
-// relative to (host.GovernanceAt).
+// computes it: the governance document, with the context files it is given,
+// and the project settings, with root as the directory a flows_dir is relative
+// to (host.GovernanceAt).
 func governanceAt(root string) host.GovernanceAt {
 	return func(_ context.Context, data []byte, files fs.FS) (string, error) {
 		r, err := project.ParseRecipe(data)
