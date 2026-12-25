@@ -533,6 +533,9 @@ func (r *planSnapshotRefresher) refresh(ctx context.Context, c platstore.ReviewP
 	if err == nil {
 		err = r.complete(ctx, c, snap, pause)
 	}
+	if err == nil {
+		r.lookAtSource(ctx, c.ProjectID)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "review plan snapshot: compute failed", "project", c.ProjectID, "stream", c.Stream, "error", err)
 		if rerr := r.store.ReleaseReviewPlanSnapshot(context.WithoutCancel(ctx), c, max(r.cfg.retry, pause)); rerr != nil {
@@ -617,7 +620,21 @@ func (r *planSnapshotRefresher) computeNow(ctx context.Context, ws *platauth.Wor
 			slog.WarnContext(ctx, "review plan snapshot: could not store", "project", proj.ID, "error", err)
 		}
 	}
+	// The first plan of a project nobody has looked at since its last push.
+	r.s.checkSourceWhenDue(ctx, proj, ws.Slug)
 	return snap, nil
+}
+
+// lookAtSource starts a check of a project's source texts when one is due. It
+// follows each count of the plan, because what makes a check due, a changed
+// text or rule, also marks the plan changed, and the marks of a burst are
+// counted once.
+func (r *planSnapshotRefresher) lookAtSource(ctx context.Context, projectID string) {
+	proj, err := r.s.ContentStore.GetProject(ctx, projectID)
+	if err != nil || proj == nil {
+		return
+	}
+	r.s.checkSourceWhenDue(ctx, proj, "")
 }
 
 // read answers the stored snapshot when it was taken under fingerprint. A

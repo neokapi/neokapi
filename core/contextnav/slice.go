@@ -349,7 +349,7 @@ func mapSlice(ctx context.Context, src Sources, cat blockstore.Catalog, req MapR
 	ans.Files = len(files)
 	sortSlice(ans, space, group)
 	if health != nil || over != nil {
-		ans.Notes = append(ans.Notes, "settled counts the translatable blocks of files with nothing stale, awaiting review or over a limit.")
+		ans.Measures = append(ans.Measures, "settled counts the translatable blocks of files with nothing stale, awaiting review or over a limit.")
 	}
 	if len(rows) == 0 {
 		ans.Notes = append(ans.Notes, capitalize(src.venue())+" holds no extracted content yet.")

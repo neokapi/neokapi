@@ -169,6 +169,13 @@ func announceJobFailure(ctx context.Context, deps *WorkerDeps, jobID string, cau
 			"job_id", jobID)
 		return
 	}
+	if job.IsProjectCheck() && job.CreatedBy == "" {
+		// Nobody asked for this check and nobody can act on it: the findings
+		// stay the ones counted before, and a later change starts it again.
+		slog.WarnContext(ctx, "the check of a project's source texts failed; not announced",
+			"job_id", jobID, "project", job.ProjectID, "error", job.Error)
+		return
+	}
 	msg := job.Error
 	if msg == "" && cause != nil {
 		msg = cause.Error()

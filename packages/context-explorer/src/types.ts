@@ -553,6 +553,8 @@ export interface MapSummary {
   blocks: number;
   /** Each health measure the answer could not give, and why. */
   unavailable: string[];
+  /** How a number is counted, written for a reader of the fields; a page explains it in its legend. */
+  measures?: string[];
   notes: string[];
   /** In a slice: the axis grouped by, and how the project holds it. */
   group_by?: string;
@@ -649,6 +651,8 @@ export interface LensSummary {
   files: number;
   filtered?: boolean;
   unavailable: string[];
+  /** How a number is counted, written for a reader of the fields; a page explains it in its legend. */
+  measures?: string[];
   notes: string[];
 }
 

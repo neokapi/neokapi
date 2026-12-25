@@ -3,6 +3,7 @@ package contextnav
 import (
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -48,7 +49,7 @@ func (l *LensSummary) FormatText(w io.Writer) error {
 	for _, u := range l.Unavailable {
 		fmt.Fprintf(b, "Not shown: %s\n", u)
 	}
-	writeNotes(b, l.Notes)
+	writeNotes(b, slices.Concat(l.Measures, l.Notes))
 	_, err := io.WriteString(w, b.String())
 	return err
 }

@@ -108,7 +108,11 @@ type MapSummary struct {
 	// Unavailable names each health measure this answer could not give, and
 	// why.
 	Unavailable []string `json:"unavailable"`
-	Notes       []string `json:"notes"`
+	// Measures says how a number in the answer is counted, for a reader that
+	// has only the field names. A page that draws the numbers explains them
+	// beside the drawing.
+	Measures []string `json:"measures,omitempty"`
+	Notes    []string `json:"notes"`
 
 	// GroupBy is the axis a slice groups by, and Axis how the project holds
 	// it.
@@ -157,7 +161,7 @@ func MapSummaryOf(ctx context.Context, src Sources, req MapRequest) (*MapSummary
 		for _, r := range rows {
 			over[[2]string{r.Collection, r.Document}] += r.Blocks
 		}
-		ans.Notes = append(ans.Notes, "over_limit counts the blocks over a limit as the last check of each file found them.")
+		ans.Measures = append(ans.Measures, "over_limit counts the blocks over a limit as the last check of each file found them.")
 	} else {
 		ans.Unavailable = append(ans.Unavailable,
 			fmt.Sprintf("over_limit: %s does not record a check per file.", src.venue()))

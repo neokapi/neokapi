@@ -51,7 +51,7 @@ export function measureLabel(measure: LensMeasure): string {
     case "suggestions":
       return t("Suggestions");
     case "findings":
-      return t("Findings");
+      return t("Findings of the last check");
     case "failing_tone":
       return t("Failing tone rules");
     case "waiting":

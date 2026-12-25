@@ -84,6 +84,7 @@ describe("planFromServer", () => {
     expect(coordinatesOpen(plan.coordinates)).toBe(false);
     expect(plan.context.untranslated).toEqual({ nb: 20 });
     expect(plan.exceptions.sourceFindings).toBe(593);
+    expect(plan.exceptions.checking).toBe(false);
     expect(plan.exceptions.byRule.source[0]).toEqual({
       key: "terms.vocabulary:utilize",
       rule: "terms.vocabulary",

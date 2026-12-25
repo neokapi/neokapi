@@ -83,7 +83,8 @@ export const VOICES_LENS: LensSummary = {
   total: 3,
   files: 18,
   unavailable: [],
-  notes: ["findings count what the last check of each file found."],
+  measures: ["findings count what the last check of each file found."],
+  notes: [],
 };
 
 /** The voices lens on a venue that records no check per file: findings are not answered. */
