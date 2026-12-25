@@ -182,7 +182,6 @@ func pinnedEventTypes() []struct {
 		{event.EventRecipeChanged, "recipe.changed"},
 		{event.EventTermsChanged, "terms.changed"},
 		{event.EventPushAutomationsCompleted, "push.automations.completed"},
-		{event.EventSourceReviewCompleted, "source.review.completed"},
 		{event.EventReviewCompleted, "review.completed"},
 		{event.EventReviewDecided, "review.decided"},
 		{event.EventReviewBulkApproved, "review.bulk_approved"},

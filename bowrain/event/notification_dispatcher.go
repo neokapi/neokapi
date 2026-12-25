@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/applink"
@@ -400,42 +399,6 @@ func (d *NotificationDispatcher) DispatchMention(ctx context.Context, mentionedU
 	}
 }
 
-// DispatchDeadlineApproaching creates notifications for tasks approaching their deadline.
-func (d *NotificationDispatcher) DispatchDeadlineApproaching(ctx context.Context, task *bstore.Task) {
-	if d.store == nil || task.AssigneeID == "" {
-		return
-	}
-
-	title, body := deadlineText(task, time.Now())
-	n := &bstore.Notification{
-		UserID:    task.AssigneeID,
-		Type:      bstore.NotificationDeadlineApproaching,
-		Title:     title,
-		Body:      body,
-		ProjectID: task.ProjectID,
-		LinkURL:   d.taskLink(ctx, task),
-		Category:  string(bstore.CategoryTask),
-		TaskID:    task.ID,
-		ActorID:   "system",
-		Priority:  "high",
-		// One deadline is told once. The checker's own memory of what it has
-		// told is lost with the process and is not shared between instances.
-		SourceEventID: deadlineKey(task),
-	}
-
-	created, err := d.store.Create(ctx, n)
-	if err != nil {
-		slog.Warn("failed to create deadline notification for user", "id", task.AssigneeID, "error", err)
-		return
-	}
-	if !created {
-		return
-	}
-
-	// Deadline notifications are always high-priority, send immediate email.
-	d.mailImmediate(ctx, task.WorkspaceID, d.taskWorkspace(ctx, task), n)
-}
-
 // mailImmediate emails a notification to the person it is for, unless they
 // turned the emails of its category off in the workspace.
 func (d *NotificationDispatcher) mailImmediate(ctx context.Context, workspaceID, slug string, n *bstore.Notification) {
@@ -445,29 +408,6 @@ func (d *NotificationDispatcher) mailImmediate(ctx context.Context, workspaceID,
 	if err := d.mailer.SendImmediate(ctx, n.UserID, slug, n); err != nil {
 		slog.WarnContext(ctx, "notification email failed", "category", n.Category, "user_id", n.UserID, "error", err)
 	}
-}
-
-// deadlineKey names one deadline of one task. A task given a new due date has a
-// new deadline to tell.
-func deadlineKey(task *bstore.Task) string {
-	key := "deadline:" + task.ID
-	if task.DueAt != nil {
-		key += ":" + strconv.FormatInt(task.DueAt.Unix(), 10)
-	}
-	return key
-}
-
-// deadlineText is the title and body of a deadline notification: the task, and
-// when it is or was due.
-func deadlineText(task *bstore.Task, now time.Time) (title, body string) {
-	if task.DueAt == nil {
-		return "Due soon: " + task.Title, "This task is due soon."
-	}
-	at := task.DueAt.UTC().Format("2 January at 15:04 UTC")
-	if task.DueAt.Before(now) {
-		return "Overdue: " + task.Title, "This task was due on " + at + "."
-	}
-	return "Due soon: " + task.Title, "This task is due on " + at + "."
 }
 
 // DispatchTaskNotification creates and sends a notification for a task event.

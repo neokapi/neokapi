@@ -59,40 +59,18 @@ func TestListChangeSetsCarriesOpsCount(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"status":"draft"`)
 }
 
-func TestChangeSetCountsBucketsByStatus(t *testing.T) {
-	h := newKGHarness(t)
-	h.seedChangeSet(t, "draft-one", 1)
-	submitted := h.seedChangeSet(t, "submitted", 1)
-	require.NoError(t, h.fake.SetChangeSetStatus(t.Context(), kgTestWS, submitted.ID, knowledge.ChangeSetInReview))
-
-	c, rec := h.req(http.MethodGet, "/changesets/counts", "", platauth.PermViewContent)
-	require.NoError(t, h.srv.HandleGetChangeSetCounts(c))
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	var got ChangeSetCountsResponse
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	assert.Equal(t, 2, got.Total)
-	assert.Equal(t, 1, got.ByStatus["draft"])
-	assert.Equal(t, 1, got.ByStatus["in_review"])
-	assert.Len(t, got.ByStatus, 6, "every lifecycle status is present, zero included")
-	assert.Zero(t, got.ByStatus["merged"])
-}
-
-// TestCountsRoutesBeatTheIdParam: /changesets/counts and
-// /concepts/status-counts sit next to :id and :cid segments, so the static
-// route has to win or the count lands in the single-item handler.
+// TestCountsRoutesBeatTheIdParam: /concepts/status-counts sits next to a :cid
+// segment, so the static route has to win or the count lands in the
+// single-item handler.
 func TestCountsRoutesBeatTheIdParam(t *testing.T) {
 	srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
 	e := echo.New()
 	g := e.Group("/:ws")
 	srv.registerConceptRoutes(g)
-	srv.registerChangesetRoutes(g)
 
 	for path, want := range map[string]string{
-		"/acme/changesets/counts":        "/:ws/changesets/counts",
 		"/acme/concepts/status-counts":   "/:ws/concepts/status-counts",
 		"/acme/concepts/locale-coverage": "/:ws/concepts/locale-coverage",
-		"/acme/changesets/cs-1":          "/:ws/changesets/:id",
 		"/acme/concepts/c-1":             "/:ws/concepts/:cid",
 	} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)

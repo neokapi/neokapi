@@ -46,5 +46,4 @@ func TestListAutomationEvents_OffersOnlyEmittedTypes(t *testing.T) {
 
 	// Sanity: the emitted core triggers stay offered.
 	assert.True(t, offered[string(platev.EventPushCompleted)])
-	assert.True(t, offered[string(platev.EventSourceReviewCompleted)])
 }

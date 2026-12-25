@@ -528,16 +528,6 @@ export const sampleNotifications: NotificationInfo[] = [
     created_at: new Date(Date.now() - 4 * 3600000).toISOString(),
   },
   {
-    id: "notif-6",
-    user_id: "user-1",
-    type: "deadline.approaching",
-    title: "Deadline approaching",
-    body: 'Task "Review fr-FR translations" is due in 24 hours',
-    read: false,
-    priority: "high",
-    created_at: new Date(Date.now() - 15 * 60000).toISOString(),
-  },
-  {
     id: "notif-7",
     user_id: "user-1",
     type: "mention",

@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	bvoice "github.com/neokapi/neokapi/bowrain/voice"
@@ -28,14 +27,10 @@ var openReads = map[string]string{
 	"/api/v1/:ws/archived-projects": "lists the projects the caller may view",
 	"/api/v1/:ws/context/queue":     "counts in the projects the caller may view",
 	"/api/v1/:ws/review/queue":      "lists what the caller may decide in the projects they may view",
-	"/api/v1/:ws/tasks":             "lists the tasks of the projects the caller may view",
-	"/api/v1/:ws/tasks/counts":      "counts the tasks of the projects the caller may view",
-	"/api/v1/:ws/activities":        "lists the activity of the projects the caller may view",
 	"/api/v1/:ws/feed":              "lists the feed of the projects the caller may view",
 	"/api/v1/:ws/drafting":          "lists the stopped drafting of the projects the caller may view",
 	"/api/v1/:ws/jobs":              "lists the jobs of the projects the caller may view",
 	"/api/v1/:ws/events":            "sends the events of the projects the caller may view",
-	"/api/v1/:ws/loop-rollup":       "sums the projects the caller may view",
 	"/api/v1/:ws/voice/rollup":      "sums the projects the caller may view",
 
 	"/api/v1/:ws/:id/permissions":          "the caller's own permissions",
@@ -57,18 +52,14 @@ var openReads = map[string]string{
 func TestReads_AskForAPermission(t *testing.T) {
 	pw := newPolicyWorkspace(t)
 	db := pw.srv.ContentStore.(*bstore.PostgresStore).DB()
-	pw.srv.TaskStore = bstore.NewTaskStore(db.DB)
 	pw.srv.AutomationRunStore = bstore.NewAutomationRunStore(db.DB)
 	project, tokens := pw.newProject(t), pw.newProject(t)
-	task := &bstore.Task{WorkspaceID: pw.wsID, ProjectID: project, Type: "review", Title: "Review the guide"}
-	require.NoError(t, pw.srv.TaskStore.Create(t.Context(), task))
-
 	job := &jobs.TranslationJob{ID: "job", WorkspaceID: pw.wsID, WorkspaceSlug: pw.slug, ProjectID: project, ItemName: "guide.md", TargetLocale: "nb", Status: jobs.StatusQueued}
 	require.NoError(t, pw.srv.JobStore.CreateJob(t.Context(), job))
 	// The reads of a thing that has an id of its own and is judged by the
 	// project it belongs to. To a caller who may not view that project it does
 	// not exist.
-	things := map[string]string{"/api/v1/:ws/tasks/:taskId": task.ID, "/api/v1/:ws/jobs/:id": job.ID}
+	things := map[string]string{"/api/v1/:ws/jobs/:id": job.ID}
 
 	nobody := pw.byRole[platauth.RoleMember]
 	require.NoError(t, pw.srv.AuthStore.SetWorkspaceRoleOverride(t.Context(), pw.wsID, platauth.RoleMember, 0))
@@ -91,7 +82,7 @@ func TestReads_AskForAPermission(t *testing.T) {
 		t.Run(r.Path, func(t *testing.T) {
 			if thing, ok := things[r.Path]; ok {
 				at := func(id string) string {
-					return strings.NewReplacer(":ws", pw.slug, ":id", id, ":taskId", id).Replace(r.Path)
+					return strings.NewReplacer(":ws", pw.slug, ":id", id).Replace(r.Path)
 				}
 				for _, bearer := range []string{nobody, bound} {
 					gone, there := pw.read(t, at(noSuchThing), bearer), pw.read(t, at(thing), bearer)
@@ -135,18 +126,12 @@ func TestReads_WorkspaceListsNameTheProjectsInView(t *testing.T) {
 	vs, err := bvoice.NewPostgresVoiceStore(pw.srv.ContentStore.(*bstore.PostgresStore).DB())
 	require.NoError(t, err)
 	pw.srv.VoiceStore = vs
-	for _, id := range []string{mine, theirs} {
-		pw.srv.dashboardCache.Store(dashboardCacheKey(pw.wsID, id, "main"), &dashboardCacheEntry{
-			stats: &store.TranslationDashboardStats{}, expiresAt: time.Now().Add(time.Minute),
-		})
-	}
-
 	projects := func(path string) string {
 		rec := pw.read(t, "/api/v1/"+pw.slug+path, member)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		return rec.Body.String()
 	}
-	for _, path := range []string{"/projects", "/context/queue", "/voice/rollup", "/loop-rollup"} {
+	for _, path := range []string{"/projects", "/context/queue", "/voice/rollup"} {
 		assert.Contains(t, projects(path), mine, path)
 		assert.NotContains(t, projects(path), theirs, path)
 	}

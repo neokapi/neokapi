@@ -37,9 +37,9 @@ func TestSourceHold_AViewParksWhileItsStreamHoldsWork(t *testing.T) {
 	assert.Equal(t, convergence.StallSourceNotReady, view.StallReason)
 	assert.Equal(t, []string{"b.json/fr"}, h.held(p, convergence.StallSourceNotReady))
 
-	// The source review completes: the held work is released and the
+	// A source approval is accepted: the held work is released and the
 	// stream's run converges.
-	require.NoError(t, h.s.releaseSourceHolds(platev.Event{Type: platev.EventSourceReviewCompleted, ProjectID: p}))
+	require.NoError(t, h.s.releaseSourceHolds(platev.Event{Type: platev.EventSourceApprovalAccepted, ProjectID: p}))
 	released := h.awaitRelease(p, view.ID)
 	assert.Equal(t, bstore.ConvergenceRunConverged, released.State)
 	assert.Empty(t, h.held(p, convergence.StallSourceNotReady))

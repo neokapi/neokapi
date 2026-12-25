@@ -334,9 +334,6 @@ type Server struct {
 	failureMailOnce sync.Once
 	failureMailQ    *failureMailQueue
 
-	// deadlineChecker periodically scans for tasks approaching their deadline. Nil when not configured.
-	deadlineChecker *event.DeadlineChecker
-
 	// progressTracker detects translation progress milestones. Nil when not configured.
 	progressTracker *event.ProgressTracker
 
@@ -996,12 +993,6 @@ func NewServer(cfg Config) *Server {
 			bstore.DigestWeekly, 6*time.Hour,
 		)
 		s.WeeklyDigestWorker.Start()
-	}
-
-	// Wire up deadline checker (Bowrain AD-014).
-	if s.TaskStore != nil && s.NotificationDispatcher != nil {
-		s.deadlineChecker = event.NewDeadlineChecker(s.TaskStore, s.NotificationDispatcher, 1*time.Hour)
-		s.deadlineChecker.Start()
 	}
 
 	// Wire up progress milestone tracker (Bowrain AD-014).
@@ -1890,31 +1881,12 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/digest-settings", s.HandleGetDigestSettings)
 	g.PUT("/digest-settings", s.HandleUpdateDigestSettings)
 
-	// Activities, Bowrain AD-011: /:ws/activities
-	g.GET("/activities", s.HandleListActivities)
-	g.POST("/activities/seen", s.HandleMarkActivitiesSeen)
-
 	// What changed in the workspace, or in one project: /:ws/feed.
 	g.GET("/feed", s.HandleFeed)
 	g.GET("/feed/:entry/led-to", s.HandleFeedLedTo)
 
 	// Where AI drafting stands still, and why: /:ws/drafting.
 	g.GET("/drafting", s.HandleStoppedDrafting)
-
-	// Loop rollup, workspace-home aggregate (latest convergence run +
-	// ship-state rollup): /:ws/loop-rollup
-	g.GET("/loop-rollup", s.HandleWorkspaceLoopRollup)
-
-	// Tasks, Bowrain AD-011: /:ws/tasks (no more /my/tasks, use ?assignee_id=me)
-	g.GET("/tasks", s.HandleListTasks)
-	g.GET("/tasks/counts", s.HandleGetTaskCounts)
-	g.POST("/tasks", s.HandleCreateTask)
-	g.GET("/tasks/:taskId", s.HandleGetTask)
-	g.PATCH("/tasks/:taskId", s.HandleUpdateTask)
-	g.DELETE("/tasks/:taskId", s.HandleDeleteTask)
-	g.POST("/tasks/:taskId/assign", s.HandleAssignTask)
-	g.POST("/tasks/:taskId/complete", s.HandleCompleteTask)
-	g.POST("/tasks/:taskId/cancel", s.HandleCancelTask)
 
 	// Workspace audit log, Bowrain AD-011: /:ws/audit-log
 	g.GET("/audit-log", s.HandleListWorkspaceAuditLog)
@@ -2366,9 +2338,6 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.WeeklyDigestWorker != nil {
 		s.WeeklyDigestWorker.Close()
-	}
-	if s.deadlineChecker != nil {
-		s.deadlineChecker.Close()
 	}
 	if s.unclaimedPurger != nil {
 		s.unclaimedPurger.Close()

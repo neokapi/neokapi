@@ -5,7 +5,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -42,16 +41,12 @@ func (m *workspaceMailer) SendTaskAssigned(_ context.Context, userID string, _ *
 // server.TestJobFailureEmailHonoursThePreference and
 // server.TestReviewRequestMailRespectsPreference cover the other two senders.
 func TestEmailsObeyTheirSwitch(t *testing.T) {
-	due := time.Now().Add(3 * time.Hour)
 	emails := map[string]struct {
 		category bstore.NotificationCategory
 		send     func(d *NotificationDispatcher, workspace string)
 	}{
 		"a quality gate that fails": {bstore.CategoryQuality, func(d *NotificationDispatcher, ws string) {
 			_ = d.handleEvent(platev.Event{ID: "gate-" + ws, Type: platev.EventQualityGateFail, ProjectID: "p1", Data: map[string]string{"workspace_id": "id-" + ws, "workspace_slug": ws}})
-		}},
-		"a task near its deadline": {bstore.CategoryTask, func(d *NotificationDispatcher, ws string) {
-			d.DispatchDeadlineApproaching(t.Context(), &bstore.Task{ID: "due-" + ws, WorkspaceID: "id-" + ws, AssigneeID: "ada", Title: "Pricing page", DueAt: &due})
 		}},
 		"an urgent task": {bstore.CategoryTask, func(d *NotificationDispatcher, ws string) {
 			d.DispatchTaskNotification(t.Context(), &bstore.Task{ID: "new-" + ws, WorkspaceID: "id-" + ws, AssigneeID: "ada", Priority: bstore.TaskPriorityUrgent},

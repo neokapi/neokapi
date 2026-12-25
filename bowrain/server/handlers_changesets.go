@@ -44,7 +44,6 @@ import (
 func (s *Server) registerChangesetRoutes(g *echo.Group) {
 	// Collection + single change-set.
 	g.GET("/changesets", s.HandleListChangeSets)
-	g.GET("/changesets/counts", s.HandleGetChangeSetCounts)
 	g.POST("/changesets", s.HandleCreateChangeSet)
 	g.GET("/changesets/:id", s.HandleGetChangeSet)
 	g.PATCH("/changesets/:id", s.HandleUpdateChangeSet)
@@ -209,24 +208,6 @@ func (s *Server) changeConceptNames(ctx context.Context, wsSlug string, ops []*k
 // Collection + single change-set
 // ---------------------------------------------------------------------------
 
-// ChangeSetCountsResponse is the workspace's change-sets bucketed by lifecycle
-// status. Every known status is present, zero included.
-type ChangeSetCountsResponse struct {
-	Total    int            `json:"total"`
-	ByStatus map[string]int `json:"by_status"`
-}
-
-// changeSetStatusOrder is the lifecycle vocabulary in reading order, so a
-// bucketed count lists the same statuses in the same order everywhere.
-var changeSetStatusOrder = []knowledge.ChangeSetStatus{
-	knowledge.ChangeSetDraft,
-	knowledge.ChangeSetInReview,
-	knowledge.ChangeSetApproved,
-	knowledge.ChangeSetMerged,
-	knowledge.ChangeSetAbandoned,
-	knowledge.ChangeSetSuperseded,
-}
-
 // HandleListChangeSets lists the workspace's change-sets, newest first, optionally
 // filtered to a single status. Each carries ops_count, the number of edits it
 // holds, counted in the list query, so a caller never reads a change-set's
@@ -262,68 +243,6 @@ func (s *Server) HandleListChangeSets(c *echo.Context) error {
 		}
 	}
 	return c.JSON(http.StatusOK, listed)
-}
-
-// HandleGetChangeSetCounts returns the change-sets of the caller's list bucketed
-// by status, so a dashboard reads the buckets without downloading the list to
-// count it. One grouped query counts them for a caller who may view every
-// project.
-func (s *Server) HandleGetChangeSetCounts(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
-	if s.KnowledgeStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
-	}
-	wsID, _ := c.Get("workspace_id").(string)
-	counts, err := s.changeSetCounts(c, wsID)
-	if err != nil {
-		return err
-	}
-
-	resp := ChangeSetCountsResponse{ByStatus: make(map[string]int, len(changeSetStatusOrder))}
-	for _, status := range changeSetStatusOrder {
-		resp.ByStatus[string(status)] = counts[status]
-	}
-	// Total counts every change-set the workspace holds, including one in a
-	// status this build does not know: the buckets can lag the data, the total
-	// must not.
-	for _, n := range counts {
-		resp.Total += n
-	}
-	return c.JSON(http.StatusOK, resp)
-}
-
-// changeSetCounts counts the change-sets the caller may read by status. It
-// answers a read that failed itself.
-func (s *Server) changeSetCounts(c *echo.Context, wsID string) (map[knowledge.ChangeSetStatus]int, error) {
-	v, err := s.listInView(c)
-	if err != nil {
-		return nil, err
-	}
-	ctx := c.Request().Context()
-	if v.all {
-		counts, err := s.KnowledgeStore.CountChangeSetsByStatus(ctx, wsID)
-		if err != nil {
-			return nil, serverErr(c, err)
-		}
-		return counts, nil
-	}
-	sets, err := s.KnowledgeStore.ListChangeSets(ctx, wsID, "")
-	if err != nil {
-		return nil, serverErr(c, err)
-	}
-	inView, err := s.changeSetsInView(c, sets)
-	if err != nil {
-		return nil, err
-	}
-	counts := map[knowledge.ChangeSetStatus]int{}
-	for _, cs := range sets {
-		if inView(cs.ID) {
-			counts[cs.Status]++
-		}
-	}
-	return counts, nil
 }
 
 // HandleCreateChangeSet opens a new draft change-set and announces it.

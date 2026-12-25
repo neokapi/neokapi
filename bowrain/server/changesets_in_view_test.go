@@ -58,12 +58,6 @@ func TestChangeSets_HoldWhatIsInView(t *testing.T) {
 			reviews := slices.DeleteFunc(slices.Clone(want), func(n string) bool { return n == "Of both" || n == "Of the feed's log" })
 			assert.Equal(t, reviews, names("/changesets?status=in_review"))
 
-			counts := readAs[ChangeSetCountsResponse](t, env, who, "/changesets/counts")
-			assert.Equal(t, len(want), counts.Total)
-			assert.Equal(t, len(reviews), counts.ByStatus["in_review"])
-			assert.Equal(t, len(want)-len(reviews), counts.ByStatus["draft"])
-			assert.Contains(t, counts.ByStatus, "merged", "every status is there, with none too")
-
 			var queued []string
 			queue := readAs[struct {
 				Entries []queueEntry `json:"entries"`
@@ -96,7 +90,7 @@ func TestChangeSets_HoldWhatIsInView(t *testing.T) {
 	// A guest of the guide may not view the workspace's change-sets.
 	env.ofTheGuide(t)
 	for _, who := range []string{"guest", "token"} {
-		for _, path := range []string{"/changesets", "/changesets/counts", "/changesets/" + open} {
+		for _, path := range []string{"/changesets", "/changesets/" + open} {
 			assert.Equal(t, http.StatusForbidden, env.ask(t, who, http.MethodGet, path, "").Code, "%s %s", who, path)
 		}
 	}

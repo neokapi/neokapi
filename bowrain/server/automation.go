@@ -50,16 +50,6 @@ func builtInAutomationRules() []event.AutomationRule {
 				{Type: "auto_extract"},
 			},
 		},
-		// Fan out review tasks after source review (Bowrain AD-014). Source
-		// review is an independent workflow beside push convergence.
-		{
-			ID:        event.BuiltInRuleID("fan-out-after-source-review"),
-			Name:      "fan-out-after-source-review",
-			EventType: platev.EventSourceReviewCompleted,
-			Actions: []event.AutomationAction{
-				{Type: "create_review_tasks", Config: map[string]string{"mode": "review"}},
-			},
-		},
 	}
 }
 
@@ -257,7 +247,7 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 
 	case "create_source_review":
 		s.runAction(actionCtx, action.Type, cancel, func() {
-			s.createSourceReviewTask(actionCtx, action, ev, stepID)
+			s.createSourceReviewTask(actionCtx, ev, stepID)
 		})
 
 	case "write_overlay":
@@ -936,7 +926,7 @@ func reviewTaskText(taskType bstore.TaskType, locale string) string {
 }
 
 // createSourceReviewTask creates a source review task before language fan-out (Bowrain AD-014).
-func (s *Server) createSourceReviewTask(ctx context.Context, action event.AutomationAction, ev platev.Event, stepID string) {
+func (s *Server) createSourceReviewTask(ctx context.Context, ev platev.Event, stepID string) {
 	if s.ContentStore == nil || s.TaskStore == nil {
 		return
 	}
@@ -964,26 +954,14 @@ func (s *Server) createSourceReviewTask(ctx context.Context, action event.Automa
 		return
 	}
 
-	// Who the summons reaches. A rule that names a reviewer routes to exactly
-	// that person, as long as they are a member who may view the project.
-	// Otherwise it reaches every member entitled to edit the source
-	// (sourceOwners), with the first of them carrying the assignment. A run held
-	// below the translate_after level is blocked until somebody settles the
-	// source, so the hold must not depend on one member being available.
-	reviewer := action.Config["reviewer"]
-	if reviewer != "" {
-		if ok, err := s.memberMayView(ctx, reviewer, proj.WorkspaceID, proj.ID); err != nil || !ok {
-			slog.WarnContext(ctx, "create-source-review: the reviewer the rule names is not a member who may view the project; the source's editors are told instead",
-				"project", proj.ID, "rule", action.Name, "error", err)
-			reviewer = ""
-		}
-	}
-	owners := []string{reviewer}
-	if reviewer == "" {
-		owners = s.sourceOwners(ctx, proj)
-		if len(owners) > 0 {
-			reviewer = owners[0]
-		}
+	// The summons reaches every member entitled to edit the source, with the
+	// first of them carrying the assignment. A run held below the
+	// translate_after level is blocked until somebody settles the source, so
+	// the hold must not depend on one member being available.
+	owners := s.sourceOwners(ctx, proj)
+	reviewer := ""
+	if len(owners) > 0 {
+		reviewer = owners[0]
 	}
 
 	task := &bstore.Task{

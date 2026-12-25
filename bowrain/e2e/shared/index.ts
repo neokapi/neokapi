@@ -17,10 +17,9 @@ export type {
   Invite,
   BrandProfile,
   Stream,
-  Task,
   Notification,
   NotificationPreferences,
-  Activity,
+  FeedEntry,
   Entry,
   SyncContextEntry,
   ChannelAliasProposal,
@@ -48,11 +47,10 @@ export {
   MEMORY_ENTRIES,
   CONCEPTS,
   BRAND_PROFILE,
-  TASKS,
   AUTOMATION_RULES,
   STREAM,
 } from "./seed-data.js";
-export type { ProjectDef, TaskDef, AutomationRuleDef } from "./seed-data.js";
+export type { ProjectDef, AutomationRuleDef } from "./seed-data.js";
 
 // Seeder functions
 export {

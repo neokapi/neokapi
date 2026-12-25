@@ -3,7 +3,6 @@ package store
 import (
 	"database/sql"
 	"testing"
-	"time"
 
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
@@ -18,7 +17,7 @@ func newTestTaskStore(t *testing.T) *TaskStore {
 	return NewTaskStore(db.DB)
 }
 
-func TestTaskStore_CRUD(t *testing.T) {
+func TestTaskStore_CreateAndGet(t *testing.T) {
 	store := newTestTaskStore(t)
 	ctx := t.Context()
 
@@ -44,44 +43,6 @@ func TestTaskStore_CRUD(t *testing.T) {
 		assert.Equal(t, TaskPriorityHigh, got.Priority)
 		assert.Equal(t, "user-2", got.AssigneeID)
 	})
-
-	t.Run("update", func(t *testing.T) {
-		task := &Task{
-			WorkspaceID: "ws-1",
-			ProjectID:   "proj-1",
-			Type:        TaskReview,
-			Title:       "Review blocks",
-			CreatedBy:   "user-1",
-		}
-		require.NoError(t, store.Create(ctx, task))
-
-		task.Title = "Review all blocks"
-		task.Priority = TaskPriorityUrgent
-		err := store.Update(ctx, task)
-		require.NoError(t, err)
-
-		got, err := store.Get(ctx, "ws-1", task.ID)
-		require.NoError(t, err)
-		assert.Equal(t, "Review all blocks", got.Title)
-		assert.Equal(t, TaskPriorityUrgent, got.Priority)
-	})
-
-	t.Run("delete", func(t *testing.T) {
-		task := &Task{
-			WorkspaceID: "ws-1",
-			ProjectID:   "proj-1",
-			Type:        TaskCustom,
-			Title:       "Deletable task",
-			CreatedBy:   "user-1",
-		}
-		require.NoError(t, store.Create(ctx, task))
-
-		err := store.Delete(ctx, "ws-1", task.ID)
-		require.NoError(t, err)
-
-		_, err = store.Get(ctx, "ws-1", task.ID)
-		assert.Error(t, err)
-	})
 }
 
 func TestTaskStore_Lifecycle(t *testing.T) {
@@ -97,16 +58,6 @@ func TestTaskStore_Lifecycle(t *testing.T) {
 	}
 	require.NoError(t, store.Create(ctx, task))
 	assert.Equal(t, TaskStatusOpen, task.Status)
-
-	t.Run("assign sets in_progress", func(t *testing.T) {
-		err := store.Assign(ctx, "ws-1", task.ID, "user-2")
-		require.NoError(t, err)
-
-		got, err := store.Get(ctx, "ws-1", task.ID)
-		require.NoError(t, err)
-		assert.Equal(t, TaskStatusInProgress, got.Status)
-		assert.Equal(t, "user-2", got.AssigneeID)
-	})
 
 	t.Run("complete sets completed", func(t *testing.T) {
 		err := store.Complete(ctx, "ws-1", task.ID, "user-2")
@@ -128,27 +79,6 @@ func TestTaskStore_Lifecycle(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "user-2", got.CompletedBy) // unchanged
 	})
-}
-
-func TestTaskStore_Cancel(t *testing.T) {
-	store := newTestTaskStore(t)
-	ctx := t.Context()
-
-	task := &Task{
-		WorkspaceID: "ws-1",
-		ProjectID:   "proj-1",
-		Type:        TaskReview,
-		Title:       "Cancellable task",
-		CreatedBy:   "user-1",
-	}
-	require.NoError(t, store.Create(ctx, task))
-
-	err := store.Cancel(ctx, "ws-1", task.ID)
-	require.NoError(t, err)
-
-	got, err := store.Get(ctx, "ws-1", task.ID)
-	require.NoError(t, err)
-	assert.Equal(t, TaskStatusCancelled, got.Status)
 }
 
 func TestTaskStore_ListFilters(t *testing.T) {
@@ -177,122 +107,33 @@ func TestTaskStore_ListFilters(t *testing.T) {
 		assert.Len(t, result.Tasks, 2)
 	})
 
-	t.Run("filter by assignee", func(t *testing.T) {
-		result, err := store.List(ctx, TaskQuery{WorkspaceID: "ws-1", AssigneeID: "user-1"})
-		require.NoError(t, err)
-		assert.Len(t, result.Tasks, 2)
-	})
-
 	t.Run("filter by type", func(t *testing.T) {
 		result, err := store.List(ctx, TaskQuery{WorkspaceID: "ws-1", Type: string(TaskReview)})
 		require.NoError(t, err)
 		assert.Len(t, result.Tasks, 1)
 		assert.Equal(t, "T2", result.Tasks[0].Title)
 	})
+}
 
-	t.Run("filter by priority", func(t *testing.T) {
-		result, err := store.List(ctx, TaskQuery{WorkspaceID: "ws-1", Priority: string(TaskPriorityUrgent)})
+// Pages follow each other by the cursor until every task was listed once.
+func TestTaskStore_ListPages(t *testing.T) {
+	store := newTestTaskStore(t)
+	ctx := t.Context()
+	want := []string{"third", "second", "first"}
+	for _, title := range []string{"first", "second", "third"} {
+		require.NoError(t, store.Create(ctx, &Task{WorkspaceID: "ws-1", ProjectID: "proj-1", Type: TaskReview, Title: title, CreatedBy: "u0"}))
+	}
+
+	var got []string
+	q := TaskQuery{WorkspaceID: "ws-1", Limit: 1}
+	for range want {
+		page, err := store.List(ctx, q)
 		require.NoError(t, err)
-		assert.Len(t, result.Tasks, 1)
-		assert.Equal(t, "T3", result.Tasks[0].Title)
-	})
-}
-
-func TestTaskStore_DueAt(t *testing.T) {
-	store := newTestTaskStore(t)
-	ctx := t.Context()
-
-	due := time.Now().UTC().Add(24 * time.Hour)
-	task := &Task{
-		WorkspaceID: "ws-1",
-		ProjectID:   "proj-1",
-		Type:        TaskTranslate,
-		Title:       "Due task",
-		CreatedBy:   "user-1",
-		DueAt:       &due,
+		require.Len(t, page.Tasks, 1)
+		got, q.Cursor = append(got, page.Tasks[0].Title), page.NextCursor
 	}
-	require.NoError(t, store.Create(ctx, task))
-
-	got, err := store.Get(ctx, "ws-1", task.ID)
-	require.NoError(t, err)
-	require.NotNil(t, got.DueAt)
-	assert.WithinDuration(t, due, *got.DueAt, time.Second)
-}
-
-func TestTaskStore_DueBeforeFilter(t *testing.T) {
-	store := newTestTaskStore(t)
-	ctx := t.Context()
-
-	now := time.Now().UTC()
-	dueIn12h := now.Add(12 * time.Hour)
-	dueIn48h := now.Add(48 * time.Hour)
-
-	// Task due in 12h (within 24h horizon).
-	t1 := &Task{
-		WorkspaceID: "ws-1",
-		ProjectID:   "proj-1",
-		Type:        TaskTranslate,
-		Title:       "Due soon",
-		CreatedBy:   "user-1",
-		AssigneeID:  "user-2",
-		DueAt:       &dueIn12h,
-	}
-	require.NoError(t, store.Create(ctx, t1))
-
-	// Task due in 48h (outside 24h horizon).
-	t2 := &Task{
-		WorkspaceID: "ws-1",
-		ProjectID:   "proj-1",
-		Type:        TaskTranslate,
-		Title:       "Due later",
-		CreatedBy:   "user-1",
-		AssigneeID:  "user-2",
-		DueAt:       &dueIn48h,
-	}
-	require.NoError(t, store.Create(ctx, t2))
-
-	// Task with no due date.
-	t3 := &Task{
-		WorkspaceID: "ws-1",
-		ProjectID:   "proj-1",
-		Type:        TaskTranslate,
-		Title:       "No deadline",
-		CreatedBy:   "user-1",
-		AssigneeID:  "user-2",
-	}
-	require.NoError(t, store.Create(ctx, t3))
-
-	horizon := now.Add(24 * time.Hour)
-	result, err := store.List(ctx, TaskQuery{
-		DueBefore: &horizon,
-	})
-	require.NoError(t, err)
-	assert.Len(t, result.Tasks, 1)
-	assert.Equal(t, "Due soon", result.Tasks[0].Title)
-}
-
-func TestTaskStore_DueBeforeFilter_IncludesExactMatch(t *testing.T) {
-	store := newTestTaskStore(t)
-	ctx := t.Context()
-
-	due := time.Now().UTC().Add(24 * time.Hour)
-	task := &Task{
-		WorkspaceID: "ws-1",
-		ProjectID:   "proj-1",
-		Type:        TaskTranslate,
-		Title:       "Exact deadline",
-		CreatedBy:   "user-1",
-		DueAt:       &due,
-	}
-	require.NoError(t, store.Create(ctx, task))
-
-	// Query with DueBefore exactly at the task's due time.
-	result, err := store.List(ctx, TaskQuery{
-		DueBefore: &due,
-	})
-	require.NoError(t, err)
-	assert.Len(t, result.Tasks, 1)
-	assert.Equal(t, "Exact deadline", result.Tasks[0].Title)
+	assert.Equal(t, want, got)
+	assert.Empty(t, q.Cursor)
 }
 
 func TestTaskStore_TypesFilter(t *testing.T) {
@@ -358,93 +199,6 @@ func TestTaskStore_TypesFilter(t *testing.T) {
 	})
 }
 
-func TestTaskStore_Counts(t *testing.T) {
-	store := newTestTaskStore(t)
-	ctx := t.Context()
-
-	seed := []*Task{
-		{WorkspaceID: "ws-1", ProjectID: "proj-1", Type: TaskReview, Title: "open-1", CreatedBy: "u0"},
-		{WorkspaceID: "ws-1", ProjectID: "proj-1", Type: TaskReview, Title: "open-2", CreatedBy: "u0"},
-		{WorkspaceID: "ws-1", ProjectID: "proj-1", Type: TaskReview, Title: "in-progress", CreatedBy: "u0"},
-		{WorkspaceID: "ws-1", ProjectID: "proj-1", Type: TaskTranslate, Title: "translate", CreatedBy: "u0"},
-		{WorkspaceID: "ws-2", ProjectID: "proj-9", Type: TaskReview, Title: "other-workspace", CreatedBy: "u0"},
-	}
-	for _, task := range seed {
-		require.NoError(t, store.Create(ctx, task))
-	}
-	require.NoError(t, store.Assign(ctx, "ws-1", seed[2].ID, "u1"))
-	require.NoError(t, store.Complete(ctx, "ws-1", seed[3].ID, "u1"))
-
-	t.Run("groups the workspace by status", func(t *testing.T) {
-		counts, err := store.Counts(ctx, TaskQuery{WorkspaceID: "ws-1"})
-		require.NoError(t, err)
-		assert.Equal(t, 4, counts.Total)
-		assert.Equal(t, 2, counts.ByStatus[string(TaskStatusOpen)])
-		assert.Equal(t, 1, counts.ByStatus[string(TaskStatusInProgress)])
-		assert.Equal(t, 1, counts.ByStatus[string(TaskStatusCompleted)])
-		assert.Equal(t, 0, counts.ByStatus[string(TaskStatusCancelled)])
-	})
-
-	t.Run("honours the same filters as List", func(t *testing.T) {
-		counts, err := store.Counts(ctx, TaskQuery{
-			WorkspaceID: "ws-1",
-			Types:       []string{string(TaskReview)},
-		})
-		require.NoError(t, err)
-		assert.Equal(t, 3, counts.Total)
-		assert.Equal(t, 2, counts.ByStatus[string(TaskStatusOpen)])
-		assert.Equal(t, 1, counts.ByStatus[string(TaskStatusInProgress)])
-		assert.Equal(t, 0, counts.ByStatus[string(TaskStatusCompleted)])
-	})
-
-	t.Run("the projects in view, and tasks of no project", func(t *testing.T) {
-		for _, project := range []string{"proj-2", ""} {
-			require.NoError(t, store.Create(ctx, &Task{WorkspaceID: "ws-3", ProjectID: project, Type: TaskReview, Title: "of " + project, CreatedBy: "u0"}))
-		}
-		for _, tc := range []struct {
-			name string
-			set  []string
-			want []string
-		}{
-			{"unrestricted", nil, []string{"of ", "of proj-2"}},
-			{"the project", []string{"proj-2"}, []string{"of proj-2"}},
-			{"the project and no project", []string{"proj-2", ""}, []string{"of ", "of proj-2"}},
-			{"no project", []string{"proj-1", ""}, []string{"of "}},
-			{"another project", []string{"proj-1"}, nil},
-			{"empty set", []string{}, nil},
-		} {
-			q := TaskQuery{WorkspaceID: "ws-3", ProjectIDs: tc.set, Limit: 1}
-			counts, err := store.Counts(ctx, q)
-			require.NoError(t, err)
-			assert.Equal(t, len(tc.want), counts.Total, tc.name)
-			// Every page is full until the last, so the limit was applied to
-			// the rows in view.
-			var titles []string
-			for range tc.want {
-				page, err := store.List(ctx, q)
-				require.NoError(t, err)
-				require.Len(t, page.Tasks, 1, tc.name)
-				titles, q.Cursor = append(titles, page.Tasks[0].Title), page.NextCursor
-			}
-			assert.Empty(t, q.Cursor, tc.name)
-			assert.Equal(t, tc.want, titles, tc.name)
-		}
-	})
-
-	t.Run("counts the whole set, not the page", func(t *testing.T) {
-		counts, err := store.Counts(ctx, TaskQuery{WorkspaceID: "ws-1", Limit: 1})
-		require.NoError(t, err)
-		assert.Equal(t, 4, counts.Total)
-	})
-
-	t.Run("every known status is present, zero-filled", func(t *testing.T) {
-		counts, err := store.Counts(ctx, TaskQuery{WorkspaceID: "ws-nothing"})
-		require.NoError(t, err)
-		assert.Equal(t, 0, counts.Total)
-		assert.Len(t, counts.ByStatus, 4)
-	})
-}
-
 // Every read and write by task id answers only within the workspace it names.
 func TestTaskStore_OtherWorkspacesTask(t *testing.T) {
 	store := newTestTaskStore(t)
@@ -454,17 +208,11 @@ func TestTaskStore_OtherWorkspacesTask(t *testing.T) {
 
 	_, err := store.Get(ctx, "ws-2", task.ID)
 	require.ErrorIs(t, err, sql.ErrNoRows)
-	require.NoError(t, store.Assign(ctx, "ws-2", task.ID, "u9"))
 	require.NoError(t, store.Complete(ctx, "ws-2", task.ID, "u9"))
-	require.NoError(t, store.Cancel(ctx, "ws-2", task.ID))
-	require.NoError(t, store.Delete(ctx, "ws-2", task.ID))
-	moved := *task
-	moved.WorkspaceID, moved.Title = "ws-2", "Changed"
-	require.NoError(t, store.Update(ctx, &moved))
 
 	got, err := store.Get(ctx, "ws-1", task.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "Mine", got.Title)
 	assert.Equal(t, TaskStatusOpen, got.Status)
-	assert.Empty(t, got.AssigneeID)
+	assert.Empty(t, got.CompletedBy)
 }

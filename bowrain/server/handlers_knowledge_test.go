@@ -156,7 +156,6 @@ func TestKnowledgeRoutesRegistered(t *testing.T) {
 		"PUT /:ws/markets/:mid",
 		"DELETE /:ws/markets/:mid",
 		"GET /:ws/changesets",
-		"GET /:ws/changesets/counts",
 		"POST /:ws/changesets",
 		"GET /:ws/changesets/:id",
 		"PATCH /:ws/changesets/:id",
@@ -910,16 +909,6 @@ func (f *fakeKnowledgeStore) ListOpenChanges(ctx context.Context, ws string) ([]
 				open.Releases = open.Releases || op.Op == knowledge.OpLogRelease
 			}
 			out = append(out, open)
-		}
-	}
-	return out, nil
-}
-
-func (f *fakeKnowledgeStore) CountChangeSetsByStatus(_ context.Context, ws string) (map[knowledge.ChangeSetStatus]int, error) {
-	out := map[knowledge.ChangeSetStatus]int{}
-	for _, cs := range f.changesets {
-		if cs.WorkspaceID == ws {
-			out[cs.Status]++
 		}
 	}
 	return out, nil

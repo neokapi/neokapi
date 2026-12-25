@@ -53,7 +53,7 @@ interface NotificationEmailProps {
  * Branded immediate notification email for Bowrain.
  *
  * Sent for urgent/high-priority notifications that need immediate attention
- * (e.g. quality gate failures, deadline approaching, flow failures).
+ * (e.g. quality gate failures, flow failures).
  */
 export const NotificationEmail = ({
   title,

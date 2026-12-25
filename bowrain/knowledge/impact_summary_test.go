@@ -96,21 +96,3 @@ func TestStoreSummariesCarryOpCounts(t *testing.T) {
 	}
 	assert.Equal(t, map[string]int{"cs-empty": 0, "cs-full": 3}, counts)
 }
-
-func TestCountChangeSetsByStatusBuckets(t *testing.T) {
-	s := newMemStore()
-	ctx := t.Context()
-	for _, id := range []string{"a", "b"} {
-		require.NoError(t, s.CreateChangeSet(ctx, &ChangeSet{WorkspaceID: "ws", ID: id}))
-	}
-	require.NoError(t, s.CreateChangeSet(ctx, &ChangeSet{WorkspaceID: "other", ID: "c"}))
-	require.NoError(t, s.AppendOp(ctx, &ChangeSetOp{
-		WorkspaceID: "ws", ChangesetID: "a", Op: OpConceptCreate, Payload: json.RawMessage(`null`),
-	}))
-	require.NoError(t, s.SetChangeSetStatus(ctx, "ws", "a", ChangeSetInReview))
-
-	got, err := s.CountChangeSetsByStatus(ctx, "ws")
-	require.NoError(t, err)
-	assert.Equal(t, map[ChangeSetStatus]int{ChangeSetDraft: 1, ChangeSetInReview: 1}, got,
-		"another workspace's change-sets are not this workspace's")
-}

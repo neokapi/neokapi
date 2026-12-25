@@ -541,3 +541,20 @@ func contextDeckMode(c platev.ContextChange) string {
 	}
 	return "pending"
 }
+
+// activityWorkspaceID returns the id of the workspace the request names, and
+// answers the request itself when it cannot. A server without accounts has no
+// workspaces, and files under the address.
+func (s *Server) activityWorkspaceID(c *echo.Context) (string, error) {
+	if wsID, _ := c.Get("workspace_id").(string); wsID != "" {
+		return wsID, nil
+	}
+	if s.AuthStore == nil {
+		return c.Param("ws"), nil
+	}
+	w, err := s.requestWorkspace(c)
+	if err != nil {
+		return "", err
+	}
+	return w.ID, nil
+}

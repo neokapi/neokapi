@@ -128,8 +128,8 @@ export const WeeklySummary: Story = {
         label: "Tasks",
         items: [
           {
-            title: "Deadline approaching: Translate settings page",
-            body: "Due in 24 hours. 8 blocks remaining in de-DE.",
+            title: "Review the German translations",
+            body: "8 texts of the settings page wait for a review.",
             priority: "high",
           },
           {
@@ -244,8 +244,8 @@ export const HighPriorityOnly: Story = {
         label: "Tasks",
         items: [
           {
-            title: "Deadline approaching: Review mobile content",
-            body: "Due tomorrow. 42 blocks awaiting review in ja-JP.",
+            title: "Review the Japanese translations",
+            body: "42 texts of the mobile app wait for a review.",
             priority: "high",
           },
         ],

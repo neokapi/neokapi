@@ -110,7 +110,6 @@ function createMockAdapter(): ApiAdapter {
     deleteVoiceProfile: vi.fn(),
     getVoiceSummary: vi.fn(),
     getVoiceTrends: vi.fn(),
-    listActivities: vi.fn(),
     getNotificationPreferences: vi.fn(),
     updateNotificationPreferences: vi.fn(),
   } as ApiAdapter;
