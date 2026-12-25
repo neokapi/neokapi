@@ -28,6 +28,10 @@ import (
 type Document struct {
 	Path   string
 	Blocks []*model.Block
+	// Keyed says that the format names each block by a key of the file, as a JSON
+	// catalog does, and not by its place. The items of a list have a number in
+	// their key and are named by their place all the same.
+	Keyed bool
 }
 
 // DocUnit is a document the project already knows about.

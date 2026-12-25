@@ -32,6 +32,7 @@
 package reconcile
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -49,6 +50,13 @@ type Prior struct {
 	Scope       string
 	ContentHash string
 	ContextHash string
+	// Place counts the blocks of the document from 1, and is zero where the
+	// caller does not know the order the document had.
+	Place int
+	// Decided names what was decided about the block, in any form that is equal
+	// for equal decisions, and is empty where nothing was. It is read for texts
+	// the document holds more than once.
+	Decided string
 }
 
 // Kind is how a block in the current read relates to what came before.
@@ -87,6 +95,10 @@ type Result struct {
 	Block *model.Block
 	Key   string
 	Kind  Kind
+	// Unsettled marks a New block whose words were in the document before, once
+	// or more, with a decision that nothing assigns to this block or to an equal
+	// one beside it.
+	Unsettled bool
 }
 
 // Identify returns the two hashes reconcile matches on, for one block in one
@@ -125,19 +137,28 @@ func Identify(scope string, b *model.Block) Prior {
 // to the same keys wherever it is read: by a producer and by a venue, in a pull
 // request's overlay and on main.
 //
-// Matching runs strongest signal first: both hashes, then content within the
+// Texts the document holds more than once are settled first where their names
+// moved (Document.repeats).
+//
+// Matching then runs strongest signal first: both hashes, then content within the
 // block's own document, then content anywhere, then context alone. Each pass
 // consumes the priors it claims, so a prior is claimed at most once and two
 // blocks can never resolve to the same key, which is what keeps one block's
 // approval from silently approving another.
 func Blocks(scope, path string, current []*model.Block, prior []Prior) []Result {
+	return Document{Path: path, Blocks: current}.Resolve(scope, prior)
+}
+
+// Resolve resolves each block of d to a stable key, as Blocks does.
+func (d Document) Resolve(scope string, prior []Prior) []Result {
 	pool := newPool(prior)
-	out := make([]Result, len(current))
-	ids := make([]Prior, len(current))
-	for i, b := range current {
+	out := make([]Result, len(d.Blocks))
+	ids := make([]Prior, len(d.Blocks))
+	for i, b := range d.Blocks {
 		ids[i] = Identify(scope, b)
 		out[i] = Result{Block: b}
 	}
+	d.repeats(out, ids, scope, prior, pool)
 
 	// Strongest signal first, so an exact match is never stolen by a weaker one.
 	// Both passes below run over the blocks left unresolved by the pass above.
@@ -180,14 +201,14 @@ func Blocks(scope, path string, current []*model.Block, prior []Prior) []Result 
 		return pool.take(ctxKey(id.Scope, id.ContextHash))
 	}, Edited)
 
-	mint(out, ids, mintScope(scope, path))
+	mint(out, ids, mintScope(scope, d.Path), prior)
 	return out
 }
 
 // resolve fills in every still-unresolved block that lookup can claim.
 func resolve(out []Result, ids []Prior, lookup func(Prior) (string, bool), kind Kind) {
 	for i := range out {
-		if out[i].Key != "" {
+		if out[i].Key != "" || out[i].Unsettled {
 			continue
 		}
 		if key, ok := lookup(ids[i]); ok {
@@ -214,8 +235,17 @@ func resolve(out []Result, ids []Prior, lookup func(Prior) (string, bool), kind 
 // The document is part of the mint for the reason scope is part of the
 // context lookup: two identical paragraphs in two documents are two blocks,
 // and a key derived from content and context alone would give them one.
-func mint(out []Result, ids []Prior, docScope string) {
+//
+// An unsettled block has the words and often the name of a prior, whose key a
+// mint would repeat, so its key is none that a prior holds.
+func mint(out []Result, ids []Prior, docScope string, prior []Prior) {
 	taken := map[string]bool{}
+	held := map[string]bool{}
+	if slices.ContainsFunc(out, func(r Result) bool { return r.Unsettled }) {
+		for _, u := range prior {
+			held[u.Key] = true
+		}
+	}
 	for i := range out {
 		if out[i].Key != "" {
 			taken[out[i].Key] = true
@@ -228,7 +258,7 @@ func mint(out []Result, ids []Prior, docScope string) {
 		base := "u-" + model.ComputeContentHash(
 			docScope + "|" + ids[i].ContentHash + "|" + ids[i].ContextHash)[:16]
 		key := base
-		for n := 2; taken[key]; n++ {
+		for n := 2; taken[key] || out[i].Unsettled && held[key]; n++ {
 			key = base + "-" + strconv.Itoa(n)
 		}
 		taken[key] = true

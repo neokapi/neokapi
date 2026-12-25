@@ -303,6 +303,16 @@ func TestPushOutput_FormatText_RefusedVerdicts(t *testing.T) {
 			absent:   []string{"not accepted"},
 		},
 		{
+			name: "a rejection the platform put on one more text",
+			out: PushOutput{BlocksPushed: 3, RejectionsRepeated: []venue.RepeatedRejections{
+				{ItemName: "guide.md", Variant: "nb", Count: 1}, {ItemName: "guide.md", Variant: "de", Count: 2}}},
+			contains: []string{
+				"1 rejection in guide.md (nb) also holds back another text with the same words",
+				"2 rejections in guide.md (de) also hold back other texts with the same words",
+			},
+			absent: []string{"not accepted"},
+		},
+		{
 			name: "a push the platform accepted whole says nothing about it",
 			out:  PushOutput{BlocksPushed: 47},
 			absent: []string{

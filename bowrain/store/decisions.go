@@ -608,6 +608,34 @@ func (s *PostgresStore) ListRejectedDecisions(ctx context.Context, projectID, st
 	return scanUnitDecisions(rows, projectID, stream)
 }
 
+// ListVerdicts implements platstore.VerdictReader.
+func (s *PostgresStore) ListVerdicts(ctx context.Context, projectID, stream string) ([]platstore.UnitVerdict, error) {
+	return listVerdicts(ctx, s.db.DB, projectID, storeutil.DefaultStream(stream), "")
+}
+
+// listVerdicts reads the verdicts on the live items of a stream on q, or on one
+// of them when itemName is set.
+func listVerdicts(ctx context.Context, q Runner, projectID, stream, itemName string) ([]platstore.UnitVerdict, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT item_name, unit, variant, review_state FROM unit_decisions
+		 WHERE project_id=$1 AND stream=$2 AND review_state <> '' AND ($3::text = '' OR item_name=$3) AND `+decisionOnLiveItem+`
+		 ORDER BY item_name, unit, variant`,
+		projectID, stream, itemName)
+	if err != nil {
+		return nil, fmt.Errorf("list verdicts: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.UnitVerdict
+	for rows.Next() {
+		var v platstore.UnitVerdict
+		if err := rows.Scan(&v.ItemName, &v.Unit, &v.Variant, &v.ReviewState); err != nil {
+			return nil, fmt.Errorf("scan verdict: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 // unitDecisionColumns are the columns scanUnitDecisions reads, in its order.
 const unitDecisionColumns = `item_name, unit, variant, status, revision, basis, review_state,
 			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at`

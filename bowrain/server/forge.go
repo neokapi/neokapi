@@ -560,6 +560,15 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 		}
 	}
 
+	rows, err := s.ContentStore.ListBlockHashes(ctx, proj.ID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("list the places of the texts: %w", err)
+	}
+	unplaced := map[string]bool{}
+	for _, row := range rows {
+		unplaced[row.ItemName] = unplaced[row.ItemName] || row.Position == 0 && !row.Gone
+	}
+
 	var out []platconn.DocumentTranslation
 	for _, item := range storeItems {
 		if translations[item.Name] {
@@ -594,6 +603,7 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 				Locale:       locale,
 				SourceLocale: proj.DefaultSourceLanguage,
 				Texts:        slices.Clone(texts),
+				Ordered:      !unplaced[item.Name],
 			}
 			if doc.Path == doc.Source {
 				continue

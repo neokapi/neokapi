@@ -264,6 +264,8 @@ func (c *FileConnector) fetchFile(ctx context.Context, path string) (*platconn.C
 		Format:      formatName,
 		Blocks:      blocks,
 		LastChanged: lastChanged,
+
+		NamesBlocksByKey: c.formatRegistry.NamesBlocksByKey(registry.FormatID(formatName)),
 	}, nil
 }
 

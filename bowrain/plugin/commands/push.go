@@ -198,6 +198,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 	if pr.Governance != nil {
 		out.VerdictsRefused = pr.Governance.Refusals
 		out.SourceApprovalsProposed = pr.Governance.Proposed
+		out.RejectionsRepeated = pr.Governance.Repeated
 	}
 	if pr.Brand != nil {
 		out.VoiceProfile = pr.Brand.Name

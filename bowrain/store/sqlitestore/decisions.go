@@ -257,6 +257,28 @@ func (s *SQLiteStore) ListUnitDecisions(ctx context.Context, projectID, stream s
 	return out, rows.Err()
 }
 
+// ListVerdicts implements platstore.VerdictReader.
+func (s *SQLiteStore) ListVerdicts(ctx context.Context, projectID, stream string) ([]platstore.UnitVerdict, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT item_name, unit, variant, review_state FROM unit_decisions
+		 WHERE project_id=? AND stream=? AND review_state <> ''
+		 ORDER BY item_name, unit, variant`,
+		projectID, storeutil.DefaultStream(stream))
+	if err != nil {
+		return nil, fmt.Errorf("list verdicts: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.UnitVerdict
+	for rows.Next() {
+		var v platstore.UnitVerdict
+		if err := rows.Scan(&v.ItemName, &v.Unit, &v.Variant, &v.ReviewState); err != nil {
+			return nil, fmt.Errorf("scan verdict: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 // ListRejectedDecisions implements platstore.RejectionReader.
 func (s *SQLiteStore) ListRejectedDecisions(ctx context.Context, projectID, stream, variant string) ([]venue.UnitDecision, error) {
 	stream = storeutil.DefaultStream(stream)

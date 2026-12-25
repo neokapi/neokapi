@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -94,7 +95,7 @@ func ReplaceItemBlocksInSteps(ctx context.Context, bs ItemBlockReplacer, project
 			}
 			priors = append(priors, ItemBlockPrior(item.ID, sb.SourceID, sb.Block.ID, sb.ContentHash, sb.ContextHash))
 		}
-		ResolveItemBlockKeys(item.ID, itemName, blocks, priors)
+		ResolveItemBlockKeys(item.ID, itemName, false, blocks, priors)
 		held := HeldByUnit(rows)
 		changed = TextsChanged(held, blocks)
 		gate.Govern(itemName, blocks, held)
@@ -158,15 +159,46 @@ func ItemBlockPrior(itemID, sourceID, rowID, contentHash, contextHash string) re
 	return reconcile.Prior{Key: key, Scope: itemID, ContentHash: contentHash, ContextHash: contextHash}
 }
 
+// PlacePriors completes the priors of one item, given in the order the item
+// reads: the place of each, when placed says that a push or an upload recorded
+// the order of all of them, and the verdicts on each. With both, equal texts of
+// the item keep their own keys (reconcile.Document.Resolve).
+func PlacePriors(priors []reconcile.Prior, placed bool, verdicts []UnitVerdict) {
+	decided := DecidedByUnit(verdicts)
+	for i := range priors {
+		if placed {
+			priors[i].Place = i + 1
+		}
+		priors[i].Decided = decided[priors[i].Key]
+	}
+}
+
+// DecidedByUnit names what was decided on each unit of one item, in a form that
+// is equal for units with the same verdicts (reconcile.Prior.Decided). verdicts
+// are in the order a VerdictReader lists them.
+func DecidedByUnit(verdicts []UnitVerdict) map[string]string {
+	of := map[string][]string{}
+	for _, v := range verdicts {
+		of[v.Unit] = append(of[v.Unit], v.Variant, v.ReviewState)
+	}
+	out := make(map[string]string, len(of))
+	for unit, said := range of {
+		text, _ := json.Marshal(said)
+		out[unit] = string(text)
+	}
+	return out
+}
+
 // ResolveItemBlockKeys sets each block's Key to the durable key a push
 // resolves for it (host.ResolveIdentity): the key of the prior it matches, or
 // a key minted from the item's name when it matches none. Priors match in the
 // item's scope, its id. The mint reads the name, so the same file stored in
 // two streams, such as a pull request's overlay and main, mints the same keys
 // (reconcile.Blocks). A read that sets no key is otherwise keyed by its reader
-// names, which never match the rows a push stored.
-func ResolveItemBlockKeys(itemID, itemName string, blocks []*model.Block, priors []reconcile.Prior) {
-	for _, r := range reconcile.Blocks(itemID, itemName, blocks, priors) {
+// names, which never match the rows a push stored. keyed says that the names are
+// keys of the file (Item.NamesBlocksByKey).
+func ResolveItemBlockKeys(itemID, itemName string, keyed bool, blocks []*model.Block, priors []reconcile.Prior) {
+	for _, r := range (reconcile.Document{Path: itemName, Blocks: blocks, Keyed: keyed}).Resolve(itemID, priors) {
 		if r.Block != nil {
 			r.Block.Key = r.Key
 		}

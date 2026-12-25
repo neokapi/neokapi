@@ -22,7 +22,7 @@ func translated(t *testing.T, c platconn.IntegrationConnector, source, path stri
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	doc := platconn.DocumentTranslation{
-		Source: source, Path: path, Format: items[0].Format, Locale: "fr", SourceLocale: "en",
+		Source: source, Path: path, Format: items[0].Format, Locale: "fr", SourceLocale: "en", Ordered: true,
 	}
 	for _, r := range reconcile.Blocks(source, source, items[0].Blocks, nil) {
 		id := model.ComputeIdentity(r.Block)

@@ -859,6 +859,8 @@ func editorAddFilesInternal(ctx context.Context, cs store.ContentStore, formatRe
 			CollectionID: collectionID,
 			BlockIndex:   result.BlockIndexJSON,
 			Properties:   map[string]string{},
+
+			NamesBlocksByKey: formatReg.NamesBlocksByKey(fmtID),
 		}
 		replaced, err := store.StoreReadItem(ctx, cs, projectID, stream, item, result)
 		if replaced.Changed {
