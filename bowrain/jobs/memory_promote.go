@@ -103,11 +103,19 @@ func PromoteDecisionsToMemory(
 			continue
 		}
 		// Where this item's content sits, rendered as the translate step asks
-		// from (BuildTranslateConfig's Point), so the step that drafts the
-		// block's next version reads this answer from the same place.
-		point := CollectionPoint(TranslateBinding{
+		// from (GoverningContext.Place), so the step that drafts the block's
+		// next version reads this answer from the same place. An answer whose
+		// place cannot be read is not promoted: at the project's default point
+		// it would steer content that sits elsewhere.
+		col, err := TranslateBinding{
 			Store: cs, ProjectID: projectID, Stream: stream, ItemName: itemName,
-		}.Collection(ctx))
+		}.Collection(ctx)
+		if err != nil {
+			slog.WarnContext(ctx, "memory promotion: the item's place was not read, so its answers are not promoted",
+				"project", projectID, "item", itemName, "error", err)
+			continue
+		}
+		point := CollectionPoint(col)
 		bySource := map[string]*venue.StoredBlock{}
 		for _, sb := range rows {
 			if sb.SourceID != "" {

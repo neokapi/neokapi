@@ -844,7 +844,7 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if len(proposed) > 0 {
+	if len(proposed) > 0 || d.Voice != nil {
 		if st.member, err = s.memberEverywhere(c, st.member); err != nil {
 			return err
 		}

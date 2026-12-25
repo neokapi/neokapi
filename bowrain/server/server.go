@@ -1824,6 +1824,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	s.registerContextGraphRoutes(g)
 
 	// Brand profiles, Bowrain AD-011: /:ws/voice-profiles
+	g.GET("/permissions", s.HandleGetWorkspacePermissions)
 	g.GET("/voice-profiles", s.HandleListVoiceProfiles)
 	g.POST("/voice-profiles", s.HandleCreateVoiceProfile)
 	g.GET("/voice-profiles/:id", s.HandleGetVoiceProfile)

@@ -78,6 +78,25 @@ export function RollupMatrix({ onOpenProject }: RollupMatrixProps) {
   );
 }
 
+/** What stands in place of a project's voice: that none is bound, or why the bound one is not named. */
+function NoVoice({ state }: { state: VoiceRollupEntry["voice_state"] }) {
+  if (!state) return <span className="text-muted-foreground/60">no voice</span>;
+  const unread = state === "unread";
+  return (
+    <SimpleTooltip
+      content={
+        unread
+          ? t("The voice of this project could not be read just now. Reload the page to try again.")
+          : t("The voice bound to this project no longer exists, or a rule in it cannot be used.")
+      }
+    >
+      <span data-voice-state={state} tabIndex={0} className="text-warning-ink">
+        {unread ? t("voice not read") : t("voice not usable")}
+      </span>
+    </SimpleTooltip>
+  );
+}
+
 function ProjectRow({
   row,
   bar = DEFAULT_MIN_SCORE,
@@ -100,7 +119,7 @@ function ProjectRow({
       </span>
       <div className="hidden text-[11px] text-muted-foreground @2xl:contents">
         <span data-slot="dashboard-project-profile" className="truncate" translate="no">
-          {row.profile_name ?? <span className="text-muted-foreground/60">no voice</span>}
+          {row.profile_name ?? <NoVoice state={row.voice_state} />}
         </span>
         <span className="text-right text-sm tabular-nums">
           {row.overall === null ? (

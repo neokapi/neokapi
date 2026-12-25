@@ -275,7 +275,7 @@ func (s *SQLiteStore) GetProfile(ctx context.Context, id string) (*coreprofile.V
 			&p.MinScore, &p.Version,
 			&createdStr, &updatedStr, &p.CreatedBy)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("profile not found: %s", id)
+		return nil, fmt.Errorf("%w: %s", coreprofile.ErrProfileNotFound, id)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get profile: %w", err)

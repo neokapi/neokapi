@@ -37,7 +37,13 @@ no expectation is written by hand:
 - a person with the row's `Govern` permission at the reach is admitted. A
   permission limited to a region admits a write only where the region covers
   every point it changes, and any other becomes a suggestion
-  (`admission/region_test.go`, `terms_region_test.go`);
+  (`admission/region_test.go`, `terms_region_test.go`). A voice belongs to the
+  workspace and holds wherever a project binds it, so a change to one governs
+  the whole project, and no region covers it. It lands in every project of the
+  workspace, so `Server.writeVoiceProfile` refuses a member whose rights in one of
+  them were not read (`Server.judgedEverywhere`);
+- a write of terms, of a voice or of where rules apply whose content is missing
+  or does not decode is refused to everybody (`logTx.readable`);
 - any other governed write becomes a suggestion, on every path: a translator's,
   a narrowed token's, a claim token's, and a tool's, which never changes
   governance or `kapi.yaml` settings itself (`contextop.PersonDecides`);

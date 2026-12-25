@@ -21,6 +21,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/resilience"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -309,8 +310,12 @@ type ContextScanApproveResponse struct {
 	ConceptIDs       []string              `json:"concept_ids"`
 	// ConceptsProposed counts the terms marked do-not-translate, each proposed in
 	// a change-set of its own, and ChangeSetIDs names those change-sets.
-	ConceptsProposed int      `json:"concepts_proposed,omitempty"`
-	ChangeSetIDs     []string `json:"change_set_ids,omitempty"`
+	ConceptsProposed int `json:"concepts_proposed,omitempty"`
+	// ConceptsSuggested counts the terms that stand as suggestions until a
+	// member who manages terms in the whole workspace decides them, as the
+	// profile does when ProfileAction is "suggested".
+	ConceptsSuggested int      `json:"concepts_suggested,omitempty"`
+	ChangeSetIDs      []string `json:"change_set_ids,omitempty"`
 	// ProjectCreated is the project the approval created to record the
 	// profile and the terms in, set only when the workspace held none.
 	ProjectCreated *store.Project `json:"project_created,omitempty"`
@@ -402,6 +407,17 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	// What is approved lands in every project of the workspace, the one just
+	// created included, so the approval is judged once that project is there.
+	if err := s.requireVoiceWrite(c); err != nil {
+		return err
+	}
+	if len(approved) > 0 {
+		if _, err := s.requireTermsWrite(c, ""); err != nil {
+			return err
+		}
+	}
+	ctx = c.Request().Context()
 	upsert, err := s.upsertVoiceProfile(ctx, wsID, requestActorOf(c), req.Profile)
 	if err != nil {
 		return s.refuseVoiceWrite(c, err)
@@ -446,8 +462,13 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 			resp.ChangeSetIDs = append(resp.ChangeSetIDs, cs.ID)
 			continue
 		}
-		if err := tb.AddConcept(ctx, concept); err != nil {
+		written, out := termslog.WithOutcome(ctx)
+		if err := tb.AddConcept(written, concept); err != nil {
 			return s.partialApproval(c, resp, err)
+		}
+		if out.Suggested() {
+			resp.ConceptsSuggested++
+			continue
 		}
 		resp.ConceptsCreated++
 		resp.ConceptIDs = append(resp.ConceptIDs, concept.ID)

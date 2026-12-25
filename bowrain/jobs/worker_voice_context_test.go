@@ -100,7 +100,7 @@ func TestWorkerVoiceContext_EndToEnd(t *testing.T) {
 	// The constructed translate config carries the resolved brand context.
 	proj, err := cs.GetProject(ctx, projectID)
 	require.NoError(t, err)
-	cfg := jobTranslateConfig(ctx, deps, job, proj, nil)
+	cfg := jobConfig(t, deps, job, proj)
 	require.NotNil(t, cfg.Profile, "the project-bound profile must resolve")
 	assert.Equal(t, "Acme Voice", cfg.Profile.Name)
 	guide := coreprofile.RenderVoiceGuideCompact(cfg.Profile)
@@ -133,7 +133,7 @@ func TestWorkerVoiceContext_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	storekeytest.Workspace(t, db, "ws-2", "no-terms")
 	bareJob := &TranslationJob{ID: "job-bare", WorkspaceSlug: "no-terms", WorkspaceID: "ws-2", ProjectID: bareID, TargetLocale: "fr"}
-	bareCfg := jobTranslateConfig(ctx, deps, bareJob, bareProj, nil)
+	bareCfg := jobConfig(t, deps, bareJob, bareProj)
 	assert.Nil(t, bareCfg.Profile, "no binding at any rung → no profile")
 	assert.Nil(t, bareCfg.TermRules, "no terminology for the pair → no rules")
 }

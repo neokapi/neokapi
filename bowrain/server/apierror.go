@@ -14,6 +14,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/change"
@@ -104,9 +105,10 @@ func serverErrStatus(c *echo.Context, status int, err error) error {
 // push is being applied to its stream.
 const streamRetryAfter = "5"
 
-// unavailableErr renders an open-circuit rejection, or a write that waited as
-// long as it may for a push (store.ErrStreamBusy), as a typed 503 and reports
-// whether it applied. Once it has written the 503 it returns errAnswered, never
+// unavailableErr renders an open-circuit rejection, a write that waited as long
+// as it may for a push (store.ErrStreamBusy), or a governing context that could
+// not be read (jobs.ContextUnreadError), as a typed 503 and reports whether it
+// applied. Once it has written the 503 it returns errAnswered, never
 // nil, so a guard that answers a failed read with serverErr stops its caller
 // rather than letting the handler carry on past the 503. It returns
 // (nil, false) for every other error, so a handler's own error handling stays
@@ -127,6 +129,10 @@ func unavailableErr(c *echo.Context, err error) (error, bool) {
 	if errors.Is(err, platstore.ErrStreamBusy) {
 		c.Response().Header().Set("Retry-After", streamRetryAfter)
 		_ = apiErr(c, http.StatusServiceUnavailable, apierror.CodePushInProgress, nil)
+		return errAnswered, true
+	}
+	if unread := jobs.ContextUnread(err); unread != nil {
+		_ = apiErr(c, http.StatusServiceUnavailable, apierror.CodeContextUnread, map[string]any{"part": unread.Part})
 		return errAnswered, true
 	}
 	u, ok := resilience.AsUnavailable(err)

@@ -31,7 +31,7 @@ func (m *memVoiceStore) GetProfile(_ context.Context, id string) (*coreprofile.V
 			return p, nil
 		}
 	}
-	return nil, assert.AnError
+	return nil, coreprofile.ErrProfileNotFound
 }
 func (m *memVoiceStore) UpdateProfile(_ context.Context, p *coreprofile.VoiceProfile) error {
 	return nil

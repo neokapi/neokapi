@@ -123,11 +123,14 @@ workspace member a **role template** and can limit it:
   permissions can be limited to
   [a brand, a product or a channel](/getting-started/the-context-graph), written as
   `brand=acme` or `brand=acme,channel=support`. The person then reviews, or changes
-  the voice and terms, only there. The limit is stored on their membership.
+  the terms, only there. The limit is stored on their membership.
   Somebody who changes a term outside their part suggests the change, and a
   member who manages that term decides it. The same holds for approving a change
   that waits for review. A term that names no brand, product or channel applies
-  to the whole project, so only somebody without a limit decides it.
+  to the whole project, so only somebody without a limit decides it. A voice
+  profile belongs to the whole workspace. To change it, somebody needs
+  `manage_voice` without a limit in every project. Everybody else suggests the
+  change, and the voice page says so before they save.
 
 One project can then have translators for different languages, a reviewer per
 market, a custodian per brand and a project admin, each with the access their
@@ -149,7 +152,7 @@ workspace admin.
 ## Custodians {#custodians-and-points}
 
 A **custodian** is a member who may change the voice or the terms, for the whole
-workspace or for a part of the content. Giving someone `manage_voice` or
+workspace, or the terms of a part of the content. Giving someone `manage_voice` or
 `manage_terms` makes them one. Everyone else is a contributor, reviewers included,
 and contributors are not metered.
 

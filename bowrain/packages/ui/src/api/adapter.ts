@@ -30,6 +30,7 @@ import type {
   Membership,
   ProjectInfo,
   CallerPermissions,
+  WorkspacePermissions,
   ProjectReadOptions,
   ConfigResponse,
   PublicPlatformConfig,
@@ -471,6 +472,8 @@ export interface ApiAdapter {
    * sees no Approve button rather than a 403 after clicking it.
    */
   getCallerPermissions(workspaceSlug: string, projectId: string): Promise<CallerPermissions>;
+  /** What the caller may do in the workspace, beside the projects it holds. */
+  getWorkspacePermissions(workspaceSlug: string): Promise<WorkspacePermissions>;
   updateProject(
     workspaceSlug: string,
     projectId: string,
@@ -1200,15 +1203,26 @@ export interface ApiAdapter {
   // Voice
   listVoiceProfiles(workspaceSlug: string): Promise<VoiceProfile[]>;
   getVoiceProfile(workspaceSlug: string, profileId: string): Promise<VoiceProfile>;
-  createVoiceProfile(workspaceSlug: string, data: CreateVoiceProfileRequest): Promise<VoiceProfile>;
+  /** Answers null for a profile that stands as a suggestion. */
+  createVoiceProfile(
+    workspaceSlug: string,
+    data: CreateVoiceProfileRequest,
+  ): Promise<VoiceProfile | null>;
   /** updateConcept for a voice profile. A renamed one answers with its new id. */
   updateVoiceProfile(
     workspaceSlug: string,
     profileId: string,
     save: FieldSave,
   ): Promise<VoiceProfile | null>;
-  /** Deletes a profile at the revision the caller read; the server refuses a stale one. */
-  deleteVoiceProfile(workspaceSlug: string, profileId: string, baseRevision: string): Promise<void>;
+  /**
+   * Deletes a profile at the revision the caller read; the server refuses a stale
+   * one. Answers false where the deletion stands as a suggestion.
+   */
+  deleteVoiceProfile(
+    workspaceSlug: string,
+    profileId: string,
+    baseRevision: string,
+  ): Promise<boolean>;
   getVoiceSummary(workspaceSlug: string, projectId: string, stream?: string): Promise<VoiceSummary>;
   getVoiceTrends(workspaceSlug: string, projectId: string, stream?: string): Promise<ScoreTrend[]>;
   /**
@@ -1277,11 +1291,12 @@ export interface ApiAdapter {
     judgement: ChannelAliasJudgement,
   ): Promise<ChannelAliasProposal>;
 
+  /** createVoiceProfile from a starter pack. */
   createProfileFromStarter(
     workspaceSlug: string,
     pack: string,
     name?: string,
-  ): Promise<VoiceProfile>;
+  ): Promise<VoiceProfile | null>;
 
   // Context scan (AI brand onboarding, epic 016). A scan drafts a voice
   // profile + candidate terms from pasted text, fetched pages, uploaded files,

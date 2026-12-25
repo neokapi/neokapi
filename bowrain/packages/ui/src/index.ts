@@ -549,6 +549,7 @@ export type {
 // Hooks
 export { useProjectApi, useProjects } from "./hooks/useProjectApi";
 export { useCallerPermissions } from "./hooks/useCallerPermissions";
+export { useWorkspacePermissions } from "./hooks/useWorkspacePermissions";
 export { useEditorApi } from "./hooks/useEditorApi";
 export { useProviderConfigs, useProviderApi } from "./hooks/useProviderApi";
 export { useLocales } from "./hooks/useLocales";
@@ -767,6 +768,8 @@ export {
   VoiceDimensionBreakdown,
   VoiceProfileEditor,
   VoiceProfileList,
+  VoiceIsSuggested,
+  whoDecidesVoices,
   VoiceMCPGuide,
   VoiceProfileWizard,
   StarterPackPicker,
@@ -891,7 +894,7 @@ export type {
 // What the signed-in user may do on a project, and the catalog of permission
 // names a role editor renders.
 export { ALL_PERMISSIONS, PERMISSION_LABELS } from "./types/api";
-export type { CallerPermissions, PermissionName } from "./types/api";
+export type { CallerPermissions, PermissionName, WorkspacePermissions } from "./types/api";
 
 // Brand knowledge graph (AD-021) — concepts, graph, markets, change-sets
 export {

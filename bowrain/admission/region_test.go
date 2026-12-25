@@ -2,6 +2,7 @@ package admission_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -378,6 +380,89 @@ func TestAdmitAnswer_ALimitInOneProjectHoldsTheWrite(t *testing.T) {
 				}))
 				for _, j := range judged {
 					assert.Equal(t, []string{mine.ID}, j.IDs(want), brand)
+				}
+			}
+		})
+	}
+}
+
+// voiceOp is a write that puts a voice.
+func voiceOp(t *testing.T, id string) workspace.Op {
+	t.Helper()
+	op, err := projector.VoiceWrite(key, at, projector.Origin{By: "test"}, []*coreprofile.VoiceProfile{{ID: id, Name: id}}, nil)
+	return later(t, op, err)
+}
+
+// A voice belongs to the workspace and holds wherever a project binds it, so a
+// member with a limit in any of its projects suggests a change to one, and an
+// answer to a suggested one is theirs no more than the change is.
+func TestAdmit_AWriteOfAVoiceGovernsEveryPlace(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			for who, tc := range map[string]struct {
+				reach, there platauth.CoordinateReach
+				want         contextop.Outcome
+			}{
+				"without a limit":          {nil, nil, contextop.Admitted},
+				"with a limit":             {acmeOnly, acmeOnly, contextop.Suggested},
+				"with a limit in this one": {acmeOnly, nil, contextop.Suggested},
+				"with a limit in another":  {nil, acmeOnly, contextop.Suggested},
+			} {
+				t.Run(who, func(t *testing.T) {
+					w := newRegionWorld(t, open(t))
+					p := limitedTo(tc.reach, w.own.ID)
+					p.Elsewhere[w.other] = principal.Standing{Permissions: platauth.PermAll, Coordinates: tc.there}
+					w.push(t, p, tc.want, voiceOp(t, "house"))
+
+					waits := voiceOp(t, "docs")
+					w.push(t, person(w.own.ID, platauth.PermAll&^platauth.PermManageVoice), contextop.Suggested, waits)
+					w.push(t, p, tc.want, answerOp(t, projector.OriginKeep, waits))
+				})
+			}
+		})
+	}
+}
+
+// A write whose content neither the push nor the log holds, or that does not
+// decode, is refused with its id, whoever sends it.
+func TestAdmit_AWriteWithoutItsContentIsRefused(t *testing.T) {
+	content := []byte(`[{"create_profiles":[{"id":"house","name":"House"}]}]`)
+	digest := workspace.BlobAddress(content)
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			for _, kind := range []string{projector.KindTerms, projector.KindVoice, projector.KindRules} {
+				for why, tc := range map[string]struct {
+					payload string
+					blob    []byte
+					held    bool
+				}{
+					"held nowhere":     {payload: `{"by":"test","blob":"` + digest + `"}`},
+					"not an op":        {payload: `{"by":"test","steps":"none"}`},
+					"with its content": {payload: `{"by":"test","blob":"` + digest + `"}`, blob: content, held: true},
+				} {
+					t.Run(kind+"/"+why, func(t *testing.T) {
+						w := newRegionWorld(t, open(t))
+						at = at.Add(time.Second)
+						op := workspace.Op{ID: workspace.NewOpID(at, ""), At: at, Project: key, Kind: kind, Payload: []byte(tc.payload)}
+						batch := admission.Batch{Ops: []workspace.Op{op}, Pushed: true}
+						if tc.blob != nil {
+							seg, err := workspace.EncodeSegment(batch.Ops)
+							require.NoError(t, err)
+							batch.Objects = []platstore.ContextObject{
+								{Name: workspace.SegmentName("laptop", op.ID), Data: seg},
+								{Name: workspace.BlobObjectName(digest), Data: tc.blob},
+							}
+						}
+						_, err := admit(t, w.s, person(w.own.ID, platauth.PermAll&^platauth.PermManageVoice), w.own, batch)
+						if tc.held {
+							require.NoError(t, err)
+							return
+						}
+						refused, ok := errors.AsType[*contextop.AdmitError](err)
+						require.True(t, ok, "%v", err)
+						assert.Equal(t, contextop.RefusedUnreadable, refused.Reason)
+						assert.Equal(t, op.ID, refused.Op)
+					})
 				}
 			}
 		})

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -346,8 +347,8 @@ func TestContextDeck_VoiceRuleAuthorIsTheLedgers(t *testing.T) {
 	objects, _ := s.contextObjects()
 	txs, ok := platstore.ContextTxs(s.ContentStore)
 	require.True(t, ok)
-	bea := principal.Principal{Kind: principal.Person, UserID: "member-b", Project: platauth.PermAll, Workspace: platauth.PermAll}
-	ledger := &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects}, principal: bea,
+	bea := principal.Principal{Kind: principal.Person, UserID: "member-b", Project: platauth.PermAll, Workspace: platauth.PermAll, ProjectID: proj.ID}
+	ledger := &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects}, principal: bea, everywhere: s.judgedEverywhere,
 		admit: func(ctx context.Context, p principal.Principal, parts []admission.Part) error {
 			return txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
 				_, err := admission.AdmitAnswer(ctx, tx, p, parts)
@@ -481,4 +482,43 @@ func voiceRequestBase(s *Server, method, body, wsID string, params ...string) st
 		return body
 	}
 	return string(out)
+}
+
+// The rules of a voice that cannot be read are not left out of the deck, which
+// would say that the project follows no voice: the read fails. A bound voice that
+// no longer exists has no rules to show.
+func TestContextDeck_AVoiceThatCannotBeRead(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err   error
+		fails bool
+	}{
+		"not read":        {errors.New("connection reset"), true},
+		"no longer there": {coreprofile.ErrProfileNotFound, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, wsID, owner, proj := voiceWriteHarness(t)
+			proj.Properties[coreprofile.PropertyProfileID] = "docs"
+			require.NoError(t, s.ContentStore.UpdateProject(t.Context(), proj))
+			s.VoiceStore = failingVoiceStore{err: tc.err}
+			src := deckSource{wsID: wsID, project: proj}
+
+			cards, err := s.voiceRuleCards(t.Context(), src, nil, nil, nil)
+			_, found, ruleErr := s.boundPatternRule(t.Context(), src, "docs", "prohibited:x")
+			assert.Empty(t, cards)
+			assert.False(t, found)
+			c, rec := voiceRequest(s, http.MethodGet, "", wsID, owner, "id", proj.ID)
+			_ = s.HandleContextDeck(c)
+			if tc.fails {
+				require.ErrorIs(t, err, tc.err)
+				require.ErrorIs(t, ruleErr, tc.err)
+				assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+				assert.Contains(t, rec.Body.String(), `The voice profile \"docs\" bound at the project could not be read just now. Try again.`)
+				assert.NotContains(t, rec.Body.String(), "connection reset")
+				return
+			}
+			require.NoError(t, err)
+			require.NoError(t, ruleErr)
+			assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		})
+	}
 }

@@ -13,6 +13,10 @@ import {
   AnalyticsEvents,
   PageContainer,
   voiceChanges,
+  useWorkspacePermissions,
+  VoiceIsSuggested,
+  whoDecidesVoices,
+  Button,
 } from "@neokapi/ui";
 import type { CreateVoiceProfileRequest, StarterPackMeta, VoiceProfile } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
@@ -28,6 +32,9 @@ export function ContextEditorRoute() {
   const [showPicker, setShowPicker] = useState(false);
   const [starterError, setStarterError] = useState<unknown>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
+  // What was saved stands as a suggestion.
+  const [waits, setWaits] = useState(false);
+  const { data: may } = useWorkspacePermissions();
 
   // Show picker on first render for new profiles (triggered via "From Starter" button)
   const [pickerShownOnce, setPickerShownOnce] = useState(false);
@@ -61,17 +68,22 @@ export function ContextEditorRoute() {
   const handleSave = useCallback(
     async (data: CreateVoiceProfileRequest, opened?: VoiceProfile) => {
       setSaveError(null);
+      let suggested = false;
       try {
         if (opened) {
           const changes = voiceChanges(opened, { ...opened, ...data });
           if (changes.length > 0) {
-            await updateMutation.mutateAsync({ profileId: opened.id, changes });
+            suggested = !(await updateMutation.mutateAsync({ profileId: opened.id, changes }));
           }
         } else {
-          await createMutation.mutateAsync(data);
+          suggested = !(await createMutation.mutateAsync(data));
         }
       } catch (err) {
         setSaveError(err);
+        return;
+      }
+      if (suggested) {
+        setWaits(true);
         return;
       }
       capture(AnalyticsEvents.brandVoiceSaved, { mode: isNew ? "created" : "updated" });
@@ -94,8 +106,12 @@ export function ContextEditorRoute() {
           pack: pack.name,
           name: pack.label,
         });
-        capture(AnalyticsEvents.brandVoiceSaved, { mode: "created", source: "starter" });
         setShowPicker(false);
+        if (!created) {
+          setWaits(true);
+          return;
+        }
+        capture(AnalyticsEvents.brandVoiceSaved, { mode: "created", source: "starter" });
         void navigate({
           to: "/$workspace/context/voice/$profileId",
           params: { workspace: workspace ?? "", profileId: created.id },
@@ -121,8 +137,28 @@ export function ContextEditorRoute() {
 
   const wizardProfile = isNew ? undefined : (profile ?? undefined);
 
+  if (waits) {
+    return (
+      <PageContainer width="wide">
+        <div role="status" className="max-w-prose space-y-4 text-sm text-muted-foreground">
+          <p>
+            {t("Suggested.", "a change that waits for somebody's decision")} {whoDecidesVoices()}
+          </p>
+          <Button variant="outline" size="sm" onClick={handleCancel}>
+            {t("Voice profiles")}
+          </Button>
+        </div>
+      </PageContainer>
+    );
+  }
+
   return (
     <PageContainer width="wide">
+      {may?.suggests_voices && (
+        <div className="mb-4 max-w-prose">
+          <VoiceIsSuggested />
+        </div>
+      )}
       <StarterPackPicker
         open={showPicker}
         onOpenChange={setShowPicker}

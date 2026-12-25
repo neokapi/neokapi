@@ -154,7 +154,11 @@ func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory
 		}
 		remainder := pending
 		if tm != nil && memoryHoldsPair(ctx, tm, source, target) {
-			res, rerr := recycleBlocks(ctx, tm, pending, source, target, ledger, recycleTermRules(ctx, nil, proj, source, target))
+			rules, rerr := RecycleTermRules(ctx, nil, proj, source, target)
+			if rerr != nil {
+				return ConvergenceEstimate{}, rerr
+			}
+			res, rerr := recycleBlocks(ctx, tm, pending, source, target, ledger, rules)
 			if rerr == nil {
 				work.ViaMemory = res.memoryCount
 				remainder = filterStoredByRemainder(pending, res.remainder)

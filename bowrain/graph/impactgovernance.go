@@ -8,7 +8,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/model"
-	coreprofile "github.com/neokapi/neokapi/core/profile"
 	fwproject "github.com/neokapi/neokapi/core/project"
 )
 
@@ -78,10 +77,14 @@ func (g ImpactGovernance) ResolveChange(ctx context.Context, change contextnav.C
 			b := g.Binding
 			b.Stream = stream
 			b.TargetLocale = model.LocaleID(loc)
-			fp := contextnav.FingerprintPair{Before: b.GoverningFingerprintAt(ctx, col, nil)}
+			governs, err := b.ResolveAt(ctx, col)
+			if err != nil {
+				return nil, fmt.Errorf("impact: %w", err)
+			}
+			fp := contextnav.FingerprintPair{Before: governs.Fingerprint()}
 			fp.After = fp.Before
 			if change.AddsTermRuleAt(product, loc) {
-				fp.After = b.GoverningFingerprintAt(ctx, col, []coreprofile.TermRule{change.TermRule()})
+				fp.After = governs.Fingerprint(change.TermRule())
 				shadowed = shadowed || !fp.Changed()
 			}
 			cd.Fingerprints[loc] = fp

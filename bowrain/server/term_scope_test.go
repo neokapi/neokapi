@@ -144,7 +144,7 @@ func (f scopeFixture) governs(t *testing.T, pid, cid, sourceTerm string) map[str
 	require.NoError(t, err)
 	out["checks"] = held
 
-	rules, err := jobs.TermRulesFromConcepts(ctx, editorTerms(ctx, f.srv.editorVoiceContext(), "ws", pid), pid, "en", "fr")
+	rules, err := jobs.TermRulesFromConcepts(ctx, termsFor(t, f.srv.editorVoiceContext(), "ws", pid), pid, "en", "fr")
 	require.NoError(t, err)
 	out["translate"] = slices.ContainsFunc(rules, func(r coreprofile.TermRule) bool { return r.Term == sourceTerm })
 

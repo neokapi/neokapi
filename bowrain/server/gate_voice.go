@@ -176,18 +176,19 @@ func (s *Server) readGateVoices(ctx context.Context, proj *store.Project, stream
 		scope:  map[string]string{"": voiceScopeOf(rows)},
 	}
 	bs := &voicesReadOnce{Store: voicescope.InWorkspace(s.VoiceStore, wsID), got: map[string]readVoice{}}
-	resolve := func(collection string, rows voicescope.Rows) error {
+	resolve := func(collection, name string, rows voicescope.Rows) error {
 		for _, loc := range locales {
 			loc = locale.Normalize(loc)
 			p, err := voicescope.ResolveRows(ctx, bs, rows, voicescope.Scope{WorkspaceID: wsID, Locale: loc})
-			if jobs.VoiceReadFailed(err) {
-				return fmt.Errorf("read the voice: %w", err)
-			}
 			at := gateVoice{profile: p}
 			if err != nil {
+				why := voicescope.LeftOut(err, name)
+				if why == "" {
+					return fmt.Errorf("read the voice: %w", err)
+				}
 				slog.WarnContext(ctx, "ship gate: the voice bound here cannot be used, so its content is not checked against it",
 					"project", proj.ID, "stream", stream, "collection", collection, "error", err)
-				at = gateVoice{unusable: true, why: err.Error()}
+				at = gateVoice{unusable: true, why: why}
 			} else if p != nil {
 				at.scorer = jobs.NewVoiceScorer(p, words(loc))
 			}
@@ -195,7 +196,7 @@ func (s *Server) readGateVoices(ctx context.Context, proj *store.Project, stream
 		}
 		return nil
 	}
-	if err := resolve("", rows); err != nil {
+	if err := resolve("", "", rows); err != nil {
 		return nil, err
 	}
 	for _, col := range collections {
@@ -203,7 +204,7 @@ func (s *Server) readGateVoices(ctx context.Context, proj *store.Project, stream
 			continue
 		}
 		rows.Collection = col
-		if err := resolve(col.ID, rows); err != nil {
+		if err := resolve(col.ID, col.Name, rows); err != nil {
 			return nil, err
 		}
 		out.bound[col.ID] = true

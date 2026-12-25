@@ -14,9 +14,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/termscope"
-	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/check"
-	"github.com/neokapi/neokapi/core/governing"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/tool"
@@ -159,7 +157,9 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 			}
 			rows.Collection = col
 			collectionName = col.Name
-			checks.Constraints = store.ItemConstraints(ctx, b.Store, projectID, stream, col, itemName)
+			if checks.Constraints, err = store.ItemConstraints(ctx, b.Store, projectID, stream, col, itemName); err != nil {
+				return checks, fmt.Errorf("check constraints: %w", err)
+			}
 		}
 	}
 	if workspaceID == "" {
@@ -172,55 +172,18 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 		}
 	}
 	checks.Voice, err = voicescope.ResolveRows(ctx, b.Voice, rows, voicescope.Scope{WorkspaceID: workspaceID, Locale: locale})
-	var unresolved *coreprofile.UnresolvedBindingError
-	switch {
-	case errors.As(err, &unresolved) && !VoiceReadFailed(err):
-		checks.Voice = nil
-		point := bindingPoint(unresolved.Tier, collectionName)
-		remedy := "bind a voice profile the workspace holds at " + point
-		if unresolved.Tier == coreprofile.TierCollection {
-			remedy = "the next push from the project's kapi.yaml binds the collection again"
-		}
-		checks.VoiceUnresolved = fmt.Sprintf("the voice profile %q bound at %s is not held in this workspace, so the voice was not checked; %s",
-			unresolved.ID, point, remedy)
-		slog.WarnContext(ctx, "voice binding does not resolve; checking without the voice",
-			"project", projectID, "stream", stream, "item", itemName, "workspace", workspaceID, "error", err)
-	case errors.Is(err, coreprofile.ErrInvalidConstraint):
-		checks.Voice = nil
-		checks.VoiceUnresolved = fmt.Sprintf("the voice in force here holds a rule that cannot be read, so the voice was not checked; correct the voice (%v)", err)
-	case err != nil:
+	if err == nil {
+		return checks, nil
+	}
+	checks.Voice = nil
+	why := voicescope.LeftOut(err, collectionName)
+	if why == "" {
 		return checks, fmt.Errorf("check voice: %w", err)
 	}
+	checks.VoiceUnresolved = why + ", so the voice was not checked; " + voicescope.Remedy(err, collectionName)
+	slog.WarnContext(ctx, "the voice bound here cannot be used; checking without it",
+		"project", projectID, "stream", stream, "item", itemName, "workspace", workspaceID, "error", err)
 	return checks, nil
-}
-
-// VoiceReadFailed reports whether err, from resolving a voice binding, is a
-// store that could not answer: another try may resolve it. A binding that names
-// a profile the store does not hold is no failed read, and neither is a profile
-// whose own constraints are invalid: each stays so until somebody changes it.
-func VoiceReadFailed(err error) bool {
-	var unresolved *coreprofile.UnresolvedBindingError
-	return errors.As(err, &unresolved) && unresolved.Err != nil &&
-		!errors.Is(err, voicepg.ErrProfileNotFound) && !errors.Is(err, governing.ErrVoiceProfileNotFound)
-}
-
-// bindingPoint names the tier whose binding did not resolve, with the
-// collection's name at the collection tier.
-func bindingPoint(tier coreprofile.BindingTier, collection string) string {
-	switch tier {
-	case coreprofile.TierCollection:
-		if collection != "" {
-			return fmt.Sprintf("the collection %q", collection)
-		}
-		return "the collection"
-	case coreprofile.TierStream:
-		return "the stream"
-	case coreprofile.TierProject:
-		return "the project"
-	case coreprofile.TierRoot:
-		return "the workspace"
-	}
-	return "this point"
 }
 
 // StandardFindings runs the standard per-locale checks on a scratch copy of

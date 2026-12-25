@@ -21,6 +21,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -1308,8 +1309,12 @@ func sameLanguage(a, b model.LocaleID) bool {
 // whoever made the latest write the ledger records that added the rule as it
 // reads now; a rule no recorded write added names no author.
 func (s *Server) voiceRuleCards(ctx context.Context, src deckSource, bulk []contextop.Record, origins []*contextDeckOrigin, names map[string]string) ([]contextDeckCard, error) {
+	profiles, err := s.boundVoiceProfiles(ctx, src)
+	if err != nil {
+		return nil, err
+	}
 	var out []contextDeckCard
-	for _, profile := range s.boundVoiceProfiles(ctx, src) {
+	for _, profile := range profiles {
 		steps := voiceEditSteps(bulk, profile)
 		for _, card := range profileRuleCards(src, profile) {
 			if step := steps.introduced(card.Pattern.List, card.Revision); step != nil {
@@ -1406,10 +1411,12 @@ func originByID(origins []*contextDeckOrigin, id string) *contextDeckOrigin {
 
 // boundVoiceProfiles are the voice profiles bound in the project, resolved at
 // its source language: the project's own first, then each collection's, each
-// profile once.
-func (s *Server) boundVoiceProfiles(ctx context.Context, src deckSource) []*coreprofile.VoiceProfile {
+// profile once. A binding whose voice cannot be used (voicescope.LeftOut) binds
+// none here. A voice that could not be read is a jobs.ContextUnreadError, since a
+// list without it would say that the project does not follow it.
+func (s *Server) boundVoiceProfiles(ctx context.Context, src deckSource) ([]*coreprofile.VoiceProfile, error) {
 	if s.VoiceStore == nil || s.ContentStore == nil {
-		return nil
+		return nil, nil
 	}
 	var wd voicescope.WorkspaceDefault
 	if s.AuthStore != nil {
@@ -1417,30 +1424,39 @@ func (s *Server) boundVoiceProfiles(ctx context.Context, src deckSource) []*core
 	}
 	scope := voicescope.Scope{
 		WorkspaceID: src.project.WorkspaceID, ProjectID: src.project.ID, Stream: reviewInboxStream,
-		Locale: src.project.DefaultSourceLanguage,
+		Project: src.project, Locale: src.project.DefaultSourceLanguage,
 	}
 	scopes := []voicescope.Scope{scope}
-	if cols, err := s.ContentStore.ListCollections(ctx, src.project.ID, reviewInboxStream); err == nil {
-		for _, col := range cols {
-			if col.ConnectorConfig[coreprofile.PropertyProfileID] == "" {
-				continue
-			}
-			at := scope
-			at.CollectionID = col.ID
-			scopes = append(scopes, at)
+	cols, err := s.ContentStore.ListCollections(ctx, src.project.ID, reviewInboxStream)
+	if err != nil {
+		return nil, &jobs.ContextUnreadError{Part: "the project's collections", Project: src.project.Name, Err: err}
+	}
+	for _, col := range cols {
+		if col.ConnectorConfig[coreprofile.PropertyProfileID] == "" {
+			continue
 		}
+		at := scope
+		at.CollectionID, at.Collection = col.ID, col
+		scopes = append(scopes, at)
 	}
 	seen := map[string]bool{}
 	var out []*coreprofile.VoiceProfile
 	for _, sc := range scopes {
 		profile, err := voicescope.Resolve(ctx, s.ContentStore, wd, s.VoiceStore, sc)
+		if err != nil && voicescope.LeftOut(err, "") == "" {
+			collection := ""
+			if sc.Collection != nil {
+				collection = sc.Collection.Name
+			}
+			return nil, &jobs.ContextUnreadError{Part: voicescope.Named(err, collection), Project: src.project.Name, Err: err}
+		}
 		if err != nil || profile == nil || seen[profile.ID] {
 			continue
 		}
 		seen[profile.ID] = true
 		out = append(out, profile)
 	}
-	return out
+	return out, nil
 }
 
 // profileRuleCards are the cards of one voice profile's pattern rules.

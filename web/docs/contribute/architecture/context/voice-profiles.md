@@ -260,6 +260,10 @@ names the point and the id. A draft written without the voice says so in its
 output. When a server holds a collection binding that no longer resolves, the
 next push sends the collection's context again, so the binding is restored.
 
+A store that could not be read is a different case, and the error says which of
+the two it is. The voice may be there, so nothing is drafted or judged as if
+there were none: the caller tries again, or asks the person to.
+
 ### Project manifest or server {#the-recipe-authors-one-venue-applies}
 
 Governance is written in `kapi.yaml`. At any moment exactly one source applies

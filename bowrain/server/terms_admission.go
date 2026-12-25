@@ -179,8 +179,13 @@ func (s *Server) requireVoiceWrite(c *echo.Context) error {
 	} else if _, err := s.requireContextWrite(c, "", platauth.PermManageVoice); err != nil {
 		return err
 	}
-	// The write is judged as the request's principal (voicePrincipal).
+	// The write is judged as the request's principal (voicePrincipal), with what
+	// they hold in each project of the workspace: it lands in all of them.
 	if p, ok := principalOf(c); ok {
+		p, err := s.withLogProjects(c, p)
+		if err != nil {
+			return err
+		}
 		c.SetRequest(c.Request().WithContext(principal.WithContext(c.Request().Context(), p)))
 	}
 	return nil

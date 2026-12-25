@@ -3,11 +3,13 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
@@ -27,7 +29,7 @@ func (f *fakeVoiceStore) GetProfile(_ context.Context, id string) (*coreprofile.
 	if p, ok := f.profiles[id]; ok {
 		return p, nil
 	}
-	return nil, errors.New("profile not found: " + id)
+	return nil, fmt.Errorf("%w: %s", coreprofile.ErrProfileNotFound, id)
 }
 
 // fakeWorkspaceDefault returns a fixed workspace-level default profile ID.
@@ -57,10 +59,21 @@ func seedConcept(t *testing.T, tb terms.Terminology, id, projectID, source, targ
 // jobTermRules is the term-rule half of the shared assembly, resolved the way a
 // job resolves it: the worker's terms resolver, this job's project, and the
 // locale pair under test.
-func jobTermRules(ctx context.Context, deps *WorkerDeps, job *TranslationJob, source, target model.LocaleID) []coreprofile.TermRule {
-	b := jobTranslateBinding(deps, job, nil)
+func jobTermRules(ctx context.Context, deps *WorkerDeps, job *TranslationJob, source, target model.LocaleID) ([]coreprofile.TermRule, error) {
+	b, err := jobTranslateBinding(ctx, deps, job, nil)
+	if err != nil {
+		return nil, err
+	}
 	b.TargetLocale = target
 	return b.termRules(ctx, source)
+}
+
+// jobConfig is the config a job's drafts are made with.
+func jobConfig(t *testing.T, deps *WorkerDeps, job *TranslationJob, proj *store.Project) tools.AITranslateConfig {
+	t.Helper()
+	b, g, err := jobGoverningContext(t.Context(), deps, job, proj)
+	require.NoError(t, err)
+	return jobTranslateConfig(t.Context(), job, b, g, nil)
 }
 
 // TestResolveJobTermRules_BuildsFromConcepts proves the rule derivation.
@@ -88,7 +101,8 @@ func TestResolveJobTermRules_BuildsFromConcepts(t *testing.T) {
 	}
 	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", WorkspaceID: "ws-1", ProjectID: "proj-1", TargetLocale: "fr"}
 
-	got := jobTermRules(t.Context(), deps, job, "en", "fr")
+	got, err := jobTermRules(t.Context(), deps, job, "en", "fr")
+	require.NoError(t, err)
 	// Ordered by term, so one terms store yields one prompt every run.
 	assert.Equal(t, []coreprofile.TermRule{
 		{Term: "alert", Replacement: "avis de vigilance", ConceptID: "c6"},
@@ -113,7 +127,8 @@ func TestResolveJobTermRules_PrefersApprovedTargetTerm(t *testing.T) {
 	deps := &WorkerDeps{TermsResolver: TermsResolverFunc(func(string) (terms.Terminology, error) { return tb, nil })}
 	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "fr"}
 
-	got := jobTermRules(t.Context(), deps, job, "en", "fr")
+	got, err := jobTermRules(t.Context(), deps, job, "en", "fr")
+	require.NoError(t, err)
 	assert.Equal(t, []coreprofile.TermRule{{Term: "sync", Replacement: "rapprochement des données", ConceptID: "c1"}}, got)
 }
 
@@ -133,7 +148,8 @@ func TestResolveJobTermRules_KeysOnPreferredSourceTerm(t *testing.T) {
 	deps := &WorkerDeps{TermsResolver: TermsResolverFunc(func(string) (terms.Terminology, error) { return tb, nil })}
 	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "fr"}
 
-	got := jobTermRules(t.Context(), deps, job, "en", "fr")
+	got, err := jobTermRules(t.Context(), deps, job, "en", "fr")
+	require.NoError(t, err)
 	assert.Equal(t, []coreprofile.TermRule{{Term: "vessel", Replacement: "navire", ConceptID: "c1"}}, got)
 }
 
@@ -154,7 +170,8 @@ func TestResolveJobTermRules_CarriesFormsAndAcceptedRenderings(t *testing.T) {
 	deps := &WorkerDeps{TermsResolver: TermsResolverFunc(func(string) (terms.Terminology, error) { return tb, nil })}
 	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "nb"}
 
-	got := jobTermRules(t.Context(), deps, job, "en", "nb")
+	got, err := jobTermRules(t.Context(), deps, job, "en", "nb")
+	require.NoError(t, err)
 	assert.Equal(t, []coreprofile.TermRule{{
 		Term:             "alert",
 		Forms:            []string{"alerts"},
@@ -165,32 +182,42 @@ func TestResolveJobTermRules_CarriesFormsAndAcceptedRenderings(t *testing.T) {
 	}}, got)
 }
 
-// TestResolveJobTermRules_DegradesGracefully pins the never-fail contract: no
-// resolver, a failing resolver, or an empty terms store all yield nil rules
-// and never an error surface.
-func TestResolveJobTermRules_DegradesGracefully(t *testing.T) {
+// A job without terms has no rules. Terms that could not be read are an error,
+// since a draft made without them would name a context that never applied.
+func TestResolveJobTermRules_NoneIsNotAFailedRead(t *testing.T) {
 	job := &TranslationJob{ID: "j1", WorkspaceSlug: "acme", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "fr"}
-
-	assert.Nil(t, jobTermRules(t.Context(), &WorkerDeps{}, job, "en", "fr"), "no TermsResolver → bare")
+	empty := &WorkerDeps{TermsResolver: TermsResolverFunc(func(string) (terms.Terminology, error) {
+		return terms.NewInMemoryStore(), nil
+	})}
+	for name, tc := range map[string]struct {
+		deps   *WorkerDeps
+		source model.LocaleID
+	}{
+		"no resolver":          {&WorkerDeps{}, "en"},
+		"no terms of the pair": {empty, "en"},
+		"no source language":   {empty, ""},
+	} {
+		rules, err := jobTermRules(t.Context(), tc.deps, job, tc.source, "fr")
+		require.NoError(t, err, name)
+		assert.Nil(t, rules, name)
+	}
 
 	failing := &WorkerDeps{TermsResolver: TermsResolverFunc(func(string) (terms.Terminology, error) {
 		return nil, errors.New("db down")
 	})}
-	assert.Nil(t, jobTermRules(t.Context(), failing, job, "en", "fr"), "resolver failure → bare, not fatal")
-
-	empty := &WorkerDeps{TermsResolver: TermsResolverFunc(func(string) (terms.Terminology, error) {
-		return terms.NewInMemoryStore(), nil
-	})}
-	assert.Nil(t, jobTermRules(t.Context(), empty, job, "en", "fr"), "no terms for the pair → nil, not an empty slice")
-
-	assert.Nil(t, jobTermRules(t.Context(), empty, job, "", "fr"), "missing source locale → bare")
+	_, err := jobTermRules(t.Context(), failing, job, "en", "fr")
+	unread := ContextUnread(err)
+	require.NotNil(t, unread)
+	assert.Equal(t, "the terms", unread.Part)
+	assert.NotContains(t, err.Error(), "db down", "what the store answered goes to the log")
 }
 
 // jobVoice is the voice a job's drafts are asked for.
 func jobVoice(t *testing.T, deps *WorkerDeps, job *TranslationJob) *coreprofile.VoiceProfile {
 	t.Helper()
-	b := jobTranslateBinding(deps, job, nil)
-	return b.VoiceProfile(t.Context(), b.Collection(t.Context()))
+	_, g, err := jobGoverningContext(t.Context(), deps, job, nil)
+	require.NoError(t, err)
+	return g.Profile
 }
 
 // TestJobVoice_WorkspaceDefault resolves the base rung of the
@@ -217,9 +244,9 @@ func TestJobVoice_WorkspaceDefault(t *testing.T) {
 	assert.Equal(t, "formal", got.Tone.Formality, "the target locale's override must be applied")
 }
 
-// TestJobVoice_DegradesGracefully pins the never-fail contract:
-// no voice store, or nothing bound at any rung, yields nil, never an error.
-func TestJobVoice_DegradesGracefully(t *testing.T) {
+// A job has no voice when the server keeps none, or when nothing is bound at any
+// rung.
+func TestJobVoice_NoneBound(t *testing.T) {
 	job := &TranslationJob{ID: "j1", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "fr"}
 
 	assert.Nil(t, jobVoice(t, &WorkerDeps{}, job), "no VoiceStore → bare")
@@ -242,7 +269,7 @@ func TestJobTranslateConfig_BareWithoutVoiceDeps(t *testing.T) {
 	}
 	job := &TranslationJob{ID: "j1", ProjectID: "p", TargetLocale: "fr"}
 
-	cfg := jobTranslateConfig(t.Context(), &WorkerDeps{}, job, proj, nil)
+	cfg := jobConfig(t, &WorkerDeps{}, job, proj)
 	assert.Nil(t, cfg.Profile)
 	assert.Nil(t, cfg.TermRules)
 	assert.Equal(t, model.LocaleID("en"), cfg.SourceLocale)
@@ -273,7 +300,7 @@ func TestJobTranslateConfig_CarriesVoiceContext(t *testing.T) {
 	proj := &store.Project{ID: "p", DefaultSourceLanguage: "en"}
 	job := &TranslationJob{ID: "j1", WorkspaceID: "ws-1", WorkspaceSlug: "acme", ProjectID: "p", TargetLocale: "fr"}
 
-	cfg := jobTranslateConfig(t.Context(), deps, job, proj, nil)
+	cfg := jobConfig(t, deps, job, proj)
 
 	require.NotNil(t, cfg.Profile)
 	guide := coreprofile.RenderVoiceGuideCompact(cfg.Profile)

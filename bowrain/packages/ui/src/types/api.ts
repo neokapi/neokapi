@@ -647,6 +647,12 @@ export interface CallerPermissions {
   languages: string[];
 }
 
+/** What the caller may do in a workspace (server WorkspacePermissionsResponse). */
+export interface WorkspacePermissions extends CallerPermissions {
+  /** A change the caller makes to a voice profile stands as a suggestion. */
+  suggests_voices: boolean;
+}
+
 /** Input for creating a deny rule. */
 export interface DenyRuleInput {
   subject_type: "user" | "role" | "group";
@@ -2821,9 +2827,12 @@ export interface ContextScanApproveRequest {
  * locale — so a retry after a partial application is safe.
  */
 export interface ContextScanApproveResult {
-  profile: VoiceProfile;
-  profile_action: "created" | "updated" | "unchanged";
+  /** Null for a profile that stands as a suggestion. */
+  profile: VoiceProfile | null;
+  profile_action: "created" | "updated" | "unchanged" | "suggested";
   concepts_created: number;
+  /** The terms that stand as suggestions. */
+  concepts_suggested?: number;
   concepts_existing: number;
   concept_ids: string[];
   /** The project the approval created, when the workspace held none. */

@@ -91,9 +91,9 @@ func (s *Server) ledgerMemberOf(c *echo.Context) LedgerMember {
 }
 
 // memberEverywhere is member, who sent the request, with what they hold on each
-// project of the workspace. An answer to a suggestion that a change waits to
-// settle decides that change too, wherever it applies. A non-nil error means
-// the answer has been written.
+// project of the workspace. An answer to a suggested voice lands in all of them,
+// and an answer to a suggestion that a change waits to settle decides that change
+// too, wherever it applies. A non-nil error means the answer has been written.
 func (s *Server) memberEverywhere(c *echo.Context, member LedgerMember) (LedgerMember, error) {
 	if member.Principal == nil {
 		return member, nil
