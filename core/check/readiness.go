@@ -64,11 +64,17 @@ func (sourceWording) TypeName() string { return annoSourceWording }
 
 // SeedSourceWording leaves what the wording rules find in a block's source on the
 // block, for a run whose settling stage does not know the file the block comes
-// from. The next SettleSourceStatus counts the findings and takes them off.
+// from. No findings is a verdict too: the rules were read and nothing holds. The
+// next SettleSourceStatus counts the findings and takes the verdict off.
 func SeedSourceWording(b *model.Block, wording []Finding) {
-	if len(wording) > 0 {
-		b.SetAnno(annoSourceWording, sourceWording{wording})
-	}
+	b.SetAnno(annoSourceWording, sourceWording{wording})
+}
+
+// SourceWordingSeeded reports whether a block carries a wording verdict that no
+// settling has taken.
+func SourceWordingSeeded(b *model.Block) bool {
+	_, ok := b.Anno(annoSourceWording)
+	return ok
 }
 
 // Holds reports whether a finding on a source text holds its translations back:

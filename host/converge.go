@@ -735,6 +735,13 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 	savedTarget := a.TargetLang
 	defer func() { a.TargetLang = savedTarget }()
 
+	// The rules that hold a text back are read once, for every language and pass.
+	letGo, err := a.holdSource(ctx, spec, proj, projectDir, a.SourceLang)
+	if err != nil {
+		return err
+	}
+	defer letGo()
+
 	// Convergence writes real localized files (not just block-store overlays) so
 	// its file-derived coverage sees each pass's output, uniformly across
 	// single- and multi-file projects.

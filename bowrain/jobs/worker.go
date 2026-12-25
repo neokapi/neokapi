@@ -1154,7 +1154,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// is not sent. Its draft would not land, because the commit requires
 		// the source it was read at, and the block stays owed for the next
 		// pass.
-		chunk, err = currentSourceOnly(ctx, deps.ContentStore, query, chunk)
+		chunk, err = currentSourceOnly(ctx, deps.ContentStore, query, chunk, srcLocale)
 		if err != nil {
 			return fmt.Errorf("re-read chunk %d-%d: %w", i, end, err)
 		}
@@ -1338,7 +1338,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 // currentSourceOnly re-reads the chunk's blocks and keeps those whose source is
 // still the one the job read. One bounded read per chunk.
-func currentSourceOnly(ctx context.Context, cs store.ContentStore, query store.BlockQuery, chunk []*venue.StoredBlock) ([]*venue.StoredBlock, error) {
+func currentSourceOnly(ctx context.Context, cs store.ContentStore, query store.BlockQuery, chunk []*venue.StoredBlock, source model.LocaleID) ([]*venue.StoredBlock, error) {
 	query.IDs = make([]string, 0, len(chunk))
 	for _, sb := range chunk {
 		query.IDs = append(query.IDs, sb.Block.ID)
@@ -1351,12 +1351,12 @@ func currentSourceOnly(ctx context.Context, cs store.ContentStore, query store.B
 	current := make(map[string]string, len(now))
 	for _, sb := range now {
 		if sb != nil && sb.Block != nil {
-			current[sb.Block.ID] = sourceRevisionOf(sb)
+			current[sb.Block.ID] = sourceRevisionOf(sb, source)
 		}
 	}
 	kept := chunk[:0:0]
 	for _, sb := range chunk {
-		if rev, ok := current[sb.Block.ID]; ok && rev == sourceRevisionOf(sb) {
+		if rev, ok := current[sb.Block.ID]; ok && rev == sourceRevisionOf(sb, source) {
 			kept = append(kept, sb)
 		}
 	}
@@ -1368,12 +1368,14 @@ func currentSourceOnly(ctx context.Context, cs store.ContentStore, query store.B
 }
 
 // sourceRevisionOf is the revision of the block's source: the one the store
-// stamped, or the authoritative edition's when a row carries none.
-func sourceRevisionOf(sb *venue.StoredBlock) string {
+// stamped, or, on a row that carries none, the one it would stamp. The project's
+// source language keys it, as in the store, and not the language on the block,
+// which the job sets on the blocks it holds.
+func sourceRevisionOf(sb *venue.StoredBlock, source model.LocaleID) string {
 	if sb.SourceRevision != "" {
 		return sb.SourceRevision
 	}
-	return model.EditionRevision(sb.Block, sb.Block.Authoritative(model.AuthorityPolicy{}))
+	return venue.SourceRevision(sb.Block, source)
 }
 
 // leaseRenewer is the lease-heartbeat surface shared by every leased job

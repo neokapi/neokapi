@@ -531,7 +531,7 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 		DetectFormat:    detectFormat,
 		ConfigureReader: configureReader,
 		ConfigureWriter: configureWriter,
-		SeedBlockState:  a.keepAsWrittenIn(projRoot),
+		SeedBlockState:  a.readHook(projRoot),
 		PartCache:       runnerCache,
 		PartCacheKey:    runnerCacheKey,
 		FormatProducer:  a.parseProducer,
@@ -1183,7 +1183,7 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 		Store:          projStore,
 		ProjectRoot:    projRoot,
 		DetectFormat:   a.projectDetectFormat(),
-		SeedBlockState: a.keepAsWrittenIn(projRoot),
+		SeedBlockState: a.readHook(projRoot),
 		Home:           home,
 		Documents:      docs,
 
@@ -2690,6 +2690,16 @@ func (a *App) runProjectStepsOver(ctx context.Context, cmd Command, flowName str
 			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", line)
 		}
 	}()
+
+	var proj *project.KapiProject
+	if a.ProjectContext != nil {
+		proj = a.ProjectContext.Project
+	}
+	letGo, err := a.holdSource(ctx, spec, proj, rCtx.ProjectDir, a.SourceLocale())
+	if err != nil {
+		return err
+	}
+	defer letGo()
 
 	// A convergence worker appends its progress tap as a trailing read-only
 	// step: it observes blocks leaving the pipeline and feeds the run's live

@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/project"
 	coretools "github.com/neokapi/neokapi/core/tools"
 )
 
@@ -125,21 +126,29 @@ func (at atPoint) wordRules() []profile.TermRuleSet {
 	return slices.Concat(contextop.Resolution{Binding: at.context.Binding}.RuleSets(), profile.CarriedRuleSets(at.profile), at.keep)
 }
 
-// sourceWordingHook is the read hook of a run that holds texts back
-// (flow.FileRunnerConfig's SeedBlockState): it leaves what the wording rules find
-// in a text for the translate-after stage. It is nil for a run without that stage.
-// A text whose rules cannot be read is held. release closes the rules.
-func (a *App) sourceWordingHook(ctx context.Context, spec *flow.StepsSpec, root, sourceLang string) (hook func(string, *model.Block), release func(), err error) {
-	if !slices.ContainsFunc(spec.Steps, func(s flow.FlowStep) bool {
-		return s.Tool == "translate-after" && s.Config["level"] != string(model.TranslateAfterNone)
-	}) {
-		return nil, func() {}, nil
+// sourceHoldHook is what a run that holds texts back does to each text as it is
+// read, before the translate-after stage sees it (flow.FileRunnerConfig's
+// SeedBlockState). It stamps the approvals people have given, so an approved text
+// passes at `established`, and leaves the verdict of the wording rules, so a text
+// `kapi check` fails is held. A text whose rules cannot be read is held.
+//
+// Every runner that can run that stage reads through it: the stage refuses a text
+// without a verdict. It is nil for a run without the stage. Files read at the same
+// time may share it. release closes the rules.
+func (a *App) sourceHoldHook(ctx context.Context, spec *flow.StepsSpec, proj *project.KapiProject, root, sourceLang string) (hook func(string, *model.Block), release func(), err error) {
+	release = func() {}
+	if !holdsSource(spec) {
+		return nil, release, nil
+	}
+	approved, err := a.SourceStateSeeder(ctx, proj, root, sourceLang)
+	if err != nil {
+		return nil, release, fmt.Errorf("read source approvals: %w", err)
 	}
 	w, err := a.newWordingRules(ctx, root, sourceLang)
-	if w == nil || err != nil {
-		return nil, func() {}, err
+	if err != nil {
+		return nil, release, err
 	}
-	return func(file string, b *model.Block) {
+	return thenBlockHook(approved, func(file string, b *model.Block) {
 		if b == nil || !b.Translatable {
 			return
 		}
@@ -148,5 +157,37 @@ func (a *App) sourceWordingHook(ctx context.Context, spec *flow.StepsSpec, root,
 			found = []check.Finding{{Category: "wording", Message: err.Error(), Fails: true}}
 		}
 		check.SeedSourceWording(b, found)
-	}, w.close, nil
+	}), w.close, nil
+}
+
+// holdSource puts sourceHoldHook on the App for a run of the flow, and answers
+// what takes it off again. A run already holding (a convergence run, whose workers
+// share its hook) keeps the one it has.
+func (a *App) holdSource(ctx context.Context, spec *flow.StepsSpec, proj *project.KapiProject, root, sourceLang string) (done func(), err error) {
+	if a.sourceHold != nil {
+		return func() {}, nil
+	}
+	hook, release, err := a.sourceHoldHook(ctx, spec, proj, root, sourceLang)
+	if err != nil {
+		return release, err
+	}
+	a.sourceHold = hook
+	return func() {
+		a.sourceHold = nil
+		release()
+	}, nil
+}
+
+// readHook is what every runner of a project's flow does to a block as it is read
+// (flow.FileRunnerConfig's SeedBlockState).
+func (a *App) readHook(root string) func(string, *model.Block) {
+	return thenBlockHook(a.sourceHold, a.keepAsWrittenIn(root))
+}
+
+// holdsSource reports whether a flow has a stage that holds texts back.
+func holdsSource(spec *flow.StepsSpec) bool {
+	return spec != nil && slices.ContainsFunc(spec.Steps, func(s flow.FlowStep) bool {
+		return s.Tool == "translate-after" && s.Config["level"] != string(model.TranslateAfterNone) ||
+			slices.ContainsFunc(s.Parallel, func(p flow.FlowStep) bool { return holdsSource(&flow.StepsSpec{Steps: []flow.FlowStep{p}}) })
+	})
 }

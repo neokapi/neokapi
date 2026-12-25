@@ -89,6 +89,41 @@ func TestForbiddenWord_HoldsTheOriginalUntilItIsAllowed(t *testing.T) {
 	assert.Zero(t, theOutageFake.callsWith("Bravo sentence number 0"), "the text that had a translation is not drafted")
 }
 
+// A project that was settled before the store recorded which wording a text was
+// judged at is not held as a whole: a run judges its texts itself, with no push,
+// and drafts them. The rows of b.json have no source revision either, as rows the
+// store has not written since it began to keep one.
+func TestSettleSource_AProjectSettledBeforeIsNotHeld(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := t.Context()
+	p := h.project("settled-before")
+	require.NoError(t, h.s.startOnPushRun(pushOf(p, "a.json", "b.json"), "push"))
+	require.Equal(t, bstore.ConvergenceRunConverged, h.awaitView(p).State)
+	h.awaitSettled(p)
+
+	res, err := h.db.ExecContext(ctx, `UPDATE blocks SET properties = (properties::jsonb - $2)::text,
+		source_revision = CASE WHEN item_name = 'b.json' THEN '' ELSE source_revision END WHERE project_id = $1`, p, platstore.PropSettledRevision)
+	require.NoError(t, err)
+	n, err := res.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, 6, n)
+	proj, err := h.cs.GetProject(ctx, p)
+	require.NoError(t, err)
+	proj.TargetLanguages = append(proj.TargetLanguages, model.LocaleGerman)
+	require.NoError(t, h.cs.UpdateProject(ctx, proj))
+
+	run := h.await(h.start(h.s, p).ID)
+	assert.Equal(t, bstore.ConvergenceRunConverged, run.State, "%s %s %v", run.StallReason, run.Error, h.viewMessages(run.ID))
+	assert.Zero(t, run.BlockedOnSource)
+	blocks, err := h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p, Stream: "main"})
+	require.NoError(t, err)
+	require.Len(t, blocks, 6)
+	for _, sb := range blocks {
+		assert.True(t, sb.Block.HasTarget(model.LocaleGerman), sb.Block.SourceText())
+		assert.True(t, platstore.SourceSettled(sb), "judged at the wording it has")
+	}
+}
+
 // A run that cannot read the rules drafts nothing they have not judged. One that
 // was held stays held, a new one waits, and so does one that was ready and has
 // changed since: its old verdict says nothing about the words it has now. The next
