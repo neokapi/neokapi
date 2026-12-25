@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ContextCard } from "@neokapi/bowrain-client";
+import type { ContextCard, RuleWhere } from "@neokapi/bowrain-client";
 import { CorrectionDetail } from "../components/review/CorrectionDetail";
 import { TermDetail } from "../components/review/TermDetail";
 import { apiErrorFromResponse } from "../errors/ApiError";
@@ -473,6 +473,48 @@ describe("a term somebody suggested", () => {
       );
       expect((await screen.findByText("Applies in")).nextSibling).toHaveTextContent(words);
       unmount();
+    }
+  });
+
+  it("names the part of the project a rule applies to", async () => {
+    const own = { name: "Online Store", files: ["error-messages.properties"] };
+    const more = { name: ".", files: ["a.md", "b.md", "c.md"], more_files: 2 };
+    const parts = [
+      [{ kind: "nowhere" }, "No file of this project"],
+      [{ kind: "project" }, "This project"],
+      [
+        { kind: "part", groups: [{ name: "Website" }, own] },
+        "Websiteerror-messages.properties in Online Store",
+      ],
+      [
+        { kind: "part", groups: [more] },
+        "a.md, b.md, c.md and 2 more files in the project’s root folder",
+      ],
+    ] as const;
+    const write = { ...suggestedTermCard.writes![0], was: undefined, applies: "project" as const };
+    for (const [where, words] of parts) {
+      for (const writes of [undefined, [write]]) {
+        const adapter = createMockAdapter([]);
+        adapter.contextCards = [
+          {
+            ...suggestedTermCard,
+            writes,
+            where: { level: "project", coordinates: { channel: "a" }, in: where as RuleWhere },
+          },
+        ];
+        adapter.contextUses = { blocks: 0, places: [], complete: true };
+        const { unmount } = renderPane(
+          adapter,
+          <TermDetail
+            {...paneProps(suggestedTermEntry)}
+            item={suggestedTermCard.item}
+            projectId="p1"
+            stream="main"
+          />,
+        );
+        expect((await screen.findByText("Applies in")).nextSibling?.textContent).toBe(words);
+        unmount();
+      }
     }
   });
 

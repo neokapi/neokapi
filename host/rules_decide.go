@@ -633,7 +633,7 @@ type RulesNarrowResult struct {
 	// belong to.
 	To         string `json:"to"`
 	Collection string `json:"collection,omitempty"`
-	// Applies is where the rule holds now: every collection at that point.
+	// Applies is where the rule holds now.
 	Applies string `json:"applies"`
 }
 
