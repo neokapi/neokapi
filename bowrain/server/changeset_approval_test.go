@@ -385,11 +385,10 @@ func TestApproval_OfTheOwnerAloneAsksForEachEdit(t *testing.T) {
 	p.ask(t, pOwner, p.f, http.MethodDelete, "/changesets/"+id+"/ops/1", nil, nil)
 	assert.Nil(t, p.change(t, pOwner, id).Split)
 	p.ask(t, pOwner, p.f, http.MethodPost, "/changesets/"+id+"/submit", nil, nil)
+	assert.Equal(t, knowledge.ChangeSetMerged, p.change(t, pOwner, id).Status, "nobody else may approve this part")
 	part := p.sentForReview(t, inside)
 	assert.Equal(t, http.StatusForbidden, p.approve(t, pOwner, part).status)
 	assert.Equal(t, http.StatusOK, p.approve(t, pAdmin, part).status)
-	alone := p.approve(t, pOwner, id)
-	assert.Equal(t, http.StatusOK, alone.status, alone.Error)
 }
 
 // Whoever may approve a change-set may reject or abandon it, and so may the
@@ -718,8 +717,8 @@ func TestApproval_AFieldTheMergeIgnoresHasNoPart(t *testing.T) {
 func TestApproval_OfAPushThatHoldsBoth(t *testing.T) {
 	env, f := writerEnv(t)
 	p := &proposedOn{matrixEnv: env, f: f}
-	p.limitedTo(t, acmeRegion)
 	inside, _ := env.waitingRule(t, f, pOwner, "acme"), env.waitingRule(t, f, pOwner, "globex")
+	p.decidersIn(t, acmeRegion)
 	open := func() string {
 		t.Helper()
 		sets, err := env.s.KnowledgeStore.ListOpenChanges(t.Context(), "test-ws")
@@ -918,8 +917,9 @@ func TestApproval_TheSummonsAsksWhoMayApprove(t *testing.T) {
 	}
 }
 
-// The owner approves alone from a card what they pushed, while no other
-// reviewer may: the card says so first, the audit log and the feed after.
+// The owner approves alone from a card what they pushed while another member
+// could approve it, once none can: the card says so first, the audit log and the
+// feed after.
 func TestApproval_TheOwnerAloneFromACard(t *testing.T) {
 	for brand, alone := range map[string]bool{"acme": false, "globex": true} {
 		t.Run(brand, func(t *testing.T) {
@@ -927,8 +927,8 @@ func TestApproval_TheOwnerAloneFromACard(t *testing.T) {
 			consumeContextEvents(t, env.s)
 			events, stop := collectEvents(t, env.s)
 			defer stop()
-			(&proposedOn{matrixEnv: env, f: f}).limitedTo(t, acmeRegion)
 			rule := env.waitingRule(t, f, pOwner, brand)
+			(&proposedOn{matrixEnv: env, f: f}).decidersIn(t, acmeRegion)
 
 			open, err := env.s.KnowledgeStore.ListOpenChanges(t.Context(), "test-ws")
 			require.NoError(t, err)
@@ -964,10 +964,10 @@ func TestApproval_TheOwnerAloneFromTheSuggestions(t *testing.T) {
 	for brand, status := range map[string]int{"acme": http.StatusForbidden, "globex": http.StatusNoContent} {
 		t.Run(brand, func(t *testing.T) {
 			env, f := writerEnv(t)
-			(&proposedOn{matrixEnv: env, f: f}).limitedTo(t, acmeRegion)
 			held := banned("c-mx-list", "mx listword")
 			held.ScopeToPoint("", platauth.CoordinateFilter{"brand": brand})
 			op, _ := pushWaiting(t, env, f, pOwner, held)
+			(&proposedOn{matrixEnv: env, f: f}).decidersIn(t, acmeRegion)
 
 			answered, refusal := keepShown(t, env, f, pOwner, op, shownOf(t, waitingSuggestion(t, env, f, pOwner, op)))
 			assert.Equal(t, status, answered, "%s: %s", refusal.Error, refusal.Message)

@@ -517,7 +517,8 @@ func (s *Server) HandleRemoveChangeSetOp(c *echo.Context) error {
 // ---------------------------------------------------------------------------
 
 // HandleSubmitChangeSet moves a draft change-set into review. An empty change-set
-// cannot be submitted.
+// cannot be submitted. The owner of a workspace where nobody else may approve
+// it decides it by sending it, so it is merged at once (mergeAlone).
 func (s *Server) HandleSubmitChangeSet(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
 		return err
@@ -579,6 +580,12 @@ func (s *Server) HandleSubmitChangeSet(c *echo.Context) error {
 	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 		changesetEvent(knowledge.EventChangeSetSubmitted, wsID, cs.ID, actor),
 	})
+
+	if settled, err := s.mergeAlone(c, wsID, cs, ops); err != nil {
+		return err
+	} else if settled {
+		return s.refreshedChangeSet(c, wsID, cs.ID)
+	}
 
 	// Summon the reviewers. The event bus above reaches the audit chain and
 	// nothing a person looks at, so without this a change-set pushed from the
@@ -762,7 +769,6 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
-	actor, _ := c.Get("user_id").(string)
 	ctx := c.Request().Context()
 
 	cs, resp := s.getChangeSetOr404(c, wsID, c.Param("id"))
@@ -802,30 +808,128 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
+	res, err := s.mergeApproved(c, wsID, cs, opPtrs, governed, releases)
+	if errors.Is(err, errApprovalLapsed) {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error(), Code: codeApprovalLapsed})
+	}
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, res)
+}
+
+// mergeAlone approves and merges a change-set that was just sent for review, when
+// its author decides it without another member: a person, not a tool, wrote each
+// of its edits and may review them, owns the workspace, and nobody else may
+// approve one of them (soloReviewOverride). The merge asks that again under the
+// workspace's lock (approvalStands). The approval records why it counts
+// (knowledge.BasisSoloOwner).
+//
+// It reports true once the change-set is settled, merged or waiting for the
+// member who may approve it since, and false when it waits for a reviewer. When
+// the merge fails it has answered the request, and the caller returns its error.
+func (s *Server) mergeAlone(c *echo.Context, wsID string, cs *knowledge.ChangeSet, opPtrs []*knowledge.ChangeSetOp) (bool, error) {
+	ctx := c.Request().Context()
+	actor := requestActorOf(c)
+	ops := changeSetOpValues(opPtrs)
+	if actor.UserID == "" || actor.isTool() || cs.CreatedBy != actor.UserID ||
+		slices.ContainsFunc(ops, func(op knowledge.ChangeSetOp) bool { return op.CreatedBy != actor.UserID }) {
+		return false, nil
+	}
+	// A change-set that releases what a push holds was sent with the push, and
+	// nobody approves one that cannot be read.
+	releases, unread := knowledge.LogReleases(ops)
+	governed, unknown := knowledge.ChangeSetIsGoverned(ops)
+	if len(releases) > 0 || unread != nil || unknown != nil {
+		return false, nil
+	}
+	decider := s.termDeciderOf(c, wsID)
+	if reviews, err := decider.reviews(); err != nil {
+		return false, answered(serverErr(c, err))
+	} else if !reviews {
+		return false, nil
+	}
+	if alone, _ := s.soloReviewOverride(ctx, wsID, actor.UserID, cs, ops); !alone {
+		return false, nil
+	}
+	err := s.reviewChangeSet(ctx, c.Param("ws"), decider, opPtrs, &knowledge.ChangeSetReview{
+		WorkspaceID: wsID, ChangesetID: cs.ID, Reviewer: actor.UserID,
+		Verdict: knowledge.VerdictApprove, Basis: knowledge.BasisSoloOwner,
+	})
+	if _, other := errors.AsType[*approvesOther](err); other || errors.Is(err, errChangeSetUnread) {
+		// The token of the request reaches less than its owner, or nobody can
+		// read what the change-set does.
+		return false, nil
+	}
+	if err != nil {
+		return false, answered(s.verdictRefusal(c, wsID, err))
+	}
+	ev := changesetEvent(knowledge.EventChangeSetApproved, wsID, cs.ID, actor.UserID)
+	ev.ReviewBasis = knowledge.BasisSoloOwner
+	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{ev})
+
+	approved, err := s.KnowledgeStore.GetChangeSet(ctx, wsID, cs.ID)
+	if err != nil {
+		return false, answered(serverErr(c, err))
+	}
+	if _, err := s.mergeApproved(c, wsID, approved, opPtrs, governed, nil); err != nil && !errors.Is(err, errApprovalLapsed) {
+		return false, err
+	}
+	return true, nil
+}
+
+// mergeApproved merges a change-set that the merge gate let through, for the
+// member of the request, and announces it. One whose approval counts no more
+// waits for another, and the error is errApprovalLapsed. After any other failure
+// it has answered the request, and the caller returns its error.
+func (s *Server) mergeApproved(c *echo.Context, wsID string, cs *knowledge.ChangeSet, opPtrs []*knowledge.ChangeSetOp, governed bool, releases []knowledge.LogReleasePayload) (*knowledge.MergeResult, error) {
+	ctx := c.Request().Context()
+	actor, _ := c.Get("user_id").(string)
 	cs.MergedBy = actor
 	mergeCtx := ctx
 	p, err := s.admissionPrincipal(c, "")
 	if err != nil {
-		return serverErr(c, err)
+		return nil, answered(serverErr(c, err))
 	}
 	if _, ok := principalOf(c); ok {
 		// Each edit is judged in every project its terms apply in.
 		if p, err = s.withLogProjects(c, p); err != nil {
-			return err
+			return nil, err
 		}
 		mergeCtx = principal.WithContext(ctx, p)
 	}
 	approval, err := s.approvalOn(ctx, wsID, *cs, opPtrs, governed)
 	if err != nil {
-		return serverErr(c, err)
+		return nil, answered(serverErr(c, err))
 	}
 	res, released, mergeErr := s.mergeInOne(mergeCtx, c.Param("ws"), wsID, p, approval, *cs, releases)
 	if errors.Is(mergeErr, errApprovalLapsed) {
 		if err := s.returnForApproval(c, wsID, cs, changeSetOpValues(opPtrs)); err != nil {
-			return refusedOr(c, http.StatusConflict, err)
+			return nil, answered(refusedOr(c, http.StatusConflict, err))
 		}
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error(), Code: codeApprovalLapsed})
+		return nil, mergeErr
 	}
+	if mergeErr != nil {
+		return nil, answered(s.refuseMerge(c, wsID, cs, opPtrs, releases, res, mergeErr))
+	}
+
+	s.publishKnowledgeEvents(c, res.Events)
+	inProject := map[string][]admission.Released{}
+	for i, r := range released {
+		inProject[releases[i].ProjectID] = append(inProject[releases[i].ProjectID], r)
+	}
+	for projectID, all := range inProject {
+		s.emitApprovedContext(c, projectID, "", "", all...)
+	}
+	s.closeChangeSetReviewTasks(ctx, wsID, cs.ID, actor)
+	s.settleMerged(ctx, wsID, actor, cs.ID)
+	return res, nil
+}
+
+// refuseMerge answers a merge that failed with mergeErr. res is what the merge
+// says of it, and nil when it did not get that far.
+func (s *Server) refuseMerge(c *echo.Context, wsID string, cs *knowledge.ChangeSet, opPtrs []*knowledge.ChangeSetOp, releases []knowledge.LogReleasePayload, res *knowledge.MergeResult, mergeErr error) error {
+	ctx := c.Request().Context()
 	if errors.Is(mergeErr, errChangeSetEdited) {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error(), Code: codeChangeSetEdited})
 	}
@@ -842,72 +946,53 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: renewedSentence(words), Code: deckCodeStale})
 		}
 	}
-	if mergeErr != nil && (isOvertaken(mergeErr) || admission.IsNotWaiting(mergeErr)) {
+	if isOvertaken(mergeErr) || admission.IsNotWaiting(mergeErr) {
 		return c.JSON(http.StatusConflict, ErrorResponse{
 			Error: "the terms this change puts in force were edited after it was proposed; decide on each of them in Review, which shows what it changes now",
 			Code:  deckCodeStale,
 		})
 	}
-	if mergeErr != nil {
-		switch {
-		case errors.Is(mergeErr, knowledge.ErrMergeConflict):
-			if len(releases) > 0 {
-				// Its author sends it again, which makes another change. In
-				// review, this one can be rejected meanwhile.
-				if err := s.returnForApproval(c, wsID, cs, changeSetOpValues(opPtrs)); err != nil {
-					return refusedOr(c, http.StatusConflict, err)
-				}
+	switch {
+	case errors.Is(mergeErr, knowledge.ErrMergeConflict):
+		if len(releases) > 0 {
+			// Its author sends it again, which makes another change. In
+			// review, this one can be rejected meanwhile.
+			if err := s.returnForApproval(c, wsID, cs, changeSetOpValues(opPtrs)); err != nil {
+				return refusedOr(c, http.StatusConflict, err)
 			}
-			return c.JSON(http.StatusConflict, map[string]any{
-				"error":     "terms this change edits were edited after it was written; bring it up to date and send it again",
-				"conflicts": res.Conflicts,
-			})
-		case res != nil && len(res.AppliedOps) > 0:
-			// Reached only on the path without a transaction (no recorded
-			// terms store, or a log on another database, with no releases):
-			// mergeInOne's one-transaction path rolls back and names no
-			// applied operation, so its failure answers below.
-			//
-			// A mid-apply failure. The answer names the ops that already
-			// landed, so the partial state is visible and the merge can be
-			// driven again. This branch writes its own 5xx for that reason.
-			//
-			// The cause is ours, and stays here: logged against the request's
-			// reference, never in the body.
-			slog.ErrorContext(ctx, "change-set merge failed mid-apply",
-				"workspace_id", wsID, "change_set_id", cs.ID,
-				"applied_ops", len(res.AppliedOps),
-				"reference", requestID(c), "error", mergeErr)
-			return c.JSON(http.StatusInternalServerError, map[string]any{
-				"error":   "only a part of this change was applied; bring the rest up to date and send it again",
-				"applied": res.AppliedOps,
-			})
-		case errors.Is(mergeErr, knowledge.ErrNotMergeable):
-			// The change-set moved between the gate above and the merge's
-			// own check of it.
-			return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error()})
-		default:
-			// A change is about a project that can be deleted meanwhile.
-			return projectErr(c, mergeErr)
 		}
+		return c.JSON(http.StatusConflict, map[string]any{
+			"error":     "terms this change edits were edited after it was written; bring it up to date and send it again",
+			"conflicts": res.Conflicts,
+		})
+	case res != nil && len(res.AppliedOps) > 0:
+		// Reached only on the path without a transaction (no recorded
+		// terms store, or a log on another database, with no releases):
+		// mergeInOne's one-transaction path rolls back and names no
+		// applied operation, so its failure answers below.
+		//
+		// A mid-apply failure. The answer names the ops that already
+		// landed, so the partial state is visible and the merge can be
+		// driven again. This branch writes its own 5xx for that reason.
+		//
+		// The cause is ours, and stays here: logged against the request's
+		// reference, never in the body.
+		slog.ErrorContext(ctx, "change-set merge failed mid-apply",
+			"workspace_id", wsID, "change_set_id", cs.ID,
+			"applied_ops", len(res.AppliedOps),
+			"reference", requestID(c), "error", mergeErr)
+		return c.JSON(http.StatusInternalServerError, map[string]any{
+			"error":   "only a part of this change was applied; bring the rest up to date and send it again",
+			"applied": res.AppliedOps,
+		})
+	case errors.Is(mergeErr, knowledge.ErrNotMergeable):
+		// The change-set moved between the gate above and the merge's
+		// own check of it.
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error()})
+	default:
+		// A change is about a project that can be deleted meanwhile.
+		return projectErr(c, mergeErr)
 	}
-
-	s.publishKnowledgeEvents(c, res.Events)
-	inProject := map[string][]admission.Released{}
-	for i, r := range released {
-		inProject[releases[i].ProjectID] = append(inProject[releases[i].ProjectID], r)
-	}
-	for projectID, all := range inProject {
-		s.emitApprovedContext(c, projectID, "", "", all...)
-	}
-	s.closeChangeSetReviewTasks(ctx, wsID, cs.ID, actor)
-	for projectID := range inProject {
-		// The merge stands when this fails.
-		if err := s.settleReleases(ctx, wsID, actor, projectID); err != nil {
-			slog.ErrorContext(ctx, "bring the open change-sets to a merged one", "project_id", projectID, "change_set_id", cs.ID, "error", err)
-		}
-	}
-	return c.JSON(http.StatusOK, res)
 }
 
 // HandleAbandonChangeSet retires a change-set: it stops all of the change-set's

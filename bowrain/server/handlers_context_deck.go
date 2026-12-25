@@ -162,7 +162,7 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 	}
 	src.waiting = admission.WaitingIn(src.log)
 	src.waitsOn = admission.WaitingOn(src.log, src.waiting)
-	src.lapsed = admission.LapsedIn(src.log)
+	src.decidedAlone, src.lapsed = admission.DecidedAlone(src.log), admission.LapsedIn(src.log)
 	_, ops, _, verdicts, err := s.contextLogs.project(project.ID).readVerdicts(ctx, cos, project.ID)
 	if err != nil {
 		return src, err
@@ -182,7 +182,7 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 		name:      s.ledgerName(ctx, member.UserID),
 		perms:     member.Permissions,
 		reach:     member.Reach,
-		solo:      s.soleReviewer(ctx, wsID, member.UserID),
+		alone:     s.aloneIn(ctx, wsID, member.UserID),
 		languages: languages,
 		sod:       s.reviewerSoD(ctx, wsID),
 		person:    member.Tool == "" && member.Claim == "",
@@ -789,8 +789,9 @@ var errCandidateGone = errors.New("the candidate term is gone")
 //
 // A move to preferred is a governed transition (terms.IsGovernedTransition),
 // which other surfaces route through a change set. Here the keep is that
-// review: the scan proposed the term, and a person who may manage terms,
-// judged against the scan as the author (contextDeckCard.judge), decides it.
+// review: the scan proposed the term, and a person who manages terms and holds
+// the review permission, judged against the scan as the author
+// (contextDeckCard.judge), decides it.
 // The attestation the keep records names the person and the basis.
 func (s *Server) keepCandidate(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard) (contextDeckCard, error) {
 	if s.wsStores == nil {
@@ -1015,7 +1016,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 					return nil, "", serverErr(c, err)
 				}
 				switch {
-				case mode == platauth.SoDBlock && !rv.solo:
+				case mode == platauth.SoDBlock && !card.alone():
 					st.member = st.member.without(governingPermission(target.Subject.Kind))
 					return append([]contextop.Record{keep}, again...), deckOutcomeSuggested, nil
 				case mode == platauth.SoDWarn:
@@ -1042,7 +1043,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 			return nil, "", serverErr(c, err)
 		}
 		switch {
-		case mode == platauth.SoDBlock && !rv.solo:
+		case mode == platauth.SoDBlock && !card.alone():
 			return nil, "", c.JSON(http.StatusConflict, ErrorResponse{
 				Error: "retiring a rule in force needs a second person's approval under this workspace's policy",
 				Code:  deckCodeRetireHeld,
@@ -1058,8 +1059,9 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 
 // proposeConceptRetire proposes a change set that deprecates every term of
 // the card's concept still in use, or deletes a concept whose terms are all
-// deprecated or forbidden already, and submits it for review. One open
-// proposal is kept per concept, so rejecting the card twice proposes once.
+// deprecated or forbidden already, and submits it for review. An owner who
+// decides it alone retires it at once (mergeAlone). One open proposal is kept
+// per concept, so rejecting the card twice proposes once.
 func (s *Server) proposeConceptRetire(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard) error {
 	if s.KnowledgeStore == nil || s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
@@ -1142,6 +1144,11 @@ func (s *Server) proposeConceptRetire(c *echo.Context, src deckSource, rv deckRe
 		s.closeChangeSetReviewTasks(ctx, src.wsID, prior, rv.userID)
 	}
 	if !res.Unchanged {
+		if settled, err := s.mergeAlone(c, src.wsID, cs, ops); err != nil {
+			return err
+		} else if settled {
+			return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeDropped, ChangesetID: res.ID})
+		}
 		governed, _ := knowledge.ChangeSetIsGoverned(changeSetOpValues(ops))
 		s.summonChangeSetReviewers(c, cs, len(ops), governed)
 	}
@@ -1173,7 +1180,7 @@ func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *pl
 	_, byTool := platev.ToolFromContext(ctx)
 	rv := deckReviewer{
 		userID: userID, name: s.ledgerName(ctx, userID), perms: perms, reach: reach,
-		solo: s.soleReviewer(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID), person: !byTool, terms: terms,
+		alone: s.aloneIn(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID), person: !byTool, terms: terms,
 	}
 	cards, err := s.pendingContext(ctx, src, rv)
 	if err != nil {

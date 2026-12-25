@@ -1229,7 +1229,10 @@ type ContextExchange struct {
 	OutsideRegion []string `protobuf:"bytes,10,rep,name=outside_region,json=outsideRegion,proto3" json:"outside_region,omitempty"`
 	// The changes this checkout had in force that the venue keeps for a person
 	// to approve, by what the command read.
-	Waiting       []*WaitingChange `protobuf:"bytes,11,rep,name=waiting,proto3" json:"waiting,omitempty"`
+	Waiting []*WaitingChange `protobuf:"bytes,11,rep,name=waiting,proto3" json:"waiting,omitempty"`
+	// The terms and rules sent that would wait for a reviewer, and took effect
+	// because the sender owns the workspace and nobody else could approve them.
+	InEffect      []string `protobuf:"bytes,12,rep,name=in_effect,json=inEffect,proto3" json:"in_effect,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1337,6 +1340,13 @@ func (x *ContextExchange) GetOutsideRegion() []string {
 func (x *ContextExchange) GetWaiting() []*WaitingChange {
 	if x != nil {
 		return x.Waiting
+	}
+	return nil
+}
+
+func (x *ContextExchange) GetInEffect() []string {
+	if x != nil {
+		return x.InEffect
 	}
 	return nil
 }
@@ -2050,7 +2060,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\n" +
 	"collection\x18\x03 \x01(\tR\n" +
 	"collection\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xc9\x03\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xe6\x03\n" +
 	"\x0fContextExchange\x12\x12\n" +
 	"\x04read\x18\x01 \x01(\x05R\x04read\x12\x12\n" +
 	"\x04sent\x18\x02 \x01(\x05R\x04sent\x12\x18\n" +
@@ -2065,7 +2075,8 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x0eleft_to_review\x18\t \x03(\tR\fleftToReview\x12%\n" +
 	"\x0eoutside_region\x18\n" +
 	" \x03(\tR\routsideRegion\x12:\n" +
-	"\awaiting\x18\v \x03(\v2 .neokapi.plugin.v1.WaitingChangeR\awaiting\"O\n" +
+	"\awaiting\x18\v \x03(\v2 .neokapi.plugin.v1.WaitingChangeR\awaiting\x12\x1b\n" +
+	"\tin_effect\x18\f \x03(\tR\binEffect\"O\n" +
 	"\rWaitingChange\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +

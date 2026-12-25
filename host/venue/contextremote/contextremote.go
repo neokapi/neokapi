@@ -77,10 +77,22 @@ type Remote struct {
 	mu      sync.Mutex
 	waiting *venue.PushTermsOutcome
 	// left collects the rules the batches answered and left with a reviewer,
-	// until LeftToReview reads them, and outside the terms they put outside
-	// the sender's region, until OutsideRegion does: the server names each
-	// only in the answer to the batch that carried it.
-	left, outside []string
+	// until LeftToReview reads them, outside the terms they put outside the
+	// sender's region, until OutsideRegion does, and inEffect what they changed
+	// without a reviewer, until InEffect does: the server names each only in
+	// the answer to the batch that carried it.
+	left, outside, inEffect []string
+}
+
+// InEffect names the terms and rules changed through the remote since the last
+// call that took effect without a reviewer, because their sender owns the
+// workspace and nobody else could approve them.
+func (r *Remote) InEffect() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	inEffect := r.inEffect
+	r.inEffect = nil
+	return inEffect
 }
 
 // OutsideRegion names the terms sent through the remote since the last call
@@ -386,6 +398,7 @@ func (r *Remote) Put(ctx context.Context, objs ...workspace.Object) error {
 			r.waiting = pushed.Terms
 			r.left = append(r.left, pushed.LeftToReview...)
 			r.outside = append(r.outside, pushed.OutsideRegion...)
+			r.inEffect = append(r.inEffect, pushed.InEffect...)
 		}
 		r.mu.Unlock()
 		batch, size = nil, 0

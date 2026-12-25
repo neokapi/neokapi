@@ -1047,6 +1047,11 @@ export interface ContextPush extends SyncStatus {
    * change that holds one as a suggestion.
    */
   outside_region?: string[];
+  /**
+   * The terms and rules in effect without a review, because the sender owns the
+   * workspace and nobody else can approve them.
+   */
+  in_effect?: string[];
 }
 
 /** One file a rules-file write wrote or considered. */

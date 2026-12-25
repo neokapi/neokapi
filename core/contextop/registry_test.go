@@ -146,7 +146,14 @@ func TestNeedOf(t *testing.T) {
 	note := op("01A", "observe", `{"subject":{"kind":"note","text":"x"}}`)
 	term := op("01B", "observe", `{"subject":{"kind":"term","term":{"term":"a"}}}`)
 	pair := op("01C", "observe", `{"subject":{"kind":"memory"}}`)
-	byID := map[string]workspace.Op{note.ID: note, term.ID: term, pair.ID: pair}
+	keep := op("01D", "keep", `{"target":"01A"}`)
+	ofVoice := op("01E", "attest", `{"attest":{"item":{"kind":"voice_rule","id":"a"}}}`)
+	ofNote := op("01F", "attest", `{"target":"01A","attest":{"item":{"kind":"op","id":"01A"}}}`)
+	declares := op("01G", "attest", `{"target":"01A","subject":{"kind":"term"},"attest":{"item":{"kind":"op","id":"01A"}}}`)
+	byID := map[string]workspace.Op{}
+	for _, o := range []workspace.Op{note, term, pair, keep, ofVoice, ofNote, declares} {
+		byID[o.ID] = o
+	}
 
 	for _, tt := range []struct {
 		name string
@@ -160,6 +167,23 @@ func TestNeedOf(t *testing.T) {
 		{"dropping a pair is memory", op("04", "drop", `{"target":"01C"}`), contextop.NeedMemory, nil},
 		{"an edit decides its own subject", op("05", "edit", `{"subject":{"kind":"note"}}`), contextop.NeedVoice, nil},
 		{"a reset decides no subject", op("06", "reset", `{"before":"01A"}`), contextop.NeedTerms, nil},
+		{"reviewing a rule of a voice is voice", op("061", "attest", `{"attest":{"item":{"kind":"voice_rule","id":"a"}}}`), contextop.NeedVoice, nil},
+		{"reviewing a concept is terms", op("062", "attest", `{"attest":{"item":{"kind":"concept","id":"a"}}}`), contextop.NeedTerms, nil},
+		{"reviewing a note is voice", op("063", "attest", `{"target":"01A","attest":{"item":{"kind":"op","id":"01A"}}}`), contextop.NeedVoice, nil},
+		{"reviewing a term rule is terms", op("064", "attest", `{"target":"01B","subject":{"kind":"term"},"attest":{"item":{"kind":"op","id":"01B"}}}`), contextop.NeedTerms, nil},
+		{"reviewing a keep is what it keeps", op("065", "attest", `{"target":"01D","attest":{"item":{"kind":"op","id":"01D"}}}`), contextop.NeedVoice, nil},
+		{"withdrawing a review of a voice's rule is voice", op("066", "withdraw", `{"target":"01E"}`), contextop.NeedVoice, nil},
+		{"withdrawing a review of a note is voice", op("067", "withdraw", `{"target":"01F"}`), contextop.NeedVoice, nil},
+		{"a review in the log is about its item, not what it declares", op("068", "withdraw", `{"target":"01G"}`), contextop.NeedVoice, nil},
+		{"a withdrawal that declares another subject than the review's", op("0680", "withdraw", `{"target":"01E","subject":{"kind":"term"}}`), "", contextop.ErrUnreadable},
+		{"a review of a voice's rule that declares a term", op("069", "attest", `{"subject":{"kind":"term"},"attest":{"item":{"kind":"voice_rule","id":"a"}}}`), "", contextop.ErrUnreadable},
+		{"a review of a voice's rule that acts on a term", op("0691", "attest", `{"target":"01B","attest":{"item":{"kind":"voice_rule","id":"a"}}}`), "", contextop.ErrUnreadable},
+		{"a review of a concept that declares a note", op("0692", "attest", `{"subject":{"kind":"note"},"attest":{"item":{"kind":"concept","id":"a"}}}`), "", contextop.ErrUnreadable},
+		{"a review of a note that declares a term", declares, "", contextop.ErrUnreadable},
+		{"a review of a note that acts on a term", op("0693", "attest", `{"target":"01B","attest":{"item":{"kind":"op","id":"01A"}}}`), "", contextop.ErrUnreadable},
+		{"a review of a note that acts on nothing", op("0694", "attest", `{"attest":{"item":{"kind":"op","id":"01A"}}}`), "", contextop.ErrUnreadable},
+		{"a review of nothing", op("0695", "attest", `{"subject":{"kind":"term"}}`), "", contextop.ErrUnreadable},
+		{"a review of an item nobody declares", op("0696", "attest", `{"attest":{"item":{"kind":"rule","id":"a"}}}`), "", contextop.ErrUnreadable},
 		{"a target the log does not hold", op("07", "keep", `{"target":"09Z"}`), "", contextop.ErrUnreadable},
 		{"a keep of nothing", op("08", "keep", `{}`), "", contextop.ErrUnreadable},
 		{"a declared kind other than the target's", op("09", "keep", `{"target":"01A","subject":{"kind":"term"}}`), "", contextop.ErrUnreadable},

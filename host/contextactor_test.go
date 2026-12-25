@@ -90,6 +90,24 @@ func TestResolveCommandActor(t *testing.T) {
 			wantSession: "run-7",
 		},
 		{
+			name:        "a name for an agent says that one is at work",
+			env:         map[string]string{EnvAgentName: "some-assistant"},
+			wantKind:    optypes.ActorAgent,
+			wantName:    "some-assistant",
+			wantSession: AgentRunSession(),
+		},
+		{
+			name:        "and so does a session",
+			env:         map[string]string{EnvAgentSession: "run-7"},
+			wantKind:    optypes.ActorAgent,
+			wantSession: "run-7",
+		},
+		{
+			name:     "a person says so beside a name for an agent",
+			env:      map[string]string{EnvActor: "person", EnvAgentName: "some-assistant"},
+			wantKind: optypes.ActorPerson,
+		},
+		{
 			name:        "a declared agent that names nothing is still an agent",
 			env:         map[string]string{EnvActor: "agent"},
 			wantKind:    optypes.ActorAgent,

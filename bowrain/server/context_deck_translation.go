@@ -95,8 +95,13 @@ func (card *contextDeckCard) judgeTranslation(rv deckReviewer, bound bool) {
 	sum := sha256.Sum256([]byte(partjoin.NUL(shown...)))
 	card.Revision = "p" + hex.EncodeToString(sum[:8])
 
-	suggests := card.may == termSuggests
-	card.judge(rv, platauth.PermManageTerms, card.may == termDecides, bound, suggests && len(tr.Suggested) == 0)
+	// The term becomes the preferred one, which needs the review permission too.
+	decides := card.may == termDecides && rv.perms.Has(reviewPermission)
+	suggests := card.may != termNothing && !decides
+	card.judge(rv, platauth.PermManageTerms, decides, bound, suggests && len(tr.Suggested) == 0)
+	if bound && card.may == termDecides && !decides {
+		card.Actions = append(card.Actions, deckActionReject)
+	}
 	if suggests && len(tr.Suggested) > 0 {
 		card.KeepRefused = keepRefusedSuggested
 	}
@@ -332,7 +337,7 @@ func (s *Server) decideTermTranslation(c *echo.Context, src deckSource, rv deckR
 		if err != nil {
 			return serverErr(c, err)
 		}
-		if mode == platauth.SoDBlock && !rv.solo {
+		if mode == platauth.SoDBlock && !card.alone() {
 			return c.JSON(http.StatusConflict, ErrorResponse{
 				Error: "keeping a term in your own wording needs a second person's approval under this workspace's policy",
 				Code:  deckCodeEditHeld,

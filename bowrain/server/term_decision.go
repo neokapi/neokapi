@@ -11,7 +11,9 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
@@ -236,22 +238,25 @@ func (d *termDecider) landsIn(ctx context.Context) ([]string, error) {
 	return d.listed, nil
 }
 
+// deciderAt is a decider that reads principals through at, for a question about
+// somebody other than the request's caller.
+func (s *Server) deciderAt(wsID string, at func(projectID string) (principal.Principal, error)) *termDecider {
+	return &termDecider{at: at, projects: func(ctx context.Context) ([]string, error) { return s.termsLandIn(ctx, wsID) }}
+}
+
 // memberDecider is the decider of a member, for a question about what somebody
 // other than the request's caller may do. A member who is gone holds nothing.
 func (s *Server) memberDecider(ctx context.Context, wsID, userID string) *termDecider {
 	var held func(projectID string) (principal.Principal, error)
-	return &termDecider{
-		at: func(projectID string) (principal.Principal, error) {
-			if held == nil {
-				var err error
-				if held, err = s.inboxPrincipals(ctx, userID, &platauth.Workspace{ID: wsID}, inboxToken{}); err != nil {
-					return principal.Principal{}, err
-				}
+	return s.deciderAt(wsID, func(projectID string) (principal.Principal, error) {
+		if held == nil {
+			var err error
+			if held, err = s.inboxPrincipals(ctx, userID, &platauth.Workspace{ID: wsID}, inboxToken{}); err != nil {
+				return principal.Principal{}, err
 			}
-			return held(projectID)
-		},
-		projects: func(ctx context.Context) ([]string, error) { return s.termsLandIn(ctx, wsID) },
-	}
+		}
+		return held(projectID)
+	})
 }
 
 // termDeciderOf is the decider of a request's caller in the workspace wsID.
@@ -289,26 +294,42 @@ func (s *Server) newTermDecider(ctx context.Context, wsID string, at func(projec
 	}
 }
 
+// termsLandInOn is termsLandIn as tx, a transaction of the content store, sees
+// them.
+func (s *Server) termsLandInOn(ctx context.Context, tx platstore.ContextTx, wsID string) ([]string, error) {
+	if on, ok := tx.(interface{ Runner() storage.Runner }); ok {
+		return keyedProjects(ctx, on.Runner(), wsID)
+	}
+	return s.termsLandIn(ctx, wsID)
+}
+
+// keyedProjects lists the projects of a workspace that are bound to a context
+// key.
+func keyedProjects(ctx context.Context, q storage.Runner, wsID string) ([]string, error) {
+	projects, err := bstore.LedgerReadsAt(q).WorkspaceProjects(ctx, wsID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range projects {
+		if p.Key != "" {
+			out = append(out, p.ID)
+		}
+	}
+	return out, nil
+}
+
 // termsLandIn lists the projects of a workspace a terms write is recorded in:
 // the ones bound to a context key, as the terms log lists them, or every
 // project where no log records the terms.
 func (s *Server) termsLandIn(ctx context.Context, wsID string) ([]string, error) {
-	var out []string
 	if cs, ok := postgresContentStore(s.ContentStore); ok {
-		projects, err := bstore.LedgerReadsAt(cs.DB()).WorkspaceProjects(ctx, wsID)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range projects {
-			if p.Key != "" {
-				out = append(out, p.ID)
-			}
-		}
-		return out, nil
+		return keyedProjects(ctx, cs.DB(), wsID)
 	}
 	if s.ContentStore == nil {
 		return nil, nil
 	}
+	var out []string
 	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		return nil, fmt.Errorf("list the workspace's projects: %w", err)

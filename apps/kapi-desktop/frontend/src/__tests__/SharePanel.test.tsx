@@ -314,6 +314,20 @@ describe("Sync now", () => {
     expect(slot("share-sync-left-to-review")).toBeNull();
   });
 
+  it("names what took effect because nobody else can approve it", async () => {
+    vi.spyOn(api, "syncProjectContext").mockResolvedValue({
+      ...SYNC_RESULT,
+      push: { ...SYNC_RESULT.push!, in_effect: ["boat", "ship"] },
+    });
+    render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
+    await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    await waitFor(() =>
+      expect(slot("share-sync-in-effect")?.textContent).toBe(
+        "In effect without a review, because you own the workspace and nobody else can approve this: boat; ship",
+      ),
+    );
+  });
+
   it("says what applies until a waiting change is approved", async () => {
     const complaints = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(api, "syncProjectContext").mockResolvedValue({

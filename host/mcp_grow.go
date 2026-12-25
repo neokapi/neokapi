@@ -4,13 +4,9 @@ package host
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
@@ -69,38 +65,6 @@ func registerContextGrowthMCPTools(server *mcp.Server, a *App) {
 			"recorded a note, and end your report with what it says, including the command a person " +
 			"reviews the session with.",
 	}, a.handleContextSessionSummary)
-}
-
-// ─── The session this server process records under ──────────────────────────
-
-// mcpRunSession is the identity every operation this process records carries. It
-// is minted once: a client reconnecting mid-task is the same run to a person
-// reading the log, and a second id would split one session's work in two.
-var mcpRunSession = sync.OnceValue(func() mcpSessionIdentity {
-	return mcpSessionIdentity{ID: newSessionID(), Started: time.Now().UTC()}
-})
-
-// mcpSessionIdentity is the session id and when this process opened it.
-type mcpSessionIdentity struct {
-	ID      string
-	Started time.Time
-}
-
-// MCPSessionID is the session `kapi mcp` records under, as `kapi context log
-// --session` and `kapi context review --session` take it.
-func MCPSessionID() string { return mcpRunSession().ID }
-
-// newSessionID mints a session id. It is short enough to type at a command
-// line, because reviewing a session, or resetting to before it, is something a
-// person does by hand.
-func newSessionID() string {
-	var raw [6]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		// A clock reading distinguishes this process from the others on the
-		// machine, which is the whole job of a session id.
-		return "s" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	}
-	return "s" + hex.EncodeToString(raw[:])
 }
 
 // mcpAgentActor is who a call is recorded as. The caller never says: an MCP

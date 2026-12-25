@@ -171,6 +171,32 @@ describe("a change to the terms", () => {
     expect(screen.queryByText(/A member who manages/)).toBeNull();
   });
 
+  it.each([
+    ["merged", "decided"],
+    ["in_review", "moved"],
+  ] as const)("applies the draft of an owner who decides alone: %s", async (status, outcome) => {
+    const { onAnswered } = open(
+      { status: "draft", solo_review: true },
+      { submitChangeset: vi.fn().mockResolvedValue({ ...sampleChange, status }) },
+    );
+    expect(await screen.findByText(/so you approve it yourself/)).toBeVisible();
+    expect(act("submit")).toHaveTextContent("Apply");
+    await userEvent.click(act("submit"));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith({ outcome }));
+  });
+
+  it("sends a draft that holds another member's edit for review", async () => {
+    const [first] = sampleChange.ops;
+    open({
+      status: "draft",
+      solo_review: true,
+      ops: [first, { ...first, seq: 9, created_by: "u-somebody" }],
+    });
+    await screen.findAllByText("Avoid “store”");
+    expect(act("submit")).toHaveTextContent("Send for review");
+    expect(screen.queryByText(/so you approve it yourself/)).toBeNull();
+  });
+
   it("names the edits that an apply was refused over", async () => {
     const body = JSON.stringify({
       error: "conflict",

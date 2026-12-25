@@ -47,7 +47,8 @@ func SystemWrite(e Entry) bool {
 		return false
 	}
 	if e.Op.Kind == workspace.OpGateVerdict {
-		return len(workspace.VerdictDemotes(e.Op)) > 0 || len(workspace.VerdictReinstates(e.Op)) > 0
+		alone, _ := workspace.VerdictAlone(e.Op)
+		return len(workspace.VerdictDemotes(e.Op)) > 0 || len(workspace.VerdictReinstates(e.Op)) > 0 || len(alone) > 0
 	}
 	return true
 }
@@ -259,14 +260,14 @@ func verdictObject(op workspace.Op, now time.Time, latest string) (platstore.Con
 // demoted and reinstates reinstated, named after latest, the newest
 // operation the log holds.
 func VerdictSegment(key workspace.ProjectKey, latest string, demoted, reinstated []string, by string) (platstore.ContextObject, error) {
-	return ReviewVerdictSegment(key, latest, demoted, nil, reinstated, by)
+	return VerdictOf(key, latest, workspace.Verdict{Demoted: demoted, Reinstated: reinstated, By: by})
 }
 
-// ReviewVerdictSegment is VerdictSegment naming, among demoted, the
-// operations review that wait for review.
-func ReviewVerdictSegment(key workspace.ProjectKey, latest string, demoted, review, reinstated []string, by string) (platstore.ContextObject, error) {
+// VerdictOf is the server's segment holding the verdict v, named after latest,
+// the newest operation the log holds.
+func VerdictOf(key workspace.ProjectKey, latest string, v workspace.Verdict) (platstore.ContextObject, error) {
 	now := time.Now().UTC()
-	op, err := workspace.GateVerdictReview(key, now, demoted, review, reinstated, by)
+	op, err := workspace.GateVerdictOn(key, now, v)
 	if err != nil {
 		return platstore.ContextObject{}, err
 	}

@@ -13,9 +13,9 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
-	"github.com/neokapi/neokapi/bowrain/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -31,7 +31,7 @@ import (
 // rejection takes the change from its reviewers, so it asks the same.
 //
 // The owner of the workspace approves their own change alone only while no other
-// reviewer may approve any edit of it (othersMay). When another may approve some
+// reviewer may approve any edit of it (admission.OthersMay). When another may approve some
 // of its edits, the owner is asked to split it.
 
 // errChangeSetEdited refuses a verdict on a change-set that was sent back,
@@ -273,25 +273,26 @@ func (s *Server) changeApprovals(ctx context.Context, d *termDecider, wsID, user
 		may[id] = wholeOf(can[i]).May
 	}
 	if len(own) > 0 {
-		others, owns := s.othersApprove(ctx, wsID, userID, len(own), func() (changeEdits, error) {
+		others, owns := s.othersApprove(ctx, nil, wsID, userID, len(own), func() (changeEdits, error) {
 			return changeEdits{sets: edits.sets[len(theirs):], logs: edits.logs}, nil
 		})
 		for i, id := range own {
-			alone[id] = owns && others[i].nothing()
+			alone[id] = owns && others[i].Nothing()
 		}
 	}
 	return may, alone, nil
 }
 
 // approvesAlone reports for each group of waiting operations of a project
-// whether rv approves it although they sent it: they own the workspace, and no
-// other reviewer may approve any of it. senders are who sent each group.
+// whether rv approves it although they sent it, or no record says who did: they
+// own the workspace, and no other reviewer may approve any of it. senders are
+// who sent each group.
 func (s *Server) approvesAlone(ctx context.Context, src deckSource, rv deckReviewer, groups, senders [][]string) []bool {
 	alone := make([]bool, len(groups))
 	var at []int
 	own := changeEdits{logs: releasedLogs{src.project.ID: {key: src.key}}}
 	for i, sent := range senders {
-		if alone[i] = rv.solo; !rv.solo && slices.Contains(sent, rv.userID) {
+		if alone[i] = rv.solo; !rv.solo && (len(sent) == 0 || slices.Contains(sent, rv.userID)) {
 			edits := make([]knowledge.Edit, len(groups[i]))
 			for j, op := range groups[i] {
 				edits[j] = knowledge.Edit{Project: src.project.ID, Waiting: op}
@@ -300,9 +301,9 @@ func (s *Server) approvesAlone(ctx context.Context, src deckSource, rv deckRevie
 		}
 	}
 	if len(at) > 0 {
-		others, owns := s.othersApprove(ctx, src.wsID, rv.userID, len(at), func() (changeEdits, error) { return own, nil })
+		others, owns := s.othersApprove(ctx, nil, src.wsID, rv.userID, len(at), func() (changeEdits, error) { return own, nil })
 		for j, i := range at {
-			alone[i] = owns && others[j].nothing()
+			alone[i] = owns && others[j].Nothing()
 		}
 	}
 	return alone
@@ -368,13 +369,18 @@ type mergeApproval struct {
 	// ops are the operations of the change-set, and logs what they release from.
 	ops  []*knowledge.ChangeSetOp
 	logs releasedLogs
+	// alone is the owner of the workspace when they approved their own change,
+	// because no other member could, and empty for every other approval.
+	alone string
 }
 
 // approvalStands refuses the merge of a governed change-set whose approver may
 // no longer approve it, as errApprovalLapsed: they left the workspace or review
 // no longer, or they decide no longer each of its terms, because their rights
-// changed or a term moved to another region or project. One that was sent back
-// and edited since the approval was read is errChangeSetEdited.
+// changed or a term moved to another region or project. So it does when the
+// owner approved their own change and another member may approve it by now. One
+// that was sent back and edited since the approval was read is
+// errChangeSetEdited.
 func (s *Server) approvalStands(ctx context.Context, tx platstore.ContextTx, tb knowledge.ConceptStore, ks knowledge.Store, wsID string, approval *mergeApproval, cs knowledge.ChangeSet) error {
 	if approval == nil {
 		return nil
@@ -397,7 +403,17 @@ func (s *Server) approvalStands(ctx context.Context, tx platstore.ContextTx, tb 
 	if err == nil && !may.May {
 		err = errApprovalLapsed
 	}
-	return err
+	if err != nil || approval.alone == "" {
+		return err
+	}
+	others, owns := s.othersApprove(ctx, tx, wsID, approval.alone, 1, func() (changeEdits, error) {
+		sets, err := knowledge.NewEngine(nil, tb, nil).EditsOf(ctx, changeSetOpValues(ops))
+		return changeEdits{sets: sets, logs: approval.logs}, err
+	})
+	if !owns || !others[0].Nothing() {
+		return errApprovalLapsed
+	}
+	return nil
 }
 
 // approvalOn reads the approval that a governed change-set of the operations ops
@@ -415,6 +431,9 @@ func (s *Server) approvalOn(ctx context.Context, wsID string, cs knowledge.Chang
 		return nil, fmt.Errorf("change-set %s is approved and names no approver", cs.ID)
 	}
 	out := &mergeApproval{by: s.memberDecider(ctx, wsID, approval.Reviewer), ops: ops}
+	if approval.Basis == knowledge.BasisSoloOwner {
+		out.alone = approval.Reviewer
+	}
 	if out.logs, err = s.releasedLogs(ctx, wsID, changeSetOpValues(ops)); err != nil {
 		return nil, err
 	}
@@ -497,58 +516,44 @@ func (s *Server) tellReturned(c *echo.Context, wsID string, cs *knowledge.Change
 	s.summonChangeSetReviewers(c, cs, len(ops), true)
 }
 
-// othersMay is what the other reviewers of a workspace may approve of a
-// change-set.
-type othersMay struct {
-	// whole reports one who may approve all of it, and edits for each edit
-	// whether one may approve that.
-	whole bool
-	edits []bool
-}
-
-// nothing reports that no other reviewer may approve any edit, which is when
-// the owner of the workspace answers for their own work.
-func (o othersMay) nothing() bool { return !o.whole && !slices.Contains(o.edits, true) }
-
 // othersApprove answers for each of n change-sets what the reviewers besides
 // actor may approve, for an actor who owns the workspace. owns is false for
 // anybody else. edits reads what the change-sets edit, once somebody is asked.
-// It fails closed: a member whose rights cannot be read counts as one who may
-// approve everything.
-func (s *Server) othersApprove(ctx context.Context, wsID, actor string, n int, edits func() (changeEdits, error)) (out []othersMay, owns bool) {
-	out = make([]othersMay, n)
-	reviewers, owns := auth.OtherReviewers(ctx, s.AuthStore, wsID, actor, reviewPermission)
-	if !owns || len(reviewers) == 0 {
-		return out, owns
-	}
-	sets, err := edits()
-	for _, member := range reviewers {
-		var may [][]admission.Approval
-		if err == nil {
-			may, err = s.mayMake(ctx, nil, s.memberDecider(ctx, wsID, member), sets)
+// tx is the caller's transaction, and nil outside one. It fails closed, as
+// admission.AskOthers does.
+func (s *Server) othersApprove(ctx context.Context, tx platstore.ContextTx, wsID, actor string, n int, edits func() (changeEdits, error)) (out []admission.OthersMay, owns bool) {
+	var sets *changeEdits
+	return admission.AskOthers(ctx, s.otherReviewers(), tx, wsID, actor, n, func(ctx context.Context, member principal.Member) ([][]bool, error) {
+		if sets == nil {
+			read, err := edits()
+			if err != nil {
+				return nil, err
+			}
+			sets = &read
 		}
+		d := s.deciderAt(wsID, member.At)
+		if tx != nil {
+			d.projects = func(ctx context.Context) ([]string, error) { return s.termsLandInOn(ctx, tx, wsID) }
+		}
+		// One who reviews in a project only answers what waits there. A change
+		// of terms goes to the reviewers of the workspace.
+		reviews, err := d.reviews()
 		if err != nil {
-			slog.WarnContext(ctx, "cannot read what a reviewer may approve, so the owner does not review their own work",
-				"workspace_id", wsID, "user_id", member, "error", err)
-			for i := range out {
-				out[i].whole = true
-			}
-			return out, owns
+			return nil, err
 		}
+		may, err := s.mayMake(ctx, tx, d, *sets)
+		if err != nil {
+			return nil, err
+		}
+		answers := make([][]bool, len(may))
 		for i, set := range may {
-			out[i].whole = out[i].whole || wholeOf(set).May
-			if out[i].edits == nil {
-				out[i].edits = make([]bool, len(set))
-			}
+			answers[i] = make([]bool, len(set))
 			for j, edit := range set {
-				out[i].edits[j] = out[i].edits[j] || edit.May
+				answers[i][j] = edit.May && (reviews || sets.sets[i][j].Waiting != "")
 			}
 		}
-		if !slices.ContainsFunc(out, func(o othersMay) bool { return !o.whole }) {
-			break
-		}
-	}
-	return out, owns
+		return answers, nil
+	})
 }
 
 // soloReview answers for a change-set that actor wrote and the workspace of
@@ -558,21 +563,21 @@ func (s *Server) othersApprove(ctx context.Context, wsID, actor string, n int, e
 // they are sent separately then.
 func (s *Server) soloReview(ctx context.Context, wsID, actor string, ops []knowledge.ChangeSetOp) (alone bool, split []knowledge.Edit) {
 	var edits changeEdits
-	others, owns := s.othersApprove(ctx, wsID, actor, 1, func() (_ changeEdits, err error) {
+	others, owns := s.othersApprove(ctx, nil, wsID, actor, 1, func() (_ changeEdits, err error) {
 		edits, err = s.editsNow(ctx, wsID, ops)
 		return edits, err
 	})
 	if !owns {
 		return false, nil
 	}
-	if o := others[0]; !o.whole {
-		for i, may := range o.edits {
+	if o := others[0]; !o.Whole {
+		for i, may := range o.Edits {
 			if may {
 				split = append(split, edits.sets[0][i])
 			}
 		}
 	}
-	return others[0].nothing(), split
+	return others[0].Nothing(), split
 }
 
 // changeSplit names the terms of a change-set whose edits another member may

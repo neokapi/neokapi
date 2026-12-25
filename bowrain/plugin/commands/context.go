@@ -79,6 +79,7 @@ func joinExchanges(opening, closing *connector.ContextExchange) *connector.Conte
 	out.Waiting = slices.Concat(opening.Waiting, closing.Waiting)
 	out.LeftToReview = slices.Concat(opening.LeftToReview, closing.LeftToReview)
 	out.OutsideRegion = slices.Concat(opening.OutsideRegion, closing.OutsideRegion)
+	out.InEffect = slices.Concat(opening.InEffect, closing.InEffect)
 	return &out
 }
 
@@ -105,8 +106,8 @@ func planPush(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdit
 }
 
 // countSent adds to report the operations a push's transaction stored, the
-// answers of theirs it left to a reviewer, and the terms either part put
-// outside the pusher's region. A push the server has not confirmed applying
+// answers of theirs it left to a reviewer, the terms either part put outside the
+// pusher's region, and what took effect without a reviewer. A push the server has not confirmed applying
 // adds none.
 func countSent(report *connector.ContextExchange, pr *transfer.PushResult) {
 	if report == nil || pr.PartsPending {
@@ -116,6 +117,7 @@ func countSent(report *connector.ContextExchange, pr *transfer.PushResult) {
 		report.Sent += pr.Ledger.Operations
 		report.LeftToReview = append(report.LeftToReview, pr.Ledger.LeftToReview...)
 		report.OutsideRegion = append(report.OutsideRegion, pr.Ledger.OutsideRegion...)
+		report.InEffect = append(report.InEffect, pr.Ledger.InEffect...)
 	}
 	if pr.Terms != nil {
 		report.OutsideRegion = append(report.OutsideRegion, pr.Terms.OutsideRegion...)
@@ -185,6 +187,7 @@ func sendProjectContext(ctx context.Context, proj *bproject.Project, report *con
 	report.Sent += pushed.Pushed
 	report.LeftToReview = append(report.LeftToReview, pushed.LeftToReview...)
 	report.OutsideRegion = append(report.OutsideRegion, pushed.OutsideRegion...)
+	report.InEffect = append(report.InEffect, pushed.InEffect...)
 }
 
 // ProjectPull is what PullProject did.
