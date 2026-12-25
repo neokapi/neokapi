@@ -98,13 +98,13 @@ fixed once, instead of once in every language.
 2. **Hold source that is not ready.** `defaults.translate_after` in the project's
    `kapi.yaml` sets the level source text must reach: `written` (the default) or
    `established`, which means approved. Source below it is **held**: the run stops with the
-   reason `source_not_ready`, opens a source-review task, and says how much text
-   is waiting. `translate_after: none` translates without waiting.
+   reason `source_not_ready` and tells the people who may edit the source.
+   `translate_after: none` translates without waiting.
 3. **Translate.** The run reuses matches from content memory, translates the
    rest with AI and checks each result.
 4. **Hold what needs a person.** A language that meets its `ship_gate` is ready
-   to release. Translations that need a decision are marked **Waiting for
-   review**.
+   to release. Translations that need a decision wait in
+   [review](/server/review).
 
 When someone edits the source later, the next run checks the edited text and
 translates it again. The rest stays as it is. The kapi site describes the levels
@@ -121,8 +121,8 @@ A run starts in one of these ways:
 - **An upload.** Files added in the web app start a run.
 - **A push.** Every push starts a run. See
   [Automation](/server/automation#catching-up-on-every-push).
-- **A person.** **Run now** on the project's **Runs** page starts one. In a
-  repository, [`kapi up`](/connect/commands#up) pushes what changed, shows the run's
+- **A person.** [**Run now**](/server/runs#run-now) on the project's **Home**
+  starts one. In a repository, [`kapi up`](/connect/commands#up) pushes what changed, shows the run's
   progress in the terminal and pulls the results. `kapi up --local` does the
   work on your machine with your own AI key. `kapi up --server` fails when the
   server is unavailable, which suits a pipeline that must not use a local key.
@@ -148,15 +148,15 @@ into the file.
 ### After a decision {#after-a-decision}
 
 A decision about a term or a voice rule also marks the translations it reaches,
-and the next run checks them again. See [Recheck](/server/runs#recheck) to start
-that check yourself.
+and the next run checks them again. To start that check yourself, see
+[Check translations again](/server/runs#recheck).
 
 ## Follow a run {#follow-a-run}
 
-- **In the app**, the project's **Runs** page, on **Home**, lists each run with
-  its state (*Running*, *Up to date*, *Waiting for review*), what started it and
-  a summary for each language. You can cancel a run while it works.
-  [Run states](/server/runs) explains each one.
+- **In the app**, the project's **Home** says how far each language is and
+  whether Bowrain drafts now. **Drafting now** opens the run, where you see each
+  language and can stop it. [How drafting goes](/server/runs) explains what you
+  see when drafting waits.
 - **In the terminal**, [`kapi status`](/connect/commands#status) shows how much of
   each language is translated and reviewed, and where runs happen.
 - **In review**, the translations that wait for a person are listed. Work waiting
@@ -174,7 +174,7 @@ The video shows a repository connected, pushed and brought up to date.
 
 ## Related {#related}
 
-- [Run states](/server/runs): what each state means, and how held work resumes
+- [How drafting goes](/server/runs): why drafting can wait, and what you do about it
 - [Review](/server/review): where work waiting for review is decided
 - [Connectors](/server/connectors): every route into a workspace
 - [Continuous integration](/connect/ci): run from a pipeline and gate a release

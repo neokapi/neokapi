@@ -172,5 +172,5 @@ Decisions that find no match within 14 days are dropped.
 
 - [The GitHub App](/connect/github-app): installing the app and connecting a repository
 - [`kapi push`](/connect/commands#push): the preview options
-- [Run states](/server/runs): what *held* and *left for main* mean for a stream
+- [How drafting goes](/server/runs): why a stream drafts nothing, and what to do about it
 - [Review](/server/review): reviewing translations, in a preview or on main

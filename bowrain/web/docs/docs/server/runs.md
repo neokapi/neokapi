@@ -1,151 +1,147 @@
 ---
-title: Run states
-sidebar_label: Run states
-description: What each state on a project's Runs page means, why work is held, when work resumes, and what you can do when a stream needs a person.
-keywords: [runs, run states, held, needs a person, waiting for review, behind, up to date, out of credits, AI usage limit, AI outage, recheck, try again, older prompt]
+title: How drafting goes
+sidebar_label: How drafting goes
+description: Where Bowrain shows what it drafts, why drafting can wait, and what you do about each reason.
+keywords: [drafting, runs, run now, stop, paused, out of credits, AI usage limit, AI outage, source text, try again, check translations again, older prompt]
 ---
 
-# Run states
+# How drafting goes
 
-On **Home**, a project's **Runs** page answers one question for each stream: is
-Bowrain still working on it, and if not, why not. Most states resolve on their own.
-This page says which ones wait for you, and what you do about them.
+Bowrain drafts in the background. **Home** shows how far it is, and says when it
+waits for something you can change.
 
-For how a run drafts and checks content, see
-[How content stays up to date](/server/staying-up-to-date).
+[How content stays up to date](/server/staying-up-to-date) explains what a run
+does with your content.
 
-## A stream's state {#a-streams-state}
+## On Home {#a-streams-state}
 
-Each stream shows one state, with the work behind it beside the badge, such as
-*14 owed* or *3 held: needs credits*.
+Pick a project at the top of the app and open **Home**. **Languages** has a row for
+each language. The line under them says how drafting goes:
 
-| State | Meaning | What happens next |
-| --- | --- | --- |
-| **Working** | A run is drafting or checking the stream now. | Nothing for you to do. |
-| **Held** | Some work waits on something outside the content: credits, the AI usage limit, the AI service, or source that needs review first. | Check [what will release the hold](#held-work). |
-| **Needs a person** | Drafting failed three times for some files in a language, so they are left for a person. | A person translates them, or a manager selects **Try again**. |
-| **Behind** | Work is owed and no run has picked it up yet. | A run starts on the next trigger, or when you select **Run now**. |
-| **Up to date** | Nothing is owed. | Nothing. Translations may still wait for review. |
+| It says | What it means |
+| --- | --- |
+| **Drafting now** | A run is at work. Select the words to open [its page](#a-runs-state). |
+| **15 texts to draft** | These texts have no draft, or their draft is of an earlier original. **Run now** drafts them. |
+| **Everything is drafted** | Nothing is left to draft. Translations may still wait for your approval. |
 
-When more than one applies, the page shows the first in this order.
+When drafting waits, the reason stands under that line. If you can do something
+about it, it is under **Needs you** too.
 
-## A run's state {#a-runs-state}
+### Start a run yourself {#run-now}
 
-Each run in the list ends in one state:
+1. Click **Run now**.
+2. Read what the run would draft. The window shows how many texts come from
+   content memory, how many need AI and about how many
+   [credits](/server/billing-and-credits) that costs.
+3. Click **Run now** to start.
 
-- **Running**: the run is in progress.
-- **Up to date**: the run took everything as far as it
-  can go without a person.
-- **Waiting for review**: the run finished, and the rest waits for a reviewer
-  in the project's [review](/server/review).
-- **Failed**: the run stopped on an error, shown on the run.
-- **Canceled**: someone canceled it.
+You need the permission to translate. The button is not there while a run is at
+work. It is also not there while the source text is not ready, because the run
+starts by itself once it is.
 
-A run's banner explains anything held or left. The banners below are the ones
-you can act on.
+## The page of a run {#a-runs-state}
 
-## Held work {#held-work}
+**Drafting now** opens the page of the run. A card under **What changed** that says
+what Bowrain drafted leads there too.
 
-Held work keeps what is done so far. Nothing is lost and nothing is charged
-twice.
+The page says what started the run and when. Each language has a row: how many of its
+texts are drafted, how many of those with AI and how many recycled, and how many
+fail a check. **Details** has the messages of the run.
 
-- **Out of credits.** The workspace has spent its AI credits. Buying a credit
-  pack or receiving a grant from Bowrain triggers a balance check. See
-  [Billing and credits](/server/billing-and-credits).
-- **AI usage limit reached.** The workspace reached its monthly AI usage limit.
-  The hold clears when the limit resets or someone raises it enough to cover usage.
-- **Waiting for the AI service.** The AI service Bowrain uses is unavailable.
-  Bowrain detects the outage, alerts its operators and holds the work instead
-  of failing it. It keeps checking the service, and releases held work across
-  the platform once it answers again.
-- **Source not ready.** Some source has not reached the level the project
-  requires before translation. **Review source** opens the source review.
+- **Stop** ends a run that is at work. What it drafted is saved.
+- **Drafts wait for a person** has a **Review** button that opens those drafts.
+- **Drafting failed** gives the reason. What the run drafted before that is
+  saved.
 
-Bowrain checks credit and usage limits every minute. When a hold clears,
-Bowrain starts a run or adds the work to a run already in progress. This
-also applies to projects that run manually.
+## Why drafting waits {#held-work}
 
-For example, you add credits just as a run finishes. The run may have
-already checked which translations it needs to draft. If your project
-[uses manual runs](/server/automation#catching-up-on-every-push) and the
-stream still shows **Behind** after that run ends, go to **Runs** and
-select **Run now**. The next run picks up the outstanding work.
+Drafts that are done stay, and nothing is charged twice.
 
-A [pull request preview](/server/pull-request-previews) with drafting off also
-shows as **Held**. Its blocks are left for main, and they cost nothing until
-someone turns drafting on.
+| Reason | What to do |
+| --- | --- |
+| **No AI credits left** | The owner of the workspace selects **Buy credits**. See [Billing and credits](/server/billing-and-credits). |
+| **The monthly AI limit is reached** | Wait for the first of the month, when the count starts again. The limit guards a workspace against runaway use. Whoever runs the Bowrain server can raise it. |
+| **The AI provider refuses the key** | An owner or admin corrects the workspace's own key under **AI settings**. |
+| **The AI provider's quota is used up** | An owner or admin raises the quota at the provider of the workspace's own key. |
+| **The AI service does not answer** | Nothing. Bowrain keeps asking the service, and goes on when it answers. |
+| **Drafting waits for the source text** | Somebody corrects or approves the source text in kapi and pushes it. **Needs you** names the documents. See [Reviewing the source first](/server/review#source-review-the-first-worklist). |
+| **Drafting is off for this stream** | The stream belongs to a [pull request preview](/server/pull-request-previews) without drafts. Its texts wait for main, or until somebody turns drafting on. |
 
-## Needs a person {#needs-a-person}
+Bowrain looks at the credits and the limits every minute. When a reason ends, it
+starts a run or adds the texts to one that is at work. This is also true in a
+project that [waits until somebody starts a run](/server/staying-up-to-date#draft-at-once-or-wait).
 
-A file in one language that three drafts in a row leave unfinished stops being
-drafted. The rest of the stream keeps going. The **Needs a person** banner lists
-it, and the work goes back to the runs when its source changes or a person
-translates it.
+A run may already have counted its texts when you add credits. If **Languages**
+still shows texts to draft after such a run, click **Run now**.
 
-When the failures came from a fault that has since been fixed, a member who
-manages the project selects **Try again**. The files go back to drafting and a
-run starts. Files a person translated in the meantime stay as the person left
-them. [Troubleshooting](/server/troubleshooting#files-need-a-person) gives the
-API form.
+## Documents AI could not draft {#needs-a-person}
 
-## Recheck {#recheck}
+After three drafts of a document in one language that leave texts open, Bowrain
+stops drafting that document in that language. The others go on. **AI could not
+draft some documents** under **Needs you** names them.
 
-**Recheck** appears on the *Needs a person* and *Waiting for review* banners
-for a member who manages the project. It starts a run that checks every
-translation again with no AI, and drafts again each failing translation a model
-wrote. Translations a person wrote stay as they are. See
+- Translate the open texts yourself. A link opens each document in its language.
+- Or change the original. Bowrain then drafts the document again.
+- If the cause was a fault that has since been fixed, a member who manages the
+  project selects **Try again**. A run starts. What a person has translated since then stays.
+
+[Troubleshooting](/server/troubleshooting#files-need-a-person) has the same action
+for the API.
+
+## Check translations again {#recheck}
+
+**Check translations again** is on the page of a run that has ended, for a member
+who manages the project. It starts a run that checks every translation without AI.
+A translation that AI wrote and that fails a check is drafted again. What a person
+wrote stays as it is. See
 [Drafts fail the checks after a fix](/server/troubleshooting#recheck).
 
 ## Translations made with an older prompt {#older-prompt}
 
-When Bowrain changes the instructions it gives the AI model, translations made
-under the earlier instructions are marked as made with an older prompt. The
-Runs page then shows how many there are and what translating them again would
-cost in credits:
+Now and then Bowrain changes what it tells the AI model. **Needs you** then says how
+many AI translations were made with an older prompt, and about how many credits it
+costs to translate them again:
 
-- **Translate again** drafts them again on every stream, and checks the
-  result. Translations a person wrote stay as they are.
-- **Keep** marks them as current. They are not offered again until the next
-  change.
+- **Translate again** drafts them again on every stream and checks the result.
+  What a person wrote stays as it is.
+- **Keep** leaves them as they are. Bowrain asks again only after the next change.
 
-Both need the manage project permission and are recorded in the audit log.
-A change to the wording alone marks nothing: translations made under the same
-instructions in other words stay current.
+Both need the permission to manage the project, and the audit log records who chose.
 
-The project setting **When the AI prompt changes** decides whether Bowrain
-asks. In the API it is the project property `redraft_on_contract_change`:
+You can make the choice once for the project. Pick it, open **General** in
+**Settings**, and set **When the AI prompt changes**. In the API this is the
+project property `redraft_on_contract_change`:
 
 | Setting | Value | What happens |
 | --- | --- | --- |
-| Ask | `ask` (the default) | The banner waits for a person to choose. |
-| Translate again | `always` | They are drafted again on each item's next run or recheck. |
+| Ask | `ask` (the default) | **Needs you** asks. |
+| Translate again | `always` | Each document is drafted again in its next run or check. |
 | Keep them | `never` | They are kept. |
 
-Pick the project, open **General** in **Settings** and set **When the AI prompt
-changes**. Or use
-`PATCH /api/v1/<workspace>/<project>` and the body
-`{"properties": {"redraft_on_contract_change": "always"}}`.
+To set it with the API, send
+`{"properties": {"redraft_on_contract_change": "always"}}` to
+`PATCH /api/v1/<workspace>/<project>`.
 
-`kapi up --redraft=redraft` and `kapi up --redraft=keep` make the same choice
-for the project before the server's run starts, and need the same permission.
-The run reports how many translations the choice covered. Without the flag,
-the setting applies.
+In a terminal, `kapi up --redraft=redraft` and `kapi up --redraft=keep` choose for
+the project before the server's run starts, and say how many translations the
+choice covers. They need the same permission. Without the flag, the setting applies.
 
 ## In the terminal {#in-the-terminal}
 
 [`kapi status`](/connect/commands#status) and a connected
-[`kapi up`](/connect/commands#up) print one line for a stream that is held, needs
-a person or is behind. The reason in brackets is the hold reason:
-`needs_credits`, `quota_exceeded`, `ai_unavailable`, `provider_quota`,
-`needs_ai_key` or `source_not_ready`.
+[`kapi up`](/connect/commands#up) print one line for a stream whose drafting waits.
+The reason is in brackets: `needs_credits`, `quota_exceeded`, `ai_unavailable`,
+`provider_quota`, `needs_ai_key` or `source_not_ready`.
 
 ```text
 stream main held (needs_credits) · 120 held · 2 need a person · 14 owed
 ```
 
+*Held* texts wait for the reason to end. *Owed* texts have not been drafted yet.
+
 ## Related {#related}
 
 - [How content stays up to date](/server/staying-up-to-date): what a run does
-- [Troubleshooting](/server/troubleshooting): credits, files that need a person, and rechecks
+- [Troubleshooting](/server/troubleshooting): credits, documents AI could not draft, and checking again
 - [Billing and credits](/server/billing-and-credits): credits and the monthly limit
 - [Pull request previews](/server/pull-request-previews): streams for a pull request

@@ -1,21 +1,21 @@
 ---
 sidebar_position: 3
-title: A project's Overview
-sidebar_label: A project's Overview
-description: Pick a project to see its Overview. A document opens as a page with its findings, Suggestions holds the open questions, and Rules shows who kept each rule.
+title: A project's pages
+sidebar_label: A project's pages
+description: Home shows what needs you, how each language stands and what changed. A document opens as a page, Suggestions holds the open questions, and Rules shows who kept each rule.
 ---
 
 import { SwimlaneDiagram, ThemedImage } from "@neokapi/docs-shared";
 
-# A project's Overview
+# A project's pages
 
-Pick a project at the top of the app, and **Home** shows its **Overview**. Four
-pages show what assistants suggested in the project and what people decided:
+Pick a project at the top of the app. These pages then show how it stands, its
+text, what waits for a decision and what people decided:
 
 | Page | Where it is | What it shows |
 | --- | --- | --- |
-| [Overview](#overview) | **Home** | How the project stands, and what to do next |
-| [A document](#document) | Select a file on the Overview, or open a link to it | The whole text in each of its languages, to read, edit and approve |
+| [Home](#overview) | **Home** | What needs you, how each language stands, and what changed |
+| [A document](#document) | Select a file in **Content**, or open a link to it | The whole text in each of its languages, to read, edit and approve |
 | [Suggestions](#suggestions) | **Review** | The questions waiting for a decision |
 | [Rules](#rules) | **Context** | The rules you have, and who kept each one |
 
@@ -57,23 +57,17 @@ To connect a checkout:
 
 [Connect a repository](/connect) has the setup.
 
-## Overview {#overview}
-
-<ThemedImage
-  alt="A project on its Overview, with counts, open suggestions and the file list"
-  sources={{
-    light: "/img/web-app/light/project-overview.png",
-    dark: "/img/web-app/dark/project-overview.png",
-  }}
-/>
+## Home {#overview}
 
 | Part | What it shows |
 | --- | --- |
-| Counts | Files, blocks, rules and findings. **Rules** opens the kept rules; **findings** reads *Not checked yet* until a check has run. |
-| **Decide** | The number of suggestions waiting for a person. Opens Suggestions. |
-| **Run on everything** | Checks every file on the server as one job, and the counts update when it finishes. Needs the `review` permission. |
-| **Suggestions** | One row per suggestion nobody has decided: its kind, the rule, a quote from your files, and how many blocks and files it was seen in. **Decide** on a row opens Suggestions at that question. |
-| **Files** | One row per file with its findings. A row opens [the document](#document). |
+| **Needs you** | What waits for your decision, each kind with its number: changes, suggested rules and terms, conflicts, changes to the source text, and translations by language. **Review** opens the list. When [drafting waits](/server/runs#held-work) for something you can change, that is here too. |
+| **Languages** | A row for each language: [what it can ship as](/server/review#ship-states), how many translations are approved and how many fail a check. Select a language to see its documents. The line under the rows says [how drafting goes](/server/runs). |
+| **Delivery** | When each [connector](/server/connectors) of the project last read its source, and what it last delivered. |
+| **What changed** | What people, their agents and Bowrain did, newest first. A card says who did what, and shows the texts or the rule. Select it to see everything it holds. **Filter** narrows the list to a kind, such as **Push** or **Context**, or to a language. |
+
+With **All projects** picked, **Home** shows the same for the whole workspace, with a
+row for each project in place of the languages.
 
 ## A document {#document}
 
