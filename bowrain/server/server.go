@@ -1049,6 +1049,7 @@ func NewServer(cfg Config) *Server {
 	// A landed push can make the project's term scan due, so the server
 	// starts it rather than waiting for someone to ask.
 	s.subscribeTermScanOnPush()
+	s.subscribeSourceCheckOnPush()
 	s.subscribeReachOnPush()
 	// A stream that drafted translations and went quiet is followed by the
 	// review plan's settle pass, when the policy in force leaves them to the

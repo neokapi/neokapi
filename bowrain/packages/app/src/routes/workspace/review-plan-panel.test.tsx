@@ -130,6 +130,27 @@ describe("the review plan", () => {
     expect(screen.getByRole("button", { name: "Check the source text" })).toBeEnabled();
   });
 
+  it("follows a check that started by itself, and then offers another one", async () => {
+    const running = { ...plan, exceptions: { checking: true } };
+    const { api } = setup(["review"], "main", running);
+    const button = await screen.findByRole("button", { name: "Checking the source text…" });
+    expect(button).toBeDisabled();
+    const panel = screen.getByTestId("review-plan");
+    expect(panel).not.toHaveTextContent("The source has not been checked yet");
+    api.getReviewPlan.mockResolvedValue({ ...plan, exceptions: { source_findings: 3 } });
+    expect(
+      await screen.findByRole("button", { name: "Check again" }, { timeout: 5000 }),
+    ).toBeEnabled();
+    expect(panel).toHaveTextContent("3 findings in the source");
+    expect(api.runProjectChecks).not.toHaveBeenCalled();
+  });
+
+  it("tells a viewer that the check runs", async () => {
+    setup(["view_content"], "main", { ...plan, exceptions: { checking: true } });
+    expect(await screen.findByText("Checking the source text…")).toBeVisible();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("writes one of a thing in the singular, and names each language", async () => {
     setup(["view_content"], "main", counting(1));
     const panel = await screen.findByTestId("review-plan");

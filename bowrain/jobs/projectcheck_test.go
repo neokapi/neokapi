@@ -1,7 +1,11 @@
 package jobs
 
 import (
+	"maps"
+	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
@@ -20,12 +24,22 @@ import (
 	fwterms "github.com/neokapi/neokapi/terms"
 )
 
-// TestProjectCheck_EndToEnd runs a project-wide check through the durable
-// worker path over the PostgreSQL stores. Every item of the stream is checked
-// at the source language under the project's voice and the workspace's
-// terms. Each item's tally is written, and the job reports its progress in
-// items and completes.
-func TestProjectCheck_EndToEnd(t *testing.T) {
+// checkFixture is a project with two documents under a voice and one term,
+// over the PostgreSQL stores, and what a worker checks it with.
+type checkFixture struct {
+	cs   *bstore.PostgresStore
+	js   JobStore
+	tb   *sqlterms.PostgresStore
+	bs   *voicepg.PostgresVoiceStore
+	deps *WorkerDeps
+
+	projectID, wsID, wsSlug string
+	voice                   *coreprofile.VoiceProfile
+	term                    termtypes.Concept
+}
+
+func newCheckFixture(t *testing.T) *checkFixture {
+	t.Helper()
 	db := pgtest.NewTestDB(t)
 	ctx := t.Context()
 
@@ -58,13 +72,14 @@ func TestProjectCheck_EndToEnd(t *testing.T) {
 	storekeytest.Workspace(t, db, wsID, wsSlug)
 	tb, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsSlug))
 	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
+	term := termtypes.Concept{
 		ID: "c-affordable",
 		Terms: []termtypes.Term{
 			{Text: "affordable", Locale: "en", Status: model.TermPreferred},
 			{Text: "cheap", Locale: "en", Status: model.TermForbidden},
 		},
-	}))
+	}
+	require.NoError(t, tb.AddConcept(ctx, term))
 
 	require.NoError(t, cs.StoreItem(ctx, projectID, "main", &store.Item{Name: "docs/a.md", Format: "markdown", ItemType: "file"}))
 	require.NoError(t, cs.StoreBlocksForItem(ctx, projectID, "main", "docs/a.md", []*model.Block{
@@ -85,6 +100,194 @@ func TestProjectCheck_EndToEnd(t *testing.T) {
 			return sqlterms.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, workspaceID))
 		}),
 	}
+	return &checkFixture{
+		cs: cs, js: js, tb: tb, bs: bs, deps: deps,
+		projectID: projectID, wsID: wsID, wsSlug: wsSlug, voice: profile, term: term,
+	}
+}
+
+// check runs a check of the project's main stream through the worker, asked for
+// by a person, or by the platform when by is empty.
+func (f *checkFixture) check(t *testing.T, by string) *TranslationJob {
+	t.Helper()
+	job := NewProjectCheckJob(f.wsID, f.wsSlug, f.projectID, "main", by)
+	require.NoError(t, f.js.CreateJob(t.Context(), job))
+	require.NoError(t, processJobWithDeps(t.Context(), f.deps, job.ID))
+	got, err := f.js.GetJob(t.Context(), job.ID)
+	require.NoError(t, err)
+	require.Equal(t, StatusCompleted, got.Status, got.Error)
+	return got
+}
+
+// due reports whether something changed since the last check.
+func (f *checkFixture) due(t *testing.T) bool {
+	t.Helper()
+	due, err := ProjectCheck{Binding: f.deps.CheckBinding(f.wsID), Tallies: f.cs, ProjectID: f.projectID}.Due(t.Context())
+	require.NoError(t, err)
+	return due
+}
+
+// counted is the findings of each document, as the last check of it counted
+// them, and the time of that check.
+func (f *checkFixture) counted(t *testing.T) (map[string]int, map[string]time.Time) {
+	t.Helper()
+	items, err := f.cs.ListItems(t.Context(), f.projectID, "main")
+	require.NoError(t, err)
+	names := map[string]string{}
+	for _, it := range items {
+		names[it.ID] = it.Name
+	}
+	tallies, err := f.cs.ListItemCheckTallies(t.Context(), f.projectID, "main")
+	require.NoError(t, err)
+	findings, at := map[string]int{}, map[string]time.Time{}
+	for _, tl := range tallies {
+		findings[names[tl.ItemID]], at[names[tl.ItemID]] = tl.Findings, tl.CheckedAt
+	}
+	return findings, at
+}
+
+// TestProjectCheck_ChecksWhatChanged: a check the platform starts counts the
+// documents whose texts or rules changed since they were counted, and a check a
+// person asks for counts every one.
+func TestProjectCheck_ChecksWhatChanged(t *testing.T) {
+	f := newCheckFixture(t)
+	ctx := t.Context()
+	assert.True(t, f.due(t), "a project with texts and no check has one due")
+	assert.Equal(t, 2, f.check(t, "").TotalBlocks)
+	assert.False(t, f.due(t))
+
+	// changed runs a check of what changed, and names the documents it counted.
+	_, last := f.counted(t)
+	changed := func(want ...string) map[string]int {
+		t.Helper()
+		assert.Equal(t, len(want) > 0, f.due(t))
+		f.check(t, "")
+		findings, at := f.counted(t)
+		var got []string
+		for _, doc := range slices.Sorted(maps.Keys(at)) {
+			if at[doc].After(last[doc]) {
+				got = append(got, doc)
+			}
+		}
+		assert.Equal(t, want, got)
+		assert.False(t, f.due(t))
+		last = at
+		return findings
+	}
+	changed()
+
+	require.NoError(t, f.cs.StoreBlocksForItem(ctx, f.projectID, "main", "docs/b.md", []*model.Block{
+		model.NewBlock("b-1", "A cheap plan."),
+	}))
+	assert.Equal(t, map[string]int{"docs/a.md": 2, "docs/b.md": 1}, changed("docs/b.md"))
+
+	require.NoError(t, f.cs.StoreBlocksForItem(ctx, f.projectID, "main", "docs/b.md", []*model.Block{
+		model.NewBlock("b-1", "A cheap plan."), model.NewBlock("b-2", "Cheap again."),
+	}))
+	assert.Equal(t, 2, changed("docs/b.md")["docs/b.md"], "a text that was added")
+	require.NoError(t, f.cs.DeleteBlock(ctx, f.projectID, "main", blockOf(t, f, "docs/b.md", "Cheap again.")))
+	assert.Equal(t, 1, changed("docs/b.md")["docs/b.md"], "and one that was removed")
+
+	// A translation of the term says nothing about the source.
+	f.term.Terms = append(f.term.Terms, termtypes.Term{Text: "abordable", Locale: "fr", Status: model.TermPreferred})
+	f.saveTerm(t)
+	changed()
+
+	f.term.Terms = append(f.term.Terms, termtypes.Term{Text: "plan", Locale: "en", Status: model.TermForbidden})
+	f.saveTerm(t)
+	assert.Equal(t, map[string]int{"docs/a.md": 3, "docs/b.md": 2}, changed("docs/a.md", "docs/b.md"))
+
+	voices := f.bs.InWorkspace(f.wsID)
+	revisions, err := voices.Revisions(ctx, []string{f.voice.ID})
+	require.NoError(t, err)
+	f.voice.Style.ProhibitedPatterns = nil
+	require.NoError(t, voices.UpdateProfileAt(ctx, f.voice, revisions[f.voice.ID]))
+	assert.Equal(t, map[string]int{"docs/a.md": 2, "docs/b.md": 2}, changed("docs/a.md", "docs/b.md"))
+
+	require.NoError(t, f.cs.DeleteItem(ctx, f.projectID, "main", "docs/b.md"))
+	assert.True(t, f.due(t), "the counts of a document that went are still held")
+	f.check(t, "")
+	findings, _ := f.counted(t)
+	assert.Equal(t, map[string]int{"docs/a.md": 2}, findings)
+
+	f.check(t, "member-a")
+	_, at := f.counted(t)
+	assert.True(t, at["docs/a.md"].After(last["docs/a.md"]), "a person who asks has every document checked")
+}
+
+// saveTerm replaces the term in the workspace's store.
+func (f *checkFixture) saveTerm(t *testing.T) {
+	t.Helper()
+	_, base, _, err := f.tb.GetConceptAt(t.Context(), f.term.ID)
+	require.NoError(t, err)
+	_, err = f.tb.UpdateConcept(t.Context(), f.term, "", base)
+	require.NoError(t, err)
+}
+
+func blockOf(t *testing.T, f *checkFixture, item, text string) string {
+	t.Helper()
+	blocks, err := f.cs.GetBlocks(t.Context(), store.BlockQuery{ProjectID: f.projectID, Stream: "main", ItemName: item})
+	require.NoError(t, err)
+	for _, b := range blocks {
+		if b.Block.SourceText() == text {
+			return b.Block.ID
+		}
+	}
+	t.Fatalf("no block of %s says %q", item, text)
+	return ""
+}
+
+// TestProjectCheck_OneAtATime: a stream has one check queued or running, and a
+// caller who asks for another one follows that.
+func TestProjectCheck_OneAtATime(t *testing.T) {
+	f := newCheckFixture(t)
+	ctx := t.Context()
+	checks, ok := f.js.(ProjectChecks)
+	require.True(t, ok)
+
+	ids := make(chan string, 8)
+	var wg sync.WaitGroup
+	for range cap(ids) {
+		wg.Go(func() {
+			id, _, err := checks.CreateProjectCheck(ctx, NewProjectCheckJob(f.wsID, f.wsSlug, f.projectID, "main", ""))
+			assert.NoError(t, err)
+			ids <- id
+		})
+	}
+	wg.Wait()
+	close(ids)
+	first := <-ids
+	for id := range ids {
+		assert.Equal(t, first, id)
+	}
+
+	since := time.Now().Add(-time.Minute)
+	failed, err := checks.ProjectCheckFailedSince(ctx, f.wsID, f.projectID, "main", since)
+	require.NoError(t, err)
+	assert.False(t, failed)
+	_, epoch, err := f.js.ClaimJob(ctx, first)
+	require.NoError(t, err)
+	_, err = f.js.FailJob(ctx, first, epoch, "the store is away")
+	require.NoError(t, err)
+	failed, err = checks.ProjectCheckFailedSince(ctx, f.wsID, f.projectID, "main", since)
+	require.NoError(t, err)
+	assert.True(t, failed)
+
+	f.check(t, "")
+	failed, err = checks.ProjectCheckFailedSince(ctx, f.wsID, f.projectID, "main", since)
+	require.NoError(t, err)
+	assert.False(t, failed, "the newest check completed")
+}
+
+// TestProjectCheck_EndToEnd runs a project-wide check through the durable
+// worker path over the PostgreSQL stores. Every item of the stream is checked
+// at the source language under the project's voice and the workspace's
+// terms. Each item's tally is written, and the job reports its progress in
+// items and completes.
+func TestProjectCheck_EndToEnd(t *testing.T) {
+	f := newCheckFixture(t)
+	ctx, cs, js, deps := t.Context(), f.cs, f.js, f.deps
+	projectID, wsID, wsSlug := f.projectID, f.wsID, f.wsSlug
 	job := NewProjectCheckJob(wsID, wsSlug, projectID, "", "member-a")
 	assert.Equal(t, "project-check", job.Kind())
 	require.NoError(t, js.CreateJob(ctx, job))

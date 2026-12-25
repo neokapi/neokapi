@@ -22,6 +22,25 @@ leaves another refresh due. A missing snapshot or changed inputs force a
 count on the request. Branches count on the request. The server adds the
 caller's followed languages and eligible decisions separately.
 
+## Check the source {#source-check}
+
+A job checks the source of the main stream on the worker
+(`jobs/projectcheck.go`) and stores one count per document. A count names its
+basis: a digest of the document's texts, and a digest of the terms, the voice
+and the limits that apply to it. The next job checks the documents whose basis
+is another one.
+
+`server/source_check.go` starts that job. It looks for a changed basis after a
+push, after each refresh of the stored plan, and when somebody reads the plan of
+a project without counts. A stream has one check at a time, and a change during
+a check is checked before the job ends. After a check that failed, the server
+waits an hour before it starts the next one.
+
+While a check is queued or runs, the plan carries `checking: true`.
+`POST /map/:ref/check` starts a check of every document, on any stream. When a
+change to the checks makes them find something else in the same text, raise
+`sourceCheckRevision`, and every document is checked again.
+
 ## List what waits {#queue}
 
 `server/handlers_queue.go` answers `GET /api/v1/:ws/review/queue`. It resolves

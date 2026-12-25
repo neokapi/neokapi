@@ -376,6 +376,8 @@ export interface ReviewPlan {
     /** Findings in the source at the last project-wide check; null before one. */
     sourceFindings: number | null;
     checkedAt?: string;
+    /** A check of the source is queued or running. */
+    checking: boolean;
     /** The rules behind the most findings, in the source and per target language. */
     byRule: { source: PlanRule[]; targets: Record<string, PlanRule[]> };
   };
@@ -497,6 +499,7 @@ export interface ServerReviewPlan {
   exceptions: {
     source_findings?: number | null;
     checked_at?: string;
+    checking?: boolean;
     by_rule?: {
       source?: ServerPlanRule[] | null;
       targets?: Record<string, ServerPlanRule[] | null> | null;
@@ -776,6 +779,7 @@ export function planFromServer(p: ServerReviewPlan): ReviewPlan {
     exceptions: {
       sourceFindings: p.exceptions.source_findings ?? null,
       checkedAt: p.exceptions.checked_at || undefined,
+      checking: p.exceptions.checking ?? false,
       byRule: {
         source: (p.exceptions.by_rule?.source ?? []).map(ruleFromServer),
         targets: Object.fromEntries(
