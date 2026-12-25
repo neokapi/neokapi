@@ -28,7 +28,7 @@ sourceLocale: en
 options: { format: xliff2, xliffVersion: "2.2" }
 pairs:
   - targetLocale: fr
-    output: out/northsea-en-to-fr.xliff
+    output: out/src-locales-en-app.json.en-to-fr.xliff
     files:
       - source: src/locales/en/app.json
         sourceHash: sha256:...
@@ -37,6 +37,11 @@ pairs:
         leverage: { exact: 108, fuzzy: 67, new: 237 }
         skeleton: skel-<source-hash>.bin
 ```
+
+Each file is named for its source and its languages. The name is the source's path
+with a dash for each slash and with its own extension, then `<source>-to-<target>`.
+Two sources that would share a name, `docs/a.md` and `docs-a.md`, are refused before
+anything is written.
 
 ## Incremental extraction {#incremental-extraction}
 

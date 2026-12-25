@@ -152,6 +152,9 @@ func (a *App) RunExtract(cmd Command) error {
 	if len(files) == 0 {
 		return errors.New("extract: no source files matched. Check content patterns / --only / --pattern")
 	}
+	if err := refuseSharedOutputs(files); err != nil {
+		return err
+	}
 
 	outDir, _ := cmd.Flags().GetString("out-dir")
 	if outDir == "" {
@@ -869,16 +872,33 @@ func filterFiles(files []project.ResolvedFile, only, pattern, root string) []pro
 	return out
 }
 
-// bilingualOutputName constructs the output filename for one source → target
-// pair. Format: <source-rel-slug>.<src>-to-<tgt>.<ext>. Slashes in the
-// relative path become dashes; the extension is stripped so the bilingual
-// extension wins.
+// flatName is the path of a source as one file name, with a dash for each
+// slash: src/app.json is src-app.json.
+func flatName(src project.ResolvedFile) string {
+	return strings.ReplaceAll(filepath.ToSlash(src.Relative), "/", "-")
+}
+
+// refuseSharedOutputs refuses sources whose bilingual files would have one
+// name (docs/a.md and docs-a.md), where the second would replace the first.
+func refuseSharedOutputs(files []project.ResolvedFile) error {
+	named := make(map[string]string, len(files))
+	for _, f := range files {
+		name, rel := flatName(f), filepath.ToSlash(f.Relative)
+		if other, ok := named[name]; ok && other != rel {
+			return fmt.Errorf("extract: %s and %s would both be written to a file named %s. Extract each of them with a --pattern and an --out-dir of its own",
+				termtext.Path(other), termtext.Path(rel), termtext.Path(name))
+		}
+		named[name] = rel
+	}
+	return nil
+}
+
+// bilingualOutputName is the name of the file that holds a source and its
+// translation into one language: src/app.json from en to fr is
+// src-app.json.en-to-fr.xliff. The name holds the source's own extension, so
+// that app.json and app.md have a file each.
 func bilingualOutputName(src project.ResolvedFile, source, target model.LocaleID, ext string) string {
-	stem := src.Relative
-	stem = format.TrimExt(stem)
-	slug := strings.ReplaceAll(stem, string(filepath.Separator), "-")
-	slug = strings.ReplaceAll(slug, "/", "-")
-	out := fmt.Sprintf("%s.%s-to-%s", slug, source, target)
+	out := fmt.Sprintf("%s.%s-to-%s", flatName(src), source, target)
 	switch ext {
 	case extractFormatPO:
 		return out + ".po"
@@ -1033,7 +1053,7 @@ func effectiveXLIFFVersion(flag string) string {
 // reviewer.
 
 // RunExtractKpz drives the bilingual-interchange extract over a project's
-// content × target locales, writing one <slug>.<src>-to-<tgt>.kpz per pair.
+// content × target locales, writing one package per pair (bilingualOutputName).
 func (a *App) RunExtractKpz(cmd Command) error {
 	projectPath, err := RequireProjectPath(cmd)
 	if err != nil {
@@ -1071,6 +1091,9 @@ func (a *App) RunExtractKpz(cmd Command) error {
 	files = filterFiles(withValues(files), only, pattern, layout.Root)
 	if len(files) == 0 {
 		return errors.New("extract: no source files matched. Check content patterns / --only / --pattern")
+	}
+	if err := refuseSharedOutputs(files); err != nil {
+		return err
 	}
 
 	outDir, _ := cmd.Flags().GetString("out-dir")

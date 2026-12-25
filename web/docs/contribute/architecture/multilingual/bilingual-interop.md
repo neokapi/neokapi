@@ -62,7 +62,7 @@ language of each returned file.
 | Handoff | Extract | Receive |
 | --- | --- | --- |
 | XLIFF or PO | `kapi extract` or `kapi extract --format po` | `kapi merge -i vendor-return/` |
-| Native bilingual package | `kapi extract --format kpz` | `kapi merge out/help-account.en-to-fr.kpz` for one returned task |
+| Native bilingual package | `kapi extract --format kpz` | `kapi merge out/help-account.md.en-to-fr.kpz` for one returned task |
 
 For XLIFF and PO, `-i` accepts a file, a glob or a directory and can be
 repeated. One batch can mix languages and formats. With no input, `merge`

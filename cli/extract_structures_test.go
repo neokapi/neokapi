@@ -64,7 +64,7 @@ func TestExtractAndMergeKeepAPlural(t *testing.T) {
 
 	out, err := runCLI(t, NewExtractCmd(a, ExtractCmdOptions{}), "--project", recipe, "--target-lang", "fr", "--no-memory")
 	require.NoError(t, err, out)
-	xliffPath := filepath.Join(root, "out", "lib-l10n-app_en.en-to-fr.xliff")
+	xliffPath := filepath.Join(root, "out", "lib-l10n-app_en.arb.en-to-fr.xliff")
 	body, err := os.ReadFile(xliffPath)
 	require.NoError(t, err)
 	xliff := string(body)

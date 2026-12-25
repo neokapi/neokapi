@@ -331,16 +331,16 @@ export const compassHandoff: Lab = {
       title: "Where it went",
       narration: "One file per source and language, under out/.",
       command: "ls out",
-      expect: ["site-locales-en-GB.en-GB-to-de.xliff"],
+      expect: ["site-locales-en-GB.json.en-GB-to-de.xliff"],
     },
     {
       id: "xliff",
       title: "Inside the file",
       narration:
         "Each unit carries its source and target, and the revision of each, which kapi merge checks the returned file against.",
-      command: "head -24 out/site-locales-en-GB.en-GB-to-de.xliff",
+      command: "head -24 out/site-locales-en-GB.json.en-GB-to-de.xliff",
       expect: ["<xliff", "srcLang"],
-      look: { file: "out/site-locales-en-GB.en-GB-to-de.xliff", view: "raw" },
+      look: { file: "out/site-locales-en-GB.json.en-GB-to-de.xliff", view: "raw" },
     },
     {
       id: "merge",

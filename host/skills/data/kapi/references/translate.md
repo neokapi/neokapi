@@ -34,7 +34,7 @@ project's content; run them inside one (or with `-p <path to kapi.yaml>`).
 Run these as written; don't guess flags. When in doubt, `kapi <cmd> --help`.
 
 ```bash
-kapi extract --target-lang fr                  # → out/<name>.en-to-fr.xliff (comma-separate for several locales)
+kapi extract --target-lang fr                  # → out/<file>.en-to-fr.xliff (comma-separate for several locales)
 kapi merge -i out/*.xliff                       # XLIFF/PO come via -i (repeatable); only a .kpz may be positional
 kapi check --ship --json                              # the gate: voice + terminology + rule-based checks in one shot (prefer this)
 kapi exec term-check ./locales/en.json --target ./locales/fr.json --target-lang fr   # source POSITIONAL, its translation via --target; reports, exits 0

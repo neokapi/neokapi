@@ -308,7 +308,7 @@ kapi rather than editing the target file by hand, so terminology, placeholders,
 and format stay enforced:
 
 ```bash
-kapi extract --target-lang fr        # writes out/<name>.en-to-fr.xliff (source + empty targets)
+kapi extract --target-lang fr        # writes out/<file>.en-to-fr.xliff (source + empty targets)
 kapi context <file>                  # the voice and terms that apply to the file
 kapi terms lookup "<term>" -t fr  # the approved wording
 ```
