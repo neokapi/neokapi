@@ -55,7 +55,7 @@ func (e *Engine) BeforeRelease(ctx context.Context, workspaceID string, store St
 	if !ok {
 		return nil, nil, errors.New("knowledge: a merge that releases log operations needs a terms store that keeps revisions")
 	}
-	ops, err := e.loadOps(ctx, store, workspaceID, cs.ID)
+	ops, err := e.loadOps(ctx, store, workspaceID, cs)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -40,6 +40,9 @@ var recordedOverlays = []model.OverlayType{noteOverlay, model.OverlayEntity, mod
 // arriving mark gives way to a person's on the same words, and takes a free id
 // when a kept mark has its own.
 //
+// A person's approval of the text is recorded here too, as the status of the
+// source, and stays while the text does (keepSourceStatus).
+//
 // What the file does say, where it puts a block and how it shows it, replaces
 // what the row holds (dropLayout), and its hash is recorded for the next push
 // to compare with (PropLayoutHash).
@@ -74,9 +77,29 @@ func KeepRecordedMarks(rows []*venue.StoredBlock, arriving []*model.Block) {
 			continue
 		}
 		dropLayout(row.Block, b)
+		keepSourceStatus(row, b)
 		for _, kind := range recordedOverlays {
 			keepRecorded(row.Block, b, kind)
 		}
+	}
+}
+
+// keepSourceStatus gives an arriving block the source status its row holds
+// while the text is the same, inline codes included. A file cannot say that a
+// person approved its text, and a copy of the block may be older than the
+// approval, so neither takes one back. A changed text arrives without the
+// status, and so does one whose row was approved in another wording and has not
+// been settled since. An approval the producer brings stays on the block, for
+// the gate to judge.
+func keepSourceStatus(row *venue.StoredBlock, arriving *model.Block) {
+	auth := arriving.Authoritative(model.AuthorityPolicy{})
+	brought, _ := arriving.Edition(auth)
+	if model.SourceStatus(brought.Status) == model.SourceStatusEstablished ||
+		textRevision(row.Block) != textRevision(arriving) || sourceChangedSinceSettle(row.Block, row.SourceRevision) {
+		return
+	}
+	if held, _ := row.Block.Edition(row.Block.Authoritative(model.AuthorityPolicy{})); held.Status != "" {
+		arriving.SetEditionStatus(auth, held.Status)
 	}
 }
 

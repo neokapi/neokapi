@@ -150,3 +150,80 @@ func TestRedacting_WrapsOnceAndKeepsStreaming(t *testing.T) {
 	assert.True(t, ok, "the mock streams, so the wrapper does")
 	assert.IsType(t, &MockProvider{}, WithoutRedaction(p))
 }
+
+// A provider draws the prompt from the fields of a request, so the messages it
+// drew are redacted and checked before they go out, whichever renderer drew
+// them.
+func TestRedacting_ChecksThePromptAProviderDraws(t *testing.T) {
+	ctx, entry := egressCtx(t)
+	entry.Place = redaction.Place{Doc: "docs/page.json", Number: 2}
+	missed := TranslateRequest{
+		Source: "Go.", SourceLanguage: "en", TargetLocale: "fr",
+		BlockContext: prompt.Context{Key: "letters.Ada **Lovelace**"},
+	}
+	renderers := map[string]func(context.Context, *[]Message) error{
+		"plain": func(ctx context.Context, sent *[]Message) error {
+			_, err := StandardTranslate(ctx, "p", func(_ context.Context, m []Message) (*ChatResponse, error) {
+				*sent = m
+				return &ChatResponse{Content: "Va."}, nil
+			}, missed, 1)
+			return err
+		},
+		"structured": func(ctx context.Context, sent *[]Message) error {
+			_, err := StructuredTranslate(ctx, "p", func(_ context.Context, m []Message, _ JSONSchema) (*ChatResponse, error) {
+				*sent = m
+				return &ChatResponse{Content: `{"translation":"Va."}`}, nil
+			}, missed, 1)
+			return err
+		},
+	}
+	for name, render := range renderers {
+		t.Run(name, func(t *testing.T) {
+			finishing := redaction.WithFinish(ctx, redaction.EgressFrom(ctx))
+			assert.Nil(t, redaction.EgressFrom(finishing), "a wrapper inside does not redact again")
+			var sent []Message
+			require.NoError(t, render(finishing, &sent))
+			raw, err := json.Marshal(sent)
+			require.NoError(t, err)
+			assert.NotContains(t, string(raw), "Lovelace")
+
+			require.NoError(t, render(context.Background(), &sent))
+			raw, err = json.Marshal(sent)
+			require.NoError(t, err)
+			assert.Contains(t, string(raw), "Lovelace", "with no policy the prompt goes out as drawn")
+		})
+	}
+}
+
+// A request that still holds a value goes to no provider, and the error says
+// where the text is and not what it holds.
+func TestRedacting_RefusesARequestThatStillHoldsAValue(t *testing.T) {
+	det, err := redaction.NewRuleDetector([]redaction.Rule{
+		{Term: "Ada", Category: "person"},
+		// Reaches from the token into the text after it, so no token of its own
+		// can stand for it.
+		{Pattern: `Person\] Lovelace`, Category: "other"},
+	})
+	require.NoError(t, err)
+	entry := &redaction.SecretAnnotation{
+		Policy: &redaction.Policy{Detector: det, Locale: "en"},
+		Place:  redaction.Place{Doc: "docs/page.json", Number: 2},
+	}
+	ctx := entry.BindContext(context.Background())
+	mock := NewMockProvider()
+	p := Redacting(mock)
+	msgs := []Message{TextMessage(RoleUser, "Write to Ada Lovelace.")}
+
+	var held *redaction.HeldError
+	_, err = p.Chat(ctx, msgs)
+	require.ErrorAs(t, err, &held)
+	assert.Contains(t, err.Error(), "docs/page.json, text 2")
+	assert.NotContains(t, err.Error(), "Lovelace")
+	_, err = p.ChatStructured(ctx, msgs, JSONSchema{})
+	require.ErrorAs(t, err, &held)
+	_, err = p.Translate(ctx, TranslateRequest{Source: "Write to Ada Lovelace."})
+	require.ErrorAs(t, err, &held)
+	assert.Empty(t, mock.ChatCalls)
+	assert.Empty(t, mock.ChatStructuredCalls)
+	assert.Empty(t, mock.TranslateCalls)
+}

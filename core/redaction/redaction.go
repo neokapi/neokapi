@@ -1,16 +1,16 @@
 // Package redaction replaces sensitive spans in content with protected
 // placeholders before processing, and restores the originals afterwards.
 //
-// The defining guarantee is locality: the original sensitive value never
-// leaves the local machine. Detection runs either fully offline (literal
-// terms and regular expressions, the default) or via an injected provider;
-// the replacement rewrites translatable runs into protected
+// The defining property is locality: the original of a withheld value is held in
+// a [Vault], an in-process map for a single-run flow or an ignored sidecar file
+// for the round trip to an external translator. It is never part of the content
+// handed to a tool, a prompt or an external service. Detection runs offline
+// (literal terms and regular expressions, the default) or through an injected
+// provider. The replacement rewrites the runs into protected
 // model.PlaceholderRun tokens whose Type carries only a coarse category
-// (e.g. "redaction:person"). The secret↔token mapping lives only in a
-// [Vault] — an in-process map for single-run flows, or a gitignored sidecar
-// file for the extract → external translation → merge roundtrip — and is
-// never serialized into the content handed to a tool, prompt, or external
-// service.
+// ("redaction:person"). An [Egress] applies the same policy to everything a
+// request carries beside the content, and refuses a request that still holds a
+// value.
 //
 // The package is framework-native and has no dependency on AI providers.
 // Provider-backed detection is supplied from outside as a [Detector].
@@ -29,8 +29,8 @@ import (
 // model.PlaceholderRun with Type "redaction:person".
 const CategoryPrefix = "redaction:"
 
-// Recommended categories. Categories are free-form strings — these are the
-// set surfaced in defaults and documentation, not a closed enum.
+// Recommended categories. Categories are free-form strings: these are the set
+// surfaced in defaults and documentation, not a closed enum.
 const (
 	CategoryPerson      = "person"
 	CategoryRole        = "role"
@@ -46,11 +46,11 @@ const (
 )
 
 // EntityCategories are the entity-derived categories the redact tool's
-// "entities" detector can target — the bare categories a named-entity annotator
+// "entities" detector can target: the bare categories a named-entity annotator
 // (entity-extract) produces, after the model "entity:" prefix is stripped and
 // "organization" is folded to org. They double as the friendly option names a
 // user picks ("redact dates" = category "date"). Categories are free-form
-// strings overall, but these are the recognized, validated names.
+// strings overall, and these are the recognized, validated names.
 var EntityCategories = []string{
 	CategoryPerson, CategoryOrg, CategoryProduct, CategoryLocation,
 	CategoryDate, CategoryTime, CategoryCurrency, CategoryMeasurement,
@@ -113,11 +113,16 @@ type Match struct {
 	End      int
 	Category string
 	Original string // the matched text; equals text[Start:End]
+	// whole is the value as a rule names it, when Original is a piece of it
+	// (splitAtCodes) or writes it with formatting inside (reading), and
+	// escaped says that the span sits in a JSON string.
+	whole   string
+	escaped bool
 }
 
 // Detector finds sensitive spans in text. Implementations must be safe for
-// concurrent use. Detect returns matches with byte offsets into text; the
-// slice need not be sorted or non-overlapping — callers normalize via
+// concurrent use. Detect returns matches with byte offsets into text. The slice
+// need not be sorted, and matches can overlap: callers normalize via
 // [NormalizeMatches].
 type Detector interface {
 	Detect(ctx context.Context, text string, locale model.LocaleID) ([]Match, error)

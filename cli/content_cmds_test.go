@@ -225,7 +225,7 @@ func TestAdd_TargetOnATrackedPattern(t *testing.T) {
 			name:        "a new pattern whose files an earlier glob claims is refused",
 			collections: "  - path: '*.md'\n",
 			args:        []string{"guide.md"},
-			wantErr:     []string{`"guide.md"`, `tracked first by "*.md"`, `kapi add "*.md" --target`},
+			wantErr:     []string{`"guide.md"`, `tracked first by "*.md"`, "kapi add '*.md' --target '{lang}/"},
 		},
 		{
 			name:        "a tracked pattern whose files an earlier glob claims is refused",

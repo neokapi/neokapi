@@ -910,11 +910,10 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 // reviewTaskText is the title of the notification that a language's review or
 // translation task was opened.
 func reviewTaskText(taskType bstore.TaskType, locale string) string {
-	language := event.LanguageName(locale)
 	if taskType == bstore.TaskTranslate {
-		return "Translate into " + language
+		return "Translate into " + event.LanguageInSentence(locale)
 	}
-	return "Review the " + language + " translations"
+	return "Review the " + event.LanguageName(locale) + " translations"
 }
 
 // createSourceReviewTask creates a source review task before language fan-out (Bowrain AD-014).

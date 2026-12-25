@@ -3,6 +3,7 @@ package contextnav
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -97,7 +98,7 @@ func (m *MapSummary) FormatText(w io.Writer) error {
 	for _, u := range m.Unavailable {
 		fmt.Fprintf(b, "Not shown: %s\n", u)
 	}
-	writeNotes(b, m.Notes)
+	writeNotes(b, slices.Concat(m.Measures, m.Notes))
 	_, err := io.WriteString(w, b.String())
 	return err
 }

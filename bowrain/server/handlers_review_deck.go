@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	bwblockstore "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 	"github.com/neokapi/neokapi/terms"
@@ -63,7 +65,8 @@ type deckNote struct {
 type deckCard struct {
 	BlockID  string `json:"block_id"`
 	ItemName string `json:"item_name"`
-	Key      string `json:"key"`
+	// Place is where the text stands in its document, in a reader's words.
+	Place passage.Place `json:"place"`
 	// ContentKey names the block as navigation does: `block:<content_key>`
 	// opens its page, its Why and its decisions (GET .../context/neighbours).
 	ContentKey   string `json:"content_key"`
@@ -122,12 +125,12 @@ type deckCard struct {
 // deckCopy is a translation a card stands for, with the revisions a change
 // set binds to.
 type deckCopy struct {
-	BlockID        string `json:"block_id"`
-	ItemName       string `json:"item_name"`
-	Key            string `json:"key"`
-	CollectionID   string `json:"collection_id"`
-	SourceRevision string `json:"source_revision"`
-	TargetRevision string `json:"target_revision"`
+	BlockID        string        `json:"block_id"`
+	ItemName       string        `json:"item_name"`
+	Place          passage.Place `json:"place"`
+	CollectionID   string        `json:"collection_id"`
+	SourceRevision string        `json:"source_revision"`
+	TargetRevision string        `json:"target_revision"`
 }
 
 type deckCounts struct {
@@ -447,6 +450,23 @@ func (s *Server) deckBlocks(ctx context.Context, pid, stream string, ids []strin
 	return out, nil
 }
 
+// placesOf says where each block stands in its document, by block id. A block
+// whose heading cannot be read is still said to be in its cell.
+func (s *Server) placesOf(ctx context.Context, pid, stream string, blocks map[string]*venue.StoredBlock) map[string]passage.Place {
+	var above map[string]store.HeadingAbove
+	if h, ok := s.ContentStore.(store.HeadingReader); ok {
+		var err error
+		if above, err = h.HeadingsAbove(ctx, pid, stream, slices.Collect(maps.Keys(blocks))); err != nil {
+			slog.WarnContext(ctx, "read the headings above texts failed", "project", pid, "error", err)
+		}
+	}
+	out := make(map[string]passage.Place, len(blocks))
+	for id, sb := range blocks {
+		out[id] = passage.PlaceOf(sb.Block, above[id].Runs, s.namesBlocksByKey(above[id].Format))
+	}
+	return out
+}
+
 // deckFactsFor computes one translation's facts and places it in its group:
 // the checks at the item's point, the voice bar, the pre-review score, and what the ledger says about the source and
 // an earlier rejection.
@@ -530,6 +550,7 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 	if err != nil {
 		return nil, err
 	}
+	places := s.placesOf(ctx, proj.ID, stream, byID)
 	preReviews, err := s.ContentStore.PreReviews(ctx, proj.ID, stream, ids)
 	if err != nil {
 		slog.WarnContext(ctx, "review deck: read pre-reviews failed", "project", proj.ID, "error", err)
@@ -580,7 +601,7 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 			BlockID:              b.ID,
 			ContentKey:           bwblockstore.ContentKey(sb),
 			ItemName:             r.ItemName,
-			Key:                  b.Name,
+			Place:                places[b.ID],
 			CollectionID:         r.CollectionID,
 			Locale:               r.Locale,
 			SourceRuns:           nonNilRuns(b.SourceRuns()),
@@ -649,6 +670,7 @@ func (s *Server) deckCopies(ctx context.Context, decks store.ReviewDeckStore, pr
 	if err != nil {
 		return err
 	}
+	places := s.placesOf(ctx, proj.ID, q.Stream, byID)
 	targetLoc := model.LocaleID(q.Locale)
 	for i := range cards {
 		for _, r := range copies[cards[i].BlockID] {
@@ -659,7 +681,7 @@ func (s *Server) deckCopies(ctx context.Context, decks store.ReviewDeckStore, pr
 			cards[i].Copies = append(cards[i].Copies, deckCopy{
 				BlockID:        r.BlockID,
 				ItemName:       r.ItemName,
-				Key:            sb.Block.Name,
+				Place:          places[r.BlockID],
 				CollectionID:   r.CollectionID,
 				SourceRevision: check.SourceRevision(sb.Block, proj.DefaultSourceLanguage),
 				TargetRevision: store.TargetRevision(sb, targetLoc),

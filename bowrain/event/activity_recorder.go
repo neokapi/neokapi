@@ -168,7 +168,7 @@ func (r *ActivityRecorder) fileEdits(ctx context.Context, ev platev.Event) error
 			ActorID: ev.Actor, ActorName: ev.Data["actor_name"], ActorKind: kind, Session: ev.Data["session"],
 			Type: bstore.ActivityReviewSummary, Kind: bstore.FeedKindReviewSummary,
 			EntityType: "locale", EntityID: language, Locales: []string{language},
-			Summary:   "changed texts in " + LanguageName(language),
+			Summary:   "changed texts in " + LanguageInSentence(language),
 			Data:      map[string]string{"locale": language, "stream": ev.Data["stream"]},
 			CreatedAt: ev.Timestamp, Counts: map[string]int{"edited": 1},
 		}
@@ -284,7 +284,7 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		}
 		a.Counts = countsOf(ev.Data, map[string]string{
 			"files": "files_count", "blocks": "blocks_count",
-			"files_removed": "files_removed", "collections": "collections_count",
+			"files_removed": "files_removed", "files_returned": "files_returned", "collections": "collections_count",
 			"source_proposed": "source_proposed",
 		})
 	case platev.EventItemsRetired:
@@ -359,7 +359,7 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.Summary = "sent " + pluralCount(atoiOr(ev.Data["reopened_count"], 0), "file") + " that needed a person back to drafting"
 		if l := ev.Data["locale"]; l != "" {
 			a.Locales = []string{l}
-			a.Summary += " in " + LanguageName(l)
+			a.Summary += " in " + LanguageInSentence(l)
 		}
 	case platev.EventWorkRechecked:
 		a.Type = bstore.ActivityWorkRechecked
@@ -463,7 +463,7 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.Kind = bstore.FeedKindReviewSummary
 		a.Stream = ev.Data["stream"]
 		a.Locales = []string{locale}
-		a.Summary = "reviewed translations in " + LanguageName(locale)
+		a.Summary = "reviewed translations in " + LanguageInSentence(locale)
 		// The row stands for many decisions; no one decision's data is its
 		// own.
 		a.Data = map[string]string{"locale": locale}
@@ -763,7 +763,7 @@ func flowFailedSummary(data map[string]string) string {
 		if item := data["item"]; item != "" {
 			s = "could not translate " + item
 			if locale := data["target_locale"]; locale != "" {
-				s += " into " + LanguageName(locale)
+				s += " into " + LanguageInSentence(locale)
 			}
 		}
 	default:
@@ -928,11 +928,11 @@ func qualityGateSummary(data map[string]string, met bool) string {
 		}
 		return "found a quality gate not met"
 	}
-	language := LanguageName(data["locale"])
+	language, in := LanguageName(data["locale"]), LanguageInSentence(data["locale"])
 	if met {
 		switch gate {
 		case store.ShipGateNameTranslated:
-			return "found all content translated into " + language
+			return "found all content translated into " + in
 		case store.ShipGateNameChecks:
 			return "found no " + language + " translation that fails a check"
 		case store.ShipGateNameTerms:
@@ -942,7 +942,7 @@ func qualityGateSummary(data map[string]string, met bool) string {
 		case store.ShipGateNameRejected:
 			return "found no rejected " + language + " translation"
 		default:
-			return "found the " + gate + " gate met for " + language
+			return "found the " + gate + " gate met for " + in
 		}
 	}
 	actual := atoiOr(data["actual"], 0)
@@ -953,10 +953,10 @@ func qualityGateSummary(data map[string]string, met bool) string {
 	}
 	switch {
 	case gate == store.ShipGateNameTranslated && data["not_checked"] == "true":
-		return "found nothing to translate into " + language
+		return "found nothing to translate into " + in
 	case gate == store.ShipGateNameTranslated:
 		return fmt.Sprintf("found %s of %s translated into %s",
-			groupThousands(actual), pluralCount(atoiOr(data["required"], 0), "block"), language)
+			groupThousands(actual), pluralCount(atoiOr(data["required"], 0), "block"), in)
 	case gate == store.ShipGateNameChecks:
 		return "found " + translations + fail
 	case gate == store.ShipGateNameTerms:
@@ -966,7 +966,7 @@ func qualityGateSummary(data map[string]string, met bool) string {
 	case gate == store.ShipGateNameRejected:
 		return "found " + pluralCount(actual, "rejected "+language+" translation")
 	default:
-		return "found the " + gate + " gate not met for " + language
+		return "found the " + gate + " gate not met for " + in
 	}
 }
 

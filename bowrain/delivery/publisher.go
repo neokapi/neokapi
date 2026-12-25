@@ -23,6 +23,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -138,6 +139,9 @@ type Publisher struct {
 	Content platstore.ContentStore
 	Bars    Bars
 	Sink    Sink
+	// Checks is where the checks of a workspace's projects are read from.
+	// Each publication runs them on what it is about to publish.
+	Checks func(workspaceID string) jobs.PointCheckBinding
 	// Workspaces reads a project's workspace, which must exist and be
 	// public for the project to publish. A publisher without it publishes
 	// nothing.
@@ -186,7 +190,7 @@ const defaultRecordsPerObject = 2000
 // page of blocks at a time, writes the record sets the bucket lacks, then the
 // manifest, then moves the stream's pointer and invalidates it.
 func (p *Publisher) Publish(ctx context.Context, req Request) (*Result, error) {
-	if p.Content == nil || p.Bars == nil || p.Sink == nil {
+	if p.Content == nil || p.Bars == nil || p.Sink == nil || p.Checks == nil {
 		return nil, errors.New("delivery: the publisher is not configured")
 	}
 	if req.Project == "" {
@@ -225,10 +229,15 @@ func (p *Publisher) Publish(ctx context.Context, req Request) (*Result, error) {
 		return nil, err
 	}
 
+	checks, err := jobs.NewStreamChecks(ctx, p.Checks(proj.WorkspaceID), proj, stream)
+	if err != nil {
+		return nil, fmt.Errorf("read the checks of %s: %w", req.Project, err)
+	}
+
 	m := bundle.Manifest{Workspace: proj.WorkspaceID, Project: req.Project, Stream: stream}
 	res := &Result{Pointer: root + bundle.LatestKey(stream)}
 	for _, locale := range locales {
-		sum, entries, written, err := p.publishLocale(ctx, root, req.Project, stream, locale, bars[locale].Bar, decisions)
+		sum, entries, written, err := p.publishLocale(ctx, root, req.Project, stream, locale, bars[locale].Bar, decisions, checks)
 		if err != nil {
 			return nil, fmt.Errorf("publish %s: %w", locale, err)
 		}
@@ -319,8 +328,9 @@ func (p *Publisher) decisions(ctx context.Context, projectID, stream string) (ma
 }
 
 // publishLocale walks the blocks with a translation into locale, keeps the
-// ones its bar admits, and writes them as record sets of a bounded size.
-func (p *Publisher) publishLocale(ctx context.Context, root, projectID, stream, locale string, bar bundle.Bar, decisions map[unitAt]venue.UnitDecision) (bundle.LocaleSummary, []bundle.Entry, int, error) {
+// ones its bar admits, and writes them as record sets of a bounded size. A
+// translation that meets the rest of the bar is checked where it stands.
+func (p *Publisher) publishLocale(ctx context.Context, root, projectID, stream, locale string, bar bundle.Bar, decisions map[unitAt]venue.UnitDecision, checks *jobs.StreamChecks) (bundle.LocaleSummary, []bundle.Entry, int, error) {
 	sum := bundle.LocaleSummary{Locale: locale, Bar: bar}
 	var entries []bundle.Entry
 	written := 0
@@ -363,7 +373,16 @@ func (p *Publisher) publishLocale(ctx context.Context, root, projectID, stream, 
 			if !ok {
 				continue
 			}
-			if admit, why := bar.Admits(rec.Provenance); !admit {
+			admit, why := bar.Admits(rec.Provenance)
+			if admit {
+				failing, err := checks.Failing(ctx, sb, loc)
+				if err != nil {
+					return err
+				}
+				rec.Provenance.Checks = checksOf(failing)
+				admit, why = bar.Admits(rec.Provenance)
+			}
+			if !admit {
 				sum.Held++
 				if sum.HeldBy == nil {
 					sum.HeldBy = map[string]int{}
@@ -391,9 +410,16 @@ func (p *Publisher) publishLocale(ctx context.Context, root, projectID, stream, 
 	return sum, entries, written, nil
 }
 
-// recordOf is the record of sb's translation into locale, with its
-// provenance, or false when the block has no translation with text in it or
-// belongs to no item.
+// checksOf counts failing findings by the rules they broke.
+func checksOf(failing []string) bundle.Checks {
+	rules := slices.Clone(failing)
+	slices.Sort(rules)
+	return bundle.Checks{Failing: len(failing), Rules: slices.Compact(rules)}
+}
+
+// recordOf is the record of sb's translation into locale, with its provenance
+// but for the checks, or false when the block has no translation with text in
+// it or belongs to no item.
 func recordOf(sb *venue.StoredBlock, locale string, decisions map[unitAt]venue.UnitDecision) (bundle.Record, bool) {
 	if sb == nil || sb.Block == nil || sb.ItemName == "" {
 		return bundle.Record{}, false
@@ -411,23 +437,6 @@ func recordOf(sb *venue.StoredBlock, locale string, decisions map[unitAt]venue.U
 	unit := cmpOr(sb.Block.Key, sb.Block.Name)
 	if d, ok := decisions[unitAt{sb.ItemName, unit, locale}]; ok {
 		prov.Decision = &bundle.Decision{State: d.ReviewState, Current: d.Basis != "" && d.Basis == sb.SourceRevision}
-	}
-	// The checks are the findings the venue's check runs recorded on the
-	// translation, each marked whether it fails. The pull gate (placeholders,
-	// codes, markup, ICU messages) runs again where the bundle is read, against
-	// the build's own source.
-	for _, o := range sb.Block.Overlays {
-		if o.Type != model.OverlayCheck || o.Edition.Canonical() != model.Variant(model.LocaleID(locale)) {
-			continue
-		}
-		for _, sp := range o.Spans {
-			if sp.Props["fails"] == "true" {
-				prov.Checks.Failing++
-				if c := sp.Props["category"]; c != "" && !slices.Contains(prov.Checks.Rules, c) {
-					prov.Checks.Rules = append(prov.Checks.Rules, c)
-				}
-			}
-		}
 	}
 	target = publicSegments(target)
 	return bundle.Record{

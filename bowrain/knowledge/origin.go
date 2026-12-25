@@ -6,6 +6,9 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // LegacyPushOrigin is the origin pushed proposals once shared across every
@@ -63,6 +66,50 @@ func PushOriginOf(origin string) (projectID, author, onBehalfOf string, ok bool)
 		onBehalfOf = parts[2]
 	}
 	return parts[0], parts[1], onBehalfOf, parts[0] != "" && parts[1] != ""
+}
+
+// pushedFrom is ops with the project whose push proposed cs, when a push did.
+// A pushed operation names no project, and it applies in that one: a concept
+// it adds applies there, and a concept it deletes leaves it.
+func pushedFrom(cs ChangeSet, ops []ChangeSetOp) []ChangeSetOp {
+	project, _, _, ok := PushOriginOf(cs.Origin)
+	if !ok {
+		return ops
+	}
+	out := slices.Clone(ops)
+	for i := range out {
+		out[i].from = project
+	}
+	return out
+}
+
+// addedFrom is c, a concept that a push of project proposes, applying where
+// held does and in project. held is the concept as the workspace holds it, nil
+// for a new one. A concept that says itself where it applies stays there, and
+// one of the whole workspace applies in project already.
+func addedFrom(c termtypes.Concept, held *termtypes.Concept, project string) termtypes.Concept {
+	if project == "" || !termscope.Workspace(c) {
+		return c
+	}
+	if held == nil {
+		termscope.Limit(&c, project)
+	} else if in := termscope.Projects(*held); len(in) > 0 {
+		termscope.Limit(&c, append(in, project)...)
+	}
+	return c
+}
+
+// removedFrom is c without project, and whether another project still holds
+// it. A concept of the whole workspace is held by no project of its own, so
+// its removal is one from the workspace.
+func removedFrom(c termtypes.Concept, project string) (termtypes.Concept, bool) {
+	in := termscope.Projects(c)
+	rest := slices.DeleteFunc(in, func(p string) bool { return p == project })
+	if project == "" || len(rest) == 0 {
+		return c, false
+	}
+	termscope.Limit(&c, rest...)
+	return c, true
 }
 
 // ProposeFromPush marks cs as what its author proposes by pushing projectID.

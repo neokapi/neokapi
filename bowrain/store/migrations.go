@@ -3649,6 +3649,17 @@ var Migrations = []storage.Migration{
 	},
 	{
 		Version:     123,
+		Description: "the texts and the rules a check tally was counted under",
+		SQL: `
+			-- basis is a digest of the file's texts and of the terms, the voice
+			-- and the limits in force there when its findings were counted. A
+			-- check of the project counts a file again once it is another one.
+			-- '' in every row counted before the column.
+			ALTER TABLE item_check_tallies ADD COLUMN IF NOT EXISTS basis TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     124,
 		Description: "which projects' earlier answers about rules changed the terms",
 		SQL: `
 			-- An answer about a term rule changes the project's terms with it.

@@ -463,6 +463,18 @@ function LensBody({
             {t("the largest {count} shown", { count: data.tiles.length })}
           </>
         )}
+        {data.lens === "terms" && (
+          <>
+            {" · "}
+            {t("counted when the files were last read")}
+          </>
+        )}
+        {data.lens === "time" && (
+          <>
+            {" · "}
+            {t("days in UTC")}
+          </>
+        )}
       </p>
       <NoteStrip notes={data.notes} />
       {data.lens === "time" ? (

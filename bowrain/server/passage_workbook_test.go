@@ -21,6 +21,7 @@ func sheetCell(id, name, words, nb, repeats string, row, column int) *model.Bloc
 	b.SetSourceText(words)
 	b.SetStructure(&model.StructureAnnotation{Role: model.RoleTableCell,
 		Cell: &model.CellPosition{Table: "sheet/A1", Row: row, Column: column, Repeats: repeats}})
+	b.SetGeometry(&model.GeometryAnnotation{Origin: model.OriginCellGrid, BBox: model.Rect{X: float64(column - 1), Y: float64(row - 1), W: 1, H: 1}})
 	if nb != "" {
 		b.SetTargetText("nb", nb)
 	}
@@ -64,13 +65,13 @@ func TestReadPassage_ACellThatRepeatsAText(t *testing.T) {
 			if u.Repeats != nil {
 				line += " = " + u.Repeats.Doc
 			}
-			out[u.Name] = line
+			out[u.Cell.Name] = line
 		}
 		return out
 	}
 	want := map[string]string{
-		"si[0]": "Ferdig", "sheet/B2": "Ferdig = works.xlsx",
-		"sheet/B3": "Done", "sheet/B4": "Done", "sheet/B5": "Done", "sheet/B6": "Done",
+		"A1": "Ferdig", "B2": "Ferdig = works.xlsx",
+		"B3": "Done", "B4": "Done", "B5": "Done", "B6": "Done",
 	}
 	whole := readPassage(t, s, wsID, proj.ID, passage.Request{Ref: addressOf("works.xlsx", "", "nb"), Extent: passage.ExtentDocument})
 	assert.Equal(t, want, at(whole))
@@ -78,14 +79,14 @@ func TestReadPassage_ACellThatRepeatsAText(t *testing.T) {
 	// The text is not on the page asked for.
 	var cell passage.Unit
 	for _, u := range whole.Units {
-		if u.Name == "sheet/B2" {
+		if u.Cell.Name == "B2" {
 			cell = u
 		}
 	}
 	page := readPassage(t, s, wsID, proj.ID, passage.Request{
 		Ref: addressOf("works.xlsx", cell.Ref.Block, "nb"), Extent: passage.ExtentDocument, Limit: 1})
 	require.Len(t, page.Units, 1)
-	assert.Equal(t, map[string]string{"sheet/B2": "Ferdig = works.xlsx"}, at(page))
+	assert.Equal(t, map[string]string{"B2": "Ferdig = works.xlsx"}, at(page))
 	assert.Equal(t, cell.Repeats, page.Units[0].Repeats)
 }
 

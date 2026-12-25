@@ -983,21 +983,39 @@ func (s *jobStore) CountActivePushApplies(ctx context.Context, projectID, stream
 	return n, nil
 }
 
-// ActiveProjectChecks finds a project-wide check that is queued or running.
-// The PostgreSQL job store implements it.
-type ActiveProjectChecks interface {
+// ProjectChecks starts and finds the project-wide checks of a stream. The
+// PostgreSQL job store implements it.
+type ProjectChecks interface {
 	// ActiveProjectCheck returns the id of the oldest project-wide check of
 	// the project's stream that is queued or running, or "" when none is.
 	ActiveProjectCheck(ctx context.Context, projectID, stream string) (string, error)
+	// CreateProjectCheck stores a check of a stream (NewProjectCheckJob) and
+	// returns its id. While another check of the stream is queued or running it
+	// stores nothing and returns that one's id and false.
+	CreateProjectCheck(ctx context.Context, job *TranslationJob) (id string, created bool, err error)
+	// ProjectCheckFailedSince reports whether the newest check of the stream
+	// started since then failed.
+	ProjectCheckFailedSince(ctx context.Context, workspaceID, projectID, stream string, since time.Time) (bool, error)
 }
 
-// ActiveProjectCheck implements ActiveProjectChecks.
+var _ ProjectChecks = (*jobStore)(nil)
+
+// ActiveProjectCheck implements ProjectChecks.
 func (s *jobStore) ActiveProjectCheck(ctx context.Context, projectID, stream string) (string, error) {
+	return activeProjectCheck(ctx, s.db, projectID, stream)
+}
+
+// rowQuerier is what one row is read through: the pool or a transaction.
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func activeProjectCheck(ctx context.Context, db rowQuerier, projectID, stream string) (string, error) {
 	if stream == "" {
 		stream = "main"
 	}
 	var id string
-	err := s.db.QueryRowContext(ctx,
+	err := db.QueryRowContext(ctx,
 		`SELECT id FROM translation_jobs
 		 WHERE project_id = $1 AND item_name = $2 AND status IN ($3, $4)
 		   AND COALESCE(NULLIF(stream, ''), 'main') = $5
@@ -1010,6 +1028,52 @@ func (s *jobStore) ActiveProjectCheck(ctx context.Context, projectID, stream str
 		return "", fmt.Errorf("find an active project check: %w", err)
 	}
 	return id, nil
+}
+
+// CreateProjectCheck implements ProjectChecks. A lock on the stream's checks
+// lets one caller look and store at a time.
+func (s *jobStore) CreateProjectCheck(ctx context.Context, job *TranslationJob) (string, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", false, fmt.Errorf("create a project check: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+		ProjectCheckItemName+"/"+job.ProjectID+"/"+job.Stream); err != nil {
+		return "", false, fmt.Errorf("create a project check: %w", err)
+	}
+	active, err := activeProjectCheck(ctx, tx, job.ProjectID, job.Stream)
+	if err != nil || active != "" {
+		return active, false, err
+	}
+	if err := insertJob(ctx, tx, job); err != nil {
+		return "", false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", false, fmt.Errorf("create a project check: %w", err)
+	}
+	return job.ID, true, nil
+}
+
+// ProjectCheckFailedSince implements ProjectChecks.
+func (s *jobStore) ProjectCheckFailedSince(ctx context.Context, workspaceID, projectID, stream string, since time.Time) (bool, error) {
+	if stream == "" {
+		stream = "main"
+	}
+	var status string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT status FROM translation_jobs
+		 WHERE workspace_id = $1 AND created_at >= $2
+		   AND project_id = $3 AND item_name = $4 AND COALESCE(NULLIF(stream, ''), 'main') = $5
+		 ORDER BY created_at DESC, id DESC LIMIT 1`,
+		workspaceID, since.UTC(), projectID, ProjectCheckItemName, stream).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("find the last project check: %w", err)
+	}
+	return status == string(StatusFailed), nil
 }
 
 // lines are the lines of a text column, none for an empty one.

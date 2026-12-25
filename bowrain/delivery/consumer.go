@@ -10,6 +10,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -125,6 +126,13 @@ func (c *Consumer) Run(ctx context.Context, ev platev.Event) (*Result, error) {
 		if _, rerr := c.Publisher.Revoke(ctx, ws, ev.ProjectID, false); rerr != nil && !errors.Is(rerr, ErrStillPublishable) {
 			return nil, rerr
 		}
+		return nil, nil
+	}
+	if errors.Is(err, jobs.ErrVoiceUnresolved) {
+		// Nothing can say whether the translations there pass, and trying again
+		// changes nothing until a member binds the voice. The bundle published
+		// last stays.
+		slog.Warn("content not published, the last bundle stays", "project", ev.ProjectID, "stream", stream, "event", ev.ID, "reason", err.Error())
 		return nil, nil
 	}
 	if err != nil {

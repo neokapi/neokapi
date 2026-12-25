@@ -24,12 +24,12 @@ func (s *SQLiteStore) PutItemCheckTally(ctx context.Context, t platstore.ItemChe
 		at = time.Now()
 	}
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO item_check_tallies (project_id, stream, item_id, findings, fixable, rules, over_limit, checked_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO item_check_tallies (project_id, stream, item_id, findings, fixable, rules, over_limit, basis, checked_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (project_id, stream, item_id) DO UPDATE
 		   SET findings = excluded.findings, fixable = excluded.fixable, rules = excluded.rules,
-		       over_limit = excluded.over_limit, checked_at = excluded.checked_at`,
-		t.ProjectID, stream, t.ItemID, t.Findings, t.Fixable, platstore.EncodeRuleTallies(t.Rules), nullableCount(t.OverLimit), at.UTC().Format(time.RFC3339Nano)); err != nil {
+		       over_limit = excluded.over_limit, basis = excluded.basis, checked_at = excluded.checked_at`,
+		t.ProjectID, stream, t.ItemID, t.Findings, t.Fixable, platstore.EncodeRuleTallies(t.Rules), nullableCount(t.OverLimit), t.Basis, at.UTC().Format(time.RFC3339Nano)); err != nil {
 		return fmt.Errorf("record the check tally of item %s: %w", t.ItemID, err)
 	}
 	return nil
@@ -41,7 +41,7 @@ func (s *SQLiteStore) ListItemCheckTallies(ctx context.Context, projectID, strea
 		stream = "main"
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT item_id, findings, fixable, rules, over_limit, checked_at
+		SELECT item_id, findings, fixable, rules, over_limit, basis, checked_at
 		  FROM item_check_tallies WHERE project_id = ? AND stream = ? ORDER BY item_id`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list the check tallies of project %s: %w", projectID, err)
@@ -52,7 +52,7 @@ func (s *SQLiteStore) ListItemCheckTallies(ctx context.Context, projectID, strea
 		t := platstore.ItemCheckTally{ProjectID: projectID, Stream: stream}
 		var at, rules string
 		var over sql.NullInt64
-		if err := rows.Scan(&t.ItemID, &t.Findings, &t.Fixable, &rules, &over, &at); err != nil {
+		if err := rows.Scan(&t.ItemID, &t.Findings, &t.Fixable, &rules, &over, &t.Basis, &at); err != nil {
 			return nil, fmt.Errorf("list the check tallies of project %s: %w", projectID, err)
 		}
 		t.Rules = platstore.DecodeRuleTallies([]byte(rules))

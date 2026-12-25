@@ -631,7 +631,7 @@ GET  /api/v1/:ws/feed/:entry/led-to           # The translations a decision had 
 GET  /api/v1/:ws/drafting                     # The streams whose AI drafting is paused, each with the reason
 GET  /api/v1/:ws/:id/feed                     # The project's feed: pushes, runs, reviews, changes to kapi.yaml, context and change sets
 GET  /api/v1/:ws/:id/feed/:entry/decisions    # The decisions a review entry counts, with the translations as they stand
-GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and terms an entry affected, paged
+GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and terms an entry affected, paged; for a push with what it changed
 ```
 
 `approve-passing` with `"dry_run": true` returns the same counts and approves

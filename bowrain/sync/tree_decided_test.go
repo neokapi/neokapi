@@ -18,7 +18,7 @@ type decidedStore struct {
 }
 
 func (s *decidedStore) ListItems(context.Context, string, string) ([]*platstore.Item, error) {
-	return []*platstore.Item{{ID: "i1", Name: "guide.md"}}, nil
+	return []*platstore.Item{{ID: "i1", Name: "guide.md"}, {ID: "i2", Name: "plain.md"}, {ID: "i3", Name: "open.md"}}, nil
 }
 
 func (s *decidedStore) ListBlockHashes(context.Context, string, string) ([]platstore.BlockHashRow, error) {
@@ -77,4 +77,41 @@ func TestLoadTree_SaysTheOrderAndTheVerdicts(t *testing.T) {
 	_, ordered, unorderedTag := load("main")
 	assert.False(t, ordered, "one text without a place")
 	assert.NotEqual(t, orderTag, unorderedTag)
+}
+
+// The verdicts travel only for texts that the document has more than once, because
+// nothing else asks for them. A document without equal texts has no list.
+func TestMarkDecided_OnlyEqualTexts(t *testing.T) {
+	row := func(item, unit, content string, position int) platstore.BlockHashRow {
+		return platstore.BlockHashRow{ItemName: item, ID: item + unit, SourceID: unit, ContentHash: content, ContextHash: unit, Position: position}
+	}
+	verdict := func(item, unit string) platstore.UnitVerdict {
+		return platstore.UnitVerdict{ItemName: item, Unit: unit, Variant: "nb", ReviewState: "approved"}
+	}
+	edited := row("guide.md", "e", "edited", 5)
+	edited.Pushed = &platstore.BlockVersion{SourceRevision: "pushed", ContentHash: "edited"}
+	s := &decidedStore{
+		rows: []platstore.BlockHashRow{
+			row("guide.md", "a", "same", 1), row("guide.md", "b", "alone", 2), row("guide.md", "c", "same", 3), row("guide.md", "d", "same", 4), edited,
+			row("plain.md", "a", "same", 1), row("plain.md", "b", "alone", 2),
+			row("open.md", "a", "same", 1), row("open.md", "b", "same", 2), row("open.md", "c", "alone", 3),
+		},
+		verdicts: map[string][]platstore.UnitVerdict{"main": {
+			verdict("guide.md", "a"), verdict("guide.md", "b"), verdict("guide.md", "c"), verdict("guide.md", "e"),
+			verdict("plain.md", "a"), verdict("plain.md", "b"),
+			verdict("open.md", "c"),
+		}},
+	}
+	d := NewDiffEngine(s, nil)
+	tree, err := d.LoadTree(t.Context(), "p1", "main", nil)
+	require.NoError(t, err)
+	require.NoError(t, d.MarkDecided(t.Context(), "p1", tree, "main"))
+
+	guide := tree["guide.md"]
+	require.Equal(t, []string{"a", "b", "c", "d", "e", "e"}, guide.Keys, "e has the text it stored and the one its file last had")
+	require.Len(t, guide.Decided, len(guide.Keys))
+	assert.NotEmpty(t, guide.Decided[0])
+	assert.Equal(t, []string{guide.Decided[0], "", guide.Decided[0], "", "", ""}, guide.Decided)
+	assert.Nil(t, tree["plain.md"].Decided, "the other document's equal text is none of this one")
+	assert.Nil(t, tree["open.md"].Decided, "nobody decided the equal texts")
 }

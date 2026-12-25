@@ -529,6 +529,11 @@
       "identity": "cf0be323eadd464d375e6e7a732f0ae7",
       "names": ["the decisions a check mark answers"]
     },
+    "76": {
+      "description": "the texts and the rules a check tally was counted under",
+      "identity": "1762d964dfe886e15f3a0e3f08a57729",
+      "names": ["the texts and the rules a check tally was counted under"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -659,6 +664,11 @@
       "names": ["what a decision led to, and the translations that fail a check"]
     },
     "123": {
+      "description": "the texts and the rules a check tally was counted under",
+      "identity": "ee26d640c75f8f6bd53dd4232643803f",
+      "names": ["the texts and the rules a check tally was counted under"]
+    },
+    "124": {
       "description": "which projects' earlier answers about rules changed the terms",
       "identity": "c22c4504150be9916cd490a46f081b5e",
       "names": ["which projects' earlier answers about rules changed the terms"]

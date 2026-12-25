@@ -107,7 +107,7 @@ func (a *App) ResolveUpVenue(projectPath string, opts UpVenueOptions) (UpVenueDe
 		dec.NotPushed = problem
 		return dec, nil
 	case problem != "":
-		return dec, unservedError("up", problem+". To run the loop on this machine and push nothing, pass --local")
+		return dec, unservedError("up", problem+". To do the work on this machine and push nothing, pass --local")
 	}
 	// Both a server run and a Local one push. The plumbing refuses this too,
 	// and an older plugin does not.
@@ -125,7 +125,7 @@ func (a *App) ResolveUpVenue(projectPath string, opts UpVenueOptions) (UpVenueDe
 // notPushedWarning is the line a surface shows before a local run whose
 // results no installed plugin can push.
 func notPushedWarning(reason string) string {
-	return "warning: running the loop on this machine; its results are not pushed to the server: " + reason
+	return "warning: working on this machine; its results are not pushed to the server: " + reason
 }
 
 // upLoopRunsOnServer reports whether an `up` run with opts runs its loop on
@@ -285,7 +285,7 @@ func runVenueArgs(ctx context.Context, route *pluginhost.CommandRoute, args []st
 	}
 	out, err := fold.result()
 	if err != nil {
-		return nil, fmt.Errorf("server venue: %w", err)
+		return nil, fmt.Errorf("run on the server: %w", err)
 	}
 	return out, nil
 }
@@ -548,7 +548,7 @@ func pluginUpdateAdvice(p *pluginhost.Plugin) string {
 				return fmt.Sprintf("Install version %s, released with this kapi: %s", version, pluginInstallCommand(hint.Plugin, version))
 			}
 		}
-		return "Update the plugin: kapi plugin update " + p.Name()
+		return "Update the plugin: kapi plugin update " + termtext.ShellArg(p.Name())
 	}
 	return "Replace the plugin in " + p.Dir + " with a newer release; kapi's installer does not manage " + p.Source.Label
 }

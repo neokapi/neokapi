@@ -94,7 +94,8 @@ export function NeedsYou({ counts, error, paused = [], link }: NeedsYouProps): R
 
   return (
     <section data-slot="needs-you" className="space-y-2">
-      <SectionHeading count={total > 0 ? formatCount(total) : undefined}>
+      {/* One row says the number itself. */}
+      <SectionHeading count={waiting.length > 1 ? formatCount(total) : undefined}>
         {t("Needs you")}
       </SectionHeading>
       {error ? (

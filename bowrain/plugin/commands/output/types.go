@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -656,9 +657,9 @@ func plural(kind string, n int) string {
 // nothing.
 const ConvergePreview = "preview"
 
-// formatLoopStatus closes a real push with the loop hand-off: what the server
-// does next under the project's convergence policy, and where to follow the
-// work. Silent on dry runs and no-op pushes: nothing new entered the loop.
+// formatLoopStatus closes a real push with what the server does next under the
+// project's convergence policy, and where to follow the work. Silent on dry
+// runs and no-op pushes, which gave the server nothing to do.
 func (o PushOutput) formatLoopStatus(w io.Writer) {
 	if o.DryRun || o.UpToDate {
 		return
@@ -669,9 +670,9 @@ func (o PushOutput) formatLoopStatus(w io.Writer) {
 	fmt.Fprintln(w)
 	switch o.Converge {
 	case "on-push":
-		fmt.Fprintln(w, "Convergence: on-push. The server now translates, checks, and queues review for this push")
+		fmt.Fprintln(w, "The server now translates and checks what you pushed. What needs a person waits in Review")
 	case "manual":
-		fmt.Fprintln(w, "Convergence: manual. Run 'kapi up' (or start a run from the web) to converge")
+		fmt.Fprintln(w, "The server waits. Run 'kapi up', or start a run in the web app, to translate what you pushed")
 	case ConvergePreview:
 		fmt.Fprintln(w, "Preview: content memory fills what it holds and checks run. Nothing is drafted with AI")
 	}
@@ -1013,7 +1014,7 @@ func (o StreamCreateOutput) FormatText(w io.Writer) error {
 	if o.Description != "" {
 		fmt.Fprintf(w, "Description: %s\n", o.Description)
 	}
-	fmt.Fprintf(w, "\nSwitch to it with: kapi push --stream %s\n", o.Name)
+	fmt.Fprintf(w, "\nSwitch to it with: kapi push --stream %s\n", termtext.ShellArg(o.Name))
 	return nil
 }
 
@@ -1028,7 +1029,7 @@ type StreamTagOutput struct {
 
 func (o StreamTagOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "Tagged the translations of stream %s as release %s\n", o.Stream, o.Name)
-	fmt.Fprintf(w, "\nPull them again with: kapi pull --at %s\n", o.Name)
+	fmt.Fprintf(w, "\nPull them again with: kapi pull --at %s\n", termtext.ShellArg(o.Name))
 	return nil
 }
 
@@ -1168,7 +1169,7 @@ func (o StreamStatusOutput) FormatText(w io.Writer) error {
 			fmt.Fprintln(w, "State:  main (base stream)")
 		} else {
 			fmt.Fprintln(w, "State:  not created on the server yet")
-			fmt.Fprintf(w, "  Create it with: kapi stream create %s\n", o.Stream)
+			fmt.Fprintf(w, "  Create it with: kapi stream create %s\n", termtext.ShellArg(o.Stream))
 			return nil
 		}
 	} else {

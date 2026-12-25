@@ -20,6 +20,12 @@ const (
 	HistoryTargetRemoved  = "target_removed"
 )
 
+// historySourceReplaced is the block_history change type of a source wording that a
+// write replaced. The row holds the earlier wording, under no locale and naming
+// nobody. The wording a write left is the one the next such row holds, or the
+// block's own.
+const historySourceReplaced = "source_replaced"
+
 // contentHistoryTypes is the SQL list of the content change types.
 const contentHistoryTypes = `('` + HistoryTargetAdded + `','` + HistoryTargetModified + `','` + HistoryTargetRemoved + `')`
 

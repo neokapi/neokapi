@@ -404,6 +404,14 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 			return err
 		}
 		defer cleanup()
+		defer func(built []tool.Tool) {
+			for _, line := range leftOutLines(built...) {
+				emit(FlowRunEvent{
+					Type: FlowEventProgress, Locale: lang, Message: line,
+					FileIndex: int(filesDone.Load()), FileCount: totalFiles,
+				})
+			}
+		}(tools)
 		tools = flow.WrapWithMetrics(tools, metrics)
 		// Outside the metrics wrapper, so the span covers the whole run.
 		tools = flow.WrapWithSpans(tools)

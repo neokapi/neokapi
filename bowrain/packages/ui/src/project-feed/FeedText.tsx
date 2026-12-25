@@ -1,5 +1,5 @@
-// A text somebody worked on, as a feed card quotes it: its source, and its
-// translation as their work left it with what they changed marked. Each takes at
+// A text somebody worked on or pushed, as a feed card quotes it: its source, and its
+// translation as their work left it, with what they changed marked. Each takes at
 // most two lines, and the change is on them however long the text is.
 import { diffRuns, type DiffSpan, type FeedText as Text } from "@neokapi/bowrain-client";
 import type { Run } from "@neokapi/kapi-format";
@@ -60,28 +60,23 @@ function Changed({
 }
 
 export interface FeedTextProps {
-  text: Text;
+  text: Omit<Text, "place">;
   className?: string;
 }
 
-/** One text of an entry: the source in grey over the translation, or the source alone. */
+/**
+ * One text of an entry, with what changed in it marked: the source in grey over the
+ * translation, or the source alone.
+ */
 export function FeedText({ text: { locale, source, text, was }, className }: FeedTextProps) {
-  if (!text) {
-    return (
-      <RunText
-        runs={source}
-        className={cn("line-clamp-2 text-sm", className)}
-        dirAttrs={directionAttrs(locale)}
-      />
-    );
-  }
+  const now = text ?? source;
   return (
     <span className={cn("block space-y-0.5 text-sm", className)}>
-      <RunText runs={source} className="line-clamp-1 text-[13px] text-muted-foreground" />
+      {text && <RunText runs={source} className="line-clamp-1 text-[13px] text-muted-foreground" />}
       {was ? (
-        <Changed was={was} now={text} locale={locale} />
+        <Changed was={was} now={now} locale={locale} />
       ) : (
-        <RunText runs={text} className="line-clamp-2" dirAttrs={directionAttrs(locale)} />
+        <RunText runs={now} className="line-clamp-2" dirAttrs={directionAttrs(locale)} />
       )}
     </span>
   );

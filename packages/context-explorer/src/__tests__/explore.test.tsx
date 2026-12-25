@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExploreMap } from "../explore/ExploreMap";
 import { FocusPage } from "../explore/FocusPage";
-import { ProjectMap } from "../explore/ProjectMap";
+import { MapLegend, ProjectMap } from "../explore/ProjectMap";
 import { EXPLORE_MAP, makeExploreSource } from "../stories/explore-fixtures";
 import { SLICE_AXES, makeSliceSource, sliceFor } from "../stories/slice-fixtures";
 import { placeFilters } from "../explore/DockedSlice";
@@ -34,6 +34,26 @@ describe("ProjectMap", () => {
     // picker on a source that answers lenses (explore-lens.test.tsx).
     render(<ProjectMap summary={EXPLORE_MAP} />);
     expect(screen.queryByRole("group", { name: "Lens" })).toBeNull();
+  });
+});
+
+describe("MapLegend", () => {
+  const stale = "stale and awaiting_review: run `kapi up` first.";
+  const overLimit = "over_limit: this project does not record a check per file.";
+
+  it.each([
+    [[], "Nothing stale, nothing over a limit", "Stale", "Over a limit in the last check"],
+    [[overLimit], "Nothing stale", "Stale", "Over a limit (not measured yet)"],
+    [[stale], "Nothing over a limit", "Stale (not measured yet)", "Over a limit in the last check"],
+    [
+      [stale, overLimit],
+      "Not measured yet",
+      "Stale (not measured yet)",
+      "Over a limit (not measured yet)",
+    ],
+  ])("names only what was measured: %j", (unavailable, ...rows) => {
+    render(<MapLegend unavailable={unavailable} />);
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(rows);
   });
 });
 
@@ -80,6 +100,23 @@ describe("ExploreMap with slices", () => {
     await userEvent.click(within(trail).getByRole("button", { name: "Remove Brand: kapimart" }));
     expect(onSlice).toHaveBeenLastCalledWith({ groupBy: "channel", where: [] });
     expect(within(trail).queryByTestId("slice-chip")).toBeNull();
+  });
+
+  it("warns with a note, and keeps how a number is counted to the legend", async () => {
+    const source = makeSliceSource();
+    const read = source.mapSlice!;
+    source.mapSlice = async (slice) => ({
+      ...(await read(slice)),
+      measures: ["over_limit counts the blocks over a limit."],
+      notes: ["No file matches every filter."],
+    });
+    render(<ExploreMap source={source} project="KapiMart" onOpen={vi.fn()} />);
+    await waitFor(() =>
+      expect(screen.getByTestId("context-notes")).toHaveTextContent(
+        /^No file matches every filter\.$/,
+      ),
+    );
+    expect(screen.queryByText(/over_limit/)).toBeNull();
   });
 
   it("filters by Not set: the tile keeps the files on no value of the axis", async () => {

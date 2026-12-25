@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -184,7 +185,7 @@ func (a *App) ExecTrustAllow(cmd Command, recipePath string) (output.TrustAllowO
 			isTTY = defaultIsStdinTTY
 		}
 		if !isTTY() {
-			return out, fmt.Errorf("no terminal is attached, so there is nobody to confirm; pass --yes to approve what kapi trust show -p %s lists", key)
+			return out, fmt.Errorf("no terminal is attached, so there is nobody to confirm; pass --yes to approve what kapi trust show -p %s lists", termtext.ShellArg(key))
 		}
 		ok, err := ConfirmDefaultNo(cmd.Context(), cmd.InOrStdin(), errW, "Allow this project to run these commands? [y/N] ")
 		if err != nil {

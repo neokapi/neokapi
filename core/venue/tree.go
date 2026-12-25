@@ -63,9 +63,10 @@ type TreeItem struct {
 	// them, which tells its equal texts apart (reconcile.Prior.Place). A venue
 	// that does not know the order of every block leaves it false.
 	Ordered bool `json:"ordered,omitempty"`
-	// Decided names the verdicts a venue holds on each block, equal for blocks
-	// with the same verdicts and empty for one without (reconcile.Prior.Decided).
-	// It is omitted where no block has one.
+	// Decided names the verdicts a venue holds on each block whose text the document
+	// has more than once, equal for blocks with the same verdicts and empty for one
+	// without (reconcile.Prior.Decided). Nothing asks for those on the other blocks,
+	// whose entries are empty. It is omitted where all entries are.
 	Decided []string `json:"decided,omitempty"`
 }
 

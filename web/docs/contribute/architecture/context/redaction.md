@@ -107,9 +107,10 @@ policy therefore contains a redacted copy of each source file, in which every
 placeholder is written as its visible token. The skeleton, the optional raw
 source and the content-memory lookups all read that copy. Memory matches and
 terms concepts that contain a withheld value are left out of the package.
-Extract scans the redacted bytes again with the same detector. It rejects a
-file in which a value remains: in markup, in a field the reader does not
-extract, or across an inline code.
+Extract scans the redacted bytes and the texts of every language again with the
+same detector. It rejects a file in which a value remains: in markup, in a
+translation beside its text, or in a field the reader does not extract. It also
+rejects a file whose path holds a value.
 
 The manifest records the vault's ID. The vault is kept outside the package:
 with the project's batch vaults, or beside the package for an extract from
@@ -154,7 +155,9 @@ span map, so the applier moves the remaining run-anchored overlays onto the
 redacted runs in one pass. A term annotation moves with the rewrite. A span
 that overlaps a redacted span is dropped, including the entity spans that
 `redact` used. The applier stores originals in the vault as it replaces them,
-so the rewrite and the vault write are atomic.
+so the rewrite and the vault write are atomic. When an inline code splits a
+value, each piece becomes a placeholder of its own, and the vault records the
+whole value beside the piece.
 
 ### Restoration {#restoration}
 
@@ -204,8 +207,11 @@ every other path. Every point where content can leave the machine therefore
 reads the policy. Each reader applies the policy of the file it is
 processing:
 
-1. **Extract.** `kapi extract` redacts each source before memory pre-fill and
-   writes the batch sidecar. Merge always restores the incoming source. It
+1. **Extract.** `kapi extract` redacts each source before memory pre-fill, with
+   the translations the source holds, and writes the batch sidecar. It then
+   searches each unit as the writer renders it. A unit that still holds a value
+   is left out and reported by file and position. An earlier extract is reused
+   only under the same rules. Merge always restores the incoming source. It
    restores the target unless configured otherwise.
 2. **A server.** Everything that sends a project's content or context to a
    server refuses while any declaration enables redaction
@@ -265,10 +271,20 @@ restore it. A text-only prompt shows each placeholder as its visible token.
 The prompt recorder runs inside the wrapper, so `--explain-prompts` shows the
 request as sent.
 
+A provider can draw its prompt from the fields of a request, so the policy is
+applied once more to the finished messages. The search reads a text in every
+form a request can write it: as it is, with JSON escapes and character
+references decoded, without formatting, and with the marks in a key or an
+address read as spaces. **A request that still holds a value after this is not
+sent.** The error names the text by document and position, never by the value.
+A tool that translates leaves the text out and goes on. A tool that judges stops,
+because a check that skips a text would report it as passed.
+
 Two paths are outside the wrapper. Media payloads are outside it because rules
 cannot match them. Machine-translation plugin engines are outside it because
 they receive the redacted block with placeholder elements through their own
-provider. The full table of request strings, token sharing and exclusions:
+provider. The translate tool searches that text in the same way before it hands
+it to the engine. The full table of request strings, token sharing and exclusions:
 [Redacting a model request](../../implementation/context/redaction.md#redacting-a-model-request).
 
 ### CLI surface {#cli-surface}
@@ -314,6 +330,8 @@ can stay untracked, and `kapi.yaml` still records that redaction is enabled.
 
 - No serialized artifact, prompt or exchange file contains a withheld
   original. The only copy is in the vault on the machine that withheld it.
+- A text kapi cannot redact completely is not translated and not extracted. The
+  run reports it, and a person changes the text or the rule.
 - Every egress point reads the same per-file policy. A new path that sends
   content out needs a new reader. The placement gate and the provider wrapper
   reject paths that skip it.

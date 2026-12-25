@@ -37,6 +37,11 @@ func TestStreamStatusOutput_FormatText(t *testing.T) {
 			},
 		},
 		{
+			name:     "a stream named after a branch with characters a shell reads",
+			out:      StreamStatusOutput{Stream: "fix;id\x1b[2K", Active: true},
+			contains: []string{"Create it with: kapi stream create $'fix;id\\x1b[2K'"},
+		},
+		{
 			name: "stream ahead of parent with breakdown",
 			out: StreamStatusOutput{
 				Stream:           "feature-x",

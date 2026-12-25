@@ -1,0 +1,281 @@
+package jobs
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/core/constraint"
+	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
+)
+
+// ErrVoiceUnresolved is the error for a place whose bound voice cannot be
+// used, so nothing says whether a translation there passes.
+var ErrVoiceUnresolved = errors.New("the voice bound here cannot be used")
+
+// StreamChecks holds the translations and the sources of one stream to the
+// checks at their places, for a walk over a whole project. It reads the terms once, each item
+// once, and each place once: the items of a collection share their terms and
+// their voice, and only the limits are an item's own. It is not safe for
+// concurrent use.
+type StreamChecks struct {
+	binding     PointCheckBinding
+	projectID   string
+	stream      string
+	workspaceID string
+	// terms are the workspace's terms that apply in the project, in memory.
+	terms terms.Terminology
+	// governance resolves each item's limits, nil where the stream has none.
+	governance *project.KapiProject
+	now        time.Time
+
+	items  map[string]string              // item name to collection id
+	names  map[string]string              // collection id to name
+	places map[streamPlaceKey]streamPlace // what is in force there
+
+	sources map[string]sourcePlace // collection id to what its sources are held to
+}
+
+type streamPlaceKey struct {
+	collection string
+	locale     model.LocaleID
+}
+
+// streamPlace is what a translation is held to in one collection and language.
+// checks holds the texts the project keeps (PointChecks.Kept) in place of its
+// terms, which mandated and the voice answer for.
+type streamPlace struct {
+	checks   PointChecks
+	mandated []coreprofile.TermRule
+	voice    *coreprofile.VoiceProfile
+}
+
+// sourcePlace is what the source texts of one collection are held to, and a
+// digest of the terms and the voice among it.
+type sourcePlace struct {
+	checks PointChecks
+	rules  string
+}
+
+// NewStreamChecks reads what the checks of a project's stream share.
+func NewStreamChecks(ctx context.Context, b PointCheckBinding, proj *store.Project, stream string) (*StreamChecks, error) {
+	c := &StreamChecks{
+		projectID: proj.ID, stream: stream, workspaceID: proj.WorkspaceID, now: time.Now().UTC(),
+		items: map[string]string{}, names: map[string]string{}, places: map[streamPlaceKey]streamPlace{},
+		sources: map[string]sourcePlace{},
+	}
+	if b.Terms != nil {
+		held, err := b.Terms(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("check terms: %w", err)
+		}
+		if c.terms, err = termsInMemory(ctx, held, proj.ID); err != nil {
+			return nil, fmt.Errorf("check terms: %w", err)
+		}
+	}
+	// The places are resolved without the terms, which c.terms holds.
+	b.Terms = nil
+	c.binding = b
+	var err error
+	if c.governance, err = store.ItemGovernance(ctx, b.Store, proj.ID, stream); err != nil {
+		return nil, fmt.Errorf("check constraints: %w", err)
+	}
+	return c, nil
+}
+
+// termsInMemory copies the terms that apply in a project, or returns nil when
+// there are none.
+func termsInMemory(ctx context.Context, tb terms.Terminology, projectID string) (terms.Terminology, error) {
+	if tb == nil {
+		return nil, nil
+	}
+	concepts, err := termscope.View(tb, projectID).Concepts(ctx)
+	if err != nil || len(concepts) == 0 {
+		return nil, err
+	}
+	mem := terms.NewInMemoryStore()
+	for _, concept := range concepts {
+		if err := mem.AddConcept(ctx, concept); err != nil {
+			return nil, fmt.Errorf("concept %s: %w", concept.ID, err)
+		}
+	}
+	return mem, nil
+}
+
+// Failing names the rule behind each failing finding on a block's translation
+// into locale: the standard checks at its place, the item's limits, the terms
+// and the voice. A finding about the source text is none of the translation's,
+// and an older prompt says nothing about its words, so neither counts here.
+//
+// A place whose voice cannot be used answers ErrVoiceUnresolved.
+func (c *StreamChecks) Failing(ctx context.Context, sb *venue.StoredBlock, locale model.LocaleID) ([]string, error) {
+	at, err := c.place(ctx, sb.ItemName, locale)
+	if err != nil {
+		return nil, err
+	}
+	findings, err := StandardFindings(ctx, sb.Block, at.checks)
+	if err != nil {
+		return nil, err
+	}
+	var failing []string
+	for _, f := range findings {
+		if f.Fails && !f.Suggested {
+			failing = append(failing, f.Category)
+		}
+	}
+	verdict, rule := BlockTermVerdictUnder(ctx, sb.Block, at.checks.SourceLocale, locale, c.terms, at.voice, at.mandated)
+	if verdict == store.TermComplianceViolation {
+		failing = append(failing, rule.Rule)
+	}
+	return failing, nil
+}
+
+// place is what is in force where an item sits, with the item's own limits.
+func (c *StreamChecks) place(ctx context.Context, item string, locale model.LocaleID) (streamPlace, error) {
+	collection, ok := c.items[item]
+	if !ok {
+		row, err := c.binding.Store.GetItem(ctx, c.projectID, c.stream, item)
+		if err != nil {
+			return streamPlace{}, fmt.Errorf("check item %q: %w", item, err)
+		}
+		collection = row.CollectionID
+		c.items[item] = collection
+	}
+	key := streamPlaceKey{collection, locale}
+	at, ok := c.places[key]
+	if !ok {
+		checks, err := ResolvePointChecks(ctx, c.binding, c.projectID, c.stream, item, c.workspaceID, locale)
+		if err != nil {
+			return streamPlace{}, err
+		}
+		if checks.VoiceUnresolved != "" {
+			return streamPlace{}, fmt.Errorf("%w: %s", ErrVoiceUnresolved, checks.VoiceUnresolved)
+		}
+		at = streamPlace{
+			mandated: MandatedTermRules(ctx, c.terms, checks.TermRules, checks.SourceLocale, locale),
+			voice:    checks.Voice,
+		}
+		checks.Kept, checks.TermRules = coreprofile.ProtectedTerms(at.mandated), nil
+		at.checks = checks
+		c.places[key] = at
+	}
+	var err error
+	at.checks.Constraints, err = c.limits(ctx, item, collection)
+	return at, err
+}
+
+// limits are an item's own length limits.
+func (c *StreamChecks) limits(ctx context.Context, item, collection string) (constraint.Constraint, error) {
+	if collection == "" {
+		return constraint.Constraint{}, nil
+	}
+	name, err := c.collectionName(ctx, collection)
+	if err != nil {
+		return constraint.Constraint{}, err
+	}
+	return store.GovernanceConstraints(c.governance, name, item, c.now), nil
+}
+
+// ofSource is the checks the source texts of an item are held to, and a digest
+// of the rules among them. A voice that cannot be used is a finding there
+// (PointChecks.VoiceUnresolved).
+func (c *StreamChecks) ofSource(ctx context.Context, it *store.Item, source model.LocaleID) (PointChecks, string, error) {
+	at, ok := c.sources[it.CollectionID]
+	if !ok {
+		checks, err := ResolvePointChecks(ctx, c.binding, c.projectID, c.stream, it.Name, c.workspaceID, source)
+		if err != nil {
+			return PointChecks{}, "", err
+		}
+		checks.Terms = c.terms
+		at.checks = checks
+		words, err := sourceTerms(ctx, c.terms, source)
+		if err != nil {
+			return PointChecks{}, "", err
+		}
+		if at.rules, err = digestOf(sourceCheckRevision, source, checks.Voice, checks.VoiceUnresolved, words); err != nil {
+			return PointChecks{}, "", err
+		}
+		c.sources[it.CollectionID] = at
+	}
+	checks := at.checks
+	var err error
+	if checks.Constraints, err = c.limits(ctx, it.Name, it.CollectionID); err != nil {
+		return PointChecks{}, "", err
+	}
+	rules, err := digestOf(at.rules, checks.Constraints)
+	return checks, rules, err
+}
+
+// sourceTerm is what the check of a source text reads of a concept.
+type sourceTerm struct {
+	ID       string
+	Scope    string
+	Advisory bool
+	Keep     bool
+	Terms    []termtypes.Term
+}
+
+// sourceTerms are the concepts with a term in the source language, by id. A
+// change of a concept in another language leaves them as they are.
+func sourceTerms(ctx context.Context, tb terms.Terminology, source model.LocaleID) ([]sourceTerm, error) {
+	if tb == nil {
+		return nil, nil
+	}
+	concepts, err := tb.Concepts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("check terms: %w", err)
+	}
+	languages := terms.LookupLocales(source)
+	var out []sourceTerm
+	for _, c := range concepts {
+		held := sourceTerm{ID: c.ID, Scope: c.TextScope(), Advisory: c.Advisory, Keep: c.DoNotTranslate}
+		for _, t := range c.Terms {
+			if terms.InLocales(t.Locale, languages) {
+				held.Terms = append(held.Terms, t)
+			}
+		}
+		if len(held.Terms) == 0 {
+			continue
+		}
+		slices.SortFunc(held.Terms, func(a, b termtypes.Term) int {
+			return cmp.Or(cmp.Compare(a.Locale, b.Locale), cmp.Compare(a.Text, b.Text))
+		})
+		out = append(out, held)
+	}
+	slices.SortFunc(out, func(a, b sourceTerm) int { return cmp.Compare(a.ID, b.ID) })
+	return out, nil
+}
+
+// digestOf is a digest of what the parts say in JSON.
+func digestOf(parts ...any) (string, error) {
+	h := sha256.New()
+	if err := json.NewEncoder(h).Encode(parts); err != nil {
+		return "", fmt.Errorf("digest the rules in force: %w", err)
+	}
+	return hex.EncodeToString(h.Sum(nil)[:16]), nil
+}
+
+func (c *StreamChecks) collectionName(ctx context.Context, id string) (string, error) {
+	if name, ok := c.names[id]; ok {
+		return name, nil
+	}
+	col, err := c.binding.Store.GetCollection(ctx, c.projectID, id)
+	if err != nil {
+		return "", fmt.Errorf("check collection: %w", err)
+	}
+	c.names[id] = col.Name
+	return col.Name, nil
+}

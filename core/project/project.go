@@ -44,6 +44,7 @@ import (
 	"github.com/neokapi/neokapi/core/place"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/yamledit"
 
 	"gopkg.in/yaml.v3"
@@ -550,7 +551,7 @@ func importCommandFor(path string) string {
 	if dir == StateDirName {
 		return "kapi store import"
 	}
-	return "kapi store import " + dir
+	return "kapi store import " + termtext.ShellArg(dir)
 }
 
 // RedactionSpec configures content redaction. The sensitive term list itself
@@ -1949,7 +1950,7 @@ func (p *KapiProject) validateRequiresSyntax() error {
 func (p *KapiProject) validateRequiresExtensionsRegistered() error {
 	for name, constraint := range p.Requires {
 		if !HasExtensionGroup(name) {
-			return fmt.Errorf("kapi.yaml requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)", name, constraint, name)
+			return fmt.Errorf("kapi.yaml requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)", name, constraint, termtext.ShellArg(name))
 		}
 	}
 	return nil

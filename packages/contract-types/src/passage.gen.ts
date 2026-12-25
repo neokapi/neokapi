@@ -410,6 +410,11 @@ export interface PassageCell {
    */
   table: string;
   /**
+   * Name is what a worksheet calls the cell, such as B4. A cell of any other
+   * table has no name.
+   */
+  name?: string;
+  /**
    * Row and Column count from 1. An empty cell is no unit, so the units of a
    * table can skip numbers. The units of one cell share both.
    */
@@ -492,7 +497,10 @@ export interface PassageUnit {
    * one of its own.
    */
   id?: string;
-  /** Name is the name the format gives the block: a catalog's key path. */
+  /**
+   * Name is the key path of the text, in a format that names its texts by key.
+   * Any other name its reader gave it is a program's address, and left out.
+   */
   name?: string;
   role: PassageRole;
   /** Level is a heading's level, 1 to 6. */

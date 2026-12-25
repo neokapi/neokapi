@@ -21,6 +21,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
@@ -72,11 +73,8 @@ func TestPublisher_PublishesUnderEachBar(t *testing.T) {
 	saved.SetSourceRuns([]model.Run{model.TextR("Saved to "), model.PhR(model.PlaceholderRun{ID: "1", Type: "var", Data: "{path}", Equiv: "{path}"})})
 	translated(hello, "qpa", []model.Run{model.TextR("[Ĥéļļö]")}, model.Status(model.TargetStatusDraft), model.OriginAI)
 	translated(bye, "qpa", []model.Run{model.TextR("[Ĝööðƀýé]")}, model.Status(model.TargetStatusDraft), model.OriginAI)
-	// A check run recorded a failing finding on this one.
+	// This one drops {path}.
 	translated(saved, "qpa", []model.Run{model.TextR("[Šåṽéð]")}, model.Status(model.TargetStatusDraft), model.OriginAI)
-	saved.Overlays = append(saved.Overlays, model.Overlay{Type: model.OverlayCheck, Edition: model.Variant("qpa"), Spans: []model.Span{{
-		Props: map[string]string{"category": "placeholders", "fails": "true", "message": "the translation drops {path}"},
-	}}})
 	translated(hello, "nb", []model.Run{model.TextR("Hei")}, model.Status(model.TargetStatusTranslated), model.OriginHuman)
 	translated(bye, "nb", []model.Run{model.TextR("Ha det")}, model.Status(model.TargetStatusDraft), model.OriginAI)
 	require.NoError(t, cs.StoreBlocksForItem(ctx, proj.ID, "main", "docs/a.md", []*model.Block{hello, bye, saved}))
@@ -84,7 +82,7 @@ func TestPublisher_PublishesUnderEachBar(t *testing.T) {
 	bars := bstore.NewDeliveryBarStore(db.DB)
 	require.NoError(t, bars.SetOptIn(ctx, proj.ID, true, "u1", "the docs build reads it"))
 	sink := &MemorySink{}
-	p := &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: acmeWorkspace(), RecordsPerObject: 1, now: func() time.Time { return time.Unix(100, 0) }}
+	p := &Publisher{Content: cs, Checks: checksOnly(cs), Bars: bars, Sink: sink, Workspaces: acmeWorkspace(), RecordsPerObject: 1, now: func() time.Time { return time.Unix(100, 0) }}
 	req := Request{Project: proj.ID, Stream: "main"}
 
 	res, err := p.Publish(ctx, req)
@@ -185,7 +183,7 @@ func TestPublisher_PublishesOnlyAnOptedInPublicProject(t *testing.T) {
 			}
 
 			sink := &MemorySink{}
-			p := &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: workspaces}
+			p := &Publisher{Content: cs, Checks: checksOnly(cs), Bars: bars, Sink: sink, Workspaces: workspaces}
 			res, err := p.Publish(ctx, Request{Project: proj.ID, Stream: "main"})
 			if !tt.publishes {
 				require.ErrorIs(t, err, ErrNotPublishable)
@@ -254,7 +252,7 @@ func TestPublisher_PublishesNoIdentity(t *testing.T) {
 	require.NoError(t, bars.SetOptIn(ctx, proj.ID, true, memberID, "opted in by "+email))
 
 	sink := &MemorySink{}
-	p := &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: acmeWorkspace()}
+	p := &Publisher{Content: cs, Checks: checksOnly(cs), Bars: bars, Sink: sink, Workspaces: acmeWorkspace()}
 	res, err := p.Publish(ctx, Request{Project: proj.ID, Stream: "main"})
 	require.NoError(t, err)
 	require.Equal(t, 1, res.Locales[0].Admitted)
@@ -302,7 +300,7 @@ func TestPublisher_RevokesWhenAProjectStopsPublishing(t *testing.T) {
 	bars := bstore.NewDeliveryBarStore(db.DB)
 	workspaces := acmeWorkspace()
 	publisher := func(sink *MemorySink) *Publisher {
-		return &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: workspaces}
+		return &Publisher{Content: cs, Checks: checksOnly(cs), Bars: bars, Sink: sink, Workspaces: workspaces}
 	}
 
 	newPublished := func(t *testing.T, sink *MemorySink, ws string) *platstore.Project {
@@ -484,6 +482,12 @@ func (f fakeWorkspaces) GetWorkspace(_ context.Context, id string) (*platauth.Wo
 	return &platauth.Workspace{ID: id, Type: platauth.WorkspaceTypeTeam}, nil
 }
 
+// checksOnly checks the projects of a store whose workspace holds no terms and
+// no voice.
+func checksOnly(cs platstore.ContentStore) func(string) jobs.PointCheckBinding {
+	return func(string) jobs.PointCheckBinding { return jobs.PointCheckBinding{Store: cs} }
+}
+
 // acmeWorkspace is the team workspace "acme".
 func acmeWorkspace() fakeWorkspaces {
 	return fakeWorkspaces{"acme": true}
@@ -556,7 +560,7 @@ func TestPublisher_SerializesWithRevocation(t *testing.T) {
 			proj := newProject(t)
 			root := bundle.ProjectPrefix("acme", proj.ID)
 			sink := &hookedSink{MemorySink: &MemorySink{}}
-			p := &Publisher{Content: cs, Bars: bars, Sink: sink, Workspaces: acmeWorkspace(), Locks: locks}
+			p := &Publisher{Content: cs, Checks: checksOnly(cs), Bars: bars, Sink: sink, Workspaces: acmeWorkspace(), Locks: locks}
 			revoked := make(chan error, 1)
 			sink.beforePut = func(key string) {
 				if !isManifest(key) {

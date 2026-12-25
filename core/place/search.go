@@ -7,6 +7,8 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // Search finds places by id or name: places whose id starts with query first,
@@ -116,7 +118,7 @@ func Hint(g *Gazetteer, value string) string {
 			return "Write it with a hyphen: " + hyphen
 		}
 	}
-	look := fmt.Sprintf("Look a place up with `kapi context places %s`", shellWord(value))
+	look := fmt.Sprintf("Look a place up with `kapi context places %s`", termtext.ShellArg(value))
 	if matches := g.Search(value, 3); len(matches) > 0 {
 		names := make([]string, len(matches))
 		for i, m := range matches {
@@ -125,12 +127,4 @@ func Hint(g *Gazetteer, value string) string {
 		return "Did you mean " + strings.Join(names, ", ") + "? " + look
 	}
 	return "A place is world, a UN M49 region (northern-europe), an ISO 3166-1 country in lower case (no), an ISO 3166-2 subdivision (no-03), or a place kapi.yaml declares under `places:`. " + look
-}
-
-// shellWord quotes a query that a shell would split.
-func shellWord(s string) string {
-	if s == "" || strings.ContainsAny(s, " \t'\"$`\\*?[]{}()<>|&;!#~") {
-		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-	}
-	return s
 }

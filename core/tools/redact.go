@@ -6,7 +6,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/registry"
@@ -22,8 +24,7 @@ const (
 
 // defaultEntityCategories are the entity categories redacted by default when
 // "entities" detection is enabled. Dates, times, currencies and measurements
-// are intentionally excluded — they need locale-specific formatting, not
-// hiding.
+// are left out: they need the formatting of a language, not hiding.
 var defaultEntityCategories = []string{
 	redaction.CategoryPerson,
 	redaction.CategoryOrg,
@@ -95,10 +96,10 @@ func (c *RedactConfig) Validate() error {
 	return nil
 }
 
-// entityDetectionEnabled reports whether the config selects the entity detector
-// — explicitly via Detectors, or implicitly by naming entity categories to
-// redact (e.g. "redact dates"). When true, redact needs an upstream entity
-// overlay (see ResolveRedactContract).
+// entityDetectionEnabled reports whether the config selects the entity
+// detector: by name in Detectors, or by naming entity categories to redact (e.g.
+// "redact dates"). When true, redact needs an upstream entity overlay (see
+// ResolveRedactContract).
 func (c *RedactConfig) entityDetectionEnabled() bool {
 	if slices.Contains(c.Detectors, DetectEntities) {
 		return true
@@ -115,11 +116,8 @@ func RedactSchema() *schema.ComponentSchema {
 		Description: "Replace sensitive spans with protected placeholders before processing",
 		Tags:        []string{"security", "redaction"},
 		Cardinality: schema.Monolingual,
-		// The redacted content is the point, so `kapi exec redact` needs
-		// somewhere to put it. Without WritesOutput the command has no -o at all
-		// ("unknown shorthand flag: 'o'"), so it redacted in memory, exited 0, and
-		// wrote nothing — #1471 §3, caught here by the invariant that generalizes
-		// it (#1476).
+		// The redacted content is the result, so `kapi exec redact` needs
+		// somewhere to put it. Without WritesOutput the command has no -o.
 		WritesOutput: true,
 		// Recoverable transformer (AD-006): vaults the originals it removes and
 		// restores them via unredact, so the placement pass holds it to the
@@ -136,15 +134,14 @@ func RedactSchema() *schema.ComponentSchema {
 	})
 }
 
-// ResolveRedactContract refines redact's IO contract from its config: when
+// ResolveRedactContract refines redact's IO contract from its config. When
 // entity detection is enabled (the "entities" detector, or any entityTypes set),
-// the upstream entity overlay becomes a *required* input. So a flow that redacts
-// entities without an entity producer upstream (an NER step such as
-// entity-extract, or a store/interchange source carrying entities) fails
-// data-flow validation instead of silently redacting nothing — which would leak
-// the very content it was meant to hide to the downstream translator. With only
-// rule-based detection, redact reads no upstream port and the contract is
-// unchanged. Registered via ToolRegistry.SetContractResolver; see AD-020/AD-006.
+// the upstream entity overlay becomes a required input. A flow that redacts
+// entities with no producer of them upstream then fails data-flow validation,
+// where it would otherwise redact nothing and send the content on. A producer is
+// a step such as entity-extract, or a store or interchange source that carries
+// entities. With rule-based detection alone, redact reads no upstream port and
+// the contract is unchanged. Registered via ToolRegistry.SetContractResolver.
 func ResolveRedactContract(config map[string]any, base registry.ToolInfo) registry.ToolInfo {
 	var cfg RedactConfig
 	if err := schema.ApplyConfig(config, &cfg); err != nil {
@@ -165,9 +162,9 @@ func ResolveRedactContract(config map[string]any, base registry.ToolInfo) regist
 }
 
 // RedactTool replaces sensitive source spans with protected redaction
-// placeholders and stashes the originals locally — on the block (in-process)
-// or in a sidecar vault (external). It never emits the original value into
-// the rewritten content.
+// placeholders and keeps the originals on this machine: on the block
+// (in-process) or in a sidecar vault (external). It never emits the original
+// value into the rewritten content.
 type RedactTool struct {
 	*tool.BaseTool
 	cfg         *RedactConfig
@@ -184,6 +181,12 @@ type RedactTool struct {
 	// Nil in external mode, where the block goes to a file rather than to a
 	// provider.
 	policy *redaction.Policy
+	// found keeps the values the entity detector withheld, which the policy
+	// looks for in the rest of a request. Nil without entity detection.
+	found *redaction.FoundValues
+	// read counts the texts the tool has read in each document (placeOf).
+	readMu sync.Mutex
+	read   map[string]int
 }
 
 // NewRedactFromConfig builds a redact tool from a config map.
@@ -253,8 +256,20 @@ func NewRedactTool(cfg *RedactConfig) (*RedactTool, error) {
 	}
 
 	t.egress = &redaction.Policy{Options: t.opts, Locale: cfg.SourceLocale}
+	var dets redaction.Detectors
 	if t.rules != nil {
-		t.egress.Detector = t.rules
+		dets = append(dets, t.rules)
+	}
+	if t.useEntities {
+		t.found = &redaction.FoundValues{}
+		dets = append(dets, t.found)
+	}
+	switch len(dets) {
+	case 0:
+	case 1:
+		t.egress.Detector = dets[0]
+	default:
+		t.egress.Detector = dets
 	}
 	if cfg.VaultPath != "" {
 		v, err := redaction.OpenFileVault(cfg.VaultPath)
@@ -273,11 +288,11 @@ func NewRedactTool(cfg *RedactConfig) (*RedactTool, error) {
 		ToolDescription: "Replaces sensitive spans with protected placeholders before processing",
 		Cfg:             cfg,
 	}
-	// Transform producer (AD-006): redact detects sensitive spans and returns
-	// an edit plan — the redacted runs, the span mapping, and the originals to
-	// vault. The framework applier rewrites the source, rebases surviving
-	// overlays, and hands the secrets to VaultSecrets atomically; a later
-	// unredact restores the originals from the recovery record.
+	// Transform producer: redact detects sensitive spans and returns an edit
+	// plan with the redacted runs, the span mapping and the originals to vault.
+	// The framework applier rewrites the source, rebases surviving overlays, and
+	// hands the secrets to VaultSecrets atomically. A later unredact restores the
+	// originals from the recovery record.
 	base.Transform = t.transform
 	base.VaultSecrets = t.vaultSecrets
 	t.BaseTool = base
@@ -329,13 +344,13 @@ func (t *RedactTool) Apply(part *model.Part) (*model.Part, error) {
 // a block with none still travels with term rules, a voice profile or a
 // prior version that may hold one.
 func (t *RedactTool) ApplyContext(ctx context.Context, part *model.Part) (*model.Part, error) {
-	t.bind(part)
+	t.bind(ctx, part)
 	return t.BaseTool.ApplyContext(ctx, part)
 }
 
 // bind leaves the tool's policy on the block part holds, in its redaction
-// entry.
-func (t *RedactTool) bind(part *model.Part) {
+// entry, with the block's place in its document.
+func (t *RedactTool) bind(ctx context.Context, part *model.Part) {
 	if t.policy == nil || part == nil {
 		return
 	}
@@ -350,7 +365,23 @@ func (t *RedactTool) bind(part *model.Part) {
 		ann.Policy = unionPolicy(ann.Policy, t.policy)
 		return
 	}
-	b.SetAnno(redaction.SecretAnnotationKey, &redaction.SecretAnnotation{Policy: t.policy})
+	b.SetAnno(redaction.SecretAnnotationKey, &redaction.SecretAnnotation{Policy: t.policy, Place: t.placeOf(ctx)})
+}
+
+// placeOf counts the block a call reads in its document. One tool can read
+// several documents at once, so it counts each on its own.
+func (t *RedactTool) placeOf(ctx context.Context) redaction.Place {
+	doc := blockstore.SourceRel(ctx)
+	if doc == "" {
+		doc = t.cfg.Document
+	}
+	t.readMu.Lock()
+	defer t.readMu.Unlock()
+	if t.read == nil {
+		t.read = map[string]int{}
+	}
+	t.read[doc]++
+	return redaction.Place{Doc: doc, Number: t.read[doc]}
 }
 
 // Flush persists the sidecar vault, if the tool is in external mode. Callers
@@ -364,10 +395,10 @@ func (t *RedactTool) Flush() error {
 }
 
 // transform is the read-only edit producer: it detects sensitive spans and
-// returns the redacted runs, the span mapping (so the applier rebases the
-// surviving source overlays — a term tag outside the redacted spans follows
-// the rewrite, while spans overlapping a redaction, including the consumed
-// entity spans, are dropped), and the originals to vault.
+// returns the redacted runs, the span mapping and the originals to vault. The
+// applier rebases the surviving source overlays by that mapping. A term tag
+// outside the redacted spans follows the rewrite. A span that overlaps a
+// redaction is dropped, the entity spans redact read included.
 func (t *RedactTool) transform(v tool.BlockView) (tool.EditPlan, error) {
 	// A block the format reads as not translatable is left alone unless the
 	// whole block is asked for. A block a context file keeps as written is
@@ -385,11 +416,13 @@ func (t *RedactTool) transform(v tool.BlockView) (tool.EditPlan, error) {
 		plan.Secrets = appendSecrets(plan.Secrets, records, "")
 	}
 	if t.cfg.WholeBlock {
+		known := records
 		for _, locale := range v.TargetLocales() {
 			// A token of its own per locale, so a target's originals never
 			// share a key with the source's on the block.
 			opts := t.opts
 			opts.TokenPrefix = tokenPrefix(opts) + string(locale) + "-"
+			opts.Known = known
 			tr, recs, _, err := t.redactRuns(v, v.TargetRuns(locale), locale, false, opts)
 			if err != nil {
 				return tool.EditPlan{}, err
@@ -397,6 +430,7 @@ func (t *RedactTool) transform(v tool.BlockView) (tool.EditPlan, error) {
 			if len(recs) > 0 {
 				plan.SetTarget(locale, tr)
 				plan.Secrets = appendSecrets(plan.Secrets, recs, locale)
+				known = slices.Concat(known, recs)
 			}
 		}
 	}
@@ -480,7 +514,11 @@ func (t *RedactTool) redactRuns(v tool.BlockView, runs []model.Run, locale model
 		matches = append(matches, ms...)
 	}
 	if t.useEntities && source {
-		matches = append(matches, t.entityMatches(v, text)...)
+		ems := t.entityMatches(v, text)
+		for _, m := range ems {
+			t.found.Add(m.Original, m.Category)
+		}
+		matches = append(matches, ems...)
 	}
 	matches = redaction.NormalizeMatches(matches)
 	out, records, edits := runs, []redaction.Redacted(nil), []model.RunEdit(nil)
@@ -541,7 +579,7 @@ func (t *RedactTool) redactRuns(v tool.BlockView, runs []model.Run, locale model
 // locale names the target, empty for the source.
 func appendSecrets(secrets []tool.Secret, records []redaction.Redacted, locale model.LocaleID) []tool.Secret {
 	for _, r := range records {
-		secrets = append(secrets, tool.Secret{Token: r.Token, Category: r.Category, Disp: r.Disp, Original: r.Original, Locale: locale})
+		secrets = append(secrets, tool.Secret{Token: r.Token, Category: r.Category, Disp: r.Disp, Original: r.Original, Whole: r.Whole, Locale: locale})
 	}
 	return secrets
 }
@@ -564,6 +602,7 @@ func (t *RedactTool) vaultSecrets(v tool.BlockView, secrets []tool.Secret) error
 			Category: s.Category,
 			Disp:     s.Disp,
 			Original: s.Original,
+			Whole:    s.Whole,
 			Locale:   locale,
 			Doc:      t.cfg.Document,
 			BlockID:  v.ID(),

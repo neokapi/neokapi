@@ -152,7 +152,8 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   more than the table has, and a unit whose position no table can have has none.
   The table is named by a key of its first block. A client that has a cell without
   its column heading asks for the document at that key. The reader of the format
-  records the position, and a unit whose reader records none has none.
+  records the position, and a unit whose reader records none has none. A cell of a
+  worksheet also has the `name` it has in its sheet, such as `B4`.
 - **The size of a table**, because no unit stands for what is empty. Each unit of
   a table says how many columns it has. The first unit is marked, so the rows
   above it are empty ones, and the last says how many rows there are when empty
@@ -201,6 +202,22 @@ an answer is a title only when its role is `heading`. A block whose reader
 recorded no role is a `paragraph`. In a format that names its blocks by a key of
 the file, such as JSON or gettext, it is a `text`: a string that a surface shows
 under its `name`.
+
+**A surface names a text by its place, in words a reader of the document knows.**
+Only a unit of a format that names its texts by key has a `name`. Other formats
+name a text by where a program finds it, such as an entry of a workbook's list of
+strings. That name stays in the address, and no surface shows it. A list that
+shows a text without its document, such as a review card, gives its
+`passage.Place`:
+
+| Field | What it says |
+| --- | --- |
+| `title` | the component, the nearest heading above the text, or the sheet. A heading has none |
+| `cell` | the name of its cell in a worksheet |
+| `key` | its key, in a format that names its texts by key |
+
+A cell reads as "Prices, B4". A text with none of the three has no place, and the
+surface shows the name of its document alone.
 
 #### How it can be drawn {#the-ladder}
 

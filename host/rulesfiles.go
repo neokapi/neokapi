@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -1059,7 +1060,7 @@ func renderFolderFile(f rulesFolder) string {
 	fmt.Fprintf(&b, "These rules hold for the files in %s/, beside the project's rules in %s. "+
 		"Where the two differ, follow this file. kapi writes this file from the project's context and replaces it "+
 		"when the context changes, so change the context rather than this file.\n", f.Dir, agentrules.RootFile)
-	sample := f.Dir + "/<file>"
+	sample := termtext.ShellArg(f.Dir) + "/<file>"
 	for _, s := range f.Sections {
 		if s.Pattern != "" {
 			fmt.Fprintf(&b, "\n### Files matching `%s`\n", s.Pattern)

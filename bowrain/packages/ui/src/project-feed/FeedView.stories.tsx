@@ -3,7 +3,7 @@ import type { Decorator } from "@storybook/react";
 import type { FeedEntry } from "@neokapi/bowrain-client";
 import { SectionHeading } from "@neokapi/ui-primitives";
 import { FeedView } from "./FeedView";
-import { feedEveryKind, feedFolded, feedLong, feedMany } from "./fixtures";
+import { feedEveryKind, feedFolded, feedLong, feedMany, feedPushes } from "./fixtures";
 import { createProvidersDecorator } from "../stories/decorators";
 
 // What changed, as a column of cards: who did what, when, and the texts or the
@@ -73,6 +73,12 @@ export const OneProject: Story = {
 /** Three runs close together fold into one card; the quiet run is left out. */
 export const FoldedRuns: Story = {
   decorators: [withFeed(feedFolded)],
+  globals: { theme: "light" },
+};
+
+/** The pushes of a day are one card, which adds up their texts and opens to each push. */
+export const PushesOfADay: Story = {
+  decorators: [withFeed(feedPushes)],
   globals: { theme: "light" },
 };
 

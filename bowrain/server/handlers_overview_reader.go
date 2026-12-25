@@ -275,25 +275,13 @@ func (s *Server) HandleCheckProject(c *echo.Context) error {
 		return err
 	}
 	stream := streamParamWithProject(c, proj)
-	if active, ok := s.JobStore.(jobs.ActiveProjectChecks); ok {
-		id, err := active.ActiveProjectCheck(ctx, proj.ID, stream)
-		if err != nil {
-			return serverErr(c, err)
-		}
-		if id != "" {
-			return c.JSON(http.StatusAccepted, projectCheckStarted{JobID: id})
-		}
-	}
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
-	job := jobs.NewProjectCheckJob(wsID, c.Param("ws"), proj.ID, stream, userID)
-	if err := s.JobStore.CreateJob(ctx, job); err != nil {
+	id, _, err := s.startProjectCheck(ctx, jobs.NewProjectCheckJob(wsID, c.Param("ws"), proj.ID, stream, userID))
+	if err != nil {
 		return serverErr(c, err)
 	}
-	if err := s.JobQueue.Enqueue(ctx, job.ID); err != nil {
-		return serverErr(c, err)
-	}
-	return c.JSON(http.StatusAccepted, projectCheckStarted{JobID: job.ID})
+	return c.JSON(http.StatusAccepted, projectCheckStarted{JobID: id})
 }
 
 // errNoItem reports an item the stream does not hold.

@@ -6,14 +6,11 @@
 
 import {
   PERSON_REASONS,
-  type Color,
   type DecisionReason,
   type OverlayView,
   type PassageAddress,
-  type PassageAppearance,
   type PersonReason,
   type ReviewContext,
-  type TextLook,
 } from "@neokapi/contract-types";
 import type { Run } from "@neokapi/kapi-format";
 
@@ -680,73 +677,7 @@ export interface BlockInfo {
   target_revisions?: Record<string, string>;
   /** The revision of the source edition. */
   source_revision?: string;
-  /** How the block reads in its document: heading, paragraph, list_item, code, ... */
-  role?: string;
-  /** A heading's level, 1 to 6. */
-  level?: number;
-  /** "markdown" when the block's text is written in Markdown. */
-  markup?: string;
-  /** How the block looks as a whole, where that differs from the document's default. */
-  appearance?: PassageAppearance;
-  /** How the parts of the source look. */
-  looks?: TextLook[];
-  /** The colour of the table cell the block stands in. */
-  cell_background?: Color;
-  /**
-   * The name of the text this block shows again: another cell of the same
-   * workbook. The block has the words of that text in every language.
-   */
-  repeats?: string;
-  /** How many cells show the text of this one again. */
-  others?: number;
-  /** The document holds the block and does not show it. */
-  hidden?: boolean;
-  /** The block is on no page of the document, such as a property of the file. */
-  outside?: boolean;
   translatable?: boolean;
-}
-
-/**
- * One block of a document, in document order, as a page drawing the whole
- * document reads it.
- */
-export interface DocumentBlock {
-  id: string;
-  /** The key the document marks the block with, the block page's `unit`. */
-  unit: string;
-  /** A data file's key path for the value (`errors.timeout`); absent in prose. */
-  key?: string;
-  /** The name of the text this block shows again. The block has its words. */
-  repeats?: string;
-  /** How many cells show the text of this one again. */
-  others?: number;
-  /** The document holds the block and does not show it: a cell of a hidden row. */
-  hidden?: boolean;
-  /** The block is on no page of the document, such as a property of the file. */
-  outside?: boolean;
-  /** heading, paragraph, list_item, code, cell, caption, button, label, link or text. */
-  role: string;
-  /** A heading's level, 1 to 6. */
-  level?: number;
-  /** "markdown" when the text is written in Markdown. */
-  markup?: string;
-  /** How the text looks as a whole in the document, in every language. */
-  appearance?: PassageAppearance;
-  /** How the parts of the source look in the document. */
-  looks?: TextLook[];
-  /** The colour of the table cell the text stands in. */
-  cellBackground?: Color;
-  source: Run[];
-  /** The translation in the language asked for; absent when it has none. */
-  target?: Run[];
-  translatable: boolean;
-}
-
-/** One page of a document's blocks. */
-export interface DocumentPage {
-  blocks: DocumentBlock[];
-  /** Where the next page starts; absent after the last. */
-  nextOffset?: number;
 }
 
 /** One file of a project, as a list of the project's files shows it. */
@@ -819,6 +750,19 @@ export interface PendingReviewPage {
  */
 export type DeckGroup = "fast" | "closer" | "desk" | "unsorted";
 
+/**
+ * Where in its document a text stands, in words a reader of the document knows.
+ * A text the document says nothing about has none.
+ */
+export interface TextPlace {
+  /** The component, the heading of the section, or the sheet. */
+  title?: string;
+  /** The name of its cell in a worksheet, such as `B4`. */
+  cell?: string;
+  /** Its key path, in a format that names its texts by key: `errors.timeout`. */
+  key?: string;
+}
+
 /** One card of the review deck: one block's translation in one language. */
 export interface DeckCard {
   /** Stable key: the block and the locale. */
@@ -828,8 +772,11 @@ export interface DeckCard {
   item: string;
   locale: string;
   collectionId: string;
-  /** The block's key in its item, such as `errors.network.timeout`. */
-  name?: string;
+  /**
+   * Where the text stands in its document. A held decision keeps its card
+   * across updates of the app, and an older one has no place.
+   */
+  place?: TextPlace;
   /** The block's content key: `block:<contentKey>` opens its navigation page and its Why. */
   contentKey?: string;
   source: Run[];
@@ -883,8 +830,7 @@ export interface DeckCard {
 export interface DeckCopy {
   blockId: string;
   item: string;
-  /** The block's key in its item. */
-  name?: string;
+  place?: TextPlace;
   collectionId: string;
   targetRevision: string;
   sourceRevision?: string;
@@ -1113,7 +1059,10 @@ export interface FeedEntry {
    * on an entry about what the workspace shares.
    */
   project?: FeedProject;
-  /** The last few texts somebody reviewed or edited. `counts` holds the full numbers. */
+  /**
+   * The last few texts somebody reviewed or edited, or the first few a push wrote,
+   * the changed ones before the new ones. `counts` holds the full numbers.
+   */
   texts?: FeedText[];
   /**
    * How many different texts the entry is about. `counts` holds each decision, and
@@ -1156,7 +1105,7 @@ export interface FeedText {
   source: Run[];
   /** The translation as their work left it. Absent for the source text. */
   text?: Run[];
-  /** What it said before, when they changed it. */
+  /** What the text said before, when they changed it. */
   was?: Run[];
 }
 

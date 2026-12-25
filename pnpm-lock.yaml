@@ -655,6 +655,9 @@ importers:
       '@neokapi/kapi-format':
         specifier: '*'
         version: link:../../packages/kapi-format
+      '@neokapi/ui-primitives':
+        specifier: '*'
+        version: link:../../packages/ui
       '@tanstack/query-async-storage-persister':
         specifier: 5.108.8
         version: 5.108.8

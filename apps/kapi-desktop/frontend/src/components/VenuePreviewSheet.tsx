@@ -277,9 +277,14 @@ function BackButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** The command that signs this Mac in to a server. */
+/**
+ * The command that signs this Mac in to a server. The address comes from
+ * kapi.yaml, so it is quoted when a shell would read more in it than an address.
+ */
 export function signInCommand(serverURL?: string): string {
-  return serverURL ? `kapi auth login --server ${serverURL}` : "kapi auth login";
+  if (!serverURL) return "kapi auth login";
+  const plain = /^[\w./:@-]+$/.test(serverURL);
+  return `kapi auth login --server ${plain ? serverURL : `'${serverURL.replace(/'/g, `'\\''`)}'`}`;
 }
 
 /** A server URL without its scheme. */

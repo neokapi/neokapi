@@ -2412,9 +2412,9 @@ func requireNamedTermsStore(cmd Command, sel StoreSelection) error {
 // as the caller gave it, with the command that creates it.
 func missingTermsStore(given string) error {
 	if strings.ContainsAny(given, "/\\") || strings.HasSuffix(given, ".db") {
-		return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --file %s`", given, given)
+		return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --file %s`", given, termtext.ShellArg(given))
 	}
-	return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --name %s`, or list the named stores with `kapi terms list`", given, given)
+	return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --name %s`, or list the named stores with `kapi terms list`", given, termtext.ShellArg(given))
 }
 
 // governedTermsPath returns the file behind the terms store a resolved
@@ -2679,6 +2679,11 @@ func (a *App) runProjectStepsOver(ctx context.Context, cmd Command, flowName str
 	}
 	defer cleanup()
 	defer reportFailedDrafts(cmd, projectTools)
+	defer func() {
+		for _, line := range leftOutLines(projectTools...) {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", line)
+		}
+	}()
 
 	// A convergence worker appends its progress tap as a trailing read-only
 	// step: it observes blocks leaving the pipeline and feeds the run's live
@@ -2715,7 +2720,7 @@ func refuseProjectFlowOverKpz(inputPaths []string) error {
 		if IsKpzPath(p) {
 			//nolint:staticcheck // ST1005: two sentences a person reads, the second ending in a full stop.
 			return WithExitCode(ExitUsage, fmt.Errorf("%s is a package, and a project flow runs over the project's files. "+
-				"Run `kapi exec <tool> %s` to run one tool on the package, or `kapi merge %s` to bring it into the project first.", p, p, p))
+				"Run `kapi exec <tool> %s` to run one tool on the package, or `kapi merge %s` to bring it into the project first.", p, termtext.ShellArg(p), termtext.ShellArg(p)))
 		}
 	}
 	return nil
@@ -3281,7 +3286,7 @@ func reportFailedDrafts(cmd Command, tools []tool.Tool) {
 			continue
 		}
 		for _, f := range r.FailedDrafts() {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was refused (%s)\n", f.UnitKey, f.Reason)
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was refused (%s)\n", f.Label(), f.Reason)
 		}
 	}
 }

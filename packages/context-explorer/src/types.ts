@@ -405,6 +405,18 @@ export interface ContentText {
 export interface FeedTouchedItem extends NavItem {
   /** A block's translation by language. */
   targets?: Record<string, string>;
+  /** What a push changed in the block. A block the push added has none. */
+  change?: PushedChange;
+}
+
+/** A text as a push left it, with what it said before. */
+export interface PushedChange {
+  /** The language of the text: the source language for the source text. */
+  locale: string;
+  source: Run[];
+  /** The translation. Absent for a change of the source text. */
+  text?: Run[];
+  was: Run[];
 }
 
 /**
@@ -541,6 +553,8 @@ export interface MapSummary {
   blocks: number;
   /** Each health measure the answer could not give, and why. */
   unavailable: string[];
+  /** How a number is counted, written for a reader of the fields; a page explains it in its legend. */
+  measures?: string[];
   notes: string[];
   /** In a slice: the axis grouped by, and how the project holds it. */
   group_by?: string;
@@ -637,6 +651,8 @@ export interface LensSummary {
   files: number;
   filtered?: boolean;
   unavailable: string[];
+  /** How a number is counted, written for a reader of the fields; a page explains it in its legend. */
+  measures?: string[];
   notes: string[];
 }
 

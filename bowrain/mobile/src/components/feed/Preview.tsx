@@ -35,7 +35,7 @@ function PushPreview({ entry }: PreviewProps) {
           {entry.stream}
         </Chip>
       ) : null}
-      {c.collections ? (
+      {c.collections && !c.pushes ? (
         <Chip>
           {t(
             "{count, plural, one {{count, number} collection} other {{count, number} collections}}",
@@ -43,7 +43,7 @@ function PushPreview({ entry }: PreviewProps) {
           )}
         </Chip>
       ) : null}
-      {c.files !== undefined ? (
+      {c.files !== undefined && !c.pushes ? (
         <Chip>
           {t("{count, plural, one {{count, number} file} other {{count, number} files}}", {
             count: c.files,
@@ -52,7 +52,7 @@ function PushPreview({ entry }: PreviewProps) {
       ) : null}
       {c.blocks !== undefined ? (
         <Chip tone="accent">
-          {t("{count, plural, one {{count, number} block} other {{count, number} blocks}}", {
+          {t("{count, plural, one {{count, number} text} other {{count, number} texts}}", {
             count: c.blocks,
           })}
         </Chip>

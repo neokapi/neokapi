@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/terms"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -88,6 +89,7 @@ func (e *Engine) TrialFindings(ctx context.Context, workspaceID string, cs Chang
 		return nil, errors.New("knowledge: TrialFindings requires a project and a stream")
 	}
 
+	ops = pushedFrom(cs, ops)
 	before, err := e.buildBeforeTerms(ctx, ops)
 	if err != nil {
 		return nil, fmt.Errorf("build before terms: %w", err)
@@ -114,10 +116,12 @@ func (e *Engine) TrialFindings(ctx context.Context, workspaceID string, cs Chang
 	scoped.ProjectID = projectID
 	scoped.Streams = []string{stream}
 
+	// The check of a text reads the terms that apply in its project.
+	held, proposed := termscope.View(before, projectID), termscope.View(after, projectID)
 	walkErr := e.walkBlocks(ctx, workspaceID, scoped, func(p *store.Project, st string, b *venue.StoredBlock, locale model.LocaleID, text, colID, colName string) error {
 		report.TotalBlocks++
 
-		raised, cleared, err := diffFindings(ctx, before, after, locale, text)
+		raised, cleared, err := diffFindings(ctx, held, proposed, locale, text)
 		if err != nil {
 			return err
 		}
@@ -168,7 +172,7 @@ func (e *Engine) TrialFindings(ctx context.Context, workspaceID string, cs Chang
 // diffFindings names what each side of the gate raises on one block's text under
 // the two graphs. It reuses the LookupAll the term gate runs, so a trial can
 // never disagree with the check it predicts for a reason of its own.
-func diffFindings(ctx context.Context, before, after *terms.InMemoryStore, locale model.LocaleID, text string) (raised, cleared []TrialFinding, err error) {
+func diffFindings(ctx context.Context, before, after terms.Terminology, locale model.LocaleID, text string) (raised, cleared []TrialFinding, err error) {
 	beforeSet, err := forbiddenTerms(ctx, before, locale, text)
 	if err != nil {
 		return nil, nil, err
@@ -193,11 +197,8 @@ func diffFindings(ctx context.Context, before, after *terms.InMemoryStore, local
 // forbiddenTerms returns the forbidden designations a text contains under one
 // graph, keyed by concept + lowered designation so the same term is comparable
 // across the two graphs.
-func forbiddenTerms(ctx context.Context, tb *terms.InMemoryStore, locale model.LocaleID, text string) (map[conceptTerm]TrialFinding, error) {
+func forbiddenTerms(ctx context.Context, tb terms.Terminology, locale model.LocaleID, text string) (map[conceptTerm]TrialFinding, error) {
 	out := map[conceptTerm]TrialFinding{}
-	if tb == nil {
-		return out, nil
-	}
 	matches, err := tb.LookupAll(ctx, text, terms.LookupOptions{SourceLocale: locale})
 	if err != nil {
 		return nil, err

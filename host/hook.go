@@ -12,6 +12,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // stopHookInput is the subset of the Claude Code Stop-hook stdin payload the
@@ -396,7 +397,7 @@ func preEditDenyReason(root, targetAbs, sourceAbs, locale string) string {
 			"`kapi extract --target-lang %s` → fill the targets (follow `kapi context <path>` and the "+
 			"terms, keep placeholders intact) → `kapi merge -i out/*.xliff` → `kapi check --ship`. "+
 			"To change the meaning for every language, edit the source %s instead and re-run the round-trip.",
-		target, source, locale, locale, locale, source,
+		target, source, locale, locale, termtext.ShellArg(locale), source,
 	)
 }
 

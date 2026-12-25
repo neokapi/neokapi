@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // A plugin is an executable kapi runs as the person, so kapi checks its
@@ -55,10 +57,10 @@ func refusePath(goos, path string, f fileFacts, me int, adminGroup func(gid int)
 		return fmt.Errorf("%s belongs to another user (uid %d), so another user could replace what kapi runs", path, f.uid)
 	}
 	if perm&0o002 != 0 {
-		return fmt.Errorf("%s is writable by every user (mode %s), so another user could replace what kapi runs: run chmod o-w %s", path, perm, path)
+		return fmt.Errorf("%s is writable by every user (mode %s), so another user could replace what kapi runs: run chmod o-w %s", path, perm, termtext.ShellArg(path))
 	}
 	if perm&0o020 != 0 && (!f.hasOwner || !adminGroup(f.gid)) {
-		return fmt.Errorf("%s is writable by its group (gid %d, mode %s), so another user could replace what kapi runs: run chmod g-w %s", path, f.gid, perm, path)
+		return fmt.Errorf("%s is writable by its group (gid %d, mode %s), so another user could replace what kapi runs: run chmod g-w %s", path, f.gid, perm, termtext.ShellArg(path))
 	}
 	return nil
 }

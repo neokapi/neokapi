@@ -58,6 +58,8 @@ export function DocumentScreen() {
         }}
       />
       <DocumentView
+        // A link followed from here opens in this screen, at a place of its own.
+        key={[ws, project, item, unit, locale].join("\n")}
         scope={{ workspace: ws, project }}
         item={item}
         unit={unit}

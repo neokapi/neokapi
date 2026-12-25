@@ -18,16 +18,29 @@ import (
 // RedactedValue is one secret↔token mapping held by a [Vault]. It is the
 // only record of an original sensitive value.
 type RedactedValue struct {
-	Token    string         `json:"token"`
-	Category string         `json:"category"`
-	Disp     string         `json:"disp,omitempty"` // visible placeholder string, for text-based restore
-	Original string         `json:"original"`
-	Locale   model.LocaleID `json:"locale,omitempty"`
+	Token    string `json:"token"`
+	Category string `json:"category"`
+	Disp     string `json:"disp,omitempty"` // visible placeholder string, for text-based restore
+	Original string `json:"original"`
+	// Whole is the value as a rule names it, when Original is a piece of it that
+	// inline codes cut off ([Redact]) or writes it with formatting inside.
+	// Empty when Original is the value.
+	Whole  string         `json:"whole,omitempty"`
+	Locale model.LocaleID `json:"locale,omitempty"`
 	// Doc names the document the block sits in: its project-relative,
 	// slash-separated path. Empty names content that sits in no document,
 	// whose block ID names it alone (a recorded edit, a note).
 	Doc     string `json:"doc,omitempty"`
 	BlockID string `json:"blockId,omitempty"`
+}
+
+// Value is the value the policy withholds, as a rule names it. A search for the value looks for this one, since a piece can be a
+// word that stands elsewhere for something else.
+func (v RedactedValue) Value() string {
+	if v.Whole != "" {
+		return v.Whole
+	}
+	return v.Original
 }
 
 // Vault stores the original values that redaction removed from content,

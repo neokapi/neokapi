@@ -76,6 +76,10 @@ export function unitLabel(key: string, count: number): string {
       return t("changed", "review count");
     case "bulk_approved":
       return t("approved in bulk", "review count");
+    case "files_returned":
+      return t("{count, plural, one {file brought back} other {files brought back}}", { count });
+    case "files_removed":
+      return t("{count, plural, one {file removed} other {files removed}}", { count });
     case "source_proposed":
       return t(
         "{count, plural, one {source approval sent for review} other {source approvals sent for review}}",
@@ -171,6 +175,11 @@ export function languageName(code: string, locale: string): string {
   } catch {
     return code;
   }
+}
+
+/** A language inside a sentence, after "in" or "into" or as one of a list. */
+export function languageInSentence(code: string, locale: string): string {
+  return TEST_LANGUAGE.test(code) ? t("a test language") : languageName(code, locale);
 }
 
 /**
@@ -325,28 +334,62 @@ function changeSetSentence(state: string, actor: Actor, name: string | undefined
   }
 }
 
+/** What the sentence of a push counts. The other numbers of a push stand beside it. */
+export function pushSubject({ counts: c }: FeedEntry): string | undefined {
+  if (c.pushes) return "blocks";
+  return PUSH_FACTS.find((key) => c[key]) ?? (c.blocks === undefined ? undefined : "blocks");
+}
+
 function pushSentence(e: FeedEntry, actor: Actor): ReactNode {
   const c = e.counts ?? {};
-  if (c.blocks === undefined) {
-    // A push that stored nothing and sent source approvals for review.
-    if (c.source_proposed) {
+  if (c.pushes && !c.blocks) {
+    return tx("{actor} pushed {times, plural, one {# time} other {# times}}", {
+      actor,
+      times: c.pushes,
+    });
+  }
+  if (c.pushes) {
+    return tx(
+      "{actor} pushed {times, plural, one {# time} other {# times}}, {count, plural, one {# text} other {# texts}}",
+      { actor, times: c.pushes, count: c.blocks },
+    );
+  }
+  switch (pushSubject(e)) {
+    case "source_proposed":
       return tx(
         "{count, plural, one {{actor} sent # source approval for review} other {{actor} sent # source approvals for review}}",
         { actor, count: c.source_proposed },
       );
-    }
-    if (c.files_removed) {
+    case "files_removed":
       return tx("{count, plural, one {{actor} removed # file} other {{actor} removed # files}}", {
         actor,
         count: c.files_removed,
       });
-    }
-    return tx("{actor} synced the repository", { actor });
+    case "files_returned":
+      return tx(
+        "{count, plural, one {{actor} brought back # file} other {{actor} brought back # files}}",
+        { actor, count: c.files_returned },
+      );
+    case undefined:
+      return tx("{actor} synced the repository", { actor });
   }
   return tx("{count, plural, one {{actor} pushed # text} other {{actor} pushed # texts}}", {
     actor,
     count: c.blocks,
   });
+}
+
+/** What a push did, in the order its line and its card say it. */
+export const PUSH_FACTS = ["blocks", "source_proposed", "files_returned", "files_removed"] as const;
+
+/** One push of several by one person: how much it wrote, and what else it did. */
+export function pushLine(e: FeedEntry, locale: string): string {
+  const facts = PUSH_FACTS.filter((key) => e.counts[key]);
+  if (facts.length === 0) return entrySentence(e, locale);
+  return listOf(
+    facts.map((key) => countText({ key, n: e.counts[key] }, locale)),
+    locale,
+  );
 }
 
 /** Why a run stopped on something other than review, or undefined for any other reason. */
@@ -427,7 +470,7 @@ function runSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   if (e.state === "canceled") return tx("{actor} stopped drafting", { actor });
   const produced = c.produced ?? 0;
   const n = e.locales?.length ?? c.locales ?? 0;
-  const language = n === 1 && e.locales ? languageName(e.locales[0], locale) : undefined;
+  const language = n === 1 && e.locales ? languageInSentence(e.locales[0], locale) : undefined;
   if (e.state === "parked") return parkedSentence(e.stall_reason, actor, produced, n, language);
   if (produced === 0) return tx("{actor} had nothing to draft", { actor });
   if (language) {
@@ -487,7 +530,7 @@ function reviewSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   const accepted = c.source_accepted ?? 0;
   const declined = c.source_declined ?? 0;
   const sources = accepted + declined;
-  const language = e.locales?.[0] ? languageName(e.locales[0], locale) : "";
+  const language = e.locales?.[0] ? languageInSentence(e.locales[0], locale) : "";
 
   if (!language) {
     return count
@@ -547,7 +590,7 @@ function recipeSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   }
   const names = (codes: string[]) =>
     listOf(
-      codes.map((l) => languageName(l, locale)),
+      codes.map((l) => languageInSentence(l, locale)),
       locale,
     );
   if (added.length) return tx("{actor} added {languages}", { actor, languages: names(added) });

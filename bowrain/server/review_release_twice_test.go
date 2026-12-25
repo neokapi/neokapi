@@ -80,7 +80,7 @@ func (env *matrixEnv) waitingChange(t *testing.T, at checkout) *knowledge.Change
 	require.NoError(t, err)
 	for _, cs := range open {
 		in, author, _, ok := knowledge.PushOriginOf(cs.Origin)
-		if ok && in == at.project && author == map[principalKind]string{pManager: matrixManager, pAdmin: matrixAdmin}[at.who] {
+		if ok && in == at.project && author == map[principalKind]string{pTranslator: matrixTranslator, pManager: matrixManager, pAdmin: matrixAdmin}[at.who] {
 			return cs
 		}
 	}

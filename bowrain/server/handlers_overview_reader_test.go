@@ -194,7 +194,7 @@ func TestOverviewReaderParity(t *testing.T) {
 	assert.Empty(t, before.CheckedAt)
 
 	res, err := jobs.ProjectCheck{
-		Binding: srv.checkBinding("ws"), Tallies: cs, ProjectID: pid, Stream: "main", WorkspaceID: "ws",
+		Binding: srv.checkBinding("ws"), Tallies: cs, ProjectID: pid, Stream: "main",
 	}.Run(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, 4, res.Items)
