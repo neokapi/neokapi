@@ -47,6 +47,7 @@ A document opens as a page with the whole text, in the original or in any of its
 
 - The row under the document's name finds words in it, in the original or the translation, as the page shows them. It also shows only the texts that are not translated, wait for approval or are rejected, each with its number. ([#5166](https://github.com/neokapi/neokapi/pull/5166), [#5170](https://github.com/neokapi/neokapi/pull/5170))
 - A Word document, a presentation, a web page or an e-book has its own alignment, colors and text sizes on the page, on the web and on the phone. ([#5233](https://github.com/neokapi/neokapi/pull/5233), [#5243](https://github.com/neokapi/neokapi/pull/5243), [#5248](https://github.com/neokapi/neokapi/pull/5248))
+- An Excel workbook is shown as its sheets, with the text of each cell in the language you picked and with the cell's colors, alignment and text size. A text that several cells share is one text, and the page says in how many other cells it stands. Texts of a hidden sheet, row or column say **Hidden**. A workbook that Bowrain holds already looks as before until its file is pushed or uploaded again. ([#5263](https://github.com/neokapi/neokapi/pull/5263), [#5284](https://github.com/neokapi/neokapi/pull/5284))
 - Edit a text where it stands, approve or reject its translation, and leave a note about it. The page shows the buttons your role allows.
 - **Save and next** saves your text and opens the next one for writing, and so do Ctrl+Enter and Cmd+Enter. Under the field you see which codes of the original your text still lacks, such as bold or a link. A click puts one in. ([#5175](https://github.com/neokapi/neokapi/pull/5175))
 - **Reject** asks what is wrong, and the next draft is written with your answer. **Draft again** asks for a new draft at once, for a rejected translation or one whose original has changed. The page follows the draft to its end: it shows the new text, or says why there is none. ([#5156](https://github.com/neokapi/neokapi/pull/5156), [#5162](https://github.com/neokapi/neokapi/pull/5162))
@@ -109,7 +110,7 @@ A frozen language is still published and pulled, and no longer drafted. ([#4794]
 
 A term edited under **Context → Terms**, or marked **Do not translate** or **Do not use** on a document's page, becomes a change. **Send for review** puts it under **Changes** in Review, where another member sees each text it affects before deciding. A term added with its translation applies at once when you may manage terms, and is a suggestion when you may not. ([#5007](https://github.com/neokapi/neokapi/pull/5007), [#5091](https://github.com/neokapi/neokapi/pull/5091), [#5209](https://github.com/neokapi/neokapi/pull/5209))
 
-Two people can change the same term or voice at the same time. When they change different parts, both changes stay. When they change the same part, the second save writes nothing, names the part, and keeps what you typed. In 1.4.0 the later save put back what the first had changed, and said nothing. ([#5226](https://github.com/neokapi/neokapi/pull/5226))
+Two people can change the same term or voice at the same time. When they change different parts, both changes stay. When they change the same part, the second save writes nothing, names the part, and keeps what you typed. In 1.4.0 the later save put back what the first had changed, and said nothing. The same holds when one of the two works in a checkout: `kapi push` shows both versions, and the person at the checkout chooses. ([#5226](https://github.com/neokapi/neokapi/pull/5226), [#5253](https://github.com/neokapi/neokapi/pull/5253))
 
 ### Change your handle
 
@@ -140,6 +141,8 @@ For a repository connected to a project, a pull request with translations change
 A pushed term rule that prefers, forbids or marks a competitor's name takes effect after another member approves it, also when the author manages terms. The owner of a workspace with no other member approves their own. ([#4750](https://github.com/neokapi/neokapi/pull/4750), [#4642](https://github.com/neokapi/neokapi/pull/4642), [#4666](https://github.com/neokapi/neokapi/pull/4666))
 
 A word that people correct often enough becomes a suggestion for review and no longer a rule at once. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
+
+Taking away a rule waits for review too. That is so for a replacement, such as "write “use”, not “utilize”", when you remove it on the term's page or in a checkout, and for a change set that edits or removes a term. ([#5258](https://github.com/neokapi/neokapi/pull/5258), [#5253](https://github.com/neokapi/neokapi/pull/5253))
 
 ### Rejecting a translation needs the permission to review
 
@@ -181,6 +184,12 @@ The GitHub setup refuses a repository that another project of the workspace has 
 
 A run fails a translation that breaks a term rule in `kapi.yaml`, unless the rule is marked `advisory: true`, and one that drops or changes a code span. ([#4863](https://github.com/neokapi/neokapi/pull/4863), [#4786](https://github.com/neokapi/neokapi/pull/4786))
 
+Bowrain fails what `kapi check` fails. That adds a translation that lost or gained a placeholder, one that breaks a required pattern, and one that is the same text as its source. After the upgrade the server checks every translation again, and a language can go from Translated to Pending for texts nobody touched. Approve a name that is right as it is, or keep it as a term that stays the same in every language. A number or an address on its own passes. ([#5249](https://github.com/neokapi/neokapi/pull/5249))
+
+A site that reads the server's `ship.json` leaves a language out while one of its translations lacks a placeholder. A text that is the same as its source keeps the language in the list. ([#5249](https://github.com/neokapi/neokapi/pull/5249))
+
+A translation somebody emptied counts as not translated, and the next run writes a draft of it. It counted as translated before. An empty original, as in `"suffix": ""`, has nothing to translate and no longer counts anywhere. It kept its language on Pending before, because no run could translate it. ([#5249](https://github.com/neokapi/neokapi/pull/5249))
+
 ### Roles and tokens
 
 - Only an owner can make or change an owner, and a workspace always keeps one. ([#4766](https://github.com/neokapi/neokapi/pull/4766))
@@ -213,6 +222,8 @@ A run fails a translation that breaks a term rule in `kapi.yaml`, unless the rul
 - `POST /api/v1/<workspace>/<project>/context/deck/decide` needs the card's `base_revision` to keep a suggested term or a translation the server proposes for one. It answers 428 without it, and 409 `stale` with the present card when the term has changed. ([#5201](https://github.com/neokapi/neokapi/pull/5201), [#5205](https://github.com/neokapi/neokapi/pull/5205))
 - `PATCH /api/v1/<workspace>/concepts/<id>` and `PATCH /api/v1/<workspace>/voice-profiles/<id>` save the fields you name, each with what it held and what it should hold. They take the place of `PUT`, which answers 405. Two changes of the same field answer 409 with the code `both_changed` and the record as it stands. `POST /api/v1/<workspace>/voice-profiles/upsert` is removed. ([#5226](https://github.com/neokapi/neokapi/pull/5226))
 - Approving, rejecting, discarding or merging a change to the terms has new answers: 403 `approves_other_member` or `split_change`, 409 `change_edited` when the change was edited meanwhile, and 409 `approval_lapsed` when the approver may no longer approve it. The change then waits for approval again. ([#5260](https://github.com/neokapi/neokapi/pull/5260))
+- `DELETE /api/v1/<workspace>/concepts/<id>/relations/<relation>` answers 409 for a `REPLACED_BY` relation. Send the removal as a change set. ([#5258](https://github.com/neokapi/neokapi/pull/5258))
+- The author of a change set with `term.update`, `term.remove` or `relation.remove` can't merge it alone. ([#5253](https://github.com/neokapi/neokapi/pull/5253))
 - The card of a suggested term can say `elsewhere` in `keep_refused`: the term also applies in a project whose terms the reader doesn't manage. A concept on a card has the new fields `projects` and `more_projects`. ([#5235](https://github.com/neokapi/neokapi/pull/5235))
 - Only a person keeps or rejects what the server proposes: a translation of a term, or a term from a scan. A tool's token gets 403. ([#5205](https://github.com/neokapi/neokapi/pull/5205))
 - `GET /api/v1/<workspace>/notification-preferences` answers `category`, `channels` with `web`, `email`, `push` and `desktop`, and `sends_email`. The fields `channel_web`, `channel_email`, `channel_push`, `channel_desktop`, `user_id` and `workspace_id` are gone. `PUT` answers with the preferences, and with 400 for a category that doesn't exist. ([#5184](https://github.com/neokapi/neokapi/pull/5184))
