@@ -163,16 +163,18 @@ send or read any of this.
 ### Unified stream kind {#one-kind-of-stream}
 
 Streams created by `kapi stream create` and preview streams are two separate
-kinds. A recorded decision merges them into one kind. A push to a new stream
-other than main will create a stream that stores a delta over a live parent,
-with drafting off unless turned on. Full-copy streams and `kapi stream merge`
-will be retired (#4487, stage 8).
+kinds. Differences between streams are meant to be properties set when a stream
+is created, and not separate kinds. Every stream keeps its base cursor, and all
+reads of a parent go through one resolver. So the contract also leaves room for
+a long-lived maintenance line, in which reads of the parent return its state at
+the branch point while main changes.
 
-A long-lived maintenance line is not built. In such a line, reads of the parent
-would return the parent's state at the branch point while main changes. The
-contract keeps this option open. Every stream keeps its base cursor, and all
-reads of a parent go through one resolver. Differences between streams are
-properties set when a stream is created, and are not separate kinds.
+:::note[Not built yet]
+The two kinds become one. A push to a new stream other than main then creates a
+stream that stores a delta over a live parent, with drafting off unless turned
+on. Full-copy streams and `kapi stream merge` are retired
+([#4487](https://github.com/neokapi/neokapi/issues/4487), stage 8).
+:::
 
 ## Consequences {#consequences}
 

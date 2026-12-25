@@ -240,7 +240,8 @@ changes a block's content. The service checks the result and commits it
 through the document's home. For a project file, the home is the file itself.
 If the revision changed after the read, the service rejects the change and
 returns the edition as it is. So no surface overwrites a change it did not
-read.
+read. After the change, the surface reads the document again. It keeps no index
+of its own to update.
 
 <PipelineDiagram
   animated
@@ -278,14 +279,17 @@ Within the content model and its interchange family
 - **Annotations** are the typed, block-scoped container. The block file
   contains blocks, their editions and properties. The JSON-Lines sidecar
   contains annotation overlays with their anchor kinds.
+- **Display hints** hold what a format states about how a text is shown, such as
+  its longest permitted length. A reader sets them only where the format states
+  something.
 - **The skeleton** is the binary skeleton store ([the format system](../engine/format-system.md)).
 
-**Overlays are rebuilt on demand** and are not serialized as positional
-structure. Segmentation is computed again from the runs. Within a session, the
-tools that produce term, entity and check overlays attach them again. Overlay
-spans anchor to run ranges, so when the source is rewritten, the framework's
-overlay remapping shifts or drops them. Targets and annotations are not
-affected.
+**Overlays** anchor to ranges of a block's runs. A server stores them beside the
+runs, and a push and a pull carry them. A checkout does not store them: the
+tools that produce them attach them again on each run. When an edition is
+rewritten, each of its spans moves with the text it covers and keeps its id. A
+span is dropped when its text is gone, and a finding as soon as its text
+changes. The other editions and the annotations are not affected.
 
 ## Consequences {#consequences}
 
@@ -310,25 +314,11 @@ affected.
 - Faithful round-trip depends on the reader, skeleton and writer, and on no
   particular editor. The document is rebuilt by applying the change set to the
   blocks that were read and replaying the document.
-- Overlays are ephemeral in the live preview. To keep an interpretation, store
-  it as an annotation, or derive it again by running the tool that produced it.
+- A preview of a local file shows the overlays of the run that produced it. To
+  keep an interpretation in a checkout, store it as an annotation, or run the
+  tool that produced it again.
 - `BlockIndex.UpdateTarget` is a test helper. A commit is a change set
   through the change service.
-
-## Open questions {#open-questions}
-
-- **Overlay persistence.** The framework has no persistence layer for
-  positional overlays. The JSON-Lines sidecar is defined, but the preview kit
-  does not read or write it yet. It is undecided whether term, entity and check
-  overlays should persist or always be derived again.
-- **`BlockIndex` lifecycle on edit.** It is undecided whether a frontend keeps
-  its own index and sends delta edits, or derives the index again after each
-  commit.
-- **Scope of display hints and content references.** Whether every reader fills
-  them in, and whether a given host store persists them, depends on the format
-  and the application.
-- **Segment span ids across edits.** It is open whether overlay span ids stay
-  stable when the source text changes, or shift with rebasing.
 
 ## Related {#related}
 

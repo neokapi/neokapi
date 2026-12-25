@@ -115,6 +115,20 @@ What a server does so that kapi can work against it.
 | [The update loop on the server](server/server-convergence.md) | How `kapi up` runs on a server, and what holds work back |
 | [Content delivery](server/content-delivery.md) | How translations are published for a build to read |
 
+## Not built yet {#not-built-yet}
+
+These parts are known to be missing. The page that describes one says so where
+it belongs, in the same words, and the issue tracks the work.
+
+| What is missing | Page | Issue |
+| --- | --- | --- |
+| Quotations and words in another language, recorded in every format | [The content model](foundations/content-model.md#span-facts) | [#5323](https://github.com/neokapi/neokapi/issues/5323) |
+| Patterns and style limits of a voice per language | [The content model](foundations/content-model.md#span-facts) | [#5324](https://github.com/neokapi/neokapi/issues/5324) |
+| Members from plugins in every tool group | [The tool system](engine/tool-system.md#tool-groups-pluggable-backends) | [#5322](https://github.com/neokapi/neokapi/issues/5322) |
+| Caching of the fixed part of a prompt | [Prompts and batching](multilingual/prompts-and-batching.md#what-the-sweep-found) | [#5325](https://github.com/neokapi/neokapi/issues/5325) |
+| A plugin's own texts in the language of the interface | [Metadata in other languages](multilingual/metadata-i18n.md#plugin-catalogs) | [#5321](https://github.com/neokapi/neokapi/issues/5321) |
+| One kind of stream for branches and previews | [Streams and previews](server/streams-and-previews.md#one-kind-of-stream) | [#4487](https://github.com/neokapi/neokapi/issues/4487) |
+
 ## Decisions and implementation notes {#decisions-and-notes}
 
 There are two kinds of page. The menu lists the first, and the second are
@@ -151,6 +165,11 @@ in `web/docusaurus.config.ts`. A new note names its decision in the front matter
 decision lists it in the closing **Implementation notes** section, or states
 `None.` there when it has none. Link the note from the
 [list of all notes](/contribute/implementation/index) too.
+
+A page describes what exists. When a part of a decision is not built, say so at
+that point in a `:::note[Not built yet]` with a link to its issue, and add the
+issue to [the list](#not-built-yet). A test of the site compares the two. A
+question without an answer is an issue too, and not a section of the page.
 
 Run `make check-architecture-docs` after adding a page or moving a contract.
 It checks both indexes, the links between decisions and notes, and the
