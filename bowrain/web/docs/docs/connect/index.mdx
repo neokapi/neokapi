@@ -112,10 +112,38 @@ server:
 | `server.stream` | The stream to work in. By default the branch you are on, or the branch a pipeline runs for |
 | `server.converge` | When the server starts a run: `on-push` (the default) or `manual` |
 | `automations` | [Local rules](#local-rules) that run before or after a push or a pull |
-| `assets` | Whether images are sent (`enabled`), up to what size (`max_size`), and which are left out (`exclude`) |
+| `assets` | [The media a push sends](#media): whether it sends any (`enabled`), up to what size (`max_size`), and what stays out (`exclude`) |
 
 Collections, languages, gates and flows are kapi's own keys, described in
 <KapiLink to="/reference/project-manifest">the project manifest reference</KapiLink>.
+
+## Pictures, video and sound {#media}
+
+A push sends the pictures, video and sound inside your Word and PowerPoint files
+along with the text. The first push from a checkout that sends any says so, and
+names the kinds it sent.
+
+```yaml title="kapi.yaml"
+assets:
+  max_size: 20MB
+  exclude:
+    - "*.mp4"
+    - "ppt/media/screenshot*"
+    - "press/**"
+```
+
+- **`enabled: false`** sends none.
+- **`max_size`** leaves out anything larger. Write a number with `kB`, `MB` or
+  `GB`. The push lists what it left out for its size.
+- **`exclude`** leaves out what a pattern matches: the name of the picture, its
+  place inside the file, or the path of the file that holds it. A pattern without
+  a slash matches a name in any folder. Capital and small letters are the same.
+
+For a single entry under `content`, `assets: false` sends none, and
+`asset_max_size` sets a lower limit than the project's.
+
+These settings apply to the next push. What an earlier push sent stays on the
+server. A push stops with a message when it cannot read a size or a pattern.
 
 ## What to commit {#what-to-commit}
 

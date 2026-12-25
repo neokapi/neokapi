@@ -89,6 +89,10 @@ type SyncCache struct {
 	GovernanceAgreed string `json:"governance_agreed,omitempty"`
 	GovernanceHead   string `json:"governance_head,omitempty"`
 
+	// AssetsTold says that a push of this checkout has told that it sends the media
+	// inside the files. It is told once.
+	AssetsTold bool `json:"assets_told,omitempty"`
+
 	// OpenPush is the last push the server accepted that this checkout has
 	// not seen applied. What it sent joins Files once the server applied it.
 	OpenPush *OpenPush `json:"open_push,omitempty"`

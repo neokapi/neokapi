@@ -1143,6 +1143,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	if c.preview {
 		c.refs.Consume(c.stream, lastCursor)
 		c.refs.Touch(time.Now())
+		firstAssets := c.firstAssets(assets)
 		if err := c.saveSyncState(ctx); err != nil {
 			return nil, err
 		}
@@ -1153,6 +1154,8 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			AssetsPushed:   assets.Pushed,
 			AssetsFailed:   assets.Failed,
 			AssetErrors:    assets.Errors,
+			AssetsFirst:    firstAssets,
+			AssetsTooLarge: scan.tooLarge,
 			FilesScanned:   len(hashMap),
 			WordCount:      pushWords,
 			PushID:         pushID,
@@ -1208,6 +1211,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	c.recordGovernanceAfterPush(ctx, pushID, ingest, served)
 	c.refs.Touch(time.Now())
 
+	firstAssets := c.firstAssets(assets)
 	if err := c.saveSyncState(ctx); err != nil {
 		return nil, err
 	}
@@ -1226,6 +1230,8 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		AssetsPushed:          assets.Pushed,
 		AssetsFailed:          assets.Failed,
 		AssetErrors:           assets.Errors,
+		AssetsFirst:           firstAssets,
+		AssetsTooLarge:        scan.tooLarge,
 		FilesScanned:          len(hashMap),
 		WordCount:             pushWords,
 		PushID:                pushID,
@@ -1356,6 +1362,9 @@ func (c *Connector) pushAssets(
 				continue // best-effort, per asset
 			}
 			res.Pushed++
+			if kind := string(model.MediaKindOf(m.MimeType)); !slices.Contains(res.Kinds, kind) {
+				res.Kinds = append(res.Kinds, kind)
+			}
 		}
 	}
 	return res
@@ -1366,9 +1375,30 @@ func (c *Connector) pushAssets(
 // per item so their hashes are kept out of the sync cache.
 type assetPushResult struct {
 	Pushed    int
+	Kinds     []string // the kinds of those that landed (model.MediaKind)
 	Failed    int
 	Errors    []string
 	FailedIDs map[string]map[string]bool // itemName → assetID → failed
+}
+
+// firstAssets is the kinds of media res sent, when no push of this checkout has told
+// that it sends any, and notes that this one does. A push that ends in an error tells
+// nothing, so it does not ask.
+func (c *Connector) firstAssets(res *assetPushResult) []string {
+	if c.cache.AssetsTold || res.Pushed == 0 {
+		return nil
+	}
+	c.cache.AssetsTold = true
+	return res.Kinds
+}
+
+// sizeText is a size as a person reads it.
+func sizeText(size int64) string {
+	const mb = 1_000_000
+	if size < mb {
+		return fmt.Sprintf("%d kB", max(size/1000, 1))
+	}
+	return fmt.Sprintf("%.1f MB", float64(size)/mb)
 }
 
 // maxAssetErrorsReported bounds how many asset failures are named. The count is
@@ -2119,6 +2149,8 @@ type localScan struct {
 	// mediaHashes maps item → media id → blob key, and media item → media.
 	mediaHashes map[string]map[string]string
 	media       map[string][]*model.Media
+	// tooLarge names the media that stays out for its size (AssetRules.TooLarge).
+	tooLarge []string
 	// formatless lists the files the scan matched and read nothing from
 	// because no format reads them, slash-separated and relative to the root.
 	// A push leaves them out of the scope it declares (excludePaths).
@@ -2189,7 +2221,6 @@ func (c *Connector) scanLocal(ctx context.Context, paths []string) (*localScan, 
 	mediaHashMap, mediaMap := scan.mediaHashes, scan.media
 
 	recipe := c.project.Recipe
-	assetsEnabled := recipe.AssetsEnabled()
 
 	// The declared redaction policy applies HERE, where content enters kapi,
 	// before anything hashes, stores or transmits it. Each file is redacted
@@ -2248,46 +2279,41 @@ func (c *Connector) scanLocal(ctx context.Context, paths []string) (*localScan, 
 		}
 		redactSpec := host.RedactionFor(&recipe.KapiProject, filepath.ToSlash(relPath))
 
-		// Extract blocks and optionally media.
-		if assetsEnabled {
-			blocks, media, err := c.readBlocksAndMedia(ctx, absPath, formatName)
-			if err != nil {
-				return nil, fmt.Errorf("read %s as %s: %w", relPath, formatName, err)
+		rules, err := recipe.AssetRulesFor(c.itemFor(absPath))
+		if err != nil {
+			return nil, err
+		}
+		blocks, media, err := c.readBlocksAndMedia(ctx, absPath, formatName, func(m *model.Media) bool {
+			if rules.Exclude(m.Filename, m.Properties["zipPath"], filepath.ToSlash(relPath)) {
+				return false
 			}
-			if err := host.RedactFileAtIngest(ctx, relPath, blocks, redactSpec, c.project.Root, vaultPath, srcLocale); err != nil {
-				return nil, fmt.Errorf("redact %s: %w", relPath, err)
+			if rules.TooLarge(m.Size) {
+				scan.tooLarge = append(scan.tooLarge, fmt.Sprintf("%s: %s (%s)", filepath.ToSlash(relPath), m.Filename, sizeText(m.Size)))
+				return false
 			}
+			return true
+		})
+		if err != nil {
+			return nil, fmt.Errorf("read %s as %s: %w", relPath, formatName, err)
+		}
+		if err := host.RedactFileAtIngest(ctx, relPath, blocks, redactSpec, c.project.Root, vaultPath, srcLocale); err != nil {
+			return nil, fmt.Errorf("redact %s: %w", relPath, err)
+		}
 
-			fileHashes := map[string]string{}
-			for _, b := range blocks {
-				fileHashes[convergence.BlockKey(b)] = venue.RecordHash(b, c.sourceLanguage())
-			}
-			hashMap[relPath] = fileHashes
-			blockMap[relPath] = blocks
+		fileHashes := map[string]string{}
+		for _, b := range blocks {
+			fileHashes[convergence.BlockKey(b)] = venue.RecordHash(b, c.sourceLanguage())
+		}
+		hashMap[relPath] = fileHashes
+		blockMap[relPath] = blocks
 
-			if len(media) > 0 {
-				assetHashes := map[string]string{}
-				for _, m := range media {
-					assetHashes[m.ID] = m.BlobKey
-				}
-				mediaHashMap[relPath] = assetHashes
-				mediaMap[relPath] = media
+		if len(media) > 0 {
+			assetHashes := map[string]string{}
+			for _, m := range media {
+				assetHashes[m.ID] = m.BlobKey
 			}
-		} else {
-			blocks, err := c.readBlocks(ctx, absPath, formatName)
-			if err != nil {
-				return nil, fmt.Errorf("read %s as %s: %w", relPath, formatName, err)
-			}
-			if err := host.RedactFileAtIngest(ctx, relPath, blocks, redactSpec, c.project.Root, vaultPath, srcLocale); err != nil {
-				return nil, fmt.Errorf("redact %s: %w", relPath, err)
-			}
-
-			fileHashes := map[string]string{}
-			for _, b := range blocks {
-				fileHashes[convergence.BlockKey(b)] = venue.RecordHash(b, c.sourceLanguage())
-			}
-			hashMap[relPath] = fileHashes
-			blockMap[relPath] = blocks
+			mediaHashMap[relPath] = assetHashes
+			mediaMap[relPath] = media
 		}
 	}
 
@@ -2511,7 +2537,7 @@ func carryResolvedKeys(blocks, scanned []*model.Block) {
 
 // readBlocks reads a file and extracts blocks using the format reader.
 func (c *Connector) readBlocks(ctx context.Context, filePath, formatName string) ([]*model.Block, error) {
-	blocks, _, err := c.readBlocksAndMedia(ctx, filePath, formatName)
+	blocks, _, err := c.readBlocksAndMedia(ctx, filePath, formatName, func(*model.Media) bool { return false })
 	return blocks, err
 }
 
@@ -2570,7 +2596,9 @@ func (c *Connector) heldLanguage(reader format.DataFormatReader, f *os.File, fil
 // than left pointing into a document that is about to close. That is the one
 // consumer that needs the bytes; everything else on the read path
 // keeps them in the container.
-func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName string) ([]*model.Block, []*model.Media, error) {
+//
+// take says whether to read a medium, before anything of it is held.
+func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName string, take func(*model.Media) bool) ([]*model.Block, []*model.Media, error) {
 	reader, err := c.formatReg.NewReader(registry.FormatID(formatName))
 	if err != nil {
 		return nil, nil, fmt.Errorf("create reader for %s: %w", formatName, err)
@@ -2651,6 +2679,9 @@ func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName
 			if m, ok := pr.Part.Resource.(*model.Media); ok {
 				if _, placed := m.Picture(); placed {
 					continue // it says where a picture stands, and holds none
+				}
+				if !take(m) {
+					continue
 				}
 				if merr := m.Materialize(); merr != nil {
 					continue // best-effort: skip an asset we cannot read
