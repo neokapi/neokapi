@@ -93,12 +93,15 @@ func (p *Provider) DetectEntitiesBatch(ctx context.Context, reqs []ner.Request) 
 }
 
 func (p *Provider) doBatch(ctx context.Context, reqs []ner.Request) ([]ner.Response, error) {
-	// Build request body.
+	// Build request body. A document counts as unread until its result arrives:
+	// Azure reports a document it could not read among the errors.
+	results := make([]ner.Response, len(reqs))
 	docs := make([]document, len(reqs))
 	for i, req := range reqs {
+		results[i].Unread = true
 		text := req.Text
 		if len(text) > maxDocChars {
-			text = text[:maxDocChars]
+			text = strings.ToValidUTF8(text[:maxDocChars], "")
 		}
 		docs[i] = document{
 			ID:       strconv.Itoa(i),
@@ -148,10 +151,9 @@ func (p *Provider) doBatch(ctx context.Context, reqs []ner.Request) ([]ner.Respo
 	}
 
 	// Map results back by document ID.
-	results := make([]ner.Response, len(reqs))
 	for _, doc := range result.Results.Documents {
 		var idx int
-		if _, err := fmt.Sscanf(doc.ID, "%d", &idx); err != nil || idx >= len(reqs) {
+		if _, err := fmt.Sscanf(doc.ID, "%d", &idx); err != nil || idx < 0 || idx >= len(reqs) {
 			continue
 		}
 		var entities []ner.DetectedEntity
@@ -165,7 +167,7 @@ func (p *Provider) doBatch(ctx context.Context, reqs []ner.Request) ([]ner.Respo
 				Length:     e.Length,
 			})
 		}
-		results[idx] = ner.Response{Entities: entities}
+		results[idx] = ner.Response{Entities: entities, Unread: len(docs[idx].Text) < len(reqs[idx].Text)}
 	}
 
 	return results, nil

@@ -126,7 +126,6 @@ func extractionSettings(locale model.LocaleID, modelName string, ner bool) strin
 // block's id and a hash of the text the extractor reads from its source, so a
 // change to that text gives a new key.
 func scannedBlockKey(sb *venue.StoredBlock) string {
-	text, _ := redaction.VisibleSource(sb.Block.SourceRuns())
-	h := sha256.Sum256([]byte(text))
+	h := sha256.Sum256([]byte(redaction.VisibleForms(sb.Block.SourceRuns())))
 	return sb.Block.ID + ":" + hex.EncodeToString(h[:])
 }

@@ -3,6 +3,7 @@ package redaction
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 
@@ -104,6 +105,33 @@ func TestEgress_RedactsWhatTheBlockWithholdsWithNoDetector(t *testing.T) {
 	got, err := NewEgress(entry.Policy, entry).Redact(context.Background(), []string{"Initech terms: Initech → Initech"})
 	require.NoError(t, err)
 	assert.Equal(t, "[REDACTED:Org] terms: [REDACTED:Org] → [REDACTED:Org]", got[0])
+}
+
+// A request for held blocks names those held for one reason, and an entity step
+// behind one of the policies holds for the whole request.
+func TestBindBlocks_HeldAndRedactedByEntities(t *testing.T) {
+	block := func(id string, e *SecretAnnotation) *model.Block {
+		b := model.NewBlock(id, "text")
+		b.SetAnno(SecretAnnotationKey, e)
+		return b
+	}
+	rules := egressPolicy(t, Rule{Term: "Halcyon", Category: "product"})
+	entities := &Policy{Detector: &FoundValues{}, Locale: "en", Entities: true}
+	free := block("a", &SecretAnnotation{Policy: rules, Place: Place{Doc: "a.md", Number: 1}})
+	unread := block("b", &SecretAnnotation{Policy: entities, Place: Place{Doc: "a.md", Number: 2}, Hold: HoldUnread})
+	unplaced := block("c", &SecretAnnotation{Policy: entities, Place: Place{Doc: "a.md", Number: 3}, Hold: HoldUnplaced})
+
+	assert.False(t, EgressFrom(BindBlocks(t.Context(), free)).BlocksOnly())
+	assert.False(t, EgressFrom(t.Context()).BlocksOnly())
+	assert.True(t, EgressFrom(BindBlocks(t.Context(), free, unread)).BlocksOnly())
+
+	_, err := EgressFrom(BindBlocks(t.Context(), free)).Redact(t.Context(), []string{"text"})
+	require.NoError(t, err)
+	_, err = EgressFrom(BindBlocks(t.Context(), free, unread, unplaced)).Redact(t.Context(), []string{"text"})
+	held, ok := errors.AsType[*HeldError](err)
+	require.True(t, ok)
+	assert.Equal(t, HoldUnread, held.Hold)
+	assert.Equal(t, []Place{{Doc: "a.md", Number: 2}}, held.Places)
 }
 
 func TestBindBlocks_KeepsAValueInEveryBlockOfTheRequest(t *testing.T) {

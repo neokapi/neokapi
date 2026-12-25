@@ -151,7 +151,19 @@ An entity annotation has a name and a place, and a model often gets the place
 wrong. `redact` therefore withholds the name wherever it stands in the text, in
 every form a rule finds a term in. **An entity is never skipped.** When the name is
 nowhere in the text, no part of the text can be singled out, so `redact` withholds
-all of it and no request carries it.
+all of it and no request carries it. The part of a name that stands beside a
+placeholder is withheld as a name too, unless it is an ending of the name behind
+the placeholder. What counts as an ending is a matter of its form: a few small
+letters, in a script that has capitals. Its length alone says nothing.
+
+**A text that nobody looked at is not a text without names.** A recognizer can fail,
+and a model can leave a text out of its answer. An entity step marks each text it
+was given and did not look at, and `redact` withholds all of a marked text. In a
+flow that redacts no entities the mark has no effect. The run reports how many
+texts were not looked at in both cases.
+
+Two finds that overlap become one placeholder over both, so no part of either value
+stays in the text.
 
 ### Redaction as a structured edit {#redaction-is-a-structured-edit}
 
@@ -270,13 +282,22 @@ view of the block binds the redaction egress to the call's context. Every AI
 tool wraps its provider in a redacting wrapper. The wrapper redacts every text
 part and request field before the provider sends it. It matches the policy's
 rules. It also matches every original that the request's blocks have already
-withheld, inside a longer word too, since a language adds endings to a name. A value that an entity step found is therefore
-also redacted where it appears outside the block. A withheld value is shown as
-the token that the request already uses for it. A value found only outside
-the block gets a new token, stored in the block's entry, so `unredact` can
-restore it. A text-only prompt shows each placeholder as its visible token.
+withheld, inside a longer word too, since a language adds endings to a name. A
+value that an entity step found is therefore also redacted where it appears
+outside the block. A withheld value
+is shown as the token that the request already uses for it. A value found only
+outside the block gets a new token, stored in the block's entry, so `unredact`
+can restore it. A text-only prompt shows each placeholder as its visible token.
 The prompt recorder runs inside the wrapper, so `--explain-prompts` shows the
 request as sent.
+
+An entity step looks at what a block says now. Under a policy that detects
+entities, a string beside the block is sent when it is a rule the project wrote: a
+term, the voice, an instruction in the recipe. **What somebody else wrote is left
+out**, because it can hold names nothing looked for: the block's prior version, its
+key, the wording and the note of a rejection. An instruction typed for one run is
+refused. What each request holds:
+[Request contents](../../implementation/context/redaction.md#what-a-request-carries).
 
 A provider can draw its prompt from the fields of a request, so the policy is
 applied once more to the finished messages. **A request that still holds a value after this is not

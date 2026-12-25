@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/redaction"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
@@ -453,7 +454,12 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 			return fmt.Errorf("extract chunk %d-%d: %w", i, end, err)
 		}
 
-		annotated = append(annotated, partsToBlocks(outParts)...)
+		blocks := partsToBlocks(outParts)
+		for _, b := range blocks {
+			// This mark is for a redact step later in the same run.
+			b.DelAnno(redaction.EntitiesUnreadKey)
+		}
+		annotated = append(annotated, blocks...)
 
 		// Create review queue items from annotations.
 		created, err := createReviewItemsFromParts(ctx, deps, job, outParts, string(locale))

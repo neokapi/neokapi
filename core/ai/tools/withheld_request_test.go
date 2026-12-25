@@ -44,18 +44,18 @@ func standInModel(t *testing.T, reply string) (aiprovider.LLMProvider, func() []
 		mu.Lock()
 		bodies = append(bodies, string(raw))
 		mu.Unlock()
-		answer := map[string]any{"translation": reply}
+		content := reply
 		if strings.Contains(string(raw), `"translations"`) {
 			var all []map[string]string
 			for _, m := range ids.FindAllStringSubmatch(string(raw), -1) {
 				all = append(all, map[string]string{"id": m[1], "text": reply})
 			}
-			answer = map[string]any{"translations": all}
+			several, _ := json.Marshal(map[string]any{"translations": all})
+			content = string(several)
 		}
-		content, _ := json.Marshal(answer)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"model": "stand-in", "done": true, "done_reason": "stop",
-			"message": map[string]string{"role": "assistant", "content": string(content)},
+			"message": map[string]string{"role": "assistant", "content": content},
 		})
 	}))
 	t.Cleanup(srv.Close)
@@ -344,7 +344,7 @@ func TestAIEntityExtract_KeepsEveryEntityForTheRedactStep(t *testing.T) {
 						shown, _ := redaction.VisibleText(got.SourceRuns())
 						assert.Equal(t, want, shown)
 						entry := got.Annotations[redaction.SecretAnnotationKey].(*redaction.SecretAnnotation)
-						assert.Equal(t, nowhere, entry.Unplaced)
+						assert.Equal(t, nowhere, entry.Hold == redaction.HoldUnplaced)
 						_, err = redaction.NewEgress(entry.Policy, entry).Redact(t.Context(), []string{shown})
 						assert.Equal(t, nowhere, err != nil, "whether a request with the text is refused")
 					})
