@@ -25,17 +25,29 @@ const answers: Record<string, { available: boolean; reason?: string }> = {
 
 const client = new QueryClient();
 
-/** Opens the settings under the workspace at `under` and types a new handle. */
-async function change(to: string, updateWorkspace = vi.fn(), under = "ada") {
+/** Shows the card of a person whose own workspace has the address `handle`. */
+function show(handle?: string, updateWorkspace = vi.fn(), under = "ada") {
   client.clear();
   navigate.mockClear();
   page.workspace = under;
+  let me = { id: "u-ada", email: "ada@example.com", avatar_url: "", handle };
+  // The workspace route has read the list before the page opens.
+  client.setQueryData<Workspace[]>(
+    ["workspaces"],
+    [
+      { ...workspace("personal", "sam"), id: "w-sam", role: "owner" },
+      workspace("team", "fernwell"),
+      workspace("personal", "ada"),
+    ],
+  );
   const api = {
-    listWorkspaces: vi
-      .fn()
-      .mockResolvedValue([workspace("team", "fernwell"), workspace("personal", "ada")]),
+    getCurrentUser: vi.fn(() => Promise.resolve(me)),
     checkSlug: vi.fn((slug: string) => Promise.resolve(answers[slug])),
-    updateWorkspace,
+    updateWorkspace: async (slug: string, change: { slug: string }) => {
+      const updated = await updateWorkspace(slug, change);
+      me = { ...me, handle: updated.slug };
+      return updated;
+    },
   } as unknown as ApiAdapter;
   render(
     <QueryClientProvider client={client}>
@@ -46,6 +58,12 @@ async function change(to: string, updateWorkspace = vi.fn(), under = "ada") {
       </ApiProvider>
     </QueryClientProvider>,
   );
+  return api;
+}
+
+/** Opens the settings under the workspace at `under` and types a new handle. */
+async function change(to: string, updateWorkspace = vi.fn(), under = "ada") {
+  show("ada", updateWorkspace, under);
   fireEvent.click(await screen.findByRole("button", { name: "Change handle" }));
   fireEvent.change(screen.getByLabelText("New handle"), { target: { value: to } });
   return screen.getByRole("button", { name: "Save" });
@@ -66,6 +84,29 @@ describe("ProfileHandleCard", () => {
     });
   });
 
+  it("shows the person's own handle beside a workspace they co-own", async () => {
+    show("ada");
+    await screen.findByRole("button", { name: "Change handle" });
+    expect(screen.getByText("ada")).toBeInTheDocument();
+    expect(screen.queryByText("sam")).toBeNull();
+  });
+
+  it("offers nothing to a person who only co-owns somebody else's workspace", async () => {
+    const api = show(undefined);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(api.getCurrentUser).toHaveBeenCalled();
+    expect(screen.queryByText("Handle")).toBeNull();
+  });
+
+  it("shows the new handle once it is saved", async () => {
+    const save = await change("ada-l", vi.fn().mockResolvedValue(workspace("personal", "ada-l")));
+    await screen.findByText("Available");
+    fireEvent.click(save);
+
+    await screen.findByText("ada-l");
+    expect(screen.queryByText("ada")).toBeNull();
+  });
+
   it("knows the new address before it opens it", async () => {
     const save = await change("ada-l", vi.fn().mockResolvedValue(workspace("personal", "ada-l")));
     await screen.findByText("Available");
@@ -76,7 +117,7 @@ describe("ProfileHandleCard", () => {
     });
     fireEvent.click(save);
 
-    await waitFor(() => expect(listed).toEqual(["fernwell", "ada-l"]));
+    await waitFor(() => expect(listed).toEqual(["sam", "fernwell", "ada-l"]));
   });
 
   it("stays in another workspace", async () => {

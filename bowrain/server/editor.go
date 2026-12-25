@@ -415,9 +415,19 @@ type BlockInfoResponse struct {
 	// Appearance is how the block looks as a whole, Looks how the parts of its
 	// source look, and CellBackground the colour of its table cell, each where
 	// it differs from the document's default.
-	Appearance     *passage.Appearance        `json:"appearance,omitempty"`
-	Looks          []model.TextLook           `json:"looks,omitempty"`
-	CellBackground model.Color                `json:"cell_background,omitzero"`
+	Appearance     *passage.Appearance `json:"appearance,omitempty"`
+	Looks          []model.TextLook    `json:"looks,omitempty"`
+	CellBackground model.Color         `json:"cell_background,omitzero"`
+	// Repeats is the name of the text the block shows again
+	// (model.Block.RepeatedText). In the list of a document such a block has the
+	// words of that text in every language, and no status, because nobody decides
+	// on them there. Others is how many cells show the text of this one again.
+	// Hidden marks a block the document does not show, and Outside one that is on
+	// no page of it.
+	Repeats        string                     `json:"repeats,omitempty"`
+	Others         int                        `json:"others,omitempty"`
+	Hidden         bool                       `json:"hidden,omitempty"`
+	Outside        bool                       `json:"outside,omitempty"`
 	Source         string                     `json:"source"`
 	SourceRuns     []model.Run                `json:"source_runs,omitempty"`
 	Targets        map[string]BlockTargetInfo `json:"targets"`
@@ -889,21 +899,40 @@ func editorGetBlocks(ctx context.Context, cs store.ContentStore, projectID, stre
 		ItemName:  itemName,
 		Limit:     limit,
 		Offset:    offset,
-	}, targetLocales)
+	}, targetLocales, false)
 }
 
 // editorQueryBlocks runs an arbitrary block query and formats the page for the
 // API, the filtered form of editorGetBlocks, used by the surfaces that narrow
-// by status, locale or search text.
-func editorQueryBlocks(ctx context.Context, cs store.ContentStore, query store.BlockQuery, targetLocales []string) ([]BlockInfoResponse, error) {
+// by status, locale or search text. keyed is for a document whose format names
+// its blocks by key (passage.RoleIn).
+func editorQueryBlocks(ctx context.Context, cs store.ContentStore, query store.BlockQuery, targetLocales []string, keyed bool) ([]BlockInfoResponse, error) {
 	storedBlocks, err := cs.GetBlocks(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 
+	var repeated map[string]*model.Block
+	if query.ItemName != "" {
+		if repeated, err = repeatedTexts(ctx, cs, query.ProjectID, query.Stream, query.ItemName, storedBlocks); err != nil {
+			return nil, err
+		}
+	}
+
 	blocks := make([]BlockInfoResponse, 0, len(storedBlocks))
 	for _, sb := range storedBlocks {
 		bi := storedBlockToInfoResponse(sb, targetLocales)
+		if text := repeated[bi.Repeats]; text != nil {
+			shown := *sb
+			shown.Block = sb.Block.Showing(text)
+			bi = storedBlockToInfoResponse(&shown, targetLocales)
+			bi.TargetRevisions = nil
+			for locale, target := range bi.Targets {
+				bi.Targets[locale] = BlockTargetInfo{Text: target.Text}
+			}
+		}
+		role, level := passage.RoleIn(sb.Block, keyed)
+		bi.Role, bi.Level = string(role), level
 		blocks = append(blocks, bi)
 	}
 	return blocks, nil
@@ -1739,6 +1768,11 @@ func storedBlockToInfoResponse(sb *venue.StoredBlock, targetLocales []string) Bl
 	bi.Markup = passage.MarkupOf(sb.ItemName, bi.Source)
 	bi.Appearance, bi.Looks = passage.AppearanceOf(sb.Block), sb.Block.TextLooks()
 	bi.CellBackground = sb.Block.Appearance().CellBackground
+	bi.Repeats, bi.Outside = sb.Block.RepeatedText(), passage.Outside(sb.Block)
+	bi.Hidden = sb.Block.Visibility() == model.VisibilityHidden
+	if s, ok := sb.Block.Structure(); ok && s != nil && s.Cell != nil {
+		bi.Others = max(s.Cell.Others, 0)
+	}
 	enrichBlockInfoResponse(&bi, sb.Block, targetLocales)
 	enrichBlockEntities(&bi, sb.Block)
 	return bi

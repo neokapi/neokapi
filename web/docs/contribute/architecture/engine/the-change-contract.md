@@ -952,7 +952,12 @@ the same result.
   orders the page's calls. If an editor saves between the second hash and the
   rename, the result is a conflict that the next read detects.
 - An operation reported as `applied` was written to the file. The service
-  rejects an operation for which the format has no place in that file.
+  rejects an operation for which the format has no place in that file. A file
+  that holds translations beside their source answers for each translation: the
+  home reads the staged file back and rejects the change of every translation
+  the file does not hold.
+- An edit of such a file keeps the translations it does not name, also when the
+  file names its language otherwise than the project does.
 - Some bytes in a file in another encoding cannot be read as UTF-8. A read
   shows U+FFFD for them, and kapi never overwrites them with it. The service
   rejects an edit that would write it there as `unsupported`. Edits elsewhere

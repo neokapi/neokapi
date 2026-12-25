@@ -401,6 +401,38 @@ export function nearPlace(
   return { units: kept, gaps };
 }
 
+// ── What the document does not show ─────────────────────────────────────────
+
+/** What a view says between its texts about where they stand in the document. */
+export interface Signs {
+  /**
+   * The first of the texts that are on no page, which stand together at the end
+   * of a document. The heading of a web page or of a chapter has such texts too,
+   * and what comes after them is the page.
+   */
+  others?: string;
+  /** The first of each hidden row, and the name of each hidden sheet. */
+  hidden: ReadonlySet<string>;
+}
+
+/** Where a view says that texts are on no page of the document, or hidden in it. */
+export function signs(units: readonly PlacedUnit[], passage: Passage): Signs {
+  const hidden = new Set<string>();
+  let sheet = false;
+  units.forEach(({ id, unit }, i) => {
+    const above = units[i - 1]?.unit;
+    const heading = unit.role === "heading";
+    // The name of a hidden sheet says it for all of the sheet.
+    sheet = unit.hidden === true && (heading || sheet);
+    const along = sheet || (above?.hidden && above.cell?.row === unit.cell?.row);
+    if (unit.hidden && (heading || !along)) hidden.add(id);
+  });
+  let from = units.length;
+  while (units[from - 1]?.unit.outside) from--;
+  const follows = from > 0 || passage.container.more_before || passage.before !== undefined;
+  return { hidden, ...(follows && units[from] ? { others: units[from].id } : {}) };
+}
+
 // ── The document model ───────────────────────────────────────────────────────
 
 /** How the preview kit draws each role. A new role does not compile without one. */

@@ -553,6 +553,100 @@ export const looseCells: Passage = {
   units: tableWindow.units.slice(8, 23).map(({ cell: _cell, ...u }) => u),
 };
 
+// ── A workbook ───────────────────────────────────────────────────────────────
+
+const BOOK = "docs/harbour.xlsx";
+
+/** A cell of a workbook, with what the document says about it. */
+const booked = (
+  at: string,
+  value: string,
+  nb: string | undefined,
+  { cell: place, ...over }: Partial<PassageUnit> = {},
+) => {
+  const [table, row, column] = at.split(":");
+  return unit(
+    `${table}:${row}:${column}`,
+    "cell",
+    value,
+    {
+      ...(nb === undefined
+        ? { fixed: true, edition: text(value) }
+        : { edition: nb ? text(nb, { status: "translated", waiting: true }) : absent }),
+      cell: { table, row: Number(row), column: Number(column), ...place },
+      ...over,
+    },
+    BOOK,
+  );
+};
+
+/** A cell that shows the text of another one. */
+const again = (at: string, of: string, value: string, nb: string, over?: Partial<PassageUnit>) =>
+  booked(at, value, undefined, {
+    edition: text(nb),
+    repeats: { doc: BOOK, block: of },
+    ...over,
+  });
+
+/** A text of the file that is on none of its sheets. */
+const beside = (block: string, value: string, nb: string) =>
+  unit(block, "paragraph", value, { outside: true, edition: nb ? text(nb) : absent }, BOOK);
+
+const tab = (block: string, name: string, over: Partial<PassageUnit> = {}) =>
+  unit(block, "heading", name, { level: 2, fixed: true, edition: text(name), ...over }, BOOK);
+
+/**
+ * A workbook in its second language. "Marit" stands in three cells and is one
+ * text, a row and a sheet are hidden, and the file holds texts that no cell
+ * shows.
+ */
+export const workbook = passage({
+  ref: { doc: BOOK, block: "plan:2:2", edition: "nb" },
+  document: { doc: BOOK, title: "Harbour works", format: "openxml", language: "en" },
+  container: { kind: "document", title: "Harbour works", more_before: false, more_after: false },
+  units: [
+    tab("tab:plan", "Plan"),
+    booked("plan:1:1", "Job", "Jobb"),
+    booked("plan:1:2", "Who", "Hvem"),
+    booked("plan:1:3", "Cost", "Kostnad"),
+    booked("plan:2:1", "Paint the pier", "Mal brygga"),
+    booked("plan:2:2", "Marit on duty", "Marit på vakt", {
+      cell: { table: "plan", row: 2, column: 2, others: 2 },
+    }),
+    booked("plan:2:3", "18,400.00", undefined),
+    booked("plan:3:1", "Change the lamps", "Bytt lampene", { hidden: true }),
+    again("plan:3:2", "plan:2:2", "Marit on duty", "Marit på vakt", { hidden: true }),
+    booked("plan:3:3", "6,200.50", undefined, { hidden: true }),
+    booked("plan:4:1", "Mend the crane", ""),
+    booked("plan:4:2", "Olaf", "Olaf"),
+    booked("plan:4:3", "91,250.00", undefined),
+    tab("tab:old", "Last year", { hidden: true }),
+    booked("old:1:1", "Dredge the basin", "Mudre bassenget", { hidden: true }),
+    again("old:1:2", "plan:2:2", "Marit on duty", "Marit på vakt", { hidden: true }),
+    beside("left", "Sweep the slipway", "Fei slippen"),
+    beside("title", "Harbour works, spring", "Havnearbeid, vår"),
+  ],
+  marks: [
+    mark(
+      "term",
+      "plan:2:2",
+      "on duty",
+      {
+        edition: "nb",
+        span: wordsAt("Marit på vakt", "på vakt"),
+        state: "used",
+      },
+      BOOK,
+    ),
+  ],
+});
+
+/** The same place, by a link to a cell that shows the text again. */
+export const repeatedCell: Passage = {
+  ...workbook,
+  ref: { doc: BOOK, block: "plan:3:2", edition: "nb" },
+};
+
 // ── A code sample ────────────────────────────────────────────────────────────
 
 export const codeSample = passage({

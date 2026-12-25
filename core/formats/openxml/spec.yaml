@@ -182,8 +182,9 @@ features:
     name: Cell value extraction (XLSX)
     description: |
       Extract translatable string values from worksheet cells across
-      all sheets, in row-major order per sheet. Numeric values and
-      formulas are not extracted.
+      all sheets, in the order of the tabs and row by row. A text that
+      several cells show is extracted once, at the first of them. Numeric
+      values and formulas are not extracted.
     applies_to: [xlsx]
     spec_refs:
       - "ECMA-376 Part 1 §18.3 SpreadsheetML — cell (c) and shared strings (sst)"

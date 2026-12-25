@@ -241,7 +241,10 @@ function indexById(doc: RenderDoc | undefined): Map<string, string> | null {
     add(s.title);
     s.bullets.forEach(add);
   });
-  (doc.sheets ?? (doc.sheet ? [doc.sheet] : [])).forEach((sh) => sh.cells.forEach(add));
+  (doc.sheets ?? (doc.sheet ? [doc.sheet] : [])).forEach((sh) => {
+    add(sh.title);
+    sh.cells.forEach(add);
+  });
   doc.paragraphs?.forEach(add);
   doc.pages?.forEach((p) => p.lines.forEach(add));
   doc.sections?.forEach((s) => s.lines.forEach(add));
@@ -621,6 +624,7 @@ function Sheet({
   const rowHead = { width: `calc(${String(sheet.rows).length}ch + 0.9rem)` };
   return (
     <div className={styles.sheetWrap}>
+      {sheet.title && <Line line={sheet.title} />}
       <table className={styles.sheet}>
         <tbody>
           {gridHeaders && (
@@ -1298,10 +1302,12 @@ function PreviewBody({
     case "slides":
       return <Slides slides={doc.slides ?? []} />;
     case "sheet":
-      return doc.sheet ? (
-        <Sheet sheet={doc.sheet} gridHeaders={gridHeaders} />
-      ) : (
-        <List lines={[]} />
+      return (
+        <>
+          {(doc.sheets ?? (doc.sheet ? [doc.sheet] : [])).map((sheet) => (
+            <Sheet key={sheet.name} sheet={sheet} gridHeaders={gridHeaders} />
+          ))}
+        </>
       );
     case "doc":
       return <Doc paragraphs={doc.paragraphs ?? []} />;

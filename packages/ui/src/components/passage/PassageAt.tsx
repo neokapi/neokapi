@@ -91,7 +91,12 @@ interface Answer {
 
 type State =
   | { status: "reading" }
-  | { status: "read"; passage: Passage }
+  | {
+      status: "read";
+      passage: Passage;
+      /** The text asked for has gone, and this is the document from its start. */
+      lost?: true;
+    }
   | { status: "refused"; refusal: ChangeError }
   | { status: "failed"; error: unknown };
 
@@ -143,6 +148,9 @@ export function PassageAt({
   // Answers to a place the reader has left are dropped, and nothing more is
   // asked for it.
   const turn = React.useRef(0);
+  // What was asked for when its text turned out to be gone. From then on the
+  // document is read without it.
+  const lost = React.useRef<string>(undefined);
   // The reading that will replace the text on screen, while it is under way.
   const replacing = React.useRef<Promise<Passage | undefined>>(undefined);
   // The marks being gathered after the text, for this place or an earlier one.
@@ -156,7 +164,13 @@ export function PassageAt({
         PassageExtent,
         PassageOnly | null,
       ];
-      return { ref, ...(kinds ? { marks: kinds } : {}), ...(only ? { only } : {}), ...over };
+      const { block: _block, words: _words, occurrence: _occurrence, ...document } = ref;
+      return {
+        ref: lost.current === asked ? document : ref,
+        ...(kinds ? { marks: kinds } : {}),
+        ...(only ? { only } : {}),
+        ...over,
+      };
     },
     [asked],
   );
@@ -196,15 +210,21 @@ export function PassageAt({
         const passage = to(now.state.passage);
         return {
           ...now,
-          state: { status: "read", passage: placeAt(passage, now.state.passage.ref) ?? passage },
+          state: { ...now.state, passage: placeAt(passage, now.state.passage.ref) ?? passage },
         };
       });
     };
     const bare = textFirst && !before;
     const noMarks = bare ? { marks: [] } : {};
     const rested = new Promise((resolve) => setTimeout(resolve, REST_MS));
+    lost.current = undefined;
     const reading = (async () => {
-      const passage = await read(request({ extent, ...noMarks }));
+      const passage = await read(request({ extent, ...noMarks })).catch((error: unknown) => {
+        // Who follows a link to a text of a document wants the document too.
+        if (turn.current !== mine || extent !== "document" || !isGoneText(error)) throw error;
+        lost.current = asked;
+        return read(request({ extent, ...noMarks }));
+      });
       return before && extent === "document"
         ? readAsFar(passage, reach(before), (cursor) => read(request({ cursor })))
         : passage;
@@ -227,7 +247,7 @@ export function PassageAt({
         return;
       }
       if (turn.current !== mine) return;
-      settle({ status: "read", passage });
+      settle({ status: "read", passage, ...(lost.current === asked && { lost: true }) });
       // A cell from the middle of a long table means little without the
       // heading of its column. The text is worth reading while that is asked
       // for, and stays as it is when the headings cannot be read.
@@ -293,7 +313,7 @@ export function PassageAt({
           now.state.status === "read"
             ? {
                 ...now,
-                state: { status: "read", passage: growPassage(now.state.passage, page, side) },
+                state: { ...now.state, passage: growPassage(now.state.passage, page, side) },
               }
             : now,
         );
@@ -357,6 +377,13 @@ export function PassageAt({
       }
       return (
         <div className={className} data-sensitive="" aria-busy={narrowed}>
+          {state.lost && (
+            <div role="status" data-passage-gone="block" className="mb-4">
+              <GoneNotice icon={SearchX} at={at}>
+                {t("The text this link leads to is no longer in the document.")}
+              </GoneNotice>
+            </div>
+          )}
           <PassageView
             {...view}
             passage={state.passage}
@@ -414,6 +441,12 @@ function Reading({ className }: { className?: string }): React.ReactElement {
   );
 }
 
+/** Whether a document that is still there no longer holds the text asked for. */
+const isGoneText = (error: unknown) =>
+  error instanceof PassageRefused &&
+  error.refusal.code === "not_found" &&
+  error.refusal.field === "block";
+
 /** What is left of a place whose text is gone: what it said, and the document where there is one. */
 function Gone({
   at,
@@ -427,7 +460,6 @@ function Gone({
   className?: string;
 }): React.ReactElement {
   const noDocument = refusal.field === "doc";
-  const Icon = noDocument ? FileX2 : SearchX;
   return (
     <div
       className={className}
@@ -436,16 +468,12 @@ function Gone({
       // The words asked for are content, which a host's session recording masks.
       data-sensitive=""
     >
-      <div className="flex items-start gap-2 rounded-md border border-dashed border-border p-3 text-sm">
-        <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-        <div className="flex min-w-0 flex-col items-start gap-1.5">
-          <p>{goneSentence(at, refusal)}</p>
-          {at.words && (
-            <p className="text-muted-foreground" translate="no">
-              “{at.words}”
-            </p>
-          )}
-          {!noDocument && onOpenDocument && (
+      <GoneNotice
+        icon={noDocument ? FileX2 : SearchX}
+        at={at}
+        action={
+          !noDocument &&
+          onOpenDocument && (
             <Button
               variant="outline"
               size="xs"
@@ -454,8 +482,38 @@ function Gone({
               <SquareArrowOutUpRight aria-hidden />
               {t("Open the document")}
             </Button>
-          )}
-        </div>
+          )
+        }
+      >
+        {goneSentence(at, refusal)}
+      </GoneNotice>
+    </div>
+  );
+}
+
+/** One sentence about a place that is gone, and the words that led to it. */
+function GoneNotice({
+  icon: Icon,
+  at,
+  action,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  at: PassageAddress;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <div className="flex items-start gap-2 rounded-md border border-dashed border-border p-3 text-sm">
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="flex min-w-0 flex-col items-start gap-1.5">
+        <p>{children}</p>
+        {at.words && (
+          <p className="text-muted-foreground" translate="no">
+            “{at.words}”
+          </p>
+        )}
+        {action}
       </div>
     </div>
   );

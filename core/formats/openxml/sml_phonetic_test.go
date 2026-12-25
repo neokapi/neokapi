@@ -137,20 +137,27 @@ func TestSMLPhonetic_InlineStringKeepsItsGuide(t *testing.T) {
 	assert.Contains(t, got, `<is><t>東京</t>`, "the base text is written back ahead of the guide")
 }
 
-// TestSMLPhonetic_CellAnchorShowsTheBaseText covers the second reader of the
-// shared-string table: the pre-parsed table a worksheet cell's grid anchor
-// displays. It concatenated every <t> in the item, guide included.
-func TestSMLPhonetic_CellAnchorShowsTheBaseText(t *testing.T) {
-	parts := readPhoneticParts(t, phoneticWorkbook(t))
-	var anchors []string
+// A cell shows the text without its reading, the first cell of a text and one
+// that repeats it.
+func TestSMLPhonetic_CellShowsTheBaseText(t *testing.T) {
+	sheet := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>` +
+		`<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>` +
+		`<row r="2"><c r="A2" t="s"><v>1</v></c><c r="B2" t="s"><v>0</v></c></row></sheetData></worksheet>`
+	parts := readPhoneticParts(t, buildFidelityPackage(t, []fidelityEntry{
+		{"[Content_Types].xml", fidelityContentTypes},
+		{"_rels/.rels", fidelityRootRels},
+		{"xl/workbook.xml", fidelityWorkbook},
+		{"xl/_rels/workbook.xml.rels", fidelityWorkbookRels},
+		{"xl/worksheets/sheet1.xml", sheet},
+		{"xl/sharedStrings.xml", phoneticSST},
+	}))
+	var cells []string
 	for _, b := range testutil.FilterBlocks(parts) {
-		if b.Type == "cell" && !b.Translatable {
-			anchors = append(anchors, b.SourceText())
+		if b.TablePlace().Row > 0 {
+			cells = append(cells, b.SourceText())
 		}
 	}
-	require.Len(t, anchors, 2, "each shared-string cell is anchored in the grid")
-	assert.Equal(t, []string{"東京", "大阪行き"}, anchors,
-		"a grid anchor shows the cell's text, not the text plus its reading")
+	assert.Equal(t, []string{"東京", "大阪行き", "大阪行き", "東京"}, cells)
 }
 
 // TestSMLPhonetic_UpstreamFixture is #2518 on the file it was reported against.

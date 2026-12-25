@@ -94,6 +94,12 @@ or by upload:
 2. Or open **Connections** in **Settings**, with the project picked, and connect
    the system that already stores the content.
 
+Bowrain drafts new content at once, in every language the project translates into.
+You click nothing more, and the drafts use
+[AI credits](/server/billing-and-credits#what-consumes-credits). To bring content in
+now and draft it later, pick the project, open **General** in **Settings**, and set
+**When new content arrives** to **Wait until somebody starts a run**.
+
 **Documents** lists each file with its number of words and, for each language,
 how much of it is translated. An amber number counts the translations that wait
 for approval. Select a file to open [its page](/server/project-overview#document),
