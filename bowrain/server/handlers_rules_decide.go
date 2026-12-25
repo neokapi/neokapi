@@ -844,7 +844,7 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if len(proposed) > 0 || d.Voice != nil {
+	if len(proposed) > 0 || d.Voice != nil || st.decidesTerm(plan) {
 		if st.member, err = s.memberEverywhere(c, st.member); err != nil {
 			return err
 		}
@@ -1237,6 +1237,11 @@ func (s *Server) recordPlan(ctx context.Context, st *decideState, plan []context
 	if err != nil {
 		return recordedPlan{}, err
 	}
+	if st.decidesTerm(plan) {
+		if log.inTx, err = s.withTerms(ctx, st.project.ID); err != nil {
+			return recordedPlan{}, err
+		}
+	}
 	var out recordedPlan
 	log.onJudged = func(j contextop.Judged) { out.judged = j }
 	ops, err := stage(ctx, log, st.key, plan)
@@ -1266,6 +1271,18 @@ func (s *Server) stagePlan(ctx context.Context, st *decideState, plan []contexto
 		}
 	}
 	return ops, nil
+}
+
+// decidesTerm reports a plan that puts a term rule in force or takes one out.
+// Its answer changes the terms too, which can apply in several projects.
+func (st *decideState) decidesTerm(plan []contextop.Record) bool {
+	return slices.ContainsFunc(plan, func(r contextop.Record) bool {
+		rule, err := contextop.RuleOf(contextop.OpKindPrefix + string(r.Kind))
+		if err != nil || !rule.Governs() {
+			return false
+		}
+		return r.Subject.Kind == optypes.SubjectTerm || st.byID[r.Target].Subject.Kind == optypes.SubjectTerm
+	})
 }
 
 // answerLog is the project's log as the member who answers writes it.

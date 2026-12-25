@@ -1047,6 +1047,7 @@ projects.default_stream text NOT NULL DEFAULT ''::text
 projects.id text NOT NULL
 projects.name text NOT NULL
 projects.properties text NOT NULL DEFAULT '{}'::text
+projects.rules_carried_at timestamp with time zone NULL DEFAULT now()
 projects.target_language_mode text NOT NULL DEFAULT 'defined'::text
 projects.target_languages text NOT NULL DEFAULT ''::text
 projects.updated_at timestamp with time zone NOT NULL DEFAULT now()

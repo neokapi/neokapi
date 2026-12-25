@@ -3,18 +3,23 @@ package server
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
@@ -220,6 +225,11 @@ type conceptWriter struct {
 	// before is the concept as it was before its words last changed, empty
 	// where that write created it.
 	before termtypes.Concept
+	// rules are the decided rules that the latest writes of the concept carried
+	// out (ruleDecisions.carriedOut), asked is the concept as it was before
+	// them, empty where they made it, and says is the concept as they left it.
+	rules       []string
+	asked, says termtypes.Concept
 }
 
 // logWriters is what the log shows of who wrote the concepts.
@@ -228,6 +238,24 @@ type logWriters struct {
 	// gap says that a terms write of the log could not be read. It may have
 	// put any concept.
 	gap bool
+	// decisions are the answers to the project's term rules.
+	decisions ruleDecisions
+}
+
+// settledBy reports a concept whose words only carry out rules that somebody
+// decided on cards of their own, so nobody is asked about them again, and
+// returns the concept as it was before those rules, empty where they made it.
+// The concept is compared with what the rules give now (sameConcept), so a rule
+// that says something else since, or a write that did more, is asked about. So
+// is a concept that somebody put in force across the workspace, where a rule
+// holds in its project.
+func (w logWriters) settledBy(cp termtypes.Concept) (before termtypes.Concept, ok bool) {
+	writer := w.of[cp.ID]
+	// The log says what a concept is, and the workspace which projects hold it.
+	if len(writer.rules) == 0 || termscope.Workspace(cp) || !sameConcept(admission.PlacedAs(cp, writer.says), writer.says) {
+		return termtypes.Concept{}, false
+	}
+	return writer.asked, w.decisions.give(writer.asked, writer.says, writer.rules)
 }
 
 // unknown reports a concept that a write nobody can read may have changed
@@ -236,6 +264,125 @@ type logWriters struct {
 func (w logWriters) unknown(conceptID string) bool {
 	_, ok := w.of[conceptID]
 	return w.gap && !ok
+}
+
+// ruleDecisions is what the log shows of the answers to a project's term rules.
+type ruleDecisions struct {
+	// rules are the ones a person decided, in force or set aside, by id, as
+	// they read now.
+	rules map[string]contextop.Record
+	// by are the members whose admitted answers decided each of them.
+	by       map[string][]platstore.Pusher
+	language model.LocaleID
+}
+
+// readDecisions reads the answers among the operations admitted, about the term
+// rules of records.
+func readDecisions(admitted []admission.Entry, records []contextop.Record, language model.LocaleID) ruleDecisions {
+	d := ruleDecisions{rules: map[string]contextop.Record{}, by: map[string][]platstore.Pusher{}, language: language}
+	for _, r := range records {
+		if _, ok := r.Rule(); ok && (r.Established || r.Status == optypes.StatusDropped) {
+			d.rules[r.ID] = r
+		}
+	}
+	for _, e := range admitted {
+		rule, err := contextop.RuleOf(e.Op.Kind)
+		if err != nil || !rule.Context() || !rule.Governs() || e.PushedBy.UserID == "" {
+			continue
+		}
+		var body struct {
+			Target string `json:"target"`
+		}
+		if json.Unmarshal(e.Op.Payload, &body) != nil {
+			continue
+		}
+		id := cmp.Or(body.Target, e.Op.ID)
+		d.by[id] = append(d.by[id], e.PushedBy)
+	}
+	return d
+}
+
+// carriedOut names the decided rule that a terms write carries out, empty when
+// nothing shows that it does. A write says itself what its cause is, so that
+// alone shows nothing: either the server wrote it, with an answer it recorded
+// (admission.Writer, a name no push may use), or whoever pushed it also made
+// an answer about the rule that was let in. A write that also changes how
+// concepts relate, or that is made on a stream, does more than a rule.
+func (d ruleDecisions) carriedOut(e admission.Entry, w *termsWrite) string {
+	if _, ok := d.rules[w.cause]; !ok || w.more {
+		return ""
+	}
+	if e.Writer == admission.Writer && w.origin == admission.Writer {
+		return w.cause
+	}
+	if e.PushedBy.UserID != "" && slices.ContainsFunc(d.by[w.cause], func(by platstore.Pusher) bool { return samePusher(e.PushedBy, by) }) {
+		return w.cause
+	}
+	return ""
+}
+
+// give reports whether carrying out the rules named, as they read now, turns
+// the concept was into now, in everything a rule sets (sameConcept). A rule that
+// is set aside gives no word.
+func (d ruleDecisions) give(was, now termtypes.Concept, rules []string) bool {
+	var concepts []termtypes.Concept
+	if was.ID != "" {
+		concepts = append(concepts, was)
+	}
+	for _, id := range rules {
+		r := d.rules[id]
+		change := projector.WithoutRule(concepts, r, d.language, "en")
+		if r.Established {
+			change = projector.WithRule(concepts, r, d.language, false)
+		}
+		for _, id := range change.DeleteConcepts {
+			concepts = slices.DeleteFunc(concepts, func(c termtypes.Concept) bool { return c.ID == id })
+		}
+		for _, put := range change.PutConcepts {
+			if i := slices.IndexFunc(concepts, func(c termtypes.Concept) bool { return c.ID == put.ID }); i >= 0 {
+				concepts[i] = put
+			} else {
+				concepts = append(concepts, put)
+			}
+		}
+	}
+	return slices.ContainsFunc(concepts, func(c termtypes.Concept) bool { return sameConcept(c, now) })
+}
+
+// sameConcept reports whether two versions of a concept are the same in
+// everything but when each was written: the words with their standing, forms,
+// notes and dates, the advisory and Do not translate marks, and where it
+// applies. knowledge.SameWords answers another question, who wrote the words,
+// and leaves out what a check goes by.
+func sameConcept(a, b termtypes.Concept) bool {
+	plain := func(c termtypes.Concept) termtypes.Concept {
+		c = terms.NormalizedConcept(c)
+		c.CreatedAt, c.UpdatedAt = time.Time{}, time.Time{}
+		if len(c.Properties) == 0 {
+			c.Properties = nil
+		}
+		c.Terms = slices.Clone(c.Terms)
+		for i, t := range c.Terms {
+			if t.Validity == nil {
+				continue
+			}
+			v := *t.Validity
+			for _, at := range []**time.Time{&v.ValidFrom, &v.ValidTo} {
+				if *at != nil {
+					utc := (*at).UTC()
+					*at = &utc
+				}
+			}
+			c.Terms[i].Validity = &v
+		}
+		slices.SortFunc(c.Terms, func(x, y termtypes.Term) int {
+			return cmp.Or(cmp.Compare(x.Locale, y.Locale), cmp.Compare(x.Text, y.Text))
+		})
+		return c
+	}
+	x, errX := json.Marshal(plain(a))
+	y, errY := json.Marshal(plain(b))
+	return errX == nil && errY == nil && string(x) == string(y)
 }
 
 // conceptWriters names who wrote what each concept of the project's log says
@@ -269,7 +416,8 @@ func (s *Server) conceptWriters(ctx context.Context, src deckSource) (logWriters
 	slices.SortStableFunc(admitted, func(a, b admission.Entry) int {
 		return cmp.Or(cmp.Compare(a.AcceptedAt, b.AcceptedAt), cmp.Compare(a.Accepted, b.Accepted))
 	})
-	out := logWriters{of: map[string]conceptWriter{}}
+	decisions := readDecisions(admitted, src.records, src.project.DefaultSourceLanguage)
+	out := logWriters{of: map[string]conceptWriter{}, decisions: decisions}
 	says := map[string]termtypes.Concept{}
 	for _, e := range admitted {
 		if e.Op.Kind != projector.KindTerms {
@@ -280,7 +428,7 @@ func (s *Server) conceptWriters(ctx context.Context, src deckSource) (logWriters
 			// Nobody can be shown to have written what a concept says until a
 			// later write changes it.
 			slog.WarnContext(ctx, "context deck: read a terms write", "project", src.project.ID, "op", e.Op.ID, "error", err)
-			out = logWriters{of: map[string]conceptWriter{}, gap: true}
+			out = logWriters{of: map[string]conceptWriter{}, gap: true, decisions: decisions}
 			continue
 		}
 		for _, id := range w.deletes {
@@ -288,19 +436,36 @@ func (s *Server) conceptWriters(ctx context.Context, src deckSource) (logWriters
 			delete(says, id)
 			delete(out.of, id)
 		}
+		rule := decisions.carriedOut(e, w)
 		for _, c := range w.puts {
 			was, held := says[c.ID]
 			says[c.ID] = c
+			prior := out.of[c.ID]
+			// Any other write ends the run of those that carry out rules.
+			settle := func(cw conceptWriter) {
+				cw.rules, cw.asked, cw.says = nil, termtypes.Concept{}, termtypes.Concept{}
+				if rule != "" {
+					cw.asked, cw.says = was, c
+					if len(prior.rules) > 0 {
+						cw.asked = prior.asked
+					}
+					cw.rules = append(slices.Clone(prior.rules), rule)
+				}
+				out.of[c.ID] = cw
+			}
 			if held && knowledge.SameWords(was, c) {
+				if _, ok := out.of[c.ID]; ok {
+					settle(prior)
+				}
 				continue
 			}
 			if e.PushedBy.Server {
 				if _, ok := out.of[c.ID]; !ok && !out.gap {
-					out.of[c.ID] = conceptWriter{filed: true, before: was}
+					settle(conceptWriter{filed: true, before: was})
 				}
 				continue
 			}
-			out.of[c.ID] = conceptWriter{by: log.writerOf(ctx, w, c), before: was}
+			settle(conceptWriter{by: log.writerOf(ctx, w, c), before: was})
 		}
 	}
 	if reads.failed != nil {
@@ -331,6 +496,11 @@ type termsWrite struct {
 	by importedBy
 	// keeps is the suggestion it says it puts in force.
 	keeps string
+	// origin and cause are who it says wrote it, and the operation it says it
+	// carries out.
+	origin, cause string
+	// more says that it does more than put and delete concepts.
+	more bool
 	// deletes are the concepts it removes, before it puts any.
 	deletes []string
 	puts    []termtypes.Concept
@@ -363,6 +533,8 @@ func (l *termsWrites) read(ctx context.Context, e admission.Entry) (*termsWrite,
 	if origin.By == projector.OriginKeep {
 		w.keeps = origin.Cause
 	}
+	w.origin, w.cause = origin.By, origin.Cause
+	w.more = change.Stream != "" || len(change.PutRelations) > 0 || len(change.DeleteRelations) > 0
 	return w, nil
 }
 

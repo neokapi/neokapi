@@ -162,6 +162,7 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 	}
 	src.waiting = admission.WaitingIn(src.log)
 	src.waitsOn = admission.WaitingOn(src.log, src.waiting)
+	src.lapsed = admission.LapsedIn(src.log)
 	_, ops, _, verdicts, err := s.contextLogs.project(project.ID).readVerdicts(ctx, cos, project.ID)
 	if err != nil {
 		return src, err
@@ -548,6 +549,11 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	if refusal != nil {
 		return refusal
 	}
+	if len(card.waiting) == 0 && st.decidesTerm(plan) {
+		if st.member, err = s.memberEverywhere(c, st.member); err != nil {
+			return err
+		}
+	}
 	recorded, err := s.recordPlan(ctx, st, plan)
 	if err != nil {
 		if errors.Is(err, ErrOutsideReach) {
@@ -567,6 +573,10 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 			outcome = deckOutcomeWaiting
 			proposers = s.namesOf(ctx, othersThan(c, card.waitingBy), map[string]string{})
 		}
+	}
+	if outcome == deckOutcomeKept && !recorded.tookEffect() {
+		// Admission kept it as a suggestion, which another member decides.
+		outcome = deckOutcomeSuggested
 	}
 	if promoted {
 		outcome = deckOutcomeKept

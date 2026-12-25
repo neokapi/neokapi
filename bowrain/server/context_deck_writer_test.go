@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -354,7 +355,8 @@ func (env *matrixEnv) logWriteIn(t *testing.T, projectID string, by platstore.Pu
 	t.Helper()
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
 	require.NoError(t, err)
-	writer := "mxlog"
+	// A writer id belongs to whoever pushed under it first.
+	writer := "mxlog" + strings.ReplaceAll(by.UserID, "-", "")
 	if by.Server {
 		writer = admission.Writer
 	}

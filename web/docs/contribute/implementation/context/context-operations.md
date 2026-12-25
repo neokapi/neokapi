@@ -379,6 +379,44 @@ A pull writes a change of the target languages by the same rule
 `value` to the list in `kapi.yaml`. Without `was`, a list with a language of
 its own is left as it is and reported.
 
+### Store writes of an answer {#store-writes-of-an-answer}
+
+This section gives the detail for
+[Answers given on a server](../../architecture/context/context-operations.md#an-answer-takes-effect-where-it-is-given).
+
+`projector.WithRule` returns the change that puts a rule in a project's terms,
+and `projector.WithoutRule` the change that takes it out. Both read the rule and
+the concepts, and write nothing. `terms.Place` finds the concept that a word
+joins, or opens one at the rule's point. The id of a new concept is derived from
+its words, so a checkout and a server that keep the same rule write the same
+concept. The checkout calls them from `contextOpsSession.landAt`, and the server
+from the carrier in `admission/carryout.go`.
+
+On the server, `AdmitAnswer` and the release of an approved push read which rules
+stand before and after the operations. The carrier adds a `terms.write` for each
+difference that the terms do not show yet, or a `rules.write` for a rule of the
+whole workspace. For a release it compares after all released operations, so a
+write that the push brought counts, even if it comes after the keep.
+
+A rule that an agent wrote with `kapi apply` is refused by the gate and waits as a
+suggestion. `ProjectLog.ledger` reads such an operation only once an admitted one
+names it, for example its keep. A correction that still waits is therefore no
+evidence for any rule.
+
+The operations and the writes are admitted as one answer. The writer name of
+their segment is the server's own, and a push under that name is refused. So the
+cause that such a write names can be trusted. When a member wrote a term in a
+checkout, the write counts as settled by its rule only if the same member's
+answer was admitted and the term reads as the rule gives it.
+
+`admission.CarryOutPast` handles the answers of older logs. The server calls it
+for each project whose `rules_carried_at` is empty, in one transaction per
+project, which also sets the column. The first run begins ten minutes after the
+start, so that a rolling deployment has ended. A project that fails is tried
+again an hour later, and the others go on. Servers that run side by side take
+turns at a project's lock, and the second one finds the column set. The server
+logs how many rules of a project it put in force, took out and left waiting.
+
 ### Co-authorship filters {#co-authorship-filters}
 
 The deck and a review session filter to co-authored work with

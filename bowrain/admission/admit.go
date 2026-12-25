@@ -12,13 +12,16 @@ package admission
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/graph"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -55,9 +58,14 @@ type Batch struct {
 	// write the server records. A push carries many answers and leaves it
 	// false.
 	Answer bool
-	// brings reports that the operations make what a push put in force hold in
-	// another log (bring). That was judged with the push.
-	brings bool
+	// brings reports that the operations make what a push or an answer put in
+	// force hold in another log (bring). That was judged with the first. byPush
+	// says that it was a push: what an answer or an approval changes of the rules
+	// in force asks for the review permission in the other project too.
+	brings, byPush bool
+	// carried are the operations, by id, that carry out what an answer or an
+	// approval decides about term rules (carryOut).
+	carried map[string]bool
 	// People answers whether a name a pushed operation records is an
 	// account on the server (boundActor). A pushed batch with no People
 	// accepts no recorded name but its pusher's.
@@ -117,6 +125,9 @@ type Part struct {
 // every part does (contextop.AsSuggestions). It returns what was decided for
 // each part, in order. A refused part refuses the whole append, and nothing
 // is written.
+//
+// An answer about a term rule carries the write of the terms that puts the rule
+// in force, or takes it out (carryOut), and stands or falls with it.
 func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Principal, parts []Part) ([]contextop.Judged, error) {
 	if len(parts) == 0 {
 		return nil, nil
@@ -138,10 +149,16 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		lt  *logTx
 		j   contextop.Judged
 		adm contextop.Admission
+		// carried is what the server writes with the answer (carriesOut).
+		carried contextop.Admission
 	}
 	out := make([]judgedPart, len(parts))
 	logs := &sharedReading{tx: tx}
 	answer, suggested := false, false
+	within := make([]string, len(parts))
+	for i, part := range parts {
+		within[i] = part.Project.ID
+	}
 	for i, part := range parts {
 		project, batch := part.Project, part.Batch
 		if batch.Bind && project.Key != "" {
@@ -168,7 +185,7 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		if err := lt.settleRepeat(ctx); err != nil {
 			return nil, err
 		}
-		j, adm, err := contextop.Judge(ctx, lt, judgedAs, contextop.AdmitProject{
+		in := contextop.AdmitProject{
 			Key:          project.Key,
 			Pushed:       batch.Pushed,
 			Landing:      lt.landing,
@@ -176,11 +193,12 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			Base:         lt.base,
 			Answer:       batch.Answer,
 			Recorded:     lt.recorded,
-		}, lt.batch.Ops)
+		}
+		j, adm, err := contextop.Judge(ctx, lt, judgedAs, in, lt.batch.Ops)
 		if err != nil {
 			return nil, err
 		}
-		if err := lt.checkWrites(ctx); err != nil {
+		if err := errors.Join(lt.checkWrites(ctx), checkScopes(adm.Ops)); err != nil {
 			return nil, err
 		}
 		j.Held = append(j.Held, lt.repeated...)
@@ -196,30 +214,55 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		if err := lt.bothChanged(ctx, adm); err != nil {
 			return nil, err
 		}
+		if batch.Answer && p.Kind != principal.System {
+			reviews, err := lt.reviewsWhereItLands(ctx, p, adm, within)
+			if err != nil {
+				return nil, err
+			}
+			suggested = suggested || !reviews
+		}
+		carried, holds, err := lt.carriesOut(ctx, p, judgedAs, in, adm)
+		if err != nil {
+			return nil, err
+		}
 		answer = answer || batch.Answer
-		suggested = suggested || len(j.IDs(contextop.Suggested)) > 0
-		out[i] = judgedPart{lt: lt, j: j, adm: adm}
+		suggested = suggested || !holds || len(j.IDs(contextop.Suggested)) > 0
+		out[i] = judgedPart{lt: lt, j: j, adm: adm, carried: carried}
 	}
 	judged := make([]contextop.Judged, len(parts))
-	for i, jp := range out {
+	var before *Shared
+	for i := range out {
+		jp := &out[i]
 		if answer && suggested {
+			// The writes that carry the answer out would wait as suggestions
+			// that nobody made, so they are left out.
 			jp.j, jp.adm = contextop.AsSuggestions(jp.j, jp.adm)
+		} else if err := jp.lt.carry(&jp.adm, jp.carried); err != nil {
+			return nil, err
 		}
 		if err := jp.lt.reviewedAnswer(ctx, p, jp.adm); err != nil {
 			return nil, err
 		}
-		writes := jp.lt.storeWrites(jp.adm)
-		before, err := jp.lt.beforeWrites(ctx, writes)
-		if err != nil {
-			return nil, err
+		if before == nil {
+			var err error
+			if before, err = jp.lt.beforeWrites(ctx, jp.lt.storeWrites(jp.adm)); err != nil {
+				return nil, err
+			}
 		}
+		judged[i] = jp.j
+	}
+	for _, jp := range out {
 		if err := jp.lt.Put(ctx, jp.adm); err != nil {
 			return nil, err
 		}
-		if err := bring(ctx, tx, p, jp.lt.project, writes, before); err != nil {
+	}
+	// Every log has its own share by now, so none of it is brought to another
+	// a second time.
+	for _, jp := range out {
+		if err := bring(ctx, tx, p, jp.lt.project, jp.lt.storeWrites(jp.adm), before,
+			len(jp.lt.batch.carried) > 0, jp.lt.batch.Pushed || jp.lt.batch.byPush); err != nil {
 			return nil, err
 		}
-		judged[i] = jp.j
 	}
 	return judged, nil
 }
@@ -321,6 +364,32 @@ func (l *logTx) checkWrites(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// checkScopes refuses a context operation whose rule holds in a time that the
+// terms cannot keep (termsinput.Validity), also where it would only suggest the
+// rule: nobody could put it in force.
+func checkScopes(ops []workspace.Op) error {
+	for _, op := range ops {
+		if !strings.HasPrefix(op.Kind, contextop.OpKindPrefix) {
+			continue
+		}
+		var body struct {
+			Scope contextop.Scope `json:"scope"`
+		}
+		if json.Unmarshal(op.Payload, &body) != nil {
+			continue
+		}
+		if err := ScopeWritable(body.Scope); err != nil {
+			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind, Err: err}
+		}
+	}
+	return nil
+}
+
+// ScopeWritable refuses a scope whose dates the terms cannot keep.
+func ScopeWritable(s contextop.Scope) error {
+	return termsinput.Validity(&graph.Validity{ValidFrom: s.ValidFrom, ValidTo: s.ValidTo})
 }
 
 // WarnUnread names the operations of a project's log that a read of it could

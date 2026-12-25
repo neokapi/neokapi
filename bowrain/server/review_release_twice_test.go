@@ -11,6 +11,8 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
@@ -45,10 +47,16 @@ func create(c termtypes.Concept) sentEdit {
 // change-set that waits for review.
 func (env *matrixEnv) pushTwice(t *testing.T, f *matrixFixture, at checkout, edits ...sentEdit) *knowledge.ChangeSet {
 	t.Helper()
-	var ops []workspace.Op
+	return env.pushTwiceAfter(t, f, at, nil, "", edits...)
+}
+
+// pushTwiceAfter is pushTwice where the checkout's log holds ops before the
+// edits, which carry out cause.
+func (env *matrixEnv) pushTwiceAfter(t *testing.T, f *matrixFixture, at checkout, ops []workspace.Op, cause string, edits ...sentEdit) *knowledge.ChangeSet {
+	t.Helper()
 	proposal := &apiclient.TermsProposal{Name: "kapi push", Origin: knowledge.LegacyPushOrigin}
 	for _, e := range edits {
-		ops = append(ops, newOp(t)(projector.TermsWrite(at.key, time.Now(), projector.Origin{By: "apply"}, e.log)))
+		ops = append(ops, newOp(t)(projector.TermsWrite(at.key, time.Now(), projector.Origin{By: "apply", Cause: cause}, e.log)))
 		payload, err := json.Marshal(e.say)
 		require.NoError(t, err)
 		proposal.Ops = append(proposal.Ops, apiclient.ChangeSetOpInput{Op: string(e.op), Payload: payload})
@@ -143,6 +151,40 @@ func TestMergeRelease_ANewTerm(t *testing.T) {
 	assert.Equal(t, before, env.termsWrites(t, f), "the merge writes the term no second time")
 	assert.Len(t, res.AppliedOps, 2)
 	assert.Equal(t, 1, res.RevisionsCreated)
+}
+
+// A checkout that keeps a suggested rule writes its term, so the push brings the
+// keep, the term and the proposed change. The merge puts the rule in force with
+// the term the checkout wrote, and the server writes it no second time, then or
+// when it carries out earlier answers.
+func TestMergeRelease_AKeptRuleWithItsTerm(t *testing.T) {
+	env, f := writerEnv(t)
+	at := checkout{f.A, f.KeyA, pManager}
+	d, rule := recordRule(t, f.KeyA, payloadActor(pManager), "utilise")
+	_, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+		Project: f.KeyA, Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: payloadActor(pManager)}, Kind: contextop.KindKeep, Target: rule.ID,
+	})
+	require.NoError(t, err)
+	change := projector.WithRule(nil, rule, "en", false)
+	require.Len(t, change.PutConcepts, 1)
+	cs := env.pushTwiceAfter(t, f, at, desktopOps(t, d, f.KeyA), rule.ID, create(change.PutConcepts[0]))
+	_, held := env.judges(t, f.A, "utilise")
+	require.False(t, held, "the keep waits")
+	before := env.termsWrites(t, f)
+
+	status, res := env.approveAndMerge(t, pAdmin, f, cs)
+	require.Equal(t, http.StatusOK, status, res.Conflicts)
+	assert.Equal(t, optypes.StatusEstablished, env.ruleStatus(t, f.A, rule.ID))
+	use, held := env.judges(t, f.A, "utilise")
+	assert.True(t, held)
+	assert.Equal(t, "use", use)
+	assert.Equal(t, before, env.termsWrites(t, f))
+
+	env.setUncarried(t, f.A)
+	require.True(t, env.s.carryOutPastRules(t.Context(), env.cs))
+	assert.Empty(t, env.uncarried(t))
+	assert.Equal(t, before, env.termsWrites(t, f))
+	assert.False(t, env.asksAbout(t, f, pOwner, "utilise"))
 }
 
 // The release can be approved on its own before the change is merged. The term

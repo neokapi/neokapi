@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -252,8 +253,12 @@ func (f InForce) addWidened(project string, rules map[string]workspace.Rule) err
 
 // addLedger adds the term rules a project's context ledger established. A
 // contested rule stays established until somebody decides it.
-func (f InForce) addLedger(ctx context.Context, project string, log projector.LogReader) error {
-	records, err := contextop.NewLedger(readOnly{log}, nil).Records(ctx, contextop.Filter{Subjects: true})
+func (f InForce) addLedger(ctx context.Context, l ProjectLog) error {
+	ledger, err := l.ledger()
+	if err != nil {
+		return err
+	}
+	records, err := ledger.Records(ctx, contextop.Filter{Subjects: true})
 	if err != nil {
 		return err
 	}
@@ -263,7 +268,7 @@ func (f InForce) addLedger(ctx context.Context, project string, log projector.Lo
 		if _, ok := r.Rule(); !ok || !r.Established || r.Subject.Kind != optypes.SubjectTerm {
 			continue
 		}
-		if err := f.put(RuleKey{Kind: RuleLedger, Project: project, ID: r.ID}, struct {
+		if err := f.put(RuleKey{Kind: RuleLedger, Project: l.Project.ID, ID: r.ID}, struct {
 			Subject optypes.Subject `json:"subject"`
 			Scope   contextop.Scope `json:"scope"`
 		}{r.Subject, r.Scope}); err != nil {
@@ -286,7 +291,50 @@ type ProjectLog struct {
 	Entries []Entry
 	// Suggestions are the open suggestions of the log, where they were read.
 	Suggestions []workspace.Op
-	Blobs       ObjectReader
+	// Refused are the operations of the context ledger that the gate refused,
+	// such as a rule that an agent wrote (ledger).
+	Refused []workspace.Op
+	Blobs   ObjectReader
+}
+
+// ledger reads the context ledger of the log. An operation the gate refused is a
+// suggestion, and once somebody keeps it, what it says is in force. So the
+// refused operations that an entry names are in it, as suggestions. Any other
+// takes no effect and is left out: one that waits for a review must not back a
+// rule before the review.
+func (l ProjectLog) ledger() (*contextop.Ledger, error) {
+	log := &gatedLog{r: l.Blobs, project: l.Project.ID}
+	in, held := map[string]bool{}, make(map[string]workspace.Op, len(l.Refused))
+	for _, op := range l.Refused {
+		held[op.ID] = op
+	}
+	for _, e := range l.Entries {
+		in[e.Op.ID] = true
+		log.ops = append(log.ops, e.Op)
+	}
+	var refused []string
+	for _, e := range l.Entries {
+		for op := e.Op; strings.HasPrefix(op.Kind, contextop.OpKindPrefix); {
+			_, target := contextop.ScopeOf(op)
+			next, ok := held[target]
+			if !ok || in[target] {
+				break
+			}
+			in[target] = true
+			refused = append(refused, target)
+			log.ops = append(log.ops, next)
+			op = next
+		}
+	}
+	if len(refused) > 0 {
+		verdict, err := workspace.GateVerdict(l.Project.Key, time.Time{}, refused)
+		if err != nil {
+			return nil, err
+		}
+		log.ops = append(log.ops, verdict)
+	}
+	log.sort()
+	return contextop.NewLedger(readOnly{log}, nil), nil
 }
 
 // RulesInForce folds the admitted logs of a workspace's projects into every
@@ -323,7 +371,7 @@ func (l ProjectLog) inForce(ctx context.Context) (projectInForce, error) {
 		return projectInForce{}, err
 	}
 	out := projectInForce{rules: InForce{}, terms: TermsOf(l.Project.ID, fold, l.Entries)}
-	return out, errors.Join(out.rules.addWidened(l.Project.ID, fold.Rules), out.rules.addLedger(ctx, l.Project.ID, reader))
+	return out, errors.Join(out.rules.addWidened(l.Project.ID, fold.Rules), out.rules.addLedger(ctx, l))
 }
 
 // joinInForce is what the logs of a workspace's projects put in force

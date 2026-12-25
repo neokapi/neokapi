@@ -3603,4 +3603,16 @@ var Migrations = []storage.Migration{
 				ON activity_rollup_events(activity_id, created_at DESC);
 		`,
 	},
+	{
+		Version:     122,
+		Description: "which projects' earlier answers about rules changed the terms",
+		SQL: `
+			-- An answer about a term rule changes the project's terms with it.
+			-- rules_carried_at is when the answers a project held from before
+			-- that were carried out (admission.CarryOutPast), and NULL while
+			-- they wait. A new project has none, so it starts as done.
+			ALTER TABLE projects ADD COLUMN IF NOT EXISTS rules_carried_at TIMESTAMPTZ;
+			ALTER TABLE projects ALTER COLUMN rules_carried_at SET DEFAULT NOW();
+		`,
+	},
 }

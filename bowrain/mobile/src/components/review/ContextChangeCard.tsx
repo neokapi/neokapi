@@ -25,6 +25,7 @@ import {
   contextStatusLabel,
   contextWhereLabel,
   keepRefusedText,
+  keptBeforeText,
 } from "../../lib/labels";
 import { ContextBody } from "../ContextCard";
 import { CARD_SHADOW } from "../ReviewCard";
@@ -182,6 +183,7 @@ export function ContextChangeCard({
         : t("Written by {name}", { name: author });
   const proposed = proposedByNames(card.approval?.proposed_by, activeLocale());
   const refused = keepRefusedShown(card) ? keepRefusedReason(card) : undefined;
+  const before = keptBeforeText(card.lapsed);
 
   return (
     <View
@@ -231,6 +233,11 @@ export function ContextChangeCard({
           </Text>
         ) : null}
       </View>
+      {before ? (
+        <View testID="change-kept-before" className="bg-muted rounded-xl px-3 py-2">
+          <Text className="text-foreground text-sm">{before}</Text>
+        </View>
+      ) : null}
       {refused ? (
         <View testID="change-keep-refused" className="bg-warning rounded-xl px-3 py-2">
           <Text className="text-warning-foreground text-sm">{keepRefusedText(refused)}</Text>

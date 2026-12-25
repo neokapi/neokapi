@@ -176,8 +176,8 @@ export interface ContextAuthor {
  * they wrote it, nobody is recorded as writing it, they may not decide it,
  * they suggested a wording for it already, people disagree about it, it also
  * applies where they manage no terms, it would replace a term of another
- * project, or the terms say already what it would write. The server decides; a
- * client shows it.
+ * project, the terms say already what it would write, or the terms cannot hold
+ * its dates. The server decides; a client shows it.
  */
 export type ContextKeepRefused =
   | "own_work"
@@ -187,7 +187,8 @@ export type ContextKeepRefused =
   | "contested"
   | "elsewhere"
   | "other_project"
-  | "no_change";
+  | "no_change"
+  | "dates";
 
 /** An earlier attestation of an older revision of the item. */
 export interface ContextReview {
@@ -323,6 +324,13 @@ export interface ContextCard {
   actions: ContextAction[];
   /** Why the card offers no keep, when it offers none. */
   keep_refused?: ContextKeepRefused;
+  /**
+   * The rule was kept once and waits for an answer again: who had kept it, and
+   * whether they may no longer decide about it (`rights`), the API token they
+   * used may not (`token`), the terms say to write the word it avoids
+   * (`terms`), or they cannot hold its dates (`dates`).
+   */
+  lapsed?: { by?: string; why: "rights" | "token" | "terms" | "dates" };
   /** A keep stands as the reader's suggestion: somebody else decides the item. */
   suggests?: boolean;
   /** The bulk operation that brought the item in, when one did. */

@@ -122,6 +122,30 @@ func TestTermsChange_OverLeavesOutWhatTheLogHolds(t *testing.T) {
 	assert.False(t, over.Empty())
 }
 
+// A change names a term by its word. A concept that lists one word twice in a
+// language is put whole, so the log holds the concept as it was put.
+func TestTermsWrite_AConceptThatListsAWordTwice(t *testing.T) {
+	_, ws, _ := open(t)
+	held := concept("c-berth", "berth", model.TermPreferred)
+	held.Terms = append(held.Terms, termtypes.Term{Text: "quay", Locale: "nb", Status: model.TermPreferred})
+	put := held
+	put.Terms = []termtypes.Term{held.Terms[0],
+		{Text: "berth", Locale: held.Terms[0].Locale, Status: model.TermProposed}}
+	over, err := projector.TermsChange{PutConcepts: []termtypes.Concept{put}}.Over(map[string]termtypes.Concept{put.ID: held})
+	require.NoError(t, err)
+	for _, change := range []projector.TermsChange{{PutConcepts: []termtypes.Concept{held}}, over} {
+		op, err := projector.TermsWrite(key, time.Now(), projector.Origin{By: "test"}, change)
+		require.NoError(t, err)
+		require.NoError(t, projector.CheckWrite(t.Context(), ws, op))
+		_, err = ws.Record(t.Context(), op)
+		require.NoError(t, err)
+	}
+	fold, err := projector.FoldTerms(t.Context(), ws, key, time.Time{}, nil)
+	require.NoError(t, err)
+	require.Len(t, fold.Concepts, 1)
+	assert.Len(t, fold.Concepts[0].Terms, 2)
+}
+
 func TestTermsWriteRefusesAnEmptyChangeAndAConceptWithoutID(t *testing.T) {
 	_, err := projector.TermsWrite(key, time.Now(), projector.Origin{}, projector.TermsChange{})
 	require.Error(t, err)

@@ -745,7 +745,7 @@ func (env *matrixEnv) waitingRule(t *testing.T, f *matrixFixture, who principalK
 		Scope:   contextop.Scope{Coordinates: map[string]string{"brand": brand}},
 	})
 	require.NoError(t, err)
-	_, err = ledger.Append(t.Context(), contextop.Record{Project: f.KeyA, Actor: actor, Kind: contextop.KindKeep, Target: rule.ID})
+	_, err = ledger.Append(t.Context(), contextop.Record{Project: f.KeyA, Actor: actor, Kind: contextop.KindKeep, Target: rule.ID, Scope: rule.Scope})
 	require.NoError(t, err)
 	accepted, raw := env.pushOps(t, who, f, f.A, pushedWriter(who), desktopOps(t, d, f.KeyA)...)
 	require.True(t, accepted, raw)
