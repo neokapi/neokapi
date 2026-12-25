@@ -151,7 +151,14 @@ type translateRun struct {
 	// corrective retry (FailedDrafts).
 	failedMu sync.Mutex
 	failed   []FailedDraft
+	// leftOut holds the units kapi sent nothing for (LeftOut).
+	leftOut redaction.LeftOut
 }
+
+// LeftOut is the units kapi sent no request for, because the request still
+// held a value a redaction rule withholds. Each names its unit by its place,
+// and the unit stays owed.
+func (t *AITranslateTool) LeftOut() []*redaction.HeldError { return t.run.leftOut.All() }
 
 // FailedDrafts is the units whose reply failed draft validation after the
 // corrective retry, with the reason. None of them was given a target by this
@@ -1220,7 +1227,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 		DoNotTranslate: t.keptVerbatimFor(maskedSource),
 		VoiceGuide:     t.voiceGuide,
 		Instruction:    t.instruction,
-		BlockContext:   t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
+		BlockContext:   t.contextFor(ctx, v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
 	}
 	valid := func(resp *aiprovider.TranslateResponse) error {
 		return validateDraft(t.targetLocale, original, restore(resp.Translation), nil, nil, model.ModelCodes{})
@@ -1232,7 +1239,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(ctx, v.UnitKey(), restore(resp.Translation)) {
-		req.BlockContext = t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
+		req.BlockContext = t.contextFor(ctx, v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
 		again, rerr := t.draft(ctx, req, valid)
 		if rerr != nil {
 			return "", nil, rerr
@@ -1254,7 +1261,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
 	runs, err := tool.TranslateStructures(sourceRuns, func(seq []model.Run) ([]model.Run, error) {
 		if needsCodedRoute(seq) {
-			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 			return out, err
 		}
 		text, _, err := t.translatePlain(v, model.RunsText(seq), keep)
@@ -1380,14 +1387,14 @@ func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.
 // translateWithInlineCodes translates a block that contains inline codes
 // (translateCoded) and writes the target.
 func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
-	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 	if err != nil {
 		return err
 	}
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(v.Context(), v.UnitKey(), model.RunsText(targetRuns)) {
-		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 		if rerr != nil {
 			return rerr
 		}
@@ -1458,12 +1465,11 @@ func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model
 }
 
 // readCodedReply reads a model's reply to the tagged text of sourceRuns
-// (model.RunsModelText) back into runs, with the source's bytes in place of
-// whatever the reply holds for each code span and other text the source
-// marked NoTranslate. sourceRuns has been through model.BracketNoTranslate, so
-// every protected byte sits inside a code the restore finds it by. The
-// restore holds for every provider, including one that rewrites the inside of
-// a code.
+// (model.RunsModelText) back into runs. For each code span and other text the
+// source marked NoTranslate, it puts the source's bytes in place of whatever the
+// reply holds. sourceRuns has been through model.BracketNoTranslate, so every
+// protected byte sits inside a code the restore finds it by. The restore holds
+// for every provider, including one that rewrites the inside of a code.
 func readCodedReply(codes model.ModelCodes, reply string, sourceRuns []model.Run) []model.Run {
 	return model.RestoreNonTranslatable(codes.ParseRuns(reply, sourceRuns), sourceRuns)
 }
@@ -1563,14 +1569,25 @@ var errRepeatsRejected = errors.New("the draft repeats one a reviewer rejected")
 // A unit whose reply failed draft validation after the corrective retry is
 // left the same way, without a new draft, and recorded with the reason
 // (FailedDrafts).
+//
+// So is a unit whose request still held a value a redaction rule withholds:
+// nothing was sent for it (LeftOut).
 func (t *AITranslateTool) leaveRepeated(v tool.VariantView, err error) error {
+	if t.run.leftOut.Take(err) {
+		t.emitProgress(true, "")
+		return nil
+	}
 	if errors.Is(err, errDraftInvalid) {
 		reason := err.Error()
 		if rej, ok := errors.AsType[*draftRejection](err); ok {
 			reason = rej.reason
 		}
+		failed := FailedDraft{BlockID: v.ID(), UnitKey: v.UnitKey(), Reason: reason}
+		if entry, ok := v.Annotations()[redaction.SecretAnnotationKey].(*redaction.SecretAnnotation); ok && entry != nil {
+			failed.Place = entry.Place
+		}
 		t.run.failedMu.Lock()
-		t.run.failed = append(t.run.failed, FailedDraft{BlockID: v.ID(), UnitKey: v.UnitKey(), Reason: reason})
+		t.run.failed = append(t.run.failed, failed)
 		t.run.failedMu.Unlock()
 		t.emitProgress(true, "")
 		return nil
@@ -1919,7 +1936,7 @@ func (t *AITranslateTool) cacheFingerprint(ctx context.Context, b *model.Block) 
 	if b == nil {
 		return t.configFP
 	}
-	if d := t.contextFor(ctx, b.ID, b.Name, b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
+	if d := t.contextFor(ctx, b.ID, blockKey(b), b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
 		return blockstore.ReuseConfig(t.configFP+":"+d, b)
 	}
 	return blockstore.ReuseConfig(t.configFP, b)
@@ -2097,11 +2114,35 @@ func indexOfEntry(all []blockEntry, e blockEntry) int {
 
 // blockKey is where the block lives in the document, `app.settings.title`, the
 // thing that makes a bare "Save" mean something. Readers put it in Name.
+//
+// A Markdown reader names a block after the headings above it, in their own
+// words. Under a redaction policy the block's structural address is sent in
+// place of that name (`h/h#2/p`), since a rule cannot find a value in the form a
+// heading gives it there.
 func blockKey(b *model.Block) string {
 	if b == nil {
 		return ""
 	}
+	if redaction.EntryOf(b) != nil {
+		if addr := b.StructuralAddress(); addr != "" {
+			return addr
+		}
+	}
 	return strings.TrimSpace(b.Name)
+}
+
+// viewKey is blockKey for a block a tool reads through its view.
+func viewKey(v tool.BlockView) string {
+	name := strings.TrimSpace(v.Name())
+	ann := v.Annotations()
+	entry, _ := ann[redaction.SecretAnnotationKey].(*redaction.SecretAnnotation)
+	if entry == nil || entry.Policy == nil {
+		return name
+	}
+	if s, ok := ann[model.AnnoStructure].(*model.StructureAnnotation); ok && s.Address != "" {
+		return s.Address
+	}
+	return name
 }
 
 // packBatches groups entries into calls. An explicit batchSize override (a
@@ -2204,6 +2245,11 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		// again rather than failing the run: the batch was our choice, not the
 		// user's, so its consequences are ours to absorb.
 		if errors.Is(err, aiprovider.ErrOutputTruncated) && len(entries) > 1 {
+			return t.splitAndRetry(ctx, entries)
+		}
+		// One block of the batch holds a value a redaction rule withholds.
+		// Halving finds it, and the others are translated without it.
+		if _, held := errors.AsType[*redaction.HeldError](err); held && len(entries) > 1 {
 			return t.splitAndRetry(ctx, entries)
 		}
 		return fmt.Errorf("translate batch: %w", err)

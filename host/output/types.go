@@ -431,6 +431,17 @@ type ExtractOutput struct {
 	// in the order the sources first named them.
 	RedactionRules string `json:"redaction_rules,omitempty"`
 	RedactionVault string `json:"redaction_vault,omitempty"`
+	// LeftOut lists the texts the files of the batch do not hold.
+	LeftOut []ExtractLeftOut `json:"left_out,omitempty"`
+}
+
+// ExtractLeftOut names the texts of one source that an extract does not hold,
+// because each still held a value a redaction rule withholds.
+type ExtractLeftOut struct {
+	File         string `json:"file"`
+	TargetLocale string `json:"target_locale"`
+	// Texts are the numbers of the texts in the file. The first text is 1.
+	Texts []int `json:"texts"`
 }
 
 func (o ExtractOutput) FormatText(w io.Writer) error {

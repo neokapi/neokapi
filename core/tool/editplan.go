@@ -10,61 +10,44 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// EditPlan is what a Transform producer returns (AD-006 Transformer model).
-// The producer is read-only — it inspects the block through a BlockView and
-// describes the rewrite; the framework applier (BaseTool dispatch) is the only
-// code that mutates the block's representation. A zero EditPlan is a no-op.
+// EditPlan is what a Transform producer returns. The producer reads the block
+// through a BlockView and describes the rewrite. The framework applier
+// (BaseTool dispatch) is the only code that changes the block. A zero EditPlan
+// changes nothing.
 //
-// Source rewrites take one of two shapes:
-//
-//   - Structured: NewRuns holds the rewritten source and Edits the
-//     span→replacement mapping (in the flattened-text rune coordinate space of
-//     the OLD runs). The applier rebases the surviving run-anchored source
-//     overlays across the rewrite (model.RemapOverlays): each span follows
-//     the text it covers. NewRuns with no Edits is a
-//     structure-only rewrite — runs added, removed, or reclassified without
-//     changing the text flattening — and the applier verifies the flattening is
-//     unchanged before re-anchoring.
-//
-//   - Opaque: ReplaceAll replaces the whole source with plain text. There is no
-//     derivable mapping, so the applier drops every source-side overlay (and any
-//     inline codes) rather than leave them dangling. Reserve this for rewrites
-//     with no structured form (an LLM rewrite, a whole-text conversion).
-//
-// A text transform (a substitution, a case conversion) takes a third shape on
-// any edition: TextEdits, positions in the edition's text and what to put
-// there, applied as change.ReplaceText. Everything the edits leave alone is
-// kept: the inline codes, the plural and select structure and the run flags.
-//
-// Secrets are the originals a recoverable transformer (redaction) vaults: the
-// applier hands them to the tool's VaultSecrets sink before the rewrite is
-// applied, so secret capture and source rewrite are atomic — a plan with
-// secrets and no sink is an error, never a silent drop.
-//
-// Targets replaces target content per variant (e.g. unredact restoring
-// originals into translated targets, a case conversion applied to a target).
-// A replaced target whose wording changes becomes a draft, because nobody has
-// read what the tool wrote, and keeps the origin that names who produced it
-// (change.Consequences).
+// A source rewrite is structured (NewRuns with Edits) or opaque (ReplaceAll). A
+// text transform, such as a substitution or a case conversion, uses TextEdits on
+// any edition.
 type EditPlan struct {
 	// NewRuns is the rewritten source for a structured transform; nil means no
-	// source rewrite.
+	// source rewrite. NewRuns with no Edits adds, removes or reclassifies runs
+	// and leaves the text as it was, which the applier verifies before it
+	// anchors the overlays again.
 	NewRuns []model.Run
 	// Edits is the structured old→new mapping for overlay rebasing, expressed
 	// against the pre-rewrite flattened source text in rune offsets, sorted
-	// ascending and non-overlapping (see model.RunEdit).
+	// ascending and non-overlapping (see model.RunEdit). Each source overlay
+	// span follows the text it covers (model.RemapOverlays).
 	Edits []model.RunEdit
 	// ReplaceAll is the opaque whole-source rewrite; mutually exclusive with
-	// NewRuns/Edits.
+	// NewRuns/Edits. It gives no mapping, so the applier drops every source
+	// overlay and any inline codes. It is for a rewrite with no structured form,
+	// such as a model's.
 	ReplaceAll *string
-	// Secrets are originals to vault atomically with the rewrite.
+	// Secrets are originals to vault atomically with the rewrite: the applier
+	// hands them to the tool's VaultSecrets sink before it applies the rewrite.
+	// A plan with secrets and no sink is an error.
 	Secrets []Secret
-	// Targets are per-variant target-run replacements.
+	// Targets are per-variant target-run replacements, as unredact makes when it
+	// restores the originals of a translation. A replaced target whose wording
+	// changes becomes a draft and keeps its origin (change.Consequences).
 	Targets map[model.EditionKey][]model.Run
 	// TextEdits are in-place text rewrites per edition; the zero key is the
 	// source. Each entry is one pass, applied as a replace_text in order, so a
-	// pass names positions in the text the passes before it left. On the source
-	// it excludes NewRuns and ReplaceAll, and on a target it excludes Targets.
+	// pass names positions in the text the passes before it left. Everything the
+	// edits leave alone is kept: the inline codes, the plural and select
+	// structure and the run flags. On the source it excludes NewRuns and
+	// ReplaceAll, and on a target it excludes Targets.
 	TextEdits map[model.EditionKey][][]change.TextEdit
 }
 
@@ -113,17 +96,19 @@ type Secret struct {
 	Category string
 	Disp     string
 	Original string
+	// Whole is the value Original is a piece of, when inline codes split it;
+	// empty when Original is the value.
+	Whole string
 	// Locale names the target the original was withheld from; empty for the
 	// source.
 	Locale model.LocaleID
 }
 
-// FullSpanEdit returns the single whole-text RunEdit mapping oldRuns'
-// flattening to newRuns' — the "everything changed" structured mapping for a
-// run rewrite whose per-span edits are not derivable. Every source overlay
-// span overlaps it, so the applier drops them all while the run structure is
-// preserved (unlike ReplaceAll, which also flattens inline codes). Returns nil
-// when the flattenings are equal — a structure-only rewrite needs no edit.
+// FullSpanEdit returns the single whole-text RunEdit that maps the flattening
+// of oldRuns to that of newRuns, for a run rewrite whose per-span edits cannot be
+// derived. Every source overlay span overlaps it, so the applier drops them all
+// and keeps the run structure, where ReplaceAll also flattens the inline codes.
+// It returns nil when the flattenings are equal: such a rewrite needs no edit.
 func FullSpanEdit(oldRuns, newRuns []model.Run) []model.RunEdit {
 	oldText, newText := model.RunsText(oldRuns), model.RunsText(newRuns)
 	if oldText == newText {
@@ -239,14 +224,15 @@ func canonicalKeys[V any](m map[model.EditionKey]V) (map[model.EditionKey]V, err
 	return out, nil
 }
 
-// applyEditPlan is the framework applier for a transform (AD-006): it vaults
-// the plan's secrets, then applies the plan's operations (Ops) through
-// change.ApplyBlock, the one function that changes a block's content. Order
-// is fail-closed: a rewrite never lands without its recovery record. The
-// source rewrite is an edit, so the block keeps the source it was read with
-// and its writer can encode the new wording; the source's overlays follow a
-// structured rewrite and every one left is in bounds; a target whose wording
-// the plan changes becomes a draft and keeps its origin.
+// applyEditPlan is the framework applier for a transform. It vaults the plan's
+// secrets, then applies the plan's operations (Ops) through change.ApplyBlock,
+// the one function that changes a block's content. The order fails closed: a
+// rewrite never lands without its recovery record.
+//
+// The source rewrite is an edit, so the block keeps the source it was read with
+// and its writer can encode the new wording. The source's overlays follow a
+// structured rewrite, and every one left is in bounds. A target whose wording the
+// plan changes becomes a draft and keeps its origin.
 func applyEditPlan(toolName string, v *blockView, block *model.Block, plan EditPlan, vault func(BlockView, []Secret) error) error {
 	ops, err := plan.Ops(block)
 	if err != nil {

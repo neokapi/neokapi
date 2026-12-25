@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/ai/prompt"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/redaction"
 	coretools "github.com/neokapi/neokapi/core/tools"
 )
 
@@ -23,6 +24,17 @@ type FailedDraft struct {
 	BlockID string
 	UnitKey string
 	Reason  string
+	// Place is where the unit stands in its document, set for a unit under a
+	// redaction policy: its key can hold a value a rule withholds.
+	Place redaction.Place
+}
+
+// Label names the unit in a message.
+func (f FailedDraft) Label() string {
+	if f.Place != (redaction.Place{}) {
+		return f.Place.String()
+	}
+	return f.UnitKey
 }
 
 // draftRejection carries why a reply cannot be kept, for the corrective retry

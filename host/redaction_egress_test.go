@@ -323,3 +323,20 @@ func TestDeeperLook_RedactsTheRestOfTheRequest(t *testing.T) {
 	assert.Contains(t, all, "Open the [REDACTED:Place]#1 to see your boats.", "the model reads a token where the value was")
 	assert.Contains(t, all, "in the [REDACTED:Place]#1 records domain", "the domain shows the chunk's token")
 }
+
+// A value the files write with formatting inside, or only in a heading, is
+// withheld from the deeper look as the plain one is.
+func TestDeeperLook_WithholdsAFormattedValue(t *testing.T) {
+	useDemoProvider(t)
+	app, _ := contextOpsApp(t)
+	root := suggestProject(t, "deeperformat", redactionYAML, map[string]string{
+		"docs/a.md": "# Letters to Ada *Lovelace*\n\nWrite to Ada **Lovelace** today. You can ask Ada Lovelace anything.\n\n" +
+			"Read [Ada `Lovelace`](https://example.com) first.\n\nYou reach Ada\nLovelace by post.\n",
+	})
+	require.NoError(t, os.WriteFile(filepath.Join(root, "redact.yaml"), []byte(redactRules), 0o600))
+
+	sent := exchangesSent(t)
+	_, err := app.DeeperLook(context.Background(), DeeperLookRequest{Project: recipeOf(root), DryRun: true})
+	require.NoError(t, err)
+	requireNoCallHolds(t, sent())
+}

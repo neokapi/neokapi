@@ -799,6 +799,9 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 	}
 
 	waitErr := wait()
+	for _, line := range leftOutLines(chain.main) {
+		warnf(progress, "warning: %s: %s\n", termtext.Path(filePath), line)
+	}
 	// The executor has finished draining; cancel and join the feeder so it
 	// never leaks. On a tool error the tools stop early and the feeder may
 	// still be parked on an inCh send for the parts past the channel buffer.
