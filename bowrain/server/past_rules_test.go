@@ -74,6 +74,7 @@ func TestPastRules_AreCarriedOutOnce(t *testing.T) {
 	env.keptBefore(t, f, platstore.Member(matrixAdmin), ids[2])
 	ws, err := env.s.AuthStore.GetWorkspaceBySlug(t.Context(), "test")
 	require.NoError(t, err)
+	require.NoError(t, env.s.addProjectCreatorMembership(t.Context(), ws.ID, f.A, matrixAdmin), "a role in the project outlives the membership")
 	require.NoError(t, env.s.AuthStore.RemoveMember(t.Context(), ws.ID, matrixAdmin, []platauth.Role{platauth.RoleAdmin}))
 	require.Empty(t, env.uncarried(t), "a project created today holds no such answer")
 	env.setUncarried(t, f.A)

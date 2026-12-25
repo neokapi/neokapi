@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -158,6 +161,15 @@ func (s *Server) rightsIn(ctx context.Context, cs *bstore.PostgresStore, p bstor
 		}
 	}
 	return func(ctx context.Context, by platstore.Pusher) (principal.Principal, error) {
+		if p.WorkspaceID != "" {
+			// A role in a project outlives the membership of its workspace, and
+			// gives nothing without one, as for a request.
+			if _, err := s.AuthStore.GetMembership(ctx, p.WorkspaceID, by.UserID); errors.Is(err, sql.ErrNoRows) {
+				return principal.Principal{}, nil
+			} else if err != nil {
+				return principal.Principal{}, fmt.Errorf("read a workspace membership: %w", err)
+			}
+		}
 		at, err := s.principals().PusherPrincipals(p.WorkspaceID)(ctx, by)
 		if err == nil {
 			var who principal.Principal
