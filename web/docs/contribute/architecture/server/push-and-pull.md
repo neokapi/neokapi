@@ -706,7 +706,8 @@ and does not move its position.
 The rule does not see a difference in spaces, in line breaks or in the inline
 codes alone, and it does not ask about a plural or a select. A wording that the
 server once had for another text of the project counts as one it had, because a
-text can move. An offline pull keeps the wordings that the last pull kept. The
+text can move. The server may answer for the other texts from what it read a few
+minutes ago. The file then keeps a wording that moved until a later pull. An offline pull keeps the wordings that the last pull kept. The
 rule applies where the `approved` rule does, and also over what a person wrote on
 the server.
 

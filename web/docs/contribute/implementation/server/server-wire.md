@@ -474,10 +474,19 @@ then asks for the whole ledger on its next pull.
 
 `hash` is `venue.WordingHash`: the SHA-256 of the text with every run of spaces as
 one space. The client takes the text with its character references read as
-characters, and the server compares it with both readings. The PostgreSQL store
-answers from `block_history`, first for the named text and then for the project,
-on every stream. It answers that it had a wording when the text has a translation
-the history does not show.
+characters, and the server compares it with both readings.
+
+The server first looks in the named text's own rows of `block_history`, on every
+stream, and reads them for each request. It answers that it had the wording when
+the text has a translation the history does not show. Only a wording that is not
+there is looked for in the whole project. No index leads to a wording, so the
+server reads every translation of the project into the language once and keeps the
+first 8 bytes of each hash in memory for five minutes. Requests that need the same
+read share it. A project with more than a million translations into the language is
+not searched, and the text's own history answers alone.
+
+A request that has waited 40 seconds for the read gets the code
+`wordings_pending`. The read goes on, and the client asks again up to five times.
 
 Changes to `kapi.yaml` approved on the server:
 
@@ -705,6 +714,7 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 | `claim_lookup_failed` | 503 | the server could not check the claim token of the request, which may still work; the request can be sent again |
 | `project_claim_failed` | 503 | a claim did not finish; the same token still claims the project |
 | `project_claimed_by_another` | 409 | the project of the claim token is in somebody else's workspace |
+| `wordings_pending` | 503 | the server is still reading the project's translations; the same question gets its answer later |
 | `ai_unavailable` | 503 | the AI provider is down; `Retry-After` gives the time to retry |
 | `authorization_pending`, `slow_down`, `expired_token` | 4xx | device-grant polling, as defined in RFC 8628 |
 | the context object codes | as listed | see [Context objects](#context-objects) |

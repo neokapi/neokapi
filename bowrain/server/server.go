@@ -99,6 +99,8 @@ type Server struct {
 	sourceReads sharedReads[*keptSource]
 	// keptSources is what those reads left for the next count.
 	keptSources keptSources
+	// projectWordings finds a wording in all translations of a project.
+	projectWordings projectWordings
 	// contextLogs keeps each project's context ledger log as last read,
 	// under the segments it was read from (ContextLedger).
 	contextLogs contextLogCache

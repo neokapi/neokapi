@@ -74,6 +74,9 @@ func TestSyncWordings(t *testing.T) {
 		_, _, err := client.NewWorkspaceClient(ts.URL, "test", pid, token).NeverHad(ctx, "", asked("Lagre"))
 		require.ErrorContains(t, err, "language is required")
 
+		_, _, err = client.NewWorkspaceClient(ts.URL, "test", pid, token).NeverHad(ctx, "nb", []venue.AskedWording{{Item: "en.json", Unit: "save", Hash: "Lagre"}})
+		require.ErrorContains(t, err, "named by its hash")
+
 		_, _, err = client.NewWorkspaceClient(ts.URL, "test", pid, "no-such-token").NeverHad(ctx, "nb", asked("Lagre"))
 		var se *client.StatusError
 		require.ErrorAs(t, err, &se)

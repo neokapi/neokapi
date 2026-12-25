@@ -1,6 +1,9 @@
 package store
 
 import (
+	"errors"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,7 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-func TestNeverHadWordings(t *testing.T) {
+func TestHadWordings(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
 	p, other := createTestProject(t, s), createTestProject(t, s)
@@ -39,29 +42,27 @@ func TestNeverHadWordings(t *testing.T) {
 
 	for name, tc := range map[string]struct {
 		item, unit, wording string
-		never               bool
+		had                 bool
 	}{
-		"the translation it has":                 {"a.json", "save", "Enregistrer", false},
-		"one it had before":                      {"a.json", "save", "Stocker", false},
-		"one it has on another stream":           {"a.json", "save", "Sauver", false},
-		"one with other spaces":                  {"a.json", "save", "\n Enregistrer\u00a0 ", false},
-		"its source":                             {"a.json", "open", "Open", false},
-		"an earlier source of it":                {"a.json", "save", "Store", false},
+		"the translation it has":                 {"a.json", "save", "Enregistrer", true},
+		"one it had before":                      {"a.json", "save", "Stocker", true},
+		"one it has on another stream":           {"a.json", "save", "Sauver", true},
+		"one with other spaces":                  {"a.json", "save", "\n Enregistrer\u00a0 ", true},
+		"its source":                             {"a.json", "open", "Open", true},
+		"an earlier source of it":                {"a.json", "save", "Store", true},
+		"one with a character reference":         {"c.html", "cafe", "Un caf\u00e9", true},
 		"one of another text":                    {"a.json", "open", "D\u00e9plac\u00e9", false},
-		"one of another text, other spaces":      {"a.json", "open", "\tD\u00e9plac\u00e9\r\n", false},
 		"one of a text it doesn't have":          {"gone.json", "save", "Stocker", false},
-		"one with a character reference":         {"c.html", "cafe", "Un caf\u00e9", false},
-		"a new one":                              {"a.json", "save", "Conserver", true},
-		"a new one of a text it has none of":     {"a.json", "open", "Ouvrir", true},
-		"a new one of a text it doesn't have":    {"gone.json", "save", "Conserver", true},
-		"one that only another project has":      {"a.json", "save", "Garder", true},
-		"one that differs in a letter's case":    {"a.json", "save", "enregistrer", true},
-		"one that differs in a punctuation mark": {"a.json", "save", "Enregistrer.", true},
+		"a new one":                              {"a.json", "save", "Conserver", false},
+		"a new one of a text it has none of":     {"a.json", "open", "Ouvrir", false},
+		"one that only another project has":      {"a.json", "save", "Garder", false},
+		"one that differs in a letter's case":    {"a.json", "save", "enregistrer", false},
+		"one that differs in a punctuation mark": {"a.json", "save", "Enregistrer.", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := s.NeverHadWordings(ctx, p.ID, "fr", []venue.AskedWording{{Item: tc.item, Unit: tc.unit, Hash: venue.WordingHash(tc.wording)}})
+			got, err := s.HadWordings(ctx, p.ID, "fr", []venue.AskedWording{{Item: tc.item, Unit: tc.unit, Hash: venue.WordingHash(tc.wording)}})
 			require.NoError(t, err)
-			assert.Equal(t, []bool{tc.never}, got)
+			assert.Equal(t, []bool{tc.had}, got)
 		})
 	}
 
@@ -71,15 +72,27 @@ func TestNeverHadWordings(t *testing.T) {
 		for _, w := range wordings {
 			asked = append(asked, venue.AskedWording{Item: "a.json", Unit: "old", Hash: venue.WordingHash(w)})
 		}
-		got, err := s.NeverHadWordings(ctx, p.ID, language, asked)
+		got, err := s.HadWordings(ctx, p.ID, language, asked)
 		require.NoError(t, err)
 		return got
 	}
-	assert.Equal(t, []bool{true, false, true}, ask("fr", "Neuf", "Ancien", "Nouveau"), "each in its place")
-	assert.Equal(t, []bool{true}, ask("de", "Ancien"), "another language's says nothing")
+	assert.Equal(t, []bool{false, true, false}, ask("fr", "Neuf", "Ancien", "Nouveau"), "each in its place")
+	assert.Equal(t, []bool{false}, ask("de", "Ancien"), "another language's says nothing")
 	assert.Empty(t, ask("fr"))
+
+	all := func(project, language string) []string {
+		t.Helper()
+		seen := map[string]bool{}
+		require.NoError(t, s.EachWording(ctx, project, language, func(text string) error { seen[text] = true; return nil }))
+		return slices.Sorted(maps.Keys(seen))
+	}
+	assert.Equal(t, []string{"Ancien", "D\u00e9plac\u00e9", "Enregistrer", "Sauver", "Stocker", "Un caf"}, all(p.ID, "fr"))
+	assert.Equal(t, []string{"Garder"}, all(other.ID, "fr"))
+	assert.Empty(t, all(p.ID, "de"))
+	stop := errors.New("stop")
+	require.ErrorIs(t, s.EachWording(ctx, p.ID, "fr", func(string) error { return stop }), stop)
 
 	_, err := s.db.ExecContext(ctx, `DELETE FROM block_history WHERE project_id = $1 AND text = 'Ancien'`, p.ID)
 	require.NoError(t, err)
-	assert.Equal(t, []bool{false}, ask("fr", "Neuf"), "the store can't say for a translation from before its history")
+	assert.Equal(t, []bool{true}, ask("fr", "Neuf"), "the store can't say for a translation from before its history")
 }

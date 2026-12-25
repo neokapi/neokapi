@@ -12,6 +12,10 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
+// maxPendingWordings is how often NeverHad asks again while the venue reads its
+// translations. The venue holds each question for most of a minute.
+const maxPendingWordings = 5
+
 // NeverHad reports, for each of asked, whether the venue never had that wording
 // as a translation into language. known is false for a server that cannot say,
 // such as one from before the route.
@@ -23,6 +27,12 @@ func (c *Client) NeverHad(ctx context.Context, language string, asked []venue.As
 	for from := 0; from < len(asked); from += venue.MaxAskedWordings {
 		to := min(from+venue.MaxAskedWordings, len(asked))
 		at, err := c.neverHad(ctx, language, asked[from:to])
+		for range maxPendingWordings {
+			if se, ok := errors.AsType[*StatusError](err); !ok || se.Code != venue.CodeWordingsPending {
+				break
+			}
+			at, err = c.neverHad(ctx, language, asked[from:to])
+		}
 		if se, ok := errors.AsType[*StatusError](err); ok {
 			switch se.StatusCode {
 			case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:

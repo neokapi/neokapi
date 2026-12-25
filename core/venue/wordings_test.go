@@ -17,12 +17,12 @@ func TestWordingHash(t *testing.T) {
 	}
 }
 
-func TestWordingSpacesHoldsEverySpace(t *testing.T) {
+func TestWordingSpacesHoldEverySpace(t *testing.T) {
 	var want []rune
 	for r := rune(0); r <= unicode.MaxRune; r++ {
 		if unicode.IsSpace(r) {
 			want = append(want, r)
 		}
 	}
-	assert.Equal(t, want, []rune(WordingSpaces))
+	assert.Equal(t, want, []rune(wordingSpaces))
 }

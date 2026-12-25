@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -41,15 +42,17 @@ func (s *Server) HandleSyncWordings(c *echo.Context) error {
 	if len(req.Wordings) > venue.MaxAskedWordings {
 		return apiErr(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("a request asks about at most %d wordings", venue.MaxAskedWordings))
 	}
-	never, err := reader.NeverHadWordings(c.Request().Context(), c.Param("id"), req.Language, req.Wordings)
+	for _, w := range req.Wordings {
+		if _, ok := wordingPrefix(w.Hash); !ok {
+			return apiErr(c, http.StatusBadRequest, "a wording is named by its hash")
+		}
+	}
+	never, err := s.projectWordings.neverHad(c.Request().Context(), reader, c.Param("id"), req.Language, req.Wordings)
+	if errors.Is(err, errWordingsPending) {
+		return apiErr(c, http.StatusServiceUnavailable, venue.CodeWordingsPending)
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
-	positions := []int{}
-	for i, is := range never {
-		if is {
-			positions = append(positions, i)
-		}
-	}
-	return c.JSON(http.StatusOK, map[string]any{"never": positions})
+	return c.JSON(http.StatusOK, map[string]any{"never": never})
 }

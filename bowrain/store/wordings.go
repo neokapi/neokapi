@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
@@ -12,39 +11,22 @@ import (
 
 var _ platstore.WordingReader = (*PostgresStore)(nil)
 
-// NeverHadWordings implements platstore.WordingReader from the block history,
-// which keeps the text of every translation a write brought. It reads the
-// history of the texts the wordings belong to first. Only a wording that is not
-// in it is looked for in all of the project, which reads every translation into
-// the language.
-func (s *PostgresStore) NeverHadWordings(ctx context.Context, projectID, language string, asked []venue.AskedWording) ([]bool, error) {
-	never := make([]bool, len(asked))
+// HadWordings implements platstore.WordingReader from the block history, which
+// keeps the text of every translation a write brought.
+func (s *PostgresStore) HadWordings(ctx context.Context, projectID, language string, asked []venue.AskedWording) ([]bool, error) {
+	had := make([]bool, len(asked))
 	if len(asked) == 0 {
-		return never, nil
+		return had, nil
 	}
-	had, err := s.wordingsOfTexts(ctx, projectID, language, asked)
-	if err != nil {
-		return nil, err
-	}
-	var rest []string
-	for i, a := range asked {
-		h := had[[2]string{a.Item, a.Unit}]
-		never[i] = !h.unknown && !h.hashes[a.Hash]
-		if never[i] {
-			rest = append(rest, a.Hash)
-		}
-	}
-	if len(rest) == 0 {
-		return never, nil
-	}
-	elsewhere, err := s.wordingsOfProject(ctx, projectID, language, rest)
+	texts, err := s.wordingsOfTexts(ctx, projectID, language, asked)
 	if err != nil {
 		return nil, err
 	}
 	for i, a := range asked {
-		never[i] = never[i] && !slices.Contains(elsewhere, a.Hash)
+		t := texts[[2]string{a.Item, a.Unit}]
+		had[i] = t.unknown || t.hashes[a.Hash]
 	}
-	return never, nil
+	return had, nil
 }
 
 // textWordings are the wordings a text has had in a language.
@@ -121,30 +103,27 @@ func (s *PostgresStore) wordingsOfTexts(ctx context.Context, projectID, language
 	return out, nil
 }
 
-// wordingsOfProject returns those of hashes that some text of the project has had
-// as a translation into language, on any stream. The query computes
-// venue.WordingHash.
-func (s *PostgresStore) wordingsOfProject(ctx context.Context, projectID, language string, hashes []string) ([]string, error) {
+// EachWording implements platstore.WordingReader.
+func (s *PostgresStore) EachWording(ctx context.Context, projectID, language string, fn func(text string) error) error {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT DISTINCT hash FROM (
-			SELECT encode(sha256(convert_to(btrim(regexp_replace(
-				translate(w.text, $4, repeat(' ', char_length($4))), '  +', ' ', 'g')), 'UTF8')), 'hex') AS hash
-			FROM (
-				SELECT text FROM block_history WHERE project_id = $1 AND locale = $2 AND change_type IN `+contentHistoryTypes+`
-				UNION ALL SELECT text FROM translations WHERE project_id = $1 AND locale = $2) w) had
-		 WHERE hash = ANY($3)`,
-		projectID, language, hashes, venue.WordingSpaces)
+		`SELECT text FROM block_history WHERE project_id = $1 AND locale = $2 AND change_type IN `+contentHistoryTypes+`
+		 UNION ALL SELECT text FROM translations WHERE project_id = $1 AND locale = $2`,
+		projectID, language)
 	if err != nil {
-		return nil, fmt.Errorf("look for wordings in the project: %w", err)
+		return fmt.Errorf("read the translations of the project: %w", err)
 	}
 	defer rows.Close()
-	var out []string
 	for rows.Next() {
-		var h string
-		if err := rows.Scan(&h); err != nil {
-			return nil, fmt.Errorf("read a wording of the project: %w", err)
+		var text string
+		if err := rows.Scan(&text); err != nil {
+			return fmt.Errorf("read a translation of the project: %w", err)
 		}
-		out = append(out, h)
+		if err := fn(text); err != nil {
+			return err
+		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read the translations of the project: %w", err)
+	}
+	return nil
 }
