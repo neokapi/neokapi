@@ -34,6 +34,7 @@ import { usePreviewPort } from "../lib/previewPort";
 import { api } from "../hooks/useApi";
 import type {
   ContextSyncResult,
+  ProjectServer,
   ProjectSharing,
   ShareRungID,
   ShareView,
@@ -640,6 +641,20 @@ export function venueLink(
   // The host may carry a port, as the backend reports it from the URL's host.
   const host = sharing.venue_host;
   if (host && url.hostname !== host && url.host !== host) return null;
+  return url.href;
+}
+
+/**
+ * The project's Review on its Bowrain server, where the team decides, when the
+ * URL is safe to open and names the workspace and the project.
+ */
+export function venueReviewLink(server: ProjectServer | null | undefined): string | null {
+  const link = venueLink({ venue_url: server?.url, venue_host: server?.host });
+  const { workspace, project } = venueParts(link ?? undefined);
+  if (!link || !workspace || !project) return null;
+  const url = new URL(`/${workspace}/review`, link);
+  url.searchParams.set("project", project);
+  if (server?.stream && server.stream !== "main") url.searchParams.set("stream", server.stream);
   return url.href;
 }
 

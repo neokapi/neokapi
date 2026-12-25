@@ -15,7 +15,7 @@ import { passageOf } from "./passages";
 import type { PreviewRefusal, ShareView, VenuePreviewAnswer, VenuePreviewPart } from "../types/api";
 
 /** A read that answers null, with no backend behind it, rejects instead. */
-async function required<T>(read: Promise<T | null>): Promise<T> {
+export async function required<T>(read: Promise<T | null>): Promise<T> {
   const value = await read;
   if (value === null) throw new Error(t("This project could not be read from the desktop"));
   return value;

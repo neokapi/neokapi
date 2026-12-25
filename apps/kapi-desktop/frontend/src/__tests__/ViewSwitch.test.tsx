@@ -95,33 +95,60 @@ vi.mock("../components/ContextFeedPanel", () => ({
     </div>
   ),
 }));
-vi.mock("../components/DecidePage", () => ({
-  DecidePage: ({
-    defaultSelected,
+vi.mock("../components/ContextDigestPanel", () => ({
+  ContextDigestPanel: () => <div>digest</div>,
+}));
+vi.mock("../components/ReviewPage", () => ({
+  forgetReviewPosition: vi.fn(),
+  ReviewPage: ({
+    kind,
+    row,
+    scope,
+    languages,
     onOpenDocument,
   }: {
-    defaultSelected?: string;
+    kind?: string;
+    row?: string;
+    scope?: { collection?: string; locale?: string };
+    languages?: boolean;
     onOpenDocument?: (at: PassageAddress, back: string) => void;
   }) => (
     <div>
-      questions{defaultSelected ? ` on ${defaultSelected}` : ""}
-      <button
-        onClick={() =>
-          onOpenDocument?.(
-            { doc: "docs/billing.md", block: "b2" },
-            "review:suggestions:suggested:1",
-          )
-        }
-      >
+      review of {kind ?? "everything"}
+      {row ? ` on ${row}` : ""}
+      {scope ? ` in ${scope.collection ?? "every collection"} and ${scope.locale}` : ""}
+      {languages ? "" : ", untranslated"}
+      <button onClick={() => onOpenDocument?.({ doc: "docs/billing.md", block: "b2" }, "review")}>
         open the document
       </button>
     </div>
   ),
 }));
-vi.mock("../components/ContextDigestPanel", () => ({
-  ContextDigestPanel: () => <div>digest</div>,
+vi.mock("../components/LanguagesPage", () => ({
+  LanguagesPage: ({
+    onOpenReview,
+    onBringUpToDate,
+  }: {
+    onOpenReview: () => void;
+    onBringUpToDate: () => void;
+  }) => (
+    <div>
+      <button onClick={onOpenReview}>review the translations</button>
+      <button onClick={onBringUpToDate}>translate</button>
+    </div>
+  ),
 }));
-vi.mock("../components/ReviewPage", () => ({ ReviewPage: () => <div>translations page</div> }));
+vi.mock("../components/RunnerPage", () => ({
+  RunnerPage: ({
+    onOpenReview,
+  }: {
+    onOpenReview: (scope: { collection?: string; locale?: string }) => void;
+  }) => (
+    <button onClick={() => onOpenReview({ collection: "Docs", locale: "de" })}>
+      review German in Docs
+    </button>
+  ),
+}));
 vi.mock("../components/ChecksPanel", () => ({
   ChecksPanel: ({
     onOpenContext,
@@ -185,7 +212,7 @@ import { JobFeedProvider } from "../context/JobFeedContext";
 import { capturePageview } from "../analytics";
 import { api } from "../hooks/useApi";
 import { CONTEXT_DIGEST } from "../stories/fixtures/contextDigest";
-import { MAP_ALL_KEPT, MAP_PENDING } from "@neokapi/project-screens/fixtures";
+import { MAP_PENDING } from "@neokapi/project-screens/fixtures";
 import type { TabState } from "../hooks/useTabManager";
 import type { KapiProject, WorkspaceHome } from "../types/api";
 
@@ -293,8 +320,10 @@ describe("a project's pages", () => {
     ["home", "project home", "Overview"],
     ["content", "documents page", "Documents"],
     ["content:checks", "checks page", "Checks"],
-    ["review:suggestions", "questions", "Suggestions"],
-    ["review:translations", "translations page", "Translations"],
+    // One list, so no row of tabs over it.
+    ["review", "review of everything", undefined],
+    ["review:suggestions", "review of suggestion", undefined],
+    ["review:translations", "review of translation", undefined],
     ["context", "explorer for t1", "Explore"],
     ["context:terms", "terms page", "Terms"],
     ["context:rules", "rules page", "Rules"],
@@ -310,7 +339,7 @@ describe("a project's pages", () => {
 
   it("opens a suggestion by its row", () => {
     render(<App start="review:suggestions:conflict:01J" />);
-    expect(screen.getByText(/questions on conflict:01J/)).toBeInTheDocument();
+    expect(screen.getByText(/review of suggestion on conflict:01J/)).toBeInTheDocument();
   });
 
   it("opens what an assistant reads one step inside Assistants, and comes back", async () => {
@@ -379,13 +408,27 @@ describe("a project's pages", () => {
     expect(screen.getByTestId("pinned")).toHaveTextContent("docs/b.md");
   });
 
-  it("returns from a document to the suggestion it was opened from", async () => {
+  it("returns from a document to Review, which was at its text", async () => {
     const onNavigate = vi.fn();
     render(<App start="review:suggestions" onNavigate={onNavigate} />);
     await click("open the document");
     await click("back");
-    expect(onNavigate).toHaveBeenLastCalledWith("review:suggestions:suggested:1");
-    expect(screen.getByText(/questions on suggested:1/)).toBeInTheDocument();
+    expect(onNavigate).toHaveBeenLastCalledWith("review");
+    expect(screen.getByText(/review of everything/)).toBeInTheDocument();
+  });
+
+  it("opens Review on the translations a run names", async () => {
+    render(<App start="content:languages" />);
+    await click("translate");
+    await click("review German in Docs");
+    expect(screen.getByText(/review of translation in Docs and de/)).toBeInTheDocument();
+  });
+
+  it("opens Review on every translation from Languages", async () => {
+    render(<App start="content:languages" />);
+    await click("review the translations");
+    expect(screen.getByText(/review of translation/)).toBeInTheDocument();
+    expect(screen.queryByText(/ in Docs/)).toBeNull();
   });
 
   it("keeps a document's page from text to text, and opens another one anew", async () => {
@@ -402,23 +445,6 @@ describe("a project's pages", () => {
     render(<App start="settings:assistants" onNavigate={onNavigate} />);
     await click("App settings");
     expect(onNavigate).toHaveBeenCalledWith("all:settings");
-  });
-});
-
-describe("Review with no page named", () => {
-  it("opens where something waits, and stays when that is answered", async () => {
-    const { rerender } = render(<App start="review" />);
-    expect(await screen.findByText(/questions/)).toBeInTheDocument();
-    vi.mocked(api.overviewSummary).mockResolvedValue(MAP_ALL_KEPT);
-    rerender(<App start="review" />);
-    expect(screen.getByText(/questions/)).toBeInTheDocument();
-  });
-
-  it("opens the translations when no suggestion waits", async () => {
-    vi.mocked(api.overviewSummary).mockResolvedValue(MAP_ALL_KEPT);
-    render(<App start="review" />);
-    expect(await screen.findByText("translations page")).toBeInTheDocument();
-    expect(marked()).toBe("Translations");
   });
 });
 
@@ -485,9 +511,13 @@ describe("page views", () => {
     ]);
   });
 
-  it("count Review as the page it opened, once it is known", async () => {
-    render(<App start="review" />);
-    await screen.findByText(/questions/);
-    expect(vi.mocked(capturePageview).mock.calls.map((c) => c[0])).toEqual(["projects/context"]);
+  it("count Review under one name, whatever its list is narrowed to", () => {
+    const { unmount } = render(<App start="review" />);
+    unmount();
+    render(<App start="review:suggestions" />);
+    expect(vi.mocked(capturePageview).mock.calls.map((c) => c[0])).toEqual([
+      "projects/review-queue",
+      "projects/review-queue",
+    ]);
   });
 });

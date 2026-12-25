@@ -44,7 +44,7 @@ foot:
 | Place | What you do there |
 | --- | --- |
 | [Home](#overview) | See where a project stands and what was recorded in it |
-| [Review](#decide) | Answer what waits for you: suggestions, and translations to approve |
+| [Review](#decide) | Answer what waits for you: suggestions, source texts and translations |
 | [Content](#documents) | Read the documents, see what the checks found, and translate |
 | [Context](#search-and-explore) | Look up the terms, the rules, the voice and the content memory |
 | [Settings](#project-settings) | Set up the project, connect an assistant, and share the rules |
@@ -137,32 +137,45 @@ With **All projects** picked it holds every project's.
 and **Take this reset back** undoes the reset. It's the same as
 `kapi context reset --before <session>`.
 
-## Suggestions {#decide}
+## Review {#decide}
 
-**Suggestions**, a tab of **Review**, shows a question about each suggestion an
-assistant recorded: a name spelled two ways, a word to avoid, a note about
-tone. Each one stays a suggestion until you answer it. Like `kapi rules`, it
-shows one question per suggestion, and you pick one of three answers:
+**Review** lists everything in the project that waits for you, in this order:
 
-| Answer | Key | What it does |
+- **Suggestions** an assistant recorded: a name spelled two ways, a word to
+  avoid, a note about tone.
+- **Source text** that holds its translations back until you correct or approve
+  it. See [Settle the source
+  first](/kapi/recipes/review-and-approve#settle-the-source-first).
+- **Translations** nobody has approved yet, the ones with findings first.
+
+Select a row, and beside the list you see it in its document, with the buttons
+to decide. The buttons above the list show one kind, or one language of the
+translations. `j` and `k` move through the list, and these keys decide:
+
+| Key | A suggestion | A source text or a translation |
 | --- | --- | --- |
-| **Keep** | `k` | Makes it a rule in the terms, the voice profile or the content memory. If two suggestions disagree, keeps the one you picked. |
-| **Not a rule** | `n` | Removes it. Checks stop reporting it. |
-| **Later** | `l` | Saves nothing. Checks keep reporting it, and the list shows it again next time. |
+| `a` | **Keep** makes it a rule in the terms, the voice profile or the content memory. If two suggestions disagree, it keeps the one you picked. | **Approve** |
+| `r` | **Not a rule** removes it. Checks stop reporting it. | **Reject** asks what is wrong, and the next draft gets your answer. Only a translation has it. |
+| `e` | | **Edit** opens the text in an editor above the document. |
+| `l` | **Later** saves nothing. The row comes back when you open Review again. | **Later** does the same. |
 
-Until you decide, checks report a suggestion but never fail on it. Above the
-answers you see what keeping it does. Below them you see the sentences a check
-would then report, each in its place on the page, or the sentence the suggestion
-came from. A rule you keep applies to the next check and to every
-assistant that reads the project. To decide, you need a copy of the project on
-this machine. [Review your assistant's
+Until you decide, checks report a suggestion but never fail on it. You see what
+keeping it does, and below that the sentences a check would then report, each in
+its place on the page, or the sentence the suggestion came from. A rule you keep
+applies to the next check and to every assistant that reads the project. To
+decide, you need a copy of the project on this machine. `kapi rules` asks the
+same questions. [Review your assistant's
 suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions) walks
-through it on the sample.
+through them on the sample.
 
-In a project with target languages, **Translations** is the second tab of
-**Review**. It lists the translations that wait for a person, one language at
-a time. **Open in document** shows one in its place on the page. See [Review
-and approve](/kapi/recipes/review-and-approve).
+Under a translation you see what the checks found, what was approved before for
+the same words, and who changed the text. With **Translations** picked,
+**Approve all that pass** approves the ones without findings together. **Open
+the document** shows a text on its page. See [Review and
+approve](/kapi/recipes/review-and-approve).
+
+In a project that is connected to a server, a button at the top opens the
+team's Review there. See [Working as a team](/kapi/working-as-a-team).
 
 ## Documents {#documents}
 

@@ -43,13 +43,8 @@ describe("PlaceFrame", () => {
 
   it("draws no row for a place with one page", () => {
     render(
-      <PlaceFrame
-        place="review"
-        page="suggestions"
-        facts={{ languages: false, contextOnly: false }}
-        onNavigate={vi.fn()}
-      >
-        <p>a question</p>
+      <PlaceFrame place="review" page="all" facts={facts} onNavigate={vi.fn()}>
+        <p>what waits</p>
       </PlaceFrame>,
     );
     expect(screen.queryByRole("navigation")).toBeNull();
@@ -58,18 +53,20 @@ describe("PlaceFrame", () => {
   it("names the page's command once, and copies it", async () => {
     const write = vi.spyOn(clipboard, "writeClipboardText").mockResolvedValue(undefined);
     const { rerender } = render(
-      <PlaceFrame place="review" page="suggestions" facts={facts} onNavigate={vi.fn()}>
-        <p>a question</p>
+      <PlaceFrame place="home" page="activity" facts={facts} onNavigate={vi.fn()}>
+        <p>what happened</p>
       </PlaceFrame>,
     );
-    const command = screen.getByRole("button", { name: "Copy kapi rules for the terminal" });
+    const command = screen.getByRole("button", {
+      name: "Copy kapi context log for the terminal",
+    });
     expect(document.querySelectorAll('[data-slot="page-command"]')).toHaveLength(1);
     await userEvent.click(command);
-    expect(write).toHaveBeenCalledWith("kapi rules");
+    expect(write).toHaveBeenCalledWith("kapi context log");
 
     rerender(
-      <PlaceFrame place="review" page="translations" facts={facts} onNavigate={vi.fn()}>
-        <p>a translation</p>
+      <PlaceFrame place="review" page="all" facts={facts} onNavigate={vi.fn()}>
+        <p>what waits</p>
       </PlaceFrame>,
     );
     expect(document.querySelector('[data-slot="page-command"]')).toBeNull();

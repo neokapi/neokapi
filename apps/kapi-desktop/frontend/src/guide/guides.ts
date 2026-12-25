@@ -151,7 +151,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
       steps: [
         {
           id: "list",
-          target: slot("decide-item"),
+          target: slot("review-item"),
           waitFor: PAGE_WAIT,
           before: () => navigate("review:suggestions"),
           placement: "right",
@@ -198,7 +198,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "top",
           title: t("Keep or Not a rule", "tour step title"),
           body: t(
-            "**Keep** (`k`) makes it a rule of the project. **Not a rule** (`n`) sets it aside, and **Later** (`l`) leaves it for another time. The next question opens after you answer.",
+            "**Keep** (`a`) makes it a rule of the project. **Not a rule** (`r`) sets it aside, and **Later** (`l`) leaves it for another time. The next question opens after you answer.",
             "tour step",
           ),
         },

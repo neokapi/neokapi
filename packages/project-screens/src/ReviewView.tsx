@@ -87,6 +87,8 @@ export interface ReviewViewProps {
   onFilter: (next: QueueFilter) => void;
   /** A filter of the host's own, after the language. */
   moreFilters?: ReactNode;
+  /** Suggestions are assigned to people here. False leaves out that filter. */
+  assigns?: boolean;
   /** Opens the choice of the languages the reader reviews. */
   onFollow?: () => void;
   /** What else the queue is narrowed to. */
@@ -105,10 +107,12 @@ export interface ReviewViewProps {
   loadingMore?: boolean;
   /** An act on the whole list, beside the title. */
   actions?: ReactNode;
-  /** What the last act did, in one line. */
+  /** What the last act did, in one line, or what the queue could not read. */
   notice?: ReactNode;
   /** The items the reader put off, which the list leaves out until it is asked. */
   later?: { count: number; onShow: () => void };
+  /** What is said when nothing waits, for a queue that could not read everything. */
+  emptyTitle?: string;
   /** Where the reader goes when nothing waits. */
   emptyAction?: ReactNode;
   /** Take j, k and the arrows, unless the detail holds an open editor (`data-editing`). */
@@ -127,6 +131,7 @@ export function ReviewView({
   filter,
   onFilter,
   moreFilters,
+  assigns = true,
   onFollow,
   scopes = [],
   onShowAll,
@@ -139,6 +144,7 @@ export function ReviewView({
   actions,
   notice,
   later,
+  emptyTitle,
   emptyAction,
   keyboard = true,
   className,
@@ -197,7 +203,7 @@ export function ReviewView({
           data-slot="review-filters"
           className="flex shrink-0 items-center gap-1.5 overflow-x-auto px-6 py-1 pb-3 sm:flex-wrap"
         >
-          <KindFilters counts={counts} filter={filter} onFilter={onFilter} />
+          <KindFilters counts={counts} filter={filter} onFilter={onFilter} assigns={assigns} />
           {(counts.languages.length > 1 || filter.locale) && (
             <ReviewLanguageSelect
               size="sm"
@@ -236,7 +242,7 @@ export function ReviewView({
         </div>
       )}
       <div role="status" data-slot="review-notice" className="px-6 text-sm empty:hidden">
-        {notice && <p className="pb-3">{notice}</p>}
+        {notice && <div className="pb-3">{notice}</div>}
       </div>
       <div className="min-h-0 flex-1 border-t border-border">
         {error ? (
@@ -271,7 +277,7 @@ export function ReviewView({
                 action={<ShowAll onClick={onShowAll} />}
               />
             ) : (
-              <EmptyState title={t("Nothing waits for you.")} action={emptyAction} />
+              <EmptyState title={emptyTitle ?? t("Nothing waits for you.")} action={emptyAction} />
             )}
           </PageContainer>
         ) : (
@@ -352,14 +358,16 @@ function KindFilters({
   counts,
   filter,
   onFilter,
+  assigns,
 }: {
   counts: QueueCounts;
   filter: QueueFilter;
   onFilter: (next: QueueFilter) => void;
+  assigns: boolean;
 }) {
   // What is assigned to a reader is always a suggestion.
   const kinds = counts.kinds.filter((k) => k.waiting > 0 || k.kind === filter.kind);
-  const assignable = kinds.some((k) => k.kind === "suggestion") || !!filter.assigned;
+  const assignable = assigns && (kinds.some((k) => k.kind === "suggestion") || !!filter.assigned);
   return (
     <div role="group" aria-label={t("Show")} className="flex items-center gap-1.5 sm:flex-wrap">
       <CountToggle
@@ -502,7 +510,7 @@ function QueueRow({ entry: e, showLanguage }: { entry: QueueEntry; showLanguage:
         </>
       }
     >
-      <span translate="no" className="line-clamp-2 whitespace-normal">
+      <span translate="no" dir="auto" className="line-clamp-2 whitespace-normal">
         {entryLine(e)}
       </span>
     </ListDetailItem>

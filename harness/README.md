@@ -35,7 +35,7 @@ Remove a demo when its last page goes. **shell** marks a scripted shell demo and
 | `kapi-cli-first-project`         | **shell.** A project set up from the terminal, its rules chosen, the text that breaks them fixed, and the rules committed |
 | `kapi-desktop-projects`          | **desktop.** A folder opened as a project, given a language and a collection, and its plan read |
 | `kapi-desktop-flows`             | **desktop.** Project flows: a flow gains a step, is reordered, and becomes the project default |
-| `kapi-desktop-review`            | **desktop.** The review queue, and the five layers behind one decision |
+| `kapi-desktop-review`            | **desktop.** The translations of Review, and one decided in its place   |
 | `kapi-desktop-config`            | **desktop.** Appearance, plugins, and where a provider key is stored |
 | `bowrain-cli-getting-started`    | **shell.** Your content stays in your repository: `kapi init` connects it, `push` moves the source up, and `kapi up` runs the loop on the server and pulls the results back |
 | `bowrain-cli-auth-and-workspaces` | **shell.** Pseudo-translate breaks the layout on your own screen first; `kapi auth` and `kapi workspace` then say where the content would go |
@@ -309,7 +309,7 @@ One desktop beat, fully specified:
     beat: findings
     caption: One finding, anchored on the run that raised it.
     hold: 9
-    crop: { selector: '[data-slot="review-checks"]' }
+    crop: { selector: '[data-slot="review-findings"]' }
     highlight: { selector: '[data-slot="review-finding"]' }
     text: >-
       The checks layer shows the one finding the run raised, ...

@@ -54,9 +54,11 @@ const PROJECT_PAGES: Record<Place, Record<string, PageSpec>> = {
     activity: { label: () => t("Activity"), command: "kapi context log" },
     setup: { under: "overview", needsFiles: true },
   },
+  // One list, which an address can narrow to a kind.
   review: {
-    suggestions: { label: () => t("Suggestions"), command: "kapi rules" },
-    translations: { label: () => t("Translations"), needsFiles: true, needsLanguages: true },
+    all: { label: () => t("Review") },
+    suggestions: { under: "all" },
+    translations: { under: "all", needsFiles: true, needsLanguages: true },
   },
   content: {
     documents: { label: () => t("Documents"), needsFiles: true },
@@ -187,12 +189,8 @@ export function pageCommand(
   page: string,
   facts: TabFacts | null,
 ): string | undefined {
-  if (facts?.contextOnly) {
-    // Without the files the suggestions are read rather than answered, and
-    // Explore shows the atlas.
-    if (page === "suggestions") return "kapi context review";
-    if (page === "explore") return PROJECT_PAGES.context.atlas.command;
-  }
+  // Without the files Explore shows the atlas.
+  if (facts?.contextOnly && page === "explore") return PROJECT_PAGES.context.atlas.command;
   return (facts ? PROJECT_PAGES : ALL_PAGES)[place]?.[page]?.command;
 }
 
@@ -217,8 +215,9 @@ const PROJECT_ROUTES: Readonly<Record<string, string>> = {
   "home:overview": "map",
   "home:activity": "project-settings",
   "home:setup": "setup",
-  "review:suggestions": "context",
-  "review:translations": "review",
+  "review:all": "review-queue",
+  "review:suggestions": "review-queue",
+  "review:translations": "review-queue",
   "content:checks": "checks",
   "content:run": "runner",
   "context:explore": "context",

@@ -16,8 +16,8 @@ Kapi Desktop is a Wails v3 application at `apps/kapi-desktop/` (module
 `github.com/neokapi/neokapi/kapi-desktop`). Its rail has five places:
 
 - **Home** says where things stand, and lists what was recorded.
-- **Review** holds what waits for a person: suggestions about how the project
-  writes, and translations.
+- **Review** is one list of what waits for a person: suggestions about how the
+  project writes, source texts and translations.
 - **Content** holds the documents, the languages and what the checks found.
 - **Context** holds what governs the writing: the graph explorer, the terms,
   the rules, the voice profile and the content memory.
@@ -289,7 +289,7 @@ foot. A place with more than one page shows them as tabs:
 | Place | Its pages |
 | --- | --- |
 | Home | Overview, Activity |
-| Review | Suggestions, Translations |
+| Review | One list, which its address can narrow to a kind |
 | Content | Documents, Languages, Checks |
 | Context | Explore, Terms, Rules, Voice, Content memory |
 | Settings | General, Files, Assistants, Flows, Sharing |
@@ -302,7 +302,7 @@ session file records which projects were open and not which page, so no address
 is persisted.
 
 What a project has decides which tabs it shows. Without a target language,
-Review has Suggestions alone, and Content memory is hidden. **Languages** then
+Review lists suggestions alone, and Content memory is hidden. **Languages** then
 offers the languages section of Settings in place. A context-only tab shows the
 pages that read no checkout.
 
@@ -571,22 +571,55 @@ person has not seen (`host.App.ContextStandings`, one fold of the log for
 every registered project). A project with nothing new has no row. The home
 shows no count of waiting work.
 
-### Suggestions {#decide}
+### Review {#review}
 
-**Suggestions**, the first tab of Review, shows one question for each suggestion
-about how the project writes that waits for a person. Review opens on it while a
-suggestion waits, and on Translations otherwise. The header shows the number of
-suggestions to decide and the number of rules kept. The Overview also opens it,
-and selects the row the person chose there
+Review is one list of everything in a project that waits for a person, beside a
+pane with the open item. The list, its filters and the bar with the actions are
+`ReviewView` and `DecisionBar` of `@neokapi/project-screens`, which the web
+client of a server draws too. So a kind of item has the same name, icon, answers
+and keys in both.
+
+| Kind | Waits when | Answers |
+| --- | --- | --- |
+| Suggestion | an assistant or a teammate recorded it and nobody has decided | Keep, Not a rule, Later |
+| Source text | the project's `translate_after` holds its translations back | Approve, Edit, Later |
+| Translation | nobody has approved the current text | Approve, Reject, Edit, Later |
+
+- **One order.** The suggestions come first, then the source texts, then the
+  translations language by language, the ones with findings first. `kapi status
+  --review` lists the texts in the same order.
+- **A person narrows the list and is in one place.** The filters are the kind, one
+  language, the translations with findings, and one collection. An address can
+  name a kind (`review:suggestions`, `review:translations`), and a ship-gate cell
+  or a run opens the list on its collection and language.
+- **After an answer the next item is open.** Later records nothing. The item
+  comes back when the person opens Review again.
+- **The way back is kept.** The filters and the item stay while the app runs, so
+  the [document](#the-page-of-a-document) opened from an item leads back to it.
+- **Approving many asks first.** *Approve all that pass* is there when the list
+  shows translations alone. It takes the ones without findings, names how many
+  it approves and how many stay, and checks each again as it approves it.
+
+A text is shown in its document, as a [passage](passages.md), with what the
+checks found and what was approved before for the same words. When a server
+holds the project's decisions, Review links to the project's Review there and
+shows no count of what waits on it.
+
+A tab with no checkout on this machine has no source in which to count uses and
+no texts. Its Review shows the digest instead (`host.App.ContextDigest`, the
+call that `kapi context review` lists): the conflicts, the suggestions by
+theme, the established rules and the drift, without the decisions. Rules
+already established are dropped and widened from Activity.
+
+### Suggestions in Review {#decide}
+
+A suggestion about how the project writes is one question. The Overview lists the
+suggestions too, and opens Review at the row the person chose there
 (`conflict:<id>` or `suggested:<id>`, matched against a question's own id or
 the id of one of its sides). Deciding there is for discovery and never
 blocks work. Agents and checks see a suggestion from the moment it is
 recorded, and checks keep reporting a suggestion that nobody answers.
 
-The page is a list beside a detail pane. The list has one row per suggestion
-waiting for a person. A row shows its kind as a `KindIcon`, the wording it is
-about, and how much it covers (`3 forms`, `1 word`, `1 of 1 blocks` for a
-disagreement). The pane shows one question about the selected row.
 `RulesDecideView` returns the questions that `kapi rules` prints
 (`host.App.DecideRules`). The terminal and the desktop therefore show the same
 questions in the same order:
@@ -597,52 +630,43 @@ questions in the same order:
 | A word, a note or a content-memory pair | "Keep this as a rule?", with no options |
 | A disagreement | "Which one holds?" (or "Which spelling should the project use?" for two names): one option per side, each with who suggested it, its blocks and files, and the effect of keeping it |
 
-Before the actions, a line states the effect of keeping the selected option:
+Below the options, a line states the effect of keeping the selected one:
 the blocks a check would then report, and where the rule applies ("If you keep
 "KapiMart": no block uses the other 2 forms. Applies to Website."). For a form
 typed under **Other…**, `RulesDecideConsequence` counts the effect over the
 blocks the last read counted.
 
-Below the actions, the page shows the content the answer is about, each place as
+Below that, the page shows the content the answer is about, each place as
 a [passage](passages.md) of its document with the words marked. **What becomes a
 finding** steps through the blocks a check would report once the selected option
 is kept. An option that turns nothing into a finding shows **Where it was seen**:
 the sentence that led to the suggestion. **Open the document** opens the
-[document](#the-page-of-a-document) at the text, and **Back to Suggestions**
+[document](#the-page-of-a-document) at the text, and **Back to Review**
 returns to the same question. When the place of a suggestion is not known, the
 page shows the text that was quoted, the name of the file and the reason. The
 last line names who filed the suggestion.
 
-**Keep** (`k`), **Not a rule** (`n`) and **Later** (`l`) answer the question.
+**Keep** (`a`), **Not a rule** (`r`) and **Later** (`l`) answer the question.
 The option numbers select an option. `DecideRule(tabID, id, answer, form)`
 records the answer through `host.App.DecideRule`. It makes the same calls that
-`kapi rules` makes for the same keys:
+`kapi rules` makes for the same answers:
 
 - Keep calls `DecideContextReview`, with the suggestion kept in the selected
   form, or with the selected side chosen.
 - Not a rule drops the suggestion, or every side of a disagreement.
-- Later records nothing and leaves the suggestion waiting. The page hides it
-  until the page is opened again.
+- Later records nothing and leaves the suggestion waiting.
 
-The first keep writes the `kapi.yaml` of a folder opened without one. After each
-answer, the next question is selected. When none are left, the page shows
-"Nothing to decide." with the number of rules kept and a link to the Overview.
+The first keep writes the `kapi.yaml` of a folder opened without one.
 
 [The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#decide-counting)
 describes how the counts are cached between answers.
 
 "Since you last looked" is a marker per project in this machine account's kapi
 config (`context-digest.json` under the config root). It is never stored in
-the log. What's new opens a project on Suggestions while a suggestion or
-a disagreement is waiting there, and on Activity otherwise. Suggestions moves
-the marker once it shows a question. Activity moves it when it opens, because it
-lists every operation.
-
-A tab with no checkout on this machine has no source in which to count uses.
-Its Suggestions page shows the digest instead (`host.App.ContextDigest`, the
-call that `kapi context review` lists): the conflicts, the suggestions by
-theme, the established rules and the drift, without the decisions. Rules
-already established are dropped and widened from Activity.
+the log. What's new opens a project on the suggestions of Review while a
+suggestion or a disagreement is waiting there, and on Activity otherwise. Review
+moves the marker once it lists a suggestion. Activity moves it when it opens,
+because it lists every operation.
 
 ### Sharing and the ladder of reach {#sharing-and-the-ladder-of-reach}
 
@@ -758,7 +782,7 @@ a change. It returns without extracting while a run has the project, because
 named after the work, and **Plan…**. Both appear only while the saved `kapi.yaml`
 declares a target language. `declaresTargetLanguages` in
 `frontend/src/lib/languages.ts` makes this check. Review also uses it to
-decide whether it has a Translations tab. On a project without a target
+decide whether it lists translations. On a project without a target
 language, the runner shows no view of a run to the ship gates either.
 
 The app shows the cache only through its effect. While the cache catches
