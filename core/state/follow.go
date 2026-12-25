@@ -7,7 +7,6 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -320,7 +319,7 @@ func (r Records) once() Records {
 // A block keeps the place file.Paired gives it where every text is where it was,
 // and where nothing is known of it.
 func PairTranslations(records Records, source Document, file Translated) Paired {
-	if file.Keyed && (slices.ContainsFunc(source.Units, InList) || slices.ContainsFunc(file.Units, InList)) {
+	if file.Keyed && (slices.ContainsFunc(source.Units, reconcile.InList) || slices.ContainsFunc(file.Units, reconcile.InList)) {
 		return pairApart(records.once(), source, file)
 	}
 	asked := file.Source == nil && !(file.Keyed && !slices.Contains(file.Paired, reconcile.Lost))
@@ -451,27 +450,11 @@ func naming(records []UnitState) []UnitState {
 func places(units []string, items bool) []int {
 	var out []int
 	for i, unit := range units {
-		if InList(unit) == items {
+		if reconcile.InList(unit) == items {
 			out = append(out, i)
 		}
 	}
 	return out
-}
-
-// InList reports whether a key holds the number of an item in a list, as
-// steps[3].title does.
-func InList(key string) bool {
-	for {
-		_, rest, ok := strings.Cut(key, "[")
-		if !ok {
-			return false
-		}
-		item, _, closed := strings.Cut(rest, "]")
-		if closed && item != "" && strings.Trim(item, "0123456789") == "" {
-			return true
-		}
-		key = rest
-	}
 }
 
 // guess marks the pairs that are guesses. The blocks whose source is known cut

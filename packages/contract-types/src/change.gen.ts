@@ -1070,7 +1070,10 @@ export interface OpResult {
    */
   findings?: ChangeFinding[];
   error?: ChangeError;
-  /** Current is the edition as it stands, on a stale refusal. */
+  /**
+   * Current is the edition as it stands, on a stale refusal. It is absent where
+   * another block holds the text the sender read, which the error names.
+   */
   current?: CurrentEdition;
   /**
    * BlockedBy is the index of the refused operation that kept this one from

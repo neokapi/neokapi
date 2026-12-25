@@ -135,7 +135,9 @@ type OpResult struct {
 	// found is the document's (DocResult.Findings).
 	Findings []Finding `json:"findings,omitempty"`
 	Error    *Error    `json:"error,omitempty"`
-	// Current is the edition as it stands, on a stale refusal.
+	// Current is the edition as it stands, on a stale refusal. It is absent
+	// where another block holds the text the sender read, which the error
+	// names.
 	Current *Current `json:"current,omitempty"`
 	// BlockedBy is the index of the refused operation that kept this one from
 	// being written.

@@ -136,6 +136,12 @@ func TestAnEditStaysWithItsText(t *testing.T) {
 			require.Equal(t, change.OpRefused, stale.Status)
 			assert.Equal(t, change.CodeStale, stale.Error.Code)
 			assert.Equal(t, french(harbor), p.held())
+			// The refusal names the block the text is in now. It offers no other
+			// text to send the change over.
+			now := blockReading(t, p.read(), "Unload the crates.")
+			require.NotEqual(t, before.Ref.Block, now.Ref.Block)
+			assert.Contains(t, stale.Error.Message, now.Ref.Block+" holds the text you read as "+before.Ref.Block)
+			assert.Nil(t, stale.Current)
 
 			// Sent again from a fresh read, it reaches the text it is about.
 			got := p.send(blockReading(t, p.read(), "Unload the crates."), "Déchargez toutes les caisses.")
@@ -194,6 +200,68 @@ func newUnrecordedProject(t *testing.T, f followFormat) *followProject {
 		func(p *project.KapiProject) { p.Defaults.TargetLanguages = []model.LocaleID{"fr"} })
 	t.Cleanup(a.Shutdown)
 	return &followProject{t: t, a: a, recipe: recipe, f: f}
+}
+
+// The same holds for the document's own text, and for a decision.
+func TestAChangeFromAnOldReadNamesWhereTheTextIs(t *testing.T) {
+	p := newTranslatedProject(t, followFormats[0], harbor, french(harbor))
+	before := blockReading(t, p.read(), "Unload the crates.")
+	p.writeSource(append([]string{"Wear a vest."}, harbor...)...)
+	text, fr := "Unload every crate.", before.Ref
+	fr.Edition = model.Variant("fr")
+	for _, op := range []change.Op{
+		{Kind: change.KindSetContent, At: before.Ref, IfMatch: before.Rev, Body: &change.SetContent{Text: &text}},
+		{Kind: change.KindDecide, At: fr, IfMatch: before.Editions["fr"].Rev, Body: &change.Decide{Outcome: change.OutcomeEstablish}},
+	} {
+		res, err := changeService(t, p.a, p.recipe).Apply(t.Context(), change.Set{Ops: []change.Op{op}}, change.Actor{Kind: change.ActorPerson, Name: "test"})
+		require.NoError(t, err)
+		require.Equal(t, change.OpRefused, res.Ops[0].Status, op.Kind)
+		assert.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+		assert.Contains(t, res.Ops[0].Error.Message, "p#3 holds the text you read as p#2")
+		assert.Nil(t, res.Ops[0].Current)
+	}
+}
+
+// A text somebody else changed in place is shown as it stands, and so is one
+// under a key of its own, where another key can hold the same words.
+func TestAChangeFromAnOldReadShowsTheTextThatChanged(t *testing.T) {
+	refused := func(p *followProject, b change.BlockRead) *change.Current {
+		text := "Unload every crate."
+		res, err := changeService(t, p.a, p.recipe).Apply(t.Context(), change.Set{Ops: []change.Op{
+			{Kind: change.KindSetContent, At: b.Ref, IfMatch: b.Rev, Body: &change.SetContent{Text: &text}},
+		}}, change.Actor{Kind: change.ActorPerson, Name: "test"})
+		require.NoError(t, err)
+		require.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+		require.NotNil(t, res.Ops[0].Current)
+		return res.Ops[0].Current
+	}
+	p := newTranslatedProject(t, followFormats[0], harbor, french(harbor))
+	before := blockReading(t, p.read(), "Unload the crates.")
+	p.writeSource("Moor the boat.", "Unload the boat.", "Sign the list.")
+	assert.Equal(t, "Unload the boat.", refused(p, before).Text)
+
+	// Two texts have the same translation, and somebody else changed one. The
+	// basis of the edit says that its block still has the text it was made for.
+	p = newTranslatedProject(t, followFormats[0], harbor[:3], []string{"Voilà.", "Voilà.", "Signez la liste."})
+	twin := blockReading(t, p.read(), "Unload the crates.")
+	require.Equal(t, change.OpApplied, p.send(twin, "Déchargez les caisses.").Status)
+	at, text := twin.Ref, "Déchargez tout."
+	at.Edition = model.Variant("fr")
+	res, err := changeService(t, p.a, p.recipe).Apply(t.Context(), change.Set{Ops: []change.Op{
+		{Kind: change.KindSetContent, At: at, IfMatch: twin.Editions["fr"].Rev, Basis: twin.Rev, Body: &change.SetContent{Text: &text}},
+	}}, change.Actor{Kind: change.ActorPerson, Name: "test"})
+	require.NoError(t, err)
+	require.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+	require.NotNil(t, res.Ops[0].Current)
+	assert.Equal(t, "Déchargez les caisses.", res.Ops[0].Current.Text)
+
+	keyed := followFormat{"json", func(texts []string) string {
+		return `{"moor": "` + texts[0] + `", "unload": "` + texts[1] + `"}` + "\n"
+	}}
+	p = newTranslatedProject(t, keyed, harbor[:2], french(harbor[:2]))
+	before = blockReading(t, p.read(), "Unload the crates.")
+	p.writeSource("Unload the crates.", "Unload the boat.")
+	assert.Equal(t, "Unload the boat.", refused(p, before).Text)
 }
 
 // A read of a document whose texts took other names records no edit made outside

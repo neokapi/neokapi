@@ -671,6 +671,22 @@ func seriesOf(key string) string {
 	return out.String()
 }
 
+// InList reports whether a key holds the number of an item in a list, as
+// steps[3].title does.
+func InList(key string) bool {
+	for {
+		_, rest, ok := strings.Cut(key, "[")
+		if !ok {
+			return false
+		}
+		item, _, closed := strings.Cut(rest, "]")
+		if closed && item != "" && strings.Trim(item, "0123456789") == "" {
+			return true
+		}
+		key = rest
+	}
+}
+
 // headingLevel reports whether the number at i is the level in the name of a
 // heading, such as h2 or h2#3.
 func headingLevel(name string, i int) bool {

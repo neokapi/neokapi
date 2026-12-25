@@ -376,6 +376,8 @@ func TestApply_AnEditOfAnOutdatedPageStaysWithItsText(t *testing.T) {
 	res := applyVia(t, app, tab, change.Set{Ops: []change.Op{setText(opened.Ref, opened.Rev, "Déchargez tout.")}})
 	require.Equal(t, change.SetRefused, res.Status)
 	assert.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+	assert.Contains(t, res.Ops[0].Error.Message, "p#3 holds the text you read as p#2")
+	assert.Nil(t, res.Ops[0].Current, "Review offers no other text to save the edit over")
 
 	unit, err := app.GetReviewUnit(tab, "fr", filepath.FromSlash(target), "p#3")
 	require.NoError(t, err)

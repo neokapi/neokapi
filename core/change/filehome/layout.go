@@ -359,6 +359,7 @@ func (f Formats) Facts(name string) (change.FormatFacts, bool) {
 		Editable:          info.HasReader && info.HasWriter,
 		Interchange:       info.Interchange,
 		RoundTrip:         info.RoundTrip,
+		NamesBlocksByKey:  f.Registry.NamesBlocksByKey(info.Name),
 		InlineAnnotations: info.InlineAnnotations,
 		Edit:              info.EditCapabilities,
 	}, true

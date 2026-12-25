@@ -158,7 +158,7 @@ func (a *App) pairRecorded(ctx context.Context, tf TranslatedFile, source model.
 func (a *App) editionPairs(tf TranslatedFile, source model.LocaleID, sameFormat bool) func(context.Context, []*model.Block, []*model.Block) filehome.Pairs {
 	return func(ctx context.Context, doc, file []*model.Block) filehome.Pairs {
 		paired, keyed := a.pairRecorded(ctx, tf, source, doc, file)
-		counted := func(b *model.Block) bool { return !keyed || state.InList(blockKey(b)) }
+		counted := func(b *model.Block) bool { return !keyed || reconcile.InList(blockKey(b)) }
 		return filehome.Pairs{At: paired.At, Guess: paired.Guess,
 			Rebuild: sameFormat && !slices.Contains(paired.Guess, true) && (slices.ContainsFunc(doc, counted) || slices.ContainsFunc(file, counted))}
 	}
