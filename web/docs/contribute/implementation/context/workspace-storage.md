@@ -668,7 +668,7 @@ withheld values, in kept drafts too.
 Opening the server's remote also requires a project in a workspace.
 
 `kapi pull`, `kapi push` and `kapi up` exchange the context of a project on a
-server through one helper in the venue plugin.
+server through one helper in the server plugin.
 `kapi context sync` pulls, settles a merge when `--merged` gives one,
 and pushes (`host.App.SyncProjectContext`). `kapi context sync --status`
 reports the backend and the last known distance without contacting it. Every
@@ -759,9 +759,9 @@ segments.
 Outgoing segments also leave out received operations (`Op.Received`, the
 `received` column of `workspace_ops`). The projector sets the flag in the same
 insert that records the operation, when it is a `decision.record` whose entry
-came from a venue (`state.OriginVenue`), or any write whose origin is `pull`
+came from a server (`state.OriginVenue`), or any write whose origin is `pull`
 (`projector.OriginPull`): a translation a pull wrote to its file, or terms it
-copied from the venue. The flag stays with the row in this log and is not
+copied from the server. The flag stays with the row in this log and is not
 written into a segment. The operation replays like any other. The migration
 that adds the column marks the operations a log already holds from the origin
 in each payload. An edit stored in a blob keeps its origin in the blob and is

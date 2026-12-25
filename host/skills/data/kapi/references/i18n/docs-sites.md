@@ -5,7 +5,7 @@ scores in [frameworks.yaml](frameworks.yaml)).
 
 | Stack | Grade | One-liner |
 |---|---|---|
-| **Docusaurus** | **T1** | UI strings extracted to JSON; content is whole-file copies, and kapi convergence supplies the missing drift detection. |
+| **Docusaurus** | **T1** | UI strings extracted to JSON; content is whole-file copies, and `kapi up` supplies the missing drift detection. |
 | Sphinx | T1 | Full gettext pipeline over doc paragraphs; automated but churn-heavy for living docs. |
 | Hugo | **T3, warn** | Manual key-based UI strings + per-language content copies; fully manual sync. |
 
@@ -20,7 +20,7 @@ policies apply to every generator here:
 - **Source locale strict, target locales warn.** Broken links in the source
   fail the build (source integrity matters); stale links or missing pages in
   a target locale are *pending work* and must never block the build. Drift
-  is the normal continuous state that kapi convergence exists to absorb.
+  is the normal continuous state that `kapi up` exists to absorb.
 
 ## Docusaurus: T1 (recommended)
 
@@ -30,13 +30,13 @@ policies apply to every generator here:
   `i18n/<locale>/docusaurus-plugin-content-docs/current/…`, and there is
   **zero native drift detection** on those copies: when a source page
   changes, nothing flags the translated copy.
-- **Recommended config (what earns T1):** the registry buy is **kapi project
-  convergence over the docs tree**. A `.kapi` project with content mappings
+- **Recommended config (what earns T1):** the registry buy is **`kapi up` in a
+  project over the docs tree**. A `.kapi` project with content mappings
   turns every source edit into visible pending target work, which is exactly
   the drift detection Docusaurus lacks:
   ```bash
   kapi init --target-locale nb    # then map docs/** → the i18n/nb tree in kapi.yaml
-  kapi run                        # converge: (re)translate what changed
+  kapi up                         # translate what is new or changed
   ```
   Build target locales with broken-link *warnings*, keeping strict link
   checking only for the source-locale build (the policy above).
@@ -80,7 +80,7 @@ extraction**, so every `{{ i18n "key" }}` needs a hand-written entry per
 locale, and content is per-language page copies (`content/fr/…` or
 `about.fr.md`) with no drift detection. Nothing syncs any of it.
 
-- **Mitigation (the registry buy): kapi convergence** over the i18n files and
+- **Mitigation (the registry buy): `kapi up`** over the i18n files and
   the content copies. A `.kapi` project with content mappings turns source
   edits into pending target work, replacing the manual sweep.
 - Prefer YAML for the UI-string files (`i18n/en.yaml`; Hugo accepts
@@ -92,7 +92,7 @@ locale, and content is per-language page copies (`content/fr/…` or
 - **Footguns:** missing UI keys render as empty/fallback silently (set
   `enableMissingTranslationPlaceholders = true` while developing); a page
   missing from a locale 404s or falls back per config, so click through the
-  locale nav after each converge.
+  locale nav after each `kapi up`.
 
 ## Verify (all paths)
 

@@ -147,7 +147,7 @@ Deleting:
 - `rm -rf "$(kapi state path)"` also removes the checkout's `vault/`, which in a project that uses
   redaction holds the withheld originals, local-only by design and rebuilt from
   nothing (merge any batch that is out with a translator first), and
-  the checkout's `sync/`, a venue's sync state.
+  the checkout's `sync/`, what it last exchanged with a server.
 - Deleting the workspace costs every project's terms, voice profiles, content
   memory and decisions. Tell the user to push each project to its context
   backend (`kapi context sync`) or take a copy first with
@@ -259,7 +259,7 @@ project is refused when it is written.
   `androidxml`, `resx`, `xliff`, `html`, `markdown`, `mdx`, `po` or
   `properties`), the
   comments are checked beside the values its reader extracts, by `kapi check`,
-  `--ship` and a diff-scoped check alike, and `kapi up` converges the file
+  `--ship` and a diff-scoped check alike, and `kapi up` translates the file
   exactly as it does without the key. An XML or HTML comment is named for its
   element (`comment/resources/string[greeting]`), a Markdown or MDX comment for
   its section (`comment/install/from-homebrew`), and commented-out markup,
@@ -273,7 +273,7 @@ project is refused when it is written.
   answers for them, at the next item that claims the
   file or the project's default point. Another item that matches the same
   files claims their values wherever either item is listed, so `kapi up`
-  converges those values and the comments stay at the comments-only item's
+  translates those values and the comments stay at the comments-only item's
   point. Such an item cannot also set `target`,
   `target_languages`, `redaction`, `format.config` or `format.preset`.
   Markers your own tools read in

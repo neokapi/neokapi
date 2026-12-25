@@ -295,7 +295,7 @@ pulls, merges by operation id and pushes. For a project on a server,
 (`kapi store export`, `kapi store import`) uses the same layout in one `.kpz`.
 
 A push leaves out a **received** operation (`workspace.Op.Received`): one that
-records what the project's venue sent, such as a decision read from its
+records what the project's server sent, such as a decision read from its
 ledger or a translation a pull wrote. The flag is set when the operation is
 recorded and stays with it in the log that recorded it. A segment never
 carries it, and the operation replays into the stores like any other.

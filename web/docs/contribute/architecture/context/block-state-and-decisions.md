@@ -111,11 +111,11 @@ so one decision recorded on two machines whose logs merge is one operation.
 machine receives the decisions by merging the log. Each checkout's view of the
 ledger is read from that checkout's files and stays out of the log.
 
-A decision that a pull reads from a venue's ledger (origin `venue`) is also a
+A decision that a pull reads from a server's ledger (origin `venue`) is also a
 `decision.record` operation, so a rebuild replays it. The operation is
 recorded as received, and no push sends it. The same holds for the other
-writes a pull makes from what the venue sent: the translations it writes to
-files and the terms it copies. The venue already holds them, and a push sends
+writes a pull makes from what the server sent: the translations it writes to
+files and the terms it copies. The server already holds them, and a push sends
 only what was decided and written in the checkout. A pusher who may not decide
 can push content after a pull of a project whose ledger holds decisions.
 

@@ -196,8 +196,8 @@ skips a non-translatable block skips it too:
 - The flow runner calls the `FileRunnerConfig.SeedBlockState` hook for each
   block as it leaves the reader, the cached-parse path included
   (`seededFeed`), and `host` sets the hook to `keepAsWrittenHook`.
-- `App.readBlocksAs`, the read behind status, coverage, check and
-  convergence, applies it after the read.
+- `App.readBlocksAs`, the read behind status, coverage, checks and
+  `kapi up`, applies it after the read.
 - A target file is resolved to its source (`keptProject.sourceRel`, from the
   resolved content and `expandTargetTemplate`), because each `.kapictx.yaml`
   is named for the source.
