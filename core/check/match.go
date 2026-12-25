@@ -228,12 +228,16 @@ var separatorless = []*unicode.RangeTable{
 	unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar, unicode.Tibetan,
 }
 
+// firstSeparatorless is the lowest character of the separatorless scripts, the
+// first of Thai.
+const firstSeparatorless = 0x0E01
+
 // wordRune reports whether r is the kind of character that continues a word,
 // and therefore blocks a boundary. An underscore does: `mooring_id` is one
 // token, not a use of `mooring`. Characters from separatorless scripts never
 // do — there is no boundary for them to block.
 func wordRune(r rune) bool {
-	if unicode.In(r, separatorless...) {
+	if r >= firstSeparatorless && unicode.In(r, separatorless...) {
 		return false
 	}
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'

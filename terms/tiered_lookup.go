@@ -3,6 +3,7 @@ package terms
 import (
 	"cmp"
 	"context"
+	"iter"
 	"math"
 	"slices"
 	"strings"
@@ -326,8 +327,44 @@ func LookupAllTiered(sourceText string, opts LookupOptions, terms []LocaleTerm) 
 	if sourceText == "" {
 		return nil
 	}
-	var matches []TermMatch
+	return scanTerms(check.PrepareText(sourceText), opts, slices.Values(terms))
+}
+
+// indexedTerms is a list of terms with the index that tells which of them can
+// occur in a text, for a store that is asked about many texts.
+type indexedTerms struct {
+	terms []LocaleTerm
+	index *check.FormIndex
+}
+
+func indexTerms(terms []LocaleTerm) *indexedTerms {
+	return &indexedTerms{terms: terms, index: check.NewFormIndex(func(yield func([]string) bool) {
+		for _, entry := range terms {
+			if !yield(entry.Term.Surfaces()) {
+				return
+			}
+		}
+	})}
+}
+
+// lookupAll is LookupAllTiered over the terms of the list.
+func (l *indexedTerms) lookupAll(sourceText string, opts LookupOptions) []TermMatch {
+	if sourceText == "" {
+		return nil
+	}
 	prepared := check.PrepareText(sourceText)
+	return scanTerms(prepared, opts, func(yield func(LocaleTerm) bool) {
+		for _, i := range l.index.Candidates(prepared) {
+			if !yield(l.terms[i]) {
+				return
+			}
+		}
+	})
+}
+
+// scanTerms is the scan of LookupAllTiered.
+func scanTerms(prepared *check.PreparedText, opts LookupOptions, terms iter.Seq[LocaleTerm]) []TermMatch {
+	var matches []TermMatch
 
 	type matchKey struct {
 		text string
@@ -335,7 +372,7 @@ func LookupAllTiered(sourceText string, opts LookupOptions, terms []LocaleTerm) 
 	}
 	seen := make(map[matchKey]int)
 
-	for _, entry := range terms {
+	for entry := range terms {
 		if !opts.includesConcept(entry.Concept.ID) || !matchesDomain(*entry.Concept, opts.Domains) || !matchesSource(*entry.Concept, opts.SourceFilter) || !MatchesScope(entry.Term.Validity, opts.Scope) {
 			continue
 		}

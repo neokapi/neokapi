@@ -222,6 +222,15 @@ from it (`check.Fix`, the rewrite and the blast radius skip it).
 `profile.MatchTermRulesInText` takes text without runs, such as text submitted
 for checking, and reads a reference written in it as literal characters.
 
+**Many terms, many texts.** The in-memory store lists the terms that a set of
+lookup options makes eligible once, and indexes them with `check.FormIndex`. The
+index holds one word of each form, the one the fewest forms share. `LookupAll`
+runs the matcher only for the terms whose word occurs in the text, so its cost
+follows the text and not the number of terms. The index names every term the
+matcher can find: each word of a match starts and ends where a word of the text
+does. A write to the store discards the list. The SQL stores read the terms for
+each call and scan for all of them (`LookupAllTiered`).
+
 **Source side of `term-check`.** An English source also finds a term's regular
 inflections, the endings -s, -es, -ed and -ing and -d after a final e, so "Two
 new alerts" uses `alert`. A derivation is a separate word ("translation" uses
