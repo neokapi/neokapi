@@ -48,6 +48,22 @@ describe("feed sentences", () => {
     ).toBe("Ada rejected 2 translations in Norwegian Bokmål");
   });
 
+  it("calls a test language that, as the sentence needs it", () => {
+    const said = (over: Partial<FeedEntry>) => entrySentence(entry(over), "en");
+    expect(said({ kind: "review_summary", locales: ["qps"], counts: { approved: 2 } })).toBe(
+      "Ada approved 2 translations in a test language",
+    );
+    expect(said({ kind: "convergence_activity", locales: ["qps"], counts: { produced: 1 } })).toBe(
+      "Ada drafted 1 translation in a test language",
+    );
+    expect(
+      said({ kind: "recipe_change", diff: { targets: { before: [], after: ["fr", "qps"] } } }),
+    ).toBe("Ada added French and a test language");
+    expect(said({ kind: "coverage_milestone", locales: ["qps"], counts: { percent: 90 } })).toBe(
+      "Test language reached 90%",
+    );
+  });
+
   it("says what a context change put in force and what it suggested", () => {
     const said = (counts: Record<string, number>) =>
       entrySentence(entry({ kind: "context_change", counts }), "en");

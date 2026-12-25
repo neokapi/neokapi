@@ -610,15 +610,15 @@ func qualityGateFailText(data map[string]string) (title, body string) {
 	if gate == "" || data["locale"] == "" {
 		return "Quality gate failed", "A quality gate check failed."
 	}
-	language := LanguageName(data["locale"])
+	language, in := LanguageName(data["locale"]), LanguageInSentence(data["locale"])
 	title = "Quality gate failed: " + gate + " (" + language + ")"
 	actual, required := data["actual"], data["required"]
 	// blocks counts the blocks the gate found, with the verb that agrees.
 	blocks := func(one, many string) string {
 		if actual == "1" {
-			return "1 block in " + language + " " + one
+			return "1 block in " + in + " " + one
 		}
-		return actual + " blocks in " + language + " " + many
+		return actual + " blocks in " + in + " " + many
 	}
 	switch {
 	case data["not_checked"] == "true" && gate == "translated":
@@ -626,7 +626,7 @@ func qualityGateFailText(data map[string]string) (title, body string) {
 	case data["not_checked"] == "true":
 		body = blocks("has", "have") + " no " + gate + " result."
 	case gate == "translated":
-		body = actual + " of " + required + " blocks are translated into " + language + "."
+		body = actual + " of " + required + " blocks are translated into " + in + "."
 	case gate == "checks":
 		body = blocks("fails", "fail") + " the checks."
 	case gate == "stale":
@@ -646,4 +646,13 @@ func LanguageName(id string) string {
 		return "Test language"
 	}
 	return locale.DisplayName(model.LocaleID(id))
+}
+
+// LanguageInSentence is LanguageName for a sentence that names the language
+// after "in" or "into".
+func LanguageInSentence(id string) string {
+	if locale.IsTest(model.LocaleID(id)) {
+		return "a test language"
+	}
+	return LanguageName(id)
 }

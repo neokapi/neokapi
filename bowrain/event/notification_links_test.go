@@ -184,4 +184,7 @@ func TestQualityGateFailText(t *testing.T) {
 		assert.Equal(t, tt.title, title)
 		assert.Equal(t, tt.body, body)
 	}
+	title, body := qualityGateFailText(map[string]string{"gate_name": "checks", "locale": "qps", "actual": "2"})
+	assert.Equal(t, "Quality gate failed: checks (Test language)", title)
+	assert.Equal(t, "2 blocks in a test language fail the checks.", body)
 }
