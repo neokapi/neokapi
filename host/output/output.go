@@ -263,6 +263,33 @@ type ErrorWithFields interface {
 	ErrorFields() any
 }
 
+// ErrorWithReport is an error that has more to say than one line holds. The
+// text form prints the report above the message.
+type ErrorWithReport interface {
+	error
+	WriteReport(w io.Writer)
+}
+
+// PrintErrorText prints an error for a person.
+func PrintErrorText(w io.Writer, err error) {
+	if reports, ok := errors.AsType[ErrorWithReport](err); ok {
+		reports.WriteReport(w)
+	}
+	fmt.Fprintf(w, "Error: %s\n", termtext.Error(err))
+}
+
+// ErrorWithItsReport is err with its report in the message, for a surface that
+// shows nothing but the message: an agent's tool, or a window.
+func ErrorWithItsReport(err error) error {
+	reports, ok := errors.AsType[ErrorWithReport](err)
+	if !ok {
+		return err
+	}
+	var report strings.Builder
+	reports.WriteReport(&report)
+	return fmt.Errorf("%s%w", report.String(), err)
+}
+
 // PrintError outputs an error in the appropriate format to cmd.ErrOrStderr()
 // so tests using cmd.SetErr can capture error output.
 func PrintError(cmd Command, err error, code string) {
@@ -275,7 +302,8 @@ func PrintError(cmd Command, err error, code string) {
 				_ = json.Unmarshal(data, &fields)
 			}
 			fields["error"] = err.Error()
-			if code != "" {
+			// An error that names a code of its own keeps it.
+			if _, own := fields["code"]; !own && code != "" {
 				fields["code"] = code
 			}
 			_ = printJSON(w, fields)
@@ -284,7 +312,7 @@ func PrintError(cmd Command, err error, code string) {
 		e := Error{Error: err.Error(), Code: code}
 		_ = printJSON(w, e)
 	} else {
-		fmt.Fprintf(w, "Error: %s\n", termtext.Error(err))
+		PrintErrorText(w, err)
 	}
 }
 

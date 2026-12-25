@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // The terminology and context ledger parts of a push travel in the commit
@@ -49,10 +51,14 @@ type TermsEdits struct {
 	Proposal        *TermsProposal        `json:"proposal,omitempty"`
 }
 
-// ConceptEdit is an ordinary edit of one concept the workspace holds.
+// ConceptEdit is an ordinary edit of one concept the workspace holds. Concept
+// is the concept as the project has it, and Changes what the project changed in
+// it since it last pulled. The venue makes the changes in the concept as it
+// holds it, and refuses an edit that differs from that and names none.
 type ConceptEdit struct {
 	ConceptID string              `json:"concept_id"`
 	Concept   UpdateConceptParams `json:"concept"`
+	Changes   []venue.FieldChange `json:"changes,omitempty"`
 }
 
 // RelationEdit adds an ordinary relation from SourceID.

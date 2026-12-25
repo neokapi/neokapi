@@ -76,14 +76,8 @@ func (s *Server) HandleUpdateConcept(c *echo.Context) error {
 		if len(merge.Conflicts) > 0 {
 			return refuseBothChanged(c, "concept", merge.Conflicts, conceptInfoAt(held, rev))
 		}
-		if terms.GovernedUpdate(held.Terms, next.Terms) {
-			return conceptGovernedConflict(c, "a term status transition to/from forbidden or preferred")
-		}
-		if terms.RescopedUpdate(held.Terms, next.Terms) {
-			return conceptGovernedConflict(c, "a change to where or when a term applies, or to its competitor mark")
-		}
-		if next.DoNotTranslate != held.DoNotTranslate {
-			return conceptGovernedConflict(c, "setting or clearing a concept's do-not-translate flag")
+		if why := terms.GovernedEdit(held, next); why != "" {
+			return conceptGovernedConflict(c, why)
 		}
 		if !merge.Changed {
 			return c.JSON(http.StatusOK, conceptInfoAt(held, rev))

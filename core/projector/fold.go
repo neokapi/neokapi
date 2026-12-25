@@ -13,7 +13,6 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/workspace"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // A venue that keeps its stores as read models of the log folds each project's
@@ -36,6 +35,11 @@ type Admit func(op workspace.Op) bool
 // RuleKindConcept is the kind of widened rule that puts a concept in force
 // across the workspace.
 const RuleKindConcept = "concept"
+
+// OriginPull is the origin of a write that copied what a venue held into the
+// project: its terms, or a translation a pull wrote to its file. The log keeps
+// such a write as received, and no push carries it (workspace.Op.Received).
+const OriginPull = "pull"
 
 // Origins that resolve a suggestion.
 const (
@@ -77,6 +81,10 @@ type TermsFold struct {
 	// Suggestions are the writes the gate refused that nothing has kept or
 	// dropped since, in log order.
 	Suggestions []workspace.Op
+	// Unread are the operations nobody can read, or can read in part. One
+	// that says it changed something no reader knows puts its record whole.
+	// One whose content cannot be read at all is left out.
+	Unread []string
 }
 
 // conceptRuleID is the widened rule id of a concept.
@@ -187,8 +195,15 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 	var order []string
 	for _, op := range ops {
 		steps, origin, err := decodeSteps(ctx, log, op)
+		if Unreadable(err) {
+			out.Unread = append(out.Unread, op.ID)
+			continue
+		}
 		if err != nil {
 			return nil, err
+		}
+		if unreadIn(steps) {
+			out.Unread = append(out.Unread, op.ID)
 		}
 		if demoted[op.ID] || (admit != nil && !admit(op)) {
 			if op.Kind == KindTerms || widensConcepts(steps) {
@@ -220,9 +235,12 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 			}
 			s.stamp(op.At)
 			for _, c := range s.PutConcepts {
-				c = terms.NormalizedConcept(c)
-				if prev, ok := held[c.ID]; ok && !prev.CreatedAt.IsZero() {
-					c.CreatedAt = prev.CreatedAt
+				var prev *termtypes.Concept
+				if at, ok := held[c.ID]; ok {
+					prev = &at
+				}
+				if c, err = s.foldConcept(prev, c); err != nil {
+					return nil, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
 				}
 				held[c.ID] = c
 				out.Touched[c.ID] = true
@@ -301,7 +319,7 @@ func OriginOf(op workspace.Op) (Origin, error) {
 		return Origin{}, nil
 	}
 	if err := json.Unmarshal(op.Payload, &body); err != nil {
-		return Origin{}, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
+		return Origin{}, unreadable(op, err)
 	}
 	return body.Origin, nil
 }

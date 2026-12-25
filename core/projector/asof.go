@@ -2,7 +2,7 @@ package projector
 
 import (
 	"context"
-	"slices"
+	"fmt"
 	"time"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -123,24 +123,22 @@ func VoicesAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at
 		}
 		after := op.At.After(at)
 		for _, s := range steps {
-			for _, prof := range append(slices.Clip(s.CreateProfiles), s.UpdateProfiles...) {
-				prev, ok := held[prof.ID]
+			for _, prof := range s.profiles() {
+				prev := held[prof.ID]
+				next, err := s.foldVoice(prev, *prof)
+				if err != nil {
+					return nil, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
+				}
 				st := out[prof.ID]
 				switch {
-				case !ok:
+				case prev == nil:
 					st.Held = st.Held || !after
-				case !sameProfile(prev, prof):
+				case !sameProfile(prev, &next):
 					if after {
 						st.Later++
 					}
 				}
 				out[prof.ID] = st
-				// An update that omits the constraints keeps the held ones,
-				// as the store keeps them.
-				next := *prof
-				if ok && next.Constraints == nil {
-					next.Constraints = prev.Constraints
-				}
 				held[prof.ID] = &next
 			}
 			for _, id := range s.DeleteProfiles {

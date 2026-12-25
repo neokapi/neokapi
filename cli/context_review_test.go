@@ -2,9 +2,11 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -12,7 +14,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/output"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // The person's and the assistant's halves of `kapi context`, end to end on the
@@ -265,4 +273,59 @@ func TestContextReviewChoosesASideAndChangesWhatItSays(t *testing.T) {
 
 	_, err := runContextE(t, a, "review", "--keep", chosen, "--choose", rival, "--use", "apply", "-p", recipe)
 	require.ErrorContains(t, err, "name one --keep or one --choose")
+}
+
+// Two people change one term. The command that would share it says what both
+// wrote and which command keeps a version, and that command settles it.
+func TestContextReviewChoosesAVersionOfWhatTwoPeopleChanged(t *testing.T) {
+	t.Setenv("KAPI_ACTOR", "person")
+	recipe := writeContextReviewProject(t)
+	f, err := os.OpenFile(recipe, os.O_APPEND|os.O_WRONLY, 0o600)
+	require.NoError(t, err)
+	_, err = f.WriteString("server:\n  url: https://bowrain.example/acme/both-changed\n")
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+	shared := t.TempDir()
+	host.RegisterContextRemote(project.ContextBackendVenue, func(context.Context, project.ContextBackend) (workspace.Remote, error) {
+		return workspace.NewFileRemote(shared), nil
+	})
+	machine := func() *App {
+		a := &App{}
+		a.SetWorkspaceRoot(t.TempDir())
+		t.Cleanup(a.Shutdown)
+		return a
+	}
+	mine, theirs := machine(), machine()
+	define := func(a *App, definition string) {
+		t.Helper()
+		w, err := a.Projector(t.Context(), filepath.Dir(recipe))
+		require.NoError(t, err)
+		require.NoError(t, w.With(projector.Origin{By: "import"}).Terms().AddConcept(t.Context(), termtypes.Concept{
+			ID: "save", Definition: definition, Terms: []termtypes.Term{{Text: "save", Locale: "en", Status: model.TermApproved}},
+		}))
+	}
+	define(theirs, "First.")
+	runContext(t, theirs, "sync", "-p", recipe)
+	runContext(t, mine, "sync", "-p", recipe)
+	define(theirs, "Theirs.")
+	runContext(t, theirs, "sync", "-p", recipe)
+	define(mine, "Mine.")
+
+	_, err = runContextE(t, mine, "sync", "-p", recipe)
+	require.Error(t, err)
+	var said bytes.Buffer
+	output.PrintErrorText(&said, err)
+	assert.Contains(t, said.String(), `both changed the term "save".`)
+	assert.Contains(t, said.String(), "Error: nothing was sent")
+	keep := regexp.MustCompile(`Keep theirs: +kapi context review (--choose \S+)`).FindStringSubmatch(said.String())
+	require.NotNil(t, keep, said.String())
+
+	runContext(t, mine, append([]string{"review", "-p", recipe}, strings.Fields(keep[1])...)...)
+	runContext(t, mine, "sync", "-p", recipe)
+	w, err := mine.Projector(t.Context(), filepath.Dir(recipe))
+	require.NoError(t, err)
+	now, err := w.Terms().Concepts(t.Context())
+	require.NoError(t, err)
+	require.Len(t, now, 1)
+	assert.Equal(t, "Theirs.", now[0].Definition)
 }

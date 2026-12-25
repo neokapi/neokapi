@@ -48,9 +48,8 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 			// Every read the write makes runs on this transaction, never a
 			// second pooled connection.
 			ledger := &workspaceVoiceLedger{wsID: wsID, reads: cs.LedgerReadsOn(tx), principal: who,
-				admit: func(ctx context.Context, p principal.Principal, parts []admission.Part) error {
-					_, err := admission.AdmitAnswer(ctx, applier.ContextTx(), p, parts)
-					return err
+				tx: func(ctx context.Context, do func(ctx context.Context, tx platstore.ContextTx) error) error {
+					return do(ctx, applier.ContextTx())
 				},
 				log: s.voiceLog(wsID, cs), voice: voice}
 			var err error
@@ -68,12 +67,7 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 			return voicewrite.Result{}, errNoContextTx
 		}
 		ledger = &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects}, principal: who,
-			admit: func(ctx context.Context, p principal.Principal, parts []admission.Part) error {
-				return txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-					_, err := admission.AdmitAnswer(ctx, tx, p, parts)
-					return err
-				})
-			}}
+			tx: txs.InContextTx}
 	}
 	return voicewrite.Apply(ctx, s.voiceIn(wsID), ledger, w)
 }
@@ -209,10 +203,10 @@ func postgresContentStore(cs platstore.ContentStore) (*bstore.PostgresStore, boo
 type workspaceVoiceLedger struct {
 	wsID  string
 	reads voiceLedgerReads
-	// principal is who writes, and admit stores a write's segments through
-	// admission (admission.AdmitAnswer).
+	// principal is who writes, and tx runs the append of a write's segments
+	// on the transaction they are stored on.
 	principal principal.Principal
-	admit     func(ctx context.Context, p principal.Principal, parts []admission.Part) error
+	tx        func(ctx context.Context, do func(ctx context.Context, tx platstore.ContextTx) error) error
 	// log and voice, when set, keep the workspace's voice rows as a read
 	// model of the logs, on the write's transaction (voicewrite.Projection).
 	log   *voicelog.Log
@@ -289,8 +283,11 @@ func (l *workspaceVoiceLedger) Principal(context.Context) (principal.Principal, 
 }
 
 // Admit implements voicewrite.Ledger.
-func (l *workspaceVoiceLedger) Admit(ctx context.Context, p principal.Principal, parts []admission.Part) error {
-	return l.admit(ctx, p, parts)
+func (l *workspaceVoiceLedger) Admit(ctx context.Context, p principal.Principal, projectID string, build func(*admission.Shared) ([]admission.Part, error)) error {
+	return l.tx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+		_, err := admission.AdmitOver(ctx, tx, p, projectID, build)
+		return err
+	})
 }
 
 // voicePrincipal is the principal a voice write is judged by: the one the

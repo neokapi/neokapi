@@ -189,6 +189,9 @@ func (s *Server) acceptPushLedger(c *echo.Context, m *pushCommitManifest) (bool,
 		key = workspace.ProjectKey(raw)
 	}
 	p, err := s.admissionPrincipal(c, projectID)
+	if m.Principal != nil {
+		p = *m.Principal // The worker judges the push by it.
+	}
 	var ops []workspace.Op
 	if err == nil {
 		ops, err = pushedOps(batch, key)

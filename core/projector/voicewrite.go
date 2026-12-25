@@ -21,6 +21,39 @@ import (
 // updates the one it holds, and removing a profile the checkout lacks is not
 // an error. The operation has no ID; the writer names it when recording it.
 func VoiceWrite(key workspace.ProjectKey, at time.Time, origin Origin, put []*coreprofile.VoiceProfile, remove []string) (workspace.Op, error) {
+	return voiceWrite(key, at, origin, put, remove, nil)
+}
+
+// VoiceWriteOver is VoiceWrite for a writer that read the project's log: held
+// are the profiles it has. The operation says which fields each put changes
+// there, and that a profile the log lacks is new. A put that changes nothing
+// there is left out, and ok is false where that leaves nothing to write.
+func VoiceWriteOver(key workspace.ProjectKey, at time.Time, origin Origin, held map[string]*coreprofile.VoiceProfile, put []*coreprofile.VoiceProfile, remove []string) (op workspace.Op, ok bool, err error) {
+	var changed []*coreprofile.VoiceProfile
+	for _, prof := range put {
+		if prof == nil || held[prof.ID] == nil {
+			changed = append(changed, prof)
+			continue
+		}
+		change, err := voiceKind.changeOf(held[prof.ID], *prof)
+		if err != nil {
+			return workspace.Op{}, false, err
+		}
+		if len(change.Fields) > 0 {
+			changed = append(changed, prof)
+		}
+	}
+	if len(changed) == 0 && len(remove) == 0 {
+		return workspace.Op{}, false, nil
+	}
+	if held == nil {
+		held = map[string]*coreprofile.VoiceProfile{}
+	}
+	op, err = voiceWrite(key, at, origin, changed, remove, held)
+	return op, err == nil, err
+}
+
+func voiceWrite(key workspace.ProjectKey, at time.Time, origin Origin, put []*coreprofile.VoiceProfile, remove []string, held map[string]*coreprofile.VoiceProfile) (workspace.Op, error) {
 	if len(put) == 0 && len(remove) == 0 {
 		return workspace.Op{}, errors.New("projector: a voice write puts or removes a profile")
 	}
@@ -31,6 +64,11 @@ func VoiceWrite(key workspace.ProjectKey, at time.Time, origin Origin, put []*co
 		}
 		copied := *prof
 		s.CreateProfiles = append(s.CreateProfiles, &copied)
+	}
+	if held != nil {
+		if err := s.noteOver(nil, held); err != nil {
+			return workspace.Op{}, err
+		}
 	}
 	at = at.UTC()
 	s.stamp(at)

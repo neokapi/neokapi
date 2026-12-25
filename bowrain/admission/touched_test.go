@@ -11,8 +11,8 @@ import (
 )
 
 // notAConcept names the fields of projector.TermsChange that name no concept
-// or relation.
-var notAConcept = map[string]bool{"Stream": true}
+// or relation it changes: held is what the changes are said over.
+var notAConcept = map[string]bool{"Stream": true, "held": true}
 
 // Every field of a terms change that names a concept or a relation is
 // enumerated by touchedBy. A field added to projector.TermsChange fails here

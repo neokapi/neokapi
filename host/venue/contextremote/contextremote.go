@@ -256,6 +256,16 @@ func (r *Remote) list(dir string, request func(*apiclient.Client) (apiclient.Con
 	return workspace.Listing{Names: out, Position: answer.Position, Changes: answer.Changes}, nil
 }
 
+// Authors names, by entry id, the members who sent the entries of the
+// project's log. An entry the server names nobody for is left out.
+func (r *Remote) Authors(ctx context.Context, entries []string) (map[string]string, error) {
+	c, err := r.api()
+	if err != nil {
+		return nil, err
+	}
+	return c.ContextAuthors(ctx, entries)
+}
+
 // Get reads one object, refusing one larger than a blob may be.
 func (r *Remote) Get(ctx context.Context, name string) ([]byte, error) {
 	if !workspace.ValidObjectName(name) && !workspace.ValidJudgementName(name) {

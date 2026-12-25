@@ -24,6 +24,7 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/screens"
@@ -1169,7 +1170,7 @@ func (r *LookReader) FormatText(w io.Writer) error {
 	}
 
 	fmt.Fprintln(w)
-	quoted := shellQuote(r.Path)
+	quoted := termtext.ShellArg(r.Path)
 	if r.Declared {
 		fmt.Fprintf(w, "`kapi check %s` for the report. `kapi context %s` for an assistant.\n", quoted, quoted)
 	} else {

@@ -411,14 +411,16 @@ A pass that writes many rows, such as an import or a run's
 absorbed record, collects them into one batch. The batch is recorded as one
 operation per store.
 
-Applying a `voice.write` step writes each profile in the step. A profile that
-is missing from the store is created. An existing profile is updated when its
-content differs, and the replaced version is archived. A writer that records
-into the project's log without its own checkout, such as a shared server,
-builds the operation with `projector.VoiceWrite`. That writer cannot see which
-profiles a checkout has. So the same operation applies to a checkout that never
-had the profile and to a checkout with an older version. Removing a profile
-that the checkout does not have is not an error. The profile's id is its name
+A step of a `terms.write` or a `voice.write` holds each record it puts whole, and
+beside it the changes that led there: `concept_changes` and `voice_changes` hold,
+by record id, `{new, fields: [{field, key, was, now}]}`. Applying the step makes the
+changes in the record the store has. A record that is missing from the store
+is created. An existing one is updated when its content differs, and the
+replaced version of a voice profile is archived. A writer that records into the
+project's log without its own checkout, such as a shared server, reads what the
+log holds and builds the operation with `projector.TermsChange.Over` or
+`projector.VoiceWriteOver`. Both leave out what changes nothing. Removing a
+profile that the checkout does not have is not an error. The profile's id is its name
 as spelled by `profile.Slug`. The writer records the operation next to the
 `context.edit` that describes the change. The history reads the context
 operation, and the store applies the `voice.write`.

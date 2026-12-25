@@ -452,7 +452,7 @@ function SyncDetail({
         <p
           data-slot="share-sync-error"
           role="alert"
-          className="mt-2 ml-7 font-mono text-xs text-destructive"
+          className="mt-2 ml-7 font-mono text-xs whitespace-pre-wrap text-destructive"
           translate="no"
         >
           {syncError}

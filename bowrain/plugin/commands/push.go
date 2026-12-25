@@ -168,7 +168,6 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 	}
 	pr, err := transfer.PushProject(cmd.Context(), app, proj, conn, opts)
 	if err != nil {
-		err = withConflicts(err, exchange)
 		report := failedPush(conn.Stream(), err)
 		if report != nil && output.ResolveFormat(cmd) != output.FormatText {
 			return report, errors.Join(err, output.Print(cmd, report.PushOutput))

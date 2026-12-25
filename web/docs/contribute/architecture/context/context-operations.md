@@ -798,6 +798,11 @@ records it: the server records its members' answers in each of those logs, as on
 append. Only an operation of the suggestion's own kind answers it. A keep or a
 drop that names a store write of another kind is refused.
 
+What a push changes in a concept or a voice profile reaches the logs of the other
+projects that hold it, and a change to a field that somebody else changed
+meanwhile is refused
+([Terms](terms.md#changed-in-two-places)).
+
 A member's permission can be limited to a region: some of the project's
 [coordinates](coordinates-and-governance.md). A terms write then needs the
 region at every point it changes, in every project where it lands:

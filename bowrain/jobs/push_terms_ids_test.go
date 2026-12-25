@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -25,7 +26,13 @@ import (
 // itself.
 func termsSegment(t *testing.T, writer string, changes ...projector.TermsChange) map[string]any {
 	t.Helper()
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	return termsSegmentAt(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), writer, changes...)
+}
+
+// termsSegmentAt is termsSegment for writes made at one time. A log is read in
+// the order its entries were made.
+func termsSegmentAt(t *testing.T, at time.Time, writer string, changes ...projector.TermsChange) map[string]any {
+	t.Helper()
 	var ops []workspace.Op
 	last := ""
 	for _, change := range changes {
@@ -243,4 +250,27 @@ func TestPushParts_ARelationBetweenConceptsOfTheSamePush(t *testing.T) {
 	require.NoError(t, e.push(t, "job-import", parts))
 	assert.ElementsMatch(t, []string{"c-one", "c-two", "c-three"}, conceptIDs(e.concepts(t)))
 	assert.Equal(t, []string{"r-one"}, e.relationIDs(t))
+}
+
+// A checkout that removes a relation sends the removal as an edit and in its
+// context log. The push goes through and counts it once. So does the push of a
+// second checkout that removed the same relation.
+func TestPushParts_ARemovedRelation(t *testing.T) {
+	e := newPartsEnv(t)
+	change, edits := threeConcepts(true)
+	added := termsSegment(t, "w1", change)
+	added["terms"], added["terms_author"] = edits, "user-1"
+	require.NoError(t, e.push(t, "job-add", added))
+	require.Equal(t, []string{"r-one"}, e.relationIDs(t))
+
+	for i := range 2 {
+		writer, job := fmt.Sprintf("w%d", i+2), fmt.Sprintf("job-remove-%d", i)
+		parts := termsSegmentAt(t, time.Date(2026, 1, 2+i, 0, 0, 0, 0, time.UTC), writer, projector.TermsChange{DeleteRelations: []string{"r-one"}})
+		parts["terms"], parts["terms_author"] = &apiclient.TermsEdits{RelationRemoves: []apiclient.RelationRemoval{{SourceID: "c-one", RelationID: "r-one"}}}, "user-1"
+		require.NoError(t, e.pushBlocks(t, job, "Hello "+writer, parts))
+		assert.Empty(t, e.relationIDs(t))
+		out := e.termsOutcome(t, "push-"+job)
+		assert.Equal(t, 1, out.RelationsApplied)
+		assert.Empty(t, out.Suggested)
+	}
 }

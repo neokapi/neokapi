@@ -43,6 +43,17 @@ func driveToApproved(t *testing.T, store Store, ws, csID string) {
 	require.NoError(t, store.SetChangeSetStatus(ctx, ws, csID, ChangeSetApproved))
 }
 
+// approvedByAnother submits cs, lets somebody who wrote none of it approve it,
+// and returns it as the store then holds it.
+func approvedByAnother(t *testing.T, store Store, cs ChangeSet) ChangeSet {
+	t.Helper()
+	driveToApproved(t, store, cs.WorkspaceID, cs.ID)
+	require.NoError(t, store.AddReview(t.Context(), &ChangeSetReview{WorkspaceID: cs.WorkspaceID, ChangesetID: cs.ID, Reviewer: "bob", Verdict: VerdictApprove}))
+	approved, err := store.GetChangeSet(t.Context(), cs.WorkspaceID, cs.ID)
+	require.NoError(t, err)
+	return *approved
+}
+
 // eventTypes returns the set of event types in a merge result.
 func eventTypes(res *MergeResult) map[EventType]bool {
 	out := map[EventType]bool{}
@@ -99,6 +110,51 @@ func TestMergeChangeSet_OrdinaryAppliesAndRecordsRevision(t *testing.T) {
 	types := eventTypes(res)
 	assert.True(t, types[EventConceptUpdated])
 	assert.True(t, types[EventChangeSetMerged])
+}
+
+// An op that does not say what it takes away waits for a reviewer. The merge
+// classifies the operations as it finds them, so a draft stored earlier is held
+// to the same rule.
+func TestMergeChangeSet_AnAuthorDoesNotMergeAloneWhatCanLiftARule(t *testing.T) {
+	const ws = "ws"
+	rival := term("Backup+", "en", model.TermApproved)
+	rival.CompetitorTerm = true
+	unmarked := rival
+	unmarked.CompetitorTerm = false
+	for _, tc := range []struct {
+		op      OpType
+		payload any
+	}{
+		{OpTermUpdate, TermUpdatePayload{ConceptID: "c1", Locale: "en", Text: rival.Text, Term: unmarked}},
+		{OpTermRemove, TermRemovePayload{ConceptID: "c1", Locale: "en", Text: rival.Text, From: rival.Status}},
+		{OpRelationRemove, RelationRemovePayload{RelationID: "r1"}},
+	} {
+		t.Run(string(tc.op), func(t *testing.T) {
+			ctx := t.Context()
+			tb := newSQLiteTB(t)
+			require.NoError(t, tb.AddConcept(ctx, concept("c1", term("save", "en", model.TermApproved), rival)))
+			require.NoError(t, tb.AddConcept(ctx, concept("c2", term("keep", "en", model.TermApproved))))
+			require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{ID: "r1", SourceID: "c1", TargetID: "c2", RelationType: graph.LabelReplacedBy}))
+			store := newMemStore()
+			cs := &ChangeSet{ID: "cs1", WorkspaceID: ws, Name: "Tidy", CreatedBy: "alice"}
+			require.NoError(t, store.CreateChangeSet(ctx, cs))
+			appendOp(t, store, ws, cs.ID, 0, tc.op, tc.payload)
+			merge := func() error {
+				loaded, err := store.GetChangeSet(ctx, ws, cs.ID)
+				require.NoError(t, err)
+				_, err = NewEngine(nil, tb, store).MergeChangeSet(ctx, ws, store, *loaded)
+				return err
+			}
+			require.ErrorIs(t, merge(), ErrNotMergeable)
+			c, _, err := tb.GetConcept(ctx, "c1")
+			require.NoError(t, err)
+			require.Len(t, c.Terms, 2)
+			assert.True(t, c.Terms[1].CompetitorTerm)
+
+			approvedByAnother(t, store, *cs)
+			require.NoError(t, merge(), "a second person approved it")
+		})
+	}
 }
 
 func TestMergeChangeSet_GovernedRejectedWithoutSoD(t *testing.T) {

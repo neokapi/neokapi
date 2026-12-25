@@ -139,7 +139,9 @@ func TestReadModel_TheRowsAreTheGatedFold(t *testing.T) {
 
 	rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), &termslog.Gate{}, "p-a", keyA)
 	require.NoError(t, err)
-	kept, err := projector.KeepSuggestion(ctx, rd.Reader, folded.Suggestions["p-a"][0], time.Now())
+	held, err := projector.VoiceProfilesAsOf(ctx, rd.Reader, keyA, time.Time{})
+	require.NoError(t, err)
+	kept, _, err := projector.VoiceWriteOver(keyA, time.Now(), projector.Origin{By: projector.OriginKeep, Cause: viewers.ID}, held, []*coreprofile.VoiceProfile{house("Shouty!")}, nil)
 	require.NoError(t, err)
 	pushOp(t, cs, "p-a", "ann", kept)
 	materialize()

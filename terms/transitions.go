@@ -75,21 +75,38 @@ func IsGovernedStatus(s model.TermStatus) bool {
 	return s == model.TermForbidden || s == model.TermPreferred
 }
 
-// GovernedCreate reports whether creating a concept with these terms is a
-// governed transition: a term created already forbidden or preferred.
-func GovernedCreate(terms []termtypes.Term) bool {
-	for _, t := range terms {
-		if IsGovernedStatus(t.Status) {
-			return true
-		}
-	}
-	return false
+// IsGovernedTerm reports whether adding or removing t requires review: its
+// status is governed, or it is a rival's name.
+func IsGovernedTerm(t termtypes.Term) bool {
+	return IsGovernedStatus(t.Status) || t.CompetitorTerm
 }
 
-// GovernedUpdate reports whether replacing oldTerms with newTerms entails a
+// GovernedCreate reports whether creating a concept with these terms requires
+// review.
+func GovernedCreate(terms []termtypes.Term) bool {
+	return slices.ContainsFunc(terms, IsGovernedTerm)
+}
+
+// GovernedEdit says what of an edit that turns the concept old into next
+// requires review, or "" when the edit is ordinary. Every path that writes an
+// edit without review asks it of the whole edit: two changes that are each
+// ordinary can add up to one that is not.
+func GovernedEdit(old, next termtypes.Concept) string {
+	switch {
+	case governedTerms(old.Terms, next.Terms):
+		return "a term status transition to or from forbidden or preferred, or the removal of a rival's name"
+	case rescopedTerms(old.Terms, next.Terms):
+		return "a change to where or when a term applies, or to its competitor mark"
+	case old.DoNotTranslate != next.DoNotTranslate:
+		return "setting or clearing a concept's do-not-translate flag"
+	}
+	return ""
+}
+
+// governedTerms reports whether replacing oldTerms with newTerms entails a
 // governed addition, removal or change of status. Terms are matched by
 // locale and lowercased text, the identity a change-set op names a term by.
-func GovernedUpdate(oldTerms, newTerms []termtypes.Term) bool {
+func governedTerms(oldTerms, newTerms []termtypes.Term) bool {
 	oldByKey := make(map[termtypes.TermKey]termtypes.Term, len(oldTerms))
 	for _, t := range oldTerms {
 		oldByKey[termtypes.TermIdentity(t)] = t
@@ -106,20 +123,20 @@ func GovernedUpdate(oldTerms, newTerms []termtypes.Term) bool {
 		}
 	}
 	for k, prev := range oldByKey {
-		if _, ok := newByKey[k]; !ok && IsGovernedStatus(prev.Status) {
+		if _, ok := newByKey[k]; !ok && IsGovernedTerm(prev) {
 			return true
 		}
 	}
 	return false
 }
 
-// RescopedUpdate reports whether replacing oldTerms with newTerms changes where
+// rescopedTerms reports whether replacing oldTerms with newTerms changes where
 // or when a term applies, or whether it is a rival's name. A term of both lists,
-// matched as GovernedUpdate matches them, keeps its validity and its competitor
+// matched as governedTerms matches them, keeps its validity and its competitor
 // mark, and a term with a new identity has neither. A new wording of a term that
 // has one is therefore such a change: the validity or the mark would come to
 // stand on another word.
-func RescopedUpdate(oldTerms, newTerms []termtypes.Term) bool {
+func rescopedTerms(oldTerms, newTerms []termtypes.Term) bool {
 	return slices.ContainsFunc(newTerms, func(t termtypes.Term) bool {
 		held := false
 		for _, prev := range oldTerms {

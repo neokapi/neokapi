@@ -247,7 +247,7 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		Until:   opts.Until,
 	})
 	if err != nil {
-		return nil, explainRefusal(err, ledger)
+		return nil, explainRefusal(app.AskAgain(ctx, proj.Root, err), ledger)
 	}
 
 	// A profile the venue already holds lives there: people edit it on the

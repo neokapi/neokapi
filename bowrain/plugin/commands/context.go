@@ -42,11 +42,6 @@ func readProjectContext(ctx context.Context, proj *bproject.Project) (*connector
 		report.Skipped = noWorkspaceContext
 		return report, nil
 	}
-	before, err := logPosition(ctx)
-	if err != nil {
-		report.NotRead = contextReason(err)
-		return report, err
-	}
 	pulled, err := app.PullProjectContext(ctx, proj.Layout.RecipePath)
 	switch {
 	case keepsNoContext(err):
@@ -57,12 +52,6 @@ func readProjectContext(ctx context.Context, proj *bproject.Project) (*connector
 		return report, err
 	}
 	report.Read = pulled.Merged
-	if pulled.Merged > 0 {
-		if report.Conflicts, err = contextConflicts(ctx, proj, before); err != nil {
-			report.NotRead = contextReason(err)
-			return report, err
-		}
-	}
 	return report, nil
 }
 
@@ -78,7 +67,8 @@ func readContextToSend(ctx context.Context, proj *bproject.Project) (*connector.
 }
 
 // joinExchanges is the one report of a run that exchanged context twice: at
-// its opening push and at its closing pull.
+// its opening push and at its closing pull, which says what somebody still has
+// to choose.
 func joinExchanges(opening, closing *connector.ContextExchange) *connector.ContextExchange {
 	if opening == nil || closing == nil {
 		return cmp.Or(closing, opening)
@@ -86,7 +76,6 @@ func joinExchanges(opening, closing *connector.ContextExchange) *connector.Conte
 	out := *closing
 	out.Read += opening.Read
 	out.Sent += opening.Sent
-	out.Conflicts = slices.Concat(opening.Conflicts, closing.Conflicts)
 	out.LeftToReview = slices.Concat(opening.LeftToReview, closing.LeftToReview)
 	out.OutsideRegion = slices.Concat(opening.OutsideRegion, closing.OutsideRegion)
 	return &out
@@ -94,15 +83,19 @@ func joinExchanges(opening, closing *connector.ContextExchange) *connector.Conte
 
 // planPush reads the project's context and then plans the terminology part of
 // a push over it, so the plan holds this checkout's edits and no edit of
-// another member.
+// another member. It refuses with a *connector.BothChangedError while somebody
+// has to choose between two versions.
 func planPush(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdits, *bproject.TermsProposal, *connector.ContextExchange, error) {
 	report, err := readContextToSend(ctx, proj)
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	if err := app.RefuseOpenChoices(ctx, proj.Root); err != nil {
+		return nil, nil, nil, err
+	}
 	edits, proposal, err := conceptEdits(ctx, proj)
 	if err != nil {
-		return nil, nil, nil, withConflicts(fmt.Errorf("terminology: %w", err), report)
+		return nil, nil, nil, fmt.Errorf("terminology: %w", err)
 	}
 	return edits, proposal, report, nil
 }
@@ -123,18 +116,6 @@ func countSent(report *connector.ContextExchange, pr *transfer.PushResult) {
 	if pr.Terms != nil {
 		report.OutsideRegion = append(report.OutsideRegion, pr.Terms.OutsideRegion...)
 	}
-}
-
-// withConflicts adds the conflicts of exchange to err, for a command that
-// fails after it read the context. The read that brought another member's
-// change here is the only one that reports it, so the failure states it.
-func withConflicts(err error, exchange *connector.ContextExchange) error {
-	if err == nil || exchange == nil || len(exchange.Conflicts) == 0 {
-		return err
-	}
-	var b strings.Builder
-	connector.WriteContext(&b, &connector.ContextExchange{Conflicts: exchange.Conflicts})
-	return fmt.Errorf("%w\n%s", err, strings.TrimSuffix(b.String(), "\n"))
 }
 
 // ContextReadError stops a push whose project context could not be read.
@@ -186,9 +167,10 @@ func refreshRulesFiles(ctx context.Context, proj *bproject.Project, report *conn
 
 // sendProjectContext sends the context this machine recorded and the server
 // does not hold, in report. A failed send is reported and is not an error:
-// the operations stay here and the next push sends them.
+// the operations stay here and the next push sends them. They wait as well
+// while somebody has to choose between two versions.
 func sendProjectContext(ctx context.Context, proj *bproject.Project, report *connector.ContextExchange) {
-	if report.Skipped != "" {
+	if report.Skipped != "" || len(report.Conflicts) > 0 {
 		return
 	}
 	pushed, err := app.PushProjectContext(ctx, proj.Layout.RecipePath)
@@ -228,7 +210,7 @@ func PullProject(ctx context.Context, proj *bproject.Project, conn *source.Conne
 	}
 	var err error
 	if out.PullResult, err = transfer.PullWith(ctx, conn, opts); err != nil {
-		return nil, withConflicts(err, out.Context)
+		return nil, err
 	}
 	// With the venue's context read, a recipe that holds the venue's
 	// governance agrees with it, so an edit made after this pull is sent as
@@ -242,7 +224,11 @@ func PullProject(ctx context.Context, proj *bproject.Project, conn *source.Conne
 	// terminology waits for the next pull that reaches it.
 	if out.Level == connector.LevelLive {
 		out.Concepts, out.ConceptsError = pullConceptsInto(ctx, proj, conn, opts.DryRun)
-		withoutKept(out.Context, out.Concepts)
+	}
+	if c := out.Context; c != nil {
+		if c.Conflicts, err = app.NamedContextConflicts(ctx, proj.Root); err != nil {
+			return nil, err
+		}
 	}
 	refreshRulesFiles(ctx, proj, out.Context)
 	return out, nil
@@ -264,15 +250,6 @@ func pullConceptsInto(ctx context.Context, proj *bproject.Project, conn *source.
 	return res, nil
 }
 
-// withoutKept takes out of the exchange's conflicts each concept where the pull
-// of the terminology kept what both changed: they changed different parts.
-func withoutKept(exchange *connector.ContextExchange, res *PullConceptsResult) {
-	if exchange == nil || res == nil {
-		return
-	}
-	exchange.Conflicts = slices.DeleteFunc(exchange.Conflicts, func(x connector.ContextConflict) bool { return res.Kept[x.ConceptID] })
-}
-
 // logPosition is the workspace log's local position now (workspace.Op.Seq).
 func logPosition(ctx context.Context) (int64, error) {
 	ws, err := app.Workspace(ctx)
@@ -283,43 +260,40 @@ func logPosition(ctx context.Context) (int64, error) {
 }
 
 // baselineWithArrivals is baseline with every terms write from another member
-// that the log received since the snapshot was taken. A push compares the
-// local terms with it, so it sends what this checkout changed and not what
-// another member did. Nil stays nil.
+// that the log received since the snapshot was taken, the snapshot's own copies
+// among them. A push compares the local terms with it, so it sends what this
+// checkout changed and not what another member did. Nil stays nil.
 func baselineWithArrivals(ctx context.Context, proj *bproject.Project, baseline *bproject.ConceptBaseline) (*bproject.ConceptBaseline, error) {
 	if baseline == nil {
 		return nil, nil
 	}
-	w, err := app.Projector(ctx, proj.Root)
-	if err != nil {
-		return nil, err
-	}
-	if !w.Logged() {
-		return baseline, nil
+	theirs, err := theirTerms(ctx, proj)
+	if err != nil || theirs == nil {
+		return baseline, err
 	}
 	ws, err := app.Workspace(ctx)
 	if err != nil {
 		return nil, err
 	}
-	after, copied := baseline.LogPosition, baseline.CopiedPosition
+	after := baseline.LogPosition
 	if head, err := ws.Head(ctx); err != nil {
 		return nil, err
 	} else if head < after {
-		// The positions are of a log this workspace no longer holds.
-		after, copied = 0, 0
+		// The position is of a log this workspace no longer holds.
+		after = 0
 	}
-	pulled, err := ws.PulledOps(ctx, w.Key())
+	w, err := app.Projector(ctx, proj.Root)
 	if err != nil {
 		return nil, err
 	}
-	arrived, err := projector.TermsArrived(ctx, ws, w.Key(), after, copied, pulled)
+	pulled, err := ws.PulledOps(ctx, w.Key())
 	if err != nil {
 		return nil, err
 	}
 	out := &bproject.ConceptBaseline{
 		Concepts:    maps.Clone(baseline.Concepts),
 		Relations:   maps.Clone(baseline.Relations),
-		LogPosition: baseline.LogPosition, CopiedPosition: baseline.CopiedPosition,
+		LogPosition: baseline.LogPosition,
 	}
 	if out.Concepts == nil {
 		out.Concepts = map[string]bproject.BaselineConcept{}
@@ -327,6 +301,7 @@ func baselineWithArrivals(ctx context.Context, proj *bproject.Project, baseline 
 	if out.Relations == nil {
 		out.Relations = map[string]bproject.BaselineRelation{}
 	}
+	arrived := theirs.Arrived(after, pulled)
 	var concepts []termtypes.Concept
 	for id, c := range arrived.Concepts {
 		if c == nil {
@@ -349,9 +324,9 @@ func baselineWithArrivals(ctx context.Context, proj *bproject.Project, baseline 
 	return out, nil
 }
 
-// unsentTerms is what this checkout changed in the project's terms and has not
-// pushed yet, nil for a project whose writes no log holds.
-func unsentTerms(ctx context.Context, proj *bproject.Project) (*projector.UnsentTerms, error) {
+// theirTerms is the project's terms without what this checkout changed and has
+// not sent, nil for a project whose writes no log holds.
+func theirTerms(ctx context.Context, proj *bproject.Project) (*projector.Theirs, error) {
 	w, err := app.Projector(ctx, proj.Root)
 	if err != nil || !w.Logged() {
 		return nil, err
@@ -360,57 +335,9 @@ func unsentTerms(ctx context.Context, proj *bproject.Project) (*projector.Unsent
 	if err != nil {
 		return nil, err
 	}
-	pulled, err := ws.PulledOps(ctx, w.Key())
-	if err != nil {
-		return nil, err
-	}
 	known, err := ws.RemoteOps(ctx, w.Key())
 	if err != nil {
 		return nil, err
 	}
-	return projector.TermsUnsent(ctx, ws, w.Key(), pulled, known)
-}
-
-// contextConflicts lists the concepts that the context read since the log
-// position before changed, and that this checkout had changed without sending
-// it.
-func contextConflicts(ctx context.Context, proj *bproject.Project, before int64) ([]connector.ContextConflict, error) {
-	w, err := app.Projector(ctx, proj.Root)
-	if err != nil || !w.Logged() {
-		return nil, err
-	}
-	ws, err := app.Workspace(ctx)
-	if err != nil {
-		return nil, err
-	}
-	pulled, err := ws.PulledOps(ctx, w.Key())
-	if err != nil {
-		return nil, err
-	}
-	known, err := ws.RemoteOps(ctx, w.Key())
-	if err != nil {
-		return nil, err
-	}
-	found, err := projector.TermsConflicts(ctx, ws, w.Key(), before, pulled, known)
-	if err != nil || len(found) == 0 {
-		return nil, err
-	}
-	tb, err := projectTerms(ctx, proj)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]connector.ContextConflict, 0, len(found))
-	for _, f := range found {
-		x := connector.ContextConflict{Concept: f.ConceptID, ConceptID: f.ConceptID, Kept: connector.KeptTheirs}
-		if f.Mine {
-			x.Kept = connector.KeptYours
-		}
-		if tb != nil {
-			if c, held, err := tb.GetConcept(ctx, f.ConceptID); err == nil && held && len(c.Terms) > 0 {
-				x.Concept = c.Terms[0].Text
-			}
-		}
-		out = append(out, x)
-	}
-	return out, nil
+	return projector.TheirTerms(ctx, ws, w.Key(), projector.Unsent(known))
 }

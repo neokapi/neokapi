@@ -246,6 +246,10 @@ const (
 	// accept from its author (AdmitProject.Recorded): one that names another
 	// account than the one that sent it.
 	RefusedActor RefusalReason = "actor"
+	// RefusedBothChanged is a pushed write of a field that another member
+	// changed too, when neither had seen what the other wrote. Err says which
+	// term or voice it is about.
+	RefusedBothChanged RefusalReason = "both_changed"
 )
 
 // AdmitError refuses an append, naming the operation and why. Nothing of the
@@ -292,6 +296,8 @@ func (e *AdmitError) Error() string {
 		b.WriteString("its id does not follow the head of its kind, or names an instant ahead of the venue's clock")
 	case RefusedActor:
 		b.WriteString("it is recorded as another account's work")
+	case RefusedBothChanged:
+		b.WriteString("another member changed the same field")
 	case RefusedRouted:
 		fmt.Fprintf(&b, "the setting %s changes only through the venue's own routes", e.Setting)
 	case RefusedPermission:
