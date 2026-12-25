@@ -83,13 +83,23 @@ type pictureScan struct {
 	}
 	inFrom bool
 	number *int
-	// inline is the size of the Word drawing the picture is in, and what it says
-	// about itself.
-	inline struct {
-		cx, cy float64
-		text   string
-		hidden bool
-	}
+	inline wordDrawing
+	// boxes are the open text boxes, each with the shape it is in. A picture in one
+	// is a picture of its own.
+	boxes []pictureBox
+}
+
+// wordDrawing is the size of a Word drawing, and what it says about itself.
+type wordDrawing struct {
+	cx, cy float64
+	text   string
+	hidden bool
+}
+
+type pictureBox struct {
+	open   *openPicture
+	inline wordDrawing
+	depth  int
 }
 
 type pictureGroup struct {
@@ -141,10 +151,10 @@ func scanPictures(data []byte) []foundPicture {
 func (s *pictureScan) start(t xml.StartElement) {
 	switch t.Name.Local {
 	case "txbxContent":
-		// The paragraphs of a text box are blocks of their own, with their own
-		// pictures.
-		s.skip = s.depth
-		return
+		// The paragraphs of a box with a text are blocks of their own, with their
+		// own pictures, and a marker stands here for each. The others are here.
+		s.boxes = append(s.boxes, pictureBox{s.open, s.inline, s.depth})
+		s.open, s.inline = nil, wordDrawing{}
 	case "AlternateContent":
 		s.choices = append(s.choices, len(s.found))
 	case "Fallback":
@@ -245,7 +255,7 @@ func (s *pictureScan) end(name string, offset int64) {
 	case "twoCellAnchor", "oneCellAnchor", "absoluteAnchor":
 		s.anchor.open = false
 	case "drawing":
-		s.inline.cx, s.inline.cy, s.inline.text, s.inline.hidden = 0, 0, "", false
+		s.inline = wordDrawing{}
 	case "grpSpPr":
 		if n := len(s.groups); n > 0 {
 			s.groups[n-1].props = false
@@ -254,6 +264,10 @@ func (s *pictureScan) end(name string, offset int64) {
 		if s.open != nil {
 			s.open.props = false
 		}
+	}
+	if n := len(s.boxes); n > 0 && s.boxes[n-1].depth == s.depth {
+		s.open, s.inline = s.boxes[n-1].open, s.boxes[n-1].inline
+		s.boxes = s.boxes[:n-1]
 	}
 	if n := len(s.groups); n > 0 && s.groups[n-1].depth == s.depth {
 		s.groups = s.groups[:n-1]

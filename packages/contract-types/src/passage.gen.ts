@@ -506,11 +506,10 @@ export interface PassagePicture {
   code?: string;
   /**
    * Row and Column are the cell it begins in, in the table the unit is in, and
-   * 0 for one in no table. Name is what a worksheet calls the cell.
+   * 0 for one in no table.
    */
   row?: number;
   column?: number;
-  name?: string;
   /**
    * Slide is the number of the slide it is on, where that slide has no text and
    * so no unit. Any other picture leaves it out.

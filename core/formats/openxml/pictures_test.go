@@ -193,6 +193,13 @@ func TestPictures_Word(t *testing.T) {
 	}
 	inner := func(run string) string { return strings.TrimSuffix(strings.TrimPrefix(run, "<w:r>"), "</w:r>") }
 	vml := `<w:pict><v:shape id="s" style="position:absolute;width:75pt;height:37.5pt" alt="An old picture"><v:imagedata r:id="rTwo" o:title=""/></v:shape></w:pict>`
+	box := func(content string) string {
+		return `<w:drawing><wp:inline><wp:extent cx="1905000" cy="952500"/><wp:docPr id="3" name="Shape 3"/><a:graphic><a:graphicData uri="x">` +
+			`<wps:wsp><wps:spPr/><wps:txbx><w:txbxContent>` + content + `</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing>`
+	}
+	oldBox := func(content string) string {
+		return `<w:pict><v:shape id="b" style="width:150pt;height:75pt"><v:textbox><w:txbxContent>` + content + `</w:txbxContent></v:textbox></v:shape></w:pict>`
+	}
 	cell := func(content string) string { return `<w:tc><w:tcPr/>` + content + `</w:tc>` }
 	const placed = `[in_text code=c1 from=word/media/pier.png text="The north pier" captioned size=100x50]`
 	for name, tt := range map[string]struct {
@@ -250,6 +257,18 @@ func TestPictures_Word(t *testing.T) {
 		"in the old markup": {
 			wPara(wText("Text"), `<w:r>`+vml+`</w:r>`),
 			[]string{"Textimage", `[in_text code=c1 from=word/media/boat.png text="An old picture" size=100x50]`},
+		},
+		"in a text box with no text": {
+			wPara(wText("Text"), alternate(box(wPara(mute)), oldBox(wPara(mute)))),
+			[]string{"Textimage", "[in_text code=c1 from=word/media/boat.png size=100x50]"},
+		},
+		"in a text box, in a text": {
+			wPara(wText("Text"), alternate(box(wPara(wText("Boxed"), mute)), oldBox(wPara(wText("Boxed"), mute)))),
+			[]string{"Boxedimage", "[in_text code=c1 from=word/media/boat.png size=100x50]", "Textimage"},
+		},
+		"as the fill of a text box": {
+			wPara(wText("Text"), `<w:r>`+strings.Replace(box(wPara(wText("Boxed"))), "<wps:spPr/>", `<wps:spPr><a:blipFill><a:blip r:embed="rTwo"/></a:blipFill></wps:spPr>`, 1)+`</w:r>`),
+			[]string{"Boxed", "Textimage", "[in_text code=c1 from=word/media/boat.png size=200x100]"},
 		},
 		"in a cell": {
 			`<w:tbl><w:tr>` + cell(wPara(wText("Pier"))) + cell(wPara(wText("Look"), mute)) + `</w:tr></w:tbl>`,

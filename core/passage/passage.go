@@ -326,10 +326,9 @@ type Picture struct {
 	// is in the unit's source text, and in a translation that kept it.
 	Code string `json:"code,omitempty"`
 	// Row and Column are the cell it begins in, in the table the unit is in, and 0
-	// for one in no table. Name is what a worksheet calls the cell.
-	Row    int    `json:"row,omitempty"`
-	Column int    `json:"column,omitempty"`
-	Name   string `json:"name,omitempty"`
+	// for one in no table.
+	Row    int `json:"row,omitempty"`
+	Column int `json:"column,omitempty"`
 	// Slide is the number of the slide it is on, where that slide has no text and so
 	// no unit. Any other picture leaves it out.
 	Slide int `json:"slide,omitempty"`

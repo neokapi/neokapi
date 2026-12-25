@@ -377,9 +377,6 @@ func picturesOf(b Block, cell *Cell) []Picture {
 			at := model.LimitPlace(p.Row, p.Column, 1, 1)
 			if at.Row > 0 && at.Column > 0 {
 				pic.Row, pic.Column = at.Row, at.Column
-				if cell.Name != "" {
-					pic.Name = sheetCell(at.Row, at.Column)
-				}
 			}
 		}
 		out = append(out, pic)

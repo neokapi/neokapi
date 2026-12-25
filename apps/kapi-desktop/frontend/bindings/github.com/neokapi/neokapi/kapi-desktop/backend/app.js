@@ -1030,6 +1030,18 @@ export function DismissStartHere() {
 }
 
 /**
+ * DocumentPicture reads a picture that a document of the project a tab has open
+ * shows, by the id a passage gives it (host.App.Picture).
+ * @param {string} tabID
+ * @param {string} doc
+ * @param {string} id
+ * @returns {$CancellablePromise<string>}
+ */
+export function DocumentPicture(tabID, doc, id) {
+    return $Call.ByID(3856047285, tabID, doc, id);
+}
+
+/**
  * DropContextSuggestion sets a suggestion aside. It stops answering at once.
  * @param {$models.ContextDecisionRequest} req
  * @returns {$CancellablePromise<$models.ContextFeedEntry | null>}

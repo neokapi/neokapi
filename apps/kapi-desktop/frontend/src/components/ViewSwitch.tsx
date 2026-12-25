@@ -39,6 +39,7 @@ import { ProjectErrorBoundary } from "./ProjectErrorBoundary";
 import { ProjectPresetPage } from "./ProjectPresetPage";
 import { ProjectSettingsPage } from "./ProjectSettingsPage";
 import { ProjectSetupPage } from "./ProjectSetupPage";
+import { ProjectPictures } from "./ProjectPictures";
 import { ReviewDigestPage } from "./ReviewDigestPage";
 import { ReviewPage, forgetReviewPosition, type ReviewScope } from "./ReviewPage";
 import { RulesPage } from "./RulesPage";
@@ -733,7 +734,7 @@ function ProjectPage({
             pluginIssues={activeTab.pluginIssues}
             onNavigate={navigate}
           >
-            {content}
+            <ProjectPictures tabID={tabID}>{content}</ProjectPictures>
           </ProjectErrorBoundary>
         </PlaceFrame>
       </div>

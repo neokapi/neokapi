@@ -32,6 +32,7 @@ import {
 import * as React from "react";
 import { cn } from "../../lib/utils";
 import { LoadingSpinner } from "../LoadingSpinner";
+import { PictureDocContext } from "../preview/DocumentPicture";
 import FormatPreview, { lineLook } from "../preview/FormatPreview";
 import { runsCodes, runsText, type RenderLine } from "../preview/renderDoc";
 import { Button } from "../ui/button";
@@ -432,7 +433,7 @@ export function PassageView({
     const main = mainText(u, first);
     return (
       <>
-        <PassageText placed={main} focus={u.focus} />
+        <PassageText placed={main} focus={u.focus} pictures={u.unit.pictures} />
         {!u.focus && (
           <Aside
             unit={u}
@@ -624,13 +625,15 @@ export function PassageView({
             </div>
           )}
           {!picture && !apart && more("before")}
-          <FormatPreview
-            doc={doc}
-            surface="app"
-            renderContent={renderContent}
-            renderBlock={renderBlock}
-            renderRowGap={renderRowGap}
-          />
+          <PictureDocContext.Provider value={passage.document.doc}>
+            <FormatPreview
+              doc={doc}
+              surface="app"
+              renderContent={renderContent}
+              renderBlock={renderBlock}
+              renderRowGap={renderRowGap}
+            />
+          </PictureDocContext.Provider>
           {!picture && more("after")}
         </KeepPlace>
 

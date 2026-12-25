@@ -151,6 +151,8 @@ export const qk = {
 
   // Places read in their documents, by request.
   passages: (tabID: string) => ["passages", tabID] as const,
+  /** Pictures out of the files of the project, by document and id. */
+  pictures: (tabID: string) => ["pictures", tabID] as const,
   reviewQueue: (tabID: string) => ["review-queue", tabID] as const,
   reviewUnits: (tabID: string) => ["review-unit", tabID] as const,
   reviewUnit: (tabID: string, locale: string, file: string, key: string) =>
