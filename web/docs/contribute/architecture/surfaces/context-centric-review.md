@@ -81,6 +81,13 @@ that already exist, and serves it unchanged to every client.
 | Judgement | check findings anchored to their run positions; the AI pre-review score, model and remarks when one has run | the checkers bound at the point, `core/state` |
 | Provenance | origin of the current target; the current decision, with identity, time and note; whether that decision was recorded against source wording that has changed since | `core/state` |
 
+The findings include a text that nobody translated: a translation that is the
+same as its source, by the rule that `kapi check` applies. An approval of the
+pair resolves the finding, and so does a term that the project keeps
+unchanged. The review queue marks each translation by the same findings, so a
+client that approves every translation without findings approves none that is
+only the source text.
+
 The Provenance layer is labelled Provenance. A card labelled Context that shows
 only this row has the wrong label.
 

@@ -131,6 +131,10 @@ type ReviewPointResolver struct {
 
 	mu    sync.Mutex
 	cache map[[3]string]reviewPointEntry
+
+	// identity settles a translation identical to its source, resolved on the
+	// first document whose findings are asked for.
+	identity targetIdentity
 }
 
 // reviewPointEntry is a resolved point plus the two materials a check needs
@@ -322,7 +326,7 @@ func (a *App) AssembleReviewContext(ctx context.Context, req ReviewContextReques
 		Point:         entry.point,
 		Neighbourhood: review.NeighbourhoodOf(req.Blocks, idx, req.Window, loc),
 		History:       history,
-		Judgement:     reviewJudgement(ctx, entry, block, req.SourceLang, loc, req.Unit),
+		Judgement:     reviewJudgement(ctx, points.document(ctx, entry, req.SourcePath, req.SourceLang, loc, req.Blocks), block, req.Unit),
 		Provenance:    a.recordedProvenance(ctx, req, block, loc, review.ProvenanceOf(block, loc, req.Unit)),
 	}
 }
@@ -374,18 +378,12 @@ func (a *App) reviewHistory(ctx context.Context, point *review.Point, req Review
 	return h
 }
 
-// reviewJudgement runs the checkers a translated unit is held to (unitFindings)
-// and folds in the AI pre-review annotation the state store already holds.
-func reviewJudgement(
-	ctx context.Context,
-	entry reviewPointEntry,
-	b *model.Block,
-	sourceLang string,
-	loc model.LocaleID,
-	unit *state.UnitState,
-) ReviewJudgement {
+// reviewJudgement runs the checkers a translated unit is held to
+// (DocumentChecks.Findings) and folds in the AI pre-review annotation the state
+// store already holds.
+func reviewJudgement(ctx context.Context, checks *DocumentChecks, b *model.Block, unit *state.UnitState) ReviewJudgement {
 	j := ReviewJudgement{}
-	for _, f := range unitFindings(ctx, entry, b, sourceLang, loc) {
+	for _, f := range checks.Findings(ctx, b) {
 		j.Findings = append(j.Findings, f.Finding)
 	}
 	if unit != nil && unit.AIReview != nil {
@@ -402,29 +400,54 @@ func reviewJudgement(
 type UnitFinding struct {
 	check.Finding
 	// Target reports a finding on the translation (placeholder integrity, a
-	// protected term). A finding on the source comes from the terms and the
-	// voice.
+	// protected term, a text nobody translated). A finding on the source comes
+	// from the terms and the voice.
 	Target bool
 }
 
-// UnitFindings runs the checkset a translated unit is held to over b, a block
-// of the source file at sourcePath with the locale's target overlaid, at the
-// point that file sits at. It is what a review surface shows for the unit and
-// what marks a review queue row as having findings.
-func (r *ReviewPointResolver) UnitFindings(ctx context.Context, collection, sourcePath, sourceLang, locale string, b *model.Block) []UnitFinding {
-	entry := r.entryAt(ctx, collection, sourcePath, locale)
-	return unitFindings(ctx, entry, b, sourceLang, model.LocaleID(locale))
+// DocumentChecks is the checkset the translated units of one document are held
+// to in one language, at the point the document sits at. It is what a review
+// surface shows for a unit and what marks a review queue row as having
+// findings. The document's units share it, and one goroutine uses it at a time.
+type DocumentChecks struct {
+	entry        reviewPointEntry
+	sourceLang   string
+	locale       model.LocaleID
+	untranslated *untranslatedCheck
 }
 
-// unitFindings runs the checkers a translated unit is held to: the terms and
-// the voice on the source where either is bound, placeholder integrity between
-// the two sides, and do-not-translate over the terms the point protects
-// (ProtectedTerms).
+// DocumentChecks returns the checkset for the source file at sourcePath.
+// blocks are the file's blocks with the locale's targets overlaid: a
+// translation identical to its source is settled by a decision, and a decision
+// is matched against the whole document.
+func (r *ReviewPointResolver) DocumentChecks(ctx context.Context, collection, sourcePath, sourceLang, locale string, blocks []*model.Block) *DocumentChecks {
+	entry := r.entryAt(ctx, collection, sourcePath, locale)
+	return r.document(ctx, entry, sourcePath, sourceLang, model.LocaleID(locale), blocks)
+}
+
+// document is DocumentChecks at a point the caller has resolved.
+func (r *ReviewPointResolver) document(ctx context.Context, entry reviewPointEntry, sourcePath, sourceLang string, loc model.LocaleID, blocks []*model.Block) *DocumentChecks {
+	var identical *identicalTargetRule
+	if r != nil && r.app != nil && r.cmd != nil {
+		identical = r.identity.resolve(ctx, r.app, r.cmd)
+	}
+	return &DocumentChecks{
+		entry: entry, sourceLang: sourceLang, locale: loc,
+		untranslated: newUntranslatedCheck(identical, sourcePath, blocks, loc),
+	}
+}
+
+// Findings runs the checkers a translated unit is held to over b, a block of
+// the document: the terms and the voice on the source where either is bound,
+// and on the translation the placeholders of the source, the length limit, the
+// terms the point protects (ProtectedTerms), and whether anybody translated the
+// text (untranslatedCheck).
 //
 // A checker that cannot run becomes a failing "checks did not complete"
 // finding rather than being dropped, so a unit whose checker errored is never
 // shown as clean.
-func unitFindings(ctx context.Context, entry reviewPointEntry, b *model.Block, sourceLang string, loc model.LocaleID) []UnitFinding {
+func (d *DocumentChecks) Findings(ctx context.Context, b *model.Block) []UnitFinding {
+	entry, loc := d.entry, d.locale
 	var out []UnitFinding
 	fail := func(what string, err error) {
 		f := check.Finding{
@@ -442,7 +465,7 @@ func unitFindings(ctx context.Context, entry reviewPointEntry, b *model.Block, s
 		// terms store is keyed by language, so without it a rule resolved from
 		// the store would match in a check of the file and not here.
 		vocab := coretools.NewVoiceVocabCheckTool(entry.voice, entry.terms).
-			InSourceLocale(model.LocaleID(ResolveSourceLocale(sourceLang, "")))
+			InSourceLocale(model.LocaleID(ResolveSourceLocale(d.sourceLang, "")))
 		if err := RunCheckTool(ctx, vocab, b); err != nil {
 			fail("voice-vocab-check", err)
 		} else if ann, ok := model.AnnoAs[*coreprofile.VoiceAnnotation](b, model.AnnoVoice); ok {
@@ -481,6 +504,18 @@ func unitFindings(ctx context.Context, entry reviewPointEntry, b *model.Block, s
 				out = append(out, UnitFinding{Finding: f, Target: true})
 			}
 		}
+	}
+
+	// A unit with no translation yet is work to do and has nothing to judge.
+	if model.RunsHaveContent(b.TargetRuns(loc)) {
+		found, err := d.untranslated.findings(ctx, b)
+		if err != nil {
+			fail("target-check", err)
+		}
+		for _, f := range found {
+			out = append(out, UnitFinding{Finding: f, Target: true})
+		}
+		b.DelAnno(check.AnnotationKey)
 	}
 	return out
 }

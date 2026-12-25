@@ -9400,7 +9400,7 @@ export class ReviewUnitDetail {
         if (!("findings" in $$source)) {
             /**
              * Findings are the unit's current check findings: the checkset the host
-             * holds a translated unit to (host.ReviewPointResolver.UnitFindings), which
+             * holds a translated unit to (host.DocumentChecks), which
              * also marks the unit's review queue row.
              * @member
              * @type {DesktopFinding[]}
