@@ -110,9 +110,15 @@ looked for:
 
 The voice profile, the term rules and an instruction in `kapi.yaml` are your
 project's own rules, so kapi sends them. A person named there is redacted when a
-rule matches them, or when a block of the same request withholds the same text. The
-same is true of the translation that a review or a quality check reads beside its
-source.
+rule matches them, or when a block of the same request withholds the same text.
+
+Entity detection reads your originals and not their translations. A name can stand
+in a translation only, or be spelled another way there. With the `entities` detector,
+kapi therefore stops a flow that sends translations, before the first request:
+one with a `review` step, a `qa` step with `mode: ai`, or an `external-command` step
+that reads translations. To run it, set `detectors: [rules]`, take the step out, or set
+`apply_target: false` on the command. With rules alone these steps run, and a rule
+reads each translation too.
 
 `kapi voice check --ai` applies the policy of the file it reads, or
 `defaults.redaction` for text given inline. `kapi terms expand` applies the
