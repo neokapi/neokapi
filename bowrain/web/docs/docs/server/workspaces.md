@@ -115,6 +115,6 @@ Pick the project, open **General** in **Settings** and select **Archive project*
 ## Next Steps {#next-steps}
 
 - [Installation](/server/installation)
-- [Self-Hosting](/server/self-hosting)
+- [Self-hosting](/server/self-hosting)
 - [Connectors](/server/connectors)
 - [Automation](/server/automation)
