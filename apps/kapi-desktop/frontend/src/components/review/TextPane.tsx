@@ -186,6 +186,7 @@ export function TextPane({
       onEdited(
         data
           ? {
+              source: data.source,
               target: data.target,
               rev: data.rev,
               basis: data.basis,

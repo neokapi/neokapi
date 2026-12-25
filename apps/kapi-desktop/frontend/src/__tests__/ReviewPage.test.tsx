@@ -629,6 +629,26 @@ describe("ReviewPage", () => {
     await waitFor(() => expect(loadUnit.mock.calls.length).toBeGreaterThan(1));
   });
 
+  it("shows the original an edit was saved beside, when that has changed", async () => {
+    const changes = queueChanges(ITEMS);
+    const doc = "locales/de-DE.json";
+    const loadUnit = vi.fn(async (item: ReviewItem) => {
+      if (item.locale !== "de-DE") return unitFor(item);
+      const { blocks } = await changes.read({ doc, blocks: ["greeting"] });
+      const source = Object.values(blocks[0].editions ?? {})[0].text;
+      return unitFor({ ...item, source, target: blocks[0].text });
+    });
+    renderPage({ loadUnit }, changes);
+    const row = () => rows().find((r) => named(r) === "de-DE:greeting");
+    await waitFor(() => expect(row()).toHaveTextContent("Hello"));
+
+    changes.rewriteOriginal(doc, "greeting", "Hi {name}");
+    await userEvent.type(await openEditor(), "Welt ");
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(changes.sets).toHaveLength(1));
+    await waitFor(() => expect(row()).toHaveTextContent("Hi {name}"));
+  });
+
   // A translation with inline codes is edited around them: each code is a chip
   // the reviewer types beside, and the text goes back with the codes it read.
   it("keeps the inline codes of a formatted translation when it is edited", async () => {
