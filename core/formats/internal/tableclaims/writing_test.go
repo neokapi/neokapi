@@ -1,4 +1,4 @@
-package formats_test
+package tableclaims_test
 
 import (
 	"bytes"
