@@ -41,7 +41,7 @@ const config: WalkthroughEmbedConfig = {
         "extract emits one bilingual XLIFF per source and target pair, pre-filled from content memory for a translator to edit.",
     },
     {
-      command: "kapi merge -i out/messages.en-to-fr.xliff",
+      command: "kapi merge -i out/messages.json.en-to-fr.xliff",
       narration:
         "merge applies the returned translations to the source and writes messages.fr.json. The translations are also added to content memory for future reuse.",
     },

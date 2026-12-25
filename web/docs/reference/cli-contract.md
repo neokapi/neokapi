@@ -113,7 +113,7 @@ Applying returned bilingual files (`merge -i`) reports one entry per input plus 
 {
   "files": [
     {
-      "input": "out/app.en-to-fr.xliff",
+      "input": "out/app.json.en-to-fr.xliff",
       "applied": 8,
       "stale": 1,
       "skipped": 0,
@@ -219,7 +219,7 @@ kapi extract -p kapi.yaml --progress jsonl 2> >(jq -c 'select(.type=="file_done"
 
 ```json
 {"type":"progress","flow":"extract","locale":"fr","file_count":4,"file_path":"src/messages.json"}
-{"type":"file_done","flow":"extract","locale":"fr","file_path":"src/messages.json","output_path":"out/src-messages.en-to-fr.xliff"}
+{"type":"file_done","flow":"extract","locale":"fr","file_path":"src/messages.json","output_path":"out/src-messages.json.en-to-fr.xliff"}
 {"type":"complete","flow":"extract","duration_ms":420,"files_processed":4}
 ```
 

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T06:30:55Z",
+  "generatedAt": "2026-12-25T10:17:59Z",
   "commands": [
     {
       "id": "add",
@@ -7742,7 +7742,7 @@
       ],
       "examples": [
         "kapi merge                     # materialize target-language files from the project store",
-        "kapi merge -i out/app.en-to-fr.xliff",
+        "kapi merge -i out/app.json.en-to-fr.xliff",
         "kapi merge -i file1.xliff -i file2.xliff",
         "kapi merge -i vendor-return/ --no-memory-update",
         "kapi merge work.kpz -o out/    # emit target-language files from a .kpz workspace"

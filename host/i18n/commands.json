@@ -3696,7 +3696,7 @@
           }
         },
         "merge": {
-          "example": "  kapi merge                     # materialize target-language files from the project store\n  kapi merge -i out/app.en-to-fr.xliff\n  kapi merge -i file1.xliff -i file2.xliff\n  kapi merge -i vendor-return/ --no-memory-update\n  kapi merge work.kpz -o out/    # emit target-language files from a .kpz workspace",
+          "example": "  kapi merge                     # materialize target-language files from the project store\n  kapi merge -i out/app.json.en-to-fr.xliff\n  kapi merge -i file1.xliff -i file2.xliff\n  kapi merge -i vendor-return/ --no-memory-update\n  kapi merge work.kpz -o out/    # emit target-language files from a .kpz workspace",
           "flags": {
             "input": {
               "usage": "input XLIFF file, glob, or directory (repeatable)"

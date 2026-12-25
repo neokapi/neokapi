@@ -61,7 +61,7 @@ Re-record vocabulary:
   apply → exit 0 → shippable), the restructured project-workflow sequence
   (`up` converges in one pass; `run`/`merge`/`extract` beats), the
   under-the-hood beats (`exec recycle`, composed `leverage-check` flow,
-  `extract` emitting `out/messages.en-to-fr.xliff`, `merge -i`), the brand
+  `extract` emitting `out/messages.json.en-to-fr.xliff`, `merge -i`), the brand
   check/rewrite beats, and the inspect → apply pipeline (hashes in
   `edits.jsonl` are the real ones).
 - All changed/created scene and demo YAMLs parse (yq; PyYAML is absent on this

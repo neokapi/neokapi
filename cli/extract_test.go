@@ -83,6 +83,87 @@ func runExtractCmd(t *testing.T, recipe string, flags ...string) (string, error)
 	return out.String(), err
 }
 
+// Two sources that differ in their extension alone have a file each, in every
+// format extract writes, and each comes back into its own translation.
+func TestExtract_SourcesWithTheSameStem(t *testing.T) {
+	for format, ext := range map[string]string{"xliff2": "xliff", "po": "po", "kpz": "kpz"} {
+		t.Run(format, func(t *testing.T) {
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			require.NoError(t, err)
+			recipe := filepath.Join(root, "kapi.yaml")
+			require.NoError(t, project.Save(recipe, &project.KapiProject{
+				Version: project.CurrentVersion, Name: "Guide",
+				Defaults: project.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
+				Collections: []project.Collection{
+					{Path: "en/*.md", Target: "{lang}/*.md"},
+					{Path: "en/*.json", Target: "{lang}/*.json"},
+				},
+			}))
+			writeJSONSource(t, root, "en/one.md", "# Open every day\n")
+			writeJSONSource(t, root, "en/one.json", `{"title": "Rent a bike"}`)
+
+			_, err = runExtractCmd(t, recipe, "--format", format)
+			require.NoError(t, err)
+			entries, err := os.ReadDir(filepath.Join(root, "out"))
+			require.NoError(t, err)
+			names := make([]string, len(entries))
+			for i, e := range entries {
+				names[i] = e.Name()
+			}
+			assert.Equal(t, []string{"en-one.json.en-to-fr." + ext, "en-one.md.en-to-fr." + ext}, names)
+			if format == "kpz" {
+				return
+			}
+
+			said := map[string]string{"Open every day": "Ouvert tous les jours", "Rent a bike": "Louez un vélo"}
+			for _, name := range names {
+				path := filepath.Join(root, "out", name)
+				raw, err := os.ReadFile(path)
+				require.NoError(t, err)
+				s := string(raw)
+				for en, fr := range said {
+					s = strings.Replace(s, "msgid \""+en+"\"\nmsgstr \"\"", "msgid \""+en+"\"\nmsgstr \""+fr+"\"", 1)
+					s = strings.Replace(s, "<source>"+en+"</source>", "<source>"+en+"</source><target>"+fr+"</target>", 1)
+				}
+				require.NotEqual(t, string(raw), s, "no text in %s", name)
+				require.NoError(t, os.WriteFile(path, []byte(s), 0o644))
+			}
+			out, err := runMergeCmd(t, recipe, "-i", filepath.Join(root, "out"), "--no-memory-update")
+			require.NoError(t, err, out)
+			for name, want := range map[string]string{"one.md": "# Ouvert tous les jours\n", "one.json": `{"title": "Louez un vélo"}`} {
+				got, err := os.ReadFile(filepath.Join(root, "fr", name))
+				require.NoError(t, err)
+				assert.Equal(t, want, string(got))
+			}
+		})
+	}
+}
+
+// docs/a.md and docs-a.md would have one output, so neither is written.
+func TestExtract_RefusesSourcesThatShareAnOutput(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	recipe := filepath.Join(root, "kapi.yaml")
+	require.NoError(t, project.Save(recipe, &project.KapiProject{
+		Version: project.CurrentVersion, Name: "Guide",
+		Defaults:    project.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
+		Collections: []project.Collection{{Path: "**/*.md", Target: "{lang}/**/*.md"}},
+	}))
+	writeJSONSource(t, root, "docs/a.md", "# One\n")
+	writeJSONSource(t, root, "docs-a.md", "# Two\n")
+	for _, format := range []string{"xliff2", "po", "kpz"} {
+		_, err = runExtractCmd(t, recipe, "--format", format)
+		require.ErrorContains(t, err, "docs/a.md and docs-a.md would both be written to a file named docs-a.md")
+		assert.NoDirExists(t, filepath.Join(root, "out"))
+	}
+
+	for pattern, dir := range map[string]string{"docs/a.md": "one", "docs-a.md": "two"} {
+		_, err = runExtractCmd(t, recipe, "--pattern", pattern, "--out-dir", filepath.Join(root, dir))
+		require.NoError(t, err)
+		assert.FileExists(t, filepath.Join(root, dir, "docs-a.md.en-to-fr.xliff"))
+	}
+}
+
 func TestExtract_MultiTargetWritesOneOutputPerPair(t *testing.T) {
 	dir := t.TempDir()
 	real, err := filepath.EvalSymlinks(dir)
@@ -163,7 +244,7 @@ func TestExtractMergeKpzInterchangeRoundTrip(t *testing.T) {
 	ecmd.SetArgs([]string{"--project", recipe, "--format", "kpz"})
 	require.NoError(t, ecmd.Execute(), "extract output: %s", eout.String())
 
-	kpzPath := filepath.Join(real, "out", "src-locales-en-messages.en-US-to-fr-FR.kpz")
+	kpzPath := filepath.Join(real, "out", "src-locales-en-messages.json.en-US-to-fr-FR.kpz")
 	data, err := os.ReadFile(kpzPath)
 	require.NoError(t, err, "extract did not write the interchange .kpz")
 	pkg, err := kpz.Unmarshal(data)

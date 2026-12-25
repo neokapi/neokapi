@@ -219,7 +219,7 @@ kapi extract --redact
 # ... translator fills in targets, preserving the placeholders ...
 
 # Restore the originals into the merged target
-kapi merge -i out/app.en-to-fr.xliff
+kapi merge -i out/app.json.en-to-fr.xliff
 ```
 
 Pass `--redact-rules <path>` to point at a rules file directly, or enable

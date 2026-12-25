@@ -159,8 +159,8 @@ file back onto the project, restoring the original formats through the skeleton
 captured at extract time and absorbing the corrections into memory.
 
 ```bash
-kapi extract --target-lang fr          # → out/<name>.en-to-fr.xliff, memory pre-filled
-kapi merge -i out/app.en-to-fr.xliff
+kapi extract --target-lang fr          # → out/<file>.en-to-fr.xliff, memory pre-filled
+kapi merge -i out/app.json.en-to-fr.xliff
 ```
 
 Extract and merge sit at the same layer as `run`: they move work through an

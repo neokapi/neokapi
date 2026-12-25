@@ -336,7 +336,7 @@ func TestMerge_APOFileWhoseHeaderAnotherToolRewrote(t *testing.T) {
 			writeJSONSource(t, real, "src/locales/en/app.json", `{"a":"Hello"}`)
 			_, err = runExtractCmd(t, recipe, "--format", "po")
 			require.NoError(t, err)
-			returned := filepath.Join(real, "out", "src-locales-en-app.en-US-to-fr-FR.po")
+			returned := filepath.Join(real, "out", "src-locales-en-app.json.en-US-to-fr-FR.po")
 			raw, err := os.ReadFile(returned)
 			require.NoError(t, err)
 			s := strings.Replace(string(raw), `"Language: fr-FR\n"`, `"Language: `+tc.header+`\n"`, 1)
@@ -403,10 +403,10 @@ func TestMerge_EachTargetLanguagesUnitsLandOnTheirOwnBlocks(t *testing.T) {
 		}
 		return units
 	}
-	assert.Equal(t, unitsOf("site-en-index.en-to-fr.xliff"), unitsOf("site-en-index.en-to-de.xliff"),
+	assert.Equal(t, unitsOf("site-en-index.html.en-to-fr.xliff"), unitsOf("site-en-index.html.en-to-de.xliff"),
 		"each unit carries the same block in every target language")
 
-	returned := filepath.Join(real, "out", "site-en-index.en-to-de.xliff")
+	returned := filepath.Join(real, "out", "site-en-index.html.en-to-de.xliff")
 	raw, err := os.ReadFile(returned)
 	require.NoError(t, err)
 	translated := regexp.MustCompile(`(?s)<source>(.*?)</source>`).ReplaceAllString(string(raw), "<source>$1</source><target>DE $1</target>")
