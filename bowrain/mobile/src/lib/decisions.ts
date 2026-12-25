@@ -11,6 +11,7 @@
 // became of it, so any of them can be undone from the Reviewed list: a held
 // or queued decision is dropped, a sent one is withdrawn with a new decision.
 import {
+  ApiError,
   approveSet,
   confirmSet,
   decidedOf,
@@ -23,7 +24,9 @@ import {
   revisionsOf,
   withdrawSet,
   type BowrainClient,
+  type ContainerUnit,
   type DeckCard,
+  type DeckCopy,
   type FixReason,
   type ProjectScope,
 } from "@neokapi/bowrain-client";
@@ -99,6 +102,8 @@ export interface DecisionNotice {
   kind: "stale" | "partial" | "held" | "self_reviewed" | "refused";
   card: DeckCard;
   message?: string;
+  /** The decision as the person made it, with the words of a correction. */
+  vars?: DecisionVars;
 }
 
 export const NOTICES_KEY = ["decision-notices"] as const;
@@ -206,6 +211,71 @@ async function confirmStanding(
   }
 }
 
+/** The texts a refused correction was for, as they stand now. */
+export interface Standing {
+  /** The card with the text and the revisions the server holds. */
+  card: DeckCard;
+  /** Each different translation there is now: the card's own, and a copy's that changed. */
+  texts: { blockId: string; item: string; name?: string; target: Run[]; reviewed: boolean }[];
+  /** Whether a translation differs from the one the person corrected. */
+  changed: boolean;
+  /** Whether the original differs from the one the person read. */
+  originalChanged: boolean;
+}
+
+/**
+ * Read what stands now where a refused correction was meant to go: the card's
+ * own text and each copy's. A copy that is gone, or whose original is another
+ * one now, is no longer the same text, and saving again leaves it alone. A
+ * card's own text that is gone throws the server's 404.
+ */
+export async function readStanding(c: BowrainClient, v: DecisionVars): Promise<Standing> {
+  const unitOf = async (blockId: string) => {
+    const container = await c.reviewContainer(v.scope, blockId, v.card.locale);
+    const unit = container.units.find((u) => u.blockId === blockId);
+    if (!unit) throw new ApiError(404, "the text is no longer in the project", null);
+    return unit;
+  };
+  const own = await unitOf(v.card.blockId);
+  const texts: Standing["texts"] = [];
+  const changed = !sameContent(own.target, v.card.target);
+  const show = (d: { blockId: string; item: string; name?: string }, unit: ContainerUnit) => {
+    if (texts.some((x) => sameContent(x.target, unit.target))) return;
+    const { blockId, item, name } = d;
+    texts.push({ blockId, item, name, target: unit.target, reviewed: !unit.waiting });
+  };
+  const copies: DeckCopy[] = [];
+  const moved: [DeckCopy, ContainerUnit][] = [];
+  for (const copy of v.card.copies ?? []) {
+    const unit = await unitOf(copy.blockId).catch((err: unknown) => {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    });
+    if (!unit || !sameContent(unit.source, own.source)) continue;
+    copies.push({
+      ...copy,
+      targetRevision: unit.targetRevision,
+      sourceRevision: unit.sourceRevision,
+    });
+    if (!sameContent(unit.target, v.card.target)) moved.push([copy, unit]);
+  }
+  show(v.card, own);
+  for (const [copy, unit] of moved) show(copy, unit);
+  return {
+    card: {
+      ...v.card,
+      source: own.source,
+      target: own.target,
+      targetRevision: own.targetRevision,
+      sourceRevision: own.sourceRevision,
+      copies,
+    },
+    texts,
+    changed: changed || moved.length > 0,
+    originalChanged: !sameContent(own.source, v.card.source),
+  };
+}
+
 /** Whether a failed send should be tried again: only when the server was not reached. */
 export function shouldRetry(failureCount: number, error: unknown): boolean {
   return isNetworkError(error) && failureCount < 5;
@@ -216,6 +286,27 @@ function addNotice(qc: QueryClient, notice: DecisionNotice): void {
     ...prev.filter((n) => n.id !== notice.id),
     notice,
   ]);
+}
+
+/** The notices about decisions made on this device, oldest first. */
+export function readNotices(qc: QueryClient): DecisionNotice[] {
+  return qc.getQueryData<DecisionNotice[]>(NOTICES_KEY) ?? [];
+}
+
+/** Whether a notice holds the words of a correction that was not saved. */
+export function keepsWords(n: DecisionNotice): boolean {
+  return (
+    (n.kind === "stale" || n.kind === "refused") &&
+    n.vars?.kind === "fix" &&
+    (n.vars.runs?.length ?? 0) > 0
+  );
+}
+
+/** Keep what the person typed on in a correction that was not saved. */
+export function keepWords(qc: QueryClient, id: string, runs: Run[]): void {
+  qc.setQueryData<DecisionNotice[]>(NOTICES_KEY, (prev = []) =>
+    prev.map((n) => (n.id === id && n.vars ? { ...n, vars: { ...n.vars, runs } } : n)),
+  );
 }
 
 export function dismissNotice(qc: QueryClient, id: string): void {
@@ -232,7 +323,13 @@ export function registerDecisionDefaults(qc: QueryClient): void {
     onSuccess: (res: DecisionResult, v: DecisionVars) => {
       settle(qc, v.id, res);
       if (res.outcome !== "applied") {
-        addNotice(qc, { id: v.id, kind: res.outcome, card: v.card, message: res.message });
+        addNotice(qc, {
+          id: v.id,
+          kind: res.outcome,
+          card: v.card,
+          message: res.message,
+          vars: v,
+        });
       }
       void qc.invalidateQueries({ queryKey: ["deck", v.scope.workspace, v.scope.project] });
       void qc.invalidateQueries({ queryKey: ["review-inbox"] });
@@ -248,6 +345,7 @@ export function registerDecisionDefaults(qc: QueryClient): void {
         kind: "refused",
         card: v.card,
         message: err instanceof Error ? err.message : undefined,
+        vars: v,
       });
     },
   });

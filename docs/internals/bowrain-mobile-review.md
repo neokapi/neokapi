@@ -200,10 +200,11 @@ The fix sheet is therefore the main path for a translation that is not right.
 1. **Why:** one tap on a reason chip (wrong term, meaning, tone, placeholder,
    grammar). The reason filters and orders the fixes below.
 2. **Ready-made fixes,** each a diff against the draft, each one tap to apply:
-   the term fix (the draft with a term rule's replacement applied), the
-   content-memory alternatives for the source, and an AI rewrite
-   that addresses the chosen reason. The server computes them (below), so
-   Bowrain web and Kapi Desktop offer the same fixes.
+   the term fix (the draft with a term rule's replacement applied), what was
+   approved before for the same words or for this text before its source
+   changed, and an AI rewrite that addresses the chosen reason. The translation
+   of a text that only reads alike is never one. The server computes them
+   (below), so Bowrain web and Kapi Desktop can offer the same fixes.
 3. **Edit:** a text field where placeholders and inline codes are locked
    chips that cannot be broken, with the diff shown before confirming.
 4. **Reject with the reason:** when no fix fits. The decision carries the
@@ -403,6 +404,16 @@ source moved after the card was loaded, the server answers `409 stale` and the
 approval does not land. The app tells the reviewer and offers the new version
 as a fresh card.
 
+A correction or a note that is refused keeps its words. The notice above the
+deck and the page stays until the person has dealt with it, for a day at most,
+also when the app is closed in between. "See your correction" opens the
+original, the text that is there now and the person's version, which they can
+still edit. **Save my version** writes it over the text shown and approves it.
+**Keep the current text** drops it. The sheet reads the text again when it
+opens, and when the text has changed again since, the second refusal brings the
+same notice back with the same words. A refused rejection shows its note on the
+notice.
+
 A new decision is held on the device for five seconds under a bar that names
 it and offers Undo, so a wrong swipe is taken back before anything reaches the
 server. Leaving the app sends every held decision at once. Every decision made
@@ -529,8 +540,8 @@ app.
 3. **Lot sampling** for the backlog policy: lots, samples, the threshold, and
    `approve-passing` over a lot that passed.
 4. **Fix candidates:** for one block and language, the term fix, the
-   content-memory alternatives and, on request, an AI rewrite for a reason,
-   each as runs with a diff against the draft. The computation lives in host,
+   translations approved before for its words and, on request, an AI rewrite
+   for a reason, each as runs with a diff against the draft. The computation lives in host,
    so Kapi Desktop and the CLI get the same candidates; the server exposes it.
 5. **Device registration:** `POST`/`DELETE` a push token per device, with the
    person's digest period and quiet hours.
@@ -1183,25 +1194,39 @@ credit gate applies (`402` when the workspace is out of credits).
     },
     {
       "kind": "memory",
-      "label": "Content memory, 96% match",
+      "label": "Approved before for the same words",
       "runs": [{"text": "Lagre arbeidsområdet "}, {"ph": {"id": "1", "type": "var", "data": "{name}", "equiv": "name"}}],
       "text": "Lagre arbeidsområdet {name}",
       "edit_text": "Lagre arbeidsområdet <x id=\"1/\"/>",
       "diff": {"kind": "substantive", "prior": [], "current": []},
       "reasons": ["wrong_term", "meaning", "placeholder"],
-      "score": 96
+      "score": 100
+    },
+    {
+      "kind": "memory",
+      "label": "Approved before the source changed",
+      "source": "Save the room {name}",
+      "runs": [{"text": "Lagre rommet "}, {"ph": {"id": "1", "type": "var", "data": "{name}", "equiv": "name"}}],
+      "text": "Lagre rommet {name}",
+      "edit_text": "Lagre rommet <x id=\"1/\"/>",
+      "diff": {"kind": "substantive", "prior": [], "current": []},
+      "reasons": ["wrong_term", "meaning", "placeholder"]
     }
   ],
   "dropped": [
-    {"kind": "memory", "label": "Content memory, 81% match", "why": "its links, formatting or placeholders are not those of this text"}
+    {"kind": "memory", "label": "Approved before for the same words", "why": "its links, formatting or placeholders are not those of this text"}
   ],
   "notes": []
 }
 ```
 
 - `kind` is `term` (the draft with the term rules for the target language
-  applied), `memory` (a content-memory alternative for the source, never one
-  identical to the draft) or `ai` (a rewrite for the given reason).
+  applied), `memory` (a translation from the content memory) or `ai` (a
+  rewrite for the given reason). None is identical to the draft.
+- A `memory` candidate was approved for the same words, where only capitals,
+  spacing and punctuation can differ, or for this text before its source
+  changed. The second kind carries the earlier source as `source` and comes
+  last. There are at most three of the first and one of the second.
 - `runs` is the corrected translation for drawing, codes with their data.
   `edit_text` is the same content in the placeholder form a `set_content`
   sends as `text`, each code an `<x id="…"/>`. A change set's runs never

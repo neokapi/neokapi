@@ -15,8 +15,8 @@ import { appInfo, type AppInfo } from "../../../lib/appInfo";
 import { appearanceLabel } from "../../../lib/labels";
 import { APPEARANCES, setAppearance, useAppearance } from "../../../lib/appearance";
 import { useAuth } from "../../../lib/auth";
-import { queuedDecisions } from "../../../lib/decisions";
 import { useProfile } from "../../../lib/profile";
+import { discardedBySignOut } from "../../../lib/signOut";
 import {
   bundledDictionaries,
   languageChoices,
@@ -117,19 +117,12 @@ export default function Settings() {
   const doSignOut = () => void signOut().then(() => router.replace("/sign-in"));
 
   const confirmSignOut = () => {
-    const queued = queuedDecisions(qc).length;
-    if (queued > 0) {
-      Alert.alert(
-        t("Decisions not sent"),
-        t(
-          "{count, plural, one {{count, number} decision has not reached the server. Signing out discards it.} other {{count, number} decisions have not reached the server. Signing out discards them.}}",
-          { count: queued },
-        ),
-        [
-          { text: t("Cancel"), style: "cancel" },
-          { text: t("Sign out"), style: "destructive", onPress: doSignOut },
-        ],
-      );
+    const discarded = discardedBySignOut(qc);
+    if (discarded) {
+      Alert.alert(discarded.title, discarded.message, [
+        { text: t("Cancel"), style: "cancel" },
+        { text: t("Sign out"), style: "destructive", onPress: doSignOut },
+      ]);
       return;
     }
     Alert.alert(

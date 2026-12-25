@@ -33,6 +33,7 @@ import { RetryButton } from "./RetryButton";
 import { editable, fromSegments, RunEditor, toSegments, type Segment } from "./RunEditor";
 import { markBusy } from "../lib/busy";
 import { RunText } from "./RunText";
+import { Section } from "./Section";
 import { fixKindLabel, reasonLabel } from "../lib/labels";
 import { MAX_DECISION_NOTE } from "@neokapi/contract-types";
 
@@ -77,15 +78,6 @@ export function FixSheet(props: FixSheetProps) {
     >
       {props.card ? <FixSheetBody {...props} card={props.card} key={props.card.key} /> : null}
     </Modal>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View className="gap-2">
-      <Text className="text-muted-foreground text-xs font-semibold uppercase">{title}</Text>
-      {children}
-    </View>
   );
 }
 
@@ -314,9 +306,16 @@ function Candidate({
       testID={`candidate-${candidate.kind}`}
       className="bg-card border-border gap-3 rounded-xl border p-3"
     >
-      <Text className="text-muted-foreground text-sm">
-        {candidate.label ?? fixKindLabel(candidate.kind)}
-      </Text>
+      <View className="gap-1">
+        <Text className="text-muted-foreground text-sm">
+          {candidate.label ?? fixKindLabel(candidate.kind)}
+        </Text>
+        {candidate.source ? (
+          <Text className="text-muted-foreground text-sm">
+            {t("The source was: {text}", { text: candidate.source })}
+          </Text>
+        ) : null}
+      </View>
       {serverDiff && candidate.diff ? (
         <ServerDiff diff={candidate.diff} />
       ) : (

@@ -954,8 +954,13 @@ export interface FixCandidate {
   diff?: FixDiff;
   /** The reasons this fix addresses. */
   reasons?: string[];
-  /** A score from 0 to 100, for a content-memory match. */
+  /**
+   * How closely the words an approved translation was found for match this
+   * text's, from 0 to 100. Only capitals, spacing and punctuation can differ.
+   */
   score?: number;
+  /** The source text the translation was approved for, when it has changed since. */
+  source?: string;
 }
 
 /** One span of the server's word diff. */
