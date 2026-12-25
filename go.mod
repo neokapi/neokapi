@@ -7,16 +7,16 @@ require (
 	github.com/bmatcuk/doublestar/v4 v4.10.7
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/dop251/goja v0.0.0-20261121162556-79d6ad37b976
-	github.com/gabriel-vasile/mimetype v1.4.16
+	github.com/gabriel-vasile/mimetype v1.4.17
 	github.com/google/jsonschema-go v0.4.4
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/leonelquinteros/gotext v1.8.0
-	github.com/mattn/go-sqlite3 v1.14.53
+	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
 	github.com/stretchr/testify v1.12.1
 	github.com/tetratelabs/wazero v1.12.0
-	github.com/yuin/goldmark v1.8.7
-	github.com/zalando/go-keyring v0.2.8
+	github.com/yuin/goldmark v1.8.8
+	github.com/zalando/go-keyring v0.2.9
 	go.uber.org/goleak v1.3.0
 	golang.org/x/image v0.49.0
 	golang.org/x/mod v0.44.0
