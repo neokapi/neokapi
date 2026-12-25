@@ -181,6 +181,11 @@ type RelationAddPayload struct {
 // RelationRemovePayload is the payload for OpRelationRemove.
 type RelationRemovePayload struct {
 	RelationID string `json:"relation_id"`
+	// Relation is the relation as the author read it, so whoever reviews the
+	// op sees what it removes. The merge removes the relation only while the
+	// workspace still holds that content. An op without it removes whatever is
+	// stored under the id.
+	Relation *termtypes.ConceptRelation `json:"relation,omitempty"`
 }
 
 // decodePayload unmarshals an op's payload into v, wrapping the op type into
@@ -378,6 +383,9 @@ func validateShape(op ChangeSetOp) error {
 		}
 		if p.RelationID == "" {
 			return requireField(op.Op, "relation_id")
+		}
+		if p.Relation != nil && p.Relation.ID != p.RelationID {
+			return fmt.Errorf("%s: relation names %q, and the op removes %q", op.Op, p.Relation.ID, p.RelationID)
 		}
 		return nil
 

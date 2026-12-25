@@ -300,7 +300,13 @@ export function ConceptDetail({
         story={story.data?.entries}
       />
 
-      <ConceptRelations concept={concept} naming={naming} onNavigate={onNavigate} canEdit />
+      <ConceptRelations
+        concept={concept}
+        naming={naming}
+        onNavigate={onNavigate}
+        canEdit
+        onGoverned={onGoverned}
+      />
 
       <ConceptRecord conceptId={concept.id} />
 

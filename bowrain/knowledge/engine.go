@@ -290,6 +290,15 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
+		if _, ok := tb.(sqlterms.ConceptWriter); ok && p.Relation != nil {
+			held, err := storedRelation(ctx, tb, p.RelationID)
+			if err != nil {
+				return fmt.Errorf("%s: %w", op.Op, err)
+			}
+			if conflict := removalConflict(op, p, held); conflict != nil {
+				return &staleOpError{*conflict}
+			}
+		}
 		if err := tb.DeleteRelation(ctx, p.RelationID); err != nil && !isNotFound(err) {
 			return fmt.Errorf("%s: %w", op.Op, err)
 		}
@@ -360,6 +369,15 @@ func relationConflict(op ChangeSetOp, p RelationAddPayload, held *termtypes.Conc
 		return nil
 	}
 	return &OpConflict{Seq: op.Seq, ConceptID: p.Relation.SourceID, Reason: reason}
+}
+
+// removalConflict is the conflict of removing a relation the workspace holds
+// with other content than the op names, or nil when there is none.
+func removalConflict(op ChangeSetOp, p RelationRemovePayload, held *termtypes.ConceptRelation) *OpConflict {
+	if p.Relation == nil || held == nil || sqlterms.SameRelation(*held, *p.Relation) {
+		return nil
+	}
+	return &OpConflict{Seq: op.Seq, ConceptID: held.SourceID, Reason: relationChanged}
 }
 
 // sameTerm reports whether two terms say the same thing.
@@ -567,7 +585,8 @@ func touchedConceptIDs(ops []ChangeSetOp) []string {
 	}
 	for _, op := range ops {
 		add(conceptIDOf(op))
-		if op.Op == OpRelationAdd {
+		// Both operations spell the relation the same way.
+		if op.Op == OpRelationAdd || op.Op == OpRelationRemove {
 			var p RelationAddPayload
 			if decodePayload(op, &p) == nil {
 				add(p.Relation.SourceID)

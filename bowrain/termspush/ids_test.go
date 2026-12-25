@@ -303,13 +303,16 @@ func TestApply_RelationsKeepTheirIDs(t *testing.T) {
 		_, err := Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws"}, &apiclient.TermsEdits{RelationRemoves: []apiclient.RelationRemoval{{SourceID: "a", RelationID: id}}})
 		return err
 	}
+	require.ErrorIs(t, remove("r-governed"), ErrGoverned, "removing a REPLACED_BY relation takes a rule out of force")
 	require.NoError(t, remove("r-1"))
 	require.NoError(t, remove("r-gone"), "somebody else removed it")
 	assert.Equal(t, 2, count())
 
 	// What the push's log removes and the workspace still holds waits there.
-	carried = Carried{Removed: map[string]bool{"r-2": true}}
-	res, err = Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws", Carried: carried}, &apiclient.TermsEdits{RelationRemoves: []apiclient.RelationRemoval{{SourceID: "a", RelationID: "r-2"}}})
+	carried = Carried{Removed: map[string]bool{"r-governed": true, "r-2": true}}
+	res, err = Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws", Carried: carried}, &apiclient.TermsEdits{RelationRemoves: []apiclient.RelationRemoval{
+		{SourceID: "a", RelationID: "r-governed"}, {SourceID: "a", RelationID: "r-2"},
+	}})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"r-2"}, res.Outcome.Suggested)
 	assert.Zero(t, res.Outcome.RelationsApplied)

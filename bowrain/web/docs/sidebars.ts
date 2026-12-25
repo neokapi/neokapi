@@ -1,18 +1,22 @@
 import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
+import { DECISION_PROPS } from "../../../packages/docs-shared/src/decisionPages";
 
-/** A part of Bowrain in the Architecture menu, over the pages on its code. */
+/**
+ * A part of Bowrain in the Architecture menu. The pages on its code are under it
+ * for their breadcrumbs, and stand beside the text (src/theme/DocItem/TOC/Desktop).
+ */
 const part = (label: string, id: string, implementation: string[]) => ({
   type: "category" as const,
   label,
-  collapsible: true,
-  collapsed: true,
+  customProps: DECISION_PROPS,
   link: { type: "doc" as const, id },
   items: implementation,
 });
 
 // Each navbar section has its own sidebar. The browser and desktop share
 // the task guides. Connecting a repository with kapi has its own section.
-// Architecture lists each part of Bowrain with its implementation pages.
+// Architecture lists the parts of Bowrain, each with its implementation pages
+// beside it.
 // Static headings use `collapsible: false`.
 const sidebars: SidebarsConfig = {
   gettingStartedSidebar: [
@@ -189,8 +193,8 @@ const sidebars: SidebarsConfig = {
     },
   ],
 
-  // What each part of Bowrain is for and what it promises, with the page on how
-  // the code does it under it.
+  // What each part of Bowrain is for and what it promises. The page on how the
+  // code does it stands beside it.
   architectureSidebar: [
     part("System architecture", "developer/architecture/system", ["developer/server"]),
     part("Workspace access and usage", "developer/architecture/workspace-access", ["developer/workspace-access"]),

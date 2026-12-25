@@ -124,7 +124,7 @@ func (e *Engine) mentionsOf(ctx context.Context, cs ChangeSet, ops []*ChangeSetO
 		if err != nil {
 			return nil, err
 		}
-		// A relation that is gone is an id and nothing more.
+		// Of a relation that is gone only what the operation says is known.
 		if held {
 			m.name(rel.SourceID, rel.TargetID)
 		}
@@ -188,6 +188,9 @@ func (m *mentions) read(op ChangeSetOp) (removes string, ok bool) {
 		var p RelationRemovePayload
 		err = decodePayload(op, &p)
 		removes = p.RelationID
+		if p.Relation != nil {
+			m.name(p.Relation.SourceID, p.Relation.TargetID)
+		}
 	case OpLogRelease:
 		var p LogReleasePayload
 		err = decodePayload(op, &p)

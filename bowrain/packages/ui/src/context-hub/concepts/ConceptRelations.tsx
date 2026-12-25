@@ -7,7 +7,7 @@
 // other one, and the window it holds in when it carries one. Selecting the
 // other concept opens it in the pane. Relate, in the pane's toolbar, opens the
 // dialog; the cross on a line removes that relation. A replaced-by relation is
-// governed, so adding one raises the prompt to send it for review.
+// governed, so adding or removing one raises the prompt to send it for review.
 import { useMemo, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Plus, Search, X } from "lucide-react";
@@ -65,10 +65,18 @@ export interface ConceptRelationsProps {
   onNavigate: (id: string) => void;
   /** Removing is offered. */
   canEdit: boolean;
+  /** The server refused the removal as governed: hand the refusal to the page's prompt. */
+  onGoverned: (error: GovernedEditError) => void;
 }
 
 /** The selected concept's relations, one line each. Nothing is drawn when it has none. */
-export function ConceptRelations({ concept, naming, onNavigate, canEdit }: ConceptRelationsProps) {
+export function ConceptRelations({
+  concept,
+  naming,
+  onNavigate,
+  canEdit,
+  onGoverned,
+}: ConceptRelationsProps) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
@@ -107,10 +115,29 @@ export function ConceptRelations({ concept, naming, onNavigate, canEdit }: Conce
 
   if (views.length === 0) return null;
 
+  const removeRelation = (id: string) => {
+    const relation = relations.data?.find((r) => r.id === id);
+    if (!relation) return;
+    const nameOf = (end: string) =>
+      end === concept.id ? primaryName(concept, naming) : (names[end] ?? end);
+    remove.mutate(id, {
+      onError: (error) => {
+        const governed = asGovernedEditError(error, concept.id, {
+          name: `Stop replacing "${nameOf(relation.source_id)}" with "${nameOf(relation.target_id)}"`,
+          op: { op: "relation.remove", payload: { relation_id: id, relation } },
+        });
+        if (governed) {
+          remove.reset();
+          onGoverned(governed);
+        }
+      },
+    });
+  };
+
   return (
     <section data-slot="concept-relations" aria-label={t("Relations")}>
       <h3 className="mb-1.5 text-[11px] font-medium text-muted-foreground">Relations</h3>
-      {remove.error ? (
+      {remove.error && !asGovernedEditError(remove.error, concept.id) ? (
         <ErrorNotice
           className="mb-2"
           variant="inline"
@@ -180,7 +207,7 @@ export function ConceptRelations({ concept, naming, onNavigate, canEdit }: Conce
                     data-slot="concept-relation-remove"
                     className="ml-auto text-muted-foreground opacity-0 group-hover/relation:opacity-100 focus-visible:opacity-100"
                     disabled={remove.isPending && remove.variables === item.relation.id}
-                    onClick={() => remove.mutate(item.relation.id)}
+                    onClick={() => removeRelation(item.relation.id)}
                     aria-label={t("Remove relation to {name}", { name })}
                   >
                     <X />

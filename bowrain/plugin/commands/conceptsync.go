@@ -40,8 +40,8 @@ import (
 // reconciles local terms edits against that baseline. Ordinary edits apply
 // directly: definitions, notes, new proposed terms and non-governed relations.
 // Governed edits travel as one change-set on the reviewed path: a term banned
-// or promoted, a forbidden status removed, a REPLACED_BY relation, a concept
-// deleted. Both ride the push (apiclient.TermsEdits), and the server applies
+// or promoted, a forbidden status removed, a REPLACED_BY relation added or
+// removed, a concept deleted. Both ride the push (apiclient.TermsEdits), and the server applies
 // them in the transaction that stores the content.
 
 const (
@@ -60,13 +60,14 @@ const (
 // cannot import the server-side knowledge package, so the stable wire strings
 // are declared here).
 const (
-	opConceptCreate = "concept.create"
-	opConceptUpdate = "concept.update"
-	opConceptDelete = "concept.delete"
-	opTermAdd       = "term.add"
-	opTermRemove    = "term.remove"
-	opTermStatus    = "term.status"
-	opRelationAdd   = "relation.add"
+	opConceptCreate  = "concept.create"
+	opConceptUpdate  = "concept.update"
+	opConceptDelete  = "concept.delete"
+	opTermAdd        = "term.add"
+	opTermRemove     = "term.remove"
+	opTermStatus     = "term.status"
+	opRelationAdd    = "relation.add"
+	opRelationRemove = "relation.remove"
 )
 
 // ---------------------------------------------------------------------------
@@ -109,6 +110,11 @@ type termRemovePayload struct {
 type relationAddPayload struct {
 	Relation termtypes.ConceptRelation  `json:"relation"`
 	Replaces *termtypes.ConceptRelation `json:"replaces,omitempty"`
+}
+
+type relationRemovePayload struct {
+	RelationID string                     `json:"relation_id"`
+	Relation   *termtypes.ConceptRelation `json:"relation,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -820,9 +826,10 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 	return govOps, ordinary
 }
 
-// diffRelations classifies relation changes. An added REPLACED_BY relation is
-// governed; every other add is an ordinary direct add. Removals are ordinary
-// (the server ungates relation deletes). Relations are matched by ID. A change
+// diffRelations classifies relation changes. Adding a REPLACED_BY relation or
+// removing one is governed, and a removal names the relation the last pull
+// held. Every other add and removal is ordinary and goes up directly.
+// Relations are matched by ID. A change
 // to a relation the workspace holds is proposed when the relation is
 // REPLACED_BY before or after it, and names the content it replaces. A change
 // to any other relation is not sent.
@@ -879,6 +886,10 @@ func diffRelations(local []termtypes.ConceptRelation, baseline *bproject.Concept
 			continue
 		}
 		br := baseline.Relations[id]
+		if br.RelationType == graph.LabelReplacedBy {
+			gov = append(gov, newOp(opRelationRemove, relationRemovePayload{RelationID: id, Relation: br.Pulled}))
+			continue
+		}
 		removes = append(removes, relationRemove{sourceID: br.SourceID, relationID: id})
 	}
 

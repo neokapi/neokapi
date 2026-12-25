@@ -23,6 +23,7 @@ const ARTIFACT_PATTERNS = [
   /\.wasm(\.gz)?(\?|$)/i,
   /\.onnx(\.gz)?(\?|$)/i,
   /\/wasm\//i,
+  /\/kapi\/engine\//i,
   /\/models\//i,
   /cdn\.jsdelivr\.net\/npm\/onnxruntime-web/i,
   /huggingface\.co/i,

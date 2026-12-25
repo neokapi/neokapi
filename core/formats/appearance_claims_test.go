@@ -25,10 +25,11 @@ var claimedLooks = []struct {
 	few  int
 	file func(t *testing.T, n int) string
 	read func() format.DataFormatReader
-	// looks is what the first block shows, and spans how many parts of its text
-	// look different.
-	looks model.AppearanceAnnotation
-	spans func(n int) int
+	// looks is what the first block shows, after as many as before says, and spans
+	// how many parts of its text look different.
+	before int
+	looks  model.AppearanceAnnotation
+	spans  func(n int) int
 }{
 	{
 		name: "a chain of styles", few: fewCells, read: officeReader,
@@ -151,6 +152,40 @@ var claimedLooks = []struct {
 		},
 	},
 	{
+		// The name of the sheet comes before its cells.
+		name: "as many cell formats, fonts and fills as cells", few: fewCells, read: officeReader, before: 1, looks: model.AppearanceAnnotation{Color: model.RGB(1, 0, 0), CellBackground: model.RGB(0, 1, 0)},
+		file: func(t *testing.T, n int) string {
+			var fonts, fills, formats strings.Builder
+			fonts.WriteString(`<font/>`)
+			for i := range n {
+				fmt.Fprintf(&fonts, `<font><color rgb="FF01%04x"/></font>`, i)
+				fmt.Fprintf(&fills, `<fill><patternFill patternType="solid"><fgColor rgb="FF%04x00"/></patternFill></fill>`, i+1)
+				fmt.Fprintf(&formats, `<xf fontId="%d" fillId="%d"/>`, i+1, i)
+			}
+			return sheetFile(t, `<fonts>`+fonts.String()+`</fonts><fills>`+fills.String()+`</fills><cellXfs>`+formats.String()+`</cellXfs>`, "", 1, n,
+				func(b *strings.Builder, _, n int) { fmt.Fprintf(b, `<c r="A%d" s="%d"><v>1</v></c>`, n+1, n) })
+		},
+	},
+	{
+		// The parts of the text are told apart where it stands, and not in every cell.
+		name: "a text in many fonts in many cells", few: 500, read: officeReader, before: 1, looks: model.AppearanceAnnotation{CellBackground: model.RGB(255, 255, 0)}, spans: func(n int) int { return n },
+		file: func(t *testing.T, n int) string {
+			var text strings.Builder
+			for i := range n {
+				fmt.Fprintf(&text, `<r><rPr><color rgb="FF%06x"/></rPr><t>x</t></r>`, 0x100+i)
+			}
+			return sheetFile(t, redOnYellow+`<cellXfs><xf fontId="1" fillId="0"/></cellXfs>`, `<si>`+text.String()+`</si>`, 1, n,
+				func(b *strings.Builder, _, n int) { fmt.Fprintf(b, `<c r="A%d" t="s"><v>0</v></c>`, n+1) })
+		},
+	},
+	{
+		name: "many sheets with one large style sheet", few: 50, read: officeReader, before: 1, looks: model.AppearanceAnnotation{Color: model.RGB(255, 0, 0), CellBackground: model.RGB(255, 255, 0)},
+		file: func(t *testing.T, n int) string {
+			return sheetFile(t, redOnYellow+`<cellXfs>`+strings.Repeat(`<xf fontId="1" fillId="0"/>`, 20_000)+`</cellXfs>`, "", n, 1,
+				func(b *strings.Builder, _, _ int) { b.WriteString(`<c r="A1" s="19999"><v>1</v></c>`) })
+		},
+	},
+	{
 		// Each element has to be compared with each rule to know which hold.
 		name: "many rules for many elements", few: fewCells, read: pageReader, looks: model.AppearanceAnnotation{Color: model.RGB(255, 0, 0)},
 		file: func(t *testing.T, n int) string {
@@ -254,6 +289,35 @@ var claimedLooks = []struct {
 
 func officeReader() format.DataFormatReader { return openxml.NewReader() }
 
+// sheetFile is a workbook of some sheets, each with the rows of row numbers that
+// row writes for it.
+func sheetFile(t *testing.T, styles, texts string, sheets, rows int, row func(b *strings.Builder, sheet, n int)) string {
+	const ns = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`
+	const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+	parts := map[string]string{
+		"xl/styles.xml":        `<styleSheet ` + ns + `>` + styles + `</styleSheet>`,
+		"xl/sharedStrings.xml": `<sst ` + ns + `>` + texts + `</sst>`,
+	}
+	var list, rels strings.Builder
+	for i := range sheets {
+		var b strings.Builder
+		for n := range rows {
+			fmt.Fprintf(&b, `<row r="%d">`, n+1)
+			row(&b, i, n)
+			b.WriteString(`</row>`)
+		}
+		parts[fmt.Sprintf("xl/worksheets/sheet%d.xml", i+1)] = `<worksheet ` + ns + `><sheetData>` + b.String() + `</sheetData></worksheet>`
+		fmt.Fprintf(&list, `<sheet name="s%d" sheetId="%d" r:id="r%d"/>`, i+1, i+1, i+1)
+		fmt.Fprintf(&rels, `<Relationship Id="r%d" Type="%s/worksheet" Target="worksheets/sheet%d.xml"/>`, i+1, rel, i+1)
+	}
+	parts["xl/_rels/workbook.xml.rels"] = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + rels.String() +
+		`<Relationship Id="s" Type="` + rel + `/styles" Target="styles.xml"/><Relationship Id="t" Type="` + rel + `/sharedStrings" Target="sharedStrings.xml"/></Relationships>`
+	return officeFile(t, "xl/workbook.xml", "spreadsheetml.sheet", `<workbook `+ns+` xmlns:r="`+rel+`"><sheets>`+list.String()+`</sheets></workbook>`, parts)
+}
+
+// redOnYellow is one cell format that has a colour, on a cell that has another.
+const redOnYellow = `<fonts><font/><font><color rgb="FFFF0000"/></font></fonts><fills><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill></fills>`
+
 func pageReader() format.DataFormatReader { return html.NewReader() }
 
 func bookReader() format.DataFormatReader {
@@ -333,9 +397,13 @@ func TestAppearanceClaims_ReadersFollowTheFile(t *testing.T) {
 				file := claim.file(t, n)
 				var parts []*model.Part
 				spent := work(func() { parts = readTableFile(t, claim.read(), true, file) })
+				before := claim.before
 				for _, p := range parts {
 					b, ok := p.Resource.(*model.Block)
 					if !ok {
+						continue
+					}
+					if before--; before >= 0 {
 						continue
 					}
 					assert.Equal(t, claim.looks, b.Appearance())

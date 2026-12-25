@@ -10,7 +10,8 @@ import type { KapiPlaygroundConfig } from "@neokapi/kapi-playground";
 //
 // When a CDN origin is configured (cdnBaseUrl customField, from $DOCS_CDN_URL)
 // the ~71 MB kapi-cli.wasm + pdfium.wasm are served from the CDN instead of the
-// GitHub Pages artifact. The wasm is versioned by path (/wasm/<version>/…) so it
+// GitHub Pages artifact. The wasm is versioned by path (/wasm/<version>/…, or
+// /engine/<version>/… for the published site, see cdn.ts) so it
 // can be cached immutably; the runtime derives pdfium.wasm and probes
 // `${wasmUrl}.gz` relative to the same versioned directory. Empty origin → the
 // assets stay same-origin (the default; unchanged local-dev behavior).
@@ -31,8 +32,12 @@ export function useKapiPlaygroundConfig(): KapiPlaygroundConfig {
   // sentinel and no wasm was published, so serve it same-origin even when the
   // CDN is on for the already-published assets (videos, vision models, images).
   const wasmOnCdn = onCdn && cdn.version !== "" && cdn.version !== "dev";
-  const wasmExecUrl = wasmOnCdn ? cdnHref(cdn, `/wasm/${cdn.version}/wasm_exec.js`) : execLocal;
-  const wasmUrl = wasmOnCdn ? cdnHref(cdn, `/wasm/${cdn.version}/kapi-cli.wasm`) : wasmLocal;
+  const wasmExecUrl = wasmOnCdn
+    ? cdnHref(cdn, `/${cdn.wasmDir}/${cdn.version}/wasm_exec.js`)
+    : execLocal;
+  const wasmUrl = wasmOnCdn
+    ? cdnHref(cdn, `/${cdn.wasmDir}/${cdn.version}/kapi-cli.wasm`)
+    : wasmLocal;
   // The engine keeps a reader's workspace in the browser. The stable docs, the
   // preview channel and each pull request preview share an origin and serve
   // different engines, so each keeps its own, keyed by its base URL.

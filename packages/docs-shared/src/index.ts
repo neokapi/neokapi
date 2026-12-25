@@ -4,6 +4,8 @@ export { default as PendingMedia } from "./PendingMedia";
 export { default as OutdatedNotice } from "./OutdatedNotice";
 export type { OutdatedKind, OutdatedNoticeProps } from "./OutdatedNotice";
 export { KapiLink, BowrainLink } from "./CrossSiteLink";
+export { default as DecisionLinks } from "./DecisionLinks";
+export { DECISION_PROPS, decisionPages, isDecision } from "./decisionPages";
 export { readCdnConfig, cdnEnabled, cdnHref } from "./cdn";
 export type { CdnConfig } from "./cdn";
 

@@ -39,16 +39,6 @@
   display: none; /* never show a collapse caret on a static heading */
 }
 
-/* An implementation note under its decision: quieter than the decision, so the
-   decisions of an area can be read down the menu. */
-.sidebar-note > .menu__link {
-  color: var(--ifm-color-emphasis-700);
-  font-size: 0.85em;
-}
-.sidebar-note > .menu__link--active {
-  color: var(--ifm-menu-color-active);
-}
-
 /* Footer copyright + build stamp — smaller and more subtle. */
 .footer__copyright {
   font-size: 0.75rem;

@@ -90,6 +90,26 @@ func TestBuildPushPlan_ARelationEditNamesWhatItReplaces(t *testing.T) {
 	}
 }
 
+// Removing a pulled REPLACED_BY relation is proposed, and the proposal names
+// the relation. Any other relation is removed directly.
+func TestBuildPushPlan_RemovingAReplacementIsProposed(t *testing.T) {
+	relation := func(id, kind string) termtypes.ConceptRelation {
+		return termtypes.ConceptRelation{ID: id, SourceID: "a", TargetID: "b", RelationType: kind, Note: "old"}
+	}
+	replaced := relation("r-1", graph.LabelReplacedBy)
+	base := buildBaseline(nil, []termtypes.ConceptRelation{replaced, relation("r-2", graph.LabelRelated)})
+	plan := planOf(t, nil, nil, base)
+	require.Len(t, plan.relRemoves, 1)
+	assert.Equal(t, "r-2", plan.relRemoves[0].relationID)
+	require.Len(t, plan.governed, 1)
+	assert.Equal(t, opRelationRemove, plan.governed[0].Op)
+	var p relationRemovePayload
+	require.NoError(t, json.Unmarshal(plan.governed[0].Payload, &p))
+	assert.Equal(t, "r-1", p.RelationID)
+	require.NotNil(t, p.Relation)
+	assert.True(t, sameRelation(replaced, *p.Relation))
+}
+
 func planOf(t *testing.T, local []termtypes.Concept, rels []termtypes.ConceptRelation, base *bproject.ConceptBaseline) pushPlan {
 	t.Helper()
 	plan, err := buildPushPlan(local, rels, base)

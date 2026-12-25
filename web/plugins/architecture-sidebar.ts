@@ -1,11 +1,13 @@
 import { posix } from "node:path";
 import type { Options } from "@docusaurus/plugin-content-docs";
+import { DECISION_PROPS } from "../../packages/docs-shared/src/decisionPages";
 
 /**
  * The Architecture section's menu: the areas, the decisions of each, and under
  * a decision the implementation notes that name it in their front matter
- * (`architecture:`). A new decision or note is in the menu as soon as its file
- * exists; sidebars.ts lists none of them.
+ * (`architecture:`). The menu shows the decisions; their notes stand beside the
+ * page (src/theme/DocItem/TOC/Desktop). A new decision or note has its place as
+ * soon as its file exists; sidebars.ts lists none of them.
  */
 
 export const DECISIONS = "contribute/architecture";
@@ -45,8 +47,8 @@ function decisionsOf(note: Doc): string[] {
   );
 }
 
-function page(doc: Doc, className?: string): Item {
-  return { type: "doc", id: doc.id, label: label(doc), key: doc.id, className };
+function page(doc: Doc): Item {
+  return { type: "doc", id: doc.id, label: label(doc), key: doc.id };
 }
 
 export function architectureItems(docs: Doc[], areas: Args["categoriesMetadata"]): Items {
@@ -63,9 +65,7 @@ export function architectureItems(docs: Doc[], areas: Args["categoriesMetadata"]
   // from. So a note that serves several decisions sits under the first, and the
   // others link to it.
   const notesUnder = (decision: Doc): Items => [
-    ...notes
-      .filter((note) => decisionsOf(note)[0] === file(decision))
-      .map((note) => page(note, "sidebar-note")),
+    ...notes.filter((note) => decisionsOf(note)[0] === file(decision)).map(page),
     ...notes
       .filter((note) => decisionsOf(note).indexOf(file(decision)) > 0)
       .map((note): Item => ({
@@ -73,7 +73,6 @@ export function architectureItems(docs: Doc[], areas: Args["categoriesMetadata"]
         id: note.id,
         label: label(note),
         key: `${decision.id}:${note.id}`,
-        className: "sidebar-note",
       })),
   ];
 
@@ -84,8 +83,7 @@ export function architectureItems(docs: Doc[], areas: Args["categoriesMetadata"]
       type: "category",
       label: label(decision),
       key: decision.id,
-      collapsible: true,
-      collapsed: true,
+      customProps: DECISION_PROPS,
       link: { type: "doc", id: decision.id },
       items,
     };
@@ -118,7 +116,7 @@ export function architectureItems(docs: Doc[], areas: Args["categoriesMetadata"]
           key: "notes-without-a-decision",
           collapsible: true,
           collapsed: true,
-          items: alone.map((note) => page(note, "sidebar-note")),
+          items: alone.map(page),
         },
       ];
 }
