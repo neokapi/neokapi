@@ -161,6 +161,11 @@ export function reviewedTexts(entry: FeedEntry, decisions: number): number {
   return Math.min(decisions, entry.text_count ?? decisions);
 }
 
+/** Whether a sample states a word rule, whose `term` is the word to avoid. Any other names what changed. */
+export function statesWordRule(sample: FeedSample): boolean {
+  return sample.kind === "term_rule" || sample.kind === "voice_rule";
+}
+
 /** The review decisions a review summary counts. */
 const REVIEW_COUNTS = [
   "approved",

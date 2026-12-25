@@ -6,6 +6,7 @@ import {
   contextChangeLead,
   contextSamples,
   settingChanges,
+  statesWordRule,
   targetChanges,
   type FeedEntry,
 } from "@neokapi/bowrain-client";
@@ -241,7 +242,11 @@ function ContextPreview({ entry }: PreviewProps) {
               <Text className="text-chip-foreground text-[14px]">
                 {s.replacement ? <Text className="font-semibold">{s.replacement}</Text> : null}
                 {s.replacement && s.term ? "  ←  " : null}
-                {s.term ? <Text className="line-through opacity-80">{s.term}</Text> : null}
+                {s.term ? (
+                  <Text className={statesWordRule(s) ? "line-through opacity-80" : "font-semibold"}>
+                    {s.term}
+                  </Text>
+                ) : null}
               </Text>
             </View>
           </View>

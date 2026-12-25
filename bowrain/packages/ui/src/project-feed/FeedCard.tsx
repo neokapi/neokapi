@@ -17,6 +17,7 @@ import {
   paletteIndex,
   reviewedTexts,
   settingChanges,
+  statesWordRule,
   targetChanges,
   type FeedActor,
   type FeedCard as Card,
@@ -239,7 +240,7 @@ function More({ count }: { count: number }) {
 
 /** What a rule, a term or a note says, in the words of the queue it is decided in. */
 function sampleLine(s: FeedSample): string {
-  if (s.kind === "term_rule" || s.kind === "voice_rule") {
+  if (statesWordRule(s)) {
     const said = proposalLine({ text: s.replacement, avoid: s.term });
     if (said) return said;
   }
