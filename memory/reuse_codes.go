@@ -22,7 +22,8 @@ type Reuse struct {
 // ReuseFor returns the best of matches that a fill may write for the text
 // source, with the codes of that text (edit.WithCodesOf). As FirstReusable does, it
 // passes over a translation that writes other placeholders in its text. It
-// also passes over one that changed text the source keeps as written.
+// also passes over one that changed text the source keeps as written, and one
+// that would still name what another text names (Match.NamedFor).
 //
 // matches come ranked, as a lookup returns them. Among the exact answers, and
 // among the cosmetic edits, one approved with the codes of source comes before
@@ -37,11 +38,13 @@ func ReuseFor(matches []Match, source []model.Run, sourceLocale, targetLocale mo
 		if found && !best.Recoded && !best.Ambiguous {
 			break // no later answer ranks above it
 		}
-		answer := m.Entry.Variant(targetLocale)
-		if !model.RunsHaveContent(answer) || !SameTextPlaceholders(text, answer) {
+		if !model.RunsHaveContent(m.Entry.Variant(targetLocale)) || !SameTextPlaceholders(text, m.Entry.Variant(targetLocale)) {
 			continue
 		}
-		answer = AdaptEntities(answer, m.EntityAdaptations)
+		answer, named := m.NamedFor(source, sourceLocale, targetLocale)
+		if !named {
+			continue
+		}
 		target, recoded, ok := edit.WithCodesOf(source, m.Entry.Variant(sourceLocale), answer, targetLocale)
 		if !ok || len(model.MissingProtectedText(source, target)) > 0 {
 			continue

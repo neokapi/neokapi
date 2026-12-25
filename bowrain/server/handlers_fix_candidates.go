@@ -45,8 +45,9 @@ type fixCandidatesResponse struct {
 
 // HandleGetFixCandidates answers the ready-made corrections for one block's
 // translation (reviewdeck.FixCandidates). They are the term fix from the
-// workspace's word rules for the language and the content memory's
-// alternatives. With ai=true they include a rewrite for the reason given,
+// workspace's word rules for the language, and what the content memory holds
+// approved for the same words or for this text before it changed. With
+// ai=true they include a rewrite for the reason given,
 // drafted by the workspace's AI provider under the governance a translation
 // of the block is drafted under.
 //
