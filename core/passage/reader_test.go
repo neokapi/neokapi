@@ -395,6 +395,50 @@ func TestReadCells_TheEmptyOnes(t *testing.T) {
 	assert.Equal(t, passage.RungLaidOut, p.Rung)
 }
 
+// A unit carries how its text looks in the document, and what is no colour is
+// left out of the answer.
+func TestReadTheLookOfAText(t *testing.T) {
+	navy, yellow := model.Color{Value: "#1f3864", Theme: model.ThemeAccent1}, model.Color{Value: "#ffff00"}
+	crafted := model.Color{Value: "red;background:url(https://example.com/x)", Theme: "none"}
+	read := func(set func(*model.Block)) passage.Unit {
+		b := model.NewBlock("c", "one two three")
+		b.Name = "c"
+		set(b)
+		r := &passage.Reader{Source: given{b}}
+		p, err := r.Read(t.Context(), passage.Request{Ref: passage.At("table.x", "", model.EditionKey{}), Extent: passage.ExtentDocument})
+		require.NoError(t, err)
+		require.Len(t, p.Units, 1)
+		return p.Units[0]
+	}
+
+	u := read(func(b *model.Block) {
+		b.SetStructure(&model.StructureAnnotation{Role: model.RoleTableCell,
+			Cell: &model.CellPosition{Table: "c", Row: 1, Column: 1, Columns: 3, Rows: 2,
+				Blanks: []model.BlankFill{{Row: 1, Column: 2, Background: navy}, {Row: 2, Column: 1, Background: crafted}}},
+			TablesAfter: []model.TableSize{{Rows: 1, Columns: 2, Blanks: []model.BlankFill{{Row: 1, Column: 1, Columns: 2, Background: yellow}}}}})
+		b.MarkAppearance(model.AppearanceAnnotation{Align: model.AlignCenter, CellBackground: navy},
+			[]model.Look{{End: 4}, {End: 7, Background: yellow}, {End: 13}})
+	})
+	assert.Equal(t, &passage.Appearance{Align: model.AlignCenter}, u.Appearance)
+	runs := u.Source.Runs
+	assert.Equal(t, []model.TextLook{{Span: model.RangeAnchor(runs, 4, 7), Background: yellow}}, u.Looks)
+	assert.Equal(t, navy, u.Cell.Background)
+	assert.Equal(t, []model.BlankFill{{Row: 1, Column: 2, Background: navy}}, u.Cell.Blanks)
+	assert.Equal(t, []passage.TableSize{{Rows: 1, Columns: 2, Blanks: []model.BlankFill{{Row: 1, Column: 1, Columns: 2, Background: yellow}}}}, u.TablesAfter)
+
+	u = read(func(b *model.Block) {
+		b.SetAnno(model.AnnoAppearance, &model.AppearanceAnnotation{Align: "left", Color: crafted, Background: crafted, Size: "72pt", CellBackground: crafted})
+	})
+	assert.Nil(t, u.Appearance)
+	assert.Nil(t, u.Looks)
+
+	data, err := json.Marshal(read(func(*model.Block) {}))
+	require.NoError(t, err)
+	for _, name := range []string{"appearance", "looks", "background", "blanks"} {
+		assert.NotContains(t, string(data), name, "a text without a look of its own costs nothing")
+	}
+}
+
 func TestReadCells_ASizeNoTableHas(t *testing.T) {
 	read := func(size model.TableSize, columns, rows int) passage.Unit {
 		b := model.NewBlock("c", "c")

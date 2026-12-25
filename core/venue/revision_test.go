@@ -129,7 +129,7 @@ func TestRecordHash_FoldsTranslatable(t *testing.T) {
 		"a push transfers a change to the translatable flag alone")
 	id := model.ComputeIdentity(translatable)
 	assert.Equal(t,
-		model.ComputeRecordHash(id.ContentHash, id.ContextHash, venue.SourceRevision(translatable, "en"), true),
+		model.ComputeRecordHash(id.ContentHash, id.ContextHash, venue.SourceRevision(translatable, "en"), "", true),
 		venue.RecordHash(translatable, "en"))
 
 	back, err := venue.ProtoToBlock(venue.BlockToProto(code, "guide.md"))

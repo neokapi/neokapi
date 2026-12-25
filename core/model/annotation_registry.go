@@ -40,6 +40,7 @@ func init() {
 	RegisterPayload(AnnoGeometry, func() Payload { return &GeometryAnnotation{} })
 	RegisterPayload(AnnoTiming, func() Payload { return &TimingAnnotation{} })
 	RegisterPayload(AnnoRelations, func() Payload { return &RelationAnnotation{} })
+	RegisterPayload(AnnoAppearance, func() Payload { return &AppearanceAnnotation{} })
 	RegisterPayload(AnnoSourceOrigin, func() Payload { return &Origin{} })
 }
 

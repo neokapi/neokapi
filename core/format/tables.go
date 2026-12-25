@@ -8,8 +8,9 @@ import (
 
 // TableSizes stands between a reader and its stream, and writes on the blocks
 // what they cannot tell about a table on their own: how many rows follow the
-// last one with text (model.CellPosition.Rows), and which tables have no text at
-// all (model.StructureAnnotation.TablesBefore and TablesAfter). A consumer that
+// last one with text (model.CellPosition.Rows), which empty cells have a colour
+// (model.CellPosition.Blanks), and which tables have no text at all
+// (model.StructureAnnotation.TablesBefore and TablesAfter). A consumer that
 // keeps blocks and no groups, such as a server, draws the table from them.
 //
 // The last block is held back until the next one, or the end of the layer, says
@@ -49,6 +50,10 @@ type openTable struct {
 	group         *model.GroupStart
 	columns, rows int
 	sheet, text   bool
+	// blanks are the colours of the empty cells since the last block, and room is
+	// how many more of them the table may record.
+	blanks []model.BlankFill
+	room   int
 }
 
 // mostHeld is how many parts are held back for one block. Past it the block goes
@@ -58,6 +63,11 @@ const mostHeld = 4096
 // mostEmpty is how many tables with no text are recorded in one place. A file
 // can hold any number of them, and every one is drawn.
 const mostEmpty = 100
+
+// mostBlanks is how many colours of empty cells a table with no text records, and
+// moreBlanks how many more each block of a table allows. Past it they are
+// dropped, and the cells are drawn without a colour.
+const mostBlanks, moreBlanks = 1000, 20
 
 // NewTableSizes writes to ch until ctx is done. The reader calls Flush at the end
 // of its document.
@@ -82,7 +92,7 @@ func (t *TableSizes) Emit(p *model.Part) bool {
 			switch g.Type {
 			case model.RoleTable, model.RoleIndex:
 				kind = groupTable
-				t.tables = append(t.tables, &openTable{group: g, sheet: g.Properties[model.PropTableSheet] == "true"})
+				t.tables = append(t.tables, &openTable{group: g, room: mostBlanks, sheet: g.Properties[model.PropTableSheet] == "true"})
 			case "table-row":
 				kind = groupRow
 				t.Row()
@@ -132,14 +142,50 @@ func (t *TableSizes) block(b *model.Block, p *model.Part) bool {
 		table.text = true
 		t.in = table
 	}
+	if t.in != nil {
+		t.in.room += moreBlanks
+		t.in.colorBlanks(b)
+	}
 	t.held = append(t.held, p)
 	return true
+}
+
+// colorBlanks records the colours of the empty cells since the last block on b.
+func (o *openTable) colorBlanks(b *model.Block) {
+	if s := structureOf(b); len(o.blanks) > 0 && s.Cell != nil {
+		s.Cell.Blanks = append(s.Cell.Blanks, o.blanks...)
+		o.blanks = nil
+	}
+}
+
+// Blank records the colour of an empty cell of the innermost open table. The
+// numbers are the document's own (model.LimitPlace). A reader calls it where the
+// cell stands among the blocks. The colour of a cell with text is on its blocks
+// (model.AppearanceAnnotation.CellBackground).
+func (t *TableSizes) Blank(row, column, columns int, background model.Color) {
+	fill, ok := model.NewBlankFill(row, column, columns, background)
+	if !ok || len(t.tables) == 0 {
+		return
+	}
+	table := t.tables[len(t.tables)-1]
+	if n := len(table.blanks); n > 0 {
+		before := &table.blanks[n-1]
+		if before.Row == fill.Row && before.Background == fill.Background && before.End() == fill.Column {
+			before.Columns = fill.End() - before.Column
+			return
+		}
+	}
+	if table.room == 0 {
+		return
+	}
+	table.room--
+	table.blanks = append(table.blanks, fill)
 }
 
 // OpenTable begins a table that has columns columns, 0 when the document does
 // not say.
 func (t *TableSizes) OpenTable(columns int) {
-	t.tables = append(t.tables, &openTable{columns: columns})
+	t.tables = append(t.tables, &openTable{columns: columns, room: mostBlanks})
 }
 
 // Row begins the next row of the innermost open table.
@@ -169,11 +215,12 @@ func (t *TableSizes) CloseTable() {
 		if s := structureOf(t.last); s.Cell != nil && table.rows > s.Cell.Row {
 			s.Cell.Rows = table.rows
 		}
+		table.colorBlanks(t.last)
 	case n > 1 || table.rows == 0 || table.columns < 1:
 		// A table with no text inside another one leaves its cell empty, and one
 		// with no size has nothing to draw.
 	default:
-		size := model.TableSize{Rows: table.rows, Columns: table.columns}
+		size := model.TableSize{Rows: table.rows, Columns: table.columns, Blanks: table.blanks}
 		if t.last == nil {
 			if len(t.before) < mostEmpty {
 				t.before = append(t.before, size)

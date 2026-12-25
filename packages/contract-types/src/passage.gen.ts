@@ -7,7 +7,15 @@
 // marshal, with the doc comments of their Go declarations.
 
 import type { ChangeRef, ReplaceTextOp } from "./change.gen.ts";
-import type { Anchor, Run } from "./content.gen.ts";
+import type {
+  Align,
+  Anchor,
+  BlankFill,
+  Color,
+  Run,
+  TextLook,
+  TextSize,
+} from "./content.gen.ts";
 
 /** The tag every passage carries. Mirrors core/passage.Schema. */
 export const PASSAGE_SCHEMA_ID = "kapi.passage/v1";
@@ -426,6 +434,12 @@ export interface PassageCell {
   column_span?: number;
   /** Header marks a cell that heads its column or row. */
   header?: boolean;
+  /**
+   * Background is the colour of the cell, and Blanks are the colours of empty
+   * cells of the table, which have no unit.
+   */
+  background?: Color;
+  blanks?: BlankFill[];
 }
 
 /**
@@ -436,6 +450,22 @@ export interface PassageCell {
 export interface PassageTableSize {
   rows: number;
   columns: number;
+  /** Blanks are the colours of its cells. */
+  blanks?: BlankFill[];
+}
+
+/**
+ * Appearance is how text looks in its document. What the document leaves at its
+ * default is left out. A surface draws it so that the text can be read on what
+ * is behind it, and never as markup of the document's.
+ *
+ * Mirrors core/passage.Appearance.
+ */
+export interface PassageAppearance {
+  align?: Align;
+  color?: Color;
+  background?: Color;
+  size?: TextSize;
 }
 
 /**
@@ -482,6 +512,13 @@ export interface PassageUnit {
    * sample.
    */
   fixed?: boolean;
+  /**
+   * Appearance is how the text looks in the document, in every edition. Looks
+   * are the parts of the source text that look different; nothing says which
+   * words of a translation they are.
+   */
+  appearance?: PassageAppearance;
+  looks?: TextLook[];
   /** Source is the document's own edition. */
   source: PassageText;
   /**

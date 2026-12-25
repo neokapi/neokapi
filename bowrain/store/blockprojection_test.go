@@ -20,6 +20,7 @@ func TestBlockProjectionsMatchBlockReads(t *testing.T) {
 	require.NoError(t, s.StoreItem(ctx, p.ID, "", &platstore.Item{Name: "b.json", Format: "json", ItemType: "file"}))
 	skip := model.NewBlock("a3", "not counted")
 	skip.Translatable = false
+	skip.Properties = map[string]string{"after": "z", platstore.PropLayoutHash: "0123456789abcdef", "Quoted": `"@layout":"ff"`}
 	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "", "a.json", []*model.Block{
 		model.NewBlock("a2", "Click here to continue"), model.NewBlock("a1", "Hello world"), skip,
 	}))
@@ -47,7 +48,7 @@ func TestBlockProjectionsMatchBlockReads(t *testing.T) {
 			fromReads = append(fromReads, platstore.BlockHashRow{
 				ItemName: item, ID: sb.Block.ID, SourceID: sb.SourceID,
 				ContentHash: sb.ContentHash, ContextHash: sb.ContextHash, SourceRevision: sb.SourceRevision,
-				Translatable: sb.Block.Translatable,
+				LayoutHash: platstore.LayoutHash(sb.Block), Translatable: sb.Block.Translatable,
 			})
 		}
 		assert.Equal(t, platstore.ItemBlockTotals{Blocks: len(blocks), Words: words}, totals[item], item)
@@ -59,7 +60,38 @@ func TestBlockProjectionsMatchBlockReads(t *testing.T) {
 	for _, r := range hashes {
 		if !r.Translatable {
 			untranslatable = append(untranslatable, r.Key())
+			assert.Equal(t, "0123456789abcdef", r.LayoutHash)
 		}
 	}
 	assert.Equal(t, []string{"a3"}, untranslatable, "the hash rows carry the translatable flag the record hash folds")
+}
+
+// The layout hash is read out of a text column. A row whose properties hold
+// anything else gives none, and the rows beside it keep theirs.
+func TestListBlockHashesOverDamagedProperties(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := createTestProject(t, s)
+	require.NoError(t, s.StoreItem(ctx, p.ID, "", &platstore.Item{Name: "a.json", Format: "json", ItemType: "file"}))
+	var blocks []*model.Block
+	for _, id := range []string{"kept", "malformed", "empty"} {
+		b := model.NewBlock(id, "Text "+id)
+		b.Properties = map[string]string{platstore.PropLayoutHash: "0123456789abcdef"}
+		blocks = append(blocks, b)
+	}
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "", "a.json", blocks))
+	for id, value := range map[string]string{"malformed": `{"@layout`, "empty": ""} {
+		res, err := s.db.ExecContext(ctx, `UPDATE blocks SET properties = $1 WHERE project_id = $2 AND source_id = $3`, value, p.ID, id)
+		require.NoError(t, err)
+		n, err := res.RowsAffected()
+		require.NoError(t, err)
+		require.Equal(t, int64(1), n)
+	}
+	rows, err := s.ListBlockHashes(ctx, p.ID, "")
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, r := range rows {
+		got[r.Key()] = r.LayoutHash
+	}
+	assert.Equal(t, map[string]string{"kept": "0123456789abcdef", "malformed": "", "empty": ""}, got)
 }

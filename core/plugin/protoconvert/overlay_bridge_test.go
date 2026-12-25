@@ -131,3 +131,29 @@ func TestBlockNoOverlays(t *testing.T) {
 	got := protoconvert.ProtoToBlock(proto)
 	assert.Len(t, got.Notes(), 1)
 }
+
+// How a text looks crosses the bridge: the look of the whole as an annotation,
+// the look of single words as an overlay, and the colours of empty cells in the
+// structure.
+func TestAppearanceRoundTrip(t *testing.T) {
+	navy, yellow := model.Color{Value: "#1f3864", Theme: model.ThemeAccent1}, model.Color{Value: "#ffff00"}
+	b := model.NewBlock("b1", "one two three")
+	b.SetStructure(&model.StructureAnnotation{Role: model.RoleTableCell, Cell: &model.CellPosition{
+		Table: "b1", Row: 1, Column: 1, Columns: 2, Rows: 1, Blanks: []model.BlankFill{{Row: 1, Column: 2, Background: navy}}}})
+	b.MarkAppearance(model.AppearanceAnnotation{Align: model.AlignEnd, CellBackground: navy},
+		[]model.Look{{End: 4, Color: navy}, {End: 7, Color: navy, Background: yellow, Size: model.SizeLarge}, {End: 13, Color: navy}})
+	require.Len(t, b.TextLooks(), 1)
+
+	contentBlock := protoconvert.ContentBlockToPart(protoconvert.PartToContentBlock(&model.Part{Type: model.PartBlock, Resource: b}))
+	for name, got := range map[string]*model.Block{
+		"block":         protoconvert.ProtoToBlock(protoconvert.BlockToProto(b)),
+		"content block": contentBlock.Resource.(*model.Block),
+	} {
+		assert.Equal(t, b.Appearance(), got.Appearance(), name)
+		assert.Equal(t, b.TextLooks(), got.TextLooks(), name)
+		want, _ := b.Structure()
+		structure, ok := got.Structure()
+		require.True(t, ok, name)
+		assert.Equal(t, want.Cell, structure.Cell, name)
+	}
+}

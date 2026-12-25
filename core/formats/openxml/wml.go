@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
@@ -47,6 +48,9 @@ type textRun struct {
 	// source runs that declared different languages; nil means the whole
 	// text is in props.lang. See runLanguages.
 	langs []langStretch
+	// looks is the look of each stretch of text when mergeRuns joined source runs
+	// that state different ones; nil means the whole text has props.look.
+	looks []lookStretch
 	// off counts what the text switches off, when mergeRuns joined source
 	// runs of which only some do; nil means all of the text switches off
 	// props.rPrOff. See offCounts.
@@ -156,6 +160,10 @@ type wmlParser struct {
 	// unaffected. nil when styles.xml is absent; the built-in styleId
 	// heuristic in roleForParaStyle still applies.
 	roleStyles styleRoleMap
+	// looks is what the styles and the theme say about how the text looks, and
+	// stretches the text of the block built last, for markAppearance.
+	looks     *wmlLooks
+	stretches []textStretch
 	// partPlane is the layout-layer plane every block in this part inherits
 	// from the part's role (header/footer → furniture, comments → metadata);
 	// "" for the main document body. partRole is the semantic role the part
@@ -551,8 +559,13 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 				if err != nil {
 					return err
 				}
-				if t.Name.Local == "tcPr" {
+				switch t.Name.Local {
+				case "tcPr":
 					p.openCellProps(raw)
+				case "tblPr":
+					p.readTableLook(raw)
+				case "tblGrid":
+					p.look.gridColumns = strings.Count(raw, "<w:gridCol ")
 				}
 				p.skelText(raw)
 			case "tblHeader":

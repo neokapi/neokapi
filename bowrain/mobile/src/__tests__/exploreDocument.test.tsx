@@ -5,7 +5,7 @@ import {
 } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Linking } from "react-native";
+import { Linking, StyleSheet, type TextStyle } from "react-native";
 
 import { DocumentScreen } from "../components/explore/DocumentScreen";
 import NodeScreen from "../app/(tabs)/(context)/explore/[ws]/[project]/node";
@@ -128,6 +128,78 @@ describe("a block's document", () => {
     expect(await screen.findByText("Lagre")).toBeTruthy();
     expect(screen.getByText("Cancel")).toBeTruthy();
     expect(mockDocument).toHaveBeenLastCalledWith(scope, "ui/en.json", { locale: "nb", offset: 0 });
+  });
+
+  it("shows a text the way its document does, where that can be read", async () => {
+    const at = (start: number, end: number) => ({
+      kind: "range" as const,
+      start: { run: 0, offset: start },
+      end: { run: 0, offset: end },
+    });
+    const crafted = { value: "red;background:url(https://example.com/x)" };
+    mockDocument.mockResolvedValue({
+      blocks: [
+        {
+          id: "r1",
+          unit: "a",
+          role: "heading",
+          level: 1,
+          source: [{ text: "Visit report" }],
+          appearance: { align: "center", color: { value: "#1f3864" }, size: "xx-large" },
+          translatable: true,
+        },
+        {
+          id: "r2",
+          unit: "b",
+          role: "paragraph",
+          source: [{ text: "Send an alert, then an alert again" }],
+          looks: [
+            { span: at(23, 28), background: { value: "#ffff00" }, size: "large" },
+            { span: at(0, 4), color: crafted, background: crafted },
+          ],
+          translatable: true,
+        },
+        {
+          id: "r3",
+          unit: "c",
+          role: "cell",
+          source: [{ text: "What we saw" }],
+          target: [{ text: "Det vi så" }],
+          cellBackground: { value: "#1f3864" },
+          looks: [{ span: at(0, 4), color: { value: "#1f3864" } }],
+          translatable: true,
+        },
+      ],
+    } satisfies DocumentPage);
+    await render(
+      withTestProviders(<DocumentView scope={scope} item="visit.docx" locales={["nb"]} />),
+    );
+    // The style of the words, or the nearest one around them.
+    const styleOf = (words: ReturnType<typeof screen.getByText>): TextStyle => {
+      for (let el: typeof words | null = words; el; el = el.parent) {
+        const style = StyleSheet.flatten(el.props.style as TextStyle | undefined);
+        if (style && Object.keys(style).length > 0) return style;
+      }
+      return {};
+    };
+    const heading = await screen.findByText("Visit report");
+    expect(styleOf(heading)).toMatchObject({ textAlign: "center", color: "#1f3864" });
+    expect(styleOf(heading).fontSize).toBeUndefined();
+
+    // What is no colour draws nothing: the first look has no element.
+    const looks = screen.getAllByTestId("run-look");
+    expect(looks.map((l) => styleOf(l).backgroundColor)).toEqual(["#ffff00", undefined]);
+    expect(looks[0]).toHaveTextContent("alert");
+    expect(screen.getByText("Send an alert, then an alert again")).toBeTruthy();
+
+    // Dark blue on dark blue cannot be read, so the ink is another.
+    expect(styleOf(screen.getByTestId("explore-document-ground")).backgroundColor).toBe("#1f3864");
+    expect(looks[1]).toHaveTextContent("What");
+    expect(styleOf(looks[1]).color).not.toBe("#1f3864");
+
+    await fireEvent.press(screen.getByTestId("explore-document-locale-nb"));
+    const translated = await screen.findByText("Det vi så");
+    expect(styleOf(translated).color).toBe("#f1f3f5");
   });
 
   it("says so when the block is not in the file", async () => {

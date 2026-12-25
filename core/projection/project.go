@@ -41,6 +41,13 @@ func ProjectBlock(b *model.Block) *RenderNode {
 	if g, ok := b.Geometry(); ok && g != nil {
 		n.Geometry = g
 	}
+	if a := b.Appearance(); !a.IsZero() {
+		n.Appearance = &a
+	}
+	// A cell's display replaces its runs, so nothing can point into them.
+	if _, ok := b.Properties[model.PropCellDisplay]; !ok {
+		n.Looks = b.TextLooks()
+	}
 	return n
 }
 
@@ -51,8 +58,10 @@ func ProjectBlock(b *model.Block) *RenderNode {
 type frame struct {
 	node *RenderNode
 	kind string // document | layer | table | table-row | list | group
-	// columns is how many columns an open table states, 0 for none.
+	// columns is how many columns an open table states, 0 for none, and fills
+	// are the colours of its empty cells.
 	columns int
+	fills   []model.BlankFill
 }
 
 // ProjectStream walks a Part stream (document order, as a reader emits it) once
@@ -98,7 +107,7 @@ func ProjectStream(parts []*model.Part) *RenderNode {
 		flush()
 		if len(stack) > 1 && cur().kind != "document" && cur().kind != "layer" {
 			if cur().kind == "table" {
-				layOutNode(cur().node, cur().columns, places)
+				layOutNode(cur().node, cur().columns, places, cur().fills)
 			}
 			stack = stack[:len(stack)-1]
 		}
@@ -141,6 +150,14 @@ func ProjectStream(parts []*model.Part) *RenderNode {
 			b, ok := p.Resource.(*model.Block)
 			if !ok {
 				continue
+			}
+			if s, ok := b.Structure(); ok && s != nil && s.Cell != nil && len(s.Cell.Blanks) > 0 {
+				for i := len(stack) - 1; i > 0; i-- {
+					if stack[i].kind == "table" {
+						stack[i].fills = append(stack[i].fills, s.Cell.Blanks...)
+						break
+					}
+				}
 			}
 			// Drop a cell that only continues a vertical merge from above — the
 			// originating cell's RowSpan already covers this position.
@@ -199,8 +216,9 @@ func positionOf(b *model.Block) model.CellPosition {
 // cell wherever the row has none (layOut), so a row's children are its cells in
 // order. A cell of one block is that block's own node; the node of any other
 // cell has the content as its children, and a blank one has nothing. columns is
-// how many the table states, and places what the readers recorded.
-func layOutNode(table *RenderNode, columns int, places map[*RenderNode]model.CellPosition) {
+// how many the table states, places what the readers recorded, and fills the
+// colours of the empty cells.
+func layOutNode(table *RenderNode, columns int, places map[*RenderNode]model.CellPosition, fills []model.BlankFill) {
 	var rows []*RenderNode
 	var slots [][]slot
 	for _, row := range table.Children {
@@ -213,12 +231,15 @@ func layOutNode(table *RenderNode, columns int, places map[*RenderNode]model.Cel
 		}
 		rows, slots = append(rows, row), append(slots, line)
 	}
-	_, laid := layOut(columns, slots)
+	_, laid := layOut(columns, slots, fills...)
 	for r, across := range laid {
 		in := rows[r].Children
 		cells := make([]*RenderNode, 0, len(across))
 		for _, at := range across {
 			cell := &RenderNode{Role: model.RoleTableCell}
+			if at.fill.Value != "" {
+				cell.Appearance = &model.AppearanceAnnotation{CellBackground: at.fill}
+			}
 			if len(at.slots) == 1 && isCellRole(in[at.slots[0]].Role) {
 				cell = in[at.slots[0]]
 			} else {
@@ -231,6 +252,15 @@ func layOutNode(table *RenderNode, columns int, places map[*RenderNode]model.Cel
 						n.Role, n.Header = model.RoleParagraph, false
 					}
 					n.ColSpan, n.RowSpan = 0, 0
+					// The colour of the cell goes from its texts to the cell.
+					if a := n.Appearance; a != nil && a.CellBackground.Value != "" {
+						if cell.Appearance == nil {
+							cell.Appearance = &model.AppearanceAnnotation{CellBackground: a.CellBackground}
+						}
+						if a.CellBackground = (model.Color{}); a.IsZero() {
+							n.Appearance = nil
+						}
+					}
 					cell.Children = append(cell.Children, n)
 				}
 			}
@@ -286,7 +316,7 @@ func flushFlatCells(cells []*RenderNode, places map[*RenderNode]model.CellPositi
 		}
 		row.Children = append(row.Children, c)
 	}
-	layOutNode(table, places[cells[0]].Columns, places)
+	layOutNode(table, places[cells[0]].Columns, places, nil)
 	return table
 }
 

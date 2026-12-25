@@ -30,7 +30,7 @@ import {
 import * as React from "react";
 import { cn } from "../../lib/utils";
 import { LoadingSpinner } from "../LoadingSpinner";
-import FormatPreview from "../preview/FormatPreview";
+import FormatPreview, { lineLook } from "../preview/FormatPreview";
 import { runsCodes, runsText, type RenderLine } from "../preview/renderDoc";
 import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
@@ -475,7 +475,9 @@ export function PassageView({
             {u.focus && (
               <span className={styles.otherName}>{editionName(beside.edition, uiLocale)}</span>
             )}
-            <PassageText placed={beside} focus={u.focus} />
+            <div {...lineLook(line)}>
+              <PassageText placed={beside} focus={u.focus} />
+            </div>
             {u.focus && <Forms placed={beside} />}
             {fixesFor(u, beside)}
             {u.focus && beside.side === "source" && parts?.withOriginal && (

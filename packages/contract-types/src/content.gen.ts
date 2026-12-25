@@ -380,6 +380,25 @@ export type Run =
 export type RunPathStep = number | { plural: string } | { select: string };
 
 /**
+ * The alignment of a text, by the direction it runs in. Mirrors model.Align.
+ */
+export type Align = "start" | "center" | "end" | "justify";
+export const ALIGNS: readonly Align[] = ["start", "center", "end", "justify"];
+
+/**
+ * The size of a text against the body text of its document.
+ * Mirrors model.TextSize.
+ */
+export type TextSize = "x-small" | "small" | "large" | "x-large" | "xx-large";
+export const TEXT_SIZES: readonly TextSize[] = ["x-small", "small", "large", "x-large", "xx-large"];
+
+/**
+ * What a colour is in the theme of its document. Mirrors model.ThemeColor.
+ */
+export type ThemeColor = "dark1" | "light1" | "dark2" | "light2" | "accent1" | "accent2" | "accent3" | "accent4" | "accent5" | "accent6" | "hyperlink" | "followed-hyperlink";
+export const THEME_COLORS: readonly ThemeColor[] = ["dark1", "light1", "dark2", "light2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hyperlink", "followed-hyperlink"];
+
+/**
  * A self-closing placeholder run (variable, JSX expression, <br/>, icon…).
  * Mirrors model.PlaceholderRun.
  */
@@ -692,6 +711,8 @@ export interface RenderNode {
   rowSpan?: number;
   header?: boolean;
   ordered?: boolean;
+  appearance?: AppearanceAnnotation;
+  looks?: TextLook[];
   blockId?: string;
 }
 
@@ -708,6 +729,48 @@ export interface GeometryAnnotation {
   z?: number;
   sourceRef?: string;
   glyphs?: GlyphBox[];
+}
+
+/**
+ * A colour a document gives: its value, `#rrggbb` in lower case, and what it is
+ * in the document's theme. Mirrors model.Color.
+ */
+export interface Color {
+  value: string;
+  theme?: ThemeColor;
+}
+
+/**
+ * How a document shows a text, or a cell. Mirrors model.AppearanceAnnotation.
+ */
+export interface AppearanceAnnotation {
+  align?: Align;
+  color?: Color;
+  background?: Color;
+  size?: TextSize;
+  cellBackground?: Color;
+}
+
+/**
+ * How a part of a text looks, where it differs from the rest.
+ * Mirrors model.TextLook.
+ */
+export interface TextLook {
+  span: Anchor;
+  color?: Color;
+  background?: Color;
+  size?: TextSize;
+}
+
+/**
+ * The colour of empty cells side by side in a row of a table.
+ * Mirrors model.BlankFill.
+ */
+export interface BlankFill {
+  row: number;
+  column: number;
+  columns?: number;
+  background: Color;
 }
 
 /**

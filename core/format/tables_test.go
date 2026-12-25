@@ -256,3 +256,70 @@ func TestTableSizes_Bounds(t *testing.T) {
 	assert.Empty(t, before)
 	assert.Len(t, s.out, 2+2*(10*mostHeld+1)+2)
 }
+
+// The colour of an empty cell stands on the next block of its table, or on the
+// last one, and on the size of a table with no text.
+func TestTableSizes_ColorsOfEmptyCells(t *testing.T) {
+	blue, red := model.RGB(0, 0, 255), model.RGB(255, 0, 0)
+	s := newStaged()
+	s.text(0, 0)
+	s.table(4)
+	s.open("table-row", nil)
+	s.Blank(1, 1, 1, blue)
+	first := s.text(1, 2)
+	s.Blank(1, 3, 1, blue)
+	s.Blank(1, 4, 1, blue) // one with its neighbour
+	s.close(1)
+	s.open("table-row", nil)
+	s.Blank(2, 1, 1, red)
+	s.Blank(2, 2, 1, blue) // another colour
+	s.Blank(2, 4, 1, blue) // not beside it
+	last := s.text(3, 1)
+	s.Blank(3, 2, 2, red) // a merged one
+	s.Blank(3, 4, 1, model.Color{})
+	s.Blank(0, 4, 1, red)
+	s.Blank(3, model.MaxTableColumns+1, 1, red)
+	s.close(2)
+	s.table(2)
+	s.open("table-row", nil)
+	s.Blank(1, 1, 1, red)
+	s.Blank(1, 2, 1, red)
+	s.close(2)
+	s.Blank(1, 1, 1, red) // in no table
+	s.Flush()
+
+	blanks := func(b *model.Block) []model.BlankFill {
+		at, _ := b.Structure()
+		return at.Cell.Blanks
+	}
+	assert.Equal(t, []model.BlankFill{{Row: 1, Column: 1, Background: blue}}, blanks(first))
+	assert.Equal(t, []model.BlankFill{
+		{Row: 1, Column: 3, Columns: 2, Background: blue},
+		{Row: 2, Column: 1, Background: red},
+		{Row: 2, Column: 2, Background: blue},
+		{Row: 2, Column: 4, Background: blue},
+		{Row: 3, Column: 2, Columns: 2, Background: red},
+	}, blanks(last))
+	_, after := tablesOf(last)
+	assert.Equal(t, []model.TableSize{{Rows: 1, Columns: 2, Blanks: []model.BlankFill{{Row: 1, Column: 1, Columns: 2, Background: red}}}}, after)
+}
+
+// A table of far more coloured empty cells than texts keeps some of the colours.
+func TestTableSizes_ColorsAreLimited(t *testing.T) {
+	const rows = 50_000
+	s := newStaged()
+	s.Hold()
+	s.table(2)
+	b := s.text(1, 1)
+	for r := range rows {
+		s.open("table-row", nil)
+		s.Blank(r+2, 1, 1, model.RGB(0, 0, uint8(r)))
+		s.close(1)
+	}
+	s.close(1)
+	s.Release()
+	s.Flush()
+	at, _ := b.Structure()
+	assert.Len(t, at.Cell.Blanks, mostBlanks+moreBlanks)
+	assert.Equal(t, rows, at.Cell.Rows)
+}

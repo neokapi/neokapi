@@ -55,11 +55,13 @@ translation. A **block** is identified by its durable key. Decisions
 and translations are stored under this key ([Identity](../foundations/identity.md)).
 
 Each block has a **record hash**. It combines the block's content hash, its
-context hash, the revision of its source and whether the block is translatable
+context hash, the revision of its source, whether the block is translatable, its
+place in a table and [how the document shows it](../foundations/content-model.md#appearance)
 (`venue.RecordHash`). The checkout
 computes the source revision under the project's source language, the same way
 the server does. As a result, a block whose only change is in its inline codes
-counts as changed. The push sends the language it used for revisions. If the
+or its colour counts as changed. A change of only the place or the look makes no
+translation stale. The push sends the language it used for revisions. If the
 server's project uses another source language, the server rejects the push,
 because every decision in the push would appear stale there.
 

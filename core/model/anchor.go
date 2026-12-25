@@ -165,6 +165,37 @@ func RangeAnchor(runs []Run, startRune, endRune int) Anchor {
 	return SpanAnchor(RunPos{Run: sr, Offset: so}, RunPos{Run: er, Offset: eo})
 }
 
+// RunCursor finds the positions of growing rune offsets in one pass over a run
+// sequence, for a caller with a range for each of many words.
+type RunCursor struct {
+	runs   []Run
+	run    int // the run the search is in
+	start  int // the offset it begins at
+	length int // how long it is, and -1 before that was asked
+}
+
+// NewRunCursor starts at the beginning of runs.
+func NewRunCursor(runs []Run) *RunCursor { return &RunCursor{runs: runs, length: -1} }
+
+// Position is the position RangeAnchor finds for offset, which is no smaller
+// than the one asked before.
+func (c *RunCursor) Position(offset int) RunPos {
+	if offset <= 0 {
+		return RunPos{}
+	}
+	for offset != c.start && c.run < len(c.runs) {
+		if c.length < 0 {
+			c.length = runFlatLen(c.runs[c.run])
+		}
+		if offset < c.start+c.length {
+			return RunPos{Run: c.run, Offset: offset - c.start}
+		}
+		c.start += c.length
+		c.run, c.length = c.run+1, -1
+	}
+	return RunPos{Run: min(c.run, len(c.runs))}
+}
+
 // RangeAnchorForBytes addresses the half-open byte span [byteStart, byteEnd) of
 // a run sequence's flattened text. Detectors that report byte offsets — term
 // lookup, entity extraction — hand their positions over here, and the
@@ -233,14 +264,34 @@ func (a Anchor) ExtractRuns(runs []Run) []Run {
 // run. It is what a remapped or surviving overlay is checked against after the
 // content it points into has been rewritten.
 func (a Anchor) InBounds(runs []Run) bool {
-	if a.Start.Run < 0 || a.End.Run < a.Start.Run || a.End.Run > len(runs) {
+	return a.within(len(runs), func(i int) int { return textWidth(runs[i]) })
+}
+
+// within is InBounds for n runs with the given widths. A caller with many
+// anchors on one text counts the runes of each run once.
+func (a Anchor) within(n int, width func(run int) int) bool {
+	if a.Start.Run < 0 || a.End.Run < a.Start.Run || a.End.Run > n {
 		return false
 	}
 	if a.End.Run == a.Start.Run && a.End.Offset < a.Start.Offset {
 		return false
 	}
-	return offsetInBounds(runs, a.Start.Run, a.Start.Offset) &&
-		offsetInBounds(runs, a.End.Run, a.End.Offset)
+	holds := func(p RunPos) bool {
+		if p.Offset <= 0 || p.Run == n {
+			return p.Offset == 0
+		}
+		return p.Offset <= width(p.Run)
+	}
+	return holds(a.Start) && holds(a.End)
+}
+
+// textWidth is how many runes of text a run holds itself. An inline code, a
+// plural or a select has none, so a position in it has offset 0.
+func textWidth(r Run) int {
+	if r.Text == nil {
+		return 0
+	}
+	return utf8.RuneCountInString(r.Text.Text)
 }
 
 // TextSpan projects a range anchor to rune offsets [start, end) in the

@@ -54,10 +54,15 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	b := &runBuilder{}
 	ids := &spanIDs{}
 	var langs []langStretch
+	var stretches []textStretch
+	inLink := false
 
 	var activeProps *runProps
 
 	for _, run := range runs {
+		if strings.HasPrefix(run.text, "\u0013:") || strings.HasPrefix(run.text, "\u0014:") {
+			inLink = run.text[0] == '\u0013'
+		}
 		// Handle sentinel markers for special content.
 		//
 		// A sentinel is a character XML 1.0 has no way to hold
@@ -775,6 +780,10 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 		for _, st := range runLanguages(run) {
 			langs = append(langs, langStretch{start: b.textRunes + st.start, end: b.textRunes + st.end, lang: st.lang})
 		}
+		for _, st := range runLooks(run) {
+			st.end += b.textRunes
+			stretches = append(stretches, textStretch{st, inLink})
+		}
 		b.AddText(run.text)
 	}
 
@@ -794,11 +803,12 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 
 	block := model.NewRunsBlock(id, blockRuns)
 	block.Type = "paragraph"
-	// The language stretches count the builder's text; a code finder that
-	// turned some of that text into codes moved the offsets, so none is
-	// recorded then.
+	// The stretches count the builder's text; a code finder that turned some of
+	// that text into codes moved the offsets, so none is recorded then.
+	p.stretches = nil
 	if model.RunsText(blockRuns) == builtText {
 		markSpanLanguages(block, langs, p.sourceLocale)
+		p.stretches = stretches // for markAppearance
 	}
 	block.Properties["partPath"] = partPath
 

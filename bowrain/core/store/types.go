@@ -665,7 +665,10 @@ type BlockHashRow struct {
 	ContentHash    string
 	ContextHash    string
 	SourceRevision string
-	Translatable   bool
+	// LayoutHash is the PropLayoutHash property: the file's, whichever source
+	// the row holds.
+	LayoutHash   string
+	Translatable bool
 	// Pushed is the version the block's file held in the last push that read
 	// it, nil when no push recorded one. It differs from the fields above
 	// once somebody changed the block's source on the server.
@@ -679,7 +682,7 @@ type BlockHashRow struct {
 func (r BlockHashRow) Stored() BlockVersion {
 	return BlockVersion{
 		ContentHash: r.ContentHash, ContextHash: r.ContextHash,
-		SourceRevision: r.SourceRevision, Translatable: r.Translatable,
+		SourceRevision: r.SourceRevision, LayoutHash: r.LayoutHash, Translatable: r.Translatable,
 	}
 }
 

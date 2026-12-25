@@ -1,5 +1,7 @@
 import React, { useMemo } from "react";
+import type { BlankFill } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
+import { drawLook, groundOf, textLook } from "@neokapi/kapi-format";
 import { cn } from "../../lib/utils";
 import { DirectionalText, type TextDirection } from "../../lib/text-direction";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
@@ -8,6 +10,7 @@ import { highlightSpansByBlock, type PreviewHighlights } from "./highlights";
 import { useBlockElementProps, type BlockAttrs, type BlockElementProps } from "./blockElement";
 import DataPreview, { type DataCodeSource } from "./DataPreview";
 import { isKeyedFormat } from "./formatFamily";
+import { lookProps, type LookProps } from "./look";
 import type {
   InlineCode,
   RenderCell,
@@ -679,7 +682,9 @@ const emptyRows = (count: number) =>
 function Line({ line, index = 0 }: { line: RenderLine; index?: number }): React.ReactElement {
   const ctx = useCtx();
   const dirProps = lineDirProps(line, ctx);
-  const blockProps = useBlockProps(line.id, lineClass(line));
+  const { className, ...look } = lineLook(line);
+  const own = useBlockProps(line.id, cn(lineClass(line), className) || undefined);
+  const blockProps = { ...own, ...look };
   const block = lineBlock(
     line,
     dirProps,
@@ -688,6 +693,18 @@ function Line({ line, index = 0 }: { line: RenderLine; index?: number }): React.
     !ctx.onSelectBlock,
   );
   return ctx.renderBlock ? ctx.renderBlock(line, block) : block;
+}
+
+/** Roles with a look of their own, which a document's colours do not change. */
+const DRAWN_AS = new Set<RenderLine["role"]>(["code", "button", "label", "link"]);
+
+/** How the document shows a line, on the colour of its cell where it is in one. */
+export function lineLook(line: Pick<RenderLine, "role" | "look" | "cell">): LookProps {
+  if (!line.look || DRAWN_AS.has(line.role)) return {};
+  const look = textLook(line.look, line.role === "heading", groundOf(line.cell?.background));
+  const { className, ...drawn } = lookProps(look);
+  if (!look.background) return { className, ...drawn };
+  return { className: cn(className, styles.groundText), ...drawn };
 }
 
 /** The class of a line's own element, by its role. */
@@ -882,14 +899,17 @@ function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
                   {places.map((p) => {
                     const Cell = p.header ? "th" : "td";
                     const stays = p.column === first && p.columnSpan === 1;
+                    const ground = lookProps(drawLook({ background: p.background }));
                     const look = [
                       styles.docCell,
                       stays && styles.docCellStays,
                       heads && isBlank(p) && styles.docCellAmongHeads,
+                      ground.className,
                     ];
                     return (
                       <Cell
                         key={p.column}
+                        {...ground}
                         className={cn(look)}
                         {...(p.header ? { scope: heads ? "col" : "row" } : {})}
                         {...(p.rowSpan > 1 ? { rowSpan: p.rowSpan } : {})}
@@ -918,17 +938,25 @@ function BlankTable({ size }: { size: RenderTableSize }): React.ReactElement {
   const rows = countOf(size.rows, MOST_BLANK);
   const columns = countOf(size.columns, MOST_COLUMNS);
   const across = Array.from({ length: rows * columns > MOST_BLANK ? 1 : columns }, (_, i) => i);
+  const fills = useMemo(() => fillsByRow([{ blanks: size.blanks }]), [size]);
   return (
     <div className={styles.docTableBox}>
       <table className={styles.docTable}>
         <tbody>
-          {Array.from({ length: rows }, (_, row) => (
-            <tr key={row}>
-              {across.map((column) => (
-                <td key={column} className={styles.docCell} />
-              ))}
-            </tr>
-          ))}
+          {Array.from({ length: rows }, (_, row) => {
+            const colors = [...(fills.get(row + 1) ?? [])];
+            return (
+              <tr key={row}>
+                {across.map((column) => {
+                  const background = fillAt(colors, column + 1)?.background;
+                  const { className, style } = lookProps(drawLook({ background }));
+                  return (
+                    <td key={column} className={cn(styles.docCell, className)} style={style} />
+                  );
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -948,6 +976,8 @@ export interface TablePlace {
   /** How many of the rows drawn the cell covers. */
   rowSpan: number;
   columnSpan: number;
+  /** The colour of the cell in the document. */
+  background?: { value: string };
 }
 
 /** The most columns and rows a cell can cover in HTML. */
@@ -959,6 +989,39 @@ function countOf(n: number | undefined, most = Number.MAX_SAFE_INTEGER): number 
   return n !== undefined && Number.isSafeInteger(n) && n >= 1 ? Math.min(n, most) : 1;
 }
 
+/** The colour of empty cells side by side in a row. */
+interface Fill {
+  column: number;
+  /** The column where the colour no longer reaches. */
+  end: number;
+  background: { value: string };
+}
+
+/** The colours of the empty cells of a table, by row and from left to right. */
+function fillsByRow(places: readonly { blanks?: readonly BlankFill[] }[]): Map<number, Fill[]> {
+  const byRow = new Map<number, Fill[]>();
+  for (const { blanks } of places) {
+    for (const { row, column, columns, background } of blanks ?? []) {
+      if (countOf(row) !== row || countOf(column) !== column || !groundOf(background)) continue;
+      const fill = { column, end: column + countOf(columns, MOST_COLUMNS), background };
+      const at = byRow.get(row);
+      if (at) at.push(fill);
+      else byRow.set(row, [fill]);
+    }
+  }
+  for (const fills of byRow.values()) fills.sort((a, b) => a.column - b.column);
+  return byRow;
+}
+
+/**
+ * The colour of the empty cell in a column. The caller goes through the columns
+ * from left to right, and the fills it has passed are taken off the list.
+ */
+function fillAt(fills: Fill[], column: number): Fill | undefined {
+  while (fills.length > 0 && fills[0].end <= column) fills.shift();
+  return fills[0] !== undefined && fills[0].column <= column ? fills[0] : undefined;
+}
+
 /** A cell while its table is laid out. */
 interface GridCell {
   column: number;
@@ -967,6 +1030,7 @@ interface GridCell {
   until: number;
   lines: RenderLine[];
   header: boolean;
+  background?: { value: string };
   /** Where the cell is drawn, from its first row on. */
   place?: TablePlace;
 }
@@ -1012,14 +1076,17 @@ export function tableGrid(
     const at = byRow.get(row) ?? new Map<number, GridCell>();
     byRow.set(row, at);
     const cell = at.get(column);
-    if (cell) cell.lines.push(line);
-    else
+    if (cell) {
+      cell.lines.push(line);
+      cell.background ??= line.cell.background;
+    } else
       at.set(column, {
         column,
         end: column + countOf(line.cell.columnSpan, MOST_COLUMNS),
         until: row + countOf(line.cell.rowSpan, MOST_ROWS),
         lines: [line],
         header: line.cell.header ?? false,
+        background: line.cell.background,
       });
   }
   const filled = [...byRow.entries()]
@@ -1061,8 +1128,15 @@ export function tableGrid(
   // Cells scattered over a large grid leave far more blanks than there are
   // cells. The blanks beside one another are then drawn as one.
   const wide = stated > 0 && (end - 1) * rows.length > most;
+  const fills = fillsByRow(lines.flatMap((line) => line.cell ?? []));
   if (stated > 0 && !wide) {
     for (let column = 1; column < end; column++) edges.add(column);
+  } else {
+    for (const { row } of rows) {
+      for (const fill of fills.get(row) ?? []) {
+        if (fill.column < end) edges.add(fill.column).add(Math.min(fill.end, end));
+      }
+    }
   }
   const columns = [...edges].sort((a, b) => a - b);
   const indexOf = new Map(columns.map((column, i) => [column, i]));
@@ -1073,16 +1147,22 @@ export function tableGrid(
   let covered = 0;
   return rows.map(({ row, own }) => {
     const places: TablePlace[] = [];
+    const colors = fills.get(row) ?? [];
     const blanks = (from: number, to: number) => {
-      const step = sparse ? to - from : 1;
-      for (let i = from; i < to; i += step) {
+      for (let i = from; i < to;) {
+        const fill = fillAt(colors, columns[i]);
+        // The blanks drawn as one end where the colour changes.
+        const change = fill ? fill.end : (colors[0]?.column ?? end);
+        const step = sparse ? Math.min(indexOf.get(Math.min(change, end)) ?? to, to) - i : 1;
         places.push({
           column: columns[i],
           lines: [],
           header: false,
           rowSpan: 1,
           columnSpan: step,
+          ...(fill ? { background: fill.background } : {}),
         });
+        i += step;
       }
     };
 
@@ -1108,6 +1188,7 @@ export function tableGrid(
           header: cell.header,
           rowSpan: 1,
           columnSpan: indexOf.get(cell.end)! - start,
+          ...(cell.background ? { background: cell.background } : {}),
         };
         places.push(cell.place);
       }

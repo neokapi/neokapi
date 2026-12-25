@@ -96,6 +96,9 @@ type wmlTable struct {
 	// there, whose RowSpan every "continue" cell below makes longer. The block is
 	// held back until the table ends (format.TableSizes.Hold).
 	vmergeOpen map[int]*model.StructureAnnotation
+	// vMerged is set where the open cell belongs to the one above it.
+	vMerged bool
+	look    wmlTableStyle
 }
 
 func (p *wmlParser) nextGroupID() string {
@@ -133,7 +136,12 @@ func (p *wmlParser) openTableStruct(name string) {
 		p.structStack = append(p.structStack, structFrame{kind: "table", id: id})
 		p.emitPart(&model.Part{Type: model.PartGroupStart, Resource: g})
 		p.outer = append(p.outer, p.wmlTable)
+		under := shade{}
+		if p.looks != nil && p.cellDepth > 0 && p.group != nil {
+			under = p.cellLook().cell.over(p.look.under)
+		}
 		p.wmlTable = wmlTable{group: g, cellSpan: 1, vmergeOpen: map[int]*model.StructureAnnotation{}}
+		p.openTableLook(under)
 	case "tr":
 		id := p.nextGroupID()
 		p.structStack = append(p.structStack, structFrame{kind: "table-row", id: id})
@@ -141,11 +149,14 @@ func (p *wmlParser) openTableStruct(name string) {
 		p.row++
 		p.cellCol, p.rowAfter = 0, 0
 		p.rowHeader = false
+		p.look.lastRow = false
 	case "tc":
 		p.cellDepth++
 		p.pendingColSpan = 0 // a fresh cell; its tcPr (if any) sets the span
 		p.pendingVMerge = ""
 		p.cellSpan = 1
+		p.vMerged = false
+		p.look.cellProps, p.look.cellRead, p.look.cellText = "", false, false
 	}
 }
 
@@ -154,6 +165,7 @@ func (p *wmlParser) openRowProps(raw string) {
 	p.rowHeader = trPrHasHeader(raw)
 	p.cellCol = gridCount(gridBeforeRe, raw)
 	p.rowAfter = gridCount(gridAfterRe, raw)
+	p.look.lastRow = inLastRow(raw)
 }
 
 // openCellProps reads the open cell's captured w:tcPr. A cell that continues a
@@ -164,6 +176,8 @@ func (p *wmlParser) openCellProps(raw string) {
 	p.pendingColSpan = gridSpanFromTcPr(raw)
 	p.cellSpan = max(1, p.pendingColSpan)
 	p.pendingVMerge = vMergeFromTcPr(raw)
+	p.vMerged = p.pendingVMerge == "continue"
+	p.look.cellProps = raw
 	if p.pendingVMerge != "continue" {
 		delete(p.vmergeOpen, p.cellCol)
 	} else if s := p.vmergeOpen[p.cellCol]; s != nil {
@@ -193,6 +207,7 @@ func (p *wmlParser) placeInCell(block *model.Block) {
 	if projection.IsMetadata(block) {
 		return
 	}
+	p.look.cellText = true
 	switch p.pendingVMerge {
 	case "restart":
 		s.RowSpan = max(s.RowSpan, 1)
@@ -246,6 +261,9 @@ func (p *wmlParser) closeTableStruct(name string) {
 	case "tc":
 		if p.cellDepth > 0 {
 			p.cellDepth--
+		}
+		if p.group != nil {
+			p.closeCellLook()
 		}
 		// Advance the column cursor past this cell. A file can claim any span.
 		p.cellCol = min(p.cellCol+p.cellSpan, model.MaxTableColumns)
