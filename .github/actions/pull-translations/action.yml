@@ -63,8 +63,8 @@ runs:
       with:
         # Only main saves a cache (scripts/check-ci-caches.py).
         save-cache: ${{ github.ref == 'refs/heads/main' }}
-        version: 1.5.0-rc10
-        plugins: bowrain@1.5.0-rc10
+        version: 1.5.0-rc12
+        plugins: bowrain@1.5.0-rc12
         auth-token: ${{ env.KAPI_SERVER_TOKEN }}
         # The pull parses without a parse cache.
         parse-cache: "false"
