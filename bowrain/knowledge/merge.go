@@ -212,7 +212,7 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 	}
 
 	// 1. Load ops + reviews; classify; enforce the merge gate.
-	ops, err := e.loadOps(ctx, store, workspaceID, cs.ID)
+	ops, err := e.loadOps(ctx, store, workspaceID, cs)
 	if err != nil {
 		return nil, err
 	}
@@ -284,8 +284,9 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		}
 		res.AppliedOps = append(res.AppliedOps, op.Seq)
 		if ev := opConceptEvent(workspaceID, cs.ID, actor, op); ev != nil {
-			if op.Op == OpConceptDelete && written[op.Seq] {
-				// Another project can hold the concept that this one deleted.
+			if op.Op == OpConceptDelete {
+				// Another project can hold the concept that a push removes from
+				// its own.
 				if _, stands, err := live.GetConcept(ctx, ev.ConceptID); err != nil {
 					return res, fmt.Errorf("read concept %q: %w", ev.ConceptID, err)
 				} else if stands {
@@ -534,7 +535,13 @@ func detectCreateConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []
 		if err != nil {
 			return nil, fmt.Errorf("read concept %q: %w", p.Concept.ID, err)
 		}
-		if ok && !same(held, p.Concept) {
+		unlike := ok && !same(held, p.Concept)
+		if op.from != "" {
+			// A pushed concept says no project, and what another one holds in
+			// the same words is no conflict.
+			unlike = ok && !sameWhereverItApplies(held, p.Concept)
+		}
+		if unlike {
 			conflicts = append(conflicts, OpConflict{Seq: op.Seq, ConceptID: p.Concept.ID, Reason: createHeld, Current: &held})
 		}
 	}
@@ -663,11 +670,11 @@ func opConceptEvent(workspaceID, changesetID, actor string, op ChangeSetOp) *Mer
 }
 
 // loadOps reads a change-set's ops as values (the pure functions operate on
-// value slices).
-func (e *Engine) loadOps(ctx context.Context, store Store, workspaceID, changesetID string) ([]ChangeSetOp, error) {
-	ptrs, err := store.ListOps(ctx, workspaceID, changesetID)
+// value slices), with the project that pushed them.
+func (e *Engine) loadOps(ctx context.Context, store Store, workspaceID string, cs ChangeSet) ([]ChangeSetOp, error) {
+	ptrs, err := store.ListOps(ctx, workspaceID, cs.ID)
 	if err != nil {
-		return nil, fmt.Errorf("list ops of change-set %q: %w", changesetID, err)
+		return nil, fmt.Errorf("list ops of change-set %q: %w", cs.ID, err)
 	}
 	ops := make([]ChangeSetOp, 0, len(ptrs))
 	for _, p := range ptrs {
@@ -675,7 +682,7 @@ func (e *Engine) loadOps(ctx context.Context, store Store, workspaceID, changese
 			ops = append(ops, *p)
 		}
 	}
-	return ops, nil
+	return pushedFrom(cs, ops), nil
 }
 
 // loadReviews reads a change-set's reviews as values.

@@ -16,7 +16,9 @@ import (
 	"github.com/neokapi/neokapi/terms"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -161,28 +163,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 		if err := decodePayload(op, &p); err != nil {
 			return err
 		}
-		w, ok := tb.(sqlterms.ConceptWriter)
-		if !ok {
-			// A private in-memory copy: the preview's "after" graph.
-			if err := tb.DeleteConcept(ctx, p.ConceptID); err != nil && !isNotFound(err) {
-				return fmt.Errorf("%s: %w", op.Op, err)
-			}
-			return nil
-		}
-		if p.Revision == "" {
-			return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteNamesNoRevision}}
-		}
-		err := w.DeleteConceptAt(ctx, p.ConceptID, p.Revision)
-		var stale *sqlterms.StaleConceptError
-		switch {
-		case err == nil, errors.Is(err, sqlterms.ErrConceptNotFound):
-			return nil
-		case errors.As(err, &stale):
-			current := stale.Current
-			return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteChanged, Current: &current}}
-		default:
-			return fmt.Errorf("%s: %w", op.Op, err)
-		}
+		return deleteConcept(ctx, tb, op, p)
 
 	case OpTermAdd:
 		var p TermAddPayload
@@ -319,23 +300,74 @@ func (p ConceptUpdatePayload) appliedTo(c termtypes.Concept) termtypes.Concept {
 
 // createConcept stores a proposed concept. On the workspace's store a concept
 // already held under the id is left as it is when it says the same, and is a
-// conflict otherwise: whoever wrote it did so after this one was proposed.
+// conflict otherwise: whoever wrote it did so after this one was proposed. A
+// concept that a push proposes applies in the project it was pushed from.
 func createConcept(ctx context.Context, tb terms.Terminology, op ChangeSetOp, concept termtypes.Concept) error {
 	w, ok := tb.(sqlterms.ConceptWriter)
 	if !ok {
-		return tb.AddConcept(ctx, concept)
+		held, exists, err := tb.GetConcept(ctx, concept.ID)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return tb.AddConcept(ctx, addedFrom(concept, nil, op.from))
+		}
+		return tb.AddConcept(ctx, addedFrom(concept, &held, op.from))
 	}
 	_, _, err := sqlterms.Rederive(ctx, w, concept.ID, "", func(held termtypes.Concept, exists bool) (termtypes.Concept, bool, error) {
 		switch {
 		case !exists:
-			return concept, true, nil
+			return addedFrom(concept, nil, op.from), true, nil
 		case sameConcept(held, concept):
 			return held, false, nil
+		case op.from != "" && sameWhereverItApplies(held, concept):
+			// Another project holds it as proposed. It applies here too.
+			at := addedFrom(concept, &held, op.from)
+			held.ProjectID, held.Properties = at.ProjectID, at.Properties
+			return held, true, nil
 		default:
 			return held, false, &staleOpError{OpConflict{Seq: op.Seq, ConceptID: concept.ID, Reason: createHeld, Current: &held}}
 		}
 	})
 	return err
+}
+
+// deleteConcept takes a concept out of the workspace, or, while other projects
+// hold it, out of the project whose push proposed the deletion. It does so at
+// the revision the deletion was proposed against.
+func deleteConcept(ctx context.Context, tb terms.Terminology, op ChangeSetOp, p ConceptDeletePayload) error {
+	w, ok := tb.(sqlterms.ConceptWriter)
+	if ok && p.Revision == "" {
+		return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteNamesNoRevision}}
+	}
+	held, exists, err := tb.GetConcept(ctx, p.ConceptID)
+	if err != nil {
+		return fmt.Errorf("%s: %w", op.Op, err)
+	}
+	if !exists || !termscope.AppliesIn(held, op.from) {
+		return nil
+	}
+	rest, stays := removedFrom(held, op.from)
+	switch {
+	case stays && ok:
+		_, err = w.UpdateConcept(ctx, rest, "", p.Revision)
+	case stays:
+		err = tb.AddConcept(ctx, rest)
+	case ok:
+		err = w.DeleteConceptAt(ctx, p.ConceptID, p.Revision)
+	default:
+		err = tb.DeleteConcept(ctx, p.ConceptID)
+	}
+	var stale *sqlterms.StaleConceptError
+	switch {
+	case err == nil, isNotFound(err), errors.Is(err, sqlterms.ErrConceptNotFound):
+		return nil
+	case errors.As(err, &stale):
+		held = stale.Current
+	case !errors.Is(err, storage.ErrStale):
+		return fmt.Errorf("%s: %w", op.Op, err)
+	}
+	return &staleOpError{OpConflict{Seq: op.Seq, ConceptID: p.ConceptID, Reason: deleteChanged, Current: &held}}
 }
 
 // storedRelation is the relation a workspace store holds under id, nil when it

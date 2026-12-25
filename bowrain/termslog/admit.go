@@ -303,10 +303,11 @@ func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at
 	}
 	for i, c := range change.PutConcepts {
 		// A row says in which projects a concept applies, and a log needn't,
-		// since it holds the concept. That difference is no change of the write.
+		// since it holds the concept. That difference is no change of the
+		// write, and nor is another project that joins or leaves.
 		was, inRows := prior[c.ID]
 		logged, inLog := concepts[c.ID]
-		if inRows && inLog && slices.Equal(termscope.Projects(c), termscope.Projects(was)) {
+		if inRows && inLog && termscope.Workspace(c) == termscope.Workspace(was) {
 			change.PutConcepts[i] = admission.PlacedAs(c, logged)
 		}
 	}

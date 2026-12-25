@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -15,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/terms"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -489,5 +491,61 @@ func TestEvaluateChangeSet_VisibleLimitsTheWalk(t *testing.T) {
 	assert.Equal(t, "b1", imp.Samples[0].BlockID)
 	for _, p := range imp.Projects {
 		assert.Equal(t, "open", p.ProjectID)
+	}
+}
+
+// TestEvaluateChangeSet_ShowsTheProjectsAChangeReaches: a pushed rule applies
+// in the project it was pushed from, and a term limited to a project is not
+// compared with another project's texts.
+func TestEvaluateChangeSet_ShowsTheProjectsAChangeReaches(t *testing.T) {
+	limited := concept("held", term("legacy", "en-US", model.TermForbidden))
+	termscope.Limit(&limited, "a", "b")
+	wide := concept("wide", term("widget", "en-US", model.TermForbidden))
+	remove := func(id string) ChangeSetOp { return mustOp(t, 0, OpConceptDelete, ConceptDeletePayload{ConceptID: id}) }
+	allow := mustOp(t, 0, OpTermStatus, TermStatusPayload{
+		ConceptID: "held", Locale: "en-US", Text: "legacy", From: model.TermForbidden, To: model.TermAdmitted,
+	})
+	pushed := ChangeSet{Origin: PushOrigin("a", "author", "")}
+	for _, tc := range []struct {
+		name string
+		cs   ChangeSet
+		op   ChangeSetOp
+		in   []string
+	}{
+		{"a pushed rule", pushed, synergyBan(t), []string{"a"}},
+		{"a rule for the whole workspace", ChangeSet{}, synergyBan(t), []string{"a", "b", "c"}},
+		{"a pushed removal", pushed, remove("held"), []string{"a"}},
+		{"a removal on the web", ChangeSet{}, remove("held"), []string{"a", "b"}},
+		{"a pushed removal of a workspace term", pushed, remove("wide"), []string{"a", "b", "c"}},
+		{"a pushed edit of a shared term", pushed, allow, []string{"a", "b"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tb := terms.NewInMemoryStore()
+			require.NoError(t, tb.AddConcept(t.Context(), limited))
+			require.NoError(t, tb.AddConcept(t.Context(), wide))
+			bs := newFakeBlockSource()
+			for _, id := range []string{"a", "b", "c"} {
+				bs.addProject(&store.Project{ID: id, Name: id, WorkspaceID: "ws"})
+				bs.addStream(id, "trial")
+				block := srcBlock("block-"+id, "guide.md", "en-US", "The synergy of a legacy widget")
+				bs.addBlocks(id, "main", block)
+				bs.addBlocks(id, "trial", block)
+			}
+			e := NewEngine(bs, tb, nil)
+
+			impact, err := e.EvaluateChangeSet(t.Context(), "ws", tc.cs, []ChangeSetOp{tc.op}, EvalOptions{})
+			require.NoError(t, err)
+			var in []string
+			for _, p := range impact.Projects {
+				in = append(in, p.ProjectID)
+			}
+			assert.ElementsMatch(t, tc.in, in)
+
+			for _, id := range []string{"a", "b", "c"} {
+				report, err := e.TrialFindings(t.Context(), "ws", tc.cs, []ChangeSetOp{tc.op}, id, "trial", EvalOptions{})
+				require.NoError(t, err)
+				assert.Equal(t, slices.Contains(tc.in, id), report.ChangedBlocks > 0, "the trial in project %s", id)
+			}
+		})
 	}
 }

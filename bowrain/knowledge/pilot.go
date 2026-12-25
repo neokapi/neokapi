@@ -49,7 +49,7 @@ func (e *Engine) StartPilot(ctx context.Context, workspaceID string, store Store
 		if err := checkPilotStatus(status); err != nil {
 			return err
 		}
-		ops, err := engine.loadOps(ctx, store, workspaceID, cs.ID)
+		ops, err := engine.loadOps(ctx, store, workspaceID, cs)
 		if err != nil {
 			return err
 		}

@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/terms"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -356,10 +357,13 @@ func placeOf(p *store.Project, b *venue.StoredBlock, locale model.LocaleID) pass
 // Newly-forbidden terms count as new violations; no-longer-forbidden terms as
 // resolved.
 //
-// cs is accepted for symmetry with the persisted lifecycle (and to let callers
-// pass a loaded change-set); the ops slice is authoritative for the evaluation.
+// Each project's texts are compared under the terms that apply in it, so a
+// project the change does not reach has no affected text.
+//
+// The ops slice is authoritative for the evaluation. cs says where they come
+// from, which is where a pushed one applies.
 func (e *Engine) EvaluateChangeSet(ctx context.Context, workspaceID string, cs ChangeSet, ops []ChangeSetOp, opts EvalOptions) (*ChangeSetImpact, error) {
-	_ = cs
+	ops = pushedFrom(cs, ops)
 
 	// Term side: build the before/after terms snapshots once.
 	before, err := e.buildBeforeTerms(ctx, ops)
@@ -373,11 +377,12 @@ func (e *Engine) EvaluateChangeSet(ctx context.Context, workspaceID string, cs C
 
 	t := newTree(opts.maxSamples())
 	reach := newReachAcc()
+	held, proposed := newProjectTerms(before), newProjectTerms(after)
 
 	walkErr := e.walkBlocks(ctx, workspaceID, opts, func(p *store.Project, stream string, b *venue.StoredBlock, locale model.LocaleID, text, colID, colName string) error {
 		t.scan()
 
-		newV, resolved, affected, prescribed, err := termImpact(ctx, before, after, locale, text)
+		newV, resolved, affected, prescribed, err := termImpact(ctx, held.in(p.ID), proposed.in(p.ID), locale, text)
 		if err != nil {
 			return err
 		}
@@ -434,6 +439,26 @@ func (e *Engine) EvaluateChangeSet(ctx context.Context, workspaceID string, cs C
 // Term impact (before vs after terms)
 // ---------------------------------------------------------------------------
 
+// projectTerms are the terms of one graph as each project has them.
+type projectTerms struct {
+	graph terms.Terminology
+	views map[string]terms.Terminology
+}
+
+func newProjectTerms(graph terms.Terminology) projectTerms {
+	return projectTerms{graph, map[string]terms.Terminology{}}
+}
+
+// in is the terms that apply in a project.
+func (p projectTerms) in(projectID string) terms.Terminology {
+	view, ok := p.views[projectID]
+	if !ok {
+		view = termscope.View(p.graph, projectID)
+		p.views[projectID] = view
+	}
+	return view
+}
+
 // termSig is the resolution signature of a term occurrence: its lifecycle status
 // and the preferred replacement its concept's USE_INSTEAD relation points to (if
 // any). A change to either is what makes a block "affected" on the term side.
@@ -454,7 +479,7 @@ type termSig struct {
 // its successor is an instruction to edit the source; banning a word with no
 // successor is an instruction to look at it. The two cost different work, so the
 // reach split needs them apart.
-func termImpact(ctx context.Context, before, after *terms.InMemoryStore, locale model.LocaleID, text string) (newV, resolved int, changed, prescribed bool, err error) {
+func termImpact(ctx context.Context, before, after terms.Terminology, locale model.LocaleID, text string) (newV, resolved int, changed, prescribed bool, err error) {
 	beforeSig, err := termSignatures(ctx, before, locale, text)
 	if err != nil {
 		return 0, 0, false, false, err
@@ -488,11 +513,8 @@ type conceptTerm struct{ concept, term string }
 // termSignatures returns the resolution signature of every term of the lookup
 // locale that occurs in text, keyed by concept ID + lowered term text so the
 // same designation is comparable across the before and after snapshots.
-func termSignatures(ctx context.Context, tb *terms.InMemoryStore, locale model.LocaleID, text string) (map[conceptTerm]termSig, error) {
+func termSignatures(ctx context.Context, tb terms.Terminology, locale model.LocaleID, text string) (map[conceptTerm]termSig, error) {
 	out := map[conceptTerm]termSig{}
-	if tb == nil {
-		return out, nil
-	}
 	matches, err := tb.LookupAll(ctx, text, terms.LookupOptions{SourceLocale: locale})
 	if err != nil {
 		return nil, err
@@ -510,7 +532,7 @@ func termSignatures(ctx context.Context, tb *terms.InMemoryStore, locale model.L
 // resolveReplacement returns the preferred term (in locale) of the concept that
 // c's USE_INSTEAD relation points to, the recommended substitute a steward
 // would see, or "" when c has no such guidance.
-func resolveReplacement(ctx context.Context, tb *terms.InMemoryStore, c termtypes.Concept, locale model.LocaleID) string {
+func resolveReplacement(ctx context.Context, tb terms.Terminology, c termtypes.Concept, locale model.LocaleID) string {
 	rels, err := tb.RelationsOf(ctx, c.ID, nil)
 	if err != nil {
 		return ""
